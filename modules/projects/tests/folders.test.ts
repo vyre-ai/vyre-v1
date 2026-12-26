@@ -941,3 +941,58 @@ test("a file is moved only the first time it is named in a record: a colleague w
   await write(b, DANA, ["fil_old", "fil_new"], ["fil_old"]);
   assert.deepEqual(moved(), ["fil_more", "fil_new"], "a file that was in the field before this change is left alone");
 });
+
+test("a share with a limit, or one from the whole Space, does not become a role that lasts", async () => {
+  const h = harness();
+  const id = mkRecord(h, { title: "Test" });
+  const page = { type: "record", id };
+  const was = h.world.handlers["access.shares_of"]!;
+  h.world.handlers["access.shares_of"] = (i, o) =>
+    i.resource.type !== "record"
+      ? was(i, o)
+      : {
+          shares: [
+            { grant: { subject: { kind: "person", id: MAYA }, level: "edit", resource: page, conditions: { export: false } } },
+            { grant: { subject: { kind: "person", id: LEO }, level: "edit", resource: page, conditions: { expiresAt: 1_900_000_000_000 } } },
+            { grant: { subject: { kind: "person", id: "usr_all" }, level: "edit", resource: { type: "space", id: "spc_test" }, conditions: {} } },
+          ],
+        };
+  const made = (await adoptRecord(h.ctx, "project", id))!;
+  const on = h.rows("SELECT principal FROM projects_member WHERE projectId = ?", made.projectId).map((r) => r["principal"]);
+  assert.deepEqual(on.sort(), [DANA, MAYA].sort(), "and whoever runs this leads a page without a lead");
+  assert.deepEqual([...new Set(h.world.grants.filter((g) => g.resource.id === made.folderId).map((g) => g.subject.id))].sort(), [DANA, MAYA].sort());
+});
+
+test("when it can not be asked who a page is shared with, it stays a page, and the next sweep brings its people along", async () => {
+  const h = harness();
+  const id = mkRecord(h, { title: "Test" });
+  h.world.recordShares.set(id, [{ subject: { kind: "person", id: MAYA }, level: "edit" }]);
+  const was = h.world.handlers["access.shares_of"]!;
+  h.world.handlers["access.shares_of"] = (i, o) => {
+    if (i.resource.type === "record") throw Object.assign(new Error("no"), { error: { code: "permission.no_grant", message: "no" } });
+    return was(i, o);
+  };
+  await assert.rejects(adoptRecord(h.ctx, "project", id));
+  assert.equal(h.rows("SELECT * FROM projects_project").length, 0);
+  h.world.handlers["access.shares_of"] = was;
+  await adoptRecord(h.ctx, "project", id);
+  assert.deepEqual(h.rows("SELECT principal, role FROM projects_member").map((r) => [r["principal"], r["role"]]).sort(), [[DANA, "lead"], [MAYA, "member"]]);
+});
+
+test("a folder somebody closed stays as it is when its page becomes a project: nobody new gets in, and who was in keeps it", async () => {
+  const h = harness();
+  const folderId = "fld_closed";
+  h.world.folders.set(folderId, { folderId, name: "Test" });
+  const id = mkRecord(h, { title: "Test", folder: folderId });
+  h.world.follows.set(folderId, id);
+  h.world.closed.add(folderId);
+  h.world.recordShares.set(id, [{ subject: { kind: "person", id: MAYA }, level: "edit" }]);
+  await h.ctx.call!("access.share", { resource: { type: "folder", id: folderId }, subject: { kind: "person", id: LEO }, level: "manage", source: `projfolder-maker:${id}` });
+  const on = () => h.world.grants.filter((g) => g.resource.id === folderId).map((g) => g.subject.id);
+  assert.deepEqual(on(), [LEO]);
+  const made = (await adoptRecord(h.ctx, "project", id))!;
+  assert.equal(made.folderId, folderId, "it is still the project's folder");
+  assert.deepEqual(on(), [LEO]);
+  assert.deepEqual(h.rows("SELECT principal FROM projects_member").map((r) => r["principal"]).sort(), [DANA, MAYA].sort(), "its people are on the project");
+  assert.ok(h.world.grants.some((g) => g.resource.id === made.channelId && g.subject.id === MAYA), "and in its chat");
+});

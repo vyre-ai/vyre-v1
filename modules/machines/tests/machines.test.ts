@@ -705,3 +705,42 @@ test("the doctor is not run for a caller that does not show its findings, and st
     bindMachines(null);
   }
 });
+
+test("each running answer says which chat it is and whether it waits for a yes; a chat you cannot open stays private", async () => {
+  const w = fleet();
+  const where = { kind: "space", name: "the server" };
+  w.state.fakes.chats = {
+    thr_open: { title: "Launch plan", seenBy: [ADMIN] },
+    thr_private: { title: "Salary review", seenBy: [MAYA] },
+  };
+  w.state.fakes.turns = [
+    { agentId: "agt_a", asker: MAYA, startedAt: T0 - 3 * MIN, where, threadId: "thr_open" },
+    { agentId: "agt_b", asker: MAYA, startedAt: T0 - 5 * MIN, where, threadId: "thr_private", waiting: true },
+  ];
+  const { work } = await w.call("machines.get", { machineId: "space" }, admin);
+  assert.deepEqual(work.filter((x: { kind: string }) => x.kind === "turn"), [
+    { kind: "turn", agentId: "agt_a", what: "Working on a turn", where: "In a chat", minutes: 3, turnId: "trn_0", threadId: "thr_open", title: "Launch plan" },
+    { kind: "turn", agentId: "agt_b", what: "Waiting for a yes", where: "In a chat", minutes: 5, turnId: "trn_1", waiting: true },
+  ]);
+  assert.ok(!JSON.stringify(work).includes("Salary"));
+});
+
+test("one computer signed in twice is one row with its owner's name; a sign-in that never said which computer it is stays apart", async () => {
+  const devices = ["dev_a", "dev_b", "dev_c"].map((id) => ({ id, name: "Vyre desktop", person: MAYA }));
+  const w = world({ devices });
+  const said = { id: "11111111-2222-3333-4444-555555555555", name: "Maya's MacBook Air" };
+  const send = (dev: string, computer?: { id: string; name: string }) =>
+    w.feed(`device:${dev}`, "computer", "Vyre desktop", { ...report({}), ...(computer ? { computer } : {}) }, { ownerId: MAYA });
+  send("dev_a", said);
+  send("dev_c");
+  w.advance(HOUR);
+  send("dev_b", said);
+  const { machines } = await w.call("machines.list", {}, maya);
+  assert.deepEqual(
+    machines.map((m: { machineId: string; name: string }) => [m.machineId, m.name]).sort(),
+    [
+      ["device:dev_b", "Maya's MacBook Air"],
+      ["device:dev_c", "Vyre desktop"],
+    ],
+  );
+});

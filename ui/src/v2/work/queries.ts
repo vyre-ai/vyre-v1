@@ -114,8 +114,8 @@ export type Actions = {
   "work.wake": { in: { project: string; tab?: string }; out: { ok: boolean } };
   "work.close": { in: { project: string; tab: string }; out: { ok: boolean } };
   "work.new": { in: { project: string; kind: "tab" | "term" }; out: { id: string } };
-  /** A line typed in a terminal under control. */
-  "work.term.input": { in: { project: string; term: string; line: string }; out: { ok: boolean } };
+  /** What was typed in a terminal under control, and the key that ends it: Enter when none is given (keys.ts). */
+  "work.term.input": { in: { project: string; term: string; line: string; end?: string }; out: { ok: boolean } };
   /** The sign-in sheet: Sign in here (the person takes the page) or Run in my Chrome. */
   "work.signin": { in: { project: string; tab: string; how: "here" | "mychrome" }; out: { note?: string } };
 };

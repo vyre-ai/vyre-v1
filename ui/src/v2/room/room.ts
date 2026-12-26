@@ -828,7 +828,6 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
       state.notice = sentence;
       repaint();
     },
-    go: (id) => ctx.onOpen({ kind: "chat", id }),
     gone: async () => {
       const was = state.view?.thread.id;
       const still = staying();

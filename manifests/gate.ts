@@ -354,7 +354,7 @@ export default defineManifest({
           set: t.opt(t.arr(t.obj({ act: actKey, target: t.str({ minLength: 1 }) }), { maxItems: 10 })),
         },
         out: { acts: t.int({ minimum: 0 }), rows: t.int({ minimum: 0 }) },
-        gate: { act: "admit", when: "gate.by_actor(input)" },
+        gate: { act: "admit", when: "gate.goal_gives(input)" },
         perm: null,
         level: "view",
         audit: "always",

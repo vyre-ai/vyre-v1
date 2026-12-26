@@ -1,10 +1,10 @@
 {
   "module": "schema",
   "capabilities": {
-    "schema.apply@1": "da915602fa23f2569b69aa809fb2f4fcd8405239975ddda198827c6120fd5fa9",
+    "schema.apply@1": "0a30842f806e5dd15b74a4a4c63927a1a6a72df5ba2cae3a042efa3c20741cd5",
     "schema.changes.list@1": "07a5b4bfd54341901afff8bd00856c4a52943e0cd3d1f7c9b2da4b398394492f",
     "schema.describe@1": "563a0fa0b02fb7c2dd63c5bc53c4b5688010713a4151b42bf8d49fb26b11b62f",
-    "schema.diff@1": "8919807dec60ef78ec64ed5bd283c3bd3265301426fab5d1f35e96eb972509fc",
+    "schema.diff@1": "e447acdf57b6f42dc926e7f1ef99b579b3d3fc0d01e3c61f29a9628993fc1cb7",
     "schema.field_types@1": "be8c48c859d4310a03a39080103fd7e3d87a997489e18ae90f81144a84cca304",
     "schema.gap_rules.list@1": "555c333c53bd87492a4dcf3dd64d411fd872451790b9f7b0f89a0cbbaab4299d",
     "schema.gap_rules.set@1": "9dd176272a9b6901fc63476ec64da04f619194c939e1fb16fd58e32547877ce2",

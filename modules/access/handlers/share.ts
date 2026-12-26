@@ -1728,8 +1728,26 @@ function hostMayCloseFolder(store: AccessStore, res: ResourceRec): boolean {
   );
 }
 
-/** The two jobs of projects that make a project's new chat after the old one was erased for good (modules/projects/handlers/rechat.ts). */
-const NEW_CHAT_JOBS = new Set(["host.hook.consumer.projects.new_chat", "host.hook.call.projects.new_chats"]);
+/**
+ * The clean-up of projects that turns a page made on its own into a project (modules/projects/handlers/folders.ts, adoptRecord), run by the server itself: no call of a person, an agent or another
+ * module is it. It may read who that record and the folder that follows it are shared with, and give the people their first role on that folder unless somebody closed it. Nothing else.
+ */
+function adoptsPages(ctx: ShareCtx): boolean {
+  const c = ctx as ShareCtx & { callerCap?: string; callerModule?: string };
+  return isHostService(ctx.principal) && c.callerModule === "projects" && c.callerCap === ADOPT_JOB;
+}
+function folderOfAdoptedPage(ctx: ShareCtx, store: AccessStore, res: ResourceRec): boolean {
+  return (
+    res.type === "folder" &&
+    adoptsPages(ctx) &&
+    !!res.parentId &&
+    store.resources.get(res.parentId)?.type === "record"
+  );
+}
+
+/** The jobs of projects that make a chat for a project by themselves: two after the old one was erased for good (modules/projects/handlers/rechat.ts), and the one that turns a page into a project. */
+const ADOPT_JOB = "host.hook.periodic.projects.folder_backfill";
+const NEW_CHAT_JOBS = new Set(["host.hook.consumer.projects.new_chat", "host.hook.call.projects.new_chats", ADOPT_JOB]);
 /** The first share of the chat such a job just made: the server made it, no person owns it and nobody was given it yet. From then on it carries the project's grant like any project chat. */
 function firstShareOfNewChat(ctx: ShareCtx, store: AccessStore, res: ResourceRec): boolean {
   const c = ctx as ShareCtx & { callerCap?: string; callerModule?: string };
@@ -1758,7 +1776,7 @@ function hostWritesProjectGrant(
   if (isHostService(ctx.principal) && res.type === "folder" && /^projfolder(-maker)?:/.test(source ?? "")) return true;
   if (!isHostService(ctx.principal) || !source?.startsWith("project:")) return false;
   if (res.type === "project") return res.id === source.slice("project:".length);
-  if (firstShareOfNewChat(ctx, store, res)) return true;
+  if (firstShareOfNewChat(ctx, store, res) || (folderOfAdoptedPage(ctx, store, res) && audienceOf(res) === "space")) return true;
   return [...store.grants.values()].some(
     (g) => g.source === source && g.resource.type === res.type && g.resource.id === res.id,
   );
@@ -2257,7 +2275,7 @@ function hiddenAgent(ctx: ShareCtx, store: AccessStore, agentId: string): boolea
 export async function sharesOf(ctx: ShareCtx, input: { resource: ResourceRef }) {
   const store = storeOf(ctx);
   const res = resourceOf(ctx, store, input.resource);
-  must(ctx, store, res, "view", "listing shares");
+  if (!(res.type === "record" && adoptsPages(ctx)) && !folderOfAdoptedPage(ctx, store, res)) must(ctx, store, res, "view", "listing shares");
   const snap = store.snapshot();
   const chain = snap.chain(res.id) ?? [];
   const ids = new Set(chain.map((c) => c.id));

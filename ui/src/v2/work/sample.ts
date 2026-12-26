@@ -279,7 +279,8 @@ export function createSample(): SampleState {
       return { id };
     },
     "work.term.input": (i: unknown) => {
-      const { project, term, line } = i as { project: string; term: string; line: string };
+      const { project, term, line, end = "\r" } = i as { project: string; term: string; line: string; end?: string };
+      if (end !== "\r") return { ok: true };
       const s = st(project),
         L = (s.log[term] ??= []),
         v = line.trim();

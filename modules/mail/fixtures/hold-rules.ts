@@ -21,6 +21,8 @@ export const HOLD_WHENS: ReadonlySet<string> = new Set([
   "sites.deploy_gate(input)",
   "gate.by_actor(input)",
   "gate.vault_share_by_actor(input)",
+  // free only when it carries what the goal owner gave over to the goal and its own chats, read from what is stored (test/goal-gives.test.ts)
+  "gate.goal_gives(input)",
   "access.share_gives(input)",
   "changesets.agent_or_push(input)",
 ]);

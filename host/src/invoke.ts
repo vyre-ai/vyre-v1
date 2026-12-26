@@ -289,15 +289,15 @@ function refusedInside(e: unknown): unknown {
   if (error?.details?.["mayAsk"] !== undefined) error.details = { ...error.details, mayAsk: undefined };
   return e;
 }
-/** An agent sent a request again and got back the "waiting for a person" kept from the first time. When that question was answered since, nobody can answer it any more: the agent hears so and goes on. What the call gave back is not repeated here, for some of it is for the person only. */
+/** An agent sent a request again and got back the "waiting for a person" kept from the first time. When that question was answered or taken back since, nobody can answer it any more: the agent hears so and goes on. What the call gave back is not repeated here, for some of it is for the person only. */
 function stillAsked(end: "approved" | "closed" | undefined, taskId: string, cap: string, traceId: string): void {
   if (end === undefined) return;
   throw fail("validation.precondition_failed", traceId, {
     message:
       end === "approved"
         ? "A person allowed this already. It is not done twice."
-        : "This was answered already, and not with a yes. Nothing was done. If the person wants it after all, ask again with a new idempotencyKey.",
-    details: { reason: end === "approved" ? "already_done" : "already_answered", taskId, cap },
+        : "This question is closed without a yes: a person said no, or it was taken back. Nothing was done. If the person wants it now, ask again with a new idempotencyKey.",
+    details: { reason: end === "approved" ? "already_done" : "already_closed", taskId, cap },
   });
 }
 /** One atomic commit: the events a handler emitted plus its audit row (ARCH 4.4 step 7). Returns the events as stored (seq set). */

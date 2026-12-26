@@ -7,6 +7,7 @@ import { followGrant } from "./handlers/install.ts";
 import type { Handler } from "../../host/src/invoke.ts";
 import { handlers as table } from "./handlers/index.ts";
 import { askToTurnOn, readOldNames, turnOnFromCard } from "./handlers/old-names.ts";
+import { ASKED_ELSEWHERE_CODE } from "../../lib/asked-elsewhere.ts";
 import { OWNER_LEFT } from "../../lib/agent-home.ts";
 import {
   announceNames,
@@ -194,6 +195,8 @@ export const consumers = {
         // three failures in a row for one reason: the routine pauses itself; its owner gets one item and its chat one line (routine-told.ts)
         const at = ctx.now();
         const code = String(event.payload.code ?? "run.failed");
+        // it waits for a person's answer to an earlier request: slow, not broken, so it never pauses the routine
+        if (code === ASKED_ELSEWHERE_CODE) continue;
         const paused = noteRun(
           ctx.db,
           id,

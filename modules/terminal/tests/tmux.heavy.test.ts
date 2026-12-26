@@ -407,6 +407,26 @@ test(
 );
 
 test(
+  "real tmux: an arrow reaches a program that fills the screen in the form it asked for, Tab completes, and Ctrl+C stops",
+  { skip },
+  async () => {
+    const id = "trm_heavy_keys";
+    await open(id);
+    const shows = (what: string, re: RegExp): Promise<unknown> => until(what, async () => re.test((await host.read(id, { lines: 30 })).text));
+    // what less and vim do first: ask for the other arrows. cat -v writes down what it gets
+    await host.input(id, "printf '\\033[?1h'; cat -v\r");
+    await until("cat to run", async () => (await host.status([id]))[0]?.state === "running");
+    await host.input(id, "a\x1b[Ab\r");
+    await shows("the arrow in the asked form", /a\^\[OAb/);
+    await host.input(id, "\x03");
+    await until("the prompt after Ctrl+C", async () => (await host.status([id]))[0]?.state === "idle");
+    await host.input(id, "printf '\\033[?1l'; echo tab-$((5*5)) /et\t\r");
+    await shows("the completed folder", /^tab-25 \/etc\/$/m);
+    await host.close(id);
+  },
+);
+
+test(
   "tmux (W6): a person's value used through a team agent is never typed, never in history, and another person asking the same agent for history, env, the first tab's scrollback or the shell's /proc gets nothing",
   { skip },
   async () => {

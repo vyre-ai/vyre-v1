@@ -27,8 +27,7 @@ export function fillSheet(out: ViewFile, vd: Read): void {
   const others = (vd.sheets ?? []).slice(1).flatMap((s) => (s.name ? [s.name] : []));
   const total = Math.max(vd.sheets?.[0]?.rows ?? 0, rows.length);
   out.lead = [
-    others.length ? `This is the first sheet. Also in this file: ${listed(others)}.` : "",
+    others.length ? `First sheet. Also in this file: ${listed(others)}.` : "",
     total > shown.length ? `Showing the first ${shown.length} rows of ${total}.` : "",
-    "You can read it here.",
   ].filter(Boolean).join(" ");
 }

@@ -117,3 +117,16 @@ test("a move inside the page is told, one of a frame in the page is not, and man
   await v.page("https://a.example/n19");
   assert.equal(v.msgs.findLast((m) => m.t === "page")!.url, "https://a.example/n19");
 });
+
+test("a browser that can not say where it is for a moment after a page change is asked again: the address never stays behind, and back still goes back", async (t) => {
+  const w = await world(t, ["https://a.example/"]);
+  const v = await w.watch();
+  await v.page("https://a.example/");
+  w.tab.unready = 3;
+  w.land("https://b.example/");
+  w.moved();
+  await v.page("https://b.example/");
+  w.tab.unready = 3;
+  assert.equal((await v.ask({ t: "go", to: "back" })).t, "ack");
+  await v.page("https://a.example/");
+});

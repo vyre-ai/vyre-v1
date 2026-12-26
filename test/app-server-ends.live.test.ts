@@ -2,18 +2,18 @@
 import test from "node:test";
 import type { TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { alive, app, appArgs, ENTRY, gone, HELD_OPEN, listening, oldEntry } from "./support/app-server-stand-ins.ts";
+import { alive, app, appArgs, ENTRY, gone, HELD_OPEN, listening, oldEntry, PROGRAM } from "./support/app-server-stand-ins.ts";
 
 const skip = process.platform === "win32" ? "process numbers and signals of macOS and Linux" : false;
 
-/** A folder with a space in its name, as "Application Support" has; what the test started is ended after it. */
+/** A folder with a space in its name, as "Application Support" has, and an accent, as a person's name can have; what the test started is ended after it. */
 function place(t: TestContext): { dir: string; ends: (pid: number | undefined) => void } {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "app data "));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "app daté "));
   const pids: number[] = [];
   t.after(() => {
     for (const pid of pids) if (alive(pid)) process.kill(pid, "SIGKILL");
@@ -80,7 +80,18 @@ test("the next start ends what the app left behind on this folder, and nothing e
   for (const a of [crashed, stuck, elsewhere]) a.app.kill("SIGKILL");
   assert.ok(await gone(crashed.app.pid!, 5_000));
 
-  const next = start(mine, { VYRE_APP_PID: String(process.pid) });
+  // a shell left in the background (an agent's, say) that only has the server's start line in its words
+  const words = `${PROGRAM} ${appArgs(old, mine).join(" ")}`;
+  const shells = [`sleep 30; : ${words}`, `sleep 30; : "${words}"`].map((script) =>
+    Number(spawnSync("sh", ["-c", `/bin/sh -c '${script}' >/dev/null 2>&1 & echo $!`], { encoding: "utf8" }).stdout),
+  );
+  for (const shell of shells) {
+    ends(shell);
+    assert.ok(alive(shell));
+  }
+
+  // an app on a Mac gets no language from the system
+  const next = start(mine, { VYRE_APP_PID: String(process.pid), LANG: "", LC_ALL: "", LC_CTYPE: "" });
   ends(next.pid);
   assert.ok(await listening(next), "the new server started");
   assert.equal(info(mine)?.pid, next.pid);
@@ -88,6 +99,7 @@ test("the next start ends what the app left behind on this folder, and nothing e
   assert.equal(alive(stuck.server), false, "the stuck one ended");
   assert.equal(alive(elsewhere.server), true, "a server on another folder is left alone");
   assert.equal(alive(inUse.server), true, "a server whose app is open is left alone");
+  assert.deepEqual(shells.map(alive), [true, true], "a program that only mentions a server is left alone");
 });
 
 test("a server that no app started ends nobody", { skip }, async (t) => {

@@ -21,6 +21,7 @@ test("form editor reads consent, captcha, finish settings and step grouping with
     consentText: "I agree",
     captcha: true,
     rateLimit: 12,
+    matchRule: ["email"],
     thankYou: { text: "Thank you" },
   });
   assert.equal(got.css, "input { border-color: purple; }");

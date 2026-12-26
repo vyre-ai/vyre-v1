@@ -6,7 +6,7 @@ import { harness, codeOf, reasonOf } from "../fixtures/db.ts";
 import type { Harness } from "../fixtures/db.ts";
 import { HOUR, NOW, alice, as, bob, bot, bot2, cara, dana, parkInput } from "../fixtures/seed.ts";
 import { consumers, effectiveRule, recover, rejectAllOf, summaryLine, ACTS } from "../impl.ts";
-import { findHold, holdsWhere } from "../projections.ts";
+import { findHold, holdsWhere, saveHold } from "../projections.ts";
 
 const svc = { id: "svc_host", kind: "service" as const };
 const agent = as(bot);
@@ -678,4 +678,23 @@ test("a held signature send of a preview copy says so on its title and its card,
   assert.equal(plainCopyNote(act, ordinary), undefined);
   assert.equal((previewBlocks(act, "esign.send", ordinary)[0]!.data as { note?: string }).note, undefined);
   assert.equal(plainCopyNote(actOf("send"), asked), undefined, "only the signature act");
+});
+
+test("a card that is taken back takes its held call with it at once, and one already answered stays as it is", async () => {
+  const h = harness();
+  const first = await park(h);
+  const second = await park(h, { decisionId: "dec_2", payloadHash: "ph_2" });
+  const run = (taskId: string) => consumers["gate.task_withdrawn"].run(h.ctxFor(null, svc), { payload: { taskId, note: "Stopped before it was answered." } });
+  assert.deepEqual(await run(first.taskId), [first.holdId]);
+  assert.equal(findHold(h.db, first.holdId)!.state, "denied");
+  assert.equal(findHold(h.db, second.holdId)!.state, "held", "no other card");
+  assert.deepEqual(await run(first.taskId), [], "heard again, nothing more happens");
+});
+
+test("a request that is already being sent is left alone when its card is taken back", async () => {
+  const h = harness();
+  const out = await park(h);
+  saveHold(h.db, { ...findHold(h.db, out.holdId)!, sendingAt: h.now() });
+  assert.deepEqual(await consumers["gate.task_withdrawn"].run(h.ctxFor(null, svc), { payload: { taskId: out.taskId } }), []);
+  assert.equal(findHold(h.db, out.holdId)!.state, "held");
 });

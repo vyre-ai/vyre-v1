@@ -18,18 +18,21 @@ export function show(host: HTMLElement, hash: string): string {
     const row = (at: number, kind: string, text: string, by = "svc_goals"): ActivityRow => ({ at, kind, text, by, ...(/\{(who|at):/.test(text) ? { tpl: text } : {}) });
     const check = (day: number): ActivityRow => row(nov(day, 8), "checkin", `Check-in: 0 of 7. No progress for ${day - 3} check-ins.`);
     set["goal.activity"] = (): Activity => ({
-      zone: "UTC", lead: "agt_mira", helpers: [], unit: "conditions met", target: 7, tasks: {}, names: {}, more: false,
+      zone: "UTC", lead: "mira", helpers: [], unit: "conditions met", target: 7, tasks: {}, names: {}, more: false,
       rows: [
-        row(nov(11, 8, 1), "retro", "{who:agt_mira} wrote the retrospective: It failed in one place. The host never received a message from me. Everything after that waited for an answer that could not come, and nobody was asked a second time until the deadline had passed.", "agt_mira"),
+        row(nov(12, 9), "edit", "{who:usr_jordan} changed the deadline.", "usr_jordan"),
+        row(nov(11, 8, 3), "report", "The launch did not happen. I waited for the host's access for eight days and asked once. The pages are written and checked, the forms are not connected, and the clients were not told.", "mira"),
+        row(nov(11, 8, 1), "retro", "{who:mira} wrote the retrospective: It failed in one place. The host never received a message from me. Everything after that waited for an answer that could not come, and nobody was asked a second time until the deadline had passed.", "mira"),
         row(nov(11, 4, 16), "ended", "Deadline missed. 0 of 7 conditions met. 0 of 6 tasks done."),
-        row(nov(10, 8, 5), "wake", "{who:agt_mira} could not check in: the computer it works on was gone. Trying again in 5 minutes."), check(10),
-        row(nov(9, 8, 5), "wake", "{who:agt_mira} was asked to check in and did not. Asking once more."), check(9),
+        row(nov(10, 8, 5), "wake", "{who:mira} could not check in: the computer it works on was gone. Trying again in 5 minutes."), check(10),
+        row(nov(9, 8, 5), "wake", "{who:mira} was asked to check in and did not. Asking once more."), check(9),
+        row(nov(8, 12), "status", "Moved from Stuck to Active."), row(nov(8, 11), "status", "Moved from Active to Stuck: host_lost."),
         check(8), check(7), check(6), check(5), check(4),
         row(nov(3, 9), "status", "Moved from Active to Stuck: waiting for access to the host."),
         row(nov(2, 10, 20), "started", `{who:usr_jordan} started the goal. Due {at:${nov(11, 4, 15)}}.`, "usr_jordan"),
       ],
     });
-    set["goal.snap"] = () => ({ ...snap(), sentence: "Launch the new site by 11 November", n: 7, got: 0, unit: "conditions met", pace: "", ended: "Missed on 11 November", now: open, funnel: [], waiting: [], needs: [], automated: undefined,
+    set["goal.snap"] = () => ({ ...snap(), sentence: "Launch the new site by 11 November", n: 7, got: 0, unit: "conditions met", pace: "", ended: "Missed on 11 November. Its date is now 20 November, but it is not running", now: open, funnel: [], waiting: [], needs: [], automated: undefined,
       objectives: [{ bold: "0 of 7 conditions met", rest: ".", after: "" }] });
   }
   if (t.includes("many")) set["goal.snap"] = () => ({ ...snap(), n: 300, got: 120, unit: "registrations" });

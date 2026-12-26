@@ -3,6 +3,7 @@
 // @reads /generated/registry.json
 // @reads /generated/mcp-tools.json
 // @reads /docs/frozen/agent-tools.md
+import { inSpace } from "../../agent/src/tools/catalog.ts";
 import { createBackgroundPort } from "./background-jobs.ts";
 import { readFileSync } from "node:fs";
 import { createApiTools } from "../../agent/src/drivers/open/api-tools.ts";
@@ -114,6 +115,8 @@ export function createEngineApiTools(d: EngineApiToolsDeps): ApiTools {
   const facts = new Map<string, Omit<ThreadFacts, "threadId">>();
   const levels = new Map<string, Level | null>();
   const modes = new Map<string, { terminal: ModePair; chrome: ModePair }>();
+  /** A Personal Space, read with the rest of what a turn depends on: its Team Space tools say that they do not work here. Read until it is known once, a Space does not change its kind. */
+  let personal: boolean | undefined;
   /** Each asker's time zone (profile.timezone), read with the rest of what a turn depends on. */
   const zones = new Map<string, string>();
   const levelKey = (asker: string, scope: { type: string; id: string }): string => `${asker}|${scope.type}|${scope.id}`;
@@ -124,7 +127,7 @@ export function createEngineApiTools(d: EngineApiToolsDeps): ApiTools {
       ? { background: createBackgroundPort({ call: (cap, input) => d.call!(cap, input) }, `host:${d.space}`) }
       : {}),
     invoke: d.invoke,
-    catalog,
+    catalog: inSpace(catalog, () => personal === true),
     defaults,
     zoneOf: (c) => zones.get(c.asker),
     levelFor: (asker, scope) => levels.get(levelKey(asker, scope)) ?? null,
@@ -196,6 +199,11 @@ export function createEngineApiTools(d: EngineApiToolsDeps): ApiTools {
           d.call!("settings.get", { key }, t.asker).catch(() => undefined) as Promise<{ row?: SettingRow } | undefined>,
       ),
     );
+    if (personal === undefined) {
+      const [space] = await Promise.allSettled([d.call("spaces.matrix", {}, t.asker)]);
+      const kind = space.status === "fulfilled" ? (space.value as { kind?: string } | undefined)?.kind : undefined;
+      if (kind) personal = kind === "personal"; // not known: the tools read as ever, the server still refuses, and the next turn asks again
+    }
     const tz = (await d.call!("settings.get", { key: "profile.timezone" }, t.asker).catch(() => undefined)) as
       | { row?: { value?: unknown } }
       | undefined;

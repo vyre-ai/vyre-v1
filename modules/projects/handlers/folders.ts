@@ -148,6 +148,30 @@ export async function ensureFolder(
   return folderId;
 }
 
+type Share = { subject: { kind: string; id: string }; level: string };
+/**
+ * Who a record itself is shared with for good. A share with a limit (an end date, some fields or rows only) is left out: a role and a copy on the folder have no limits, so it would become more than was
+ * given. What somebody holds on the whole Space is left out too; it already reaches the project by itself.
+ */
+function lastingShares(recordId: string, out: SharesOut): Share[] {
+  return (out.shares ?? []).flatMap(({ grant: g }) => {
+    if (!g?.subject?.kind || !g.subject.id || !g.level) return [];
+    if (g.resource?.id !== undefined && g.resource.id !== recordId) return [];
+    const limited = Object.keys(g.conditions ?? {}).some((k) => k !== "export" && k !== "reshare");
+    return limited ? [] : [{ subject: { kind: g.subject.kind, id: g.subject.id }, level: g.level }];
+  });
+}
+type SharesOut = {
+  shares?: Array<{
+    grant?: {
+      subject?: { kind?: string; id?: string };
+      resource?: { id?: string };
+      level?: string;
+      conditions?: Record<string, unknown>;
+    };
+  }>;
+};
+
 /**
  * Adopt a project record that has no project behind it (made by the old Records New, an import, an agent): it becomes a real project with its folder (the one it has, or a new one under
  * Projects) and its one channel, and its people become roles: the record's Lead leads, who could edit it is a Member, who could only read it is a Guest. The grants the folder got from
@@ -164,15 +188,13 @@ export async function adoptRecord(ctx: ProjectsCtx, type: string, recordId: stri
   const named = fstr(fields["lead"]);
   const roles = new Map<string, Role>();
   let manages = false;
-  const shares = await tolerant<{
-    shares?: Array<{ grant?: { subject?: { kind?: string; id?: string }; level?: string } }>;
-  }>(ctx, "access.shares_of", { resource: { type: "record", id: recordId } }, {});
-  for (const s of shares.shares ?? []) {
-    const sub = s.grant?.subject;
-    if (!sub?.id || (sub.kind !== "person" && sub.kind !== "agent" && sub.kind !== "group")) continue;
-    const role: Role = rank(s.grant?.level) >= rank("edit") ? "member" : "guest";
+  // a refusal is not "nobody": the page stays as it is and the next sweep tries again, or its people would be lost without a word
+  const shares = await call<SharesOut>(ctx, "access.shares_of", { resource: { type: "record", id: recordId } });
+  for (const { subject: sub, level } of lastingShares(recordId, shares)) {
+    if (sub.kind !== "person" && sub.kind !== "agent" && sub.kind !== "group") continue;
+    const role: Role = rank(level) >= rank("edit") ? "member" : "guest";
     if (roles.get(sub.id) !== "member") roles.set(sub.id, role);
-    if (sub.id === named && s.grant?.level === "manage") manages = true;
+    if (sub.id === named && level === "manage") manages = true;
   }
   const lead = named && (manages || (await leadByPerson(ctx, type, recordId))) ? named : undefined;
   const here = new Map<string, boolean>();
@@ -191,7 +213,8 @@ export async function adoptRecord(ctx: ProjectsCtx, type: string, recordId: stri
     ...(lead && lead.startsWith("usr_") && here.get(lead) !== false ? { lead } : {}),
     existing: { recordId, ...(folderId ? { folderId } : {}) },
   });
-  if (folderId) {
+  // no roles were written on a folder somebody closed, so the grants it has are all that lets anyone in
+  if (folderId && !made.folderClosed) {
     await tolerant(
       ctx,
       "access.unshare",
@@ -349,14 +372,8 @@ async function wantedOn(
     const have = want.get(k);
     if (!have || rank(level) > rank(have.level)) want.set(k, { subject, level });
   };
-  const shares = await tolerant<{
-    shares?: Array<{ grant?: { subject?: { kind?: string; id?: string }; level?: string }; through?: string }>;
-  }>(ctx, "access.shares_of", { resource: { type: "record", id: recordId } }, {});
-  for (const s of shares.shares ?? []) {
-    const g = s.grant;
-    if (g?.subject?.kind && g.subject.id && rank(g.level) >= 0)
-      add({ kind: g.subject.kind, id: g.subject.id }, String(g.level));
-  }
+  const shares = await tolerant<SharesOut>(ctx, "access.shares_of", { resource: { type: "record", id: recordId } }, {});
+  for (const s of lastingShares(recordId, shares)) if (rank(s.level) >= 0) add(s.subject, s.level);
   const lead = fstr(fields["lead"]);
   if (lead?.startsWith("usr_") && (await leadByPerson(ctx, type, recordId))) add({ kind: "person", id: lead }, "manage");
   return want;

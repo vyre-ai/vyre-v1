@@ -127,7 +127,11 @@ export function spendOf(s: SpendAnswer, goalThread: string | undefined): Spend {
 /** "Done on 23 December"; nothing while the goal is not over. */
 function endedLine(goal: GoalRow, zone: string): string | undefined {
   const how = ENDED[goal.status];
-  return how && `${how}${goal.endedAt ? ` on ${dayMonth(goal.endedAt, zone)}` : ""}`;
+  if (!how) return undefined;
+  const line = `${how}${goal.endedAt ? ` on ${dayMonth(goal.endedAt, zone)}` : ""}`;
+  // a new date on a missed goal does not start it again; only "extend" does, so the line says both
+  const moved = goal.status === "missed" && goal.endedAt !== undefined && goal.deadline > goal.endedAt;
+  return moved ? `${line}. Its date is now ${dayMonth(goal.deadline, zone)}, but it is not running` : line;
 }
 
 export function snapOf(g: GoalsGet, now: number, name: (k: string) => string, ids: string[], money?: SpendAnswer): GoalSnap {
@@ -202,7 +206,7 @@ export function snapOf(g: GoalsGet, now: number, name: (k: string) => string, id
     objectives, funnel: [], now: now_, ...(count ? { count } : {}), ...(goal.status === "draft" ? { plan: planOf(g, name)! } : {}),
     waiting: others.map((w) => `${w.title}${w.assigned ? `, waiting on ${name(w.assigned.id)}` : ""}.`),
     needs: mine.length ? [`You: ${mine.length} ${mine.length === 1 ? "decision" : "decisions"}.`] : [],
-    learned: [], exact: [], report: report ? { by: report.by ?? goal.leadAgentId, when: when(report.at, now, zone), text: report.text } : null,
+    learned: [], exact: [], report: report ? { by: writerOf(report) ?? goal.leadAgentId, when: when(report.at, now, zone), text: report.text } : null,
     spend,
     team: roster.map((k) => ({ id: k, name: name(k), what: "", lane: "", model: "", account: "" })), access: [], limits: [], allowed: may(true), held: may(false), runs: [], runsLine: "", runsNote: "",
     automated: null, ladder: [], draft,
@@ -230,6 +234,9 @@ export function activityOf(g: GoalsGet, name: (k: string) => string): Activity {
 }
 /** Everybody a history names: who did each thing, and who its sentences speak of. */
 const whoWrote = (rows: ActivityRow[]): string[] => rows.flatMap((r) => [...(r.by ? r.by.split(">") : []), ...[...(r.tpl ?? "").matchAll(/\{who:([^}]+)\}/g)].map((m) => m[1]!)]);
+
+/** Who wrote a row: "agent>person" is the agent's own words, and the server is nobody. */
+const writerOf = (r: ActivityRow): string | undefined => /^(agt|usr)_[^>]*/.exec(r.by ?? "")?.[0];
 
 /** The ids a goal names, to look up names for. */
 const idsOf = (g: GoalsGet): string[] => [...new Set([g.goal.leadAgentId, ...(g.goal.pausedBy ? [g.goal.pausedBy] : []), ...g.goal.helpers.map((h) => h.id), ...g.tasks.flatMap((t) => (t.assigned ? [t.assigned.id] : [])), ...g.waiting.flatMap((w) => (w.assigned ? [w.assigned.id] : [])), ...(g.draftPlan ?? []).map((p) => p.assigned.id)])];
@@ -283,7 +290,7 @@ export function createMaps(own?: Call): LiveMaps {
         ...goal,
         out: async (a, _i, _also, call = own) => {
           const g = a as GoalsGet;
-          const ids = idsOf(g);
+          const ids = [...new Set([...idsOf(g), ...g.activity.flatMap((r) => writerOf(r) ?? [])])];
           const [d, money, stuck, mine] = await Promise.all([namesOf(call, ids), moneyOf(call, g), stuckOf(call, g), mineOf(call, g)]);
           return { ...snapOf(g, asOf(g), (k) => whoName(k, d[k]), [...ids, ...Object.keys(d)], money), ...(stuck ? { stuck } : {}), mine };
         },

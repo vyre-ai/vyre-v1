@@ -70,11 +70,14 @@ const IN_PARENS = new RegExp(`\\s*\\((${CODES.join("|")})\\)`, "g");
 const BARE = new RegExp(`\\b(${CODES.join("|")})\\b`, "g");
 const SNAKE = /\b[a-z]+(?:_[a-z]+)+\b|\b(?:provider|engine|sandbox|permission|validation)\.[a-z_]+\b/g;
 
+/** Only the failure codes of a stored line become words; everything else, a person's own names too, stays as written. */
+export function codesInWords(text: string): string {
+  return text.replace(IN_PARENS, (_m, c: string) => `: ${failureClause(c)}`).replace(BARE, (_m, c: string) => failureClause(c));
+}
+
 /** A sentence with nothing a person cannot read: a failure code becomes its words, an id goes. */
 export function plain(text: string): string {
-  let out = text
-    .replace(IN_PARENS, (_m, c: string) => `: ${failureClause(c)}`)
-    .replace(BARE, (_m, c: string) => failureClause(c));
+  let out = codesInWords(text);
   out = withoutRawIds(out)
     .replace(SNAKE, " ")
     .replace(/\(\s*\)/g, "")
@@ -91,6 +94,7 @@ export const GOAL_KINDS: Readonly<Record<string, { tier: Tier; icon: TimelineIco
   ended: { tier: "milestone", icon: "flag" },
   retro: { tier: "milestone", icon: "flag" },
   extended: { tier: "milestone", icon: "edit" },
+  chat_erased: { tier: "milestone", icon: "warn" },
   agent_deleted: { tier: "problem", icon: "warn" },
   checklist: { tier: "milestone", icon: "check" },
   waiting: { tier: "milestone", icon: "ask" },

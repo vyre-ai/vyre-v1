@@ -6,6 +6,7 @@
 //   verify   the sealed approval token tasks.act minted must carry the hash of exactly this call, for this caller, and not be past its expiry. gate.release then re-invokes the parked
 //            call as its original caller with that token (CallOpts.approvalToken and .onBehalfOf, honoured by the pipeline for gate.release alone).
 // The daemon wraps this hook with withGateNesting, so one approval covers one send and not its provider call.
+import { goalGives } from "./goal-gives.ts";
 import { binOf, freeInAuto, onlyHides, yesToHelper } from "./auto-free.ts";
 import type { AsPerson } from "./auto-free.ts";
 import { WORK_WITHOUT_ASKING } from "../../../lib/chat-mode.ts";
@@ -923,6 +924,7 @@ export function moduleWhens(
     return (callerCap === "engine.crew.start" && callerModule === "engine") || (callerCap === "projects.teammates.create" && callerModule === "projects");
   };
   out["gate.by_actor"] = (_input, seed) => heldCaller(seed) && seed.setupGrant !== true && !forHelper(seed);
+  out["gate.goal_gives"] = (input, seed) => heldCaller(seed) && seed.setupGrant !== true && goalGives(db(), input);
   Object.assign(out, authorityWhens(call, (seed) => heldCaller(seed) && seed.setupGrant !== true, upFrom, callAs, opensTask, mayWithAgent, (folderId) => {
     const at = db();
     if (!at) throw new Error("The pages on this folder could not be read.");

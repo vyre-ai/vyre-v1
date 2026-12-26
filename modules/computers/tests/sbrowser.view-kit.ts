@@ -12,7 +12,7 @@ export type Msg = { t: string; seq?: number; reason?: string; url?: string; back
 /** One tab with a history, as Chrome keeps it, behind any number of DevTools connections. */
 function tabWith(urls: string[], at = urls.length - 1) {
   const conns = new Set<Map<string, Array<(p: Record<string, unknown>) => void>>>();
-  const tab = { entries: urls.map((url, id) => ({ id, url })), at, sent: [] as Array<[string, Record<string, unknown>]>, slow: false, late: false, fail: null as Error | null, stuck: "" };
+  const tab = { entries: urls.map((url, id) => ({ id, url })), at, sent: [] as Array<[string, Record<string, unknown>]>, slow: false, late: false, unready: 0, fail: null as Error | null, stuck: "" };
   const tell = (event: string, p: Record<string, unknown>): void => conns.forEach((c) => c.get(event)?.forEach((f) => f(p)));
   const moved = (): void => tell("Page.frameNavigated", { frame: { id: "main" } });
   const land = (url: string): void => {
@@ -25,6 +25,10 @@ function tabWith(urls: string[], at = urls.length - 1) {
     return {
       async send<T>(method: string, params: Record<string, unknown> = {}): Promise<T> {
         if (method === "Page.getNavigationHistory" && tab.late) for (let i = 0; i < 50; i++) await new Promise((r) => setImmediate(r));
+        if (method === "Page.getNavigationHistory" && tab.unready > 0) {
+          tab.unready -= 1; // Chrome, for a moment after a page change
+          throw new AgentError("bad_input", "the browser refused: Not attached to an active page");
+        }
         if (method === "Page.getNavigationHistory") return { currentIndex: tab.at, entries: tab.entries } as T;
         if (method === tab.stuck) return new Promise<T>(() => undefined); // Chrome never answers
         if (method === "Page.captureScreenshot") return { data: "" } as T;

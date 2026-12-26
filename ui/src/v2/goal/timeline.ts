@@ -1,6 +1,7 @@
 // The history of a goal as a person reads it: raw rows in, days with turning points, short lines and folded quiet check-ins out. Pure, so older rows join the same fold.
 // It shows nothing the rows do not hold: a deadline that was not written down is left out, never guessed.
 import { expandWords } from "../../../../lib/words/activity.ts";
+import { codesInWords } from "../../../../lib/words/timeline.ts";
 import { partsIn } from "../../../../lib/zones.ts";
 import type { Activity, ActivityRow, Earlier, WhoId } from "./queries.ts";
 
@@ -20,6 +21,7 @@ export interface Reader { me: WhoId; now: number; nameOf(id: WhoId): string }
 
 const DAY = 86_400_000;
 const MINUTE = 60_000;
+const HOUR = 3_600_000;
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const pad = (n: number): string => String(n).padStart(2, "0");
@@ -100,12 +102,25 @@ export function timeline(a: Activity, r: Reader): Day[] {
   };
   /** The sentence without the name it starts with, and who that was. */
   const split = (row: ActivityRow): { who: WhoId; name: string; rest: string } => {
+    const s = sentence(row);
+    // a note stored by an older server can still hold a failure's code
+    return { ...s, rest: codesInWords(s.rest) };
+  };
+  const sentence = (row: ActivityRow): { who: WhoId; name: string; rest: string } => {
     const m = /^\{who:([^}]+)\} /.exec(row.tpl ?? "");
     if (!m) return { who: "", name: "", rest: row.tpl ? expandWords(row.tpl, view) : row.text };
     return { ...doer(row, m[1]!), rest: expandWords(`{at:0}${row.tpl!.slice(m[0].length)}`, view).slice(expandWords("{at:0}", view).length) };
   };
 
   const rows = [...a.rows].reverse();
+  // a goal's last turn writes a report and looks back, and both tell the same end: the report waits behind the other's press
+  const closing = new Map<ActivityRow, string[]>();
+  const told = new Set<ActivityRow>();
+  for (const retro of rows.filter((x) => x.kind === "retro")) {
+    const same = rows.filter((x) => x.kind === "report" && !told.has(x) && Math.abs(x.at - retro.at) < HOUR);
+    for (const x of same) told.add(x);
+    closing.set(retro, same.flatMap((x) => codesInWords(x.text).split(/\n+/).filter((l) => l.trim() !== "")));
+  }
   const items: Raw[] = [];
   let last: CheckIn | undefined;
   let due: number | undefined;
@@ -205,16 +220,20 @@ export function timeline(a: Activity, r: Reader): Day[] {
     retro: (row) => {
       const s = split(row);
       const { short, more } = shorten(s.rest.replace(/^wrote the retrospective: /, "looked back: "));
-      say(row, s.who, s.name, [s.who ? short : cap(short)], more);
+      const rest = closing.get(row) ?? [];
+      const own = more.length || !rest.length ? more : [cap(short.replace(/^looked back: /, ""))];
+      say(row, s.who, s.name, [s.who ? short : cap(short)], [...own, ...rest]);
     },
     report: (row) => {
+      if (told.has(row)) return;
+      const text = codesInWords(row.text);
       if (last && !last.report && row.at - last.at < DAY) {
-        last.report = row.text;
+        last.report = text;
         last.no = false;
         return;
       }
       const who = (row.by ?? a.lead).split(">")[0]!;
-      const { short, more } = shorten(row.text);
+      const { short, more } = shorten(text);
       say(row, who, named(who), [`reported: ${short}`], more);
     },
     task: (row) => {

@@ -246,8 +246,8 @@ export function workClient(client: LiveClient, env: WorkEnv = {}): LiveClient {
       await call("terminal.take_over", { terminalId: r.terminal.terminalId }).catch(() => null);
       return { id: r.terminal.terminalId };
     },
-    "work:term.input": async (i: { term: string; line: string }) => {
-      await call("terminal.input", { terminalId: i.term, data: i.line + "\r" });
+    "work:term.input": async (i: { term: string; line: string; end?: string }) => {
+      await call("terminal.input", { terminalId: i.term, data: i.line + (i.end ?? "\r") });
       return { ok: true };
     },
     "work:signin": async (i: { project: string; tab?: string; how: "here" | "mychrome" }) => {

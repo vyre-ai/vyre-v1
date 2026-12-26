@@ -76,8 +76,12 @@ export interface Fakes {
     asker: string;
     startedAt: number;
     where: { kind: string; name: string; nodeId?: string };
+    threadId?: string;
+    waiting?: true;
   }>;
   sites?: Array<{ name: string; live?: boolean; computerId?: string }>;
+  /** Chat names by id, and who may see each. A chat nobody is listed for is private to others. */
+  chats?: Record<string, { title?: string; seenBy: string[] }>;
   automations?: Array<{ name: string }>;
 }
 
@@ -138,11 +142,19 @@ export function world(f: Fakes = {}, file = ":memory:", fast = false) {
       state.events.push({ name, subject, payload: payload as Record<string, unknown> });
       return { id: "evt" };
     },
-    call: async (cap) => {
+    call: async (cap, input) => {
+      const asked = input as { id?: string; threadId?: string; waiting?: boolean };
+      if (cap === "threads.get")
+        return { thread: { threadId: asked.threadId, title: state.fakes.chats?.[asked.threadId ?? ""]?.title } };
       const c = calls[cap];
       if (!c) throw new Error(`no ${cap}`);
+      if (cap === "engine.turns.running" && asked.waiting !== true) {
+        const out = c() as { turns: Array<{ waiting?: true }> };
+        return { turns: out.turns.filter((t) => t.waiting !== true) };
+      }
       return c();
     },
+    chatSees: async (person, r) => state.fakes.chats?.[r.id]?.seenBy.includes(person) === true,
     authorize: () => ({ effect: who.admin || who.kind === "service" ? "allow" : "deny" }),
   });
   const call = async (cap: string, input: Record<string, unknown>, who: Caller = admin): Promise<any> => {

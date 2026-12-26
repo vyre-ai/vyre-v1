@@ -13,9 +13,11 @@ A Vyre form writes straight into a list, so it is the first choice for collectin
 - Build a site with its own form when the form is one part of a larger page or app, or needs logic a form cannot hold. Send its answers to a list with `records_create` from your own backend.
 
 ## Build
+0. Only a Team Space can publish a form. When `forms_publish` says it does not work in this Space, tell the person that first, before you make a list or a form, and ask if a draft is still of use.
 1. The answers need a record type. `schema_describe` to find one, or make one first.
 2. `forms_create` on that record type. Every input maps to a field.
 3. `forms_fields_set` chooses Ask, Show or Hide for each field, prefill keys and steps. `forms_design_set` sets the look, conditional logic and thank-you page. `forms_update` sets the name, match rule, consent text and limits.
+   On a draft you choose the fields freely. `forms_design_set` and `forms_update` ask the person each time, so call each once, with everything in it, and only when the form needs it.
 4. Show the person the form as a visitor would see it. `forms_publish` is outward: call it when they asked for the form to be published, and say who can open it and what the consent text is. Ask only when the audience is not clear. It returns the link and an embed.
 
 ## Where answers go

@@ -95,6 +95,12 @@ test(
         return goal;
       };
       assert.equal((await read("open_deal")).progress.value, 2, "a list the agent may read counts");
+      const asked = (await ok(d, "gate.holds.list", { states: ["held"] })).holds as Any[];
+      assert.deepEqual(asked.map((x) => x.capability ?? x.cap), [], "a goal that starts asks nobody for a yes that gives nothing");
+      const said = (await ok(d, "chat.messages.list", { threadId })).messages as Any[];
+      const drafted = said.map((m) => String(m.body)).filter((b) => b.startsWith("Goal drafted"));
+      assert.equal(drafted.length, 2);
+      assert.ok(drafted.every((b) => !b.includes("Press Start")), `the line stays true after the start: ${drafted[0]}`);
       const secret = await read("secret_deal");
       assert.equal(secret.progress.value, undefined, "a list closed to the agent is not read through its owner");
       assert.match(secret.progress.error, /save its finish line/);

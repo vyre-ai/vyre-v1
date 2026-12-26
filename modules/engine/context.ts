@@ -11,6 +11,7 @@ import { payLine } from "../../agent/src/accounts/paid.ts";
 import { modelName } from "./model-fallback.ts";
 import { firstWords, isStarter, profileGiven, roleGiven, screenGiven, talkGiven } from "./given-memory.ts";
 import type { From } from "./given-memory.ts";
+import { PAGE_READ, pageShown } from "./own-page.ts";
 import type { Read } from "../../host/src/seams/answer-names.ts";
 import { intoChat } from "./into-chat.ts";
 import type { ChatCall } from "./into-chat.ts";
@@ -35,7 +36,7 @@ import { CAPABILITY_MAP } from "./capability-map.ts";
 /** The titles of the chats the Vault (Add to Automations) and the step picker (Build a connector) start, and the skill they run on. */
 /** How to name a record, file, task or chat in a reply: by link, never by id. */
 export const NAMING =
-  "Name a record, file, task or chat as [[Name|id]], the name, a bar and its id, like [[Harbor Holdings|rec_01...]]. Never write a bare id (rec_..., file_..., task_...) in a reply; the reader sees the name as a link that opens it. The same form links an email thread or a calendar event, with the id a mail or calendar tool returned; for anything else write the name alone. Never name a tool, a capability or an id to the person (task_submit, use_tool, usr_..., or any name that starts with mcp__ such as mcp__vyre__terminal_run): say what you did in plain words, and name people and chats by their names.";
+  "Name a record, file, task or chat as [[Name|id]], the name, a bar and its id, like [[Harbor Holdings|rec_01...]]. Never write a bare id (rec_..., file_..., task_...) in a reply; the reader sees the name as a link that opens it. The same form links an email thread or a calendar event, with the id a mail or calendar tool returned; for anything else write the name alone. Never name a tool, a capability or an id to the person (task_submit, use_tool, usr_..., or any name that starts with mcp__ such as mcp__vyre__terminal_run): say what you did in plain words, and name people and chats by their names. Do not write about looking for, loading or calling a tool. Call a list or a table empty only after you have read its rows.";
 
 export { CONNECTOR_CHAT, CONNECTOR_SKILL, CRM_CHAT, CRM_SKILL };
 
@@ -596,7 +597,7 @@ function turnBuilder(d: ContextDeps, cache: ReadCache, chat: string, lookUp: Cal
     await Promise.all([...named].map((id) => d.call("access.principals.get", { principal: { kind: "person", id } }, asker)));
   }
 
-  /** The file text of AGENT.md in the agent's folder, cut. */
+  /** The file text of AGENT.md in the agent's folder, as much as a chat reads of it (own-page.ts). */
   async function agentMd(agent: Obj, asker: string): Promise<Told | undefined> {
     const folder = str(agent["folderId"]);
     if (!folder) return undefined;
@@ -605,11 +606,11 @@ function turnBuilder(d: ContextDeps, cache: ReadCache, chat: string, lookUp: Cal
       const f = arr(ls?.["files"]).find((x) => str(x["name"]) === "AGENT.md");
       const id = str(f?.["fileId"]) ?? str(f?.["id"]);
       if (!id) return undefined;
-      const body = await read<Obj>("files.read", { fileId: id, as: "text", length: 8_000 }, asker);
+      const body = await read<Obj>("files.read", { fileId: id, as: "text", length: PAGE_READ }, asker);
       const text = str(body?.["text"]);
       if (text === undefined) return undefined;
-      const shown = cutTo(text, 6_000);
-      return { text: shown, from: isStarter(shown, agent, f?.["version"], (t) => cutTo(t, 6_000)) ? [] : [{ type: "file", id }] };
+      const shown = pageShown(text);
+      return { text: shown, from: isStarter(shown, agent, f?.["version"], pageShown) ? [] : [{ type: "file", id }] };
     });
   }
 

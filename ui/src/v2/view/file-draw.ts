@@ -76,12 +76,14 @@ export function drawFile(k: FileScope, hooks: { bindImage(): void; bindFrame(): 
   const placeChoices = (): string => S.moveto !== undefined ? moveChoices(S.moveto) : `<div class="ch rise"><button class="co" data-a="placego"><span class="cl">Open ${E(F.place)}<i>Go to the project this file lives in</i></span></button>
   <button class="co" data-a="moveask"><span class="cl">Move it somewhere else<i>Say where, and it goes there</i></span></button>
   <button class="co" data-a="shareask"><span class="cl">Share it<i>Choose who can see it</i></span></button></div>`;
-  const head = (): string => {
+  /** A real sheet takes the whole window: its name is in the title bar already, and what is left to say is one quiet line. */
+  const grid = F.kind === "sheet" && F.sheet?.real === true;
+  const head = (note = ""): string => {
     const v0 = S.vers[0];
     // a name, a face and a date; the version, the place and what waits on you are each one press
     const by = v0 ? `<span class="by">${face(v0.who, 20)}${whoWord(v0.who)}</span><span class="tn">${E(v0.ago)}</span>` : "";
     return `<h1 class="hs"><span class="fn">${E(F.name)}</span></h1>
-  <p class="sub meta">${by}${w("vers", "Version " + (v0?.n ?? 1))}<span>in ${w("place", E(F.place))}</span>${sgCount()}</p>${S.popen ? placeChoices() : ""}`;
+  <p class="sub meta">${by}${w("vers", "Version " + (v0?.n ?? 1))}<span>in ${w("place", E(F.place))}</span>${sgCount()}${note ? `<span class="ld">${note}</span>` : ""}</p>${S.popen ? placeChoices() : ""}`;
   };
   const versions = (): string => {
     if (!S.vopen) return "";
@@ -321,7 +323,7 @@ export function drawFile(k: FileScope, hooks: { bindImage(): void; bindFrame(): 
   const working = S.work ? workLine(S.work.work, S.work.changed, S.work.said) : "";
   const ld = lead();
   const rest = F.kind === "sheet" || F.kind === "image" ? allRows() : "";
-  setMarkup(R, `<div class="sc${F.kind === "sheet" ? " fit" : ""}"><div class="col k-${E(F.kind)}">${head()}${working}${ld ? `<p class="ld grey">${ld}</p>` : ""}${versions()}${lookBanner()}<div class="bodyk">${body}</div>${rest ? `<div class="sgs">${rest}</div>` : ""}<div class="pad"></div></div></div>
+  setMarkup(R, `<div class="sc${F.kind === "sheet" ? " fit" : ""}${grid ? " grid" : ""}"><div class="col k-${E(F.kind)}">${grid ? head(ld) : head()}${working}${ld && !grid ? `<p class="ld grey">${ld}</p>` : ""}${versions()}${lookBanner()}<div class="bodyk">${body}</div>${rest ? `<div class="sgs">${rest}</div>` : ""}<div class="pad"></div></div></div>
     <div class="cmp"><div class="cc">${S.note ? `<p class="nt grey sm rise">${E(S.note)}${S.sent ? ` ${w("chat", "Open the chat")}` : ""}</p>` : ""}</div></div>`);
   R.dataset["ready"] = "1";
   const sc = R.querySelector<HTMLElement>(".sc");

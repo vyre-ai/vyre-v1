@@ -52,6 +52,8 @@ type Out = {
     consentText: string;
     captcha: boolean;
     rateLimit: number;
+    matchRule?: Array<string>;
+    uploadPolicy?: Record<string, unknown>;
     thankYou?: {
       text?: string;
       redirect?: string;
@@ -108,11 +110,15 @@ type Out = {
     "settings": {
       "captcha": true,
       "consentText": "example",
+      "matchRule": [
+        "example"
+      ],
       "rateLimit": 1,
       "thankYou": {
         "redirect": "example",
         "text": "example"
-      }
+      },
+      "uploadPolicy": {}
     },
     "theme": {}
   }

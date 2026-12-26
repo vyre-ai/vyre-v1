@@ -1,6 +1,6 @@
 // One command cuts a beta: the next number, the What's new from what went in since the last beta, and no push line unless the public copy is good.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -120,4 +120,33 @@ test("a repaired copy takes the place of the red one, and of nothing else", () =
   );
   // the same copy again needs no force
   assert.doesNotMatch(pushSteps("/r", "o/n", "2.0.1-beta.6", copy, copy)[0] ?? "", /force/);
+});
+
+test("a repair the last beta has and the shared version lacks stops the cut, by name", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vyre-cut-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const git = (...a: string[]) =>
+    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...a], { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  const put = (file: string, text: string) => {
+    fs.writeFileSync(path.join(dir, file), text);
+    git("add", file);
+    git("commit", "-q", "-m", file);
+  };
+  git("init", "-q", "-b", "shared");
+  put("a.ts", "as released\n");
+  git("remote", "add", "origin", dir);
+  git("tag", "v2.0.1-beta.7");
+  git("checkout", "-q", "-b", "hotfix");
+  put("repair.ts", "the repair\n");
+  git("update-ref", "refs/beta-source/2.0.1-beta.7", "HEAD");
+  git("checkout", "-q", "shared");
+  put("b.ts", "work goes on\n");
+  const cut = () =>
+    spawnSync(process.execPath, [path.join(import.meta.dirname, "cut-beta.ts"), "--to", "shared", "--notes-only"], { cwd: dir, encoding: "utf8", env: { ...process.env, LOOKED: "" } });
+  const refused = cut();
+  assert.equal(refused.status, 1, refused.stdout + refused.stderr);
+  assert.match(refused.stderr, /repair\.ts/);
+  git("cherry-pick", "hotfix");
+  const taken = cut();
+  assert.equal(taken.status, 0, taken.stdout + taken.stderr);
 });

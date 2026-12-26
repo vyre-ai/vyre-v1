@@ -16,6 +16,7 @@ import type { EraseCtx, EraseIn, Footprint } from "../../lib/erase-agent.ts";
 import { erase as erasePoints, sweep as sweepPoints } from "./checkpoints.ts";
 import { forgetPlacement } from "./placement-cache.ts";
 import { forgetProvider } from "./model-health.ts";
+import { closeLostTurns } from "./lost-turns.ts";
 import { createTurnEngine } from "../../agent/src/turn-engine/engine.ts";
 import type { EngineOptions, TurnEngine } from "../../agent/src/turn-engine/engine.ts";
 import { handlers as table } from "./handlers/index.ts";
@@ -32,6 +33,7 @@ import {
 import type { Db } from "./projections.ts";
 import type { Handler } from "../../host/src/invoke.ts";
 import { bridgeConsumers } from "./handlers/bridge.ts";
+import { stopCardConsumers } from "./stop-cards.ts";
 import { gateResumeConsumers } from "./handlers/gate-resume.ts";
 import { sweepWaits } from "./crew-waits.ts";
 import { sweepHandoffs } from "./handoffs.ts";
@@ -92,7 +94,17 @@ setImmediate(() => {
 }).unref();
 
 /** The runtime is built at boot, not at the first message, and recovers threads a dead host left mid-turn. */
+/** When each answer first looked lost (lost-turns.ts). */
+const lostSeen = new Map<string, number>();
+
 export const periodic = {
+  /** A round of its own: what it tells is sent when it returns (lost-turns.ts), so nothing slower that can fail may run after the closing in the same round. */
+  "engine.lost_turns": {
+    everyMs: 5_000,
+    run: (ctx: EngineCtx): void => {
+      closeLostTurns(ctx, lostSeen);
+    },
+  },
   "engine.runtime": {
     everyMs: 5_000,
     run: async (ctx: EngineCtx): Promise<void> => {
@@ -219,6 +231,7 @@ export const consumers = keptWhileStopping({
   ...withRuntime(bridgeConsumers),
   ...withRuntime(gateResumeConsumers),
   ...captureConsumers,
+  ...stopCardConsumers,
   /** A post in a project's Forum is something a quiet agent of that project may read (quiet-join.ts). */
   "engine.forum_posted": {
     on: ["forum.posted"],

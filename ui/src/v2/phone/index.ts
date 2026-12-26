@@ -323,9 +323,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     if (!(e.relatedTarget instanceof Element && e.relatedTarget.closest('.bs'))) leftName(e.target);
   }, { signal: ac.signal });
   el.addEventListener('keydown', (e) => {
-    if (e.key !== 'Enter' || picksAWord(e)) return;
-    if (u.menu?.step === 'newchannel') el.querySelector<HTMLElement>('[data-a="cmcreate"]')?.click();
-    else leftName(e.target);
+    if (e.key === 'Enter' && !picksAWord(e)) leftName(e.target);
   }, { signal: ac.signal });
   el.addEventListener('mousedown', (e) => {
     if (u.menu?.title && (e.target as Element).closest('.bs') && !(e.target as Element).closest('input')) e.preventDefault();

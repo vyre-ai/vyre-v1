@@ -15,22 +15,9 @@ export interface Carried {
   unclear: string[];
 }
 
-export function carried(cwd: string, release: string, next: string): Carried | "taken in" {
+/** What `next` would still gain, or clash on, if the change from `base` to `change` were laid over it. */
+function laid(cwd: string, b: string, n: string, r: string): { missing: string[]; unclear: string[] } {
   const git = (...a: string[]): string => execFileSync("git", a, { cwd, encoding: "utf8" }).trim();
-  const id = (name: string): string => git("rev-parse", "--verify", "--end-of-options", `${name}^{commit}`);
-  const [r, n] = [id(release), id(next)];
-  // every public copy is built on top of the last release, whether or not the repairs are in it
-  if (git("rev-list", "--first-parent", n).split("\n").includes(r))
-    throw new Error(`${next} is built on top of ${release}, as every public copy is: name the shared version instead`);
-  // Taken in on purpose is a merge of the release commit itself; from then on, later changes to the same lines are meant. A joined branch that was only started from the release says nothing about its repairs.
-  const joins = git("rev-list", "--merges", "--parents", n).split("\n");
-  if (joins.some((line) => line.split(" ").slice(2).includes(r))) return "taken in";
-  const saved = `refs/cleaned/${release}`;
-  if (spawnSync("git", ["rev-parse", "--verify", "--quiet", saved], { cwd }).status !== 0)
-    throw new Error(`the first cleaned copy of ${release} was not saved (${saved}), so nothing can be compared`);
-  const b = id(saved);
-  if (b === r)
-    throw new Error("the first cleaned copy and the release are the same commit, so there is nothing to compare");
   const m = spawnSync(
     "git",
     // .gitattributes keeps our side of generated files where that driver is set up; here they are compared like the rest
@@ -56,6 +43,37 @@ export function carried(cwd: string, release: string, next: string): Carried | "
   const missing = git("diff", "--name-only", "--no-renames", "-z", n, tree)
     .split("\0")
     .filter((f) => f && !unclear.includes(f));
+  return { missing, unclear };
+}
+
+/**
+ * The repairs of the last release that were made beside the shared version and never came into `next`, as files. `from` is the commit that release was cut from.
+ * On 26 Dec 2026 beta 7 was cut from beta 6 and two repairs; the shared version lacked one, and the next beta would have stopped the same company again.
+ * `carried` can not see that: those repairs were in the first cleaned copy already.
+ */
+export function leftBehind(cwd: string, from: string, next: string): string[] {
+  const base = execFileSync("git", ["merge-base", from, next], { cwd, encoding: "utf8" }).trim();
+  const { missing, unclear } = laid(cwd, base, next, from);
+  return [...missing, ...unclear].sort();
+}
+
+export function carried(cwd: string, release: string, next: string): Carried | "taken in" {
+  const git = (...a: string[]): string => execFileSync("git", a, { cwd, encoding: "utf8" }).trim();
+  const id = (name: string): string => git("rev-parse", "--verify", "--end-of-options", `${name}^{commit}`);
+  const [r, n] = [id(release), id(next)];
+  // every public copy is built on top of the last release, whether or not the repairs are in it
+  if (git("rev-list", "--first-parent", n).split("\n").includes(r))
+    throw new Error(`${next} is built on top of ${release}, as every public copy is: name the shared version instead`);
+  // Taken in on purpose is a merge of the release commit itself; from then on, later changes to the same lines are meant. A joined branch that was only started from the release says nothing about its repairs.
+  const joins = git("rev-list", "--merges", "--parents", n).split("\n");
+  if (joins.some((line) => line.split(" ").slice(2).includes(r))) return "taken in";
+  const saved = `refs/cleaned/${release}`;
+  if (spawnSync("git", ["rev-parse", "--verify", "--quiet", saved], { cwd }).status !== 0)
+    throw new Error(`the first cleaned copy of ${release} was not saved (${saved}), so nothing can be compared`);
+  const b = id(saved);
+  if (b === r)
+    throw new Error("the first cleaned copy and the release are the same commit, so there is nothing to compare");
+  const { missing, unclear } = laid(cwd, b, n, r);
   const compared = git("diff", "--name-only", "--no-renames", "-z", b, r).split("\0").filter(Boolean).length;
   return { compared, missing, unclear };
 }

@@ -120,7 +120,7 @@ const diffItem = t.obj({
   field: t.opt(fieldKey),
   summary: t.str(),
   destructive: t.bool(),
-  affectedRows: t.int({ minimum: 0 }),
+  affectedRows: t.opt(t.int({ minimum: 0, description: "Rows already there that this item changes; absent when it can not change any, which says nothing about how many rows the type has" })),
   lost: t.opt(t.int({ minimum: 0, description: "field.retype only: how many of those values do not fit the new kind and are emptied" })),
   copiedToTrash: t.bool(),
 });

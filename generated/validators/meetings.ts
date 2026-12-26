@@ -48,13 +48,13 @@ if ("eventId" in o374) lf(o374["eventId"], p + "/eventId", e, L180);
 
 function d_s_90d8313cf5(v: unknown, p: string, e: string[]): void {
 {
-const x806 = v;
-const g806 = typeOf(x806);
-const b806: string[] = []; lf(x806, p, b806, L4); if (b806.length) e.push(...b806);
-if (g806 === "array") {
-if (g806 === 'array') { const a806 = x806 as unknown[];
-for (let i806 = 0; i806 < a806.length; i806++) {
-d_s_f953700f1c(a806[i806], p + '/' + i806, e);
+const x804 = v;
+const g804 = typeOf(x804);
+const b804: string[] = []; lf(x804, p, b804, L4); if (b804.length) e.push(...b804);
+if (g804 === "array") {
+if (g804 === 'array') { const a804 = x804 as unknown[];
+for (let i804 = 0; i804 < a804.length; i804++) {
+d_s_f953700f1c(a804[i804], p + '/' + i804, e);
 }
 }
 }
@@ -201,18 +201,18 @@ if ("error" in o1408) lf(o1408["error"], p + "/error", e, L1);
 
 function c1392_in(v: unknown, p: string, e: string[]): void {
 {
-const x5094 = v;
-const g5094 = typeOf(x5094);
-const b5094: string[] = []; lf(x5094, p, b5094, L0); if (b5094.length) e.push(...b5094);
-if (g5094 === "object") {
-if (g5094 === 'object') { const o5094 = x5094 as Record<string, unknown>;
-if (!("meetingId" in o5094)) e.push(p + "/meetingId" + ': required');
-if (!("source" in o5094)) e.push(p + "/source" + ': required');
-if ("meetingId" in o5094) lf(o5094["meetingId"], p + "/meetingId", e, L35);
-if ("source" in o5094) lf(o5094["source"], p + "/source", e, L950);
-if ("providerRef" in o5094) lf(o5094["providerRef"], p + "/providerRef", e, L1);
-if ("fileId" in o5094) lf(o5094["fileId"], p + "/fileId", e, L41);
-if ("transcriptText" in o5094) lf(o5094["transcriptText"], p + "/transcriptText", e, L1);
+const x5096 = v;
+const g5096 = typeOf(x5096);
+const b5096: string[] = []; lf(x5096, p, b5096, L0); if (b5096.length) e.push(...b5096);
+if (g5096 === "object") {
+if (g5096 === 'object') { const o5096 = x5096 as Record<string, unknown>;
+if (!("meetingId" in o5096)) e.push(p + "/meetingId" + ': required');
+if (!("source" in o5096)) e.push(p + "/source" + ': required');
+if ("meetingId" in o5096) lf(o5096["meetingId"], p + "/meetingId", e, L35);
+if ("source" in o5096) lf(o5096["source"], p + "/source", e, L950);
+if ("providerRef" in o5096) lf(o5096["providerRef"], p + "/providerRef", e, L1);
+if ("fileId" in o5096) lf(o5096["fileId"], p + "/fileId", e, L41);
+if ("transcriptText" in o5096) lf(o5096["transcriptText"], p + "/transcriptText", e, L1);
 }
 }
 }
@@ -220,47 +220,19 @@ if ("transcriptText" in o5094) lf(o5094["transcriptText"], p + "/transcriptText"
 
 function c1392_out(v: unknown, p: string, e: string[]): void {
 {
-const x5095 = v;
-const g5095 = typeOf(x5095);
-const b5095: string[] = []; lf(x5095, p, b5095, L0); if (b5095.length) e.push(...b5095);
-if (g5095 === "object") {
-if (g5095 === 'object') { const o5095 = x5095 as Record<string, unknown>;
-if (!("runId" in o5095)) e.push(p + "/runId" + ': required');
-if ("runId" in o5095) lf(o5095["runId"], p + "/runId", e, L40);
+const x5097 = v;
+const g5097 = typeOf(x5097);
+const b5097: string[] = []; lf(x5097, p, b5097, L0); if (b5097.length) e.push(...b5097);
+if (g5097 === "object") {
+if (g5097 === 'object') { const o5097 = x5097 as Record<string, unknown>;
+if (!("runId" in o5097)) e.push(p + "/runId" + ': required');
+if ("runId" in o5097) lf(o5097["runId"], p + "/runId", e, L40);
 }
 }
 }
 }
 
 function c1393_in(v: unknown, p: string, e: string[]): void {
-{
-const x5096 = v;
-const g5096 = typeOf(x5096);
-const b5096: string[] = []; lf(x5096, p, b5096, L0); if (b5096.length) e.push(...b5096);
-if (g5096 === "object") {
-if (g5096 === 'object') { const o5096 = x5096 as Record<string, unknown>;
-if (!("meetingId" in o5096)) e.push(p + "/meetingId" + ': required');
-if ("meetingId" in o5096) lf(o5096["meetingId"], p + "/meetingId", e, L35);
-}
-}
-}
-}
-
-function c1393_out(v: unknown, p: string, e: string[]): void {
-{
-const x5097 = v;
-const g5097 = typeOf(x5097);
-const b5097: string[] = []; lf(x5097, p, b5097, L0); if (b5097.length) e.push(...b5097);
-if (g5097 === "object") {
-if (g5097 === 'object') { const o5097 = x5097 as Record<string, unknown>;
-if (!("meetingId" in o5097)) e.push(p + "/meetingId" + ': required');
-if ("meetingId" in o5097) lf(o5097["meetingId"], p + "/meetingId", e, L35);
-}
-}
-}
-}
-
-function c1394_in(v: unknown, p: string, e: string[]): void {
 {
 const x5098 = v;
 const g5098 = typeOf(x5098);
@@ -269,16 +241,44 @@ if (g5098 === "object") {
 if (g5098 === 'object') { const o5098 = x5098 as Record<string, unknown>;
 if (!("meetingId" in o5098)) e.push(p + "/meetingId" + ': required');
 if ("meetingId" in o5098) lf(o5098["meetingId"], p + "/meetingId", e, L35);
-if ("itemIds" in o5098) {
+}
+}
+}
+}
+
+function c1393_out(v: unknown, p: string, e: string[]): void {
 {
-const x5099 = o5098["itemIds"];
+const x5099 = v;
 const g5099 = typeOf(x5099);
-const b5099: string[] = []; lf(x5099, p + "/itemIds", b5099, L4); if (b5099.length) e.push(...b5099);
-if (g5099 === "array") {
-if (g5099 === 'array') { const a5099 = x5099 as unknown[];
-if (a5099.length < 1) e.push(p + "/itemIds" + ': too few items');
-for (let i5099 = 0; i5099 < a5099.length; i5099++) {
-lf(a5099[i5099], p + "/itemIds" + '/' + i5099, e, L1);
+const b5099: string[] = []; lf(x5099, p, b5099, L0); if (b5099.length) e.push(...b5099);
+if (g5099 === "object") {
+if (g5099 === 'object') { const o5099 = x5099 as Record<string, unknown>;
+if (!("meetingId" in o5099)) e.push(p + "/meetingId" + ': required');
+if ("meetingId" in o5099) lf(o5099["meetingId"], p + "/meetingId", e, L35);
+}
+}
+}
+}
+
+function c1394_in(v: unknown, p: string, e: string[]): void {
+{
+const x5100 = v;
+const g5100 = typeOf(x5100);
+const b5100: string[] = []; lf(x5100, p, b5100, L0); if (b5100.length) e.push(...b5100);
+if (g5100 === "object") {
+if (g5100 === 'object') { const o5100 = x5100 as Record<string, unknown>;
+if (!("meetingId" in o5100)) e.push(p + "/meetingId" + ': required');
+if ("meetingId" in o5100) lf(o5100["meetingId"], p + "/meetingId", e, L35);
+if ("itemIds" in o5100) {
+{
+const x5101 = o5100["itemIds"];
+const g5101 = typeOf(x5101);
+const b5101: string[] = []; lf(x5101, p + "/itemIds", b5101, L4); if (b5101.length) e.push(...b5101);
+if (g5101 === "array") {
+if (g5101 === 'array') { const a5101 = x5101 as unknown[];
+if (a5101.length < 1) e.push(p + "/itemIds" + ': too few items');
+for (let i5101 = 0; i5101 < a5101.length; i5101++) {
+lf(a5101[i5101], p + "/itemIds" + '/' + i5101, e, L1);
 }
 }
 }
@@ -291,17 +291,17 @@ lf(a5099[i5099], p + "/itemIds" + '/' + i5099, e, L1);
 
 function c1394_out(v: unknown, p: string, e: string[]): void {
 {
-const x5100 = v;
-const g5100 = typeOf(x5100);
-const b5100: string[] = []; lf(x5100, p, b5100, L0); if (b5100.length) e.push(...b5100);
-if (g5100 === "object") {
-if (g5100 === 'object') { const o5100 = x5100 as Record<string, unknown>;
-if (!("meetingId" in o5100)) e.push(p + "/meetingId" + ': required');
-if (!("state" in o5100)) e.push(p + "/state" + ': required');
-if (!("items" in o5100)) e.push(p + "/items" + ': required');
-if ("meetingId" in o5100) lf(o5100["meetingId"], p + "/meetingId", e, L35);
-if ("state" in o5100) lf(o5100["state"], p + "/state", e, L951);
-if ("items" in o5100) d_s_90d8313cf5(o5100["items"], p + "/items", e);
+const x5102 = v;
+const g5102 = typeOf(x5102);
+const b5102: string[] = []; lf(x5102, p, b5102, L0); if (b5102.length) e.push(...b5102);
+if (g5102 === "object") {
+if (g5102 === 'object') { const o5102 = x5102 as Record<string, unknown>;
+if (!("meetingId" in o5102)) e.push(p + "/meetingId" + ': required');
+if (!("state" in o5102)) e.push(p + "/state" + ': required');
+if (!("items" in o5102)) e.push(p + "/items" + ': required');
+if ("meetingId" in o5102) lf(o5102["meetingId"], p + "/meetingId", e, L35);
+if ("state" in o5102) lf(o5102["state"], p + "/state", e, L951);
+if ("items" in o5102) d_s_90d8313cf5(o5102["items"], p + "/items", e);
 }
 }
 }
@@ -309,75 +309,75 @@ if ("items" in o5100) d_s_90d8313cf5(o5100["items"], p + "/items", e);
 
 function c1395_in(v: unknown, p: string, e: string[]): void {
 {
-const x5101 = v;
-const g5101 = typeOf(x5101);
-const b5101: string[] = []; lf(x5101, p, b5101, L0); if (b5101.length) e.push(...b5101);
-if (g5101 === "object") {
-if (g5101 === 'object') { const o5101 = x5101 as Record<string, unknown>;
-if (!("meetingId" in o5101)) e.push(p + "/meetingId" + ': required');
-if (!("itemId" in o5101)) e.push(p + "/itemId" + ': required');
-if ("meetingId" in o5101) lf(o5101["meetingId"], p + "/meetingId", e, L35);
-if ("itemId" in o5101) lf(o5101["itemId"], p + "/itemId", e, L1);
-if ("title" in o5101) lf(o5101["title"], p + "/title", e, L850);
-if ("assignee" in o5101) lf(o5101["assignee"], p + "/assignee", e, L22);
-if ("due" in o5101) {
-{
-const x5102 = o5101["due"];
-const t5102_0: string[] = [];
-lf(x5102, p + "/due", t5102_0, L11);
-const t5102_1: string[] = [];
-lf(x5102, p + "/due", t5102_1, L88);
-if (![t5102_0, t5102_1].some((x) => x.length === 0)) e.push(p + "/due" + ': matches none of anyOf');
-}
-}
-if ("why" in o5101) lf(o5101["why"], p + "/why", e, L1);
-if ("changes" in o5101) {
-{
-const x5103 = o5101["changes"];
+const x5103 = v;
 const g5103 = typeOf(x5103);
-const b5103: string[] = []; lf(x5103, p + "/changes", b5103, L4); if (b5103.length) e.push(...b5103);
-if (g5103 === "array") {
-if (g5103 === 'array') { const a5103 = x5103 as unknown[];
-for (let i5103 = 0; i5103 < a5103.length; i5103++) {
+const b5103: string[] = []; lf(x5103, p, b5103, L0); if (b5103.length) e.push(...b5103);
+if (g5103 === "object") {
+if (g5103 === 'object') { const o5103 = x5103 as Record<string, unknown>;
+if (!("meetingId" in o5103)) e.push(p + "/meetingId" + ': required');
+if (!("itemId" in o5103)) e.push(p + "/itemId" + ': required');
+if ("meetingId" in o5103) lf(o5103["meetingId"], p + "/meetingId", e, L35);
+if ("itemId" in o5103) lf(o5103["itemId"], p + "/itemId", e, L1);
+if ("title" in o5103) lf(o5103["title"], p + "/title", e, L850);
+if ("assignee" in o5103) lf(o5103["assignee"], p + "/assignee", e, L22);
+if ("due" in o5103) {
 {
-const x5104 = a5103[i5103];
-const g5104 = typeOf(x5104);
-const b5104: string[] = []; lf(x5104, p + "/changes" + '/' + i5103, b5104, L0); if (b5104.length) e.push(...b5104);
-if (g5104 === "object") {
-if (g5104 === 'object') { const o5104 = x5104 as Record<string, unknown>;
-if (!("field" in o5104)) e.push(p + "/changes" + '/' + i5103 + "/field" + ': required');
-if (!("to" in o5104)) e.push(p + "/changes" + '/' + i5103 + "/to" + ': required');
-if ("field" in o5104) lf(o5104["field"], p + "/changes" + '/' + i5103 + "/field", e, L1);
-if ("to" in o5104) lf(o5104["to"], p + "/changes" + '/' + i5103 + "/to", e, L1);
+const x5104 = o5103["due"];
+const t5104_0: string[] = [];
+lf(x5104, p + "/due", t5104_0, L11);
+const t5104_1: string[] = [];
+lf(x5104, p + "/due", t5104_1, L88);
+if (![t5104_0, t5104_1].some((x) => x.length === 0)) e.push(p + "/due" + ': matches none of anyOf');
 }
 }
-}
-}
-}
-}
-}
-}
-if ("note" in o5101) lf(o5101["note"], p + "/note", e, L124);
-if ("to" in o5101) {
+if ("why" in o5103) lf(o5103["why"], p + "/why", e, L1);
+if ("changes" in o5103) {
 {
-const x5105 = o5101["to"];
+const x5105 = o5103["changes"];
 const g5105 = typeOf(x5105);
-const b5105: string[] = []; lf(x5105, p + "/to", b5105, L4); if (b5105.length) e.push(...b5105);
+const b5105: string[] = []; lf(x5105, p + "/changes", b5105, L4); if (b5105.length) e.push(...b5105);
 if (g5105 === "array") {
 if (g5105 === 'array') { const a5105 = x5105 as unknown[];
-if (a5105.length < 1) e.push(p + "/to" + ': too few items');
 for (let i5105 = 0; i5105 < a5105.length; i5105++) {
-d_s_25d114c9ac(a5105[i5105], p + "/to" + '/' + i5105, e);
+{
+const x5106 = a5105[i5105];
+const g5106 = typeOf(x5106);
+const b5106: string[] = []; lf(x5106, p + "/changes" + '/' + i5105, b5106, L0); if (b5106.length) e.push(...b5106);
+if (g5106 === "object") {
+if (g5106 === 'object') { const o5106 = x5106 as Record<string, unknown>;
+if (!("field" in o5106)) e.push(p + "/changes" + '/' + i5105 + "/field" + ': required');
+if (!("to" in o5106)) e.push(p + "/changes" + '/' + i5105 + "/to" + ': required');
+if ("field" in o5106) lf(o5106["field"], p + "/changes" + '/' + i5105 + "/field", e, L1);
+if ("to" in o5106) lf(o5106["to"], p + "/changes" + '/' + i5105 + "/to", e, L1);
 }
 }
 }
 }
 }
-if ("subject" in o5101) lf(o5101["subject"], p + "/subject", e, L850);
-if ("text" in o5101) lf(o5101["text"], p + "/text", e, L952);
-if ("send" in o5101) lf(o5101["send"], p + "/send", e, L555);
-if ("startsAt" in o5101) lf(o5101["startsAt"], p + "/startsAt", e, L11);
-if ("endsAt" in o5101) lf(o5101["endsAt"], p + "/endsAt", e, L11);
+}
+}
+}
+if ("note" in o5103) lf(o5103["note"], p + "/note", e, L124);
+if ("to" in o5103) {
+{
+const x5107 = o5103["to"];
+const g5107 = typeOf(x5107);
+const b5107: string[] = []; lf(x5107, p + "/to", b5107, L4); if (b5107.length) e.push(...b5107);
+if (g5107 === "array") {
+if (g5107 === 'array') { const a5107 = x5107 as unknown[];
+if (a5107.length < 1) e.push(p + "/to" + ': too few items');
+for (let i5107 = 0; i5107 < a5107.length; i5107++) {
+d_s_25d114c9ac(a5107[i5107], p + "/to" + '/' + i5107, e);
+}
+}
+}
+}
+}
+if ("subject" in o5103) lf(o5103["subject"], p + "/subject", e, L850);
+if ("text" in o5103) lf(o5103["text"], p + "/text", e, L952);
+if ("send" in o5103) lf(o5103["send"], p + "/send", e, L555);
+if ("startsAt" in o5103) lf(o5103["startsAt"], p + "/startsAt", e, L11);
+if ("endsAt" in o5103) lf(o5103["endsAt"], p + "/endsAt", e, L11);
 }
 }
 }
@@ -385,13 +385,13 @@ if ("endsAt" in o5101) lf(o5101["endsAt"], p + "/endsAt", e, L11);
 
 function c1395_out(v: unknown, p: string, e: string[]): void {
 {
-const x5106 = v;
-const g5106 = typeOf(x5106);
-const b5106: string[] = []; lf(x5106, p, b5106, L0); if (b5106.length) e.push(...b5106);
-if (g5106 === "object") {
-if (g5106 === 'object') { const o5106 = x5106 as Record<string, unknown>;
-if (!("item" in o5106)) e.push(p + "/item" + ': required');
-if ("item" in o5106) d_s_f953700f1c(o5106["item"], p + "/item", e);
+const x5108 = v;
+const g5108 = typeOf(x5108);
+const b5108: string[] = []; lf(x5108, p, b5108, L0); if (b5108.length) e.push(...b5108);
+if (g5108 === "object") {
+if (g5108 === 'object') { const o5108 = x5108 as Record<string, unknown>;
+if (!("item" in o5108)) e.push(p + "/item" + ': required');
+if ("item" in o5108) d_s_f953700f1c(o5108["item"], p + "/item", e);
 }
 }
 }
@@ -399,13 +399,13 @@ if ("item" in o5106) d_s_f953700f1c(o5106["item"], p + "/item", e);
 
 function c1396_in(v: unknown, p: string, e: string[]): void {
 {
-const x5107 = v;
-const g5107 = typeOf(x5107);
-const b5107: string[] = []; lf(x5107, p, b5107, L0); if (b5107.length) e.push(...b5107);
-if (g5107 === "object") {
-if (g5107 === 'object') { const o5107 = x5107 as Record<string, unknown>;
-if (!("meetingId" in o5107)) e.push(p + "/meetingId" + ': required');
-if ("meetingId" in o5107) lf(o5107["meetingId"], p + "/meetingId", e, L35);
+const x5109 = v;
+const g5109 = typeOf(x5109);
+const b5109: string[] = []; lf(x5109, p, b5109, L0); if (b5109.length) e.push(...b5109);
+if (g5109 === "object") {
+if (g5109 === 'object') { const o5109 = x5109 as Record<string, unknown>;
+if (!("meetingId" in o5109)) e.push(p + "/meetingId" + ': required');
+if ("meetingId" in o5109) lf(o5109["meetingId"], p + "/meetingId", e, L35);
 }
 }
 }
@@ -413,102 +413,102 @@ if ("meetingId" in o5107) lf(o5107["meetingId"], p + "/meetingId", e, L35);
 
 function c1396_out(v: unknown, p: string, e: string[]): void {
 {
-const x5108 = v;
-const g5108 = typeOf(x5108);
-const b5108: string[] = []; lf(x5108, p, b5108, L0); if (b5108.length) e.push(...b5108);
-if (g5108 === "object") {
-if (g5108 === 'object') { const o5108 = x5108 as Record<string, unknown>;
-if (!("meetingId" in o5108)) e.push(p + "/meetingId" + ': required');
-if (!("title" in o5108)) e.push(p + "/title" + ': required');
-if (!("startsAt" in o5108)) e.push(p + "/startsAt" + ': required');
-if (!("attendees" in o5108)) e.push(p + "/attendees" + ': required');
-if (!("state" in o5108)) e.push(p + "/state" + ': required');
-if (!("decisions" in o5108)) e.push(p + "/decisions" + ': required');
-if (!("questions" in o5108)) e.push(p + "/questions" + ': required');
-if (!("items" in o5108)) e.push(p + "/items" + ': required');
-if (!("shared" in o5108)) e.push(p + "/shared" + ': required');
-if ("meetingId" in o5108) lf(o5108["meetingId"], p + "/meetingId", e, L35);
-if ("title" in o5108) lf(o5108["title"], p + "/title", e, L1);
-if ("startsAt" in o5108) lf(o5108["startsAt"], p + "/startsAt", e, L11);
-if ("endsAt" in o5108) lf(o5108["endsAt"], p + "/endsAt", e, L11);
-if ("attendees" in o5108) {
-{
-const x5109 = o5108["attendees"];
-const g5109 = typeOf(x5109);
-const b5109: string[] = []; lf(x5109, p + "/attendees", b5109, L4); if (b5109.length) e.push(...b5109);
-if (g5109 === "array") {
-if (g5109 === 'array') { const a5109 = x5109 as unknown[];
-for (let i5109 = 0; i5109 < a5109.length; i5109++) {
-{
-const x5110 = a5109[i5109];
+const x5110 = v;
 const g5110 = typeOf(x5110);
-const b5110: string[] = []; lf(x5110, p + "/attendees" + '/' + i5109, b5110, L0); if (b5110.length) e.push(...b5110);
+const b5110: string[] = []; lf(x5110, p, b5110, L0); if (b5110.length) e.push(...b5110);
 if (g5110 === "object") {
 if (g5110 === 'object') { const o5110 = x5110 as Record<string, unknown>;
-if (!("name" in o5110)) e.push(p + "/attendees" + '/' + i5109 + "/name" + ': required');
-if ("name" in o5110) lf(o5110["name"], p + "/attendees" + '/' + i5109 + "/name", e, L1);
-if ("email" in o5110) lf(o5110["email"], p + "/attendees" + '/' + i5109 + "/email", e, L6);
-if ("recordId" in o5110) lf(o5110["recordId"], p + "/attendees" + '/' + i5109 + "/recordId", e, L35);
-}
-}
-}
-}
-}
-}
-}
-}
-if ("state" in o5108) lf(o5108["state"], p + "/state", e, L951);
-if ("summary" in o5108) lf(o5108["summary"], p + "/summary", e, L1);
-if ("decisions" in o5108) {
+if (!("meetingId" in o5110)) e.push(p + "/meetingId" + ': required');
+if (!("title" in o5110)) e.push(p + "/title" + ': required');
+if (!("startsAt" in o5110)) e.push(p + "/startsAt" + ': required');
+if (!("attendees" in o5110)) e.push(p + "/attendees" + ': required');
+if (!("state" in o5110)) e.push(p + "/state" + ': required');
+if (!("decisions" in o5110)) e.push(p + "/decisions" + ': required');
+if (!("questions" in o5110)) e.push(p + "/questions" + ': required');
+if (!("items" in o5110)) e.push(p + "/items" + ': required');
+if (!("shared" in o5110)) e.push(p + "/shared" + ': required');
+if ("meetingId" in o5110) lf(o5110["meetingId"], p + "/meetingId", e, L35);
+if ("title" in o5110) lf(o5110["title"], p + "/title", e, L1);
+if ("startsAt" in o5110) lf(o5110["startsAt"], p + "/startsAt", e, L11);
+if ("endsAt" in o5110) lf(o5110["endsAt"], p + "/endsAt", e, L11);
+if ("attendees" in o5110) {
 {
-const x5111 = o5108["decisions"];
+const x5111 = o5110["attendees"];
 const g5111 = typeOf(x5111);
-const b5111: string[] = []; lf(x5111, p + "/decisions", b5111, L4); if (b5111.length) e.push(...b5111);
+const b5111: string[] = []; lf(x5111, p + "/attendees", b5111, L4); if (b5111.length) e.push(...b5111);
 if (g5111 === "array") {
 if (g5111 === 'array') { const a5111 = x5111 as unknown[];
 for (let i5111 = 0; i5111 < a5111.length; i5111++) {
-lf(a5111[i5111], p + "/decisions" + '/' + i5111, e, L1);
-}
-}
-}
-}
-}
-if ("questions" in o5108) {
 {
-const x5112 = o5108["questions"];
+const x5112 = a5111[i5111];
 const g5112 = typeOf(x5112);
-const b5112: string[] = []; lf(x5112, p + "/questions", b5112, L4); if (b5112.length) e.push(...b5112);
-if (g5112 === "array") {
-if (g5112 === 'array') { const a5112 = x5112 as unknown[];
-for (let i5112 = 0; i5112 < a5112.length; i5112++) {
-lf(a5112[i5112], p + "/questions" + '/' + i5112, e, L1);
+const b5112: string[] = []; lf(x5112, p + "/attendees" + '/' + i5111, b5112, L0); if (b5112.length) e.push(...b5112);
+if (g5112 === "object") {
+if (g5112 === 'object') { const o5112 = x5112 as Record<string, unknown>;
+if (!("name" in o5112)) e.push(p + "/attendees" + '/' + i5111 + "/name" + ': required');
+if ("name" in o5112) lf(o5112["name"], p + "/attendees" + '/' + i5111 + "/name", e, L1);
+if ("email" in o5112) lf(o5112["email"], p + "/attendees" + '/' + i5111 + "/email", e, L6);
+if ("recordId" in o5112) lf(o5112["recordId"], p + "/attendees" + '/' + i5111 + "/recordId", e, L35);
 }
 }
 }
 }
 }
-if ("items" in o5108) d_s_90d8313cf5(o5108["items"], p + "/items", e);
-if ("preparedAt" in o5108) lf(o5108["preparedAt"], p + "/preparedAt", e, L11);
-if ("taskId" in o5108) lf(o5108["taskId"], p + "/taskId", e, L65);
-if ("agentId" in o5108) lf(o5108["agentId"], p + "/agentId", e, L18);
-if ("shared" in o5108) {
+}
+}
+}
+if ("state" in o5110) lf(o5110["state"], p + "/state", e, L951);
+if ("summary" in o5110) lf(o5110["summary"], p + "/summary", e, L1);
+if ("decisions" in o5110) {
 {
-const x5113 = o5108["shared"];
+const x5113 = o5110["decisions"];
 const g5113 = typeOf(x5113);
-const b5113: string[] = []; lf(x5113, p + "/shared", b5113, L4); if (b5113.length) e.push(...b5113);
+const b5113: string[] = []; lf(x5113, p + "/decisions", b5113, L4); if (b5113.length) e.push(...b5113);
 if (g5113 === "array") {
 if (g5113 === 'array') { const a5113 = x5113 as unknown[];
 for (let i5113 = 0; i5113 < a5113.length; i5113++) {
+lf(a5113[i5113], p + "/decisions" + '/' + i5113, e, L1);
+}
+}
+}
+}
+}
+if ("questions" in o5110) {
 {
-const x5114 = a5113[i5113];
+const x5114 = o5110["questions"];
 const g5114 = typeOf(x5114);
-const b5114: string[] = []; lf(x5114, p + "/shared" + '/' + i5113, b5114, L0); if (b5114.length) e.push(...b5114);
-if (g5114 === "object") {
-if (g5114 === 'object') { const o5114 = x5114 as Record<string, unknown>;
-if (!("type" in o5114)) e.push(p + "/shared" + '/' + i5113 + "/type" + ': required');
-if (!("id" in o5114)) e.push(p + "/shared" + '/' + i5113 + "/id" + ': required');
-if ("type" in o5114) lf(o5114["type"], p + "/shared" + '/' + i5113 + "/type", e, L953);
-if ("id" in o5114) lf(o5114["id"], p + "/shared" + '/' + i5113 + "/id", e, L1);
+const b5114: string[] = []; lf(x5114, p + "/questions", b5114, L4); if (b5114.length) e.push(...b5114);
+if (g5114 === "array") {
+if (g5114 === 'array') { const a5114 = x5114 as unknown[];
+for (let i5114 = 0; i5114 < a5114.length; i5114++) {
+lf(a5114[i5114], p + "/questions" + '/' + i5114, e, L1);
+}
+}
+}
+}
+}
+if ("items" in o5110) d_s_90d8313cf5(o5110["items"], p + "/items", e);
+if ("preparedAt" in o5110) lf(o5110["preparedAt"], p + "/preparedAt", e, L11);
+if ("taskId" in o5110) lf(o5110["taskId"], p + "/taskId", e, L65);
+if ("agentId" in o5110) lf(o5110["agentId"], p + "/agentId", e, L18);
+if ("shared" in o5110) {
+{
+const x5115 = o5110["shared"];
+const g5115 = typeOf(x5115);
+const b5115: string[] = []; lf(x5115, p + "/shared", b5115, L4); if (b5115.length) e.push(...b5115);
+if (g5115 === "array") {
+if (g5115 === 'array') { const a5115 = x5115 as unknown[];
+for (let i5115 = 0; i5115 < a5115.length; i5115++) {
+{
+const x5116 = a5115[i5115];
+const g5116 = typeOf(x5116);
+const b5116: string[] = []; lf(x5116, p + "/shared" + '/' + i5115, b5116, L0); if (b5116.length) e.push(...b5116);
+if (g5116 === "object") {
+if (g5116 === 'object') { const o5116 = x5116 as Record<string, unknown>;
+if (!("type" in o5116)) e.push(p + "/shared" + '/' + i5115 + "/type" + ': required');
+if (!("id" in o5116)) e.push(p + "/shared" + '/' + i5115 + "/id" + ': required');
+if ("type" in o5116) lf(o5116["type"], p + "/shared" + '/' + i5115 + "/type", e, L953);
+if ("id" in o5116) lf(o5116["id"], p + "/shared" + '/' + i5115 + "/id", e, L1);
 }
 }
 }
@@ -524,15 +524,15 @@ if ("id" in o5114) lf(o5114["id"], p + "/shared" + '/' + i5113 + "/id", e, L1);
 
 function c1397_in(v: unknown, p: string, e: string[]): void {
 {
-const x5115 = v;
-const g5115 = typeOf(x5115);
-const b5115: string[] = []; lf(x5115, p, b5115, L0); if (b5115.length) e.push(...b5115);
-if (g5115 === "object") {
-if (g5115 === 'object') { const o5115 = x5115 as Record<string, unknown>;
-if ("state" in o5115) lf(o5115["state"], p + "/state", e, L951);
-if ("recordId" in o5115) lf(o5115["recordId"], p + "/recordId", e, L35);
-if ("cursor" in o5115) lf(o5115["cursor"], p + "/cursor", e, L1);
-if ("limit" in o5115) lf(o5115["limit"], p + "/limit", e, L146);
+const x5117 = v;
+const g5117 = typeOf(x5117);
+const b5117: string[] = []; lf(x5117, p, b5117, L0); if (b5117.length) e.push(...b5117);
+if (g5117 === "object") {
+if (g5117 === 'object') { const o5117 = x5117 as Record<string, unknown>;
+if ("state" in o5117) lf(o5117["state"], p + "/state", e, L951);
+if ("recordId" in o5117) lf(o5117["recordId"], p + "/recordId", e, L35);
+if ("cursor" in o5117) lf(o5117["cursor"], p + "/cursor", e, L1);
+if ("limit" in o5117) lf(o5117["limit"], p + "/limit", e, L146);
 }
 }
 }
@@ -540,55 +540,55 @@ if ("limit" in o5115) lf(o5115["limit"], p + "/limit", e, L146);
 
 function c1397_out(v: unknown, p: string, e: string[]): void {
 {
-const x5116 = v;
-const g5116 = typeOf(x5116);
-const b5116: string[] = []; lf(x5116, p, b5116, L0); if (b5116.length) e.push(...b5116);
-if (g5116 === "object") {
-if (g5116 === 'object') { const o5116 = x5116 as Record<string, unknown>;
-if (!("meetings" in o5116)) e.push(p + "/meetings" + ': required');
-if (!("ready" in o5116)) e.push(p + "/ready" + ': required');
-if ("meetings" in o5116) {
-{
-const x5117 = o5116["meetings"];
-const g5117 = typeOf(x5117);
-const b5117: string[] = []; lf(x5117, p + "/meetings", b5117, L4); if (b5117.length) e.push(...b5117);
-if (g5117 === "array") {
-if (g5117 === 'array') { const a5117 = x5117 as unknown[];
-for (let i5117 = 0; i5117 < a5117.length; i5117++) {
-{
-const x5118 = a5117[i5117];
+const x5118 = v;
 const g5118 = typeOf(x5118);
-const b5118: string[] = []; lf(x5118, p + "/meetings" + '/' + i5117, b5118, L0); if (b5118.length) e.push(...b5118);
+const b5118: string[] = []; lf(x5118, p, b5118, L0); if (b5118.length) e.push(...b5118);
 if (g5118 === "object") {
 if (g5118 === 'object') { const o5118 = x5118 as Record<string, unknown>;
-if (!("meetingId" in o5118)) e.push(p + "/meetings" + '/' + i5117 + "/meetingId" + ': required');
-if (!("title" in o5118)) e.push(p + "/meetings" + '/' + i5117 + "/title" + ': required');
-if (!("startsAt" in o5118)) e.push(p + "/meetings" + '/' + i5117 + "/startsAt" + ': required');
-if (!("attendees" in o5118)) e.push(p + "/meetings" + '/' + i5117 + "/attendees" + ': required');
-if (!("state" in o5118)) e.push(p + "/meetings" + '/' + i5117 + "/state" + ': required');
-if (!("proposed" in o5118)) e.push(p + "/meetings" + '/' + i5117 + "/proposed" + ': required');
-if (!("done" in o5118)) e.push(p + "/meetings" + '/' + i5117 + "/done" + ': required');
-if ("meetingId" in o5118) lf(o5118["meetingId"], p + "/meetings" + '/' + i5117 + "/meetingId", e, L35);
-if ("title" in o5118) lf(o5118["title"], p + "/meetings" + '/' + i5117 + "/title", e, L1);
-if ("startsAt" in o5118) lf(o5118["startsAt"], p + "/meetings" + '/' + i5117 + "/startsAt", e, L11);
-if ("endsAt" in o5118) lf(o5118["endsAt"], p + "/meetings" + '/' + i5117 + "/endsAt", e, L11);
-if ("attendees" in o5118) {
+if (!("meetings" in o5118)) e.push(p + "/meetings" + ': required');
+if (!("ready" in o5118)) e.push(p + "/ready" + ': required');
+if ("meetings" in o5118) {
 {
-const x5119 = o5118["attendees"];
+const x5119 = o5118["meetings"];
 const g5119 = typeOf(x5119);
-const b5119: string[] = []; lf(x5119, p + "/meetings" + '/' + i5117 + "/attendees", b5119, L4); if (b5119.length) e.push(...b5119);
+const b5119: string[] = []; lf(x5119, p + "/meetings", b5119, L4); if (b5119.length) e.push(...b5119);
 if (g5119 === "array") {
 if (g5119 === 'array') { const a5119 = x5119 as unknown[];
 for (let i5119 = 0; i5119 < a5119.length; i5119++) {
-lf(a5119[i5119], p + "/meetings" + '/' + i5117 + "/attendees" + '/' + i5119, e, L1);
+{
+const x5120 = a5119[i5119];
+const g5120 = typeOf(x5120);
+const b5120: string[] = []; lf(x5120, p + "/meetings" + '/' + i5119, b5120, L0); if (b5120.length) e.push(...b5120);
+if (g5120 === "object") {
+if (g5120 === 'object') { const o5120 = x5120 as Record<string, unknown>;
+if (!("meetingId" in o5120)) e.push(p + "/meetings" + '/' + i5119 + "/meetingId" + ': required');
+if (!("title" in o5120)) e.push(p + "/meetings" + '/' + i5119 + "/title" + ': required');
+if (!("startsAt" in o5120)) e.push(p + "/meetings" + '/' + i5119 + "/startsAt" + ': required');
+if (!("attendees" in o5120)) e.push(p + "/meetings" + '/' + i5119 + "/attendees" + ': required');
+if (!("state" in o5120)) e.push(p + "/meetings" + '/' + i5119 + "/state" + ': required');
+if (!("proposed" in o5120)) e.push(p + "/meetings" + '/' + i5119 + "/proposed" + ': required');
+if (!("done" in o5120)) e.push(p + "/meetings" + '/' + i5119 + "/done" + ': required');
+if ("meetingId" in o5120) lf(o5120["meetingId"], p + "/meetings" + '/' + i5119 + "/meetingId", e, L35);
+if ("title" in o5120) lf(o5120["title"], p + "/meetings" + '/' + i5119 + "/title", e, L1);
+if ("startsAt" in o5120) lf(o5120["startsAt"], p + "/meetings" + '/' + i5119 + "/startsAt", e, L11);
+if ("endsAt" in o5120) lf(o5120["endsAt"], p + "/meetings" + '/' + i5119 + "/endsAt", e, L11);
+if ("attendees" in o5120) {
+{
+const x5121 = o5120["attendees"];
+const g5121 = typeOf(x5121);
+const b5121: string[] = []; lf(x5121, p + "/meetings" + '/' + i5119 + "/attendees", b5121, L4); if (b5121.length) e.push(...b5121);
+if (g5121 === "array") {
+if (g5121 === 'array') { const a5121 = x5121 as unknown[];
+for (let i5121 = 0; i5121 < a5121.length; i5121++) {
+lf(a5121[i5121], p + "/meetings" + '/' + i5119 + "/attendees" + '/' + i5121, e, L1);
 }
 }
 }
 }
 }
-if ("state" in o5118) lf(o5118["state"], p + "/meetings" + '/' + i5117 + "/state", e, L951);
-if ("proposed" in o5118) lf(o5118["proposed"], p + "/meetings" + '/' + i5117 + "/proposed", e, L2);
-if ("done" in o5118) lf(o5118["done"], p + "/meetings" + '/' + i5117 + "/done", e, L2);
+if ("state" in o5120) lf(o5120["state"], p + "/meetings" + '/' + i5119 + "/state", e, L951);
+if ("proposed" in o5120) lf(o5120["proposed"], p + "/meetings" + '/' + i5119 + "/proposed", e, L2);
+if ("done" in o5120) lf(o5120["done"], p + "/meetings" + '/' + i5119 + "/done", e, L2);
 }
 }
 }
@@ -597,9 +597,9 @@ if ("done" in o5118) lf(o5118["done"], p + "/meetings" + '/' + i5117 + "/done", 
 }
 }
 }
-if ("ready" in o5116) lf(o5116["ready"], p + "/ready", e, L2);
-if ("next" in o5116) lf(o5116["next"], p + "/next", e, L1);
-if ("total" in o5116) lf(o5116["total"], p + "/total", e, L2);
+if ("ready" in o5118) lf(o5118["ready"], p + "/ready", e, L2);
+if ("next" in o5118) lf(o5118["next"], p + "/next", e, L1);
+if ("total" in o5118) lf(o5118["total"], p + "/total", e, L2);
 }
 }
 }
@@ -607,14 +607,14 @@ if ("total" in o5116) lf(o5116["total"], p + "/total", e, L2);
 
 function c1398_in(v: unknown, p: string, e: string[]): void {
 {
-const x5120 = v;
-const g5120 = typeOf(x5120);
-const b5120: string[] = []; lf(x5120, p, b5120, L0); if (b5120.length) e.push(...b5120);
-if (g5120 === "object") {
-if (g5120 === 'object') { const o5120 = x5120 as Record<string, unknown>;
-if (!("meetingId" in o5120)) e.push(p + "/meetingId" + ': required');
-if ("meetingId" in o5120) lf(o5120["meetingId"], p + "/meetingId", e, L35);
-if ("redo" in o5120) lf(o5120["redo"], p + "/redo", e, L3);
+const x5122 = v;
+const g5122 = typeOf(x5122);
+const b5122: string[] = []; lf(x5122, p, b5122, L0); if (b5122.length) e.push(...b5122);
+if (g5122 === "object") {
+if (g5122 === 'object') { const o5122 = x5122 as Record<string, unknown>;
+if (!("meetingId" in o5122)) e.push(p + "/meetingId" + ': required');
+if ("meetingId" in o5122) lf(o5122["meetingId"], p + "/meetingId", e, L35);
+if ("redo" in o5122) lf(o5122["redo"], p + "/redo", e, L3);
 }
 }
 }
@@ -622,16 +622,16 @@ if ("redo" in o5120) lf(o5120["redo"], p + "/redo", e, L3);
 
 function c1398_out(v: unknown, p: string, e: string[]): void {
 {
-const x5121 = v;
-const g5121 = typeOf(x5121);
-const b5121: string[] = []; lf(x5121, p, b5121, L0); if (b5121.length) e.push(...b5121);
-if (g5121 === "object") {
-if (g5121 === 'object') { const o5121 = x5121 as Record<string, unknown>;
-if (!("meetingId" in o5121)) e.push(p + "/meetingId" + ': required');
-if (!("state" in o5121)) e.push(p + "/state" + ': required');
-if ("meetingId" in o5121) lf(o5121["meetingId"], p + "/meetingId", e, L35);
-if ("state" in o5121) lf(o5121["state"], p + "/state", e, L951);
-if ("taskId" in o5121) lf(o5121["taskId"], p + "/taskId", e, L65);
+const x5123 = v;
+const g5123 = typeOf(x5123);
+const b5123: string[] = []; lf(x5123, p, b5123, L0); if (b5123.length) e.push(...b5123);
+if (g5123 === "object") {
+if (g5123 === 'object') { const o5123 = x5123 as Record<string, unknown>;
+if (!("meetingId" in o5123)) e.push(p + "/meetingId" + ': required');
+if (!("state" in o5123)) e.push(p + "/state" + ': required');
+if ("meetingId" in o5123) lf(o5123["meetingId"], p + "/meetingId", e, L35);
+if ("state" in o5123) lf(o5123["state"], p + "/state", e, L951);
+if ("taskId" in o5123) lf(o5123["taskId"], p + "/taskId", e, L65);
 }
 }
 }
@@ -639,152 +639,152 @@ if ("taskId" in o5121) lf(o5121["taskId"], p + "/taskId", e, L65);
 
 function c1399_in(v: unknown, p: string, e: string[]): void {
 {
-const x5122 = v;
-const g5122 = typeOf(x5122);
-const b5122: string[] = []; lf(x5122, p, b5122, L0); if (b5122.length) e.push(...b5122);
-if (g5122 === "object") {
-if (g5122 === 'object') { const o5122 = x5122 as Record<string, unknown>;
-if (!("meetingId" in o5122)) e.push(p + "/meetingId" + ': required');
-if (!("summary" in o5122)) e.push(p + "/summary" + ': required');
-if ("meetingId" in o5122) lf(o5122["meetingId"], p + "/meetingId", e, L35);
-if ("summary" in o5122) lf(o5122["summary"], p + "/summary", e, L124);
-if ("decisions" in o5122) {
-{
-const x5123 = o5122["decisions"];
-const g5123 = typeOf(x5123);
-const b5123: string[] = []; lf(x5123, p + "/decisions", b5123, L4); if (b5123.length) e.push(...b5123);
-if (g5123 === "array") {
-if (g5123 === 'array') { const a5123 = x5123 as unknown[];
-if (a5123.length > 30) e.push(p + "/decisions" + ': too many items');
-for (let i5123 = 0; i5123 < a5123.length; i5123++) {
-lf(a5123[i5123], p + "/decisions" + '/' + i5123, e, L66);
-}
-}
-}
-}
-}
-if ("questions" in o5122) {
-{
-const x5124 = o5122["questions"];
+const x5124 = v;
 const g5124 = typeOf(x5124);
-const b5124: string[] = []; lf(x5124, p + "/questions", b5124, L4); if (b5124.length) e.push(...b5124);
-if (g5124 === "array") {
-if (g5124 === 'array') { const a5124 = x5124 as unknown[];
-if (a5124.length > 30) e.push(p + "/questions" + ': too many items');
-for (let i5124 = 0; i5124 < a5124.length; i5124++) {
-lf(a5124[i5124], p + "/questions" + '/' + i5124, e, L66);
-}
-}
-}
-}
-}
-if ("actions" in o5122) {
+const b5124: string[] = []; lf(x5124, p, b5124, L0); if (b5124.length) e.push(...b5124);
+if (g5124 === "object") {
+if (g5124 === 'object') { const o5124 = x5124 as Record<string, unknown>;
+if (!("meetingId" in o5124)) e.push(p + "/meetingId" + ': required');
+if (!("summary" in o5124)) e.push(p + "/summary" + ': required');
+if ("meetingId" in o5124) lf(o5124["meetingId"], p + "/meetingId", e, L35);
+if ("summary" in o5124) lf(o5124["summary"], p + "/summary", e, L124);
+if ("decisions" in o5124) {
 {
-const x5125 = o5122["actions"];
+const x5125 = o5124["decisions"];
 const g5125 = typeOf(x5125);
-const b5125: string[] = []; lf(x5125, p + "/actions", b5125, L4); if (b5125.length) e.push(...b5125);
+const b5125: string[] = []; lf(x5125, p + "/decisions", b5125, L4); if (b5125.length) e.push(...b5125);
 if (g5125 === "array") {
 if (g5125 === 'array') { const a5125 = x5125 as unknown[];
-if (a5125.length > 30) e.push(p + "/actions" + ': too many items');
+if (a5125.length > 30) e.push(p + "/decisions" + ': too many items');
 for (let i5125 = 0; i5125 < a5125.length; i5125++) {
+lf(a5125[i5125], p + "/decisions" + '/' + i5125, e, L66);
+}
+}
+}
+}
+}
+if ("questions" in o5124) {
 {
-const x5126 = a5125[i5125];
+const x5126 = o5124["questions"];
 const g5126 = typeOf(x5126);
-const b5126: string[] = []; lf(x5126, p + "/actions" + '/' + i5125, b5126, L0); if (b5126.length) e.push(...b5126);
-if (g5126 === "object") {
-if (g5126 === 'object') { const o5126 = x5126 as Record<string, unknown>;
-if (!("title" in o5126)) e.push(p + "/actions" + '/' + i5125 + "/title" + ': required');
-if ("title" in o5126) lf(o5126["title"], p + "/actions" + '/' + i5125 + "/title", e, L850);
-if ("owner" in o5126) lf(o5126["owner"], p + "/actions" + '/' + i5125 + "/owner", e, L1);
-if ("due" in o5126) lf(o5126["due"], p + "/actions" + '/' + i5125 + "/due", e, L1);
-if ("why" in o5126) lf(o5126["why"], p + "/actions" + '/' + i5125 + "/why", e, L875);
+const b5126: string[] = []; lf(x5126, p + "/questions", b5126, L4); if (b5126.length) e.push(...b5126);
+if (g5126 === "array") {
+if (g5126 === 'array') { const a5126 = x5126 as unknown[];
+if (a5126.length > 30) e.push(p + "/questions" + ': too many items');
+for (let i5126 = 0; i5126 < a5126.length; i5126++) {
+lf(a5126[i5126], p + "/questions" + '/' + i5126, e, L66);
 }
 }
 }
 }
 }
-}
-}
-}
-if ("records" in o5122) {
+if ("actions" in o5124) {
 {
-const x5127 = o5122["records"];
+const x5127 = o5124["actions"];
 const g5127 = typeOf(x5127);
-const b5127: string[] = []; lf(x5127, p + "/records", b5127, L4); if (b5127.length) e.push(...b5127);
+const b5127: string[] = []; lf(x5127, p + "/actions", b5127, L4); if (b5127.length) e.push(...b5127);
 if (g5127 === "array") {
 if (g5127 === 'array') { const a5127 = x5127 as unknown[];
-if (a5127.length > 20) e.push(p + "/records" + ': too many items');
+if (a5127.length > 30) e.push(p + "/actions" + ': too many items');
 for (let i5127 = 0; i5127 < a5127.length; i5127++) {
 {
 const x5128 = a5127[i5127];
 const g5128 = typeOf(x5128);
-const b5128: string[] = []; lf(x5128, p + "/records" + '/' + i5127, b5128, L0); if (b5128.length) e.push(...b5128);
+const b5128: string[] = []; lf(x5128, p + "/actions" + '/' + i5127, b5128, L0); if (b5128.length) e.push(...b5128);
 if (g5128 === "object") {
 if (g5128 === 'object') { const o5128 = x5128 as Record<string, unknown>;
-if (!("recordId" in o5128)) e.push(p + "/records" + '/' + i5127 + "/recordId" + ': required');
-if ("recordId" in o5128) lf(o5128["recordId"], p + "/records" + '/' + i5127 + "/recordId", e, L35);
-if ("changes" in o5128) {
+if (!("title" in o5128)) e.push(p + "/actions" + '/' + i5127 + "/title" + ': required');
+if ("title" in o5128) lf(o5128["title"], p + "/actions" + '/' + i5127 + "/title", e, L850);
+if ("owner" in o5128) lf(o5128["owner"], p + "/actions" + '/' + i5127 + "/owner", e, L1);
+if ("due" in o5128) lf(o5128["due"], p + "/actions" + '/' + i5127 + "/due", e, L1);
+if ("why" in o5128) lf(o5128["why"], p + "/actions" + '/' + i5127 + "/why", e, L875);
+}
+}
+}
+}
+}
+}
+}
+}
+if ("records" in o5124) {
 {
-const x5129 = o5128["changes"];
+const x5129 = o5124["records"];
 const g5129 = typeOf(x5129);
-const b5129: string[] = []; lf(x5129, p + "/records" + '/' + i5127 + "/changes", b5129, L4); if (b5129.length) e.push(...b5129);
+const b5129: string[] = []; lf(x5129, p + "/records", b5129, L4); if (b5129.length) e.push(...b5129);
 if (g5129 === "array") {
 if (g5129 === 'array') { const a5129 = x5129 as unknown[];
-if (a5129.length > 20) e.push(p + "/records" + '/' + i5127 + "/changes" + ': too many items');
+if (a5129.length > 20) e.push(p + "/records" + ': too many items');
 for (let i5129 = 0; i5129 < a5129.length; i5129++) {
 {
 const x5130 = a5129[i5129];
 const g5130 = typeOf(x5130);
-const b5130: string[] = []; lf(x5130, p + "/records" + '/' + i5127 + "/changes" + '/' + i5129, b5130, L0); if (b5130.length) e.push(...b5130);
+const b5130: string[] = []; lf(x5130, p + "/records" + '/' + i5129, b5130, L0); if (b5130.length) e.push(...b5130);
 if (g5130 === "object") {
 if (g5130 === 'object') { const o5130 = x5130 as Record<string, unknown>;
-if (!("field" in o5130)) e.push(p + "/records" + '/' + i5127 + "/changes" + '/' + i5129 + "/field" + ': required');
-if (!("value" in o5130)) e.push(p + "/records" + '/' + i5127 + "/changes" + '/' + i5129 + "/value" + ': required');
-if ("field" in o5130) lf(o5130["field"], p + "/records" + '/' + i5127 + "/changes" + '/' + i5129 + "/field", e, L1);
-if ("value" in o5130) lf(o5130["value"], p + "/records" + '/' + i5127 + "/changes" + '/' + i5129 + "/value", e, L1);
-}
-}
-}
-}
-}
-}
-}
-}
-if ("note" in o5128) lf(o5128["note"], p + "/records" + '/' + i5127 + "/note", e, L124);
-}
-}
-}
-}
-}
-}
-}
-}
-if ("email" in o5122) {
+if (!("recordId" in o5130)) e.push(p + "/records" + '/' + i5129 + "/recordId" + ': required');
+if ("recordId" in o5130) lf(o5130["recordId"], p + "/records" + '/' + i5129 + "/recordId", e, L35);
+if ("changes" in o5130) {
 {
-const x5131 = o5122["email"];
+const x5131 = o5130["changes"];
 const g5131 = typeOf(x5131);
-const b5131: string[] = []; lf(x5131, p + "/email", b5131, L0); if (b5131.length) e.push(...b5131);
-if (g5131 === "object") {
-if (g5131 === 'object') { const o5131 = x5131 as Record<string, unknown>;
-if (!("subject" in o5131)) e.push(p + "/email" + "/subject" + ': required');
-if (!("text" in o5131)) e.push(p + "/email" + "/text" + ': required');
-if ("subject" in o5131) lf(o5131["subject"], p + "/email" + "/subject", e, L850);
-if ("text" in o5131) lf(o5131["text"], p + "/email" + "/text", e, L952);
-}
-}
-}
-}
-if ("next" in o5122) {
+const b5131: string[] = []; lf(x5131, p + "/records" + '/' + i5129 + "/changes", b5131, L4); if (b5131.length) e.push(...b5131);
+if (g5131 === "array") {
+if (g5131 === 'array') { const a5131 = x5131 as unknown[];
+if (a5131.length > 20) e.push(p + "/records" + '/' + i5129 + "/changes" + ': too many items');
+for (let i5131 = 0; i5131 < a5131.length; i5131++) {
 {
-const x5132 = o5122["next"];
+const x5132 = a5131[i5131];
 const g5132 = typeOf(x5132);
-const b5132: string[] = []; lf(x5132, p + "/next", b5132, L0); if (b5132.length) e.push(...b5132);
+const b5132: string[] = []; lf(x5132, p + "/records" + '/' + i5129 + "/changes" + '/' + i5131, b5132, L0); if (b5132.length) e.push(...b5132);
 if (g5132 === "object") {
 if (g5132 === 'object') { const o5132 = x5132 as Record<string, unknown>;
-if (!("startsAt" in o5132)) e.push(p + "/next" + "/startsAt" + ': required');
-if ("title" in o5132) lf(o5132["title"], p + "/next" + "/title", e, L1);
-if ("startsAt" in o5132) lf(o5132["startsAt"], p + "/next" + "/startsAt", e, L1);
-if ("minutes" in o5132) lf(o5132["minutes"], p + "/next" + "/minutes", e, L518);
+if (!("field" in o5132)) e.push(p + "/records" + '/' + i5129 + "/changes" + '/' + i5131 + "/field" + ': required');
+if (!("value" in o5132)) e.push(p + "/records" + '/' + i5129 + "/changes" + '/' + i5131 + "/value" + ': required');
+if ("field" in o5132) lf(o5132["field"], p + "/records" + '/' + i5129 + "/changes" + '/' + i5131 + "/field", e, L1);
+if ("value" in o5132) lf(o5132["value"], p + "/records" + '/' + i5129 + "/changes" + '/' + i5131 + "/value", e, L1);
+}
+}
+}
+}
+}
+}
+}
+}
+if ("note" in o5130) lf(o5130["note"], p + "/records" + '/' + i5129 + "/note", e, L124);
+}
+}
+}
+}
+}
+}
+}
+}
+if ("email" in o5124) {
+{
+const x5133 = o5124["email"];
+const g5133 = typeOf(x5133);
+const b5133: string[] = []; lf(x5133, p + "/email", b5133, L0); if (b5133.length) e.push(...b5133);
+if (g5133 === "object") {
+if (g5133 === 'object') { const o5133 = x5133 as Record<string, unknown>;
+if (!("subject" in o5133)) e.push(p + "/email" + "/subject" + ': required');
+if (!("text" in o5133)) e.push(p + "/email" + "/text" + ': required');
+if ("subject" in o5133) lf(o5133["subject"], p + "/email" + "/subject", e, L850);
+if ("text" in o5133) lf(o5133["text"], p + "/email" + "/text", e, L952);
+}
+}
+}
+}
+if ("next" in o5124) {
+{
+const x5134 = o5124["next"];
+const g5134 = typeOf(x5134);
+const b5134: string[] = []; lf(x5134, p + "/next", b5134, L0); if (b5134.length) e.push(...b5134);
+if (g5134 === "object") {
+if (g5134 === 'object') { const o5134 = x5134 as Record<string, unknown>;
+if (!("startsAt" in o5134)) e.push(p + "/next" + "/startsAt" + ': required');
+if ("title" in o5134) lf(o5134["title"], p + "/next" + "/title", e, L1);
+if ("startsAt" in o5134) lf(o5134["startsAt"], p + "/next" + "/startsAt", e, L1);
+if ("minutes" in o5134) lf(o5134["minutes"], p + "/next" + "/minutes", e, L518);
 }
 }
 }
@@ -796,17 +796,17 @@ if ("minutes" in o5132) lf(o5132["minutes"], p + "/next" + "/minutes", e, L518);
 
 function c1399_out(v: unknown, p: string, e: string[]): void {
 {
-const x5133 = v;
-const g5133 = typeOf(x5133);
-const b5133: string[] = []; lf(x5133, p, b5133, L0); if (b5133.length) e.push(...b5133);
-if (g5133 === "object") {
-if (g5133 === 'object') { const o5133 = x5133 as Record<string, unknown>;
-if (!("meetingId" in o5133)) e.push(p + "/meetingId" + ': required');
-if (!("state" in o5133)) e.push(p + "/state" + ': required');
-if (!("items" in o5133)) e.push(p + "/items" + ': required');
-if ("meetingId" in o5133) lf(o5133["meetingId"], p + "/meetingId", e, L35);
-if ("state" in o5133) lf(o5133["state"], p + "/state", e, L951);
-if ("items" in o5133) lf(o5133["items"], p + "/items", e, L2);
+const x5135 = v;
+const g5135 = typeOf(x5135);
+const b5135: string[] = []; lf(x5135, p, b5135, L0); if (b5135.length) e.push(...b5135);
+if (g5135 === "object") {
+if (g5135 === 'object') { const o5135 = x5135 as Record<string, unknown>;
+if (!("meetingId" in o5135)) e.push(p + "/meetingId" + ': required');
+if (!("state" in o5135)) e.push(p + "/state" + ': required');
+if (!("items" in o5135)) e.push(p + "/items" + ': required');
+if ("meetingId" in o5135) lf(o5135["meetingId"], p + "/meetingId", e, L35);
+if ("state" in o5135) lf(o5135["state"], p + "/state", e, L951);
+if ("items" in o5135) lf(o5135["items"], p + "/items", e, L2);
 }
 }
 }
@@ -814,17 +814,17 @@ if ("items" in o5133) lf(o5133["items"], p + "/items", e, L2);
 
 function c1400_in(v: unknown, p: string, e: string[]): void {
 {
-const x5134 = v;
-const g5134 = typeOf(x5134);
-const b5134: string[] = []; lf(x5134, p, b5134, L0); if (b5134.length) e.push(...b5134);
-if (g5134 === "object") {
-if (g5134 === 'object') { const o5134 = x5134 as Record<string, unknown>;
-if (!("meetingId" in o5134)) e.push(p + "/meetingId" + ': required');
-if (!("on" in o5134)) e.push(p + "/on" + ': required');
-if ("meetingId" in o5134) lf(o5134["meetingId"], p + "/meetingId", e, L35);
-if ("projectId" in o5134) lf(o5134["projectId"], p + "/projectId", e, L167);
-if ("channelId" in o5134) lf(o5134["channelId"], p + "/channelId", e, L229);
-if ("on" in o5134) lf(o5134["on"], p + "/on", e, L3);
+const x5136 = v;
+const g5136 = typeOf(x5136);
+const b5136: string[] = []; lf(x5136, p, b5136, L0); if (b5136.length) e.push(...b5136);
+if (g5136 === "object") {
+if (g5136 === 'object') { const o5136 = x5136 as Record<string, unknown>;
+if (!("meetingId" in o5136)) e.push(p + "/meetingId" + ': required');
+if (!("on" in o5136)) e.push(p + "/on" + ': required');
+if ("meetingId" in o5136) lf(o5136["meetingId"], p + "/meetingId", e, L35);
+if ("projectId" in o5136) lf(o5136["projectId"], p + "/projectId", e, L167);
+if ("channelId" in o5136) lf(o5136["channelId"], p + "/channelId", e, L229);
+if ("on" in o5136) lf(o5136["on"], p + "/on", e, L3);
 }
 }
 }
@@ -832,13 +832,13 @@ if ("on" in o5134) lf(o5134["on"], p + "/on", e, L3);
 
 function c1400_out(v: unknown, p: string, e: string[]): void {
 {
-const x5135 = v;
-const g5135 = typeOf(x5135);
-const b5135: string[] = []; lf(x5135, p, b5135, L0); if (b5135.length) e.push(...b5135);
-if (g5135 === "object") {
-if (g5135 === 'object') { const o5135 = x5135 as Record<string, unknown>;
-if (!("meetingId" in o5135)) e.push(p + "/meetingId" + ': required');
-if ("meetingId" in o5135) lf(o5135["meetingId"], p + "/meetingId", e, L35);
+const x5137 = v;
+const g5137 = typeOf(x5137);
+const b5137: string[] = []; lf(x5137, p, b5137, L0); if (b5137.length) e.push(...b5137);
+if (g5137 === "object") {
+if (g5137 === 'object') { const o5137 = x5137 as Record<string, unknown>;
+if (!("meetingId" in o5137)) e.push(p + "/meetingId" + ': required');
+if ("meetingId" in o5137) lf(o5137["meetingId"], p + "/meetingId", e, L35);
 }
 }
 }
@@ -846,16 +846,16 @@ if ("meetingId" in o5135) lf(o5135["meetingId"], p + "/meetingId", e, L35);
 
 function c1401_in(v: unknown, p: string, e: string[]): void {
 {
-const x5136 = v;
-const g5136 = typeOf(x5136);
-const b5136: string[] = []; lf(x5136, p, b5136, L0); if (b5136.length) e.push(...b5136);
-if (g5136 === "object") {
-if (g5136 === 'object') { const o5136 = x5136 as Record<string, unknown>;
-if (!("meetingId" in o5136)) e.push(p + "/meetingId" + ': required');
-if (!("itemId" in o5136)) e.push(p + "/itemId" + ': required');
-if ("meetingId" in o5136) lf(o5136["meetingId"], p + "/meetingId", e, L35);
-if ("itemId" in o5136) lf(o5136["itemId"], p + "/itemId", e, L1);
-if ("undo" in o5136) lf(o5136["undo"], p + "/undo", e, L3);
+const x5138 = v;
+const g5138 = typeOf(x5138);
+const b5138: string[] = []; lf(x5138, p, b5138, L0); if (b5138.length) e.push(...b5138);
+if (g5138 === "object") {
+if (g5138 === 'object') { const o5138 = x5138 as Record<string, unknown>;
+if (!("meetingId" in o5138)) e.push(p + "/meetingId" + ': required');
+if (!("itemId" in o5138)) e.push(p + "/itemId" + ': required');
+if ("meetingId" in o5138) lf(o5138["meetingId"], p + "/meetingId", e, L35);
+if ("itemId" in o5138) lf(o5138["itemId"], p + "/itemId", e, L1);
+if ("undo" in o5138) lf(o5138["undo"], p + "/undo", e, L3);
 }
 }
 }
@@ -863,15 +863,15 @@ if ("undo" in o5136) lf(o5136["undo"], p + "/undo", e, L3);
 
 function c1401_out(v: unknown, p: string, e: string[]): void {
 {
-const x5137 = v;
-const g5137 = typeOf(x5137);
-const b5137: string[] = []; lf(x5137, p, b5137, L0); if (b5137.length) e.push(...b5137);
-if (g5137 === "object") {
-if (g5137 === 'object') { const o5137 = x5137 as Record<string, unknown>;
-if (!("item" in o5137)) e.push(p + "/item" + ': required');
-if (!("state" in o5137)) e.push(p + "/state" + ': required');
-if ("item" in o5137) d_s_f953700f1c(o5137["item"], p + "/item", e);
-if ("state" in o5137) lf(o5137["state"], p + "/state", e, L951);
+const x5139 = v;
+const g5139 = typeOf(x5139);
+const b5139: string[] = []; lf(x5139, p, b5139, L0); if (b5139.length) e.push(...b5139);
+if (g5139 === "object") {
+if (g5139 === 'object') { const o5139 = x5139 as Record<string, unknown>;
+if (!("item" in o5139)) e.push(p + "/item" + ': required');
+if (!("state" in o5139)) e.push(p + "/state" + ': required');
+if ("item" in o5139) d_s_f953700f1c(o5139["item"], p + "/item", e);
+if ("state" in o5139) lf(o5139["state"], p + "/state", e, L951);
 }
 }
 }
@@ -879,23 +879,23 @@ if ("state" in o5137) lf(o5137["state"], p + "/state", e, L951);
 
 function c1402_in(v: unknown, p: string, e: string[]): void {
 {
-const x5138 = v;
-const g5138 = typeOf(x5138);
-const b5138: string[] = []; lf(x5138, p, b5138, L0); if (b5138.length) e.push(...b5138);
-if (g5138 === "object") {
+const x5140 = v;
+const g5140 = typeOf(x5140);
+const b5140: string[] = []; lf(x5140, p, b5140, L0); if (b5140.length) e.push(...b5140);
+if (g5140 === "object") {
 }
 }
 }
 
 function c1402_out(v: unknown, p: string, e: string[]): void {
 {
-const x5139 = v;
-const g5139 = typeOf(x5139);
-const b5139: string[] = []; lf(x5139, p, b5139, L0); if (b5139.length) e.push(...b5139);
-if (g5139 === "object") {
-if (g5139 === 'object') { const o5139 = x5139 as Record<string, unknown>;
-if (!("started" in o5139)) e.push(p + "/started" + ': required');
-if ("started" in o5139) lf(o5139["started"], p + "/started", e, L2);
+const x5141 = v;
+const g5141 = typeOf(x5141);
+const b5141: string[] = []; lf(x5141, p, b5141, L0); if (b5141.length) e.push(...b5141);
+if (g5141 === "object") {
+if (g5141 === 'object') { const o5141 = x5141 as Record<string, unknown>;
+if (!("started" in o5141)) e.push(p + "/started" + ': required');
+if ("started" in o5141) lf(o5141["started"], p + "/started", e, L2);
 }
 }
 }
@@ -903,13 +903,13 @@ if ("started" in o5139) lf(o5139["started"], p + "/started", e, L2);
 
 function c1403_in(v: unknown, p: string, e: string[]): void {
 {
-const x5140 = v;
-const g5140 = typeOf(x5140);
-const b5140: string[] = []; lf(x5140, p, b5140, L0); if (b5140.length) e.push(...b5140);
-if (g5140 === "object") {
-if (g5140 === 'object') { const o5140 = x5140 as Record<string, unknown>;
-if (!("meetingId" in o5140)) e.push(p + "/meetingId" + ': required');
-if ("meetingId" in o5140) lf(o5140["meetingId"], p + "/meetingId", e, L35);
+const x5142 = v;
+const g5142 = typeOf(x5142);
+const b5142: string[] = []; lf(x5142, p, b5142, L0); if (b5142.length) e.push(...b5142);
+if (g5142 === "object") {
+if (g5142 === 'object') { const o5142 = x5142 as Record<string, unknown>;
+if (!("meetingId" in o5142)) e.push(p + "/meetingId" + ': required');
+if ("meetingId" in o5142) lf(o5142["meetingId"], p + "/meetingId", e, L35);
 }
 }
 }
@@ -917,18 +917,18 @@ if ("meetingId" in o5140) lf(o5140["meetingId"], p + "/meetingId", e, L35);
 
 function c1403_out(v: unknown, p: string, e: string[]): void {
 {
-const x5141 = v;
-const g5141 = typeOf(x5141);
-const b5141: string[] = []; lf(x5141, p, b5141, L0); if (b5141.length) e.push(...b5141);
-if (g5141 === "object") {
-if (g5141 === 'object') { const o5141 = x5141 as Record<string, unknown>;
-if (!("meeting" in o5141)) e.push(p + "/meeting" + ': required');
-if ("meeting" in o5141) d_s_c29a5a4deb(o5141["meeting"], p + "/meeting", e);
-if ("recordingFileId" in o5141) lf(o5141["recordingFileId"], p + "/recordingFileId", e, L41);
-if ("recordingDurationSec" in o5141) lf(o5141["recordingDurationSec"], p + "/recordingDurationSec", e, L2);
-if ("transcript" in o5141) lf(o5141["transcript"], p + "/transcript", e, L1);
-if ("summary" in o5141) lf(o5141["summary"], p + "/summary", e, L1);
-if ("decisions" in o5141) lf(o5141["decisions"], p + "/decisions", e, L1);
+const x5143 = v;
+const g5143 = typeOf(x5143);
+const b5143: string[] = []; lf(x5143, p, b5143, L0); if (b5143.length) e.push(...b5143);
+if (g5143 === "object") {
+if (g5143 === 'object') { const o5143 = x5143 as Record<string, unknown>;
+if (!("meeting" in o5143)) e.push(p + "/meeting" + ': required');
+if ("meeting" in o5143) d_s_c29a5a4deb(o5143["meeting"], p + "/meeting", e);
+if ("recordingFileId" in o5143) lf(o5143["recordingFileId"], p + "/recordingFileId", e, L41);
+if ("recordingDurationSec" in o5143) lf(o5143["recordingDurationSec"], p + "/recordingDurationSec", e, L2);
+if ("transcript" in o5143) lf(o5143["transcript"], p + "/transcript", e, L1);
+if ("summary" in o5143) lf(o5143["summary"], p + "/summary", e, L1);
+if ("decisions" in o5143) lf(o5143["decisions"], p + "/decisions", e, L1);
 }
 }
 }
@@ -936,24 +936,24 @@ if ("decisions" in o5141) lf(o5141["decisions"], p + "/decisions", e, L1);
 
 function c1404_in(v: unknown, p: string, e: string[]): void {
 {
-const x5142 = v;
-const g5142 = typeOf(x5142);
-const b5142: string[] = []; lf(x5142, p, b5142, L0); if (b5142.length) e.push(...b5142);
-if (g5142 === "object") {
-if (g5142 === 'object') { const o5142 = x5142 as Record<string, unknown>;
-if (!("source" in o5142)) e.push(p + "/source" + ': required');
-if (!("providerRef" in o5142)) e.push(p + "/providerRef" + ': required');
-if (!("startsAt" in o5142)) e.push(p + "/startsAt" + ': required');
-if (!("attendees" in o5142)) e.push(p + "/attendees" + ': required');
-if ("source" in o5142) lf(o5142["source"], p + "/source", e, L954);
-if ("providerRef" in o5142) lf(o5142["providerRef"], p + "/providerRef", e, L1);
-if ("calendarEventId" in o5142) lf(o5142["calendarEventId"], p + "/calendarEventId", e, L180);
-if ("title" in o5142) lf(o5142["title"], p + "/title", e, L1);
-if ("startsAt" in o5142) lf(o5142["startsAt"], p + "/startsAt", e, L11);
-if ("endsAt" in o5142) lf(o5142["endsAt"], p + "/endsAt", e, L11);
-if ("joinUrl" in o5142) lf(o5142["joinUrl"], p + "/joinUrl", e, L1);
-if ("attendees" in o5142) d_s_2ce06e1cc7(o5142["attendees"], p + "/attendees", e);
-if ("status" in o5142) lf(o5142["status"], p + "/status", e, L444);
+const x5144 = v;
+const g5144 = typeOf(x5144);
+const b5144: string[] = []; lf(x5144, p, b5144, L0); if (b5144.length) e.push(...b5144);
+if (g5144 === "object") {
+if (g5144 === 'object') { const o5144 = x5144 as Record<string, unknown>;
+if (!("source" in o5144)) e.push(p + "/source" + ': required');
+if (!("providerRef" in o5144)) e.push(p + "/providerRef" + ': required');
+if (!("startsAt" in o5144)) e.push(p + "/startsAt" + ': required');
+if (!("attendees" in o5144)) e.push(p + "/attendees" + ': required');
+if ("source" in o5144) lf(o5144["source"], p + "/source", e, L954);
+if ("providerRef" in o5144) lf(o5144["providerRef"], p + "/providerRef", e, L1);
+if ("calendarEventId" in o5144) lf(o5144["calendarEventId"], p + "/calendarEventId", e, L180);
+if ("title" in o5144) lf(o5144["title"], p + "/title", e, L1);
+if ("startsAt" in o5144) lf(o5144["startsAt"], p + "/startsAt", e, L11);
+if ("endsAt" in o5144) lf(o5144["endsAt"], p + "/endsAt", e, L11);
+if ("joinUrl" in o5144) lf(o5144["joinUrl"], p + "/joinUrl", e, L1);
+if ("attendees" in o5144) d_s_2ce06e1cc7(o5144["attendees"], p + "/attendees", e);
+if ("status" in o5144) lf(o5144["status"], p + "/status", e, L444);
 }
 }
 }
@@ -961,17 +961,17 @@ if ("status" in o5142) lf(o5142["status"], p + "/status", e, L444);
 
 function c1404_out(v: unknown, p: string, e: string[]): void {
 {
-const x5143 = v;
-const g5143 = typeOf(x5143);
-const b5143: string[] = []; lf(x5143, p, b5143, L0); if (b5143.length) e.push(...b5143);
-if (g5143 === "object") {
-if (g5143 === 'object') { const o5143 = x5143 as Record<string, unknown>;
-if (!("meetingId" in o5143)) e.push(p + "/meetingId" + ': required');
-if (!("created" in o5143)) e.push(p + "/created" + ': required');
-if (!("merged" in o5143)) e.push(p + "/merged" + ': required');
-if ("meetingId" in o5143) lf(o5143["meetingId"], p + "/meetingId", e, L35);
-if ("created" in o5143) lf(o5143["created"], p + "/created", e, L3);
-if ("merged" in o5143) lf(o5143["merged"], p + "/merged", e, L3);
+const x5145 = v;
+const g5145 = typeOf(x5145);
+const b5145: string[] = []; lf(x5145, p, b5145, L0); if (b5145.length) e.push(...b5145);
+if (g5145 === "object") {
+if (g5145 === 'object') { const o5145 = x5145 as Record<string, unknown>;
+if (!("meetingId" in o5145)) e.push(p + "/meetingId" + ': required');
+if (!("created" in o5145)) e.push(p + "/created" + ': required');
+if (!("merged" in o5145)) e.push(p + "/merged" + ': required');
+if ("meetingId" in o5145) lf(o5145["meetingId"], p + "/meetingId", e, L35);
+if ("created" in o5145) lf(o5145["created"], p + "/created", e, L3);
+if ("merged" in o5145) lf(o5145["merged"], p + "/merged", e, L3);
 }
 }
 }
@@ -979,17 +979,17 @@ if ("merged" in o5143) lf(o5143["merged"], p + "/merged", e, L3);
 
 function c1405_in(v: unknown, p: string, e: string[]): void {
 {
-const x5144 = v;
-const g5144 = typeOf(x5144);
-const b5144: string[] = []; lf(x5144, p, b5144, L0); if (b5144.length) e.push(...b5144);
-if (g5144 === "object") {
-if (g5144 === 'object') { const o5144 = x5144 as Record<string, unknown>;
-if ("from" in o5144) lf(o5144["from"], p + "/from", e, L11);
-if ("to" in o5144) lf(o5144["to"], p + "/to", e, L11);
-if ("contactId" in o5144) lf(o5144["contactId"], p + "/contactId", e, L35);
-if ("status" in o5144) lf(o5144["status"], p + "/status", e, L444);
-if ("cursor" in o5144) lf(o5144["cursor"], p + "/cursor", e, L1);
-if ("limit" in o5144) lf(o5144["limit"], p + "/limit", e, L146);
+const x5146 = v;
+const g5146 = typeOf(x5146);
+const b5146: string[] = []; lf(x5146, p, b5146, L0); if (b5146.length) e.push(...b5146);
+if (g5146 === "object") {
+if (g5146 === 'object') { const o5146 = x5146 as Record<string, unknown>;
+if ("from" in o5146) lf(o5146["from"], p + "/from", e, L11);
+if ("to" in o5146) lf(o5146["to"], p + "/to", e, L11);
+if ("contactId" in o5146) lf(o5146["contactId"], p + "/contactId", e, L35);
+if ("status" in o5146) lf(o5146["status"], p + "/status", e, L444);
+if ("cursor" in o5146) lf(o5146["cursor"], p + "/cursor", e, L1);
+if ("limit" in o5146) lf(o5146["limit"], p + "/limit", e, L146);
 }
 }
 }
@@ -997,28 +997,28 @@ if ("limit" in o5144) lf(o5144["limit"], p + "/limit", e, L146);
 
 function c1405_out(v: unknown, p: string, e: string[]): void {
 {
-const x5145 = v;
-const g5145 = typeOf(x5145);
-const b5145: string[] = []; lf(x5145, p, b5145, L0); if (b5145.length) e.push(...b5145);
-if (g5145 === "object") {
-if (g5145 === 'object') { const o5145 = x5145 as Record<string, unknown>;
-if (!("meetings" in o5145)) e.push(p + "/meetings" + ': required');
-if ("meetings" in o5145) {
+const x5147 = v;
+const g5147 = typeOf(x5147);
+const b5147: string[] = []; lf(x5147, p, b5147, L0); if (b5147.length) e.push(...b5147);
+if (g5147 === "object") {
+if (g5147 === 'object') { const o5147 = x5147 as Record<string, unknown>;
+if (!("meetings" in o5147)) e.push(p + "/meetings" + ': required');
+if ("meetings" in o5147) {
 {
-const x5146 = o5145["meetings"];
-const g5146 = typeOf(x5146);
-const b5146: string[] = []; lf(x5146, p + "/meetings", b5146, L4); if (b5146.length) e.push(...b5146);
-if (g5146 === "array") {
-if (g5146 === 'array') { const a5146 = x5146 as unknown[];
-for (let i5146 = 0; i5146 < a5146.length; i5146++) {
-d_s_c29a5a4deb(a5146[i5146], p + "/meetings" + '/' + i5146, e);
+const x5148 = o5147["meetings"];
+const g5148 = typeOf(x5148);
+const b5148: string[] = []; lf(x5148, p + "/meetings", b5148, L4); if (b5148.length) e.push(...b5148);
+if (g5148 === "array") {
+if (g5148 === 'array') { const a5148 = x5148 as unknown[];
+for (let i5148 = 0; i5148 < a5148.length; i5148++) {
+d_s_c29a5a4deb(a5148[i5148], p + "/meetings" + '/' + i5148, e);
 }
 }
 }
 }
 }
-if ("next" in o5145) lf(o5145["next"], p + "/next", e, L1);
-if ("total" in o5145) lf(o5145["total"], p + "/total", e, L2);
+if ("next" in o5147) lf(o5147["next"], p + "/next", e, L1);
+if ("total" in o5147) lf(o5147["total"], p + "/total", e, L2);
 }
 }
 }
@@ -1026,13 +1026,13 @@ if ("total" in o5145) lf(o5145["total"], p + "/total", e, L2);
 
 function c1406_in(v: unknown, p: string, e: string[]): void {
 {
-const x5147 = v;
-const g5147 = typeOf(x5147);
-const b5147: string[] = []; lf(x5147, p, b5147, L0); if (b5147.length) e.push(...b5147);
-if (g5147 === "object") {
-if (g5147 === 'object') { const o5147 = x5147 as Record<string, unknown>;
-if (!("meetingId" in o5147)) e.push(p + "/meetingId" + ': required');
-if ("meetingId" in o5147) lf(o5147["meetingId"], p + "/meetingId", e, L35);
+const x5149 = v;
+const g5149 = typeOf(x5149);
+const b5149: string[] = []; lf(x5149, p, b5149, L0); if (b5149.length) e.push(...b5149);
+if (g5149 === "object") {
+if (g5149 === 'object') { const o5149 = x5149 as Record<string, unknown>;
+if (!("meetingId" in o5149)) e.push(p + "/meetingId" + ': required');
+if ("meetingId" in o5149) lf(o5149["meetingId"], p + "/meetingId", e, L35);
 }
 }
 }
@@ -1040,15 +1040,15 @@ if ("meetingId" in o5147) lf(o5147["meetingId"], p + "/meetingId", e, L35);
 
 function c1406_out(v: unknown, p: string, e: string[]): void {
 {
-const x5148 = v;
-const g5148 = typeOf(x5148);
-const b5148: string[] = []; lf(x5148, p, b5148, L0); if (b5148.length) e.push(...b5148);
-if (g5148 === "object") {
-if (g5148 === 'object') { const o5148 = x5148 as Record<string, unknown>;
-if (!("matched" in o5148)) e.push(p + "/matched" + ': required');
-if (!("unsure" in o5148)) e.push(p + "/unsure" + ': required');
-if ("matched" in o5148) lf(o5148["matched"], p + "/matched", e, L2);
-if ("unsure" in o5148) lf(o5148["unsure"], p + "/unsure", e, L2);
+const x5150 = v;
+const g5150 = typeOf(x5150);
+const b5150: string[] = []; lf(x5150, p, b5150, L0); if (b5150.length) e.push(...b5150);
+if (g5150 === "object") {
+if (g5150 === 'object') { const o5150 = x5150 as Record<string, unknown>;
+if (!("matched" in o5150)) e.push(p + "/matched" + ': required');
+if (!("unsure" in o5150)) e.push(p + "/unsure" + ': required');
+if ("matched" in o5150) lf(o5150["matched"], p + "/matched", e, L2);
+if ("unsure" in o5150) lf(o5150["unsure"], p + "/unsure", e, L2);
 }
 }
 }
@@ -1056,15 +1056,15 @@ if ("unsure" in o5148) lf(o5148["unsure"], p + "/unsure", e, L2);
 
 function c1407_in(v: unknown, p: string, e: string[]): void {
 {
-const x5149 = v;
-const g5149 = typeOf(x5149);
-const b5149: string[] = []; lf(x5149, p, b5149, L0); if (b5149.length) e.push(...b5149);
-if (g5149 === "object") {
-if (g5149 === 'object') { const o5149 = x5149 as Record<string, unknown>;
-if (!("meetingId" in o5149)) e.push(p + "/meetingId" + ': required');
-if (!("otherId" in o5149)) e.push(p + "/otherId" + ': required');
-if ("meetingId" in o5149) lf(o5149["meetingId"], p + "/meetingId", e, L35);
-if ("otherId" in o5149) lf(o5149["otherId"], p + "/otherId", e, L35);
+const x5151 = v;
+const g5151 = typeOf(x5151);
+const b5151: string[] = []; lf(x5151, p, b5151, L0); if (b5151.length) e.push(...b5151);
+if (g5151 === "object") {
+if (g5151 === 'object') { const o5151 = x5151 as Record<string, unknown>;
+if (!("meetingId" in o5151)) e.push(p + "/meetingId" + ': required');
+if (!("otherId" in o5151)) e.push(p + "/otherId" + ': required');
+if ("meetingId" in o5151) lf(o5151["meetingId"], p + "/meetingId", e, L35);
+if ("otherId" in o5151) lf(o5151["otherId"], p + "/otherId", e, L35);
 }
 }
 }
@@ -1072,13 +1072,13 @@ if ("otherId" in o5149) lf(o5149["otherId"], p + "/otherId", e, L35);
 
 function c1407_out(v: unknown, p: string, e: string[]): void {
 {
-const x5150 = v;
-const g5150 = typeOf(x5150);
-const b5150: string[] = []; lf(x5150, p, b5150, L0); if (b5150.length) e.push(...b5150);
-if (g5150 === "object") {
-if (g5150 === 'object') { const o5150 = x5150 as Record<string, unknown>;
-if (!("meetingId" in o5150)) e.push(p + "/meetingId" + ': required');
-if ("meetingId" in o5150) lf(o5150["meetingId"], p + "/meetingId", e, L35);
+const x5152 = v;
+const g5152 = typeOf(x5152);
+const b5152: string[] = []; lf(x5152, p, b5152, L0); if (b5152.length) e.push(...b5152);
+if (g5152 === "object") {
+if (g5152 === 'object') { const o5152 = x5152 as Record<string, unknown>;
+if (!("meetingId" in o5152)) e.push(p + "/meetingId" + ': required');
+if ("meetingId" in o5152) lf(o5152["meetingId"], p + "/meetingId", e, L35);
 }
 }
 }
@@ -1086,13 +1086,13 @@ if ("meetingId" in o5150) lf(o5150["meetingId"], p + "/meetingId", e, L35);
 
 function c1408_in(v: unknown, p: string, e: string[]): void {
 {
-const x5151 = v;
-const g5151 = typeOf(x5151);
-const b5151: string[] = []; lf(x5151, p, b5151, L0); if (b5151.length) e.push(...b5151);
-if (g5151 === "object") {
-if (g5151 === 'object') { const o5151 = x5151 as Record<string, unknown>;
-if (!("eventId" in o5151)) e.push(p + "/eventId" + ': required');
-if ("eventId" in o5151) lf(o5151["eventId"], p + "/eventId", e, L180);
+const x5153 = v;
+const g5153 = typeOf(x5153);
+const b5153: string[] = []; lf(x5153, p, b5153, L0); if (b5153.length) e.push(...b5153);
+if (g5153 === "object") {
+if (g5153 === 'object') { const o5153 = x5153 as Record<string, unknown>;
+if (!("eventId" in o5153)) e.push(p + "/eventId" + ': required');
+if ("eventId" in o5153) lf(o5153["eventId"], p + "/eventId", e, L180);
 }
 }
 }
@@ -1100,45 +1100,14 @@ if ("eventId" in o5151) lf(o5151["eventId"], p + "/eventId", e, L180);
 
 function c1408_out(v: unknown, p: string, e: string[]): void {
 {
-const x5152 = v;
-const g5152 = typeOf(x5152);
-const b5152: string[] = []; lf(x5152, p, b5152, L0); if (b5152.length) e.push(...b5152);
-if (g5152 === "object") {
-if (g5152 === 'object') { const o5152 = x5152 as Record<string, unknown>;
-if (!("state" in o5152)) e.push(p + "/state" + ': required');
-if (!("notes" in o5152)) e.push(p + "/notes" + ': required');
-if ("state" in o5152) lf(o5152["state"], p + "/state", e, L955);
-if ("notes" in o5152) {
-{
-const x5153 = o5152["notes"];
-const g5153 = typeOf(x5153);
-const b5153: string[] = []; lf(x5153, p + "/notes", b5153, L4); if (b5153.length) e.push(...b5153);
-if (g5153 === "array") {
-if (g5153 === 'array') { const a5153 = x5153 as unknown[];
-for (let i5153 = 0; i5153 < a5153.length; i5153++) {
-lf(a5153[i5153], p + "/notes" + '/' + i5153, e, L1);
-}
-}
-}
-}
-}
-if ("taskId" in o5152) lf(o5152["taskId"], p + "/taskId", e, L65);
-if ("preparedAt" in o5152) lf(o5152["preparedAt"], p + "/preparedAt", e, L11);
-}
-}
-}
-}
-
-function c1409_in(v: unknown, p: string, e: string[]): void {
-{
 const x5154 = v;
 const g5154 = typeOf(x5154);
 const b5154: string[] = []; lf(x5154, p, b5154, L0); if (b5154.length) e.push(...b5154);
 if (g5154 === "object") {
 if (g5154 === 'object') { const o5154 = x5154 as Record<string, unknown>;
-if (!("eventId" in o5154)) e.push(p + "/eventId" + ': required');
+if (!("state" in o5154)) e.push(p + "/state" + ': required');
 if (!("notes" in o5154)) e.push(p + "/notes" + ': required');
-if ("eventId" in o5154) lf(o5154["eventId"], p + "/eventId", e, L180);
+if ("state" in o5154) lf(o5154["state"], p + "/state", e, L955);
 if ("notes" in o5154) {
 {
 const x5155 = o5154["notes"];
@@ -1146,10 +1115,41 @@ const g5155 = typeOf(x5155);
 const b5155: string[] = []; lf(x5155, p + "/notes", b5155, L4); if (b5155.length) e.push(...b5155);
 if (g5155 === "array") {
 if (g5155 === 'array') { const a5155 = x5155 as unknown[];
-if (a5155.length < 1) e.push(p + "/notes" + ': too few items');
-if (a5155.length > 12) e.push(p + "/notes" + ': too many items');
 for (let i5155 = 0; i5155 < a5155.length; i5155++) {
-lf(a5155[i5155], p + "/notes" + '/' + i5155, e, L847);
+lf(a5155[i5155], p + "/notes" + '/' + i5155, e, L1);
+}
+}
+}
+}
+}
+if ("taskId" in o5154) lf(o5154["taskId"], p + "/taskId", e, L65);
+if ("preparedAt" in o5154) lf(o5154["preparedAt"], p + "/preparedAt", e, L11);
+}
+}
+}
+}
+
+function c1409_in(v: unknown, p: string, e: string[]): void {
+{
+const x5156 = v;
+const g5156 = typeOf(x5156);
+const b5156: string[] = []; lf(x5156, p, b5156, L0); if (b5156.length) e.push(...b5156);
+if (g5156 === "object") {
+if (g5156 === 'object') { const o5156 = x5156 as Record<string, unknown>;
+if (!("eventId" in o5156)) e.push(p + "/eventId" + ': required');
+if (!("notes" in o5156)) e.push(p + "/notes" + ': required');
+if ("eventId" in o5156) lf(o5156["eventId"], p + "/eventId", e, L180);
+if ("notes" in o5156) {
+{
+const x5157 = o5156["notes"];
+const g5157 = typeOf(x5157);
+const b5157: string[] = []; lf(x5157, p + "/notes", b5157, L4); if (b5157.length) e.push(...b5157);
+if (g5157 === "array") {
+if (g5157 === 'array') { const a5157 = x5157 as unknown[];
+if (a5157.length < 1) e.push(p + "/notes" + ': too few items');
+if (a5157.length > 12) e.push(p + "/notes" + ': too many items');
+for (let i5157 = 0; i5157 < a5157.length; i5157++) {
+lf(a5157[i5157], p + "/notes" + '/' + i5157, e, L847);
 }
 }
 }
@@ -1162,34 +1162,6 @@ lf(a5155[i5155], p + "/notes" + '/' + i5155, e, L847);
 
 function c1409_out(v: unknown, p: string, e: string[]): void {
 {
-const x5156 = v;
-const g5156 = typeOf(x5156);
-const b5156: string[] = []; lf(x5156, p, b5156, L0); if (b5156.length) e.push(...b5156);
-if (g5156 === "object") {
-if (g5156 === 'object') { const o5156 = x5156 as Record<string, unknown>;
-if (!("state" in o5156)) e.push(p + "/state" + ': required');
-if ("state" in o5156) lf(o5156["state"], p + "/state", e, L955);
-}
-}
-}
-}
-
-function c1410_in(v: unknown, p: string, e: string[]): void {
-{
-const x5157 = v;
-const g5157 = typeOf(x5157);
-const b5157: string[] = []; lf(x5157, p, b5157, L0); if (b5157.length) e.push(...b5157);
-if (g5157 === "object") {
-if (g5157 === 'object') { const o5157 = x5157 as Record<string, unknown>;
-if (!("eventId" in o5157)) e.push(p + "/eventId" + ': required');
-if ("eventId" in o5157) lf(o5157["eventId"], p + "/eventId", e, L180);
-}
-}
-}
-}
-
-function c1410_out(v: unknown, p: string, e: string[]): void {
-{
 const x5158 = v;
 const g5158 = typeOf(x5158);
 const b5158: string[] = []; lf(x5158, p, b5158, L0); if (b5158.length) e.push(...b5158);
@@ -1197,7 +1169,35 @@ if (g5158 === "object") {
 if (g5158 === 'object') { const o5158 = x5158 as Record<string, unknown>;
 if (!("state" in o5158)) e.push(p + "/state" + ': required');
 if ("state" in o5158) lf(o5158["state"], p + "/state", e, L955);
-if ("taskId" in o5158) lf(o5158["taskId"], p + "/taskId", e, L65);
+}
+}
+}
+}
+
+function c1410_in(v: unknown, p: string, e: string[]): void {
+{
+const x5159 = v;
+const g5159 = typeOf(x5159);
+const b5159: string[] = []; lf(x5159, p, b5159, L0); if (b5159.length) e.push(...b5159);
+if (g5159 === "object") {
+if (g5159 === 'object') { const o5159 = x5159 as Record<string, unknown>;
+if (!("eventId" in o5159)) e.push(p + "/eventId" + ': required');
+if ("eventId" in o5159) lf(o5159["eventId"], p + "/eventId", e, L180);
+}
+}
+}
+}
+
+function c1410_out(v: unknown, p: string, e: string[]): void {
+{
+const x5160 = v;
+const g5160 = typeOf(x5160);
+const b5160: string[] = []; lf(x5160, p, b5160, L0); if (b5160.length) e.push(...b5160);
+if (g5160 === "object") {
+if (g5160 === 'object') { const o5160 = x5160 as Record<string, unknown>;
+if (!("state" in o5160)) e.push(p + "/state" + ': required');
+if ("state" in o5160) lf(o5160["state"], p + "/state", e, L955);
+if ("taskId" in o5160) lf(o5160["taskId"], p + "/taskId", e, L65);
 }
 }
 }
@@ -1205,25 +1205,25 @@ if ("taskId" in o5158) lf(o5158["taskId"], p + "/taskId", e, L65);
 
 function c1411_in(v: unknown, p: string, e: string[]): void {
 {
-const x5159 = v;
-const g5159 = typeOf(x5159);
-const b5159: string[] = []; lf(x5159, p, b5159, L0); if (b5159.length) e.push(...b5159);
-if (g5159 === "object") {
-if (g5159 === 'object') { const o5159 = x5159 as Record<string, unknown>;
-if (!("title" in o5159)) e.push(p + "/title" + ': required');
-if (!("startsAt" in o5159)) e.push(p + "/startsAt" + ': required');
-if (!("endsAt" in o5159)) e.push(p + "/endsAt" + ': required');
-if (!("attendees" in o5159)) e.push(p + "/attendees" + ': required');
-if (!("provider" in o5159)) e.push(p + "/provider" + ': required');
-if (!("idempotencyKey" in o5159)) e.push(p + "/idempotencyKey" + ': required');
-if ("title" in o5159) lf(o5159["title"], p + "/title", e, L1);
-if ("startsAt" in o5159) lf(o5159["startsAt"], p + "/startsAt", e, L11);
-if ("endsAt" in o5159) lf(o5159["endsAt"], p + "/endsAt", e, L11);
-if ("attendees" in o5159) d_s_2ce06e1cc7(o5159["attendees"], p + "/attendees", e);
-if ("provider" in o5159) lf(o5159["provider"], p + "/provider", e, L423);
-if ("calendarId" in o5159) lf(o5159["calendarId"], p + "/calendarId", e, L62);
-if ("agenda" in o5159) lf(o5159["agenda"], p + "/agenda", e, L1);
-if ("idempotencyKey" in o5159) lf(o5159["idempotencyKey"], p + "/idempotencyKey", e, L61);
+const x5161 = v;
+const g5161 = typeOf(x5161);
+const b5161: string[] = []; lf(x5161, p, b5161, L0); if (b5161.length) e.push(...b5161);
+if (g5161 === "object") {
+if (g5161 === 'object') { const o5161 = x5161 as Record<string, unknown>;
+if (!("title" in o5161)) e.push(p + "/title" + ': required');
+if (!("startsAt" in o5161)) e.push(p + "/startsAt" + ': required');
+if (!("endsAt" in o5161)) e.push(p + "/endsAt" + ': required');
+if (!("attendees" in o5161)) e.push(p + "/attendees" + ': required');
+if (!("provider" in o5161)) e.push(p + "/provider" + ': required');
+if (!("idempotencyKey" in o5161)) e.push(p + "/idempotencyKey" + ': required');
+if ("title" in o5161) lf(o5161["title"], p + "/title", e, L1);
+if ("startsAt" in o5161) lf(o5161["startsAt"], p + "/startsAt", e, L11);
+if ("endsAt" in o5161) lf(o5161["endsAt"], p + "/endsAt", e, L11);
+if ("attendees" in o5161) d_s_2ce06e1cc7(o5161["attendees"], p + "/attendees", e);
+if ("provider" in o5161) lf(o5161["provider"], p + "/provider", e, L423);
+if ("calendarId" in o5161) lf(o5161["calendarId"], p + "/calendarId", e, L62);
+if ("agenda" in o5161) lf(o5161["agenda"], p + "/agenda", e, L1);
+if ("idempotencyKey" in o5161) lf(o5161["idempotencyKey"], p + "/idempotencyKey", e, L61);
 }
 }
 }
@@ -1231,16 +1231,16 @@ if ("idempotencyKey" in o5159) lf(o5159["idempotencyKey"], p + "/idempotencyKey"
 
 function c1411_out(v: unknown, p: string, e: string[]): void {
 {
-const x5160 = v;
-const g5160 = typeOf(x5160);
-const b5160: string[] = []; lf(x5160, p, b5160, L0); if (b5160.length) e.push(...b5160);
-if (g5160 === "object") {
-if (g5160 === 'object') { const o5160 = x5160 as Record<string, unknown>;
-if (!("meetingId" in o5160)) e.push(p + "/meetingId" + ': required');
-if (!("eventId" in o5160)) e.push(p + "/eventId" + ': required');
-if ("meetingId" in o5160) lf(o5160["meetingId"], p + "/meetingId", e, L35);
-if ("eventId" in o5160) lf(o5160["eventId"], p + "/eventId", e, L180);
-if ("joinUrl" in o5160) lf(o5160["joinUrl"], p + "/joinUrl", e, L1);
+const x5162 = v;
+const g5162 = typeOf(x5162);
+const b5162: string[] = []; lf(x5162, p, b5162, L0); if (b5162.length) e.push(...b5162);
+if (g5162 === "object") {
+if (g5162 === 'object') { const o5162 = x5162 as Record<string, unknown>;
+if (!("meetingId" in o5162)) e.push(p + "/meetingId" + ': required');
+if (!("eventId" in o5162)) e.push(p + "/eventId" + ': required');
+if ("meetingId" in o5162) lf(o5162["meetingId"], p + "/meetingId", e, L35);
+if ("eventId" in o5162) lf(o5162["eventId"], p + "/eventId", e, L180);
+if ("joinUrl" in o5162) lf(o5162["joinUrl"], p + "/joinUrl", e, L1);
 }
 }
 }
@@ -1248,51 +1248,21 @@ if ("joinUrl" in o5160) lf(o5160["joinUrl"], p + "/joinUrl", e, L1);
 
 function c1412_in(v: unknown, p: string, e: string[]): void {
 {
-const x5161 = v;
-const g5161 = typeOf(x5161);
-const b5161: string[] = []; lf(x5161, p, b5161, L0); if (b5161.length) e.push(...b5161);
-if (g5161 === "object") {
-if (g5161 === 'object') { const o5161 = x5161 as Record<string, unknown>;
-if (!("meetingId" in o5161)) e.push(p + "/meetingId" + ': required');
-if (!("state" in o5161)) e.push(p + "/state" + ': required');
-if ("meetingId" in o5161) lf(o5161["meetingId"], p + "/meetingId", e, L35);
-if ("state" in o5161) lf(o5161["state"], p + "/state", e, L114);
-}
-}
-}
-}
-
-function c1412_out(v: unknown, p: string, e: string[]): void {
-{
-const x5162 = v;
-const g5162 = typeOf(x5162);
-const b5162: string[] = []; lf(x5162, p, b5162, L0); if (b5162.length) e.push(...b5162);
-if (g5162 === "object") {
-if (g5162 === 'object') { const o5162 = x5162 as Record<string, unknown>;
-if (!("meetingId" in o5162)) e.push(p + "/meetingId" + ': required');
-if ("meetingId" in o5162) lf(o5162["meetingId"], p + "/meetingId", e, L35);
-}
-}
-}
-}
-
-function c1413_in(v: unknown, p: string, e: string[]): void {
-{
 const x5163 = v;
 const g5163 = typeOf(x5163);
 const b5163: string[] = []; lf(x5163, p, b5163, L0); if (b5163.length) e.push(...b5163);
 if (g5163 === "object") {
 if (g5163 === 'object') { const o5163 = x5163 as Record<string, unknown>;
 if (!("meetingId" in o5163)) e.push(p + "/meetingId" + ': required');
+if (!("state" in o5163)) e.push(p + "/state" + ': required');
 if ("meetingId" in o5163) lf(o5163["meetingId"], p + "/meetingId", e, L35);
-if ("summary" in o5163) lf(o5163["summary"], p + "/summary", e, L1);
-if ("decisions" in o5163) lf(o5163["decisions"], p + "/decisions", e, L1);
+if ("state" in o5163) lf(o5163["state"], p + "/state", e, L114);
 }
 }
 }
 }
 
-function c1413_out(v: unknown, p: string, e: string[]): void {
+function c1412_out(v: unknown, p: string, e: string[]): void {
 {
 const x5164 = v;
 const g5164 = typeOf(x5164);
@@ -1306,7 +1276,7 @@ if ("meetingId" in o5164) lf(o5164["meetingId"], p + "/meetingId", e, L35);
 }
 }
 
-function c1414_in(v: unknown, p: string, e: string[]): void {
+function c1413_in(v: unknown, p: string, e: string[]): void {
 {
 const x5165 = v;
 const g5165 = typeOf(x5165);
@@ -1315,28 +1285,28 @@ if (g5165 === "object") {
 if (g5165 === 'object') { const o5165 = x5165 as Record<string, unknown>;
 if (!("meetingId" in o5165)) e.push(p + "/meetingId" + ': required');
 if ("meetingId" in o5165) lf(o5165["meetingId"], p + "/meetingId", e, L35);
-if ("agentId" in o5165) lf(o5165["agentId"], p + "/agentId", e, L18);
-if ("pullDecisions" in o5165) lf(o5165["pullDecisions"], p + "/pullDecisions", e, L3);
+if ("summary" in o5165) lf(o5165["summary"], p + "/summary", e, L1);
+if ("decisions" in o5165) lf(o5165["decisions"], p + "/decisions", e, L1);
 }
 }
 }
 }
 
-function c1414_out(v: unknown, p: string, e: string[]): void {
+function c1413_out(v: unknown, p: string, e: string[]): void {
 {
 const x5166 = v;
 const g5166 = typeOf(x5166);
 const b5166: string[] = []; lf(x5166, p, b5166, L0); if (b5166.length) e.push(...b5166);
 if (g5166 === "object") {
 if (g5166 === 'object') { const o5166 = x5166 as Record<string, unknown>;
-if (!("runId" in o5166)) e.push(p + "/runId" + ': required');
-if ("runId" in o5166) lf(o5166["runId"], p + "/runId", e, L40);
+if (!("meetingId" in o5166)) e.push(p + "/meetingId" + ': required');
+if ("meetingId" in o5166) lf(o5166["meetingId"], p + "/meetingId", e, L35);
 }
 }
 }
 }
 
-function c1415_in(v: unknown, p: string, e: string[]): void {
+function c1414_in(v: unknown, p: string, e: string[]): void {
 {
 const x5167 = v;
 const g5167 = typeOf(x5167);
@@ -1345,8 +1315,38 @@ if (g5167 === "object") {
 if (g5167 === 'object') { const o5167 = x5167 as Record<string, unknown>;
 if (!("meetingId" in o5167)) e.push(p + "/meetingId" + ': required');
 if ("meetingId" in o5167) lf(o5167["meetingId"], p + "/meetingId", e, L35);
-if ("cursor" in o5167) lf(o5167["cursor"], p + "/cursor", e, L1);
-if ("limit" in o5167) lf(o5167["limit"], p + "/limit", e, L146);
+if ("agentId" in o5167) lf(o5167["agentId"], p + "/agentId", e, L18);
+if ("pullDecisions" in o5167) lf(o5167["pullDecisions"], p + "/pullDecisions", e, L3);
+}
+}
+}
+}
+
+function c1414_out(v: unknown, p: string, e: string[]): void {
+{
+const x5168 = v;
+const g5168 = typeOf(x5168);
+const b5168: string[] = []; lf(x5168, p, b5168, L0); if (b5168.length) e.push(...b5168);
+if (g5168 === "object") {
+if (g5168 === 'object') { const o5168 = x5168 as Record<string, unknown>;
+if (!("runId" in o5168)) e.push(p + "/runId" + ': required');
+if ("runId" in o5168) lf(o5168["runId"], p + "/runId", e, L40);
+}
+}
+}
+}
+
+function c1415_in(v: unknown, p: string, e: string[]): void {
+{
+const x5169 = v;
+const g5169 = typeOf(x5169);
+const b5169: string[] = []; lf(x5169, p, b5169, L0); if (b5169.length) e.push(...b5169);
+if (g5169 === "object") {
+if (g5169 === 'object') { const o5169 = x5169 as Record<string, unknown>;
+if (!("meetingId" in o5169)) e.push(p + "/meetingId" + ': required');
+if ("meetingId" in o5169) lf(o5169["meetingId"], p + "/meetingId", e, L35);
+if ("cursor" in o5169) lf(o5169["cursor"], p + "/cursor", e, L1);
+if ("limit" in o5169) lf(o5169["limit"], p + "/limit", e, L146);
 }
 }
 }
@@ -1354,33 +1354,33 @@ if ("limit" in o5167) lf(o5167["limit"], p + "/limit", e, L146);
 
 function c1415_out(v: unknown, p: string, e: string[]): void {
 {
-const x5168 = v;
-const g5168 = typeOf(x5168);
-const b5168: string[] = []; lf(x5168, p, b5168, L0); if (b5168.length) e.push(...b5168);
-if (g5168 === "object") {
-if (g5168 === 'object') { const o5168 = x5168 as Record<string, unknown>;
-if (!("segments" in o5168)) e.push(p + "/segments" + ': required');
-if ("segments" in o5168) {
-{
-const x5169 = o5168["segments"];
-const g5169 = typeOf(x5169);
-const b5169: string[] = []; lf(x5169, p + "/segments", b5169, L4); if (b5169.length) e.push(...b5169);
-if (g5169 === "array") {
-if (g5169 === 'array') { const a5169 = x5169 as unknown[];
-for (let i5169 = 0; i5169 < a5169.length; i5169++) {
-{
-const x5170 = a5169[i5169];
+const x5170 = v;
 const g5170 = typeOf(x5170);
-const b5170: string[] = []; lf(x5170, p + "/segments" + '/' + i5169, b5170, L0); if (b5170.length) e.push(...b5170);
+const b5170: string[] = []; lf(x5170, p, b5170, L0); if (b5170.length) e.push(...b5170);
 if (g5170 === "object") {
 if (g5170 === 'object') { const o5170 = x5170 as Record<string, unknown>;
-if (!("startMs" in o5170)) e.push(p + "/segments" + '/' + i5169 + "/startMs" + ': required');
-if (!("endMs" in o5170)) e.push(p + "/segments" + '/' + i5169 + "/endMs" + ': required');
-if (!("text" in o5170)) e.push(p + "/segments" + '/' + i5169 + "/text" + ': required');
-if ("startMs" in o5170) lf(o5170["startMs"], p + "/segments" + '/' + i5169 + "/startMs", e, L2);
-if ("endMs" in o5170) lf(o5170["endMs"], p + "/segments" + '/' + i5169 + "/endMs", e, L2);
-if ("speaker" in o5170) lf(o5170["speaker"], p + "/segments" + '/' + i5169 + "/speaker", e, L1);
-if ("text" in o5170) lf(o5170["text"], p + "/segments" + '/' + i5169 + "/text", e, L1);
+if (!("segments" in o5170)) e.push(p + "/segments" + ': required');
+if ("segments" in o5170) {
+{
+const x5171 = o5170["segments"];
+const g5171 = typeOf(x5171);
+const b5171: string[] = []; lf(x5171, p + "/segments", b5171, L4); if (b5171.length) e.push(...b5171);
+if (g5171 === "array") {
+if (g5171 === 'array') { const a5171 = x5171 as unknown[];
+for (let i5171 = 0; i5171 < a5171.length; i5171++) {
+{
+const x5172 = a5171[i5171];
+const g5172 = typeOf(x5172);
+const b5172: string[] = []; lf(x5172, p + "/segments" + '/' + i5171, b5172, L0); if (b5172.length) e.push(...b5172);
+if (g5172 === "object") {
+if (g5172 === 'object') { const o5172 = x5172 as Record<string, unknown>;
+if (!("startMs" in o5172)) e.push(p + "/segments" + '/' + i5171 + "/startMs" + ': required');
+if (!("endMs" in o5172)) e.push(p + "/segments" + '/' + i5171 + "/endMs" + ': required');
+if (!("text" in o5172)) e.push(p + "/segments" + '/' + i5171 + "/text" + ': required');
+if ("startMs" in o5172) lf(o5172["startMs"], p + "/segments" + '/' + i5171 + "/startMs", e, L2);
+if ("endMs" in o5172) lf(o5172["endMs"], p + "/segments" + '/' + i5171 + "/endMs", e, L2);
+if ("speaker" in o5172) lf(o5172["speaker"], p + "/segments" + '/' + i5171 + "/speaker", e, L1);
+if ("text" in o5172) lf(o5172["text"], p + "/segments" + '/' + i5171 + "/text", e, L1);
 }
 }
 }
@@ -1389,8 +1389,8 @@ if ("text" in o5170) lf(o5170["text"], p + "/segments" + '/' + i5169 + "/text", 
 }
 }
 }
-if ("next" in o5168) lf(o5168["next"], p + "/next", e, L1);
-if ("total" in o5168) lf(o5168["total"], p + "/total", e, L2);
+if ("next" in o5170) lf(o5170["next"], p + "/next", e, L1);
+if ("total" in o5170) lf(o5170["total"], p + "/total", e, L2);
 }
 }
 }
@@ -1398,14 +1398,14 @@ if ("total" in o5168) lf(o5168["total"], p + "/total", e, L2);
 
 function c1416_out(v: unknown, p: string, e: string[]): void {
 {
-const x5171 = v;
-const g5171 = typeOf(x5171);
-const b5171: string[] = []; lf(x5171, p, b5171, L0); if (b5171.length) e.push(...b5171);
-if (g5171 === "object") {
-if (g5171 === 'object') { const o5171 = x5171 as Record<string, unknown>;
-if (!("meetingId" in o5171)) e.push(p + "/meetingId" + ': required');
-if ("meetingId" in o5171) lf(o5171["meetingId"], p + "/meetingId", e, L35);
-if ("newMeetingId" in o5171) lf(o5171["newMeetingId"], p + "/newMeetingId", e, L35);
+const x5173 = v;
+const g5173 = typeOf(x5173);
+const b5173: string[] = []; lf(x5173, p, b5173, L0); if (b5173.length) e.push(...b5173);
+if (g5173 === "object") {
+if (g5173 === 'object') { const o5173 = x5173 as Record<string, unknown>;
+if (!("meetingId" in o5173)) e.push(p + "/meetingId" + ': required');
+if ("meetingId" in o5173) lf(o5173["meetingId"], p + "/meetingId", e, L35);
+if ("newMeetingId" in o5173) lf(o5173["newMeetingId"], p + "/newMeetingId", e, L35);
 }
 }
 }
@@ -1413,13 +1413,13 @@ if ("newMeetingId" in o5171) lf(o5171["newMeetingId"], p + "/newMeetingId", e, L
 
 function e366_payload(v: unknown, p: string, e: string[]): void {
 {
-const x8364 = v;
-const g8364 = typeOf(x8364);
-const b8364: string[] = []; lf(x8364, p, b8364, L0); if (b8364.length) e.push(...b8364);
-if (g8364 === "object") {
-if (g8364 === 'object') { const o8364 = x8364 as Record<string, unknown>;
-if (!("meetingId" in o8364)) e.push(p + "/meetingId" + ': required');
-if ("meetingId" in o8364) lf(o8364["meetingId"], p + "/meetingId", e, L35);
+const x8366 = v;
+const g8366 = typeOf(x8366);
+const b8366: string[] = []; lf(x8366, p, b8366, L0); if (b8366.length) e.push(...b8366);
+if (g8366 === "object") {
+if (g8366 === 'object') { const o8366 = x8366 as Record<string, unknown>;
+if (!("meetingId" in o8366)) e.push(p + "/meetingId" + ': required');
+if ("meetingId" in o8366) lf(o8366["meetingId"], p + "/meetingId", e, L35);
 }
 }
 }
@@ -1427,32 +1427,32 @@ if ("meetingId" in o8364) lf(o8364["meetingId"], p + "/meetingId", e, L35);
 
 function e367_payload(v: unknown, p: string, e: string[]): void {
 {
-const x8365 = v;
-const g8365 = typeOf(x8365);
-const b8365: string[] = []; lf(x8365, p, b8365, L0); if (b8365.length) e.push(...b8365);
-if (g8365 === "object") {
-if (g8365 === 'object') { const o8365 = x8365 as Record<string, unknown>;
-if (!("meetingId" in o8365)) e.push(p + "/meetingId" + ': required');
-if (!("made" in o8365)) e.push(p + "/made" + ': required');
-if ("meetingId" in o8365) lf(o8365["meetingId"], p + "/meetingId", e, L35);
-if ("made" in o8365) {
-{
-const x8366 = o8365["made"];
-const g8366 = typeOf(x8366);
-const b8366: string[] = []; lf(x8366, p + "/made", b8366, L4); if (b8366.length) e.push(...b8366);
-if (g8366 === "array") {
-if (g8366 === 'array') { const a8366 = x8366 as unknown[];
-for (let i8366 = 0; i8366 < a8366.length; i8366++) {
-{
-const x8367 = a8366[i8366];
+const x8367 = v;
 const g8367 = typeOf(x8367);
-const b8367: string[] = []; lf(x8367, p + "/made" + '/' + i8366, b8367, L0); if (b8367.length) e.push(...b8367);
+const b8367: string[] = []; lf(x8367, p, b8367, L0); if (b8367.length) e.push(...b8367);
 if (g8367 === "object") {
 if (g8367 === 'object') { const o8367 = x8367 as Record<string, unknown>;
-if (!("type" in o8367)) e.push(p + "/made" + '/' + i8366 + "/type" + ': required');
-if (!("id" in o8367)) e.push(p + "/made" + '/' + i8366 + "/id" + ': required');
-if ("type" in o8367) lf(o8367["type"], p + "/made" + '/' + i8366 + "/type", e, L1);
-if ("id" in o8367) lf(o8367["id"], p + "/made" + '/' + i8366 + "/id", e, L1);
+if (!("meetingId" in o8367)) e.push(p + "/meetingId" + ': required');
+if (!("made" in o8367)) e.push(p + "/made" + ': required');
+if ("meetingId" in o8367) lf(o8367["meetingId"], p + "/meetingId", e, L35);
+if ("made" in o8367) {
+{
+const x8368 = o8367["made"];
+const g8368 = typeOf(x8368);
+const b8368: string[] = []; lf(x8368, p + "/made", b8368, L4); if (b8368.length) e.push(...b8368);
+if (g8368 === "array") {
+if (g8368 === 'array') { const a8368 = x8368 as unknown[];
+for (let i8368 = 0; i8368 < a8368.length; i8368++) {
+{
+const x8369 = a8368[i8368];
+const g8369 = typeOf(x8369);
+const b8369: string[] = []; lf(x8369, p + "/made" + '/' + i8368, b8369, L0); if (b8369.length) e.push(...b8369);
+if (g8369 === "object") {
+if (g8369 === 'object') { const o8369 = x8369 as Record<string, unknown>;
+if (!("type" in o8369)) e.push(p + "/made" + '/' + i8368 + "/type" + ': required');
+if (!("id" in o8369)) e.push(p + "/made" + '/' + i8368 + "/id" + ': required');
+if ("type" in o8369) lf(o8369["type"], p + "/made" + '/' + i8368 + "/type", e, L1);
+if ("id" in o8369) lf(o8369["id"], p + "/made" + '/' + i8368 + "/id", e, L1);
 }
 }
 }
@@ -1468,15 +1468,15 @@ if ("id" in o8367) lf(o8367["id"], p + "/made" + '/' + i8366 + "/id", e, L1);
 
 function e368_payload(v: unknown, p: string, e: string[]): void {
 {
-const x8368 = v;
-const g8368 = typeOf(x8368);
-const b8368: string[] = []; lf(x8368, p, b8368, L0); if (b8368.length) e.push(...b8368);
-if (g8368 === "object") {
-if (g8368 === 'object') { const o8368 = x8368 as Record<string, unknown>;
-if (!("meetingId" in o8368)) e.push(p + "/meetingId" + ': required');
-if (!("items" in o8368)) e.push(p + "/items" + ': required');
-if ("meetingId" in o8368) lf(o8368["meetingId"], p + "/meetingId", e, L35);
-if ("items" in o8368) lf(o8368["items"], p + "/items", e, L2);
+const x8370 = v;
+const g8370 = typeOf(x8370);
+const b8370: string[] = []; lf(x8370, p, b8370, L0); if (b8370.length) e.push(...b8370);
+if (g8370 === "object") {
+if (g8370 === 'object') { const o8370 = x8370 as Record<string, unknown>;
+if (!("meetingId" in o8370)) e.push(p + "/meetingId" + ': required');
+if (!("items" in o8370)) e.push(p + "/items" + ': required');
+if ("meetingId" in o8370) lf(o8370["meetingId"], p + "/meetingId", e, L35);
+if ("items" in o8370) lf(o8370["items"], p + "/items", e, L2);
 }
 }
 }
@@ -1484,25 +1484,25 @@ if ("items" in o8368) lf(o8368["items"], p + "/items", e, L2);
 
 function e369_payload(v: unknown, p: string, e: string[]): void {
 {
-const x8369 = v;
-const g8369 = typeOf(x8369);
-const b8369: string[] = []; lf(x8369, p, b8369, L0); if (b8369.length) e.push(...b8369);
-if (g8369 === "object") {
-if (g8369 === 'object') { const o8369 = x8369 as Record<string, unknown>;
-if (!("meetingId" in o8369)) e.push(p + "/meetingId" + ': required');
-if (!("provider" in o8369)) e.push(p + "/provider" + ': required');
-if (!("attendeeIds" in o8369)) e.push(p + "/attendeeIds" + ': required');
-if ("meetingId" in o8369) lf(o8369["meetingId"], p + "/meetingId", e, L35);
-if ("provider" in o8369) lf(o8369["provider"], p + "/provider", e, L423);
-if ("attendeeIds" in o8369) {
+const x8371 = v;
+const g8371 = typeOf(x8371);
+const b8371: string[] = []; lf(x8371, p, b8371, L0); if (b8371.length) e.push(...b8371);
+if (g8371 === "object") {
+if (g8371 === 'object') { const o8371 = x8371 as Record<string, unknown>;
+if (!("meetingId" in o8371)) e.push(p + "/meetingId" + ': required');
+if (!("provider" in o8371)) e.push(p + "/provider" + ': required');
+if (!("attendeeIds" in o8371)) e.push(p + "/attendeeIds" + ': required');
+if ("meetingId" in o8371) lf(o8371["meetingId"], p + "/meetingId", e, L35);
+if ("provider" in o8371) lf(o8371["provider"], p + "/provider", e, L423);
+if ("attendeeIds" in o8371) {
 {
-const x8370 = o8369["attendeeIds"];
-const g8370 = typeOf(x8370);
-const b8370: string[] = []; lf(x8370, p + "/attendeeIds", b8370, L4); if (b8370.length) e.push(...b8370);
-if (g8370 === "array") {
-if (g8370 === 'array') { const a8370 = x8370 as unknown[];
-for (let i8370 = 0; i8370 < a8370.length; i8370++) {
-lf(a8370[i8370], p + "/attendeeIds" + '/' + i8370, e, L35);
+const x8372 = o8371["attendeeIds"];
+const g8372 = typeOf(x8372);
+const b8372: string[] = []; lf(x8372, p + "/attendeeIds", b8372, L4); if (b8372.length) e.push(...b8372);
+if (g8372 === "array") {
+if (g8372 === 'array') { const a8372 = x8372 as unknown[];
+for (let i8372 = 0; i8372 < a8372.length; i8372++) {
+lf(a8372[i8372], p + "/attendeeIds" + '/' + i8372, e, L35);
 }
 }
 }
@@ -1515,17 +1515,17 @@ lf(a8370[i8370], p + "/attendeeIds" + '/' + i8370, e, L35);
 
 function e370_payload(v: unknown, p: string, e: string[]): void {
 {
-const x8371 = v;
-const g8371 = typeOf(x8371);
-const b8371: string[] = []; lf(x8371, p, b8371, L0); if (b8371.length) e.push(...b8371);
-if (g8371 === "object") {
-if (g8371 === 'object') { const o8371 = x8371 as Record<string, unknown>;
-if (!("meetingId" in o8371)) e.push(p + "/meetingId" + ': required');
-if (!("by" in o8371)) e.push(p + "/by" + ': required');
-if ("meetingId" in o8371) lf(o8371["meetingId"], p + "/meetingId", e, L35);
-if ("eventId" in o8371) lf(o8371["eventId"], p + "/eventId", e, L180);
-if ("providerRef" in o8371) lf(o8371["providerRef"], p + "/providerRef", e, L1);
-if ("by" in o8371) lf(o8371["by"], p + "/by", e, L1222);
+const x8373 = v;
+const g8373 = typeOf(x8373);
+const b8373: string[] = []; lf(x8373, p, b8373, L0); if (b8373.length) e.push(...b8373);
+if (g8373 === "object") {
+if (g8373 === 'object') { const o8373 = x8373 as Record<string, unknown>;
+if (!("meetingId" in o8373)) e.push(p + "/meetingId" + ': required');
+if (!("by" in o8373)) e.push(p + "/by" + ': required');
+if ("meetingId" in o8373) lf(o8373["meetingId"], p + "/meetingId", e, L35);
+if ("eventId" in o8373) lf(o8373["eventId"], p + "/eventId", e, L180);
+if ("providerRef" in o8373) lf(o8373["providerRef"], p + "/providerRef", e, L1);
+if ("by" in o8373) lf(o8373["by"], p + "/by", e, L1222);
 }
 }
 }
@@ -1533,17 +1533,17 @@ if ("by" in o8371) lf(o8371["by"], p + "/by", e, L1222);
 
 function e371_payload(v: unknown, p: string, e: string[]): void {
 {
-const x8372 = v;
-const g8372 = typeOf(x8372);
-const b8372: string[] = []; lf(x8372, p, b8372, L0); if (b8372.length) e.push(...b8372);
-if (g8372 === "object") {
-if (g8372 === 'object') { const o8372 = x8372 as Record<string, unknown>;
-if (!("meetingId" in o8372)) e.push(p + "/meetingId" + ': required');
-if (!("fileId" in o8372)) e.push(p + "/fileId" + ': required');
-if (!("source" in o8372)) e.push(p + "/source" + ': required');
-if ("meetingId" in o8372) lf(o8372["meetingId"], p + "/meetingId", e, L35);
-if ("fileId" in o8372) lf(o8372["fileId"], p + "/fileId", e, L41);
-if ("source" in o8372) lf(o8372["source"], p + "/source", e, L950);
+const x8374 = v;
+const g8374 = typeOf(x8374);
+const b8374: string[] = []; lf(x8374, p, b8374, L0); if (b8374.length) e.push(...b8374);
+if (g8374 === "object") {
+if (g8374 === 'object') { const o8374 = x8374 as Record<string, unknown>;
+if (!("meetingId" in o8374)) e.push(p + "/meetingId" + ': required');
+if (!("fileId" in o8374)) e.push(p + "/fileId" + ': required');
+if (!("source" in o8374)) e.push(p + "/source" + ': required');
+if ("meetingId" in o8374) lf(o8374["meetingId"], p + "/meetingId", e, L35);
+if ("fileId" in o8374) lf(o8374["fileId"], p + "/fileId", e, L41);
+if ("source" in o8374) lf(o8374["source"], p + "/source", e, L950);
 }
 }
 }
@@ -1551,15 +1551,15 @@ if ("source" in o8372) lf(o8372["source"], p + "/source", e, L950);
 
 function e372_payload(v: unknown, p: string, e: string[]): void {
 {
-const x8373 = v;
-const g8373 = typeOf(x8373);
-const b8373: string[] = []; lf(x8373, p, b8373, L0); if (b8373.length) e.push(...b8373);
-if (g8373 === "object") {
-if (g8373 === 'object') { const o8373 = x8373 as Record<string, unknown>;
-if (!("meetingId" in o8373)) e.push(p + "/meetingId" + ': required');
-if (!("provider" in o8373)) e.push(p + "/provider" + ': required');
-if ("meetingId" in o8373) lf(o8373["meetingId"], p + "/meetingId", e, L35);
-if ("provider" in o8373) lf(o8373["provider"], p + "/provider", e, L423);
+const x8375 = v;
+const g8375 = typeOf(x8375);
+const b8375: string[] = []; lf(x8375, p, b8375, L0); if (b8375.length) e.push(...b8375);
+if (g8375 === "object") {
+if (g8375 === 'object') { const o8375 = x8375 as Record<string, unknown>;
+if (!("meetingId" in o8375)) e.push(p + "/meetingId" + ': required');
+if (!("provider" in o8375)) e.push(p + "/provider" + ': required');
+if ("meetingId" in o8375) lf(o8375["meetingId"], p + "/meetingId", e, L35);
+if ("provider" in o8375) lf(o8375["provider"], p + "/provider", e, L423);
 }
 }
 }
@@ -1567,14 +1567,14 @@ if ("provider" in o8373) lf(o8373["provider"], p + "/provider", e, L423);
 
 function e373_payload(v: unknown, p: string, e: string[]): void {
 {
-const x8374 = v;
-const g8374 = typeOf(x8374);
-const b8374: string[] = []; lf(x8374, p, b8374, L0); if (b8374.length) e.push(...b8374);
-if (g8374 === "object") {
-if (g8374 === 'object') { const o8374 = x8374 as Record<string, unknown>;
-if (!("meetingId" in o8374)) e.push(p + "/meetingId" + ': required');
-if ("meetingId" in o8374) lf(o8374["meetingId"], p + "/meetingId", e, L35);
-if ("byAgent" in o8374) lf(o8374["byAgent"], p + "/byAgent", e, L18);
+const x8376 = v;
+const g8376 = typeOf(x8376);
+const b8376: string[] = []; lf(x8376, p, b8376, L0); if (b8376.length) e.push(...b8376);
+if (g8376 === "object") {
+if (g8376 === 'object') { const o8376 = x8376 as Record<string, unknown>;
+if (!("meetingId" in o8376)) e.push(p + "/meetingId" + ': required');
+if ("meetingId" in o8376) lf(o8376["meetingId"], p + "/meetingId", e, L35);
+if ("byAgent" in o8376) lf(o8376["byAgent"], p + "/byAgent", e, L18);
 }
 }
 }
@@ -1582,15 +1582,15 @@ if ("byAgent" in o8374) lf(o8374["byAgent"], p + "/byAgent", e, L18);
 
 function e374_payload(v: unknown, p: string, e: string[]): void {
 {
-const x8375 = v;
-const g8375 = typeOf(x8375);
-const b8375: string[] = []; lf(x8375, p, b8375, L0); if (b8375.length) e.push(...b8375);
-if (g8375 === "object") {
-if (g8375 === 'object') { const o8375 = x8375 as Record<string, unknown>;
-if (!("meetingId" in o8375)) e.push(p + "/meetingId" + ': required');
-if (!("source" in o8375)) e.push(p + "/source" + ': required');
-if ("meetingId" in o8375) lf(o8375["meetingId"], p + "/meetingId", e, L35);
-if ("source" in o8375) lf(o8375["source"], p + "/source", e, L950);
+const x8377 = v;
+const g8377 = typeOf(x8377);
+const b8377: string[] = []; lf(x8377, p, b8377, L0); if (b8377.length) e.push(...b8377);
+if (g8377 === "object") {
+if (g8377 === 'object') { const o8377 = x8377 as Record<string, unknown>;
+if (!("meetingId" in o8377)) e.push(p + "/meetingId" + ': required');
+if (!("source" in o8377)) e.push(p + "/source" + ': required');
+if ("meetingId" in o8377) lf(o8377["meetingId"], p + "/meetingId", e, L35);
+if ("source" in o8377) lf(o8377["source"], p + "/source", e, L950);
 }
 }
 }

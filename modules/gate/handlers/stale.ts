@@ -46,3 +46,14 @@ export async function expireStaleHolds(ctx: GateCtx): Promise<{ dropped: number 
   }
   return { dropped };
 }
+
+/** The card of one held call was withdrawn: the call is dropped. One already answered, or being sent, is left alone. */
+export async function dropHoldOfTask(ctx: GateCtx, taskId: string, note?: string): Promise<string[]> {
+  const gone: string[] = [];
+  for (const h of holdsWhere(ctx.db, "state = 'held'")) {
+    if (h.taskId !== taskId || h.sendingAt !== undefined) continue;
+    await dropHold(ctx, h, note ?? NOTE_TASK);
+    gone.push(h.id);
+  }
+  return gone;
+}

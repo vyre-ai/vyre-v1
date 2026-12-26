@@ -6,7 +6,7 @@ import { handlers } from "./handlers/index.ts";
 import { rejectAllOf, recover } from "./handlers/hold.ts";
 import { sweep } from "./handlers/approve.ts";
 import { dropPlaceholderHolds } from "./handlers/placeholders.ts";
-import { expireStaleHolds } from "./handlers/stale.ts";
+import { dropHoldOfTask, expireStaleHolds } from "./handlers/stale.ts";
 import { GOAL_EVENTS, dropGoalStarts } from "./handlers/goal-changed.ts";
 import { dropLeftOf, dropOldLeft } from "./handlers/left.ts";
 import { syncPolicy } from "./projections.ts";
@@ -61,6 +61,13 @@ export const consumers = {
     on: ["agent.deleted"],
     async run(ctx: GateCtx, event: { payload: { agentId: string } }): Promise<string[]> {
       return rejectAllOf(ctx, event.payload.agentId, "The agent that asked was deleted.");
+    },
+  },
+  /** A card was taken back (a Stop, a chat or run that ended): its held call goes with it now, not at the next hourly look, so no list shows a question nobody can answer. */
+  "gate.task_withdrawn": {
+    on: ["task.withdrawn"],
+    async run(ctx: GateCtx, event: { payload: { taskId: string; note?: string } }): Promise<string[]> {
+      return dropHoldOfTask(ctx, event.payload.taskId, event.payload.note);
     },
   },
   /** A goal changed, started or ended: an open question to start it is taken back. */

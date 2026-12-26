@@ -2,11 +2,18 @@
 import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const REPO = fileURLToPath(new URL("../..", import.meta.url));
 export const ENTRY = path.join(REPO, "host/src/daemon/main.ts");
+
+/** The app's own program is node under the name vyred: a link with that name, gone when the test ends. */
+const links = fs.mkdtempSync(path.join(os.tmpdir(), "vyred-program-"));
+export const PROGRAM = path.join(links, "vyred");
+if (process.platform !== "win32") fs.symlinkSync(process.execPath, PROGRAM);
+process.once("exit", () => fs.rmSync(links, { recursive: true, force: true }));
 
 /** What the app passes (apps/desktop/src-tauri/src/sidecar.rs launch_args). */
 export const appArgs = (entry: string, dir: string): string[] => [
@@ -66,7 +73,7 @@ export async function app(args: string[], env: NodeJS.ProcessEnv = {}): Promise<
   const code = `
     const { spawn } = require("node:child_process");
     const own = process.env.TEST_SAY_APP === "1" ? { VYRE_APP_PID: String(process.pid) } : {};
-    const s = spawn(process.execPath, ${JSON.stringify(args)}, { stdio: ["pipe", "pipe", "inherit"], env: { ...process.env, ...own } });
+    const s = spawn(${JSON.stringify(PROGRAM)}, ${JSON.stringify(args)}, { stdio: ["pipe", "pipe", "inherit"], env: { ...process.env, ...own } });
     s.stdout.on("data", (c) => { if (String(c).includes("listening on ")) console.log("server " + s.pid + " listening on it"); });
     setInterval(() => {}, 1000);`;
   const child = spawn(process.execPath, ["-e", code], {

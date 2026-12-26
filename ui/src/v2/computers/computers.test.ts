@@ -3,6 +3,9 @@ import test from "node:test";
 // @reads /ui/src/v2/computers/index.ts
 // @reads /ui/src/v2/computers/chart.ts
 // @reads /ui/src/v2/computers/sample.ts
+// @reads /ui/src/v2/computers/cards.ts
+// @reads /ui/src/v2/computers/rows.ts
+// @reads /ui/src/v2/computers/queries.ts
 // @reads /ui/src/v2/computers/live.ts
 // @reads /ui/src/v2/computers/computers.css
 import assert from "node:assert/strict";
@@ -14,24 +17,77 @@ test.after(closeBrowser);
 const open = (o: Parameters<typeof openSurface>[1] = {}) => openSurface("computers", o);
 const top = (s: Awaited<ReturnType<typeof open>>) => s.page.evaluate(() => [".cm-pcs", ".cm-bar", ".cm-panel"].map((q) => Math.round(document.querySelector(q)!.getBoundingClientRect().top)));
 
-test("every computer is drawn, with who is working where, and pressing one narrows the list to it", async () => {
+test("each computer has a card with its real numbers and who works there, and pressing it narrows the list", async () => {
   const s = await open();
   await s.waitFor(".cm-job");
   assert.equal(await s.count(".cm-pc"), 3);
-  const seat = await s.page.evaluate(() => {
-    const crew = document.querySelector(".cm-crew")!;
-    return { crew: crew.getBoundingClientRect().top, computer: crew.parentElement!.querySelector(":scope > svg")!.getBoundingClientRect().top };
-  });
-  assert.ok(seat.crew < seat.computer, "the agents sit on top of their computer");
-  assert.match(await s.text(".cm-jobs"), /Writing to new leads\s*Office server\s*12 min/);
-  assert.match(await s.text(".cm-say"), /Mika's laptop is not connected\./);
-  assert.doesNotMatch(await s.text(".cm-jobs"), /3 h/, "a website shows no running time");
+  const server = await s.text('.cm-pc[data-pc="space"]');
+  assert.match(server, /Office server[\s\S]*62% of 8 cores[\s\S]*9 of 16 GB[\s\S]*94 GB free[\s\S]*2 working here/);
+  assert.equal(await s.count('.cm-pc[data-pc="space"] .v2-faces'), 2);
+  assert.match(await s.text('.cm-pc[data-pc="device:dev_mika"]'), /Only Mika sees how busy it is\.[\s\S]*Nothing running here/);
+  assert.match(await s.text(".cm-say"), /Studio MacBook has 2% disk left/);
+  assert.equal(await s.count('.cm-pc[data-pc="device:dev_mac"] .cm-meter.low'), 1);
+  assert.equal(await s.count('.cm-pc[data-pc="space"] .cm-meter.low'), 0);
   await s.click('.cm-pc[data-pc="device:dev_mac"]');
   assert.equal(await s.count(".cm-job"), 1);
-  assert.match(await s.text(".cm-jobs"), /Booking page/);
+  assert.equal(await s.count(".cm-page"), 1);
   await s.click('.cm-pc[data-pc="device:dev_mac"]');
   assert.equal(await s.count(".cm-job"), 3);
   assert.deepEqual(s.errors(), []);
+  await s.close();
+});
+
+test("work running now says what, who, where and how long; shared pages stand apart and automations that are only on are not work", async () => {
+  const s = await open();
+  await s.waitFor(".cm-job");
+  const jobs = await s.text(".cm-jobs");
+  assert.match(jobs, /Writing to new leads\s*Leads agent\s*Office server\s*12 min/);
+  assert.match(jobs, /October invoices\s*Books agent\s*Office server\s*Waits for you/);
+  assert.match(jobs, /In a private chat\s*Design agent\s*Studio MacBook\s*3 min/);
+  assert.match(await s.text(".cm-pages"), /Booking page\s*Studio MacBook/);
+  assert.doesNotMatch(await s.text(".cm-panel"), /Nightly invoices|3 h|Working on a turn|Serving/);
+  await s.close();
+});
+
+test("a press on work opens its chat and Stop ends that answer; a private chat offers neither", async () => {
+  const s = await open();
+  await s.waitFor(".cm-job");
+  assert.equal(await s.count(".cm-job .cm-go"), 2);
+  assert.equal(await s.count(".cm-job .cm-stop"), 2);
+  await s.click('.cm-go[data-thread="thr_leads"]');
+  await s.click('.cm-stop[data-thread="thr_leads"]');
+  await s.page.waitForFunction(() => (window as unknown as { __v2: { provider: { calls(): { name: string }[] } } }).__v2.provider.calls().some((c) => c.name === "compute.stop"));
+  const sent = (await s.calls()).find((c) => c.name === "compute.stop")!;
+  assert.deepEqual(sent.input, { threadId: "thr_leads", agentId: "agent_leads" });
+  assert.deepEqual(s.errors(), []);
+  await s.close();
+});
+
+test("a Stop the server refuses says why", async () => {
+  const s = await open({ view: "refused" });
+  await s.waitFor(".cm-job");
+  await s.click('.cm-stop[data-thread="thr_leads"]');
+  await s.waitFor(".cm-refused");
+  assert.match(await s.text(".cm-refused"), /\S/);
+  await s.close();
+});
+
+test("computers not seen for a week are one closed line that opens", async () => {
+  const s = await open();
+  await s.waitFor(".cm-job");
+  assert.match(await s.text(".cm-off"), /1 not connected/);
+  assert.equal(await s.count('.cm-pc[data-pc="device:dev_old"]'), 0);
+  await s.click(".cm-off");
+  assert.equal(await s.count('.cm-pc[data-pc="device:dev_old"]'), 1);
+  await s.click(".cm-off");
+  assert.equal(await s.count('.cm-pc[data-pc="device:dev_old"]'), 0);
+  await s.close();
+});
+
+test("on a phone nothing runs off the side", async () => {
+  const s = await open({ size: { width: 420, height: 900 } });
+  await s.waitFor(".cm-job");
+  assert.equal(await s.page.evaluate(() => Array.from(document.querySelectorAll(".v2-computers *")).filter((e) => e.getBoundingClientRect().right > 421).length), 0);
   await s.close();
 });
 
@@ -68,19 +124,17 @@ test("one slow computer does not hide the others: they are all drawn, and the sl
   const s = await open({ view: "slow" });
   await s.waitFor(".cm-job");
   assert.equal(await s.count(".cm-pc"), 3);
-  assert.match(await s.text(".cm-jobs"), /Booking page/);
-  assert.match(await s.text(".cm-jobs"), /Looking at what runs on Office server\./);
+  assert.match(await s.text(".cm-panel"), /Booking page/);
+  assert.match(await s.text(".cm-panel"), /Looking at what runs on Office server\./);
   assert.deepEqual(s.errors(), []);
   await s.close();
 });
 
-test("under Now, a computer only its owner may see is not shown as idle", async () => {
-  const s = await open({ view: "colleague" });
+test("a computer that is not connected says so, on its card and on top", async () => {
+  const s = await open({ view: "away" });
   await s.waitFor(".cm-job");
-  assert.match(await s.text(".cm-panel"), /Only the owner sees how busy Mika's laptop is\./);
-  await s.click('.cm-pc[data-pc="device:dev_mika"]');
-  assert.doesNotMatch(await s.text(".cm-panel"), /Nothing is running/);
-  assert.match(await s.text(".cm-panel"), /Only the owner sees/);
+  assert.match(await s.text('.cm-pc[data-pc="device:dev_mika"]'), /Mika's laptop[\s\S]*Not connected\./);
+  assert.match(await s.text(".cm-say"), /Mika's laptop is not connected\./);
   await s.close();
 });
 

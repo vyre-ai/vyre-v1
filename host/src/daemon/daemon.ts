@@ -940,6 +940,11 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   const paths = pathsFor(cfg.dataDir);
   ensureDirs(paths);
 
+  // before anything is touched: a server that runs here, of this release or an older one, keeps its files and its vyred.pid
+  const existing = readInfo(paths);
+  if (existing && existing.pid !== process.pid && alive(existing.pid))
+    throw new Error(`vyred is already running for ${paths.root} (pid ${existing.pid})`);
+
   applyPendingRestore(paths.root); // a restore staged by backup.restore is moved into place before any database is opened
   // data an older release left is copied aside before this release opens it for the first time (upgrade-backup.ts); if the copy cannot be made the start stops, with nothing changed
   // true at the first start of this release on a folder an older one (1.x) left: the upgraded Space's 30 days (license-upgrade.ts)
@@ -947,6 +952,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   if (hasSpace) {
     const kept = backupBeforeUpgrade(paths.root, now());
     openedByOlder = kept.from === 1;
+    if (kept.skipped) process.stderr.write(`vyred: an older release worked on this data, and no copy of the data could be made before this start: ${kept.why ?? ""}\n`);
     if (kept.made) process.stdout.write(`vyred: the data was copied to ${kept.dir ?? ""} before this release opened it (${kept.files} files, ${Math.ceil((kept.bytes ?? 0) / 1048576)} MB)\n`);
   }
   // a server added to a Personal Space with a one-time code (VYRE_PEER_JOIN): at its first start it copies the Space from the computer that made the code, through the relay (host/src/peers)
@@ -963,9 +969,6 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   }
   // a computer that asked to use a Personal Space from another computer and was allowed: the copy it staged replaces the fresh Space it made on its first run (host/src/peers/join.ts)
   const joined = cfg.peers && hasSpace ? applyPeerJoin(paths.root, now) : null;
-  const existing = readInfo(paths);
-  if (existing && existing.pid !== process.pid && alive(existing.pid))
-    throw new Error(`vyred is already running for ${paths.root} (pid ${existing.pid})`);
 
   const token = ensureAdminToken(paths);
   const sink = openLogSink(paths.logs, now, token);
@@ -1677,6 +1680,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
               runs: () => ({ turns: 0, agentComputers: 0, sites: 0, automations: 0 }),
               engines: () => engines,
               chrome: () => chromeBridge.connected > 0,
+              computer: {},
             })).report({ turns: now.turns }),
           ),
         socket: o.deviceLink?.socket ?? platformSocket,
@@ -3243,7 +3247,8 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                 ? computeStream.running(id)
                 : undefined,
           own: async () => ({
-            name: reporter.name(),
+            // the Space's own server is called what the Space is called: its host name is an inside number of the container
+            name: await chromeSpaceName().catch(() => reporter.name()),
             report: (o.machineReport ?? ((r: Report) => r))(reporter.report()),
           }),
           idle: (_id: string, person?: string) => idleSessions(person),
@@ -4946,6 +4951,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           mcpRuntime = (makeMcp as (o: Record<string, unknown>) => McpRuntime)({
             db,
             space: spaceId,
+            personal: cfg.spaceKind === "personal",
             invoke: invokeRef,
             now,
             // the address outside tools use: the Space's public one, which a claimed phone name can change while the daemon runs, else this computer

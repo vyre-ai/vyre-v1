@@ -65,7 +65,7 @@ export function googleLead(f: ViewFile): string {
   if (!g) return "";
   const what =
     g.app === "gsheets"
-        ? g.edit ? "This is the first sheet. What you type in a cell replaces what is there in Google Sheets, a formula too." : "This is the first sheet. You can read it here."
+        ? g.edit ? "First sheet. Typing replaces a cell, formulas too." : "First sheet."
         : g.edit ? "What you type here changes the Doc in Google Docs." : "You can read it here.";
   const link = g.link ? safeHref(g.link.url) : null;
   return `${what}${link ? ` <a class="w" href="${esc(link)}" target="_blank" rel="noopener">Open in ${esc(APP_NAME[g.app])}</a>` : ""}`;
@@ -85,12 +85,17 @@ export function docHtml(lines: readonly GoogleLine[], edit: boolean): string {
     .join("")}</div>`;
 }
 
-/** A sheet as Google holds it: the first row is row 1, and nothing is said about how a value was made. */
+/** Text this long is cut to one line in a cell, and a press opens it where it is. */
+const LONG = 40;
+const read = (v: string): string =>
+  v.length > LONG || v.includes("\n") ? `<span class="cv" role="button" tabindex="0" aria-expanded="false" data-a="whole">${esc(v)}</span>` : `<span class="cv">${esc(v)}</span>`;
+
+/** A sheet as it is held (by Google, or read from a CSV or Excel file): the first row is row 1, and nothing is said about how a value was made. */
 export function gridHtml(f: ViewFile): string {
   const tb = f.sheet?.tabs[0];
   if (!tb) return "";
   const edit = f.google?.edit === true;
-  const cell = (r: number, c: number, v: string): string => typed(edit, `data-gr="${r}" data-gc="${c}"`, `${colName(c)}${r}`, v);
+  const cell = (r: number, c: number, v: string): string => (edit ? typed(edit, `data-gr="${r}" data-gc="${c}"`, `${colName(c)}${r}`, v) : read(v));
   const letters = tb.head.map((_, i) => `<th class="lt">${colName(i)}</th>`).join("");
   const head = tb.head.map((h, i) => `<th class="hd">${cell(1, i, h)}</th>`).join("");
   const rows = tb.rows.map((r, ri) => `<tr><th class="rn tn">${ri + 2}</th>${r.map((c, ci) => `<td>${cell(ri + 2, ci, c.v)}</td>`).join("")}</tr>`).join("");
@@ -115,6 +120,8 @@ export function bindGoogle(el: HTMLElement, ctx: () => SurfaceCtx, k: FileScope,
     const head = !line && r === 1 ? f.sheet?.tabs[0]?.head : undefined;
     const old = line ? line.text : cell ? cell.v : head?.[c];
     if (old === undefined) return;
+    // looked at and left: a cell with more than one line is not rewritten as one line
+    if ((box.textContent ?? "") === old.replace(/\r\n?/g, "\n")) return;
     const next = line ? flat(box.textContent ?? "").trim() : flat(box.textContent ?? "");
     const at = line ? `l${box.dataset["gl"]}` : `${r}.${c}`;
     if (next === old || sent.get(at) === next) return;

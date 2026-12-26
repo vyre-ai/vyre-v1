@@ -17,8 +17,8 @@ test('a chat with other people can be left, never deleted', () => {
 });
 
 test('a channel I am in, and one I am not in', () => {
-  assert.deepEqual(actsFor(facts(channel)).map((a) => a.label), ['Rename channel', 'Add people', 'Remove people', 'Leave channel', 'Archive channel']);
-  assert.deepEqual(actsFor(facts({ ...channel, members: [{ kind: 'person', id: 'usr_sam' }] })).map((a) => a.label), ['Join channel']);
+  assert.deepEqual(actsFor(facts(channel)).map((a) => a.label), ['Rename', 'Add people', 'Remove people', 'Leave', 'Archive']);
+  assert.deepEqual(actsFor(facts({ ...channel, members: [{ kind: 'person', id: 'usr_sam' }] })).map((a) => a.label), ['Join']);
 });
 
 test('the people offered to add are the ones not already in, and never agents', () => {

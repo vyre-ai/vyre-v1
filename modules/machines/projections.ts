@@ -26,6 +26,8 @@ export interface MachinesCtx {
   db: Db;
   emit(name: string, subject: string, payload: unknown, opts?: { idempotencyKey?: string }): unknown;
   call?(cap: string, input: unknown, opts?: { idempotencyKey?: string }): Promise<unknown>;
+  /** May this person see this chat? The chat's own answer (host/src/seams/people.ts): grants alone do not say who is in it. */
+  chatSees?(personId: string, r: { type: "thread"; id: string }): Promise<boolean>;
   authorize?(
     action: { perm: string | null; level: string },
     resource: { type: string; id: string | null },
@@ -78,6 +80,16 @@ export function ensure(db: Db): void {
 }
 
 // ---- rows ----
+
+/** Which computer each signed-in device said it is (machine id to the id its Vyre keeps). A device that never said is not in it. */
+export function computersOf(db: Db): Map<string, string> {
+  return new Map(
+    (db.all("SELECT key, value FROM machines_meta WHERE key LIKE 'computer:%'") as Array<{ key: string; value: string }>).map((x) => [
+      x.key.slice("computer:".length),
+      x.value,
+    ]),
+  );
+}
 
 export interface Rec {
   machineId: string;
@@ -171,6 +183,8 @@ export function ingest(ctx: MachinesCtx, i: Ingest): void {
   ensure(ctx.db);
   const now = ctx.now(),
     r = i.report;
+  if (i.kind === "computer" && r.computer)
+    ctx.db.run("INSERT OR REPLACE INTO machines_meta (key, value) VALUES (?, ?)", `computer:${i.machineId}`, r.computer.id);
   const have = ctx.db.all("SELECT 1 AS x FROM machines_machine WHERE machine_id = ?", i.machineId).length > 0;
   const facts = [
     JSON.stringify(r.specs),

@@ -420,7 +420,7 @@ export async function create(ctx: GoalsCtx, input: In) {
     if (where)
       await tryCall(ctx, "chat.post", {
         threadId: where,
-        body: `Goal drafted: ${g.title}. ${g.finish.line}. Press Start to begin.`,
+        body: `Goal drafted: ${g.title}. ${g.finish.line}.`,
         idempotencyKey: `goal-draft:${g.id}`,
         blocks: [
           {
@@ -773,6 +773,7 @@ export async function update(ctx: GoalsCtx, input: In) {
       "This changed after it was read, so this change was not saved. Read it again and redo the change.",
     );
   const fields: string[] = [];
+  const wasHelpers = g.helpers;
   const set = <K extends keyof Goal>(k: K, v: Goal[K] | undefined, name = String(k)): void => {
     if (v !== undefined) {
       g[k] = v;
@@ -831,7 +832,6 @@ export async function update(ctx: GoalsCtx, input: In) {
     // an outside tool is looked up among the lead's own servers, so another lead is another source
     if (g.finish.source?.kind === "mcp" && !isOwner(ctx, g) && !isSystem(ctx)) delete g.sourceBy;
     g.leadAgentId = input.leadAgentId;
-    if (g.status === "paused" && g.statusReason === NEEDS_LEAD) setStatus(ctx, g, "paused", "It has a new lead. Resume it to go on.");
     fields.push("lead");
   }
   if (input.owner !== undefined && input.owner !== g.owner) {
@@ -894,6 +894,17 @@ export async function update(ctx: GoalsCtx, input: In) {
   if (fields.length === 0) return out(ctx, g);
   if (input.deadline !== undefined && input.deadline <= ctx.now())
     raise(ctx, "validation.precondition_failed", "The deadline has passed.", { reason: "deadline_past" });
+  if (ctx.call && ctx.principal.id !== wasOwner && !isSystem(ctx)) {
+    const joins = g.helpers.some((n) => !wasHelpers.some((o) => o.kind === n.kind && o.id === n.id));
+    if ((g.owner !== wasOwner || joins) && !(await maySeatOthers(ctx, g, wasOwner)))
+      raise(ctx, "validation.precondition_failed", "You are not in this goal's chat, so only its owner can change who owns it or add helpers.", { reason: "owner_only" });
+  }
+  if (g.leadAgentId !== wasLead) {
+    // somebody else than the owner may not reach the goal's chat or main task: then nothing changes, never the name alone. With its chat deleted, an admin's own agent would sit in the owner's next one
+    if (ctx.call && ctx.principal.id !== wasOwner && !((g.threadId || asked || isSystem(ctx)) && (await mayMoveLead(ctx, g))))
+      raise(ctx, "validation.precondition_failed", "Only the owner of this goal can give it another lead.", { reason: "owner_only" });
+    if (g.status === "paused" && g.statusReason === NEEDS_LEAD) setStatus(ctx, g, "paused", "It has a new lead. Resume it to go on.");
+  }
   if ((input.rhythm || input.zone || input.quiet !== undefined) && LIVE.has(g.status))
     g.nextCheckinAt = nextCheckin(g, ctx.now());
   if (input.recordIds) link(ctx, g);
@@ -904,16 +915,11 @@ export async function update(ctx: GoalsCtx, input: In) {
     });
   if (input.title && g.rootTaskId) await tryCall(ctx, "tasks.update", { taskId: g.rootTaskId, title: g.title });
   let seated: Seat[] | undefined;
-  if (g.leadAgentId !== wasLead && g.threadId) {
-    if (!g.helpers.some((h) => h.kind === "agent" && h.id === wasLead))
+  if (g.leadAgentId !== wasLead) {
+    if (g.threadId && !g.helpers.some((h) => h.kind === "agent" && h.id === wasLead))
       await tryCall(ctx, "threads.remove_agent", { threadId: g.threadId, agentId: wasLead });
-    await tryCall(ctx, "threads.add_agent", { threadId: g.threadId, agentId: g.leadAgentId, mode: "lead" });
-    if (g.rootTaskId)
-      await tryCall(ctx, "tasks.delegate", {
-        taskId: g.rootTaskId,
-        to: { kind: "agent", id: g.leadAgentId },
-        note: "The goal has a new lead.",
-      });
+    if (g.threadId) await tryCall(ctx, "threads.add_agent", { threadId: g.threadId, agentId: g.leadAgentId, mode: "lead" });
+    if (!(await giveRoot(ctx, g))) note(ctx, g.id, "error", `The main task stays with ${whoToken(wasLead)}: it could not be given to the new lead.`);
   }
   if (input.helpers || g.owner !== wasOwner || g.leadAgentId !== wasLead) {
     seated = await seat(ctx, g);
@@ -989,6 +995,18 @@ async function resumeGoal(ctx: GoalsCtx, g: Goal, reason: string): Promise<void>
   if (b && b.until === undefined) resumeBlock(ctx, g);
   dispatch(ctx, g);
 }
+/** The main task goes to the goal's lead, asked as this caller. False when it could not. */
+const giveRoot = async (ctx: GoalsCtx, g: Goal): Promise<boolean> =>
+  !g.rootTaskId || !!(await tryCall(ctx, "tasks.assign", { taskId: g.rootTaskId, slot: "assigned", to: { kind: "agent", id: g.leadAgentId } }));
+const opensChat = async (ctx: GoalsCtx, g: Goal): Promise<boolean> => !!(await tryCall(ctx, "threads.get", { threadId: g.threadId }));
+/** Another lead comes in when this caller may open the goal's chat and give its main task away. */
+const mayMoveLead = async (ctx: GoalsCtx, g: Goal): Promise<boolean> => (!g.threadId || (await opensChat(ctx, g))) && giveRoot(ctx, g);
+/** Who is named owner or helper sits in the goal's chat, or in its next one when it was deleted. So somebody else than the owner names them only when they may open that chat, or when the owner is gone. */
+async function maySeatOthers(ctx: GoalsCtx, g: Goal, owner: string): Promise<boolean> {
+  if (g.threadId && (await opensChat(ctx, g))) return true;
+  const r = await tryCall<{ principal?: { status?: string } }>(ctx, "access.principals.get", { principal: { kind: "person", id: owner } });
+  return r?.principal?.status !== undefined && r.principal.status !== "active";
+}
 export async function resume(ctx: GoalsCtx, input: In) {
   const g = visible(ctx, input.goalId);
   await mustControl(ctx, g);
@@ -999,6 +1017,8 @@ export async function resume(ctx: GoalsCtx, input: In) {
       reason: "over_budget",
     });
   mustHaveLead(ctx, g);
+  // its chat was deleted: the lead is woken in a new one. Pressed by somebody else, the clock makes it as the owner, so nobody gets a seat by pressing
+  if (!g.threadId && isOwner(ctx, g)) await ensureThread(ctx, g);
   await resumeGoal(ctx, g, "resumed");
   saveGoal(ctx, g);
   return out(ctx, g);

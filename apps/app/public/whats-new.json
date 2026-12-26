@@ -1,11 +1,11 @@
 {
-  "version": "2.0.1-beta.8",
+  "version": "2.0.1-beta.9",
   "lines": [
     "This is a beta: an early version, with changes that are still being tested.",
-    "When a run fails or an agent is stuck, Needs you has one button that takes you there.",
-    "An agent whose AI sign-in ran out now shows in Needs you, once, until it answers again.",
-    "On the phone, a warning can be put away with Not now.",
-    "Fixed: a server could refuse to start after an agent had been given to a new owner twice, with a restart after each time.",
-    "Stop in a quiet chat takes a waiting card back. If the agent is still writing, the card can stay: press Deny."
+    "Pressing Stop now takes a waiting card back, also while the agent is still writing.",
+    "Compute Manager has a new look: one card per computer, with the work running now and a way to stop it.",
+    "The chat menu no longer offers channels, on computer or phone.",
+    "In a terminal, the arrow keys, Tab and Ctrl+C now go to the terminal.",
+    "An assistant now reads its whole page in every chat."
   ]
 }

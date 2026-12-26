@@ -5,15 +5,15 @@ import type { Check } from './core.ts';
 
 function d_s_b01f8a6222(v: unknown, p: string, e: string[]): void {
 {
-const x936 = v;
-const g936 = typeOf(x936);
-const b936: string[] = []; lf(x936, p, b936, L0); if (b936.length) e.push(...b936);
-if (g936 === "object") {
-if (g936 === 'object') { const o936 = x936 as Record<string, unknown>;
-if (!("conflictId" in o936)) e.push(p + "/conflictId" + ': required');
-if (!("resolutionId" in o936)) e.push(p + "/resolutionId" + ': required');
-if ("conflictId" in o936) lf(o936["conflictId"], p + "/conflictId", e, L353);
-if ("resolutionId" in o936) lf(o936["resolutionId"], p + "/resolutionId", e, L401);
+const x934 = v;
+const g934 = typeOf(x934);
+const b934: string[] = []; lf(x934, p, b934, L0); if (b934.length) e.push(...b934);
+if (g934 === "object") {
+if (g934 === 'object') { const o934 = x934 as Record<string, unknown>;
+if (!("conflictId" in o934)) e.push(p + "/conflictId" + ': required');
+if (!("resolutionId" in o934)) e.push(p + "/resolutionId" + ': required');
+if ("conflictId" in o934) lf(o934["conflictId"], p + "/conflictId", e, L353);
+if ("resolutionId" in o934) lf(o934["resolutionId"], p + "/resolutionId", e, L401);
 }
 }
 }
@@ -95,15 +95,15 @@ if ("runId" in o974) lf(o974["runId"], p + "/runId", e, L40);
 
 function d_s_d09bc4ad3a(v: unknown, p: string, e: string[]): void {
 {
-const x1105 = v;
-const g1105 = typeOf(x1105);
-const b1105: string[] = []; lf(x1105, p, b1105, L0); if (b1105.length) e.push(...b1105);
-if (g1105 === "object") {
-if (g1105 === 'object') { const o1105 = x1105 as Record<string, unknown>;
-if (!("resolutionId" in o1105)) e.push(p + "/resolutionId" + ': required');
-if (!("state" in o1105)) e.push(p + "/state" + ': required');
-if ("resolutionId" in o1105) lf(o1105["resolutionId"], p + "/resolutionId", e, L401);
-if ("state" in o1105) lf(o1105["state"], p + "/state", e, L421);
+const x1107 = v;
+const g1107 = typeOf(x1107);
+const b1107: string[] = []; lf(x1107, p, b1107, L0); if (b1107.length) e.push(...b1107);
+if (g1107 === "object") {
+if (g1107 === 'object') { const o1107 = x1107 as Record<string, unknown>;
+if (!("resolutionId" in o1107)) e.push(p + "/resolutionId" + ': required');
+if (!("state" in o1107)) e.push(p + "/state" + ': required');
+if ("resolutionId" in o1107) lf(o1107["resolutionId"], p + "/resolutionId", e, L401);
+if ("state" in o1107) lf(o1107["state"], p + "/state", e, L421);
 }
 }
 }
@@ -472,17 +472,17 @@ if ("state" in o2761) lf(o2761["state"], p + "/state", e, L421);
 
 function e139_payload(v: unknown, p: string, e: string[]): void {
 {
-const x8159 = v;
-const g8159 = typeOf(x8159);
-const b8159: string[] = []; lf(x8159, p, b8159, L0); if (b8159.length) e.push(...b8159);
-if (g8159 === "object") {
-if (g8159 === 'object') { const o8159 = x8159 as Record<string, unknown>;
-if (!("conflictId" in o8159)) e.push(p + "/conflictId" + ': required');
-if (!("fileId" in o8159)) e.push(p + "/fileId" + ': required');
-if (!("versionId" in o8159)) e.push(p + "/versionId" + ': required');
-if ("conflictId" in o8159) lf(o8159["conflictId"], p + "/conflictId", e, L353);
-if ("fileId" in o8159) lf(o8159["fileId"], p + "/fileId", e, L41);
-if ("versionId" in o8159) lf(o8159["versionId"], p + "/versionId", e, L171);
+const x8161 = v;
+const g8161 = typeOf(x8161);
+const b8161: string[] = []; lf(x8161, p, b8161, L0); if (b8161.length) e.push(...b8161);
+if (g8161 === "object") {
+if (g8161 === 'object') { const o8161 = x8161 as Record<string, unknown>;
+if (!("conflictId" in o8161)) e.push(p + "/conflictId" + ': required');
+if (!("fileId" in o8161)) e.push(p + "/fileId" + ': required');
+if (!("versionId" in o8161)) e.push(p + "/versionId" + ': required');
+if ("conflictId" in o8161) lf(o8161["conflictId"], p + "/conflictId", e, L353);
+if ("fileId" in o8161) lf(o8161["fileId"], p + "/fileId", e, L41);
+if ("versionId" in o8161) lf(o8161["versionId"], p + "/versionId", e, L171);
 }
 }
 }
@@ -490,17 +490,17 @@ if ("versionId" in o8159) lf(o8159["versionId"], p + "/versionId", e, L171);
 
 function e140_payload(v: unknown, p: string, e: string[]): void {
 {
-const x8160 = v;
-const g8160 = typeOf(x8160);
-const b8160: string[] = []; lf(x8160, p, b8160, L0); if (b8160.length) e.push(...b8160);
-if (g8160 === "object") {
-if (g8160 === 'object') { const o8160 = x8160 as Record<string, unknown>;
-if (!("conflictId" in o8160)) e.push(p + "/conflictId" + ': required');
-if (!("taskId" in o8160)) e.push(p + "/taskId" + ': required');
-if (!("plainChoice" in o8160)) e.push(p + "/plainChoice" + ': required');
-if ("conflictId" in o8160) lf(o8160["conflictId"], p + "/conflictId", e, L353);
-if ("taskId" in o8160) lf(o8160["taskId"], p + "/taskId", e, L65);
-if ("plainChoice" in o8160) lf(o8160["plainChoice"], p + "/plainChoice", e, L3);
+const x8162 = v;
+const g8162 = typeOf(x8162);
+const b8162: string[] = []; lf(x8162, p, b8162, L0); if (b8162.length) e.push(...b8162);
+if (g8162 === "object") {
+if (g8162 === 'object') { const o8162 = x8162 as Record<string, unknown>;
+if (!("conflictId" in o8162)) e.push(p + "/conflictId" + ': required');
+if (!("taskId" in o8162)) e.push(p + "/taskId" + ': required');
+if (!("plainChoice" in o8162)) e.push(p + "/plainChoice" + ': required');
+if ("conflictId" in o8162) lf(o8162["conflictId"], p + "/conflictId", e, L353);
+if ("taskId" in o8162) lf(o8162["taskId"], p + "/taskId", e, L65);
+if ("plainChoice" in o8162) lf(o8162["plainChoice"], p + "/plainChoice", e, L3);
 }
 }
 }
@@ -508,17 +508,17 @@ if ("plainChoice" in o8160) lf(o8160["plainChoice"], p + "/plainChoice", e, L3);
 
 function e142_payload(v: unknown, p: string, e: string[]): void {
 {
-const x8162 = v;
-const g8162 = typeOf(x8162);
-const b8162: string[] = []; lf(x8162, p, b8162, L0); if (b8162.length) e.push(...b8162);
-if (g8162 === "object") {
-if (g8162 === 'object') { const o8162 = x8162 as Record<string, unknown>;
-if (!("conflictId" in o8162)) e.push(p + "/conflictId" + ': required');
-if (!("choice" in o8162)) e.push(p + "/choice" + ': required');
-if (!("protectedField" in o8162)) e.push(p + "/protectedField" + ': required');
-if ("conflictId" in o8162) lf(o8162["conflictId"], p + "/conflictId", e, L353);
-if ("choice" in o8162) lf(o8162["choice"], p + "/choice", e, L1);
-if ("protectedField" in o8162) lf(o8162["protectedField"], p + "/protectedField", e, L3);
+const x8164 = v;
+const g8164 = typeOf(x8164);
+const b8164: string[] = []; lf(x8164, p, b8164, L0); if (b8164.length) e.push(...b8164);
+if (g8164 === "object") {
+if (g8164 === 'object') { const o8164 = x8164 as Record<string, unknown>;
+if (!("conflictId" in o8164)) e.push(p + "/conflictId" + ': required');
+if (!("choice" in o8164)) e.push(p + "/choice" + ': required');
+if (!("protectedField" in o8164)) e.push(p + "/protectedField" + ': required');
+if ("conflictId" in o8164) lf(o8164["conflictId"], p + "/conflictId", e, L353);
+if ("choice" in o8164) lf(o8164["choice"], p + "/choice", e, L1);
+if ("protectedField" in o8164) lf(o8164["protectedField"], p + "/protectedField", e, L3);
 }
 }
 }
@@ -526,21 +526,21 @@ if ("protectedField" in o8162) lf(o8162["protectedField"], p + "/protectedField"
 
 function e144_payload(v: unknown, p: string, e: string[]): void {
 {
-const x8163 = v;
-const g8163 = typeOf(x8163);
-const b8163: string[] = []; lf(x8163, p, b8163, L0); if (b8163.length) e.push(...b8163);
-if (g8163 === "object") {
-if (g8163 === 'object') { const o8163 = x8163 as Record<string, unknown>;
-if (!("conflictId" in o8163)) e.push(p + "/conflictId" + ': required');
-if (!("resolutionId" in o8163)) e.push(p + "/resolutionId" + ': required');
-if (!("choice" in o8163)) e.push(p + "/choice" + ': required');
-if (!("by" in o8163)) e.push(p + "/by" + ': required');
-if (!("summary" in o8163)) e.push(p + "/summary" + ': required');
-if ("conflictId" in o8163) lf(o8163["conflictId"], p + "/conflictId", e, L353);
-if ("resolutionId" in o8163) lf(o8163["resolutionId"], p + "/resolutionId", e, L401);
-if ("choice" in o8163) lf(o8163["choice"], p + "/choice", e, L1);
-if ("by" in o8163) lf(o8163["by"], p + "/by", e, L1);
-if ("summary" in o8163) lf(o8163["summary"], p + "/summary", e, L1);
+const x8165 = v;
+const g8165 = typeOf(x8165);
+const b8165: string[] = []; lf(x8165, p, b8165, L0); if (b8165.length) e.push(...b8165);
+if (g8165 === "object") {
+if (g8165 === 'object') { const o8165 = x8165 as Record<string, unknown>;
+if (!("conflictId" in o8165)) e.push(p + "/conflictId" + ': required');
+if (!("resolutionId" in o8165)) e.push(p + "/resolutionId" + ': required');
+if (!("choice" in o8165)) e.push(p + "/choice" + ': required');
+if (!("by" in o8165)) e.push(p + "/by" + ': required');
+if (!("summary" in o8165)) e.push(p + "/summary" + ': required');
+if ("conflictId" in o8165) lf(o8165["conflictId"], p + "/conflictId", e, L353);
+if ("resolutionId" in o8165) lf(o8165["resolutionId"], p + "/resolutionId", e, L401);
+if ("choice" in o8165) lf(o8165["choice"], p + "/choice", e, L1);
+if ("by" in o8165) lf(o8165["by"], p + "/by", e, L1);
+if ("summary" in o8165) lf(o8165["summary"], p + "/summary", e, L1);
 }
 }
 }

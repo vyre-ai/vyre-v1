@@ -89,17 +89,18 @@ t("search: a sentence can always be asked; Esc puts it away", () =>
   }));
 
 /* ---------- Away ---------- */
-t("Away: the menu's moon starts it; the top line says since when, the count of waiting things steps aside, work is not stopped", () =>
+t("Away: the menu's Away line starts it; the top line says since when, the count of waiting things steps aside, work is not stopped", () =>
   withShell(async (h) => {
     await h.page.click(".sg-me");
-    assert.equal(await h.page.getAttribute(".x7-awayb", "aria-pressed"), "false");
+    assert.equal(await h.page.getAttribute(".x7-awayb", "aria-checked"), "false");
     await h.page.click(".x7-awayb");
     await h.page.waitForSelector(".x7-awayw");
     assert.deepEqual(await texts(h, ".x7-state button"), ["21", "Away since 09:00", "7"]);
     assert.equal(await h.page.getAttribute(".x7-awayw", "title"), "Away since 09:00");
     assert.equal(await h.page.$$eval(".x7-runw", (e) => e.length), 1, "automations are still shown running");
     await h.page.click(".sg-me");
-    assert.equal(await h.page.getAttribute(".x7-awayb", "aria-pressed"), "true");
+    assert.equal(await h.page.getAttribute(".x7-awayb", "aria-checked"), "true");
+    assert.equal((await h.page.locator(".x7-awayb").innerText()).replace(/\s+/g, " "), "Away On since 09:00", "the line says when it is on");
   }));
 
 t("Away that ended on the server because the person acted: the shell makes the catch-up as it opens", () =>

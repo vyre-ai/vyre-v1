@@ -37,7 +37,7 @@ export function installRender(app: App): void {
     };
   };
   app.renderTop = () => {
-    const menu = S.menu === "me" && S.space ? accountHtml({ me: S.space.me, spaces: S.spaces, away: S.awayOn !== null, role: S.account?.role, email: S.email ?? undefined, look: lookNow() }) : "";
+    const menu = S.menu === "me" && S.space ? accountHtml({ me: S.space.me, spaces: S.spaces, away: S.awayOn !== null, awaySince: S.awayOn ?? undefined, role: S.account?.role, email: S.email ?? undefined, look: lookNow() }) : "";
     setHtml(top, topHtml(topState()) + menu);
     top.querySelector(".sg-me")?.setAttribute("aria-expanded", String(S.menu === "me"));
     top.querySelector(".sg-space")?.setAttribute("aria-expanded", String(typeof S.menu === "object" && S.menu !== null && "nav" in S.menu));

@@ -147,6 +147,10 @@ type Out = {
   work: Array<{
       kind: "turn" | "site" | "automation";
       agentId?: string;
+      turnId?: string;
+      threadId?: string;
+      title?: string;
+      waiting?: boolean;
       what: string;
       where: string;
       minutes: number;
@@ -335,6 +339,10 @@ type Out = {
         "agentId": "agt_a1b2c3",
         "kind": "turn",
         "minutes": 1,
+        "threadId": "thr_a1b2c3",
+        "title": "example",
+        "turnId": "trn_a1b2c3",
+        "waiting": true,
         "what": "example",
         "where": "example"
       }

@@ -277,7 +277,9 @@
 .v2-goal .g-spent{display:inline-flex;align-items:center;min-height:24px}
 
 /* Activity: the days on one line, turning points large, quiet check-ins folded */
-.v2-goal .g-by{display:flex;align-items:center;gap:7px;flex-wrap:wrap}.v2-goal .g-by .g-tx{margin-left:4px}
+.v2-goal .g-by{display:flex;align-items:center;gap:7px;flex-wrap:wrap}.v2-goal .g-by span>.g-tx{padding:0;font:inherit;box-shadow:none;color:var(--ink3);text-decoration:underline;text-underline-offset:3px}
+/* a long line wraps beside the face, never under it */
+.v2-goal .g-by>span{min-width:0;max-width:calc(100% - 27px)}
 .v2-goal .g-full{margin-top:6px}
 .v2-goal .g-got{display:flex;align-items:center;gap:16px;margin-top:16px}.v2-goal .g-got .g-marks{flex:1}.v2-goal .g-got>span:last-child{font-size:13.5px;color:var(--ink2);white-space:nowrap}.v2-goal .g-got b{color:var(--ink);font-weight:600;font-size:15px}
 .v2-goal .g-got.over .g-marks i:not(.on){background:none;box-shadow:inset 0 0 0 1.5px var(--line2)}

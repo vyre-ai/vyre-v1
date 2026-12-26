@@ -90,6 +90,8 @@ test("every agent's context carries the rule, and the helper guidance says one s
   });
   const text = (id: string): string => ctx.sections.find((s) => s.id === id)?.text ?? "";
   assert.match(text("rules"), /Never name a tool, a capability or an id to the person/);
+  assert.match(text("rules"), /Do not write about looking for, loading or calling a tool/);
+  assert.match(text("rules"), /empty only after you have read its rows/);
   assert.match(text("where"), /one short answer in your own words that brings what they found together/);
   assert.match(text("where"), /Never paste a helper's reply/);
 });

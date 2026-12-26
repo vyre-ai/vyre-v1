@@ -56,6 +56,7 @@ export function mcpConfigJson(
   const cfg = JSON.parse(base(url, stdio)) as { mcpServers: Record<string, unknown> };
   return JSON.stringify({ mcpServers: { ...cfg.mcpServers, ...extra } });
 }
+// alwaysLoad: Claude Code otherwise hides MCP tools behind a search of its own whenever its own tools are on. Vyre already keeps its list short (https://code.claude.com/docs/en/mcp#scale-with-mcp-tool-search, read 26 Dec 2026).
 function base(url: string, stdio?: { command: string; args: readonly string[] }): string {
   // Through a sandbox's socket the CLI starts the shim as a stdio server; the token reaches it by name from the environment, as with the URL form.
   if (stdio)
@@ -66,11 +67,14 @@ function base(url: string, stdio?: { command: string; args: readonly string[] })
           command: stdio.command,
           args: [...stdio.args],
           env: { [TOKEN_ENV]: "${" + TOKEN_ENV + "}" },
+          alwaysLoad: true,
         },
       },
     });
   return JSON.stringify({
-    mcpServers: { vyre: { type: "http", url, headers: { Authorization: "Bearer ${" + TOKEN_ENV + "}" } } },
+    mcpServers: {
+      vyre: { type: "http", url, headers: { Authorization: "Bearer ${" + TOKEN_ENV + "}" }, alwaysLoad: true },
+    },
   });
 }
 

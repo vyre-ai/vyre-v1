@@ -7,6 +7,7 @@
 import { isTrustedService } from "../../lib/trust.ts";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { rawDbOf } from "../../host/src/ctx/db.ts";
 import { fail } from "../../host/src/routes/errors.ts";
 import { mintUuid } from "../../lib/ids.ts";
 import type { Sealed } from "../../packages/contracts/src/ctx.ts";
@@ -455,7 +456,7 @@ export async function bearer(
   return { sub, token: await tokenFor(ctx, c.connectionId, sub, c.scope, false) };
 }
 
-/** When each connection of one Space's database was last told: per database, so two Spaces in one process never share a beat. */
+/** When each connection of one Space's database was last told: per database, so two Spaces in one process never share a beat, and not per handle, which is new for every call. */
 const stamps = new WeakMap<object, Map<string, number>>();
 /**
  * Tell the connection it works: Google delegation reads mail and calendar with tokens this module mints itself, so the connectors runtime never sees a call and would leave the connection "pending, never
@@ -469,8 +470,9 @@ export async function markWorking(ctx: GoogleCtx, connectionId: string, o: { for
     ctx.authorize({ perm: "connectors.manage", level: "edit" }, { type: "space", id: ctx.space }).effect === "allow";
   if (!mayTell) return;
   const now = ctx.now();
-  const lastStamp = stamps.get(ctx.db) ?? new Map<string, number>();
-  stamps.set(ctx.db, lastStamp);
+  const base = rawDbOf(ctx.db) ?? ctx.db;
+  const lastStamp = stamps.get(base) ?? new Map<string, number>();
+  stamps.set(base, lastStamp);
   const last = lastStamp.get(connectionId);
   if (o.force !== true && last !== undefined && now - last < 60_000) return;
   lastStamp.set(connectionId, now);

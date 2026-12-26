@@ -223,6 +223,7 @@ function* buildCatalogSteps(
       blocks: [...(t.blocks ?? [])],
       local,
       gated: cap.gate !== undefined,
+      ...(cap.teamOnly === true ? { team: true } : {}),
       ...(cap.resource?.id ? { resource: { type: cap.resource.type, id: cap.resource.id } } : {}),
     });
   }
@@ -250,6 +251,19 @@ export function offerable(catalog: Catalog, refuses: (cap: string) => boolean): 
       return catalog.all
         .filter((t) => !refuses(t.cap) && (on || !isConnectCap(t.cap)))
         .map((t) => (on && t.name === "vault_request" ? { ...t, summary: `${t.summary}${POINT_TO_CARD}` } : t));
+    },
+    byName: catalog.byName,
+  };
+}
+
+/** What a tool says of itself where it can not work. */
+export const NOT_HERE = "Does not work in this Space, it needs a Team Space. Say so before you ask the person for anything";
+
+/** The same catalog for one Space: in a Personal Space a Team Space tool says so itself, so an agent knows before it asks for a step that leads nowhere. It stays listed: the agent can then tell why. */
+export function inSpace(catalog: Catalog, personal: () => boolean): Catalog {
+  return {
+    get all() {
+      return personal() ? catalog.all.map((t) => (t.team ? { ...t, summary: `${NOT_HERE}. ${t.summary}` } : t)) : catalog.all;
     },
     byName: catalog.byName,
   };

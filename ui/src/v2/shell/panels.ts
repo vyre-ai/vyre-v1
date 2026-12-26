@@ -13,30 +13,29 @@ export interface AccountOpts {
   me: Person;
   spaces: SpaceRef[];
   away: boolean;
+  /** Since when the person is Away, as the app says it. */
+  awaySince?: string | undefined;
   /** The person's role here, when the product says. */
   role?: string | undefined;
   email?: string | undefined;
-  /** Light, dark or like the computer: the sign that is marked. */
+  /** Light, dark or auto (as the computer is): the one that is marked. */
   look?: LookSign | undefined;
 }
-const SIGN_ICON: Record<LookSign, string> = { light: "sun", dark: "moon", device: "monitor" };
-
-/** The account menu: Spaces with a plus, Team, AI accounts, Skills and Connectors, then light, dark or like the computer, then one icon row (Customize, Settings, Away, Sign out). */
+/** The account menu: Spaces with a plus, the places, then one line for the look, then Settings, Away, Report a problem, and Sign out a little apart. Every line says what it is, and no sign is drawn twice. */
 export function accountHtml(o: AccountOpts): string {
-  const row = (act: string, attrs: string, icon: string, label: string): string => `<button data-act="${act}" ${attrs} role="menuitem">${ic(icon)}${esc(label)}</button>`;
+  const row = (act: string, attrs: string, icon: string, label: string, end = "", role = "menuitem"): string => `<button data-act="${act}" ${attrs} role="${role}">${ic(icon)}${esc(label)}${end}</button>`;
   const spaces = o.spaces
     .map((s) => `<button data-act="space" data-id="${esc(s.id)}" role="menuitemradio" aria-checked="${s.active}">${s.active ? ic("check") : '<span class="x7-nock"></span>'}${esc(s.name)}${s.signIn ? ' <span class="dim">Sign in again</span>' : ""}</button>`)
     .join("");
-  const icon = (act: string, icon: string, label: string, extra = ""): string =>
-    `<button class="ib${extra ? " " + extra : ""}" data-act="${act}" aria-label="${esc(label)}" title="${esc(label)}"${act === "away-toggle" ? ` aria-pressed="${o.away}"` : ""} role="menuitem">${ic(icon)}</button>`;
-  const signs = LOOK_SIGNS.map(
-    (s) => `<button class="ib" data-act="look" data-k="${s.mode}" aria-label="${esc(s.label)}" title="${esc(s.label)}" role="menuitemradio" aria-checked="${(o.look ?? "device") === s.mode}">${ic(SIGN_ICON[s.mode])}</button>`,
-  ).join("");
+  const looks = LOOK_SIGNS.map((s) => `<button data-act="look" data-k="${s.mode}" role="menuitemradio" aria-checked="${(o.look ?? "device") === s.mode}">${esc(s.label)}</button>`).join("");
+  const since = o.away ? `<span class="dim x7-since">${esc(o.awaySince ? `On since ${o.awaySince}` : "On")}</span>` : "";
   return (
     `<div class="sg-menu x7-acct" role="menu" aria-label="Account"><div class="sg-mh">${personHtml(o.me, 32)}<span><b>${esc(o.me.name)}</b><span class="dim">${esc([o.role, o.email ?? o.me.email].filter(Boolean).join(" \u00b7 "))}</span></span></div>` +
     `<div class="x7-ml"><span>Spaces</span><button class="ib" data-act="space-add" aria-label="New space" title="New space">${ic("plus")}</button></div>${spaces}` +
     `<i class="sep"></i>${row("open-tool", 'data-k="team"', "person", "Team")}${row("open-tool", 'data-k="computers"', "monitor", "Compute Manager")}${row("open-tool", 'data-k="ai"', "gauge", "AI accounts")}${row("open-tool", 'data-k="skills"', "plug", "Skills & Connectors")}${row("add-phone", "", "phone", "Add your iPhone")}` +
-    `<i class="sep"></i><div class="x7-mi x7-look" role="group" aria-label="Colours">${signs}</div><div class="x7-mi">${icon("open-tool", "opts", "Customize").replace('data-act="open-tool"', 'data-act="open-tool" data-k="customize"')}${icon("open-tool", "gear", "Settings").replace('data-act="open-tool"', 'data-act="open-tool" data-k="settings"')}${icon("away-toggle", "moon", "Away", "x7-awayb")}<span class="sp"></span>${icon("report", "flag", "Report a problem")}${icon("signout", "signout", "Sign out")}</div></div>`
+    `<i class="sep"></i><div class="x7-look" role="group" aria-label="Colours">${ic("half")}<b>Look</b>${looks}</div>` +
+    `${row("open-tool", 'data-k="settings"', "gear", "Settings")}${row("away-toggle", `class="x7-awayb${o.away ? " on" : ""}" aria-checked="${o.away}"`, "cup", "Away", since, "menuitemcheckbox")}${row("report", "", "flag", "Report a problem")}` +
+    `<i class="sep"></i>${row("signout", "", "signout", "Sign out")}</div>`
   );
 }
 

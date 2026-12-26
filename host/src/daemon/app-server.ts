@@ -38,29 +38,39 @@ export function appGone(app: number): Promise<void> {
   });
 }
 
-/** From a list of "number parent command" lines: the servers an app started on exactly this data folder, and whose app is gone. */
+/** What stands before the data folder when the program itself is the server: the app's own program, the entry file, the role. A second path before "vyred" (`/bin/echo /Applications/...`, also after a quote mark or "=") means another program that only mentions a server. */
+const STARTED = /^\/(?:(?![ '"=]\/).)*\/vyred \/(?:(?![ '"=]\/).)*\/host\/src\/daemon\/main\.ts --role \S+$/;
+
+/** The name the system itself keeps for a running server, whatever its words are: "vyred" for the app's program, else Node's own ("MainThread" on Linux, "node" on a Mac through a link). A shell never has one of these. */
+const NAMES = new Set(["vyred", "node", "MainThread"]);
+
+/** From a list of "number parent name command" lines: the servers an app started on exactly this data folder, and whose app is gone. */
 export function leftBehind(list: string, dataDir: string, self: number): number[] {
   const all = list.split("\n").flatMap((line) => {
-    const m = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line);
-    return m ? [{ pid: Number(m[1]), parent: Number(m[2]), command: m[3]! }] : [];
+    const m = /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(.*)$/.exec(line);
+    return m ? [{ pid: Number(m[1]), parent: Number(m[2]), name: m[3]!, command: m[4]! }] : [];
   });
   // a process whose parent ended is handed to the first process, or on some Linux desktops to the person's own systemd
   const adopters = new Set([1, ...all.filter((p) => /^\S*systemd --user\b/.test(p.command)).map((p) => p.pid)]);
+  const folder = ` --data-dir ${dataDir} --host 127.0.0.1 --port `;
   return all
     .filter(
       (p) =>
         p.pid !== self &&
         adopters.has(p.parent) &&
-        p.command.includes("/host/src/daemon/main.ts --role ") &&
+        NAMES.has(p.name) &&
         // the words the app passes, in its order: the one after the folder closes its name, so "vyred" is not "vyred two"
-        p.command.includes(` --data-dir ${dataDir} --host 127.0.0.1 --port `),
+        p.command.includes(folder) &&
+        STARTED.test(p.command.slice(0, p.command.indexOf(folder))),
     )
     .map((p) => p.pid);
 }
 
 const processes = (): Promise<string> =>
   new Promise((resolve, reject) => {
-    execFile("ps", ["xww", "-o", "pid=,ppid=,command="], { maxBuffer: 32 * 1024 * 1024 }, (e, out) =>
+    // an app on a Mac gets no language from the system, and without one it knows the list writes "é" as "M-CM-)"; older Macs do not know C.UTF-8, and a small Linux may know only that
+    const env = { ...process.env, LC_ALL: process.platform === "darwin" ? "en_US.UTF-8" : "C.UTF-8" };
+    execFile("ps", ["xww", "-o", "pid=,ppid=,ucomm=,command="], { maxBuffer: 32 * 1024 * 1024, env }, (e, out) =>
       e ? reject(e) : resolve(out),
     );
   });

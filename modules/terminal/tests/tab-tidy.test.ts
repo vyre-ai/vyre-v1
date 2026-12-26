@@ -5,6 +5,7 @@ import { consumers, handlers, periodic } from "../impl.ts";
 import { tidyTabs } from "../tab-tidy.ts";
 import { bindHost, bindPlace, bindWorkspaces } from "../projections.ts";
 import type { TermCtx } from "../projections.ts";
+import { rawDbOf, scopedDb } from "../../../host/src/ctx/db.ts";
 import { codeOf, eventErrors, fakeHost, harness, reset } from "../fixtures/harness.ts";
 
 type Call = (ctx: TermCtx, input: object) => Promise<{ terminalId: string; terminal: { terminalId: string } }>;
@@ -24,6 +25,9 @@ const lookups = async (cap: string, input: unknown): Promise<unknown> => {
   return undefined;
 };
 
+/** As the server does it: every call and every run of a repeating job gets a new handle on the same database, so nothing may be remembered on the handle. */
+const nextRun = (ctx: TermCtx): TermCtx => ({ ...ctx, db: scopedDb("terminal", rawDbOf(ctx.db)!, "0".repeat(32)) });
+
 function setup() {
   reset();
   const hn = harness();
@@ -40,7 +44,7 @@ function setup() {
   const run = async (thread: string, session?: string): Promise<string> =>
     (await h["terminal.run"]!(agent(thread), { command: "echo hi", idempotencyKey: idem(), ...(session ? { session } : {}) }))
       .terminalId;
-  const sweep = () => periodic["terminal.tab_tidy"].run(person);
+  const sweep = () => periodic["terminal.tab_tidy"].run(nextRun(person));
   const open = (id: string): boolean => hn.rows("SELECT closed_at FROM terminal_sessions WHERE terminal_id = ?", id)[0]?.["closed_at"] === null;
   const ended = (threadId: string) =>
     consumers["terminal.tab_thread_closed"].run(person, { payload: { threadId } });
@@ -118,7 +122,7 @@ test("a tab with work running, a hold, a line watch or a person looking is left 
     "INSERT INTO terminal_line_watches (watch_id, terminal_id, run_id, armer, needle, skip, after, boot, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     "w1", watched, "run_1", "agt_dex", "ready", "", 0, "b", s.hn.clock.t, s.hn.clock.t + HOUR,
   );
-  await h["terminal.read"]!(s.person, { terminalId: looked });
+  await h["terminal.read"]!(nextRun(s.person), { terminalId: looked });
   await s.sweep();
   for (const id of [running, program, held, watched, looked]) assert.equal(s.open(id), true, id);
   s.hn.advance(11 * MIN);

@@ -119,39 +119,35 @@ test('an unchanged name is not sent', async () => {
   assert.deepEqual(p.calls, []);
 });
 
-const channels = { channels: [{ channelId: 'ch1', mainThreadId: 'th_general', name: 'general', visibility: 'public', members: [] }] };
+// every kind of chat the menu is opened on, old shared rooms too: what they held stays readable
+const ROWS: Record<string, unknown>[] = [
+  {},
+  { members: [{ kind: "person", id: "usr_me" }, { kind: "person", id: "usr_sam" }] },
+  { kind: "channel", channelId: "ch1", mayManage: true, members: [{ kind: "person", id: "usr_me" }, { kind: "person", id: "usr_sam" }] },
+  { kind: "channel", channelId: "ch1", mayManage: true, members: [] },
+  { kind: "channel", channelId: "ch1", mayManage: false },
+];
+const seen = (html: string): string => html.replace(/<[^>]*>/g, (tag) => " " + [...tag.matchAll(/(?:aria-label|placeholder|title)="([^"]*)"/g)].map((x) => x[1]).join(" ") + " ");
+const listed = (html: string, a: string, attr: string): string[] => [...html.matchAll(new RegExp(`data-a="${a}" data-${attr}="([^"]*)"`, "g"))].map((x) => x[1]!);
 
-test('make or join a channel stays on the sheet: joining opens its chat', async () => {
-  const p = phone({}, '', { 'chatmenu.channels': channels });
-  await p.press('chatmenu');
-  await p.press('cmjoin');
-  assert.match(p.html(), /data-a="cmchan" data-id="ch1"/);
-  await p.press('cmchan', { id: 'ch1' });
-  assert.deepEqual(p.calls, ['chatmenu.join {"channelId":"ch1"}']);
-  assert.deepEqual(p.opened, ['chat']);
-  assert.equal(p.html(), '');
-});
-
-test('a new channel on the phone: its name, who can join, and it opens', async () => {
-  const p = phone({}, '', { 'chatmenu.channels': channels });
-  await p.press('chatmenu');
-  await p.press('cmjoin');
-  await p.press('cmnew');
-  assert.match(p.html(), /Only the people you add can see it/);
-  p.u.menu!.text = 'Rivera Intake';
-  await p.press('cmvis', { k: 'invite' });
-  assert.match(p.html(), /value="Rivera Intake"/);
-  await p.press('cmcreate');
-  assert.match(p.calls[0]!, /^chatmenu\.newChannel \{"name":"rivera-intake","visibility":"invite","idempotencyKey":/);
-  assert.deepEqual(p.opened, ['chat']);
-});
-
-test('on the phone a guest has no channel line, and only who may make one is offered it', async () => {
-  const guest = phone({}, '', { 'chatmenu.me': { roles: ['guest'] } });
-  await guest.press('chatmenu');
-  assert.doesNotMatch(guest.html(), /cmjoin/);
-  const member = phone({}, '', { 'chatmenu.me': { roles: ['member'], permissions: [] }, 'chatmenu.channels': channels });
-  await member.press('chatmenu');
-  await member.press('cmjoin');
-  assert.doesNotMatch(member.html(), /cmnew/);
+test("no chat menu says channel anywhere on the phone, on any kind of chat or any step", async () => {
+  for (const row of ROWS) {
+    const words: string[] = [];
+    for (const way of ["chatmenu", "retitle"]) {
+      const first = phone({ title: "general", ...row });
+      await first.press(way);
+      words.push(seen(first.html()));
+      for (const k of listed(first.html(), "cmact", "k")) {
+        const p = phone({ title: "general", ...row });
+        await p.press(way);
+        await p.press("cmact", { k });
+        words.push(seen(p.html()));
+        const who = listed(p.html(), "cmwho", "id")[0];
+        if (p.html().includes('data-a="cmyes"')) await p.press("cmyes");
+        else if (who) await p.press("cmwho", { id: who });
+        words.push(seen(p.html()));
+      }
+    }
+    assert.doesNotMatch(words.join("\n"), /channel/i, JSON.stringify(row));
+  }
 });

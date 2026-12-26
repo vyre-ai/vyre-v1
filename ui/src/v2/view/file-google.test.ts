@@ -43,11 +43,11 @@ test("a CSV or Excel file opens as a table to read, names its other sheets and s
   assert.equal(csv.kind, "sheet");
   assert.equal(csv.google, undefined);
   assert.deepEqual(csv.sheet?.tabs[0]?.head, ["Name", "City"]);
-  assert.equal(csv.lead, "You can read it here.");
+  assert.equal(csv.lead, "");
   assert.deepEqual(file("a.tsv", "a\tb,c\n").sheet?.tabs[0]?.head, ["a", "b,c"]);
   const big = file("Leads.xlsx", "n\n" + "1\n".repeat(500), [{ name: "Leads", rows: 900 }, { name: "Old", rows: 1 }]);
   assert.equal(big.sheet?.tabs[0]?.rows.length, 500);
-  assert.equal(big.lead, "This is the first sheet. Also in this file: Old. Showing the first 500 rows of 900. You can read it here.");
+  assert.equal(big.lead, "First sheet. Also in this file: Old. Showing the first 500 rows of 900.");
   assert.equal(fileOf({ file: { fileId: "f1", folderId: "d1", name: "x.xls", kind: "spreadsheet", size: 9, updatedAt: 1, updatedBy: "u" } }).kind, "other");
 });
 

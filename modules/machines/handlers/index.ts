@@ -16,6 +16,7 @@ import {
   seriesOf,
   DAY,
   RANGES,
+  computersOf,
 } from "../projections.ts";
 import type { MachinesCtx, Range, Rec, Viewer } from "../projections.ts";
 import type { Room } from "../../../lib/room-left.ts";
@@ -42,6 +43,27 @@ interface Dir {
   removed?: boolean;
   owner?: string;
   role?: string;
+  /** The machine said its own name, which goes before the name of the sign-in. */
+  ownName?: boolean;
+}
+
+/** One computer is one row, however many times it signed in: the sign-in heard from last stands for it, with the name a person gave any of them. Sign-ins that never said which computer they are stay apart. */
+function oneEach(recs: Rec[], computers: Map<string, string>): Rec[] {
+  const best = new Map<string, Rec>();
+  const nick = new Map<string, string>();
+  const keyOf = (r: Rec): string => {
+    const pc = computers.get(r.machineId);
+    return pc ? `${r.ownerId ?? ""}/${pc}` : r.machineId;
+  };
+  for (const r of recs) {
+    const k = keyOf(r);
+    if (r.nickname) nick.set(k, r.nickname);
+    const had = best.get(k);
+    if (!had || (r.lastSeen ?? 0) > (had.lastSeen ?? 0)) best.set(k, r);
+  }
+  return recs
+    .filter((r) => best.get(keyOf(r)) === r)
+    .map((r) => (r.nickname || !nick.has(keyOf(r)) ? r : { ...r, nickname: nick.get(keyOf(r)) ?? null }));
 }
 /** What the Space knows of each machine apart from its reports: the name a person gave a server, and whether it was removed. Best effort: a missing answer leaves the machine's own words. */
 async function directory(ctx: MachinesCtx, v: Viewer): Promise<Map<string, Dir>> {
@@ -111,7 +133,8 @@ async function agentComputers(ctx: MachinesCtx): Promise<Comp[]> {
 
 /** The turns running on a machine now. The host knows it exactly for the machines it holds a socket to; a report is up to 30 seconds old. */
 
-const shownName = (r: Rec, dir: Map<string, Dir>): string => r.nickname ?? (dir.get(r.machineId)?.name || r.name);
+const shownName = (r: Rec, dir: Map<string, Dir>): string =>
+  r.nickname ?? (dir.get(r.machineId)?.ownName ? r.name : dir.get(r.machineId)?.name || r.name);
 
 function out(
   ctx: MachinesCtx,
@@ -286,7 +309,12 @@ async function context(ctx: MachinesCtx) {
   const v = viewerOf(ctx);
   const [dir, comps] = await Promise.all([directory(ctx, v), agentComputers(ctx)]);
   const pins = pinsOf(ctx);
-  const reported = allMachines(ctx).filter((r) => mayList(r, v) && !gone(r, dir));
+  const computers = computersOf(ctx.db);
+  for (const id of computers.keys()) dir.set(id, { ...(dir.get(id) ?? {}), ownName: true });
+  const reported = oneEach(
+    allMachines(ctx).filter((r) => mayList(r, v) && !gone(r, dir)),
+    computers,
+  );
   // a server the Space approved that has not reported yet (or has never connected) is still the Space's: it is listed, offline, so an admin can open it and remove it. The Space's own server is the "space" machine already: its network row (role space) is not a second one (client walk, 11 Nov 2026)
   const known = new Set(reported.map((r) => r.machineId));
   const waiting: Rec[] = v.admin
@@ -337,19 +365,35 @@ export async function list(ctx: MachinesCtx, _input: Record<string, never>) {
 interface Work {
   kind: "turn" | "site" | "automation";
   agentId?: string;
+  turnId?: string;
+  threadId?: string;
+  title?: string;
+  waiting?: true;
   what: string;
   where: string;
   minutes: number;
 }
 
-/** What Vyre runs on a machine right now: the turns, and on the Space server its sites and automations. Never a message, title or file. */
+/** Which chat this is, only for a person who may open it: everybody else gets neither the id nor the name. Asked of the chat each time, never remembered. */
+async function chatFor(ctx: MachinesCtx, threadId: string): Promise<{ threadId?: string; title?: string }> {
+  if (ctx.principal.kind !== "person" || !ctx.call || !ctx.chatSees) return {};
+  try {
+    if (!(await ctx.chatSees(ctx.principal.id, { type: "thread", id: threadId }))) return {};
+    const title = ((await ctx.call("threads.get", { threadId })) as { thread?: { title?: string } }).thread?.title;
+    return { threadId, ...(title ? { title } : {}) };
+  } catch {
+    return {}; // a chat that cannot be asked about is treated as private
+  }
+}
+
+/** What Vyre runs on a machine right now: the turns, and on the Space server its sites and automations. Never a message or a file; a chat's name only to who may open the chat. */
 async function workOf(ctx: MachinesCtx, r: Rec): Promise<Work[]> {
   if (typeof ctx.call !== "function") return [];
   const out: Work[] = [],
     now = ctx.now();
   try {
-    const t = (await ctx.call("engine.turns.running", {})) as {
-      turns?: Array<{ agentId: string; startedAt: number; where: { kind: string; nodeId?: string } }>;
+    const t = (await ctx.call("engine.turns.running", { waiting: true })) as {
+      turns?: Array<{ turnId: string; threadId?: string; waiting?: boolean; agentId: string; startedAt: number; where: { kind: string; nodeId?: string } }>;
     };
     for (const x of t.turns ?? []) {
       const here = r.kind === "space" ? x.where.kind === "space" : x.where.nodeId === r.machineId;
@@ -357,7 +401,10 @@ async function workOf(ctx: MachinesCtx, r: Rec): Promise<Work[]> {
         out.push({
           kind: "turn",
           agentId: x.agentId,
-          what: "Working on a turn",
+          turnId: x.turnId,
+          ...(x.threadId ? await chatFor(ctx, x.threadId) : {}),
+          ...(x.waiting ? { waiting: true as const } : {}),
+          what: x.waiting ? "Waiting for a yes" : "Working on a turn",
           where: "In a chat",
           minutes: Math.max(0, Math.round((now - x.startedAt) / 60_000)),
         });

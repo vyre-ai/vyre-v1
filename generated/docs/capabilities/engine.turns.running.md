@@ -1,6 +1,6 @@
 # engine.turns.running
 
-Engine only: the turns running now with the machine each runs on (agent, asker, start, place; no message or title), for the Machines page
+Engine only: running turns with each one's machine, chat id and start, no message or title, for Machines
 
 | | |
 |---|---|
@@ -24,7 +24,9 @@ Engine only: the turns running now with the machine each runs on (agent, asker, 
 ## Input
 
 ```ts
-type In = Record<string, unknown>;
+type In = {
+  waiting?: boolean;
+};
 ```
 
 ## Output
@@ -33,6 +35,8 @@ type In = Record<string, unknown>;
 type Out = {
   turns: Array<{
       turnId: string;
+      threadId: string;
+      waiting?: boolean;
       agentId: string;
       asker: string;
       startedAt: number;
@@ -57,14 +61,18 @@ type Out = {
 ```json
 {
   "name": "example",
-  "input": {},
+  "input": {
+    "waiting": true
+  },
   "output": {
     "turns": [
       {
         "agentId": "agt_a1b2c3",
         "asker": "example",
         "startedAt": 1760000000000,
+        "threadId": "thr_a1b2c3",
         "turnId": "trn_a1b2c3",
+        "waiting": true,
         "where": {
           "kind": "computer",
           "name": "example",

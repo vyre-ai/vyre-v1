@@ -545,12 +545,21 @@ test("while it works: Stop with nothing typed; Queue and Now once you type, send
     const field = find(root, "composer-field");
     await typeInto(field, "use the new form");
     assert.ok(find(root, "composer-split"));
+    // Stop stays in sight once something is typed, and it stops without sending the words
+    assert.equal(find(root, "composer-stop")!.props["aria-label"], "Stop");
+    await press(find(root, "composer-stop"));
     await press(find(root, "composer-send"));
     await typeInto(find(root, "composer-field"), "stop and read this");
     await press(find(root, "composer-interrupt"));
     await typeInto(find(root, "composer-field"), "and this");
     await keyDown(find(root, "composer-field"), "Enter", { altKey: true });
-    assert.deepEqual(log, ["stop", "queue:use the new form", "interrupt:stop and read this", "interrupt:and this"]);
+    assert.deepEqual(log, [
+      "stop",
+      "stop",
+      "queue:use the new form",
+      "interrupt:stop and read this",
+      "interrupt:and this",
+    ]);
   });
 });
 

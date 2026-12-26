@@ -1,5 +1,6 @@
 // The turn context builder (modules/engine/context.ts): every read is made as the asker, a read that fails or refuses leaves its section out and never holds the turn, names replace ids,
 // the screen comes from the message that caused the turn, and nothing in the context is a secret value.
+import { ASSISTANT_AGENT_MD } from "../../../lib/agent-md.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -147,6 +148,28 @@ test("what is in the agent's context folder is always in its identity, read as t
   const identity = ctx.sections.find((s) => s.id === "identity")?.text ?? "";
   assert.match(identity, /What you always know \(your context folder\):\nrates\.md:\nOur rate is 200 an hour\./);
   assert.ok(f.log.filter((l) => l.cap === "files.read").every((l) => l.as === "usr_maya"));
+});
+
+const pageRead = async (page: string): Promise<string> => {
+  const f = fake({ ...FULL, "files.read": (i: unknown) => ({ text: page.slice(0, (i as { length: number }).length) }) });
+  const ctx = await createContextBuilder({ call: f.call, skills, now: () => at }).build(input());
+  return ctx.sections.find((s) => s.id === "identity")?.text ?? "";
+};
+const LESSON = "- 2026-12-20: Write to Omar in Arabic, because he asked for it.";
+
+test("an assistant reads its whole page: the safety lines and every lesson it wrote down", async () => {
+  const page = `${ASSISTANT_AGENT_MD("Maya’s Assistant")}${Array.from({ length: 19 }, (_, i) => `- 2026-11-${10 + i}: Put the date first in file names, because the list is sorted by name (${i}).\n`).join("")}${LESSON}\n`;
+  assert.ok((await pageRead(page)).includes(page), "nothing of it is missing");
+});
+
+test("a page too long for a chat loses its middle, never its start or its lessons, and says so", async () => {
+  const page = `# Maya’s Assistant\nFirst line.\n${"- One more rule somebody wrote.\n".repeat(900)}\n## Safety\n- Never send a secret value.\n\n## Learned\n${LESSON}\n`;
+  const shown = await pageRead(page);
+  assert.match(shown, /First line\./);
+  assert.match(shown, /- Never send a secret value\./);
+  assert.ok(shown.includes(LESSON));
+  assert.match(shown, /The middle of this page is left out/);
+  assert.ok(shown.length < 14_000, `${shown.length} characters`);
 });
 
 test("the context holds identity, where, skills, what the agent can do and the time, from reads made as the asker", async () => {

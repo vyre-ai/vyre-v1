@@ -148,6 +148,10 @@ export default defineManifest({
             t.obj({
               kind: t.enm("turn", "site", "automation"),
               agentId: t.opt(id.agent),
+              turnId: t.opt(id.turn),
+              threadId: t.opt(id.thread),
+              title: t.opt(t.str()),
+              waiting: t.opt(t.bool()),
               what: t.str(),
               where: t.str(),
               minutes: t.int({ minimum: 0 }),

@@ -326,7 +326,7 @@ function headHtml(d: Data, ui: Ui): string {
   const pause = s.pause?.may && s.pause.live ? `<button class="g-tx" data-ga="pause">Pause</button>` : "";
   const far = s.count ? `${came(s)}<span><b>${esc(s.count.num)}</b> ${esc(s.count.of)}</span>` : s.n > 0 ? `${marks(s.n, s.got)}<span><b>${s.got}</b> of ${s.n}</span>` : "";
   const got = ui.tab !== "overview" && far ? `<div class="g-got${s.ended ? " over" : ""}">${far}</div>` : "";
-  return `<h1>${esc(title)}</h1><p class="g-by">${whoFace(d, s.lead, 20)}<span>${esc(lead)} ${s.ended ? "led" : you ? "lead" : "leads"}. ${esc(ends)}.</span>${more}${pause}</p>${more && full ? `<p class="g-full">${esc(s.sentence)}</p>` : ""}${got}`;
+  return `<h1>${esc(title)}</h1><p class="g-by">${whoFace(d, s.lead, 20)}<span>${esc(lead)} ${s.ended ? "led" : you ? "lead" : "leads"}. ${esc(ends)}.${more ? ` ${more}` : ""}</span>${pause}</p>${more && full ? `<p class="g-full">${esc(s.sentence)}</p>` : ""}${got}`;
 }
 
 function pausedHtml(d: Data): string {

@@ -252,6 +252,7 @@ export function mountFile(el: HTMLElement, ctx0: SurfaceCtx): Surface & { hint()
             break;
           }
           case "tab": S.tab = n; S.cell = null; break;
+          case "whole": b.setAttribute("aria-expanded", String(b.getAttribute("aria-expanded") !== "true")); return;
           case "cell": {
             S.cell = { tab: S.tab, r: Number(b.dataset["r"]), c: Number(b.dataset["c"]) };
             const tabs = F.sheet ? (S.sg[1] === "accepted" && F.sheet.accepted ? F.sheet.accepted : F.sheet.tabs) : [];

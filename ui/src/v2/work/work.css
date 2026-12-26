@@ -108,6 +108,9 @@
 .w-cap:where(.v2-work,.v2-work *){position:absolute;left:50%;bottom:24px;width:min(560px,calc(100% - 32px));transform:translateX(-50%);height:52px;border-radius:26px;display:flex;align-items:center;gap:12px;padding:0 10px 0 12px;background:color-mix(in srgb,var(--w-bar) 97%,transparent);-webkit-backdrop-filter:blur(28px) saturate(1.4);backdrop-filter:blur(28px) saturate(1.4);box-shadow:0 0 0 .5px var(--w-glass-line),var(--w-glass-sh);z-index:8}
 .w-cf:where(.v2-work,.v2-work *){flex:none;display:flex;width:28px;justify-content:center}
 .w-ct:where(.v2-work,.v2-work *){flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px;color:var(--ink)}
+/* a message says why something did not work: all of it shows, the bar grows with it */
+.w-cap.whole:where(.v2-work,.v2-work *){height:auto;min-height:52px;padding-top:10px;padding-bottom:10px}
+.w-cap.whole:where(.v2-work,.v2-work *) .w-ct{white-space:normal;text-align:left;line-height:1.4}
 .w-ptr:where(.v2-work,.v2-work *){position:absolute;left:0;top:0;z-index:6;pointer-events:none;transition:transform 1s cubic-bezier(.3,.1,.2,1);display:none}
 .w-ptr:where(.v2-work,.v2-work *) svg{display:block;filter:drop-shadow(0 1px 2px rgba(0,0,0,.25))} /* standard-ok: a pointer shadow, not a surface colour */
 .w-pf:where(.v2-work,.v2-work *){position:absolute;left:14px;top:18px;padding:2px;border-radius:50%;background:var(--w-bar);box-shadow:0 0 0 1.5px var(--ink),0 2px 6px rgba(0,0,0,.18);line-height:0} /* standard-ok: a pointer shadow, not a surface colour */

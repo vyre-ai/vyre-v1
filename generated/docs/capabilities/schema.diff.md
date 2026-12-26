@@ -49,7 +49,7 @@ type Out = {
       field?: string;
       summary: string;
       destructive: boolean;
-      affectedRows: number;
+      affectedRows?: number;
       lost?: number;
       copiedToTrash: boolean;
     }>;

@@ -1,7 +1,7 @@
 // from vyre 0.6.9 core/config/index.js@dbd2dfbab (untilde, home, paths; the rest of that file is 0.6 settings and does not come over)
 // Where vyred keeps things and what it was told at start. One data directory per Space host:
 //   events.db   the event log (kernel, single writer)     modules.db  every module's tables (ctx.db)     logs.db  the log sink
-//   vyred.pid   the running process                       vyred.json  port and url for the CLI           admin.token  the local admin bearer token (0600)
+//   vyred.pid   the last process                          vyred.json  port and url for the CLI           admin.token  the local admin bearer token (0600)
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -230,8 +230,24 @@ export interface DaemonInfo {
   version: string;
   startedAt: number;
 }
+/**
+ * The second line this release leaves in vyred.pid, and keeps there after it stops. Every 1.x release replaces that file once it is up and removes it when it stops, so a folder where the line is
+ * gone was opened by an older release since (upgrade-backup.ts).
+ */
+const OPENED_BY = "opened by vyre 2";
+export function leaveWord(p: DaemonPaths, pid: number = process.pid): void {
+  fs.writeFileSync(p.pid, `${pid}\n${OPENED_BY}\n`);
+}
+export function hasWord(p: DaemonPaths): boolean {
+  try {
+    return fs.readFileSync(p.pid, "utf8").split("\n")[1] === OPENED_BY;
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
+    return false;
+  }
+}
 export function writeInfo(p: DaemonPaths, info: DaemonInfo): void {
-  fs.writeFileSync(p.pid, `${info.pid}\n`);
+  leaveWord(p, info.pid);
   fs.writeFileSync(p.info, JSON.stringify(info));
 }
 export function readInfo(p: DaemonPaths): DaemonInfo | null {
@@ -242,7 +258,7 @@ export function readInfo(p: DaemonPaths): DaemonInfo | null {
   }
 }
 export function clearInfo(p: DaemonPaths): void {
-  fs.rmSync(p.pid, { force: true });
+  if (!hasWord(p)) fs.rmSync(p.pid, { force: true });
   fs.rmSync(p.info, { force: true });
 }
 /** Is this pid a live process? (EPERM means it is.) */

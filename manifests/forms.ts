@@ -87,6 +87,8 @@ export default defineManifest({
           consentText: t.str(),
           captcha: t.bool(),
           rateLimit: t.int(),
+          matchRule: t.opt(t.arr(t.str())),
+          uploadPolicy: t.opt(t.rec()),
           thankYou: t.opt(t.obj({ text: t.opt(t.str()), redirect: t.opt(t.str()) })),
         }),
         css: t.opt(t.str()),

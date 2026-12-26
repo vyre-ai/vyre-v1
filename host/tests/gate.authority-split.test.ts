@@ -397,6 +397,14 @@ test("agents.restore_version: no file named is taken as agent.toml, so it is hel
   assert.equal(r({ agentId: "agt_a", versionId: "v1" }, person), false);
 });
 
+test("a draft form: only its questions are chosen freely; its words, look and thank-you page always ask, and so does publishing", () => {
+  const gate = (n: string) => registry.capabilities.find((c) => c.name === n)?.gate;
+  assert.equal(gate("forms.fields_set")?.when, "forms.not_draft(input)");
+  for (const n of ["forms.update", "forms.design_set"]) assert.equal(gate(n)?.when, "gate.by_actor(input)", n);
+  assert.ok(gate("forms.publish"));
+  assert.notEqual(gate("forms.publish")?.when, "forms.not_draft(input)");
+});
+
 // Every route that puts a file row into Files ends in one of these capabilities (the test/policy-files test fails when SQL that writes a file row appears anywhere else), and each one must hold an agent
 // that writes a policy file, whichever capability carried it. A new route that calls one of these from another module meets the same hold at the door.
 const registry = JSON.parse(readFileSync(new URL("../../generated/registry.json", import.meta.url), "utf8")) as {

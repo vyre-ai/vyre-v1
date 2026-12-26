@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import { closeBrowser, haveBrowser, open } from "./tests/harness.ts";
 import type { Harness } from "./tests/harness.ts";
+import { DRAFTS } from "./tests/shell-kit.ts";
 
 const ok = await haveBrowser();
 after(() => closeBrowser());
@@ -25,7 +26,7 @@ const seen = (h: Harness) => h.page.$eval(".x7-askn span", (e) => {
 });
 const away = async (h: Harness): Promise<void> => {
   await h.page.click('[data-act="me"]');
-  await h.page.click('.x7-acct [aria-label="Away"]');
+  await h.page.click('.x7-acct .x7-awayb');
 };
 const catchup = { id: "dg1", asks: [], did: [{ id: "dg1:0", text: "Moved the call" }], changed: [] };
 
@@ -46,3 +47,10 @@ t("a refused Away says why, and you are not shown as away", () =>
     assert.equal(await seen(h), "The server said no.");
     assert.equal(await h.page.$$eval('[data-act="away-toggle"]', (e) => e.length), 0);
   }, { fail: ["shell.away"] }));
+
+t("a refused Hide this says why, and the line comes back", () =>
+  withShell(async (h) => {
+    await h.page.click('[data-act="ck-hide"]');
+    await h.page.waitForSelector(".x7-askn", { timeout: 2000 });
+    await h.page.waitForSelector('[data-act="ck-hide"]', { timeout: 2000 });
+  }, { patch: DRAFTS, fail: ["shell.checklist.dismiss"] }));

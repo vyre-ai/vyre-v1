@@ -416,3 +416,15 @@ test("a goal that is over allows nothing, and the plan shows no choice, rule or 
   assert.doesNotMatch(text, /At milestones|Every step|Only when stuck|0 rules|Claude plan/);
   assert.doesNotMatch(html, /data-ga="check"/);
 });
+
+test("a missed goal whose date was moved says the new date and that it is not running", () => {
+  const missed = { ...goalsGet.goal, status: "missed" as const, endedAt: NOW - DAY };
+  assert.doesNotMatch(snap({ ...goalsGet, goal: { ...missed, deadline: NOW - DAY } }).ended ?? "", /not running/);
+  assert.match(snap({ ...goalsGet, goal: { ...missed, deadline: NOW + 9 * DAY } }).ended ?? "", /^Deadline missed on .+\. Its date is now .+, but it is not running$/);
+});
+
+test("a report an agent wrote for a person has that agent's face and name, never a second one", () => {
+  const g: GoalsGet = { ...goalsGet, activity: [{ at: NOW, kind: "report", text: "Halfway there.", by: "agt_mira>usr_me" }] };
+  assert.equal(snap(g).report?.by, "agt_mira");
+  assert.equal(snap({ ...g, activity: [{ at: NOW, kind: "report", text: "Halfway there.", by: "svc_goals" }] }).report?.by, "agt_mira", "the server is nobody, so it is the lead's");
+});

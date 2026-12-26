@@ -2,7 +2,7 @@
 //   viewer -> view   {t:"go",to:"url",url,seq} {t:"go",to:"back"|"forward"|"reload",seq}
 //   view -> viewer   {t:"page",url,back,forward}   when a view opens and whenever the page goes somewhere
 import type { Cdp } from "../../agent-computer/agentd/cdp.ts";
-import { AgentError } from "../../agent-computer/agentd/errors.ts";
+import { AgentError, sleep } from "../../agent-computer/agentd/errors.ts";
 
 /** The page in front: "" for an address that is nobody's business or no web page (the start page, a file, an empty tab), and whether there is a page before and after it. */
 export interface PageAt {
@@ -20,7 +20,20 @@ interface History {
   currentIndex: number;
   entries: Array<{ id: number; url: string }>;
 }
-const historyOf = (c: Cdp): Promise<History> => c.send<History>("Page.getNavigationHistory");
+/** For a moment after a page change Chrome refuses this question ("Not attached to an active page"), about one time in six: it is asked again until this long after. */
+const READY_MS = 2000;
+const AGAIN_MS = 25;
+async function historyOf(c: Cdp): Promise<History> {
+  for (let waited = 0; ; waited += AGAIN_MS) {
+    try {
+      return await c.send<History>("Page.getNavigationHistory");
+    } catch (e) {
+      // a tab that is gone is "unavailable": that one does not come back
+      if (!(e instanceof AgentError && e.code === "bad_input") || waited >= READY_MS) throw e;
+      await sleep(AGAIN_MS);
+    }
+  }
+}
 
 /** The start page of this service (start.ts, on loopback in the same container). */
 const startUrl = (): string => `http://127.0.0.1:${Number(process.env["VYRE_START_PORT"]) || 7004}/start`;

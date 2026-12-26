@@ -180,6 +180,21 @@ const rnd = (n: number): string =>
  */
 export const tmuxLiteral = (t: string): string => (t.endsWith(";") ? `${t.slice(0, -1)}\\;` : t);
 
+/** The sequences a terminal sends for these keys, and tmux's name for each. A program that fills the screen (less, vim, top) may ask for the other form of an arrow; tmux knows which one, but only when it gets the name. */
+const SEQUENCES: Readonly<Record<string, string>> = {
+  "\x1b[A": "Up",
+  "\x1b[B": "Down",
+  "\x1b[C": "Right",
+  "\x1b[D": "Left",
+  "\x1b[H": "Home",
+  "\x1b[F": "End",
+  "\x1b[3~": "DC",
+};
+/** What was typed, cut where a named key stands. */
+export const inputParts = (data: string): Array<{ text: string } | { key: string }> =>
+  // eslint-disable-next-line no-control-regex
+  data.split(/(\x1b\[(?:[ABCDHF]|3~))/).flatMap((p): Array<{ text: string } | { key: string }> => (p === "" ? [] : SEQUENCES[p] !== undefined ? [{ key: SEQUENCES[p] }] : [{ text: p }]));
+
 /** Quote for a POSIX shell: one pair of single quotes, with every embedded single quote closed, escaped and reopened. */
 export const shQuote = (v: string): string => `'${v.replace(/'/g, `'\\''`)}'`;
 
@@ -733,8 +748,12 @@ export function createTmuxHost(o: TmuxOptions): TmuxHost {
     },
     async input(terminalId, data) {
       const session = nameOf(terminalId);
-      for (let i = 0; i < data.length; i += 1000)
-        await tmux(["send-keys", "-t", session, "-l", "--", tmuxLiteral(data.slice(i, i + 1000))]);
+      for (const p of inputParts(data)) {
+        if ("key" in p) await tmux(["send-keys", "-t", session, p.key]);
+        else
+          for (let i = 0; i < p.text.length; i += 1000)
+            await tmux(["send-keys", "-t", session, "-l", "--", tmuxLiteral(p.text.slice(i, i + 1000))]);
+      }
     },
     async interrupt(terminalId) {
       await tmux(["send-keys", "-t", nameOf(terminalId), "C-c"]);

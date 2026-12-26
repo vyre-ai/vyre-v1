@@ -1,4 +1,5 @@
 import { eraseTables, eraseWhere, tryAll, tryRun } from "../../lib/erase-agent.ts";
+import { inSpace } from "../../agent/src/tools/catalog.ts";
 import type { EraseCtx, EraseIn, Footprint } from "../../lib/erase-agent.ts";
 // mcp module entry (lane L2). The host loads the generated stubs while host/modules.json says `status: 'stub'` and this file once it says `live` (ruling 25).
 // Also here: the runtime that puts the MCP server (agent/src/mcp) on this module's tables. The host mounts `runtime.handle` at the Space's /mcp address and on loopback for CLI engines, and `runtime.oauth` at /oauth/* and the
@@ -63,6 +64,8 @@ export const handlers: Record<string, Handler> = table as unknown as Record<stri
 export interface RuntimeOptions {
   db: Db;
   space: string;
+  /** A Personal Space: its Team Space tools say that they do not work here. */
+  personal?: boolean;
   invoke: Invoke;
   now?: () => number;
   endpoint?: Endpoint | (() => Endpoint);
@@ -376,7 +379,7 @@ export function createMcpRuntime(o: RuntimeOptions): McpRuntimeServer {
   }
 
   const server = createMcpServer({
-    catalog: g.catalog,
+    catalog: inSpace(g.catalog, () => o.personal === true),
     defaults: g.defaults,
     invoke: o.invoke,
     now,

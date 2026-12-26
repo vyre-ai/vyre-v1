@@ -184,15 +184,19 @@ export interface Seat {
   inChat: boolean;
   error?: string;
 }
-export async function ensureThread(ctx: GoalsCtx, g: Goal, seated?: Seat[]): Promise<string | undefined> {
+export async function ensureThread(by: GoalsCtx, g: Goal, seated?: Seat[]): Promise<string | undefined> {
+  // a chat the server made in its own name would let nobody in, the owner neither
+  const ctx = asOwner(by, g);
   if (!g.threadId) {
+    // a new key after each chat that was deleted: the old key would answer with the chat that is gone
+    const erased = ctx.db.all("SELECT 1 FROM goals_activity WHERE goal_id = ? AND kind = 'chat_erased'", g.id).length;
     const r = await tryCall<{ thread?: { threadId?: string } }>(ctx, "chat.start", {
       kind: "chat",
       agentIds: [g.leadAgentId],
       scopeType: "goal",
       scopeId: g.id,
       title: g.title,
-      idempotencyKey: `goal-thread:${g.id}`,
+      idempotencyKey: `goal-thread:${g.id}${erased > 0 ? `:${erased}` : ""}`,
     });
     if (!r?.thread?.threadId) {
       if (seated)
@@ -213,7 +217,8 @@ export async function ensureThread(ctx: GoalsCtx, g: Goal, seated?: Seat[]): Pro
   return g.threadId;
 }
 /** The owner and the helpers are in the goal chat: people as members, agents listening (they speak when mentioned). Each result is returned; a failure is written to the goal's activity. */
-export async function seat(ctx: GoalsCtx, g: Goal): Promise<Seat[]> {
+export async function seat(by: GoalsCtx, g: Goal): Promise<Seat[]> {
+  const ctx = asOwner(by, g);
   const results: Seat[] = [];
   if (!g.threadId || !ctx.call) return results;
   const people = new Set([g.owner, ...g.helpers.filter((h) => h.kind === "person").map((h) => h.id)]);

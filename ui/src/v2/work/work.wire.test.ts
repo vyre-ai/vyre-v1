@@ -361,6 +361,17 @@ test("in a Space without a license the panel says that, not to try again: for th
   await page.click("[data-a=whand]");
   await until(async () => (await says()).includes("no Vyre license"), "the words for the browser");
   assert.equal(await page.getAttribute(".w-ct", "title"), unlicensed, "the whole sentence is there to read");
+  const size = page.viewportSize()!;
+  for (const width of [1440, 420]) {
+    await page.setViewportSize({ width, height: 800 });
+    const seen = await page.evaluate(() => {
+      const [line, bar, main] = [".w-ct", ".w-cap", ".w-main"].map((s) => document.querySelector<HTMLElement>(s)!);
+      const [l, b, m] = [line!, bar!, main!].map((e) => e.getBoundingClientRect());
+      return { cut: line!.scrollWidth > line!.clientWidth, inBar: l!.top >= b!.top && l!.bottom <= b!.bottom, inPanel: b!.top >= m!.top && b!.bottom <= m!.bottom };
+    });
+    assert.deepEqual(seen, { cut: false, inBar: true, inPanel: true }, `nothing of it is cut off at ${width} wide`);
+  }
+  await page.setViewportSize(size);
 
   await page.evaluate(() => window.__bootLive({ id: "agt_sage", me: "usr_me" }));
   await page.click("[data-a=wplus]");
@@ -929,4 +940,94 @@ test("opened again, the panel shows the last screen at once, before the Space ha
   assert.match((await page.textContent(".g-tout", { timeout: 500 })) ?? "", /seen before/);
   assert.equal(await page.locator("[data-a=whand].on").count(), 0);
   stall = 0;
+});
+
+/** The terminal in front and under control, with the cursor in its line. */
+async function typing(): Promise<void> {
+  await terminalInFront();
+  await page.click("[data-a=whand]");
+  await page.waitForSelector("[data-a=whand].on");
+  await page.waitForSelector("[data-in=term]:focus");
+}
+const inLine = (): Promise<string> => page.inputValue("[data-in=term]");
+
+test("Ctrl+C reaches the terminal, throws away what stood in the line, and does not wait for a next Enter", async () => {
+  await typing();
+  await page.keyboard.type("sleep 60");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("half");
+  await page.keyboard.press("Control+c");
+  await until(() => sent.length === 2, "the command and Ctrl+C");
+  assert.deepEqual(sent, ["sleep 60\r", "\x03"]);
+  assert.equal(await inLine(), "");
+});
+
+test("Ctrl+C goes also when the command before it was lost", async () => {
+  await typing();
+  lost.add("one\r");
+  slow.set("one\r", 150);
+  await page.keyboard.type("one");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Control+c");
+  await until(() => sent.length === 1, "Ctrl+C");
+  assert.deepEqual(sent, ["\x03"]);
+  // the lost command is back in the line; Ctrl+C there throws it away
+  await until(async () => (await inLine()) === "one", "the lost command");
+  await page.keyboard.press("Control+c");
+  await until(() => sent.length === 2, "Ctrl+C again");
+  assert.equal(await inLine(), "");
+  assert.doesNotMatch((await page.textContent(".w-cap")) ?? "", /not/i);
+});
+
+test("Tab and arrow up go to the terminal with what stands in the line, and the cursor stays there", async () => {
+  await typing();
+  await page.keyboard.type("ls /et");
+  await page.keyboard.press("Tab");
+  await until(() => sent.length === 1, "Tab");
+  assert.ok(await page.evaluate(() => document.activeElement?.matches("[data-in=term]")), "Tab does not jump to a button");
+  await page.keyboard.type(" -a");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("Enter");
+  await until(() => sent.length === 4, "all of it");
+  assert.deepEqual(sent, ["ls /et\t", " -a\r", "\x1b[A", "\r"]);
+});
+
+test("the keys that move and delete work in the line while something stands there, and in the terminal when it is empty", async () => {
+  await typing();
+  await page.keyboard.type("ab");
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("Backspace");
+  assert.equal(await inLine(), "b");
+  await page.keyboard.press("Delete");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("ArrowLeft");
+  await until(() => sent.length === 2, "both keys");
+  assert.deepEqual(sent, ["\x7f", "\x1b[D"]);
+});
+
+test("a key that is lost is not told as a lost command, and a command with a key that is lost comes back", async () => {
+  await typing();
+  lost.add("\x1b[A").add("ls /et\t");
+  await page.keyboard.press("ArrowUp");
+  await until(() => calls.some((c) => (c.input as { data?: string }).data === "\x1b[A"), "the arrow");
+  await page.keyboard.type("ls /et");
+  await page.keyboard.press("Tab");
+  await until(async () => (await inLine()) === "ls /et", "the words again");
+  assert.deepEqual(sent, []);
+});
+
+test("Shift+Tab leaves the terminal", async () => {
+  await typing();
+  await page.keyboard.press("Shift+Tab");
+  assert.ok(!(await page.evaluate(() => document.activeElement?.matches("[data-in=term]"))), "Shift+Tab is the way out");
+  assert.deepEqual(sent, []);
+});
+
+test("the chat button in the panel of an agent opens the chat with that agent, not a project", async () => {
+  takeoverBy = undefined;
+  await page.evaluate(() => window.__bootLive({ id: "agt_sage", me: "usr_me" }));
+  await page.locator("[data-a=wchat]").click();
+  const log = await page.evaluate(() => window.__log.map((l) => JSON.stringify(l.value)));
+  assert.equal(log.at(-1), '{"kind":"agent","id":"agt_sage"}');
 });

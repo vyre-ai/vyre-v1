@@ -416,8 +416,10 @@ export async function grantsGoal(ctx: GoalsGrantCtx, input: In): Promise<unknown
   }
   ctx.db.run("DELETE FROM gate_grants WHERE kind = 'goal' AND subject_id = ?", input.goalId);
   const defs = ctx.db.all(
-    "SELECT person, act, target, expires_at FROM gate_grants WHERE kind = 'goal_def' AND subject_id = ?",
+    // this owner's alone: what somebody allowed while the goal was theirs does not go over to the next owner
+    "SELECT person, act, target, expires_at FROM gate_grants WHERE kind = 'goal_def' AND subject_id = ? AND person = ?",
     input.goalId,
+    input.person,
   ) as unknown as { person: string; act: string; target: string; expires_at: number }[];
   let rows = 0;
   for (const d of defs)

@@ -9,6 +9,7 @@ import { mustPublishIfLive } from "./publisher.ts";
 import {
   fail,
   fieldsOf,
+  matchRuleOf,
   formsConfig,
   formOut,
   insertForm,
@@ -72,6 +73,8 @@ async function get(ctx: Ctx, input: unknown) {
       consentText: str(form.consent_text),
       captcha: Number(form.captcha) === 1,
       rateLimit: Number(form.rate_limit),
+      matchRule: matchRuleOf(form),
+      ...(isRec(parseJson(form.upload_policy)) ? { uploadPolicy: parseJson(form.upload_policy) } : {}),
       ...(parseJson(form.thank_you) ? { thankYou: parseJson(form.thank_you) } : {}),
     },
     fields: fieldsOf(ctx, str(form.id)).map((f) => {

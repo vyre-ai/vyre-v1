@@ -64,7 +64,8 @@ export interface DiffItem {
   field?: string;
   summary: string;
   destructive: boolean;
-  affectedRows: number;
+  /** only for an item that can change rows already there: absent says nothing about how many rows the type has */
+  affectedRows?: number;
   /** field.retype only: how many of those values do not fit the new kind and are emptied */
   lost?: number;
   copiedToTrash: boolean;
@@ -626,7 +627,7 @@ export async function planOps(deps: SchemaDeps, ops: SchemaOp[]): Promise<Plan> 
       ...((o.field ?? op.field) !== undefined ? { field: o.field ?? op.field! } : {}),
       summary,
       destructive: o.destructive === true,
-      affectedRows: o.rows ?? 0,
+      ...(o.rows !== undefined ? { affectedRows: o.rows } : {}),
       ...(o.lost !== undefined ? { lost: o.lost } : {}),
       copiedToTrash: o.destructive === true,
     });

@@ -71,7 +71,7 @@ export function renderDigest(p: DigestParts): string {
   near("Siblings", p.siblings);
   near("Children", p.children);
   if (p.mineTotal > 0) {
-    push(`Your open tasks (${p.mineTotal}):`);
+    push(`Tasks you, the agent, are working on (${p.mineTotal}). The person's own tasks are not in this list: look them up with tasks_list.`);
     let shown = 0;
     for (const t of p.mine.slice(0, TOP)) {
       if (!push(`- ${lineOf(t)}`)) break;

@@ -38,6 +38,8 @@ export interface Report {
   can: Can[];
   version: string;
   vyre?: VyreShare;
+  /** A person's computer only: the name its owner gave it, and the id its Vyre keeps. */
+  computer?: { id: string; name: string };
 }
 
 /** One report is far smaller than this; a longer frame is not one. */
@@ -89,6 +91,9 @@ export function parseReport(x: unknown): Report | null {
   )
     return null;
   const gpu = text(s["gpu"], 80);
+  const pc = (m["computer"] ?? {}) as Record<string, unknown>;
+  const pcId = typeof pc["id"] === "string" && /^[0-9a-f-]{36}$/.test(pc["id"]) ? pc["id"] : null;
+  const pcName = text(pc["name"], 60);
   const can = Array.isArray(m["can"])
     ? [...new Set(m["can"].filter((c): c is Can => (CAN as readonly unknown[]).includes(c)))]
     : [];
@@ -120,6 +125,7 @@ export function parseReport(x: unknown): Report | null {
     },
     can,
     version,
+    ...(pcId && pcName ? { computer: { id: pcId, name: pcName } } : {}),
     ...(vc !== null && vm !== null
       ? {
           vyre: {

@@ -296,6 +296,19 @@ test("boot fails closed when a reconciliation event id belongs to different data
   }
 });
 
+test("a server that already runs on the folder, an older one say, keeps it: the second start copies nothing and leaves vyred.pid alone", async () => {
+  const dir = seededDir([]);
+  try {
+    fs.writeFileSync(path.join(dir, "vyred.json"), JSON.stringify({ pid: process.ppid }));
+    fs.writeFileSync(path.join(dir, "vyred.pid"), `${process.ppid}\n`);
+    await assert.rejects(() => boot(dir), /already running/);
+    assert.deepEqual(listPreUpgradeCopies(dir), []);
+    assert.equal(fs.readFileSync(path.join(dir, "vyred.pid"), "utf8"), `${process.ppid}\n`);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("boot collection sees grant.revoked and does not recreate an imported agent grant", async () => {
   const agent = "agt_import4",
     grant = "gr_import4";

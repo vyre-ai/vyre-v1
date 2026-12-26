@@ -278,3 +278,13 @@ test("a routine that paused itself starts again only when an AI account arrived:
     assert.equal(isSelfPaused(hn.db, r.routineId), !comesBack, JSON.stringify(event));
   }
 });
+
+test("Runs that wait for an answer given in another chat never pause the routine", async () => {
+  const hn = harness();
+  const t = world(hn);
+  const r = await routineOf(hn);
+  for (let i = 0; i < 4; i++)
+    await failedRun(hn, r.routineId, "asked_elsewhere", "Not done yet: somebody is asked for the same thing in another chat and has not answered.");
+  assert.equal(isSelfPaused(hn.db, r.routineId), false);
+  assert.deepEqual([t.tasks.length, t.chat.length], [0, 0]);
+});

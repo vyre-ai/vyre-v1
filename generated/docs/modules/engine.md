@@ -115,7 +115,7 @@ Requires: nothing.
 - [engine.turn.start](../capabilities/engine.turn.start.md): Start a queued turn on the placement chosen (host or device); records account, engine and model
 - [engine.turn.wait](../capabilities/engine.turn.wait.md): Park a turn until a task, an answered block, a run or a time
 - [engine.turns.list](../capabilities/engine.turns.list.md): Turns of a thread, newest first
-- [engine.turns.running](../capabilities/engine.turns.running.md): Engine only: the turns running now with the machine each runs on (agent, asker, start, place; no message or title), for the Machines page
+- [engine.turns.running](../capabilities/engine.turns.running.md): Engine only: running turns with each one's machine, chat id and start, no message or title, for Machines
 - [engine.usage.get](../capabilities/engine.usage.get.md): For a chat and an account: the context used against the model window and the session and week limits as the provider reported them. A provider that reports nothing gives null
 - [engine.usage.query](../capabilities/engine.usage.query.md): Usage by day, person, agent or model; people see their own, managers their agents, admins all
 - [engine.use_policy.export](../capabilities/engine.use_policy.export.md): Export the AI use policy (models, providers, label rules, limits, accounts) as a file

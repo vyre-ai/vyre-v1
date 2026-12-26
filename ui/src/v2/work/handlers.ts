@@ -2,6 +2,7 @@
 // Every effect is one `act` through ctx.data; what the surface tells the shell goes out through `emit` and `open`.
 import { othersTerm } from "./html.ts";
 import type { Item, Ui } from "./html.ts";
+import { terminalKey } from "./keys.ts";
 import { createLine } from "./line.ts";
 import type { TermLine } from "./line.ts";
 import type { LiveHandle } from "./liveview.ts";
@@ -54,7 +55,7 @@ export function createHandlers(h: Host): { click(e: MouseEvent): void; keydown(e
   const line = createLine({
     ui,
     box: h.box,
-    send: async (term, words) => (await h.act("work.term.input", { term, line: words })) !== null,
+    send: async (term, words, end) => (await h.act("work.term.input", { term, line: words, end })) !== null,
     asked: (term) => (ui.taking.has(term) ? (asked.get(term)?.given ?? null) : null),
     paint: h.paint,
   });
@@ -230,7 +231,8 @@ export function createHandlers(h: Host): { click(e: MouseEvent): void; keydown(e
       case "wgive":
         return void giveBack();
       case "wchat":
-        return h.open({ kind: "room", id: h.project() });
+        // the panel of an agent opens the chat with that agent, the panel of a project its room
+        return h.open({ kind: h.project().startsWith("agt_") ? "agent" : "room", id: h.project() });
       case "wwake":
         void h.act("work.wake", {}, (why) => {
           ui.note = why;
@@ -267,10 +269,17 @@ export function createHandlers(h: Host): { click(e: MouseEvent): void; keydown(e
       tgt.click();
       return;
     }
-    if (e.key === "Enter" && tgt.dataset && tgt.dataset["in"] === "term") {
+    if (tgt.dataset && tgt.dataset["in"] === "term" && !e.isComposing) {
       const inp = tgt as HTMLInputElement;
       const x = h.cur();
-      if (x && !x.web) line.enter(x.id, inp);
+      if (!x || x.web) return;
+      if (e.key === "Enter") return line.enter(x.id, inp);
+      const marked = !line.cameBack(x.id, inp) && (inp.selectionStart !== inp.selectionEnd || String(getSelection() ?? "") !== "");
+      const key = terminalKey(e, { empty: inp.value === "", partly: line.partly(x.id), copies: marked && !/Mac|iP/.test(navigator.platform) });
+      if (key === null) return;
+      e.preventDefault();
+      e.stopPropagation(); // the key is the terminal's: Esc does not also close something, Ctrl+K does not also open something
+      line.press(x.id, inp, key);
     }
   };
   return { click, keydown, takeControl, giveBack, line };

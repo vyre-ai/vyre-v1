@@ -269,7 +269,7 @@ export function SchemaPage(): ReactElement {
                     key={item.itemKey}
                     id={`schema-diff-${item.itemKey}`}
                     title={item.summary}
-                    note={`${item.destructive ? "Destructive" : "Additive"} · ${item.affectedRows} rows`}
+                    note={`${item.destructive ? "Destructive" : "Additive"}${item.affectedRows === undefined ? "" : ` · ${item.affectedRows} rows`}`}
                   />
                 ))}
                 <Actions>

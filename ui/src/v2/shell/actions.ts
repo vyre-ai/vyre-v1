@@ -416,9 +416,12 @@ export function installActions(app: App): Actions {
       })().catch(() => b.removeAttribute("disabled"));
     },
     "ck-hide": () => {
+      const had = S.checklist;
       S.checklist = null;
       app.renderWall();
-      void said("shell.checklist.dismiss");
+      void said("shell.checklist.dismiss").then((ok) => {
+        if (!ok) ((S.checklist = had), app.renderWall());
+      });
     },
     plus: () => void app.attach.pick(),
     "drop-file": (b) => app.attach.drop(Number(b.dataset["k"])),

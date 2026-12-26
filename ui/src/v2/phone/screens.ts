@@ -149,7 +149,7 @@ export function bodyOf(v: string, D: Data, u: Ui): string {
   if (v === 'find') return D.find ? viewFind(D.find, u.q, D.space) : '';
   if (v === 'mail') return D.mail ? viewMail(D.mail, u.mail) : '';
   if (v === 'settings') return D.settings ? viewSettings(D.settings, u.settings) : '';
-  if (v === 'account') return D.home && D.account ? home + viewAccount(D.account) : '';
+  if (v === 'account') return D.home && D.account ? home + viewAccount(D.away?.away && D.away.since ? { ...D.account, awaySince: D.away.since } : D.account) : '';
   if (v === 'ask') return D.asks ? viewAsk(withStarts(D.asks, D.starts)!, u.ask) : '';
   if (v === 'lock') return D.lock ? viewLock(D.lock, u.lockOpen) : '';
   if (v === 'threads') return D.threads ? viewThreads(D.threads, u.doneOpen, askLine, D.people) : '';

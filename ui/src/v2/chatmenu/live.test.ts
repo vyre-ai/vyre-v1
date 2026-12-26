@@ -15,15 +15,15 @@ async function offered(channel: Record<string, unknown>): Promise<string[]> {
 }
 
 test('a person who may manage the channel is offered everything', async () => {
-  assert.ok((await offered({ mayManage: true })).includes('Rename channel'));
+  assert.ok((await offered({ mayManage: true })).includes('Rename'));
 });
 
 test('a member who may not is offered only to leave', async () => {
-  assert.deepEqual(await offered({ mayManage: false }), ['Leave channel']);
+  assert.deepEqual(await offered({ mayManage: false }), ['Leave']);
 });
 
 test('a channel that does not say is not offered for managing', async () => {
-  assert.deepEqual(await offered({}), ['Leave channel']);
+  assert.deepEqual(await offered({}), ['Leave']);
 });
 
 const sideChat = { threadId: 'th2', kind: 'chat', title: 'side', projectId: 'prj1', members: [{ kind: 'person', id: 'usr_me' }] };

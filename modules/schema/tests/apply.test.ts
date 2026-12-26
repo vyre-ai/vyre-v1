@@ -123,6 +123,8 @@ test("apply: additions go straight through, rows use the new fields, events and 
   const added = await k.h["schema.apply"](k.ctx, {
     ops: [{ op: "field.add", type: "acme_person", field: "phone", def: { type: "phone", title: "Phone" } }],
   });
+  // no row count on a new field: "0 rows" was read by an agent as "the list is empty" (26 Dec 2026)
+  assert.equal("affectedRows" in added.items[0]!, false);
   assert.equal((await k.h["schema.types.get"](k.ctx, { type: "acme_person" })).type.version, 2);
   assert.equal((await k.h["schema.types.get"](k.ctx, { type: "acme_person" })).type.fields.at(-1)!.key, "phone");
   const rec = await k.s.store.get("acme_person", id);

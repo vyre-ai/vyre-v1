@@ -1,7 +1,7 @@
 // ui/Composer: the one composer for Chats, threads, Ask panes, inbox email and text, record comments and task threads (spec 4.6, 3.2, 3.3; rc.8 composer prototype).
 // One line that grows as you type: plus, words, the model pill, then send or stop. The pill shows only when an AI will answer (who answers is lib/route.ts, so it never disagrees with the engine) and opens the
 // model menu; it carries a chip only when the mode is not Auto or the chat does not run on this computer, the effort bars and the context ring past 60 percent; the face of who answers shows only when more than
-// one agent is here. Shift+Tab cycles the mode. Send turns to Stop while an agent works and splits into Queue and Now when you type while it works. A tray above the line holds what is attached.
+// one agent is here. Shift+Tab cycles the mode. Send turns to Stop while an agent works and gains Queue and Now beside it when you type while it works. A tray above the line holds what is attached.
 // Symbols (spec 3.0): @ people and agents; # one search over Records, Files, Folders, Chats, Automations, Projects and Channels with a preview, inserting an inline token
 // (a folder sets the thread's folder chip); / commands, skills, templates and snippets; [[ links a record. Sending is optimistic: the field clears and onSend runs in the
 // same call, before any server answer.
@@ -1933,47 +1933,52 @@ export function Composer(props: ComposerProps): ReactElement {
   /* ---------- send ---------- */
   const sendTitle = enterSends ? "Send (↵)" : "Send (⌘↵)";
   let sendNode: ReactElement;
+  // Stop stays in sight for as long as an agent works: alone with nothing typed, beside Queue and Now once there is
+  const stopButton = (testID: string): ReactElement => (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Stop"
+      testID={testID}
+      onPress={(e: unknown) => props.onStop?.(aboveOf(e))}
+      {...webProps({ dataSet: { tt: "Stop" } })}
+      style={[styles.send, styles.sendStop]}
+    >
+      <Glyph icon={STOP} native={"■"} size={14} color="var(--ink)" />
+    </Pressable>
+  );
   if (control === "split") {
     sendNode = (
-      <View style={styles.split} testID="composer-split">
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Queue"
-          testID="composer-send"
-          onPress={() => submit("queue")}
-          {...webProps({ dataSet: { tt: "Send after this step" } })}
-          style={({ hovered }: { hovered?: boolean }) => [styles.splitBtn, hovered === true && styles.splitHover]}
-        >
-          <Text style={styles.splitText}>Queue</Text>
-          <Text style={styles.splitKbd}>{"↵"}</Text>
-        </Pressable>
-        <View style={styles.splitSep} />
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Interrupt and send now"
-          testID="composer-interrupt"
-          onPress={() => submit("interrupt")}
-          {...webProps({ dataSet: { tt: "Interrupt and send now" } })}
-          style={({ hovered }: { hovered?: boolean }) => [styles.splitBtn, hovered === true && styles.splitHover]}
-        >
-          <Text style={styles.splitText}>Now</Text>
-          <Text style={styles.splitKbd}>{"⌥↵"}</Text>
-        </Pressable>
+      <View style={styles.working}>
+        {stopButton("composer-stop")}
+        <View style={styles.split} testID="composer-split">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Queue"
+            testID="composer-send"
+            onPress={() => submit("queue")}
+            {...webProps({ dataSet: { tt: "Send after this step" } })}
+            style={({ hovered }: { hovered?: boolean }) => [styles.splitBtn, hovered === true && styles.splitHover]}
+          >
+            <Text style={styles.splitText}>Queue</Text>
+            <Text style={styles.splitKbd}>{"↵"}</Text>
+          </Pressable>
+          <View style={styles.splitSep} />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Interrupt and send now"
+            testID="composer-interrupt"
+            onPress={() => submit("interrupt")}
+            {...webProps({ dataSet: { tt: "Interrupt and send now" } })}
+            style={({ hovered }: { hovered?: boolean }) => [styles.splitBtn, hovered === true && styles.splitHover]}
+          >
+            <Text style={styles.splitText}>Now</Text>
+            <Text style={styles.splitKbd}>{"⌥↵"}</Text>
+          </Pressable>
+        </View>
       </View>
     );
   } else if (control === "stop") {
-    sendNode = (
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Stop"
-        testID="composer-send"
-        onPress={(e: unknown) => props.onStop?.(aboveOf(e))}
-        {...webProps({ dataSet: { tt: "Stop" } })}
-        style={[styles.send, styles.sendStop]}
-      >
-        <Glyph icon={STOP} native={"■"} size={14} color="var(--ink)" />
-      </Pressable>
-    );
+    sendNode = stopButton("composer-send");
   } else {
     sendNode = (
       <Pressable
@@ -2385,6 +2390,7 @@ const styles = StyleSheet.create({
   },
   sendStop: { backgroundColor: "var(--sel)" as string },
   sendOff: { backgroundColor: "var(--sel)" as string },
+  working: { flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 0 },
   split: {
     flexDirection: "row",
     alignItems: "center",

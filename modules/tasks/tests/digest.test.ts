@@ -36,7 +36,8 @@ test("an agent hears its own open work, and nothing when it has none", async () 
   assert.equal((await digest(h, { agentId: bot.id })).text, "");
   await planned(h);
   const d = await digest(h, { agentId: bot2.id });
-  assert.match(d.text, /Your open tasks \(2\):/);
+  // named as the agent's own, or it answers a person asking about theirs from this list
+  assert.match(d.text, /^Tasks you, the agent, are working on \(2\)\. The person's own tasks are not in this list: look them up with tasks_list\./m);
   assert.match(d.text, /Tests \[to do\]/);
   assert.doesNotMatch(d.text, /Flow/);
 });

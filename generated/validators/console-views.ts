@@ -35,27 +35,27 @@ if ("resource" in o414) lf(o414["resource"], p + '/' + i413 + "/resource", e, L1
 
 function d_s_d61161dbe1(v: unknown, p: string, e: string[]): void {
 {
-const x1130 = v;
-const g1130 = typeOf(x1130);
-const b1130: string[] = []; lf(x1130, p, b1130, L4); if (b1130.length) e.push(...b1130);
-if (g1130 === "array") {
-if (g1130 === 'array') { const a1130 = x1130 as unknown[];
-for (let i1130 = 0; i1130 < a1130.length; i1130++) {
+const x1132 = v;
+const g1132 = typeOf(x1132);
+const b1132: string[] = []; lf(x1132, p, b1132, L4); if (b1132.length) e.push(...b1132);
+if (g1132 === "array") {
+if (g1132 === 'array') { const a1132 = x1132 as unknown[];
+for (let i1132 = 0; i1132 < a1132.length; i1132++) {
 {
-const x1131 = a1130[i1130];
-const g1131 = typeOf(x1131);
-const b1131: string[] = []; lf(x1131, p + '/' + i1130, b1131, L0); if (b1131.length) e.push(...b1131);
-if (g1131 === "object") {
-if (g1131 === 'object') { const o1131 = x1131 as Record<string, unknown>;
-if (!("kind" in o1131)) e.push(p + '/' + i1130 + "/kind" + ': required');
-if (!("title" in o1131)) e.push(p + '/' + i1130 + "/title" + ': required');
-if (!("since" in o1131)) e.push(p + '/' + i1130 + "/since" + ': required');
-if (!("next" in o1131)) e.push(p + '/' + i1130 + "/next" + ': required');
-if ("kind" in o1131) lf(o1131["kind"], p + '/' + i1130 + "/kind", e, L476);
-if ("title" in o1131) lf(o1131["title"], p + '/' + i1130 + "/title", e, L1);
-if ("ref" in o1131) lf(o1131["ref"], p + '/' + i1130 + "/ref", e, L1);
-if ("since" in o1131) lf(o1131["since"], p + '/' + i1130 + "/since", e, L11);
-if ("next" in o1131) lf(o1131["next"], p + '/' + i1130 + "/next", e, L1);
+const x1133 = a1132[i1132];
+const g1133 = typeOf(x1133);
+const b1133: string[] = []; lf(x1133, p + '/' + i1132, b1133, L0); if (b1133.length) e.push(...b1133);
+if (g1133 === "object") {
+if (g1133 === 'object') { const o1133 = x1133 as Record<string, unknown>;
+if (!("kind" in o1133)) e.push(p + '/' + i1132 + "/kind" + ': required');
+if (!("title" in o1133)) e.push(p + '/' + i1132 + "/title" + ': required');
+if (!("since" in o1133)) e.push(p + '/' + i1132 + "/since" + ': required');
+if (!("next" in o1133)) e.push(p + '/' + i1132 + "/next" + ': required');
+if ("kind" in o1133) lf(o1133["kind"], p + '/' + i1132 + "/kind", e, L476);
+if ("title" in o1133) lf(o1133["title"], p + '/' + i1132 + "/title", e, L1);
+if ("ref" in o1133) lf(o1133["ref"], p + '/' + i1132 + "/ref", e, L1);
+if ("since" in o1133) lf(o1133["since"], p + '/' + i1132 + "/since", e, L11);
+if ("next" in o1133) lf(o1133["next"], p + '/' + i1132 + "/next", e, L1);
 }
 }
 }

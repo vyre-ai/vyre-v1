@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { WHATS_NEW_MAX, splitFragment, whatsNewProblems } from "../changelog/assemble.ts";
+import { leftBehind } from "./carried.ts";
 import { releaseCounter, tagVersion } from "./version.ts";
 
 export const BETA_LINE = "This is a beta: an early version, with changes that are still being tested.";
@@ -144,6 +145,16 @@ function main(argv: string[]): number {
     since = git(root, ["rev-parse", "--verify", "-q", `${since}^{commit}`]);
   } catch {
     console.error(`cut: I do not know what ${previous} was cut from (${since}). Say it with --since <commit in v2-design>.`);
+    return 1;
+  }
+  // --since only says where the What's new starts; the repairs are those of what was really cut
+  const saved = spawnSync("git", ["rev-parse", "--verify", "-q", `refs/beta-source/${previous}^{commit}`], { cwd: root, encoding: "utf8" });
+  const cutFrom = saved.stdout.trim() || since;
+  // LOOKED="file file": a person read both sides and the repair is there
+  const looked = (process.env["LOOKED"] ?? "").split(" ");
+  const lost = leftBehind(root, cutFrom, source).filter((f) => !looked.includes(f));
+  if (lost.length > 0) {
+    console.error(`cut: ${previous} holds repairs that ${source.slice(0, 10)} does not. No beta.\n  ${lost.join("\n  ")}`);
     return 1;
   }
   const pieces = wentIn(root, since, source);

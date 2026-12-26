@@ -36,6 +36,7 @@ import { dropStopCards, raiseBrakeAsk, unaskedStops } from "./handlers/brake-ask
 import { raiseCheckpointAsk, rememberAsk } from "./handlers/checkpoint.ts";
 import { dueAgain } from "./key-back.ts";
 import { bindHeldNotes } from "./held-notes.ts";
+import { noteNextAnswer, takeBackCards } from "./stop-cards.ts";
 import { bindScriptHost } from "./script-host.ts";
 import { activeSubNodes } from "./sub-nodes.ts";
 import { createSpendGate, holdOff } from "./spend-hold.ts";
@@ -51,7 +52,7 @@ import { recordToolUse, topTools } from "./tool-use.ts";
 import { buildNodeOpener, buildOpener, roleBlocks } from "./session.ts";
 import { remoteLauncher, routed, waitsForComputer } from "./node-turns.ts";
 import { bindRelay } from "./relay.ts";
-import { carryRoutineRun, finishRoutineRun, routineRunOf, settleRoutineRuns } from "./handlers/routine-run.ts";
+import { carryRoutineRun, finishRoutineRun, noteUnmet, routineRunOf, settleRoutineRuns } from "./handlers/routine-run.ts";
 import { withHeldNotes } from "./held-notes.ts";
 import { DEVICE_WAIT_LINE, DEVICE_WAIT_STEP, SLEPT_WAIT_LINE } from "./device-turns.ts";
 import type { NodeRelay } from "./node-turns.ts";
@@ -1706,6 +1707,7 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
       }
       if (ev.type === "turn.started") {
         const turn = engine.turns().find((t) => t.id === ev.turnId);
+        if (turn) noteNextAnswer(turn.threadId, turn.agentId, turn.startedAt ?? now0());
         if (turn)
           void dropStopCards(h.call, ctx.db, turn.threadId, turn.agentId, turn.qseq).catch((e: unknown) =>
             h.log?.("an old stop card was not taken back", { threadId: turn.threadId, error: e instanceof Error ? e.message : String(e) }),
@@ -1741,11 +1743,23 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
         setTimeout(() => finish(true), 0).unref?.();
         return;
       }
+      // its request is on a card another turn waits on: a routine's run is not done with it (handlers/routine-run.ts)
+      if (ev.type === "turn.asked_elsewhere") {
+        const qseq = engine.turns().find((x) => x.id === ev.turnId)?.qseq;
+        if (qseq !== undefined) noteUnmet(ctx, ev.threadId, qseq);
+        return;
+      }
       // a stopped turn's card goes back, so a yes pressed after Stop does nothing
       if (ev.type === "turn.cancelled" && ev.heldTaskId !== undefined) {
         const taskId = ev.heldTaskId;
         void h.call("tasks.withdraw", { taskId, note: "Stopped before it was answered." }).catch((err: unknown) =>
           h.log?.("the card of a stopped turn was not taken back", { taskId, error: err instanceof Error ? err.message : String(err) }),
+        );
+      }
+      if (ev.type === "turn.cancelled" && ev.stoppedSince !== undefined) {
+        const at = { threadId: ev.threadId, agentId: ev.agentId, since: ev.stoppedSince, now: now0() };
+        void takeBackCards(h.call, at).catch((err: unknown) =>
+          h.log?.("the cards of a stopped turn were not taken back", { ...at, error: err instanceof Error ? err.message : String(err) }),
         );
       }
       if (ev.type === "turn.started") waitingFor.delete(ev.threadId);

@@ -367,6 +367,23 @@ export async function onWaiting(ctx: GoalsCtx, ev: Ev): Promise<string[]> {
   return [g.id];
 }
 
+/** A goal's chat was deleted for good: the goal lets go of it, and gets a new one when it goes on (ensureThread). */
+export async function onChatErased(ctx: GoalsCtx, ev: Ev): Promise<string[]> {
+  const threadId = str(ev.payload["threadId"]);
+  const goalId = threadId ? goalOfThread(ctx.db, threadId) : undefined;
+  const g = goalId ? getGoal(ctx.db, goalId) : undefined;
+  if (!g) return [];
+  together(ctx, () => {
+    if (g.threadId === threadId) {
+      delete g.threadId;
+      note(ctx, g.id, "chat_erased", "The chat of this goal was deleted for good.", threadId);
+      saveGoal(ctx, g);
+    }
+    ctx.db.run("DELETE FROM goals_thread WHERE thread_id = ?", threadId);
+  });
+  return [g.id];
+}
+
 /** A person mentioned in a goal's chat may read its folder. */
 export async function onMention(ctx: GoalsCtx, ev: Ev): Promise<string[]> {
   const threadId = str(ev.payload["threadId"]),

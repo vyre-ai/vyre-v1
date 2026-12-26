@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { LEARNED_MAX, recordToolUse, topTools } from "../tool-use.ts";
 import { createEngineApiTools } from "../api-tools.ts";
 import { harness } from "../fixtures/harness.ts";
+import { NOT_HERE } from "../../../agent/src/tools/catalog.ts";
 
 test("the top tools are the ones used at least twice, most used first, at most ten, per agent", () => {
   const h = harness();
@@ -58,4 +59,23 @@ test("a turn starts with the agent's learned tools listed, and counts what it us
     { threadId: "thr_1", agentId: "agt_a", asker: "usr_1", turnId: "trn_1" } as never,
   );
   assert.deepEqual(seen, ["agt_a:goals_get"], "a default-listed tool (tasks_list) is not counted");
+});
+
+test("in a Personal Space the agent reads that a form can not be published there; a kind that can not be read stops no turn and is asked again", async () => {
+  let answer: () => Promise<unknown> = async () => { throw new Error("busy"); };
+  const tools = createEngineApiTools({
+    invoke: (async () => ({ status: "ok", output: {}, traceId: "t" })) as never,
+    space: "s",
+    system: async () => [],
+    call: async (cap) => (cap === "spaces.matrix" ? answer() : undefined),
+    usage: { record: () => undefined, top: () => ["forms_publish", "forms_create"] },
+  });
+  const read = async (n: number, name: string): Promise<string> => {
+    const c = await tools.context({} as never, { threadId: "thr_" + n, turnId: "trn_" + n, agent: { id: "agt_a" }, asker: "usr_1" } as never);
+    return JSON.stringify(c.tools.find((t) => t.name === name));
+  };
+  assert.ok(!(await read(1, "forms_publish")).includes(NOT_HERE));
+  answer = async () => ({ kind: "personal" });
+  assert.ok((await read(2, "forms_publish")).includes(NOT_HERE));
+  assert.ok(!(await read(3, "forms_create")).includes(NOT_HERE));
 });

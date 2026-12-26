@@ -3,7 +3,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fromGoogle, fromGraph, health, ingestEvent, pullProviderCalendars, syncNow } from "../handlers/index.ts";
-import { JOIN_ATTEMPTS, JOIN_BACKOFF_MS } from "../handlers/events.ts";
+import { JOIN_ATTEMPTS, JOIN_BACKOFF_MS, JOIN_SLOW_MS } from "../handlers/events.ts";
+import { scopedDb } from "../../../host/src/ctx/db.ts";
 import { at, codeOf, contractErrors, HOUR, harness, seedCalendar } from "../fixtures/harness.ts";
 import type { Harness } from "../fixtures/harness.ts";
 
@@ -16,6 +17,9 @@ async function refused(p: Promise<unknown>, code: string): Promise<void> {
 
 const GOOG = "cld_goog01";
 const MS = "cld_ms0001";
+
+/** As the server does it: every call and every run of a repeating job gets a new handle on the same database, so nothing may be remembered on the handle. */
+const nextRun = (h: Harness): Harness["ctx"] => ({ ...h.ctx, db: scopedDb("calendar", h.ctx.db, "0".repeat(32)) });
 
 function world(): Harness {
   const h = harness();
@@ -542,7 +546,7 @@ test("the scheduled pull takes Google and Outlook calendars, skips local and pau
   await assert.rejects(pullProviderCalendars(h.ctx)); // a person does not run it
 });
 
-test("a meeting join that keeps failing backs off and gives up with one warning; a sync seeing the event many times a second does not retry it hot", async () => {
+test("a meeting join that keeps failing backs off, then is tried once an hour, with one warning; a sync seeing the event many times a second does not retry it hot", async () => {
   const h = world();
   const warned: string[] = [];
   h.ctx.log = {
@@ -554,7 +558,7 @@ test("a meeting join that keeps failing backs off and gives up with one warning;
   h.fail("meetings.ingest");
   const tries = (): number => h.called.filter((c) => c.cap === "meetings.ingest").length;
   const sync = () =>
-    ingestEvent(h.ctx, {
+    ingestEvent(nextRun(h), {
       source: "google",
       calendarId: GOOG,
       providerId: "g-loop",
@@ -575,11 +579,66 @@ test("a meeting join that keeps failing backs off and gives up with one warning;
     assert.equal(tries(), n, `try ${n} after ${gap} ms`);
     gap *= 2;
   }
-  assert.deepEqual(warned.length, 1, "one warning, when it gives up");
-  h.advance(24 * HOUR);
-  for (let i = 0; i < 5; i++) await sync();
-  assert.equal(tries(), JOIN_ATTEMPTS, "given up: no more tries");
+  assert.deepEqual(warned.length, 1, "one warning, when it slows down");
+  for (let n = JOIN_ATTEMPTS + 1; n <= JOIN_ATTEMPTS + 3; n++) {
+    h.advance(JOIN_SLOW_MS - 1);
+    for (let i = 0; i < 5; i++) await sync();
+    assert.equal(tries(), n - 1, "not before the hour is over");
+    h.advance(1);
+    for (let i = 0; i < 5; i++) await sync();
+    assert.equal(tries(), n, "one try an hour");
+  }
   assert.equal(warned.length, 1);
+  h.fail("meetings.ingest", false);
+  h.advance(JOIN_SLOW_MS);
+  assert.ok((await sync()).meetingId, "the trouble is over: the unchanged event gets its meeting");
+});
+
+/** One guest event of the Google calendar, pulled as the server does it. */
+const pull = (h: Harness, startsAt: number) =>
+  ingestEvent(nextRun(h), {
+    source: "google",
+    calendarId: GOOG,
+    providerId: "g-moved",
+    title: "Intake",
+    startsAt,
+    endsAt: startsAt + HOUR,
+    attendees: [{ email: "pat@acme.test" }],
+  });
+const lastSent = (h: Harness): unknown =>
+  (h.called.filter((c) => c.cap === "meetings.ingest").at(-1)?.input as { startsAt?: number } | undefined)?.startsAt;
+
+test("an event that failed often and is then moved becomes a meeting at once", async () => {
+  const h = world();
+  h.fail("meetings.ingest");
+  for (let i = 0; i < 40; i++) {
+    await pull(h, at(1, 10));
+    h.advance(JOIN_BACKOFF_MS);
+  }
+  h.fail("meetings.ingest", false);
+  assert.equal((await pull(h, at(1, 10))).meetingId, undefined, "unchanged: it waits for its hour");
+  assert.ok((await pull(h, at(2, 15))).meetingId, "changed: tried at once");
+});
+
+test("a move its meeting did not hear is sent again: at once when the event moves again, else at a later sync", async () => {
+  const h = world();
+  const { meetingId } = await pull(h, at(1, 10));
+  assert.ok(meetingId);
+  h.fail("meetings.ingest");
+  await pull(h, at(1, 12));
+  h.fail("meetings.ingest", false);
+  h.advance(5_000);
+  await pull(h, at(1, 14));
+  assert.equal(lastSent(h), at(1, 14), "moved again inside the wait: the last time is sent");
+  h.fail("meetings.ingest");
+  await pull(h, at(1, 16));
+  h.fail("meetings.ingest", false);
+  const before = h.called.filter((c) => c.cap === "meetings.ingest").length;
+  h.advance(JOIN_BACKOFF_MS);
+  await pull(h, at(1, 16));
+  await pull(h, at(1, 16));
+  assert.equal(h.called.filter((c) => c.cap === "meetings.ingest").length, before + 1, "sent once more, then quiet");
+  assert.equal(lastSent(h), at(1, 16));
 });
 
 test("a join that fails once and then works links the meeting and forgets the failure", async () => {

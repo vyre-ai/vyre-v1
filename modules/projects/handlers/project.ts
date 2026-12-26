@@ -75,6 +75,8 @@ export interface Made {
   recordId: string;
   channelId: string;
   folderId: string;
+  /** Adopting a page: its folder was closed by somebody, so it was left as it is. */
+  folderClosed?: true;
 }
 interface FolderOut {
   folderId: string;
@@ -191,8 +193,9 @@ export function applyRole(
   role: Role,
   announce = true,
   deferProject = false,
+  folderClosed = false,
 ): Promise<{ member: Member; previous?: Role }> {
-  return oneAtATime(ctx, p.projectId, () => applyRoleNow(ctx, asItIs(ctx, p), principal, role, announce, deferProject));
+  return oneAtATime(ctx, p.projectId, () => applyRoleNow(ctx, asItIs(ctx, p), principal, role, announce, deferProject, folderClosed));
 }
 async function applyRoleNow(
   ctx: ProjectsCtx,
@@ -201,6 +204,7 @@ async function applyRoleNow(
   role: Role,
   announce: boolean,
   deferProject: boolean,
+  folderClosed: boolean,
 ): Promise<{ member: Member; previous?: Role }> {
   const kind = kindOfPrincipal(principal);
   if (!kind) raise(ctx, "validation.bad_input", "A person, an agent or a group holds a project role.", { principal });
@@ -214,6 +218,7 @@ async function applyRoleNow(
     for (const r of ownPersonal ? [] : resourcesOf(ctx, p)) {
       // a project that is being made is not a resource yet: it becomes one when this call commits, so the grants on it follow (grantOnProject)
       if (deferProject && r.type === "project") continue;
+      if (folderClosed && r.type === "folder") continue;
       touched.push(r);
       await replaceRole(ctx, p, r, member, before);
     }
@@ -554,6 +559,12 @@ export interface Plan {
   existing?: { recordId: string; folderId?: string | undefined } | undefined;
 }
 
+/** Whether somebody closed this folder to the people they add. */
+async function folderIsClosed(ctx: ProjectsCtx, folderId: string): Promise<boolean> {
+  const { audience } = await call<{ audience?: string }>(ctx, "access.shares_of", { resource: { type: "folder", id: folderId } });
+  return audience === "added";
+}
+
 export async function makeProject(ctx: ProjectsCtx, o: Plan): Promise<Made> {
   const now = ctx.now();
   const projectId = newId("prj", now);
@@ -661,6 +672,7 @@ export async function makeProject(ctx: ProjectsCtx, o: Plan): Promise<Made> {
     createdAt: now,
   };
   saveProject(ctx.db, p);
+  let closed = false;
   try {
     replaceStages(
       ctx.db,
@@ -671,7 +683,9 @@ export async function makeProject(ctx: ProjectsCtx, o: Plan): Promise<Made> {
     // the project's folder follows its record: a project record set apart takes its files with it (the roles on the folder still add their people)
     await followRecord(ctx, folderId, recordId);
     emitP(ctx, "project.created", projectId, { recordId, type: o.type, channelId, folderId, source: o.source });
-    for (const [principal, role] of members) await applyRole(ctx, p, principal, role, false, true);
+    // a page's folder that somebody closed stays as it is: who is in it is theirs to say. Not knowing is an error, never "open"
+    closed = o.existing?.folderId ? await folderIsClosed(ctx, folderId) : false;
+    for (const [principal, role] of members) await applyRole(ctx, p, principal, role, false, true, closed);
   } catch (e) {
     // all or nothing: a project that failed half way must not be listed, found or counted. What this call made in other modules goes to Trash where it can; the project's own rows go.
     for (const t of ["projects_member", "projects_stage", "projects_project"]) {
@@ -686,7 +700,7 @@ export async function makeProject(ctx: ProjectsCtx, o: Plan): Promise<Made> {
       await tolerant(ctx, "records.delete", { type: o.type, recordId }, {});
     throw e;
   }
-  return { projectId, recordId, channelId, folderId };
+  return { projectId, recordId, channelId, folderId, ...(closed ? { folderClosed: true } : {}) };
 }
 
 /** Copy the stages and the open tasks of a template project into a new one; dates keep their distance from the template's start. */

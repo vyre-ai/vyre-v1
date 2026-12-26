@@ -172,86 +172,39 @@ test("someone who may not rename sees plain text", async () => {
   assert.equal(q(room, "rm-rename").length, 0);
 });
 
-const CHANNELS = {
-  channels: [
-    { channelId: "ch1", mainThreadId: "th_general", name: "general", visibility: "public", createdAt: 1, members: [] },
-    { channelId: "ch2", mainThreadId: "th_secret", name: "secret", visibility: "invite", createdAt: 2, members: [] },
-    { channelId: "ch3", mainThreadId: "th_old", name: "old", visibility: "public", createdAt: 3, archived: true, members: [] },
-  ],
-};
-async function channelRoom(who: Record<string, unknown> = {}, refuse?: Error) {
-  calls.length = 0;
-  const sample = createSampleData();
-  const data = {
-    ...sample.data,
-    get: (name: string, input?: Record<string, unknown>) => {
-      if (name === "chatmenu.chat") return Promise.resolve({ threadId: input?.["threadId"], title: "Version 3 copy", members: [] });
-      if (name === "chatmenu.me") return Promise.resolve(who);
-      if (name === "chatmenu.channels") return Promise.resolve(CHANNELS);
-      return sample.data.get(name, input);
-    },
-    act: (name: string, input: Record<string, unknown>) => {
-      if (!name.startsWith("chatmenu.")) return sample.data.act(name, input);
-      calls.push({ name, input });
-      if (refuse) return Promise.reject(refuse);
-      return Promise.resolve(name === "chatmenu.newChannel" ? { threadId: "th_new" } : { ok: true });
-    },
-  };
-  return boot({ data });
-}
-const offered = (room: Room): string[] => acts(room, "cmchan").map((n) => textOf(n));
+// every kind of chat the menu is opened on, old shared rooms too: what they held stays readable
+const ROWS: Record<string, unknown>[] = [
+  {},
+  { members: [{ kind: "person", id: "usr_other" }] },
+  { kind: "channel", channelId: "ch1", members: [{ kind: "person", id: "usr_other" }], mayManage: true },
+  { kind: "channel", channelId: "ch1", members: [], mayManage: true },
+  { kind: "channel", channelId: "ch1", members: [{ kind: "person", id: "usr_me" }], mayManage: false },
+];
+const seen = (n: VNode | string): string => (typeof n === "string" ? n : [n.attrs?.["aria-label"], n.attrs?.["placeholder"], n.attrs?.["title"], ...(n.kids ?? []).map((k) => seen(k as VNode))].join(" "));
 
-test("make or join a channel stays in the menu: only public channels I am not in, and joining opens its chat", async () => {
-  const { room, opened } = await channelRoom();
-  await press(room, "cmopen");
-  await press(room, "cmjoin");
-  assert.deepEqual(offered(room), ["general"]);
-  await press(room, "cmchan", { id: "ch1" });
-  assert.deepEqual(calls, [{ name: "chatmenu.join", input: { channelId: "ch1" } }]);
-  assert.deepEqual(opened.at(-1), { kind: "chat", id: "th_general" });
-  assert.equal(panel(room), "");
-});
-
-test("a new channel: its name, who can join, and it opens", async () => {
-  const { room, opened } = await channelRoom();
-  await press(room, "cmopen");
-  await press(room, "cmjoin");
-  await press(room, "cmnew");
-  assert.match(panel(room), /Anyone in the Space can find it and join/);
-  await press(room, "cmcreate");
-  assert.deepEqual(calls, [], "no name, nothing made");
-  room.input("cmname", "Rivera Intake!");
-  await press(room, "cmvis", { k: "invite" });
-  assert.equal(q(room, "rm-cmname")[0]?.attrs?.["value"], "Rivera Intake!", "the name is kept");
-  assert.equal(room.key("menu", "Enter"), true);
-  await settle();
-  assert.equal(calls[0]?.name, "chatmenu.newChannel");
-  assert.equal(calls[0]?.input["name"], "rivera-intake");
-  assert.equal(calls[0]?.input["visibility"], "invite");
-  assert.ok(calls[0]?.input["idempotencyKey"]);
-  assert.deepEqual(opened.at(-1), { kind: "chat", id: "th_new" });
-});
-
-test("a taken name is said under the form and nothing opens", async () => {
-  const { room, opened } = await channelRoom({}, Object.assign(new Error("channel already exists"), { sentence: "channel already exists" }));
-  await press(room, "cmopen");
-  await press(room, "cmjoin");
-  await press(room, "cmnew");
-  room.input("cmname", "general");
-  await press(room, "cmcreate");
-  assert.match(panel(room), /That name is taken/);
-  assert.deepEqual(opened, []);
-});
-
-test("someone who may not make a channel only joins, and a guest has no line at all", async () => {
-  const member = await channelRoom({ roles: ["member"], permissions: ["channels.join"] });
-  await press(member.room, "cmopen");
-  await press(member.room, "cmjoin");
-  assert.deepEqual(offered(member.room), ["general"]);
-  assert.equal(acts(member.room, "cmnew").length, 0);
-  const guest = await channelRoom({ roles: ["guest"], permissions: [] });
-  await press(guest.room, "cmopen");
-  assert.equal(acts(guest.room, "cmjoin").length, 0);
+test("no chat menu says channel anywhere, on any kind of chat or any step", async () => {
+  for (const row of ROWS) {
+    const { room } = await menuRoom({ title: "general", ...row });
+    room.state.me = "usr_me";
+    const words: string[] = [];
+    const read = (): void => void words.push(q(room, "rm-chat").map((n) => seen(n as VNode)).join(" "));
+    for (const title of ["cmopen", "cmtitle"]) {
+      await press(room, title);
+      read();
+      const acted = acts(room, "cmact").map((n) => String(n.data?.["k"]));
+      await press(room, "cmx");
+      for (const k of acted) {
+        await press(room, title);
+        await press(room, "cmact", { k });
+        read();
+        if (acts(room, "cmyes").length) await press(room, "cmyes");
+        else if (acts(room, "cmwho").length) await press(room, "cmwho", { id: String(acts(room, "cmwho")[0]!.data?.["id"]) });
+        read();
+        await press(room, "cmx");
+      }
+    }
+    assert.doesNotMatch(words.join("\n"), /channel/i, JSON.stringify(row));
+  }
 });
 
 test("the Enter that only picks a word, as in Japanese typing, saves no half name", async () => {

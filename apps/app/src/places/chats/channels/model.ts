@@ -3,11 +3,26 @@ import type { CapMap } from "../../../../../../generated/types.ts";
 import type { PickEntry } from "../../../../../../ui/src/PeoplePicker/index.tsx";
 import type { Agent, Channel } from "../sidebar/model.ts";
 
-import { MAX_NAME, slugOf, type Visibility } from "../../../../../../ui/src/v2/chatmenu/channel.ts";
-export { MAX_NAME, slugOf, type Visibility };
+
+export const MAX_NAME = 80;
+export type Visibility = "public" | "invite";
 export type CreateIn = CapMap["channels.create"]["in"];
 export type PrincipalRow = CapMap["access.principals.list"]["out"]["principals"][number];
 export type ProjectRow = CapMap["projects.list"]["out"]["projects"][number];
+
+/** What a name becomes as a channel: lower case, words joined by a dash, nothing but letters, digits and dashes ("Rivera Intake!" is rivera-intake). */
+export function slugOf(raw: string): string {
+  return raw
+    .trim()
+    .replace(/^#+/, "")
+    .toLowerCase()
+    .replace(/[\s_]+/g, "-")
+    .replace(/[^a-z0-9-]/g, "")
+    .replace(/-{2,}/g, "-")
+    .replace(/^-+/, "")
+    .slice(0, MAX_NAME)
+    .replace(/-+$/, "");
+}
 
 /** A key per sheet opening, so a retry after a dropped answer makes the same channel. */
 export function createKey(now: number, salt: number): string {

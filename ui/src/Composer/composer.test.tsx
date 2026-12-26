@@ -174,6 +174,7 @@ test("a working agent turns an empty send into Stop and a typed send into Queue 
   );
   assert.match(typed, /aria-label="Queue"/);
   assert.match(typed, /composer-interrupt/);
+  assert.match(typed, /aria-label="Stop"/);
 });
 
 test("chips, files, folder and the engine line render in the tray", () => {

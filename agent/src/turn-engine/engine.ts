@@ -6,6 +6,7 @@
 // A tool call held at the Gate parks the turn (turn.waiting { task }, state waiting); resume() queues the wake that continues it once the task is answered.
 // Messages and waits sit behind MessageStore and WaitStore, so a second host that takes the thread over (recover) replays the same bodies.
 import { invalidateReads } from "../tools/reads-epoch.ts";
+import { ASKED_ELSEWHERE_CODE } from "../../../lib/asked-elsewhere.ts";
 import { plainToolWords } from "../../../lib/plain-words.ts";
 import { nextDepth, route } from "../../../lib/route.ts";
 import { payLine } from "../accounts/paid.ts";
@@ -310,6 +311,15 @@ const SYSTEM_WHY: ReadonlySet<string> = new Set([
   "paused",
   "stuck",
 ]);
+/** What an agent hears whose request is on a card another turn waits on already. It says nothing of which chat or who. */
+const ASKED_ELSEWHERE: ToolRunResult = {
+  ok: false,
+  content: {
+    code: ASKED_ELSEWHERE_CODE,
+    message:
+      "Nothing was done yet. A person is asked for exactly this already, from an earlier request here or in another conversation, and that is not settled yet. Do not say it is done. Tell the person it waits for that answer, and ask again here once it is given.",
+  },
+};
 /** Agent-to-agent hand-offs that may follow one person's message, and how many times one pair may pass it between them. */
 const MENTION_HOPS = 3;
 const MAX_PAIR_PASSES = 2;
@@ -1646,6 +1656,20 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       waits.remove(taskId);
       if (w.wakeQseq !== null && w.wakeQseq >= 0) queue.setState(st.thread.id, w.wakeQseq, "cancelled");
     };
+    /** A held call takes the one waiting place of its card, in the same step as it is looked at. Another turn has it, in this chat or another: this one is told so and goes on, for only one turn is woken by the answer. */
+    const holdOrTell = (c: { id: string; name: string }, r: ToolRunResult): ToolRunResult => {
+      if (!r.held || run.cancelled || run.lostLease) return r;
+      const other = waits.get(r.held.taskId);
+      if (other && other.turnId !== turn.id) {
+        emit({ type: "turn.asked_elsewhere", threadId: st.thread.id, turnId: turn.id, agentId: turn.agentId });
+        return ASKED_ELSEWHERE;
+      }
+      if (parked === null) {
+        parked = { callId: c.id, name: c.name, held: r.held };
+        earlyWait = putWait(parked);
+      }
+      return r;
+    };
     const asked: string[] = [];
     let afterTool = false;
     let reply = "";
@@ -1846,15 +1870,12 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
                   s.status === "fulfilled"
                     ? s.value
                     : { ok: false, content: { code: "tool_error", message: "the tool failed" } };
-                done(c, r);
-                if (r.held && parked === null) parked = { callId: c.id, name: c.name, held: r.held };
+                done(c, holdOrTell(c, r));
               });
             }
             for (const c of rest) {
               if (run.cancelled || run.lostLease || parked !== null) break;
-              const r = await runTool(opts.callTool, c, toolCtx);
-              done(c, r);
-              if (r.held) parked = { callId: c.id, name: c.name, held: r.held };
+              done(c, holdOrTell(c, await runTool(opts.callTool, c, toolCtx)));
             }
           } finally {
             inTool = false;
@@ -1911,7 +1932,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
               }
               inTool = true;
               const trace = traceTool(info, { id: ev.id, name: ev.name, startedAt: now(), ...detailOf(ev.input) });
-              const result = await runTool(
+              const got = await runTool(
                 opts.callTool,
                 { id: ev.id, name: ev.name, input: ev.input },
                 {
@@ -1926,6 +1947,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
                 inTool = false;
                 lastSeen = hr();
               });
+              const result = holdOrTell(ev, got);
               if (trace) {
                 trace.endedAt = now();
                 trace.ok = result.ok;
@@ -1940,8 +1962,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
                 break;
               }
               if (result.held) {
-                // Held at the Gate: no mode, Ask, Allow or Auto, turns this into a result. The turn parks on the task.
-                parked = { callId: ev.id, name: ev.name, held: result.held };
+                // Held at the Gate: no mode, Ask, Allow or Auto, turns this into a result. The turn parks on the task (holdOrTell).
                 ended = true;
                 break;
               }
@@ -2165,7 +2186,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       pokeRows.delete(`${st.thread.id}:${item.qseq}`);
       // the card is in the chat from the moment the call is held, so the wait is written now, before the session is let go: an answer that lands while it closes finds the wait and
       // resumes it (release gate, 12 Nov: an Allow pressed during a slow close was lost, and the turn sat waiting). It is taken back below when the turn does not end parked.
-      if (parked && !run.cancelled && !run.lostLease && !turn.error) earlyWait = putWait(parked);
+      if (parked && !earlyWait && !run.cancelled && !run.lostLease && !turn.error) earlyWait = putWait(parked);
       // a hung session may never close: give it a few seconds, then drop it so the turn can end
       try {
         await Promise.race([
@@ -2352,6 +2373,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
         turnId: turn.id,
         agentId: turn.agentId,
         ...(run.why ? { reason: run.why } : {}),
+        ...(run.why === "stop" ? { stoppedSince: turn.startedAt } : {}),
         ...((): { stoppedBy?: StoppedBy } => {
           const who =
             run.by ??
@@ -2617,7 +2639,8 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       }
       const stopped = hit.map((r) => ({ turnId: r.turnId, agentId: r.agentId }));
       const released: StopResult["released"] = [];
-      if (everything || only !== undefined) {
+      // the chat's own Stop names no agent: a person who presses it also means the answers that wait for a yes
+      if (everything || only !== undefined || o?.by !== undefined) {
         for (const w of waits.open(threadId)) {
           if (only !== undefined && w.agentId !== only) continue;
           if (!mineOnly(w.asker)) continue;

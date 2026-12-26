@@ -16778,10 +16778,14 @@ export type EngineTurnsListOut = {
   next?: string;
   total?: number;
 };
-export type EngineTurnsRunningIn = Record<string, unknown>;
+export type EngineTurnsRunningIn = {
+  waiting?: boolean;
+};
 export type EngineTurnsRunningOut = {
   turns: Array<{
       turnId: string;
+      threadId: string;
+      waiting?: boolean;
       agentId: string;
       asker: string;
       startedAt: number;
@@ -18956,6 +18960,8 @@ export type FormsGetOut = {
     consentText: string;
     captcha: boolean;
     rateLimit: number;
+    matchRule?: Array<string>;
+    uploadPolicy?: Record<string, unknown>;
     thankYou?: {
       text?: string;
       redirect?: string;
@@ -28562,6 +28568,10 @@ export type MachinesGetOut = {
   work: Array<{
       kind: "turn" | "site" | "automation";
       agentId?: string;
+      turnId?: string;
+      threadId?: string;
+      title?: string;
+      waiting?: boolean;
       what: string;
       where: string;
       minutes: number;
@@ -41636,7 +41646,7 @@ export type SchemaApplyOut = {
       field?: string;
       summary: string;
       destructive: boolean;
-      affectedRows: number;
+      affectedRows?: number;
       lost?: number;
       copiedToTrash: boolean;
     }>;
@@ -41731,7 +41741,7 @@ export type SchemaDiffOut = {
       field?: string;
       summary: string;
       destructive: boolean;
-      affectedRows: number;
+      affectedRows?: number;
       lost?: number;
       copiedToTrash: boolean;
     }>;

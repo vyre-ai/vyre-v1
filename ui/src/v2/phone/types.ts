@@ -216,7 +216,7 @@ export interface Account {
   email: string;
   spaces: Array<{ id: string; n: string; current: boolean; here?: boolean; signIn?: boolean }>;
   /** Away is a state: only urgent things notify, and Home opens on the catch-up. */
-  away: boolean;
+  away: boolean; awaySince?: string | undefined;
 }
 
 /** A sentence is plain words and pressable words. A pressable word opens a part, opens its choices in place, opens a sub page, flips a switch or does one thing. */

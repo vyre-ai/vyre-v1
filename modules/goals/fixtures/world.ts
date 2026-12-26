@@ -6,7 +6,7 @@ import { registry } from "../../../generated/registry.ts";
 import { setGoalsHost } from "../host.ts";
 import type { Reader } from "../host.ts";
 import { onMessage } from "../handlers/drop.ts";
-import { onAiResumed, onBudget, onDone, onMention, onTask, onTurn, onWaiting, sweep } from "../handlers/events.ts";
+import { onAiResumed, onBudget, onChatErased, onDone, onMention, onTask, onTurn, onWaiting, sweep } from "../handlers/events.ts";
 import type { Db, GoalsCtx } from "../projections.ts";
 
 const { DatabaseSync } = process.getBuiltinModule("node:sqlite");
@@ -118,6 +118,7 @@ export function world(
       state.posts.push({ threadId: i.threadId, body: i.body, blocks: i.blocks, by: who.id });
       return { message: { messageId: next("msg") } };
     },
+    "threads.get": (i) => ({ thread: { threadId: i.threadId } }),
     "threads.members.add": (i) => {
       if (o.failMembers) throw new Error(o.failMembers);
       state.members.push({ threadId: i.threadId, id: i.personId });
@@ -194,6 +195,17 @@ export function world(
       else if (t && who.kind !== "agent" && who.kind !== "service" && (t.assigned as Obj | undefined)?.id !== who.id) throw new Error("only the one who holds this task can do that");
       if (t) t.state = i.to;
       return { task: t };
+    },
+    // as the real one: work is assigned, only a request is handed over
+    "tasks.assign": (i) => {
+      const t = state.tasks.get(i.taskId);
+      if (!t) throw new Error("no such task");
+      if (CLOSED.has(t.state)) throw new Error("Reopen the task before changing who is on it.");
+      if (i.slot === "assigned") t.assigned = i.to;
+      return { task: t };
+    },
+    "tasks.delegate": () => {
+      throw new Error("Only a request is handed over. Use tasks.assign for work.");
     },
     "tasks.snooze": () => ({}),
     "tasks.update": (i) => {
@@ -357,6 +369,7 @@ export function world(
     done: (payload: Obj) => onDone(ctx(host), ev("goal.ended", payload)),
     aiResumed: () => onAiResumed(ctx(host)),
     waiting: (payload: Obj) => onWaiting(ctx(host), ev("turn.waiting", payload)),
+    chatErased: (threadId: string) => onChatErased(ctx(host), ev("thread.erased", { threadId })),
     mention: (payload: Obj) => onMention(ctx(host), ev("message.mentioned", payload)),
     message: (payload: Obj) => onMessage(ctx(host), ev("message.received", payload)),
     woken: () => state.events.filter((e) => e.name === "goal.woken"),

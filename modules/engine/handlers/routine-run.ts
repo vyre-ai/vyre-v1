@@ -10,6 +10,7 @@ import type { TurnEngine } from "../../../agent/src/turn-engine/engine.ts";
 import type { EngineCtx } from "../projections.ts";
 import { queueHeldNote } from "../held-notes.ts";
 import { ensureExtra } from "./extra/schema.ts";
+import { ASKED_ELSEWHERE_CODE } from "../../../lib/asked-elsewhere.ts";
 import { safeReason } from "../../../lib/engine-said.ts";
 
 type Obj = Record<string, unknown>;
@@ -27,6 +28,8 @@ const TURNS =
   'CREATE TABLE IF NOT EXISTS "engine_routine_turns" ("run_id" TEXT PRIMARY KEY, "thread_id" TEXT NOT NULL, "agent_id" TEXT NOT NULL, "qseq" INTEGER NOT NULL, "owner" TEXT NOT NULL, "state" TEXT NOT NULL)';
 const CHATS =
   'CREATE TABLE IF NOT EXISTS "engine_routine_chats" ("routine_id" TEXT PRIMARY KEY, "thread_id" TEXT NOT NULL)';
+/** The runs whose agent could not do what it asked for, because another turn waits for the answer to the same card: such a run did not succeed, also when its turn ended well. */
+const UNMET = 'CREATE TABLE IF NOT EXISTS "engine_routine_unmet" ("run_id" TEXT PRIMARY KEY)';
 /** The state of a link whose turn went well and whose answer is still to be saved: this and the id of that turn. A try that comes after it has another id, so it can not pass for it. */
 const WELL = "well:";
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
@@ -254,6 +257,14 @@ export async function finishRoutineRun(
   return endRun(ctx, host, str(row["run_id"]), ev);
 }
 
+/** The turn's request is on a card another turn waits on (turn.asked_elsewhere): its run, if a routine woke it, will not end as succeeded. */
+export function noteUnmet(ctx: Pick<EngineCtx, "db">, threadId: string, qseq: number): void {
+  const runId = routineRunOf(ctx, threadId, qseq);
+  if (!runId) return;
+  ctx.db.run(UNMET);
+  ctx.db.run("INSERT OR IGNORE INTO engine_routine_unmet (run_id) VALUES (?)", runId);
+}
+
 function recordedQseq(ctx: Pick<EngineCtx, "db">, turnId: string): number | undefined {
   ensureExtra(ctx.db);
   const row = ctx.db.all("SELECT COALESCE(row_qseq, qseq) AS qseq FROM engine_turns WHERE turn_id = ?", turnId)[0] as Obj | undefined;
@@ -272,8 +283,19 @@ async function endRun(
   ctx: Pick<EngineCtx, "db">,
   host: RoutineHost,
   runId: string,
-  ev: { type: "turn.completed" | "turn.failed" | "turn.cancelled"; turnId: string; code?: string; message?: string },
+  end: { type: "turn.completed" | "turn.failed" | "turn.cancelled"; turnId: string; code?: string; message?: string },
 ): Promise<string | null> {
+  ctx.db.run(UNMET);
+  const unmet = ctx.db.all("SELECT 1 FROM engine_routine_unmet WHERE run_id = ?", runId).length > 0;
+  const ev: typeof end =
+    unmet && end.type === "turn.completed"
+      ? {
+          type: "turn.failed",
+          turnId: end.turnId,
+          code: ASKED_ELSEWHERE_CODE,
+          message: "Not done yet: somebody was asked for the same thing before, and that is not settled yet.",
+        }
+      : end;
   const mark = (state: "ending" | "done"): void =>
     void ctx.db.run("UPDATE engine_routine_turns SET state = ? WHERE run_id = ?", state, runId);
   mark("ending");

@@ -7,6 +7,7 @@ import type { Words } from "../../lib/pinned-words.ts";
 import { visibleText } from "../../lib/visible-text.ts";
 import { LOCKED } from "./stands-list.ts";
 import { insideOf, recordOf, sourceSent, vaultFolder } from "./stands-inside.ts";
+import { formLines } from "./stands-forms.ts";
 import { ownerLine } from "./stands-owner.ts";
 import { emptiedBy, tablesAsTheyStand } from "./stands-tables.ts";
 import { wordsGoing } from "./stands-words.ts";
@@ -117,7 +118,7 @@ const LISTS: Record<string, { label: string; cap: string; rows: string; name: st
 const idsIn = (v: unknown): string[] =>
   (Array.isArray(v) ? v : [v]).flatMap((x) => (typeof x === "string" && x !== "" ? [x] : text(obj(x)["fileId"]) ? [text(obj(x)["fileId"])] : []));
 
-type Seen = { name: string; facts: unknown; files?: Pin[]; words?: Words[]; unseen?: boolean } | null;
+type Seen = { name: string; facts: unknown; files?: Pin[]; words?: Words[]; unseen?: boolean; lines?: string[] } | null;
 const pinOf = (fileId: string, version: unknown, name: unknown): Pin => ({ fileId, version: Number(version), name: String(name ?? "") });
 
 async function look(ctx: GateCtx, kind: string, id: string, all: Obj): Promise<Seen> {
@@ -139,7 +140,7 @@ async function look(ctx: GateCtx, kind: string, id: string, all: Obj): Promise<S
   const words = kind === "draft" ? [{ key: `draft:${id}`, mark: text(out["stamp"]) }] : [];
   // a site that lives in a folder on a computer: what is in that folder is not ours to read
   const unseen = kind === "site" && text(obj(out["site"])["computerId"]) !== "";
-  return { name: seen.name, facts: [seen.facts, inside], files, words, unseen };
+  return { name: seen.name, facts: [seen.facts, inside], files, words, unseen, ...(kind === "form" ? { lines: formLines(out) } : {}) };
 }
 
 const LABELS: Record<string, string> = { record: "Record", secrets: "Keys in" };
@@ -149,7 +150,7 @@ async function readOne(ctx: GateCtx, kind: string, id: string, all: Obj): Promis
     const seen = await look(ctx, kind, id, all);
     if (!seen) return null;
     const label = LABELS[kind] ?? LISTS[kind]?.label ?? READERS[kind]!.label;
-    return { name: seen.name ? `${label}: ${visibleText(seen.name, 80)}` : "", facts: seen.facts, files: seen.files ?? [], words: seen.words ?? [], unseen: seen.unseen ?? false };
+    return { name: seen.name ? `${label}: ${visibleText(seen.name, 80)}` : "", facts: seen.facts, files: seen.files ?? [], words: seen.words ?? [], unseen: seen.unseen ?? false, lines: seen.lines ?? [] };
   } catch {
     return null; // gone, or not readable
   }
@@ -217,6 +218,7 @@ export async function standsFor(by: GateCtx, capName: string, input: unknown, wh
         unread = true;
         if (kind === "file") shut = true;
       } else if (r.name && !about.includes(r.name)) about.push(r.name);
+      if (capName === "forms.publish") about.push(...(r?.lines ?? []));
       facts.push([field, id, r?.facts ?? null]);
       files.push(...(r?.files ?? []));
       words.push(...(r?.words ?? []));

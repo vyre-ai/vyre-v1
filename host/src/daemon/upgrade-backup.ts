@@ -7,6 +7,7 @@
 // If the copy cannot be made (no room, not writable) the boot stops before it changes anything and says why: the closed choice.
 import fs from "node:fs";
 import path from "node:path";
+import { hasWord, leaveWord, pathsFor } from "./config.ts";
 import { readLogMeta } from "./sqlite.ts";
 
 /** Raised when a release changes stored data in a way the release before cannot read. 2 is Vyre 2.0. */
@@ -25,6 +26,8 @@ export interface BackupResult {
   bytes?: number;
   /** Why no copy was made: a new folder, already current, or a copy from an earlier try is kept. */
   why?: string;
+  /** A copy was wanted only because a start was cut off, and could not be made: the start goes on, `why` says what was missing. */
+  skipped?: true;
 }
 
 export class UpgradeBackupError extends Error {
@@ -35,8 +38,12 @@ interface Marker {
   format?: unknown;
   /** The event log's head when this release last stopped cleanly. A log that is longer than this at the next start was written by a release that was not this one. */
   cleanHead?: unknown;
+  /** The log's head when a start of this release began. Still here at the next start: that one was cut off, and what came into the log since may be its own work or an older release's. */
+  opening?: unknown;
   /** The copy this unfinished upgrade made, by folder name. Only in a folder that had a mark already (a rollback, a later format): every further try uses it again. */
   copy?: unknown;
+  /** This release left its word in vyred.pid (config.ts leaveWord). Marks of the betas before it have none, and there a missing word says nothing. */
+  word?: unknown;
 }
 function readMarker(root: string): Marker | null {
   try {
@@ -47,7 +54,7 @@ function readMarker(root: string): Marker | null {
   }
 }
 /** Whole or not at all: a full disk or a power cut must not leave half a mark, which would read as a folder of an older release. */
-function writeMarker(root: string, m: { format: number; at: number; cleanHead?: number; copy?: string }): void {
+function writeMarker(root: string, m: { format: number; at: number; cleanHead?: number; opening?: number; copy?: string; word?: true }): void {
   const next = path.join(root, `${MARKER}.new`);
   fs.writeFileSync(next, JSON.stringify(m), { mode: 0o600 });
   toDisk(next);
@@ -71,28 +78,32 @@ export function readDataFormat(root: string): number {
 
 /** Written after a clean start (it drops the clean head: this release is running). Never goes backwards on its own. */
 export function markDataFormat(root: string, now: number, format: number = DATA_FORMAT): void {
+  leaveWord(pathsFor(root)); // before the mark says it is there
   const have = readDataFormat(root);
-  if (have >= format && fs.existsSync(path.join(root, MARKER)) && typeof readMarker(root)?.cleanHead !== "number") return;
-  writeMarker(root, { format: Math.max(have, format), at: now });
+  const m = readMarker(root);
+  if (have >= format && m && typeof m.cleanHead !== "number" && typeof m.opening !== "number" && typeof m.copy !== "string" && m.word === true) return;
+  writeMarker(root, { format: Math.max(have, format), at: now, word: true });
 }
 
 /**
  * Written before a start opens the databases: from here this release writes to the log itself, so the length it left at its last stop says nothing any more. Without this a start that writes a little and
- * then fails looks like an older release at the next try, and every try copies the whole Space (Larkin, 26 Dec 2026).
+ * then fails looks like an older release at the next try, and every try copies the whole Space (Larkin, 26 Dec 2026). The length stays as `opening`, for a start that is cut off (backupBeforeUpgrade).
  */
 export function markOpening(root: string, now: number): void {
   const m = readMarker(root);
   if (!m || typeof m.format !== "number" || typeof m.cleanHead !== "number") return;
-  writeMarker(root, { format: m.format, at: now, ...copyOf(m) });
+  writeMarker(root, { format: m.format, at: now, opening: m.cleanHead, word: true, ...copyOf(m) });
 }
 
 /** Written when this release has stopped and closed its databases, also after a start that failed: the log head it left. */
 export function markCleanStop(root: string, now: number): void {
   const m = readMarker(root);
   if (!m || typeof m.format !== "number") return;
+  const ours = hasWord(pathsFor(root));
+  if (m.word === true && !ours) return; // an older release's work is in here and has no copy yet (no room, and this start failed): the next start has to see that
   const head = headOf(root);
   if (head === 0) return; // the log could not be read: a length of nothing would make the next start take it for an older release's work
-  writeMarker(root, { format: m.format, at: now, cleanHead: head, ...copyOf(m) });
+  writeMarker(root, { format: m.format, at: now, cleanHead: head, ...(ours ? { word: true } : {}), ...copyOf(m) });
 }
 
 // ---- the copy as something a person can see, keep and remove
@@ -171,23 +182,35 @@ const stampOf = (ms: number): string => new Date(ms).toISOString().replace(/[-:]
 
 /**
  * Before the first open of a folder from an older format: copy the databases and keys aside. Safe to call on every boot: it does nothing for a new or current folder, and keeps the first copy of an upgrade
- * that has not finished.
+ * that has not finished. Once an upgrade has succeeded, a copy is used again only while this release was the last to have the folder: after work in an older one a new copy is made, also when this release was cut off or lost its power and could not leave the log's length, and when an older backup was put back there. If only the missing word says so, a copy that
+ * can not be made never stops the server: it is tried again at every start until one comes up.
  */
 export function backupBeforeUpgrade(root: string, now: number, to: number = DATA_FORMAT): BackupResult {
   const from = readDataFormat(root);
   if (from === 0) return { from, to, made: false, why: "a new data folder, nothing to keep" };
-  if (from >= to) return { from, to, made: false, why: "the data is already in this format" };
+  const marker = readMarker(root);
+  const paths = pathsFor(root);
+  const ours = hasWord(paths);
+  const opening = from === to && typeof marker?.opening === "number" ? marker.opening : null;
+  // the length this release last knew, if it could leave one. Any other length counts, a shorter one too: people who go back put an older backup in place and work on from there
+  const known = typeof marker?.cleanHead === "number" ? marker.cleanHead : opening;
+  // the word says who had the folder last. A mark of an earlier beta has none, and there a missing word says nothing
+  const doubt = from === to && marker?.word === true && !ours && headOf(root) !== known;
+  if (from >= to && !doubt) {
+    leaveWord(paths);
+    return { from, to, made: false, why: "the data is already in this format" };
+  }
   const backups = path.join(root, "backups");
-  const prefix = `pre-upgrade-format-${from}-to-${to}-`;
+  const was = doubt ? 1 : from;
+  const prefix = `pre-upgrade-format-${was}-to-${to}-`;
   // a copy that was cut off half way (the power went) is worth nothing and holds the room this one needs: it goes before the room is counted
   if (fs.existsSync(backups) && fs.statSync(backups).isDirectory())
     for (const n of fs.readdirSync(backups)) if (n.startsWith(prefix) && n.endsWith(".partial")) fs.rmSync(path.join(backups, n), { recursive: true, force: true });
   // a copy from a try that never finished is the pristine one and is used again: any there is when the folder has no mark, the one the mark names when it has. A folder an older release has written to since
-  // is a new upgrade and gets a new copy
-  const marker = readMarker(root);
+  // is a new upgrade and gets a new copy. Not so before the first upgrade succeeded once (no mark): a server that updates itself every night and fails would fill its disk with copies
   const wroteSince = marker !== null && typeof marker.cleanHead === "number" && headOf(root) > marker.cleanHead;
   const existing =
-    !wroteSince && fs.existsSync(backups) && fs.statSync(backups).isDirectory()
+    (marker === null || ours) && !wroteSince && fs.existsSync(backups) && fs.statSync(backups).isDirectory()
       ? fs.readdirSync(backups).filter((n) => n.startsWith(prefix) && !n.endsWith(".partial") && (marker === null || n === marker.copy))
       : [];
   if (existing.length > 0)
@@ -218,7 +241,9 @@ export function backupBeforeUpgrade(root: string, now: number, to: number = DATA
     fs.writeFileSync(
       path.join(partial, "RESTORE.txt"),
       [
-        `A copy of this Space's data made before it was first opened by a newer release (data format ${from} to ${to}).`,
+        doubt || wroteSince
+          ? `A copy of this Space's data made before a newer release opened it again (data format ${was} to ${to}). The newer release had already been started on this data before.`
+          : `A copy of this Space's data made before it was first opened by a newer release (data format ${was} to ${to}).`,
         "To go back to the older release: stop the server, delete every file ending in .db, .db-wal or .db-shm from the data folder, delete the file named data-format, copy the files of this folder into it, start the older release.",
         "Then delete this whole folder, so no second copy of the data and its keys is left on the disk. The next upgrade makes a new copy of what people write in the older release.",
         "Anything people wrote after the newer release started is not in this copy.",
@@ -232,9 +257,11 @@ export function backupBeforeUpgrade(root: string, now: number, to: number = DATA
     fs.renameSync(partial, dir);
     toDisk(backups, true);
     toDisk(root, true);
-    if (marker !== null) writeMarker(root, { format: from, at: now, copy: path.basename(dir) });
+    if (marker !== null) writeMarker(root, { format: from, at: now, copy: path.basename(dir), ...(opening !== null ? { opening } : {}), ...(doubt ? { word: true } : {}) });
+    leaveWord(paths);
   } catch (e) {
     fs.rmSync(partial, { recursive: true, force: true });
+    if (doubt) return { from, to, made: false, skipped: true, why: e instanceof Error ? e.message : String(e) };
     if (e instanceof UpgradeBackupError) throw e;
     throw new UpgradeBackupError(`a copy of the data could not be made before the upgrade (${e instanceof Error ? e.message : String(e)}). Nothing was changed.`);
   }

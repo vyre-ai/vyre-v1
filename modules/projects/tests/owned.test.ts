@@ -21,6 +21,21 @@ test("owned_by lists the projects the person leads, also when their names can no
   assert.deepEqual(warned, ["prj_1", "prj_2"], "and the log says so");
 });
 
+test("the hand-over is told who leads a project, not only that the person started it", async () => {
+  const project = (projectId: string, createdBy: string): Record<string, string> => ({ projectId, recordId: "rec_1", createdBy });
+  const seat = (projectId: string, principal: string, role: string): Record<string, string> => ({ projectId, principal, role });
+  const rows: Record<string, unknown[]> = {
+    projects_project: [project("prj_started", "usr_a"), project("prj_leads", "usr_b"), project("prj_in", "usr_b")],
+    projects_member: [seat("prj_started", "usr_a", "member"), seat("prj_started", "usr_b", "lead"), seat("prj_leads", "usr_a", "lead"), seat("prj_in", "usr_a", "member")],
+  };
+  const ctx = { db: { all: (sql: string) => rows[/FROM (\w+)/.exec(sql)![1]!] ?? [] } } as unknown as Ctx;
+  const out = await hostCalls["projects.owned_things"](ctx, { person: "usr_a" });
+  assert.deepEqual(
+    out.projects.map((p) => [p.projectId, p.theirs, p.led]),
+    [["prj_started", true, false], ["prj_leads", true, true], ["prj_in", false, false]],
+  );
+});
+
 test("reassign gives each project the new lead and removes the old one, as the caller", async () => {
   const calls: { cap: string; input: Record<string, unknown> }[] = [];
   const ctx = {

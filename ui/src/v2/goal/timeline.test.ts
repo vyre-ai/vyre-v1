@@ -136,3 +136,23 @@ test("a wake-up nobody answered is not put on a check-in of days before", () => 
   assert.match(text(got[0] as Said), /^Dex was asked to check in and did not\./);
   assert.deepEqual((got[1] as Quiet).checks.map((c) => c.no), [false]);
 });
+
+test("a code stored in an old note reaches a person as words, and their own names stay as written", () => {
+  const got = items([row(at(3), "status", "Moved from Active to Stuck: host_lost."), row(at(4), "wake", "{who:agt_dex} could not check in: provider.rate_limited. Trying again in 5 minutes."), row(at(5), "board", "{who:usr_me} wrote a decision: Tag every link utm_source", "usr_me")]);
+  const all = JSON.stringify(got);
+  assert.doesNotMatch(all, /host_lost|rate_limited/);
+  assert.match(all, /utm_source/);
+});
+
+test("the closing report is not a second line beside looking back, and stays behind its press", () => {
+  const retro = row(at(11, 8, 1), "retro", "{who:agt_dex} wrote the retrospective: It failed in one place. The host never heard from me.", "agt_dex");
+  for (const minute of [0, 3]) {
+    const report = row(at(11, 8, minute), "report", "The launch did not happen: the host never heard from me.", "agt_dex");
+    const got = items([retro, report].sort((a, b) => a.at - b.at)) as Said[];
+    assert.equal(got.length, 1);
+    assert.match(text(got[0]!), /^Dex looked back: /);
+    assert.match(got[0]!.more.join(" "), /The launch did not happen/);
+  }
+  // days apart they are two things
+  assert.equal(items([row(at(9), "report", "Halfway there.", "agt_dex"), retro]).length, 2);
+});

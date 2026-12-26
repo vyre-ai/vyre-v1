@@ -2,6 +2,7 @@
 // and the Calendar, Drive, Sheets, Docs and Meet calls against scripted Google answers. No socket is opened.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { scopedDb } from "../../../host/src/ctx/db.ts";
 import {
   calendarList,
   calendarStopWatch,
@@ -1343,6 +1344,9 @@ function seedMailbox(h: Harness): void {
   h.on("GET", /\/history\?/, { body: { history: [], historyId: "1001" } });
 }
 
+/** As the server does it: every call and every run of a repeating job gets a new handle on the same database, so nothing may be remembered on the handle. */
+const nextRun = (h: Harness): Harness["ctx"] => ({ ...h.ctx, db: scopedDb("google", h.ctx.db, "0".repeat(32)) });
+
 test("delegation set up with a passing check makes the Space connection active, and a mailbox poll stamps its last use at most once a minute", async () => {
   const h = admin();
   assert.deepEqual(h.connection, { state: "pending", lastSyncAt: null }, "a new connection starts pending");
@@ -1352,10 +1356,10 @@ test("delegation set up with a passing check makes the Space connection active, 
   assert.equal(h.connection.lastSyncAt, NOW, "the good answer from Google is its first use");
   seedMailbox(h);
   const before = h.calls("connections.mark_working").length;
-  await pullMailbox(h.ctx, { connectionId: CONN, mailbox: MAYA });
+  await pullMailbox(nextRun(h), { connectionId: CONN, mailbox: MAYA });
   assert.equal(h.calls("connections.mark_working").length, before, "inside the minute: nothing more is sent");
   h.advance(61_000);
-  await pullMailbox(h.ctx, { connectionId: CONN, mailbox: MAYA });
+  await pullMailbox(nextRun(h), { connectionId: CONN, mailbox: MAYA });
   assert.equal(h.connection.lastSyncAt, NOW + 61_000, "after one poll the last use is set");
 });
 

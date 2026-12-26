@@ -1058,3 +1058,19 @@ test("only looking: true when the person plainly ordered every address, and the 
   await reads(h, "thr_chat", `automation:aut_0123456789abcdef0123456789abcdef:webhook:${alice.id}`);
   assert.equal(await looks(["lee@acme.test"]), false, "work a stranger started counts no order");
 });
+
+test("a goal's permissions: never past the end their owner chose, and never over to the next owner", async () => {
+  const h = harness();
+  const until = Date.now() + 1000 * 24 * HOUR;
+  const goal = (over: Record<string, unknown>, who: unknown = alice) =>
+    h.call("gate.grants.goal", { goalId: "gol_a", person: alice.id, threads: ["thr_goal"], until, ...over }, { depth: 1, ...(who as object) } as never);
+  const set = [{ act: "send", target: "lee@acme.test" }];
+  const ends = () => h.db.all("SELECT person, expires_at FROM gate_grants WHERE kind = 'goal'").map((r) => ({ ...(r as object) }));
+  assert.deepEqual(await goal({ set }), { acts: 1, rows: 1 });
+  assert.deepEqual(ends(), [{ person: alice.id, expires_at: until }]);
+  assert.deepEqual(await goal({ until: until + 900 * HOUR }, bot), { acts: 1, rows: 1 });
+  assert.deepEqual(ends(), [{ person: alice.id, expires_at: until }], "a later end in the call changes nothing");
+  await assert.rejects(goal({ set }, bot), "an agent names no permission");
+  assert.deepEqual(await goal({ person: bob.id }, bot), { acts: 0, rows: 0 }, "the next owner allowed nothing");
+  assert.deepEqual(ends(), []);
+});

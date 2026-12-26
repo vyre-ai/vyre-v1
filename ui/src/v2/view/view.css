@@ -146,13 +146,29 @@ ins:where(.v2-view,.v2-view *){text-decoration:none;background:var(--ins);border
 .sh:where(.v2-view,.v2-view *){border-collapse:separate;border-spacing:0;font-size:13.5px;width:100%;min-width:520px}
 .sh:where(.v2-view,.v2-view *) th,.sh:where(.v2-view,.v2-view *) td{padding:6px 12px;text-align:left;white-space:nowrap;box-shadow:inset 0 -1px 0 var(--line),inset -1px 0 0 var(--line);font-weight:400}
 .sh:where(.v2-view,.v2-view *) .num{text-align:right;font-variant-numeric:tabular-nums}
-.sh:where(.v2-view,.v2-view *) thead tr:first-child th{position:sticky;top:0;z-index:3;background:var(--side);color:var(--ink4);font-size:11.5px;padding:3px 12px;text-align:center}.dark:where(.v2-view,.v2-view *) .sh thead tr:first-child th{background:var(--raised)}
+.sh:where(.v2-view,.v2-view *) thead tr:first-child th{position:sticky;top:0;z-index:3;background:var(--side);color:var(--ink4);font-size:11.5px;height:24px;padding:4px 12px;line-height:16px;text-align:center}.dark:where(.v2-view,.v2-view *) .sh thead tr:first-child th{background:var(--raised)}
 .sh:where(.v2-view,.v2-view *) tr.hr th{position:sticky;top:24px;z-index:2;background:var(--main);font-weight:600;box-shadow:inset 0 -1.5px 0 var(--line2),inset -1px 0 0 var(--line)}
 .sh:where(.v2-view,.v2-view *) .rn{position:sticky;left:0;z-index:1;background:var(--side);color:var(--ink4);font-size:11.5px;width:38px;min-width:38px;text-align:right;padding:6px 8px}.dark:where(.v2-view,.v2-view *) .sh .rn{background:var(--raised)}
-.sh:where(.v2-view,.v2-view *) thead .rn{z-index:4}
+/* what stays put lies over what moves: the corner over the letters, row 1's number over row 1 */
+.sh:where(.v2-view,.v2-view *) thead tr:first-child th.rn{z-index:5}.sh:where(.v2-view,.v2-view *) thead tr.hr th.rn{z-index:4;background:var(--side)}.dark:where(.v2-view,.v2-view *) .sh thead tr.hr th.rn{background:var(--raised)}
 .sh:where(.v2-view,.v2-view *) td{cursor:cell}.sh:where(.v2-view,.v2-view *) td:hover{background:var(--hover)}.sh:where(.v2-view,.v2-view *) td.sel{box-shadow:inset 0 0 0 2px var(--ink)}
 .sh:where(.v2-view,.v2-view *) td.tot{font-weight:600}
 .sh:where(.v2-view,.v2-view *) td ins{padding:0 3px}
+
+/* one line a cell; a press (or typing in it) shows all of it, where it is */
+.sh:where(.v2-view,.v2-view *) .cv,.sh:where(.v2-view,.v2-view *) .ged{display:block;max-width:320px;overflow:hidden;text-overflow:ellipsis}
+.sh:where(.v2-view,.v2-view *) .cv[role="button"]{cursor:pointer}
+.sh:where(.v2-view,.v2-view *) .cv[aria-expanded="true"],.sh:where(.v2-view,.v2-view *) .ged:focus{white-space:pre-wrap;overflow-wrap:anywhere;max-width:min(420px,70cqw)}
+.sh:where(.v2-view,.v2-view *) .cv[aria-expanded="true"]{width:max-content}
+.sh:where(.v2-view,.v2-view *) .cv:focus-visible{outline:2px solid var(--ink3);outline-offset:2px}
+
+/* a sheet fills its window, edge to edge; it scrolls inside itself */
+.sc.grid:where(.v2-view,.v2-view *) .col{max-width:none;padding:0}
+.sc.grid:where(.v2-view,.v2-view *) .hs{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0;padding:0}
+.sc.grid:where(.v2-view,.v2-view *) .sub.meta{margin:0;padding:8px 14px;font-size:13px}.sc.grid:where(.v2-view,.v2-view *) .sub.meta .ld{margin:0;font-size:13px;color:var(--ink3)}
+.sc.grid:where(.v2-view,.v2-view *) .bodyk{margin-top:0}
+.sc.grid:where(.v2-view,.v2-view *) .gw{border-radius:0;box-shadow:0 -1px 0 var(--line2)}
+.sc.grid:where(.v2-view,.v2-view *) .vl,.sc.grid:where(.v2-view,.v2-view *) .ch{margin:0 14px 10px;max-height:40%;overflow:auto;flex:none}
 
 /* image */
 .imgk:where(.v2-view,.v2-view *){display:flex;flex-direction:column;gap:12px}

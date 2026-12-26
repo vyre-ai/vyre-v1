@@ -3279,7 +3279,7 @@
     {
       "deferred": false,
       "name": "engine_turns_running",
-      "summary": "Engine only: the turns running now with the machine each runs on (agent, asker, start, place; no message or title), for the Machines page",
+      "summary": "Engine only: running turns with each one's machine, chat id and start, no message or title, for Machines",
       "toolset": "chats"
     },
     {

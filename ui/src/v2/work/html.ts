@@ -159,7 +159,7 @@ export const mainHtml = (vw: Vw): string => {
   } else inner = termHtml(vw, t);
   const showCap = !s.asleep && cap;
   const capText = s.control ? `<button class="w-ct" data-a="wgive" aria-label="Give back" title="Give back">${esc(cap?.text)}</button>` : `<span class="w-ct" title="${esc(cap?.text)}">${esc(cap?.text)}</span>`;
-  return `<div class="w-main" data-main>${inner}${showCap ? `<div class="w-cap" data-cap><span class="w-cf">${face(vw, cap.face, 28, cap.tone)}</span>${capText}<button class="w-ib" data-a="wchat" aria-label="Open the chat" title="Open the chat">${I.chat}</button></div>` : ""}</div>`;
+  return `<div class="w-main" data-main>${inner}${showCap ? `<div class="w-cap${ui.note ? " whole" : ""}" data-cap><span class="w-cf">${face(vw, cap.face, 28, cap.tone)}</span>${capText}<button class="w-ib" data-a="wchat" aria-label="Open the chat" title="Open the chat">${I.chat}</button></div>` : ""}</div>`;
 };
 
 export const listHtml = (vw: Vw): string => {

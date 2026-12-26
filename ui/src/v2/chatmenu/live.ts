@@ -32,11 +32,8 @@ export const chatMenuMaps: LiveMaps = {
         return { ...t, mayManage: channel['mayManage'] === true, ...(project ? { project } : {}) };
       },
     },
-    'chatmenu.me': { cap: 'identity.whoami', input: () => ({}) },
-    'chatmenu.channels': { cap: 'channels.list', input: () => ({}) },
   },
   act: {
-    'chatmenu.newChannel': { cap: 'channels.create', out: (r) => ({ threadId: rec(rec(r)['channel'])['mainThreadId'] }) },
     'chatmenu.rename': does('threads.update'),
     'chatmenu.renameChannel': does('channels.update'),
     'chatmenu.add': does('threads.members.add'),

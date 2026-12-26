@@ -15,6 +15,7 @@
 .v2-phone :where(button,input,[role=link],[tabindex]):focus-visible{outline:2px solid var(--act);outline-offset:2px}
 /* typing in the round writing box: the cursor is the sign, a square ring inside the pill is not */
 .v2-phone .cm input:focus-visible{outline:0}
+.v2-phone input[data-in="cmname"]:focus-visible{outline:0;box-shadow:inset 0 0 0 1px var(--ink3)}
 .v2-phone .pca.pin{position:absolute;left:12px;right:12px;bottom:96px;z-index:3;width:auto;margin:0;padding:12px 16px;border-radius:18px;text-align:left;font-size:15px;line-height:1.35;display:block;background:var(--vg-fill);box-shadow:var(--vg-shadow);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px)}
 .v2-phone .at.thr{padding-bottom:160px}
 /* a long name stays on one line and ends in dots */
@@ -239,8 +240,8 @@ html[data-vf-still] .ak-gone:is(.v2-phone *){animation:none} .at:is(.v2-phone *)
 .cu-t:is(.v2-phone *) span{display:block;font-size:15px;color:var(--ink3);line-height:1.3} .cu-m:is(.v2-phone *){height:44px;font-size:15px;color:var(--ink3);text-align:left;width:100%} .cu-d:is(.v2-phone *){display:flex;align-items:center;gap:12px;min-height:48px;border-top:1px solid var(--line);font-size:16px} .cu-d:is(.v2-phone *)>span{flex:1}
 .cu-d:is(.v2-phone *) button{height:44px;padding:0 4px;font-size:16px;font-weight:600;color:var(--ink)} .cu-d.un:is(.v2-phone *)>span{color:var(--ink3);text-decoration:line-through} .cu-d.un:is(.v2-phone *) button{color:var(--ink3);font-weight:400} .cu-c:is(.v2-phone *){margin:0;padding:8px 0;border-top:1px solid var(--line);font-size:16px;line-height:1.35;color:var(--ink2)}
 .spl:is(.v2-phone *){display:flex;align-items:center;justify-content:space-between;padding:6px 0 0} .spl:is(.v2-phone *)>span{font-size:13px;font-weight:600;color:var(--ink3)} .spl:is(.v2-phone *) button{width:44px;height:44px;margin:-8px 0;display:grid;place-items:center;color:var(--ink2)} .row2.sp:is(.v2-phone *) .rw-k{color:var(--ink)}
-.spg:is(.v2-phone *){height:6px} .acr:is(.v2-phone *){display:flex;align-items:center;justify-content:space-between;padding:8px 0 4px;margin-top:6px;border-top:1px solid var(--line)} .mic:is(.v2-phone *) .mig,.acr:is(.v2-phone *) .mig{display:flex;gap:4px} .mi:is(.v2-phone *){width:44px;height:44px;border-radius:12px;display:grid;place-items:center;color:var(--ink2)}
-.mi:is(.v2-phone *) .ic{width:22px;height:22px} .mi.on:is(.v2-phone *){color:var(--ink)} .lkx:is(.v2-phone *) .lk-bt button,.lkx:is(.v2-phone *) .lk-bt button:last-child{flex:1;color:var(--vg-ink)} .lkx:is(.v2-phone *) .lk-bt button.p{color:var(--act-ink)}
+.spg:is(.v2-phone *){height:6px} .mic:is(.v2-phone *) .mig{display:flex;gap:4px}
+ .lkx:is(.v2-phone *) .lk-bt button,.lkx:is(.v2-phone *) .lk-bt button:last-child{flex:1;color:var(--vg-ink)} .lkx:is(.v2-phone *) .lk-bt button.p{color:var(--act-ink)}
 .cu-m:is(.v2-phone *){padding:0} .row2:is(.v2-phone *) .r2r{flex:none;font-size:15px;color:var(--ink3)} .row2.dimr:is(.v2-phone *){opacity:.55} .row2.on:is(.v2-phone *) .r2t b{font-weight:600}
 .row2:is(.v2-phone *) .r2t>span:empty{display:none} .row2:is(.v2-phone *) .r2t em{display:block;font-style:normal;font-size:15px;color:var(--amber);line-height:1.3} .mr2:is(.v2-phone *) .row2{border-top:0} .mwhy:is(.v2-phone *){margin:0 0 6px;font-size:15px;color:var(--ink3)}
 .hm-s:is(.v2-phone *){display:inline-flex;align-items:center;gap:2px} .hm-s:is(.v2-phone *) .hm-c{display:inline-flex;align-items:center;gap:5px;height:44px;padding:0 8px;margin:0;font-size:16px;color:var(--ink3)} .hm-s:is(.v2-phone *) .hm-c b{font-weight:600} .hm-s:is(.v2-phone *) .hm-c .ic{width:20px;height:20px}
@@ -276,8 +277,10 @@ html[data-vf-still] .ak-gone:is(.v2-phone *){animation:none} .at:is(.v2-phone *)
 .v2-phone .pca-go{flex:none;padding:8px 20px;border-radius:999px;background:var(--ink);color:var(--main);font-size:15px;font-weight:600}
 .ak-plan:is(.v2-phone *){margin:18px 0 0;padding-left:22px;display:flex;flex-direction:column;gap:8px;font-size:16px;color:var(--ink)}
 .nt.ab:is(.v2-phone *){display:flex;justify-content:flex-end;align-items:center;gap:8px}
-.acr.lk3:is(.v2-phone *){justify-content:flex-start} .hm-lk:is(.v2-phone *){display:flex;gap:4px;padding:6px 8px 0;margin-top:6px;border-top:1px solid var(--line)} .hm-lk button.mi:is(.v2-phone *){width:44px;height:44px;padding:0;display:grid;place-items:center;color:var(--ink2)} .hm-lk button.mi.on:is(.v2-phone *){color:var(--ink)}
-.lk3 .mi.on:is(.v2-phone *),.hm-lk .mi.on:is(.v2-phone *){background:var(--hover);border-radius:999px}
+.hm-lk:is(.v2-phone *){display:flex;gap:4px;padding:6px 8px 0;margin-top:6px;border-top:1px solid var(--line)}
+.lkrow:is(.v2-phone *){gap:2px} .lkrow:is(.v2-phone *)>.r2l{margin-right:10px} .lkrow:is(.v2-phone *)>b{flex:1;font-size:17px;font-weight:600}
+.lkw:is(.v2-phone *){height:44px;padding:0 9px;border-radius:12px;font-size:15px;color:var(--ink2);white-space:nowrap} .lkw.on:is(.v2-phone *){background:var(--hover);color:var(--ink);font-weight:600}
+.hm-mm:is(.v2-phone *) .hm-lk button.lkw{height:44px;padding:0 9px;font-size:15px}
 .v2-phone .ms-pic{display:block;max-width:min(72%,320px);max-height:240px;margin-top:6px;border-radius:16px;object-fit:cover}
 .v2-phone .ms-file{display:flex;gap:8px;align-items:baseline;width:fit-content;max-width:84%;margin-top:6px;padding:10px 14px;border-radius:16px;background:var(--field);font-size:15px}
 .v2-phone .ms-file b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
@@ -285,7 +288,6 @@ html[data-vf-still] .ak-gone:is(.v2-phone *){animation:none} .at:is(.v2-phone *)
 .v2-phone .ak-mday-s{margin:0 0 10px;font-size:15px;line-height:1.4;color:var(--ink2)}
 .v2-phone[data-theme=dark] .ak-say input[type=date]{color-scheme:dark}
 .v2-phone .at-top button.cap-rename{cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-.rw[aria-pressed="true"]:is(.v2-phone *){background:var(--field)}
 /* the reply being written, and Stop where the microphone stands while the box is empty */
 .v2-phone .cm .stp{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--act);color:var(--act-ink);flex:none} .v2-phone .cm .stp .ic{width:20px;height:20px}
 .v2-phone .cm.working .mic,.v2-phone .cm.working.has .stp{display:none} .v2-phone .cm.working.listen .mic{display:grid}

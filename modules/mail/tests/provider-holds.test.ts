@@ -48,7 +48,7 @@ const NOT_HELD: [RegExp, string][] = [
   [/^projects\.unshare_out$/, "takes outside access away"],
   [
     /^(access\.(groups\.remove_member|roles\.(delete|unassign))|channels\.members\.remove|projects\.members\.remove|threads\.members\.remove|members\.join_requests\.decline|gate\.grants\.(take|give_back|ask|set))$/,
-    "takes access away, declines a request, or is the caller's own ask or return of a standing yes (a person's yes is still needed to give one: gate.grants.goal is held, and gate.grants.set writes rows only on a person's own press, modules/gate/handlers/grants.ts, an agent's save only takes them away: test/standing-yes.live.test.ts)",
+    "takes access away, declines a request, or is the caller's own ask or return of a standing yes (a person's yes is still needed to give one: gate.grants.goal is held unless it only carries what the goal's owner gave over to the goal's own chats, test/goal-gives.test.ts, and gate.grants.set writes rows only on a person's own press, modules/gate/handlers/grants.ts, an agent's save only takes them away: test/standing-yes.live.test.ts)",
   ],
   [
     /^(channels\.(join|home_join)|identity\.sso_join_start|members\.accept)$/,

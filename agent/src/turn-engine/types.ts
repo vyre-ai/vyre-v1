@@ -269,6 +269,8 @@ export type EngineEvent =
       /** the tool the held call was for */
       tool?: string;
     }
+  /** A tool call was held on a card another turn waits on already: the turn goes on without it, and what it asked for is not done. */
+  | { type: "turn.asked_elsewhere"; threadId: string; turnId: string; agentId: string }
   /** A parked turn was answered: what goes on with it is the queue row `qseq`. Said at the answer, before the wake runs. */
   | { type: "wake.queued"; threadId: string; turnId: string; qseq: number }
   /** A parked turn is over: its wake started as a turn of its own. */
@@ -300,6 +302,7 @@ export type EngineEvent =
       /** who stopped it: a person (or guest) who pressed Stop or sent a new message, an agent, or the system (a time-out, a shutdown, a limit). Absent when it is not known (a stop a restart closed) */ stoppedBy?: StoppedBy;
       /** set on a stopped turn a dead host left (recover): who it ran for, so the agent can still say in the chat that it stopped */ asker?: string;
       /** set with asker by recover: the queue row, so the dead turn's record is closed */ qseq?: number;
+      /** set when a person stopped a turn that was still running: when it started, so the cards it raised can be taken back */ stoppedSince?: number;
       /** set when a turn that waited for a person was stopped and its card is to be taken back */ heldTaskId?: string;
     }
   | { type: "agent.handoff"; threadId: string; to: Placement }

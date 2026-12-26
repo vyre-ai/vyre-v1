@@ -19,7 +19,7 @@ const count = t.int({ minimum: 0 });
 const reaction = t.enm("thanks", "agree", "got_it", "funny");
 const mark = t.opt(t.enm("idea", "fun"));
 const body = t.str({ maxLength: 4000, description: "Empty if only files" });
-const more = t.opt(t.str({ maxLength: 40_000, description: "Longer part, folded" }));
+const more = t.opt(t.str({ maxLength: 40_000, description: "Folded part" }));
 
 const fileIn = t.opt(
   t.arr(t.obj({ name: t.str({ minLength: 1, maxLength: 255 }), data: t.str({ maxLength: 11_200_000, description: "base64" }) }), {
@@ -32,7 +32,7 @@ const fileRow = t.obj({ fileId: t.id("ffl"), name: t.str(), mime: t.str(), size:
 const jobs = t.opt(
   t.arr(t.obj({ taskId: id.task, ok: t.bool() }), {
     maxItems: 50,
-    description: "Tasks you redid with the skill, unchanged: did each come out right",
+    description: "Tasks redone with the unchanged skill: right?",
   }),
 );
 const skillRow = t.obj({
@@ -84,7 +84,7 @@ export default defineManifest({
   capabilities: [
     create("forum.post", "Post to all, a project or yourself", {
       ...M,
-      in: { body, more, mark, place: t.opt(t.enm("everyone", "project", "me", "topic")), projectId: t.opt(id.project), topicId: t.opt(topicId), topic: t.opt(t.str({ maxLength: 60, description: "Topic; made if new" })), topicFor: t.opt(audience), topicPeople: t.opt(t.arr(id.user, { maxItems: 100 })), files: fileIn, choices: t.opt(t.arr(t.str({ maxLength: 80 }), { minItems: 2, maxItems: 6 })), skill: t.opt(t.str({ maxLength: 100, description: "Your skill to share; needs jobs" })), jobs },
+      in: { body, more, mark, place: t.opt({ ...t.enm("everyone", "project", "me", "topic"), description: "Only if the person said who reads it. Left out: theirs alone" }), projectId: t.opt(id.project), topicId: t.opt(topicId), topic: t.opt(t.str({ maxLength: 60, description: "Made if new" })), topicFor: t.opt(audience), topicPeople: t.opt(t.arr(id.user, { maxItems: 100 })), files: fileIn, choices: t.opt(t.arr(t.str({ maxLength: 80 }), { minItems: 2, maxItems: 6 })), skill: t.opt(t.str({ maxLength: 100, description: "Skill to share; needs jobs" })), jobs },
       out: { post: postRow },
       emits: ["forum.posted"],
       offline: "queue",

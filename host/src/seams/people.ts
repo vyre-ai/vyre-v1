@@ -727,6 +727,8 @@ export function createPeopleExtras(
         },
       },
     },
+    // the Machines page names a running chat only to who may open it
+    machines: { chatSees },
     // Vault > Connections: a Space connection shared with groups reaches only their members; the groups come from the access projection, never from what a caller says
     // a routine that listens to a channel asks the chat too
     agents: {

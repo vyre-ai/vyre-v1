@@ -29,6 +29,8 @@ export interface ToolDef {
   keyed?: boolean;
   /** The capability REQUIRES a chat (`threadId`) and the tool layer fills it with the chat the agent is in when the model names none (agent/src/tools/fill.ts). A tool that takes a chat as a filter never has it filled. */
   thread?: boolean;
+  /** The capability works in a Team Space only: a Personal Space refuses it (host/src/invoke.ts personalMatrix). */
+  team?: boolean;
   /** What the capability acts on: the resource type and the JSON pointer of its id in the input. Absent for a capability with no single target. */
   resource?: { type: string; id: string };
 }
@@ -40,6 +42,7 @@ export interface RegistryCapRow {
   level: Level;
   effects: Effects;
   gate?: unknown;
+  teamOnly?: boolean;
   resource?: { type: string; id?: string } | null;
 }
 export interface McpToolRow {

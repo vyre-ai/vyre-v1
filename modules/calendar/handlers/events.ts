@@ -48,6 +48,7 @@ import {
   toEvent,
   EMAIL,
 } from "../projections.ts";
+import { rawDbOf } from "../../../host/src/ctx/db.ts";
 import { isTrustedService } from "../../../lib/trust.ts";
 import {
   conferenceLines,
@@ -1089,21 +1090,24 @@ export async function linkRecord(
 
 // ---- the merge with meetings
 
-/** A join that failed is tried again after JOIN_BACKOFF_MS, doubling each time up to JOIN_BACKOFF_MAX_MS, and not at all after JOIN_ATTEMPTS failures: a sync that sees the event many times a second never retries hot. */
+/** A join that failed is tried again after JOIN_BACKOFF_MS, doubling each time, and at most once every JOIN_SLOW_MS after JOIN_ATTEMPTS failures, when a sync sees the event again (an unchanged one can wait for the next full reading): a sync that sees the event many times a second never retries hot, and no event is given up. */
 export const JOIN_ATTEMPTS = 5;
 export const JOIN_BACKOFF_MS = 30_000;
-const JOIN_BACKOFF_MAX_MS = 3_600_000;
+export const JOIN_SLOW_MS = 3_600_000;
 interface JoinMiss {
   n: number;
   next: number;
+  /** What was sent. An event that says something else since is tried at once, with its failures forgotten. */
+  sent: string;
 }
-/** Failed joins per event, per Space database (kept in memory: a restart gives each event its attempts again). */
+/** Failed joins per event, per Space database, not per handle, which is new for every run (kept in memory: a restart gives each event its attempts again). */
 const joinMisses = new WeakMap<object, Map<string, JoinMiss>>();
 const missesOf = (ctx: CalCtx): Map<string, JoinMiss> => {
-  let m = joinMisses.get(ctx.db);
+  const base = rawDbOf(ctx.db) ?? ctx.db;
+  let m = joinMisses.get(base);
   if (!m) {
     m = new Map();
-    joinMisses.set(ctx.db, m);
+    joinMisses.set(base, m);
   }
   return m;
 };
@@ -1115,10 +1119,6 @@ async function joinMeeting(ctx: CalCtx, eventId: string): Promise<{ meetingId?: 
   const ev = toEvent(row);
   const known = ev.meetingId;
   if (ev.status === "canceled" || ev.allDay || !ev.attendees.length || num(row, "deleted_at") > 0)
-    return known ? { meetingId: known, merged: false } : { merged: false };
-  const misses = missesOf(ctx);
-  const missed = misses.get(eventId);
-  if (missed && (missed.n >= JOIN_ATTEMPTS || ctx.now() < missed.next))
     return known ? { meetingId: known, merged: false } : { merged: false };
   const body: Json = {
     source: "calendar",
@@ -1134,6 +1134,11 @@ async function joinMeeting(ctx: CalCtx, eventId: string): Promise<{ meetingId?: 
     })),
   };
   if (ev.joinUrl) body.joinUrl = ev.joinUrl;
+  const misses = missesOf(ctx);
+  const sent = JSON.stringify(body);
+  const last = misses.get(eventId);
+  const missed = last?.sent === sent ? last : undefined;
+  if (missed && ctx.now() < missed.next) return known ? { meetingId: known, merged: false } : { merged: false };
   try {
     const res = obj(await ctx.call("meetings.ingest", body));
     const meetingId = text(res.meetingId);
@@ -1149,10 +1154,10 @@ async function joinMeeting(ctx: CalCtx, eventId: string): Promise<{ meetingId?: 
     return meetingId ? { meetingId, merged: res.merged === true } : { merged: false };
   } catch (e) {
     const n = (missed?.n ?? 0) + 1;
-    misses.set(eventId, { n, next: ctx.now() + Math.min(JOIN_BACKOFF_MS * 2 ** (n - 1), JOIN_BACKOFF_MAX_MS) });
-    // one warning when it gives up; the tries before it are quiet
-    if (n >= JOIN_ATTEMPTS)
-      ctx.log.warn("calendar: could not join the event to a meeting; not trying again until the daemon restarts", {
+    misses.set(eventId, { n, next: ctx.now() + (n >= JOIN_ATTEMPTS ? JOIN_SLOW_MS : JOIN_BACKOFF_MS * 2 ** (n - 1)), sent });
+    // one warning when it slows down; the tries before and after it are quiet
+    if (n === JOIN_ATTEMPTS)
+      ctx.log.warn("calendar: could not join the event to a meeting; from now on it is tried at most once an hour, when a sync sees it again", {
         code: codeOf(e),
         attempts: n,
       });
@@ -1468,8 +1473,8 @@ export async function ingestEvent(
         calendarId: input.calendarId,
         fields: changed,
       });
-    // nothing changed and the event already has its meeting: the pull of an unchanged event costs one lookup, not a meetings.ingest call
-    if (!changed.length && strOrNull(have, "meetingId") !== null)
+    // nothing changed and the event already has its meeting: the pull of an unchanged event costs one lookup, not a meetings.ingest call. A change its meeting has not heard yet is sent again
+    if (!changed.length && strOrNull(have, "meetingId") !== null && !missesOf(ctx).has(eventId))
       return { eventId, meetingId: str(have, "meetingId"), merged: false };
   }
   const meeting = await joinMeeting(ctx, eventId);

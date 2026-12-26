@@ -44,8 +44,11 @@ test(
   { timeout: 150_000 },
   async () => {
     const s = await bootSpace({ machineReport: calm });
-    const mac = await bootDevice({ reportMs: 500, slowMs: 5000, machineReport: calm });
-    const noah = await bootDevice({ reportMs: 500, name: "Noah's Mac", machineReport: calm });
+    // each computer says its own name, which goes before the name of its sign-in
+    const owned = (name: string) => (r: Parameters<typeof calm>[0]) =>
+      calm({ ...r, ...(r.computer ? { computer: { ...r.computer, name } } : {}) });
+    const mac = await bootDevice({ reportMs: 500, slowMs: 5000, machineReport: owned("Olivia's MacBook Pro") });
+    const noah = await bootDevice({ reportMs: 500, name: "Vyre desktop", machineReport: owned("Noah's MacBook Air") });
     try {
       const agentId = await makeAgent(s.d, "Placer");
       await mac.link(s);
@@ -66,12 +69,15 @@ test(
         () => seen,
       );
       const olivia = rows.find((x) => x.machineId === OLIVIA)!;
-      assert.equal(olivia.name, "Olivia's Mac");
+      assert.equal(olivia.name, "Olivia's MacBook Pro");
       assert.ok(
         olivia.can.includes("claude_code") && olivia.os && olivia.load && olivia.mine,
         "her own computer, in full",
       );
-      assert.equal(rows.find((x) => x.machineId === "space")!.kind, "space");
+      const server = rows.find((x) => x.machineId === "space")!;
+      assert.equal(server.kind, "space");
+      const company = ((await s.as(null, "spaces.get", {})).data as { space: { name: string } }).space.name;
+      assert.equal(server.name, company, "the server is called what the company is called, not by its host name");
 
       // history appears
       const page = await waitFor(async () => {
@@ -86,7 +92,7 @@ test(
       // the admin's view of Noah's computer
       const theirs = (await list(null)).find((x) => x.machineId === NOAHS)!;
       assert.equal(theirs.restricted, true);
-      assert.equal(theirs.name, "Noah's Mac");
+      assert.equal(theirs.name, "Noah's MacBook Air");
       assert.equal(theirs.online, true);
       assert.ok((theirs.cores ?? 0) >= 1, "its capacity");
       assert.equal(theirs.load, undefined, "not his machine's load");
@@ -150,7 +156,13 @@ test(
       const full = (await list(null)).find((x) => x.machineId === OLIVIA)!;
       assert.deepEqual([full.room.score, full.room.tightest], [0, "turns"]);
       // what runs here is on the machine's page while it runs
-      const work = ((await get(null, OLIVIA)).data as { work: Array<{ kind: string; agentId?: string }> }).work;
+      const work = (
+        (await get(null, OLIVIA)).data as { work: Array<{ kind: string; agentId?: string; threadId?: string }> }
+      ).work;
+      assert.ok(
+        work.some((w) => w.kind === "turn" && w.threadId === chatA),
+        "its owner may open the chat, so the row says which one it is",
+      );
       assert.ok(
         work.some((w) => w.kind === "turn" && w.agentId === agentId),
         "the running turn is listed under the machine",

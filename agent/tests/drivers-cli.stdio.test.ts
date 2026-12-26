@@ -13,6 +13,7 @@ test("with a stdio endpoint the engine's MCP config runs the shim and names the 
     command: "node",
     args: ["/opt/vyre/shim.ts", "/run/vyre/m.sock"],
     env: { VYRE_MCP_TOKEN: "${VYRE_MCP_TOKEN}" },
+    alwaysLoad: true,
   });
   const base = { model: null, resume: null, mcpUrl: "http://x", planMode: false, workFolder: null, system: null };
   const codex = CLI_ADAPTERS.codex.command({ ...base, mcpStdio: { command: "node", args: ["/h", "/s"] } });
@@ -23,4 +24,14 @@ test("with a stdio endpoint the engine's MCP config runs the shim and names the 
     CLI_ADAPTERS.codex.command(base).some((a) => a.startsWith("mcp_servers.vyre.url=")),
     "without it the URL form is unchanged",
   );
+});
+
+// Claude Code otherwise puts every MCP tool behind a search of its own whenever its own tools are on, and the agent then hunts for Vyre's tools and says so to the person (26 Dec 2026)
+test("Claude Code is told to keep Vyre's tools in sight, and only Vyre's", () => {
+  const plugins = { dirs: [], mcpServers: { notes: { command: "n", args: [], env: {} } } };
+  const cfg = JSON.parse(mcpConfigJson("http://127.0.0.1:1/mcp", undefined, plugins)) as {
+    mcpServers: Record<string, { alwaysLoad?: boolean }>;
+  };
+  assert.equal(cfg.mcpServers["vyre"]?.alwaysLoad, true);
+  assert.equal(cfg.mcpServers["plugin_notes"]?.alwaysLoad, undefined, "a plugin's tools still wait to be asked for");
 });

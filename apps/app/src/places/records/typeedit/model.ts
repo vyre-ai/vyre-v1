@@ -639,7 +639,7 @@ export async function stageChange(
         ops: [...ops],
         preview,
         destructive: preview.destructive > 0,
-        rows: preview.items.reduce((n, i) => Math.max(n, i.affectedRows), 0),
+        rows: preview.items.reduce((n, i) => Math.max(n, i.affectedRows ?? 0), 0),
       },
     };
   } catch (e) {

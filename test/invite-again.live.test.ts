@@ -38,7 +38,7 @@ test("somebody who has an open invitation already: the press closes the card, an
   }),
 );
 
-for (const [press, says] of [["approve", /allowed this already/], ["reject", /answered already, and not with a yes/]] as const)
+for (const [press, says] of [["approve", /allowed this already/], ["reject", /closed without a yes/]] as const)
   test(`the same request sent again after the card was answered with ${press}: no waiting on a closed card`, { timeout: 300_000 }, async () =>
     modelled(async (d, owner, lead, model) => {
       const same = { ...ANN, idempotencyKey: "same-key-1" };

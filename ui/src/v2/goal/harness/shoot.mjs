@@ -17,6 +17,8 @@ const views = [
   ["goal-activity-420", "goal,tab=activity", 420],
   ["goal-activity-missed", `goal,missed,tab=activity,open=act:quiet:${Date.UTC(2026, 10, 10, 8)}`],
   ["goal-activity-missed-420", `goal,missed,tab=activity,open=act:quiet:${Date.UTC(2026, 10, 10, 8)}`, 420],
+  ["goal-activity-missed-closed", "goal,missed,tab=activity"],
+  ["goal-activity-missed-side-640", "goal,missed,tab=activity", 640],
   ["goal-plan-missed", "goal,missed,tab=plan"],
   ["plan-before-go", "plan,open=team,open=budget"],
   ["plan-after-go", "plan,go"],

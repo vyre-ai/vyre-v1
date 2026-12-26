@@ -1255,3 +1255,40 @@ test("the server may give a project's people the chat it just made for them, onl
   ] as const)
     assert.equal(got, "permission.no_grant", why);
 });
+
+test("the server may read who a page is shared with and give its folder to them, only from the job that turns pages into projects", async () => {
+  const job = { principal: { kind: "service", id: "svc_host" }, callerModule: "projects", callerCap: "host.hook.periodic.projects.folder_backfill" };
+  const tryIt = async (over: Record<string, unknown>, what: { read?: string; under?: string | null; type?: string; source?: string; closed?: boolean } = {}) => {
+    const r = rig();
+    r.item("rec_page", "usr_admin", "record");
+    r.item("sit_other", "usr_admin", "site");
+    r.item("fld_page", "usr_admin", what.type ?? "folder");
+    r.store.resources.get("fld_page")!.parentId = what.under === undefined ? "rec_page" : what.under;
+    if (what.closed) r.store.resources.get("fld_page")!.row = { audience: "added" };
+    r.store.bump();
+    const ctx = { ...r.ctx, ...job, ...over } as typeof r.ctx;
+    if (what.read) return code(sharesOf(ctx, { resource: { type: what.read, id: what.read === "record" ? "rec_page" : "fld_page" } }));
+    return code(share(ctx, { resource: { type: what.type ?? "folder", id: "fld_page" }, subject: { kind: "person", id: "usr_b" }, level: "edit", source: what.source ?? "project:prj_x" }));
+  };
+  assert.equal(await tryIt({}, { read: "record" }), "no error");
+  assert.equal(await tryIt({}, { read: "folder" }), "no error", "it may see whether the folder was closed");
+  assert.equal(await tryIt({}), "no error");
+  const others = [
+    ["another job", { callerCap: "projects.members.set" }],
+    ["another module under the same name", { callerModule: "app_x" }],
+    ["a person", { principal: { kind: "person", id: "usr_c" } }],
+  ] as const;
+  for (const [why, over] of others) {
+    for (const read of ["record", "folder"]) assert.equal(await tryIt(over, { read }), "permission.no_grant", `${why} reads a ${read}`);
+    assert.equal(await tryIt(over), "permission.no_grant", `${why} gives`);
+  }
+  for (const [why, what] of [
+    ["reads a folder that follows nothing", { read: "folder", under: null }],
+    ["gives a folder that follows nothing", { under: null }],
+    ["gives a folder that lies in something else", { under: "sit_other" }],
+    ["gives something that is not a folder", { type: "site" }],
+    ["gives for something that is not a project", { source: "goal:gol_x" }],
+  ] as const)
+    assert.equal(await tryIt({}, what), "permission.no_grant", why);
+  assert.equal(await tryIt({}, { closed: true }), "validation.not_found", "gives a folder somebody closed: it is not there for the server");
+});

@@ -35,8 +35,13 @@ const channelOf = async (p: Person, m: Made): Promise<string> =>
   (await p.call("projects.get", { projectId: m.projectId })).project.channelId as string;
 const mainOf = async (p: Person, channelId: string): Promise<string> =>
   (await p.call("channels.get", { channelId })).channel.mainThreadId as string;
+/** The chat is there a moment before its people are let in; the row goes when everybody is in. */
 const newChat = (m: Made): Promise<void> =>
-  until("a new chat", async () => !["", m.channelId].includes(await channelOf(bea, m)), 15_000);
+  until(
+    "a new chat with everybody in it",
+    async () => !["", m.channelId].includes(await channelOf(bea, m)) && rows("SELECT 1 FROM projects_new_chat WHERE projectId = ?", m.projectId).length === 0,
+    15_000,
+  );
 
 before(async () => {
   h = await bootHour("projrechat");

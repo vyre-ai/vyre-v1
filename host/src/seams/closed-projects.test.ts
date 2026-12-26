@@ -168,6 +168,12 @@ test("what they had in a project somebody else is still making goes to that pers
   assert.deepEqual(calls.filter((c) => c.name.startsWith("projects.members.")), []);
 });
 
+test("their own project that somebody else is making now is not given away before the access rules know it", async () => {
+  const { calls, d } = world({ projects: [MAKING], owners: {} });
+  await assert.rejects(handOnClosedProjects(d, "usr_gone", ["usr_admin"], "usr_owner", AS as never), (e: { error?: { code?: string } }) => e.error?.code === "internal.unavailable");
+  assert.deepEqual(calls, []);
+});
+
 test("a project the access rules do not know yet stops the hand-over before anything moves", async () => {
   const { calls, d } = world({ projects: [{ ...MAKING, making: undefined }], owners: {} });
   await assert.rejects(handOnClosedProjects(d, "usr_gone", ["usr_admin"], "usr_owner", AS as never), (e: { error?: { code?: string } }) => e.error?.code === "internal.unavailable");

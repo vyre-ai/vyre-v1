@@ -826,13 +826,15 @@ export default defineManifest({
     // ---- turns
     read(
       "engine.turns.running",
-      "Engine only: the turns running now with the machine each runs on (agent, asker, start, place; no message or title), for the Machines page",
+      "Engine only: running turns with each one's machine, chat id and start, no message or title, for Machines",
       {
-        in: {},
+        in: { waiting: t.opt(t.bool()) },
         out: {
           turns: t.arr(
             t.obj({
               turnId: id.turn,
+              threadId: id.thread,
+              waiting: t.opt(t.bool()),
               agentId: id.agent,
               asker: t.str(),
               startedAt: t.ts(),

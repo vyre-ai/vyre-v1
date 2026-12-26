@@ -111,7 +111,8 @@ export const hostCalls = {
     ingest(ctx, {
       machineId: input.machineId,
       kind: input.kind,
-      name: String(input.name).slice(0, 60) || "Computer",
+      // a computer is called what its owner called it, not what the sign-in was called
+      name: (input.kind === "computer" && report.computer?.name) || String(input.name).slice(0, 60) || "Computer",
       ...(input.ownerId ? { ownerId: input.ownerId } : {}),
       ...(input.latencyMs !== undefined ? { latencyMs: Math.max(0, Math.round(input.latencyMs)) } : {}),
       report,

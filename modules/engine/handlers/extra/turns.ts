@@ -797,14 +797,17 @@ export function turnsList(
 
 /**
  * The turns running now with the machine each runs on (the Machines page's "what runs here"): the agent, the asker, when it started and where. No message, title or file: a private chat's content is not
- * for whoever reads a machine. Never a person's call: the Machines module asks, from inside the Space.
+ * for whoever reads a machine. Never a person's call: the Machines module asks, from inside the Space. The chat's id goes with each, for the Machines module to ask whether its reader may open it.
+ * `waiting`: also the answers that wait for a person's yes. They hold no machine, so whoever counts running turns does not ask for them.
  */
 export function turnsRunning(
   ctx: EngineCtx,
-  _input: Record<string, never>,
+  input: { waiting?: boolean },
 ): {
   turns: Array<{
     turnId: string;
+    threadId: string;
+    waiting?: true;
     agentId: string;
     asker: string;
     startedAt: number;
@@ -814,9 +817,17 @@ export function turnsRunning(
   ensureExtra(ctx.db);
   if (!isSystemCall(ctx as { depth?: number; principal?: { kind: string; id: string }; forwarded?: boolean }))
     return raise(ctx, "permission.no_grant", "Only the Space reads which turns are running.");
-  const out = rows(ctx, "SELECT * FROM engine_turns WHERE state = 'running' ORDER BY started_at DESC LIMIT 200").map(
-    (r) => withNode(ctx, r),
-  );
+  // only what somebody is working on: the chat is held and the queue row is running. A row left behind by a server that stopped is not work (lost-turns.ts closes it)
+  const out = rows(
+    ctx,
+    `SELECT t.* FROM engine_turns t WHERE (t.state = 'running'
+       AND EXISTS (SELECT 1 FROM engine_thread_lease l WHERE l.thread_id = t.thread_id AND l.expires_at > ?)
+       AND EXISTS (SELECT 1 FROM engine_thread_queue q WHERE q.thread_id = t.thread_id AND q.qseq = COALESCE(t.row_qseq, t.qseq) AND q.state IN ('running', 'stopping')))
+       OR (? = 1 AND t.state = 'waiting' AND EXISTS (SELECT 1 FROM engine_turn_parks p WHERE p.turn_id = t.turn_id AND (p.task_id IS NOT NULL OR p.block_id IS NOT NULL)))
+     ORDER BY t.started_at DESC LIMIT 200`,
+    ctx.now(),
+    input.waiting === true ? 1 : 0,
+  ).map((r) => withNode(ctx, r));
   return {
     turns: out.map((t) => {
       const ran = (
@@ -827,6 +838,8 @@ export function turnsRunning(
       const node = nodeOfTurn(ctx.db, str(t["turn_id"]));
       return {
         turnId: str(t["turn_id"]),
+        threadId: str(t["thread_id"]),
+        ...(str(t["state"]) === "waiting" ? { waiting: true as const } : {}),
         agentId: str(t["agent_id"]),
         asker: str(t["asker"]),
         startedAt: num(t["started_at"]),

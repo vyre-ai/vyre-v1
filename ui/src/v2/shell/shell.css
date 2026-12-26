@@ -461,23 +461,21 @@
 .v2-shell .sg.whole .sg-floor:not(:where(.v2-sf *)){padding-left:68px;padding-right:68px}
 .v2-shell .sg.x7-over .sg-floor:not(:where(.v2-sf *)){background:color-mix(in srgb,var(--floor) 74%,transparent);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
 .v2-shell .x7-ghost7:not(:where(.v2-sf *)){opacity:.7}
-.v2-shell .x7-acct:not(:where(.v2-sf *)){width:264px;padding:6px}
+.v2-shell .x7-acct:not(:where(.v2-sf *)){width:316px;padding:6px;max-height:calc(100vh - 56px);overflow-y:auto}
+.v2-shell .x7-acct>*:not(:where(.v2-sf *)){flex:none}
 .v2-shell .x7-acct>button:not(:where(.v2-sf *)){height:36px;border-radius:9px;padding:0 10px;gap:10px;font-size:14px}
 .v2-shell .x7-acct>.sep:not(:where(.v2-sf *)){margin:6px 10px}
 .v2-shell .x7-acct .sg-mh:not(:where(.v2-sf *)){padding:8px 10px 10px}
 .v2-shell .x7-acct .x7-ml:not(:where(.v2-sf *)){padding:4px 4px 2px 10px}
-.v2-shell .x7-mi:not(:where(.v2-sf *)){display:flex;align-items:center;gap:2px;padding:0 4px;height:36px}
-.v2-shell .x7-mi .sp:not(:where(.v2-sf *)){flex:1}
-.v2-shell .x7-mi .ib[aria-checked="true"]:not(:where(.v2-sf *)){background:var(--hover);color:var(--ink)}
-.v2-shell .x7-mi .ib:not(:where(.v2-sf *)){width:32px;height:32px;border-radius:50%;display:grid;place-items:center;color:var(--ink2);padding:0}
-.v2-shell .x7-mi .ib:hover:not(:where(.v2-sf *)),.v2-shell .x7-mi .ib:focus-visible:not(:where(.v2-sf *)){background:var(--hover);color:var(--ink);outline:0}
-.v2-shell .x7-mi .ib svg.i:not(:where(.v2-sf *)){width:16px;height:16px}
-.v2-shell .x7-mi .x7-awayb.on:not(:where(.v2-sf *)){color:var(--act)}
-.v2-shell .x7-mi .x7-awayb.on svg.i:not(:where(.v2-sf *)){fill:currentColor}
+.v2-shell .x7-acct .x7-look:not(:where(.v2-sf *)){display:flex;align-items:center;gap:2px;height:36px;padding:0 4px 0 10px;font-size:14px}
+.v2-shell .x7-acct .x7-look>svg.i:not(:where(.v2-sf *)){width:17px;height:17px;color:var(--ink2);margin-right:8px}
+.v2-shell .x7-acct .x7-look>b:not(:where(.v2-sf *)){flex:1;font-weight:400}
+.v2-shell .x7-acct .x7-look>button:not(:where(.v2-sf *)){height:28px;padding:0 6px;border-radius:7px;font-size:13px;color:var(--ink2);white-space:nowrap}
+.v2-shell .x7-acct .x7-look>button:hover:not(:where(.v2-sf *)),.v2-shell .x7-acct .x7-look>button:focus-visible:not(:where(.v2-sf *)){background:var(--hover);color:var(--ink);outline:0}
+.v2-shell .x7-acct .x7-look>button[aria-checked="true"]:not(:where(.v2-sf *)){background:var(--hover);color:var(--ink);font-weight:600}
+.v2-shell .x7-acct .x7-since:not(:where(.v2-sf *)){margin-left:auto;font-size:12.5px}
 .v2-shell .sg-pane[data-col="read"] .sg-pb:not(:where(.v2-sf *)){padding-inline:max(0px,calc((100% - 768px)/2))}
 .v2-shell .sg-pane[data-col="list"] .sg-pb:not(:where(.v2-sf *)){padding-inline:max(0px,calc((100% - 1120px)/2))}
-.v2-shell .x7-mi .x7-awayb.on:not(:where(.v2-sf *)),.v2-shell .x7-mi .x7-awayb.on svg.i:not(:where(.v2-sf *)){color:var(--act)}
-.v2-shell .x7-mi .x7-awayb.on svg.i:not(:where(.v2-sf *)){fill:var(--act);stroke:var(--act)}
 .v2-shell .sg-top .x7-awayw:not(:where(.v2-sf *)){color:var(--ink2)}
 .v2-shell .sg-pane[data-kind="work7"] .sg-main:not(:where(.v2-sf *)){position:relative}
 .v2-shell .sg-pane[data-kind="work7"] .sg-ph:not(:where(.v2-sf *)){position:absolute;top:0;right:0;left:auto;height:40px;border-bottom:0;background:none;z-index:14;padding:0 6px;gap:2px}
