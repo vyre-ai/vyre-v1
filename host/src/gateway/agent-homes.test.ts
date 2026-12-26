@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { agentHomeChanges, pendingHomeChanges } from "./agent-homes.ts";
+import { agentHomeChanges, homesOfOthers, pendingHomeChanges } from "./agent-homes.ts";
 import type { HomeAgent, HomeEvent, HomeGrant, HomeResource, HomeWorld } from "./agent-homes.ts";
 
 const agent = (over: Partial<HomeAgent> = {}): HomeAgent => ({
@@ -132,4 +132,42 @@ test("an agent access has not heard of yet is left alone: who it is shared with 
   // once it is there, an agent nobody else was given is its person's
   const born = res("agt_a", { type: "agent", parent_id: "spc_1" });
   assert.equal(moved(pendingHomeChanges(db, snap([home, born])), "fld_home")?.["owner_id"], "usr_ruby");
+});
+
+test("a folder an earlier build wrote down as the Space owner's goes back to the agent's person, where it is", () => {
+  const w = world([
+    res("fld_mate", { parent_id: "prj_1", owner_id: "usr_olivia" }),
+    res("fld_gone", { parent_id: "prj_1", owner_id: "usr_olivia" }),
+    res("fld_chat", { parent_id: null, home: "fld_agents", owner_id: "usr_olivia" }),
+    res("fld_right", { parent_id: "prj_1" }),
+  ]);
+  const mate = (id: string, over: Partial<HomeAgent> = {}): HomeAgent => agent({ id: `agt_${id}`, folderId: `fld_${id}`, kind: "teammate", projectId: "prj_1", ...over });
+  const events = homesOfOthers(w, [mate("mate"), mate("gone", { deleted: true }), mate("chat", { projectId: null, threadId: "thr_1", followedByChat: true }), mate("right"), mate("nowhere")]);
+  assert.deepEqual(events.map((e) => [e.id, e.payload["owner_id"], e.payload["parent_id"]]), [
+    ["fld_mate", "usr_ruby", "prj_1"],
+    ["fld_gone", "usr_ruby", "prj_1"],
+    ["fld_chat", "usr_ruby", "fld_agents"],
+  ]);
+});
+
+test("a closed chat's agent keeps the folder it was made with shut until the chat has marked it, and it opens when the chat does", () => {
+  const born = res("fld_home", { parent_id: null, outside: true });
+  const inChat = (chatClosed: boolean): HomeAgent => agent({ kind: "teammate", threadId: "thr_1", followedByChat: true, chatClosed });
+  const grants = { fld_home: [...own, { id: "g_lea", key: "person:usr_lea", level: "edit", by: "svc_host", source: "chat:thr_1" }, { id: "g_admins", key: "role:rol_admin", level: "manage" }] };
+  const events = agentHomeChanges(world([born, res("fld_agents")], grants), [inChat(true)]);
+  assert.deepEqual(moved(events, "fld_home"), { ...res("fld_home"), parent_id: null, outside: true, agent_home: "agt_a", agent_shut: true });
+  assert.deepEqual(revoked(events), ["g_admins"], "the chat's people keep it, the Space's roles do not");
+  const shut = res("fld_home", { parent_id: null, outside: true, agentHome: "agt_a", agentShut: true });
+  assert.deepEqual(agentHomeChanges(world([shut, res("fld_agents")], { fld_home: own }), [inChat(true)]), [], "and again writes nothing");
+  assert.equal(moved(agentHomeChanges(world([shut, res("fld_agents")], { fld_home: own }), [inChat(false)]), "fld_home")?.["parent_id"], "fld_agents");
+});
+
+test("a helper made for somebody else opens under its project as that person's, with what was made in its folder", () => {
+  const w = world(
+    [res("fld_home", { parent_id: null, outside: true, owner_id: "usr_maker" }), res("prj_1", { type: "project", parent_id: "spc_1" }), res("fil_md", { type: "file", parent_id: "fld_home", owner_id: "usr_maker" })],
+    { fld_home: own },
+    ["fil_md"],
+  );
+  const events = agentHomeChanges(w, [agent({ kind: "teammate", projectId: "prj_1" })]);
+  assert.deepEqual([moved(events, "fld_home")?.["parent_id"], moved(events, "fld_home")?.["owner_id"], moved(events, "fil_md")?.["owner_id"]], ["prj_1", "usr_ruby", "usr_ruby"]);
 });

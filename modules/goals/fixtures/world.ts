@@ -6,7 +6,7 @@ import { registry } from "../../../generated/registry.ts";
 import { setGoalsHost } from "../host.ts";
 import type { Reader } from "../host.ts";
 import { onMessage } from "../handlers/drop.ts";
-import { onAiResumed, onBudget, onMention, onTask, onTurn, onWaiting, sweep } from "../handlers/events.ts";
+import { onAiResumed, onBudget, onDone, onMention, onTask, onTurn, onWaiting, sweep } from "../handlers/events.ts";
 import type { Db, GoalsCtx } from "../projections.ts";
 
 const { DatabaseSync } = process.getBuiltinModule("node:sqlite");
@@ -190,6 +190,8 @@ export function world(
         const mine = [who.id, who.actingFor].some((id) => id !== undefined && (id === t.createdBy || id === (t.assigned as Obj | undefined)?.id));
         if (who.kind !== "service" && !mine) throw new Error("Only the person this step belongs to can do that.");
       }
+      // as the tasks module does: a person who does not hold the task cannot close it
+      else if (t && who.kind !== "agent" && who.kind !== "service" && (t.assigned as Obj | undefined)?.id !== who.id) throw new Error("only the one who holds this task can do that");
       if (t) t.state = i.to;
       return { task: t };
     },
@@ -352,6 +354,7 @@ export function world(
     task: (name: string, taskId: string, extra: Obj = {}) => onTask(ctx(host), ev(name, { taskId, ...extra })),
     turn: (name: string, payload: Obj) => onTurn(ctx(host), ev(name, payload)),
     budget: (name: string, payload: Obj) => onBudget(ctx(host), ev(name, payload)),
+    done: (payload: Obj) => onDone(ctx(host), ev("goal.ended", payload)),
     aiResumed: () => onAiResumed(ctx(host)),
     waiting: (payload: Obj) => onWaiting(ctx(host), ev("turn.waiting", payload)),
     mention: (payload: Obj) => onMention(ctx(host), ev("message.mentioned", payload)),

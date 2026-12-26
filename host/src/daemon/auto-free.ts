@@ -210,7 +210,7 @@ export const yesToHelper = (cap: string, seed: Seed): boolean =>
   seed.approvedBy === seed.actingFor &&
   MAKES_HELPER.has(`${cap} < ${seed.callerModule ?? ""}/${seed.callerCap ?? ""}`);
 
-/** For an agent this call only takes an automation's standing approvals away (modules/gate/handlers/grants.ts), so asking a person protects nothing. */
+/** For an agent this call (but never carry) only takes an automation's standing approvals away (modules/gate/handlers/grants.ts), so asking a person protects nothing. */
 const TAKES_AWAY = "gate.grants.set";
 
 export async function freeInAuto(cap: string, input: unknown, seed: Seed, as?: AsPerson): Promise<boolean> {
@@ -221,7 +221,7 @@ export async function freeInAuto(cap: string, input: unknown, seed: Seed, as?: A
   const i = rec(input);
   try {
     if (!seed.depth) return (await DIRECT.get(cap)?.(i, seed, as)) === true;
-    if (cap === TAKES_AWAY) return seed.callerModule === "automations";
+    if (cap === TAKES_AWAY) return seed.callerModule === "automations" && i["press"] !== "carry";
     const from = `${seed.callerModule ?? ""}/${seed.callerCap ?? ""}`;
     // the agent of a teammate is made one step further down, by the call above
     if (cap === "agents.create" && from === "projects/projects.teammates.create") return helper(i, "projectId");

@@ -1,5 +1,8 @@
 import type { EventLogPort } from "./events-ports.ts";
 import { invitedProjectFor } from "./invited-project.ts";
+import { oldChannelsFor } from "./old-channels.ts";
+import { halfMadeFor } from "./half-made.ts";
+import { handOnClosedMates, handOnClosedProjects } from "./closed-projects.ts";
 import { mayAddToChannelFor, mayGiveRolesFor } from "./inviter-rights.ts";
 import { DEFAULT_SIGN_IN_POLICY, parseSignInPolicy } from "../../../lib/sign-in-policy.ts";
 // The extras identity, members and spaces expect on their ctx besides what the invoke pipeline builds (ruling 31/32): the host reads them from the access projection and the module tables, or hands the work to the
@@ -53,6 +56,8 @@ export interface PeopleDeps {
     input: Record<string, unknown>,
     as: { principal: { kind: "person" | "agent" | "service"; id: string } },
   ): Promise<boolean>;
+  /** waits for the call that is making this project, until access knows of it or nothing under way can make it known */
+  projectKnown?(projectId: string): Promise<unknown>;
   /** one call through the door as this person, with only the rights they hold at that moment; a call that waits for approval is a failure */
   asPerson?(cap: string, input: unknown, person: string): Promise<unknown>;
   /** a line in the log for something that went wrong and stops nobody */
@@ -476,6 +481,10 @@ export function createPeopleExtras(
     return {
       /** before the plan: agents only some people know go to who is left among those people */
       handOnClosedAgents: (personId: string, missed?: () => void) => handOnClosedAgents({ ...d, ...(missed ? { missed } : {}) }, personId, strict),
+      /** before the plan: what they had in a project the admin can not open goes to who is left in it. `takers`: whom the plan would give it to */
+      async handOnClosedProjects(personId: string, takers: readonly string[]): Promise<void> {
+        if (as) await handOnClosedProjects(d, personId, takers, spaceOwner(), as);
+      },
       /** how many private agents pause when the person goes. The number is all an admin is told */
       async pausesPrivate(personId: string): Promise<number> {
         try {
@@ -687,6 +696,7 @@ export function createPeopleExtras(
       mayGiveRoles: mayGiveRolesFor(d),
       mayAddToChannel: mayAddToChannelFor(d, chatSees),
     },
+    projects: { oldChannels: oldChannelsFor(d) },
     // access.check asks the chat module about a chat, as the person it checks: grants alone do not say who is in it
     access: {
       ...(d.places ? { places: d.places } : {}),
@@ -722,6 +732,7 @@ export function createPeopleExtras(
     agents: {
       directory,
       chatSees,
+      halfMade: halfMadeFor(d),
       // an agent that was shared by name, whose person left (modules/agents/left-behind.ts)
       left: {
         spaceOwner,
@@ -805,6 +816,7 @@ export function createPeopleExtras(
           let unknown = false;
           try {
             await twice(() => mine.handOnClosedAgents(person, () => (unknown = true)));
+            await twice(() => handOnClosedMates(d, person, to));
             const { names, stayed } = await twice(() => mine.handTeamAgents(person, to));
             return { count: names.length, names, stayed, ...(unknown ? { unknown: true as const } : {}) };
           } catch (e) {

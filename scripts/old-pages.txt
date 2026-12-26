@@ -1,0 +1,110 @@
+# Each line is a press in 2.0 that still opens an old page (scripts/old-pages.test.ts); x2 means the file has two. Did the job inside 2.0? Take out its line only, or lower its number, and leave the empty lines: then two people can do it on the same day.
+
+ui/src/v2/more.ts audit
+
+ui/src/v2/more.ts automation:
+
+ui/src/v2/more.ts automations-all
+
+ui/src/v2/more.ts calendar
+
+ui/src/v2/more.ts connect-app
+
+ui/src/v2/more.ts conversation:
+
+ui/src/v2/more.ts dial
+
+ui/src/v2/more.ts file:
+
+ui/src/v2/more.ts forms
+
+ui/src/v2/more.ts mail-new
+
+ui/src/v2/more.ts new-project x2
+
+ui/src/v2/more.ts numbers
+
+ui/src/v2/more.ts people
+
+ui/src/v2/more.ts project:
+
+ui/src/v2/more.ts record-types
+
+ui/src/v2/more.ts records
+
+ui/src/v2/more.ts requests
+
+ui/src/v2/more.ts roles
+
+ui/src/v2/more.ts sites
+
+ui/src/v2/more.ts spend
+
+
+ui/src/v2/more.ts templates
+
+ui/src/v2/more.ts vault-all
+
+ui/src/v2/more.ts vault-requests
+
+ui/src/v2/run/index.ts automation:
+
+ui/src/v2/run/views.ts automation:
+
+ui/src/v2/run/views.ts run:
+
+ui/src/v2/settings/parts-pages.ts ai
+
+ui/src/v2/settings/parts-pages.ts ai-see
+
+ui/src/v2/settings/parts-pages.ts ai-tools
+
+ui/src/v2/settings/parts-pages.ts appearance
+
+ui/src/v2/settings/parts-pages.ts approvals
+
+ui/src/v2/settings/parts-pages.ts backups
+
+ui/src/v2/settings/parts-pages.ts computers
+
+ui/src/v2/settings/parts-pages.ts email
+
+ui/src/v2/settings/parts-pages.ts export
+
+ui/src/v2/settings/parts-pages.ts general x2
+
+ui/src/v2/settings/parts-pages.ts keys
+
+ui/src/v2/settings/parts-pages.ts models
+
+ui/src/v2/settings/parts-pages.ts notifications
+
+ui/src/v2/settings/parts-pages.ts profile
+
+ui/src/v2/settings/parts-pages.ts services
+
+ui/src/v2/settings/parts-pages.ts signin
+
+ui/src/v2/settings/parts-pages.ts signin-rules
+
+ui/src/v2/settings/parts-pages.ts teams
+
+ui/src/v2/settings/parts-sys.ts backups
+
+ui/src/v2/settings/parts-sys.ts computers
+
+ui/src/v2/settings/parts-sys.ts network
+
+ui/src/v2/settings/parts-sys.ts speed
+
+ui/src/v2/settings/settings.ts /calendar?old
+
+ui/src/v2/settings/settings.ts /console?old
+
+
+ui/src/v2/settings/settings.ts computers
+
+
+ui/src/v2/shell/panels.ts calendar
+
+

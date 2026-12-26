@@ -52,7 +52,7 @@ function realPlace(p: string): string {
 
 /** The closed folders by their name, and where a name leads into something open: the kernel looks at the real place, not at the link. */
 function closedPlaces(a: EngineAccess): string[] {
-  const real = a.deny.map(realPlace).filter((d) => a.rw.some((r) => d === r || d.startsWith(`${r}/`)));
+  const real = a.deny.map(realPlace).filter((d) => [...a.rw, ...(a.ro ?? [])].some((r) => d === r || d.startsWith(`${r}/`)));
   return [...new Set([...a.deny, ...real])];
 }
 
@@ -101,6 +101,14 @@ export function seatbeltProfile(checked: Checked, o: SeatbeltOptions): string {
       lines.push(
         ";; the person's added folders and package locations",
         `(allow file-read* file-write* ${a.rw.map((p) => `(subpath ${sbplString(p)})`).join(" ")})`,
+      );
+    const ro = a.ro ?? [];
+    if (ro.length > 0)
+      lines.push(
+        ";; too much in it to close one by one: read only as a whole, and what is open inside it opens again",
+        ...[...ro, ...a.rw.filter((p) => ro.some((r) => p.startsWith(`${r}/`)))]
+          .sort((x, y) => x.length - y.length)
+          .map((p) => (ro.includes(p) ? `(allow file-read* (subpath ${sbplString(p)}))\n(deny file-write* (subpath ${sbplString(p)}))` : `(allow file-write* (subpath ${sbplString(p)}))`)),
       );
     if (closed.length > 0)
       lines.push(

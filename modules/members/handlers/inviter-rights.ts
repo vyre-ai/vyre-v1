@@ -2,11 +2,10 @@
 // person who invited is asked for twice, when it is made and at every try after it is accepted: could they give a role or a group by hand now? Without this, "Invite people" alone would make an admin.
 // The plain Member and Guest are what inviting is for, so they need no more than the permission to invite.
 import { fail } from "../../../host/src/routes/errors.ts";
+import { plainRole } from "../../../lib/plain-invite.ts";
 import { notFoundLine } from "../../../lib/words/errors.ts";
 import type { MembersCtx } from "../projections.ts";
 import { GUEST_ROLE, MEMBER_ROLE, raise } from "../projections.ts";
-
-export const plainRole = (role: string): boolean => role === MEMBER_ROLE || role === GUEST_ROLE;
 
 /** Could the person who made the invitation give a role or a group by hand at this moment? Only a person can: what an agent or an automation invited to is a plain Member or Guest. */
 export async function inviterMayGive(ctx: MembersCtx, inviter: string): Promise<boolean> {

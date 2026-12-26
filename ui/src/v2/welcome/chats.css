@@ -10,3 +10,7 @@
 .v2-welcome .wl-ll-t{padding:0 8px 12px}.v2-welcome .wl-ll-l{display:block;width:100%;min-height:21px;padding:0 8px;border-radius:6px;font-size:13.5px;line-height:21px;color:var(--ink2);text-align:left;white-space:pre-wrap;overflow-wrap:anywhere}
 .v2-welcome .wl-ll button:hover{color:var(--ink)}.v2-welcome .wl-ll-l:is(button):hover{background:var(--hover)}.v2-welcome .wl-ll-l[aria-pressed=true]{color:var(--ink4);text-decoration:line-through}.v2-welcome .wl-ll-l mark{background:var(--sel);color:var(--ink);font-weight:600;border-radius:4px;padding:0 3px}
 @media(max-width:560px){.v2-welcome .wl-ll{max-height:min(36vh,440px)}}
+.v2-welcome .wl-ch-of{width:min(420px,100%);max-height:168px;overflow:auto;margin:0 auto 12px;border-radius:14px;background:var(--raised);box-shadow:0 0 0 1px var(--edge2)}
+.v2-welcome .wl-ch-of button{display:flex;align-items:center;gap:10px;width:100%;padding:10px 16px;text-align:left}.v2-welcome .wl-ch-of button+button{border-top:1px solid var(--line)}.v2-welcome .wl-ch-of button:hover{background:var(--hover)}
+.v2-welcome .wl-ch-of svg{flex:none;width:16px;height:16px}.v2-welcome .wl-ch-of b{flex:1;min-width:0;font-weight:500;overflow-wrap:anywhere}.v2-welcome .wl-ch-of span{color:var(--ink3);font-size:13.5px}
+.v2-welcome .wl-ch-of [aria-pressed=false] :is(b,span){color:var(--ink4);text-decoration:line-through}.v2-welcome .wl-ch-of [aria-pressed=false] svg{visibility:hidden}

@@ -839,6 +839,38 @@ test("two daemons in one process: a second host half wired over the first does n
   hostSeams.setEngineHost(null);
 });
 
+test("two daemons in one process: the first keeps looking for its people's keys while it runs, also after the second has built its own runtime, and stops looking when it stops", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  bindEngine(null);
+  const f: Fake = { calls: [], haveKey: true, accountsDown: false };
+  const looks = { first: 0, second: 0 };
+  const daemon = (who: "first" | "second") => {
+    const h = harness({ threads: THREADS });
+    const all = h.ctx.db.all.bind(h.ctx.db);
+    h.ctx.db.all = ((sql: string, ...args: never[]) => {
+      if (sql.includes("AS person FROM engine_thread_queue")) looks[who]++;
+      return all(sql, ...args);
+    }) as typeof h.ctx.db.all;
+    const half: EngineHostSeam = { ...hostFor(scriptedProvider({ script: say }), f), keyHeld: () => false };
+    return { ctx: h.ctx, half };
+  };
+  const first = daemon("first"),
+    second = daemon("second");
+  hostSeams.setEngineHost(first.half);
+  assert.ok(await ensureRuntime(first.ctx));
+  hostSeams.setEngineHost(second.half);
+  assert.ok(await ensureRuntime(second.ctx));
+  looks.first = looks.second = 0; // building a runtime looks once by itself
+  t.mock.timers.tick(5_000);
+  assert.deepEqual(looks, { first: 1, second: 1 }, "both run, both look");
+  await first.half.retire?.();
+  t.mock.timers.tick(5_000);
+  assert.deepEqual(looks, { first: 1, second: 2 }, "the first has stopped: its database is closed now, so it must not be read");
+  hostSeams.setEngineHost(null);
+  t.mock.timers.tick(5_000);
+  assert.deepEqual(looks, { first: 1, second: 2 });
+});
+
 test("a stopped turn a dead host left, closed by the sweep while another reply runs: the busy count stays 1, and the dead turn's record says cancelled, not running", async () => {
   bindEngine(null);
   const h = harness({ threads: THREADS });

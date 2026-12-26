@@ -5,6 +5,14 @@ import { fail } from "../routes/errors.ts";
 export type Seat = "yes" | "self" | "no";
 /** The hand-over of a project when its Lead is removed from the company: it always goes through, and the new Lead gets the project without a seat in the chat. */
 const HANDS_ON = "host.hook.call.projects.reassign_owned";
+/**
+ * The same hand-over for a project the admin can not open (closed-projects.ts): the server lets whoever takes it over give themselves the lead, with their own right on the project. Only the server's own
+ * call comes from "seam", and only the first call counts, never one made inside another. Whoever presses for themselves from outside is still refused.
+ */
+export const takesOver = (ctx: { origin: string; depth: number; principal: { kind: string; id: string } }, input: unknown): boolean => {
+  const { principal, role } = (input ?? {}) as { principal?: unknown; role?: unknown };
+  return ctx.origin === "seam" && ctx.depth === 0 && ctx.principal.kind === "person" && principal === ctx.principal.id && role === "lead";
+};
 const SEATS = new Set(["channels.members.add", "channels.agents.add"]);
 
 export interface SeatRule {
@@ -20,11 +28,13 @@ export function seatRule(d: {
   /** a person pressed, and not an agent that works for them */
   byPerson: boolean;
   callerCap?: string | undefined;
+  /** see takesOver */
+  takesOver?: boolean;
   traceId: string;
 }): SeatRule {
   let asked: Promise<Seat> | undefined;
   let seat: Seat = "no";
-  const handsOn = d.callerCap === HANDS_ON;
+  const handsOn = d.callerCap === HANDS_ON || d.takesOver === true;
   return {
     async check() {
       seat = await (asked ??= d.ask());
@@ -43,9 +53,10 @@ export function seatRule(d: {
 
 /**
  * The host writes only where the project's own grant already is. A project somebody's Assistant made has none on its folder and channel, because its person owns both. That person then gives the role with
- * their own right, and access checks them like any share. Never an agent: what it may not share stays refused.
+ * their own right, and access checks them like any share. Never an agent: what it may not share stays refused. A page only its owner can open answers the host as if it were not there: it is tried again too, and
+ * somebody who can not open it gets that same answer.
  */
 export function triesAsPerson(d: { cap: string; name: string; byPerson: boolean; code: string | undefined }): boolean {
   if (!d.byPerson || d.cap !== "projects.members.set" || d.name !== "access.share") return false;
-  return d.code === "permission.no_grant" || d.code === "permission.not_contained";
+  return d.code === "permission.no_grant" || d.code === "permission.not_contained" || d.code === "validation.not_found";
 }

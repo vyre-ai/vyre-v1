@@ -37,7 +37,7 @@ declare global {
 }
 
 /** The surfaces the stand-in registry knows. Others are "not registered yet" and show their name. */
-const KNOWN = new Set(["room", "work", "mail", "goal", "forum", "team", "data"]);
+const KNOWN = new Set(["room", "work", "mail", "goal", "forum", "team", "data", "tasks"]);
 
 window.vyreShell = {
   start(el, theme, patch, counts, place, spend, reads, fail) {

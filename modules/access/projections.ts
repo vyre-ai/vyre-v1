@@ -415,9 +415,15 @@ export function decisionSnapshot(store: AccessStore): AccessSnapshot {
   if (kept) return kept;
   const had = DECISIONS.get(store);
   if (had && had.epoch === store.epoch) return had.snap;
-  const snap = withRoleGrants(store.buildSnapshot(), store, space.id);
+  const snap = builtDecisionSnapshot(store);
   DECISIONS.set(store, { epoch: store.epoch, snap });
   return snap;
+}
+
+/** The same, always built from the store as it is this moment: for a handler that tries a change out and takes it back. */
+export function builtDecisionSnapshot(store: AccessStore): AccessSnapshot {
+  const space = [...store.resources.values()].find((r) => r.type === "space");
+  return space ? withRoleGrants(store.buildSnapshot(), store, space.id) : store.buildSnapshot();
 }
 
 const GRANT_COLS = [

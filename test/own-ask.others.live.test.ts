@@ -47,7 +47,7 @@ test("what an agent asked in a shared chat is a card for the asker, and nothing 
   };
   assert.deepEqual(await cards(owner), [taskId], "the asker has the card");
 
-  for (const [n, p] of people.entries()) {
+  for (const p of people) {
     const who = as(d, p.token);
     assert.equal((await who("threads.get", { threadId })).status === 200, false, "not in the chat yet");
     assert.deepEqual((await who("tasks.needs_you", { askedIn: threadId })).data, { items: [], total: 0 });
@@ -91,9 +91,7 @@ test("what an agent asked in a shared chat is a card for the asker, and nothing 
     // an admin can open the request's own chat: its title says nothing of what is asked
     if (thread.status === 200) assert.equal(thread.data.thread.title, "A request that waits for a yes");
     assert.notEqual((await who("tasks.assign", { taskId, slot: "approver", to: { kind: "person", id: p.id } })).status, 200, "and can not take it over");
-    const got = await who("tasks.get", { taskId });
-    if (n === 1) assert.equal(got.data.task.title, "A private request", "an admin sees that it waits");
-    else assert.notEqual(got.status, 200);
+    assert.equal((await who("tasks.get", { taskId })).status, 404, "nor an admin sees that it is there");
     assert.notEqual((await who("tasks.act", { taskId, action: "approve" })).status, 200, "and can not say yes");
   }
   assert.deepEqual(await cards(owner), [taskId], "it still waits for the asker");

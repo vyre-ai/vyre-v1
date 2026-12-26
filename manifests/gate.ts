@@ -295,12 +295,13 @@ export default defineManifest({
     ),
     write(
       "gate.grants.set",
-      "Replace what an automation may send without a hold, for its definition as saved now. A person pressing Save or Turn on writes rows for the outward steps it names; anyone else leaves the automation with none",
+      "Replace what an automation may send without a hold, for its definition as saved now. A person pressing Save or Turn on writes rows for the outward steps it names; anyone else leaves the automation with none. carry moves the rows of fromHash to defHash and adds none",
       {
         in: {
           automationId: id.automation,
           defHash: t.str(),
-          press: t.enm("save", "on"),
+          press: t.enm("save", "on", "carry"),
+          fromHash: t.opt(t.str()),
           steps: t.arr(
             t.obj({ stepId: t.str(), act: actKey, targets: t.arr(t.str()), computed: t.bool(), changed: t.bool(), person: t.opt(t.bool()), unknown: t.opt(t.bool()) }),
           ),

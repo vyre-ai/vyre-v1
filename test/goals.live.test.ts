@@ -376,6 +376,8 @@ test(
         ).catch(async (e: Error) => {
           throw new Error(`${e.message} ACTIVITY ${await activityOf(w.d, goalId)}`);
         });
+        // the lead ends this answer before the next check-in: one that comes while it still answers starts no turn and is asked again a minute later, and this clock stands still
+        await waitFor(async () => (settled(w.d) ? true : null), 30_000, () => `wakes ${wakesOf(w.d)} queue ${queueOf(w.d)}`);
       }
       stopPoll();
       const flat = (await goalOf(w.d, goalId)).goal;

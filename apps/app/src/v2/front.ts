@@ -23,6 +23,7 @@ export const PLACES: Readonly<Record<string, string>> = {
   agents: "w/team",
   vault: "w/vault",
   settings: "w/settings",
+  tasks: "w/tasks",
   sites: "w/apps",
   forms: "w/apps",
 };
@@ -105,10 +106,15 @@ function stayOld(): null {
 
 /** The address to show instead, or null to leave this one as it is. */
 export function frontAddress({ pathname, search, hash }: Address): string | null {
-  const moved = OLD_PAGE_OF[pathname.replace(/^\/|\/+$/g, "")];
+  const whole = pathname.replace(/^\/|\/+$/g, "");
+  const moved = OLD_PAGE_OF[whole];
   if (moved) {
-    if (!keepsOld(search)) stayOld();
-    return `${moved.path}${search}${moved.hash}`;
+    const asked = keepsOld(search);
+    if (asked || !Object.hasOwn(PLACES, whole)) {
+      if (!asked) stayOld();
+      return `${moved.path}${search}${moved.hash}`;
+    }
+    leaveOld();
   }
   if (keepsOld(search)) return null;
   const first = pathname.replace(/^\/|\/+$/g, "").split("/")[0]!;
@@ -122,10 +128,10 @@ export function frontAddress({ pathname, search, hash }: Address): string | null
     const place = placeOfThing(link.kind, link.id);
     return place === null ? stayOld() : `${placePath(place)}${search}`;
   }
-  const whole = pathname.replace(/^\/|\/+$/g, "");
   if (OLD_ONLY.has(whole)) return stayOld();
   if (!Object.hasOwn(PLACES, whole)) return null;
   const target = parseHash(hash);
+  if (target.screen === "tasks.my-work") return `${placePath(PLACES["tasks"]!)}${search}`;
   const thing = subjectOf(target);
   if (thing) {
     const place = placeOfThing(thing.type, thing.id);

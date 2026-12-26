@@ -91,6 +91,7 @@ export const GOAL_KINDS: Readonly<Record<string, { tier: Tier; icon: TimelineIco
   ended: { tier: "milestone", icon: "flag" },
   retro: { tier: "milestone", icon: "flag" },
   extended: { tier: "milestone", icon: "edit" },
+  agent_deleted: { tier: "problem", icon: "warn" },
   checklist: { tier: "milestone", icon: "check" },
   waiting: { tier: "milestone", icon: "ask" },
   answered: { tier: "milestone", icon: "ask" },

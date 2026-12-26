@@ -3,6 +3,7 @@
 // @reads /modules/projects/migrations/0003_overview.sql
 // @reads /modules/projects/migrations/0004_archive.sql
 // @reads /modules/projects/migrations/0005_mark.sql
+// @reads /modules/projects/migrations/0006_from_channel.sql
 // Projects: rows, ports to the modules a project works through, and the plan arithmetic (spec 3.4, 2.12; ARCH 7.4).
 // A project is a record of the `project` type (or a type cloned from it): its fields live in records. This module keeps what only the project knows (channel, folder, roles, stages, the start of a
 // task, dependency arrows, cascade proposals, the status update, pins). Tasks are owned by module tasks and are read through tasks.list; the due date is the task's own.
@@ -43,7 +44,10 @@ export interface ProjectsCtx {
     action: { perm: string | null; level: Level },
     resource: { type: string; id: string | null },
   ): { effect: "allow" | "deny" | "hold" };
-  log: { warn(msg: string, attrs?: Record<string, unknown>): void };
+  log: {
+    info(msg: string, attrs?: Record<string, unknown>): void;
+    warn(msg: string, attrs?: Record<string, unknown>): void;
+  };
 }
 
 type Row = Record<string, unknown>;
@@ -82,7 +86,7 @@ export const isPerson = (ctx: Pick<ProjectsCtx, "principal" | "actingFor">): boo
 
 // ---- schema ----
 
-const SCHEMA = ["0001_projects.sql", "0002_links.sql", "0003_overview.sql", "0004_archive.sql", "0005_mark.sql"].flatMap((file) =>
+const SCHEMA = ["0001_projects.sql", "0002_links.sql", "0003_overview.sql", "0004_archive.sql", "0005_mark.sql", "0006_from_channel.sql"].flatMap((file) =>
   readFileSync(new URL(`./migrations/${file}`, import.meta.url), "utf8")
     .split("\n")
     .filter((l) => !l.trimStart().startsWith("--"))
@@ -102,6 +106,7 @@ export function ensure(db: Db): void {
     db.all("SELECT templateId FROM projects_page_template WHERE templateId = ?", "probe");
     db.all("SELECT projectId FROM projects_archived WHERE projectId = ?", "probe");
     db.all("SELECT projectId FROM projects_mark WHERE projectId = ?", "probe");
+    db.all("SELECT key FROM projects_from_channel WHERE key = ?", "probe");
   } catch {
     for (const stmt of SCHEMA) db.run(stmt);
   }
@@ -338,6 +343,62 @@ export function saveMember(db: Db, projectId: string, m: Member): void {
     m.role,
     m.kind,
     m.since,
+  );
+}
+
+// ---- a channel becoming a project (handlers/from-channel.ts) ----
+
+export interface ChannelMove {
+  /** What the things it makes are made with, so asking again finds them. */
+  key: string;
+  channelId: string;
+  /** Who began it: the record is theirs, so only they can finish it. */
+  who: string;
+  type: string;
+  title: string;
+  /** The channel was open to the whole Space. */
+  open: boolean;
+  /** The channel was put away: its project is put away too, as the very last step, because a project that is put away takes no more changes. */
+  asleep: boolean;
+  folderId?: string | undefined;
+  recordId?: string | undefined;
+  done: boolean;
+}
+const toMove = (r: Row): ChannelMove => ({
+  key: str(r["key"]),
+  channelId: str(r["channelId"]),
+  who: str(r["who"]),
+  type: str(r["type"]),
+  title: str(r["title"]),
+  open: num(r["open"]) === 1,
+  asleep: num(r["asleep"]) === 1,
+  folderId: optStr(r["folderId"]),
+  recordId: optStr(r["recordId"]),
+  done: num(r["done"]) === 1,
+});
+/** The newest one: a channel is begun again when whoever began it is gone. */
+export function moveOf(db: Db, channelId: string): ChannelMove | undefined {
+  const rows = db.all("SELECT * FROM projects_from_channel WHERE channelId = ? ORDER BY rowid DESC LIMIT 1", channelId) as Row[];
+  return rows[0] ? toMove(rows[0]) : undefined;
+}
+export function moveOfRecord(db: Db, recordId: string): ChannelMove | undefined {
+  const rows = db.all("SELECT * FROM projects_from_channel WHERE recordId = ?", recordId) as Row[];
+  return rows[0] ? toMove(rows[0]) : undefined;
+}
+export function saveMove(db: Db, m: ChannelMove): void {
+  db.run(
+    `INSERT INTO projects_from_channel (key, channelId, who, type, title, open, asleep, folderId, recordId, done) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(key) DO UPDATE SET who = excluded.who, folderId = excluded.folderId, recordId = excluded.recordId, done = excluded.done`,
+    m.key,
+    m.channelId,
+    m.who,
+    m.type,
+    m.title,
+    m.open ? 1 : 0,
+    m.asleep ? 1 : 0,
+    m.folderId ?? null,
+    m.recordId ?? null,
+    m.done ? 1 : 0,
   );
 }
 export function dropMember(db: Db, projectId: string, principal: string): boolean {
@@ -644,15 +705,18 @@ export function addFiled(db: Db, projectId: string, threadId: string, at: number
   );
 }
 
-/** The answer a keyed call already gave, if any. */
-export function keyed<T>(db: Db, key: string | undefined, cap: string): T | undefined {
+type Caller = Pick<ProjectsCtx, "db" | "principal" | "actingFor">;
+/** A key belongs to whoever sent it: anybody can send the same one, and what they get is never somebody else's answer. */
+export const ownKey = (ctx: Caller, key: string): string => `${me(ctx)} ${key}`;
+/** The answer this caller already got with this key, if any. */
+export function keyed<T>(ctx: Caller, key: string | undefined, cap: string): T | undefined {
   if (key === undefined) return undefined;
-  const r = (db.all("SELECT result FROM projects_key WHERE key = ? AND cap = ?", key, cap) as Row[])[0];
+  const r = (ctx.db.all("SELECT result FROM projects_key WHERE key = ? AND cap = ?", ownKey(ctx, key), cap) as Row[])[0];
   return r ? parseJson<T | undefined>(r["result"], undefined) : undefined;
 }
-export function remember(db: Db, key: string | undefined, cap: string, result: unknown): void {
+export function remember(ctx: Caller, key: string | undefined, cap: string, result: unknown): void {
   if (key === undefined) return;
-  db.run("INSERT OR REPLACE INTO projects_key (key, cap, result) VALUES (?, ?, ?)", key, cap, JSON.stringify(result));
+  ctx.db.run("INSERT OR REPLACE INTO projects_key (key, cap, result) VALUES (?, ?, ?)", ownKey(ctx, key), cap, JSON.stringify(result));
 }
 
 // ---- tasks (module tasks owns them) ----

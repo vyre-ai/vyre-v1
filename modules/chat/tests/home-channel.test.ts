@@ -1,80 +1,47 @@
-// The Space's first channel (owner D22, 3 Nov): every Team Space has #vyre, with everyone already in the Space; a new member joins it as a step of their join. An older Space keeps its
-// #general (Console offers the rename) and gets no second channel. A Personal Space has none. Only another capability may run the join step.
+// The Space's first channel is gone (Ivan, 25 Dec 2026): an empty one is put away, one with writing in it is left for the move to projects, and joining puts nobody in a channel.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { harness, DANA, LEO, MAYA } from "../fixtures/harness.ts";
+import { harness, LEO } from "../fixtures/harness.ts";
 import { handlers } from "../handlers/index.ts";
-import { ensureHome } from "../handlers/home-channel.ts";
+import { putAwayEmptyHome } from "../handlers/home-channel.ts";
 
-const team = (kind = "team") => ({
-  "spaces.get": () => ({ space: { id: "spc_chattest", name: "Northwind", kind, owner: DANA } }),
-  "access.principals.list": () => ({
-    principals: [
-      { id: DANA, kind: "person", status: "active" },
-      { id: MAYA, kind: "person", status: "active" },
-    ],
-  }),
-});
-const members = (h: ReturnType<typeof harness>, thread: string): string[] =>
-  (
-    h.rows("SELECT principal FROM chat_thread_member WHERE thread = ? AND deleted_at IS NULL", thread) as {
-      principal: string;
-    }[]
-  )
-    .map((r) => r.principal)
-    .sort();
+type H = ReturnType<typeof harness>;
+const make = async (h: H, name: string): Promise<{ channelId: string; mainThreadId: string }> =>
+  ((await handlers["channels.create"](h.ctx, { name, visibility: "public" } as never)) as { channel: { channelId: string; mainThreadId: string } }).channel;
+const archived = (h: H, id: string): number => (h.rows("SELECT archived FROM chat_channel WHERE id = ?", id)[0] as { archived: number }).archived;
+const age = (h: H): void => void h.ctx.db.run("UPDATE chat_channel SET createdAt = createdAt - 90000000");
 
-test("a Team Space gets #vyre, public, with everyone already in it; a second run changes nothing", async () => {
-  const h = harness({ calls: team(), principal: { kind: "service", id: "svc_host" } });
-  const made = await ensureHome(h.ctx);
-  assert.equal(made?.made, true);
-  assert.equal(made?.channel.name, "vyre");
-  assert.equal(made?.channel.visibility, "public");
-  assert.deepEqual(members(h, made!.channel.mainThread), [MAYA, DANA].sort());
-  assert.deepEqual(
-    h.names().filter((n) => n === "channel.created"),
-    ["channel.created"],
-  );
-  h.clear();
-  const again = await ensureHome(h.ctx);
-  assert.equal(again?.made, false);
-  assert.equal(h.named("channel.created").length, 0, "no second #vyre");
-  const home = (await handlers["channels.home"](h.person(MAYA), {} as never)) as {
-    channel: { name: string; legacy: boolean };
-  };
-  assert.deepEqual({ name: home.channel.name, legacy: home.channel.legacy }, { name: "vyre", legacy: false });
+for (const name of ["vyre", "general"])
+  test(`an empty #${name} is put away once, and can be brought back`, async () => {
+    const h = harness({});
+    const ch = await make(h, name);
+    const other = await make(h, "margins");
+    assert.equal(putAwayEmptyHome(h.ctx), 0, "one made today is left alone");
+    age(h);
+    h.clear();
+    assert.equal(putAwayEmptyHome(h.ctx), 1);
+    assert.equal(archived(h, ch.channelId), 1);
+    assert.equal(archived(h, other.channelId), 0, "only the first channel");
+    assert.equal(h.named("channel.archived").length, 1);
+    assert.equal(putAwayEmptyHome(h.ctx), 0, "a second run changes nothing");
+    await handlers["channels.unarchive"](h.ctx, { channelId: ch.channelId } as never);
+    assert.equal(archived(h, ch.channelId), 0);
+  });
+
+test("a first channel somebody wrote in is left alone", async () => {
+  const h = harness({});
+  const ch = await make(h, "vyre");
+  await handlers["chat.post"](h.ctx, { threadId: ch.mainThreadId, body: "hello" } as never);
+  age(h);
+  assert.equal(putAwayEmptyHome(h.ctx), 0);
+  assert.equal(archived(h, ch.channelId), 0);
 });
 
-test("an older Space with #general keeps it: no #vyre is made, and channels.home says it is the legacy name", async () => {
-  const h = harness({ calls: team() });
-  await handlers["channels.create"](h.ctx, { name: "general", visibility: "public" } as never);
-  const out = await ensureHome(h.as({ kind: "service", id: "svc_host" }));
-  assert.equal(out?.made, false);
-  assert.equal(out?.channel.name, "general");
-  const home = (await handlers["channels.home"](h.ctx, {} as never)) as { channel: { name: string; legacy: boolean } };
-  assert.deepEqual({ name: home.channel.name, legacy: home.channel.legacy }, { name: "general", legacy: true });
-});
-
-test("a Personal Space has no first channel", async () => {
-  const h = harness({ calls: team("personal") });
-  assert.equal(await ensureHome(h.ctx), null);
-  assert.deepEqual(await handlers["channels.home"](h.ctx, {} as never), { channel: null });
-});
-
-test("the join step puts a new member in #vyre (making it when it is missing), once; a person cannot call it", async () => {
-  const h = harness({ calls: team() });
+test("a join from an older release finishes and makes no channel; a person cannot call the step", async () => {
+  const h = harness({});
+  await make(h, "margins");
   const sys = { ...h.as({ kind: "service", id: "svc_members" }), depth: 1 };
-  const first = (await handlers["channels.home_join"](sys, { personId: LEO } as never)) as {
-    channelId: string;
-    added: boolean;
-  };
-  assert.equal(first.added, true);
-  const ch = h.rows("SELECT mainThread FROM chat_channel WHERE id = ?", first.channelId)[0] as { mainThread: string };
-  assert.ok(members(h, ch.mainThread).includes(LEO));
-  const twice = (await handlers["channels.home_join"](sys, { personId: LEO } as never)) as { added: boolean };
-  assert.equal(twice.added, false, "a retry adds nobody twice");
-  await assert.rejects(
-    handlers["channels.home_join"]({ ...h.person(LEO), depth: 0 }, { personId: LEO } as never),
-    "a direct call is refused",
-  );
+  assert.deepEqual(await handlers["channels.home_join"](sys, { personId: LEO } as never), { channelId: null, added: false });
+  assert.equal(h.rows("SELECT id FROM chat_channel").length, 1, "only the one that was there");
+  await assert.rejects(handlers["channels.home_join"]({ ...h.person(LEO), depth: 0 }, { personId: LEO } as never), "a direct call is refused");
 });

@@ -72,6 +72,7 @@ const OWN_TABLES = [
   "records_version_notes",
   "records_form_visits",
   "records_value_sources",
+  "records_kept_writers",
   "records_computed",
 ];
 

@@ -28,7 +28,7 @@ t("a count of zero is not shown", () =>
       assert.deepEqual(await h.page.$$eval(".x7-state .x7-tc", (e) => e.map((x) => x.getAttribute("aria-label"))), ["3 new messages"]);
       assert.equal(await h.page.$$eval(".x7-state .sg-need", (e) => e.length), 0);
     },
-    { counts: { running: 0, needs: 0, messages: 3 } },
+    { counts: { running: 0, needs: 0, messages: 3 }, reads: { "shell.asks": [] } },
   ));
 
 t("the wall: one card per project on the Work screen, the ones that need you first, the question in amber", () =>
@@ -172,7 +172,7 @@ t("an app asking to join is counted and stands in Need you without its name or n
     { reads: { "shell.waiting": JOINING } },
   ));
 
-t("Team opens from its tab, See tasks opens the task list, and + offers the Dashboard a company does not have yet", () =>
+t("Team opens from its tab, and + offers the Dashboard a company does not have yet", () =>
   withShell(
     async (h) => {
       await h.page.click(".x7-scrn button.add");
@@ -182,8 +182,6 @@ t("Team opens from its tab, See tasks opens the task list, and + offers the Dash
       await h.page.click(".x7-scrn button.add");
       await h.page.click('.x7-addm [data-act="add-screen"]');
       assert.deepEqual(await texts(h, ".x7-scrn button.on"), ["Screen 3"]);
-      await h.page.click('[data-act="see-tasks"]');
-      assert.ok((await h.page.evaluate(() => window.__shell.log)).includes("older tasks"));
       await h.page.click('.x7-scrn [data-k="team"]');
       await h.page.waitForSelector('[data-stub="team"]');
     },
@@ -211,3 +209,12 @@ t("New project in the + menu asks for a name and starts it", () =>
     const made = (await h.page.evaluate(() => window.__shell.acts)).filter((a) => a.a === "shell.project.start");
     assert.deepEqual(made.map((a) => (a.input as { name: string }).name), ["Intake"]);
   }));
+
+t("See tasks opens the Tasks window, also for a person no old page opens for", () =>
+  withShell(
+    async (h) => {
+      await h.page.click('[data-act="see-tasks"]');
+      await h.page.waitForSelector('[data-stub="tasks"]');
+    },
+    { reads: { "test.older": [] } },
+  ));

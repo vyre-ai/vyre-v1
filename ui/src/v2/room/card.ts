@@ -4,6 +4,8 @@ import type { SurfaceCtx } from "../surface.ts";
 import { createAsks } from "./asks.ts";
 import type { Message, Person } from "./queries.ts";
 import { atEnd } from "./atend.ts";
+import { copyCode } from "./copy.ts";
+import { invitedViews } from "./invited.ts";
 import { putSecrets, takeSecret } from "./needs.ts";
 import { askView, firstName } from "./view.ts";
 import type { CardState } from "./view.ts";
@@ -51,11 +53,18 @@ export function createCards(root: HTMLElement, ctx: () => SurfaceCtx): Cards {
       back?.focus({ preventScroll: true });
       if (back && typing?.at != null) back.setSelectionRange(typing.at, typing.at);
     }
+    for (const place of Array.from(root.querySelectorAll<HTMLElement>("[data-asklinks]"))) place.replaceChildren(...invitedViews(state.links, thread).map((n) => materialize(root.ownerDocument, n, faces)));
     if (chat && end && !stay) chat.scrollTop = chat.scrollHeight;
   };
   // the screen's first context gives the data; the clock is the same on every later one
   let asks: ReturnType<typeof createAsks> | null = null;
   const onClick = (e: Event): void => {
+    const l = (e.target as HTMLElement).closest<HTMLElement>("[data-asklinks] [data-act]");
+    if (l?.dataset["act"] === "copy-code") return copyCode(l, ctx());
+    if (l?.dataset["act"] === "invited-done") {
+      delete state.links?.[l.dataset["id"] ?? ""];
+      return fill(true);
+    }
     const b = (e.target as HTMLElement).closest<HTMLElement>("[data-askcard] [data-act]");
     const id = b?.closest<HTMLElement>("[data-askcard]")?.dataset["askcard"];
     const ask = shown.find((a) => a.id === id);

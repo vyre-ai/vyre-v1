@@ -129,7 +129,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     if (v === 'thread' && D.thread && !lost) askRename({ u, D, ctx: () => ctx, render }, ctx.id ?? '');
     const head = el.querySelector<HTMLElement>('.at-top, .rm-top');
     const win = phoneWindow(v, ctx.id ?? '', D.behind);
-    if (head && win) putMore(head, win, ctx.older);
+    if (head && win) putMore(head, win, ctx.older, (kind) => ctx.onOpen({ kind }));
     const s = el.querySelector('.scr, .at');
     if (s) s.scrollTop = v === 'thread' && end ? s.scrollHeight : keep;
     const vf = (globalThis as unknown as { VyFaces?: { scan?: (e: HTMLElement) => void } }).VyFaces;

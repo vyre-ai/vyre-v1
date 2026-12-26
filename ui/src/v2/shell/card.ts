@@ -85,8 +85,10 @@ export function panelHtml(p: Project, openAsk: string | null, missed: MissedStat
   /* before Start the card says who is behind it: the lead's face and what they did */
   const lead = ask?.start ? p.team[0] : undefined;
   const behind = lead ? `<span class="x7-who">${faceHtml(lead, 24)}<span>${esc(p.line)}</span></span>` : "";
+  const rest = ask?.allows?.rest ? ` <span class="x7-rest" data-act="open-project" data-id="${esc(p.id)}" role="button" tabindex="0">and ${ask.allows.rest} more</span>` : "";
+  const detail = ask?.allows?.text ?? ask?.detail;
   const foot = open && ask
-    ? `<span class="x7-pask on${own ? " go" : ""}">${behind}<b>${esc(ask.text)}</b>${ask.detail ? `<span>${esc(ask.detail)}</span>` : ""}${ask.missed ? missedHtml("card", ask.missed, missed, now) : `<span class="x7-paskb"><span class="x7-b1" data-act="approve" data-ask="${esc(ask.id)}" data-stop="1" role="button" tabindex="0">${esc(ask.action)}</span><span class="x7-b2 x7-bi" data-act="open-project" data-id="${esc(p.id)}" role="button" tabindex="0" aria-label="Details" title="Details">${ic("right")}</span></span>`}</span>`
+    ? `<span class="x7-pask on${own ? " go" : ""}">${behind}<b>${esc(ask.text)}</b>${detail ? `<span>${esc(detail)}${rest}</span>` : ""}${ask.missed ? missedHtml("card", ask.missed, missed, now) : `<span class="x7-paskb"><span class="x7-b1" data-act="approve" data-ask="${esc(ask.id)}" data-stop="1" role="button" tabindex="0">${esc(ask.action)}</span><span class="x7-b2 x7-bi" data-act="open-project" data-id="${esc(p.id)}" role="button" tabindex="0" aria-label="Details" title="Details">${ic("right")}</span></span>`}</span>`
     : (ask
       ? `<span class="x7-pask" data-act="card-ask" data-id="${esc(p.id)}" role="button" tabindex="0">${esc(ask.text)}</span>`
       : `<span class="x7-pline">${esc(p.line)}</span>`) + roadHtml(p);

@@ -53,7 +53,7 @@ test("a refusal shows as the product says it, and the field stays open", async (
   const refuse = Object.assign(new Error("x"), { sentence: "That code is not right. Check it and try again." });
   const { el } = await open(base, async () => { throw refuse; });
   press(el, "x-licopen");
-  type(el, "liccode", "bad");
+  type(el, "liccode", "WRONG-CODE-0123456789");
   press(el, "x-licgo");
   await flush();
   assert.ok(words(el).includes("That code is not right. Check it and try again."));
@@ -123,4 +123,28 @@ test("somebody who came to enter a code finds the field already open", async () 
 test("a free person who pressed Enter a license code gets the field, not an empty page", async () => {
   const { el } = await open({ state: "free", notice: null, sends: SENDS }, undefined, ["still", "page=general", "license"]);
   assert.match(el.innerHTML, /data-in="liccode"/);
+});
+
+test("Enter in the code field does what Activate does, once; an empty field sends nothing", async () => {
+  const { el, acts } = await open({ ...base, state: "lapsed", notice: "Vyre is lapsed." }, async () => ({ ok: true }));
+  press(el, "x-licopen");
+  const enter = () => { for (const f of el._l["keydown"] ?? []) f({ key: "Enter", target: { dataset: { in: "liccode" }, closest: () => null }, preventDefault() {} }); };
+  enter();
+  assert.ok(!acts.some((a) => a.a === "settings.license-activate"));
+  type(el, "liccode", "LIC-SECRET-0123456789");
+  enter();
+  enter();
+  await flush();
+  assert.deepEqual(acts.filter((a) => a.a === "settings.license-activate").map((a) => a.input), [{ code: "LIC-SECRET-0123456789" }]);
+});
+
+test("half a pasted code is answered in plain words, is not sent, and the field stays open", async () => {
+  const { el, acts } = await open(base);
+  press(el, "x-licopen");
+  type(el, "liccode", "NOT-A-REAL");
+  press(el, "x-licgo");
+  await flush();
+  assert.ok(words(el).includes("That does not look like a license code. Check it and try again."));
+  assert.ok(el.innerHTML.includes('data-in="liccode"'));
+  assert.ok(!acts.some((a) => a.a === "settings.license-activate"));
 });

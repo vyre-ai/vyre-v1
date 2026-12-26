@@ -15,6 +15,7 @@ import type { ErrorCode, EventName, NextStep, TraceContext, VyreError } from "..
 import type { Tx } from "../../../kernel/src/store/projection.ts";
 import { StoreError } from "../../../kernel/src/store/types.ts";
 import type { FieldDef, Store, StoredRecord, TypeDef } from "../../../kernel/src/store/types.ts";
+import { keptWriter, lastWrite } from "./kept-writer.ts";
 import { mapError, toRow } from "./write.ts";
 import type { RecordRow, WriteCtx, WriteHandlers } from "./write.ts";
 
@@ -279,6 +280,20 @@ const sourceOf = (r: SourceDb): ValueSource => ({
   ...(r.link ? { link: r.link } : {}),
 });
 
+/** Where the value a field holds now comes from. */
+export function sourceOfValue(tx: Tx, type: string, rec: Pick<StoredRecord, "id" | "updated_at">, field: string): ValueSource {
+  ensureReviewTables(tx);
+  const row = tx.get<SourceDb>("SELECT * FROM records_value_sources WHERE type = ? AND id = ? AND field = ?", type, rec.id, field);
+  // Whoever the field clock names wrote it last, and it counts; a value that was only moved here keeps the one who wrote it.
+  const last = lastWrite(tx, type, rec.id, field);
+  const writer = last && (keptWriter(tx, type, rec.id, field, last.hlc) ?? last.actor);
+  const at = (last && parseHlc(last.hlc)?.ms) ?? rec.updated_at;
+  // The newest writer wins. A proposal stands until someone else writes after it (and after its review, which may put the value back).
+  if (row && (writer === undefined || writer === row.actor || at <= Math.max(row.at, row.reviewed_at ?? 0))) return sourceOf(row);
+  const actor = writer ?? "unknown";
+  return { kind: kindOfActor(actor), actor, at, state: "counted" };
+}
+
 /**
  * A form was sent in. The write itself is made by the host, so the values it just wrote are kept as coming from a form:
  * without this a stranger\u0027s words read as ours.
@@ -499,33 +514,7 @@ export function createReviewHandlers(deps: RvDeps): ReviewHandlers {
         const def = await needType(store, input.type);
         fieldOf(def, input.field);
         const rec = await need(input.type, input.recordId);
-        const row = tx.get<SourceDb>(
-          "SELECT * FROM records_value_sources WHERE type = ? AND id = ? AND field = ?",
-          input.type,
-          input.recordId,
-          input.field,
-        );
-        // Whoever the field clock names wrote it last, and it counts.
-        let writer: string | undefined;
-        let at = rec.updated_at;
-        try {
-          const c = tx.get<{ hlc: string; actor: string }>(
-            `SELECT hlc, actor FROM "rt_${input.type}__fm" WHERE id = ? AND field = ?`,
-            input.recordId,
-            input.field,
-          );
-          if (c) {
-            writer = c.actor;
-            at = parseHlc(c.hlc)?.ms ?? at;
-          }
-        } catch {
-          /* no clock table yet */
-        }
-        // The newest writer wins. A proposal stands until someone else writes after it (and after its review, which may put the value back).
-        if (row && (writer === undefined || writer === row.actor || at <= Math.max(row.at, row.reviewed_at ?? 0)))
-          return { source: sourceOf(row) };
-        const actor = writer ?? "unknown";
-        return { source: { kind: kindOfActor(actor), actor, at, state: "counted" } };
+        return { source: sourceOfValue(tx, input.type, rec, input.field) };
       }),
 
     "records.values.pending": (ctx, input) =>

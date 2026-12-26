@@ -130,7 +130,13 @@ export function fakeFiles(clock: { t: number }) {
     // what a fresh start would take: an empty Space unless a test says otherwise
     "host.hook.call.files.fresh_start": () => ({ files: [], go: 0 }),
     "host.hook.call.files.fresh_start_plan": () => ({ moves: [] }),
+    "host.hook.call.files.fresh_start_close": () => ({ left: 0 }),
+    "host.hook.call.terminal.fresh_start": () => ({ folders: 0, people: 0 }),
     "host.hook.call.memory.fresh_start": () => ({ stay: 0, go: 0, moveOut: 0 }),
+    "host.hook.call.backup.fresh_start": () => ({ backupId: "bkp_test" }),
+    "host.hook.call.chat.fresh_start_clear": () => ({ held: false, ids: [], left: 0 }),
+    "host.hook.call.memory.fresh_start_clear": () => ({ held: false, moved: 0, erased: 0 }),
+    "host.hook.call.search.fresh_start_clear": () => ({ done: true }),
     "host.hook.call.chat.fresh_start": () => ({ chats: 0, channels: 0, messages: 0 }),
     // the Vault's list of what the caller may use, asked before a key is named in an address: no items unless a test says otherwise
     "vault.items.list": () => ({ items: [] }),

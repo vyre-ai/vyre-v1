@@ -1,5 +1,6 @@
 // Every piece of data the room reads and every action it takes. Text in these shapes comes from outside: the view sets it as text only.
 
+import type { Invited } from "./invited.ts";
 import type { Replies } from "./replies.ts";
 import type { PauseState } from "../pause.ts";
 
@@ -224,7 +225,7 @@ export interface Actions {
   "room.answer.question": { in: { thread: string; block: string; keys: string[]; text?: string }; out: { ok: boolean } };
   "room.plan.approve": { in: { thread: string; plan: string }; out: { ok: boolean } };
   "room.plan.reject": { in: { thread: string; plan: string }; out: { ok: boolean } };
-  "room.answer": { in: { thread: string; ask: string; answer: "yes" | "no"; digest?: string }; out: { ok: boolean } };
+  "room.answer": { in: { thread: string; ask: string; answer: "yes" | "no"; digest?: string }; out: { ok: boolean; invited?: Invited } };
   /** gives a missing key; the values go to the Vault and nowhere else */
   "room.key.give": { in: { id: string; values: { key: string; value: string }[]; audience: "asker" | "anyone"; folder?: string }; out: { ok: boolean } };
   /** gives the access asked for, at the level the card says */

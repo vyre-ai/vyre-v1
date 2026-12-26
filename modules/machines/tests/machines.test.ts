@@ -18,6 +18,7 @@ import {
   world,
 } from "../fixtures/world.ts";
 import { compact } from "../projections.ts";
+import { bindMachines } from "../seams.ts";
 
 const SRV = "srv_berlin1";
 const ILIAN_MAC = "device:dev_ilianmac";
@@ -687,4 +688,20 @@ test("the Space's own server is one machine: its network row (role space, srv_lo
   w.feed("space", "space", "Northwind server", report({ cpu: 30, mem: 55, cores: 8, can: ["docker"], turns: 0 }));
   const list = await w.call("machines.list", {}, admin);
   assert.deepEqual(list.machines.map((m: any) => m.machineId).sort(), ["space", "srv_quiet1"]);
+});
+
+test("the doctor is not run for a caller that does not show its findings, and still is for everyone else", async () => {
+  const w = fleet();
+  let ran = 0;
+  bindMachines({ findings: async () => (ran++, [{ key: "web", state: "healthy", detail: "Answers", next: "Nothing to do" }]) });
+  try {
+    const lean = await w.call("machines.get", { machineId: "space", doctor: false }, admin);
+    assert.equal(ran, 0);
+    assert.ok(!lean.findings.some((f: { key: string }) => f.key.startsWith("doctor.")));
+    const full = await w.call("machines.get", { machineId: "space" }, admin);
+    assert.equal(ran, 1);
+    assert.ok(full.findings.some((f: { key: string }) => f.key === "doctor.web"));
+  } finally {
+    bindMachines(null);
+  }
 });

@@ -122,7 +122,7 @@ test(
 );
 
 test(
-  "somebody who manages the task takes an approval back from the person it waits on: the hold follows, and that person can no longer answer it",
+  "an approval handed on is not taken back by the owner; the person it waits on gives it back: the hold follows, and that person can no longer answer it",
   { timeout: 90_000 },
   async () => {
     const s = await bootSpace();
@@ -151,8 +151,8 @@ test(
         20_000,
         () => hostLog(s.d),
       );
-      const giveTo = async (id: string, moves: number) => {
-        const r = await s.as(MAC, "tasks.assign", { taskId: hold.taskId, slot: "approver", to: { kind: "person", id } });
+      const giveTo = async (id: string, moves: number, by = MAC) => {
+        const r = await s.as(by, "tasks.assign", { taskId: hold.taskId, slot: "approver", to: { kind: "person", id } });
         assert.equal(r.status, 200, JSON.stringify(r.data));
         return waitFor(
           async () => {
@@ -167,10 +167,14 @@ test(
         );
       };
       await giveTo("usr_noah", 1);
-      // it waits on Noah now, so Olivia is not its approver any more: she may move it because she manages the task
-      const all = await giveTo("usr_olivia", 2);
+      // it waits on Noah now. Olivia owns the Space and her agent asked, and neither lets her take it back: refused in words, and the task still says Noah, as the held act does
+      const take = await s.as(MAC, "tasks.assign", { taskId: hold.taskId, slot: "approver", to: { kind: "person", id: "usr_olivia" } });
+      assert.notEqual(take.status, 200, "Olivia does not take it back");
+      const held = (await s.as(NOAH, "tasks.get", { taskId: hold.taskId })).data.task;
+      assert.equal(held.approver?.id, "usr_noah", "the task and the held act name the same person");
+      const all = await giveTo("usr_olivia", 2, NOAH);
       const back = all.find((p) => p.to.id === "usr_olivia");
-      assert.deepEqual([back?.from.id, back?.by], ["usr_noah", "usr_olivia"]);
+      assert.deepEqual([back?.from.id, back?.by], ["usr_noah", "usr_noah"]);
       const old = await s.as(NOAH, "tasks.act", { taskId: hold.taskId, action: "approve" });
       assert.notEqual(old.status, 200, "Noah can no longer answer it");
       const now = await s.as(MAC, "tasks.act", { taskId: hold.taskId, action: "approve" });

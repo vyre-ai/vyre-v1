@@ -48,7 +48,7 @@ export interface ThreadDef {
   people?: string[];
 }
 
-export function harness(o: { projects?: Record<string, string[]>; threads?: Record<string, ThreadDef>; guests?: string[]; tasks?: Record<string, string>; done?: string[]; unchecked?: string[]; selfChecked?: string[]; histories?: Record<string, [string, string][]>; checkers?: Record<string, string>; skills?: Record<string, { tier: string; files?: number; own?: boolean }>; /** What agents themselves may open, whoever they act for. */ agentProjects?: string[] } = {}) {
+export function harness(o: { projects?: Record<string, string[]>; threads?: Record<string, ThreadDef>; guests?: string[]; /** Who is in the company; not known without it. */ members?: string[]; tasks?: Record<string, string>; done?: string[]; unchecked?: string[]; selfChecked?: string[]; histories?: Record<string, [string, string][]>; checkers?: Record<string, string>; skills?: Record<string, { tier: string; files?: number; own?: boolean }>; /** What agents themselves may open, whoever they act for. */ agentProjects?: string[] } = {}) {
   const saved: { by: string; text: string; source: string; keep?: boolean }[] = [];
   let turnModel = "test-model-1";
   const sqlite = new DatabaseSync(":memory:");
@@ -85,6 +85,7 @@ export function harness(o: { projects?: Record<string, string[]>; threads?: Reco
         const yes = r.type === "space" ? !o.guests?.includes(person) : who.kind === "agent" && o.agentProjects ? o.agentProjects.includes(r.id ?? "") : projects[r.id ?? ""]?.includes(person);
         return { effect: yes ? "allow" : "deny" };
       },
+      ...(o.members ? { members: () => o.members! } : {}),
       mayAll: (people, _action, r) =>
         people.every((p) => (r.type === "space" ? !o.guests?.includes(p) : projects[r.id ?? ""]?.includes(p) === true)),
       emit(name, subject, payload, opts) {

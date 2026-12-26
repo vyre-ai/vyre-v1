@@ -22,6 +22,8 @@ export interface ReportDeps {
   online(): boolean;
   /** Space policy reports.vyre. */
   policy(): Policy;
+  /** Reads the policy from the Space. Asked when the sheet opens, never on a page load. */
+  loadPolicy?(): Promise<Policy>;
   /** reports.submit. */
   submit(input: SubmitIn): Promise<SubmitResult>;
   /** reports.send_to_vyre, used when the policy is Ask and the person said yes. */
@@ -123,6 +125,17 @@ export class ReportController {
       waiting: this.deps.outbox.list().length,
     });
     this.rebuild();
+    if (this.deps.loadPolicy) {
+      this.pending.push(
+        this.deps.loadPolicy().then(
+          (policy) => {
+            this.set({ policy });
+            this.emit();
+          },
+          () => undefined,
+        ),
+      );
+    }
     if (this.deps.captureScreenshot) {
       this.pending.push(
         this.deps.captureScreenshot().then(

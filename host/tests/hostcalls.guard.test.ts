@@ -302,8 +302,13 @@ test("a guest's call may ask who reads a Forum post, as the door asks for everyb
 });
 
 test("what a fresh start would take is told only to its printout, which only the Space's owner may read", () => {
-  for (const module of ["files", "memory", "chat"])
+  for (const module of ["files", "memory", "chat", "terminal"])
     assert.deepEqual(MODULE_PATH_CALL[`${module}.fresh_start`], ["agents.fresh_start.preview"], module);
   for (const call of ["files.fresh_start_plan", "files.fresh_start_move", "access.fresh_start_move"])
-    assert.deepEqual(MODULE_PATH_CALL[call], ["agents.fresh_start.move_files"], call);
+    assert.deepEqual(MODULE_PATH_CALL[call], ["agents.fresh_start.move_files", "agents.fresh_start.run"], call);
+  for (const call of ["backup.fresh_start", "files.fresh_start_close"])
+    assert.deepEqual(MODULE_PATH_CALL[call], ["agents.fresh_start.run"], call);
+  for (const call of ["chat.fresh_start_clear", "memory.fresh_start_clear"])
+    assert.deepEqual(MODULE_PATH_CALL[call], ["agents.fresh_start.run", "host.hook.periodic.agents.erase_job"], call);
+  assert.deepEqual(MODULE_PATH_CALL["search.fresh_start_clear"], ["host.hook.periodic.agents.erase_job"]);
 });

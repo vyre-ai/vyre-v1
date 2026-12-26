@@ -21,6 +21,11 @@ const rows = new Map(
     row("fld_open", "folder", "rec_open"),
     // the folder itself was closed, its record was not
     row("fld_half", "folder", null, "rec_half"),
+    // only a folder inside an open project was closed
+    row("fld_wages", "folder", null, "fld_open"),
+    row("fld_wages_sub", "folder", "fld_wages"),
+    row("fil_wages", "file", "fld_wages"),
+    row("fil_wages_deep", "file", "fld_wages_sub"),
     row("fld_mine", "folder", null),
     row("fil_closed", "file", "fld_closed"),
     row("fil_deep", "file", "fld_sub"),
@@ -42,6 +47,17 @@ test("what is in a closed one is not moved out, not even into another project, n
     assert.match(file(f, to) ?? "", /stays in that folder/, `${f} to ${to}`);
   assert.match(folder("fld_sub", "fld_open") ?? "", /stays in that folder/);
   assert.match(ask("file.restored", { fileId: "fil_closed", folderId: "fld_open", movedTo: "fld_open" }) ?? "", /stays in that folder/);
+});
+test("what is in a closed folder inside an open project does not leave the project; the closed folder itself may, for it stays closed", () => {
+  for (const f of ["fil_wages", "fil_wages_deep"]) assert.match(file(f, "fld_projects") ?? "", /stays in that project/, f);
+  assert.match(folder("fld_wages_sub", "fld_projects") ?? "", /stays in that project/);
+  assert.match(ask("item.moved", { resource: { type: "file", id: "fil_wages" }, toFolderId: "fld_mine" }) ?? "", /stays in that project/);
+  const find = (id: string): ResourceRow | undefined => (id === "fil_shelf" ? row("fil_shelf", "file", "fld_mine") : rows.get(id));
+  assert.match(staysPut(find, "fil_shelf", "fld_projects", NOAH, "fld_wages") ?? "", /stays in that project/, "one on a shelf");
+  assert.equal(folder("fld_wages", "fld_projects"), null);
+  assert.equal(file("fil_wages", "fld_wages_sub"), null);
+  assert.equal(file("fil_wages", "fld_open"), null, "inside the project it moves as always");
+  assert.equal(file("fil_open", "fld_projects"), null, "what lies beside it is not held");
 });
 test("inside it, into it, and out of an open one, things move as always", () => {
   assert.equal(file("fil_closed", "fld_sub"), null);

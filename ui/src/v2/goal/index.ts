@@ -2,7 +2,6 @@
 // All state lives inside mount; every effect goes through ctx.data.act; text from data is escaped in view.ts.
 import type { Surface, SurfaceCtx, SurfaceTarget } from "../surface.ts";
 import { keep } from "./keep.ts";
-import { CHECKIN } from "./queries.ts";
 import type { Activity, Board, Earlier, GoalSnap, Note, Piece, WhoId } from "./queries.ts";
 import { addEarlier, joinPages } from "./timeline.ts";
 import { goalPane, newUi, planView, tile, typedDollars, typedNumber } from "./view.ts";
@@ -88,7 +87,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
   };
 
   /** Start, Pause, Carry on, the budget and the number say why when they are refused; every other action is put right by the read that follows. */
-  const control = async (name: "goal.go" | "goal.pause" | "goal.resume" | "goal.budget" | "goal.number", input: Record<string, unknown> = {}): Promise<void> => {
+  const control = async (name: "goal.go" | "goal.pause" | "goal.resume" | "goal.budget" | "goal.number" | "goal.answer", input: Record<string, unknown> = {}): Promise<void> => {
     ui.notice = "";
     try {
       await ctx.data.act(name, { id: id(), ...input });
@@ -175,6 +174,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
         ui.budEdit = "money";
       }
     }
+    if (data.snap?.stuck && !me) await readPeople(); // the two answers show only to the one who is asked
     loaded = true;
     draw();
   }
@@ -212,6 +212,8 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     const d = ready();
     if (a === "pause" || a === "resume") return void control(a === "pause" ? "goal.pause" : "goal.resume");
     if (a === "start") return void control("goal.go");
+    if (a === "answer") return void control("goal.answer", { task: b.dataset.task, key: k, ...(k === "cannot" ? { note: "Can't do this" } : {}) });
+    if (a === "mine") return void ((ui.tab = "plan"), (ui.open[`check:${k}`] = true), draw());
     if (a === "goal") open({ kind: "goal", id: id() });
     else if (a === "tab") {
       ui.tab = k as Tab;
@@ -237,14 +239,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
       }
     }
     else if (a === "open") open({ kind: b.dataset.kind ?? "", id: k });
-    else if (a === "check") {
-      const i = Number(k);
-      if (b.dataset.scope === "plan") {
-        ui.planCheck = i;
-        draw();
-      } else void act("goal.checkin", { value: i });
-      tell({ type: "checkin", value: CHECKIN[i] });
-    } else if (a === "editlim") {
+    else if (a === "editlim") {
       ui.edit = Number(k);
       draw();
       const i = el.querySelector("[data-lim]") as HTMLInputElement | null;

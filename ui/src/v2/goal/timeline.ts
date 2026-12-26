@@ -242,7 +242,9 @@ export function timeline(a: Activity, r: Reader): Day[] {
       turn(row, "decision", cap(bare(m[1]!)), c.by.replace("By", "Decided by"), [], c.hand);
     },
   };
-  for (const row of rows) {
+  const counted = a.down ? countdownWords(a.down.target, a.unit) : undefined;
+  for (const stored of rows) {
+    const row = counted ? { ...stored, text: counted(stored.text), ...(stored.tpl ? { tpl: counted(stored.tpl) } : {}) } : stored;
     if (HIDDEN.has(row.kind)) continue;
     // after an edit of the deadline the one before it is not known any more
     if (row.kind === "edit" && /deadline/i.test(row.text)) due = undefined;
@@ -250,6 +252,13 @@ export function timeline(a: Activity, r: Reader): Day[] {
   }
   return byDay(fold(items, a, named), zone, r.now);
 }
+
+/** The server writes every number as "7 of 0"; a countdown is read as what is left. */
+const countdownWords = (target: number, unit: string): ((text: string) => string) => {
+  const own = unit.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const of = new RegExp(`(-?\\d+(?:\\.\\d+)?) of ${target}(?![\\d.]\\d)(?!\\d)${own ? `( ${own})?` : ""}`, "g");
+  return (text) => text.replace(of, (_, n: string) => (target === 0 ? `${n}${unit ? ` ${unit}` : ""} left` : `${n}${unit ? ` ${unit}` : ""} (target ${target})`));
+};
 
 /** Still: the number did not move, and nothing says it did. */
 const still = (c: CheckIn): boolean => (c.by !== undefined ? c.by === 0 : c.flat || !c.n);

@@ -2,6 +2,7 @@
 // two people in order, and the first one signs through the public page with no account: the second is mailed by the server, as the sender, and the link in that mail opens the document.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
 import { bootMailWorld, setSignInApp, signInAs, unlockVault, until } from "./support/mail-world.ts";
 import type { MailWorld } from "./support/mail-world.ts";
 import { samplePdf } from "../modules/esign/fixtures/pdf.ts";
@@ -22,11 +23,11 @@ const post = async (w: MailWorld, p: string, json: unknown): Promise<{ status: n
 const sign = (w: MailWorld, link: string, name: string) =>
   post(w, `${link}sign`, { name, consent: true, signature: { kind: "typed", text: name } });
 
-async function sendInOrder(w: MailWorld): Promise<{ envelopeId: string; links: { path: string }[]; emailed: string[] }> {
+async function sendInOrder(w: MailWorld, name = "Lease.pdf"): Promise<{ envelopeId: string; links: { path: string }[]; emailed: string[] }> {
   const roots = (await w.owner.ok("files.tree")).roots as { key: string; folderId?: string }[];
   const made = await w.owner.ok("files.create", {
     folderId: roots.find((r) => r.folderId)?.folderId,
-    name: "Lease.pdf",
+    name,
     mime: "application/pdf",
     content: { base64: Buffer.from(await samplePdf(1, "Lease")).toString("base64") },
   });
@@ -80,6 +81,60 @@ test("the first signature mails the second signer from the sender's own mailbox,
     const second = await sign(w, link, "Sam Okafor");
     assert.equal(JSON.parse(second.text).data?.completed, true, second.text);
     assert.equal((await w.owner.ok("esign.status", { envelopeId: sent.envelopeId })).status, "signed");
+  } finally {
+    await w.stop();
+  }
+});
+
+/** Tonight at 22:00 in UTC, the hours a company has when nobody chose any: what the server mails by itself waits for 08:00. */
+const HOUR = 3_600_000;
+const tonight = (now: number): number => {
+  const at = new Date(now).setUTCHours(22, 0, 0, 0);
+  return at > now ? at : at + 24 * HOUR;
+};
+
+test("a request the sender cancels at night takes back the mail that waits for the morning; another request still goes out", async () => {
+  const w = await bootMailWorld({ kind: "team", address: "https://fresh.example" });
+  try {
+    await unlockVault(w);
+    w.fake.open("google", SENDER, []);
+    await setSignInApp(w, "google", CLIENT);
+    await signInAs(w, w.owner, "google", SENDER);
+    const mailsToSam = () => w.fake.sent.filter((m) => m.to.some((t) => t.includes("sam@")));
+    w.clock.t = tonight(w.clock.t);
+
+    const dropped = await sendInOrder(w);
+    const kept = await sendInOrder(w, "Second lease.pdf");
+    for (const r of [dropped, kept]) {
+      const first = await sign(w, r.links[0]!.path, "Andrea Lindahl");
+      assert.equal(first.status, 200, first.text);
+    }
+    assert.equal(mailsToSam().length, 0, "at night nobody is mailed by the server");
+    // the sender reads when Sam gets it, until it has left
+    const samGetsIt = async (): Promise<number | undefined> =>
+      (await w.owner.ok("esign.status", { envelopeId: kept.envelopeId })).signers[1].mailAt;
+    assert.equal(new Date((await samGetsIt()) ?? 0).toISOString().slice(11, 16), "08:00");
+    await w.owner.ok("esign.cancel", { envelopeId: dropped.envelopeId });
+
+    w.clock.t += 10 * HOUR + 15 * 60_000;
+    await until(async () => (mailsToSam().length > 0 ? true : null), "the morning mail to Sam");
+    // nothing waits any more: a second mail to Sam would have left by now, or still be in the line
+    const waiting = () => {
+      const db = new DatabaseSync(w.d.paths.modules, { readOnly: true });
+      try {
+        return Number(db.prepare("SELECT COUNT(*) AS n FROM mail_message WHERE status = 'queued'").get()?.n);
+      } finally {
+        db.close();
+      }
+    };
+    await until(async () => (waiting() === 0 ? true : null), "every waiting mail to have left");
+    assert.equal(mailsToSam().length, 1, "one mail: the request that still runs");
+    assert.equal(await samGetsIt(), undefined);
+    const link = LINK.exec(mailsToSam()[0]!.text)?.[0];
+    assert.ok(link, mailsToSam()[0]!.text);
+    const second = await sign(w, link, "Sam Okafor");
+    assert.equal(JSON.parse(second.text).data?.completed, true, second.text);
+    assert.equal((await w.owner.ok("esign.status", { envelopeId: kept.envelopeId })).status, "signed");
   } finally {
     await w.stop();
   }

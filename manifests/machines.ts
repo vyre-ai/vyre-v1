@@ -136,10 +136,10 @@ export default defineManifest({
     ),
     read(
       "machines.get",
-      "One machine with its series for 1 hour (60 one-minute points), 24 hours (144 ten-minute), 7 days (168 hourly) and 30 days (180 four-hourly), its alerts and, for the Space server, the doctor's findings. A gap is a bucket with only its time",
+      "One machine with its series for 1 hour, 24 hours, 7 days and 30 days, its alerts and, for the Space server, the doctor's findings (slow; doctor false skips them). A gap is a bucket with only its time",
       {
         ...V,
-        in: { machineId: t.str() },
+        in: { machineId: t.str(), doctor: t.opt(t.bool()) },
         out: {
           machine: machineRow,
           series: t.obj({ "1h": t.arr(point), "24h": t.arr(point), "7d": t.arr(point), "30d": t.arr(point) }),

@@ -912,6 +912,7 @@
     "projects.unpin_file": "Unpin a file from the Overview (projects.unpin_file): an ordinary project, plan or Overview edit by someone who may edit it",
     "projects.unshare_out": "Revoke a read-only link to the project Overview (projects.unshare_out): adds or removes one link on a project, or revokes a read-only link; the rules that link new items are authority",
     "agents.draft": "Draft a new agent from one sentence on the asker's own AI account (agents.draft): it makes and changes nothing; creating the agent is agents.create, which is held",
+    "agents.fresh_start.run": "the owner in person only, naming the Space and saying yes; it takes a checked backup first and refuses without one or with anything on legal hold",
     "agents.fresh_start.move_files": "the owner in person only; it moves files, and refuses if anybody would gain or lose access to one",
     "projects.update.draft": "Draft the status update again from the project facts, on the asker's own AI account (projects.update.draft): an ordinary project, plan or Overview edit by someone who may edit it",
     "projects.update.edit": "Edit the status update's draft in place (projects.update.edit): an ordinary project, plan or Overview edit by someone who may edit it",

@@ -228,6 +228,14 @@ export const hostCalls = {
     // a removed document's words stay in the index file until its parts are merged, this one's and those trashed earlier
     own.db.run("INSERT INTO search_fts (search_fts) VALUES ('optimize')");
   },
+  /** The end of a fresh start: the chats that went leave the index, also one whose event was lost when the server stopped, and their words stay in the index file until its parts are merged. */
+  "search.fresh_start_clear": (ctx: EraseCtx, i: { ids: string[] }): { done: boolean } => {
+    const own = ctx as unknown as SearchCtx;
+    ensure(own.db);
+    for (const id of i.ids) for (const entity of ["thread", "channel"]) removeDoc(own.db, own.space, entity, id);
+    own.db.run("INSERT INTO search_fts (search_fts) VALUES ('optimize')");
+    return { done: true };
+  },
   "search.erase_agent": (ctx: EraseCtx, i: EraseIn): Footprint => {
     if (i.dry === true) return {};
     // the agent's own entry, and what the index kept of anything under its folder

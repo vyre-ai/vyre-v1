@@ -35,8 +35,8 @@ export function accountHtml(o: AccountOpts): string {
   return (
     `<div class="sg-menu x7-acct" role="menu" aria-label="Account"><div class="sg-mh">${personHtml(o.me, 32)}<span><b>${esc(o.me.name)}</b><span class="dim">${esc([o.role, o.email ?? o.me.email].filter(Boolean).join(" \u00b7 "))}</span></span></div>` +
     `<div class="x7-ml"><span>Spaces</span><button class="ib" data-act="space-add" aria-label="New space" title="New space">${ic("plus")}</button></div>${spaces}` +
-    `<i class="sep"></i>${row("open-tool", 'data-k="team"', "person", "Team")}${row("open-tool", 'data-k="ai"', "gauge", "AI accounts")}${row("open-tool", 'data-k="skills"', "plug", "Skills & Connectors")}${row("add-phone", "", "phone", "Add your iPhone")}` +
-    `<i class="sep"></i><div class="x7-mi x7-look" role="group" aria-label="Colours">${signs}</div><div class="x7-mi">${icon("open-tool", "opts", "Customize").replace('data-act="open-tool"', 'data-act="open-tool" data-k="customize"')}${icon("open-tool", "gear", "Settings").replace('data-act="open-tool"', 'data-act="open-tool" data-k="settings"')}${icon("away-toggle", "moon", "Away", "x7-awayb")}<span class="sp"></span>${icon("signout", "signout", "Sign out")}</div></div>`
+    `<i class="sep"></i>${row("open-tool", 'data-k="team"', "person", "Team")}${row("open-tool", 'data-k="computers"', "monitor", "Compute Manager")}${row("open-tool", 'data-k="ai"', "gauge", "AI accounts")}${row("open-tool", 'data-k="skills"', "plug", "Skills & Connectors")}${row("add-phone", "", "phone", "Add your iPhone")}` +
+    `<i class="sep"></i><div class="x7-mi x7-look" role="group" aria-label="Colours">${signs}</div><div class="x7-mi">${icon("open-tool", "opts", "Customize").replace('data-act="open-tool"', 'data-act="open-tool" data-k="customize"')}${icon("open-tool", "gear", "Settings").replace('data-act="open-tool"', 'data-act="open-tool" data-k="settings"')}${icon("away-toggle", "moon", "Away", "x7-awayb")}<span class="sp"></span>${icon("report", "flag", "Report a problem")}${icon("signout", "signout", "Sign out")}</div></div>`
   );
 }
 
@@ -87,7 +87,7 @@ export function trayHtml(o: TrayOpts): string {
       const picks = a.choices ? `<div class="x7-picks" role="radiogroup" aria-label="Choices">${a.choices.map((c) => `<button class="btn q line" role="radio" aria-checked="${c.key === picked}" data-act="pick" data-ask="${esc(a.id)}" data-pick="${esc(c.key)}"><b>${esc(c.label)}</b>${c.detail ? `<span class="dim">${esc(c.detail)}</span>` : ""}</button>`).join("")}</div>` : "";
       const yes = a.choices ? `data-pick="${esc(picked ?? "")}"${picked ? "" : " disabled"}` : "";
       const main = `<button class="btn wkp big2" data-act="approve" data-ask="${esc(a.id)}" ${yes}>${esc(a.choices ? "Approve" : a.action)}</button>`;
-      return `<div class="dcard n" data-id="${esc(a.id)}"${p ? ` data-act="open-card" data-open="${esc(p.id)}"` : ""}><div class="dc-h">${face}<div class="dc-t"><b>${esc(a.text)}</b>${showWhere && p ? `<button class="dc-j" data-act="open-project" data-id="${esc(p.id)}">${where}${CHEV}</button>` : ""}</div>${o.asks.length > 1 ? `<span class="dn-pos">${i + 1} of ${o.asks.length}</span>` : ""}</div>${extra || wait ? `<span class="cost n${face ? " f" : ""}"><i></i>${[extra ? esc(extra) : "", wait].filter(Boolean).join(" ")}</span>` : ""}${goes}${picks}${a.missed ? missedHtml("tray", a.missed, o.missed, o.now ?? 0) : `<div class="nacts">${main}${a.link || a.start ? "" : `<button class="btn q line big2" data-act="reject" data-ask="${esc(a.id)}">${esc(a.no?.label ?? "Not now")}</button>`}</div>`}</div>`;
+      return `<div class="dcard n" data-id="${esc(a.id)}"${p ? ` data-act="open-card" data-open="${esc(p.id)}"` : ""}><div class="dc-h">${face}<div class="dc-t"><b>${esc(a.text)}</b>${showWhere && p ? `<button class="dc-j" data-act="open-project" data-id="${esc(p.id)}">${where}${CHEV}</button>` : ""}</div>${o.asks.length > 1 ? `<span class="dn-pos">${i + 1} of ${o.asks.length}</span>` : ""}</div>${extra || wait ? `<span class="cost n${face ? " f" : ""}"><i></i>${[extra ? esc(extra) : "", wait].filter(Boolean).join(" ")}</span>` : ""}${goes}${picks}${a.missed ? missedHtml("tray", a.missed, o.missed, o.now ?? 0) : `<div class="nacts">${main}${a.link || a.start || (a.yes && !a.no) || (a.kind === "work" && a.readIn) ? "" : `<button class="btn q line big2" data-act="reject" data-ask="${esc(a.id)}">${esc(a.no?.label ?? "Not now")}</button>`}</div>`}</div>`;
     })
     .join("");
   const row = (t: { id: string; text: string; project?: string | undefined }, undo: boolean): string => {
@@ -138,7 +138,7 @@ export function historyHtml(items: Array<{ index: number; title: string; here: b
 }
 
 /** Sections of the menu that still open on a page of the app as it was. */
-export const OLD_SECTIONS: Readonly<Record<string, OlderId>> = { calendar: "calendar", tasks: "tasks" };
+export const OLD_SECTIONS: Readonly<Record<string, OlderId>> = { calendar: "calendar" };
 
 /** The space-name nav menu: all sections by name, anchored to the button that opened it. A section this person can not open here is left out. */
 export function navHtml(x: number, y: number, older?: Older): string {

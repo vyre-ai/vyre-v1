@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { engineAccess, projectKeeps, seatbeltProfile } from "../src/index.ts";
+import { engineAccess, fitWall, projectKeeps, projectKeepsSoon, seatbeltProfile } from "../src/index.ts";
 import { bwrapWallCommand } from "../src/net/index.ts";
 
 const mac = process.platform === "darwin";
@@ -26,7 +26,7 @@ function home(t: TestContext, folders: string[], before?: (dana: string) => void
   before?.(dana);
   const args = (script: string): [string, string[]] => {
     const added = folders.map((f) => path.join(dana, f));
-    const access = engineAccess({ where: "own", home: dana, dataDir: data, platform: process.platform, folders: added, projects: projectKeeps(added), own: [work], exists: fs.existsSync });
+    const access = fitWall(engineAccess({ where: "own", home: dana, dataDir: data, platform: process.platform, folders: added, projects: projectKeeps(added), own: [work], exists: fs.existsSync }));
     if (mac) return ["/usr/bin/sandbox-exec", ["-p", seatbeltProfile({ mounts: [{ host: work, mode: "rw" }] } as Parameters<typeof seatbeltProfile>[0], { proxyPort: 9, access }), "--", "/bin/sh", "-c", script]];
     const all = bwrapWallCommand(
       { id: "vyre-sbx-dana", person: "usr_dana", kind: "bwrap", mounts: [{ host: work, mode: "rw" }], egressHosts: [] },
@@ -156,4 +156,20 @@ test("in a project, git is not sent to other settings", { skip: skip || onMac },
   const w = home(t, ["code"], (dana) => void repo(path.join(dana, "code/site")));
   w.turn("cd code/site/.git; echo ../../evil > commondir; echo EVIL > config.worktree");
   assert.deepEqual(["commondir", "config.worktree"].map((f) => fs.existsSync(path.join(w.dana, "code/site/.git", f))), [false, false]);
+});
+
+test("the search through very large folders finds the same and lets other work go on", async (t) => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "vyre-search-")));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  for (let i = 0; i < 400; i++) fs.mkdirSync(path.join(root, `a${i % 20}/b${i}`), { recursive: true });
+  fs.mkdirSync(path.join(root, "a3/b3/app/.git"), { recursive: true });
+  let others = 0;
+  let on = true;
+  const other = (): void => void (on && (others++, setImmediate(other)));
+  setImmediate(other);
+  const found = await projectKeepsSoon([root]);
+  on = false;
+  assert.ok(others >= 5, `${others}`);
+  assert.deepEqual(found, projectKeeps([root]));
+  assert.ok(found.some((k) => k.path.endsWith("a3/b3/app/.git/hooks")));
 });

@@ -2,7 +2,9 @@
 // Chats that agents had with each other are left out, and so are chats nobody typed into. Before the person presses, the page may ask only which apps are here (session_apps).
 use crate::session_files::{contained_files, for_each_line, leads_out, unreadable};
 use crate::session_more;
-use crate::session_repo::{safe_git_remote, RepoProbeCache};
+use crate::session_place::{from_home, plain};
+use crate::session_repo::{safe_git_remote, work_copy_of, RepoProbeCache};
+use crate::session_title::given_name;
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -14,9 +16,14 @@ const HEAD_BYTES: u64 = 4 * 1024 * 1024;
 /// Long enough that the page can cut a password out before it shortens the name.
 const TITLE_CHARS: usize = 400;
 
-/// Where each app keeps its chats. The page never names a path: these are fixed under the person's home.
+/// Never looked into for a second account: the Mac would ask the person for permission, and what is in the bin was thrown away.
+const PRIVATE: [&str; 9] = ["Desktop", "Documents", "Downloads", "Library", "Movies", "Music", "Pictures", "Public", ".Trash"];
+
+/// Where each app keeps its chats. The page never names a path: these are found under the person's home.
 pub struct Homes {
     pub claude: Option<PathBuf>,
+    /// Folders of further Claude accounts, and how the person writes them (~/.claude-work).
+    pub claude_more: Vec<(PathBuf, String)>,
     pub claude_desktop: Option<PathBuf>,
     pub codex: Option<PathBuf>,
     pub grok: Option<PathBuf>,
@@ -26,8 +33,10 @@ pub struct Homes {
 impl Homes {
     pub fn under(home: &Path) -> Self {
         let dir = |p: &str| home.join(p).canonicalize().ok().filter(|p| p.is_dir());
+        let claude = dir(".claude");
         Self {
-            claude: dir(".claude"),
+            claude_more: more_claudes(home, claude.as_deref()),
+            claude,
             claude_desktop: dir("Library/Application Support/Claude"),
             codex: dir(".codex"),
             grok: dir(".grok"),
@@ -39,14 +48,26 @@ impl Homes {
         let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"));
         match home {
             Some(home) => Self::under(Path::new(&home)),
-            None => Self { claude: None, claude_desktop: None, codex: None, grok: None, opencode: None },
+            None => Self { claude: None, claude_more: Vec::new(), claude_desktop: None, codex: None, grok: None, opencode: None },
         }
     }
 
-    /// The folder a provider's transcripts must stay inside.
-    pub fn root(&self, provider: &str) -> Option<&PathBuf> {
+    /// Every Claude folder and how the person writes it, the usual one first.
+    pub fn claudes(&self) -> impl Iterator<Item = (&PathBuf, &str)> {
+        self.claude.iter().map(|root| (root, "~/.claude")).chain(self.claude_more.iter().map(|(root, name)| (root, name.as_str())))
+    }
+
+    /// True for the folder of a Claude account and everything in it: that holds settings, and is nobody's project.
+    pub fn in_account(&self, folder: &str) -> bool {
+        let path = PathBuf::from(plain(folder));
+        let real = path.canonicalize().unwrap_or_else(|_| path.clone());
+        self.claudes().any(|(root, _)| path.starts_with(plain(&root.to_string_lossy())) || root.canonicalize().is_ok_and(|root| real.starts_with(root)))
+    }
+
+    /// The folder a provider's transcript must stay inside.
+    pub fn root(&self, provider: &str, file: &Path) -> Option<&PathBuf> {
         match provider {
-            "claude" => self.claude.as_ref(),
+            "claude" => self.claudes().map(|(root, _)| root).find(|root| file.starts_with(root)),
             "cowork" => self.claude_desktop.as_ref(),
             "codex" => self.codex.as_ref(),
             "grok" => self.grok.as_ref(),
@@ -56,6 +77,28 @@ impl Homes {
     }
 }
 
+/// Folders in the home folder or in ~/.config that hold Claude chats, whatever they are called. Shortcuts are not followed.
+fn more_claudes(home: &Path, usual: Option<&Path>) -> Vec<(PathBuf, String)> {
+    let Ok(real_home) = home.canonicalize() else { return Vec::new(); };
+    let folders = |dir: &Path| -> Vec<PathBuf> {
+        let Ok(entries) = std::fs::read_dir(dir) else { return Vec::new(); };
+        entries.flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).map(|e| e.path()).collect()
+    };
+    let has_chats = |root: &PathBuf| {
+        folders(&root.join("projects")).iter().any(|project| {
+            std::fs::read_dir(project).is_ok_and(|files| files.flatten().any(|f| f.file_name().to_str().and_then(chat_id).is_some()))
+        })
+    };
+    let mut near = folders(&real_home);
+    near.retain(|p| !p.file_name().and_then(|n| n.to_str()).is_some_and(|n| PRIVATE.contains(&n)));
+    near.extend(folders(&real_home.join(".config")));
+    near.sort();
+    near.into_iter()
+        .filter(|p| Some(p.as_path()) != usual && std::fs::symlink_metadata(p.join("projects")).is_ok_and(|m| m.is_dir()) && has_chats(p))
+        .map(|p| { let name = from_home(&plain(&p.to_string_lossy()), &plain(&real_home.to_string_lossy())); (p, name) })
+        .collect()
+}
+
 /// Provider metadata returned behind an opaque session key. The native transcript path is never serialized to the renderer.
 #[derive(Clone, Serialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -63,12 +106,17 @@ pub struct SessionSource {
     pub provider: String,
     pub session_id: String,
     pub session_key: String,
+    /// The folder of the Claude account it is from (~/.claude, ~/.claude-work); nothing for another app.
+    pub account: Option<String>,
     pub project_key: String,
     #[serde(skip_serializing)]
     pub transcript_path: String,
     pub cwd: Option<String>,
     /// The app's own name for the chat, else the first thing the person asked. Not yet cleaned: the page cuts secrets, then shortens.
     pub title: Option<String>,
+    /// The first thing the person typed, where the name can be another one: a copy in another app is known by it.
+    #[serde(skip_serializing)]
+    pub first: Option<String>,
     pub created_at: Option<String>,
     pub updated_at: Option<String>,
     pub git_branch: Option<String>,
@@ -93,7 +141,7 @@ impl SessionSource {
 pub fn apps(homes: &Homes) -> Vec<&'static str> {
     let has = |root: &Option<PathBuf>, path: &str| root.as_ref().is_some_and(|r| r.join(path).exists());
     [
-        ("claude", has(&homes.claude, "projects")),
+        ("claude", homes.claudes().any(|(root, _)| root.join("projects").exists())),
         ("cowork", has(&homes.claude_desktop, "local-agent-mode-sessions")),
         ("codex", has(&homes.codex, "sessions")),
         ("opencode", has(&homes.opencode, "opencode.db")),
@@ -106,10 +154,11 @@ pub fn apps(homes: &Homes) -> Vec<&'static str> {
 
 /// The apps whose chats are here but can not be read, so that the page can say so.
 pub fn blocked(homes: &Homes) -> Vec<&'static str> {
-    let folder = |root: &Option<PathBuf>, path: &str| root.as_ref().is_some_and(|r| unreadable(&r.join(path)) || leads_out(r, &r.join(path)));
+    let shut = |root: &Path, path: &str| unreadable(&root.join(path)) || leads_out(root, &root.join(path));
+    let folder = |root: &Option<PathBuf>, path: &str| root.as_ref().is_some_and(|r| shut(r, path));
     let database = homes.opencode.as_ref().map(|r| r.join("opencode.db"));
     [
-        ("claude", folder(&homes.claude, "projects")),
+        ("claude", homes.claudes().any(|(root, _)| shut(root, "projects"))),
         ("cowork", folder(&homes.claude_desktop, "local-agent-mode-sessions")),
         ("codex", folder(&homes.codex, "sessions") || folder(&homes.codex, "archived_sessions")),
         ("opencode", database.is_some_and(|db| db.exists() && std::fs::File::open(db).is_err())),
@@ -127,6 +176,11 @@ pub fn find(homes: &Homes, repos: &mut RepoProbeCache) -> Vec<SessionSource> {
     out.extend(session_more::opencode(homes));
     out.extend(session_more::grok(homes));
     for source in &mut out {
+        source.cwd = source.cwd.as_deref().map(plain);
+        if source.cwd.as_deref().is_some_and(|cwd| homes.in_account(cwd)) {
+            // a work copy that only sits there belongs to the project it was made from; anything else there is nobody's project
+            source.cwd = source.cwd.as_deref().and_then(|cwd| work_copy_of(cwd, |dir| homes.in_account(dir))).filter(|main| !homes.in_account(main));
+        }
         if let Some((root, remote)) = source.cwd.as_deref().and_then(|cwd| repos.resolve(cwd)) {
             source.cwd = Some(root);
             source.git_origin_url = remote.or(source.git_origin_url.take());
@@ -146,7 +200,7 @@ fn once_each(all: Vec<SessionSource>) -> Vec<SessionSource> {
     all.into_iter()
         .filter(|s| ids.insert(s.session_key.clone(), ()).is_none())
         .filter(|s| {
-            let Some(title) = s.title.as_ref().filter(|t| t.chars().count() > 24) else { return true; };
+            let Some(title) = s.first.as_ref().or(s.title.as_ref()).filter(|t| t.chars().count() > 24) else { return true; };
             let key = (s.cwd.clone().unwrap_or_default(), title.clone());
             *first.entry(key).or_insert_with(|| s.provider.clone()) == s.provider
         })
@@ -187,8 +241,13 @@ fn uuid_of(name: &str) -> Option<String> {
     valid.then(|| id.to_ascii_lowercase())
 }
 
-/// Name and folder of a Claude-format transcript; None when an agent wrote it, or nobody typed in it.
-pub fn claude_facts(path: &Path) -> Option<(String, Option<String>)> {
+/// The id of a chat the person had with Claude Code, from its file's name; a helper's file has none.
+fn chat_id(name: &str) -> Option<String> {
+    if name.starts_with("agent-") { None } else { uuid_of(name) }
+}
+
+/// Name, first words and folder of a Claude-format transcript; None when an agent wrote it, or nobody typed in it.
+pub fn claude_facts(path: &Path) -> Option<(String, String, Option<String>)> {
     let (mut summary, mut first, mut cwd, mut agent) = (None, None, None, false);
     for_each_line(path, HEAD_BYTES, |line| {
         let Ok(v) = serde_json::from_str::<Value>(line) else { return true; };
@@ -212,21 +271,24 @@ pub fn claude_facts(path: &Path) -> Option<(String, Option<String>)> {
     .ok()?;
     if agent { return None; }
     let first = first?;
-    Some((summary.unwrap_or(first), cwd))
+    let given = given_name(path).as_deref().and_then(clip_title);
+    Some((given.or(summary).unwrap_or_else(|| first.clone()), first, cwd))
 }
 
 fn claude(homes: &Homes) -> Vec<SessionSource> {
-    let Some(root) = homes.claude.as_ref() else { return Vec::new(); };
+    homes.claudes().flat_map(|(root, account)| claude_in(root, account)).collect()
+}
+
+fn claude_in(root: &Path, account: &str) -> Vec<SessionSource> {
     let mut out = Vec::new();
     for area in ["projects", "projects-archive"] {
         let base = root.join(area);
         for file in contained_files(root, &base) {
             if file.strip_prefix(&base).map_or(true, |r| r.components().count() != 2) { continue; }
             let Some(name) = file.file_name().and_then(|n| n.to_str()) else { continue; };
-            if name.starts_with("agent-") { continue; }
-            let Some(id) = uuid_of(name) else { continue; };
-            let Some((title, cwd)) = claude_facts(&file) else { continue; };
-            out.push(SessionSource { title: Some(title), cwd, updated_at: millis(&file), ..SessionSource::new("claude", &id, &file) });
+            let Some(id) = chat_id(name) else { continue; };
+            let Some((title, first, cwd)) = claude_facts(&file) else { continue; };
+            out.push(SessionSource { title: Some(title), first: Some(first), cwd, account: Some(account.to_string()), updated_at: millis(&file), ..SessionSource::new("claude", &id, &file) });
         }
     }
     out

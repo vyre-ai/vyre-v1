@@ -22,6 +22,8 @@ export const SEARCH_WORDS: Readonly<Record<string, string>> = {
   threads_update: "rename title name conversation chat",
   chats_presence: "who online here now office",
   // files, documents, signing
+  sheets_create: "new spreadsheet make sheet table budget excel",
+  search_query: "find file look for document where is",
   files_share: "send link people outside open document give",
   files_restore: "deleted mistake get back recover undelete bring file",
   files_restore_version: "bring back earlier old yesterday version",
@@ -68,7 +70,7 @@ export const SEARCH_WORDS: Readonly<Record<string, string>> = {
   sites_rollback: "undo last change website previous revert",
   sites_publish: "website live go launch",
   // team, spending, people
-  agents_create: "hire new agent assistant helper own handles sorts",
+  agents_create: "make hire new agent assistant helper own handles sorts",
   agents_instruction_append: "always never answer behave tell agent rule",
   agents_update: "agent smarter model change",
   engine_usage_get: "how much spent spend cost money ai month",

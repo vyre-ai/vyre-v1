@@ -4,6 +4,7 @@
 // @reads ../migrations/0001_files_tree.sql
 // Agent and UI writes both commit a version here. Changeset staging on Approve is a later packet.
 
+import { ARTIFACT_FOLDER } from "../../../lib/artifact-folder.ts";
 import { keepsInAgentFolder } from "./agent-home-move.ts";
 import { isPolicyFile, isSettingsWriter } from "../../../lib/policy-files.ts";
 import { ERROR_CODES, VyreErr, vyreErrorOf } from "../../../packages/contracts/src/errors.ts";
@@ -1818,20 +1819,25 @@ async function folderCreate(ctx: Ctx, input: unknown): Promise<{ folder: FolderO
   const review = optBool(ctx, o, "reviewChanges");
   const subject = subjectIn(ctx, o);
   const id = nid(ctx, "fld");
-  insertFolder(ctx, {
-    id,
-    parentId: String(parent.id),
-    name,
-    path: `${String(parent.path)}/${name}`,
-    scope: scopeOf(parent),
-    owner: ctx.principal.id,
-    label: num(parent.label),
-    git: flag(parent.git) ? 1 : 0,
-    review: review === undefined ? (flag(parent.review_changes) ? 1 : 0) : review ? 1 : 0,
-    rootKey: null,
-    systemKey: subject ? `${subject.kind}:${subject.id}` : null,
-  });
-  ctx.emit("folder.created", `folder/${id}`, { folderId: id, parentId: String(parent.id), name });
+  // the folder and the news of it are saved together: a server killed in between would keep a folder nobody can open
+  const make = (): void => {
+    insertFolder(ctx, {
+      id,
+      parentId: String(parent.id),
+      name,
+      path: `${String(parent.path)}/${name}`,
+      scope: scopeOf(parent),
+      owner: ctx.principal.id,
+      label: num(parent.label),
+      git: flag(parent.git) ? 1 : 0,
+      review: review === undefined ? (flag(parent.review_changes) ? 1 : 0) : review ? 1 : 0,
+      rootKey: null,
+      systemKey: subject ? `${subject.kind}:${subject.id}` : null,
+    });
+    ctx.emit("folder.created", `folder/${id}`, { folderId: id, parentId: String(parent.id), name });
+  };
+  if (ctx.db.batch) ctx.db.batch(make);
+  else make();
   ctx.log.info("files.folder.create", { folderId: id });
   return { folder: folderOut(ctx, mustFolder(ctx, id)) };
 }
@@ -1842,7 +1848,7 @@ async function folderCreate(ctx: Ctx, input: unknown): Promise<{ folder: FolderO
  */
 function keepsArtifact(ctx: Ctx, row: Row): void {
   const path = String(row.path ?? "");
-  const m = /^Deployments\/Artifacts(?:\/([^/]+))?$/.exec(path);
+  const m = ARTIFACT_FOLDER.exec(path);
   if (!m) return;
   const name = m[1] === undefined ? undefined : m[1].replace(/ \([0-9a-f]{6}\)$/, "");
   fail(
@@ -1981,6 +1987,9 @@ async function folderRestore(ctx: Ctx, input: unknown): Promise<{ folder: Folder
   const o = rec(ctx, input);
   const row = mustFolder(ctx, reqStr(ctx, o, "folderId"));
   if (isNull(row.deleted_at)) return { folder: folderOut(ctx, row) };
+  // whatever is in Trash is on the Trash list; closed and not on it is a fresh start's doing (fresh-start-move.ts), and what is saved in there would go with the agent
+  if (!one(ctx, "SELECT * FROM files_trash WHERE id = ?", row.id))
+    fail(ctx, "validation.precondition_failed", "This folder goes with its agent and can not be brought back.");
   if (!isNull(row.parent_id)) {
     const parent = mustFolder(ctx, String(row.parent_id));
     if (!isNull(parent.deleted_at)) fail(ctx, "validation.precondition_failed", "The parent folder is in Trash.");

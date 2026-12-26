@@ -26,6 +26,8 @@ import { NOT_ASKED, archiveUnanswered, askUntouched, momentWords, putOnCard, rot
 type In = Record<string, unknown>;
 const DAY = 86_400_000;
 const MAX = 200;
+/** More reminders than this for one person in one pass are told as one, so a phone never rings twenty times in a minute. */
+const ONE_BY_ONE = 3;
 
 const said = (ctx: TasksCtx, taskId: string, what: string): boolean =>
   ctx.db.all("SELECT 1 FROM tasks_said WHERE task_id = ? AND what = ?", taskId, what).length > 0;
@@ -48,14 +50,17 @@ export function stepHolder(t: Task): Assignee {
 export function sayDue(ctx: TasksCtx): number {
   const now = ctx.now();
   let n = 0;
+  // MAX is how many are said in one pass, never how many are looked at: a task already told must not stand in front of one that is owed
   // the widest zone is 14 hours ahead, so a task due within a day and a half may already be due "today" somewhere
   for (const t of allTasks(
     ctx.db,
     // an archived task is put away: its due date reminds nobody
-    `c.state NOT IN ('done', 'canceled') AND ${NOT_ARCHIVED} AND m.due IS NOT NULL AND m.due <= ? AND m.due > ?`,
+    // the one that is owed longest first
+    `c.state NOT IN ('done', 'canceled') AND ${NOT_ARCHIVED} AND m.due IS NOT NULL AND m.due <= ? AND m.due > ? AND NOT EXISTS (SELECT 1 FROM tasks_said s WHERE s.task_id = c.id AND s.what = 'time:' || m.due) ORDER BY m.due, c.id`,
     now + DAY + 14 * 3_600_000,
     now - DAY,
-  ).slice(0, MAX)) {
+  )) {
+    if (n >= MAX) break;
     if (t.due === undefined || (t.snoozedUntil !== undefined && t.snoozedUntil > now)) continue;
     const holder = stepHolder(t);
     const tz = holder.kind === "person" ? tzOf(ctx.db, holder.id) : "UTC";
@@ -109,10 +114,11 @@ export function wakeSnoozed(ctx: TasksCtx): number {
   return n;
 }
 
-/** Steps that sat too long: one reminder each, to the person whose step it is, else the person behind the agent or the one who asked. */
+/** Steps that sat too long: one reminder each (more than three at once for one person are one notice), to the person whose step it is, else the person behind the agent or the one who asked. */
 export function nudgeStuck(ctx: TasksCtx, o: { idleMs?: number } = {}): number {
-  let n = 0;
-  for (const s of findStuck(ctx, o).slice(0, MAX)) {
+  const owed: { t: Task; why: string; notify: string }[] = [];
+  for (const s of findStuck(ctx, o)) {
+    if (owed.length >= MAX) break;
     const t = findTask(ctx.db, s.taskId);
     if (!t) continue;
     const key = `nudge:${s.why}:${s.since}`;
@@ -135,17 +141,27 @@ export function nudgeStuck(ctx: TasksCtx, o: { idleMs?: number } = {}): number {
     }
     // handlers/unseen.ts reads this: a person told here is not told again there
     ctx.db.run("INSERT OR REPLACE INTO tasks_said (task_id, what, at) VALUES (?, ?, ?)", t.id, `stuck_told:${notify}`, ctx.now());
+    owed.push({ t, why: s.why, notify });
+  }
+  // only what reaches a person counts: a quiet agent is the engine's to escalate
+  const rings = (r: (typeof owed)[number]): boolean => r.why !== "idle_agent" && r.notify.startsWith("usr_");
+  const count = new Map<string, number>();
+  for (const r of owed) if (rings(r)) count.set(r.notify, (count.get(r.notify) ?? 0) + 1);
+  const told = new Set<string>();
+  for (const r of owed) {
+    const many = rings(r) ? (count.get(r.notify) ?? 0) : 0;
+    const together = many <= ONE_BY_ONE ? {} : told.has(r.notify) ? { quiet: true } : { many };
+    if (rings(r)) told.add(r.notify);
     emitTask(
       ctx,
       ctx.db,
       "task.nudged",
-      t,
-      { title: t.title, why: s.why, notify },
-      { type: "nudged", by: ctx.principal.id, note: s.why },
+      r.t,
+      { title: r.t.title, why: r.why, notify: r.notify, ...together },
+      { type: "nudged", by: ctx.principal.id, note: r.why },
     );
-    n += 1;
   }
-  return n;
+  return owed.length;
 }
 
 /** One pass of the clock. */

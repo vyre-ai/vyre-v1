@@ -33,6 +33,12 @@ test("one automation opens its own page from Search, the list and a saved link; 
   assert.deepEqual(phoneTarget({ kind: "loop" }), { surface: "phone", view: "running", id: "" });
 });
 
+test("your tasks open over the phone, from a project and from a saved link", () => {
+  const tasks = { surface: "tasks", view: "", id: "" };
+  assert.deepEqual(phoneTarget({ kind: "tasks" }), tasks);
+  assert.deepEqual(screenOfPlace("w/tasks"), tasks);
+});
+
 test("a broken address is Home, not a crash", () => {
   assert.doesNotThrow(() => screenOfPlace("p/%E0%A4%A"));
 });
@@ -85,4 +91,9 @@ test("the address of one agent or person opens their page on the phone, not the 
 
 test("Chats on Home opens the search screen with chats alone", () => {
   assert.deepEqual(phoneTarget({ kind: "chats" }), { surface: "phone", view: "find", id: "chats" });
+});
+
+test("the Forum line in the phone menu opens a screen", () => {
+  const to = phoneTarget({ kind: "forum" });
+  assert.ok(to && to !== "back", "a press on Forum goes somewhere");
 });

@@ -19,6 +19,7 @@ import { Avatar, avatarOf } from "../../../../../../ui/src/Avatar/index.tsx";
 import { Conversation } from "../conversation/Conversation.tsx";
 import type { ConversationData } from "../conversation/data.tsx";
 import type { Changes } from "../conversation/use-follow.ts";
+import { allowsList } from "../../../../../../lib/goal-allows.ts";
 import { goalTimeline } from "../../../../../../lib/words/timeline.ts";
 import { aiReady } from "../conversation/ai-ready.ts";
 import type { AiReady } from "../conversation/ai-ready.ts";
@@ -800,6 +801,12 @@ function Notice({
             ? "Nothing runs until you press Start goal. Click any part of this page to change it."
             : "Nothing runs until the owner presses Start goal."}
         </Text>
+        {g.permissions.length ? <Text style={st.body}>Start also allows this without asking:</Text> : null}
+        {allowsList(g.permissions).map((words, i) => (
+          <Text key={i} style={st.body}>
+            {words}
+          </Text>
+        ))}
       </Card>
     );
   }

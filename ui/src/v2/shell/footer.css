@@ -70,7 +70,16 @@
   .v2-shell .x7-roomv:not(:has(.rm-thread:not(.same))) .v2-room .rm-hud[data-act="huddle"] .i{display:block}
   .v2-shell .x7-roomv:not(:has(.rm-thread:not(.same))) .v2-room .rm-hud[data-act="huddle"] span{display:none}
   .v2-shell .x7-roomv:not(:has(.rm-thread:not(.same))) .x7-capslot{--x7-btns:106px;--x7-pick:142px}
+}
+@container roomv (min-width:620.1px) and (max-width:760px){
   .v2-shell .x7-roomv:not(:has(.rm-thread:not(.same))):has(.rm-hud[data-act="pause"]) .x7-capslot{--x7-btns:166px;--x7-pick:202px}
+}
+/* Pause takes the room the name needs when a page stands beside the chat: then the buttons take the line under the pill */
+@container roomv (min-width:480.1px) and (max-width:620px){
+  .v2-shell .x7-roomv:has(.rm-hud[data-act="pause"]) .v2-room .rm-head{height:92px;margin:0;justify-content:flex-start;align-items:flex-end;padding:0 14px 6px}
+  .v2-shell .x7-roomv:has(.rm-hud[data-act="pause"]) .v2-room .rm-head .rm-mid{max-width:100%}
+  .v2-shell .x7-roomv:has(.rm-hud[data-act="pause"]) .v2-room .rm-head .rm-menu{left:10px;right:auto}
+  .v2-shell .x7-roomv:has(.rm-hud[data-act="pause"]) .x7-capslot{--x7-btns:0px;--x7-pick:0px}
 }
 @container roomv (max-width:480px){
   .v2-shell .x7-roomv .v2-room .rm-head{height:92px;margin:0;justify-content:flex-start;align-items:flex-end;padding:0 14px 6px}

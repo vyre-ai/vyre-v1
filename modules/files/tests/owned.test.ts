@@ -87,3 +87,34 @@ test("reassign hands them to the other person; retain touches nothing", () => {
     "another module's kind is not ours",
   );
 });
+
+test("what somebody owns in a project folder is found however deep, each with the nearest project; only what is named changes hands", () => {
+  const h = db();
+  const folder = (id: string, parent: string | null, owner: string, root: string | null = null, deleted: number | null = null): void => {
+    h.host.tx.run(
+      `INSERT INTO files_folder (id, parent_id, name, path, scope, owner, root_key, deleted_at, created_at, updated_at) VALUES (?, ?, ?, ?, 'space', ?, ?, ?, 1, 1)`,
+      id, parent, id, id, owner, root, deleted,
+    );
+  };
+  const file = (id: string, at: string, owner: string): void => {
+    h.host.tx.run(`INSERT INTO files_file (id, folder_id, name, owner, created_at, version) VALUES (?, ?, ?, ?, 1, 0)`, id, at, id, owner);
+  };
+  folder("projects", null, "usr_pat", "projects");
+  folder("outer", "projects", "usr_pat");
+  folder("notes", "outer", "usr_maya");
+  folder("inner", "notes", "usr_pat");
+  folder("old", "outer", "usr_pat", null, 5);
+  folder("mine", null, "usr_pat");
+  file("f_outer", "notes", "usr_pat");
+  file("f_inner", "inner", "usr_pat");
+  file("f_maya", "inner", "usr_maya");
+  file("f_mine", "mine", "usr_pat");
+  const found = hostCalls["files.owned_things"](h.ctx, { person: "usr_pat", under: ["outer", "inner"] });
+  assert.deepEqual(
+    found.map((t) => `${t.type} ${t.id} in ${t.under}`).sort(),
+    ["file f_inner in inner", "file f_outer in outer", "folder inner in inner", "folder outer in outer"],
+  );
+  assert.equal(hostCalls["files.reassign_owned"](h.ctx, { person: "usr_pat", kind: "files", action: "reassign", to: "usr_sam", ids: ["inner", "f_inner", "f_maya"] }), 2);
+  assert.deepEqual(hostCalls["files.owned_by"](h.ctx, { person: "usr_sam" }).files.ids.sort(), ["f_inner", "inner"]);
+  assert.deepEqual(hostCalls["files.owned_by"](h.ctx, { person: "usr_pat" }).files.ids.sort(), ["f_mine", "f_outer", "mine", "outer"]);
+});

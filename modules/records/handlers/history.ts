@@ -12,6 +12,7 @@ import type { Tx } from "../../../kernel/src/store/projection.ts";
 import type { Store, TypeDef } from "../../../kernel/src/store/types.ts";
 import type { ReadQuery, StoredEvent } from "../../../kernel/src/log/types.ts";
 import { formWrites } from "./form-writes.ts";
+import { keepMovedValue, keptWriter } from "./kept-writer.ts";
 import { mapError } from "./write.ts";
 import type { RecordRow, WriteCtx, WriteHandlers } from "./write.ts";
 
@@ -442,6 +443,14 @@ export function createHistoryHandlers(deps: HistoryDeps): HistoryHandlers {
           patch,
           baseVersion: current.version,
         });
+        // a person who brings an old value back did not write it: its writer stays the one who did
+        for (const k of Object.keys(patch)) {
+          if (patch[k] === null) continue;
+          let at = all.indexOf(target);
+          while (at > 0 && same(all[at - 1]!.data[k], target.data[k])) at--;
+          const wrote = all[at]!.event;
+          keepMovedValue(tx, input.type, input.recordId, k, keptWriter(tx, input.type, input.recordId, k, wrote.hlc) ?? wrote.actor);
+        }
         tx.run(
           "INSERT INTO records_version_notes (type, id, version, reason) VALUES (?, ?, ?, ?) ON CONFLICT(type, id, version) DO UPDATE SET reason = excluded.reason",
           input.type,

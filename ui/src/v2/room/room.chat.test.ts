@@ -5,6 +5,7 @@ import { createTestClock } from "../clock.ts";
 import { createLiveProvider } from "../provider/index.ts";
 import type { LiveClient } from "../provider/types.ts";
 import { maps, messagesOf } from "./live.ts";
+import { invitedViews } from "./invited.ts";
 import { createRoom } from "./room.ts";
 import type { SurfaceCtx } from "../surface.ts";
 import { findAll, hasCls, textOf, walk } from "./vnode.ts";
@@ -85,6 +86,32 @@ test("a held approval shows as a card with what it asks, Allow runs tasks.act, a
   assert.deepEqual(calls.find((c) => c.cap === "tasks.act")?.input, { taskId: "tk_1", action: "approve" });
   assert.equal(q(room, "askc").length, 0, "the card goes once it is answered");
   assert.match(textOf(q(room, "live")[0] as VNode), /Assistant is writing: writing the email/);
+});
+
+test("the link of an allowed invitation shows to who pressed, in that chat, until Done", async () => {
+  const { client: base } = stub();
+  const link = "https://acme.example/join/tok_1";
+  const client: LiveClient = {
+    ...base,
+    call: async (cap, input) => {
+      const out = await base.call(cap, input);
+      return cap === "tasks.act" ? { task: {}, result: { action: "approve", sent: { link, invite: { email: "ann@example.com" } } } } : out;
+    },
+  };
+  const clock = createTestClock(NOW);
+  const ctx: SurfaceCtx = { view: "room", id: "c:th_c", theme: "light", data: createLiveProvider(client, maps, clock), now: clock.now, later: clock.later, onAction: () => {}, onOpen: () => {} };
+  const room = createRoom(ctx, () => {});
+  await room.ready;
+  await settle();
+  await room.act("answer", findAll(q(room, "askc")[0] as VNode, (v) => v.act === "answer")[0]!.data as Record<string, string>);
+  await settle();
+  const card = q(room, "askc")[0] as VNode;
+  assert.match(textOf(card), /ann@example\.com is invited/);
+  assert.equal(textOf(findAll(card, (v) => v.tag === "code")[0] as VNode), "https://acme.example/v2/join/tok_1");
+  assert.deepEqual(invitedViews(room.state.links, "th_other"), [], "another chat does not show it");
+  await room.act("invited-done", findAll(card, (v) => v.act === "invited-done")[0]!.data as Record<string, string>);
+  assert.equal(q(room, "askc").length, 0, "gone after Done");
+  assert.doesNotMatch(textOf(room.tree()), /tok_1/);
 });
 
 // The server keeps the waiting mark on the message after the request is decided: only the request itself says it is over.

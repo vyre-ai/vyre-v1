@@ -2,7 +2,7 @@
 // A new action goes here only if its words reach nobody new, or the Gate holds it. Else it goes on CHECKED, or gets its own check and a line in ANSWERED.
 const BY_MODULE: Record<string, string> = {
   access: "actors.create actors.redeem actors.update exceptions.set grants.update groups.create groups.update policies.reset policies.set propose_change requests.decline roles.apply roles.create roles.update tv_lists unshare",
-  agents: "draft instruction.remove outside.connect outside.enqueue pause routine.fire suggestion.propose team.set routine.save",
+  agents: "draft fresh_start.run instruction.remove outside.connect outside.enqueue pause routine.fire suggestion.propose team.set routine.save",
   audit: "append",
   automations: "code_reach connector_card fire followers.remove http_send key_hosts.allow key_hosts.remove packages.export retry step_ask test watches.report watches.save",
   backup: "config_set",
@@ -59,7 +59,7 @@ const BY_MODULE: Record<string, string> = {
   network: "certificate_renew domain_set enroll enroll_status local_service_add my_computer_code peer_server_code phone_claim server_join_code",
   notes: "clip create label share to_record to_task",
   notifications: "act push.register rules.set urgent_words.set",
-  numbers: "approve dismiss mine type",
+  numbers: "approve dismiss mine",
   plugins: "agent_template.use allow.set config.set connection.add connection.add_mine connection.checked connection.remove connection.update connections.policy_set install marketplace.add marketplace.remove uninstall",
   portal: "account_create sign_in",
   projects: "links.rules.set links.unlink members.remove members.set teammates.create unshare_out",

@@ -48,6 +48,19 @@
 .v2-goal .g-tabs{display:flex;gap:26px;margin:22px 0 0;border-bottom:1px solid var(--line)}
 .v2-goal .g-tabs button{padding:8px 0 10px;font-size:14px;font-weight:500;color:var(--ink3);border-bottom:2px solid transparent;margin-bottom:-1px}
 .v2-goal .g-tabs button:hover{color:var(--ink)}.v2-goal .g-tabs button.on{color:var(--ink);border-bottom-color:var(--ink)}
+.v2-goal .g-stuck{margin-top:14px;padding:16px 18px;border-radius:12px;background:color-mix(in srgb,var(--red) 8%,transparent)}
+.v2-goal .g-stuck h2{margin:0;font-size:15px;line-height:22px;font-weight:600;color:var(--red)}
+.v2-goal .g-hd .g-stuck p{margin:6px 0 0;font-size:14px;line-height:21px;color:var(--ink2);overflow-wrap:anywhere}
+.v2-goal .gk-a{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.v2-goal .g-stuck .g-btn,.v2-goal .g-drafted .g-btn{height:36px;padding:0 16px;font-size:14px}
+.v2-goal .g-drafted{margin-top:10px}
+.v2-goal .g-steps{margin:10px 0 12px;padding-left:20px;font-size:14px;line-height:21px;overflow-wrap:anywhere}
+.v2-goal .g-steps li{margin:0 0 6px}.v2-goal .g-steps b{font-weight:500}
+.v2-goal .g-steps span{color:var(--ink3);margin-left:6px}.v2-goal .g-steps em{display:block;font-style:normal;font-size:13px;color:var(--ink2)}
+.v2-goal .g-yours{margin:0 0 22px}
+.v2-goal .g-mine{display:flex;justify-content:space-between;gap:12px;width:calc(100% + 16px);margin:0 -8px;padding:9px 8px;border-radius:12px;text-align:left;font-size:14px}
+.v2-goal .g-mine:hover{background:var(--hover)}.v2-goal .g-mine b{font-weight:500;min-width:0;overflow-wrap:anywhere}
+.v2-goal .g-mine span{flex:none;color:var(--ink3);font-size:13px}.v2-goal .g-mine span.late{color:var(--red);font-weight:600}
 .v2-goal .g-h{font-size:12.5px;font-weight:600;color:var(--ink3);margin:0 0 8px}
 .v2-goal .g-note{margin:10px 0 0;font-size:13px;color:var(--ink3)}.v2-goal .g-note.flush{margin:0}
 
@@ -114,10 +127,6 @@
 .v2-goal .g-lim button em{margin-left:auto;color:var(--ink4);opacity:0;display:flex}.v2-goal .g-lim button:hover em{opacity:1}
 .v2-goal .g-lim input{width:100%;height:34px;border-radius:9px;border:0;background:var(--field);padding:0 12px;box-shadow:inset 0 0 0 1px var(--line2);outline:none}
 .v2-goal .g-lim .ed{padding:4px 0;margin:0;width:100%}
-.v2-goal .g-dial{display:inline-flex;padding:3px;border-radius:11px;background:var(--field);align-self:flex-start;max-width:100%}
-.v2-goal .g-dial button{height:30px;padding:0 14px;border-radius:8px;font-size:13.5px;font-weight:500;color:var(--ink2);white-space:nowrap}
-.v2-goal .g-dial button.on{background:var(--raised);color:var(--ink);box-shadow:0 1px 2px var(--line2),inset 0 0 0 .5px var(--line2)}
-.v2-goal[data-theme="dark"] .g-dial button.on{background:var(--sel);box-shadow:none}
 .v2-goal .g-held{list-style:none;margin:14px 0 0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:13.5px}
 .v2-goal .g-held li{display:flex;gap:8px;align-items:center;color:var(--ink2)}.v2-goal .g-held li.dim{font-size:12.5px}.v2-goal .g-held .ic{color:var(--ink3);width:13px;height:13px}
 .v2-goal .g-rrow{display:flex;gap:12px;align-items:center;padding:9px 8px;margin:0 -8px;border-radius:10px;width:calc(100% + 16px);font-size:14px}
@@ -133,7 +142,7 @@
 .v2-goal .g-sent .wd:hover{border-bottom-color:var(--ink4)}.v2-goal .g-sent .wd:focus{border-bottom-color:var(--ink)}
 .v2-goal .g-pv .g-lim input{background:var(--field)}
 .v2-goal .g-pv .gf-b{padding-bottom:20px}
-.v2-goal .g-go{display:flex;align-items:center;justify-content:space-between;margin-top:28px;font-size:13.5px}
+.v2-goal .g-go{display:flex;align-items:center;justify-content:flex-end;margin-top:28px;font-size:13.5px}
 .v2-goal .g-btn{height:42px;padding:0 28px;border-radius:12px;font-size:15px;font-weight:500;display:inline-flex;align-items:center;justify-content:center}
 .v2-goal .g-btn.pri{background:var(--act);color:var(--act-ink)}.v2-goal .g-btn.pri:hover{opacity:.86}
 .v2-goal .g-btn.q{height:36px;padding:0 16px;font-size:14px;box-shadow:inset 0 0 0 1px var(--line2)}.v2-goal .g-btn.q:hover{background:var(--hover)}
@@ -156,7 +165,6 @@
   .v2-goal .g-trow{align-items:flex-start}.v2-goal .tr-m{display:none}
   .v2-goal .g-pv{padding:32px 18px 48px}.v2-goal .g-sent{font-size:27px}
   .v2-goal .g-lines.pt li{flex-direction:column;gap:0}
-  .v2-goal .g-dial button{padding:0 9px;font-size:12.5px}
   .v2-goal .g-tabs{gap:22px}
 }
 

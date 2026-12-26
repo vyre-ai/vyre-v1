@@ -1,7 +1,6 @@
 // Step 6, chats: the apps with chats on this computer stand on the line; one press brings the chosen ones in. It goes on after the page has left, newest first.
 // env.chats is a ChatFinder (bring.ts); the app makes it (apps/app/src/v2/door/old-chats.ts). Without one (a phone or a browser) the page only asks what the person does.
-import { computerWords } from "../../../../client/src/computer-words.ts";
-import { sessionApp } from "../../../../client/src/session-import/apps.ts";
+import { accountKey, accountName, sessionApp } from "../../../../client/src/session-import/apps.ts";
 import type { SessionApp } from "../../../../client/src/session-import/apps.ts";
 import type { SessionSource } from "../../../../client/src/session-import/parse.ts";
 import { BRAND_MARKS } from "../brand-marks.ts";
@@ -44,9 +43,6 @@ function withFolders(n: number, you: FoundFolder | undefined): string {
   return ` The instructions and memory ${of.join(" and the ones ")} come along${skills ? ", and so do the skills you use everywhere" : ""}. You see them first.`;
 }
 
-/** Where was looked, so nobody thinks everything was found. It names the computer the app runs on: that is where the chats are. */
-const where = (): string => `<p class="hint">For Claude, Vyre looked only in its usual folder on ${computerWords().this}. A second account with its own folder is not found yet.</p>`;
-
 type Account = { provider?: string; kind?: string; usable?: boolean };
 const AI: Record<string, string> = { "claude-code": "Claude", anthropic: "Claude", codex: "ChatGPT", openai: "ChatGPT", grok: "Grok", xai: "Grok" };
 /** Which AI will do the reading. It is chosen as the server chooses it (modules/import/handlers/learn.ts, reader): a subscription before a key. */
@@ -82,6 +78,8 @@ async function blocked(finder: ChatFinder): Promise<string> {
 
 const SEND = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>';
 
+const TICK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg>';
+
 type Target = { dataset?: Record<string, string>; value?: string; closest?(s: string): Target | null };
 type Ev = { target: Target; key?: string; isComposing?: boolean; preventDefault?(): void };
 
@@ -90,7 +88,8 @@ export const chatsStep: Step = {
   open(c: StepCtx) {
     const call = c.call;
     const finder = call ? c.env.chats as ChatFinder | null | undefined : null;
-    
+
+    /** The accounts left out (accountKey). */
     const off = new Set<string>();
     let found: SessionSource[] = [];
     let folders: FoundFolder[] = [];
@@ -98,7 +97,6 @@ export const chatsStep: Step = {
     let last: LastLook | null = null;
     let ai = "Your AI";
     let unread = "";
-    let looked = false;
     let view: "look" | "pick" | "last" | "tell" | "failed" = "look";
     let menu = false, leaving = false, turn = 0, told = c.facts.about ?? "";
 
@@ -109,12 +107,31 @@ export const chatsStep: Step = {
       c.head(`Hi${you ? ` ${you}` : ""}, I’m ${c.facts.agent?.name || "your agent"}.`, "Is this the AI you use today?");
     };
     const apps = (): SessionApp[] => APPS.filter((a) => found.some((s) => s.provider === a));
-    const of = (a: SessionApp): number => found.filter((s) => s.provider === a).length;
-    const chosen = (): SessionSource[] => found.filter((s) => !off.has(s.provider));
+    const key = (s: SessionSource): string => accountKey(s.provider, s.account);
+    const chosen = (): SessionSource[] => found.filter((s) => !off.has(key(s)));
+    const on = (a: SessionApp): boolean => chosen().some((s) => s.provider === a);
+    /** What comes from this app; for one that is left out, what would come. */
+    const of = (a: SessionApp): number => (on(a) ? chosen() : found).filter((s) => s.provider === a).length;
+    /** The Claude accounts with chats, the usual one first. Nothing to choose with only one. */
+    const accounts = (): { key: string; name: string; chats: number }[] => {
+      const by = new Map<string, { key: string; name: string; chats: number }>();
+      for (const s of found) if (s.provider === "claude") {
+        const one = by.get(key(s)) ?? { key: key(s), name: accountName(s.account), chats: 0 };
+        one.chats++;
+        by.set(one.key, one);
+      }
+      return by.size > 1 ? [...by.values()].sort((a, b) => a.key.localeCompare(b.key)) : [];
+    };
+    /** A folder without the things of an account that is left out. */
+    const kept = (f: FoundFolder): FoundFolder => {
+      const none = found.some((s) => s.provider === "claude") && !on("claude");
+      return { ...f, items: f.items.filter((i) => !i.account || (!none && !off.has(accountKey("claude", i.account)))) };
+    };
+    const yours = (): FoundFolder | undefined => (everywhere ? kept(everywhere) : undefined);
     /** The project folders of the chosen chats that have instructions or a memory. */
     const along = (): FoundFolder[] => {
       const keys = new Set(chosen().map((s) => s.sessionKey));
-      return folders.filter((f) => f.chats.some((k) => keys.has(k)));
+      return folders.filter((f) => f.chats.some((k) => keys.has(k))).map(kept).filter((f) => f.items.some(isPage));
     };
 
     function drawFloor(): void {
@@ -122,7 +139,7 @@ export const chatsStep: Step = {
       const n = list.length;
       const tiles = list.map((a, i) => {
         const x = n > 4 ? -110 + i * 96 : 90 - (n - 1) * 60 + i * 120;
-        return `<button type="button" class="ap wl-ch" data-a="app" data-k="${a}" aria-pressed="${!off.has(a)}" style="--x:${x}px;--n:${(i - (n - 1) / 2).toFixed(1)};--d:${(i * 0.09).toFixed(2)}s"><i>${mark(a)}</i><span class="t">${E(sessionApp(a).name)}<span>${chats(of(a))}</span></span></button>`;
+        return `<button type="button" class="ap wl-ch" data-a="app" data-k="${a}" aria-pressed="${on(a)}" style="--x:${x}px;--n:${(i - (n - 1) / 2).toFixed(1)};--d:${(i * 0.09).toFixed(2)}s"><i>${mark(a)}</i><span class="t">${E(sessionApp(a).name)}<span>${chats(of(a))}</span></span></button>`;
       });
       c.floor.innerHTML = tiles.join(""); // standard-ok: fixed words, drawings and counts
     }
@@ -134,16 +151,17 @@ export const chatsStep: Step = {
       } else if (view === "failed") {
         c.under.innerHTML = '<p class="hint" role="alert">The chats on this computer could not be read.</p><div class="act"><button type="button" class="go" data-a="again">Try again</button><button type="button" class="lk" data-a="later">Later</button></div>'; // standard-ok: fixed words
       } else if (view === "tell") {
-        c.under.innerHTML = `${warn}<div class="box"><input data-k="told" placeholder="I run a small design studio" aria-label="What you do" autocomplete="off" maxlength="200" value="${E(told)}"><button type="button" data-a="send" aria-label="Send">${SEND}</button></div>${looked ? where() : ""}`; // standard-ok: the typed words are escaped
+        c.under.innerHTML = `${warn}<div class="box"><input data-k="told" placeholder="I run a small design studio" aria-label="What you do" autocomplete="off" maxlength="200" value="${E(told)}"><button type="button" data-a="send" aria-label="Send">${SEND}</button></div>`; // standard-ok: the typed words are escaped
       } else if (view === "last") {
         c.under.innerHTML = last!.html(); // standard-ok: every word from a file is escaped there
       } else {
         const total = chosen().length;
-        const reads = !total ? "" : `${E(ai)} reads how ${total === 1 ? "it" : `the newest ${num(Math.min(total, NEWEST))}`} began, once. Chats between agents stay out.${withFolders(along().length, everywhere)}`;
+        const reads = !total ? "" : `${E(ai)} reads how ${total === 1 ? "it" : `the newest ${num(Math.min(total, NEWEST))}`} began, once. Chats between agents stay out.${withFolders(along().length, yours())}`;
         const rest = APPS.filter((a) => !apps().includes(a)).map((a) => `<p>${E(sessionApp(a).name)}<span>Not on this computer</span></p>`).join("");
-        c.under.innerHTML = `${warn}<p class="left">${reads}</p><div class="act"><button type="button" class="go" data-a="bring"${total && !leaving ? "" : " disabled"}>${total ? `Bring ${chats(total)}` : "Nothing picked"}</button>` + // standard-ok: fixed words and counts; the AI's name is escaped
+        const which = accounts().map((a, i) => `<button type="button" data-a="account" data-i="${i}" aria-pressed="${!off.has(a.key)}"${leaving ? " disabled" : ""}>${TICK}<b>${E(a.name)}</b><span>${chats(a.chats)}</span></button>`).join("");
+        c.under.innerHTML = `${warn}${which ? `<div class="wl-ch-of" role="group" aria-label="Claude accounts">${which}</div>` : ""}<p class="left">${reads}</p><div class="act"><button type="button" class="go" data-a="bring"${total && !leaving ? "" : " disabled"}>${total ? `Bring ${chats(total)}` : "Nothing picked"}</button>` + // standard-ok: fixed words and counts; the names are escaped
           `<div class="wl-ch-more"><button type="button" class="lk" data-a="more" aria-expanded="${menu}"${leaving ? " disabled" : ""}>Another app</button><div class="menu wl-ch-menu"${menu ? "" : " hidden"}>${rest}<p>Chats from chatgpt.com and claude.ai come with the file you can export there.</p></div></div>` +
-          `<button type="button" class="lk" data-a="none"${leaving ? " disabled" : ""}>None of these</button></div>${where()}`;
+          `<button type="button" class="lk" data-a="none"${leaving ? " disabled" : ""}>None of these</button></div>`;
       }
     }
     const draw = (): void => { drawFloor(); drawUnder(); };
@@ -182,7 +200,6 @@ export const chatsStep: Step = {
         unread = warning;
         folders = places;
         everywhere = you;
-        looked = true;
       } catch {
         if (c.signal.aborted) return;
         view = "failed";
@@ -196,7 +213,8 @@ export const chatsStep: Step = {
 
     /** What stands in the folders is shown before anything is sent. With nothing there, the chats go at once. */
     async function go(): Promise<void> {
-      const places = [...(everywhere ? [everywhere] : []), ...along()];
+      const you = yours();
+      const places = [...(you?.items.length ? [you] : []), ...along()];
       if (!chosen().length || !places.length) return leave(null);
       leaving = true;
       drawUnder();
@@ -228,9 +246,9 @@ export const chatsStep: Step = {
       if (leaving || !list.length) return;
       leaving = true;
       newest = bring(finder!, call!, list, looked);
-      for (const tile of Array.from(c.floor.querySelectorAll(".ap"))) if (!off.has((tile as HTMLElement).dataset["k"] ?? "")) tile.classList.add("eat");
+      for (const tile of Array.from(c.floor.querySelectorAll(".ap"))) if (on((tile as HTMLElement).dataset["k"] as SessionApp)) tile.classList.add("eat");
       c.who("thinking");
-      const names = apps().filter((a) => !off.has(a)).map((a) => sessionApp(a).name);
+      const names = apps().filter(on).map((a) => sessionApp(a).name);
       c.after(view === "last" ? 0 : EAT_MS, () => c.done({ apps: names, ...fresh() }));
     }
 
@@ -251,9 +269,16 @@ export const chatsStep: Step = {
       const a = t?.dataset?.["a"];
       if (!a || leaving) return;
       if (a === "app") {
-        const k = t!.dataset!["k"]!;
+        const k = t!.dataset!["k"] as SessionApp;
+        const out = on(k);
+        for (const s of found) if (s.provider === k) out ? off.add(key(s)) : off.delete(key(s));
+        draw();
+      } else if (a === "account") {
+        const i = Number(t!.dataset!["i"]);
+        const k = accounts()[i]!.key;
         if (!off.delete(k)) off.add(k);
         draw();
+        (c.under.querySelector(`[data-a="account"][data-i="${i}"]`) as { focus?(): void } | null)?.focus?.();
       } else if (a === "bring") void go();
       else if (a === "fold" || a === "line") touch(t!.dataset!["i"]!);
       else if (a === "send-all") leave(last!.looked());
@@ -264,14 +289,14 @@ export const chatsStep: Step = {
       else if (a === "again") void look();
       else if (a === "later") c.later();
     };
-    const on = { signal: c.signal };
-    c.floor.addEventListener("click", press as unknown as EventListener, on);
-    c.under.addEventListener("click", press as unknown as EventListener, on);
-    c.under.addEventListener("input", ((e: Ev) => { if (e.target.dataset?.["k"] === "told") typed(e.target.value ?? ""); }) as unknown as EventListener, on);
+    const until = { signal: c.signal };
+    c.floor.addEventListener("click", press as unknown as EventListener, until);
+    c.under.addEventListener("click", press as unknown as EventListener, until);
+    c.under.addEventListener("input", ((e: Ev) => { if (e.target.dataset?.["k"] === "told") typed(e.target.value ?? ""); }) as unknown as EventListener, until);
     c.under.addEventListener("keydown", ((e: Ev) => {
       if (e.key === "Enter" && !e.isComposing && e.target.dataset?.["k"] === "told") { e.preventDefault?.(); send(); }
       else if (e.key === "Escape" && menu) { menu = false; drawUnder(); }
-    }) as unknown as EventListener, on);
+    }) as unknown as EventListener, until);
 
     if (finder) void look();
     else void tell();

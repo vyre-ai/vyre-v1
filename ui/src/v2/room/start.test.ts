@@ -10,11 +10,11 @@ import { createRoom } from "./room.ts";
 import { textOf } from "./vnode.ts";
 
 const NOW = 1797498000000;
-interface Opts { status?: string; may?: boolean; message?: boolean; refuse?: boolean; id?: string }
+interface Opts { status?: string; may?: boolean; message?: boolean; refuse?: boolean; id?: string; permissions?: unknown[] }
 
 async function room(o: Opts = {}) {
   const calls: { cap: string; input: unknown }[] = [];
-  const goal: Record<string, unknown> = { id: "gol_web", title: "New site", projectId: "prj_web", leadAgentId: "agt_mira", status: o.status ?? "draft", mayControl: o.may ?? true };
+  const goal: Record<string, unknown> = { id: "gol_web", title: "New site", projectId: "prj_web", leadAgentId: "agt_mira", status: o.status ?? "draft", mayControl: o.may ?? true, permissions: o.permissions ?? [] };
   const said = { messageId: "msg_1", threadId: "th_main", threadSeq: 1, kind: "agent", author: { kind: "agent", id: "agt_mira" }, body: "I wrote the plan.", createdAt: NOW - 1000, blocks: [{ type: "goal", data: { kind: "draft", goalId: "gol_web" } }] };
   const answers: Record<string, () => unknown> = {
     "goals.get": () => ({ goal: { ...goal }, tasks: [], waiting: [], activity: [] }),
@@ -104,4 +104,16 @@ test("a chat opened alone offers Start in the message too", async () => {
   const a = await room({ id: "c:th_main", message: true });
   assert.equal(a.starts(), 1);
   a.r.destroy();
+});
+
+test("beside Start stands what it allows: above the message box, and in the message that wrote the goal", async () => {
+  const permissions = [{ act: "send", target: "*", label: "Read the calendar" }];
+  for (const message of [false, true]) {
+    const a = await room({ message, permissions });
+    assert.equal(a.text().match(/Start also allows this without asking: Send anything to anyone, noted as "Read the calendar"\./g)?.length, 1);
+    a.r.destroy();
+    const no = await room({ message, permissions, may: false });
+    assert.doesNotMatch(no.text(), /also allows/);
+    no.r.destroy();
+  }
 });

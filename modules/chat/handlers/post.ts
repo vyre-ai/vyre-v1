@@ -11,6 +11,7 @@ import {
   agentsOf,
   askerOf,
   blockBy,
+  channelBy,
   encOf,
   ensure,
   hopLimit,
@@ -27,7 +28,7 @@ import {
 } from "../projections.ts";
 import { messageAsMe } from "./floor.ts";
 import { callKey } from "../call-key.ts";
-import { HOST_SERVICE, isHostService, isTrustedService } from "../../../lib/trust.ts";
+import { HOST_SERVICE, isHostService, isTenantService, isTrustedService } from "../../../lib/trust.ts";
 import { asPerson, canSpeak, carriesAnswer, mayAskInChat, peopleIn, rootOf, seesSpace } from "./may-read.ts";
 import type { ChatCtx, MessageRec, ThreadRec } from "../projections.ts";
 import { unarchiveForMention } from "./archive-state.ts";
@@ -341,6 +342,12 @@ export async function post(ctx: ChatCtx, input: PostInput) {
       "A helper chat takes no messages. Steer the helper from the chat that started it.",
     );
   }
+  // a company Automation holds on to what it was given on the channel, so the channel says itself that it is not in use.
+  // Only its own chat and the replies in it: a chat that carries on from a message, and a task's chat, name that message too and are no part of the channel (threadHome in host/src/gateway/resources.ts)
+  let at: ThreadRec | null = isTenantService(author) ? thread : null;
+  while (at?.kind === "thread" && at.scopeType === undefined) at = at.parentThreadId === undefined ? null : threadBy(ctx.db, at.parentThreadId);
+  if (at?.channelId !== undefined && channelBy(ctx.db, at.channelId)?.archived)
+    raise(ctx, "validation.bad_input", "This channel is archived. Bring it back first.", { reason: "archived" });
   if (thread.closedAt !== undefined) {
     // a thread of a project, and a person's main chat with an agent, open again when anyone writes in them; any other chat still asks to be reopened first
     if (thread.projectId === undefined && !isMainChat(ctx.db, thread))

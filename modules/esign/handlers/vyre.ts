@@ -37,6 +37,8 @@ import type { EnvelopeRow, EnvelopeStatus, Pin, ProviderKey } from "./send.ts";
 import type { HttpFn } from "./documenso.ts";
 import { setHostedAccess } from "./providers.ts";
 import { keepAgreed, newToken, openTurn, sha256Hex } from "./tokens.ts";
+import { keepWaiting, setTakeBack, takeBackMails } from "./waiting.ts";
+import type { TakeBack } from "./waiting.ts";
 import { ensureSeal, fingerprintOf, isSpaceCert } from "./seal.ts";
 import { inspect, sealBytes } from "./pdfseal.ts";
 import { MAX_PAGES, PdfError, embeds, drawable, finalize, pngSize, prepare } from "./pdf.ts";
@@ -74,8 +76,11 @@ export interface EsignHost {
   secret?: ((handle: string) => Promise<string>) | undefined;
   /** The one way out to the network, for the hosted providers. */
   http?: HttpFn | undefined;
+  /** Takes back a signing mail that still waits, as whoever it was sent for. */
+  takeBack?: TakeBack | undefined;
 }
 export function setEsignHost(h: EsignHost | null): void {
+  setTakeBack(h?.takeBack ?? null);
   configured = h === null ? {} : { publicBase: () => h.publicBase ?? null };
   setHostedAccess(h?.secret && h.http ? { secret: h.secret, http: h.http } : null);
 }
@@ -204,11 +209,19 @@ interface TemplatedMail {
   text: string;
 }
 
+/** What the mail module answers; holdUntil when the mail waits before it leaves. */
+interface SentMail {
+  status?: string;
+  messageId?: string;
+  holdUntil?: number;
+}
+const gone = (sent: SentMail): SentMail | null => (sent.status === "queued" || sent.status === "sent" ? sent : null);
+
 /**
  * One mail in the Space's own words: the document's own email, else the Space's template for this kind (mail.send templateKey, owned by the email module), else, only when that ask is refused before
  * anything is sent (the Space has no such template, a value it cannot fill, a mail module that takes no template key), the plain text given. A failure after the ask is a notice and is never tried twice.
  */
-async function sendTemplated(ctx: Ctx, plan: MailPlan, m: TemplatedMail): Promise<boolean> {
+async function sendTemplated(ctx: Ctx, plan: MailPlan, m: TemplatedMail): Promise<SentMail | null> {
   const base = {
     mailboxId: plan.mailboxId,
     senderId: plan.mailboxId,
@@ -223,14 +236,14 @@ async function sendTemplated(ctx: Ctx, plan: MailPlan, m: TemplatedMail): Promis
       documentId: m.documentId,
       vars: m.vars,
       idempotencyKey: `${m.key}-t`,
-    })) as { status?: string };
-    return sent.status === "queued" || sent.status === "sent";
+    })) as SentMail;
+    return gone(sent);
   } catch (e) {
     const code = vyreErrorOf(e)?.code ?? "";
     // only a refusal before anything was stored or sent falls back to the plain words; a Gate hold (permission.needs_approval: the send waits for a person) or any other failure does not
     if (!code.startsWith("validation.") && code !== "internal.not_implemented") {
       ctx.log.warn("esign: the email could not be sent", { code, error: e instanceof Error ? e.message : String(e) });
-      return false;
+      return null;
     }
     ctx.log.warn("esign: the Space's email template was refused, the plain words go instead", {
       key: m.templateKey,
@@ -243,11 +256,11 @@ async function sendTemplated(ctx: Ctx, plan: MailPlan, m: TemplatedMail): Promis
       subject: m.subject,
       text: m.text,
       idempotencyKey: m.key,
-    })) as { status?: string };
-    return sent.status === "queued" || sent.status === "sent";
+    })) as SentMail;
+    return gone(sent);
   } catch (e) {
     ctx.log.warn("esign: the email could not be sent", { error: e instanceof Error ? e.message : String(e) });
-    return false;
+    return null;
   }
 }
 
@@ -283,7 +296,7 @@ export async function invite(
     "",
     `This link is yours; please do not forward it. It stops working on ${until}.`,
   ].join("\n");
-  return sendTemplated(ctx, plan, {
+  const sent = await sendTemplated(ctx, plan, {
     to: who.email,
     templateKey: env.kind === "reminder" ? "signature.reminder" : "signature.request",
     documentId: env.fileId,
@@ -299,6 +312,8 @@ export async function invite(
     subject: `${env.senderName} asked you to sign ${env.title}`,
     text,
   });
+  if (sent) await keepWaiting(ctx, env.id, link.index, sent);
+  return sent !== null;
 }
 
 /** When everyone has signed, each signer who has an email gets the signed copy attached, in the Space's own words. Best effort: nothing here can fail the signature or the saving of the file. */
@@ -673,6 +688,7 @@ export async function remind(ctx: Ctx, input: unknown): Promise<Row> {
     env.id,
     idx,
   );
+  await takeBackMails(ctx, env.id, idx);
   event(ctx, env.id, idx, "reminded");
   const email = isNull(s.email) ? null : str(s.email);
   const link = linkOf(idx, str(s.name), email, token);
@@ -779,6 +795,7 @@ export async function expireDue(ctx: Ctx): Promise<{ ended: number; told: number
         });
       }
     };
+    await step("the waiting mail", () => takeBackMails(ctx, envId));
     await step("the event", () =>
       ctx.emit("signature.expired", subject(envId), {
         envelopeId: envId,
@@ -985,6 +1002,7 @@ export async function signerAct(ctx: Ctx, input: unknown): Promise<{ result: Row
       envId,
     );
     event(ctx, envId, idx, "declined", v, reason || undefined);
+    await takeBackMails(ctx, envId);
     const env = mustEnvelope(ctx, envId);
     // the reason is the signer's own words: the status read returns it, but it stays out of the event and sits in the thread only as labelled plain text
     ctx.emit("signature.declined", subject(envId), {
@@ -1029,6 +1047,7 @@ export async function signerAct(ctx: Ctx, input: unknown): Promise<{ result: Row
   );
   if (spent.changes === 0) return refuse(ctx);
   event(ctx, envId, idx, "signed", v);
+  await takeBackMails(ctx, envId, idx);
   const left = many(ctx, "SELECT idx FROM esign_vsigner WHERE envelope_id = ? AND status != ?", envId, "signed");
   if (left.length > 0) {
     // the host reads `next`, takes it off and has the next signer mailed as the sender (turn.ts): this signer never sees it
@@ -1210,6 +1229,8 @@ export async function statusVyre(ctx: Ctx, envelopeId: string): Promise<Row> {
       order: num(s.order_no),
       ...(isNull(s.viewed_at) ? {} : { openedAt: num(s.viewed_at) }),
       ...(isNull(s.signed_at) ? {} : { signedAt: num(s.signed_at) }),
+      // their mail is still here and leaves then; who opened the document some other way does not wait for it
+      ...(str(s.status) === "sent" && num(s.wait_until) > ctx.now() ? { mailAt: num(s.wait_until) } : {}),
     }),
   );
   return {
@@ -1241,6 +1262,7 @@ export async function cancelVyre(ctx: Ctx, envelopeId: string): Promise<{ cancel
   );
   ctx.db.run("UPDATE esign_vsigner SET token_hash = NULL, mail_hash = NULL WHERE envelope_id = ? AND status != ?", envelopeId, "signed");
   event(ctx, envelopeId, null, "cancelled");
+  await takeBackMails(ctx, envelopeId);
   ctx.emit("signature.cancelled", subject(envelopeId), {
     envelopeId,
     ...(env.recordId !== null ? { recordId: env.recordId } : {}),

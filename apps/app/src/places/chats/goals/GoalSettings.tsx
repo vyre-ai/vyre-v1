@@ -1,5 +1,6 @@
 // The goal pane's Details tab: the goal's settings, one row each, and every row edits in place with the control that suits it (a date and time field, a rhythm and quiet hours picker, a budget cap, the
 // list of what the goal may do without asking, the people). It repeats nothing the page already shows (the finish line). Saving is the page's: each row hands back the new value.
+import { allowsWords } from "../../../../../../lib/goal-allows.ts";
 import { createElement, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
@@ -210,7 +211,7 @@ function PermissionsBlock({ g, canEdit, patch }: { g: Goal; canEdit: boolean; pa
         // ui-rows-lint: not a list (each row carries its own remove control and is not pressable)
         <View key={`${p.act}-${p.target}-${p.label}`} style={st.perm}>
           <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={st.value}>{p.label}</Text>
+            <Text style={st.value}>{allowsWords(p)}</Text>
             <Text style={st.note}>{p.granted ? "Allowed" : "Allowed once you start the goal"}</Text>
           </View>
           {canEdit ? (

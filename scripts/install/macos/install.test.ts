@@ -178,6 +178,7 @@ test("fetch_release over file:// checks the signature and the tarball's sha256, 
   const bad = fetchIt();
   assert.notEqual(bad.status, 0);
   assert.match(bad.stderr, /does not match the signed release/);
+  assert.match(bad.stderr, /A new version may just be coming out: try again in a few minutes\./);
   fs.rmSync(dir, { recursive: true });
 });
 

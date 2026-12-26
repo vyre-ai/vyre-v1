@@ -20,6 +20,7 @@ import { forgetBack } from "./older.ts";
 import { goOnBringing } from "../../../../ui/src/v2/welcome/bring.ts";
 import { oldChats } from "./door/old-chats.ts";
 import { takeClaimLook } from "./door/claim-theme.ts";
+import { keepOwnZoneOnce } from "../claim/zone.ts";
 import { FindRoute } from "./FindRoute.tsx";
 import { TalkHost } from "../shell/talk/TalkHost.tsx";
 import { lazyPart } from "../../../../ui/src/Lazy/index.tsx";
@@ -36,6 +37,10 @@ export function V2Host({ runtime, onSignOut, onAddSpace, onSwitchSpace }: { runt
   useEffect(() => {
     const finder = runtime.space.kind === "personal" ? oldChats(browserStore(), runtime.space.id, () => runtime.me.id) : null;
     if (finder) void goOnBringing(finder, (cap, input) => runtime.call(cap, input as Record<string, unknown>));
+  }, [runtime.space.id, runtime.me.id]);
+  // a person who never chose a time zone gets this computer's, so what the server does for them (a reminder at 9) runs on their clock
+  useEffect(() => {
+    void keepOwnZoneOnce(async (cap, input) => runtime.call(cap, input), browserStore(), `${runtime.space.id}:${runtime.me.id}`);
   }, [runtime.space.id, runtime.me.id]);
   const [addingPhone, setAddingPhone] = useState(false);
   // before any place is drawn: where this person's unsent words are kept

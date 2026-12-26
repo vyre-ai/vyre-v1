@@ -1,6 +1,8 @@
 // Send for signature: what the sheet holds and what a file, a record and the Needs-you line say about a request. Pure: the screen and the tests share it.
 // The words are one set everywhere (P6 section 5): Sent, Opened, Signed, Declined, Not signed in time, Cancelled. Copy never says "legally binding": the page records who signed and when.
 
+import { clockIn, currentZones, dayWord } from "../../../../lib/zones.ts";
+
 export interface SignerDraft {
   /** A stable key for the row, so a removal does not move what a person typed. */
   key: string;
@@ -93,6 +95,8 @@ export interface SignerView {
   /** Where they sit in the order; equal numbers sign at the same time. */
   order?: number;
   signedAt?: number;
+  /** Their mail waits for the morning and leaves then (ms). */
+  mailAt?: number;
 }
 
 export interface Envelope {
@@ -140,6 +144,7 @@ export function envelopeOf(raw: unknown): Envelope | null {
     const st = str(o.status) ?? str(o.state) ?? "sent";
     const email = str(o.email);
     const signedAt = num(o.signedAt);
+    const mailAt = num(o.mailAt);
     return [
       {
         index: typeof o.index === "number" ? o.index : i,
@@ -148,6 +153,7 @@ export function envelopeOf(raw: unknown): Envelope | null {
         state: (SIGNER_STATES as readonly string[]).includes(st) ? (st as SignerView["state"]) : "sent",
         ...(typeof o.order === "number" ? { order: o.order } : {}),
         ...(signedAt !== undefined ? { signedAt } : {}),
+        ...(mailAt !== undefined ? { mailAt } : {}),
       },
     ];
   });
@@ -201,6 +207,20 @@ export function names(list: readonly string[]): string {
   return `${f[0]}, ${f[1]} and ${f.length - 2} more`;
 }
 
+/** Under a minute it is the time to undo a send, not a mail that waits. */
+const SOON = 60_000;
+
+/** Who has no mail yet, and when they get it: "Sam gets it tomorrow at 8:00 AM", in the time of the person looking. Null when nothing waits. */
+function mailWait(e: Envelope, now: number): string | null {
+  const late = e.signers.filter((s) => s.state === "sent" && s.mailAt !== undefined && s.mailAt - now >= SOON);
+  if (late.length === 0) return null;
+  const at = Math.min(...late.map((s) => s.mailAt ?? Infinity));
+  const who = late.filter((s) => s.mailAt === at).map((s) => s.name);
+  const zone = currentZones().viewer;
+  const day = dayWord(at, now, zone).replace("Tomorrow", "tomorrow");
+  return `${names(who)} ${who.length === 1 ? "gets" : "get"} it ${day === "Today" ? "" : `${day} `}at ${clockIn(at, zone)}`;
+}
+
 export type Tone = "ok" | "quiet" | "warn" | "bad";
 
 /** The one quiet line a file shows in its header and a record shows beside the envelope. */
@@ -227,10 +247,11 @@ export function statusLine(e: Envelope, now: number, zone = 0): { tone: Tone; la
     default: {
       // sent or opened: the line names who it waits for; who has opened it is the quiet note
       const opened = e.signers.filter((x) => x.state === "viewed").map((x) => x.name);
+      const note = [opened.length > 0 ? `${names(opened)} opened it` : null, mailWait(e, now)].filter((x) => x !== null).join(" · ");
       return {
         tone: "quiet",
         label: waiting.length > 0 ? `Waiting for ${names(waiting)}` : "Sent",
-        ...(opened.length > 0 ? { note: `${names(opened)} opened it` } : {}),
+        ...(note ? { note } : {}),
       };
     }
   }

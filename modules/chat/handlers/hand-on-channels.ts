@@ -33,7 +33,7 @@ export function closedChannelHeirs(
 export async function handOnChannels(
   ctx: ChatCtx,
   person: string,
-  to: string,
+  to: string | undefined,
   heirs: Readonly<Record<string, string>> = {},
 ): Promise<number> {
   ensure(ctx.db);

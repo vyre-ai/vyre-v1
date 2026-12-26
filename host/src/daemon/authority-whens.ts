@@ -1,6 +1,7 @@
 // Conditions that split one capability into the agent's own work (runs) and the part that changes who may do what or how much (held).
 // An agent doing its own work is never held; each evaluator names the case that is held and answers false for the rest. A call that cannot be read holds (the caller catches a throw and holds).
 import type { CtxSeed } from "../invoke.ts";
+import { ARTIFACT_FOLDER } from "../../../lib/artifact-folder.ts";
 import { newAddresses } from "./address-changes.ts";
 import { recordsNamed, taskAbove } from "../gateway/task-opens.ts";
 import { clearsItsCard, seatOf, waitsForAnother } from "../../../lib/whose-list.ts";
@@ -22,6 +23,8 @@ export interface FromTrash {
 }
 /** More than this in one folder is not looked through: a person is asked. */
 const LOOKED_THROUGH = 500;
+const LEVELS = ["view", "use", "edit", "manage"];
+const CHANGES = LEVELS.indexOf("edit");
 type Chooser = { person?: string | undefined; threadId?: string | undefined };
 
 const rec = (v: unknown): Record<string, unknown> => (v !== null && typeof v === "object" ? (v as Record<string, unknown>) : {});
@@ -29,11 +32,11 @@ const rec = (v: unknown): Record<string, unknown> => (v !== null && typeof v ===
 /**
  * `held` is the caller test the Gate already uses: an agent, an outside actor or a tenant service, outside the setup grant.
  * `opens` says whether a call opens a private task to somebody.
- * `showsNew` says whether somebody who can not open a thing now can open it in the folder it goes to, or on a page there.
+ * `showsNew` says whether somebody who can not open a thing now can open it in the folder it goes to, or on a page there. With `moved`, also whether somebody can change it there who can only open it now.
  * `back` is for what comes out of the Trash: what is in it, and whether a guest, or somebody through a page, opens any of it in this folder.
  * `alsoShown` says where else words written into a folder show up. `upFrom` gives a chat and the chats above it. `callAs` reads as one person: the server's own reads list nothing inside an agent's folder.
  */
-export function authorityWhens(call: Call, held: (seed: Seed) => boolean, upFrom: (thread: string) => string[] = (t) => [t], callAs?: (cap: string, input: unknown, person: string) => Promise<unknown>, opens?: (input: unknown) => boolean, may?: MayWithAgent, alsoShown?: (folderId: string) => AlsoShown, showsNew?: (from: { type: string; id: string }, toFolder: string, asker: string | undefined) => boolean, back?: FromTrash): Record<string, Evaluator> {
+export function authorityWhens(call: Call, held: (seed: Seed) => boolean, upFrom: (thread: string) => string[] = (t) => [t], callAs?: (cap: string, input: unknown, person: string) => Promise<unknown>, opens?: (input: unknown) => boolean, may?: MayWithAgent, alsoShown?: (folderId: string) => AlsoShown, showsNew?: (from: { type: string; id: string }, toFolder: string, asker: string | undefined, moved: boolean) => boolean, back?: FromTrash): Record<string, Evaluator> {
   const out: Record<string, Evaluator> = {};
 
   // A skill is an instruction that stays, so one added in a chat that read outside words waits for a person (kernel law 6; lead, 22 Dec 2026). An agent's own skill is also just a file, skills/<name>/SKILL.md
@@ -143,6 +146,12 @@ export function authorityWhens(call: Call, held: (seed: Seed) => boolean, upFrom
     const p = rec(rec(await call("files.folder.get", { folderId })).folder).parentId;
     return typeof p === "string" ? p : undefined;
   };
+  /** The folder at the top of the tree this one is in: a folder moved with no place named goes there. */
+  const topOf = async (folderId: string): Promise<string> => {
+    let at = folderId;
+    for (let up = await parentOf(at); up !== undefined; up = await parentOf(at)) at = up;
+    return at;
+  };
   const chain = async (start: string | undefined): Promise<{ type: string; id: string }[]> => {
     const refs: { type: string; id: string }[] = [];
     let at = start;
@@ -152,45 +161,55 @@ export function authorityWhens(call: Call, held: (seed: Seed) => boolean, upFrom
     }
     return refs;
   };
-  const subjects = async (refs: { type: string; id: string }[]): Promise<Set<string>> => {
-    const seen = new Set<string>();
+  /** Who these are shared with by name, and the highest level each has. */
+  const subjects = async (refs: { type: string; id: string }[]): Promise<Map<string, number>> => {
+    const seen = new Map<string, number>();
     for (const resource of refs) {
       const grants = rec(await call("access.grants.list", { resource, limit: 500 })).grants;
       for (const g of Array.isArray(grants) ? grants : []) {
         const s = rec(rec(g).subject);
-        seen.add(`${String(s.kind)}:${String(s.id)}`);
+        const key = `${String(s.kind)}:${String(s.id)}`;
+        seen.set(key, Math.max(seen.get(key) ?? 0, LEVELS.indexOf(String(rec(g).level))));
       }
     }
     return seen;
   };
   // The one moving a thing, and the person it is moved for, can read it already: they are never new readers.
-  const widens = async (from: { type: string; id: string }[], to: { type: string; id: string }[], seed: Seed): Promise<boolean> => {
+  const widens = async (from: { type: string; id: string }[], to: { type: string; id: string }[], seed: Seed, moved: boolean): Promise<boolean> => {
     const have = await subjects(from);
-    have.add(`${seed.principal.kind}:${seed.principal.id}`);
-    if (seed.actingFor !== undefined) have.add(`person:${seed.actingFor}`);
-    for (const s of await subjects(to)) if (!have.has(s)) return true;
+    const own = new Set([`${seed.principal.kind}:${seed.principal.id}`, `person:${String(seed.actingFor)}`]);
+    for (const [s, level] of await subjects(to)) {
+      if (own.has(s)) continue;
+      const had = have.get(s);
+      // whether a person can change more there, on all they hold together, is what showsNew answers; an agent or a link has only what it was given, by name or through a group
+      if (had === undefined || (moved && !/^(person|role):|^group:grp_everyone$/.test(s) && level >= CHANGES && had < CHANGES)) return true;
+    }
     return false;
   };
-  out["files.move_widens"] = async (input, seed) => {
+  /** `moved`: the thing itself goes there, so who may change it changes too. A copy leaves the first one as it is. */
+  const moveAsks = async (input: unknown, seed: Seed, moved: boolean): Promise<boolean> => {
     if (!held(seed)) return false;
     const i = rec(input);
     if (isPolicyFile(i.name) || (isSkillFile(i.name) && (await readOutside(seed)))) return true;
     if (typeof i.fileId === "string") {
       const file = rec(rec(await call("files.get", { fileId: i.fileId })).file);
       if (isSkillFile(i.name ?? file.name) && (await strangersSkill([i.fileId], seed))) return true;
-      if (typeof i.toFolderId === "string" && showsNew?.({ type: "file", id: i.fileId }, i.toFolderId, seed.actingFor)) return true;
+      if (typeof i.toFolderId === "string" && showsNew?.({ type: "file", id: i.fileId }, i.toFolderId, seed.actingFor, moved)) return true;
       const folderId = file.folderId;
       const from = [{ type: "file", id: i.fileId }, ...(await chain(typeof folderId === "string" ? folderId : undefined))];
-      return widens(from, await chain(typeof i.toFolderId === "string" ? i.toFolderId : undefined), seed);
+      return widens(from, await chain(typeof i.toFolderId === "string" ? i.toFolderId : undefined), seed, moved);
     }
     if (typeof i.folderId === "string") {
+      // the server keeps an artifact folder where it is, so Files refuses at once: a yes could not move it
+      if (ARTIFACT_FOLDER.test(String(rec(rec(await call("files.folder.get", { folderId: i.folderId })).folder).path))) return false;
       if (await strangersSkill(await skillsUnder(i.folderId, seed), seed)) return true;
-      const dest = typeof i.toParentId === "string" ? i.toParentId : typeof i.parentId === "string" ? i.parentId : undefined;
-      if (dest !== undefined && showsNew?.({ type: "folder", id: i.folderId }, dest, seed.actingFor)) return true;
-      return widens(await chain(await parentOf(i.folderId)), await chain(dest), seed);
+      const dest = typeof i.toParentId === "string" ? i.toParentId : typeof i.parentId === "string" ? i.parentId : i.parentId === undefined ? await topOf(i.folderId) : undefined;
+      if (dest !== undefined && showsNew?.({ type: "folder", id: i.folderId }, dest, seed.actingFor, moved)) return true;
+      return widens(await chain(await parentOf(i.folderId)), await chain(dest), seed, moved);
     }
     return true;
   };
+  out["files.move_widens"] = (input, seed) => moveAsks(input, seed, true);
   // Placing an item in a folder: the item's own sources are not known here, so any grant on the folder or above it holds the call.
   out["folders.place_widens"] = async (input, seed) => {
     if (!held(seed)) return false;
@@ -295,10 +314,12 @@ export function authorityWhens(call: Call, held: (seed: Seed) => boolean, upFrom
   out["files.restore_asks"] = async (input, seed) => {
     if (await out["files.policy_file"]!(input, seed)) return true;
     const i = rec(input);
-    if (i.toFolderId !== undefined && (await out["files.move_widens"]!(input, seed))) return true;
     if (!held(seed)) return false;
     const file = rec(rec(await call("files.get", { fileId: i.fileId })).file);
-    return file.deletedAt !== undefined && file.deletedAt !== null && backAsks(String(i.fileId), i.toFolderId ?? file.folderId, file.deletedAt, seed);
+    // only what comes out of the Trash is put there itself; the rest is a copy
+    const back = file.deletedAt !== undefined && file.deletedAt !== null;
+    if (i.toFolderId !== undefined && (await moveAsks(input, seed, back))) return true;
+    return back && backAsks(String(i.fileId), i.toFolderId ?? file.folderId, file.deletedAt, seed);
   };
   out["files.folder_back_asks"] = async (input, seed) => {
     if (!held(seed)) return false;

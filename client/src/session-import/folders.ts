@@ -9,6 +9,8 @@ export interface FolderItem {
   kind: "instructions" | "skill" | "memory";
   name: string;
   bytes: number;
+  /** The folder of the Claude account it belongs to; nothing for what belongs to none. */
+  account?: string | null;
 }
 export interface FoundFolder {
   key: string;

@@ -700,6 +700,18 @@ export default defineManifest({
         audit: "always",
       },
     ),
+    write(
+      "agents.fresh_start.run",
+      "Start this Space fresh: after a backup that was checked, every agent, chat and channel there is now is deleted for good. People, roles, sign-ins, files and records stay. Only the owner may do it",
+      {
+        in: { space: t.str(), confirm: t.bool() },
+        out: { started: t.bool(), backupId: t.str() },
+        level: "manage",
+        idem: "natural",
+        errors: ["permission.role_lacks_permission", "validation.precondition_failed"],
+        audit: "always",
+      },
+    ),
     read(
       "agents.fresh_start.preview",
       "What starting fresh would remove from this Space, what stays, and where every file people kept in an agent's folder would go. Only the owner may read it, and it changes nothing",
@@ -718,6 +730,7 @@ export default defineManifest({
             messages: t.int({ minimum: 0 }),
           }),
           memory: t.obj({ stay: t.int({ minimum: 0 }), go: t.int({ minimum: 0 }), moveOut: t.int({ minimum: 0 }) }),
+          computers: t.obj({ folders: t.int({ minimum: 0 }), people: t.int({ minimum: 0 }) }),
           filesGo: t.int({ minimum: 0 }),
           files: t.arr(
             t.obj({

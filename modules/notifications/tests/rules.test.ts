@@ -992,3 +992,15 @@ test("the reminder about a task somebody has not seen waits for working hours an
   await nudge();
   assert.equal(rows(h).filter((r) => (r as { level: string }).level === "interrupt").length, 0, "muting whoever asked keeps it from ringing");
 });
+
+test("many waiting tasks told together ring once, say how many, and open one of them", async () => {
+  const h = harness();
+  const fan = consumers["notifications.fanout"];
+  const ctx = h.ctxFor(null, sender);
+  const nudge = (taskId: string, extra: Record<string, unknown>) =>
+    fan.run(ctx, { name: "task.nudged", actor: "svc_host", payload: { taskId, title: "Send the bill", why: "waiting_on_decision", notify: alice.id, ...extra } });
+  assert.deepEqual(await nudge("tsk_m2", { quiet: true }), []);
+  const out = await nudge("tsk_m1", { many: 12 });
+  assert.equal(row(h, out[0]!).title, "Still waiting on you: 12 tasks");
+  assert.equal(rows(h).length, 1);
+});

@@ -55,9 +55,10 @@ export const NAME_LISTS: Readonly<Record<string, Readonly<Record<string, Lines>>
   "calendar.list_calendars": { calendars: lines("id", "id title color provider state lastSyncAt") },
 };
 /** One thing opened, whose answer also names what hangs on it. It counts as the project it is in, else as its chat: who may open that may open it. */
-const OPENED: Readonly<Record<string, { field: string; is: readonly string[] }>> = {
+const OPENED: Readonly<Record<string, { field: string; is: readonly string[]; points?: readonly string[] }>> = {
   "goals.get": { field: "goal", is: ["projectId", "threadId"] },
-  "projects.get": { field: "project", is: ["projectId"] },
+  // `points`: these fields only say which chat is the project's own. Nothing of the chat is in the answer, not even its name.
+  "projects.get": { field: "project", is: ["projectId"], points: ["channelId", "threadId"] },
 };
 const HIT = new Set(["kind", "id", "title", "snippet", "recordType", "link", "path", "label", "score", "updatedAt"]);
 
@@ -144,7 +145,10 @@ export function givenTo(
   const opened = OPENED[cap];
   const one = opened && answer[opened.field];
   const its = opened && isLine(one) ? thing(one, opened.is) : undefined;
-  if (its) return { answer, reads: [its, ...rest(answer).filter((r) => r.id !== its.id).map(asName)] };
+  if (opened && its) {
+    const own = Object.fromEntries(Object.entries(one as Line).filter(([k]) => !opened.points?.includes(k)));
+    return { answer, reads: [its, ...rest({ ...answer, [opened.field]: own }).filter((r) => r.id !== its.id).map(asName)] };
+  }
 
   const search = Object.hasOwn(SEARCHES, cap) ? SEARCHES[cap] : undefined;
   if (search && Array.isArray(answer["hits"])) {

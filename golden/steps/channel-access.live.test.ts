@@ -64,10 +64,10 @@ test("invite-only channel: a member of the Space who is not in it can do nothing
     await refused("join", "channels.join", { channelId: secret.channelId });
     // lists and search
     const names = (body: any): string[] => ((body.data?.channels ?? []) as Array<{ name: string }>).map((c) => c.name);
-    // #vyre is every Space's own public channel (owner, 3 Nov), so he sees it and "open"; never "secret"
+    // he sees "open", never "secret"
     assert.deepEqual(
       names((await s.call("channels.list", noah, {})).body).sort(),
-      ["open", "vyre"],
+      ["open"],
       "the list shows only the channels he may see",
     );
     const threads = ((await s.call("threads.list", noah, {})).body.data?.threads ?? []) as Array<{ threadId: string }>;
@@ -125,7 +125,7 @@ test("a closed channel is not there for an admin outside it; the owner of the co
       ((r.body.data?.channels ?? []) as Array<{ name: string }>).map((c) => c.name);
 
     // the sidebar hides it from the owner; Console lists it for them, restricted
-    assert.deepEqual(names(await s.call("channels.list", olivia, {})), ["vyre"]);
+    assert.deepEqual(names(await s.call("channels.list", olivia, {})), []);
     const gov = (await s.call("channels.list", olivia, { governance: true })).body.data.channels as Array<{
       name: string;
       restricted?: boolean;
@@ -133,12 +133,9 @@ test("a closed channel is not there for an admin outside it; the owner of the co
     }>;
     assert.deepEqual(
       gov.map((c) => [c.name, c.restricted, c.unread]),
-      [
-        ["vyre", undefined, 0],
-        ["secret", true, 0],
-      ],
+      [["secret", true, 0]],
     );
-    assert.deepEqual(names(await s.call("channels.list", noah, { governance: true })), ["vyre"]);
+    assert.deepEqual(names(await s.call("channels.list", noah, { governance: true })), []);
 
     // from outside: the owner reads and changes nothing
     for (const [cap, body] of [

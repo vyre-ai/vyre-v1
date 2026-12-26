@@ -13,3 +13,7 @@ export function savedAutomation(db: { all(sql: string, ...args: unknown[]): unkn
     onlyFor: (person) => row.kind === "personal" && row.owner_id === person && (JSON.parse(row.followers) as string[]).every((f) => f === person) && everyone().every((p) => p === person || !mayOpen(p)),
   };
 }
+
+/** Whom a saved automation belongs to now, for the door (AccessSnapshot.automationOwnerOf). */
+export const automationOwnerOf = (db: { all(sql: string, ...args: unknown[]): unknown[] }, id: string): string | undefined =>
+  (db.all('SELECT "owner_id" FROM automations_defs WHERE "id" = ? AND "deleted_at" IS NULL', id)[0] as { owner_id: string } | undefined)?.owner_id;

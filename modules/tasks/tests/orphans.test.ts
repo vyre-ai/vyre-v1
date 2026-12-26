@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 import { harness } from "../fixtures/db.ts";
 import type { Harness } from "../fixtures/db.ts";
 import { alice, owner, newTask } from "../fixtures/seed.ts";
+import { allTasks, saveTask } from "../projections.ts";
+import { ensureThread } from "../handlers/thread.ts";
 import { onChatGone, onGoalEnded, onParentFinished } from "../handlers/orphans.ts";
 
 const me = { id: owner.id };
@@ -106,4 +108,43 @@ test("a request a goal's end put away says why on the task and in what the Space
   await h.call("tasks.unarchive", { taskId: ask }, me);
   assert.deepEqual(ended(), [], "the same event again leaves it alone");
   assert.equal((await get(h, ask)).archived, undefined);
+});
+
+const T1 = "thr_t1";
+const T2 = "thr_t2";
+
+test("a chat erased for good is forgotten by every task that pointed at it, also a finished one; a closed chat stays linked", async () => {
+  const h = harness();
+  const open = await mk(h, { title: "Write the letter" });
+  const finished = await mk(h, { title: "Read the letter" });
+  const other = await mk(h, { title: "Another letter" });
+  const link = (id: string, threadId: string): void => {
+    const t = allTasks(h.db, "c.id = ?", id)[0]!;
+    t.threadId = threadId;
+    t.workerThread = `${threadId}w`;
+    saveTask(h.db, t);
+  };
+  link(open, T1);
+  link(finished, T1);
+  link(other, T2);
+  await h.call("tasks.transition", { taskId: finished, to: "canceled" }, me);
+  await chat(h, "thread.closed", T1);
+  assert.equal((await get(h, open)).threadId, T1, "a closed chat can still be opened");
+  await chat(h, "thread.erased", T1);
+  await chat(h, "thread.erased", `${T1}w`);
+  for (const id of [open, finished]) {
+    const t = await get(h, id);
+    assert.equal(t.threadId, undefined);
+    assert.equal(t.workerThread, undefined);
+  }
+  assert.equal((await get(h, other)).threadId, T2);
+  // the next chat is asked for under a name the erased one did not have, so it is not answered with the dead chat
+  const keys: string[] = [];
+  const ctx = h.ctxFor("tasks.archive", svc);
+  ctx.call = async (cap: string, input: unknown): Promise<unknown> => {
+    if (cap === "chat.start") keys.push((input as { idempotencyKey: string }).idempotencyKey);
+    return { thread: { threadId: "thr_new" } };
+  };
+  await ensureThread(ctx, allTasks(h.db, "c.id = ?", open)[0]!);
+  assert.deepEqual(keys, [`task-thread:${open}:${T1}`]);
 });

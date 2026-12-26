@@ -483,8 +483,8 @@ test("erase a person end to end: found in every store, erased, and nothing of th
     );
     assert.equal(
       ids("SELECT id FROM chat_channel").length,
-      1,
-      "only #vyre, the Space's first channel (l-team1), is left",
+      0,
+      "no channel is left: a new Space makes none by itself",
     );
     assert.deepEqual(ids("SELECT id FROM telephony_sms"), ["sms_other001"]);
     assert.deepEqual(ids("SELECT id FROM telephony_call"), ["cal_other001"]);

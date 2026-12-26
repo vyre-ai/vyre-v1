@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactElement } from "react";
 import type { CapCall } from "../session/caps.ts";
 import { ReportController } from "./controller.ts";
-import type { ReportDeps } from "./controller.ts";
+import type { Policy, ReportDeps } from "./controller.ts";
 import { ReportSheet } from "./ReportSheet.tsx";
 import { installReport } from "./install.ts";
 import { createMemoryOutbox } from "./outbox.ts";
@@ -40,9 +40,10 @@ export function ReportHost({
   callRef.current = call;
   const placeRef = useRef(place);
   placeRef.current = place;
+  const mayRead = useRef(mayReadPolicy);
+  mayRead.current = mayReadPolicy;
   const [online, setOnline] = useState(true);
-  const [, tick] = useState(0);
-  const policy = useRef<"on" | "ask" | "off">("ask");
+  const policy = useRef<Policy>("ask");
   const controller = useMemo(() => {
     const deps: ReportDeps = {
       snapshot: () => captures.snapshot(),
@@ -50,6 +51,11 @@ export function ReportHost({
       online: () =>
         callRef.current !== null && (globalThis as { navigator?: { onLine?: boolean } }).navigator?.onLine !== false,
       policy: () => policy.current,
+      loadPolicy: async () => {
+        const c = callRef.current;
+        if (c && mayRead.current) policy.current = ((await c("reports.policy_get", {})) as { policy: Policy }).policy;
+        return policy.current;
+      },
       submit: async (input) => {
         const c = callRef.current;
         if (!c) throw new Error("not connected");
@@ -68,20 +74,6 @@ export function ReportHost({
     };
     return new ReportController(deps);
   }, []);
-  useEffect(() => {
-    if (!call) return undefined;
-    tick((n) => n + 1);
-    let off = false;
-    if (!mayReadPolicy) return undefined;
-    void (call("reports.policy_get", {}) as Promise<{ policy: "on" | "ask" | "off" }>)
-      .then((r) => {
-        if (!off) policy.current = r.policy;
-      })
-      .catch(() => undefined);
-    return () => {
-      off = true;
-    };
-  }, [call, mayReadPolicy]);
   // The session opened, or the connection came back: what was queued while there was no session goes now, oldest first (it was queued, never sent, and nothing else ever sent it).
   useEffect(() => {
     if (call) void controller.reconnect();

@@ -149,6 +149,7 @@ export function withGateNesting(inner: GateHook): GateHook {
       : {}),
     ...(inner.left ? { left: (a) => inner.left!(a) } : {}),
     ...(inner.notLeft ? { notLeft: (cap, input, seed) => inner.notLeft!(cap, input, seed) } : {}),
+    ...(inner.answered ? { answered: (taskId) => inner.answered!(taskId) } : {}),
     park: (a) => inner.park(a),
     verify: (token, a) => inner.verify(token, a),
     ...(inner.resume ? { resume: (a) => inner.resume!(a) } : {}),

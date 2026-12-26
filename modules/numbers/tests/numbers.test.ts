@@ -3,6 +3,7 @@ import { madeAt } from "../../../lib/text-from.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { harness, ADMIN, BO, GUEST, TV } from "../fixtures/harness.ts";
+import { CHECKED } from "../../../host/src/gateway/words-answered.ts";
 
 const typed = { kind: "typed" };
 async function approved(h: ReturnType<typeof harness>, name: string, rule: unknown) {
@@ -146,4 +147,68 @@ test("a guest is told no company number or what it means, and a TV still reads i
   assert.doesNotMatch(JSON.stringify(said), /as agreed/);
   assert.equal((await h.call("numbers.value", { name: "Customers" }, TV)).value, 3);
   assert.match(JSON.stringify(await h.call("numbers.get", { name: "Customers" }, TV)), /as agreed/);
+});
+
+test("a person can count their own open tasks, with no approval, and each person sees their own count", async () => {
+  const h = harness({ openTasks: { [ADMIN.id]: 5, [BO.id]: 1 } });
+  const agent = { id: "agt_one", kind: "agent" as const, actingFor: BO.id };
+  await h.call("numbers.mine", { name: "Open tasks", sentence: "My tasks that are not done", rule: { kind: "tasks" } }, { ...agent, asked: BO.id });
+  const bo = await h.call("numbers.value", { name: "Open tasks" }, BO);
+  assert.deepEqual([bo.known, bo.value, bo.meaning], [true, 1, "yours"]);
+  assert.equal((await h.call("numbers.value", { name: "Open tasks" }, ADMIN)).known, false, "Bo\x27s own meaning is not the admin\x27s");
+  await approved(h, "My open tasks", { kind: "tasks" });
+  assert.equal((await h.call("numbers.value", { name: "My open tasks" }, ADMIN)).value, 5);
+  assert.equal((await h.call("numbers.value", { name: "My open tasks" }, BO)).value, 1);
+  assert.match((await h.call("numbers.value", { name: "My open tasks" }, TV)).why, /for each person/);
+});
+
+test("an admin saves a number nobody has defined yet by saying it, and everybody can read it", async () => {
+  const h = harness();
+  await h.call("numbers.type", { name: "Revenue", value: 48000, on: "2025-11-30" }, ADMIN);
+  const r = await h.call("numbers.value", { name: "revenue" }, BO);
+  assert.deepEqual([r.value, r.asOf, r.meaning], [48000, "2025-11-30", "company"]);
+});
+
+test("someone who does not manage the Space can not make a company number by typing it", async () => {
+  const h = harness();
+  await assert.rejects(h.call("numbers.type", { name: "Revenue", value: 1 }, BO), /Only an admin/);
+  assert.equal((await h.call("numbers.value", { name: "Revenue" }, ADMIN)).known, false);
+});
+
+test("typing never replaces a counting rule that is waiting for approval", async () => {
+  const h = harness();
+  await h.call("numbers.suggest", { name: "Lead", sentence: "every lead", rule: { kind: "records", type: "lead" } }, BO);
+  await assert.rejects(h.call("numbers.type", { name: "Lead", value: 3 }, ADMIN), /waiting/);
+});
+
+test("typing a number is asked about like suggesting one, after an agent read something closed", () => {
+  assert.ok(CHECKED.has("numbers.type") && CHECKED.has("numbers.suggest"), "a new number's name is read by everybody");
+});
+
+test("an agent can not put its own suggestion in force by typing the first figure, and a person's figure leaves it waiting", async () => {
+  const h = harness();
+  const agent = { id: "agt_one", kind: "agent" as const, actingFor: ADMIN.id };
+  await h.call("numbers.suggest", { name: "Revenue", sentence: "whatever the agent says", rule: typed }, agent);
+  await assert.rejects(h.call("numbers.type", { name: "Revenue", value: 1 }, askedBy(ADMIN.id)), /agent suggested/);
+  assert.equal((await h.call("numbers.value", { name: "Revenue" }, ADMIN)).known, false);
+  await h.call("numbers.type", { name: "Revenue", value: 2 }, ADMIN);
+  const { number } = (await h.call("numbers.get", { name: "Revenue" }, ADMIN)) as unknown as { number: { meaning: { sentence: string }; suggestions: unknown[] } };
+  assert.equal(number.meaning.sentence, "Revenue, typed in by hand");
+  assert.equal(number.suggestions.length, 1);
+});
+
+test("a refused figure leaves no number behind", async () => {
+  const h = harness();
+  await assert.rejects(h.call("numbers.type", { name: "Ghost", value: 1, on: "2099-01-01" }, ADMIN), /not happened/);
+  assert.match((await h.call("numbers.value", { name: "Ghost" }, ADMIN)).ask, /don't know/);
+});
+
+test("a name that looks the same is the same number, with an unseen or a full-width character in it", async () => {
+  const h = harness();
+  await h.call("numbers.type", { name: "G rev", value: 1 }, ADMIN);
+  await h.call("numbers.type", { name: "G\u200B rev", value: 2 }, ADMIN);
+  await h.call("numbers.type", { name: "\uFF27\u00AD rev", value: 3 }, ADMIN);
+  const { numbers } = (await h.call("numbers.list", {}, ADMIN)) as unknown as { numbers: { name: string }[] };
+  assert.deepEqual(numbers.map((n) => n.name), ["G rev"]);
+  assert.equal((await h.call("numbers.value", { name: "G\u2060 rev" }, ADMIN)).value, 3);
 });

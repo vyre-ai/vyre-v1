@@ -31,7 +31,7 @@ import { privateAutomationRows } from "./private-automations.ts";
 import { handOnLeftAutomations } from "./left-automations.ts";
 import { settleRegistration } from "../gateway/settle.ts";
 import { ownsSubject } from "./own-subject.ts";
-import { savedAutomation } from "./saved-automation.ts";
+import { automationOwnerOf, savedAutomation } from "./saved-automation.ts";
 import { goalHeld, landsOn } from "./lands-on.ts";
 import { mayMean } from "../../../lib/person-handle.ts";
 import { isExportItself, waitForQuiet } from "./export-quiet.ts";
@@ -255,10 +255,11 @@ import {
   ownAddress,
   payloadHash,
 } from "./gate-hook.ts";
-import { newReaders, pagesWiden } from "./save-widens.ts";
+import { newChangers, newReaders, pagesWiden } from "./save-widens.ts";
+import { createMoveLook } from "./move-look.ts";
 import { createRecordFileLock, namesOf } from "./record-file-lock.ts";
 import { besidesItself } from "../../../lib/answer-closed.ts";
-import type { SaveReach } from "./save-widens.ts";
+import type { MoveReach } from "./save-widens.ts";
 import { pinnedMeeting } from "./meeting-pin.ts";
 import { SIGN_IN_FOLDER } from "../../../lib/company-keys.ts";
 import { bindPayloadHash } from "../../../lib/payload-hasher.ts";
@@ -374,7 +375,7 @@ import {
   matchProvenAddress,
   ssoProvidersIn,
 } from "../seams/people.ts";
-import { seatRule, triesAsPerson } from "../seams/project-chat-people.ts";
+import { seatRule, takesOver, triesAsPerson } from "../seams/project-chat-people.ts";
 import type { Seat } from "../seams/project-chat-people.ts";
 import { createRecoveryCommit } from "../seams/recovery.ts";
 import { LEAVER_CAPS, callForLeaver } from "../seams/leaver.ts";
@@ -2024,7 +2025,10 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   let searchScrub: Promise<void> = Promise.resolve();
   let startupWork: () => Promise<void> = async () => {};
   // a helper is held to its makers: access asks the agent record who made it, at each question
-  const access = createAccess((agentId) => (db ? makerOf(db, agentId) : undefined));
+  const access = createAccess(
+    (agentId) => (db ? makerOf(db, agentId) : undefined),
+    (automationId) => (db ? automationOwnerOf(db, automationId) : undefined),
+  );
   // Declared with access, not further down: the gate asks for it while the Space is still starting (a webhook left pending by a crash is sent then).
   const owner = (): string => access.owner() ?? cfg.owner ?? "usr_owner";
   // Ruling 70: authorize answers from the access module's snapshot. The log's access events wait here until the module has folded them; `syncAccess` (set once the hooks run)
@@ -2299,12 +2303,37 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   /** May this person open it, on their own grants? For mail the mailbox decides too. */
   const mayOpen = (p: string, action: Parameters<typeof authorize>[1]["action"], resource: Parameters<typeof authorize>[1]["resource"]): boolean =>
     authorize(access.snap, { principal: p, action, resource, now: now() }).effect === "allow" && (!isMail(resource) || mailOpen(p, resource));
-  const saveReach: Omit<SaveReach, "mailboxesOf" | "printed"> = {
+  const saveReach: MoveReach = {
     everyone,
     members,
     pagesOn: (id) => pagesShowing(db!, id),
     opens: (p, resource) => mayOpen(p, { perm: null, level: "view" }, resource),
+    changes: (p, resource) => mayOpen(p, { perm: "files.write", level: "edit" }, resource),
   };
+  /** People for a question: when they are every member, it says so instead of naming them one by one. */
+  const grouped = (found: string[], asker: string): { kind: string; id: string }[] => {
+    const all = members();
+    if (all.length < 3 || !all.every((p) => p === asker || found.includes(p))) return found.map((id) => ({ kind: "person", id }));
+    return [{ kind: "group", id: "grp_everyone" }, ...found.filter((p) => !all.includes(p)).map((id) => ({ kind: "person", id }))];
+  };
+  const topOf = (folderId: string): string | undefined => foldersOver(db!, folderId).at(-1);
+  const moveLook = createMoveLook({
+    topOf,
+    reach: saveReach,
+    db: () => db!,
+    grouped,
+    named: ({ id }) => {
+      const at = now();
+      const live = (access.snap.chain(id) ?? []).filter((r) => r.type !== "space").flatMap((r) => access.snap.grantsOn(r.id) ?? []).filter((g) => at < g.exp && at >= g.nb && at <= g.na);
+      // people count through all they hold (reach), whichever way they got it
+      const byName = live.filter((g) => g.row.subject_kind === "actor").map((g) => ({ kind: access.snap.principal(g.row.subject_id)?.kind ?? "link", id: g.row.subject_id, level: g.row.level })).filter((n) => n.kind !== "person");
+      // an agent can also be in a group or have a role. What is open to the whole Space says so once, as everyone
+      const shared = live.filter((g) => g.row.subject_kind !== "actor" && g.key !== "group:grp_everyone" && g.key !== "role:rol_member");
+      const agents = shared.length === 0 ? [] : [...access.snap.allPrincipals()].filter((p) => p.kind !== "person" && p.status === "active");
+      return [...byName, ...shared.flatMap((g) => agents.filter((p) => access.snap.info(p.id)?.keys.has(g.key)).map((p) => ({ kind: p.kind, id: p.id, level: g.row.level })))];
+    },
+    others: (folderId) => [...access.snap.allResources()].filter((r) => r.type !== "file" && r.type !== "folder" && access.snap.chain(r.id)?.some((x) => x.id === folderId) === true).map((r) => ({ type: r.type, id: r.id })),
+  });
 
   // what each probe last wrote: a scheduled probe whose state and detail have not changed writes again only once a minute, inside the 90 s after which health calls a report stale
   const probeWritten = new Map<ProbeName, { state: string; detail: string | undefined; at: number }>();
@@ -3519,6 +3548,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
             );
         },
       });
+      scheduleQueue.gateTimersToHost();
       queue = scheduleQueue;
       const sealKey = o.sealKey ?? { key: sealKeyFile(path.join(paths.root, "seal.key")), keyId: "k1" };
       const seal = createCtxSeal(sealKey);
@@ -3866,7 +3896,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                   saveReach,
                 ),
                 outward: moduleOutward(loaded.moduleExports),
-                stands: moduleStands(loaded.moduleExports, readAs, gateCall, wordsAlong),
+                stands: moduleStands(loaded.moduleExports, readAs, gateCall, { wordsAlong, moveLook }),
                 tasksOpened,
                 threads: threadChain,
                 // an uncleared Automation mark on the thread or one above it; when the table cannot be read, held only for a thread that belongs to an Automation's outside-started Run
@@ -3884,13 +3914,9 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                 },
                 madeOutside: (ids) => showsOutside(db!, ids),
                 alsoShown: (folderId) => alsoShown(db!, folderId),
-                newReaders: (from, place, asker) => {
-                  const found = newReaders(saveReach, from, place, asker);
-                  const all = members();
-                  // when it is open to every member, the question says so instead of naming them one by one
-                  if (all.length < 3 || !all.every((p) => p === asker || found.includes(p))) return found.map((id) => ({ kind: "person", id }));
-                  return [{ kind: "group", id: "grp_everyone" }, ...found.filter((p) => !all.includes(p)).map((id) => ({ kind: "person", id }))];
-                },
+                newReaders: (from, place, asker) => grouped(newReaders(saveReach, from, place, asker), asker),
+                topOf,
+                newChangers: (from, place, asker) => grouped(newChangers(saveReach, from, place, asker), asker),
                 holdsOutside: (ids) => {
                   if (ids.length === 0) return false;
                   try {
@@ -3938,6 +3964,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                     return undefined;
                   }
                 },
+                holdState: (taskId) => (db?.all("SELECT state FROM gate_holds WHERE task_id = ?", taskId)[0] as { state: string } | undefined)?.state,
                 hold: (id) => {
                   const r = db?.all(
                     "SELECT state, principal_kind, principal_id, acting_for, run_id, thread_id, payload_hash, json_extract(asked_by, '$.id') AS asked_by, json_extract(step, '$.once') AS once FROM gate_holds WHERE id = ?",
@@ -4578,6 +4605,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                           ask: async () => (await hookRunner.call("chat.may_seat", { channelId: chat, ...(adds ? { adds } : {}) }, behindCall(ctx))) as Seat,
                           byPerson: ctx.principal.kind === "person",
                           callerCap: ctx.callerCap,
+                          takesOver: cap === "projects.members.set" && takesOver(ctx, input),
                           traceId: ctx.trace.traceId,
                         })
                       : null;
@@ -4663,6 +4691,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           blobs,
           readAs,
           wordsAlong,
+          moveLook,
           keys: { started: () => idem.started(now()), release: (k) => idem.clearStarted(k) },
           vault: (seed) =>
             createVaultService((c, i, sd) => invokeRef(c, i, sd), spaceId, seed, {
@@ -4682,6 +4711,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           events: registry.events,
           exists: (id) => access.snap.resource(id) !== undefined,
           resource: (id) => access.snap.resource(id),
+          personal: cfg.spaceKind === "personal",
           agentHome: (id) => homeScopeOf(db!, id)?.homeFolder ?? null,
           places: taskPlacesOf(db!, (agentId) => access.snap.openToEveryone(agentId, now())),
           grantsOn: (id) => liveGrants(access.snap, id),
@@ -5052,10 +5082,10 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       };
       // agent folders that belong to one person, or to a project, are taken off the open Agents folder (gateway/agent-homes.ts). Off until old agents have their sharing written, below
       let homesReady = false;
-      const settleAgentHomes = async (): Promise<void> => {
+      const settleAgentHomes = async (atStart = false): Promise<void> => {
         if (!homesReady || cfg.spaceKind === "personal") return;
         // a read that fails here stops the start: nobody is served while it is not known which folders are private
-        const changes = pendingHomeChanges(db!, access.snap);
+        const changes = pendingHomeChanges(db!, access.snap, atStart);
         for (const e of changes) {
           try {
             if (!log || chainBroken) throw new Error("the event log takes no writes");
@@ -5234,6 +5264,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       // the folders that exist already get the rule of this build now, before anybody calls
       homesReady = true;
       await syncAccess();
+      await settleAgentHomes(true);
       // the last scan of the boot's events is done: the lists are let go, with the payloads decoded from them (lib/decode-payload.ts keeps a decoded payload as long as its bytes live)
       agentAccessEvents.length = 0;
       ownedScan.length = 0;
@@ -5542,6 +5573,17 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           if (r.status !== "ok") throw new Error(`${cap} was held for approval`);
           return r.output;
         },
+        projectKnown: (projectId) =>
+          settleRegistration(
+            {
+              known: () => access.snap.resource(projectId) !== undefined,
+              rowExists: () => db!.all("SELECT 1 FROM projects_project WHERE projectId = ?", projectId).length > 0,
+              inFlight: () => [...commitsInFlight],
+              writing: () => exportMutationsInFlight > 0,
+              yieldOnce: () => new Promise<void>((done) => setImmediate(done)),
+            },
+            200,
+          ),
         warn: (msg, attrs) => sink.log({ space: space!, level: 40, msg, place: "people", ...(attrs ? { attrs } : {}) }),
         leftBehind: (person) => void leftBehind.add(person),
         keyring,
@@ -6656,6 +6698,15 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
               json: async () => JSON.parse(await r.text()) as unknown,
               arrayBuffer: () => r.arrayBuffer(),
             };
+          },
+          // a signing mail that still waits is taken back as the one it was sent for: only they may, and a signer or the clock ends a request too
+          takeBack: async (messageId: string, by: string) => {
+            const kind = by.startsWith("usr_") ? "person" : by.startsWith("svc_") ? "service" : "agent";
+            await invoke(
+              "mail.send_cancel",
+              { messageId },
+              { space: spaceId, origin: "hook", principal: { kind, id: by } },
+            );
           },
         }),
         // the unsubscribe link in an Automations email is built from the same address; with none the email goes out without one
@@ -9489,7 +9540,9 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         },
         run: async () => {
           if (peerService && !peerService.mayRun(p.name)) return;
-          await hooks?.runPeriodic(p.name);
+          const did = await hooks?.runPeriodic(p.name);
+          // an agent that was given a folder: it was born closed, and no event says that the agent has it now, so it gets its place here
+          if (p.name === "agents.agent_files" && Array.isArray(did) && did.length > 0) await syncAccess();
         },
       });
     scheduler.add({

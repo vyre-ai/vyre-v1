@@ -20,6 +20,7 @@ export const handlers: Handlers<HandlerCtx> = {
   "agents.exists": async (ctx) => { throw new VyreErr(notImplemented("agents.exists", ctx.trace)); },
   "agents.fresh_start.move_files": async (ctx) => { throw new VyreErr(notImplemented("agents.fresh_start.move_files", ctx.trace)); },
   "agents.fresh_start.preview": async (ctx) => { throw new VyreErr(notImplemented("agents.fresh_start.preview", ctx.trace)); },
+  "agents.fresh_start.run": async (ctx) => { throw new VyreErr(notImplemented("agents.fresh_start.run", ctx.trace)); },
   "agents.get": async (ctx) => { throw new VyreErr(notImplemented("agents.get", ctx.trace)); },
   "agents.guide.get": async (ctx) => { throw new VyreErr(notImplemented("agents.guide.get", ctx.trace)); },
   "agents.instruction.append": async (ctx) => { throw new VyreErr(notImplemented("agents.instruction.append", ctx.trace)); },

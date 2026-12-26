@@ -1,6 +1,6 @@
 // The team on day one, over HTTP with each person's own token (owner D21 to D24, 3 Nov): a booted daemon, every module live.
 // Ada (the owner) shares an agent and a Shared Vault item with Everyone, keeps another agent and a Mine item private, and invites Bea as a Member who starts in Sales, #sales and Paralegal.
-// Bea's first login has #vyre, #sales, the shared agent, the shared Vault item and the Space skill, and nothing private. Bea cannot share with everyone herself.
+// A new Space makes no channel of its own. Bea's first login has #sales, the shared agent, the shared Vault item and the Space skill, and nothing private. Bea cannot share with everyone herself.
 // Presence: Bea is online to Ada after she does something, away when she sets it, and her last seen moves. A join step that fails is retried, as the periodic job and on Retry.
 // The While you were away digest is written when Dan comes back after four hours with something waiting (a join he made, by name) and not after a minute.
 import test from "node:test";
@@ -62,17 +62,16 @@ async function accept(d: Daemon, link: string, username: string, name: string): 
   return { id: body.data!.personId, token: body.data!.token, name };
 }
 
-test("team day one: #vyre and what is shared with Everyone, nothing private; presence and away; last seen; join steps retried; the away digest", async () => {
+test("team day one: no channel nobody made, what is shared with Everyone, nothing private; presence and away; last seen; join steps retried; the away digest", async () => {
   clock.t = Date.now();
   const d = await boot(seededDir());
   try {
     await connect(d);
     const A = as(d, d.token!);
 
-    // every new Team Space has #vyre, made at the first start
-    const home = ok(await A("channels.home"), "channels.home").channel;
-    assert.equal(home?.name, "vyre", "the first channel is #vyre");
-    assert.equal(home.legacy, false);
+    // projects replaced channels: a new Team Space makes none by itself
+    assert.equal(ok(await A("channels.home"), "channels.home").channel, null, "there is no first channel");
+    assert.deepEqual(ok(await A("channels.list"), "Ada's channels").channels, [], "nor any other");
 
     // what Ada shares with everyone, and what she keeps private
     const intake = await newAgent(d, "Intake");
@@ -155,7 +154,7 @@ test("team day one: #vyre and what is shared with Everyone, nothing private; pre
     await d.hooks?.pump?.();
     const B = as(d, bea.token);
 
-    // Bea's first login: #vyre and #sales, Intake (everyone) and Helper (her invite), the shared item and the Space skill; never Ledger nor Ada's Mine item
+    // Bea's first login: #sales, Intake (everyone) and Helper (her invite), the shared item and the Space skill; never Ledger nor Ada's Mine item
     const g = ok(await A("access.groups.get", { groupId: salesGroup.id }), "Sales").group as {
       members: { id: string }[];
     };
@@ -171,11 +170,8 @@ test("team day one: #vyre and what is shared with Everyone, nothing private; pre
       name: string;
       members: { id: string }[];
     }[];
-    for (const n of ["vyre", "sales"])
-      assert.ok(
-        chans.find((c) => c.name === n)?.members.some((m) => m.id === bea.id),
-        `Bea is in #${n}`,
-      );
+    assert.deepEqual(chans.map((c) => c.name), ["sales"], "only the channel her invite picked");
+    assert.ok(chans[0]!.members.some((m) => m.id === bea.id), "Bea is in #sales");
     const agents = (ok(await B("agents.list"), "Bea agents").agents as { agentId: string }[]).map((a) => a.agentId);
     assert.ok(agents.includes(intake.id), "Bea can use the agent shared with everyone");
     assert.ok(agents.includes(helper.id), "Bea can use the agent her invite picked");
@@ -274,11 +270,8 @@ test("team day one: #vyre and what is shared with Everyone, nothing private; pre
       name: string;
       members: { id: string }[];
     }[];
-    for (const n of ["vyre", "ops"])
-      assert.ok(
-        calChans.find((c) => c.name === n)?.members.some((m) => m.id === cal.id),
-        `Cal is in #${n}`,
-      );
+    assert.ok(calChans.find((c) => c.name === "ops")?.members.some((m) => m.id === cal.id), "Cal is in #ops");
+    assert.ok(!calChans.some((c) => c.name === "vyre"), "and in no first channel");
 
     // the digest: Dan (an admin) invites Eve and goes away; four hours later he comes back and the digest names Eve
     const dan = await accept(

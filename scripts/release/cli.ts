@@ -27,6 +27,7 @@ import {
   packExtension,
   packFolder,
   packServer,
+  serverTarball,
   releasesFrom,
 } from "./pack.ts";
 import type { ImageKey } from "./pack.ts";
@@ -193,7 +194,7 @@ export function main(argv: string[], repoRoot?: string): number {
         const made: string[] = [];
         if (images.VYRE_IMAGE) {
           packServer({ root, outDir: a, version: b, images });
-          made.push("vyre.tgz");
+          made.push(serverTarball(b));
         }
         const dist = process.env["APP_DIST"];
         if (dist) {

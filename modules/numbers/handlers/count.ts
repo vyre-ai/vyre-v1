@@ -100,3 +100,25 @@ export async function countRule(ctx: NumbersCtx, rule: Rule, zone: string, from?
   };
   return addUp(ctx, { ...rule, type }, filter, rows, keep);
 }
+
+const OPEN = ["todo", "doing", "in_review", "awaiting_approval"];
+
+/** The open tasks of one person, counted as that person, so nobody gets a total of tasks they may not see. */
+export async function countOwnTasks(ctx: NumbersCtx, person: string): Promise<Counted> {
+  let value = 0;
+  let cursor: string | undefined;
+  do {
+    const page = (await ctx.call("tasks.list", {
+      scope: "all",
+      assignee: { kind: "person", id: person },
+      states: OPEN,
+      includeSnoozed: true,
+      limit: 100,
+      ...(cursor !== undefined ? { cursor } : {}),
+    })) as { tasks?: unknown[]; next?: string };
+    value += page.tasks?.length ?? 0;
+    cursor = page.next;
+  } while (cursor !== undefined && value <= MOST);
+  if (value > MOST) return { known: false, why: `There are more than ${MOST} open tasks, too many to count.` };
+  return { known: true, value };
+}

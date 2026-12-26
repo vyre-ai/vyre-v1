@@ -82,6 +82,26 @@ test("a send held in a person's private chat with an agent is still waiting afte
   }
 });
 
+test("the timers an earlier version set in the name of the owner run as the server after the next start", async () => {
+  const world = await boot();
+  let d = world.d;
+  const timers = (): Array<Record<string, unknown>> => d.db!.all("SELECT s.id, s.principal_id FROM host_schedule s JOIN gate_holds h ON s.id IN (h.expire_schedule, h.backstop_schedule) WHERE h.state = ?", "held");
+  try {
+    const threadId = (await mk.call(d, "chat.start", { kind: "chat", agentIds: [world.agentId], idempotencyKey: "sh-t" })).data.thread.threadId as string;
+    await mk.call(d, "threads.set_mode", { threadId, mode: "auto", idempotencyKey: "sh-t-mode" });
+    const hold = await holdSend(d, threadId, world.agentId, world.mailboxId, "sh-t");
+    assert.ok(timers().length > 0, "a question has a timer");
+    for (const t of timers()) d.db!.run("UPDATE host_schedule SET principal_kind = ?, principal_id = ? WHERE id = ?", "person", "usr_olivia", t["id"]);
+    await d.stop();
+    d = await mk.boot(world.dir);
+    assert.equal(await stateOf(d, hold), "held");
+    assert.deepEqual([...new Set(timers().map((t) => t["principal_id"]))], ["svc_host"]);
+  } finally {
+    await d.stop();
+    fs.rmSync(world.dir, { recursive: true, force: true });
+  }
+});
+
 test("a hold whose chat was deleted is cleaned up; a hold in a chat still open next to it stays", async () => {
   const { d, dir, agentId, mailboxId } = await boot();
   try {

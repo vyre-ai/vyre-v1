@@ -102,6 +102,19 @@ export function refusals(log: string, parent: string, published: string): string
   return out;
 }
 
+/** What a person runs for a good copy: the copy under the release's own name but without its tag, all tests there, and the tag when they are green. No other branch goes to the public project. `standing` is the commit that is there under that name already, a red copy: only that one is replaced. The release then finds that run by its commit and does not test again (reuse.ts). */
+export function pushSteps(root: string, repo: string, version: string, copy: string, standing = ""): string[] {
+  const branch = `hotfix/v${version}`;
+  const replace = standing === "" || standing === copy ? "" : `--force-with-lease=refs/heads/${branch}:${standing} `;
+  return [
+    `git -C ${root} push ${replace}origin ${copy}:refs/heads/${branch}`,
+    `gh workflow run main.yml --repo ${repo} --ref ${branch}`,
+    // a run of its own: a red Windows app is known before the tag, and never makes the server's tests red
+    `gh workflow run desktop.yml --repo ${repo} --ref ${branch} -f os=windows`,
+    `git -C ${root} push --atomic origin ${copy}:refs/heads/${branch} ${copy}:refs/tags/v${version}`,
+  ];
+}
+
 /** Published tags and the commit each one stands for, read from the public repository. */
 function publishedTags(root: string): Map<string, string> {
   const tags = new Map<string, string>();
@@ -163,7 +176,11 @@ function main(argv: string[]): number {
     return 1;
   }
   git(root, ["update-ref", `refs/beta-source/${version}`, source]);
-  console.log(`== read the scan lines above, then push (one line):\ngit -C ${root} push --atomic origin ${copy}:refs/heads/hotfix/v${version} ${copy}:refs/tags/v${version}`);
+  const repo = git(root, ["remote", "get-url", "origin"]).replace(/^.*github\.com[:/]/, "").replace(/\.git$/, "");
+  const [standing = ""] = git(root, ["ls-remote", "origin", `refs/heads/hotfix/v${version}`]).split("\t");
+  const [branch, tests, windows, tag] = pushSteps(root, repo, version, git(root, ["rev-parse", copy]), standing);
+  console.log(`== read the scan lines above, then put the copy on GitHub and start all tests, and the Windows app's:\n${branch}\n${tests}\n${windows}`);
+  console.log(`== only when the first run is green, the tag (red: no tag, repair it and cut again). Windows red: repair it before the tag, or go out without Windows:\n${tag}`);
   return 0;
 }
 

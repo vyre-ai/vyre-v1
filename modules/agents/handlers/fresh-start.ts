@@ -9,16 +9,18 @@ type Files = {
 };
 type Memory = { stay: number; go: number; moveOut: number };
 type Chat = { chats: number; channels: number; messages: number };
+/** People's own folders on agents' computers: they go with the computer and nothing moves them out. */
+type Computers = { folders: number; people: number };
 
 /** Only the Space's owner, signed in as themselves: not an admin, not an agent acting for the owner, not a service. */
-function ownerOnly(ctx: AgentsCtx): void {
+export function ownerOnly(ctx: AgentsCtx): void {
   const owner = ctx.left?.spaceOwner();
   if (ctx.principal.kind !== "person" || !owner || ctx.principal.id !== owner)
     raise(ctx, "permission.role_lacks_permission", "Only the owner of this Space can start fresh.");
 }
 
 /** A store that does not answer is an error, never a zero: a person says yes to this list, and a move counts as done by it. */
-async function hook<T>(ctx: AgentsCtx, call: string, input: Record<string, unknown>): Promise<T> {
+export async function hook<T>(ctx: AgentsCtx, call: string, input: Record<string, unknown>): Promise<T> {
   const r = await ctx.call?.(`host.hook.call.${call}`, { input });
   if (r === undefined || r === null)
     raise(ctx, "internal.unexpected", "A part of Vyre did not answer, so this stopped. Try again.", { call });
@@ -56,9 +58,28 @@ export async function freshStartPreview(ctx: AgentsCtx) {
     },
     chat: await ask<Chat>("chat", {}),
     memory: await ask<Memory>("memory", {}),
+    computers: await ask<Computers>("terminal", {}),
     filesGo: files.go,
     files: files.files,
   };
+}
+
+async function whoseFilesMove(ctx: AgentsCtx, before: number) {
+  const { agents, named } = await everyAgent(ctx);
+  // an agent made after the press stays, so its folder stays with it
+  const goes = new Set(agents.filter((a) => a.createdAt <= before).map((a) => a.id));
+  // an agent somebody is deleting for good right now takes its folder along, as that person was told
+  const leaving = new Set((ctx.db.all(`SELECT "agentId" AS id FROM agents_erase`) as { id: string }[]).map((r) => r.id));
+  return named.filter((a) => goes.has(a.agentId) && !leaving.has(a.agentId));
+}
+
+/** At the press: everything people kept is moved out, then the agents' folders are closed. A file saved between the two is moved in the next round. */
+export async function freshStartEmptyFolders(ctx: AgentsCtx, at: number): Promise<void> {
+  for (let round = 0; round < 5; round++) {
+    await freshStartMoveFiles(ctx, at);
+    if ((await hook<{ left: number }>(ctx, "files.fresh_start_close", { agents: await whoseFilesMove(ctx, at) })).left === 0) return;
+  }
+  raise(ctx, "validation.precondition_failed", "Files are still being saved in the agents' folders. No agent was deleted. Try again in a moment.");
 }
 
 /**
@@ -68,14 +89,12 @@ export async function freshStartPreview(ctx: AgentsCtx) {
  * 2. access writes the folder's readers on the folder itself, and refuses if anybody would gain or lose;
  * 3. Files moves it, and only then takes the agent's mark off it.
  */
-export async function freshStartMoveFiles(ctx: AgentsCtx): Promise<{ folders: number }> {
+export async function freshStartMoveFiles(ctx: AgentsCtx, before = Number.POSITIVE_INFINITY): Promise<{ folders: number }> {
   ensure(ctx.db);
   ownerOnly(ctx);
-  const { named } = await everyAgent(ctx);
-  // an agent somebody is deleting for good right now takes its folder along, as that person was told
-  const leaving = new Set((ctx.db.all(`SELECT "agentId" AS id FROM agents_erase`) as { id: string }[]).map((r) => r.id));
+  const named = await whoseFilesMove(ctx, before);
   const { moves } = await hook<{ moves: { agentId: string; folderId: string; into: string }[] }>(ctx, "files.fresh_start_plan", {
-    agents: named.filter((a) => !leaving.has(a.agentId)),
+    agents: named,
   });
   let folders = 0;
   for (const m of moves) {

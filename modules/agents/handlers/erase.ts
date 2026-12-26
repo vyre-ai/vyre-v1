@@ -8,6 +8,7 @@
 import { agentBy, agentOf, allows, canSee, ensure, isChief, raise, tolerant } from "../projections.ts";
 import type { AgentRec, AgentsCtx } from "../projections.ts";
 import { eraseWhere, tryAll, tryRun } from "../../../lib/erase-agent.ts";
+import { inFreshStart } from "./fresh-start-run.ts";
 import { dateIn } from "../../../lib/zones.ts";
 import { heldAmong, onHold } from "../../../packages/contracts/src/legal-hold.ts";
 export { eraseWhere };
@@ -112,7 +113,7 @@ export async function deleteForGood(ctx: AgentsCtx, input: { agentId: string }):
  * Is anything this would delete on legal hold: the agent's person, one of its chats, its folder or something in it, something it remembers? Asked before the first step, because half an agent cannot be put back. The modules that keep the
  * chats, the files and the memory ask again right before they delete. An answer that cannot be read is an error, and nothing is deleted.
  */
-async function agentHeld(ctx: AgentsCtx, a: { id: string; ownerId: string; folderId?: string | undefined }, asking: (step: string) => void = () => {}): Promise<boolean> {
+export async function agentHeld(ctx: AgentsCtx, a: { id: string; ownerId: string; folderId?: string | undefined }, asking: (step: string) => void = () => {}): Promise<boolean> {
   if ((await heldAmong(ctx, [{ id: a.id, under: [a.ownerId] }])).held.size > 0) return true;
   for (const m of ["chat", "files", "memory"]) {
     asking(m);
@@ -128,7 +129,7 @@ async function agentHeld(ctx: AgentsCtx, a: { id: string; ownerId: string; folde
   return false;
 }
 
-function start(ctx: AgentsCtx, a: AgentRec, by: string): void {
+export function start(ctx: AgentsCtx, a: AgentRec, by: string): void {
   const now = ctx.now();
   ctx.db.run(
     `INSERT INTO agents_erase ("agentId", "name", "ownerId", "kind", "folderId", "requestedBy", "requestedAt", "state", "doneJson", "tries")
@@ -356,6 +357,7 @@ export async function runErase(ctx: AgentsCtx): Promise<string[]> {
       ctx.db.run(`UPDATE agents_erase SET "doneJson" = ? WHERE "agentId" = ?`, JSON.stringify([...done]), id);
     }
     if (stuck) continue;
+    const quiet = inFreshStart(ctx, id); // asked before its row goes
     ctx.db.run("DELETE FROM agents_erase_ids WHERE agentId = ?", id);
     ctx.db.run("DELETE FROM agents_erase_retry WHERE agentId = ?", id);
     eraseOwn(ctx, id);
@@ -368,7 +370,7 @@ export async function runErase(ctx: AgentsCtx): Promise<string[]> {
     const told = (ctx.db.all("SELECT personId FROM agents_erase_people WHERE agentId = ?", id) as Row[])
       .map((r) => String(r["personId"]))
       .filter((p) => p !== String(j["requestedBy"]));
-    await tell(ctx, told, `${String(j["name"])} was deleted for good.`, `agent-erased:${id}`);
+    if (!quiet) await tell(ctx, told, `${String(j["name"])} was deleted for good.`, `agent-erased:${id}`);
     ctx.db.run("DELETE FROM agents_erase_people WHERE agentId = ?", id);
     finished.push(id);
   }
@@ -514,7 +516,7 @@ const STEP_WORDS: Readonly<Record<string, string>> = {
   holds: "the check for legal holds",
 };
 /** A job that failed at least once and is still going: the plain words of what it could not finish. */
-function failedOf(ctx: AgentsCtx, id: string): { failed?: string } {
+export function failedOf(ctx: AgentsCtx, id: string): { failed?: string } {
   const r = pending(ctx, id);
   if (!r || String(r["state"]) !== "erasing" || Number(r["tries"]) < 1) return {};
   const step = String(r["lastError"] ?? "").split(":")[0] ?? "";
@@ -581,7 +583,7 @@ export async function onTrashed(
   ensure(ctx.db);
   const a = agentBy(ctx.db, id, true);
   // a restore that landed before this ran: the agent is not in Trash, so nobody is told to take their files out
-  if (!a || a.kind === "teammate" || a.deletedAt === undefined) return [];
+  if (!a || a.kind === "teammate" || a.deletedAt === undefined || inFreshStart(ctx, id)) return [];
   const at = await peopleAt(ctx, id);
   const who = [...new Set([...at.chat, ...at.folder])].filter((p) => p !== event.payload.by);
   if (who.length === 0) return [];

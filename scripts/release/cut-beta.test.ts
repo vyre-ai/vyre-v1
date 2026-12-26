@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { BETA_LINE, cardFor, nextBeta, refusals, wentIn } from "./cut-beta.ts";
+import { BETA_LINE, cardFor, nextBeta, pushSteps, refusals, wentIn } from "./cut-beta.ts";
 
 test("the next beta is one more than the last published one", () => {
   assert.deepEqual(nextBeta(["v1.9.0", "v2.0.0", "v2.0.1-beta.1", "v2.0.1-beta.2", "channel-beta"]), {
@@ -95,4 +95,29 @@ test("no push line for a copy that failed a check or does not follow the last pu
   assert.match(refusals("standard     FAIL     6s\n8 files, 0 failed\n", "p", "p").join(), /a check failed/);
   assert.match(refusals("8 files, 0 cached, 2 failed, 0 with\n", "p", "p").join(), /a check failed/);
   assert.match(refusals("== 7. release tests\n", "p", "p").join(), /did not report/);
+});
+
+test("a good copy is tested on GitHub before it gets its tag, under the release's own name", () => {
+  const copy = "0123456789abcdef0123456789abcdef01234567";
+  const [first = "", tests = "", windows = "", tag = "", ...more] = pushSteps("/r", "o/n", "2.0.1-beta.6", copy);
+  assert.equal(first, `git -C /r push origin ${copy}:refs/heads/hotfix/v2.0.1-beta.6`);
+  assert.equal(tests, "gh workflow run main.yml --repo o/n --ref hotfix/v2.0.1-beta.6");
+  assert.equal(windows, "gh workflow run desktop.yml --repo o/n --ref hotfix/v2.0.1-beta.6 -f os=windows");
+  assert.equal(
+    tag,
+    `git -C /r push --atomic origin ${copy}:refs/heads/hotfix/v2.0.1-beta.6 ${copy}:refs/tags/v2.0.1-beta.6`,
+  );
+  assert.deepEqual(more, []);
+  assert.doesNotMatch([first, tests, windows].join(), /refs\/tags/);
+});
+
+test("a repaired copy takes the place of the red one, and of nothing else", () => {
+  const [red, copy] = ["a".repeat(40), "b".repeat(40)];
+  const [first = ""] = pushSteps("/r", "o/n", "2.0.1-beta.6", copy, red);
+  assert.equal(
+    first,
+    `git -C /r push --force-with-lease=refs/heads/hotfix/v2.0.1-beta.6:${red} origin ${copy}:refs/heads/hotfix/v2.0.1-beta.6`,
+  );
+  // the same copy again needs no force
+  assert.doesNotMatch(pushSteps("/r", "o/n", "2.0.1-beta.6", copy, copy)[0] ?? "", /force/);
 });

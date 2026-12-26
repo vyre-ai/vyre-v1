@@ -13,11 +13,20 @@ test("space button has aria-haspopup and aria-expanded=false by default", () => 
   assert.match(html, /aria-expanded="false"/);
 });
 
-test("navOpen=true renders all ten sections", () => {
+test("navOpen=true renders every section that has a 2.0 page", () => {
   const html = viewHome(home, "", "<span>J</span>", false, true);
-  for (const label of ["Chats", "Files", "Mail", "Calendar", "Tasks", "Data", "Automations", "Vault", "Team", "Settings"]) {
+  for (const label of ["Chats", "Forum", "Files", "Mail", "Tasks", "Data", "Automations", "Vault", "Team", "Settings"]) {
     assert.match(html, new RegExp(label), label);
   }
   assert.match(html, /data-a="nav-go"/);
   assert.match(html, /aria-expanded="true"/);
+});
+
+test("no line for a screen 2.0 does not have yet: Calendar would press into nothing", () => {
+  assert.doesNotMatch(viewHome(home, "", "<span>J</span>", false, true), /data-to="calendar"/);
+});
+
+test("the list under your picture ends with Report a problem", () => {
+  const html = viewHome(home, "", "<span>J</span>", true);
+  assert.match(html, /data-a="me-go" data-to="report">Report a problem</);
 });

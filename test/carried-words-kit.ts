@@ -79,7 +79,7 @@ export async function turn(w: World, threadId: string, ...calls: Call[]): Promis
 
 
 
-/** The questions that wait, as one person sees them: the words of a question are only for the one it is put to. */
+/** The open questions as one person sees them: a question is read by whoever it was put to and whoever caused it, so by default the owner's own. */
 export const qs = async (w: World, token = w.owner.token): Promise<Task[]> => ((await ok(w.d, token, "tasks.list", { scope: "all", limit: 500 })) as unknown as { tasks: Task[] }).tasks.filter((t) => t.kind === "approve" && !["done", "dropped", "canceled"].includes(t.state));
 /** What each open question would do, if allowed. */
 export const asked = async (w: World, token = w.owner.token): Promise<string[]> =>

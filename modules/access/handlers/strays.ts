@@ -20,7 +20,10 @@ export async function strays(ctx: ShareCtx, i: { pairs: Pair[] }): Promise<{ str
   };
 }
 
-/** Ties one folder back to its record when nobody can then do more in it than before, and nobody loses anything unless the record is closed. Answers whether it did. */
+/**
+ * Ties one folder back to its record when that opens it to nobody. For an open record nobody may gain or lose anything. For a closed one it may shut people out, and then whoever could open the folder
+ * already may do more in it (its members, the Space's admins): leaving it would keep it open to everybody else. Answers whether it did.
+ */
 export async function tieBack(ctx: ShareCtx, i: Pair): Promise<{ tied: boolean }> {
   await settleForWriter(ctx as unknown as AccessCtx);
   const store = storeOf(ctx as unknown as AccessCtx);
@@ -28,7 +31,9 @@ export async function tieBack(ctx: ShareCtx, i: Pair): Promise<{ tied: boolean }
   if (folder?.type !== "folder" || store.resources.get(i.recordId)?.type !== "record") return { tied: false };
   const now = ctx.now();
   const things = judged(store, folder);
-  const before = levels(store, things, now, true);
+  // as the server decides: with the store's own snapshot an admin, whom only the role lets in, would seem to be shut out where the folder lies, and to gain by closing it
+  const whoMay = (): Map<string, string | null> => levels(store, things, now, true);
+  const before = whoMay();
   const marks = (): number[] => {
     const snap = store.snapshot();
     return things.map((r) => snap.effectiveLabel(r.id));
@@ -39,19 +44,21 @@ export async function tieBack(ctx: ShareCtx, i: Pair): Promise<{ tied: boolean }
   try {
     store.resources.set(folder.id, { ...folder, parentId: i.recordId });
     store.invalidate();
-    after = levels(store, things, now, true);
+    after = whoMay();
     // a Restricted or Confidential place marks what lies in it: that is not lost either
     unmarked = marks().some((label, i) => label < marked[i]!);
   } finally {
     store.resources.set(folder.id, folder);
     store.invalidate();
   }
+  const closed = isClosed(store, i.recordId);
   const changes = [...after].filter(([k, level]) => level !== before.get(k));
+  const shutsOut = closed && changes.some(([, level]) => level === null);
   const gains = changes.some(([k, level]) => {
     const had = before.get(k) ?? null;
-    return level !== null && (had === null || !atLeast("folder", had as never, level as never));
+    return level !== null && (had === null || (!shutsOut && !atLeast("folder", had as never, level as never)));
   });
-  if (gains || unmarked || (changes.length > 0 && !isClosed(store, i.recordId))) return { tied: false };
+  if (gains || unmarked || (changes.length > 0 && !closed)) return { tied: false };
   await audienceSet(ctx, { resource: { type: "folder", id: folder.id }, follows: i.recordId });
   return { tied: true };
 }

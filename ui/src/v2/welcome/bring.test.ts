@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { bring, goOnBringing, type ChatFinder } from "./bring.ts";
-import { foldersToBring } from "./bring-folders.ts";
+import { folderBringer, foldersToBring } from "./bring-folders.ts";
 import { lastLook } from "./last-look.ts";
 
 const src = (provider: string, i: number) => ({ provider, sessionId: `s${i}`, sessionKey: `${provider}:${i}`, updatedAt: String(1_700_000_000_000 + i * 60_000) });
@@ -341,4 +341,56 @@ test("a line left out of one of two equal files stays out of both", async () => 
   seen.press("0.3");
   await bring(finder, w.call, c.chosen, seen.looked());
   assert.doesNotMatch(JSON.stringify(w.added), /4411/);
+});
+
+test("an account that was left out, or was never shown, stays out at the next start too", async () => {
+  const at = (i: number, account?: string) => ({ ...src("claude", i), ...(account ? { account } : {}) });
+  const usual = at(1, "~/.claude"), work = at(2, "~/.claude-work"), third = at(3, "~/.claude-third");
+  for (const [chosen, comes] of [[[usual], ["claude:1"]], [[work], ["claude:2"]], [[at(1)], ["claude:1"]]] as const) {
+    const c = computer([usual, work, third] as never);
+    c.line.open = false;
+    await bring(c.finder, c.call, chosen as never);
+    c.line.open = true;
+    await goOnBringing(c.finder, c.call);
+    assert.deepEqual(c.sent, comes);
+  }
+});
+
+test("two accounts have a skill of the same name: the first comes, and the page says the other stays", async () => {
+  const skill = (key: string, account: string) => ({ key, kind: "skill", name: "letters", bytes: 5, account });
+  const you = (texts: Record<string, string>) => lastLook({ now: () => 1, folders: { find: async () => [], read: async (i) => [{ path: "SKILL.md", text: texts[i.key]!, cut: false }] } }, [{ key: "you", kind: "you", name: "you", chats: [], items: [skill("a", "~/.claude"), skill("b", "~/.claude-work")] }] as never);
+  const two = await you({ a: "Write kindly.", b: "Write formally." });
+  assert.match(two.html(), /letters from ~\/\.claude-work stays here: another skill has that name\./);
+  assert.doesNotMatch(two.html(), /formally/);
+  assert.equal(two.looked().skills!.length, 1);
+  const same = await you({ a: "Write kindly.", b: "Write kindly." });
+  assert.doesNotMatch(same.html(), /stays here/);
+  assert.equal(same.looked().skills!.length, 1);
+});
+
+test("a usual account with many files is left out: what was shown of the other one still comes", async () => {
+  const memory = (n: number, account: string) => ({ key: `${account}${n}`, kind: "memory", name: `${n}.md`, account });
+  const items = [...Array.from({ length: 300 }, (_, n) => memory(n, "~/.claude")), memory(0, "~/.claude-work")];
+  const you = (of: typeof items) => ({ key: "you", kind: "you", name: "you", chats: [], items: of });
+  const read = async (i: { key: string }) => [{ path: "x.md", text: `words of ${i.key}`, cut: false }];
+  const finder = { now: () => 5, folders: { find: async () => [you(items)], read } } as never;
+  const seen = (await lastLook(finder, [you(items.slice(300))] as never)).looked();
+  const sent: { items: { text: string }[] }[] = [];
+  const bringer = await folderBringer(finder, async (_cap, input) => { sent.push(input as never); return {}; }, seen);
+  assert.equal(await bringer.rest(), true);
+  assert.deepEqual(sent.map((s) => s.items.map((i) => i.text)), [["words of ~/.claude-work0"]]);
+});
+
+test("a file that stands very deep comes with a shorter name, and holds back none of the others", async () => {
+  const deep = (account: string) => ({ key: account, kind: "instructions", name: `${"deep/".repeat(70)}style.md`, account });
+  const you = { key: "you", kind: "you", name: "you", chats: [], items: [deep("~/.claude"), deep("~/.claude-work")] };
+  const finder = { now: () => 5, folders: { find: async () => [you], read: async (i: { key: string }) => [{ path: "style.md", text: `words of ${i.key}`, cut: false }] } } as never;
+  const seen = (await lastLook(finder, [you] as never)).looked();
+  const names: string[] = [];
+  const bringer = await folderBringer(finder, async (_cap, input) => { names.push(...(input as { items: { name: string }[] }).items.map((i) => i.name)); return {}; }, seen);
+  await bringer.rest();
+  assert.equal(names.length, 2);
+  assert.ok(names.every((n) => n.length <= 300), "the server refuses a longer one, and everything sent with it");
+  assert.match(names[0]!, /deep\/style\.md$/);
+  assert.match(names[1]!, /deep\/style \(~\/\.claude-work\)\.md$/);
 });

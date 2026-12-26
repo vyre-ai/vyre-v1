@@ -40,8 +40,8 @@ pub fn cowork(homes: &Homes) -> Vec<SessionSource> {
             let wanted = format!("{id}.jsonl");
             let Some(chat) = contained_files(root, &card.with_extension("").join(".claude").join("projects")).into_iter()
                 .find(|f| f.file_name().and_then(|n| n.to_str()) == Some(wanted.as_str())) else { continue; };
-            let Some((first, _)) = claude_facts(&chat) else { continue; };
-            let title = text_of(&v, "/title").and_then(|t| clip_title(&t)).unwrap_or(first);
+            let Some((name, ..)) = claude_facts(&chat) else { continue; };
+            let title = text_of(&v, "/title").and_then(|t| clip_title(&t)).unwrap_or(name);
             let updated = v.get("lastActivityAt").and_then(Value::as_i64).map(|n| n.to_string()).or_else(|| millis(&chat));
             out.push(SessionSource { title: Some(title), updated_at: updated, ..SessionSource::new("cowork", &id, &chat) });
         }

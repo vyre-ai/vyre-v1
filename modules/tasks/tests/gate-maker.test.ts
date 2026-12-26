@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { harness } from "../fixtures/db.ts";
 import { alice, newTask } from "../fixtures/seed.ts";
-import { mayMakeGateTask } from "../handlers/state.ts";
+import { mayEdit, mayMakeGateTask } from "../handlers/state.ts";
 
 const as = (kind: "service" | "person" | "agent", id: string, callerCap?: string) =>
   ({ principal: { kind, id }, ...(callerCap ? { callerCap } : {}) }) as never;
@@ -38,4 +38,11 @@ test("a held act made by a tenant, a form or an unknown service is refused and n
     kind: "service",
   });
   assert.ok(made.task.id);
+});
+
+test("the person in whose name the server made a held act has no say on it; on any other task the maker has", () => {
+  const ctx = { principal: { kind: "person", id: alice.id }, authorize: () => ({ effect: "deny" }) } as never;
+  const task = (source?: object) => ({ id: "tsk_1", kind: "approve", createdBy: alice.id, assigned: { kind: "person", id: "usr_ben" }, approver: { kind: "person", id: "usr_ben" }, ...(source ? { source } : {}) }) as never;
+  assert.equal(mayEdit(ctx, task({ kind: "gate", id: "dec_x" })), false);
+  assert.equal(mayEdit(ctx, task()), true);
 });

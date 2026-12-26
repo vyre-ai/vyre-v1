@@ -121,13 +121,8 @@ test("a second daemon on the same data directory is refused, and a new Space nee
         "resource.created",
         "grant.created",
         "group.member_added",
-        "channel.created",
-        "thread.started",
-        "channel.member_added",
-        "resource.created",
-        "resource.created",
       ],
-      "a new Space starts with its bootstrap events, then #vyre, its first channel, with the owner in it (l-team1)",
+      "a new Space starts with its bootstrap events and no channel of its own",
     );
     assert.equal(fs.existsSync(path.join(dir, "events.db")), true);
     // the pid file names another live process, so a second start is refused

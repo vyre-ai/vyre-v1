@@ -2,6 +2,7 @@
 // @reads ../migrations/0001_init.sql
 
 import test, { afterEach } from "node:test";
+import { freshStartBackup } from "../handlers/fresh-start.ts";
 import assert from "node:assert/strict";
 import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
@@ -358,6 +359,25 @@ test("erasing a person purges the older backups that still hold them at the next
     tomb.tombstones.map((t) => t.subject),
     ["contact/ada"],
   );
+});
+
+test("the backup a fresh start stands on stays, also when somebody is erased later, until the owner deletes it", async () => {
+  const w = await ready();
+  w.setNow(NOW);
+  const { backupId } = await freshStartBackup(w.ctx);
+  w.space.erase("contact/ada", NOW + 2000);
+  w.setNow(NOW + 3000);
+  await call("backup.run", w.ctx, {});
+  assert.ok(w.target.objects.has(`b/${backupId}.vybk`));
+  assert.deepEqual(await call("backup.delete", w.ctx, { backupId }), { deleted: true });
+});
+
+test("a fresh start gets no backup that could not be read back, and none is kept for it", async () => {
+  const w = await ready();
+  const real = w.drivers.source.restore.bind(w.drivers.source);
+  w.drivers.source.restore = async (...a) => ({ ...(await real(...a)), chainOk: false });
+  const err = await failed(freshStartBackup(w.ctx));
+  assert.match(err.error.message, /could not be read back, so nothing was deleted/);
 });
 
 test("delete removes the file from the target and the list", async () => {

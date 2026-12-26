@@ -113,7 +113,7 @@ export function wipeBrowserStorage(prefix = "vyre."): void {
 
 /**
  * Remove what this browser keeps for ONE Space and nothing of any other: its sign-in (the entry for its address inside the one stored-sessions key), and every per-Space key (the sidebar's folds, the
- * remembered tabs, the look, the inbox hints). A key kept for the person alone (their look, their time-zone flag, the sidebar's device and person key) goes only when no other Space on this browser has the same
+ * remembered tabs, the look, the inbox hints, the welcome notes). A key kept for the person alone (their look, their time-zone flag, the sidebar's device and person key) goes only when no other Space on this browser has the same
  * person. Kept on purpose, because they belong to the device and not to a Space: the list of other Spaces' sign-ins, the updater's flags (auto, from, what is new), the interface's own state (ui.v1),
  * onboarding hints, the Apps tab, the calendar's video choice and the muted-agent note. The caller removes the sign-in entry itself with clearStored(undefined, baseUrl), which also removes the drafts.
  */
@@ -132,6 +132,10 @@ export function wipeSpaceStorage(
     k === `vyre.appearance.v1:${personId}:${spaceId}` ||
     k === `vyre.inbox.has.${personId}.${spaceId}` ||
     k === `vyre.inbox.tip.${personId}.${spaceId}` ||
+    // the welcome notes and a look chosen while claiming (v2/door)
+    k === `vyre.welcome.${spaceId}` ||
+    k.startsWith(`vyre.welcome.member.${spaceId}.`) ||
+    k === `vyre.look.claim.${spaceId}` ||
     (personAlone &&
       (k === `vyre.look.${personId}` ||
         k === `vyre.tz.seeded:${personId}` ||

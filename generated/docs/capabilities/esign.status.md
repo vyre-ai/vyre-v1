@@ -48,6 +48,7 @@ type Out = {
       order?: number;
       openedAt?: number;
       signedAt?: number;
+      mailAt?: number;
     }>;
 };
 ```
@@ -78,6 +79,7 @@ type Out = {
       {
         "email": "example",
         "index": 1,
+        "mailAt": 1760000000000,
         "name": "example",
         "openedAt": 1760000000000,
         "order": 1,

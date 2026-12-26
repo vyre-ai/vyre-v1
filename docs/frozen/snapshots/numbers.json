@@ -3,12 +3,12 @@
   "capabilities": {
     "numbers.approve@1": "3a92c179611e03f83b600bd33bb6e669ca0a0495672df22c31ece0cd5cae2fb9",
     "numbers.dismiss@1": "e3589722e9d9f8bdc20afb7e3ad605d9116cf0e43830d3a7d6b4692f07cfa38c",
-    "numbers.get@1": "f06a11f7619836ae15f5b2eedd06a5d906e46c426bbd3797afe51bc7a3a08e32",
-    "numbers.list@1": "51d8d6fbf6eaceee647545fde17e90c330d080a8a8ac388086136bc7a535eb44",
-    "numbers.mine@1": "9d2b84828c27c3597b6a5a06bc16efb70d921a427ea4f96a1e3ee40cd31933ea",
-    "numbers.suggest@1": "1395064e23ff15449df2c926f4459b13ebc09cb937b5cfc94492cb9b32a3eb86",
+    "numbers.get@1": "f2133f2eb117b769250198e96d113922aad9820d36b6a1fb31c31a8b2c2f2bbd",
+    "numbers.list@1": "a357b682ad672e311a05f45d531b00f23d44f0080c5f72edde5e48d6ba7b6c71",
+    "numbers.mine@1": "06b3b4c15c05082ebe6fc2c91fb9267ec1bac0e07fb245d70ff11361fb6abf2b",
+    "numbers.suggest@1": "5b939fa1bc683cbd16b46820075a2cbe5e47d0c945a402c6a3e22c19b2cbfa3c",
     "numbers.things@1": "90c89e7f36c8bc6f0ed07f437d932ce7a14c989c03ce151d73b50cf854c42257",
-    "numbers.type@1": "2a618bf85ba9e2e8e54c582450ae85570dfd3b7f8288dffa79cfc2c815b6bebc",
+    "numbers.type@1": "75c5e4bd3f3643918c47aa6306dc007ad6a539be09c8a4d7e745c8424b96e677",
     "numbers.value@1": "80d31fe38a3f085bf58f5c97d669210098969abc16fdf9b1832a98eb9d00c62a"
   },
   "events": {

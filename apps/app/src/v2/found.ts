@@ -20,7 +20,7 @@ export function toFind(pathname: string): { kind: string; id: string } | null {
 /** The Space knows no such thing for this person: gone, closed to them, or a name that is cut off or mistyped (the name is all we send, so it is what the Space calls bad). */
 const notThere = (e: unknown): boolean => isDenial(e) || (e as { code?: unknown } | null)?.code === "validation.bad_input";
 
-/** The address of its place. One that is gone or closed to this person opens the page that says so; a task nobody talks about anywhere is a card on Home. Throws when the Space cannot be asked. */
+/** The address of its place. One that is gone or closed to this person opens the page that says so; a task nobody talks about anywhere opens on the Tasks page. Throws when the Space cannot be asked. */
 export async function findPlace({ kind, id }: { kind: string; id: string }, call: Call): Promise<string> {
   try {
     if (kind === "record") {

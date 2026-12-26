@@ -1,6 +1,6 @@
 // The goals of a chat in the room: paused or running, still a draft, and the lines and buttons that say so.
 import { pauseLine, type PauseState } from "../pause.ts";
-import { DRAFT_LINE, draftStrip, goalsIn, noteDraft } from "../start.ts";
+import { DRAFT_LINE, draftStrip, goalsIn, noteDraft, startAllows } from "../start.ts";
 import type { SurfaceCtx } from "../surface.ts";
 import type { ThreadView } from "./queries.ts";
 import { firstName, type RoomState } from "./view.ts";
@@ -54,16 +54,18 @@ export function createGoals(ctx: SurfaceCtx, state: RoomState, own: string, repa
 
 const startButton = (id: string, cls: string): VNode => h("button", { cls, act: "goal-start", data: { id }, attrs: { type: "button" } }, "Start");
 
+const allowsLine = (words: string[]): VNode | null => (words.length ? h("span", { cls: "rm-allows" }, startAllows(words)) : null);
+
 /** Under the message that wrote a goal: Start while it is a draft, and the way to its page. */
 export function goalButtons(s: RoomState, id: string): VNode {
-  const start = s.drafts?.[id] === true;
-  return h("div", { cls: "rm-goal" }, start ? startButton(id, "undo") : null, h("button", { cls: start ? "rm-hud" : "undo", act: "goal", data: { id }, attrs: { type: "button" } }, "Open goal"));
+  const start = s.drafts?.[id] ?? false;
+  return h("div", { cls: "rm-goal" }, start ? allowsLine(start) : null, start ? startButton(id, "undo") : null, h("button", { cls: start ? "rm-hud" : "undo", act: "goal", data: { id }, attrs: { type: "button" } }, "Open goal"));
 }
 
 /** Above the message box: this is a draft. */
 export function draftView(s: RoomState, own: string): VNode | null {
   const d = draftStrip(own, s.drafts ?? {}, s.view?.messages ?? []);
-  return d ? h("div", { cls: "rm-paused", attrs: { role: "status" } }, h("span", null, DRAFT_LINE), d.start ? startButton(d.id, "rm-hud") : null) : null;
+  return d ? h("div", { cls: "rm-paused", attrs: { role: "status" } }, h("span", null, DRAFT_LINE), d.start ? allowsLine(d.start) : null, d.start ? startButton(d.id, "rm-hud") : null) : null;
 }
 
 export function pausedView(s: RoomState): VNode | null {

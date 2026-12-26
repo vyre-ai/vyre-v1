@@ -1,4 +1,4 @@
-// What the signed-in app gives every 2.0 surface: here, the way to connect a voice key (huddle, chat).
+// What the signed-in app gives every 2.0 surface: the way to connect a voice key (huddle, chat), and the person's own time zone.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { act } from "react";
@@ -46,6 +46,49 @@ test("a surface in the signed-in app can open the voice key sheet", async () => 
     await act(async () => r.unmount());
   } finally {
     registry.resolve = real;
+    undo();
+  }
+});
+
+test("opening the new app keeps the computer's time zone for a person who never chose one", async () => {
+  const undo = installDom();
+  const real = registry.resolve;
+  const tz = process.env["TZ"];
+  process.env["TZ"] = "Asia/Bangkok"; // the test machine itself runs on UTC, which would prove nothing
+  const kept = new Map<string, string>();
+  try {
+    (globalThis as Record<string, unknown>)["location"] = { pathname: "/v2", search: "" };
+    (globalThis as Record<string, unknown>)["localStorage"] = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) };
+    registry.resolve = async () => ({ entry: registry.get("shell")!, module: { mount: () => ({ update() {}, unmount() {} }) }, sample: {}, maps: {} }) as unknown as ResolvedSurface;
+    const sets: Record<string, unknown>[] = [];
+    let reads = 0;
+    const rt = {
+      space: { id: "spc_1", name: "Co", kind: "team" },
+      me: { id: "per_1" },
+      assistant: { id: "agt_1", name: "Assistant" },
+      call: async (cap: string, input: Record<string, unknown>) => {
+        if (cap === "settings.get" && input["key"] === "profile.timezone") return reads++, { row: { key: "profile.timezone", value: "UTC", source: "default" } };
+        if (cap === "settings.set") sets.push(input);
+        return {};
+      },
+      openUrl() {},
+      open() {},
+    } as unknown as ShellRuntime;
+    const r = createRoot();
+    await act(async () => r.render(<V2Host runtime={rt} />));
+    for (let i = 0; i < 5; i++) await act(async () => void (await flush()));
+    assert.deepEqual(sets, [{ key: "profile.timezone", value: "Asia/Bangkok" }]);
+    await act(async () => r.unmount());
+    const again = createRoot();
+    await act(async () => again.render(<V2Host runtime={rt} />));
+    for (let i = 0; i < 5; i++) await act(async () => void (await flush()));
+    assert.equal(reads, 1, "opening it again asked the server again");
+    await act(async () => again.unmount());
+  } finally {
+    registry.resolve = real;
+    delete (globalThis as Record<string, unknown>)["localStorage"];
+    if (tz === undefined) delete process.env["TZ"];
+    else process.env["TZ"] = tz;
     undo();
   }
 });

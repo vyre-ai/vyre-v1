@@ -20,6 +20,7 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "agents.exists": Handler<"agents.exists", X>;
   "agents.fresh_start.move_files": Handler<"agents.fresh_start.move_files", X>;
   "agents.fresh_start.preview": Handler<"agents.fresh_start.preview", X>;
+  "agents.fresh_start.run": Handler<"agents.fresh_start.run", X>;
   "agents.get": Handler<"agents.get", X>;
   "agents.guide.get": Handler<"agents.guide.get", X>;
   "agents.instruction.append": Handler<"agents.instruction.append", X>;

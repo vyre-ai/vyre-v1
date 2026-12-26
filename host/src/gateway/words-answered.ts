@@ -19,7 +19,7 @@ export const CHECKED: ReadonlySet<string> = new Set([
   "agents.create", "agents.update", "agents.instruction.append", "agents.role_line.set", "skills.save", "skills.mine.add", "skills.mine.set", "skills.space.update",
   "schema.apply", "schema.layout.set", "settings.set_space", "spaces.update", "email_builder.create", "email_builder.save",
   // proven by Guard: a colleague who may not open the source read the words there
-  "goals.update", "goals.report", "projects.stages.set", "notes.update", "email_builder.snippets.save", "notifications.send", "engine.incident.open", "chat.open_tab", "numbers.suggest",
+  "goals.update", "goals.report", "projects.stages.set", "notes.update", "email_builder.snippets.save", "notifications.send", "engine.incident.open", "chat.open_tab", "numbers.suggest", "numbers.type",
   "vault.folders.create", "projects.links.link",
   "goals.board.add", "goals.mark_stuck",
   "meetings.schedule",

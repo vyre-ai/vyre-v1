@@ -159,7 +159,8 @@ export function createAsks(ctx: SurfaceCtx, state: CardState, agentName: (id: st
         }
         const digest = yes && task ? drawn.get(task)?.digest : undefined;
         try {
-          await ctx.data.act("room.answer", { thread, ask: id, answer: yes ? "yes" : "no", ...(digest ? { digest } : {}) });
+          const out = (await ctx.data.act("room.answer", { thread, ask: id, answer: yes ? "yes" : "no", ...(digest ? { digest } : {}) })) as { invited?: { link: string; email: string } } | undefined;
+          if (task && out?.invited) (state.links ??= {})[task] = { ...out.invited, thread };
         } catch (e) {
           if (task) await same(task);
           // the card drawn again may already say this: never the same sentence twice

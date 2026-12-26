@@ -1,7 +1,7 @@
 // A fresh start of a Space's agents, the access half of the file move: an agent's folder stops being the agent's, and exactly the people who could open it before still can.
 import type { Ctx } from "../../../packages/contracts/src/ctx.ts";
 import { fail } from "../../../host/src/routes/errors.ts";
-import { changed, nid, storeOf } from "../projections.ts";
+import { builtDecisionSnapshot, changed, nid, storeOf } from "../projections.ts";
 import type { AccessCtx, AccessStore, GrantRec, ResourceRec } from "../projections.ts";
 import { atLeast, levelFor } from "./share.ts";
 
@@ -24,9 +24,9 @@ export function judged(store: AccessStore, home: ResourceRec): ResourceRec[] {
   return [...out.values()];
 }
 
-/** What everybody may do with each of these now. Without the agents for a fresh start: they are what it takes away. */
+/** What everybody may do with each of these now, as the server decides: with the store's own snapshot whoever is let in only by a role counts as shut out, before and after. Without the agents for a fresh start: they are what it takes away. */
 export function levels(store: AccessStore, things: readonly ResourceRec[], now: number, agents = false): Map<string, string | null> {
-  const snap = store.snapshot();
+  const snap = builtDecisionSnapshot(store);
   const out = new Map<string, string | null>();
   for (const p of store.principals.values()) {
     if (p.kind === "agent" && !agents) continue;

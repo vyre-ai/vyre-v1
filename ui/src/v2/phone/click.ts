@@ -17,6 +17,7 @@ import type { SkillsUi } from './skills.ts';
 import { makeClickMore } from './click2.ts';
 import { makeChatMenuClick } from './chatmenu.ts';
 import { keepNames } from './threads.ts';
+import { openReportProblem } from "../../States/report-event.ts";
 
 export interface Host {
   el: HTMLElement;
@@ -107,6 +108,11 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
         case 'me-go': {
           const to = b.dataset['to'] ?? '';
           u.meOpen = false;
+          if (to === 'report') {
+            render();
+            openReportProblem();
+            break;
+          }
           // a project by its name: the sentence is started in the box, and the Assistant makes it
           if (to === 'newproject') {
             u.draft = 'Start a project called ';
@@ -349,7 +355,7 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
           const no = choice === a?.no;
           h.ctx().onAction({ type: no ? 'reject' : 'approve', id, choice });
           u.ask.sent = id;
-          answer(h.ctx().data.act(a?.kind === 'work' ? 'phone.decide' : 'phone.approve', { id, choice, kind: a?.kind, no, ...(no ? { note: u.ask.notes[id] ?? '' } : {}) }), (r) => {
+          answer(h.ctx().data.act(a?.kind === 'work' && !a.only ? 'phone.decide' : 'phone.approve', { id, choice, kind: a?.kind, ...(a?.only ? { key: a.only.key } : {}), no, ...(no ? { note: u.ask.notes[id] ?? '' } : {}) }), (r) => {
             u.ask.done = (r as { done: string }).done;
             u.ask.ev = u.ask.more = u.ask.how = false;
             u.ask.notes[id] = '';
@@ -495,6 +501,9 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
         case 'look':
           h.ctx().onAction({ type: 'look-mode', mode: b.dataset['to'] });
           render();
+          break;
+        case 'report':
+          openReportProblem();
           break;
         case 'signout':
           h.ctx().onAction({ type: 'signout' });

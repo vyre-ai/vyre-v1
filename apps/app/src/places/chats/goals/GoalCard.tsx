@@ -1,5 +1,6 @@
 // A goal in a chat: the block a message carries (type "goal"). A draft the owner starts with one press; a check-in with the number Vyre read, what moved and what is next; a stuck notice
 // with its two options; the end with its summary and, for a missed goal, Extend. The card follows the goal itself, so a goal started or extended anywhere shows here at once.
+import { allowsList } from "../../../../../../lib/goal-allows.ts";
 import { useCallback, useEffect, useState } from "react";
 import type { ReactElement } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
@@ -23,6 +24,7 @@ interface Live {
   progress: Progress;
   deadline: number;
   owner?: string;
+  permissions?: unknown;
 }
 
 export function GoalCard({
@@ -51,6 +53,7 @@ export function GoalCard({
         progress: o.goal.progress,
         deadline: o.goal.deadline,
         ...(o.goal.owner ? { owner: o.goal.owner } : {}),
+        permissions: o.goal.permissions,
       });
   }, [call, block.goalId]);
   useEffect(() => {
@@ -78,6 +81,8 @@ export function GoalCard({
         ? (live.progress.percent ?? 0) / 100
         : 0;
   const d = block.kind === "update" ? delta(block) : null;
+  // the goal itself says what Start allows; the message holds what was written when it was drafted
+  const allows = live?.permissions ? allowsList(live.permissions) : (block.permissions ?? []);
   const title =
     block.kind === "draft"
       ? "Goal drafted"
@@ -161,8 +166,8 @@ export function GoalCard({
         {block.kind === "draft" && block.plan?.length ? (
           <Lines label="First plan" items={block.plan} icon="target" />
         ) : null}
-        {block.kind === "draft" && block.permissions?.length ? (
-          <Lines label="May do without asking, once you start it" items={block.permissions} icon="check" />
+        {block.kind === "draft" && allows.length ? (
+          <Lines label="May do without asking, once you start it" items={allows} icon="check" />
         ) : null}
         {block.kind !== "draft" && block.needs?.length ? (
           <Lines label={block.kind === "stuck" ? "Options" : "Waiting on you"} items={block.needs} icon="clock" />

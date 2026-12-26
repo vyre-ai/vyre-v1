@@ -77,6 +77,21 @@ function namedAfter(s: StepIn, kept: string[], press: "save" | "on"): string[] {
   return press === "on" ? named : []; // Turn on names the step: it allows what the step names, never what it computes
 }
 
+/**
+ * The definition changed in a way the server made itself and a person asked for, such as the zone of its schedule. The approvals given on the old definition move to the new one, under the same person's
+ * name and for the same targets. None is added, and one that was already void (another hash) stays void.
+ */
+function carry(ctx: GateCtx, input: In, pressed: boolean): unknown {
+  if (!pressed || typeof input.fromHash !== "string") return { grants: [] };
+  ctx.db.run(
+    "UPDATE gate_grants SET def_hash = ? WHERE kind = 'standing' AND subject_id = ? AND def_hash = ?",
+    input.defHash,
+    input.automationId,
+    input.fromHash,
+  );
+  return { grants: standing(ctx, input.automationId).map(rowOut) };
+}
+
 export async function grantsSet(ctx: GateCtx, input: In): Promise<unknown> {
   // the automation capability a person pressed calls this, and it checked their access to the automation; nobody calls it from outside
   if (((ctx.depth ?? 0) === 0 || ctx.forwarded === true) && !isHostService(ctx.principal))
@@ -86,6 +101,7 @@ export async function grantsSet(ctx: GateCtx, input: In): Promise<unknown> {
   const by = ctx.principal;
   // a person's own press; an outside agent working under its person's setup grant runs as them but has not pressed anything (lib/trust.ts isPersonPress)
   const pressed = isPersonPress(ctx) || isHostService(by);
+  if (input.press === "carry") return carry(ctx, input, pressed);
   const before = standing(ctx, input.automationId);
   ctx.db.run("DELETE FROM gate_grants WHERE kind = 'standing' AND subject_id = ?", input.automationId);
   if (!pressed) return { grants: [] }; // an agent's save: the automation holds nothing until a person presses

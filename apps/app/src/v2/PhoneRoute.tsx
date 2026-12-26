@@ -170,7 +170,7 @@ export function RoutedPhone(props: {
               },
               "Back",
             ),
-            createElement(PhoneMore, { screen: over }),
+            createElement(PhoneMore, { screen: over, onOpen: open }),
           ),
           createElement(
             "div",

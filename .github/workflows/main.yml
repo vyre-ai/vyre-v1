@@ -11,7 +11,8 @@ on:
     - cron: '17 * * * *'
   workflow_dispatch:
 concurrency:
-  group: main-${{ github.event_name == 'push' && 'push' || 'full' }}
+  # whole runs wait per branch: a beta's copy is tested on its own branch before the tag, and the hourly run on main cannot take its place
+  group: main-${{ github.event_name == 'push' && 'push' || github.ref }}
   # one run at a time, the newest waiting run replaces older waiting ones; never cancel a running one, or no run turns green and the base never advances
   cancel-in-progress: false
 jobs:
@@ -23,12 +24,18 @@ jobs:
       matrix: ${{ steps.sel.outputs.matrix }}
       has_tests: ${{ steps.sel.outputs.has_tests }}
       full: ${{ steps.sel.outputs.full }}
+      again: ${{ steps.beta.outputs.again }}
     steps:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
+      # A beta's whole run before its tag stands in for the release's own suite (scripts/release/reuse.ts), so its listed shaky tests get the same one second try. Nothing else does.
+      - id: beta
+        env:
+          EVENT: ${{ github.event_name }}
+        run: node -e 'const v=JSON.parse(require("fs").readFileSync("package.json","utf8")).version;require("fs").appendFileSync(process.env.GITHUB_OUTPUT,"again="+(process.env.EVENT==="workflow_dispatch"&&v.includes("-beta."))+"\n")'
       - name: Pick the base (the previous main commit on a push, none for a full run), shard by measured time (up to 8 fast shards, slow list as parallel jobs)
         id: sel
         env:
@@ -64,6 +71,7 @@ jobs:
           files: ${{ matrix.files }}
           slow: ${{ matrix.slow }}
           runner: ${{ matrix.runner }}
+          again: ${{ needs.select.outputs.again == 'true' }}
   golden-main-1:
     needs: select
     if: needs.select.outputs.full == 'true'
@@ -124,7 +132,7 @@ jobs:
       - run: echo "merge ok"
   budget-main:
     permissions: { contents: read, actions: read }
-    needs: [shards, golden-main, contracts, merge-ok]
+    needs: [select, shards, golden-main, contracts, merge-ok]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -133,6 +141,8 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
       - name: Wall time of this run against the 10 minute main budget
+        # a beta's whole run before its tag may take longer (a repeat counts from the very first start): the time is still printed, but green tests stay a green run
+        continue-on-error: ${{ needs.select.outputs.again == 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci-budget.ts --kind main --run-id ${{ github.run_id }} --repo ${{ github.repository }}

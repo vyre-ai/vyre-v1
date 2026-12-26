@@ -28,7 +28,7 @@ type In = {
   name: string;
   sentence: string;
   rule: {
-    kind: "records" | "typed";
+    kind: "records" | "typed" | "tasks";
     type?: string;
     filter?: unknown;
     by?: string;

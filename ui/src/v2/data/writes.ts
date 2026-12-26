@@ -46,3 +46,44 @@ export function columnKey(name: string, taken: string[]): string {
   for (let n = 2; taken.includes(key); n++) key = `${base}_${n}`;
   return key;
 }
+
+/** The server takes this many rows in one change (records.update_many). */
+const ROWS_AT_ONCE = 200;
+const NOT_ADDED = "A new row could not be added.";
+type Refusal = { sentence?: string; cause?: { refused?: number; why?: string } };
+
+/**
+ * Send changed cells in groups the server takes, and fail once for all of them: how many rows did not save, and the first reason. `partial` says that some did save.
+ * A cell without an id beside cells with one belongs to a new row the server refused: it must not hold back the others.
+ */
+export async function sendCells<C extends { row: number; rowId?: string }>(cells: C[], send: (group: C[]) => Promise<unknown>): Promise<void> {
+  const some = cells.some((c) => c.rowId);
+  const rows = new Map<number, C[]>();
+  let refused = 0, why = "";
+  const lost = new Set<number>();
+  for (const c of cells) {
+    if (some && !c.rowId) lost.add(c.row);
+    else rows.set(c.row, [...(rows.get(c.row) ?? []), c]);
+  }
+  if (lost.size) { refused = lost.size; why = NOT_ADDED; }
+  const all = [...rows.values()], total = all.length + lost.size;
+  for (let n = 0; n < all.length; n += ROWS_AT_ONCE) {
+    const group = all.slice(n, n + ROWS_AT_ONCE);
+    try {
+      await send(group.flat());
+    } catch (e) {
+      const x = e as Refusal;
+      refused += x.cause?.refused ?? group.length;
+      why ||= x.cause?.why ?? x.sentence ?? "";
+    }
+  }
+  if (refused) throw Object.assign(new Error(why), { sentence: `${total > 1 ? `${refused} of ${total} rows did not save. ` : ""}${why}`.trim(), partial: refused < total });
+}
+
+/** The line under the table after a failed save. A reason already on show stays: the first thing that went wrong explains the rest. */
+export function notSaved(shown: { text: string } | null | undefined, said: string, here: boolean, partial: boolean): string {
+  if (shown?.text.startsWith(FAILED)) return shown.text;
+  const only = partial ? "What did not save is only on this screen" : "It is only on this screen";
+  return [FAILED, said, here ? `${only} and will be gone when you open the table again.` : ""].filter(Boolean).join(" ");
+}
+const FAILED = "That did not save.";

@@ -33,7 +33,7 @@ const info = (v: View, name: string): NumberInfo | undefined => v.numbers.find((
 /** The numbers as drawn. */
 export const drawn = (v: View): Page => withWaiting(v.page, v.numbers);
 /** A count of what there is now, with no date on the things counted. */
-const standing = (n: NumberInfo | undefined): boolean => n?.meaning?.rule.kind === "records" && !n.meaning.rule.by;
+const standing = (n: NumberInfo | undefined): boolean => n?.meaning?.rule.kind === "tasks" || (n?.meaning?.rule.kind === "records" && !n.meaning.rule.by);
 
 function sentence(v: View): string {
   const word = (k: "period" | "against", text: string): string => {

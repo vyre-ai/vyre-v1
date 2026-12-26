@@ -40,6 +40,7 @@ import type { TaskShared, WordsVerdict } from "./gateway/task-shared.ts";
 import type { PageFilesGuard } from "./daemon/page-files-guard.ts";
 import { asksForItself, asksOwnSetting } from "./daemon/own-settings.ts";
 import { asksForTable } from "./daemon/table-rules.ts";
+import { INVITE_ASK, asksForInvite } from "./daemon/invite-rules.ts";
 import { HOST_REPLAYS, isHostOwnService, isHostService } from "../../lib/trust.ts";
 import { NO_RUN, notThere } from "./gateway/not-there.ts";
 import { notOpen } from "../../lib/closed-words.ts";
@@ -288,6 +289,17 @@ function refusedInside(e: unknown): unknown {
   if (error?.details?.["mayAsk"] !== undefined) error.details = { ...error.details, mayAsk: undefined };
   return e;
 }
+/** An agent sent a request again and got back the "waiting for a person" kept from the first time. When that question was answered since, nobody can answer it any more: the agent hears so and goes on. What the call gave back is not repeated here, for some of it is for the person only. */
+function stillAsked(end: "approved" | "closed" | undefined, taskId: string, cap: string, traceId: string): void {
+  if (end === undefined) return;
+  throw fail("validation.precondition_failed", traceId, {
+    message:
+      end === "approved"
+        ? "A person allowed this already. It is not done twice."
+        : "This was answered already, and not with a yes. Nothing was done. If the person wants it after all, ask again with a new idempotencyKey.",
+    details: { reason: end === "approved" ? "already_done" : "already_answered", taskId, cap },
+  });
+}
 /** One atomic commit: the events a handler emitted plus its audit row (ARCH 4.4 step 7). Returns the events as stored (seq set). */
 export interface CommitBatch {
   cap: string;
@@ -368,6 +380,8 @@ export interface GateHook {
     askedBy?: string | undefined;
     once?: string | undefined;
   } | null>;
+  /** How the question with this task ended: "approved", or "closed" for a no, a timeout or a drop. Undefined while it is open, or when there is none. */
+  answered?(taskId: string): "approved" | "closed" | undefined;
   /** Is the approval token valid for exactly this call? */
   verify(token: string, a: { cap: CapabilityDef; input: unknown; seed: CtxSeed }): boolean;
   /** The chat's mode right now, for this person: the strictest of the thread and the threads above it, read at act time. Undefined when there is no such chat. */
@@ -569,7 +583,7 @@ export interface InvokeDeps {
   services?(
     seed: CtxSeed,
     cap: CapabilityDef,
-  ): Partial<Pick<Ctx, "db" | "vault" | "http" | "schedule" | "seal" | "blobs" | "keys" | "readAs" | "wordsAlong">>;
+  ): Partial<Pick<Ctx, "db" | "vault" | "http" | "schedule" | "seal" | "blobs" | "keys" | "readAs" | "wordsAlong" | "moveLook">>;
   /** P-H_16: registers the objects a call brought into being as resources, in the same commit (host/src/gateway/resources.ts) */
   resources?: ResourceRegistrar;
   /** an agent made by a call becomes an access principal in the same commit (host/src/gateway/principals.ts) */
@@ -1057,12 +1071,15 @@ export function createInvoke(deps: InvokeDeps): Invoke {
         key = seed.approval ? `${k}:approved` : k;
       }
       // what an agent from outside may not write by itself, because of what it read, its person is asked about; nothing was changed yet, for a refusal from a call inside it never gets here (refusedInside)
-      const steps = (began?: () => void): Promise<InvokeResult> =>
-        stepsFour(c, input, seed, trace, depth, collectionRateChecked, began).catch((e: unknown) => {
+      let ran = false;
+      const steps = (began?: () => void): Promise<InvokeResult> => {
+        ran = true;
+        return stepsFour(c, input, seed, trace, depth, collectionRateChecked, began).catch((e: unknown) => {
           const { details } = toVyreError(e instanceof NoEffect ? e.inner : e, traceId).error;
           if (depth === 0 && mayBeAsked(c.name) && asksAboutWords(c.name, seed, details)) return stepsFour(c, input, askAboutWords(seed), trace, depth, true, began);
           return handInEnded(c.name, input, seed, details).then(() => { throw e; });
         });
+      };
       // whatever gives a person a place takes its turn from the check to the commit, so two at once cannot share the last one
       const run = (began?: () => void): Promise<InvokeResult> => (givesPlaces(c.name, input) ? placesTurn(seed.space, () => steps(began)) : steps(began));
       // the answer kept for a repeat never holds a person's own memory in words (owner ruling 3 Nov 2026: it is sealed under their key, and events.db is not)
@@ -1085,6 +1102,7 @@ export function createInvoke(deps: InvokeDeps): Invoke {
               { dedupesByKey: (c as { dedupesByKey?: boolean }).dedupesByKey === true },
             )
           : await run();
+      if (!ran && result.status === "held" && seed.principal.kind === "agent") stillAsked(deps.gate?.answered?.(result.taskId), result.taskId, c.name, traceId);
       if (seed.approval && rawKey && result.status === "ok")
         await deps.idem?.settle?.(seed.principal.id, c.name, rawKey, input, result);
       span(result.status === "held" ? "held" : "ok");
@@ -1275,7 +1293,24 @@ export function createInvoke(deps: InvokeDeps): Invoke {
       (seed.depth ?? 0) === 0 &&
       seed.principal.kind === "service" &&
       seed.principal.id.startsWith("svc_");
-    if (!seed.preAuth && !envelope) {
+    // A held call and its card are tied together by notes the Gate writes while it parks the call. It does so in the name of the Space's owner, who may not read the card, so it is not judged on the owner's access.
+    // Nobody else gets here: the caller's name is set by ctx.call alone, and gate.park refuses everyone but the server.
+    const seals =
+      c.name === "tasks.working_notes.set" &&
+      seed.callerCap === "gate.park" &&
+      seed.callerModule === "gate" &&
+      seed.origin === "gate" &&
+      seed.depth === 1 &&
+      seed.forwarded !== true;
+    // A fact somebody takes away takes the open request to share it along (modules/memory endRequests). Whoever may erase the fact, an admin, may not see that request, so memory calling it off is not judged on their access.
+    // Only calling off, never a yes, and tasks.transition lets it by for memory's own requests alone. It gives nobody a way to read the card.
+    const takesBack =
+      c.name === "tasks.transition" &&
+      (input as { to?: unknown } | null)?.to === "canceled" &&
+      seed.callerModule === "memory" &&
+      (seed.depth ?? 0) > 0 &&
+      seed.forwarded !== true;
+    if (!seed.preAuth && !envelope && !seals && !takesBack) {
       // whose Vault the name is looked up in: the person, or the person an agent acts for
       const vaultPerson = seed.actingFor ?? (seed.principal.kind === "person" ? seed.principal.id : undefined);
       const resolveFor = itemResolver(seed);
@@ -1470,7 +1505,16 @@ export function createInvoke(deps: InvokeDeps): Invoke {
         seed = { ...seed, askWhat: widerPost.what, setupGrant: undefined };
       }
       const forTable = asksForTable(c.name, seed, depth);
-      const ownAsk = widerPost !== null || forTable || asksOwnSetting(c.name, input, seed, depth);
+      // an agent that may invite by itself keeps its own card, and invites as itself
+      const invite = d.effect === "deny" && d.reason === "role_lacks_permission" ? asksForInvite(c.name, input, seed, depth) : null;
+      if (invite === "more") {
+        await deps.audit?.(audit("deny", d.reason));
+        throw fail("permission.role_lacks_permission", traceId, { message: INVITE_ASK, details: { cap: c.name, reason: d.reason } });
+      }
+      const forInvite = invite === "ask";
+      // letting somebody in is asked every time: a yes given ahead for setting things up does not cover it
+      if (forInvite) seed = { ...seed, setupGrant: undefined };
+      const ownAsk = widerPost !== null || forTable || forInvite || asksOwnSetting(c.name, input, seed, depth);
       const asks =
         (seed.askPerson !== undefined || ownAsk) &&
         seed.principal.kind === "agent" &&
@@ -1595,8 +1639,8 @@ export function createInvoke(deps: InvokeDeps): Invoke {
         }
         // a table that could not be made after a yes (it exists, a column is not valid) is refused before the question
         // and a rule that wants somebody else's yes for what an agent sets up is not answered by this person
-        if (forTable) {
-          await deps.gate?.applies(c, input, { ...seed, trace });
+        if (forTable || forInvite) {
+          if (forTable) await deps.gate?.applies(c, input, { ...seed, trace });
           const other = await deps.gate?.othersDecide?.(c.gate?.act ?? "authority", seed.principal, seed.actingFor!);
           if (other)
             throw fail("permission.no_grant", traceId, {
@@ -1631,7 +1675,7 @@ export function createInvoke(deps: InvokeDeps): Invoke {
           c.gate?.act && c.gate.act !== "none" ? c.gate.act : "approve",
           pd.decisionId,
           audit("hold", "asks_person"),
-          forTable ? "checked" : "person",
+          forTable || forInvite ? "checked" : "person",
         );
       }
       // Every settings write starts by asking for the person (modules/settings/projections.ts, me), so an agent's own call can never succeed, with a yes or without: it is refused here, before a card is made. The few a person can be asked about were asked above, to run as that person.
@@ -2173,6 +2217,7 @@ export function createInvoke(deps: InvokeDeps): Invoke {
         space: seed.space,
         owner: seed.actingFor ?? seed.principal.id,
         principal: seed.principal,
+        callerModule: depth > 0 ? seed.callerModule : undefined,
         events,
       })) {
         births.push(row);
@@ -2489,6 +2534,7 @@ export function createInvoke(deps: InvokeDeps): Invoke {
       ...(svc.keys && (c.name === "gate.keys.list" || c.name === "gate.keys.release") ? { keys: svc.keys } : {}),
       ...(svc.readAs ? { readAs: svc.readAs } : {}),
       ...(svc.wordsAlong ? { wordsAlong: svc.wordsAlong } : {}),
+      ...(svc.moveLook ? { moveLook: svc.moveLook } : {}),
     };
     return ctx;
   }

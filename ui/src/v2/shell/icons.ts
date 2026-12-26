@@ -54,6 +54,7 @@ export const ICONS: Record<string, string> = {
   shield: "<path d=\"M12 3.5l7 2.5v5.5c0 4.3-3 7.6-7 9-4-1.4-7-4.7-7-9V6z\"/>",
   shrink: "<path d=\"M20 10h-6V4M4 14h6v6M14 10l7-7M10 14l-7 7\"/>",
   side: "<rect x=\"3.5\" y=\"4.5\" width=\"17\" height=\"15\" rx=\"2.5\"/><path d=\"M14.5 4.5v15\"/>",
+  flag: "<path d=\"M6 20V4.5M6 5h11l-2.2 3.7L17 12.5H6\"/>",
   signout: "<path d=\"M10 5H6.5A1.5 1.5 0 0 0 5 6.5v11A1.5 1.5 0 0 0 6.5 19H10\"/><path d=\"M14 8l4 4-4 4M18 12H9.5\"/>",
   stack7: "<rect x=\"3.5\" y=\"8.5\" width=\"13\" height=\"10\" rx=\"2\"/><path d=\"M7.5 8.5V7A1.5 1.5 0 0 1 9 5.5h10A1.5 1.5 0 0 1 20.5 7v7a1.5 1.5 0 0 1-1.5 1.5h-2.5\"/>",
   swap: "<path d=\"M5 8.5h12.5L14.5 5.5M19 15.5H6.5l3 3\"/>",

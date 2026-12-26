@@ -194,9 +194,19 @@ function taskMove(cap: string, input: Obj, task: string): string | null {
   return words ? `change the words of ${task} and put it where more people may see it` : `put ${task} where more people see it`;
 }
 
+/** "invite ann@example.com to the Space as a Member": who may come in, as what, and whether something is shared with them at once. Null for a role only its own name can say. */
+function inviteWords(input: Obj): string | null {
+  const role = { rol_member: "a Member", rol_guest: "a Guest" }[String(input["role"])];
+  if (!role) return null;
+  const who = typeof input["email"] === "string" && input["email"] ? visibleAddress(input["email"]) : "anyone who gets the link";
+  const things = ["groups", "agents", "projects", "channels"].reduce((n, k) => n + (Array.isArray(input[k]) ? (input[k] as unknown[]).length : 0), 0);
+  return `invite ${who} to the Space as ${role}${things > 0 ? `, and share ${things} ${things === 1 ? "thing" : "things"} with them` : ""}`;
+}
+
 export function wantsFromInput(cap: string, input: Obj | undefined, tables?: TableNames, empties?: Emptied): string | null {
   const move = taskMove(cap, obj(input), "a private task");
   if (move) return move;
+  if (cap === "members.invites.create") return inviteWords(obj(input));
   if (cap === "schema.apply") return tableWords(input, visibleAddress, tables, empties);
   // held for its words and not for a server: the card says a skill is added
   if (["skills.save", "skills.add", "skills.mine.add"].includes(cap) && !skillBringsServers(input)) return "add a skill";
@@ -395,7 +405,8 @@ export interface HoldNames {
   /** The page a held write or share is about, and the names of those who can see it already. */
   page?: { name: string; seenBy: string[] };
   /** The file or folder a held move or copy opens to more people, and their names. */
-  opens?: { name: string; to: string[] };
+  /** With `change`: they can open it already, and could change it there. */
+  opens?: { name: string; to: string[]; change?: boolean };
   /** A person's own setting an agent asks to change: its title, the value asked for, and the value it has now where others may read it. */
   setting?: { label: string; from?: string; to: string };
   /** The tables a change of tables is about, as people see them today. */
@@ -473,7 +484,7 @@ export function holdShort(cap: string, input: unknown, n: HoldNames = {}): strin
       return who[0] === "this chat" || who.length === 0 ? "post in this chat" : `post in ${who[0]}`;
     return "add a calendar event";
   }
-  if (n.opens) return `${cap === "files.copy" ? "copy" : cap === "files.restore" ? "bring back" : "move"} “${n.opens.name}” to where ${listNames(n.opens.to)} can open it`;
+  if (n.opens) return `${cap === "files.copy" ? "copy" : cap === "files.restore" ? "bring back" : "move"} “${n.opens.name}” to where ${listNames(n.opens.to)} can ${n.opens.change ? "change" : "open"} it`;
   if (n.page) {
     const { name, seenBy } = n.page;
     const to = str(obj(input)["access"]);

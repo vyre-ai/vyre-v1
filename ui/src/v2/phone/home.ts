@@ -44,7 +44,7 @@ export function card(p: Card): string {
   const why = a?.urgent ? ` <span class="urg-w">${E(a.urgent.charAt(0).toUpperCase() + a.urgent.slice(1))}</span>` : '';
   /* a goal that waits for Start: the button is on the card */
   const waits = a?.start
-    ? `<div class="pca pca-start"><span>${E(a.q)}</span><button class="pca-go" data-a="start" data-id="${E(a.start)}">Start</button></div>`
+    ? `<div class="pca pca-start"><span>${E(a.q)}${a.allows ? `<small>${E(a.allows)}</small>` : ''}</span><button class="pca-go" data-a="start" data-id="${E(a.start)}">Start</button></div>`
     : '';
   return `<div class="wg p sz-m" data-card="${E(p.id)}"><div class="pc"><button class="pcm" data-a="room" data-id="${E(p.id)}"><b class="pc-n">${E(p.n)}</b>${a?.start ? '' : mid(p)}<span class="pc-s">${E(p.now)}</span></button>${waits || (a ? `<button class="pca" data-a="ask" data-id="${E(a.id)}" data-job="${E(p.id)}">${urg}${E(a.q)}${why}</button>` : '')}${p.spend ? `<span class="pc-c">${E(p.spend)}</span>` : ''}</div></div>`;
 }
@@ -82,7 +82,7 @@ const waits = (c: Card): number => (c.ask ? (c.ask.urgent ? 2 : 1) : 0);
 /** The short list under your picture. Mail is in it while no unread mail puts its own count on the top line. */
 const meList = (mail: boolean): string => {
   const row = (to: string, t: string): string => `<button role="menuitem" data-a="me-go" data-to="${to}">${t}</button>`;
-  return `<button class="hm-mx" data-a="me" aria-label="Close" tabindex="-1"></button><div class="hm-mm" role="menu" aria-label="You">${row('newproject', 'New project')}${row('team', 'Your agents')}${row('members', 'Team')}${mail ? row('mail', 'Mail') : ''}${row('settings', 'Settings')}<span class="hm-lk" role="group" aria-label="Colours">${lookSigns()}</span></div>`;
+  return `<button class="hm-mx" data-a="me" aria-label="Close" tabindex="-1"></button><div class="hm-mm" role="menu" aria-label="You">${row('newproject', 'New project')}${row('team', 'Your agents')}${row('members', 'Team')}${mail ? row('mail', 'Mail') : ''}${row('settings', 'Settings')}${row('report', 'Report a problem')}<span class="hm-lk" role="group" aria-label="Colours">${lookSigns()}</span></div>`;
 };
 
 export function viewHome(h: Home, draft: string, person: string, menu = false, navOpen = false): string {
@@ -93,9 +93,9 @@ export function viewHome(h: Home, draft: string, person: string, menu = false, n
     return `<button class="hm-mx" data-a="space" aria-label="Close" tabindex="-1"></button>`
       + `<div class="hm-mm" role="menu" aria-label="Go to" style="left:-6px;right:auto">`
       + row('chats', 'Chats')
+      + row('forum', 'Forum')
       + row('files', 'Files')
       + row('mail', 'Mail')
-      + row('calendar', 'Calendar')
       + row('tasks', 'Tasks')
       + row('data', 'Data')
       + row('autos', 'Automations')

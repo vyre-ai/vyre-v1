@@ -41,7 +41,7 @@ export interface Ask {
   urgent?: boolean | undefined;
   /** The task kind: "work" is a hand-in (tasks.decide); the others are held acts and requests (tasks.act). */
   kind?: string | undefined;
-  /** A question with its own two answers (Raise once, Stop): the server's word for each and what its button says. Without them the buttons are Approve and Not now. */
+  /** A question with its own two answers (Raise once, Stop): the server's word for each and what its button says. Without them the buttons are Approve and Not now; with a yes alone there is nothing to refuse. */
   yes?: Answer | undefined;
   no?: Answer | undefined;
   /** A question answered on a page of its own: the main button opens it. */
@@ -56,6 +56,8 @@ export interface Ask {
   readIn?: { threadId?: string | undefined } | undefined;
   /** A goal that waits for its Start: its id. The one button starts it, and there is nothing to refuse. */
   start?: string | undefined;
+  /** What its Start allows, as short as a card needs it; the whole line is `detail`. */
+  allows?: { text: string; rest: number } | undefined;
   /** A goal that missed its date: its id. It has two answers of its own (missed.ts). */
   missed?: string | undefined;
 }

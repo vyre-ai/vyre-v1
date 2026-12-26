@@ -1,4 +1,5 @@
 // Pause and Carry on of a project or a goal: what the page may offer and the one line a paused page says. The project chat and the goal page use this and no second kind.
+import { allowsList } from "../../../lib/goal-allows.ts";
 import { deviceZone, whenText } from "../../../lib/zones.ts";
 
 export interface PauseState {
@@ -9,6 +10,8 @@ export interface PauseState {
   paused: boolean;
   /** written down but not started: nothing runs until somebody presses Start */
   draft: boolean;
+  /** a draft: what Start lets it do without asking, in words */
+  allows?: string[];
   /** its date passed before it was done: it waits for a new date, or to be closed */
   missed?: boolean;
   /** who pressed Pause; empty when the budget paused it */
@@ -34,6 +37,7 @@ export function pauseOf(goal: unknown): PauseState {
     live: LIVE.has(str(g["status"])),
     paused: g["status"] === "paused",
     draft: g["status"] === "draft",
+    ...(g["status"] === "draft" && Array.isArray(g["permissions"]) ? { allows: allowsList(g["permissions"]) } : {}),
     ...(g["status"] === "missed" ? { missed: true } : {}),
     by: str(g["pausedBy"]),
     at: typeof g["pausedAt"] === "number" ? g["pausedAt"] : 0,

@@ -636,7 +636,7 @@
 .v2-shell .dcard.n:where(.vwk,.vwk *):not(:where(.v2-sf *)){padding:14px 16px 16px}
 .v2-shell .dcard.n:where(.vwk,.vwk *) .dc-h:not(:where(.v2-sf *)){align-items:flex-start}
 .v2-shell .dcard.n:where(.vwk,.vwk *) .dc-t b:not(:where(.v2-sf *)){font-size:17px}
-.v2-shell .vwk .cost.n:not(:where(.v2-sf *)){margin:6px 0 0;white-space:normal;align-items:baseline}
+.v2-shell .vwk .cost.n:not(:where(.v2-sf *)){margin:6px 0 0;white-space:normal;align-items:baseline;overflow-wrap:anywhere}
 .v2-shell .vwk .cost.n.f:not(:where(.v2-sf *)){margin-left:46px}
 .v2-shell .nacts:where(.vwk,.vwk *):not(:where(.v2-sf *)){display:flex;gap:8px;margin-top:14px}
 .v2-shell .nacts:where(.vwk,.vwk *) .btn:not(:where(.v2-sf *)){justify-content:center}
@@ -763,7 +763,16 @@
   .v2-shell .x7-roomv:not(:has(.rm-thread:not(.same))) .v2-room .rm-hud[data-act="huddle"] .i{display:block}
   .v2-shell .x7-roomv:not(:has(.rm-thread:not(.same))) .v2-room .rm-hud[data-act="huddle"] span{display:none}
   .v2-shell .x7-roomv:not(:has(.rm-thread:not(.same))) .x7-capslot{--x7-btns:106px;--x7-pick:142px}
+}
+@container roomv (min-width:620.1px) and (max-width:760px){
   .v2-shell .x7-roomv:not(:has(.rm-thread:not(.same))):has(.rm-hud[data-act="pause"]) .x7-capslot{--x7-btns:166px;--x7-pick:202px}
+}
+/* Pause takes the room the name needs when a page stands beside the chat: then the buttons take the line under the pill */
+@container roomv (min-width:480.1px) and (max-width:620px){
+  .v2-shell .x7-roomv:has(.rm-hud[data-act="pause"]) .v2-room .rm-head{height:92px;margin:0;justify-content:flex-start;align-items:flex-end;padding:0 14px 6px}
+  .v2-shell .x7-roomv:has(.rm-hud[data-act="pause"]) .v2-room .rm-head .rm-mid{max-width:100%}
+  .v2-shell .x7-roomv:has(.rm-hud[data-act="pause"]) .v2-room .rm-head .rm-menu{left:10px;right:auto}
+  .v2-shell .x7-roomv:has(.rm-hud[data-act="pause"]) .x7-capslot{--x7-btns:0px;--x7-pick:0px}
 }
 @container roomv (max-width:480px){
   .v2-shell .x7-roomv .v2-room .rm-head{height:92px;margin:0;justify-content:flex-start;align-items:flex-end;padding:0 14px 6px}
@@ -786,6 +795,8 @@
 .v2-shell .x7-say button{font:inherit;letter-spacing:inherit;color:inherit;padding:0;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:6px;text-decoration-color:var(--amber)}
 .v2-shell .x7-say button:hover{text-decoration-color:var(--ink)}
 .v2-shell .x7-wall .x7-wgrid{grid-auto-rows:clamp(64px,calc((100vh - 372px)/6),70px)}
+/* a card that shows its question grows with it, so the button is never cut off */
+.v2-shell .x7-wall .x7-wgrid:has(.x7-panel.asking){grid-auto-rows:minmax(clamp(64px,calc((100vh - 372px)/6),70px),auto)}
 .v2-shell .x7-panel.x7-c2{padding:18px 0 0;border-radius:var(--r-20);min-height:0;transition:box-shadow .22s ease}
 .v2-shell .x7-c2>:not(.x7-road){margin-left:20px;margin-right:20px}
 .v2-shell .x7-c2 .x7-c2h{display:block;flex:none}
@@ -800,6 +811,9 @@
 .v2-shell .x7-panel.x7-c2 .x7-pask{font-weight:600}
 .v2-shell .x7-panel.x7-c2.asking{padding-bottom:16px}
 .v2-shell .x7-panel.x7-c2 .x7-pask.on{margin-top:10px}
+.v2-shell .x7-wall .x7-wgrid:has(.x7-c2.asking){grid-auto-rows:minmax(clamp(64px,calc((100vh - 372px)/6),70px),auto)}
+.v2-shell .x7-panel.x7-c2 .x7-pask.on>span{overflow-wrap:anywhere}
+.v2-shell .x7-rest{color:var(--ink);text-decoration:underline;text-underline-offset:3px;white-space:nowrap;cursor:pointer}
 .v2-shell .x7-road{position:relative;display:block;flex:1;min-height:84px;margin-top:2px;overflow:hidden;border-radius:0 0 var(--r-20) var(--r-20)}
 .v2-shell .x7-road>svg{position:absolute;inset:0;width:100%;height:100%}
 .v2-shell .x7-road>svg *{vector-effect:non-scaling-stroke}

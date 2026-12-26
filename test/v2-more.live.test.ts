@@ -3,10 +3,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { session } from "../apps/app/tests/viewers-harness.test.ts";
+import { ownAgent } from "../fixtures/own-agent.ts";
 import { samplePdf } from "../modules/esign/fixtures/pdf.ts";
+import type { OlderId } from "../ui/src/v2/older.ts";
 import { olderAddress } from "../apps/app/src/v2/older.ts";
 import { pageById } from "../apps/app/src/console/shell/nav.ts";
-import { jobsFor } from "../ui/src/v2/more.ts";
+import { jobsFor, newPlace } from "../ui/src/v2/more.ts";
 
 process.env["VYRE_DEV_LICENSE"] = "1"; // a project needs a licensed Space
 const DEAD = /isn.t here|not found|nothing here yet for this address|something went wrong|couldn.t load|could not load/i;
@@ -16,14 +18,9 @@ test("every More line lands on a page with something on it", { timeout: 600_000 
   if (!s) return;
   const { page, web } = s;
   try {
-    // the person's own assistant is made just after the claim: the chat is with it
+    // nobody makes an agent at the claim: the person does, in the welcome. Without a Chief of Staff the welcome stands where the Tasks page should
     await page.waitForFunction(() => document.body.innerText.length > 0);
-    let agentId = "";
-    for (let i = 0; i < 100 && !agentId; i++) {
-      agentId = (await s.call("agents.list", {})).agents[0]?.id ?? (await s.call("agents.list", {})).agents[0]?.agentId ?? "";
-      if (!agentId) await page.waitForTimeout(100);
-    }
-    assert.ok(agentId, "no assistant to chat with");
+    const agentId = await ownAgent(s.call);
     const thread = (await s.call("chat.start", { kind: "chat", agentIds: [agentId], title: "Harbour renewal chat", idempotencyKey: "more-c" })).thread.threadId as string;
     const made = await s.call("projects.create", { type: "project", title: "Harbour renewal project", idempotencyKey: "more-p" });
     const project = (made.project?.projectId ?? made.project?.id ?? made.projectId ?? made.id) as string;
@@ -50,13 +47,15 @@ test("every More line lands on a page with something on it", { timeout: 600_000 
     const bad: string[] = [];
     let n = 0;
     for (const [id, label] of jobs) {
-      const address = olderAddress(id, owner);
+      const place = newPlace(id); // a line may open a 2.0 window instead of an old page
+      const address = place === null ? olderAddress(id as OlderId, owner) : `/v2/w/${place}`;
       assert.ok(address, `${id} has no address`);
       await page.goto("about:blank");
       await page.goto(`${web.origin}${address}`);
       const want = named.get(id);
       try {
-        await page.getByTestId("shell").or(page.getByText("Back to Vyre 2.0")).first().waitFor({ timeout: 30_000 });
+        if (place !== null) await page.locator(".tk-list, .tk-q[data-key=none]").filter({ visible: true }).first().waitFor({ timeout: 30_000 });
+        else await page.getByTestId("shell").or(page.getByText("Back to Vyre 2.0")).first().waitFor({ timeout: 30_000 });
         if (want) await page.getByText(want).filter({ visible: true }).first().waitFor({ timeout: 20_000 });
         // a page still saying it is opening has not drawn yet
         await page.getByText(/^Opening /).first().waitFor({ state: "hidden", timeout: 30_000 });

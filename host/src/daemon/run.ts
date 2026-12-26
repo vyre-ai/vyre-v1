@@ -160,14 +160,14 @@ async function runCompute(config: DaemonConfig): Promise<number> {
             | {
                 nodeCliLauncher?: (
                   dataDir: string,
-                  deps?: { install?: boolean },
+                  deps?: { install?: boolean; log?: (line: string) => void },
                 ) => { spawn(spec: unknown): Promise<never> };
               }
             | undefined;
           if (!engine?.nodeCliLauncher)
             throw Object.assign(new Error("this computer has no engine module"), { code: "engine.cli_failed" });
           // an engine this computer lacks (Grok, or any on an older image) is installed into its own engines folder the first time a turn needs it
-          cli ??= engine.nodeCliLauncher(config.dataDir, { install: true });
+          cli ??= engine.nodeCliLauncher(config.dataDir, { install: true, log: (line) => process.stdout.write(`vyred: ${line}\n`) });
           return cli.spawn(spec);
         },
       },

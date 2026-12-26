@@ -6,11 +6,11 @@ import { createTmuxHost } from "../impl.ts";
 
 type Exec = Parameters<typeof createTmuxHost>[0]["exec"];
 const ID = "term_aaaaaaaaaaaa";
-const SOCKET = `tidy-status-${process.pid}`;
-const real: Exec = (argv, opts) =>
+// each case has its own tmux server: one that is still closing can not take the next case down with it
+const tmux = (kase: string): Exec => (argv, opts) =>
   new Promise((resolve) => {
     const [cmd = "", ...rest] = argv;
-    const p = spawn(cmd, cmd === "tmux" ? ["-L", SOCKET, "-f", "/dev/null", ...rest] : rest, { env: { PATH: process.env["PATH"], TERM: "xterm-256color", SHELL: "/bin/bash" } });
+    const p = spawn(cmd, cmd === "tmux" ? ["-L", `tidy-status-${process.pid}-${kase}`, "-f", "/dev/null", ...rest] : rest, { env: { PATH: process.env["PATH"], TERM: "xterm-256color", SHELL: "/bin/bash" } });
     let stdout = "";
     let stderr = "";
     p.stdin.on("error", () => {}); // standard-ok: a program that ends before reading its input is not a failure of the run
@@ -23,6 +23,7 @@ const real: Exec = (argv, opts) =>
 const noTmux = spawnSync("tmux", ["-V"]).status !== 0;
 
 test("in a real terminal: idle at the prompt, running with a script or a background program", { skip: noTmux }, async (t) => {
+  const real = tmux("one");
   t.after(async () => void (await real(["tmux", "kill-server"])));
   const host = createTmuxHost({ exec: real });
   await host.open({ terminalId: ID, target: { host: "device", deviceId: "dev_aaaaaaaaaaaa" }, name: "t", cols: 80, rows: 24, folders: [] });
@@ -46,10 +47,13 @@ test("in a real terminal: idle at the prompt, running with a script or a backgro
 });
 
 test("in a real terminal: running with a program in a second pane or window, or a loop of the shell's own", { skip: noTmux }, async (t) => {
+  const real = tmux("two");
   t.after(async () => void (await real(["tmux", "kill-server"])));
   const host = createTmuxHost({ exec: real });
   await host.open({ terminalId: ID, target: { host: "device", deviceId: "dev_aaaaaaaaaaaa" }, name: "t", cols: 80, rows: 24, folders: [] });
   const session = (await real(["tmux", "list-sessions", "-F", "#{session_name}"])).stdout.trim();
+  // a second session stays: ending the only one closes the server, and a new one started in that moment can fail
+  await real(["tmux", "new-session", "-d", "-s", "keep"]);
   const becomes = async (want: string): Promise<string | undefined> => {
     let got = (await host.status([ID]))[0]?.state;
     for (let i = 0; i < 100 && got !== want; i++) got = (await host.status([ID]))[0]?.state;

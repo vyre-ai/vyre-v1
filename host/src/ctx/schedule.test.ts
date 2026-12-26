@@ -343,6 +343,10 @@ test("system: the mail module's own follow-up runs as the host service, never as
     r.q.forCtx(seed)("+1m", "mail.delivery.retry", {}, { system: true }),
     bad("permission.no_grant"),
   );
+  // the Gate may also have the server send its reminder, and nothing else of another module
+  await r.q.forCtx(seed, "gate")("+1h", "notifications.send", {}, { system: true });
+  await assert.rejects(r.q.forCtx(seed, "gate")("+1m", "tasks.escalate", {}, { system: true }), bad("permission.no_grant"));
+  await assert.rejects(r.q.forCtx(seed, "mail")("+1m", "notifications.send", {}, { system: true }), bad("permission.no_grant"));
   // an ordinary schedule still runs as the person
   await r.q.forCtx(seed, "mail")("+1m", "mail.sync_now", {});
   r.clock.t += 61_000;

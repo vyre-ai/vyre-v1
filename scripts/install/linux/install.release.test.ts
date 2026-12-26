@@ -585,3 +585,28 @@ test("a live-backup update that fails to start rolls back and starts the previou
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("a download that does not match the signed list installs nothing and says to try again (a new version may be coming out)", () => {
+  const dir = tmp();
+  try {
+    const manifest = JSON.stringify({
+      v: 1,
+      channel: "stable",
+      server: { version: "1.0.0", tarball: "vyre-1.0.0.tgz", sha256: "a".repeat(64) },
+    });
+    fs.writeFileSync(path.join(dir, "m.json"), manifest);
+    for (const script of [INSTALL, SERVER]) {
+      const r = sh(
+        script,
+        `TMP=${dir}; UPDATE_URL=https://x.example/; CHANNEL=stable; WANT=; ` +
+          `fetch(){ case "$1" in *.sig) : >"$2" ;; *.json) cp "${dir}/m.json" "$2" ;; *) echo other >"$2" ;; esac; }; verify_manifest(){ return 0; }; fetch_release; echo went-on`,
+      );
+      assert.notEqual(r.status, 0, path.basename(script));
+      assert.doesNotMatch(r.stdout, /went-on/);
+      assert.match(r.stderr, /try again in a few minutes\. Nothing was installed/);
+      assert.match(r.stderr, /does not match the signed release/);
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

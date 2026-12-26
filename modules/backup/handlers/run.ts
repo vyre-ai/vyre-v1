@@ -983,6 +983,14 @@ export async function runBackup(
   }
 }
 
+/** The backups a fresh start stands on: kept until the owner deletes them, also when somebody is erased later (a restore replays that erase). */
+const keptIds = (ctx: BackupCtx): string[] =>
+  ctx.db
+    .all("SELECT key, value FROM backup_config")
+    .map(asRow)
+    .filter((r) => String(r?.["key"]).startsWith("keep:"))
+    .map((r) => String(r?.["value"]));
+
 /** Keep the newest KEEP backups and drop any that predate the newest tombstone (erase purges the next rotation); the backup just taken (keepId) always stays. */
 async function rotate(
   ctx: BackupCtx,
@@ -992,6 +1000,7 @@ async function rotate(
   keepId: string,
 ): Promise<void> {
   const items = doneItems(ctx);
+  const keep = keptIds(ctx);
   const newestErase = tombs.reduce((m, t) => Math.max(m, t.at), 0);
   // only scheduled and pre-update backups rotate out by count: a manual backup is a person's own and goes only when erasing someone purges it
   let kept = 0;
@@ -1000,6 +1009,7 @@ async function rotate(
       if (it.kind !== "manual") kept++;
       return false;
     }
+    if (keep.includes(it.backupId)) return false;
     if (it.at < newestErase) return true;
     if (it.kind === "manual") return false;
     return ++kept > KEEP;

@@ -118,6 +118,7 @@ export default defineManifest({
             order: t.opt(t.int()),
             openedAt: t.opt(t.ts()),
             signedAt: t.opt(t.ts()),
+            mailAt: t.opt(t.ts()),
           }),
         ),
       },

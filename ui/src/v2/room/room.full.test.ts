@@ -40,7 +40,7 @@ test("from 70% the model button wears a ring and says how full", async () => {
 test("Compact keeps what was named, and the ring goes when there is room again", async () => {
   const { room, acted, model } = await withFull(82);
   await room.act("pop", { kind: "model" });
-  room.input("own:keep", "  the lease questions ");
+  room.input("own:keep:v3", "  the lease questions ");
   await room.act("compact");
   await settle();
   assert.deepEqual(acted, [{ thread: "v3", agent: room.state.composer?.lead, keep: "the lease questions" }]);

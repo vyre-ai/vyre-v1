@@ -35,7 +35,7 @@ export interface Who {
   origin?: string;
 }
 
-export function harness(o: { counts?: (filter: unknown) => number; rows?: unknown[] } = {}) {
+export function harness(o: { counts?: (filter: unknown) => number; rows?: unknown[]; openTasks?: Record<string, number> } = {}) {
   const sqlite = new DatabaseSync(":memory:");
   const norm = (a: unknown): unknown => (a === undefined ? null : a);
   const raw: Db = {
@@ -55,6 +55,13 @@ export function harness(o: { counts?: (filter: unknown) => number; rows?: unknow
     "spaces.get": () => ({ space: { timezone: "Asia/Bangkok" } }),
     "records.counts": (i) => ({ count: o.counts ? o.counts(i.filter) : 0 }),
     "records.query": () => ({ rows: o.rows ?? [] }),
+    // two pages, so a count that reads only the first is caught
+    "tasks.list": (i) => {
+      const { assignee, cursor } = i as { assignee?: { id?: string }; cursor?: string };
+      const all = o.openTasks?.[assignee?.id ?? ""] ?? 0;
+      const first = Math.ceil(all / 2);
+      return cursor ? { tasks: Array(all - first).fill({}) } : { tasks: Array(first).fill({}), ...(all > first ? { next: "p2" } : {}) };
+    },
   };
   let keys = 0;
   async function call(cap: string, raw0: Record<string, unknown>, who: Who): Promise<Answer> {

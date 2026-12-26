@@ -23,6 +23,7 @@ import {
   ensure,
   isMember,
   keyed,
+  ownKey,
   kindOfPrincipal,
   linksOf,
   loadTasks,
@@ -38,7 +39,7 @@ import {
   planTask,
   plansOf,
   projectBy,
-  projectByChannel,
+  moveOfRecord,
   projectRow,
   raise,
   readRecord,
@@ -46,6 +47,7 @@ import {
   remember,
   replaceStages,
   saveMember,
+  saveMove,
   savePlan,
   saveProject,
   saveUpdate,
@@ -64,6 +66,7 @@ import {
 } from "../projections.ts";
 import { isHostService } from "../../../lib/trust.ts";
 import { oneAtATime as queued } from "../../../lib/one-at-a-time.ts";
+import { asTheChannelIs } from "./channel-now.ts";
 import { seedTemplates, startPage } from "./overview.ts";
 import type { In, Member, Project, ProjectsCtx, Role, Source, TaskView } from "../projections.ts";
 
@@ -84,14 +87,15 @@ const subjectOf = (m: Pick<Member, "kind" | "principal">): { kind: string; id: s
   kind: m.kind,
   id: m.principal,
 });
-const sourceTag = (projectId: string): string => `project:${projectId}`;
+export const sourceTag = (projectId: string): string => `project:${projectId}`;
 
-/** The resources a project role is granted on: the project, its folder and its channel. */
-function resourcesOf(p: Project): Array<{ type: string; id: string }> {
+/** The resources a project role is granted on: the project, its folder and its channel, and the record of a project that was a channel, which is closed to everybody else (handlers/from-channel.ts). */
+function resourcesOf(ctx: ProjectsCtx, p: Project): Array<{ type: string; id: string }> {
   return [
     { type: "project", id: p.projectId },
     ...(p.folderId ? [{ type: "folder", id: p.folderId }] : []),
     ...(p.channelId ? [{ type: "channel", id: p.channelId }] : []),
+    ...(moveOfRecord(ctx.db, p.recordId) ? [{ type: "record", id: p.recordId }] : []),
   ];
 }
 
@@ -107,21 +111,44 @@ export async function grantOnProject(ctx: ProjectsCtx, projectId: string): Promi
     // first, so the project is closed with its record from the start (an adopted record may be closed already); a failure is thrown after the roles are written, and the event is tried again
     const follows = await followProject(ctx, projectId, p.recordId);
     const matrix = await tolerant<{ kind?: string }>(ctx, "spaces.matrix", {}, {});
-    for (const m of membersOf(ctx.db, projectId)) {
-      if (matrix.kind === "personal" && m.principal === me(ctx)) continue;
-      await call(
+    const move = moveOfRecord(ctx.db, p.recordId);
+    // a stop between putting it away and noting that: it wakes, or the steps below are refused
+    if (move?.asleep && !move.done) clearArchived(ctx.db, projectId);
+    const share = (resource: { type: string; id: string }, subject: { kind: string; id: string }, level: string): Promise<unknown> =>
+      call(
         ctx,
         "access.share",
-        {
-          resource: { type: "project", id: projectId },
-          subject: subjectOf(m),
-          level: LEVEL_OF[m.role],
-          source: sourceTag(projectId),
-        },
-        { idempotencyKey: `prj-share:${projectId}:${m.principal}:${m.role}:project:${globalThis.crypto.randomUUID()}` },
+        { resource, subject, level, source: sourceTag(projectId) },
+        { idempotencyKey: `prj-share:${projectId}:${subject.id}:${level}:${resource.type}:${globalThis.crypto.randomUUID()}` },
       );
-    }
+    const maker = move?.who;
+    const things = resourcesOf(ctx, p).filter((r) => r.type !== "channel");
+    const roles = async (): Promise<void> => {
+      for (const m of membersOf(ctx.db, projectId)) {
+        if (matrix.kind === "personal" && m.principal === me(ctx)) continue;
+        await share({ type: "project", id: projectId }, subjectOf(m), LEVEL_OF[m.role]);
+        // a project that was a channel: its people are in the chat already, and its maker gave themselves the rest
+        if (!move || m.principal === maker) continue;
+        for (const r of things) if (r.type !== "project") await share(r, subjectOf(m), LEVEL_OF[m.role]);
+      }
+    };
+    // once it is done its people decide who it is open to, and the same event told twice changes nothing of that
+    if (move && !move.done)
+      await asTheChannelIs(ctx, projectId, move, {
+        things,
+        record: { type: "record", id: p.recordId },
+        share,
+        unshare: (resource, subject) => call(ctx, "access.unshare", { resource, subject, source: sourceTag(projectId) }),
+        roles,
+        personal: matrix.kind === "personal",
+      });
+    else await roles();
     if (!follows) throw new Error("The project does not follow its record yet.");
+    if (move && !move.done) {
+      // last of all: a project that is put away takes no more changes
+      if (move.asleep) setArchived(ctx.db, projectId, ctx.now(), move.who);
+      saveMove(ctx.db, { ...move, done: true });
+    }
   });
 }
 
@@ -181,7 +208,7 @@ async function applyRoleNow(
   const touched: Array<{ type: string; id: string }> = [];
   let wasLed: { lead: unknown } | undefined;
   try {
-    for (const r of ownPersonal ? [] : resourcesOf(p)) {
+    for (const r of ownPersonal ? [] : resourcesOf(ctx, p)) {
       // a project that is being made is not a resource yet: it becomes one when this call commits, so the grants on it follow (grantOnProject)
       if (deferProject && r.type === "project") continue;
       touched.push(r);
@@ -339,7 +366,7 @@ function refuseUnusable(ctx: ProjectsCtx, principal: string, cap: string): void 
 export async function membersSet(ctx: ProjectsCtx, input: In): Promise<unknown> {
   ensure(ctx.db);
   const p = manageToChangeRoles(ctx, input.projectId);
-  const again = keyed<{ member: Member }>(ctx.db, input.idempotencyKey, "projects.members.set");
+  const again = keyed<{ member: Member }>(ctx, input.idempotencyKey, "projects.members.set");
   if (again) return again;
   refuseUnusable(ctx, input.principal, "projects.members.set");
   let member: Member;
@@ -355,7 +382,7 @@ export async function membersSet(ctx: ProjectsCtx, input: In): Promise<unknown> 
     });
   }
   const res = { member };
-  remember(ctx.db, input.idempotencyKey, "projects.members.set", res);
+  remember(ctx, input.idempotencyKey, "projects.members.set", res);
   return res;
 }
 
@@ -365,7 +392,7 @@ export function removeMember(ctx: ProjectsCtx, p: Project, m: Member): Promise<v
 }
 async function removeMemberNow(ctx: ProjectsCtx, p: Project, asked: Member): Promise<void> {
   const m = memberOf(ctx.db, p.projectId, asked.principal) ?? asked; // the role as it stands now, in the queue (a change may have run while this waited)
-  for (const r of resourcesOf(p))
+  for (const r of resourcesOf(ctx, p))
     await call(ctx, "access.unshare", { resource: r, subject: subjectOf(m), source: sourceTag(p.projectId) });
   // out of the project's channel too, and plainly: a refusal fails the remove (the role stays, so a retry finishes it), never "removed" while they are still in. A channel that is gone is no refusal.
   // The daemon runs these two as the host for projects.members.remove and the teammates calls, on this project's own channel only (host/src/daemon/daemon.ts), whoever the caller is.
@@ -444,7 +471,7 @@ export async function membersRemove(ctx: ProjectsCtx, input: In): Promise<unknow
 
 // ---- making a project ----
 
-async function requireProjectType(ctx: ProjectsCtx, type: string): Promise<void> {
+export async function requireProjectType(ctx: ProjectsCtx, type: string): Promise<void> {
   try {
     const r = await call<{ type?: { template?: string } }>(ctx, "schema.types.get", { type });
     if (r.type?.template !== "project")
@@ -743,7 +770,7 @@ async function withoutOthers(
 
 export async function create(ctx: ProjectsCtx, input: In): Promise<unknown> {
   ensure(ctx.db);
-  const again = keyed<Made>(ctx.db, input.idempotencyKey, "projects.create");
+  const again = keyed<Made>(ctx, input.idempotencyKey, "projects.create");
   if (again) return again;
   const title = typeof input.title === "string" ? input.title.trim() : "";
   if (!title) raise(ctx, "validation.bad_input", "A project needs a name.");
@@ -776,48 +803,15 @@ export async function create(ctx: ProjectsCtx, input: In): Promise<unknown> {
     stages: stages.map((s) => ({ key: s.key, title: s.title })),
     members: start.members,
     source: from ? "template" : "new",
-    key: String(input.idempotencyKey),
+    // the record, the folder and the chat are asked for with this key, and there too it is only the caller's own
+    key: ownKey(ctx, String(input.idempotencyKey)),
   });
   if (from) await copyTemplate(ctx, from.projectId, made, input.start);
   // the project starts on the page template: its blocks, made now, authored by whoever made the project
   if (pageTemplate !== undefined) startPage(ctx, made.projectId, pageTemplate);
   const res = clean({ ...made, note: start.note });
-  remember(ctx.db, input.idempotencyKey, "projects.create", res);
+  remember(ctx, input.idempotencyKey, "projects.create", res);
   return res;
-}
-
-export async function fromChannel(ctx: ProjectsCtx, input: In): Promise<unknown> {
-  ensure(ctx.db);
-  const again = keyed<Made>(ctx.db, input.idempotencyKey, "projects.from_channel");
-  if (again) return again;
-  const have = projectByChannel(ctx.db, input.channelId);
-  if (have)
-    return {
-      projectId: have.projectId,
-      recordId: have.recordId,
-      channelId: input.channelId,
-      folderId: have.folderId ?? "",
-    };
-  const got = await call<{
-    channel?: { channelId?: string; mainThreadId?: string; name?: string; folderId?: string; recordId?: string };
-  }>(ctx, "channels.get", { channelId: input.channelId });
-  const ch = got.channel;
-  if (!ch) raise(ctx, "validation.not_found", "That channel does not exist.");
-  if (ch.recordId)
-    raise(ctx, "validation.bad_input", "That channel already belongs to a record.", { reason: "channel_has_record" });
-  const type = input.type ?? "project";
-  await requireProjectType(ctx, type);
-  const made = await makeProject(ctx, {
-    type,
-    title: (input.title ?? ch.name ?? "Project").trim() || "Project",
-    stages: [],
-    members: [],
-    source: "channel",
-    key: String(input.idempotencyKey),
-    channel: { channelId: input.channelId, threadId: ch.mainThreadId, folderId: ch.folderId },
-  });
-  remember(ctx.db, input.idempotencyKey, "projects.from_channel", made);
-  return made;
 }
 
 // ---- reads ----

@@ -19,6 +19,8 @@ export interface EngineAccess {
   where: EngineWhere;
   /** Read and write: the person's folders, the package locations, the toolbox. */
   rw: string[];
+  /** Read only as a whole: folders of `rw` with more to close in them than a wall can hold (wall-size.ts). */
+  ro?: string[];
   /** The person's added folders alone, as checked (addedFolder): the first entries of `rw`. A Windows engine at Low integrity may change exactly these besides its own folders (sandbox.ts lowWrap). */
   added: string[];
   /** Read only: single files (configs) and folders (known_hosts lives in a closed folder). */

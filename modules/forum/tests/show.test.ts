@@ -73,3 +73,20 @@ test("a post written after the agent read something closed stays with its person
     assert.equal(await failed(w.call("forum.get", { postId }, ANNA)), "validation.not_found");
   }
 });
+
+test("the button is there only while the press would go through: gone with a reply, and gone when what it was written from is closed to somebody", async () => {
+  const w = harness({ projects: { [OWN]: [BOSS, ANNA] }, members: [BOSS, ANNA], threads: { thr_1: { projectId: OWN, reach: "project", people: [BOSS] } } });
+  const reader = { ...ROOK, id: "agt_button" };
+  noteRead({ thread: "thr_1", agent: reader.id, asker: BOSS, resource: { type: "project", id: OWN } });
+  const ask = async (postId: string): Promise<unknown[]> => [
+    (await w.call("forum.get", { postId }, BOSS)).post.mayShow,
+    (await w.call("forum.feed", {}, BOSS)).posts.find((p: { postId: string }) => p.postId === postId).mayShow,
+  ];
+  const answered = (await w.call("forum.post", { body: "Open on Monday" }, ROOK)).post.postId;
+  const read = (await w.call("forum.post", { body: "From the project" }, reader)).post.postId;
+  assert.deepEqual([await ask(answered), await ask(read)], [[true, true], [true, true]]);
+  await w.call("forum.reply", { postId: answered, body: "Noted" }, BOSS);
+  w.leave(OWN, ANNA);
+  assert.deepEqual([await ask(answered), await ask(read)], [[undefined, undefined], [undefined, undefined]]);
+  for (const postId of [answered, read]) assert.equal(await failed(w.call("forum.show", { postId }, BOSS)), "validation.precondition_failed");
+});

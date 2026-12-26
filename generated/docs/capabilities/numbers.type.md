@@ -1,6 +1,6 @@
 # numbers.type
 
-A person types in a number that no list holds
+A person types in a number that no list holds. For a name with no meaning yet, an admin's first typing makes it a company number
 
 | | |
 |---|---|
@@ -19,7 +19,7 @@ A person types in a number that no list holds
 | HTTP | POST /v1/numbers/type |
 | MCP tool | numbers_type (records, deferred) |
 | CLI | none |
-| Emits | numbers.typed |
+| Emits | numbers.typed, numbers.approved |
 
 ## Input
 

@@ -36,7 +36,7 @@ type Out = {
       meaning?: {
         sentence: string;
         rule: {
-          kind: "records" | "typed";
+          kind: "records" | "typed" | "tasks";
           type?: string;
           filter?: unknown;
           by?: string;
@@ -50,7 +50,7 @@ type Out = {
           suggestionId: string;
           sentence: string;
           rule: {
-            kind: "records" | "typed";
+            kind: "records" | "typed" | "tasks";
             type?: string;
             filter?: unknown;
             by?: string;
@@ -63,7 +63,7 @@ type Out = {
       yours?: {
         sentence: string;
         rule: {
-          kind: "records" | "typed";
+          kind: "records" | "typed" | "tasks";
           type?: string;
           filter?: unknown;
           by?: string;

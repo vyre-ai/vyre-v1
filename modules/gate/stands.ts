@@ -10,6 +10,7 @@ import { insideOf, recordOf, sourceSent, vaultFolder } from "./stands-inside.ts"
 import { ownerLine } from "./stands-owner.ts";
 import { emptiedBy, tablesAsTheyStand } from "./stands-tables.ts";
 import { wordsGoing } from "./stands-words.ts";
+import { moving } from "./stands-moves.ts";
 import { sha } from "./projections.ts";
 import type { GateCtx, Hold } from "./projections.ts";
 import type { Emptied } from "../../lib/table-words.ts";
@@ -248,6 +249,12 @@ export async function standsFor(by: GateCtx, capName: string, input: unknown, wh
   else if (going.line) {
     about.unshift(going.line);
     facts.push(["words", going.facts]);
+  }
+  const moved = await moving(ctx, capName, input, who);
+  if (moved === null) unread = true;
+  else if (moved) {
+    about.push(...moved.lines);
+    facts.push(["moves", moved.facts]);
   }
   // the draft words stand after the dot, so a later look can tell that it is the words that changed
   if (unseen) about.unshift(UNSEEN);

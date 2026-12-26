@@ -84,6 +84,35 @@ export interface Draft {
   rehearsal: string;
 }
 
+/** A number that counts down, in words: "7" "unpaid invoices left". `total` and `done` draw how far it came from its start. */
+export interface Count {
+  num: string;
+  of: string;
+  label: string;
+  reached: boolean;
+  total?: number;
+  done?: number;
+}
+/** A stuck goal; `task` is the open question it asked `who`, which tasks.act answers. */
+export interface Stuck {
+  reason: string;
+  options?: string;
+  task?: string;
+  who?: WhoId;
+}
+export interface PlanStep {
+  title: string;
+  who: string;
+  done: string[];
+}
+/** The owner's own open piece of work. */
+export interface Mine {
+  id: string;
+  title: string;
+  status: string;
+  due?: number;
+}
+
 export interface GoalSnap {
   id: string;
   /** the goal's short name; the sentence is its finish line in full */
@@ -103,6 +132,12 @@ export interface GoalSnap {
   ended?: string;
   /** written down but not begun: nothing runs until somebody presses Start */
   drafted?: boolean;
+  /** set for a number that counts down; `n` is then 0 */
+  count?: Count;
+  stuck?: Stuck;
+  /** a draft's steps */
+  plan?: PlanStep[];
+  mine?: Mine[];
   lead: WhoId;
   owner: WhoId;
   /** the owner counts this goal by hand and may set the number here */
@@ -128,14 +163,15 @@ export interface GoalSnap {
   team: TeamRow[];
   access: AccessRow[];
   limits: string[];
+  /** what this goal does without asking: the permissions its owner allowed */
+  allowed: string[];
+  /** the permissions it asks for first; in a draft, those Start allows */
   held: string[];
   runs: [string, string][];
   runsLine: string;
   runsNote: string;
   automated: { now: number; before: number } | null;
   ladder: LadderRow[];
-  /** 0 every step, 1 at milestones, 2 only when stuck */
-  checkin: number;
   draft: Draft;
 }
 
@@ -225,6 +261,8 @@ export interface Activity {
   helpers: WhoId[];
   unit: string;
   target: number;
+  /** set for a number that counts down to this */
+  down?: { target: number };
   tasks: Record<string, { title: string; who?: WhoId }>;
   names: Record<WhoId, string>;
   /** there are older rows to ask for */
@@ -243,6 +281,8 @@ export interface Queries {
 }
 
 export interface Actions {
+  /** Done, continue ("resolved") or Can't do this ("cannot") on a stuck goal's question */
+  "goal.answer": { in: { id: string; task: string; key: "resolved" | "cannot"; note?: string }; out: { ok: true } };
   "goal.pause": { in: { id: string }; out: { ok: true } };
   "goal.resume": { in: { id: string }; out: { ok: true } };
   /** the person takes a piece, or hands it back to an agent */
@@ -255,8 +295,5 @@ export interface Actions {
   "goal.number": { in: { id: string; value: number }; out: { ok: true } };
   "goal.board.add": { in: { id: string; kind: "question" | "decision" | "fact"; text: string }; out: { ok: true } };
   "goal.go": { in: { id: string; n: number; date: string }; out: { ok: true } };
-  "goal.checkin": { in: { id: string; value: number }; out: { ok: true } };
   "goal.limit": { in: { id: string; index: number; text: string }; out: { ok: true } };
 }
-
-export const CHECKIN = ["Every step", "At milestones", "Only when stuck"] as const;

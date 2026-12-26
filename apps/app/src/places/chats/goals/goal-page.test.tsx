@@ -146,7 +146,7 @@ test("a draft card starts the goal with one press, and a check-in card shows the
   const call = async (cap: string): Promise<unknown> => {
     calls.push(cap);
     if (cap === "goals.confirm") status = "planning";
-    return { goal: { status, deadline: NOW + 86_400_000, progress: { tasksDone: 0, tasks: 0 } } };
+    return { goal: { status, deadline: NOW + 86_400_000, progress: { tasksDone: 0, tasks: 0 }, permissions: [{ act: "push_protected", target: "*", label: "Read the calendar" }] } };
   };
   const block = {
     goalId: "gol_lab8",
@@ -166,6 +166,7 @@ test("a draft card starts the goal with one press, and a check-in card shows the
   );
   await flush();
   assert.match(textOf(root), /First plan.*Remind Lab 7/s);
+  assert.match(textOf(root), /Change protected code in any repository, noted as "Read the calendar"/, "what Start allows, not only what the agent calls it");
   await press(find(root!, "goal-card-start"));
   await flush();
   assert.ok(calls.includes("goals.confirm"));
@@ -218,6 +219,7 @@ test("a draft card says what to do in plain words", async () => {
   const text = textOf(find(root!, "goal-draft"));
   assert.match(text, /Nothing runs until you press Start goal\./);
   assert.doesNotMatch(text, /permission holds/);
+  assert.match(text, /Start also allows this without asking.*Post anything in every place with "skool" in its name, noted as "Post in the Northwind AI Labs community"/s);
 });
 
 const fire = async (n: ReturnType<typeof find>, prop: string, ...args: unknown[]): Promise<void> => {

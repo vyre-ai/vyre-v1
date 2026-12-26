@@ -1,6 +1,6 @@
 # gate.grants.set
 
-Replace what an automation may send without a hold, for its definition as saved now. A person pressing Save or Turn on writes rows for the outward steps it names; anyone else leaves the automation with none
+Replace what an automation may send without a hold, for its definition as saved now. A person pressing Save or Turn on writes rows for the outward steps it names; anyone else leaves the automation with none. carry moves the rows of fromHash to defHash and adds none
 
 | | |
 |---|---|
@@ -27,7 +27,8 @@ Replace what an automation may send without a hold, for its definition as saved 
 type In = {
   automationId: string;
   defHash: string;
-  press: "save" | "on";
+  press: "save" | "on" | "carry";
+  fromHash?: string;
   steps: Array<{
       stepId: string;
       act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "authority" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
@@ -68,6 +69,7 @@ type Out = {
   "input": {
     "automationId": "aut_a1b2c3",
     "defHash": "example",
+    "fromHash": "example",
     "press": "save",
     "steps": [
       {

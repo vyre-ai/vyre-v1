@@ -38,6 +38,8 @@ export interface LogLine {
   text: string;
 }
 
+const wall = (): number => Date.now(); // standard-ok: the report is written in the window, after it may have crashed, with no kernel clock to ask
+
 export const ACTION_CAP = 20;
 export const EVENT_CAP = 50;
 export const ERROR_CAP = 50;
@@ -65,10 +67,10 @@ export class Captures {
   noteEvent(e: CapturedEvent): void {
     this.events.push(e);
   }
-  noteError(e: CapturedError): void {
-    this.errors.push(e);
+  noteError(e: Omit<CapturedError, "at"> & { at?: number }): void {
+    this.errors.push({ ...e, at: e.at ?? wall() });
   }
-  writeLog(level: LogLine["level"], text: string, at: number = Date.now()): void {
+  writeLog(level: LogLine["level"], text: string, at: number = wall()): void {
     this.log.push({ at, level, text });
   }
 

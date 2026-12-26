@@ -257,6 +257,7 @@ export async function remove(
   await lockOutNow(ctx, input);
   await endDevices(ctx, input.personId);
   await ctx.owned?.handOnClosedAgents?.(input.personId);
+  await ctx.owned?.handOnClosedProjects?.(input.personId, (["projects", "files", "records", "agents"] as const).map((k) => chosen.get(k)?.to ?? who.id));
   const kinds: { kind: RemovalKind; action: RemovalAction; count: number }[] = [];
   // projects before channels: a project gives its new Lead the project's channel through the leaver's own share, which ends when the channel changes hands. Automations last: by then the agents they ask have their new owner
   const late: readonly RemovalKind[] = ["channels", "automations"];

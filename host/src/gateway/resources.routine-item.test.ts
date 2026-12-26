@@ -44,6 +44,8 @@ const places = (record: string | null): TaskPlaces => ({
 test("the server's item about a routine belongs to the person it is for, outside the Space's access", () => {
   const item = register(HOST, {});
   assert.deepEqual([item.parent_id, item.owner_id], [null, "usr_noah"]);
+  const stuck = register(HOST, { source: { kind: "manual", id: "fst_1790000000000" } });
+  assert.deepEqual([stuck.parent_id, stuck.owner_id], [null, "usr_noah"], "a fresh start that is stuck: it can name an agent");
 });
 
 test("nobody else makes such an item, and other items of the server stay where they were", () => {

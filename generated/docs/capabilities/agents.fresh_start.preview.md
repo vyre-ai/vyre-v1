@@ -47,6 +47,10 @@ type Out = {
     go: number;
     moveOut: number;
   };
+  computers: {
+    folders: number;
+    people: number;
+  };
   filesGo: number;
   files: Array<{
       fileId: string;
@@ -82,6 +86,10 @@ type Out = {
       "channels": 1,
       "chats": 1,
       "messages": 1
+    },
+    "computers": {
+      "folders": 1,
+      "people": 1
     },
     "files": [
       {

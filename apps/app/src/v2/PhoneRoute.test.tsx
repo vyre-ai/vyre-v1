@@ -82,7 +82,7 @@ function app(): { reg: ReturnType<typeof createRegistry>; log: string[]; press: 
       },
     }),
   });
-  for (const n of ["shell", "phone", "files", "view", "team", "settings", "data"]) reg.add(n, n, surface(n));
+  for (const n of ["shell", "phone", "files", "view", "team", "settings", "data", "goal", "tasks"]) reg.add(n, n, surface(n));
   return { reg, log, press };
 }
 
@@ -145,6 +145,23 @@ test("an address opened on a thread shows that thread, and Back is Home", async 
     assert.equal(w.path(), "/v2");
     await act(async () => r.render(<></>));
   });
+});
+
+test("an address of a goal or of Tasks opens that screen on the phone, not Home, and Back is Home", async () => {
+  for (const [path, first] of [["/v2/w/goal/gol_1", "goal mount  gol_1"], ["/v2/w/tasks", "tasks mount"]] as const)
+    await inWindow(true, path, async (w) => {
+      const { reg, log } = app();
+      const r = createRoot();
+      await act(async () => r.render(<V2Route registry={reg} />));
+      await settle();
+      assert.ok(log.includes(first), `${path}: ${log.join()}`);
+      assert.equal(w.path(), path);
+      const back = find(r.container as unknown as Node, "phone-over-back");
+      assert.ok(back, path);
+      await act(async () => (back.props as { onClick(): void }).onClick());
+      assert.equal(w.path(), "/v2");
+      await act(async () => r.render(<></>));
+    });
 });
 
 test("a file found on the phone opens over it, with a Back that returns", async () => {

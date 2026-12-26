@@ -8,10 +8,13 @@ interface Made {
 const UNSURE = ["may_have_taken_effect", "idempotency_conflict"];
 const isUnsure = (e: unknown): boolean =>
   UNSURE.includes(String((e as { error?: { details?: { reason?: unknown } } } | null)?.error?.details?.reason));
+/** Who makes these items. Anybody can name the same question as the source of a task of their own, so only the server's count, as at the door (ownItemFor in host/src/gateway/resources.ts). */
+const HOST = "svc_host";
 /** The questions being asked now: two passes at the same moment share one item. */
 const asking = new Map<string, Promise<string>>();
 
-async function openItem(ctx: AgentsCtx, person: string, askId: string): Promise<string | undefined> {
+/** The number of the open item for this question, or undefined when there is none. */
+export async function openItem(ctx: AgentsCtx, person: string, askId: string): Promise<string | undefined> {
   let cursor: string | undefined;
   do {
     const got = (await ctx.call!("tasks.list", {
@@ -20,8 +23,8 @@ async function openItem(ctx: AgentsCtx, person: string, askId: string): Promise<
       includeSnoozed: true,
       limit: 500,
       ...(cursor === undefined ? {} : { cursor }),
-    })) as { tasks: Array<{ id: string; state: string; source?: { id: string } }>; next?: string };
-    const found = got.tasks.find((t) => t.source?.id === askId && t.state !== "done" && t.state !== "canceled");
+    })) as { tasks: Array<{ id: string; state: string; source?: { id: string }; createdBy?: string }>; next?: string };
+    const found = got.tasks.find((t) => t.createdBy === HOST && t.source?.id === askId && t.state !== "done" && t.state !== "canceled");
     if (found) return found.id;
     cursor = got.next;
   } while (cursor !== undefined);

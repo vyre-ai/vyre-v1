@@ -21,8 +21,10 @@ function mac(t: TestContext, folders: string[]) {
   const work = path.join(data, "work");
   for (const d of [work, path.join(dana, ".local/share/keyrings"), path.join(dana, ".local/share/tool"), path.join(dana, ".local/bin"), path.join(dana, "free/in")]) fs.mkdirSync(d, { recursive: true });
   for (const f of [path.join(data, "vault.sqlite"), path.join(dana, ".local/share/keyrings/k")]) fs.writeFileSync(f, "HUSH");
-  const rules = (): string => {
-    const access = engineAccess({ where: "own", home: dana, dataDir: data, platform: "darwin", folders: folders.map((f) => path.join(dana, f)), own: [work], exists: fs.existsSync });
+  /** `full`: the home holds too much to close one by one, so it is read only as a whole (wall-size.ts). */
+  const rules = (full = false): string => {
+    const open = engineAccess({ where: "own", home: dana, dataDir: data, platform: "darwin", folders: folders.map((f) => path.join(dana, f)), own: [work], exists: fs.existsSync });
+    const access = full ? { ...open, rw: open.rw.filter((p) => p !== dana), ro: [dana] } : open;
     return seatbeltProfile({ mounts: [{ host: work, mode: "rw" }] } as Parameters<typeof seatbeltProfile>[0], { proxyPort: 9, access });
   };
   /** One turn: fresh rules, as in Vyre, with a shell where the engine would be. */
@@ -89,4 +91,12 @@ test("in the rules: every folder above a closed one is held, after everything th
   for (const p of [DATA, "Library/Keychains", ".config/gh", ".local/share/keyrings"])
     for (let d = path.dirname(path.join(w.dana, p)); d !== "/"; d = path.dirname(d)) assert.ok(lines[at]!.includes(`(literal "${d}")`), d);
   assert.ok(!lines[at]!.includes('(literal "/")'));
+});
+
+test("in the rules: a secret behind a link in a folder that is read only as a whole is closed where it really is", (t) => {
+  const w = mac(t, ["."]);
+  fs.mkdirSync(path.join(w.dana, "trap"));
+  fs.symlinkSync(path.join(w.dana, "trap"), path.join(w.dana, ".aws"));
+  const closed = w.rules(true).split("\n").find((l) => l.startsWith("(deny file-read* file-write* "));
+  assert.ok(closed?.includes(`(subpath "${path.join(w.dana, "trap")}")`), closed);
 });

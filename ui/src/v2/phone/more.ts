@@ -1,5 +1,5 @@
 // "More" on a phone: the same list as a window's on a computer (../more.ts), put at the right of a phone screen's head.
-import { hasMore, moreHtml } from '../more.ts';
+import { hasMore, moreHtml, newPlace } from '../more.ts';
 import type { MoreWindow } from '../more.ts';
 import { openOld } from '../older.ts';
 import type { Older, OlderId } from '../older.ts';
@@ -16,7 +16,7 @@ export function phoneWindow(view: string, id: string, projectId = ''): MoreWindo
 }
 
 /** Puts the button, and the menu it opens, into `bar`. Nothing when this person has nothing behind it. */
-export function putMore(bar: HTMLElement, w: MoreWindow, older: Older | undefined): void {
+export function putMore(bar: HTMLElement, w: MoreWindow, older: Older | undefined, go: (kind: string) => void): void {
   if (!hasMore(w, older)) return;
   const doc = bar.ownerDocument;
   const button = doc.createElement('button');
@@ -43,7 +43,9 @@ export function putMore(bar: HTMLElement, w: MoreWindow, older: Older | undefine
       const k = (press.target as Element).closest<HTMLElement>('[data-k]')?.dataset['k'];
       if (!k) return;
       close();
-      openOld(older, k as OlderId);
+      const to = newPlace(k);
+      if (to) go(to);
+      else openOld(older, k as OlderId);
     });
     bar.append(menu);
     button.setAttribute('aria-expanded', 'true');

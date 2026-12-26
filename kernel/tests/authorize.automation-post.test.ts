@@ -15,6 +15,9 @@ function world(source?: string): AccessSnapshot {
   put("thr_1", "thread", "chn_1");
   put("chn_2", "channel", "spc");
   put("thr_2", "thread", "chn_2");
+  s.putPrincipal({ id: "usr_dana", kind: "person", status: "active", name: "Dana" });
+  s.putGrant({ id: "g_dana", subject_kind: "actor", subject_id: "usr_dana", resource_type: "space", resource_id: "spc", level: "edit" });
+  s.automationOwnerOf = (id) => (id === "aut_flow" ? "usr_boss" : undefined);
   s.putGrant({ id: "g_1", subject_kind: "actor", subject_id: SVC, resource_type: "channel", resource_id: "chn_1", level: "use", ...(source ? { source } : {}) });
   return s;
 }
@@ -34,4 +37,22 @@ test("an Automation posts in its channel and finds its main chat, and reads noth
 
 test("what a person shares with it by hand still reads", () => {
   assert.equal(may(world(), "chat.messages.list", "view", "thread", "thr_1"), true);
+});
+
+test("it posts only while whoever it belongs to now works here", () => {
+  const s = world("automation:aut_flow");
+  const posts = (): boolean => may(s, "chat.post", "use", "thread", "thr_1");
+  // the service was made for usr_boss, who is still here; the Automation went to Dana since
+  s.automationOwnerOf = () => "usr_dana";
+  assert.equal(posts(), true);
+  s.putPrincipal({ id: "usr_dana", kind: "person", status: "suspended", name: "Dana" });
+  assert.equal(posts(), false, "suspended");
+  s.putPrincipal({ id: "usr_dana", kind: "person", status: "active", name: "Dana" });
+  assert.equal(posts(), true, "back");
+  s.revokeGrant("g_dana");
+  assert.equal(posts(), false, "a guest");
+  s.automationOwnerOf = () => undefined;
+  assert.equal(posts(), false, "nobody");
+  s.automationOwnerOf = null;
+  assert.equal(posts(), false, "nobody to ask");
 });

@@ -15,6 +15,8 @@ import type { Block, Composer, Message, Person, ProjectInfo, RoomHead, Thread, T
 import type { GuestLevel } from "./guest.ts";
 import type { HoldView } from "./hold.ts";
 import { accessView } from "./access.ts";
+import { invitedViews } from "./invited.ts";
+import type { InvitedLinks } from "./invited.ts";
 import { needView } from "./needs.ts";
 import { absentView } from "./absent.ts";
 import type { Absent } from "./absent.ts";
@@ -104,6 +106,8 @@ export interface RoomState {
   crew?: Crew | null;
   /** what each held approval asks, by its task id, read when the card first shows */
   holds: Record<string, HoldView>;
+  /** the links of the invitations this person allowed here (invited.ts) */
+  links?: InvitedLinks;
   /** requests being read for the first time */
   checking: Record<string, true>;
   model: string;
@@ -165,7 +169,7 @@ export function iconButton(act: string, label: string, name: string, extra?: { c
 
 /** A name for an id, never the id: an id the room has no name for reads as a plain word ("Someone", "An agent"). Short names such as the sample's stay as they are. */
 /** What a card reads of the room: enough for another screen to draw the same card. */
-export type CardState = Pick<RoomState, "me" | "people" | "holds" | "checking" | "unfolded" | "picked" | "typed" | "secrets">;
+export type CardState = Pick<RoomState, "me" | "people" | "holds" | "checking" | "unfolded" | "picked" | "typed" | "secrets" | "links">;
 
 export const nameOf = (s: CardState, id: string): string => (id === "" ? "Someone" : id === s.me ? "You" : whoName(id, s.people.get(id)?.name));
 export const firstName = (s: CardState, id: string): string => {
@@ -511,13 +515,14 @@ export function composerView(s: RoomState): VNode {
   const listening = !!s.talk?.on;
   const mic = listening || (!!s.talk?.can && !s.guest && !sending && s.draft.trim() === "" && !files.length);
   const asks = s.view ? openAsks(s.view.messages.filter((m) => !(m.k === "ask" && (m.need || m.access)) || !!s.holds[m.task ?? ""]?.need || !!s.holds[m.task ?? ""]?.access), (t) => !!s.checking[t] || !!s.holds[t]?.closed) : [];
+  const links = invitedViews(s.links, thread);
   return h(
     "footer",
     { cls: "rm-foot", data: { name: String(s.compName) } },
     s.notice ? h("div", { cls: "rm-notice", attrs: { role: "status" } }, s.notice) : null,
     pausedView(s),
     draftView(s, s.own ?? ""),
-    asks.length ? h("div", { cls: "rm-asks" }, asks.map((a) => askView(s, a))) : null,
+    asks.length || links.length ? h("div", { cls: "rm-asks" }, links, asks.map((a) => askView(s, a))) : null,
     nowView(s),
     compactingLine(s),
     crewView(s),

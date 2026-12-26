@@ -2,7 +2,7 @@
 import { absentWords } from '../room/absent.ts';
 import type { Absent } from '../room/absent.ts';
 import { repliesLine } from '../room/replies.ts';
-import { DRAFT_LINE, draftStrip } from '../start.ts';
+import { DRAFT_LINE, draftStrip, startAllows } from '../start.ts';
 import type { Drafts } from '../start.ts';
 import { said, unsent } from '../outbox.ts';
 import { whoName } from "../../../../lib/who.ts";
@@ -67,6 +67,9 @@ export function viewThreads(t: Threads, doneOpen: boolean, asks: (row: ThreadRow
 /** Start of a goal that is still a draft. */
 export const startButton = (id: string): string => `<button class="hb-b on" data-a="goalstart" data-id="${E(id)}">Start</button>`;
 
+/** Start with what it allows before it; nothing for who may not start it. */
+const startLine = (words: string[] | null, id: string): string => (words ? `${words.length ? `<span class="go-al">${E(startAllows(words))}</span>` : ''}${startButton(id)}` : '');
+
 /** "Clara isn't in this chat", with Add for who may. */
 const absentLine = (a: Absent, p: People): string => `<div class="nt ab" role="status"><span>${E(absentWords(a.agents.map((k) => nameOf(k, p))))}</span>${a.mayAdd ? '<button class="hb-b" data-a="addabsent">Add</button>' : ''}</div>`;
 
@@ -101,7 +104,7 @@ function message(m: Msg, open: Record<string, boolean>, i: number, p: People, dr
     case 'm': {
       const under = m.replies ? `<button class="ms-re" data-a="thread-note" data-id="${E(m.replies.thread)}">${E(repliesLine(m.replies.count, m.replies.by.map((k) => (k === p.me ? 'you' : nameOf(k, p)))))}</button>` : '';
       if (m.by === 'jordan' || (p.me && m.by === p.me)) return `<div class="ms me">${filesHtml(m.files)}${m.t ? `<div class="ms-t">${E(m.t)}</div>` : ''}<div class="ms-m">${E(m.at)}</div>${under}</div>${absent && absent.message === m.id ? absentLine(absent, p) : ''}`;
-      return `<div class="ms" data-k="${E(m.by)}"><div class="ms-m">${who(m.by, 22, 'awake', p)}<b>${E(nameOf(m.by, p))}</b><span>${E(m.at)}</span></div><div class="ms-t md">${mdHtml(m.t, { name: named(p), open: true })}</div>${filesHtml(m.files)}${m.goal ? `<div class="ms-go">${drafts[m.goal] === true ? startButton(m.goal) : ''}<button class="hb-b" data-a="goal" data-id="${E(m.goal)}">Open goal</button></div>` : ''}${under}</div>`;
+      return `<div class="ms" data-k="${E(m.by)}"><div class="ms-m">${who(m.by, 22, 'awake', p)}<b>${E(nameOf(m.by, p))}</b><span>${E(m.at)}</span></div><div class="ms-t md">${mdHtml(m.t, { name: named(p), open: true })}</div>${filesHtml(m.files)}${m.goal ? `<div class="ms-go">${startLine(drafts[m.goal] || null, m.goal)}<button class="hb-b" data-a="goal" data-id="${E(m.goal)}">Open goal</button></div>` : ''}${under}</div>`;
     }
   }
 }
@@ -131,8 +134,10 @@ export function viewThread(t: Thread, open: Record<string, boolean>, draft: stri
     .join('');
   const pinned = a ? `<button class="pca pin" data-a="ask" data-id="${E(a.id)}" data-job="${E(t.project.id)}">${a.urgent ? '<em class="urg">Urgent</em> ' : ''}${E(a.q)}${a.urgent ? ` <span class="urg-w">${E(a.urgent.charAt(0).toUpperCase() + a.urgent.slice(1))}</span>` : ''}</button>` : '';
   const d = a ? null : draftStrip(t.project.id, t.drafts ?? {}, t.messages);
-  const line = d ? `<div class="gdl" role="status"><span>${DRAFT_LINE}</span>${d.start ? startButton(d.id) : ''}</div>` : '';
-  return `<div class="sc"><div class="edge"></div><div class="at pg thr"><div class="chat${d ? ' has-dr' : ''}">${t.messages.map((m, i) => message(m, shown, i, p, t.drafts ?? {}, t.absent)).join('')}${going}${t.messages.length || going || a ? '' : untouched(t, p, !!d)}</div></div>${top(t.thread.n || (to ? nameOf(to, p) : 'Chat'), t.project.n, `<button class="rbtn vg vg-btn" data-a="copyctx" aria-label="Copy context" title="Copy context">${COPY_ICON}</button><button class="rbtn vg vg-btn" data-a="chatmenu" aria-label="Chat options" title="Chat options">${I.more}</button>`, renames)}${pinned}${line}${composer(box, draft)}</div>`;
+  // a line that also says what Start allows can be long: it stands in the chat, so it covers no message
+  const long = !!d && !!d.start && d.start.length > 0;
+  const line = d ? `<div class="gdl${long ? ' in' : ''}" role="status"><span>${DRAFT_LINE}${d.start && long ? ` ${E(startAllows(d.start))}` : ''}</span>${d.start ? startButton(d.id) : ''}</div>` : '';
+  return `<div class="sc"><div class="edge"></div><div class="at pg thr"><div class="chat${d && !long ? ' has-dr' : ''}">${t.messages.map((m, i) => message(m, shown, i, p, t.drafts ?? {}, t.absent)).join('')}${going}${t.messages.length || going || a ? '' : untouched(t, p, !!d)}${long ? line : ''}<div data-asklinks></div></div></div>${top(t.thread.n || (to ? nameOf(to, p) : 'Chat'), t.project.n, `<button class="rbtn vg vg-btn" data-a="copyctx" aria-label="Copy context" title="Copy context">${COPY_ICON}</button><button class="rbtn vg vg-btn" data-a="chatmenu" aria-label="Chat options" title="Chat options">${I.more}</button>`, renames)}${pinned}${long ? '' : line}${composer(box, draft)}</div>`;
 }
 
 /** A chat read again carries codes for names and no members: keep what the screen already says. */

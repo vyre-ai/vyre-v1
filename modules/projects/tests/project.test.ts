@@ -134,9 +134,9 @@ test("every neighbour call create makes passes the frozen contract, with a key d
     assert.equal(sent.length, 1, cap);
     assert.deepEqual(contractErrors(cap, "in", sent[0]!.input), [], `${cap} input against the contract`);
   }
-  assert.equal(h.only("records.create")[0]!.input.idempotencyKey, `prj-rec:${k}`);
-  assert.equal(h.only("channels.create")[0]!.input.idempotencyKey, `prj-channel:${k}`);
-  assert.equal(h.only("files.folder.create")[0]!.input.idempotencyKey, `prj-folder:${k}`);
+  assert.equal(h.only("records.create")[0]!.input.idempotencyKey, `prj-rec:${DANA} ${k}`);
+  assert.equal(h.only("channels.create")[0]!.input.idempotencyKey, `prj-channel:${DANA} ${k}`);
+  assert.equal(h.only("files.folder.create")[0]!.input.idempotencyKey, `prj-folder:${DANA} ${k}`);
 });
 
 test("create grants on the folder and channel while it runs, and never on the project itself: that is not a resource until the call commits", async () => {
@@ -366,7 +366,23 @@ test("make this a project attaches the channel it was asked on, makes the record
   assert.equal(h.world.records.size, 1);
 });
 
-test("a channel that has a folder keeps it, a title can be given, and a channel of a record is refused", async () => {
+test("what somebody who is gone left half made is never begun a second time by somebody else", async () => {
+  const h = harness();
+  const { channel } = h.world.handlers["channels.create"]!({ name: "Intake", visibility: "invite" }) as { channel: { channelId: string } };
+  h.world.down.add("records.create");
+  await assert.rejects(run(h, "projects.from_channel", { channelId: channel.channelId }), "it stops after its folder is made");
+  h.world.down.delete("records.create");
+  // Dana, who began it, is not in the channel any more; Maya is
+  const maya = harness({ raw: h.raw, clock: h.clock, world: h.world, principal: { kind: "person", id: MAYA } });
+  const folders = h.world.folders.size;
+  await refused(run(maya, "projects.from_channel", { channelId: channel.channelId }), "validation.precondition_failed", "already_started");
+  assert.equal(h.world.folders.size, folders, "no second folder");
+  assert.equal(h.world.records.size, 0, "and no record");
+  await run(h, "projects.from_channel", { channelId: channel.channelId });
+  assert.equal(h.world.records.size, 1, "whoever holds it finishes the one that was begun");
+});
+
+test("a project never takes the folder its channel lay in, a title can be given, and a channel of a record is refused", async () => {
   const h = harness();
   const folder = (
     h.world.handlers["files.folder.create"]!({ parentId: h.world.root.folderId, name: "Channel files" }) as {
@@ -379,7 +395,8 @@ test("a channel that has a folder keeps it, a title can be given, and a channel 
     }
   ).channel;
   const out = await run(h, "projects.from_channel", { channelId: ch.channelId, title: "Client X" });
-  assert.equal(out.folderId, folder.folderId);
+  assert.notEqual(out.folderId, folder.folderId, "it may be other people's too");
+  assert.equal(h.world.folders.get(folder.folderId)?.name, "Channel files", "and it stays as it was");
   assert.equal(h.world.records.get(out.recordId)?.fields["title"], "Client X");
   const owned = (
     h.world.handlers["channels.create"]!({ name: "record-channel", visibility: "invite", recordId: "rec_other" }) as {

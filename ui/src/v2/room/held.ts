@@ -1,7 +1,7 @@
 // The held call as its task carries it, in a person's words. The same task fields and the same reading as the 1.0 approval card (apps/app chats conversation approval-model.ts); written here
 // because that file reaches modules that only run on a server (lib/mcp-hubs.ts, lib/hold-words.ts import node:net), and a surface is bundled for the browser.
 import type { Later } from "../../../../lib/later-words.ts";
-import { goalTermLines } from "../../../../lib/goal-terms.ts";
+import { goalDraftLines, goalTermLines } from "../../../../lib/goal-terms.ts";
 import { readable } from "../../../../lib/hold-fold.ts";
 import { forumPostRows } from "../../../../lib/forum-post-rows.ts";
 import { visibleWords } from "../../../../lib/visible-text.ts";
@@ -151,7 +151,13 @@ export function excerptLines(input: Obj, cap?: string): { label: string; text: s
         .filter((l) => l.trim() !== "")
         .join("\n"),
     });
+  const goal = cap === "goals.create" || cap === "goals.update" ? goalDraftLines(input) : {};
   for (const [k, v] of Object.entries(input)) {
+    const said = goal[k];
+    if (said) {
+      out.push(said);
+      continue;
+    }
     if (SKIP.has(k) || (k === "content" && body) || /Id$/.test(k) || k === "id") continue;
     const t = readable(v);
     // what a new agent will be told is read here before the yes: nothing in it may hide

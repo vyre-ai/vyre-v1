@@ -114,7 +114,7 @@ t("an agent somebody made is named on the empty Home, and pressing the name open
 
 /* a goal nobody has started yet: it waits for its owner, and for nobody else */
 const draft = { id: "g_draft", projectId: "g_draft", short: "Book 10", title: "Book 10 demo calls", team: [], num: "", of: "", word: "Draft", trend: "", line: "", spent: 0, running: 0, draft: true };
-const drafted = (may: boolean) => ({ "shell.projects": [draft], "shell.screens": null, "shell.asks": [], "shell.count.needs": { count: 0 }, "shell.pause": { may, draft: true, live: false, paused: false, by: "", at: 0, budget: false } });
+const drafted = (may: boolean, allows: string[] = []) => ({ "shell.projects": [draft], "shell.screens": null, "shell.asks": [], "shell.count.needs": { count: 0 }, "shell.pause": { may, draft: true, allows, live: false, paused: false, by: "", at: 0, budget: false } });
 
 t("a drafted goal needs its owner: Home counts it, the card says Ready to start, and Start starts it", () =>
   withShell(
@@ -156,4 +156,55 @@ t("a drafted goal shows who is behind it, and no big Draft word", () =>
       assert.equal(await h.page.$$eval(".x7-c2n", (e) => e.length), 0);
     },
     { reads: { ...drafted(true), "shell.projects": [{ ...draft, team: [{ id: "agent_nora", name: "Nora" }], line: "Nora wrote the plan." }] } },
+  ));
+
+t("a drafted goal says what Start allows, on its card and in the needs-you list", () =>
+  withShell(
+    async (h) => {
+      const says = "Start also allows this without asking: Send anything to anyone.";
+      assert.ok((await texts(h, ".x7-pask"))[0]?.includes(says));
+      await h.page.click('.x7-say [data-act="tray"]');
+      assert.ok((await texts(h, ".dcard"))[0]?.includes(says));
+    },
+    { reads: drafted(true, ["Send anything to anyone"]) },
+  ));
+
+const FAR = `Send anything to reports@team-1.${"verylongdepartmentname".repeat(6)}.example.com, noted as "Weekly note"`;
+const FOUR = ["Change protected code in any repository", FAR, "Send anything to maria@northlight.example", "Send anything to press@northlight.example"];
+/** What sticks out of its card, or is covered by something else. */
+const cut = (h: Harness, sel: string): Promise<string[]> =>
+  h.page.$$eval(sel, (es) =>
+    es.flatMap((e) => {
+      e.scrollIntoView({ block: "center" });
+      const b = e.getBoundingClientRect();
+      const box = (e.closest(".x7-panel,.dcard") as Element).getBoundingClientRect();
+      const hit = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
+      const out = b.bottom > box.bottom || b.right > box.right || e.scrollWidth > e.clientWidth + 1;
+      return out || !hit || !e.contains(hit) ? [`${e.className} ${Math.round(b.right - box.right)} ${Math.round(b.bottom - box.bottom)}`] : [];
+    }),
+  );
+
+t("four permissions on a card: three are named, the rest is one press away, and Start is inside the card", () =>
+  withShell(
+    async (h) => {
+      const says = (await texts(h, ".x7-pask"))[0] ?? "";
+      assert.ok(says.includes("Change protected code in any repository"), says);
+      assert.doesNotMatch(says, /press@/);
+      assert.deepEqual(await cut(h, '.x7-pask [data-act="approve"], .x7-pask>span'), []);
+      assert.deepEqual(await texts(h, ".x7-pask .x7-rest"), ["and 1 more"]);
+      await h.page.click(".x7-pask .x7-rest");
+      await h.page.waitForSelector(".sg-pane");
+      assert.equal((await acts(h)).filter((a) => a.a === "shell.start").length, 0);
+    },
+    { reads: drafted(true, FOUR) },
+  ));
+
+t("the needs-you list says all four, and a long address stays inside it", () =>
+  withShell(
+    async (h) => {
+      await h.page.click('.x7-say [data-act="tray"]');
+      assert.match((await texts(h, ".dcard"))[0] ?? "", /press@northlight\.example\./);
+      assert.deepEqual(await cut(h, ".dcard .cost.n, .dcard .nacts .btn"), []);
+    },
+    { reads: drafted(true, FOUR) },
   ));

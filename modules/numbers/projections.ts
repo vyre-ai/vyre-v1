@@ -24,7 +24,7 @@ export interface NumbersCtx {
 }
 
 export interface Rule {
-  kind: "records" | "typed";
+  kind: "records" | "typed" | "tasks";
   type?: string;
   filter?: unknown;
   by?: string;
@@ -51,8 +51,15 @@ export function ensure(db: Db): void {
   ready.add(db);
 }
 
-/** One number, however it was typed: "Booked  call" and "booked call" are the same. */
-export const keyOf = (name: string): string => name.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase();
+/** One number, however it was typed: "Booked  call" and "booked call" are the same, and so are names that only differ by a character nobody can see or by full-width letters. Only those two: folding more ("m²" into "m2") would lose numbers already stored. */
+export const keyOf = (name: string): string =>
+  name
+    .replace(/\p{Default_Ignorable_Code_Point}/gu, "")
+    .replace(/[\uFF01-\uFF5E]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
+    .normalize("NFC")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLowerCase();
 
 export type Row = Record<string, unknown>;
 export const one = (db: Db, sql: string, ...args: unknown[]): Row | undefined => db.all(sql, ...args)[0] as Row | undefined;

@@ -6,7 +6,7 @@
 // A task filed nowhere that was made from a chat, or by a run that was started from one, lives under that chat: who the chat lets in sees it (kernel closedChatAt). A private agent's task stays with the agent.
 // A task an automation's run made lives under that run, and the run under its automation, so who may not see the automation does not find what it did. A run that stayed private when its automation was given to the Space keeps its tasks with it.
 // The card of a request for access is its holder's alone, under nothing: it names the thing somebody asked for, and that person may not be able to see it. Given to another person, it is theirs.
-// So is every request for a yes (a held act, something to remember): under nothing, also when it is filed. It shows what the act would send, so it is read by who is in its slots, the person and the agent it is for, and the Space's owner and admins, each by a grant on it (task-named.ts).
+// So is every request for a yes (a held act, something to remember): under nothing, also when it is filed. It shows what the act would send, so it is read by who is in its slots and by the person and the agent it is for, each by a grant on it (task-named.ts). Owners and admins read it only when they are the ones asked.
 // A task taken out of its record stays where it was until it is filed somewhere else, so taking a link off never opens a closed project's task to the Space.
 import type { ResourceRow } from "../../../kernel/src/authorize/index.ts";
 import { decodePayload } from "../../../lib/decode-payload.ts";
@@ -163,7 +163,9 @@ export function taskMove(places: TaskPlaces, find: Find, id: string): ResourceRo
   const asked = cur?.type === "task" ? (places.askedOf?.(id) ?? null) : null;
   if (cur && asked !== null)
     return cur.parent_id === null && cur.owner_id === asked ? null : { ...cur, parent_id: null, owner_id: asked };
-  if (cur?.type === "task" && places.askingOf?.(id)) return cur.parent_id === null ? null : { ...cur, parent_id: null };
+  // nobody owns a request for a yes: the server made it in the name of the Space's owner, and it is read by grants alone
+  if (cur?.type === "task" && places.askingOf?.(id))
+    return cur.parent_id === null && cur.owner_id === null ? null : { ...cur, parent_id: null, owner_id: null };
   if (cur?.type === "task") home = taskHome(places, find, id);
   // a run with no parent is in its owner's private place, and stays there
   else if (cur?.type === "run") home = cur.parent_id === null ? null : runHome(places, find, id);
@@ -224,7 +226,10 @@ export function taskPlacesOf(db: Pick<HostDb, "all">, openAgent: (agentId: strin
     namedOn(taskId) {
       if (!has("tasks_meta")) return [];
       const r = db.all("SELECT assigned, reviewer, approver FROM tasks_meta WHERE id = ?", taskId)[0] as Record<string, string | null> | undefined;
-      return Object.values(r ?? {}).flatMap((v) => (v === null ? [] : [JSON.parse(v) as Named | null])).filter((n) => n !== null);
+      return Object.entries(r ?? {}).flatMap(([slot, v]) => {
+        const n = v === null ? null : (JSON.parse(v) as Named | null);
+        return n === null ? [] : [{ ...n, slot }];
+      });
     },
     askedOf(taskId) {
       if (!has("tasks_meta")) return null;

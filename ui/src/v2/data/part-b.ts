@@ -123,7 +123,9 @@ function doPaste(o: Opts, id: string, s: TState, text: string, startR?: number |
       const was = s.rows[i]?.[col.k]; if (String(was) !== String(res.v)) ops.push({ i, k: col.k, old: was, v: res.v });
     });
   });
-  const w = Math.max(...lines.map((l) => l.length));
+  const w = Math.max(...lines.map((l) => l.length)), lead = TB(id).cols[0]?.k;
+  // a pasted row is made first, by its name; its other values wait for the id it gets
+  added.forEach((i) => act(o, { type: 'add-row', id, row: i, name: String(ops.find((p) => p.i === i && p.k === lead)?.v ?? '') }));
   applyOps(o, id, s, ops, `Pasted ${nf(lines.length)} ${lines.length === 1 ? 'row' : 'rows'} by ${nf(w)} ${w === 1 ? 'column' : 'columns'}${skipped ? `, ${nf(skipped)} ${skipped === 1 ? 'value' : 'values'} did not fit and stayed as they were` : ''}.`, { added });
   s.cur = { i: s.order[r0] ?? (s.cur ? s.cur.i : 0), c: c0 }; s.anchor = null;
   setBlock(s, { r: r0, c: c0 }, { r: r0 + lines.length - 1, c: Math.min(cols.length - 1, c0 + w - 1) });

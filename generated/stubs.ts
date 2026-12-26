@@ -134,6 +134,7 @@ export function stubs(ctx: CallCtx) {
       fresh_start: {
         move_files: call("agents.fresh_start.move_files"),
         preview: call("agents.fresh_start.preview"),
+        run: call("agents.fresh_start.run"),
       },
       get: call("agents.get"),
       guide: {

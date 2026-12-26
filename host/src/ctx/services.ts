@@ -18,6 +18,8 @@ export interface HostServicesOptions {
   readAs?: Ctx["readAs"];
   /** The tasks with closed words a call would open, for the gate module alone. */
   wordsAlong?: Ctx["wordsAlong"];
+  /** What a move takes along and who gets it, for the gate module alone (host/src/daemon/move-look.ts). */
+  moveLook?: Ctx["moveLook"];
   vault?: (seed: CtxSeed, cap: Parameters<NonNullable<InvokeDeps["services"]>>[1]) => Ctx["vault"];
 }
 
@@ -35,6 +37,7 @@ export function hostServices(o: HostServicesOptions): NonNullable<InvokeDeps["se
     ...(o.keys ? { keys: o.keys } : {}),
     ...(o.readAs && (cap as { module?: string }).module === "gate" ? { readAs: o.readAs } : {}),
     ...(o.wordsAlong && (cap as { module?: string }).module === "gate" ? { wordsAlong: o.wordsAlong } : {}),
+    ...(o.moveLook && (cap as { module?: string }).module === "gate" ? { moveLook: o.moveLook } : {}),
   });
 }
 

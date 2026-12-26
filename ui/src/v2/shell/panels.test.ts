@@ -3,14 +3,15 @@ import assert from "node:assert/strict";
 import { acts, keys, openCalls, t, texts, withShell } from "./tests/panels.ts";
 
 /* ---------- the account menu ---------- */
-t("the account menu: Spaces with a plus, Team, AI accounts, Skills and Connectors, the three looks, one icon row", () =>
+// Compute Manager is one line in this menu: team/v1/DESIGN-COMPUTERS-AND-STORAGE.md, "The menu row is one line"
+t("the account menu: Spaces with a plus, Team, Compute Manager, AI accounts, Skills and Connectors, the three looks, one icon row", () =>
   withShell(async (h) => {
     await h.page.click(".sg-me");
     assert.deepEqual(await texts(h, ".x7-acct .sg-mh b"), ["Jordan Lee"]);
     assert.deepEqual(await texts(h, ".x7-acct .sg-mh .dim"), ["Owner \u00b7 jordan@northwind.example"], "the role in this Space and the email, from the product");
     assert.deepEqual(await texts(h, ".x7-acct .x7-ml span"), ["Spaces"]);
-    assert.deepEqual(await texts(h, ".x7-acct > button"), ["Northwind", "Personal", "Team", "AI accounts", "Skills & Connectors", "Add your iPhone"]);
-    assert.deepEqual(await h.page.$$eval(".x7-acct .x7-mi button", (b) => b.map((x) => x.getAttribute("aria-label"))), ["Light", "Dark", "Like the computer", "Customize", "Settings", "Away", "Sign out"]);
+    assert.deepEqual(await texts(h, ".x7-acct > button"), ["Northwind", "Personal", "Team", "Compute Manager", "AI accounts", "Skills & Connectors", "Add your iPhone"]);
+    assert.deepEqual(await h.page.$$eval(".x7-acct .x7-mi button", (b) => b.map((x) => x.getAttribute("aria-label"))), ["Light", "Dark", "Like the computer", "Customize", "Settings", "Away", "Report a problem", "Sign out"]);
     assert.equal(await h.page.getAttribute('.x7-acct [data-act="space"][data-id=""]', "aria-checked"), "true");
     assert.equal(await h.page.getAttribute(".sg-me", "aria-expanded"), "true");
     // light, dark and like the computer: drawn signs, the chosen one marked; a press asks the app and the menu stays

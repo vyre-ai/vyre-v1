@@ -54,6 +54,8 @@ function shown(v: number, unit: Unit): string {
 export function measureOf(m: Measured): { num: string; of: string } {
   const unit = unitOf(m);
   const num = shown(m.value, unit);
+  /* counted down to nothing: "7 of 0" would say nothing */
+  if (m.target === 0 && m.direction !== "up") return { num, of: "left" };
   if (m.direction !== "down") return { num, of: `of ${shown(m.target, unit)}` };
   /* less is better: "of 40" would read as a part of a whole */
   return { num, of: m.start !== undefined && m.start !== m.value ? `was ${shown(m.start, unit)}` : `under ${shown(m.target, unit)}` };

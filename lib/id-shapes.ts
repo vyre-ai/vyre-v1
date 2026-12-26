@@ -70,6 +70,7 @@ export const ID_PREFIXES: readonly string[] = [
   "mcs",
   "mkt",
   "mnt",
+  "mov",
   "mrl",
   "msg",
   "mtg",

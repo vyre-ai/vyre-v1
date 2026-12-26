@@ -9,7 +9,10 @@ import type { Releases } from "./channels.ts";
 import { withReleaseVersion } from "../../lib/chrome-version.ts";
 import { releaseCounter } from "./version.ts";
 
-export const SERVER_TARBALL = "vyre.tgz";
+/** The server tarball carries its version in its name. A release list kept in a cache then names its own file, never a newer one under the same name. */
+export const serverTarball = (version: string): string => `vyre-${version}.tgz`;
+/** Is this file a server tarball? `vyre.tgz` is what beta 5 and older published. The app and Kits tarballs are not: their names go on with a word, not a number. */
+export const isServerTarball = (name: string): boolean => /^vyre(-\d[\w.+-]*)?\.tgz$/.test(name);
 export const APP_TARBALL = "vyre-app-web.tgz";
 export const EXTENSION_ZIP = "vyre-chrome.zip";
 export const KITS_TARBALL = "vyre-kits.tgz";
@@ -81,7 +84,7 @@ export interface PackServerOptions {
   images: Partial<Record<ImageKey, string>>;
 }
 
-/** vyre.tgz: vyre-<version>/{VERSION, compose.server.yml, Caddyfile, images.lock, bin/vyre-server, units/*}. */
+/** vyre-<version>.tgz: vyre-<version>/{VERSION, compose.server.yml, Caddyfile, images.lock, bin/vyre-server, units/*}. */
 export function packServer(o: PackServerOptions): { file: string; sha256: string; members: string[] } {
   releaseCounter(o.version);
   const stage = fs.mkdtempSync(path.join(o.outDir, "stage-"));
@@ -105,7 +108,7 @@ export function packServer(o: PackServerOptions): { file: string; sha256: string
     copy("scripts/install/linux/vyre-server", "bin/vyre-server", 0o755);
     for (const u of ["vyre-server.service", "vyre-server-update.service", "vyre-server-update.timer"])
       copy(`scripts/install/linux/units/${u}`, `units/${u}`);
-    const file = path.join(o.outDir, SERVER_TARBALL);
+    const file = path.join(o.outDir, serverTarball(o.version));
     tarDir(stage, top, file);
     const members = tarList(file);
     for (const f of SERVER_FILES)
@@ -288,7 +291,7 @@ export function releasesFrom(a: ArtifactSet): Releases {
       ...(a.security === true ? { security: true } : {}),
     };
   };
-  add("server", SERVER_TARBALL);
+  add("server", serverTarball(a.version));
   add("app", APP_TARBALL);
   add("extension", EXTENSION_ZIP);
   add("kits", KITS_TARBALL);

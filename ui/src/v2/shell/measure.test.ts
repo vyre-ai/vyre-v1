@@ -27,3 +27,10 @@ test("a missing unit is read only where the target stands next to it in the pers
   assert.equal(m({ direction: "down", words: "40 leads that cost less than $12" }).num, "52");
   assert.equal(m({ direction: "up", value: 3, target: 10, words: "Book 10 demo calls" }).num, "3");
 });
+
+test("a number counted down to nothing says how many are left, never \"of 0\"", () => {
+  assert.deepEqual(m({ unit: "unpaid invoices", direction: "down", value: 7, target: 0, start: 20 }), { num: "7", of: "left" });
+  assert.deepEqual(m({ direction: "down", value: 20, target: 0, start: 20 }), { num: "20", of: "left" });
+  assert.deepEqual(m({ value: 7, target: 0 }), { num: "7", of: "left" });
+  assert.deepEqual(m({ unit: "$", direction: "down", value: 700, target: 0 }), { num: "$700", of: "left" });
+});

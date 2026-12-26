@@ -661,6 +661,7 @@ export const NO_TOOL: ReadonlyArray<readonly [RegExp, string]> = [
   [exact(CREDENTIAL_CALLS), CREDENTIAL],
   [/^gate\.links\.known$/, SYSTEM],
   [/^agents\.fresh_start\.move_files$/, "Part of a fresh start; the owner in person only, an agent is refused"],
+  [/^agents\.fresh_start\.run$/, "A fresh start deletes every agent and chat; the owner in person only, an agent is refused"],
   [/^agents\.fresh_start\.preview$/, "The list the owner reads before a fresh start; the owner in person only, an agent is refused"],
   [/^watchdog\.(?!rules\.list$)/, "The rules are a person's: an agent has no say in what watches it"],
   [/^forum\.file$/, "An agent sees the name of a file on a post; it can not open the file"],

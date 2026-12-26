@@ -29,7 +29,7 @@ test("a request to teach an agent something is closed to colleagues, also one fr
       assert.equal(await opens(d, mia, taskId), false, `a colleague, ${when}`);
       assert.equal(await opens(d, noah, taskId), true, `the person who asks, ${when}`);
       assert.equal(await opens(d, owner, taskId), true, `who decides, ${when}`);
-      assert.equal(await opens(d, "usr_adam", taskId), true, `an admin, who may decide in her place, ${when}`);
+      assert.equal(await opens(d, "usr_adam", taskId), false, `an admin, who is not asked, ${when}`);
     };
     await holds("when it is new");
 

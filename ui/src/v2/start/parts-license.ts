@@ -2,6 +2,7 @@
 // The server decides what a code or a file is worth and says why not in its own words; those are shown as they came. A code or a file is sent once and never drawn back.
 import type { SurfaceCtx } from "../surface.ts";
 import { esc as E } from "./esc.ts";
+import { BAD_LICENSE_CODE, LICENSE_SHAPE } from "../license-code.ts";
 
 export interface LicenseStatus { state: "none" | "active" | "grace" | "lapsed" | "dev" | "free"; notice?: string; sends?: string }
 export interface Who { roles?: string[]; permissions?: string[] }
@@ -13,9 +14,6 @@ export interface LicenseStep {
   typed(text: string): void;
 }
 
-/** The server's own shape of a code (host/src/license-activate.ts), and its own words for one that is not. */
-const SHAPE = /^[A-Za-z0-9-]{16,64}$/;
-const BAD_CODE = "That does not look like a license code. Check it and try again.";
 const FILE_MAX = 16384;
 
 /** Only someone who may change the server is asked. No answer about who this is: ask, and let the server refuse. */
@@ -59,7 +57,7 @@ export function makeLicense(c: {
     const typed = code.trim();
     if (busy || !typed) return;
     code = "";
-    if (!SHAPE.test(typed)) { err = BAD_CODE; c.draw(true); return; }
+    if (!LICENSE_SHAPE.test(typed)) { err = BAD_LICENSE_CODE; c.draw(true); return; }
     send("code", "start.license-activate", { code: typed });
   }
   async function chooseFile(): Promise<void> {

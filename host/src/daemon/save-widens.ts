@@ -24,6 +24,12 @@ export interface SaveReach {
   printed(ask: Record<string, unknown>, people: readonly (string | undefined)[]): Promise<readonly (string | undefined)[]>;
 }
 
+/** What a move needs besides: moved, a thing takes the rights of the folder it goes to. */
+export interface MoveReach extends Omit<SaveReach, "mailboxesOf" | "printed"> {
+  /** May this person change this, on their own grants? */
+  changes(person: string, thing: Thing): boolean;
+}
+
 /** A page anybody on the internet can open, with or without a password. */
 export const openOutside = (page: Page): boolean => page.access === "public" || page.access === "password";
 
@@ -40,6 +46,10 @@ export function pagesWiden(reach: Omit<SaveReach, "mailboxesOf" | "printed">, fr
 /** Everybody but the asker who can open this place and not this thing: put there, it is open to them. Access can come from a record, so the folder's own list of who it is shared with does not say it. */
 export const newReaders = (reach: Pick<SaveReach, "everyone" | "opens">, from: Thing, place: Thing, asker: string | undefined): string[] =>
   reach.everyone().filter((p) => p !== asker && reach.opens(p, place) && !reach.opens(p, from));
+
+/** Everybody but the asker who can change what is in this place and can not change this thing now: moved there, they can. */
+export const newChangers = (reach: Pick<MoveReach, "everyone" | "changes">, from: Thing, place: Thing, asker: string | undefined): string[] =>
+  reach.everyone().filter((p) => p !== asker && reach.changes(p, place) && !reach.changes(p, from));
 
 /** Brought back from the Trash into this folder: does a guest open any of it there, or anybody but the asker through a page? */
 export function backShows(reach: Omit<SaveReach, "mailboxesOf" | "printed">, things: readonly Thing[], folder: string, asker: string | undefined): boolean {

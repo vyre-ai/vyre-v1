@@ -5,7 +5,7 @@ import { fakeEl, flush, press, pressables, words, type FakeEl } from "../start/t
 import { chatsStep, newestBrought, NEWEST } from "./chats.ts";
 import type { StepCtx } from "./types.ts";
 
-type Source = { provider: string; sessionId: string; sessionKey: string; updatedAt: string };
+type Source = { provider: string; sessionId: string; sessionKey: string; updatedAt: string; account?: string };
 const src = (provider: string, i: number): Source => ({ provider, sessionId: `s${i}`, sessionKey: `${provider}:${i}`, updatedAt: String(1_700_000_000_000 + i * 60_000) });
 const many = (provider: string, n: number): Source[] => Array.from({ length: n }, (_, i) => src(provider, i));
 
@@ -172,13 +172,52 @@ test("a look that fails can be tried again or left for later, and a phone or a b
   assert.deepEqual(phone.seen.done, []);
 });
 
-test("the page says where it looked for Claude, with chats and with none, and not where nothing was looked for", async () => {
-  const says = /For Claude, Vyre looked only in its usual folder on this .+\. A second account with its own folder is not found yet\./;
-  for (const [o, shown] of [[{ sources: many("claude", 2) }, true], [{ sources: [] }, true], [{ finder: null }, false], [{ sources: many("claude", 2), company: true }, false], [{ fails: true }, false]] as [Parameters<typeof frame>[0], boolean][]) {
-    const f = frame(o);
-    await flush();
-    assert.equal(says.test(words(f.under)), shown, JSON.stringify(o));
-  }
+// a person with two Claude accounts, each with its own chats and its own instructions
+const work = many("claude", 2).map((s) => ({ ...s, sessionKey: `${s.sessionKey}w`, account: "~/.claude-work" }));
+const mine = many("claude", 3).map((s) => ({ ...s, account: "~/.claude" }));
+const both = [{ key: "you", kind: "you", name: "you", chats: [], items: [{ key: "m", kind: "instructions", name: "CLAUDE.md", account: "~/.claude" }, { key: "w", kind: "instructions", name: "CLAUDE.md", account: "~/.claude-work" }, { key: "x", kind: "instructions", name: "AGENTS.md" }] }];
+
+test("two Claude accounts are one tile, and each can be left out by itself with its chats and its instructions", async () => {
+  const f = frame({ sources: [...mine, ...work, ...many("codex", 1)], folders: both, text: "Be short." });
+  await flush();
+  assert.equal(words(f.floor), "Claude Code 5 chats Codex 1 chat");
+  assert.match(words(f.under), /~\/\.claude 3 chats ~\/\.claude-work 2 chats/);
+  press(f.under, "~/.claude-work2 chats");
+  assert.equal(words(f.floor), "Claude Code 3 chats Codex 1 chat", "the tile counts what comes");
+  assert.match(words(f.under), /Bring 4 chats/);
+  press(f.under, "bring");
+  await flush();
+  assert.match(words(f.under), /CLAUDE\.md .*AGENTS\.md/);
+  assert.doesNotMatch(words(f.under), /claude-work/);
+  press(f.under, "Bring them");
+  await newestBrought();
+  assert.deepEqual(f.seen.folders.map((x) => (x.items as unknown as { name: string }[]).map((i) => i.name)), [["CLAUDE.md", "AGENTS.md"]]);
+  assert.ok(f.seen.imports.length === 4 && f.seen.imports.every((i) => !i.sourceKey.endsWith("w")));
+});
+
+test("the usual account left out: the other one comes under a name that says whose it is", async () => {
+  const f = frame({ sources: [...mine, ...work], folders: both, text: "Be short." });
+  await flush();
+  press(f.under, "~/.claude3 chats");
+  press(f.under, "bring");
+  await flush();
+  press(f.under, "Bring them");
+  await newestBrought();
+  assert.deepEqual(f.seen.folders.map((x) => (x.items as unknown as { name: string }[]).map((i) => i.name)), [["CLAUDE (~/.claude-work).md", "AGENTS.md"]]);
+  assert.deepEqual(f.seen.imports.map((i) => i.sourceKey), ["claude:1w", "claude:0w"]);
+});
+
+test("the tile turns every account off and on, and one account alone needs no choice", async () => {
+  const f = frame({ sources: [...mine, ...work, ...many("codex", 1)] });
+  await flush();
+  press(f.under, "~/.claude-work2 chats");
+  press(f.floor, "Claude Code3 chats");
+  assert.match(words(f.under), /Bring 1 chat/);
+  press(f.floor, "Claude Code5 chats");
+  assert.match(words(f.under), /Bring 6 chats/);
+  const g = frame({ sources: work });
+  await flush();
+  assert.doesNotMatch(words(g.under), /claude-work/);
 });
 
 test("an app whose chats can not be read is named in one sentence, with other chats and with none", async () => {

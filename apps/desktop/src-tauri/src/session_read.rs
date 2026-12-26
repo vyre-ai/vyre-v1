@@ -165,7 +165,7 @@ fn opencode(source: &SessionSource, file: &std::path::Path) -> Result<String, St
 
 pub fn read(source: &SessionSource, homes: &Homes) -> Result<Value, String> {
     let file = PathBuf::from(&source.transcript_path).canonicalize().map_err(|_| "The transcript is unavailable.")?;
-    let root = homes.root(&source.provider).ok_or("The provider folder is unavailable.")?;
+    let root = homes.root(&source.provider, &file).ok_or("The transcript is outside its provider folder.")?;
     if !contained_file(root, &file) { return Err("The transcript is outside its provider folder.".into()); }
     let text = match source.provider.as_str() {
         "grok" => grok(source, &file)?,

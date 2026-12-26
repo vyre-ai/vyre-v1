@@ -53,8 +53,8 @@ import type { CtxSeed, GateHook } from "../invoke.ts";
 import { authorityWhens } from "./authority-whens.ts";
 import { shareAsks } from "./share-asks.ts";
 import { recordTypeOf } from "../../../lib/record-type.ts";
-import { backShows, makeWidens, newReaders, pagesWiden, saveWidens } from "./save-widens.ts";
-import type { SaveReach } from "./save-widens.ts";
+import { backShows, makeWidens, newChangers, newReaders, pagesWiden, saveWidens } from "./save-widens.ts";
+import type { MoveReach } from "./save-widens.ts";
 import { alsoShown, withInside, type AlsoShown } from "../../../lib/page-files.ts";
 import { hideRefusal } from "./hide-refusal.ts";
 import type { MayWithAgent } from "./routine-refusal.ts";
@@ -119,6 +119,10 @@ export interface GateHookDeps {
   alsoShown?(folderId: string): AlsoShown;
   /** Who can open this place and not this thing, for the names on the question. */
   newReaders?(from: { type: string; id: string }, place: { type: string; id: string }, asker: string): { kind: string; id: string }[];
+  /** Who can change what is in this place and can only open this thing now. */
+  newChangers?(from: { type: string; id: string }, place: { type: string; id: string }, asker: string): { kind: string; id: string }[];
+  /** The folder at the top of the tree this one is in: a folder moved with no place named goes there. */
+  topOf?(folderId: string): string | undefined;
   /** Was this thread made at or after this time (the call that names it made it)? */
   madeSince?(threadId: string, at: number): boolean;
   /** Does this person's list of what was left undone hold a step of this capability? A cheap look, so an ordinary call asks nothing. */
@@ -134,6 +138,8 @@ export interface GateHookDeps {
   mode?(id: string, person?: string): "auto" | "ask" | "plan" | "never" | undefined;
   /** A thread and the threads above it, nearest first: a Job works under the chat that asked for it. */
   threads?(id: string): string[];
+  /** The state of the hold behind this task, as stored. */
+  holdState?(taskId: string): string | undefined;
   hold(id: string): {
     state: string;
     principalKind: string;
@@ -184,15 +190,17 @@ async function pageCard(d: GateHookDeps, cap: string, input: unknown, seed: Pick
 }
 
 /** The file or folder a held move or copy would open to more people, and who they are, for the question's words. Read as the person it is done for; unread, the question keeps its plain words. */
-async function opensCard(d: GateHookDeps, input: unknown, seed: Pick<CtxSeed, "principal" | "actingFor">): Promise<PageAudience | null> {
+async function opensCard(d: GateHookDeps, cap: string, input: unknown, seed: Pick<CtxSeed, "principal" | "actingFor">): Promise<PageAudience | null> {
   const i = (input ?? {}) as Record<string, unknown>;
-  const to = i["toFolderId"] ?? i["toParentId"] ?? i["parentId"];
   const type = typeof i["fileId"] === "string" ? "file" : "folder";
   const id = i[`${type}Id`];
+  const to = i["toFolderId"] ?? i["toParentId"] ?? i["parentId"] ?? (cap === "files.folder.move" && typeof id === "string" ? d.topOf?.(id) : undefined);
   const person = seed.actingFor ?? seed.principal.id;
   if (!d.callAs || !d.newReaders || typeof to !== "string" || typeof id !== "string" || !person.startsWith("usr_")) return null;
   try {
-    const seenBy = d.newReaders({ type, id }, { type: "folder", id: to }, person);
+    const readers = d.newReaders({ type, id }, { type: "folder", id: to }, person);
+    // nobody new opens it: then it is about who can change it there. A copy leaves the first one as it is
+    const seenBy = readers.length > 0 || cap === "files.copy" ? readers : (d.newChangers?.({ type, id }, { type: "folder", id: to }, person) ?? []);
     if (seenBy.length === 0) return null;
     const got = (await d.callAs(type === "file" ? "files.get" : "files.folder.get", { [`${type}Id`]: id }, person)) as Record<string, { name?: unknown } | undefined> | null;
     const name = got?.[type]?.name;
@@ -766,7 +774,7 @@ export function createGateHook(d: GateHookDeps): GateHook {
       if (a.seed.thread) input["threadId"] = a.seed.thread;
       const page = await pageCard(d, a.cap.name, parked, a.seed);
       if (page) input["page"] = page;
-      const opens = OPENS_BY_MOVING.has(a.cap.name) ? await opensCard(d, parked, a.seed) : null;
+      const opens = OPENS_BY_MOVING.has(a.cap.name) ? await opensCard(d, a.cap.name, parked, a.seed) : null;
       if (opens) input["opens"] = opens;
       const rest = typeof a.input === "object" && a.input !== null ? restOf.get(a.input) : undefined;
       if (rest) input["rest"] = rest;
@@ -798,6 +806,10 @@ export function createGateHook(d: GateHookDeps): GateHook {
       // the stored call must still be the one that was approved: caller, actingFor and input all feed the hash the Gate stored at park
       if (payloadHash(a.cap, a.input, { principal, actingFor: row.actingFor }) !== row.payloadHash) return null;
       return { principal, actingFor: row.actingFor, run: row.run, thread: row.thread, askedBy: row.askedBy, once: row.once };
+    },
+    answered(taskId) {
+      const state = d.holdState?.(taskId);
+      return state === undefined || state === "held" ? undefined : state === "approved" ? "approved" : "closed";
     },
     verify(token, a) {
       const claims = claimsOf(d, token);
@@ -833,11 +845,11 @@ export function moduleOutward(
 }
 
 /** The gate module's reading of what a call points at (modules/gate/stands.ts), read as the one who asked; what they cannot open, as `call` reads. */
-export function moduleStands(exports: ReadonlyMap<string, Record<string, unknown>>, readAs: ReadAs, call: GateHookDeps["call"], wordsAlong?: Ctx["wordsAlong"]): GateHookDeps["stands"] {
+export function moduleStands(exports: ReadonlyMap<string, Record<string, unknown>>, readAs: ReadAs, call: GateHookDeps["call"], ports: Pick<Ctx, "wordsAlong" | "moveLook"> = {}): GateHookDeps["stands"] {
   const read = exports.get("gate")?.["standsFor"];
   if (typeof read !== "function") return undefined;
-  const look = read as (ctx: { call: typeof call; readAs: ReadAs; wordsAlong?: Ctx["wordsAlong"] }, cap: string, input: unknown, who: Asker) => Promise<{ mark: string; unread: boolean }>;
-  return (who, cap, input) => look({ call, readAs, ...(wordsAlong ? { wordsAlong } : {}) }, cap, input, { principal: who.principal, actingFor: who.actingFor });
+  const look = read as (ctx: { call: typeof call; readAs: ReadAs } & typeof ports, cap: string, input: unknown, who: Asker) => Promise<{ mark: string; unread: boolean }>;
+  return (who, cap, input) => look({ call, readAs, ...ports }, cap, input, { principal: who.principal, actingFor: who.actingFor });
 }
 
 /**
@@ -888,7 +900,7 @@ export function moduleWhens(
   /** What the caller may do with an agent, by the kernel's own answer. */
   mayWithAgent?: MayWithAgent,
   /** Who may open what, for what an agent saves into a folder. */
-  saveReach?: Omit<SaveReach, "mailboxesOf" | "printed">,
+  saveReach?: MoveReach,
 ): NonNullable<GateHookDeps["evaluators"]> {
   const out: NonNullable<GateHookDeps["evaluators"]> = {};
   // How the Space sends email is set by one setting (mail.provider). An agent changing it, or putting it back to its default, waits for a person; every other setting, and a person's own change, goes straight through.
@@ -915,7 +927,7 @@ export function moduleWhens(
     const at = db();
     if (!at) throw new Error("The pages on this folder could not be read.");
     return alsoShown(at, folderId);
-  }, saveReach && ((from, toFolder, asker) => pagesWiden(saveReach, from, toFolder, asker) || newReaders(saveReach, from, { type: "folder", id: toFolder }, asker).length > 0), saveReach && {
+  }, saveReach && ((from, toFolder, asker, moved) => pagesWiden(saveReach, from, toFolder, asker) || newReaders(saveReach, from, { type: "folder", id: toFolder }, asker).length > 0 || (moved && newChangers(saveReach, from, { type: "folder", id: toFolder }, asker).length > 0)), saveReach && {
     inside: (id) => {
       const at = db();
       if (!at) throw new Error("What is in the Trash could not be read.");

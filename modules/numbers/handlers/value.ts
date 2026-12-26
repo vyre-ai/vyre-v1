@@ -1,8 +1,8 @@
 // The number itself, and the numbers a person types in.
-import { countRule, dayOf } from "./count.ts";
+import { countOwnTasks, countRule, dayOf } from "./count.ts";
 import { asker, codeOf, ensure, inForce, keyOf, opens, insider, managesSpace, removed, meaningOf, one, raise, requireAsker, seesMeanings } from "../projections.ts";
 import { validZone } from "../../../lib/zones.ts";
-import type { NumbersCtx } from "../projections.ts";
+import type { NumbersCtx, Row } from "../projections.ts";
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const CHANGED = "The list or a field this number is counted from has changed. Its meaning needs a new look.";
@@ -26,8 +26,11 @@ export async function value(ctx: NumbersCtx, input: { name: string; from?: strin
   const zone = await companyZone(ctx);
   const today = dayOf(ctx.now(), zone);
   const key = keyOf(input.name);
-  const own = input.mine ? one(ctx.db, "SELECT * FROM numbers_personal WHERE key = ? AND person = ?", key, asker(ctx)) : undefined;
-  const row = own ?? (seesMeanings(ctx) ? inForce(ctx.db, key) : undefined);
+  const personal = one(ctx.db, "SELECT * FROM numbers_personal WHERE key = ? AND person = ?", key, asker(ctx));
+  const company = seesMeanings(ctx) ? inForce(ctx.db, key) : undefined;
+  // your own meaning answers when you ask for it, and when the company has none
+  const own = input.mine || !company ? personal : undefined;
+  const row = own ?? company;
   if (!row) {
     // a guest hears nothing of what is waiting
     const waiting = insider(ctx) && one(ctx.db, "SELECT name FROM numbers_suggestion WHERE key = ?", key);
@@ -61,8 +64,10 @@ export async function value(ctx: NumbersCtx, input: { name: string; from?: strin
   // a list shows what is in it now: how many there were on an earlier day is not something it can say
   if (rule.by === undefined && input.to !== undefined && input.to < today)
     return { known: false, why: "This is counted as it stands today, so there is no figure for an earlier day.", ...says };
+  if (rule.kind === "tasks" && !asker(ctx).startsWith("usr_"))
+    return { known: false, why: "This is counted for each person, so it cannot be shown here.", ...says };
   try {
-    const counted = await countRule(ctx, rule, zone, input.from, input.to);
+    const counted = rule.kind === "tasks" ? await countOwnTasks(ctx, asker(ctx)) : await countRule(ctx, rule, zone, input.from, input.to);
     return { ...counted, ...says };
   } catch (e) {
     const code = codeOf(e);
@@ -73,20 +78,45 @@ export async function value(ctx: NumbersCtx, input: { name: string; from?: strin
   }
 }
 
+/** A number nobody has given a meaning yet: an admin saying what it is makes it a company number, typed by hand, with those plain words. Nothing is counted by this, so there is no rule to
+ *  approve, and words somebody suggested stay waiting: they are put in force only by an approval, where they are read. */
+function newTyped(ctx: NumbersCtx, key: string, name: string, person: string): Row {
+  if (!key) return raise(ctx, "validation.precondition_failed", "Give the number a name.");
+  if (!managesSpace(ctx)) return raise(ctx, "permission.no_grant", "Only an admin can add a new company number.");
+  const waiting = ctx.db.all("SELECT * FROM numbers_suggestion WHERE key = ?", key) as Row[];
+  if (waiting.some((s) => meaningOf(s).rule.kind !== "typed"))
+    return raise(ctx, "validation.precondition_failed", "A way to count this number is waiting. Approve it or turn it down first.");
+  // as with approving: what an agent proposed is not put in force by an agent
+  if (ctx.principal.kind !== "person" && waiting.some((s) => !String(s["by_id"]).startsWith("usr_")))
+    return raise(ctx, "permission.no_grant", "An agent suggested this, so a person types the first figure or approves it on the Dashboard.");
+  ctx.db.run(
+    "INSERT INTO numbers_meaning (key, version, name, sentence, rule, keeper, approved_by, approved_at) VALUES (?, 1, ?, ?, ?, ?, ?, ?)",
+    key,
+    name,
+    `${name}, typed in by hand`,
+    JSON.stringify({ kind: "typed" }),
+    person,
+    person,
+    ctx.now(),
+  );
+  ctx.emit("numbers.approved", key, { name: key, version: 1 });
+  return inForce(ctx.db, key)!;
+}
+
 export async function typeIn(ctx: NumbersCtx, input: { name: string; value: number; on?: string }) {
   ensure(ctx.db);
   const person = await requireAsker(ctx, "Only a person, or their agent when they ask, can type a number in.");
   checkDays(ctx, input.on);
+  const today = dayOf(ctx.now(), await companyZone(ctx));
+  const day = input.on ?? today;
+  if (day > today) return raise(ctx, "validation.precondition_failed", "That day has not happened yet.");
   const key = keyOf(input.name);
-  const row = inForce(ctx.db, key);
-  if (!row || meaningOf(row).rule.kind !== "typed")
+  const row = inForce(ctx.db, key) ?? newTyped(ctx, key, input.name.trim(), person);
+  if (meaningOf(row).rule.kind !== "typed")
     return raise(ctx, "validation.precondition_failed", "This number is not one a person types in.");
   const keeper = meaningOf(row).keeper;
   if (keeper !== person && !managesSpace(ctx))
     return raise(ctx, "permission.no_grant", "Only who keeps this number, or an admin, can type it in.");
-  const today = dayOf(ctx.now(), await companyZone(ctx));
-  const day = input.on ?? today;
-  if (day > today) return raise(ctx, "validation.precondition_failed", "That day has not happened yet.");
   ctx.db.run(
     "INSERT INTO numbers_reading (key, day, value, by_id, at) VALUES (?, ?, ?, ?, ?)",
     key,

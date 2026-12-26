@@ -44,7 +44,7 @@ const mine = registry.capabilities.filter((c) => c.module === "agents");
 const h = handlers as unknown as Record<string, (ctx: Harness["ctx"], input: any) => Promise<any>>;
 
 test("the handler table covers exactly the 122 capabilities of the agents manifest", () => {
-  assert.equal(mine.length, 124); // agents.set_chief (Chief of Staff); agents.fresh_start.move_files (the files people kept move out first); agents.fresh_start.preview (what a fresh start would take); agents.line (who made a helper, for one money limit with its maker); agents.exists (a TV draws only a real agent); agents.outside.give_back; agents.instruction.list, agents.instruction.remove, agents.team.set and agents.draft (team page); agents.delete_for_good, agents.delete_preview and agents.trash.list (F77); 109 and agents.routine.fire (P1 step 4); 105 with the nine of install-from-link and agent skills (wip/l-install); agents.people_summary and agents.pause_person (l-consolidate), then 68, agents.config.may_save (l-agenttoml), the eight Connections of l-connections, agents.assistant_of (l-meetings) and the fifteen skill scopes of l-skills2, agents.instruction.append (lessons), agents.share_class (the Space browser)
+  assert.equal(mine.length, 125); // agents.fresh_start.run (every agent and chat goes); agents.set_chief (Chief of Staff); agents.fresh_start.move_files (the files people kept move out first); agents.fresh_start.preview (what a fresh start would take); agents.line (who made a helper, for one money limit with its maker); agents.exists (a TV draws only a real agent); agents.outside.give_back; agents.instruction.list, agents.instruction.remove, agents.team.set and agents.draft (team page); agents.delete_for_good, agents.delete_preview and agents.trash.list (F77); 109 and agents.routine.fire (P1 step 4); 105 with the nine of install-from-link and agent skills (wip/l-install); agents.people_summary and agents.pause_person (l-consolidate), then 68, agents.config.may_save (l-agenttoml), the eight Connections of l-connections, agents.assistant_of (l-meetings) and the fifteen skill scopes of l-skills2, agents.instruction.append (lessons), agents.share_class (the Space browser)
   assert.deepEqual(Object.keys(h).sort(), mine.map((c) => c.name).sort());
   for (const c of mine) assert.equal(typeof h[c.name], "function", c.name);
 });
@@ -377,6 +377,23 @@ const scenarios: Scenario[] = [
   {
     cap: "agents.fresh_start.move_files",
     run: (hn) => h["agents.fresh_start.move_files"]!({ ...hn.ctx, left: { spaceOwner: () => "usr_other" } } as never, {}),
+    expect: "permission.role_lacks_permission",
+  },
+  {
+    cap: "agents.fresh_start.run",
+    run: (hn) =>
+      h["agents.fresh_start.run"]!({ ...hn.ctx, left: { spaceOwner: () => hn.ctx.principal.id } } as never, { space: hn.ctx.space, confirm: true }),
+  },
+  {
+    cap: "agents.fresh_start.run",
+    run: (hn) =>
+      h["agents.fresh_start.run"]!({ ...hn.ctx, left: { spaceOwner: () => hn.ctx.principal.id } } as never, { space: "spc_other", confirm: true }),
+    expect: "validation.precondition_failed",
+  },
+  {
+    cap: "agents.fresh_start.run",
+    run: (hn) =>
+      h["agents.fresh_start.run"]!({ ...hn.ctx, left: { spaceOwner: () => "usr_other" } } as never, { space: hn.ctx.space, confirm: true }),
     expect: "permission.role_lacks_permission",
   },
   { cap: "agents.trash.list", run: (hn) => h["agents.trash.list"]!(hn.ctx, {}) },

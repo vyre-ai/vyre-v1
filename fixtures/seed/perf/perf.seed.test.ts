@@ -45,8 +45,8 @@ test("the ci perf Space is built through capabilities and holds its sizes", asyn
   assert.equal(count(s.dir, "type = 'task.created'"), PERF_SIZES.ci.tasks, "the tasks");
   assert.equal(
     count(s.dir, "type = 'resource.created' AND json_extract(CAST(payload AS TEXT), '$.type') = 'channel'"),
-    PERF_SIZES.ci.channels + 1,
-    "the channels, and #vyre, the home channel the host makes in every Space",
+    PERF_SIZES.ci.channels,
+    "the channels, and none the host made by itself",
   );
   assert.equal(
     count(s.dir, "type = 'principal.created' AND json_extract(CAST(payload AS TEXT), '$.kind') = 'agent'"),

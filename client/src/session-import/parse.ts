@@ -5,6 +5,8 @@ export interface SessionSource {
   provider: SessionApp;
   sessionId: string;
   sessionKey: string;
+  /** The folder of the Claude account it is from (~/.claude, ~/.claude-work). */
+  account?: string | null;
   cwd?: string | null;
   title?: string | null;
   updatedAt?: string | null;

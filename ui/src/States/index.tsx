@@ -9,7 +9,8 @@ import type { ErrorProps, StateIcon, StateProps } from "./props.ts";
 export type { StateProps, StateIcon } from "./props.ts";
 
 /** Event name the Report a problem sheet (P-L9_16) listens for. The frozen props carry no report handler. */
-export const REPORT_PROBLEM_EVENT = "vyre:report-problem";
+import { REPORT_PROBLEM_EVENT } from "./report-event.ts";
+export { REPORT_PROBLEM_EVENT };
 
 // 16px viewBox paths, from VyreUI.empty in the prototype.
 export const ICON_PATHS: Record<StateIcon, string[]> = {

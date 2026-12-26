@@ -146,7 +146,6 @@ test("golden 2: accepting makes the account, the role, Everyone and the invite's
       "invites.accept_create_account",
       "access.roles.assign",
       "access.groups.add_member",
-      "channels.home_join",
       "access.groups.add_member",
       "projects.members.set",
       "channels.members.add",
@@ -193,7 +192,6 @@ test("golden 2: accepting makes the account, the role, Everyone and the invite's
     [
       "role:rol_admin",
       "group:grp_everyone",
-      "home",
       "group:grp_sales",
       "project:prj_a",
       "channel:chn_a",

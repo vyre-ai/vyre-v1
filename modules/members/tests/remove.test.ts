@@ -219,6 +219,15 @@ test("the plan can choose: a named person gets the records, private chats are de
   assert.equal(got["files"]!.to, "usr_admin", "kinds the plan leaves out take the default");
 });
 
+test("whoever gets the agents is asked about too, so the AI teammate of a project closed to them does not go there", async () => {
+  const h = world();
+  const a = h.as("usr_admin");
+  let takers: readonly string[] = [];
+  const owned = { ...a.owned!, handOnClosedProjects: async (_gone: string, to: readonly string[]) => void (takers = to) };
+  await handlers["members.remove"]({ ...a, owned }, { personId: "usr_bob", plan: [{ kind: "agents", action: "reassign", to: "usr_cara" }] });
+  assert.ok(takers.includes("usr_cara"), String(takers));
+});
+
 test("a bad plan is refused whole, before anything is touched", async () => {
   const h = world();
   const a = h.as("usr_admin");

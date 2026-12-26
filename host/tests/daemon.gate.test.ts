@@ -321,7 +321,7 @@ test("daemon.gate: an approval minted for another payload releases nothing", asy
   }
 });
 
-test("daemon.gate: an agent acting for a member, approved by the owner, resumes as that agent for that member and never with the owner's rights", async () => {
+test("daemon.gate: an agent acting for a member, approved by that member, resumes as that agent for that member and never with more rights; the owner cannot open the card", async () => {
   const net = resend();
   const d = await boot(seededDir(), net);
   try {
@@ -335,11 +335,24 @@ test("daemon.gate: an agent acting for a member, approved by the owner, resumes 
       SANA,
       "the row keeps whom the agent acted for",
     );
-    const released = await call(d, "/v1/gate/release", {
+    const post = (as: Record<string, string>, path: string, body: unknown) =>
+      fetch(`${d.url}${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${d.token}`, ...as },
+        body: JSON.stringify(body),
+      });
+    const asSana = { "x-test-as": "member" };
+    // the card is the member's own: the owner was not asked, so to them it is not there and their yes releases nothing
+    assert.equal((await post({}, "/v1/tasks/get", { taskId: task })).status, 404, "the owner cannot open the card");
+    const byOwner = await post({}, "/v1/gate/release", { holdId: hold!.id, taskId: task, approvalToken: approvalFor(hold!, task) });
+    assert.notEqual(byOwner.status, 200, "the owner's yes releases nothing");
+    assert.equal(net.emails.length, 0);
+    assert.equal((await post(asSana, "/v1/tasks/get", { taskId: task })).status, 200, "the member can open it");
+    const released = await post(asSana, "/v1/gate/release", {
       holdId: hold!.id,
       taskId: task,
-      approvalToken: approvalFor(hold!, task),
-    }); // Olivia, the owner, approves
+      approvalToken: approvalFor(hold!, task, SANA),
+    });
     assert.equal(released.status, 200, JSON.stringify(await released.clone().json()));
     assert.deepEqual(
       ranAs,

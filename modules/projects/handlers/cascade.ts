@@ -206,7 +206,7 @@ export async function cascade(ctx: ProjectsCtx, input: In): Promise<unknown> {
 export async function applyCascade(ctx: ProjectsCtx, input: In): Promise<unknown> {
   ensure(ctx.db);
   const p = visible(ctx, input.projectId, "edit");
-  const again = keyed<{ moved: number }>(ctx.db, input.idempotencyKey, "projects.apply_cascade");
+  const again = keyed<{ moved: number }>(ctx, input.idempotencyKey, "projects.apply_cascade");
   if (again) return again;
   const proposal = proposalBy(ctx.db, input.proposalId);
   if (!proposal || proposal.projectId !== p.projectId)
@@ -220,7 +220,7 @@ export async function applyCascade(ctx: ProjectsCtx, input: In): Promise<unknown
     saveProposal(ctx.db, { ...proposal, state: "kept" });
     emitP(ctx, "project.dates_kept", p.projectId, { proposalId: proposal.proposalId });
     const res = { moved: 0 };
-    remember(ctx.db, input.idempotencyKey, "projects.apply_cascade", res);
+    remember(ctx, input.idempotencyKey, "projects.apply_cascade", res);
     return res;
   }
   // only a person applies: the agent that proposed it, or an automation, waits for one
@@ -254,6 +254,6 @@ export async function applyCascade(ctx: ProjectsCtx, input: In): Promise<unknown
   saveProposal(ctx.db, { ...proposal, state: "applied" });
   emitP(ctx, "project.cascade_applied", p.projectId, { proposalId: proposal.proposalId, moved: proposal.moves.length });
   const res = { moved: proposal.moves.length };
-  remember(ctx.db, input.idempotencyKey, "projects.apply_cascade", res);
+  remember(ctx, input.idempotencyKey, "projects.apply_cascade", res);
   return res;
 }

@@ -15,7 +15,8 @@ import type { CredentialFile, ExecResult, ExecSpec, Roots, Sandbox, SandboxSpec 
 import { toolProxyEnv } from "../egress-policy.ts";
 import { sshFiles } from "../engine-access.ts";
 import type { EngineAccess } from "../engine-access.ts";
-import { keptPlaces, placesOf } from "../self-run.ts";
+import { closedOf, opensAt, placesOf } from "../self-run.ts";
+import type { Mount } from "../self-run.ts";
 import { GUEST_BRIDGE, GUEST_CONNECT, GUEST_DIR, GUEST_PORT, GUEST_SOCKET } from "./guest.ts";
 import { startNetWall } from "./host.ts";
 import type { NetWall, NetWallOptions } from "./host.ts";
@@ -55,24 +56,18 @@ export interface BwrapWallOptions {
   basePath?: string;
 }
 
-/** Where the open folders are mounted, the outer ones first. One that is a link inside another is opened where it leads: nothing can be mounted on a link. */
-function openedAt(rw: readonly string[]): string[] {
-  const at = new Set<string>();
-  for (const p of [...rw].sort((a, b) => a.length - b.length)) at.add([...at].some((r) => p.startsWith(`${r}/`)) ? placesOf(p, at).real : p);
-  return [...at];
-}
-
 /**
  * The folders between an open one and something closed (or read only) inside it, outermost first. Each is bound onto itself: the system refuses to rename or remove a folder something is mounted on. Without
  * this a program moves `~/.local/share` away, and the next turn closes the old name while Vyre's data lies open under the new one.
  */
-function heldBetween(opened: readonly string[], shut: readonly string[]): string[] {
+function heldBetween(mounts: readonly Mount[], shut: readonly string[]): Mount[] {
   const held = new Set<string>();
-  for (const d of shut)
-    for (const r of opened)
-      if (d.startsWith(`${r}/`) && fs.existsSync(d))
-        for (let p = path.posix.dirname(d); p.length > r.length; p = path.posix.dirname(p)) held.add(p);
-  return [...held].sort((a, b) => a.length - b.length);
+  for (const d of shut) {
+    if (!opensAt(mounts, d) || !fs.existsSync(d)) continue;
+    for (let p = path.posix.dirname(d); opensAt(mounts, p) && !held.has(p); p = path.posix.dirname(p)) held.add(p);
+  }
+  // in a folder that is read only nothing is moved, and a mount holds itself
+  return [...held].filter((p) => opensAt(mounts, p)!.rw && !mounts.some((m) => m.path === p)).map((p) => ({ path: p, from: p, rw: true }));
 }
 
 export interface WalledCommand {
@@ -138,18 +133,17 @@ export function bwrapWallCommand(
   const acc = o.access;
   if (acc) {
     // the person's folders and package locations; then over them what stays closed (an empty folder over a folder, /dev/null over a file); then the configs; the work folder and scratch follow
-    const rw = openedAt(acc.rw);
-    const stops = new Set(rw);
-    const real = (p: string): string => placesOf(p, stops).real;
-    const inside = (p: string): boolean => rw.some((r) => p === r || p.startsWith(`${r}/`));
-    const deny = [...new Set(acc.deny.map(real))];
-    const ro = acc.roFiles.map((p) => (inside(p) ? real(p) : p));
-    const keep = keptPlaces(acc.keep, stops).places.filter((k) => rw.some((r) => k.path.startsWith(`${r}/`) && fs.existsSync(r)) && !deny.some((d) => k.path === d || k.path.startsWith(`${d}/`)));
-    // only what is there can be closed: an empty folder that means nothing is made, a file that is missing is not, because an empty one could change how the person's terminal starts
+    const { mounts, stops, deny, keep } = closedOf(acc);
+    const ro = acc.roFiles.map((p) => (opensAt(mounts, p) ? placesOf(p, stops).real : p));
+    // only what is there can be closed: an empty folder that means nothing is made, a file that is missing is not, because an empty one could change how the person's terminal starts (put-aside.ts looks after those)
     for (const k of keep) if (k.make && !fs.existsSync(k.path)) fs.mkdirSync(k.path, { recursive: true });
-    for (const p of rw) a.push("--bind-try", p, p);
-    for (const p of heldBetween(rw, [...deny, ...ro, ...keep.map((k) => k.path)])) a.push("--bind", p, p);
-    const opened = [...rw, ...programs];
+    // the outer ones first: a mount hides what was mounted inside it before
+    const held = heldBetween(mounts, [...deny, ...ro, ...keep.map((k) => k.path), ...mounts.map((m) => m.path)]);
+    const how = (m: Mount): string => (!m.rw ? "--ro-bind-try" : held.includes(m) ? "--bind" : "--bind-try");
+    for (const m of [...mounts, ...held].sort((x, y) => x.path.length - y.path.length)) a.push(how(m), m.path, m.path);
+    // before what is denied: a folder closed as a whole can have the data folder in it, and mounted later it would show it again
+    for (const k of keep) a.push("--ro-bind-try", k.path, k.path);
+    const opened = [...stops, ...programs];
     const close = (d: string): void => {
       if (!fs.existsSync(d)) return;
       if (fs.statSync(d).isDirectory()) a.push("--tmpfs", d);
@@ -163,7 +157,7 @@ export function bwrapWallCommand(
       a.push("--ro-bind-try", p, p);
       for (const d of deny) if (d.startsWith(`${p}/`)) close(d);
     }
-    for (const p of [...ro, ...keep.map((k) => k.path)]) a.push("--ro-bind-try", p, p);
+    for (const p of ro) a.push("--ro-bind-try", p, p);
     if (acc.sshAuthSock && fs.existsSync(acc.sshAuthSock)) a.push("--bind", acc.sshAuthSock, acc.sshAuthSock);
   }
   for (const m of checked.mounts) a.push(m.mode === "rw" ? "--bind" : "--ro-bind", m.host, m.host);

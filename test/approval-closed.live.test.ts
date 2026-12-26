@@ -1,4 +1,4 @@
-// What an agent asks a yes for is for the person asked, the person whose agent asks and whoever decides in their place. Ben's agent drafts a private mail: Fiona, and Fiona's Claude Code, find no word of it anywhere.
+// What an agent asks a yes for is for the person asked and the person whose agent asks, and for the owner only when it is put to the owner. Ben's agent drafts a private mail: Fiona, and Fiona's Claude Code, find no word of it anywhere.
 import assert from "node:assert/strict";
 import { addVerifiedSendingDomain } from "../golden/steps/07-agent-gate.ts";
 import { Client, signIn, withOutsideSpace } from "./support/outside-client.ts";
@@ -75,8 +75,7 @@ withOutsideSpace("a request for a yes is read by those it is about, and by nobod
     for (const cap of ["tasks.get", "tasks.history", "tasks.list", "tasks.index"]) assert.ok(seen.some((x) => x.startsWith(cap)), `${cap}: ${seen.join(", ")}`);
   };
   lists(his);
-  // the owner decides in Ben's place when he is away
-  lists(await found(asPerson(owner)));
+  assert.deepEqual(await found(asPerson(owner)), [], "the owner of the Space, who is not asked");
   const his1 = JSON.stringify(await bens.use("tasks_get", { taskId }));
   assert.match(his1, SECRET, "the agent that asks reads its own request");
 
@@ -94,7 +93,7 @@ withOutsideSpace("a request for a yes is read by those it is about, and by nobod
   // given to Fiona, it is hers to read; taken back, it is closed to her again
   await data("tasks.assign", ben, { taskId, slot: "approver", to: { kind: "person", id: FIONA }, idempotencyKey: key() });
   assert.equal((await s.call("tasks.get", fiona, { taskId })).status, 200, "whoever it is handed to reads it");
-  await data("tasks.assign", owner, { taskId, slot: "approver", to: { kind: "person", id: BEN }, idempotencyKey: key() });
+  await data("tasks.assign", fiona, { taskId, slot: "approver", to: { kind: "person", id: BEN }, idempotencyKey: key() });
   assert.notEqual((await s.call("tasks.get", fiona, { taskId })).status, 200, "and no longer when it is somebody else's");
 
   // the held request learns who it waits for from the hand-over, a moment later

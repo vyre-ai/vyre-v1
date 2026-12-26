@@ -135,7 +135,10 @@ export function toAccessEvent(e: { seq: number; type: string; payload: unknown }
  * Ruling 70: `authorize` answers from the access module's snapshot. `fold` keeps the seed-shaped fold as the snapshot until the module's is adopted (boot, before the first call)
  * and as the answer if the module cannot be reached; `adopt` swaps the module's snapshot in, and `snap` is whichever is current.
  */
-export function createAccess(makerOf: (agentId: string) => string | undefined = () => undefined): {
+export function createAccess(
+  makerOf: (agentId: string) => string | undefined = () => undefined,
+  automationOwnerOf: (automationId: string) => string | undefined = () => undefined,
+): {
   readonly snap: AccessSnapshot;
   fold(e: FoldableEvent): void;
   mark(ids: readonly string[]): void;
@@ -155,6 +158,7 @@ export function createAccess(makerOf: (agentId: string) => string | undefined = 
   return {
     get snap() {
       current.makerOf = makerOf;
+      current.automationOwnerOf = automationOwnerOf;
       return current;
     },
     fold(e) {

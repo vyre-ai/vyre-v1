@@ -8,7 +8,7 @@ interface TypeDetail {
 
 export async function checkRule(ctx: NumbersCtx, rule: Rule): Promise<Rule> {
   const bad = (why: string): never => raise(ctx, "validation.precondition_failed", why);
-  if (rule.kind === "typed") return { kind: "typed" };
+  if (rule.kind !== "records") return { kind: rule.kind };
   if (!rule.type) return bad("Say which list this number is counted from.");
   const detail = (await ctx.call("schema.types.get", { type: rule.type })) as TypeDetail;
   const fields = new Map((detail.type?.fields ?? []).map((f) => [f.key, f.type]));

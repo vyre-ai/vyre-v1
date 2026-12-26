@@ -44,7 +44,7 @@ import {
   mayStartWaiting,
 } from "./state.ts";
 import { keepsPerson } from "./own-work.ts";
-import { promotionOf } from "../request-words.ts";
+import { denyPromotion, promotionOf } from "../request-words.ts";
 import type { Policy } from "../projections.ts";
 import { syncThread } from "./thread.ts";
 import { markResumed } from "./resume.ts";
@@ -249,7 +249,7 @@ export async function act(ctx: TasksCtx, input: In): Promise<unknown> {
   if (promotionId !== undefined && (key === "approve" || key === "reject")) {
     if (!ctx.call) raise(ctx, "internal.unavailable", "Memory is not available right now.", { service: "call" });
     if (key === "approve") await ctx.call("memory.promotion.approve", { promotionId });
-    else await ctx.call("memory.promotion.reject", clean({ promotionId, note: note || undefined }));
+    else await denyPromotion(ctx, promotionId, note);
     const now = getTask(ctx, t.id);
     if (!isOpen(now.state)) return { task: out(ctx, now), result };
   }

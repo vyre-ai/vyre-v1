@@ -1,4 +1,5 @@
 // The repository a chat was working in: its top folder and its remote address, never with a password in it. Bounded, so a slow disk cannot hold the finder up.
+use crate::session_place::plain;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -28,19 +29,33 @@ impl RepoProbeCache {
     }
 }
 
+/// The project that `folder` is a second work copy of (git worktree), when the copy itself is `within` the places asked about. Read from the small file git leaves there, so it takes no room from the lookups above.
+pub fn work_copy_of(folder: &str, within: impl Fn(&str) -> bool) -> Option<String> {
+    let folder = Path::new(folder).canonicalize().ok()?;
+    let top = folder.ancestors().take_while(|dir| within(&dir.to_string_lossy())).find(|dir| dir.join(".git").exists())?;
+    let mark = top.join(".git");
+    if !std::fs::metadata(&mark).is_ok_and(|m| m.is_file() && m.len() <= 8192) { return None; }
+    let text = std::fs::read_to_string(mark).ok()?;
+    let own = top.join(text.strip_prefix("gitdir:")?.trim()).canonicalize().ok()?;
+    let copies = own.parent().filter(|dir| dir.ends_with("worktrees"))?;
+    let main = copies.parent().filter(|dir| dir.ends_with(".git"))?.parent()?;
+    Some(plain(&main.to_string_lossy()))
+}
+
 pub fn local_repo_metadata(cwd: &str) -> Option<(String, Option<String>)> {
     local_repo_metadata_until(cwd, Instant::now() + Duration::from_secs(2))
 }
 
 fn local_repo_metadata_until(cwd: &str, deadline: Instant) -> Option<(String, Option<String>)> {
     let cwd = PathBuf::from(cwd).canonicalize().ok().filter(|path| path.is_dir())?;
+    let cwd = PathBuf::from(plain(&cwd.to_string_lossy()));
     let root = git_output(&cwd, &["rev-parse", "--show-toplevel"], deadline)?;
     if !root.status.success() { return None; }
     let root = String::from_utf8(root.stdout).ok()?.trim().to_string();
     if root.is_empty() { return None; }
     let remote = git_output(&cwd, &["config", "--get", "remote.origin.url"], deadline)
         .filter(|output| output.status.success()).and_then(|output| String::from_utf8(output.stdout).ok()).map(|value| value.trim().to_string()).filter(|value| !value.is_empty() && value.len() <= 2048);
-    Some((root, safe_git_remote(remote)))
+    Some((plain(&root), safe_git_remote(remote)))
 }
 
 fn git_output(cwd: &Path, args: &[&str], budget_deadline: Instant) -> Option<Output> {

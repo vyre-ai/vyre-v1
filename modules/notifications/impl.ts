@@ -235,6 +235,10 @@ async function planTask(ctx: NotifCtx, e: Ev): Promise<SendIn[]> {
   if (e.name === "task.nudged") {
     const to = typeof p.notify === "string" && p.notify.startsWith("usr_") ? p.notify : "";
     if (to === "" || p.why === "idle_agent") return []; // an agent that went quiet is the engine's to escalate, with an Unblock task
+    if (p.quiet === true) return []; // told together with the others: one notice says how many
+    if (typeof p.many === "number")
+      // it opens Needs you, where they all stand
+      return [{ to, kind: "approval.backstop", subject, title: `${p.many} tasks`, collapseKey: `approval.backstop:many:${to}` }];
     if (p.why === "still_unseen") {
       // whoever asked hears that it was not seen, by name; several tasks for the same person collapse into one line
       const holder = (await taskOf(ctx, taskId))?.assigned?.id;

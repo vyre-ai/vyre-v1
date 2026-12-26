@@ -15,6 +15,8 @@ export interface Ask {
   urgent?: string;
   /** A goal that waits for its Start: its id. */
   start?: string;
+  /** What that Start also allows, as a sentence. */
+  allows?: string;
 }
 
 /** One project as a card on Home: the outcome, its trajectory and one word, what is happening, the question if one waits, the money if any was spent. */
@@ -125,7 +127,7 @@ export interface Thread {
   /** Your message that called an agent who is not in this chat (../room/absent.ts). */
   absent?: Absent | null;
   /** The goals of this chat that are still a draft (../start.ts). */
-  drafts?: Record<string, boolean>;
+  drafts?: Record<string, string[] | false>;
   /** The question pinned above the composer when this thread needs the person. */
   ask?: Ask;
 }
@@ -133,6 +135,8 @@ export interface Thread {
 /** One thing waiting for the person, in full: what it is, what it would do, the choices, and why it reached them. */
 export interface AskFull {
   id: string;
+  /** What Start also allows, as a sentence. */
+  allows?: string;
   /** What Start will begin, step by step. */
   plan?: string[];
   /** The name of `by`, when the faces do not know it. */
@@ -141,6 +145,8 @@ export interface AskFull {
   kind?: string;
   /** Which choice says no: pressing the button with it chosen refuses, with a reason. */
   no?: number;
+  /** The one answer there is, with nothing to refuse: the server's word for it (tasks.act) and the button's label. */
+  only?: { key: string; label: string };
   /** It must be read whole before a yes: the one button opens where it can be read, and nothing is answered from this card. */
   open?: { kind: 'chat' | 'project' | 'link'; id: string };
   /** Whether the person can answer in their own words: "only" is a question with no choices, "none" has no way to send words. */
@@ -420,6 +426,8 @@ export interface ProjectState {
   overview: Array<[string, string[]]>;
   /** Still a draft that this person may start. */
   draft?: boolean;
+  /** What Start of that draft also allows, in words. */
+  allows?: string[];
   /** "$600", while the goal is a draft and has a budget. */
   budget?: string;
   /** The lead by name, while the goal is a draft. */

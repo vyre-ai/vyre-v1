@@ -77,8 +77,15 @@ const fromRole = (g: GrantRec): boolean =>
   (g.key.startsWith("role:") && g.row.resource_type === "space") || g.row.source?.startsWith("role:") === true;
 /** What an Automation's grant on a channel is good for: the post, and channels.get, which finds the main chat of a step that names only the channel (its name, topic and people, no message). */
 const POSTS: ReadonlySet<string> = new Set(["chat.post", "channels.get"]);
+/** Does the owner of the Automation this grant was made for work here now: neither suspended or gone, nor a guest? */
+function ownerWorksHere(snap: AccessSnapshot, source: string): boolean {
+  const id = snap.automationOwnerOf?.(source.slice(FOR_AUTOMATION.length));
+  const owner = id === undefined ? null : snap.info(id);
+  return owner !== null && owner.p.status === "active" && !owner.guest;
+}
 /** Grants in `list` that name this subject, reach the needed level, are live, and whose conditions hold for this request (module state, not a closure: the hot path allocates nothing here). */
 function collect(
+  snap: AccessSnapshot,
   list: readonly GrantRec[],
   s: SubjectInfo,
   need: number,
@@ -105,8 +112,8 @@ function collect(
     if (g.row.source === "audience" && g.row.resource_type === "agent" && g.key.startsWith("role:")) continue;
     // somebody a person put on the task of a private agent sees the task and its chat, not the agent's runs on it; a guest is not let in this way
     if (notNamed && g.row.source === ON_TASK) continue;
-    // a company Automation posts in the channel its step names and never reads there. A check that names no capability gets nothing from this grant
-    if (g.row.resource_type === "channel" && g.row.source?.startsWith(FOR_AUTOMATION) && !POSTS.has(req.cap ?? "")) continue;
+    // a company Automation posts in the channel its step names and never reads there. A check that names no capability gets nothing from this grant, and it waits while the Automation's owner is suspended or a guest
+    if (g.row.resource_type === "channel" && g.row.source?.startsWith(FOR_AUTOMATION) && (!POSTS.has(req.cap ?? "") || !ownerWorksHere(snap, g.row.source))) continue;
     if (g.exp <= now) {
       sawExpired = true;
       continue;
@@ -316,6 +323,7 @@ function evalSubject(
     const atSpace = chain[i]!.type === "space";
     if (atSpace && closedAtSpace) continue;
     collect(
+      snap,
       l,
       s,
       need,
@@ -327,7 +335,7 @@ function evalSubject(
     );
   }
   const tw = req.action.direct === true || closedAt < chain.length ? undefined : snap.typeWide(res.type);
-  if (tw) collect(tw, s, need, req, res, label);
+  if (tw) collect(snap, tw, s, need, req, res, label);
   const matched = scratch.length;
   // a permission the role lacks may come with the grant (export), or with a setting on the thing itself (anyone who can view may export)
   if (viaGrant) {
@@ -424,7 +432,7 @@ export function sharedThrough(snap: AccessSnapshot, req: Req, types: readonly st
   for (let i = 0; i < chain.length; i++) {
     if (!types.includes(chain[i]!.type)) continue;
     const l = snap.grantsOn(chain[i]!.id);
-    if (l) collect(l, s, need, req, res, label);
+    if (l) collect(snap, l, s, need, req, res, label);
   }
   const held = scratch.length > 0;
   scratch.length = 0;

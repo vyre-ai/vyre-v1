@@ -1,6 +1,7 @@
 // The room's queries and actions mapped to what the product answers today (threads.*, chat.*, engine.*), for the shared live provider (ui/src/v2/provider).
 // In 1.0 a thread is a chat and a project is the scope those chats carry. A name with no mapping is "not available yet" (GAPS.md): the provider answers null or refuses, and the room says so.
 // Times stay as milliseconds here; the room writes "Today" and "9:41 AM" from them with the host's clock and the Space's time zone, so nothing here reads a clock.
+import { invitedOf } from "./invited.ts";
 import { called, ownAssistant } from "./called.ts";
 import { pauseOf } from "../pause.ts";
 import { assistantOf } from "../shell/assistant.ts";
@@ -535,7 +536,7 @@ export const maps: LiveMaps = {
     "room.answer": {
       cap: "tasks.act",
       input: (i) => ({ taskId: str(obj(i)["ask"]).replace(/^ask:/, ""), ...(obj(i)["answer"] === "yes" ? { action: "approve", ...(obj(i)["digest"] ? { digest: str(obj(i)["digest"]) } : {}) } : { action: "reject", note: "Not now" }) }),
-      out: () => ({ ok: true }),
+      out: (raw) => ({ ok: true, ...invitedOf(raw) }),
     },
   },
 };

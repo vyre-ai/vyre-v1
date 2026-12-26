@@ -1,5 +1,5 @@
 import { freshStartFiles } from "./handlers/fresh-start.ts";
-import { freshStartMove, freshStartPlan } from "./handlers/fresh-start-move.ts";
+import { freshStartClose, freshStartMove, freshStartPlan } from "./handlers/fresh-start-move.ts";
 import { tryAll, tryRun } from "../../lib/erase-agent.ts";
 import { eraseFolderTree, folderTreeBytes } from "./handlers/tree.ts";
 import { heldAmong, refuseHeld } from "../../packages/contracts/src/legal-hold.ts";
@@ -63,6 +63,7 @@ export const hostCalls = {
   /** The printout of a fresh start: see handlers/fresh-start.ts. */
   "files.fresh_start": (ctx: Ctx, i: Parameters<typeof freshStartFiles>[1]) => freshStartFiles(ctx, i),
   "files.fresh_start_plan": (ctx: Ctx, i: Parameters<typeof freshStartPlan>[1]) => freshStartPlan(ctx, i),
+  "files.fresh_start_close": (ctx: Ctx, i: Parameters<typeof freshStartClose>[1]) => freshStartClose(ctx, i),
   "files.fresh_start_move": (ctx: Ctx, i: Parameters<typeof freshStartMove>[1]) => freshStartMove(ctx, i),
   /** Delete for good (F77): the agent's folder, its versions and Trash copy, and what Files keeps for it. The access tree and the search index follow the file.purged events and the access step. */
   "files.erase_agent": async (ctx: Ctx, i: { agentId: string; folderId?: string; dry?: boolean }) => {
@@ -106,7 +107,7 @@ export const hostCalls = {
     ),
   }),
   /** Everything files.reassign_owned is about to rename, all of it: the host hands each one over in access first (host/src/seams/people.ts). Folders first. */
-  "files.owned_things": (ctx: HostCallCtx, i: { person: string }): Array<{ type: "folder" | "file"; id: string }> => [
+  "files.owned_things": (ctx: HostCallCtx, i: { person: string; under?: string[] }): Array<{ type: "folder" | "file"; id: string; under?: string }> => i.under ? thingsUnder(ctx, i.person, i.under) : [
     ...ownedRows(
       ctx,
       `SELECT "id" FROM files_folder WHERE "owner" = ? AND "deleted_at" IS NULL AND "system_key" IS NULL AND "root_key" IS NULL`,
@@ -119,27 +120,47 @@ export const hostCalls = {
   ],
   "files.reassign_owned": (
     ctx: HostCallCtx,
-    i: { person: string; kind: string; action: string; to?: string },
+    i: { person: string; kind: string; action: string; to?: string; /** only these */ ids?: string[] },
   ): number => {
     if (i.kind !== "files" || i.action !== "reassign" || !i.to) return 0; // retain: they stay with the person's name on them
     const now = ctx.now();
+    const only = i.ids ? ` AND "id" IN (SELECT value FROM json_each(?))` : "";
+    const ids = i.ids ? [JSON.stringify(i.ids)] : [];
     const a = tryRun(
       ctx.db,
-      `UPDATE files_file SET "owner" = ?, "updated_at" = ? WHERE "owner" = ? AND "deleted_at" IS NULL`,
+      `UPDATE files_file SET "owner" = ?, "updated_at" = ? WHERE "owner" = ? AND "deleted_at" IS NULL${only}`,
       i.to,
       now,
       i.person,
+      ...ids,
     );
     const b = tryRun(
       ctx.db,
-      `UPDATE files_folder SET "owner" = ?, "updated_at" = ? WHERE "owner" = ? AND "deleted_at" IS NULL AND "system_key" IS NULL AND "root_key" IS NULL`,
+      `UPDATE files_folder SET "owner" = ?, "updated_at" = ? WHERE "owner" = ? AND "deleted_at" IS NULL AND "system_key" IS NULL AND "root_key" IS NULL${only}`,
       i.to,
       now,
       i.person,
+      ...ids,
     );
     return a + b;
   },
 };
+/** What the person owns in these folders, however deep, each with the nearest of the folders. */
+function thingsUnder(ctx: HostCallCtx, person: string, under: readonly string[]): Array<{ type: "folder" | "file"; id: string; under: string }> {
+  return ctx.db.all(
+    `WITH RECURSIVE near("type", "id", "at", "found") AS (
+       SELECT 'folder', "id", "parent_id", CASE WHEN "id" IN (SELECT value FROM json_each(?1)) THEN "id" END
+         FROM files_folder WHERE "owner" = ?2 AND "deleted_at" IS NULL AND "system_key" IS NULL AND "root_key" IS NULL
+       UNION ALL
+       SELECT 'file', "id", "folder_id", NULL FROM files_file WHERE "owner" = ?2 AND "deleted_at" IS NULL
+       UNION ALL
+       SELECT n."type", n."id", f."parent_id", CASE WHEN f."id" IN (SELECT value FROM json_each(?1)) THEN f."id" END
+         FROM near n JOIN files_folder f ON f."id" = n."at" WHERE n."found" IS NULL
+     ) SELECT "type", "id", "found" AS "under" FROM near WHERE "found" IS NOT NULL`,
+    JSON.stringify(under),
+    person,
+  ) as Array<{ type: "folder" | "file"; id: string; under: string }>;
+}
 /** The part of the module ctx these calls use. */
 interface HostCallCtx {
   now(): number;

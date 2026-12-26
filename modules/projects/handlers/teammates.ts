@@ -1,7 +1,7 @@
 // projects: teammates (owner ruling 20 Oct 2026). A teammate is an agent with a role on one project: made by asking any agent, with one yes; its home is the project, so it is not on the Agents page;
 // the lead is the default participant in a new chat of the project. No new primitive: this reuses agents (made with projectId) and the project roles (projects.members).
 import { applyRole, removeIfMember } from "./project.ts";
-import { call, ensure, keyed, memberOf, membersOf, raise, remember, tolerant, visible } from "../projections.ts";
+import { call, ensure, keyed, memberOf, membersOf, ownKey, raise, remember, tolerant, visible } from "../projections.ts";
 import type { ProjectsCtx } from "../projections.ts";
 
 interface AgentView {
@@ -41,7 +41,7 @@ export async function teammatesList(ctx: ProjectsCtx, input: In): Promise<unknow
 export async function teammatesCreate(ctx: ProjectsCtx, input: In): Promise<unknown> {
   ensure(ctx.db);
   const p = visible(ctx, input.projectId, "manage");
-  const again = keyed<{ teammate: unknown }>(ctx.db, input.idempotencyKey, "projects.teammates.create");
+  const again = keyed<{ teammate: unknown }>(ctx, input.idempotencyKey, "projects.teammates.create");
   if (again) return again;
   const name = String(input.name ?? "").trim();
   if (name === "") raise(ctx, "validation.bad_input", "Give the teammate a name.");
@@ -55,23 +55,23 @@ export async function teammatesCreate(ctx: ProjectsCtx, input: In): Promise<unkn
         : {}),
       computer: false,
       projectId: p.projectId,
-      idempotencyKey: `${input.idempotencyKey}:agent`,
+      idempotencyKey: `${ownKey(ctx, String(input.idempotencyKey))}:agent`,
     },
-    { idempotencyKey: `${input.idempotencyKey}:agent` },
+    { idempotencyKey: `${ownKey(ctx, String(input.idempotencyKey))}:agent` },
   );
   // the share below goes through with no second question (share-asks.ts), so it is only ever for a helper of this project: a key used before can answer with an agent that was there already
   if (made.agent.teammateOf !== p.projectId)
     raise(ctx, "validation.precondition_failed", "That key was already used. Try again with a new one.");
   await applyRole(ctx, p, made.agent.agentId, input.role);
   const res = { teammate: await rowFor(ctx, p.projectId, made.agent.agentId, input.role) };
-  remember(ctx.db, input.idempotencyKey, "projects.teammates.create", res);
+  remember(ctx, input.idempotencyKey, "projects.teammates.create", res);
   return res;
 }
 
 export async function teammatesRemove(ctx: ProjectsCtx, input: In): Promise<unknown> {
   ensure(ctx.db);
   const p = visible(ctx, input.projectId, "manage");
-  const again = keyed<{ removed: boolean }>(ctx.db, input.idempotencyKey, "projects.teammates.remove");
+  const again = keyed<{ removed: boolean }>(ctx, input.idempotencyKey, "projects.teammates.remove");
   if (again) return again;
   const m = memberOf(ctx.db, p.projectId, input.agentId);
   if (!m || m.kind !== "agent") return { removed: false };
@@ -79,6 +79,6 @@ export async function teammatesRemove(ctx: ProjectsCtx, input: In): Promise<unkn
   const got = await tolerant<{ agent?: AgentView }>(ctx, "agents.get", { agentId: m.principal }, {});
   if (got.agent?.teammateOf === p.projectId) await call(ctx, "agents.delete", { agentId: m.principal });
   const res = { removed: true };
-  remember(ctx.db, input.idempotencyKey, "projects.teammates.remove", res);
+  remember(ctx, input.idempotencyKey, "projects.teammates.remove", res);
   return res;
 }

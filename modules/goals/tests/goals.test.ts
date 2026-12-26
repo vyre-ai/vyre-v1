@@ -81,6 +81,7 @@ test("an agent drafts, the owner presses Start: no grant before the press, the d
   assert.equal(w.woken().length, 0);
   const card = w.state.posts.find((p) => p.threadId === "thr_chat")!;
   assert.equal(card.blocks![0]!.data.kind, "draft");
+  assert.deepEqual(card.blocks![0]!.data["permissions"], ["Send an email, to anyone, noted as \"Send email from the Lab template\""], "the message says what is really allowed");
   assert.deepEqual(card.blocks![0]!.data.plan, ["Ask Alina for two reels (Ask Alina for two reels worked for Lab 7)"]);
   await assert.rejects(w.call("goals.confirm", { goalId: goal.id }, lead), /Only the owner starts a goal/);
   const feed = (await w.call("goals.activity", { goalId: goal.id }, owner)).activity as Array<{
@@ -185,6 +186,21 @@ test("the source rises to the finish line: done, honest summary, one last wake-u
   assert.equal(past.goals[0].retro.summary, retro.summary);
 });
 
+test("a person ends a goal whose main task they do not hold: the server closes that task, so the finished goal leaves nothing open", async () => {
+  for (const [cap, outcome, state] of [["goals.finish", "done", "done"], ["goals.stop", "stopped", "canceled"]] as const) {
+    const w = world({ count: 7 });
+    const { goal } = await w.call("goals.create", labGoal({ projectId: "prj_lab9" }), owner);
+    const root = w.state.tasks.get(goal.rootTaskId)!;
+    root.assigned = { kind: "agent", id: LEAD };
+    root.state = "in_review";
+    await w.call(cap, { goalId: goal.id }, owner);
+    assert.equal(root.state, "in_review", "the person's own call may not close it");
+    assert.deepEqual(await w.done({ goalId: goal.id, outcome }), [goal.id]);
+    assert.equal(root.state, state);
+    assert.deepEqual(await w.done({ goalId: goal.id, outcome }), [], "a second time there is nothing to do");
+  }
+});
+
 test("two readers reach the finish line at once (the clock and a read of the number): the goal ends once and the lead keeps its one retrospective wake-up", async () => {
   const w = world({ count: 250 });
   const { goal } = await w.call("goals.create", labGoal({ projectId: "prj_lab8" }));
@@ -248,6 +264,32 @@ test("stuck after N flat check-ins: the reason in plain words, the owner hears o
   assert.equal(out.goal.statusReason, "Every step waits on the email approval.");
 });
 
+test("the owner cannot do what a stuck goal asks: its agent hears it and may ask for something else; the same question never comes back", async () => {
+  const w = world({ count: 212 });
+  const { goal } = await w.call("goals.create", labGoal());
+  await w.call("goals.plan", { goalId: goal.id, children: [step("a", "Remind Lab 7")] }, lead);
+  await answer(w, goal.id);
+  const cards = () => [...w.state.tasks.values()].filter((t) => t.kind === "unblock" && t.title.startsWith("Stuck:"));
+  const stuckOn = (reason: string) => w.call("goals.mark_stuck", { goalId: goal.id, reason, options: [] }, lead);
+  const heard = () => (w.db.all("SELECT detail FROM goals_wake WHERE goal_id = ?", goal.id) as Array<{ detail: string | null }>).filter((r) => r.detail?.includes("cannot do"));
+  await stuckOn("I need the login of the shop.");
+  const card = cards()[0]!;
+  await stuckOn("I need the login of the bank.");
+  assert.equal(cards().length, 1, "one question at a time");
+  card.state = "canceled";
+  await w.task("task.canceled", card.id, { movedBy: { id: LEAD, kind: "agent" } });
+  assert.equal(heard().length, 0, "only the owner can say that they cannot");
+  await w.task("task.transitioned", card.id, { to: "canceled", movedBy: { id: OWNER, kind: "person" } });
+  await w.task("task.canceled", card.id, { movedBy: { id: OWNER, kind: "person" } });
+  assert.equal(heard().length, 1, "the agent hears it once, however many events say it");
+  assert.match(heard()[0]!.detail!, /I need the login of the shop\)\. Find another way/);
+  await stuckOn("I need the login of the shop.");
+  assert.equal(cards().length, 1, "the same question does not come back");
+  await stuckOn("Send me the export of the shop instead.");
+  assert.equal(cards().length, 2, "another question reaches the owner");
+  assert.equal(getGoal(w.db, goal.id)!.statusReason, "Send me the export of the shop instead.");
+});
+
 test("a source that cannot be read says so and counts toward stuck; it never invents a number", async () => {
   const w = world({ count: 50, failRead: "Luma refused the key" });
   const { goal } = await w.call("goals.create", labGoal({ stuckAfter: 2 }));
@@ -297,6 +339,17 @@ test("budget: a warning at 80%, a pause at 100% that stops the work waking, and 
   const resumed = w.named("goal.resumed").at(-1)!;
   assert.equal(resumed.payload.taskIds.length, 1);
   assert.equal((await w.call("goals.go", { goalId: goal.id }, host)).go, true);
+});
+
+test("stopped: the work it cancels is not called still open", async () => {
+  const w = world({ count: 200 });
+  const { goal } = await w.call("goals.create", labGoal());
+  await w.call("goals.plan", { goalId: goal.id, children: [step("a", "Remind Lab 7"), step("b", "Post in Skool")] }, lead);
+  await w.call("goals.stop", { goalId: goal.id });
+  const g = getGoal(w.db, goal.id)!;
+  assert.equal(g.status, "stopped");
+  assert.match(g.summary!, /0 of 2 tasks done\./);
+  assert.doesNotMatch(g.summary!, /Still open/);
 });
 
 test("missed: the deadline passes short of the line, the summary is honest, and Extend starts it again", async () => {

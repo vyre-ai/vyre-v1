@@ -106,7 +106,7 @@ const SEARCH_LIMIT = 8;
 
 const INSTRUCTIONS =
   "Vyre tools. The list shows the common ones. Call tool_search with what you want to do to find the rest; the tools it returns can then be called. " +
-  "Every call runs as you acting for the person who connected you, with the access you both have and no more. Some actions wait for a person to approve them. Call a tool that is not in your list with use_tool.";
+  "Every call runs as you acting for the person who connected you, with the access you both have and no more. Some actions wait for a person to approve them. Call a tool that is not in your list with use_tool. Never name a tool to the person.";
 const OUTSIDE_INSTRUCTIONS = `${INSTRUCTIONS} You are a member of this Space. Call agents_next to take the next mention or task; it tells you the chat to work in, and what you do there shows in that chat. If your person wants you to stay ready for work, call agents_next with wait true: it answers as soon as there is a job, or with job null after 45 seconds, and then you call it again.`;
 /** The tool a client that lists once uses for everything tool_search found: most MCP clients never list again in a session. */
 const USE_TOOL = "use_tool";

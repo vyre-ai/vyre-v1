@@ -1,5 +1,5 @@
 // What is a person's own stays theirs to answer: a held send from their own mailbox and a held share of their own private file cannot be moved to, or answered by, a colleague or an admin.
-// A company file is the other side of the same rule: an admin who could share it by hand may still take the question over. A booted daemon; the model and Google are stand-ins.
+// A company file is the other side of the same rule: the person asked may hand the question to an admin who could share it by hand; nobody takes it over unasked. A booted daemon; the model and Google are stand-ins.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { bootMailWorld, connectClaude, setSignInApp, signInAs, unlockVault, until } from "./support/mail-world.ts";
@@ -86,14 +86,16 @@ test("a share of my own private file: only I can answer it", () => team(async (w
   await ana.ok("tasks.act", { taskId, action: "approve", ...(await read(ana, taskId)) });
 }));
 
-test("a share of a company file stays movable to an admin who could share it by hand", () => team(async (w, { ana, bo, agentId }) => {
+test("a share of a company file: the person asked can hand it to an admin who could share it by hand", () => team(async (w, { ana, bo, agentId }) => {
   const roots = (await w.owner.ok("files.tree", {})).roots as Array<{ folderId?: string }>;
   const folderId = (await w.owner.ok("files.folder.create", { parentId: roots.find((r) => r.folderId)!.folderId, name: "Company" })).folder.folderId as string;
   await w.owner.ok("access.share", { resource: { type: "folder", id: folderId }, subject: { kind: "person", id: ana.id }, level: "manage" });
   const fileId = (await w.owner.ok("files.create", { folderId, name: "plan.txt", content: { text: "ours" } })).file.fileId as string;
   await ana.ok("access.share", { resource: { type: "file", id: fileId }, subject: { kind: "agent", id: agentId }, level: "manage" });
   const taskId = await held(w, ana, agentId, "files_share", { fileId, subject: { kind: "person", id: bo.id }, level: "view" }, "files.share");
-  await w.owner.ok("tasks.assign", { taskId, slot: "approver", to: { kind: "person", id: w.owner.id } });
+  await refused(ana, taskId, w.owner); // not before Ana hands it over
+  await ana.ok("tasks.assign", { taskId, slot: "approver", to: { kind: "person", id: w.owner.id } });
+  await w.d.hooks?.pump?.(); // the held act follows its card
   await w.owner.ok("tasks.act", { taskId, action: "approve", ...(await read(w.owner, taskId)) });
 }));
 
@@ -112,7 +114,9 @@ test("a send from a company address made for my agent can go on to another admin
   const box = (mailboxes as Array<{ id: string; address: string }>).find((m) => m.address === "aide-space@company.test");
   const may = await w.owner.ok("access.check", { principal: { kind: "person", id: w.owner.id }, action: { level: "use" }, resource: { type: "mailbox", id: box?.id } });
   assert.equal(may.decision.effect, "allow");
-  await w.owner.ok("tasks.assign", { taskId, slot: "approver", to: { kind: "person", id: w.owner.id } });
+  await refused(ana, taskId, w.owner); // not before Ana hands it over
+  await ana.ok("tasks.assign", { taskId, slot: "approver", to: { kind: "person", id: w.owner.id } });
+  await w.d.hooks?.pump?.(); // the held act follows its card
   // the yes counts: it goes on to the sending itself, which this world has no verified domain for (golden step 07 sends one for real)
   const pressed = await w.owner.call("tasks.act", { taskId, action: "approve", ...(await read(w.owner, taskId)) });
   assert.match(JSON.stringify(pressed), /No verified Resend sending domain/);

@@ -115,6 +115,29 @@ test("the name of a private file, seen only in a list", async () => {
   await stays("tapir goes in May");
 });
 
+test("an open project was looked at: its closed chat holds nothing back until it is read", async () => {
+  const made = await r.must("member", "projects.create", { type: "project", title: "Harbour" });
+  const threadId = (await r.must("member", "channels.get", { channelId: made.channelId })).channel.mainThreadId as string;
+  await r.must("member", "chat.post", { threadId, body: "The heron price is 310k" });
+  assert.notEqual((await r.as("owner", "chat.messages.list", { threadId })).status, 200, "nobody else reads the chat");
+  const look = { k: "look", tool: "projects_get", input: () => ({ projectId: made.projectId }) };
+  const got = await r.chain("member", [look, { k: "post", tool: "forum_post", input: () => ({ body: "The heron harbour is on time" }) }], undefined, agent);
+  ok(got["look"], "look");
+  ok(got["post"], "post");
+  const p = await mine("heron harbour is on time");
+  assert.equal(p.mayShow, true);
+  assert.equal((await r.as("member", "forum.show", { postId: p.postId })).status, 200);
+  const read = await r.chain("member", [
+    look,
+    { k: "read", tool: "chat_messages_list", input: () => ({ threadId }) },
+    { k: "post", tool: "forum_post", input: () => ({ body: "The heron price is high" }) },
+  ], undefined, agent);
+  ok(read["read"], "read");
+  assert.match(read["read"]!.text, /heron price/);
+  ok(read["post"], "post");
+  await stays("heron price is high");
+});
+
 // last: from here on this person's agent is handed a private line in every chat
 test("what the person told only their own memory", async () => {
   await postIn("Before: the quokka note");

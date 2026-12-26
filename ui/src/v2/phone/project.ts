@@ -1,5 +1,5 @@
 // A project's state: the team, then Overview, Plan and Decisions. A piece of the plan opens as a sheet with what it is done when. Pure functions of the data.
-import { DRAFT_LINE } from '../start.ts';
+import { DRAFT_LINE, startAllows } from '../start.ts';
 import { startButton } from './threads.ts';
 import { esc } from '../esc.ts';
 import { I } from './icons.ts';
@@ -71,5 +71,5 @@ export function viewProject(d: ProjectState, pieces: Piece[], board: Board3, u: 
   const body = u.tab === 'plan' ? plan(pieces) : u.tab === 'decisions' ? decisions(board, u) : overview(d);
   const open = pieces.find((p) => p.id === u.piece);
   const team = `<div class="tr"><span class="tr-f">${d.team.map((k) => `<span class="tr-i">${who(k, 30)}</span>`).join('')}</span><span class="tr-l"><b>${E(nameOf(d.lead))} leads</b></span></div>`;
-  return `<div class="sc"><div class="edge"></div><div class="at pg">${team}${d.draft ? `<div class="gdl in"><span>${DRAFT_LINE}</span>${startButton(d.id)}</div>` : ''}<div class="tabs st" role="tablist">${tab('overview', 'Overview')}${tab('plan', 'Plan')}${tab('decisions', 'Decisions')}</div><div class="stp2">${body}</div></div><div class="at-top"><button class="rbtn vg vg-btn" data-a="back" aria-label="Back" title="Back">${I.back}</button><span class="cap vg vg-cap"><span class="cap-t">${E(d.n)}</span></span><button class="rbtn vg vg-btn" data-a="search" aria-label="Search" title="Search">${I.search}</button></div>${open ? sheet(open) : ''}</div>`;
+  return `<div class="sc"><div class="edge"></div><div class="at pg">${team}${d.draft ? `<div class="gdl in"><span>${DRAFT_LINE}${d.allows?.length ? ` ${E(startAllows(d.allows))}` : ''}</span>${startButton(d.id)}</div>` : ''}<div class="tabs st" role="tablist">${tab('overview', 'Overview')}${tab('plan', 'Plan')}${tab('decisions', 'Decisions')}</div><div class="stp2">${body}</div></div><div class="at-top"><button class="rbtn vg vg-btn" data-a="back" aria-label="Back" title="Back">${I.back}</button><span class="cap vg vg-cap"><span class="cap-t">${E(d.n)}</span></span><button class="rbtn vg vg-btn" data-a="search" aria-label="Search" title="Search">${I.search}</button></div>${open ? sheet(open) : ''}</div>`;
 }

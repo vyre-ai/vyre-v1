@@ -115,6 +115,24 @@ export interface Sealed {
   bytes: string;
 }
 
+/** Somebody, or everybody of the Space as one group. */
+export type MoveWho = { kind: string; id: string };
+export interface MoveLook {
+  /** They can not open it now. In the place it goes to they can open it, or also change it. */
+  opens: MoveWho[];
+  opensAndChanges: MoveWho[];
+  /** They can open it now, and in the place it goes to they can change it. Not for a copy: the one they read stays as it is. */
+  changes: MoveWho[];
+  /** They get it there through a page that shows that place. */
+  onPages: MoveWho[];
+  /** The pages there that show it and do not now, and who each is open to. */
+  pages: { id: string; access: string }[];
+  /** Agents, links and other holders the place is shared with, by name or through a group, that do not have as much on it now. */
+  named: (MoveWho & { level: string })[];
+  /** What is in the folder that moves, newest change first. `name` is null when the asker can not open it. `mark` differs once it is renamed, put elsewhere or written again. */
+  inside: { id: string; name: string | null; mark: string }[];
+}
+
 export interface Ctx {
   space: string;
   principal: Principal;
@@ -203,6 +221,8 @@ export interface Ctx {
   readAs?(who: { principal: { kind: string; id: string }; actingFor?: string | undefined }, cap: string, input: unknown): Promise<unknown>;
   /** The tasks this call would open to somebody who may not open what their words were made from, for the person who is asked. Served to the gate module only. */
   wordsAlong?(person: string, cap: string, input: unknown): Promise<{ id: string; title: string | null; from: string[] }[]>;
+  /** What a move or a copy takes along, and who gets it there, as it is now. Null for any other call. Served to the gate module only. */
+  moveLook?(asker: string, mover: string, cap: string, input: unknown): Promise<MoveLook | null>;
   keys?: {
     started(): Promise<Array<{ key: string; principal: string; cap: string; at: number }>>;
     release(key: string): Promise<boolean>;

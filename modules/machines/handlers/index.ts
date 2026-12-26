@@ -416,7 +416,7 @@ function lastFixOf(
   }
 }
 
-export async function get(ctx: MachinesCtx, input: { machineId: string }) {
+export async function get(ctx: MachinesCtx, input: { machineId: string; doctor?: boolean }) {
   const { v, dir, comps, pins, recs, turns } = await context(ctx);
   const r = recs.find((x) => x.machineId === input.machineId);
   if (!r) raise(ctx, "validation.not_found", "That machine is not in this Space.");
@@ -427,7 +427,7 @@ export async function get(ctx: MachinesCtx, input: { machineId: string }) {
     (Object.keys(RANGES) as Range[]).map((k) => [k, seriesOf(ctx, r.machineId, k, own)]),
   );
   const latest = v.admin ? await latestVersion(ctx) : null;
-  const doctor = r.kind === "space" && v.admin ? await hostSeams.findings() : [];
+  const doctor = r.kind === "space" && v.admin && input.doctor !== false ? await hostSeams.findings() : [];
   const findings = own
     ? [
         ...doctor.map((f) => ({

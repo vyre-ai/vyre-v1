@@ -33,6 +33,8 @@ const KEPT = new Set([
   "agents.routine.fire",
   "agents.routine.run_now",
   "runs.start",
+  // a folder is saved before anybody is told whose it is: unannounced, nobody can open it, its maker neither, and its name stays taken
+  "files.folder.create",
   // the agent of somebody who left (modules/agents/left-behind.ts): once it is paused or has its next person, these find nothing left to do and would never say so
   "host.hook.consumer.agents.person_left",
   "host.hook.consumer.agents.left_ask",
@@ -134,6 +136,8 @@ export function createOwedEvents(o: { db: Pick<HostDb, "all" | "run" | "exec">; 
                   thread: seed.thread,
                   origin: seed.origin,
                   device: seed.device,
+                  // a new agent's folder is closed by who asked for it (gateway/resources.ts makesAgentHome): forgotten here, it would come back open
+                  ...(seed.callerModule !== undefined ? { callerModule: seed.callerModule } : {}),
                 },
               };
         if (n === 0) call = ev.id;

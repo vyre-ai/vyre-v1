@@ -1,10 +1,8 @@
 // Step 3b, the license: only for a server or a company that has none. One field and "Later". The server says what a code is worth, in its own words.
 import { esc as E } from "../start/esc.ts";
+import { BAD_LICENSE_CODE, LICENSE_SHAPE } from "../license-code.ts";
 import type { Step, StepCtx } from "./types.ts";
 
-/** The server's own shape of a code (host/src/license-activate.ts), and its words for one that is not. */
-const SHAPE = /^[A-Za-z0-9-]{16,64}$/;
-const BAD_CODE = "That does not look like a license code. Check it and try again.";
 const FILE_MAX = 16384;
 
 type File_ = Blob & { text(): Promise<string> };
@@ -46,7 +44,7 @@ export const licenseStep: Step = {
     function activate(): void {
       const code = typed.trim();
       if (busy || !code) return;
-      if (!SHAPE.test(code)) { say(BAD_CODE); return; }
+      if (!LICENSE_SHAPE.test(code)) { say(BAD_LICENSE_CODE); return; }
       send("license.activate", { code });
     }
     async function file(f: File_ | undefined): Promise<void> {

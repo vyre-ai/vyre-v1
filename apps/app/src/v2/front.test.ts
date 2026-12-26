@@ -154,11 +154,13 @@ test("on a phone, no old address in the whole table lands on Home without a word
   }
 });
 
-test("a saved link to the old calendar or task list opens that very page on the old screens", () => {
+test("a saved link to the task list opens the new Tasks; the old calendar, and ?old, open that very page on the old screens", () => {
   leaveOld();
   // 1.0 has no page of its own at these addresses: the calendars are in Inbox, the task list is a screen of Chats
-  assert.equal(go("/tasks"), "/chat#screen=tasks.my-work");
+  assert.equal(go("/tasks"), "/v2/w/tasks");
+  assert.equal(go("/chat#screen=tasks.my-work"), "/v2/w/tasks", "the address the old button had");
   assert.equal(go("/calendar"), "/mail");
+  assert.equal(go("/tasks"), "/v2/w/tasks", "also in a tab that stands on an old page");
   assert.equal(go("/tasks?old"), "/chat?old#screen=tasks.my-work", "the lines in Settings");
   assert.equal(go("/calendar?old"), "/mail?old");
   assert.equal(go("/chat?old#screen=tasks.my-work"), null, "and it stays there");

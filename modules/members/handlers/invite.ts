@@ -2,13 +2,13 @@
 // The link is the Space address, a one-time code and the Space key fingerprint (as a fragment, so the server never sees it). The code is stored as a hash.
 // The accept is the pre-auth path: members.accept checks the invite, asks identity to make the account (ruling 23, identity emits member.joined and principal.created once),
 // then runs the join effects. The same effects run from the seam identity calls when a host drives identity directly, so they never depend on which door the person used.
+import { DEFAULT_EXPIRY_DAYS, plainRole } from "../../../lib/plain-invite.ts";
 import { currentPolicy, enabledProviders } from "./policy.ts";
 import { companyConnected } from "./company.ts";
-import { checkChannels, checkOffer, inviterMayAddTo, inviterMayGive, plainRole, roleToGive } from "./inviter-rights.ts";
+import { checkChannels, checkOffer, inviterMayAddTo, inviterMayGive, roleToGive } from "./inviter-rights.ts";
 import type { MembersCtx, InviteRow, SeamInvite } from "../projections.ts";
 import {
   DAY_MS,
-  DEFAULT_EXPIRY_DAYS,
   EVERYONE,
   GUEST_ROLE,
   OWNER_ROLE,
@@ -344,7 +344,7 @@ function stepsFor(r: InviteRow, guest?: { level: "view" | "reply" }): JoinStep[]
   // Everyone carries what the Space shares with everyone (agents, records, files, skills, Vault items: owner D22); the Space's first channel (#vyre) is a step of its own
   // a guest gets only what the invite names: no Everyone group, no first channel, no company mailbox
   const outside = r.role === GUEST_ROLE;
-  const keys = [`role:${r.role}`, ...(outside ? [] : [`group:${EVERYONE}`, "home"])];
+  const keys = [`role:${r.role}`, ...(outside ? [] : [`group:${EVERYONE}`])];
   for (const g of listOf(r.groups)) if (g !== EVERYONE) keys.push(`group:${g}`);
   for (const p of listOf(r.projects)) keys.push(`project:${p}`);
   // a guest-role invite that names channels gives the guest what a guest of one chat gets: the chat AND the access to it (a channel the guest is in but cannot open would be listed and lead to a refusal)

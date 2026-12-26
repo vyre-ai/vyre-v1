@@ -36,7 +36,7 @@ test('the sheet: your name and email, Spaces with a plus, Northwind checked, thr
 test('the icon row has no labels: Customize, Settings, Away at the left, Sign out alone at the right', async () => {
   const p = await boot();
   await p.waitForSelector('.bs');
-  assert.deepEqual(await p.locator('.acr:not(.lk3) .mig .mi').evaluateAll((n) => n.map((x) => x.getAttribute('aria-label'))), ['Customize', 'Settings', 'Away']);
+  assert.deepEqual(await p.locator('.acr:not(.lk3) .mig .mi').evaluateAll((n) => n.map((x) => x.getAttribute('aria-label'))), ['Customize', 'Settings', 'Away', 'Report a problem']);
   // light, dark and like the computer have a row of their own above it
   assert.deepEqual(await p.locator('.acr.lk3 .mi').evaluateAll((n) => n.map((x) => x.getAttribute('aria-label'))), ['Light', 'Dark', 'Like the computer']);
   assert.deepEqual(await p.locator('.acr > .mi').evaluateAll((n) => n.map((x) => x.getAttribute('aria-label'))), ['Sign out']);

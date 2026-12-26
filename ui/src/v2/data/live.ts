@@ -1,6 +1,7 @@
 // The data surface on real capabilities, as the shared live provider reads them: each name of queries.ts mapped to one capability (schema.*, records.*, mounts.*).
 // A name with no map (data.today, data.held, data.edits and the actions below) is answered empty by the provider and listed in GAPS.md; the surface never shows the sample for it.
 import { whoName } from "../../../../lib/who.ts";
+import { DataError } from "../provider/types.ts";
 import type { LiveMaps } from "../provider/types.ts";
 import { signMaps } from "../sign/calls.ts";
 import { colOf, lockedOf, type FieldDef } from "./field-cols.ts";
@@ -195,11 +196,20 @@ export const maps: LiveMaps = {
       cap: "records.update_many",
       input: (i) => {
         const a = i as { id: string; cells: Array<{ rowId?: string; key: string; value: Cell }> };
+        // a row the server never took has no id: its words would go nowhere, so it is said
+        if (a.cells.some((c) => !c.rowId)) throw new DataError("A new row could not be added.");
         const byRow = new Map<string, Record<string, Cell>>();
-        for (const c of a.cells) if (c.rowId) byRow.set(c.rowId, { ...(byRow.get(c.rowId) ?? {}), [c.key]: c.value });
+        for (const c of a.cells) byRow.set(c.rowId!, { ...(byRow.get(c.rowId!) ?? {}), [c.key]: c.value });
         return { type: a.id, items: [...byRow].map(([recordId, patch]) => ({ recordId, patch })) };
       },
-      out: () => ({ ok: true }),
+      // each row has its own answer: a refused one does not make the call fail
+      out: (raw) => {
+        const all = (raw as { results: Array<{ error?: { code: string; message: string } }> }).results;
+        const no = all.filter((r) => r.error);
+        const why = no[0]?.error;
+        if (why) throw new DataError(`${all.length > 1 ? `${no.length} of ${all.length} rows did not save. ` : ""}${why.message}`, why.code, undefined, { refused: no.length, why: why.message });
+        return { ok: true };
+      },
     },
     "data.add-row": {
       cap: "records.create",

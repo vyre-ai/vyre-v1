@@ -22,6 +22,9 @@ export async function readFull(data: SurfaceData, state: RoomState, redraw: () =
   redraw();
 }
 
+/** What to keep is written about one chat: it stays with that chat. */
+const keptFor = (thread: string): string => `keep:${thread}`;
+
 export async function compactNow(data: SurfaceData, state: RoomState, redraw: () => void): Promise<void> {
   const thread = state.view?.thread.id;
   if (!thread) return;
@@ -29,7 +32,7 @@ export async function compactNow(data: SurfaceData, state: RoomState, redraw: ()
   // once at a time for one chat: a second press asks for nothing
   if (running.has(thread)) return;
   running.add(thread);
-  const keep = (state.typed?.["keep"] ?? "").trim();
+  const keep = (state.typed?.[keptFor(thread)] ?? "").trim();
   state.pop = null;
   redraw();
   try {
@@ -39,7 +42,7 @@ export async function compactNow(data: SurfaceData, state: RoomState, redraw: ()
     redraw();
   }
   // the words stay in the box when it was refused, and are cleared once it has been done
-  if (state.typed) state.typed["keep"] = "";
+  if (state.typed) delete state.typed[keptFor(thread)];
   await readFull(data, state, redraw);
 }
 
@@ -53,7 +56,7 @@ export function fullBlock(s: RoomState): VNode | null {
     "div",
     { cls: "rm-full" },
     h("p", null, `This chat is ${pct}% full`),
-    h("input", { cls: "rm-keep", data: { own: "keep" }, attrs: { type: "text", id: "rm-keep", value: s.typed?.["keep"] ?? "", placeholder: "What should it keep?", "aria-label": "What should it keep?", autocomplete: "off" } }),
+    h("input", { cls: "rm-keep", data: { own: keptFor(s.view!.thread.id) }, attrs: { type: "text", id: "rm-keep", value: s.typed?.[keptFor(s.view!.thread.id)] ?? "", placeholder: "What should it keep?", "aria-label": "What should it keep?", autocomplete: "off" } }),
     h("button", { cls: "opt", act: "compact", attrs: { type: "button", role: "menuitem" } }, "Compact"),
   );
 }

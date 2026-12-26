@@ -41,8 +41,6 @@ const WHERE: Record<Page1, Where> = {
   appearance: { settings: "appearance" },
   notifications: { settings: "notifications" },
   ai: { settings: "ai" },
-  "chat-all": { page: "/chat" },
-  tasks: { page: "/chat#screen=tasks.my-work" },
   "mail-new": { page: "/mail" },
   dial: { page: "/mail" },
   calendar: { page: "/mail#main=calendar" },

@@ -17,6 +17,8 @@ export interface HomeAgent {
   deleted: boolean;
   /** a chat took this agent in, and opens and closes its folder with itself */
   followedByChat: boolean;
+  /** that chat is closed to the Space now: a private chat, or one under a channel for invited people */
+  chatClosed?: boolean;
 }
 export interface HomeResource {
   id: string;
@@ -156,14 +158,49 @@ export function agentHomeChanges(world: HomeWorld, agents: readonly HomeAgent[])
           out.push({ type: "grant.revoked", entity: "grant", id: g.id, payload: { grantId: g.id } });
       continue;
     }
+    // closed since it was made, and its chat is closed: it stays off the tree. The chat gives its readers their hold and marks the folder closed a moment after it took the agent in; opened in between,
+    // every colleague could write the new agent's instructions
+    if (ofChat && a.chatClosed === true && home.parent_id === null) {
+      if (home.agentHome !== a.id || home.owner_id !== a.ownerId)
+        out.push(registration(home, { owner_id: a.ownerId, outside: true, agent_home: a.id, agent_shut: true }));
+      for (const g of world.grantsOn(a.folderId)) if (g.key.startsWith("role:")) out.push(revoke(g.id));
+      continue;
+    }
     // open with the tree again: the folder is nobody's private one any more
     for (const g of world.grantsOn(a.folderId)) if (g.id.startsWith(COPY)) out.push(revoke(g.id));
     const filed = world.filedIn(a.folderId);
     const project = a.kind === "teammate" && a.projectId?.startsWith("prj_") ? a.projectId : undefined;
     const parent = project && world.resource(project) ? project : home.parent_id === null ? filed : home.parent_id;
     const moves = parent !== null && parent !== home.parent_id && world.resource(parent);
-    if (moves) out.push(registration(home, { parent_id: parent, ...(home.agentHome ? { agent_home: null } : {}) }));
+    if (moves) {
+      // closed until now: it was its maker's while the agent was made, and it opens as its person's, with everything in it
+      const closed = home.parent_id === null;
+      if (closed) out.push(...handBack(world, a));
+      out.push(
+        registration(home, {
+          parent_id: parent,
+          ...(closed && home.owner_id !== a.id ? { owner_id: a.ownerId } : {}),
+          ...(home.agentHome ? { agent_home: null } : {}),
+        }),
+      );
+    }
     else if (home.agentHome) out.push(registration(home, { agent_home: null }));
+  }
+  return out;
+}
+
+/**
+ * An earlier build could write a folder down as the Space owner's while its agent was being made (files/handlers/roots.ts), and it stayed so: the owner could open it inside a closed project. Each goes
+ * back to its agent's person, where it is. Deleted agents too, when a project or chat holds the folder. For the start only, before anybody calls: later an agent can be halfway to another person.
+ */
+export function homesOfOthers(world: HomeWorld, agents: readonly HomeAgent[]): HomeEvent[] {
+  const out: HomeEvent[] = [];
+  for (const a of agents) {
+    const home = world.resource(a.folderId);
+    if (!home || home.owner_id === a.ownerId || home.owner_id === a.id) continue;
+    if (a.deleted && a.projectId === null && a.threadId === null) continue; // its folder stays as it was
+    // closed by its chat, the snapshot shows no parent: the real one is written back, or the folder would lose its place
+    out.push(registration(home, { parent_id: home.parent_id ?? home.home ?? null, owner_id: a.ownerId }));
   }
   return out;
 }
@@ -194,7 +231,24 @@ export function liveGrants(snap: Pick<Snap, "grantsOn">, id: string): HomeGrant[
     }));
 }
 
-export function pendingHomeChanges(db: Reads, snap: Snap): HomeEvent[] {
+/**
+ * The agents a chat made that belong to a closed chat now, by the chat's own rule (modules/chat/handlers/owned.ts homeIsClosed): the topmost chat is a private one, or its channel is for invited people. An
+ * agent of more than one chat is as closed as the most closed one, and a chat or channel that is not there counts as closed.
+ */
+function closedChatAgents(db: Reads): Set<string> {
+  const rows = db.all(
+    `WITH RECURSIVE up(agent, id, depth) AS (
+       SELECT "agentId", "thread", 0 FROM chat_thread_agent WHERE "owned" = 1
+       UNION SELECT up.agent, t."parentThreadId", up.depth + 1 FROM up JOIN chat_thread t ON t."id" = up.id WHERE t."parentThreadId" IS NOT NULL AND up.depth < 8
+     )
+     SELECT DISTINCT up.agent AS id FROM up LEFT JOIN chat_thread t ON t."id" = up.id LEFT JOIN chat_channel c ON c."id" = t."channelId"
+     WHERE t."id" IS NULL OR (t."parentThreadId" IS NULL AND CASE WHEN t."channelId" IS NULL THEN t."kind" IN ('chat', 'ask') ELSE c."id" IS NULL OR c."visibility" = 'invite' END)`,
+  ) as { id: string }[];
+  return new Set(rows.map((r) => r.id));
+}
+
+/** `atStart`: also give back the folders an earlier build wrote down as somebody else's. */
+export function pendingHomeChanges(db: Reads, snap: Snap, atStart = false): HomeEvent[] {
   const tables = db.all(
     `SELECT 1 FROM sqlite_master WHERE type = 'table' AND name IN ('agents_agent', 'files_folder', 'files_file')`,
   );
@@ -206,6 +260,7 @@ export function pendingHomeChanges(db: Reads, snap: Snap): HomeEvent[] {
       ? (db.all(`SELECT "agentId" AS id FROM chat_thread_agent WHERE "owned" = 1`) as { id: string }[]).map((r) => r.id)
       : [],
   );
+  const closed = chats ? closedChatAgents(db) : new Set<string>();
   const agents = (
     db.all(
       `SELECT "id", "ownerId", "folderId", "kind", "runtime", "projectId", "threadId", "deletedAt" FROM agents_agent WHERE "folderId" IS NOT NULL`,
@@ -213,7 +268,7 @@ export function pendingHomeChanges(db: Reads, snap: Snap): HomeEvent[] {
   )
     // An agent is written in its table a moment before access hears of it and of who it is shared with. Judged in that moment it looks like one person's: its folder was closed and handed to that person for good.
     .filter((a) => snap.resource(a.id) !== undefined)
-    .map(({ deletedAt, ...a }) => ({ ...a, deleted: deletedAt !== null, followedByChat: taken.has(a.id) }));
+    .map(({ deletedAt, ...a }) => ({ ...a, deleted: deletedAt !== null, followedByChat: taken.has(a.id), chatClosed: closed.has(a.id) }));
   const world: HomeWorld = {
     resource: (id) => {
       const r = snap.resource(id);
@@ -239,5 +294,8 @@ export function pendingHomeChanges(db: Reads, snap: Snap): HomeEvent[] {
         ) as { id: string }[]
       ).map((r) => r.id),
   };
-  return agentHomeChanges(world, agents);
+  const changes = agentHomeChanges(world, agents);
+  if (!atStart) return changes;
+  const moved = new Set(changes.filter((e) => e.type === "resource.created").map((e) => e.id));
+  return [...changes, ...homesOfOthers(world, agents).filter((e) => !moved.has(e.id))];
 }

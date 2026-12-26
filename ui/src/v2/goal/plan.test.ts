@@ -77,15 +77,12 @@ test("capped shows Budget reached first under Needs you", async () => {
   r.unmount();
 });
 
-test("limits are edited in place, and the approvals dial is a three-way control", async () => {
+test("limits are edited in place, and Approvals says what is allowed and what is asked first", async () => {
   const r = await rig("goal", ["tab=plan"]);
   await r.press("fold", "p:limits");
   await r.press("fold", "p:approvals");
   assert.match(r.html(), /4 rules/);
-  assert.match(r.html(), /At milestones/);
-  await r.press("check", "2", { scope: "goal" });
-  assert.deepEqual(r.actions.at(-1), { type: "checkin", value: "Only when stuck" });
-  assert.match(r.html(), /<button role="radio" aria-checked="true" class="on" data-ga="check" data-k="2"/);
+  assert.match(r.html(), /Allowed without asking[\s\S]*Answer a reply that asks for a time[\s\S]*Asks first[\s\S]*Anything over the budget/);
   await r.press("editlim", "0");
   const input = { value: "At most 30 emails per inbox a day (8 inboxes)", dataset: { lim: "0" }, focus() {}, select() {}, setSelectionRange() {}, matches: (s: string) => s === "[data-lim]", closest: () => null };
   r.f.fields["[data-lim]"] = input;
@@ -188,4 +185,24 @@ test("cents are shown, and a small or a written-out budget is saved as it was ty
   for (const unclear of ["0,50", "ten", "", "0", "-3", "1.2.3"]) assert.deepEqual(await type(unclear), [], unclear);
   assert.deepEqual(await type("0.50"), [], "the same amount is not a change");
   r.unmount();
+});
+
+test("a goal with one agent and no pieces yet reads as whole sentences", async () => {
+  const sample = makeSample();
+  const snap = await sample["goal.snap"]!({}) as GoalSnap;
+  const lead = snap.team.filter((r) => r.id === snap.lead);
+  const alone = { ...snap, team: lead, access: snap.access.slice(0, 1), limits: snap.limits.slice(0, 1) };
+  sample["goal.snap"] = () => alone;
+  sample["goal.pieces"] = () => [];
+  const r = await rig("goal", ["tab=plan"], "light", createSampleProvider(sample));
+  const h = r.html();
+  assert.match(h, />Mira leads</);
+  assert.match(h, />1 app</);
+  assert.match(h, />1 rule</);
+  assert.match(h, /No work is planned yet\./);
+  r.unmount();
+  const whole = await rig("goal", ["tab=plan"]);
+  assert.match(whole.html(), />Mira leads, with Sage, Otto and Rook</);
+  assert.doesNotMatch(whole.html(), /No work is planned yet/);
+  whole.unmount();
 });

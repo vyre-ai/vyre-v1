@@ -45,7 +45,8 @@ export async function ensureThread(ctx: TasksCtx, t: Task, origin?: string): Pro
         scopeId: t.id,
         // whoever may open the task may open its chat, also who may not read what a request asks
         title: asksYes(t) ? REQUEST_CHAT : t.title,
-        idempotencyKey: `task-thread:${t.id}`,
+        // a task whose chat was erased asks under a new name (orphans.ts)
+        idempotencyKey: ["task-thread", t.id, t.workingNotes?.["thread.gone"]].filter(Boolean).join(":"),
       })
       .catch(() => null)) as { thread?: { threadId?: string } } | null;
     const id = made?.thread?.threadId;

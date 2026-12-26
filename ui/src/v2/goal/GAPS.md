@@ -18,7 +18,7 @@ Status: slice 2 (the goal lane, `modules/goals`) built plan criteria and the Dec
 | 8 | `goal.snap.learned`, `exact`, `automated`, `ladder` | `learned: string[]`, `exact: [rule, how it runs][]`, `automated: { now, before } (percent)`, `ladder: { rung, example, why }[]` | goals (retro), automations | none |
 | 9 | `goal.snap.team[]` `what`, `lane`, `model`, `account` | one line each about the agent in this goal, the model and the account it runs on | agents | names only |
 | 10 | `goal.snap.access`, `runs`, `runsLine`, `runsNote` | `access: { name, how, what, id }[]`, `runs: [account, when used][]` | connectors, accounts | none |
-| 11 | `goal.snap.limits`, `checkin` | `limits: string[]` (rules set by people, data) and `checkin: 0\|1\|2` stored on the goal | goals | `permissions` hold the always-held list only |
+| 11 | `goal.snap.limits` and how often an agent checks in with people (every step, at milestones, only when stuck: drawn in the prototype) | `limits: string[]` (rules set by people, data) and the choice stored on the goal | goals | neither is kept by a goal, so neither is shown. `allowed` and `held` come from its `permissions` |
 | 12 | `goal.snap.draft` before Go (`estimate`, `access` to learn, `rehearsal`) | an estimate of the money before Start: `{ total, parts, free }` | goals | `goals.get.draftPlan` has the steps only |
 | 13 | `goal.snap.report` | the latest `goals.report` post as `{ by, when, text }` | goals | read from `activity` of kind `report`, when one exists |
 | 14 | agent names | the surface asks `agents.list` once for the names of the lead and helpers; people show as "You" | agents, members | works: the live provider hands each answer its `call`; an agent whose name cannot be read shows as "An agent" |
@@ -30,7 +30,6 @@ Status: slice 2 (the goal lane, `modules/goals`) built plan criteria and the Dec
 |---|---|---|
 | `goal.say` | `{ id, to: agentId, about: noteText }`: a message to the agent in the goal's chat, quoting the note | none (answered by the sample) |
 | `goal.limit` | `{ id, index, text }`: a rule edited in place | none |
-| `goal.checkin` | `{ id, value: 0\|1\|2 }` | none |
 | `goal.board.add` | maps to `goals.board.add` | works |
 | `goal.budget` | maps to `goals.update { budget: { spendMicros } }`, which replaces the whole budget object and drops `turns` | works; send the current `turns` along (needs the goal read first) |
 | `goal.assign` | maps to `tasks.assign { slot: "assigned" }` | works; the person taking a piece does not record the agent it came from (see 1, `was`) |

@@ -167,7 +167,7 @@ export function numberLine(g: Goal): string {
   if (f.kind === "number")
     return g.value === undefined
       ? `no number yet${g.readError ? ` (${g.readError})` : ""}`
-      : `${g.value}${f.target !== undefined ? ` of ${f.target}` : ""}${unitOf(g)}`;
+      : `${g.value}${f.target ? ` of ${f.target}` : ""}${unitOf(g)}${f.target === 0 ? " left" : ""}`;
   if (f.kind === "checklist") {
     const items = f.items ?? [];
     return `${items.filter((i) => i.done).length} of ${items.length} done`;
@@ -469,7 +469,7 @@ export async function readNow(ctx: GoalsCtx, g: Goal, why: string): Promise<bool
     r.value !== undefined &&
     better(g, r.value, g.lastSignal)
   )
-    await unstick(ctx, g, "The number moved. Active again.");
+    await unstick(ctx, g, "The number moved.");
   if (moved && LIVE.has(g.status) && prev !== undefined)
     queueWake(
       ctx,
@@ -573,7 +573,14 @@ async function askStuck(ctx: GoalsCtx, g: Goal, reason: string, options: string[
   if (until !== undefined) await tryCall(ctx, "tasks.snooze", { taskId: r.task.id, until });
 }
 export async function unstick(ctx: GoalsCtx, g: Goal, why: string): Promise<void> {
-  setStatus(ctx, g, waits(ctx, g.id).length > 0 ? "waiting" : "active");
+  // a check-in that still can not run keeps the goal waiting, with that as the reason
+  const block = heldWake(ctx.db, g.id) ? blockOf(ctx.db, g.id) : undefined;
+  if (waits(ctx, g.id).length > 0) setStatus(ctx, g, "waiting");
+  else if (block) setStatus(ctx, g, "waiting", heldReason(g, block));
+  else {
+    setStatus(ctx, g, "active");
+    why = `${why} Active again.`;
+  }
   g.flatCheckins = 0;
   if (g.stuckTaskId) {
     await tryCall(ctx, "tasks.withdraw", { taskId: g.stuckTaskId, note: why });
@@ -649,10 +656,11 @@ export function summaryOf(ctx: GoalsCtx, g: Goal, outcome: Ended, extra?: string
     lines.push(
       g.value === undefined
         ? "The number was never read."
-        : `${outcome === "done" ? "Reached" : "Got to"} ${g.value}${f.target !== undefined ? ` of ${f.target}` : ""}${unitOf(g)}${p.percent !== undefined ? ` (${p.percent}%)` : ""}${outcome === "missed" ? ` by the deadline, ${when(g.deadline, g.zone)}` : ""}.`,
+        : `${outcome === "done" ? "Reached" : "Got to"} ${g.value}${f.target ? ` of ${f.target}` : ""}${unitOf(g)}${p.percent !== undefined ? ` (${p.percent}%)` : ""}${outcome === "missed" ? ` by the deadline, ${when(g.deadline, g.zone)}` : ""}.`,
     );
   else if (f.kind === "checklist") lines.push(`${p.itemsDone ?? 0} of ${p.items ?? 0} conditions met.`);
-  const open = planTasks(ctx, g.id).filter((t) => t.state !== "done" && t.state !== "canceled");
+  // stopping cancels the open work, so nothing of it is still open
+  const open = outcome === "stopped" ? [] : planTasks(ctx, g.id).filter((t) => t.state !== "done" && t.state !== "canceled");
   lines.push(
     `${p.tasksDone} of ${p.tasks} tasks done.${open.length ? ` Still open: ${andList(open.slice(0, 4).map((t) => t.title))}.` : ""}`,
   );
@@ -991,6 +999,12 @@ const minutes = (ms: number): string => {
   return `${m} minute${m === 1 ? "" : "s"}`;
 };
 
+/** Why a held goal is not worked, as its status says it. */
+const heldReason = (g: Goal, b: Block): string => {
+  const plain = heldWords(failureWhy(b.code), b, plainAt(g));
+  return `Not being worked: ${lower(plain.what)} ${plain.fix}`;
+};
+
 /** The one thing to do, and for a limit when it lifts, as a sentence. `at` writes a time: a token in the goal's own lines (each reader sees their zone), plain words where nobody expands tokens. */
 function heldWords(why: Why, b: Pick<Block, "until">, at: (t: number) => string): { what: string; fix: string } {
   if (why.cause === "limit") {
@@ -1082,7 +1096,7 @@ export async function hold(ctx: GoalsCtx, g: Goal, w: Wake, code: string, resets
     code,
     cause: why.cause,
     since: old?.since ?? now,
-    fromStatus: old?.fromStatus ?? (g.status === "waiting" ? undefined : g.status),
+    fromStatus: old?.fromStatus ?? (g.status === "waiting" || g.status === "stuck" ? undefined : g.status),
     until,
     resumes,
     missed: old?.missed ?? (w.reason.split(",").includes("checkin") ? 1 : 0),
@@ -1109,8 +1123,9 @@ export async function hold(ctx: GoalsCtx, g: Goal, w: Wake, code: string, resets
       attempt: w.attempt,
       ...(until !== undefined ? { until } : {}),
     });
-    if (LIVE.has(g.status) && !(g.status === "waiting" && waits(ctx, g.id).length > 0))
-      setStatus(ctx, g, "waiting", `Not being worked: ${lower(plain.what)} ${plain.fix}`);
+    // a stuck goal stays stuck: its question to the owner is still open, and its page is where they answer it
+    if (LIVE.has(g.status) && g.status !== "stuck" && !(g.status === "waiting" && waits(ctx, g.id).length > 0))
+      setStatus(ctx, g, "waiting", heldReason(g, b));
     saveGoal(ctx, g);
   });
 }

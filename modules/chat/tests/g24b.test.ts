@@ -4,8 +4,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { registry } from "../../../generated/registry.ts";
 import { g24bHandlers } from "../handlers/g24b.ts";
+import { continueFrom } from "../handlers/continue.ts";
 import { post } from "../handlers/post.ts";
-import { channelsCreate, start } from "../handlers/thread.ts";
+import { channelsCreate, start, thread } from "../handlers/thread.ts";
 import {
   DANA,
   DRAFTER,
@@ -322,6 +323,27 @@ test("archive and unarchive: an archived channel takes no changes; its record ch
   );
   await make(hn, { name: "second", recordId: "rec_p1" });
   assert.equal(await fail(() => g["channels.unarchive"]!(hn.ctx, { channelId: c.channelId })), "validation.bad_input");
+});
+
+test("a company automation posts nothing in an archived channel or a thread in it, and goes on when the channel is back", async () => {
+  const hn = harness();
+  const c = await make(hn);
+  const main = c.mainThreadId as string;
+  const channelId = c.channelId as string;
+  const service = hn.as({ kind: "service", id: `svc_${"0a".repeat(16)}` });
+  const say = (threadId: string) => fail(() => post(service, { threadId, body: "Good morning", idempotencyKey: key() }));
+  const first = await post(hn.ctx, { threadId: main, body: "Hi", idempotencyKey: key() });
+  const reply = (await thread(hn.ctx, { threadId: main, messageId: first.message.messageId as string, idempotencyKey: key() } as never)).thread.threadId as string;
+  const continued = await continueFrom(hn.ctx, { threadId: main, messageId: first.message.messageId as string });
+  const both = async () => [await say(main), await say(reply)];
+  assert.deepEqual(await both(), ["none", "none"]);
+  await g["channels.archive"]!(hn.ctx, { channelId });
+  assert.deepEqual(await both(), ["validation.bad_input", "validation.bad_input"]);
+  // a chat that carries on from one of its messages is a chat of its own, and is still in use
+  const carried = continued.thread.threadId as string;
+  assert.equal(await say(carried), "none");
+  await g["channels.unarchive"]!(hn.ctx, { channelId });
+  assert.deepEqual(await both(), ["none", "none"]);
 });
 
 test("members and agents: additions are idempotent, removals leave the thread's other rows alone", async () => {

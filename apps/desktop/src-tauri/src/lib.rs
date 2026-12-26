@@ -12,6 +12,7 @@ mod artifact_view;
 mod chrome;
 mod commands;
 mod folder_find;
+mod folder_pointed;
 #[cfg(test)]
 mod folder_tests;
 mod links;
@@ -19,10 +20,12 @@ mod native;
 mod session_files;
 mod session_find;
 mod session_more;
+mod session_place;
 mod session_read;
 mod session_repo;
 #[cfg(test)]
 mod session_tests;
+mod session_title;
 mod sidecar;
 mod updater;
 mod winsandbox;

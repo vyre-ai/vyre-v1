@@ -18,6 +18,9 @@
 .v2-shell .x7-panel.x7-c2 .x7-pask{font-weight:600}
 .v2-shell .x7-panel.x7-c2.asking{padding-bottom:16px}
 .v2-shell .x7-panel.x7-c2 .x7-pask.on{margin-top:10px}
+.v2-shell .x7-wall .x7-wgrid:has(.x7-c2.asking){grid-auto-rows:minmax(clamp(64px,calc((100vh - 372px)/6),70px),auto)}
+.v2-shell .x7-panel.x7-c2 .x7-pask.on>span{overflow-wrap:anywhere}
+.v2-shell .x7-rest{color:var(--ink);text-decoration:underline;text-underline-offset:3px;white-space:nowrap;cursor:pointer}
 .v2-shell .x7-road{position:relative;display:block;flex:1;min-height:84px;margin-top:2px;overflow:hidden;border-radius:0 0 var(--r-20) var(--r-20)}
 .v2-shell .x7-road>svg{position:absolute;inset:0;width:100%;height:100%}
 .v2-shell .x7-road>svg *{vector-effect:non-scaling-stroke}

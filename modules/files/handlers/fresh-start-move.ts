@@ -1,6 +1,6 @@
 // A fresh start of a Space's agents, the files half of the move: what people kept in an agent's folder goes, folder and all, into one folder per person. No file is copied and every id stays.
 import type { Ctx } from "../../../packages/contracts/src/ctx.ts";
-import { homesOf, treeOf } from "./fresh-start.ts";
+import { BELOW, homesOf, treeOf } from "./fresh-start.ts";
 import type { FreshAgent } from "./fresh-start.ts";
 import { ensureReady, fileToTrash, freeName, insertFolder, mustFolder, nameTaken, nid } from "./tree.ts";
 
@@ -78,4 +78,21 @@ function place(ctx: Ctx, id: string, path: string, scope: string, now: number): 
   ctx.db.run("UPDATE files_folder SET path = ?, scope = ?, updated_at = ? WHERE id = ?", path, scope, now, id);
   for (const c of ctx.db.all("SELECT id, name FROM files_folder WHERE parent_id = ?", id) as Row[])
     place(ctx, String(c["id"]), `${path}/${String(c["name"])}`, scope, now);
+}
+
+/**
+ * The last thing at the press: the agents' folders are closed, so a file saved a moment later is refused and the person reads why, instead of being taken and going with the agent.
+ * All or none, in one go: is something kept in one of them (saved since the move), nothing is closed and the caller moves again. They are taken off the Trash list, so nobody can bring one back (folderRestore): they go with their agents.
+ */
+export function freshStartClose(ctx: Ctx, i: { agents: FreshAgent[] }): { left: number } {
+  ensureReady(ctx);
+  const homes = i.agents.flatMap((a) => homesOf(ctx, a)).map((home) => ({ id: String(home["id"]), files: treeOf(ctx, String(home["id"])) }));
+  const left = homes.filter((x) => x.files.some((f) => !f.goes)).length;
+  if (left > 0) return { left };
+  for (const x of homes) {
+    for (const f of x.files) if (!f.trashed) fileToTrash(ctx, f.id, f.folderId);
+    ctx.db.run(`WITH RECURSIVE t(id) AS (SELECT ? UNION ALL ${BELOW}) DELETE FROM files_trash WHERE kind = 'folder' AND id IN (SELECT id FROM t)`, x.id);
+    ctx.db.run(`WITH RECURSIVE t(id) AS (SELECT ? UNION ALL ${BELOW}) UPDATE files_folder SET deleted_at = ? WHERE deleted_at IS NULL AND id IN (SELECT id FROM t)`, x.id, ctx.now());
+  }
+  return { left: 0 };
 }

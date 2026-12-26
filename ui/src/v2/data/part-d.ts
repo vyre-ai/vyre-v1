@@ -1,5 +1,5 @@
 // The data surface, part D: see index.ts. Its functions share one Scope per mount and reach the other parts through Scope.f.
-import { newRow, rowId, withRowIds } from "./writes.ts";
+import { newRow, notSaved, rowId, sendCells, withRowIds } from "./writes.ts";
 import { CastName, castName } from '../cast.ts';
 import { NO_TABLE, type Scope } from "./scope.ts";
 import type { Fns } from "./fns.ts";
@@ -190,16 +190,18 @@ async function askRemove(o: Opts, id: string, s: TState, i: number): Promise<voi
       const { type, ...rest } = a;
       const table = a.id ? ST.t[a.id] : null;
       const send = (input: unknown): Promise<unknown> => V.ctx.data.act(`data.${type}`, input as never);
-      // cells carry their row's id, which a row just added gets only with the server's answer
-      const sent = type === "edit-cells" ? withRowIds(a.cells ?? [], table?.rows ?? []).then((cells) => send({ ...rest, cells })) : send(rest);
       const row = type === "add-row" ? table?.rows[a.row ?? -1] : undefined;
+      // cells carry their row's id, which a row just added gets only with the server's answer
+      const sent = type === "edit-cells" ? withRowIds(a.cells ?? [], table?.rows ?? []).then((cells) => sendCells(cells, (group) => send({ ...rest, cells: group })))
+        : send(rest);
       if (row) newRow(row, sent);
       sent.catch((e: unknown) => {
         if (!table) return;
         // a column the server refused is not there: take it off and say why
         if (type === "add-column") tableSpec(table).x = tableSpec(table).x.filter((k) => k !== a.key);
-        const why = type === "add-column" && e instanceof Error ? e.message : "Your change is kept here.";
-        table.fsave = { text: `That did not save. ${why}`, undo: null };
+        const said = (e as { sentence?: string }).sentence ?? (type === "add-column" && e instanceof Error ? e.message : "");
+        const here = type === "edit-cells" || type === "add-row";
+        table.fsave = { text: notSaved(table.fsave, said, here, (e as { partial?: boolean }).partial === true), undo: null };
         render(o);
       });
     }

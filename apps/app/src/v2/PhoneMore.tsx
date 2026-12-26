@@ -6,17 +6,18 @@ import { useOptionalShellRuntime } from "../shell/providers/runtime.tsx";
 import { createOlder } from "./older.ts";
 import type { PhoneScreen } from "./phone-nav.ts";
 
-export function PhoneMore(props: { screen: PhoneScreen }): ReactElement {
+export function PhoneMore(props: { screen: PhoneScreen; onOpen: (to: { kind: string }) => void }): ReactElement {
   const rt = useOptionalShellRuntime();
   const ref = useRef<HTMLDivElement | null>(null);
   const { surface, id } = props.screen;
+  const { onOpen } = props;
   // the full-window file screen is a file's window
   const kind = surface === "view" ? "file" : surface;
   useEffect(() => {
     const el = ref.current;
     if (!el || !rt) return undefined;
-    putMore(el, { kind, surface: kind, ...(id ? { id } : {}) }, createOlder({ kind: rt.space.kind, permissions: rt.permissions, plain: rt.plainRole }));
+    putMore(el, { kind, surface: kind, ...(id ? { id } : {}) }, createOlder({ kind: rt.space.kind, permissions: rt.permissions, plain: rt.plainRole }), (to) => onOpen({ kind: to }));
     return () => el.replaceChildren();
-  }, [rt, kind, id]);
+  }, [rt, kind, id, onOpen]);
   return createElement("div", { ref, className: "x7-pmw", "data-testid": "phone-more", style: { position: "relative", display: "flex", alignItems: "center" } });
 }

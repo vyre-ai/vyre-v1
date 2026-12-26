@@ -43,6 +43,6 @@ export function hold(dir: string, opts: { turnMs?: number } = {}): Promise<Held>
         d: { url, token, sink: { flush() {} }, paths: { logs: path.join(dir, "logs.db") } } as never,
       });
     });
-    void gone.then(() => (clearTimeout(timer), reject(new Error(`the server ended\n${err.slice(-2000)}`))));
+    void gone.then((signal) => (clearTimeout(timer), reject(new Error(`the server ended (${signal})\n${err.slice(-2000)}`))));
   });
 }

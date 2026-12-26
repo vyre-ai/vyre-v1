@@ -35,7 +35,7 @@ import type { PlaceId } from "../rail/kits.ts";
 import { createShellHub, staleReport } from "../spaces/hub.ts";
 import { INBOX_TIP, followInboxSources, rememberInbox, seedInbox, takeInboxTip } from "../rail/inbox-sources.ts";
 import type { ShellHub } from "../spaces/hub.ts";
-import { removeSpaceFromBrowser, watchPurge, webPurgeClient } from "../spaces/purge.ts";
+import { removeSpaceFromBrowser, watchPurge, webPurgeClient, wipeSpaceStorage } from "../spaces/purge.ts";
 import type { ShellPurge } from "../spaces/purge.ts";
 import { HubProvider, useHubState } from "../spaces/context.tsx";
 import { Shell } from "../spaces/Shell.tsx";
@@ -53,7 +53,7 @@ import { loadPlace } from "../../startup/places.ts";
 import { OnboardingHost } from "../../onboarding/OnboardingHost.tsx";
 import { revokeToken } from "./revoke-token.ts";
 import type { OpenSessionOptions, RealSession } from "./session.ts";
-import { browserStore, readStored, rewriteStored, verifyStoredSession, writeStored } from "./stored.ts";
+import { browserStore, readStored, rewriteStored, verifyStoredSession, writeStored, readStoredSessions } from "./stored.ts";
 import { waitingDeletes } from "./unsent-box.ts";
 import { kept as keeper } from "./kept.ts";
 import type { StoredSession } from "./stored.ts";
@@ -266,6 +266,14 @@ export function ShellHost({
     let off = false;
     let opened: RealSession | null = null;
     setFailed(null);
+    // the server ended this sign-in (a removed computer opened again): the tabs and notes of this Space go too, not only the sign-in the gate clears
+    const ended = (): void => {
+      wipeSpaceStorage(
+        { spaceId: stored.def.spaceId, personId: stored.personId },
+        readStoredSessions().map((o) => ({ spaceId: o.def.spaceId, personId: o.personId })),
+      );
+      signedOutRef.current();
+    };
     const options: OpenSessionOptions = {
       baseUrl: stored.baseUrl,
       token: stored.token,
@@ -307,7 +315,7 @@ export function ShellHost({
         else if (screen === "shell.new-tab") h.newTab();
         else h.flash("Switch Spaces from the tile at the top of the rail");
       },
-      onSignedOut: () => signedOutRef.current(),
+      onSignedOut: () => ended(),
       warmPlace: (p) => {
         const id = routeIdOf(p);
         if (id !== null) void loadPlace(id).catch(() => undefined);
@@ -319,7 +327,7 @@ export function ShellHost({
     const failedOpen = (e: unknown): void => {
       if (off) return;
       if ((e instanceof CapError && e.status === 401) || (e instanceof Error && /no longer matches/i.test(e.message))) {
-        signedOutRef.current();
+        ended();
         return;
       }
       // a failed fetch on the first open is tried again by itself a few times before it is shown (open-retry.ts)
@@ -404,7 +412,7 @@ export function ShellHost({
               if (off) return;
               if (c.personId !== stored.personId || c.spaceId !== stored.def.spaceId || c.marker !== stored.marker) {
                 keeper().forget(whose);
-                signedOutRef.current();
+                ended();
                 return;
               }
               rewriteStored(
@@ -420,7 +428,7 @@ export function ShellHost({
             (e: unknown) => {
               if (off) return;
               if (e instanceof CapError && e.status === 401) {
-                signedOutRef.current();
+                ended();
                 return;
               }
               // the Space refused in some other way: open the plain way, which says what is wrong
@@ -827,12 +835,13 @@ export function ShellHost({
   );
   useEffect(
     () =>
-      location.place === "console" && purge
+      // the new screens have no Console place, and a device can be removed wherever its person is, so they listen all the time
+      (v2 || location.place === "console") && purge
         ? watchPurge(purge, (e) =>
             hub.flash(`Couldn't remove this device's data: ${e instanceof Error ? e.message : "try again"}`),
           )
         : undefined,
-    [location.place, purge, hub],
+    [v2, location.place, purge, hub],
   );
   // The Console is a Team Space place. A Personal Space has none, so a saved or stale address that names it goes to Chats, never to a page with no way back.
   const deadConsole = location.place === "console" && stored.def.kind === "personal";
@@ -1103,6 +1112,8 @@ export function ShellHost({
         {/* 2.0 asks for the vault password and for a signature the same way the old screens did */}
         <VaultUnlockHost />
         <SignHost rt={session.runtime} />
+        {/* Report a problem, opened from the account menu or Cmd-Shift-/ */}
+        <ReportHost call={session.call} place="Vyre" mayReadPolicy={session.runtime.permissions?.has("policy.manage") ?? true} />
       </Suspense>
     );
   if (deadConsole || guestConsole)

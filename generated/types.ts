@@ -1695,6 +1695,10 @@ export type AgentsFreshStartPreviewOut = {
     go: number;
     moveOut: number;
   };
+  computers: {
+    folders: number;
+    people: number;
+  };
   filesGo: number;
   files: Array<{
       fileId: string;
@@ -1703,6 +1707,14 @@ export type AgentsFreshStartPreviewOut = {
       from?: string;
       to?: string;
     }>;
+};
+export type AgentsFreshStartRunIn = {
+  space: string;
+  confirm: boolean;
+};
+export type AgentsFreshStartRunOut = {
+  started: boolean;
+  backupId: string;
 };
 export type AgentsGetIn = {
   agentId: string;
@@ -17021,6 +17033,7 @@ export type EsignStatusOut = {
       order?: number;
       openedAt?: number;
       signedAt?: number;
+      mailAt?: number;
     }>;
 };
 export type EsignVerifyIn = {
@@ -20044,7 +20057,8 @@ export type GateGrantsGoalOut = {
 export type GateGrantsSetIn = {
   automationId: string;
   defHash: string;
-  press: "save" | "on";
+  press: "save" | "on" | "carry";
+  fromHash?: string;
   steps: Array<{
       stepId: string;
       act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "authority" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
@@ -28432,6 +28446,7 @@ export type MachinesFixOut = {
 };
 export type MachinesGetIn = {
   machineId: string;
+  doctor?: boolean;
 };
 export type MachinesGetOut = {
   machine: {
@@ -36314,7 +36329,7 @@ export type NumbersGetOut = {
     meaning?: {
       sentence: string;
       rule: {
-        kind: "records" | "typed";
+        kind: "records" | "typed" | "tasks";
         type?: string;
         filter?: unknown;
         by?: string;
@@ -36328,7 +36343,7 @@ export type NumbersGetOut = {
         suggestionId: string;
         sentence: string;
         rule: {
-          kind: "records" | "typed";
+          kind: "records" | "typed" | "tasks";
           type?: string;
           filter?: unknown;
           by?: string;
@@ -36341,7 +36356,7 @@ export type NumbersGetOut = {
     yours?: {
       sentence: string;
       rule: {
-        kind: "records" | "typed";
+        kind: "records" | "typed" | "tasks";
         type?: string;
         filter?: unknown;
         by?: string;
@@ -36358,7 +36373,7 @@ export type NumbersListOut = {
       meaning?: {
         sentence: string;
         rule: {
-          kind: "records" | "typed";
+          kind: "records" | "typed" | "tasks";
           type?: string;
           filter?: unknown;
           by?: string;
@@ -36372,7 +36387,7 @@ export type NumbersListOut = {
           suggestionId: string;
           sentence: string;
           rule: {
-            kind: "records" | "typed";
+            kind: "records" | "typed" | "tasks";
             type?: string;
             filter?: unknown;
             by?: string;
@@ -36385,7 +36400,7 @@ export type NumbersListOut = {
       yours?: {
         sentence: string;
         rule: {
-          kind: "records" | "typed";
+          kind: "records" | "typed" | "tasks";
           type?: string;
           filter?: unknown;
           by?: string;
@@ -36399,7 +36414,7 @@ export type NumbersMineIn = {
   name: string;
   sentence?: string;
   rule?: {
-    kind: "records" | "typed";
+    kind: "records" | "typed" | "tasks";
     type?: string;
     filter?: unknown;
     by?: string;
@@ -36413,7 +36428,7 @@ export type NumbersSuggestIn = {
   name: string;
   sentence: string;
   rule: {
-    kind: "records" | "typed";
+    kind: "records" | "typed" | "tasks";
     type?: string;
     filter?: unknown;
     by?: string;
@@ -56669,6 +56684,7 @@ export interface CapMap {
   "agents.exists": { in: AgentsExistsIn; out: AgentsExistsOut };
   "agents.fresh_start.move_files": { in: AgentsFreshStartMoveFilesIn; out: AgentsFreshStartMoveFilesOut };
   "agents.fresh_start.preview": { in: AgentsFreshStartPreviewIn; out: AgentsFreshStartPreviewOut };
+  "agents.fresh_start.run": { in: AgentsFreshStartRunIn; out: AgentsFreshStartRunOut };
   "agents.get": { in: AgentsGetIn; out: AgentsGetOut };
   "agents.guide.get": { in: AgentsGuideGetIn; out: AgentsGuideGetOut };
   "agents.instruction.append": { in: AgentsInstructionAppendIn; out: AgentsInstructionAppendOut };
@@ -63172,6 +63188,8 @@ export type TaskNudgedPayload = {
   title: string;
   why: "unblock_waiting" | "idle_agent" | "waiting_on_decision" | "unseen" | "still_unseen";
   notify: string;
+  many?: number;
+  quiet?: boolean;
 };
 export type TaskReadyPayload = {
   taskId: string;

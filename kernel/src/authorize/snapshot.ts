@@ -70,6 +70,9 @@ export class AccessSnapshot {
   /** May this one read this chat now, as far back as when this task was made from it? The host binds the chat's own rule here (host/src/daemon/chat-door.ts). With nobody to ask, the answer is no. */
   chatOpenTo: ((threadId: string, who: ChatAsker, taskId: string) => boolean) | null = null;
 
+  /** Whom this Automation belongs to now. The host answers from the Automation itself, because a new owner is written only there. With nobody to ask, it posts nowhere. */
+  automationOwnerOf: ((automationId: string) => string | undefined) | null = null;
+
   private principals = new Map<string, PrincipalRow>();
   private roles = new Map<string, RoleRow>();
   private holderRoles = new Map<string, string[]>();

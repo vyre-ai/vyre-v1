@@ -15,12 +15,17 @@
 // and for the agent of somebody who left:
 //   agent-rests  it is paused, and that is about to be announced
 //   agent-moved  the next person has it and it works again, and that is about to be announced
+// and while a channel becomes a project (channel-to-project.killed.live.test.ts says what each moment is):
+//   move-folder, move-record, move-project, move-told, move-done
+//   move-heir    what somebody who is gone left half made is the next person's, and that is about to be remembered
+// and while somebody who has things in a closed project is removed (project-closed-maker-removed.live.test.ts):
+//   heir-files   the next person may open their files, and that they own them is about to be written
 import { DatabaseSync } from "node:sqlite";
 import fs from "node:fs";
 import path from "node:path";
 
 const file = path.join(process.env["VYRE_KILL_DIR"] ?? "", "kill-at");
-const POINTS: Record<string, { sql: string; holds?: string; starts?: string }> = {
+const POINTS: Record<string, { sql: string; holds?: string; starts?: string; last?: number }> = {
   queue: { sql: "INSERT INTO engine_thread_queue" },
   event: { sql: "INSERT INTO events (seq", holds: '"type":"message.received"' },
   "task-half": { sql: "INSERT INTO tasks_history" },
@@ -32,6 +37,13 @@ const POINTS: Record<string, { sql: string; holds?: string; starts?: string }> =
   "leave-last": { sql: "INSERT INTO events (seq", holds: '"type":"member.removed"' },
   "agent-rests": { sql: "INSERT INTO events (seq", holds: '"type":"agent.paused"' },
   "agent-moved": { sql: "INSERT INTO events (seq", holds: '"type":"agent.owner_changed"' },
+  "move-folder": { sql: "INSERT INTO projects_from_channel", starts: "fld_", last: 0 },
+  "move-record": { sql: "INSERT INTO projects_from_channel", starts: "rec_", last: 0 },
+  "move-project": { sql: "INSERT INTO projects_project" },
+  "move-told": { sql: "INSERT INTO events (seq", holds: '"type":"project.created"' },
+  "move-heir": { sql: "UPDATE projects_project SET createdBy" },
+  "heir-files": { sql: "UPDATE files_file SET \"owner\"" },
+  "move-done": { sql: "INSERT INTO projects_from_channel", last: 1 },
   answer: { sql: "INSERT INTO chat_message (", starts: "agt_" }, // the author is an agent
 };
 const prepare = DatabaseSync.prototype.prepare;
@@ -47,7 +59,8 @@ DatabaseSync.prototype.prepare = function (this: DatabaseSync, sql: string, ...r
     const point = here.find(([name]) => name === asked)?.[1];
     const holds = point?.holds === undefined || args.some((a) => String(a).includes(point.holds!));
     const starts = point?.starts === undefined || args.some((a) => String(a).startsWith(point.starts!));
-    if (point && holds && starts) process.kill(process.pid, "SIGKILL");
+    const last = point?.last === undefined || args.at(-1) === point.last;
+    if (point && holds && starts && last) process.kill(process.pid, "SIGKILL");
     return run(...args);
   }) as typeof st.run;
   return st;

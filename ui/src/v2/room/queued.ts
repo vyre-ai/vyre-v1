@@ -29,8 +29,8 @@ export interface QueuedDeps {
   ctx(): SurfaceCtx;
   state: RoomState;
   reread(thread: string): Promise<void>;
-  /** the words go back into the box, before what was typed since */
-  back(text: string): void;
+  /** the words go back into that chat's box, before what was typed since */
+  back(thread: string, text: string): void;
   repaint(): void;
 }
 
@@ -75,11 +75,12 @@ export function createQueued(d: QueuedDeps) {
       }
       // out of the queue is not out of the chat: without this the old words stay beside the changed ones
       const gone = await d.ctx().data.act("room.unsay", { thread, message: id }).then(() => true, () => false);
-      if (gone) await d.reread(thread);
+      // before anything that can fail: they may be nowhere else now
+      d.back(thread, m.text);
       // the words are being written again: a reply line still pointing at the old message would block the send
       if (state.msg?.quote?.id === id) delete state.msg.quote;
-      if (state.view?.thread.id === thread) d.back(m.text);
-      if (!gone) state.notice = "Your words are back in the box. The old message is still in the chat, and will not be answered.";
+      if (gone) await d.reread(thread);
+      else state.notice = "Your words are back in the box. The old message is still in the chat, and will not be answered.";
       d.repaint();
     },
   };

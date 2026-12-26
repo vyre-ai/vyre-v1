@@ -1,7 +1,7 @@
 // "More": what a window offers, and that a person is shown only what they can use.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { hasMore, jobsFor, moreHtml } from "./more.ts";
+import { hasMore, jobsFor, moreHtml, newPlace } from "./more.ts";
 import type { Older } from "./older.ts";
 
 const mail = { kind: "mail", surface: "mail" };
@@ -25,4 +25,12 @@ test("no button where there is nothing: sample data, a window with no jobs, or n
   assert.equal(hasMore({ kind: "forum", surface: "forum" }, () => () => {}), false);
   assert.equal(hasMore(mail, () => null), false);
   assert.equal(hasMore(mail, () => "computer"), true);
+});
+
+test("your tasks open in 2.0 for everybody, also where no old page opens; sample data has no such line", () => {
+  const project = { kind: "room7", surface: "room", id: "g1", projectId: "p9" };
+  assert.match(moreHtml(project, () => null, 0, 0), /data-k="go:tasks"[^>]*>See your tasks</);
+  assert.equal(newPlace("go:tasks"), "tasks");
+  assert.equal(newPlace("mail-new"), null);
+  assert.equal(hasMore(project, undefined), false);
 });

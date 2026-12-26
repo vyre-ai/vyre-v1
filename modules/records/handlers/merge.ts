@@ -36,6 +36,8 @@ import type {
 } from "../../../kernel/src/store/types.ts";
 import { RecordsError, fail, mapError, toRow } from "./write.ts";
 import type { RecordRow, WriteCtx } from "./write.ts";
+import { keepMovedValue, keepWriter, keptWriter } from "./kept-writer.ts";
+import { sourceOfValue } from "./review.ts";
 import { MAX_LIMIT, ensureMatchIndex, findRows, warmSearch } from "./query.ts";
 import type { ViewSpec } from "./query.ts";
 
@@ -367,19 +369,18 @@ async function applyMerge(
   // The value of every field after the merge.
   const patch: Record<string, unknown> = {};
   const before: Record<string, unknown> = {};
+  /** The record each new value comes from: whoever merges did not write it, so its writer stays the one who did. */
+  const from = new Map<string, StoredRecord>();
   for (const f of def.fields) {
     const pick = input.picks[f.name];
-    let value: unknown;
-    if (pick !== undefined) value = sources.get(pick)!.data[f.name];
-    else {
-      value = survivor.data[f.name];
-      if (!present(value))
-        for (const m of merged)
-          if (present(m.data[f.name])) {
-            value = m.data[f.name];
-            break;
-          }
-    }
+    const source =
+      pick !== undefined
+        ? sources.get(pick)!
+        : present(survivor.data[f.name])
+          ? survivor
+          : (merged.find((m) => present(m.data[f.name])) ?? survivor);
+    const value = source.data[f.name];
+    from.set(f.name, source);
     if (!same(value, survivor.data[f.name])) {
       patch[f.name] = value === undefined ? null : value;
       before[f.name] = survivor.data[f.name] ?? null;
@@ -409,8 +410,13 @@ async function applyMerge(
   let updated = false;
   try {
     if (Object.keys(patch).length) {
+      const writer = (rec: StoredRecord, field: string): string => sourceOfValue(tx, input.type, rec, field).actor;
+      for (const field of Object.keys(patch))
+        if (present(before[field])) keepWriter(tx, input.type, survivor.id, field, writer(survivor, field), beforeMerge(journal.mergeId));
       await store.update(input.type, survivor.id, patch, survivor.version);
       updated = true;
+      for (const [field, value] of Object.entries(patch))
+        if (value !== null) keepMovedValue(tx, input.type, survivor.id, field, writer(from.get(field)!, field));
     }
     for (const other of await store.types()) {
       const fields = relationFieldsOf(other);
@@ -517,6 +523,9 @@ async function applyMerge(
   return { record: rowOf(tx, final), undoUntil };
 }
 
+/** Where the writer of a value the merge replaces is kept, for an undo. */
+const beforeMerge = (mergeId: string): string => `merge:${mergeId}`;
+
 /** Put everything a merge (or its failed attempt) changed back. Returns the items it could not restore. */
 async function revert(
   deps: MergeDeps,
@@ -551,6 +560,9 @@ async function revert(
         const cur = await store.get(j.type, j.survivor);
         if (!cur) break;
         await store.update(j.type, j.survivor, { [field]: was }, cur.version);
+        const writer = keptWriter(deps.tx, j.type, j.survivor, field, beforeMerge(j.mergeId));
+        // an undo (it says what moved) is a new write by whoever asked for it; a merge that failed puts things back as they were, whoever ran it
+        if (writer !== undefined) (moved ? keepMovedValue : keepWriter)(deps.tx, j.type, j.survivor, field, writer);
       } catch {
         stuck.push(`${j.type}/${j.survivor}.${field}`);
       }

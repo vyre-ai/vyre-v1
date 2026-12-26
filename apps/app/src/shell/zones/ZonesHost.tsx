@@ -1,10 +1,11 @@
 // The Space's time zone and the person's own, for every place under it (ui/Time reads them). The Space's comes from spaces.get, the person's from profile.timezone; a person who never set one reads
-// in this computer's zone. `refreshZones()` is called by the Console and Settings rows after a save, so a change shows at once; a returning window reads again on its own.
-import { useCallback, useEffect, useMemo, useState } from "react";
+// in this computer's zone, and it is saved as theirs (once), because what the server does for them (a reminder at 9) needs it. `refreshZones()` is called by the Console and Settings rows after a save, so a change shows at once; a returning window reads again on its own.
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 import type { CapMap } from "../../../../../generated/types.ts";
 import { deviceZone, setCurrentZones, validZone } from "../../../../../lib/zones.ts";
 import { ZonesProvider } from "../../../../../ui/src/Time/index.tsx";
+import { keepOwnZone } from "../../claim/zone.ts";
 import type { ShellRuntime } from "../providers/runtime.tsx";
 
 const listeners = new Set<() => void>();
@@ -25,6 +26,7 @@ export function zonesFrom(
 
 export function ZonesHost({ rt, children }: { rt: ShellRuntime; children: ReactNode }): ReactElement {
   const [state, setState] = useState<{ space?: string; person?: { value: unknown; source: string } }>({});
+  const kept = useRef(false);
   const load = useCallback((): void => {
     void Promise.all([
       Promise.resolve(rt.call("spaces.get", {})).then(
@@ -35,13 +37,20 @@ export function ZonesHost({ rt, children }: { rt: ShellRuntime; children: ReactN
         (o) => (o as CapMap["settings.get"]["out"]).row,
         () => undefined,
       ),
-    ]).then(([space, row]) =>
+    ]).then(([space, row]) => {
+      // people who joined before their zone was saved at the door are still on the server's UTC
+      if (row?.source === "default" && !kept.current) {
+        kept.current = true;
+        void keepOwnZone(async (cap, input) => rt.call(cap, input), deviceZone()).then((saved) => {
+          if (saved) refreshZones();
+        });
+      }
       setState((cur) =>
         cur.space === space && cur.person?.value === row?.value && cur.person?.source === row?.source
           ? cur
           : { ...(space ? { space } : {}), ...(row ? { person: { value: row.value, source: row.source } } : {}) },
-      ),
-    );
+      );
+    });
   }, [rt]);
   useEffect(() => {
     load();

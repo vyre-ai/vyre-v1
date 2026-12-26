@@ -136,7 +136,7 @@ test("saying no to a held act goes through tasks.act with the reason; only a wor
   await assert.rejects(bad.p.act("shell.reject", { ask: "t1" }), "the server's refusal reaches the caller");
 });
 
-test("an ask shows the hold's own sentence once: the longest of why, summary and title, so a cut title and a summary that repeats it become one line", async () => {
+test("an ask says what it is about, and the reason under it; a cut title and a summary that repeats it become one line", async () => {
   const full = "Dana Kim at Tidewater Clinic asks you to send the price list to everyone, the default list included.";
   const w = world({
     "tasks.needs_you": () => ({
@@ -148,8 +148,8 @@ test("an ask shows the hold's own sentence once: the longest of why, summary and
     }),
   });
   const a = (await w.p.get("shell.asks")) as Ask[];
-  assert.deepEqual(a.map((x) => x.text), [full, "Send version 3?", "The invoice is due Friday and the supplier charges a late fee after that."]);
-  assert.deepEqual(a.map((x) => x.detail), [undefined, undefined, undefined], "no second line that says it again");
+  assert.deepEqual(a.map((x) => x.text), [full, "Send version 3?", "Pay the invoice"]);
+  assert.deepEqual(a.map((x) => x.detail), [undefined, undefined, "The invoice is due Friday and the supplier charges a late fee after that."], "no second line that says it again");
 });
 
 test("an ask keeps its task kind so the shell can choose; the unread chat comes from chat.recent (threads.list has no unread for a chat)", async () => {
@@ -308,7 +308,7 @@ test("Find: a channel, a task, a record and an automation open themselves, not t
         tsk_work: { workerThread: "thr_work", askThreadId: "thr_ask", threadId: "thr_own" },
         tsk_ask: { askThreadId: "thr_ask", threadId: "thr_own" },
         tsk_own: { threadId: "thr_own" },
-        tsk_goal: { workingNotes: { "goal.id": "goal_1" } },
+        tsk_goal: { workingNotes: { "goal.id": "goal_1", "goal.root": "1" } },
       }[(i as { taskId: string }).taskId],
     }),
   });
@@ -319,7 +319,7 @@ test("Find: a channel, a task, a record and an automation open themselves, not t
     ["Tidewatch", "loop", "aut_1"],
     ["Repaint the jetty", "chat", "thr_work"],
     ["Send the letter?", "chat", "thr_ask"],
-    ["Order rope", "chat", "thr_own"],
+    ["Order rope", "tasks", "tsk_own"],
     ["Count the boats", "goal", "goal_1"],
   ], "one this person may not open is left out");
   assert.equal(out[0]?.sub, "Channel", "the name is not said twice");
@@ -551,6 +551,7 @@ test("an agent's post for the Forum is not approved from the list: its words sta
   for (const words of ["The new price is 90.", "Why:\nthe old one was wrong.", "Yes\nNo", "Idea"]) assert.ok(held.goes?.body.includes(words), words);
   assert.equal(post({ cap: "forum.post", input: {} }).action, "Open", "also when its words can not be read");
   assert.equal(post({ cap: "files.share", input }).action, "Approve");
+  assert.deepEqual([post({ cap: "members.invites.create", input: { email: "ann@example.com" } }).action, post({ cap: "members.invites.create", input: {} }).readIn], ["Open", { threadId: "thr_ask" }], "an invitation opens the chat, where its link is shown after Allow");
 });
 
 test("two new agents that wait are told apart by name, say what they are told to do, and are opened, not approved, from the list", () => {
@@ -616,6 +617,16 @@ test("a goal card shows the unit, what it was, and what is happening when there 
   assert.equal(done.word, "Finished");
 });
 
+test("a goal that ended says so in big, whatever pieces are still open, and says it once", () => {
+  const card = (status: string, state: string, tasks: number) => projectOf({ id: "g", title: "Launch", status, state, progress: { tasks, tasksDone: 0 } });
+  assert.deepEqual([card("done", "Done", 1).word, card("done", "Done", 1).trend], ["Finished", ""]);
+  assert.deepEqual([card("done", "Done", 3).word, card("done", "Done", 3).num], ["Finished", ""]);
+  assert.deepEqual([card("missed", "Missed", 1).word, card("missed", "Missed", 1).trend], ["Missed", ""]);
+  assert.deepEqual([card("stopped", "Stopped", 2).word, card("stopped", "Stopped", 2).trend], ["Stopped", ""]);
+  const counted = projectOf({ id: "g", title: "Sign-ups", status: "done", state: "Done", finish: { kind: "number" }, progress: { value: 40, target: 40, tasks: 1, tasksDone: 1 } });
+  assert.deepEqual([counted.num, counted.word, counted.trend], ["40", undefined, "Done"], "a number that was reached stays the headline");
+});
+
 test("a drafted goal with no tasks says Draft once, never a big 0, and is marked for Start", () => {
   const card = projectOf({ id: "g3", title: "Launch", status: "draft", progress: { tasks: 0, tasksDone: 0 } });
   assert.deepEqual([card.word, card.num, card.of, card.trend, card.draft], ["Draft", "", "", "", true]);
@@ -645,4 +656,15 @@ test("Chats: up to 500 of the person's chats from chat.recent, and the people's 
   assert.deepEqual(await w.p.get("shell.chats"), [{ id: "t1", title: "Launch", at: 2, agents: [], people: [] }]);
   assert.deepEqual(w.calls.find((x) => x.cap === "chat.recent")?.input, { filter: "all", limit: 500 });
   assert.deepEqual(await w.p.get("shell.people"), { per_s: "Sam Ortiz" });
+});
+
+test("a yes or no that names its own buttons shows them; one with something to read first does not", () => {
+  const actions = [{ key: "approve", label: "Move" }, { key: "reject", label: "Keep" }];
+  const task = { id: "tsk_z", kind: "approve", title: "Move it to 08:00 your time?", actions, createdAt: 1 };
+  const [plain] = asksOf({ items: [{ task }] });
+  assert.deepEqual([plain!.text, plain!.yes, plain!.no], [task.title, actions[0], actions[1]]);
+  for (const more of [{ blocks: [{ type: "held_act", data: {} }] }, { digest: "abc" }, { source: { kind: "gate", id: "hld_1" } }]) {
+    const [read] = asksOf({ items: [{ task: { ...task, ...more } }] });
+    assert.deepEqual([read!.yes, read!.no], [undefined, undefined]);
+  }
 });

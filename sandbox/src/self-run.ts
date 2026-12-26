@@ -3,6 +3,7 @@
 // Not in here, because installing tools and working on code needs them: programs in ~/.local/bin and the package folders, and the scripts of a project itself (package.json, .husky).
 import fs from "node:fs";
 import path from "node:path";
+import { setImmediate as others } from "node:timers/promises";
 
 const SHELL = [
   ...[".zshenv", ".zprofile", ".zshrc", ".zlogin", ".zlogout", ".bashrc", ".bash_profile", ".bash_login", ".bash_logout", ".bash_aliases", ".profile", ".envrc"],
@@ -22,6 +23,8 @@ export interface Keep {
   folder: boolean;
   /** An empty one changes nothing, so where a wall can only close what is there (Linux), it is made. */
   make?: true;
+  /** A folder the search for projects did not reach. */
+  rest?: true;
 }
 /** Empty, these start nothing and stand for nothing. */
 const MAKE = new Set([".config/autostart", ".config/systemd", ".local/share/systemd", ".local/share/dbus-1", ".local/share/bash-completion", ".local/share/fish"]);
@@ -40,9 +43,13 @@ const gitParts = (git: string): Keep[] => [
 ];
 
 const SKIP = new Set(["node_modules", "Library", ".Trash", ".cache", ".npm", ".cargo", ".rustup", ".venv", "venv"]);
-/** How far is looked for projects when a turn starts. The nearest come first, so of a very big folder the deepest are left out. */
-const MAX_LOOKED = 5000;
+/** How far is looked for projects when a turn starts, the nearest first. What is not reached is read only, so no project is open without anybody knowing. */
+const MAX_LOOKED = 20_000;
 const MAX_REPOS = 200;
+/** So many folders are read before other work gets its turn. */
+const AT_ONCE = 50;
+/** More folders than this are closed by the ones they are in. */
+const MAX_REST = 300;
 
 function list(dir: string): fs.Dirent[] {
   try {
@@ -52,31 +59,89 @@ function list(dir: string): fs.Dirent[] {
   }
 }
 
-/** The settings and hooks of every git project that is in these folders now, with its submodules and worktrees. A project made during the turn is the engine's own. */
-export function projectKeeps(folders: readonly string[]): Keep[] {
+/** What git itself keeps in a git folder: no other git folder is in there. */
+const GIT_OWN = new Set(["objects", "refs", "logs", "hooks", "info", "lfs", "rr-cache", "branches"]);
+
+/** More git folders than this in one, or more folders looked through for them, and it is closed as a whole. */
+const MAX_IN_GIT = { found: 400, looked: 4000 };
+
+/** The git folders in a git folder: worktrees, and submodules, whose names may have slashes and which may have their own. Null when there are too many. */
+function gitFolders(git: string): string[] | null {
+  const found = [git];
+  for (const w of list(path.posix.join(git, "worktrees"))) if (w.isDirectory()) found.push(path.posix.join(git, "worktrees", w.name));
+  const queue = [path.posix.join(git, "modules")];
+  for (let i = 0; i < queue.length; i++) {
+    if (found.length > MAX_IN_GIT.found || queue.length > MAX_IN_GIT.looked) return null;
+    const here = list(queue[i]!);
+    if (i > 0 && here.some((e) => e.name === "HEAD" || e.name === "config")) {
+      found.push(queue[i]!);
+      for (const w of list(path.posix.join(queue[i]!, "worktrees"))) if (w.isDirectory()) found.push(path.posix.join(queue[i]!, "worktrees", w.name));
+    }
+    for (const e of here) if (e.isDirectory() && e.name !== "worktrees" && !GIT_OWN.has(e.name)) queue.push(path.posix.join(queue[i]!, e.name));
+  }
+  return found.length > MAX_IN_GIT.found ? null : found;
+}
+
+/** The folders that were not reached, by the ones they are in when there are too many. */
+function restOf(dirs: readonly string[], roots: ReadonlySet<string>): Keep[] {
+  let rest = new Set(dirs);
+  while (rest.size > MAX_REST) {
+    const deepest = Math.max(...[...rest].map((d) => d.split("/").length));
+    const up = new Set([...rest].map((d) => (d.split("/").length === deepest && !roots.has(d) ? path.posix.dirname(d) : d)));
+    // an added folder itself is not closed as a whole: then each folder in it is
+    if ([...up].some((d) => roots.has(d)) || up.size === rest.size && [...up].every((d) => rest.has(d))) break;
+    rest = up;
+  }
+  return [...rest].filter((d) => !roots.has(d)).map((d) => ({ path: d, folder: true, rest: true as const }));
+}
+
+const MOST = { looked: MAX_LOOKED, repos: MAX_REPOS };
+
+/** The search, one folder at a time. */
+function* search(folders: readonly string[], max: typeof MOST): Generator<undefined, Keep[]> {
   const keeps: Keep[] = [];
   const queue = [...folders];
   const seen = new Set(queue);
   let repos = 0;
-  for (let i = 0; i < queue.length && i < MAX_LOOKED && repos < MAX_REPOS; i++) {
+  let i = 0;
+  for (; i < queue.length && i < max.looked && repos < max.repos; i++) {
+    yield;
     const dir = queue[i]!;
     for (const e of list(dir)) {
       const p = path.posix.join(dir, e.name);
       if (e.name === ".git") {
-        repos++;
         // a file or a link says which folder is the git folder
-        if (!e.isDirectory()) keeps.push({ path: p, folder: false });
-        else {
-          keeps.push(...gitParts(p));
-          for (const kind of ["modules", "worktrees"]) for (const m of list(path.posix.join(p, kind))) if (m.isDirectory()) keeps.push(...gitParts(path.posix.join(p, kind, m.name)));
-        }
+        const git = e.isDirectory() ? gitFolders(p) : [];
+        repos += Math.max(1, git?.length ?? 1);
+        if (git === null) keeps.push({ path: p, folder: true, rest: true });
+        else if (git.length === 0) keeps.push({ path: p, folder: false });
+        else for (const g of git) keeps.push(...gitParts(g));
       } else if (e.isDirectory() && !SKIP.has(e.name) && !seen.has(p)) {
         seen.add(p);
         queue.push(p);
       }
     }
   }
-  return keeps;
+  return [...keeps, ...restOf(queue.slice(i), new Set(folders))];
+}
+
+/** The settings and hooks of every git project that is in these folders now, with its submodules and worktrees. A project made during the turn is the engine's own. */
+export function projectKeeps(folders: readonly string[], max = MOST): Keep[] {
+  const s = search(folders, max);
+  for (;;) {
+    const r = s.next();
+    if (r.done) return r.value;
+  }
+}
+
+/** The same, and everything else this process does goes on meanwhile: in very large folders it takes seconds. */
+export async function projectKeepsSoon(folders: readonly string[], max = MOST): Promise<Keep[]> {
+  const s = search(folders, max);
+  for (let n = 1; ; n++) {
+    const r = s.next();
+    if (r.done) return r.value;
+    if (n % AT_ONCE === 0) await others();
+  }
 }
 
 const MAX_LINKS = 40;
@@ -119,6 +184,50 @@ export function keptPlaces(keep: readonly Keep[], stops?: ReadonlySet<string>): 
     if (!places.has(at.real)) places.set(at.real, { ...k, path: at.real });
     if (k.folder && inside) for (const e of list(at.real)) if (e.isSymbolicLink()) add({ path: path.posix.join(at.real, e.name), folder: true }, false);
   };
-  for (const k of keep) add(k, true);
+  for (const k of keep) add(k, k.rest !== true);
   return { places: [...places.values()], links: [...links] };
+}
+
+/** A folder the wall mounts: `from` is its name in the access, `path` where it is. */
+export interface Mount {
+  path: string;
+  from: string;
+  rw: boolean;
+}
+
+/** Where the folders are mounted, the outer ones first. One that is a link inside another is opened where it leads: nothing can be mounted on a link. */
+function mountsOf(rw: readonly string[], ro: readonly string[]): Mount[] {
+  const at = new Map<string, Mount>();
+  const all = [...rw.map((from) => ({ from, rw: true })), ...ro.map((from) => ({ from, rw: false }))];
+  for (const m of all.sort((a, b) => a.from.length - b.from.length)) {
+    const p = [...at.keys()].some((r) => m.from.startsWith(`${r}/`)) ? placesOf(m.from, new Set(at.keys())).real : m.from;
+    // two names of one folder: read only wins
+    if (at.get(p)?.rw !== false) at.set(p, { ...m, path: p });
+  }
+  // a folder that is not there is not mounted: what an engine makes there lies in the folder around it, and is looked after as part of that one
+  return [...at.values()].filter((m) => fs.existsSync(m.path)).sort((a, b) => a.path.length - b.path.length);
+}
+
+/** The mount a place is in: the innermost one. */
+export const opensAt = (mounts: readonly Mount[], p: string): Mount | undefined => mounts.findLast((m) => p === m.path || p.startsWith(`${m.path}/`));
+
+/** What is open, and what is closed inside it, each where it really is; `links` are the links on the way to something closed that lie in an open folder. */
+export function closedOf(a: { rw: readonly string[]; ro?: readonly string[]; deny: readonly string[]; keep: readonly Keep[] }): { mounts: Mount[]; rw: string[]; stops: ReadonlySet<string>; deny: string[]; keep: Keep[]; links: string[] } {
+  const mounts = mountsOf(a.rw, a.ro ?? []);
+  const stops = new Set(mounts.map((m) => m.path));
+  const within = (p: string): boolean => {
+    const m = opensAt(mounts, p);
+    return m !== undefined && m.rw && m.path !== p;
+  };
+  const denied = a.deny.map((p) => placesOf(p, stops));
+  const deny = [...new Set(denied.map((d) => d.real))];
+  const kept = keptPlaces(a.keep, stops);
+  return {
+    mounts,
+    rw: mounts.filter((m) => m.rw).map((m) => m.path),
+    stops,
+    deny,
+    keep: kept.places.filter((k) => within(k.path) && !deny.some((d) => k.path === d || k.path.startsWith(`${d}/`))),
+    links: [...new Set([...denied.flatMap((d) => d.links), ...kept.links])].filter(within),
+  };
 }

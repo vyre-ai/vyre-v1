@@ -400,7 +400,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: release-files, path: new }
       - name: The last beta, as servers get it
-        run: bash scripts/release/retry.sh 3 10 gh release download channel-beta -R "$GITHUB_REPOSITORY" -p vyre.tgz -D old --clobber
+        # the channel keeps older packages beside the newest one, so the name is read from the list servers read
+        run: |
+          bash scripts/release/retry.sh 3 10 gh release download channel-beta -R "$GITHUB_REPOSITORY" -p beta.json -D old --clobber
+          name=$(jq -er .server.tarball old/beta.json)
+          bash scripts/release/retry.sh 3 10 gh release download channel-beta -R "$GITHUB_REPOSITORY" -p "$name" -D old --clobber
       - name: The new version over the last one (a practice run has no images, so there is nothing to start)
         env:
           DRYRUN: ${{ needs.guard.outputs.dryrun }}

@@ -13,7 +13,7 @@ import type { EventEnvelope } from "../../../packages/contracts/src/envelope.ts"
 import type { CapabilityDef } from "../../../packages/contracts/src/types.ts";
 import { pointer } from "../routes/resource.ts";
 import { isHostOwnService } from "../../../lib/trust.ts";
-import { LEFT_ASK } from "../../../lib/agent-home.ts";
+import { FRESH_STUCK, LEFT_ASK } from "../../../lib/agent-home.ts";
 import { runHome, taskHome, taskMove, tasksToPlace } from "./task-home.ts";
 import type { TaskPlaces } from "./task-home.ts";
 import { isRecordFolder, markOf, moveRefused, staysPut } from "./closed-moves.ts";
@@ -97,6 +97,8 @@ export interface RegisterArgs {
   principal?: { kind: string; id: string };
   /** where the call came in: "mcp" is an agent's act also when it runs as its person */
   origin?: string | undefined;
+  /** the module whose own code made this call, when one did: never said by a caller */
+  callerModule?: string | undefined;
   /** the events the handler emitted, in order */
   events: readonly Pick<EventEnvelope, "type" | "payload">[];
 }
@@ -120,6 +122,8 @@ export interface RegistrarDeps {
   exists(id: string): boolean;
   /** the access row of a known resource, so a move can register it again under its new folder (labels and grants follow the folder it is in) */
   resource?(id: string): ResourceRow | undefined;
+  /** a Personal Space has one person: nothing is closed there, and nothing would open it again */
+  personal?: boolean;
   /** the agent's own home folder (agents_agent.folderId), or null */
   agentHome?(agentId: string): string | null;
   /** what the tables say about tasks and projects: a task lives in the project it is filed in (task-home.ts) */
@@ -288,17 +292,24 @@ export function announcementVis(
 
 /**
  * What the server tells a person about their own routine (modules/agents/routine-handed.ts, routine-told.ts) carries its name and words. A routine is its owner's alone, so the item is too: nobody else reads it, not
- * the owner of the Space and not after it is over. The same for a question about an agent that was shared by name and lost its person (left-behind.ts): it carries the agent's name. Only the server's own items count: anybody else who names a routine as the source makes an ordinary task.
+ * the owner of the Space and not after it is over. The same for a question about an agent that was shared by name and lost its person (left-behind.ts): it carries the agent's name. And for the word to the owner that a fresh start is stuck (handlers/fresh-start-stuck.ts). Only the server's own items count: anybody else who names a routine as the source makes an ordinary task.
  */
 function ownItemFor(a: RegisterArgs, payload: unknown): string | undefined {
   const about = pointer(payload, "/source/id");
   const person = pointer(payload, "/assigned/id");
   return isHostOwnService(a.principal) &&
-    typeof about === "string" && (about.startsWith("rtn_") || about.startsWith(LEFT_ASK)) &&
+    typeof about === "string" && (about.startsWith("rtn_") || about.startsWith(LEFT_ASK) || about.startsWith(FRESH_STUCK)) &&
     pointer(payload, "/assigned/kind") === "person" && typeof person === "string"
     ? person
     : undefined;
 }
+
+/**
+ * The home folder of an agent that is being made. It lies in the Agents folder, which is open to the Space, and the agent comes last: until then it is its maker's alone. When the agent is there,
+ * agent-homes.ts gives the folder its place. Only the agents module's own call counts, so nobody else makes a folder in Agents that the Space cannot reach.
+ */
+const makesAgentHome = (a: RegisterArgs): boolean =>
+  a.cap.name === "files.folder.create" && a.callerModule === "agents" && pointer(a.input, "/subject/kind") === "agent";
 
 export function createResourceRegistrar(deps: RegistrarDeps): ResourceRegistrar {
   const subjects = new Map<string, SubjectDef["subject"]>();
@@ -515,8 +526,11 @@ export function createResourceRegistrar(deps: RegistrarDeps): ResourceRegistrar 
         const asked = s.type === "task" ? (deps.places?.askedOf?.(id) ?? null) : null;
         // and a request for a yes is for those it is about
         const asksYes = s.type === "task" && (deps.places?.askingOf?.(id) ?? null) !== null;
+        const homeBorn = s.type === "folder" && deps.personal !== true && makesAgentHome(a);
         const owner = asked !== null
           ? asked
+          : asksYes
+          ? null // the server makes it in the owner's name, which gives the owner no way in
           : itemFor !== undefined
           ? itemFor
           : inside?.owner_id
@@ -529,7 +543,7 @@ export function createResourceRegistrar(deps: RegistrarDeps): ResourceRegistrar 
         out.push({
           id,
           type: s.type,
-          parent_id: s.type === "space" || privateRoot || asked !== null || asksYes ? null : (inside?.id ?? container),
+          parent_id: s.type === "space" || privateRoot || homeBorn || asked !== null || asksYes ? null : (inside?.id ?? container),
           label: 0,
           owner_id: owner,
           holds: 0,
@@ -539,6 +553,8 @@ export function createResourceRegistrar(deps: RegistrarDeps): ResourceRegistrar 
           pointer(ev.payload, "/provider") !== "local"
             ? { outside: true }
             : {}),
+          // no other agent of the maker gets in meanwhile. An agent that makes one for its person writes the files itself, so there the mark comes with the agent
+          ...(homeBorn && a.principal?.kind !== "agent" ? { outside: true } : {}),
           // made for a person by an agent acting for them: the same agent keeps the person's own level on it (kernel authorize, madeForPerson)
           ...(owner === a.owner ? madeFor(a) : {}),
         });

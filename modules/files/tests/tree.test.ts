@@ -907,6 +907,15 @@ test("text content is text: a string written under a binary name is never classe
   assert.equal(single.file.kind, "pdf");
 });
 
+test("a folder and the news of it are saved together: when the news cannot be kept, the folder is not there either", async () => {
+  const { ctx, db } = open();
+  const roots = (await handlers["files.tree"](ctx, {})) as { roots: { folderId: string }[] };
+  const before = db.rows("files_folder").length;
+  const refusing = { ...ctx, emit: () => { throw new Error("cannot be kept"); } } as never;
+  await assert.rejects(async () => handlers["files.folder.create"](refusing, { parentId: roots.roots[0]!.folderId, name: "Lost" }));
+  assert.equal(db.rows("files_folder").length, before);
+});
+
 test("files.create_many refuses a call over 25 MB in words, before any file is made", async () => {
   const { ctx } = open();
   const tree = await handlers["files.tree"](ctx, {});

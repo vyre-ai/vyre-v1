@@ -83,6 +83,8 @@ export function viewAsk(d: Asks, u: AskUi): string {
     ? `<button class="ak-go" data-a="approve" data-id="${E(a.id)}"${off}>Start</button>`
     : a.open
     ? `<button class="ak-go" data-a="askread" data-id="${E(a.id)}">${a.open.kind === 'link' ? 'Type the number' : 'Open'}</button>`
+    : a.only
+    ? `<button class="ak-go" data-a="approve" data-id="${E(a.id)}"${off}>${E(a.only.label)}</button>`
     : a.reply === 'only'
     ? words
     : u.say
@@ -94,6 +96,7 @@ export function viewAsk(d: Asks, u: AskUi): string {
       ${a.urgent ? `<div class="ak-cost">${E(a.urgent.charAt(0).toUpperCase() + a.urgent.slice(1))}</div>` : ''}
       ${u.err ? `<div class="ak-cost" role="alert">${E(u.err)}</div>` : ''}
       ${a.plan ? `<ol class="ak-plan">${a.plan.map((t) => `<li>${E(t)}</li>`).join('')}</ol>` : ''}
+      ${a.allows ? `<p class="ak-allows">${E(a.allows)}</p>` : ''}
       ${ev}
       <div class="ak-ch">${a.ch.map((c, i) => `<button class="ck${i === pk ? ' on' : ''}" data-a="pick" data-id="${E(a.id)}" data-i="${i}" aria-pressed="${i === pk}"><span class="rd"></span><span><b>${E(c[0])}${c[2] ? `<em>${E(nameOf(a.by))} suggests</em>` : ''}</b><span class="s">${E(c[1])}</span></span></button>`).join('')}</div>
       ${a.more.length || Object.keys(a.reach).length ? `<div class="ak-ln"><span></span><span class="r">${a.more.length ? `<button data-a="ui" data-f="more" class="${u.more ? 'on' : ''}" aria-expanded="${u.more}">More</button>` : ''}${Object.keys(a.reach).length ? `<button data-a="ui" data-f="how" class="${u.how ? 'on' : ''}" aria-expanded="${u.how}">Why am I seeing this</button>` : ''}</span></div>` : ''}

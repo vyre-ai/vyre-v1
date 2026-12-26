@@ -36,6 +36,8 @@ const ANSWERS: Record<string, unknown> = {
   "identity.whoami": { principal: { kind: "person", id: "per_1" }, name: "Dana Reyes", roles: ["Owner"], deviceId: "dev_1", email: "dana@harbor.test" },
   "spaces.get": { space: { id: "spc_1", name: "Harbor Dental", kind: "team", fingerprint: "m", defaults: {} } },
   "spaces.switcher": { name: "Harbor Dental", role: "Owner", kind: "team", unread: 2, needsYou: 1 },
+  // a person with a time zone: asked once on this device, so a reload does not ask for it
+  "settings.get": { row: { key: "profile.timezone", value: "America/New_York", source: "person" } },
   "settings.kit.get": { kit: { effective: "northwind" } },
   "goals.list": { goals: GOALS },
   "projects.list": { projects: [] },

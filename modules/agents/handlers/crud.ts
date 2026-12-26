@@ -12,8 +12,9 @@ import { capped, lineFor } from "../maker-line.ts";
 import { SPEECH_VOICES } from "../../../lib/speech.ts";
 import { loopYield } from "../../../lib/loop-budget.ts";
 import { erasedRow } from "./erase.ts";
+import { inFreshStart } from "./fresh-start-run.ts";
 import { copiedLimits, unknownTool } from "../tool-names.ts";
-import { clearHalfMade, oneAtATime } from "./half-made.ts";
+import { clearHalfMade, isMade, oneAtATime, startsMaking, sweepHalfMade } from "./half-made.ts";
 import {
   AGENT_MD_DEFAULT,
   isAgentMdV1,
@@ -501,6 +502,7 @@ async function makeOne(ctx: AgentsCtx, input: CreateInput, kind: AgentKind, runt
       : `${baseMd.trimEnd()}\n\n${section.trimEnd()}\n`;
   })();
   await clearHalfMade(ctx, await agentsRoot(ctx), name);
+  startsMaking(ctx, id, name);
   const tree = await createTree(ctx, id, name, tomlText, agentMd);
   const rec: AgentRec = {
     id,
@@ -529,6 +531,7 @@ async function makeOne(ctx: AgentsCtx, input: CreateInput, kind: AgentKind, runt
     updatedAt: now,
   };
   insertAgent(ctx.db, rec);
+  isMade(ctx, id);
   ctx.db.run("UPDATE agents_agent SET accountPick = ?, workPick = ? WHERE id = ?", accountPick(ctx, config.accountKey), accountPick(ctx, config.workKey), id);
   if (team !== undefined) ctx.db.run("UPDATE agents_agent SET team = ? WHERE id = ?", team, id);
   const priv = isPrivateAgent(rec);
@@ -773,12 +776,12 @@ export async function resume(ctx: AgentsCtx, input: { agentId: string }) {
   return { agent: agentOut(agentBy(ctx.db, a.id)!, now) };
 }
 
-/** The one way an agent ends: the row goes to Trash with its folder and everything downstream hears agent.deleted, so its Jobs stop, its holds drop, its Needs close and its chats get one line (hole 10). */
-export async function retire(ctx: AgentsCtx, a: AgentRec, who: string): Promise<void> {
+/** The one way an agent ends: the row goes to Trash with its folder and everything downstream hears agent.deleted, so its Jobs stop, its holds drop, its Needs close and its chats get one line (hole 10). `closed`: its folder is closed already, and Files would ask the owner for a yes they gave. */
+export async function retire(ctx: AgentsCtx, a: AgentRec, who: string, closed = false): Promise<void> {
   const now = ctx.now();
   ctx.db.run("UPDATE agents_agent SET deletedAt = ?, updatedAt = ?, working = 0 WHERE id = ?", now, now, a.id);
   // The folder follows the Trash rules of Files; the agent's chats and memory stay where they are until the folder is emptied.
-  if (a.folderId !== undefined) await tolerant(ctx, "files.folder.delete", { folderId: a.folderId }, null);
+  if (a.folderId !== undefined && !closed) await tolerant(ctx, "files.folder.delete", { folderId: a.folderId }, null);
   ctx.emit("agent.deleted", a.id, { agentId: a.id, name: a.name, by: who });
 }
 
@@ -1658,9 +1661,11 @@ interface FileGot {
 export async function restoreAgentFiles(ctx: AgentsCtx): Promise<string[]> {
   ensure(ctx.db);
   const put: string[] = [];
+  await sweepHalfMade(ctx);
   await adoptAgentPrincipals(ctx, put);
   for (let a of allAgents(ctx.db)) {
     await loopYield(); // one agent after another: the loop is given back when the work since it last ran has used its turn
+    if (inFreshStart(ctx, a.id)) continue; // it is about to go, and a new folder would take files along
     if (a.folderId === undefined) {
       // a record with no home: make Agents/<name> with the decided tree and both files, and point the record at them
       try {

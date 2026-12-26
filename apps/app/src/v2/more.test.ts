@@ -1,8 +1,9 @@
 // Every line behind a window's "More" opens an old page that stays on screen; none is a dead end.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { jobsFor } from "../../../../ui/src/v2/more.ts";
+import { jobsFor, newPlace } from "../../../../ui/src/v2/more.ts";
 import { pageById } from "../console/shell/nav.ts";
+import { registry } from "../../../../ui/src/v2/registry.ts";
 import { frontAddress } from "./front.ts";
 import { olderAddress } from "./older.ts";
 
@@ -22,6 +23,11 @@ test("each job has an address, a Console page that exists, and the front leaves 
   let seen = 0;
   for (const w of windows) {
     for (const j of jobsFor(w)) {
+      const here = newPlace(j.id);
+      if (here !== null) {
+        assert.ok(registry.has(here), `${w.kind}: ${j.id} leads nowhere`);
+        continue;
+      }
       const address = olderAddress(j.id, owner);
       assert.ok(address, `${w.kind}: ${j.id} leads nowhere`);
       const u = new URL(address, "http://vyre");

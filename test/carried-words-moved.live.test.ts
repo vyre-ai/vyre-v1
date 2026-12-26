@@ -37,10 +37,10 @@ test("somebody taken out of a closed channel: what was read for them there stays
     const before = await answered();
     w.orders.set(order, calls);
     await ok(w.d, mia.token, "chat.post", { threadId, body: `Order ${order} please`, mentions: [{ kind: "agent", id: w.agent }] });
-    return pumped(w.d, `the answer to order ${order}`, async () => ((await answered()) > before || (await qs(w)).length > 0 ? true : null));
+    return pumped(w.d, `the answer to order ${order}`, async () => ((await answered()) > before || (await qs(w, mia.token)).length > 0 ? true : null));
   };
   await mine("905", ["chat_messages_list", { threadId: src.mainThreadId }]);
-  assert.equal((await qs(w)).length, 0, "reading asks nothing");
+  assert.equal((await qs(w, mia.token)).length, 0, "reading asks nothing");
   await call("channels.members.remove", { channelId: src.channelId, personId: mia.id });
   assert.notEqual((await as(w.d, mia.token)("chat.messages.list", { threadId: src.mainThreadId })).status, 200, "Mia is out");
   const saying = async (): Promise<string[]> => (await bodies(w, mia.token, threadId)).filter((b) => b.includes("sourcewords"));

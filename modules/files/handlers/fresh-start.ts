@@ -36,6 +36,10 @@ export function goesWithAgent(path: string, byPerson: boolean, versions: number)
   return NOTES.has(top) && !byPerson;
 }
 
+/** The folders below those in t. One that is another agent's own home is that agent's, not this one's. */
+export const BELOW = `SELECT d.id FROM files_folder d JOIN t ON d.parent_id = t.id
+  WHERE d.system_key IS NULL OR d.system_key NOT GLOB 'agent:*' OR d.system_key GLOB 'agent:*:*'`;
+
 /** Every file under one agent's folder, Trash included. A folder that is another agent's own home is that agent's, not this one's. */
 const TREE = `WITH RECURSIVE t(id, path, trashed, way) AS (
   SELECT id, '', deleted_at IS NOT NULL, id FROM files_folder WHERE id = ?

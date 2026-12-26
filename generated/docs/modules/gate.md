@@ -18,7 +18,7 @@ Requires: nothing.
 - [gate.grants.ask](../capabilities/gate.grants.ask.md): What a person asks for in their own message: one single-use grant per act and target, read from their words by the server before the turn starts
 - [gate.grants.give_back](../capabilities/gate.grants.give_back.md): System: hand back the turn grants a call spent when the call was refused before it went out; only the server may call it
 - [gate.grants.goal](../capabilities/gate.grants.goal.md): System: what a goal may do without a hold. The owner's press on the goal names the acts (set); the goal's own chats are where they hold, and only while it runs (threads, empty to end them). Only the goals module calls it
-- [gate.grants.set](../capabilities/gate.grants.set.md): Replace what an automation may send without a hold, for its definition as saved now. A person pressing Save or Turn on writes rows for the outward steps it names; anyone else leaves the automation with none
+- [gate.grants.set](../capabilities/gate.grants.set.md): Replace what an automation may send without a hold, for its definition as saved now. A person pressing Save or Turn on writes rows for the outward steps it names; anyone else leaves the automation with none. carry moves the rows of fromHash to defHash and adds none
 - [gate.grants.take](../capabilities/gate.grants.take.md): System: does a grant cover this call? Asked by the Gate hook at act time, it spends a single-use grant; only the server may call it
 - [gate.holds.chat](../capabilities/gate.holds.chat.md): System: the chat a held call came from, to wake the agent there. Only the server may ask
 - [gate.holds.get](../capabilities/gate.holds.get.md): Read one hold

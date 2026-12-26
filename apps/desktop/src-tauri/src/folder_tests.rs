@@ -155,3 +155,149 @@ fn the_page_never_gets_the_text_or_the_file_of_an_item() {
     let page = serde_json::to_string(&home.found()).unwrap();
     assert!(!page.contains("Secret of the house") && !page.contains("AGENTS.md\",\"root") && !page.contains("\"path\""), "{page}");
 }
+
+#[test]
+fn a_second_claude_account_brings_its_own_instructions_skills_memory_and_folders() {
+    let home = Home::new("accounts");
+    fs::create_dir_all(home.0.join("Work/shop")).unwrap();
+    let place = home.chat(1, &home.at("Work/shop"));
+    home.put(&format!("{place}/memory/MEMORY.md"), "The shop closes on Monday.");
+    home.put(".claude/CLAUDE.md", "Be short.");
+    let second = place.replace(".claude/", ".claude-work/");
+    let line = json!({"type":"user","entrypoint":"cli","cwd":home.at("Work/shop"),"message":{"role":"user","content":"Question 2"}});
+    home.put(&format!("{second}/00000002-1111-4111-8111-111111111111.jsonl"), &format!("{line}\n"));
+    home.put(&format!("{second}/memory/MEMORY.md"), "Invoices go out on Friday.");
+    home.put(".claude-work/CLAUDE.md", "Be formal.");
+    home.put(".claude-work/skills/letters/SKILL.md", "Write kindly.");
+    home.put("Work/quiet/CLAUDE.md", "Use metres.");
+    home.put(".claude-work/.claude.json", &json!({"projects":{home.at("Work/quiet"):{}}}).to_string());
+    let all = home.found();
+    let from = |f: &Folder| f.items.iter().map(|i| (i.kind, i.account.clone(), read_item(i).unwrap()[0].text.clone())).collect::<Vec<_>>();
+    let work = || Some("~/.claude-work".to_string());
+    let usual = || Some("~/.claude".to_string());
+    let own = |kind, account, text: &str| (kind, account, text.to_string());
+    assert_eq!(from(&all[0]), [own("instructions", usual(), "Be short."), own("instructions", work(), "Be formal."), own("skill", work(), "Write kindly.")]);
+    let shop = project(&all, "~/Work/shop");
+    assert_eq!(shop.chats.len(), 2);
+    assert_eq!(from(shop), [own("memory", usual(), "The shop closes on Monday."), own("memory", work(), "Invoices go out on Friday.")]);
+    assert_eq!(names(project(&all, "~/Work/quiet"), "instructions"), ["CLAUDE.md"]);
+}
+
+#[test]
+fn a_chat_held_inside_the_folder_of_an_account_makes_no_project_of_that_account() {
+    let home = Home::new("inside");
+    home.chat(1, &home.at("Work/shop"));
+    let line = json!({"type":"user","entrypoint":"cli","cwd":home.at("Work/shop"),"message":{"role":"user","content":"Question 2"}});
+    home.put(".config/second/projects/-work-shop/00000002-1111-4111-8111-111111111111.jsonl", &format!("{line}\n"));
+    home.put(".config/second/CLAUDE.md", "Be formal.");
+    home.put(".config/second/skills/letters/SKILL.md", "Write kindly.");
+    // the usual account was used to edit the other one's settings, and its own list names that folder too
+    home.chat(3, &home.at(".config/second"));
+    home.chat(4, &home.at(".config/second/skills/letters"));
+    home.put(".claude.json", &json!({"projects":{home.at(".config/second"):{},home.at(".claude"):{}}}).to_string());
+    let all = home.found();
+    assert_eq!(all.iter().map(|f| (f.kind, f.name.as_str())).collect::<Vec<_>>(), [("you", ""), ("project", "shop"), ("loose", "")]);
+    assert_eq!(all[2].chats.len(), 2, "the chats themselves still come");
+    let whose: Vec<_> = all.iter().flat_map(|f| &f.items).map(|i| i.account.as_deref()).collect();
+    assert_eq!(whose, [Some("~/.config/second"); 2], "nothing of it stands there without its name");
+}
+
+#[test]
+fn a_file_the_instructions_point_to_comes_along_and_nothing_else() {
+    let home = Home::new("pointed");
+    home.put("Work/shop/CLAUDE.md", "Follow @docs/style.md. See @AGENTS.md, (not (@docs/bracket.md) and mail me@docs/mail.md\n- @./docs/style.md#tone\n@gone.md @.env @.secret/plan.md @src/shop.ts @../other/rules.md @~/Work/other/rules.md\nWrite `@docs/code.md` so.\n```\n@docs/block.md\n```\n@.claude/rules/tax.md");
+    home.put("Work/shop/AGENTS.md", "Be kind.");
+    home.put("Work/shop/docs/style.md", "Short words. @words/names.md @../CLAUDE.md");
+    home.put("Work/shop/docs/words/names.md", "We say client.");
+    home.put("Work/shop/.claude/rules/tax.md", "Add tax.");
+    for not in ["docs/bracket.md", "docs/mail.md", "docs/code.md", "docs/block.md", "docs/nobody.md", ".env", ".secret/plan.md", "src/shop.ts"] { home.put(&format!("Work/shop/{not}"), "Not this."); }
+    home.put("Work/other/rules.md", "Of another project.");
+    home.chat(1, &home.at("Work/shop"));
+    home.put(".claude/CLAUDE.md", "@house.md @../Work/other/rules.md @second/CLAUDE.md");
+    home.put(".claude/house.md", "Be short.");
+    let all = home.found();
+    assert_eq!(names(project(&all, "~/Work/shop"), "instructions"), ["CLAUDE.md", "docs/style.md", "AGENTS.md", ".claude/rules/tax.md", "docs/words/names.md"]);
+    assert_eq!(names(&all[0], "instructions"), ["CLAUDE.md", "house.md"]);
+    assert_eq!(all[0].items[1].account.as_deref(), Some("~/.claude"));
+    assert_eq!(read_item(&project(&all, "~/Work/shop").items[1]).unwrap()[0].text, "Short words. @words/names.md @../CLAUDE.md");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_file_pointed_to_never_leads_out_or_into_another_account() {
+    let home = Home::new("pointed-out");
+    home.put("Elsewhere/private.md", "Not for anybody.");
+    home.put("Work/shop/CLAUDE.md", "@docs/private.md @claude/notes.md");
+    fs::create_dir_all(home.0.join("Work/shop/docs")).unwrap();
+    std::os::unix::fs::symlink(home.0.join("Elsewhere/private.md"), home.0.join("Work/shop/docs/private.md")).unwrap();
+    // an account whose folder is kept inside a project
+    home.put("Work/shop/claude/notes.md", "Of the account.");
+    home.put("Work/shop/claude/projects/x/00000009-1111-4111-8111-111111111111.jsonl", "");
+    std::os::unix::fs::symlink(home.0.join("Work/shop/claude"), home.0.join(".claude")).unwrap();
+    home.chat(1, &home.at("Work/shop"));
+    assert_eq!(names(project(&home.found(), "~/Work/shop"), "instructions"), ["CLAUDE.md"]);
+}
+
+#[test]
+fn a_long_chain_of_files_that_point_on_stops() {
+    let home = Home::new("chain");
+    home.chat(1, &home.at("Work/shop"));
+    home.put("Work/shop/CLAUDE.md", "@n1.md");
+    for n in 1..9 { home.put(&format!("Work/shop/n{n}.md"), &format!("@n{}.md", n + 1)); }
+    home.put("Work/shop/AGENTS.md", &(0..50).map(|n| format!("@m{n}.md\n")).collect::<String>());
+    for n in 0..50 { home.put(&format!("Work/shop/m{n}.md"), "x"); }
+    let got = names(project(&home.found(), "~/Work/shop"), "instructions");
+    assert_eq!((got.iter().filter(|n| n.starts_with('n')).count(), got.iter().filter(|n| n.starts_with('m')).count()), (5, 20));
+}
+
+#[test]
+fn a_chat_held_in_a_work_copy_inside_an_accounts_folder_belongs_to_the_real_project() {
+    let home = Home::new("copy");
+    let git = |at: &str, args: &[&str]| {
+        let done = std::process::Command::new("git").arg("-C").arg(home.0.join(at)).args(["-c", "user.name=t", "-c", "user.email=t@example.com"]).args(args).output().unwrap();
+        assert!(done.status.success(), "{}", String::from_utf8_lossy(&done.stderr));
+    };
+    home.put("Work/shop/CLAUDE.md", "Use pnpm.");
+    git("Work/shop", &["init", "-q"]);
+    git("Work/shop", &["add", "."]);
+    git("Work/shop", &["commit", "-q", "-m", "one"]);
+    home.put(".claude/CLAUDE.md", "Be brief.");
+    git("Work/shop", &["worktree", "add", "-q", "../../.claude/copies/fix"]);
+    home.chat(1, &home.at(".claude/copies/fix"));
+    // a repository of its own in there stays nobody's project
+    home.put(".claude/skills/letters/SKILL.md", "Write kindly.");
+    git(".claude/skills/letters", &["init", "-q"]);
+    home.chat(2, &home.at(".claude/skills/letters"));
+    let all = home.found();
+    assert_eq!(all.iter().map(|f| (f.kind, f.name.as_str(), f.chats.len())).collect::<Vec<_>>(), [("you", "", 0), ("project", "shop", 1), ("loose", "", 1)]);
+    assert_eq!(project(&all, "~/Work/shop").items.len(), 1);
+}
+
+#[test]
+fn many_chats_inside_an_accounts_folder_leave_room_to_look_up_the_projects() {
+    let home = Home::new("many");
+    let git = |args: &[&str]| assert!(std::process::Command::new("git").arg("-C").arg(home.0.join("Work/zshop")).args(args).output().unwrap().status.success());
+    home.put("Work/zshop/sub/note.md", "x");
+    git(&["init", "-q"]);
+    git(&["remote", "add", "origin", "https://example.com/acme/zshop.git"]);
+    home.chat(900, &home.at("Work/zshop/sub"));
+    for n in 0..140 {
+        home.chat(n, &home.at(".claude"));
+        // and as many different folders
+        home.put(&format!(".claude/drafts/d{n}/note.md"), "x");
+        home.chat(200 + n, &home.at(&format!(".claude/drafts/d{n}")));
+    }
+    let all = home.found();
+    let shop = project(&all, "~/Work/zshop");
+    assert_eq!((shop.chats.len(), shop.git_origin_url.as_deref()), (1, Some("https://example.com/acme/zshop.git")));
+}
+
+#[test]
+fn a_home_folder_that_is_itself_a_work_copy_makes_no_project_of_the_accounts_chats() {
+    let home = Home::new("settings");
+    home.put("Work/dotfiles/.git/worktrees/home/HEAD", "ref: refs/heads/main");
+    home.put(".git", &format!("gitdir: {}\n", home.at("Work/dotfiles/.git/worktrees/home")));
+    home.chat(1, &home.at(".claude"));
+    let all = home.found();
+    assert_eq!(all.iter().map(|f| (f.kind, f.chats.len())).collect::<Vec<_>>(), [("loose", 1)]);
+}

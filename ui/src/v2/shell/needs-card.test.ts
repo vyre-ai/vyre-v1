@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createTestClock } from "../clock.ts";
 import { createLiveProvider } from "../provider/index.ts";
-import { asksOf, maps } from "./live.ts";
+import { asksOf, maps, needsOf } from "./live.ts";
 import { trayHtml } from "./panels.ts";
 import { knowFaces } from "../faces/shapes.ts";
 import type { Ask } from "./types.ts";
@@ -63,4 +63,47 @@ test("the panel draws it: who is blocked and for how long, both buttons one size
   const after = trayHtml({ asks: asksOf({ items: [q("t2", { blocks })] }), projects: [], dark: false, away: false, picked: { t2: "a" } });
   assert.match(after, /aria-checked="true"[^>]*data-pick="a"/);
   assert.match(after, /data-act="approve" data-ask="t2" data-pick="a">Approve</);
+});
+
+const work = (more: Record<string, unknown>) => ({ task: { id: "w1", kind: "work", title: "Pay the water bill", summary: "The paper bill is on the fridge.", state: "todo", assigned: { kind: "person", id: "usr_me" }, createdBy: "usr_me", createdAt: 100 * MIN, ...more } });
+
+test("your own late work offers Done and nothing to refuse; the press finishes it", async () => {
+  const w = world({ "tasks.act": () => ({}), "tasks.needs_you": () => ({ items: [work({})] }) });
+  const [a] = (await w.p.get("shell.asks")) as Ask[];
+  assert.deepEqual([a!.text, a!.detail, a!.action, a!.yes?.key, a!.no], ["Pay the water bill", "The paper bill is on the fridge.", "Done", "complete", undefined]);
+  const html = trayHtml({ asks: [a!], projects: [], dark: false, away: false });
+  assert.match(html, />Done</);
+  assert.doesNotMatch(html, /Not now|Approve|data-act="reject"/);
+  await w.p.act("shell.approve", { ask: "w1", key: a!.yes!.key });
+  assert.deepEqual(w.calls.find((x) => x.cap === "tasks.act")?.input, { taskId: "w1", action: "complete" });
+});
+
+test("work handed in to the person is named by its title and is approved or sent back", () => {
+  for (const state of ["in_review", "awaiting_approval"]) {
+    const [a] = asksOf({ items: [work({ state, assigned: { kind: "agent", id: "agt_mira" }, summary: "All twelve prices are checked." })] });
+    assert.deepEqual([a!.text, a!.detail, a!.action, a!.yes, a!.no?.label], ["Pay the water bill", "All twelve prices are checked.", "Approve", undefined, "Send back"], state);
+  }
+});
+
+test("work that somebody else holds is only opened: there is nothing to say yes to", () => {
+  const [a] = asksOf({ items: [work({ assigned: { kind: "agent", id: "agt_mira" }, workerThread: "thr_w" })] });
+  assert.deepEqual([a!.action, a!.readIn, a!.yes], ["Open", { threadId: "thr_w" }, undefined]);
+  assert.doesNotMatch(trayHtml({ asks: [a!], projects: [], dark: false, away: false }), /Not now|data-act="reject"/);
+});
+
+test("a request says what it is about, not only its note; a title the note repeats or that was cut short stands once", () => {
+  const ask = (more: Record<string, unknown>) => asksOf({ items: [{ task: { id: "t1", kind: "approve", createdBy: "agt_mira", ...more } }] })[0]!;
+  const a = ask({ title: "Order 500 brochures", summary: "The printer asks 420 dollars." });
+  assert.deepEqual([a.text, a.detail], ["Order 500 brochures", "The printer asks 420 dollars."]);
+  const b = ask({ title: "Order 500 bro\u2026", summary: "Order 500 brochures from the printer." });
+  assert.deepEqual([b.text, b.detail], ["Order 500 brochures from the printer.", undefined]);
+});
+
+test("the number over the list is the rows in it: your own late work counts, what somebody else answered does not", () => {
+  const rows = asksOf({ items: [q("t1"), work({}), { ...q("t2"), handledBy: "usr_ben" }] });
+  assert.deepEqual(rows.map((a) => a.id).sort(), ["t1", "w1"]);
+  assert.equal(needsOf(rows.length, 1), 2, "the server's count leaves the late work out");
+  assert.equal(needsOf(55, 1), 55, "more than fifty are still counted one by one");
+  assert.equal(needsOf(200, 273), 273, "a list that is cut off says how many there are");
+  assert.equal(needsOf(0, 3), 3, "a list that could not be read hides nothing");
 });

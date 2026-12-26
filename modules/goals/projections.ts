@@ -729,6 +729,32 @@ export const label = (s: Status): string =>
     stopped: "Stopped",
   })[s];
 
+// ---- a lead that was deleted for good ----
+
+export const NEEDS_LEAD = "Its lead agent was deleted for good. Give it another lead to go on.";
+/** Was the goal's lead deleted for good? Its id stays on the goal (it reads as a deleted agent), and the line written then names it. */
+export const leadGone = (db: Db, g: Goal): boolean =>
+  db.all("SELECT 1 FROM goals_activity WHERE goal_id = ? AND kind = 'agent_deleted' AND ref = ? LIMIT 1", g.id, g.leadAgentId).length > 0;
+export function mustHaveLead(ctx: GoalsCtx, g: Goal): void {
+  if (leadGone(ctx.db, g)) raise(ctx, "validation.precondition_failed", NEEDS_LEAD, { reason: "lead_deleted" });
+}
+/** An agent was deleted for good: a goal it led stops until somebody gives it another lead; one it helped on goes on without it. Safe to run again. */
+export function agentErased(ctx: GoalsCtx, goalId: string, agentId: string): void {
+  const g = getGoal(ctx.db, goalId);
+  if (!g) return;
+  const helpers = g.helpers.filter((h) => h.id !== agentId);
+  const helped = helpers.length < g.helpers.length;
+  const led = g.leadAgentId === agentId && !leadGone(ctx.db, g);
+  if (!helped && !led) return;
+  g.helpers = helpers;
+  if (led) {
+    note(ctx, g.id, "agent_deleted", "The lead agent of this goal was deleted for good.", agentId);
+    ctx.db.run("UPDATE goals_wake SET state = 'dropped' WHERE goal_id = ? AND state IN ('pending', 'sent', 'claimed', 'waiting')", g.id);
+    if (LIVE.has(g.status) || g.status === "paused") setStatus(ctx, g, "paused", NEEDS_LEAD);
+  } else note(ctx, g.id, "agent_deleted", "An agent that helped on this goal was deleted for good.", agentId);
+  saveGoal(ctx, g);
+}
+
 // ---- threads and tasks a goal owns ----
 
 export function addThread(db: Db, goalId: string, threadId: string, kind: "goal" | "task"): boolean {
@@ -1003,7 +1029,7 @@ export const freshKey = (prefix: string): string => `${prefix}:${rand()}`;
 export function dispatch(ctx: GoalsCtx, g: Goal): number {
   if (!g.threadId) return 0;
   const ended = ENDED.has(g.status);
-  if (!LIVE.has(g.status) && !ended) return 0;
+  if ((!LIVE.has(g.status) && !ended) || leadGone(ctx.db, g)) return 0;
   const now = ctx.now();
   let sent = 0;
   for (const r of ctx.db.all(

@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
@@ -546,7 +548,40 @@ test("check, main and release run their shards through the one run-shard action:
   assert.match(action, /^ {8}AGAIN: \$\{\{ inputs\.again == 'true' && 'scripts\/ci-again\.mjs' \|\| '' \}\}$/m);
   assert.equal(action.match(/node \$AGAIN scripts\/test-run\./g)?.length, 2, "both runners");
   assert.match(wf("release").text, /^ {10}again: \$\{\{ contains\(needs\.guard\.outputs\.version, '-beta\.'\) \}\}/m);
-  for (const n of ["check", "main"]) assert.doesNotMatch(wf(n).text, /again:/, n);
+  assert.doesNotMatch(wf("check").text, /again:/);
+  // the whole suite a beta runs before its tag stands in for the release's own (reuse), so it follows the same rule: started by hand, on a version that is a beta; the hourly run and a merge never
+  const main = wf("main");
+  assert.match(main.jobs.find((j) => j.name === "shards")!.text, /^ {10}again: \$\{\{ needs\.select\.outputs\.again == 'true' \}\}/m);
+  const sel = main.jobs.find((j) => j.name === "select")!.text;
+  assert.match(sel, /^ {6}again: \$\{\{ steps\.beta\.outputs\.again \}\}$/m);
+  const says = /^ {6}- id: beta\n(?:.*\n)*? {8}run: (.*)$/m.exec(sel)?.[1] ?? "";
+  const again = (event: string, version: string): string => {
+    const at = fs.mkdtempSync(path.join(os.tmpdir(), "main-again-"));
+    fs.writeFileSync(path.join(at, "package.json"), JSON.stringify({ version }));
+    const r = spawnSync("bash", ["-ec", says], { cwd: at, encoding: "utf8", env: { ...process.env, EVENT: event, GITHUB_OUTPUT: path.join(at, "out") } });
+    assert.equal(r.status, 0, r.stderr);
+    return fs.readFileSync(path.join(at, "out"), "utf8").trim();
+  };
+  assert.equal(again("workflow_dispatch", "2.0.1-beta.6"), "again=true");
+  assert.equal(again("workflow_dispatch", "2.0.1"), "again=false", "a real release");
+  assert.equal(again("schedule", "2.0.1-beta.6"), "again=false", "the hourly run");
+  assert.equal(again("push", "2.0.1-beta.6"), "again=false", "a merge");
+});
+
+test("main: the time limit only reports on a beta's whole run before its tag, so a slow green run still counts for the release", () => {
+  // on the step, not on the job: reuse.ts refuses a run with a failed job, and a job with continue-on-error still ends as failed
+  const job = wf("main").jobs.find((j) => j.name === "budget-main")!;
+  assert.ok(job.needs.includes("select"), "it knows whether this is a beta's run");
+  const step = job.text.split(/^ {6}- /m).find((s) => s.includes("ci-budget.ts"))!;
+  assert.match(step, /^ {8}continue-on-error: \$\{\{ needs\.select\.outputs\.again == 'true' \}\}$/m);
+  assert.doesNotMatch(job.text, /^ {4}continue-on-error:/m);
+});
+
+test("main: the whole run of a beta before its tag waits in its own place, so the hourly run cannot replace it", () => {
+  // GitHub keeps one waiting run per group and drops the older one. The hourly run is always on main; a beta's copy is on a branch of its own.
+  const group = /^concurrency:\n(?: {2}#.*\n)* {2}group: (.*)$/m.exec(wf("main").text)?.[1];
+  assert.equal(group, "main-${{ github.event_name == 'push' && 'push' || github.ref }}");
+  assert.match(wf("main").text, /^ {2}cancel-in-progress: false$/m);
 });
 
 // Our own runners were deleted (15 Dec 2026), so a job that names one waits forever. The repo is public, so GitHub's machines are free. Only these still name a machine of our own: the signing job
@@ -806,7 +841,10 @@ test("release: the new package is tried over the last beta before anything is si
   assert.deepEqual(t.needs, ["guard", "package"]);
   assert.doesNotMatch(t.text, /^ {4}if:|continue-on-error|secrets\./m, "never skipped, never forgiven, and it holds no key");
   assert.match(t.text, /name: release-files, path: new/, "the very package that is signed later");
-  assert.match(t.text, /gh release download channel-beta .*-p vyre\.tgz -D old/, "the one servers run today");
+  // the one servers run today: the list servers read names it (the channel keeps older packages beside it, so no name is written here)
+  assert.match(t.text, /gh release download channel-beta .*-p beta\.json -D old/);
+  assert.match(t.text, /name=\$\(jq -er \.server\.tarball old\/beta\.json\)/);
+  assert.match(t.text, /gh release download channel-beta .*-p "\$name" -D old/);
   assert.match(t.text, /^ {10}node scripts\/release\/try\.ts --new new --old old$/m);
   assert.ok(fs.existsSync(path.resolve(dir, "../../scripts/release/try.ts")));
   assert.ok(job("live").needs.includes("try"));

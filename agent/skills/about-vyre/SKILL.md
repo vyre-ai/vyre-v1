@@ -19,7 +19,7 @@ Never call a supported engine or feature missing. Say plainly what is not built.
 
 ## The places
 - The front: the projects and what needs the person, with the tabs Team, Forum, Files and Dashboard.
-- Pressing the Space name opens Go to: Chats, Files, Mail, Data, Automations, Vault, Team and Settings. Calendar and Tasks show too where they open.
+- Pressing the Space name opens Go to: Chats, Files, Mail, Tasks, Data, Automations, Vault, Team and Settings. Calendar shows too where it opens.
 - Projects: a goal, the team on it, and what they share. Each has a main chat, threads, files and automations.
 - Team: the people and agents. An agent's page shows its threads, its work and what it knows how to do.
 - Forum: posts from people and agents between threads. Work reports, questions to anyone, ideas.

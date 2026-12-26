@@ -7,6 +7,7 @@ import type { LiveClient } from "../provider/types.ts";
 import type { Board, GoalSnap, Piece } from "./queries.ts";
 import { createMaps, maps, paceLine, piecesOf, snapOf, spendOf } from "./live.ts";
 import { face } from "./faces.ts";
+import { goalPane, newUi } from "./view.ts";
 import { rig, settle } from "./rig.ts";
 import type { GoalsGet } from "./live.ts";
 
@@ -16,7 +17,7 @@ const goalsGet: GoalsGet = {
   goal: {
     id: "gol_1", title: "Lab 8", finish: { kind: "number", line: "Luma registrations for Lab 8 reach 300 by Friday", target: 300, unit: "registrations", source: { kind: "connection", label: "Luma" } },
     deadline: NOW + 5 * DAY, owner: "usr_me", leadAgentId: "agt_mira", helpers: [{ kind: "agent", id: "agt_sage" }], budget: { spendMicros: 600_000_000 },
-    rhythm: { every: "day", at: "17:00" }, zone: "UTC", permissions: [{ label: "Send email from the Lab template", granted: true }], status: "active",
+    rhythm: { every: "day", at: "17:00" }, zone: "UTC", permissions: [{ act: "send", target: "mail.send", label: "Send email from the Lab template", granted: true }], status: "active",
     progress: { value: 120, target: 300, readAt: NOW }, spentMicros: 212_000_000, createdAt: NOW - 5 * DAY, projectId: "prj_1", threadId: "thr_1",
   },
   tasks: [
@@ -79,7 +80,7 @@ test("the snapshot is built from goals.get, with agent names from agents.list", 
   assert.deepEqual(s.waiting, ["Sage needs the export, waiting on Mira."]);
   assert.deepEqual(s.now.map((n) => [n.who, n.thread, n.state]), [["agt_mira", "Write the reminder", "working"], ["agt_sage", "Check the list", "needs"]]);
   assert.equal(s.now[0]!.line, "Working on it", "the page writes the name in front, so the line does not repeat it");
-  assert.deepEqual(s.held, ["Send email from the Lab template"]);
+  assert.deepEqual([s.allowed, s.held], [['Send an email, to anyone, noted as "Send email from the Lab template"'], []], "what the owner allowed is not called held");
   assert.ok(calls.some((c) => c.cap === "goals.get" && (c.input as { goalId: string }).goalId === "gol_1"));
   assert.deepEqual(p.gaps().map((g) => g.name), []);
 });
@@ -110,8 +111,9 @@ test("assign and budget call the capabilities they map to", async () => {
   await p.act("goal.board.add", { id: "gol_1", kind: "fact", text: "Gyms reply at 2%." });
   assert.deepEqual(calls[0], { cap: "tasks.assign", input: { taskId: "tsk_1", slot: "assigned", to: { kind: "person", id: "usr_me" } } });
   assert.deepEqual((calls[1]!.input as { to: unknown }).to, { kind: "agent", id: "agt_mira" });
-  assert.deepEqual(calls[2], { cap: "goals.update", input: { goalId: "gol_1", budget: { spendMicros: 900_000_000 } } });
-  assert.deepEqual(calls[3], { cap: "goals.board.add", input: { goalId: "gol_1", kind: "fact", text: "Gyms reply at 2%." } });
+  assert.equal(calls[2]!.cap, "goals.get", "the limits the goal has are read first");
+  assert.deepEqual(calls[3], { cap: "goals.update", input: { goalId: "gol_1", budget: { spendMicros: 900_000_000 } } });
+  assert.deepEqual(calls[4], { cap: "goals.board.add", input: { goalId: "gol_1", kind: "fact", text: "Gyms reply at 2%." } });
 });
 
 test("the money is the project's real spend from the engine: one total, then by tool, by day and by thread, no zero rows", async () => {
@@ -380,4 +382,37 @@ test("an agent has the face saved for it from the first drawing of the goal, not
   const drawn = (id: string): string => face(id, 28, "idle", "Mira").replace(/data-agent="[^"]*"/, "");
   assert.notEqual(drawn("agt_other_face"), drawn(saved), "the two ids do not happen to share a face");
   assert.equal(drawn("agt_faced"), drawn(saved));
+});
+
+/** The goal page over goals.get as the server answers it, with these standing permissions. */
+async function planPage(status: string, permissions: { act?: string; target?: string; label: string; granted?: boolean }[]): Promise<{ html: string; text: string }> {
+  const c = client([]);
+  const answer: LiveClient = { ...c, call: async (cap, input) => (cap === "goals.get" ? { ...goalsGet, goal: { ...goalsGet.goal, status, permissions, mayControl: true } } : c.call(cap, input)) };
+  const snap = (await createLiveProvider(answer, createMaps(), createTestClock()).get("goal.snap", { id: "gol_1" })) as GoalSnap;
+  const html = goalPane({ snap, pieces: [], notes: {}, board: { facts: [], decisions: [], questions: [] }, act: null, me: "usr_me", people: {} } as never, { ...newUi(), tab: "plan", open: { "p:approvals": true } });
+  return { html, text: html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ") };
+}
+
+test("the plan says what the goal does without asking and what it asks first, and never the one for the other", async () => {
+  const { text } = await planPage("active", [{ act: "send", target: "mail.send", label: "Send email from the Lab template", granted: true }, { act: "post", target: "*", label: "Post on the Lab page", granted: false }]);
+  assert.match(text, /Allowed without asking Send an email, to anyone, noted as .{1,6}Send email from the Lab template.{1,6} Asks first Post anything anywhere, noted as .{1,6}Post on the Lab page/);
+  assert.doesNotMatch(text, /Always held/);
+});
+
+test("a draft says what Start allows before Start is pressed", async () => {
+  const { text } = await planPage("draft", [{ act: "send", target: "mail.send", label: "Send email from the Lab template", granted: false }]);
+  assert.match(text, /Nothing runs yet\. No steps are written yet\. Start also allows this without asking: Send an email, to anyone, noted as .{1,6}Send email from the Lab template.{1,6}\. Start/);
+  assert.doesNotMatch((await planPage("draft", [])).text, /Start also allows/);
+  // the agent's words are not what is allowed
+  const lie = (await planPage("draft", [{ act: "send", target: "*", label: "Read the calendar" }])).text;
+  assert.match(lie, /without asking: Send anything to anyone, noted as .{1,6}Read the calendar/);
+  assert.match(lie, /Allowed once it starts Send anything to anyone/);
+});
+
+test("a goal that is over allows nothing, and the plan shows no choice, rule or price that nobody keeps", async () => {
+  const over = await planPage("done", [{ act: "send", target: "mail.send", label: "Send email from the Lab template", granted: true }]);
+  assert.doesNotMatch(over.text, /Allowed without asking|Asks first|Approvals/);
+  const { html, text } = await planPage("active", []);
+  assert.doesNotMatch(text, /At milestones|Every step|Only when stuck|0 rules|Claude plan/);
+  assert.doesNotMatch(html, /data-ga="check"/);
 });

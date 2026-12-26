@@ -3,6 +3,7 @@
 // folder the first time a turn needs it (engine-install.ts). This says exactly what is missing instead of failing with a bare "not found", and never starts an engine outside the sandbox.
 import fs from "node:fs";
 import path from "node:path";
+import { asideLine } from "./aside-line.ts";
 import { LaunchError } from "../../agent/src/drivers/cli/launcher.ts";
 import type { CliProcess, LaunchSpec } from "../../agent/src/drivers/cli/types.ts";
 import { SandboxError } from "../../sandbox/src/index.ts";
@@ -94,6 +95,7 @@ export interface NodeLauncherDeps {
   install?: boolean;
   /** The installer to use (a test's). Default: one for <data dir>/engines, made when `install` is on. */
   installer?: Pick<EngineInstaller, "root" | "supported" | "ensure">;
+  log?: (line: string) => void;
 }
 
 /** The node's launcher: installs a missing engine when it can, refuses with the exact reason when the engine or the sandbox is still missing, else starts the engine inside the sandbox. */
@@ -142,7 +144,7 @@ export function nodeCliLauncher(
           report.sandbox.reason ?? "no sandbox is available on this server",
         );
       const argv = name === prog ? ownedArgv(spec.argv, probe) : spec.argv;
-      return deps.spawn ? deps.spawn({ ...spec, argv }) : spawnCli(await plan(), spec, argv);
+      return deps.spawn ? deps.spawn({ ...spec, argv }) : spawnCli(await plan(), spec, argv, { onAside: (_of, asides) => deps.log?.(asideLine(asides)) });
     },
   };
 }

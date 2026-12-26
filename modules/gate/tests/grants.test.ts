@@ -113,6 +113,19 @@ test("a save keeps the row of a step it did not touch, and gives none to a step 
   );
 });
 
+test("carry moves the approvals to the new definition under the same person, adds none, and does nothing for an agent", async () => {
+  const h = harness();
+  await set(h, alice);
+  const rows = async (defHash: string, fromHash: string, who: unknown = alice) =>
+    (await set(h, who, { press: "carry", fromHash, defHash, steps: [] })).grants as { target: string; defHash?: string }[];
+  assert.deepEqual(await rows("h3", "h2", bot), []);
+  assert.deepEqual((await rows("h2", "h1")).map((g) => g.target), ["lee@acme.test"]);
+  const stored = () => h.db.all("SELECT target, def_hash FROM gate_grants WHERE kind = 'standing'").map((r) => ({ ...(r as object) }));
+  assert.deepEqual(stored(), [{ target: "lee@acme.test", def_hash: "h2" }]);
+  await rows("h9", "h1"); // h1 is no longer what was approved
+  assert.deepEqual(stored(), [{ target: "lee@acme.test", def_hash: "h2" }]);
+});
+
 test("nobody writes rows from outside: only an automation capability calls set", async () => {
   await assert.rejects(
     harness().call(

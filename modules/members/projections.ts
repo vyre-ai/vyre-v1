@@ -82,6 +82,8 @@ export interface MembersCtx {
     ): Partial<Record<RemovalKind, OwnedItem>> | Promise<Partial<Record<RemovalKind, OwnedItem>>>;
     /** The agents of the person's private chats, and those shared with people by name, go to who is left among those people. Not in the plan: the admin can not see them. */
     handOnClosedAgents?(personId: string): Promise<void>;
+    /** What the person had in a project the admin can not open goes to who is left in it. `takers`: whom the plan would give it to. Not in the plan: the admin can not see it. */
+    handOnClosedProjects?(personId: string, takers: readonly string[]): Promise<void>;
     /** How many of the person's private agents pause because nobody can take them over. A number only: the admin can not see them. */
     pausesPrivate?(personId: string): Promise<number>;
     /** Items under a legal hold that the person owns. */
@@ -141,7 +143,6 @@ export const EVERYONE = "grp_everyone";
 export const OWNER_ROLE = "rol_owner";
 export const MEMBER_ROLE = "rol_member";
 export const GUEST_ROLE = "rol_guest";
-export const DEFAULT_EXPIRY_DAYS = 7;
 export const DAY_MS = 24 * 3_600_000;
 export const EXPORT_DAYS = 30;
 const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTVWXYZ23456789";

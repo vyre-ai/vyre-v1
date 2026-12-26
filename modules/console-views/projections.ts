@@ -219,21 +219,6 @@ function joinItems(joins: Record<string, unknown> | null): Attention[] {
   });
 }
 
-/** An older Space whose first channel is #general: new Spaces call it #vyre. Offered, never done silently. */
-function homeItems(home: Record<string, unknown> | null, now: number): Attention[] {
-  const c = asRow(home?.["channel"]);
-  if (!c || c["legacy"] !== true) return [];
-  return [
-    {
-      kind: "home_channel",
-      title: "Your first channel is #general",
-      ref: str(c["channelId"]) ?? "general",
-      since: now,
-      next: "New Spaces call it #vyre. Rename it, or keep #general.",
-    },
-  ];
-}
-
 /** A Team Space with no AI account the team can use (no Space AI key, no key shared with the Space): members' chats get no reply until someone adds one. */
 function aiItems(
   space: Record<string, unknown> | null,
@@ -294,22 +279,19 @@ export interface Gathered {
 /** Health and attention in one pass, so the Overview and console.attention agree. */
 export async function gather(ctx: ViewCtx): Promise<Gathered> {
   const now = ctx.now();
-  const [health, net, up, runs, reviews, joins, home, keep, space, providers] = await Promise.all([
+  const [health, net, up, runs, reviews, joins, space, providers] = await Promise.all([
     ask(ctx, "health.status", {}),
     ask(ctx, "network.status", {}),
     ask(ctx, "updates.status", {}),
     ask(ctx, "runs.list", { scope: "all", statuses: ["failed"], since: now - FAILED_RUN_DAYS * DAY_MS, limit: 50 }),
     ask(ctx, "access.reviews.list", { state: "open", limit: 20 }),
     ask(ctx, "members.joins.list", { stuck: true }),
-    ask(ctx, "channels.home", {}),
-    ask(ctx, "settings.get", { key: "chat.keep_general" }),
     ask(ctx, "spaces.get", {}),
     ask(ctx, "providers.list", {}),
   ]);
   const overall = health?.["overall"];
   // health.status unreadable is itself a reason to look: degraded, never silently healthy
   const state: State = isState(overall) ? overall : "degraded";
-  const kept = asRow(keep?.["row"])?.["value"] === true;
   const items = [
     ...checkItems(health, now),
     ...certItems(net, now),
@@ -317,7 +299,6 @@ export async function gather(ctx: ViewCtx): Promise<Gathered> {
     ...runItems(runs),
     ...joinItems(joins),
     ...reviewItems(reviews),
-    ...(kept ? [] : homeItems(home, now)),
     ...aiItems(space, providers, now),
     ...deletionItems(space, now),
   ];

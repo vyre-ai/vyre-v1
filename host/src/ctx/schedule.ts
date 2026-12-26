@@ -8,8 +8,13 @@ import type { CapName } from "../../../packages/contracts/src/types.ts";
 import { fail } from "../routes/errors.ts";
 import { HOST_SERVICE, isTrustedService } from "../../../lib/trust.ts";
 
-/** The modules whose own follow-up calls may run as the host service (ctx.schedule `system`). */
-export const SYSTEM_SCHEDULERS: ReadonlySet<string> = new Set(["mail", "telephony"]);
+/** The modules whose follow-up calls may run as the host service (ctx.schedule `system`), each with the capabilities of other modules it may use for that. Its own it may always use. */
+export const SYSTEM_SCHEDULERS: ReadonlyMap<string, readonly string[]> = new Map([
+  ["mail", []],
+  ["telephony", []],
+  // a request for a yes ends, and reminds who it waits on, also when the person in whose name the server made it may not read it
+  ["gate", ["notifications.send"]],
+]);
 import type { RawDb } from "./db.ts";
 
 export interface ScheduledCall {
@@ -147,8 +152,9 @@ export class ScheduleQueue {
     let principal = seed.principal;
     let actingFor = seed.actingFor;
     if (opts?.system === true) {
-      // a follow-up the module owns (a mail retry): it runs as the host service, so a person's or agent's identity is never replayed later. Only a listed module, only its own capabilities.
-      if (!module || !SYSTEM_SCHEDULERS.has(module) || typeof cap !== "string" || !cap.startsWith(`${module}.`))
+      // a follow-up the module owns (a mail retry): it runs as the host service, so a person's or agent's identity is never replayed later. Only a listed module, only the capabilities listed for it.
+      const beside = module === undefined ? undefined : SYSTEM_SCHEDULERS.get(module);
+      if (beside === undefined || typeof cap !== "string" || !(cap.startsWith(`${module}.`) || beside.includes(cap)))
         throw fail("permission.no_grant", traceId, {
           message: "Only a module's own follow-up calls run as the system.",
         });
@@ -202,6 +208,18 @@ export class ScheduleQueue {
       yes ?? null,
     );
     return id;
+  }
+
+  /** Timers of requests for a yes that an earlier version set in somebody's name run as the server, like the new ones. The Gate wrote their ids on the request itself, so no other job is touched. */
+  gateTimersToHost(): void {
+    if (this.db.all("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'gate_holds'").length === 0) return;
+    this.db.run(
+      `UPDATE host_schedule SET principal_kind = 'service', principal_id = ?, acting_for = NULL, yes = NULL
+       WHERE principal_id <> ? AND cap IN ('gate.expire', 'notifications.send') AND id IN (
+         SELECT expire_schedule FROM gate_holds WHERE state = 'held' UNION SELECT backstop_schedule FROM gate_holds WHERE state = 'held')`,
+      HOST_SERVICE,
+      HOST_SERVICE,
+    );
   }
 
   /** Remove a job that has not run. False when it already ran, is running or never existed. */

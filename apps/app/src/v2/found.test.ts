@@ -40,9 +40,9 @@ test("a record opens on its own page, past a type this person may not read", asy
   assert.equal(await findPlace({ kind: "record", id: "rec_1" }, call), "/v2/w/data/contact~rec_1");
 });
 
-test("a task opens the chat it is worked on in, a channel its chat, a task with no chat is on Home", async () => {
+test("a task opens the chat it is worked on in, a channel its chat, a task with no chat is on the Tasks page", async () => {
   assert.equal(await findPlace({ kind: "task", id: "tsk_1" }, space({ "tasks.get": { task: { workerThread: "thr_1", threadId: "thr_2" } } })), "/v2/c/thr_1");
-  assert.equal(await findPlace({ kind: "task", id: "tsk_1" }, space({ "tasks.get": { task: { title: "Approve" } } })), "/v2");
+  assert.equal(await findPlace({ kind: "task", id: "tsk_1" }, space({ "tasks.get": { task: { title: "Approve" } } })), "/v2/w/tasks/tsk_1");
   assert.equal(await findPlace({ kind: "channel", id: "chn_1" }, space({ "channels.get": { channel: { mainThreadId: "thr_3" } } })), "/v2/c/thr_3");
 });
 

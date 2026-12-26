@@ -17,7 +17,7 @@ const sentence = t.str({
 });
 const day = t.str({ minLength: 10, maxLength: 10, description: "A day, YYYY-MM-DD", examples: ["2026-12-01"] });
 const rule = t.obj({
-  kind: t.enm("records", "typed"),
+  kind: t.enm("records", "typed", "tasks"),
   type: t.opt(t.str({ description: "records: the list it is counted from", examples: ["meeting"] })),
   filter: t.opt(t.json()),
   by: t.opt(
@@ -28,6 +28,7 @@ const rule = t.obj({
   ),
   sum: t.opt(t.str({ description: "records: add up this number or money field in place of counting rows" })),
 });
+// kind "tasks" is the asking person's own open tasks, so it takes no other field
 const meaning = t.obj({ sentence, rule, keeper: t.opt(t.str()) });
 const suggestion = t.obj({
   suggestionId: t.str(),
@@ -145,12 +146,12 @@ export default defineManifest({
       out: { ok: t.bool() },
       errors: ["validation.precondition_failed", "permission.no_grant"],
     }),
-    write("numbers.type", "A person types in a number that no list holds", {
+    write("numbers.type", "A person types in a number that no list holds. For a name with no meaning yet, an admin's first typing makes it a company number", {
       ...M,
       gate: { act: "authority", scope: "data", when: "gate.after_outside(input)" },
       in: { name, value: t.num(), on: t.opt(day) },
       out: { ok: t.bool() },
-      emits: ["numbers.typed"],
+      emits: ["numbers.typed", "numbers.approved"],
       errors: ["validation.precondition_failed", "permission.no_grant"],
     }),
   ],

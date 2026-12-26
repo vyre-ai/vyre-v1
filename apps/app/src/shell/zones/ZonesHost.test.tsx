@@ -87,3 +87,33 @@ test("a new schedule in Automations starts in the Space's zone; a schedule that 
     "a schedule already set keeps its zone: its moment does not move",
   );
 });
+
+test("someone who never set a zone has this computer's saved as their own, once, so what runs on the server uses their clock", async () => {
+  installDom();
+  const before = process.env["TZ"];
+  process.env["TZ"] = "Asia/Bangkok";
+  try {
+    const sets: unknown[] = [];
+    let source = "default";
+    const call = async (cap: string, input: unknown): Promise<unknown> => {
+      if (cap === "spaces.get") return { space: { timezone: "America/Los_Angeles" } };
+      if (cap === "settings.get") return { row: { key: "profile.timezone", value: "UTC", source } };
+      sets.push(input);
+      source = "person";
+      return {};
+    };
+    await mount(
+      createRoot,
+      <ZonesHost rt={{ call } as unknown as ShellRuntime}>
+        <When at={NINE} now={NOW} testID="w" />
+      </ZonesHost>,
+    );
+    await flush();
+    refreshZones();
+    await flush();
+    assert.deepEqual(sets, [{ key: "profile.timezone", value: "Asia/Bangkok" }]);
+  } finally {
+    if (before === undefined) delete process.env["TZ"];
+    else process.env["TZ"] = before;
+  }
+});

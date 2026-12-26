@@ -5,8 +5,8 @@ import { pauseLine } from "../pause.ts";
 import { whoName } from "../../../../lib/who.ts";
 import { esc } from "../esc.ts";
 import { activityPage } from "./activity.ts";
+import { draftHtml, stuckHtml, yoursHtml } from "./cards.ts";
 import { face, person } from "./faces.ts";
-import { CHECKIN } from "./queries.ts";
 import type { Activity, Board, BoardLine, GoalSnap, Note, Piece, WhoId } from "./queries.ts";
 
 export type Tab = "overview" | "plan" | "board" | "activity";
@@ -16,7 +16,6 @@ export interface Ui {
   tab: Tab;
   open: Record<string, boolean>;
   planOpen: Record<string, boolean>;
-  planCheck: number;
   /** the words of the plan sentence as edited; null until the person types */
   n: string | null;
   date: string | null;
@@ -52,7 +51,7 @@ export interface Data {
   people: Record<WhoId, string>;
 }
 
-export const newUi = (): Ui => ({ tab: "overview", open: {}, planOpen: {}, planCheck: 1, n: null, date: null, started: false, edit: -1, budEdit: "", history: "", capped: false, moved: {} });
+export const newUi = (): Ui => ({ tab: "overview", open: {}, planOpen: {}, n: null, date: null, started: false, edit: -1, budEdit: "", history: "", capped: false, moved: {} });
 
 const P = (d: string, w = 1.6): string => `<svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const I = {
@@ -93,8 +92,10 @@ export const spentLine = (d: Data, ui: Ui): string => {
 
 /** One mark for each while they can be told apart, else one bar filled as far as it got. */
 const MARKS = 20;
-const bar = (n: number, got: number): string => `<span class="g-marks" role="img" aria-label="${got} of ${n}"><i><u style="width:${Math.min(100, Math.max(got > 0 ? 1 : 0, Math.round((got / n) * 100)))}%"></u></i></span>`;
-const marks = (n: number, got: number): string => n > MARKS ? bar(n, got) : `<span class="g-marks" role="img" aria-label="${got} of ${n}">${Array.from({ length: n }, (_, i) => `<i${i < got ? ' class="on"' : ""}></i>`).join("")}</span>`;
+const bar = (n: number, got: number, say = ""): string => `<span class="g-marks" role="img" aria-label="${got} of ${n}${say}"><i><u style="width:${Math.min(100, Math.max(got > 0 ? 1 : 0, Math.round((got / n) * 100)))}%"></u></i></span>`;
+const marks = (n: number, got: number, say = ""): string => n > MARKS ? bar(n, got, say) : `<span class="g-marks" role="img" aria-label="${got} of ${n}${say}">${Array.from({ length: n }, (_, i) => `<i${i < got ? ' class="on"' : ""}></i>`).join("")}</span>`;
+/** A countdown is drawn as how far it came from its start; without a start there is nothing to draw. */
+const came = (s: GoalSnap): string => (s.count?.total ? marks(s.count.total, s.count.done ?? 0, " done") : "");
 const pace = (s: GoalSnap): string => (s.ended ? `${s.ended}.` : `Day ${s.day} of ${s.days}. ${s.pace}`);
 const days = (s: GoalSnap): string => (s.ended ? `${s.started}.` : `Day ${s.day} of ${s.days}. Ends ${s.endsOn}.`);
 
@@ -111,7 +112,7 @@ export function tile(d: Data, ui: Ui): string {
   return `<button class="g-tile" data-ga="goal" aria-label="Open the goal: ${esc(s.sentence)}">
     <span class="gt-sent">${esc(s.sentence)}</span>
     <span class="gt-body"${shown.length > 1 ? ` data-n="${shown.length}"` : ""}>
-      ${s.n > 0 ? `<span class="gt-num"><span class="gt-n"><b>${s.got}</b><span>of ${s.n}</span></span>${marks(s.n, s.got)}</span>` : ""}
+      ${s.count ? `<span class="gt-num"><span class="gt-n"><b>${esc(s.count.num)}</b><span>${esc(s.count.of)}</span></span>${came(s)}</span>` : s.n > 0 ? `<span class="gt-num"><span class="gt-n"><b>${s.got}</b><span>of ${s.n}</span></span>${marks(s.n, s.got)}</span>` : ""}
       <span class="gt-team"><span class="gt-faces">${faces}</span><span class="gt-live" data-live>${lines}</span></span>
     </span>
     <span class="gt-foot"><span class="gt-pace">${esc(pace(s))}</span><span class="gt-meta">${[sp, s.reportAt ? `Report at ${s.reportAt}` : ""].filter(Boolean).map(esc).join("  ·  ")}</span></span>
@@ -150,7 +151,7 @@ function stateOfPlay(d: Data, ui: Ui): string {
     spentRow.push(`${total}${on && parts ? `<span class="g-spl">${part("By tool", s.spend.byTool)}${part("By day", s.spend.byDay)}${part("By thread", s.spend.byThread)}${s.spend.estimated ? '<span class="dim">Some figures are estimates until billed.</span>' : ""}</span>` : ""}`);
   }
   const rows: [string, string[], boolean][] = [
-    ["Progress", s.objectives.map((o) => (s.n > 0 && o.after !== undefined ? esc(o.after) : `<b>${esc(o.bold)}</b>${esc(o.rest)}`)).filter(Boolean), true],
+    ["Progress", s.objectives.map((o) => ((s.n > 0 || s.count) && o.after !== undefined ? esc(o.after) : `<b>${esc(o.bold)}</b>${esc(o.rest)}`)).filter(Boolean), true],
     ["Running", run.length ? [run.join(" ")] : [], false],
     ["Waiting", s.waiting, false],
     ["Needs you", needs, true],
@@ -186,11 +187,16 @@ function overview(d: Data, ui: Ui): string {
   ].join("");
   const count = !s.counted ? "" : ui.budEdit === "number" ? `<input class="bud" data-bud="number" value="${s.got || ""}" inputmode="decimal" aria-label="The number so far">` : `<button class="g-tx" ${act("edbud", "number")}>Set the number</button>`;
   // a goal that is over is one picture of how far it got, with its count under it; one that runs leads with the number
-  const over = s.ended && s.n > 0 ? `<div class="g-big over">${marks(s.n, s.got)}<div class="gb-p"><span><b>${s.got}</b> of ${s.n} ${esc(s.unit)}${s.pace ? `. ${esc(s.pace)}` : ""}</span><span class="dim">${esc(days(s))}</span></div></div>` : "";
+  const c = s.count;
+  const counted = c ? `<b>${esc(c.num)}</b> ${esc(c.label)}` : `<b>${s.got}</b> of ${s.n} ${esc(s.unit)}`;
+  const drawn = c ? came(s) : s.n > 0 ? marks(s.n, s.got) : "";
+  const big = c ? `<b>${esc(c.num)}</b><span>${esc(c.label)}</span>` : `<b>${s.got}</b><span>of ${s.n} ${esc(s.unit)}</span>`;
+  const over = s.ended && (s.n > 0 || c) ? `<div class="g-big over">${drawn}<div class="gb-p"><span>${counted}${s.pace ? `. ${esc(s.pace)}` : ""}</span><span class="dim">${esc(days(s))}</span></div></div>` : "";
   return `<div class="g-ov">
     ${stateOfPlay(d, ui)}
-    ${over || `<div class="g-big">${s.n > 0 || count ? `<div class="gb-n"><b>${s.got}</b><span>of ${s.n} ${esc(s.unit)}</span>${count}</div>${marks(s.n, s.got)}` : ""}<div class="gb-p"><span>${esc(s.pace)}</span><span class="dim">${esc(days(s))}</span></div></div>`}
+    ${over || `<div class="g-big">${s.n > 0 || c || count ? `<div class="gb-n">${s.n > 0 || c ? big : ""}${count}</div>${drawn}` : ""}<div class="gb-p"><span>${esc(s.pace)}</span><span class="dim">${esc(days(s))}</span></div></div>`}
     ${funnel}
+    ${yoursHtml(d)}
     ${now ? `<div class="g-h">Threads</div><div class="g-nows">${now}</div>` : ""}
     ${folds ? `<div class="g-folds">${folds}</div>` : ""}
   </div>`;
@@ -200,10 +206,6 @@ function limitsHtml(d: Data, ui: Ui): string {
   return `<ul class="g-lim">${d.snap.limits
     .map((t, i) => (ui.edit === i ? `<li class="ed"><input data-lim="${i}" value="${esc(t)}" aria-label="Rule ${i + 1}"></li>` : `<li><button data-ga="editlim" data-k="${i}" aria-label="Edit rule ${i + 1}"><span>${esc(t)}</span><em>${I.edit}</em></button></li>`))
     .join("")}</ul>`;
-}
-
-function dial(cur: number, scope: string): string {
-  return `<div class="g-dial" role="radiogroup">${CHECKIN.map((c, i) => `<button role="radio" aria-checked="${i === cur}" class="${i === cur ? "on" : ""}" data-ga="check" data-k="${i}" data-scope="${scope}">${c}</button>`).join("")}</div>`;
 }
 
 const openCount = (p: Piece): number => p.criteria.filter((c) => !c.met).length;
@@ -246,7 +248,16 @@ function pfold(ui: Ui, k: string, label: string, val: string, body: string): str
   return `<div class="g-fold${on ? " on" : ""}"><button class="g-frow" ${act("fold", `p:${k}`)} aria-expanded="${on}"><span class="gf-i">${I.chev}</span><span class="gf-l">${esc(label)}</span><span class="gf-v">${esc(val)}</span></button>${on ? `<div class="gf-b wide">${body}</div>` : ""}</div>`;
 }
 
-const heldHtml = (d: Data): string => `<ul class="g-held"><li class="dim">Always held</li>${d.snap.held.map((t) => `<li>${I.lock}<span>${esc(t)}</span></li>`).join("")}</ul>`;
+/** What the goal does without asking, and what it asks first. */
+const heldHtml = (d: Data): string => {
+  const list = (head: string, icon: string, rows: string[]): string => (rows.length ? `<ul class="g-held"><li class="dim">${head}</li>${rows.map((t) => `<li>${icon}<span>${esc(t)}</span></li>`).join("")}</ul>` : "");
+  return list("Allowed without asking", I.check, d.snap.allowed) + list(d.snap.drafted ? "Allowed once it starts" : "Asks first", I.lock, d.snap.held);
+};
+const heldLine = (s: GoalSnap): string => (s.drafted ? "" : s.allowed.length ? `${s.allowed.length} without asking` : "Asks first");
+
+const many = (n: number, one: string): string => `${n} ${one}${n === 1 ? "" : "s"}`;
+/** "Mira leads", "Mira leads, with Sage", "Mira leads, with Sage, Otto and Rook". */
+const teamLine = (lead: string, rest: string[]): string => `${lead} leads${rest.length ? `, with ${rest.length > 1 ? `${rest.slice(0, -1).join(", ")} and ` : ""}${rest.at(-1)}` : ""}`;
 
 function planTab(d: Data, ui: Ui): string {
   const s = d.snap;
@@ -255,14 +266,14 @@ function planTab(d: Data, ui: Ui): string {
   const runs = s.runs.map(([n, w], i) => `<button class="g-rrow" data-ga="open" data-kind="sys" data-k="ai"><i>${i + 1}</i><b>${esc(n)}</b><span class="dim">${esc(w)}</span></button>`).join("");
   const lead = whoName(s.lead, s.names[s.lead]);
   const folds = [
-    s.team.length ? pfold(ui, "team", "Team", `${lead} leads, with ${s.team.filter((r) => r.id !== s.lead).map((r) => r.name).join(", ")}`, team) : "",
-    s.access.length ? pfold(ui, "access", "Access", `${s.access.length} apps`, access) : "",
-    pfold(ui, "limits", "Limits", `${s.limits.length} rules`, limitsHtml(d, ui)),
-    pfold(ui, "approvals", "Approvals", CHECKIN[s.checkin] ?? "", `${dial(s.checkin, "goal")}${heldHtml(d)}`),
+    s.team.length ? pfold(ui, "team", "Team", teamLine(lead, s.team.filter((r) => r.id !== s.lead).map((r) => r.name)), team) : "",
+    s.access.length ? pfold(ui, "access", "Access", many(s.access.length, "app"), access) : "",
+    s.limits.length ? pfold(ui, "limits", "Limits", many(s.limits.length, "rule"), limitsHtml(d, ui)) : "",
+    s.allowed.length || s.held.length ? pfold(ui, "approvals", "Approvals", heldLine(s), heldHtml(d)) : "",
     s.runs.length ? pfold(ui, "runs", "Runs on", s.runsLine, `${runs}<p class="g-note">${esc(s.runsNote)}</p>`) : "",
   ].join("");
   return `<div class="g-pl">
-    <section><div class="g-h">Work, and when each is done</div>${d.pieces.map((p) => pieceHtml(d, ui, p)).join("")}</section>
+    ${s.drafted && s.plan && !d.pieces.length ? "" : `<section><div class="g-h">Work, and when each is done</div>${d.pieces.map((p) => pieceHtml(d, ui, p)).join("") || '<p class="g-note">No work is planned yet.</p>'}</section>`}
     <section><div class="g-h">Budget</div>${budgetHtml(d, ui)}</section>
     <div class="g-folds">${folds}</div>
   </div>`;
@@ -313,7 +324,8 @@ function headHtml(d: Data, ui: Ui): string {
   const full = !!ui.open.full;
   const more = title === s.sentence ? "" : `<button class="g-tx" ${act("fold", "full")} aria-expanded="${full}">Full goal</button>`;
   const pause = s.pause?.may && s.pause.live ? `<button class="g-tx" data-ga="pause">Pause</button>` : "";
-  const got = ui.tab !== "overview" && s.n > 0 ? `<div class="g-got${s.ended ? " over" : ""}">${marks(s.n, s.got)}<span><b>${s.got}</b> of ${s.n}</span></div>` : "";
+  const far = s.count ? `${came(s)}<span><b>${esc(s.count.num)}</b> ${esc(s.count.of)}</span>` : s.n > 0 ? `${marks(s.n, s.got)}<span><b>${s.got}</b> of ${s.n}</span>` : "";
+  const got = ui.tab !== "overview" && far ? `<div class="g-got${s.ended ? " over" : ""}">${far}</div>` : "";
   return `<h1>${esc(title)}</h1><p class="g-by">${whoFace(d, s.lead, 20)}<span>${esc(lead)} ${s.ended ? "led" : you ? "lead" : "leads"}. ${esc(ends)}.</span>${more}${pause}</p>${more && full ? `<p class="g-full">${esc(s.sentence)}</p>` : ""}${got}`;
 }
 
@@ -331,7 +343,7 @@ export function goalPane(d: Data, ui: Ui): string {
   const t = ui.tab;
   const tab = (k: Tab, l: string): string => `<button class="${t === k ? "on" : ""}" ${act("tab", k)} role="tab" aria-selected="${t === k}">${l}</button>`;
   const body = t === "plan" ? planTab(d, ui) : t === "board" ? boardTab(d, ui) : t === "activity" ? `<div class="g-act">${activityTab(d, ui)}</div>` : overview(d, ui);
-  return `<div class="g-pane"><header class="g-hd">${headHtml(d, ui)}${s.drafted ? `<p class="g-drafted" role="status">This is a draft. Nothing runs yet.${s.pause?.may ? ` <button class="g-tx" data-ga="start">Start</button>` : ""}</p>` : ""}${pausedHtml(d)}${ui.notice ? `<p role="status">${esc(ui.notice)}</p>` : ""}</header>
+  return `<div class="g-pane"><header class="g-hd">${headHtml(d, ui)}${draftHtml(d)}${stuckHtml(d)}${pausedHtml(d)}${ui.notice ? `<p role="status">${esc(ui.notice)}</p>` : ""}</header>
     <nav class="g-tabs" role="tablist">${tab("overview", "Overview")}${tab("plan", "Plan")}${tab("board", "Decisions")}${tab("activity", "Activity")}</nav>${body}</div>`;
 }
 
@@ -345,7 +357,7 @@ function planBody(d: Data, ui: Ui, k: string): string {
     return `${e ? `<ul class="g-lines plain pt"><li><span>Estimate</span><b>${esc(e.total)}</b></li>${e.parts.map(([a, b]) => `<li><span>${esc(a)}</span><b>${esc(b)}</b></li>`).join("")}<li><span>AI usage</span><b class="q">${esc(e.free)}</b></li></ul>` : ""}${d.snap.budget !== null ? `<p class="g-note">Anything over ${esc(money(d.snap.budget))} is held for you.</p>` : ""}`;
   }
   if (k === "limits") return limitsHtml(d, ui);
-  if (k === "approvals") return `${dial(ui.planCheck, "plan")}${heldHtml(d)}`;
+  if (k === "approvals") return heldHtml(d);
   return `<p class="g-note flush">${esc(dr.rehearsal)}</p>`;
 }
 
@@ -360,8 +372,8 @@ export function planView(d: Data, ui: Ui): string {
     ["team", "Team", dr.teamLine],
     ["access", "Access", dr.accessLine],
     ...(s.budget !== null || dr.estimate ? ([["budget", "Budget", dr.budgetLine]] as [string, string, string][]) : []),
-    ["limits", "Limits", `${s.limits.length} rules`],
-    ["approvals", "Approvals", CHECKIN[ui.planCheck] ?? ""],
+    ...(s.limits.length ? ([["limits", "Limits", many(s.limits.length, "rule")]] as [string, string, string][]) : []),
+    ...(s.allowed.length || s.held.length ? ([["approvals", "Approvals", heldLine(s)]] as [string, string, string][]) : []),
     ["rehearsal", "Rehearsal", dr.rehearsalLine],
   ];
   const rows = pf
@@ -373,5 +385,5 @@ export function planView(d: Data, ui: Ui): string {
   return `<div class="g-pv"><div class="g-eyebrow">Your goal, as Vyre understood it</div>
     <h1 class="g-sent">${dr.sentence.mid === "" ? esc(dr.sentence.pre) : `${esc(dr.sentence.pre)} <input class="wd" data-w="n" value="${esc(sn)}" style="width:${sizeOf(sn)}em" aria-label="Number"> ${esc(dr.sentence.mid)} <input class="wd" data-w="date" value="${esc(sd)}" style="width:${sizeOf(sd)}em" aria-label="Date">`}</h1>
     <div class="g-folds">${rows}</div>
-    <div class="g-go"><span class="dim">Runs on your Claude plan</span><button class="g-btn pri" data-ga="go">Go</button></div></div>`;
+    <div class="g-go"><button class="g-btn pri" data-ga="go">Go</button></div></div>`;
 }

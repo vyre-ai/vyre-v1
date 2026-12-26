@@ -59,7 +59,7 @@ withOutsideSpace("a private file under a yes", async (s, owner, mcp) => {
   };
 
   const a = await ask("Same");
-  const shown = JSON.stringify(await own("tasks.get", { taskId: a.taskId }));
+  const shown = JSON.stringify(await his("tasks.get", { taskId: a.taskId }));
   assert.match(shown, /"attachments":\["Same\.txt"\]/, "the list on the card names the file, not its id");
   await holder(a.taskId);
   await ran();

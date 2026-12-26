@@ -3,8 +3,15 @@ import type { EraseCtx, EraseIn, Footprint } from "../../lib/erase-agent.ts";
 // projects module entry (lane L3). The host loads the generated stubs while host/modules.json says `status: 'stub'` and this file once it says `live` (ruling 25).
 import type { Handler } from "../../host/src/invoke.ts";
 import { handlers as table } from "./handlers/index.ts";
+import { followChat } from "./handlers/follow-chat.ts";
+import type { ChatEvent } from "./handlers/follow-chat.ts";
 import { grantOnProject } from "./handlers/project.ts";
 import { backfill, onFolderUnfollowed, onProjectDeleted, onRecordEvent, sweepNeeded } from "./handlers/folders.ts";
+import { finishBegun, moveChannels } from "./handlers/move-channels.ts";
+import { takeOver } from "./handlers/from-channel.ts";
+import { madeByNow, ownedThings } from "./handlers/owned-things.ts";
+import type { OldChannels } from "../../host/src/seams/old-channels.ts";
+import type { OwnedProject } from "../../host/src/seams/closed-projects.ts";
 import { itemOf, offer } from "./handlers/attach.ts";
 import { projectBy, projectRow, shownFields } from "./projections.ts";
 import type { Ctx } from "../../packages/contracts/src/ctx.ts";
@@ -21,6 +28,13 @@ export const consumers = {
     async run(ctx: Ctx, event: { payload: Record<string, unknown> }): Promise<void> {
       const id = event.payload["projectId"];
       if (typeof id === "string") await grantOnProject(ctx as never, id);
+    },
+  },
+  /** Whoever closes the main chat of a project, or takes somebody out of it, means the project too (handlers/follow-chat.ts). */
+  "projects.follow_chat": {
+    on: ["channel.member_removed", "channel.updated"],
+    async run(ctx: Ctx, event: ChatEvent): Promise<void> {
+      await followChat(ctx as never, event);
     },
   },
   /** A new pull request, commit, record or email that a project's rule takes is linked to that project, with the rule's id (handlers/attach.ts). */
@@ -67,9 +81,18 @@ export const periodic = {
     everyMs: 10 * 60_000,
     immediate: true,
     async run(ctx: Ctx): Promise<void> {
+      // first of all: what a stop left half made is finished before the sweep looks at records without a project
+      await moveChannels(ctx as never);
       if (SWEPT.has(ctx.db as object) && !(await sweepNeeded(ctx as never))) return;
       SWEPT.add(ctx.db as object);
       await backfill(ctx as never);
+    },
+  },
+  /** What was begun and not finished, looked at far more often: whoever takes a half-made project over from somebody who is removed waits for nothing else. */
+  "projects.finish_begun": {
+    everyMs: 20_000,
+    async run(ctx: Ctx): Promise<void> {
+      await finishBegun(ctx as never);
     },
   },
 };
@@ -121,10 +144,17 @@ export const hostCalls = {
       },
     };
   },
+  /** Every project with who is in it, and the channels this person was making a project of: the host finds the closed ones among them (host/src/seams/closed-projects.ts). */
+  "projects.owned_things": (ctx: Ctx, i: { person: string }): { projects: OwnedProject[]; halfMade: string[] } => ownedThings(ctx as never, i.person),
   "projects.reassign_owned": async (
     ctx: Ctx,
-    i: { person: string; kind: string; action: string; to?: string },
+    i: { person: string; kind: string; action: string; to?: string; /** only that they made this one */ projectId?: string; /** only the project this channel is becoming */ channelId?: string },
   ): Promise<number> => {
+    if (i.channelId) {
+      const old = (ctx as { oldChannels?: OldChannels }).oldChannels;
+      return old && (await takeOver(ctx as never, old, i.channelId, i.person)) ? 1 : 0;
+    }
+    if (i.projectId) return i.to ? madeByNow(ctx as never, i.projectId, i.person, i.to) : 0;
     if (i.kind !== "projects" || i.action !== "reassign" || !i.to) return 0;
     let n = 0;
     for (const p of leads(ctx, i.person)) {

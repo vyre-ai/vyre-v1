@@ -699,6 +699,58 @@ test("files.move and files.copy: a page on the folder it goes to counts, for a f
   assert.deepEqual(seen, ["fil_1>fld_page:usr_me", "fil_1>fld_page:usr_me", "fld_1>fld_page:usr_me", "fil_1>fld_plain:usr_me"]);
 });
 
+test("a move that turns reading into changing is held; a copy leaves the first one as it is", async () => {
+  let there = "edit";
+  const call = async (cap: string, input: unknown): Promise<unknown> => {
+    if (cap === "files.folder.get") return { folder: {} };
+    if (cap === "files.get") return { file: { name: "a.md", folderId: "fld_from" } };
+    const at = (input as { resource?: { id: string } }).resource?.id;
+    const level = at === "fld_from" ? "view" : at === "fld_to" ? there : undefined;
+    return { grants: level === undefined ? [] : [{ subject: { kind: "agent", id: "agt_b" }, level }] };
+  };
+  const seed = { principal: { kind: "agent" as const, id: "agt_a" }, actingFor: "usr_me" };
+  const go = { fileId: "fil_1", toFolderId: "fld_to" };
+  const byName = authorityWhens(call, () => true);
+  assert.equal(await byName["files.move_widens"]!(go, seed), true, "another agent can change it there");
+  assert.equal(await byName["files.restore_asks"]!(go, seed), false, "a copy");
+  there = "use";
+  assert.equal(await byName["files.move_widens"]!(go, seed), false, "still only reading");
+  // people are judged on all they hold: the answer comes from showsNew, which is told whether the thing itself moves
+  const people = authorityWhens(call, () => true, undefined, undefined, undefined, undefined, undefined, (_from, _to, _asker, moved) => moved);
+  assert.equal(await people["files.move_widens"]!(go, seed), true);
+  assert.equal(await people["files.restore_asks"]!(go, seed), false);
+});
+
+test("files.folder.move with no place named goes to the top of its tree, and who is let in there counts", async () => {
+  const up: Record<string, string> = { fld_deep: "fld_closed", fld_closed: "fld_top" };
+  const call = async (cap: string, input: unknown): Promise<unknown> => {
+    if (cap === "files.folder.get") return { folder: { parentId: up[(input as { folderId: string }).folderId] } };
+    if (cap === "files.list") return { files: [] };
+    return { grants: [] };
+  };
+  const seed = { principal: { kind: "agent" as const, id: "agt_a" }, actingFor: "usr_me" };
+  const seen: string[] = [];
+  const whens = authorityWhens(call, () => true, undefined, undefined, undefined, undefined, undefined, (from, to) => seen.push(`${from.id}>${to}`) > 0);
+  assert.equal(await whens["files.move_widens"]!({ folderId: "fld_deep" }, seed), true);
+  assert.deepEqual(seen, ["fld_deep>fld_top"]);
+  assert.equal(await whens["files.move_widens"]!({ folderId: "fld_deep", parentId: null }, seed), false, "folders.move out of every folder");
+});
+
+test("files.move: a group that could only read and can change it there is asked about: an agent may be in it", async () => {
+  const call = async (cap: string, input: unknown): Promise<unknown> => {
+    if (cap === "files.folder.get") return { folder: {} };
+    if (cap === "files.get") return { file: { name: "a.md", folderId: "fld_from" } };
+    const at = (input as { resource?: { id: string } }).resource?.id;
+    return { grants: at === "fil_1" ? [] : [{ subject: { kind: "group", id: who }, level: at === "fld_to" ? "edit" : "view" }] };
+  };
+  let who = "grp_crew";
+  const seed = { principal: { kind: "agent" as const, id: "agt_a" }, actingFor: "usr_me" };
+  const move = () => authorityWhens(call, () => true)["files.move_widens"]!({ fileId: "fil_1", toFolderId: "fld_to" }, seed);
+  assert.equal(await move(), true);
+  who = "grp_everyone";
+  assert.equal(await move(), false, "the whole Space is judged by who may change it, not by this list");
+});
+
 test("files.move: the agent doing the move and the person it works for are not new readers", async () => {
   let extra = "";
   const call = async (cap: string, input: unknown): Promise<unknown> => {

@@ -76,3 +76,17 @@ test("roots: the first call registers the Space roots and the caller's Personal 
   assert.equal(added[0]?.ownerId, "usr_b");
   configureFilesHost(null);
 });
+
+test("roots: a folder made for a teammate or a person is not the Space's, also when a call comes in before access has heard of it", async () => {
+  const w = world();
+  const ctx = w.ctxFor("usr_lea");
+  const tree = (await handlers["files.tree"](ctx, {})) as { roots: { key: string; folderId?: string }[] };
+  const agents = tree.roots.find((r) => r.key === "agents")!.folderId!;
+  const made = (await handlers["files.folder.create"](ctx, { parentId: agents, name: "Mate", subject: { kind: "agent", id: "agt_1" } })) as { folder: { folderId: string } };
+  ctx.db.run("UPDATE files_folder SET system_key = 'own:usr_lea' WHERE id = ?", (await handlers["files.folder.create"](ctx, { parentId: agents, name: "Lea's files" }) as typeof made).folder.folderId);
+  const before = w.ensured.length;
+  await handlers["files.tree"](w.ctxFor("usr_olivia"), {});
+  assert.deepEqual(w.ensured.slice(before).map((e) => e.ownerId), ["usr_olivia"], "only the caller's own Personal root is added");
+  assert.ok(!w.ensured.some((e) => e.id === made.folder.folderId));
+  configureFilesHost(null);
+});

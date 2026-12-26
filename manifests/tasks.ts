@@ -418,6 +418,9 @@ export default defineManifest({
         title: t.str(),
         why: t.enm("unblock_waiting", "idle_agent", "waiting_on_decision", "unseen", "still_unseen"),
         notify: t.str(),
+        // several at once to one person: one of them says how many, the others say nothing
+        many: t.opt(t.int()),
+        quiet: t.opt(t.bool()),
       },
       subject: ["task", "/taskId"],
       vis: "participants",

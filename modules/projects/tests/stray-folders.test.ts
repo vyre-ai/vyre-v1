@@ -16,7 +16,7 @@ async function rig(tied: (folderId: string) => boolean) {
     await onRecordEvent(h.ctx, { name: "record.created", payload: { recordId: id, type: "project", fields: {} }, actor: DANA });
   }
   await backfill(h.ctx);
-  h.ctx.db.run("DELETE FROM projects_sweeps WHERE name = 'tie-strays-v1'");
+  h.ctx.db.run("DELETE FROM projects_sweeps WHERE name LIKE 'tie-strays-%'");
   h.world.calls.length = 0;
   h.world.handlers[STRAYS] = ((i: Input) => ({ strays: i.input.pairs.map(({ folderId, recordId }) => ({ folderId, recordId })) })) as never;
   h.world.handlers[TIE] = ((i: Input) => ({ tied: tied(i.input.folderId) })) as never;
@@ -59,4 +59,46 @@ test("when access or the task does not answer, the next start tries again", asyn
   h.world.calls.length = 0;
   await backfill(h.ctx);
   assert.equal(h.only("tasks.create").length, 2, "nobody had been told yet");
+});
+
+const TITLE = "A files folder was moved out of its project and no longer follows it: check who can open it";
+/** A company the version before this one went through: the look is marked done, and the lead of each project was asked. */
+async function askedBefore(tied: (folderId: string) => boolean) {
+  const h = await rig(tied);
+  h.ctx.db.run("INSERT INTO projects_sweeps (name, done_at) VALUES ('tie-strays-v1', 1)");
+  const projects = h.ctx.db.all(`SELECT "recordId", "folderId" FROM projects_project WHERE "folderId" IS NOT NULL ORDER BY "folderId"`) as { recordId: string; folderId: string }[];
+  const tasks = projects.flatMap((p, n) => [
+    { id: `tsk_ask${n}`, title: TITLE, state: "todo", recordId: p.recordId },
+    { id: `tsk_own${n}`, title: "Paint the wall", state: "todo", recordId: p.recordId },
+  ]);
+  h.world.handlers["tasks.list"] = ((i: { recordId: string }) => ({ tasks: tasks.filter((t) => t.recordId === i.recordId) })) as never;
+  h.world.handlers["tasks.withdraw"] = ((i: { taskId: string }) => {
+    tasks.find((t) => t.id === i.taskId)!.state = "canceled";
+    return { withdrawn: 1 };
+  }) as never;
+  const open = (): string[] => tasks.filter((t) => t.state === "todo").map((t) => t.id);
+  return { h, projects, open };
+}
+
+test("a company that was looked at before is looked at once more: what closes by itself takes its task away, and nobody is asked twice", async () => {
+  let first = "";
+  const { h, projects, open } = await askedBefore((id) => id === first);
+  first = projects[0]!.folderId;
+  await backfill(h.ctx);
+  assert.equal(h.only(TIE).length, 2);
+  assert.deepEqual(open(), ["tsk_own0", "tsk_ask1", "tsk_own1"], "only the question that is answered goes");
+  assert.equal(h.only("tasks.create").length, 0, "the other lead was asked already");
+  await backfill(h.ctx);
+  assert.equal(h.only(STRAYS).length, 1, "once");
+});
+
+test("a task that could not be taken away is taken away at the next start, when the folder is no longer astray", async () => {
+  const { h, open } = await askedBefore(() => true);
+  h.world.down.add("tasks.withdraw");
+  await backfill(h.ctx);
+  assert.equal(open().length, 4);
+  h.world.down.delete("tasks.withdraw");
+  h.world.handlers[STRAYS] = (() => ({ strays: [] })) as never;
+  await backfill(h.ctx);
+  assert.deepEqual(open(), ["tsk_own0", "tsk_own1"]);
 });

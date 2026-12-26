@@ -1,12 +1,12 @@
 // Handler table of the projects module: all capabilities of manifests/projects.ts. Making, reading, people and the Overview are in project.ts; the plan (stages, bars, arrows, task threads)
 // is in plan.ts; the cascade proposed when something slips, and its Apply or Keep, is in cascade.ts.
+import { fromChannel } from "./from-channel.ts";
 import { applyCascade, cascade } from "./cascade.ts";
 import { linkTasks, openTaskThread, plan, reschedule, stagesSet, unlinkTasks } from "./plan.ts";
 import {
   archive,
   create,
   fileChat,
-  fromChannel,
   get,
   list,
   rolesOf,

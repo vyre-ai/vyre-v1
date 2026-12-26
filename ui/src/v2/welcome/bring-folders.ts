@@ -1,5 +1,6 @@
 // What stands in a project folder on this computer comes along with its chats: the instructions and what the AI remembered. The server puts them in as pages of the project (sessions.import_folder). Skills used everywhere come too (bring-skills.ts).
 import type { FolderFinder, FolderItem, FoundFolder } from "../../../../client/src/session-import/folders.ts";
+import { further } from "../../../../client/src/session-import/apps.ts";
 import type { SessionPayload } from "../../../../client/src/session-import/parse.ts";
 import { hashOf } from "../../../../lib/faces.ts";
 import { projectRoot } from "../../../../lib/project-folder.ts";
@@ -8,6 +9,14 @@ import { cutHidden } from "../../../../lib/visible-text.ts";
 import { bringSkills, tooBig } from "./bring-skills.ts";
 import type { Call } from "./types.ts";
 
+/** The server takes a file name this long. */
+const NAME = 300;
+/** Two accounts can both have a CLAUDE.md: the name says when it is from a further one. */
+const named = (item: FolderItem): string => {
+  const account = further(item.account);
+  // of a long path the end says which file it is
+  return (account ? item.name.replace(/(\.md)?$/i, (end) => ` (${account})${end}`) : item.name).slice(-NAME);
+};
 /** The server takes this many files of one folder. The instructions go first. */
 const MOST = 300;
 
@@ -40,6 +49,8 @@ export async function foldersToBring(finder: Finder): Promise<FoundFolder[]> {
 export interface FolderFile {
   kind: Kind | "skill";
   name: string;
+  /** The folder of the further account it is from. */
+  account?: string | undefined;
   /** Which thing of the folder it is, and its place inside a skill. */
   item: string;
   path: string;
@@ -58,11 +69,11 @@ export interface Looked {
 }
 
 /** What stands in a folder and can come. One file that can not be read does not hold up the others. A skill too big for Vyre to take is only named. */
-export async function filesOf(finder: FolderFinder, folder: FoundFolder): Promise<{ files: FolderFile[]; failed: number; big: string[] }> {
+export async function filesOf(finder: FolderFinder, folder: FoundFolder, most = MOST): Promise<{ files: FolderFile[]; failed: number; big: string[] }> {
   const files: FolderFile[] = [];
   const big: string[] = [];
   let failed = 0;
-  for (const item of folder.items.filter((i) => comes(folder, i)).sort((a, b) => a.kind.localeCompare(b.kind)).slice(0, MOST)) {
+  for (const item of folder.items.filter((i) => comes(folder, i)).sort((a, b) => a.kind.localeCompare(b.kind)).slice(0, most)) {
     const kind = item.kind as FolderFile["kind"];
     const got: FolderFile[] = [];
     try {
@@ -73,8 +84,9 @@ export async function filesOf(finder: FolderFinder, folder: FoundFolder): Promis
         // A skill is run, not only read: it gets the stricter cut too, before the person looks, so what they see is what goes.
         const safe = kind === "skill" ? redact(f.text).text : f.text;
         const text = cutHidden(safe);
-        const name = cutHidden(kind === "skill" && path !== "SKILL.md" ? `${item.name}/${path}` : item.name);
-        got.push({ kind, name, item: item.key, path, text, cut: f.cut || safe !== f.text, sum: String(hashOf(JSON.stringify([folder.key, kind, item.name, f.path, f.text]))) });
+        const name = cutHidden(kind === "skill" && path !== "SKILL.md" ? `${item.name}/${path}` : kind === "skill" ? item.name : named(item));
+        const account = further(item.account);
+        got.push({ kind, name, account, item: item.key, path, text, cut: f.cut || safe !== f.text, sum: String(hashOf(JSON.stringify([folder.key, kind, item.name, f.path, f.text, ...(account ? [account] : [])]))) });
       }
       if (kind === "skill" && tooBig(got)) big.push(cutHidden(item.name));
       else files.push(...got);
@@ -87,7 +99,8 @@ export async function filesOf(finder: FolderFinder, folder: FoundFolder): Promis
 
 /** Only what the person saw, without the lines they left out. A file that is new or was changed since then stays here, and a skill with such a file stays whole. */
 async function agreed(finder: FolderFinder, folder: FoundFolder, looked: Looked): Promise<FolderFile[]> {
-  const { files } = await filesOf(finder, folder);
+  // all of them: the person was shown the first ones without an account they left out, which can stand further down here
+  const { files } = await filesOf(finder, folder, Infinity);
   // A skill goes only when every file of it that was seen still says the same. A file made since stays here by itself.
   const now = new Set(files.map((f) => f.sum));
   const broken = new Set((looked.skills ?? []).filter((sums) => !sums.every((s) => now.has(s))).flat());

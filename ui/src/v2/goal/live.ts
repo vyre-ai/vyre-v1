@@ -1,20 +1,22 @@
 // The goal surface over the product's capabilities. What fits today: a goal's finish line and number (goals.get), its tasks as the Plan's pieces, who is asked (waiting), money spent, the activity.
 // What does not exist yet is listed in GAPS.md, and each such field is left empty here (never the sample), so a real goal never shows invented words.
+import { allowsWords } from "../../../../lib/goal-allows.ts";
 import { pauseOf } from "../pause.ts";
 import { whoName } from "../../../../lib/who.ts";
 import { partsIn, validZone } from "../../../../lib/zones.ts";
 import { knowFaces } from "../faces/shapes.ts";
 import type { LiveMap, LiveMaps } from "../provider/types.ts";
+import { countOf, countsDown, mineOf, planOf, stuckOf } from "./facts.ts";
 import type { Activity, ActivityRow, Board, BoardLine, Draft, GoalSnap, Now, Note, Objective, Piece, PieceState, Spend, WhoId } from "./queries.ts";
 
 type Who = { kind: string; id: string };
 interface TaskLine { taskId: string; key?: string; title: string; state: string; assigned?: Who; blocked: boolean; left?: boolean; threadId?: string; criteria?: { text: string; how?: string; met: boolean }[]; setBy?: Who; was?: Who }
 interface WaitLine { taskId: string; kind: string; title: string; assigned?: Who; since: number }
-interface Finish { kind: string; line: string; target?: number; unit?: string; source?: { kind: string; label?: string } }
+interface Finish { kind: string; line: string; target?: number; unit?: string; direction?: string; source?: { kind: string; label?: string } }
 interface GoalRow {
-  id: string; title: string; finish: Finish; deadline: number; owner: string; leadAgentId: string; helpers: Who[]; budget: { spendMicros?: number };
-  rhythm: { every: string; at?: string }; zone: string; permissions: { label: string; granted?: boolean }[]; status: string; statusReason?: string;
-  progress: { value?: number; target?: number; error?: string; readAt?: number; items?: number; itemsDone?: number; tasks?: number; tasksDone?: number }; spentMicros: number; createdAt: number; endedAt?: number; projectId?: string; threadId?: string; pausedBy?: string; pausedAt?: number; mayControl?: boolean;
+  id: string; title: string; finish: Finish; deadline: number; owner: string; leadAgentId: string; helpers: Who[]; budget: { spendMicros?: number; turns?: number };
+  rhythm: { every: string; at?: string }; zone: string; permissions: { act: string; target: string; label: string; granted?: boolean }[]; status: string; statusReason?: string;
+  progress: { value?: number; target?: number; start?: number; error?: string; readAt?: number; items?: number; itemsDone?: number; tasks?: number; tasksDone?: number }; spentMicros: number; createdAt: number; endedAt?: number; projectId?: string; threadId?: string; pausedBy?: string; pausedAt?: number; mayControl?: boolean;
 }
 export interface GoalsGet { goal: GoalRow; draftPlan?: { key: string; title: string; assigned: Who; doneMeans?: string[] }[]; tasks: TaskLine[]; waiting: WaitLine[]; activity: ActivityRow[] }
 
@@ -133,7 +135,10 @@ export function snapOf(g: GoalsGet, now: number, name: (k: string) => string, id
   const zone = goal.zone || "UTC";
   // a goal is reached by a number, by a list of conditions, or when its owner says so: only the first two are counted
   const list = goal.finish.kind === "checklist";
-  const n = (list ? goal.progress.items : (goal.finish.target ?? goal.progress.target)) ?? 0;
+  // a countdown has no "of": `count` says it instead, and n stays 0
+  const down = countsDown(g);
+  const count = countOf(g);
+  const n = down ? 0 : ((list ? goal.progress.items : (goal.finish.target ?? goal.progress.target)) ?? 0);
   const got = (list ? goal.progress.itemsDone : goal.progress.value) ?? 0;
   const unit = list ? (n === 1 ? "condition met" : "conditions met") : (goal.finish.unit ?? "");
   const spend = money ? spendOf(money, goal.threadId) : { total: goal.spentMicros / 1e6, byTool: [], byDay: [], byThread: [] };
@@ -141,12 +146,22 @@ export function snapOf(g: GoalsGet, now: number, name: (k: string) => string, id
   const spent = goal.budget.spendMicros ? goal.spentMicros / 1e6 : spend.total;
   const ended = endedLine(goal, zone);
   // a goal that is over has no pace: only that the number was reached is still worth saying
-  const pace = list || (ended && got < n) ? "" : paceLine(got, n, goal.createdAt, now, goal.deadline, zone);
+  const pace = down ? (count?.reached ? "The number is reached." : "") : list || (ended && got < n) ? "" : paceLine(got, n, goal.createdAt, now, goal.deadline, zone);
   const from = goal.finish.source?.label ?? ({ records: "the records", connection: "the connection", mcp: "the connected app", automation: "the automation", watch: "the watched page" } as Record<string, string>)[goal.finish.source?.kind ?? ""];
   const manual = goal.finish.source?.kind === "manual";
   const { tasks = 0, tasksDone = 0 } = goal.progress;
+  const source = manual ? ", counted by hand" : from ? `, read from ${from}` : "";
+  const sourceAfter = manual ? "Counted by hand." : from ? `Read from ${from}.` : "";
   const objectives: Objective[] = [
-    n === 0 && !goal.progress.error
+    down
+      ? goal.progress.error
+        ? { bold: goal.finish.line, rest: `. The number could not be read: ${goal.progress.error}` }
+        : count
+          ? { bold: `${count.num} ${count.label}`, rest: `${source}.${pace ? ` ${pace}` : ""}`, after: sourceAfter }
+          : manual
+            ? { bold: "No number set yet", rest: ".", after: "No number set yet." }
+            : { bold: "No number read yet", rest: "." }
+    : n === 0 && !goal.progress.error
       ? tasks > 0
         ? { bold: `${tasksDone} of ${tasks} ${tasks === 1 ? "piece" : "pieces"}`, rest: " of the plan done." }
         : { bold: "Nothing is finished yet", rest: "." }
@@ -154,9 +169,11 @@ export function snapOf(g: GoalsGet, now: number, name: (k: string) => string, id
       ? { bold: "No number set yet", rest: `. The goal is ${n}${unit ? ` ${unit}` : ""}.`, after: "No number set yet." }
     : goal.progress.error
       ? { bold: goal.finish.line, rest: `. The number could not be read: ${goal.progress.error}` }
-      : { bold: `${got} of ${n}${unit ? ` ${unit}` : ""}`, rest: `${manual ? ", counted by hand" : from ? `, read from ${from}` : ""}.${pace ? ` ${pace}` : ""}`, after: manual ? "Counted by hand." : from ? `Read from ${from}.` : "" },
+      : { bold: `${got} of ${n}${unit ? ` ${unit}` : ""}`, rest: `${source}.${pace ? ` ${pace}` : ""}`, after: sourceAfter },
   ];
   const pause = pauseOf(goal);
+  // a goal that is over may do nothing more, and a draft may do nothing yet
+  const may = (granted: boolean): string[] => (ended ? [] : goal.permissions.filter((p) => (goal.status !== "draft" && p.granted === true) === granted).map(allowsWords));
   const live = g.tasks.filter((t) => leftOpen(g, t) || (t.state !== "done" && t.state !== "canceled"));
   const now_: Now[] = live
     .filter((t) => t.assigned?.kind === "agent")
@@ -182,13 +199,13 @@ export function snapOf(g: GoalsGet, now: number, name: (k: string) => string, id
     budget: goal.budget.spendMicros ? goal.budget.spendMicros / 1e6 : null, spent, reportAt: goal.rhythm.every === "day" ? (goal.rhythm.at ?? "") : "",
     asOf: `As of ${weekdayDate(now, zone)}, ${clock(now, zone)}`,
     names: Object.fromEntries([...ids, goal.owner].map((k) => [k, k === goal.owner ? "You" : name(k)])),
-    objectives, funnel: [], now: now_,
+    objectives, funnel: [], now: now_, ...(count ? { count } : {}), ...(goal.status === "draft" ? { plan: planOf(g, name)! } : {}),
     waiting: others.map((w) => `${w.title}${w.assigned ? `, waiting on ${name(w.assigned.id)}` : ""}.`),
     needs: mine.length ? [`You: ${mine.length} ${mine.length === 1 ? "decision" : "decisions"}.`] : [],
     learned: [], exact: [], report: report ? { by: report.by ?? goal.leadAgentId, when: when(report.at, now, zone), text: report.text } : null,
     spend,
-    team: roster.map((k) => ({ id: k, name: name(k), what: "", lane: "", model: "", account: "" })), access: [], limits: [], held: goal.permissions.map((p) => p.label), runs: [], runsLine: "", runsNote: "",
-    automated: null, ladder: [], checkin: 1, draft,
+    team: roster.map((k) => ({ id: k, name: name(k), what: "", lane: "", model: "", account: "" })), access: [], limits: [], allowed: may(true), held: may(false), runs: [], runsLine: "", runsNote: "",
+    automated: null, ladder: [], draft,
   };
 }
 
@@ -204,7 +221,8 @@ export function activityOf(g: GoalsGet, name: (k: string) => string): Activity {
     lead: goal.leadAgentId,
     helpers: goal.helpers.map((h) => h.id),
     unit: goal.finish.kind === "checklist" ? "" : (goal.finish.unit ?? ""),
-    target: (goal.finish.kind === "checklist" ? goal.progress.items : (goal.finish.target ?? goal.progress.target)) ?? 0,
+    ...(countsDown(g) ? { down: { target: goal.finish.target ?? goal.progress.target ?? 0 } } : {}),
+    target: countsDown(g) ? 0 : (goal.finish.kind === "checklist" ? goal.progress.items : (goal.finish.target ?? goal.progress.target)) ?? 0,
     tasks: Object.fromEntries(g.tasks.map((t) => [t.taskId, { title: t.title, ...(t.assigned ? { who: t.assigned.id } : {}) }])),
     names: Object.fromEntries(ids.map((k) => [k, name(k)])),
     more: g.activity.length >= FIRST,
@@ -214,7 +232,7 @@ export function activityOf(g: GoalsGet, name: (k: string) => string): Activity {
 const whoWrote = (rows: ActivityRow[]): string[] => rows.flatMap((r) => [...(r.by ? r.by.split(">") : []), ...[...(r.tpl ?? "").matchAll(/\{who:([^}]+)\}/g)].map((m) => m[1]!)]);
 
 /** The ids a goal names, to look up names for. */
-const idsOf = (g: GoalsGet): string[] => [...new Set([g.goal.leadAgentId, ...(g.goal.pausedBy ? [g.goal.pausedBy] : []), ...g.goal.helpers.map((h) => h.id), ...g.tasks.flatMap((t) => (t.assigned ? [t.assigned.id] : [])), ...g.waiting.flatMap((w) => (w.assigned ? [w.assigned.id] : []))])];
+const idsOf = (g: GoalsGet): string[] => [...new Set([g.goal.leadAgentId, ...(g.goal.pausedBy ? [g.goal.pausedBy] : []), ...g.goal.helpers.map((h) => h.id), ...g.tasks.flatMap((t) => (t.assigned ? [t.assigned.id] : [])), ...g.waiting.flatMap((w) => (w.assigned ? [w.assigned.id] : [])), ...(g.draftPlan ?? []).map((p) => p.assigned.id)])];
 
 type Call = (cap: string, input: unknown) => Promise<unknown>;
 
@@ -266,8 +284,8 @@ export function createMaps(own?: Call): LiveMaps {
         out: async (a, _i, _also, call = own) => {
           const g = a as GoalsGet;
           const ids = idsOf(g);
-          const [d, money] = await Promise.all([namesOf(call, ids), moneyOf(call, g)]);
-          return snapOf(g, asOf(g), (k) => whoName(k, d[k]), [...ids, ...Object.keys(d)], money);
+          const [d, money, stuck, mine] = await Promise.all([namesOf(call, ids), moneyOf(call, g), stuckOf(call, g), mineOf(call, g)]);
+          return { ...snapOf(g, asOf(g), (k) => whoName(k, d[k]), [...ids, ...Object.keys(d)], money), ...(stuck ? { stuck } : {}), mine };
         },
       },
       "goal.pieces": { ...goal, out: async (a, _i, _also, call = own) => piecesOf(a as GoalsGet, await namer(call, idsOf(a as GoalsGet))) },
@@ -291,8 +309,17 @@ export function createMaps(own?: Call): LiveMaps {
       "goal.notes": { ...goal, out: () => ({}) as Record<WhoId, Note[]> },
     },
     act: {
+      "goal.answer": act("tasks.act", (i) => ({ taskId: i.task, action: i.key, ...(i.note ? { note: i.note } : {}) })),
       "goal.assign": act("tasks.assign", (i) => ({ taskId: i.piece, slot: "assigned", to: { kind: String(i.to).startsWith("agt_") ? "agent" : "person", id: i.to } })),
-      "goal.budget": act("goals.update", (i) => ({ goalId: i.id, budget: { spendMicros: Math.round(Number(i.value) * 1e6) } })),
+      "goal.budget": {
+        ...act("goals.update", (i) => i),
+        // a budget is saved whole, so the limit on turns the page does not show goes along
+        input: async (i, call = own) => {
+          const { id, value } = i as { id: string; value: unknown };
+          const now = (await call?.("goals.get", { goalId: id })) as GoalsGet | undefined;
+          return { goalId: id, budget: { ...now?.goal.budget, spendMicros: Math.round(Number(value) * 1e6) } };
+        },
+      },
       "goal.number": act("goals.number.set", (i) => ({ goalId: i.id, value: i.value })),
       "goal.pause": act("goals.pause", (i) => ({ goalId: i.id })),
       "goal.resume": act("goals.resume", (i) => ({ goalId: i.id })),

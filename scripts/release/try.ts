@@ -1,6 +1,6 @@
 // The try of a release's own package before anything is signed: the last beta's server starts, gets a little data, is stopped in the middle of an answer and becomes the new version, and then a person
 // goes on working on it. Everything runs from the packages themselves (compose file, Caddy file, images by digest), as on a customer's server.
-//   node scripts/release/try.ts --new <folder with the new vyre.tgz> --old <folder with the last beta's vyre.tgz> [--keep] [--dev-license]
+//   node scripts/release/try.ts --new <folder with the new server package> --old <folder with the last beta's> [--keep] [--dev-license]
 // Exit 0 when every step held, 1 at the first that did not (with the server's last lines). It ends itself after five minutes and removes what it started. Needs Linux, Docker with compose and the
 // packages of the repository (npm ci); no key and no secret: the agents are answered by a stand-in on this machine (try-model.ts).
 // Not covered: `vyre-server update` itself (signature, backup, going back), which scripts/install has its own tests for. The switch here is the one it makes: stop, then start from the new files.
@@ -13,7 +13,7 @@ import path from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import { promisify } from "node:util";
 import { makeBundle } from "../../client/src/crypto/keys.ts";
-import { SERVER_TARBALL } from "./pack.ts";
+import { isServerTarball } from "./pack.ts";
 import { answerTo, MODEL, startModel } from "./try-model.ts";
 import type { TryModel } from "./try-model.ts";
 
@@ -46,8 +46,9 @@ interface Package {
   version: string;
 }
 function unpack(which: "old" | "new"): Package {
-  const file = path.join(dirs[which], SERVER_TARBALL);
-  if (!fs.existsSync(file)) throw new Error(`there is no ${SERVER_TARBALL} in ${dirs[which]}`);
+  const found = fs.readdirSync(dirs[which]).filter(isServerTarball);
+  if (found.length !== 1) throw new Error(`${dirs[which]} holds ${found.length} server packages, not one`);
+  const file = path.join(dirs[which], found[0]!);
   const to = path.join(work, which);
   fs.mkdirSync(to);
   execFileSync("tar", ["-xzf", file, "-C", to]);
@@ -55,18 +56,28 @@ function unpack(which: "old" | "new"): Package {
   if (top.length !== 1) throw new Error(`${file} holds ${top.length} folders, not one`);
   const dir = path.join(to, top[0]!);
   // what the installer writes: the images by digest, and ports of this machine only
-  fs.writeFileSync(path.join(dir, "compose.env"), `${fs.readFileSync(path.join(dir, "images.lock"), "utf8")}VYRE_SPACE=${space}\nVYRE_BIND=${bind}\nVYRE_PORT=${port}\n`);
+  fs.writeFileSync(
+    path.join(dir, "compose.env"),
+    `${fs.readFileSync(path.join(dir, "images.lock"), "utf8")}VYRE_SPACE=${space}\nVYRE_BIND=${bind}\nVYRE_PORT=${port}\n`,
+  );
   // agents need a license. A build that is not a release may run without one when told so (kernel/src/license/dev.ts); a release build refuses to start with this flag
   if (agents) fs.writeFileSync(path.join(dir, "vyre.env"), "VYRE_DEV_LICENSE=1\n");
   // the one thing beside the package: a second network, where the stand-in model answers
-  fs.writeFileSync(path.join(dir, "try.yml"), `services:\n  vyred:\n    networks: [default, model]\nnetworks:\n  model:\n    external: true\n    name: ${modelNet}\n`);
+  fs.writeFileSync(
+    path.join(dir, "try.yml"),
+    `services:\n  vyred:\n    networks: [default, model]\nnetworks:\n  model:\n    external: true\n    name: ${modelNet}\n`,
+  );
   return { dir, version: fs.readFileSync(path.join(dir, "VERSION"), "utf8").trim() };
 }
 /** Goes off when the try is told to end: whatever Docker is still doing for a step is ended first, so nothing starts again behind the cleaning. */
 const halt = new AbortController();
 const compose = (p: Package, ...args: string[]): Promise<{ stdout: string }> => composeUntil(p, halt.signal, ...args);
 const composeUntil = (p: Package, signal: AbortSignal | undefined, ...args: string[]): Promise<{ stdout: string }> =>
-  run("docker", ["compose", "-p", project, "--env-file", "compose.env", "-f", "compose.server.yml", "-f", "try.yml", ...args], { cwd: p.dir, maxBuffer: 64 << 20, ...(signal ? { signal } : {}) });
+  run(
+    "docker",
+    ["compose", "-p", project, "--env-file", "compose.env", "-f", "compose.server.yml", "-f", "try.yml", ...args],
+    { cwd: p.dir, maxBuffer: 64 << 20, ...(signal ? { signal } : {}) },
+  );
 const freePort = (): Promise<number> =>
   new Promise((resolve, reject) => {
     const s = net.createServer();
@@ -87,7 +98,11 @@ function makeModelNet(): string {
   for (let i = 0; i < 32; i++) {
     const at = ((process.pid + i) % 32) * 8;
     try {
-      execFileSync("docker", ["network", "create", "--subnet", `192.88.99.${at}/29`, "--gateway", `192.88.99.${at + 1}`, modelNet], { stdio: "pipe" });
+      execFileSync(
+        "docker",
+        ["network", "create", "--subnet", `192.88.99.${at}/29`, "--gateway", `192.88.99.${at + 1}`, modelNet],
+        { stdio: "pipe" },
+      );
       netMade = true;
       return `192.88.99.${at + 1}`;
     } catch (e) {
@@ -129,7 +144,8 @@ async function up(p: Package): Promise<void> {
   if (h.status !== 200) throw new Error(`the health page answered ${h.status}`);
 }
 const same = (what: string, got: unknown, want: unknown): void => {
-  if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`${what}: ${JSON.stringify(got)}, not ${JSON.stringify(want)}`);
+  if (JSON.stringify(got) !== JSON.stringify(want))
+    throw new Error(`${what}: ${JSON.stringify(got)}, not ${JSON.stringify(want)}`);
 };
 
 // ---- a person and an agent
@@ -138,12 +154,17 @@ const me = { username: "jordan", password: `${rand(9)}-${rand(9)}` };
 let agentId = "";
 let chat = "";
 let model: TryModel | undefined;
-const messages = async (): Promise<Json[]> => (await api("chat.messages.list", { threadId: chat, limit: 200 })).messages as Json[];
-const bodies = async (): Promise<string[]> => (await messages()).map((m) => String(m.body ?? "")).filter((b) => b !== "");
+const messages = async (): Promise<Json[]> =>
+  (await api("chat.messages.list", { threadId: chat, limit: 200 })).messages as Json[];
+const bodies = async (): Promise<string[]> =>
+  (await messages()).map((m) => String(m.body ?? "")).filter((b) => b !== "");
 
 async function claim(p: Package): Promise<void> {
   const text = await until("the claim link", 30, async () =>
-    compose(p, "exec", "-T", "vyred", "sh", "-c", "cat /data/logs/claim-link.txt 2>/dev/null || true").then((r) => r.stdout.trim()));
+    compose(p, "exec", "-T", "vyred", "sh", "-c", "cat /data/logs/claim-link.txt 2>/dev/null || true").then((r) =>
+      r.stdout.trim(),
+    ),
+  );
   const link = new URL(text);
   const spaceId = new URLSearchParams(link.hash.slice(1)).get("s") ?? "";
   const made = await makeBundle(me.password, "ABCDEFGH-JKMNPQRS-TVWXYZ23-456789AB", { spaceId });
@@ -154,7 +175,13 @@ async function claim(p: Package): Promise<void> {
     displayName: "Jordan Lee",
     deviceName: "Release try",
     deviceClass: "web",
-    keys: { personKeyByPassword: made.personKeyByPassword, ...(made.personKeyByRecovery ? { personKeyByRecovery: made.personKeyByRecovery } : {}), publicKey: made.publicKey, privateKeyWrapped: made.privateKeyWrapped, spaceKeys: made.spaceKeys },
+    keys: {
+      personKeyByPassword: made.personKeyByPassword,
+      ...(made.personKeyByRecovery ? { personKeyByRecovery: made.personKeyByRecovery } : {}),
+      publicKey: made.publicKey,
+      privateKeyWrapped: made.privateKeyWrapped,
+      spaceKeys: made.spaceKeys,
+    },
   });
 }
 async function signIn(): Promise<void> {
@@ -164,15 +191,20 @@ async function signIn(): Promise<void> {
   if (token === "") throw new Error("signing in gave no session");
 }
 /** Say something to the agent. */
-const say = (body: string): Promise<Json> => api("chat.post", { threadId: chat, body, mentions: [{ kind: "agent", id: agentId }] });
+const say = (body: string): Promise<Json> =>
+  api("chat.post", { threadId: chat, body, mentions: [{ kind: "agent", id: agentId }] });
 async function ask(word: string): Promise<void> {
   await say(`Please echo ${word}`);
-  await until(`the answer to "${word}"`, 60, async () => (await messages()).some((m) => m.author?.kind === "agent" && String(m.body).includes(answerTo(`echo ${word}`))));
+  await until(`the answer to "${word}"`, 60, async () =>
+    (await messages()).some((m) => m.author?.kind === "agent" && String(m.body).includes(answerTo(`echo ${word}`))),
+  );
 }
 /** A long answer that has really begun: the model is sending it. */
 async function askSlow(word: string): Promise<TryModel["asked"][number]> {
   await say(`SLOW please echo ${word}`);
-  return until(`the long answer "${word}" to begin`, 60, async () => model!.asked.find((a) => a.words.includes(`echo ${word}`)));
+  return until(`the long answer "${word}" to begin`, 60, async () =>
+    model!.asked.find((a) => a.words.includes(`echo ${word}`)),
+  );
 }
 
 // ---- the steps
@@ -208,19 +240,35 @@ async function takeDown(): Promise<void> {
     console.log(`kept: ${work}, project ${project}, ${base}`);
     return;
   }
-  if (last) await composeUntil(last, undefined, "down", "-v", "--remove-orphans", "-t", "5").catch((e: unknown) => console.log(`could not remove the try's server: ${String(e)}`));
-  if (netMade) await run("docker", ["network", "rm", modelNet]).catch((e: unknown) => console.log(`could not remove the try's network: ${String(e)}`));
+  if (last)
+    await composeUntil(last, undefined, "down", "-v", "--remove-orphans", "-t", "5").catch((e: unknown) =>
+      console.log(`could not remove the try's server: ${String(e)}`),
+    );
+  if (netMade)
+    await run("docker", ["network", "rm", modelNet]).catch((e: unknown) =>
+      console.log(`could not remove the try's network: ${String(e)}`),
+    );
   fs.rmSync(work, { recursive: true, force: true });
 }
 async function serverLog(): Promise<void> {
   if (!last) return;
   const log = await compose(last, "logs", "--no-color", "--tail", "60").catch((e: unknown) => ({ stdout: String(e) }));
   console.log(`---- the server's last lines\n${log.stdout}`);
-  const own = await compose(last, "exec", "-T", "vyred", "sh", "-c", "cat /data/logs/*.log /data/logs/*.jsonl 2>/dev/null | grep -E '\"level\":(40|50|60)' | tail -25").catch((e: unknown) => ({ stdout: String(e) }));
+  const own = await compose(
+    last,
+    "exec",
+    "-T",
+    "vyred",
+    "sh",
+    "-c",
+    "cat /data/logs/*.log /data/logs/*.jsonl 2>/dev/null | grep -E '\"level\":(40|50|60)' | tail -25",
+  ).catch((e: unknown) => ({ stdout: String(e) }));
   console.log(`---- its own warnings and errors\n${own.stdout}`);
   if (chat === "") return;
   const said = await messages().catch((e: unknown) => [{ body: `the chat could not be read: ${String(e)}` }] as Json[]);
-  console.log(`---- the chat\n${said.map((m) => `${m.author?.kind ?? "?"}: ${JSON.stringify(m).slice(0, 700)}`).join("\n")}`);
+  console.log(
+    `---- the chat\n${said.map((m) => `${m.author?.kind ?? "?"}: ${JSON.stringify(m).slice(0, 700)}`).join("\n")}`,
+  );
   console.log(`---- the stand-in model was asked\n${JSON.stringify(model?.asked)}`);
 }
 
@@ -235,7 +283,8 @@ async function walk(): Promise<void> {
     console.log(`     from ${old.version} to ${fresh.version}`);
     last = old;
   });
-  for (const p of [old, fresh]) await step(`the images of ${p.version} are here`, () => compose(p, "pull", "--policy", "missing", "-q"));
+  for (const p of [old, fresh])
+    await step(`the images of ${p.version} are here`, () => compose(p, "pull", "--policy", "missing", "-q"));
   await step("the stand-in model listens", async () => {
     model = await startModel(makeModelNet());
   });
@@ -245,16 +294,25 @@ async function walk(): Promise<void> {
     await signIn();
   });
   await step("an agent and a chat with a message", async () => {
-    const added = await api("providers.custom_add", { name: "Stand-in", baseUrl: model!.base, models: [MODEL], scope: "shared" });
+    const added = await api("providers.custom_add", {
+      name: "Stand-in",
+      baseUrl: model!.base,
+      models: [MODEL],
+      scope: "shared",
+    });
     const made = await api("agents.create", { name: "Mira", role: "You answer short questions." });
     agentId = String(made.agent.agentId);
-    chat = String((await api("chat.start", { kind: "chat", agentIds: [agentId], title: "Release try chat" })).thread.threadId);
+    chat = String(
+      (await api("chat.start", { kind: "chat", agentIds: [agentId], title: "Release try chat" })).thread.threadId,
+    );
     const accountRef = String(added.provider.handle ?? added.provider.itemId);
     await api("engine.set_model", { threadId: chat, agentId, model: MODEL, provider: added.endpoint.key, accountRef });
     if (!agents) await say("A message without an answer");
   });
   await agentStep("a project, and the agent answers", async () => {
-    projectId = String((await api("projects.create", { type: "project", title: "Release try project" })).projectId ?? "");
+    projectId = String(
+      (await api("projects.create", { type: "project", title: "Release try project" })).projectId ?? "",
+    );
     await ask("before");
   });
   await agentStep("a long answer has begun", () => askSlow("halfway"));
@@ -266,10 +324,12 @@ async function walk(): Promise<void> {
   await step(`${fresh.version} starts on the same data`, () => up(fresh));
   await step("the same sign-in still works, and everything is there", async () => {
     const now = await bodies();
-    for (const b of before) if (!/^Line 1 /.test(b) && !now.includes(b)) throw new Error(`a message is gone: ${b.slice(0, 120)}`);
+    for (const b of before)
+      if (!/^Line 1 /.test(b) && !now.includes(b)) throw new Error(`a message is gone: ${b.slice(0, 120)}`);
     same("the agent", (await api("agents.get", { agentId })).agent.name, "Mira");
     if (before.length === 0) throw new Error("there was no message to lose, so this step proves nothing");
-    if (agents && !JSON.stringify(await api("projects.list", {})).includes("Release try project")) throw new Error(`the project ${projectId} is gone`);
+    if (agents && !JSON.stringify(await api("projects.list", {})).includes("Release try project"))
+      throw new Error(`the project ${projectId} is gone`);
   });
   await step("signing in again with the password", signIn);
   await agentStep("the agent answers", () => ask("after"));
@@ -286,9 +346,11 @@ async function walk(): Promise<void> {
     const script = /<script[^>]+src="([^"]+)"/.exec(html)?.[1];
     if (page.status !== 200 || !script) throw new Error(`the app's page answered ${page.status} without its script`);
     const js = await fetch(new URL(script, `${base}/`), { signal: AbortSignal.timeout(10_000) });
-    if (js.status !== 200 || (await js.arrayBuffer()).byteLength < 1000) throw new Error(`the app's script answered ${js.status}`);
+    if (js.status !== 200 || (await js.arrayBuffer()).byteLength < 1000)
+      throw new Error(`the app's script answered ${js.status}`);
     const now = await bodies();
-    for (const w of agents ? ["before", "after", "again"] : []) same(`answers to "${w}"`, now.filter((b) => b.includes(answerTo(`echo ${w}`))).length, 1);
+    for (const w of agents ? ["before", "after", "again"] : [])
+      same(`answers to "${w}"`, now.filter((b) => b.includes(answerTo(`echo ${w}`))).length, 1);
   });
 }
 
@@ -305,7 +367,9 @@ for (const out of [process.stdout, process.stderr])
   });
 const limit = setTimeout(() => {
   console.log(`RED  not done after ${LIMIT_MS / 60_000} minutes`);
-  void serverLog().then(clean).finally(() => process.exit(1));
+  void serverLog()
+    .then(clean)
+    .finally(() => process.exit(1));
 }, LIMIT_MS);
 let red = false;
 try {

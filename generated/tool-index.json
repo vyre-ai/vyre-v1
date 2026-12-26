@@ -5565,7 +5565,7 @@
     {
       "deferred": false,
       "name": "machines_get",
-      "summary": "One machine with its series for 1 hour (60 one-minute points), 24 hours (144 ten-minute), 7 days (168 hourly) and 30 days (180 four-hourly), its alerts and, for the Space server, the doctor's findings. A gap is a bucket with only its time",
+      "summary": "One machine with its series for 1 hour, 24 hours, 7 days and 30 days, its alerts and, for the Space server, the doctor's findings (slow; doctor false skips them). A gap is a bucket with only its time",
       "toolset": "engineer"
     },
     {
@@ -7407,7 +7407,7 @@
     {
       "deferred": true,
       "name": "numbers_type",
-      "summary": "A person types in a number that no list holds",
+      "summary": "A person types in a number that no list holds. For a name with no meaning yet, an admin's first typing makes it a company number",
       "toolset": "records"
     },
     {

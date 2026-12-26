@@ -67,7 +67,7 @@ export function fakeWorld(clock: { t: number }) {
   const leadBy = new Map<string, string>();
   const channels = new Map<
     string,
-    { channelId: string; mainThreadId: string; name: string; folderId?: string; recordId?: string }
+    { channelId: string; mainThreadId: string; name: string; visibility?: string; folderId?: string; recordId?: string }
   >();
   const posts: Array<{ threadId: string; body: string }> = [];
   const channelPeople = new Map<string, Set<string>>();
@@ -265,6 +265,7 @@ export function fakeWorld(clock: { t: number }) {
           channelId,
           mainThreadId: next("thr"),
           name: i.name,
+          visibility: i.visibility,
           ...(i.folderId ? { folderId: i.folderId } : {}),
           ...(i.recordId ? { recordId: i.recordId } : {}),
         };
@@ -501,6 +502,20 @@ export function harness(o: HarnessOptions = {}) {
       return f(input, opts);
     },
     authorize: (action, resource) => ({ effect: allow(action, resource) ? "allow" : "deny" }),
+    // the host's own read of a channel (host/src/seams/old-channels.ts)
+    ...{
+      oldChannels: {
+        now: (id: string) =>
+          world.channels.has(id)
+            ? { open: world.channels.get(id)?.visibility === "public", members: [...(world.channelPeople.get(id) ?? [])] }
+            : undefined,
+        list: () => [],
+        become: async () => {},
+        heir: async () => undefined,
+        handOver: async () => {},
+        folderNamed: () => undefined,
+      },
+    },
     log: {
       warn(msg) {
         warned.push(msg);

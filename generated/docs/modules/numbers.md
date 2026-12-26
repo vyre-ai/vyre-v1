@@ -13,7 +13,7 @@ Requires: nothing.
 - [numbers.mine](../capabilities/numbers.mine.md): Your own meaning for a number, used only for your own answers; leave sentence and rule out to drop it
 - [numbers.suggest](../capabilities/numbers.suggest.md): Suggest what a number or a kind of thing (a customer) means, or a change to it. Nothing changes until a person approves
 - [numbers.things](../capabilities/numbers.things.md): What the business is made of: each list is a thing, with how it connects, the kinds the company has named (a meaning that counts rows, such as a customer) and what you may do with it
-- [numbers.type](../capabilities/numbers.type.md): A person types in a number that no list holds
+- [numbers.type](../capabilities/numbers.type.md): A person types in a number that no list holds. For a name with no meaning yet, an admin's first typing makes it a company number
 - [numbers.value](../capabilities/numbers.value.md): The number itself, worked out from the company's rule. When it is not known the answer says why, or asks where it lives: say that to the person, never fill in a number
 
 ## Events (5)

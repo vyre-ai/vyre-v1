@@ -30,6 +30,9 @@ function skillOf(folderName: string, files: readonly FolderFile[]): { name: stri
   return { name, text: withSkillName(main.text, name), files: Object.fromEntries(files.filter((f) => f !== main).map((f) => [f.path, f.text])) };
 }
 
+/** The name a skill gets in Vyre. */
+export const skillName = (folderName: string, files: readonly FolderFile[]): string | undefined => skillOf(folderName, files)?.name;
+
 /** `agreed` are the files the person agreed to. False when a skill did not get through, so it is tried again. */
 export async function bringSkills(call: Call, folder: FoundFolder, agreed: readonly FolderFile[]): Promise<boolean> {
   const items = folder.items.filter((i) => agreed.some((f) => f.kind === "skill" && f.item === i.key));

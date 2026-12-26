@@ -6,6 +6,10 @@ import os from "node:os";
 import path from "node:path";
 import { main } from "./cli.ts";
 import {
+  KITS_TARBALL,
+  APP_TARBALL,
+  isServerTarball,
+  serverTarball,
   EXTENSION_ZIP,
   SERVER_FILES,
   imagesLock,
@@ -339,7 +343,7 @@ test("a stable release is signed for stable and for beta in one go: the beta man
       const doc = JSON.parse(text) as { channel: string; server: { version: string; tarball: string } };
       assert.equal(doc.channel, ch);
       assert.equal(doc.server.version, "1.0.0");
-      assert.equal(doc.server.tarball, "vyre.tgz");
+      assert.equal(doc.server.tarball, "vyre.tgz", "sign keeps the name releases.json gives");
     }
     assert.equal(
       releaseCounter("1.0.0") > releaseCounter("1.0.0-rc.48"),
@@ -383,7 +387,7 @@ test("the server tarball holds every file the installer insists on, under one fo
     "one top folder",
   );
   assert.equal(r.sha256, sha256File(r.file));
-  assert.deepEqual(fs.readdirSync(out), ["vyre.tgz"], "the staging folder is gone");
+  assert.deepEqual(fs.readdirSync(out), ["vyre-1.4.0.tgz"], "the staging folder is gone");
   assert.throws(() => packServer({ root, outDir: out, version: "not-a-version", images: { VYRE_IMAGE: DIGEST } }));
 });
 
@@ -426,8 +430,9 @@ test("releases.json lists only the channels whose artifact is there, each with i
   packExtension({ dir: path.join(root, "apps/chrome"), outFile: path.join(out, EXTENSION_ZIP) });
   const r = releasesFrom({ version: "1.4.0", dir: out });
   assert.deepEqual(Object.keys(r).sort(), ["extension", "server"], "no app and no kits artifact, so no entry for them");
-  assert.equal(r.server?.sha256, sha256File(path.join(out, "vyre.tgz")));
-  assert.equal(r.server?.tarball, "vyre.tgz");
+  assert.equal(r.server?.sha256, sha256File(path.join(out, "vyre-1.4.0.tgz")));
+  // its own version in the name: an old list still in a cache names the old file, never the new one
+  assert.equal(r.server?.tarball, "vyre-1.4.0.tgz");
   packFolder({ dir: path.join(root, "kits"), outFile: path.join(out, "vyre-kits.tgz"), topName: "kits" });
   assert.deepEqual(Object.keys(releasesFrom({ version: "1.4.0", dir: out })).sort(), ["extension", "kits", "server"]);
 });
@@ -442,7 +447,8 @@ function published(k: { pem: string; pub: string }, version: string) {
     privateKeyPem: k.pem,
     pinnedPublicKey: k.pub,
   });
-  const files = new Map<string, Buffer>([["vyre.tgz", fs.readFileSync(path.join(out, "vyre.tgz"))]]);
+  const name = `vyre-${version}.tgz`;
+  const files = new Map<string, Buffer>([[name, fs.readFileSync(path.join(out, name))]]);
   for (const f of entries.flatMap(assetsFor)) files.set(f.name, Buffer.from(f.content));
   const fetch = async (url: string) => {
     const f = files.get(url.split("/").at(-1) ?? "");
@@ -491,7 +497,8 @@ test("the post-publish smoke passes on a good release and names the step that fa
   assert.equal(wrongVersion.steps.at(-1)?.step, "manifest names this version on this channel");
 
   const tampered = published(k, "1.4.0");
-  tampered.files.set("vyre.tgz", Buffer.concat([tampered.files.get("vyre.tgz") ?? Buffer.alloc(0), Buffer.from("x")]));
+  const packed = "vyre-1.4.0.tgz";
+  tampered.files.set(packed, Buffer.concat([tampered.files.get(packed) ?? Buffer.alloc(0), Buffer.from("x")]));
   const bad = await smokeRelease({
     base: "https://example.test/dl/",
     channel: "stable",
@@ -549,7 +556,7 @@ test("the command line: tag checks the version against package.json, and pack ma
     // its own repository tree: the real apps/chrome and kits are read and written by other tests running beside this one (a full run failed here, 1 !== 0, while it passed alone)
     assert.equal(main(["pack", out, "0.0.1"], fakeRepo()), 0, `pack said: ${errors.join(" | ")}`);
     assert.ok(
-      fs.existsSync(path.join(out, "vyre.tgz")) &&
+      fs.existsSync(path.join(out, "vyre-0.0.1.tgz")) &&
         fs.existsSync(path.join(out, EXTENSION_ZIP)) &&
         fs.existsSync(path.join(out, "vyre-kits.tgz")),
     );
@@ -597,7 +604,13 @@ function fakeGithub(existing: string[] = [], remembers = false) {
       uploads.push(decodeURIComponent(url.split("name=")[1] ?? ""));
       // with `remembers`, the release keeps what was put on it, as GitHub does
       const id = Number(/releases\/(\d+)\/assets/.exec(url)?.[1]);
-      if (remembers) [...tags.values()].find((r) => r.id === id)?.assets.push({ id: ++next, name: uploads.at(-1) ?? "", size: (init.body as Buffer).length } as { id: number; name: string });
+      if (remembers)
+        [...tags.values()]
+          .find((r) => r.id === id)
+          ?.assets.push({ id: ++next, name: uploads.at(-1) ?? "", size: (init.body as Buffer).length } as {
+            id: number;
+            name: string;
+          });
       return { status: 201, json: async () => ({}) };
     }
     const gone = init.method === "DELETE" ? Number(url.split("/").at(-1)) : 0;
@@ -940,11 +953,18 @@ test("the rolling release never goes back: an older server or app is left out, e
   const roll = async (dir: string): Promise<string[]> => {
     gh.log.length = 0;
     await updateRolling({ repo: "o/r", token: "tok", dir, channel: "beta", fetch: gh.fetch });
-    return gh.log.filter((l) => l.startsWith("UP ")).map((l) => l.slice(3)).sort();
+    return gh.log
+      .filter((l) => l.startsWith("UP "))
+      .map((l) => l.slice(3))
+      .sort();
   };
   await roll(betaDir("2.0.1-beta.4", "2.0.1-beta.4"));
   assert.deepEqual(await roll(betaDir("2.0.1-beta.3", "2.0.1-beta.3")), [], "a slow older run sends nothing");
-  assert.deepEqual(await roll(betaDir("2.0.1-beta.5", null)), ["beta.json", "beta.json.sig", "vyre.tgz"], "a newer server alone goes out");
+  assert.deepEqual(
+    await roll(betaDir("2.0.1-beta.5", null)),
+    ["beta.json", "beta.json.sig", "vyre.tgz"],
+    "a newer server alone goes out",
+  );
   assert.deepEqual(
     await roll(betaDir("2.0.1-beta.4", "2.0.1-beta.5")),
     ["SHA256SUMS", "Vyre.app.tar.gz", "VyreSetup.exe", "desktop-beta.json"],
@@ -954,9 +974,17 @@ test("the rolling release never goes back: an older server or app is left out, e
 
 test("the rolling release is not written over when what is there can not be read", async () => {
   const gh = statefulGithub();
-  await updateRolling({ repo: "o/r", token: "tok", dir: betaDir("2.0.1-beta.4", null), channel: "beta", fetch: gh.fetch });
+  await updateRolling({
+    repo: "o/r",
+    token: "tok",
+    dir: betaDir("2.0.1-beta.4", null),
+    channel: "beta",
+    fetch: gh.fetch,
+  });
   const blind: ApiFetch = async (url, init) =>
-    init.method === "GET" && url.includes("/releases/assets/") ? { status: 500, json: async () => null } : gh.fetch(url, init);
+    init.method === "GET" && url.includes("/releases/assets/")
+      ? { status: 500, json: async () => null }
+      : gh.fetch(url, init);
   gh.log.length = 0;
   await assert.rejects(
     updateRolling({ repo: "o/r", token: "tok", dir: betaDir("2.0.1-beta.5", null), channel: "beta", fetch: blind }),
@@ -1043,7 +1071,8 @@ test("a beta's list of apps can be written again when Windows arrives, and nothi
   const gh = fakeGithub([], true);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vyre-grow-"));
   const put = (name: string, text: string) => fs.writeFileSync(path.join(dir, name), text);
-  const send = (prerelease: boolean) => publishRelease({ repo: "o/r", token: "tok", tag: "v1.0.0-beta.1", dir, prerelease, notes: "n", fetch: gh.fetch });
+  const send = (prerelease: boolean) =>
+    publishRelease({ repo: "o/r", token: "tok", tag: "v1.0.0-beta.1", dir, prerelease, notes: "n", fetch: gh.fetch });
   put("desktop-beta.json", "mac");
   put("Vyre.app.tar.gz", "mac bundle");
   await send(true);
@@ -1054,4 +1083,10 @@ test("a beta's list of apps can be written again when Windows arrives, and nothi
   put("desktop-beta.json", "mac and windows");
   put("Vyre.app.tar.gz", "another bundle");
   await assert.rejects(send(true), /already has a release/);
+});
+
+test("a server package is told from the other packages of a release, under its old name too", () => {
+  for (const yes of ["vyre.tgz", serverTarball("2.0.0"), serverTarball("2.0.0-beta.6")])
+    assert.ok(isServerTarball(yes), yes);
+  for (const no of [APP_TARBALL, KITS_TARBALL, "beta.json", "Vyre.app.tar.gz"]) assert.ok(!isServerTarball(no), no);
 });

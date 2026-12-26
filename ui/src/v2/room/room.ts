@@ -477,8 +477,9 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
     ctx: () => ctx,
     state,
     reread: (thread) => reread(thread),
-    back: (text) => {
-      state.draft = [text, state.draft].filter((x) => x.trim()).join(" ");
+    back: (thread, text) => {
+      box.set(thread, [text, box.get(thread)].filter((x) => x.trim()).join(" "));
+      if (!box.on(thread)) return;
       box.keep();
       focus = "field";
     },
@@ -521,7 +522,7 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
       state.draft = rest;
       box.keep();
       // a question that did not go out goes back into the box
-      if (!(await aside.ask(id, asked)) && !state.draft && state.view?.thread.id === id) state.draft = t;
+      if (!(await aside.ask(id, asked))) box.set(id, [t, box.get(id)].filter((x) => x.trim()).join(" "));
       return repaint();
     }
     const quote = state.msg?.quote?.thread === id ? state.msg.quote : undefined;
@@ -585,7 +586,10 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
 
   /** The card or the failure line goes when it is answered or tried again: read the thread at once rather than at the next change. */
   async function reread(thread: string): Promise<void> {
-    setView(tidy.view(await ctx.data.get("room.thread", { thread })));
+    const v = await ctx.data.get("room.thread", { thread });
+    // another chat was opened meanwhile: this one's messages do not go under its name
+    if (!alive || state.view?.thread.id !== thread) return;
+    setView(tidy.view(v));
     live.line();
     repaint();
   }
@@ -669,6 +673,9 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
       await ctx.data.act("room.send", { thread: made.thread, text: ASK_FOR_LICENSE });
       return ctx.onOpen({ kind: "chat", id: made.thread });
     }
+    case "invited-done":
+      delete state.links?.[data["id"] ?? ""];
+      return repaint();
     case "answer": {
       const v = state.view;
       const ask = v?.messages.find((m) => m.k === "ask" && m.id === data["id"]);

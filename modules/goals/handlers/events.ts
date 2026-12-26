@@ -72,6 +72,8 @@ interface TaskRow {
   threadId?: string;
   key?: string;
   assigned?: Who;
+  reviewer?: Who;
+  approver?: Who;
   workingNotes?: Record<string, string>;
 }
 
@@ -178,7 +180,17 @@ export async function onTask(ctx: GoalsCtx, ev: Ev): Promise<string[]> {
     }
     const answered = dropWait(ctx, g, taskId, to === "done" ? "Answered" : "Withdrawn");
     if (known.role === "notice" && taskId === g.stuckTaskId && to === "done" && g.status === "stuck")
-      await unstick(ctx, g, `${whoToken(g.owner)} answered the question. Active again.`);
+      await unstick(ctx, g, `${whoToken(g.owner)} answered the question.`);
+    else if (known.role === "notice" && taskId === g.stuckTaskId && to === "canceled" && g.status === "stuck") {
+      // the owner cannot do it: the goal stays stuck and its agent looks for another way. The same question does not come back; a new one from the agent does (caps.ts markStuck)
+      const by = (ev.payload["movedBy"] ?? {}) as { id?: unknown; kind?: unknown; actingFor?: unknown };
+      if (by.kind === "person" && by.actingFor === undefined && by.id === g.owner && LIVE.has(g.status)) {
+        setTaskState(ctx, taskId, "canceled");
+        const asked = (g.statusReason ?? "").replace(/[.\s]+$/, "");
+        const made = queueWake(ctx, g, "answered", `The owner cannot do what you asked${asked ? ` (${asked})` : ""}. Find another way, or say what else would help.`, `ans:${taskId}`);
+        if (made) note(ctx, g.id, "status", `${whoToken(g.owner)} cannot do this. ${whoToken(g.leadAgentId)} looks for another way.`);
+      }
+    }
     // the owner pressing Done on the "check-ins paused" item says they did the thing: ask the held wake-up again now
     const block = blockOf(ctx.db, g.id);
     if (known.role === "notice" && to === "done" && block?.taskId === taskId) {
@@ -292,6 +304,20 @@ export async function onCleared(ctx: GoalsCtx, ev: Ev): Promise<string[]> {
     }
   }
   return woken;
+}
+
+/** A goal ended, but who ended it may not close its main task (an agent holds it, or it waits for a check): the server closes it, so an ended goal leaves nothing open behind. */
+export async function onDone(ctx: GoalsCtx, ev: Ev): Promise<string[]> {
+  const g = getGoal(ctx.db, str(ev.payload["goalId"]));
+  if (!g?.rootTaskId || (g.status !== "done" && g.status !== "missed" && g.status !== "stopped")) return [];
+  const taskId = g.rootTaskId;
+  const root = (await tryCall<{ task?: TaskRow }>(ctx, "tasks.get", { taskId }))?.task;
+  if (!root || root.state === "done" || root.state === "canceled") return [];
+  // a finished goal waits for nobody's check any more, and a task that still has one ahead of it can not be done
+  const ahead = g.status !== "done" ? [] : root.state === "in_review" ? (["approver"] as const) : root.state === "awaiting_approval" ? [] : (["reviewer", "approver"] as const);
+  for (const slot of ahead) if (root[slot]) await tryCall(ctx, "tasks.assign", { taskId, slot, to: null });
+  await tryCall(ctx, "tasks.transition", { taskId, to: g.status === "done" ? "done" : "canceled", note: (g.summary || "The goal ended.").slice(0, 300) });
+  return [g.id];
 }
 
 /** A goal's budget was changed, or the goal ended: every check-in in the same project that a budget stopped is asked again, once. */

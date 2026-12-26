@@ -1905,6 +1905,12 @@ export const hostCalls = {
     tryRun(ctx.db, "DELETE FROM terminal_job_thread WHERE agent_id = ?", i.agentId);
     return {};
   },
+  /** The people's folders on agents' computers, for the printout of a fresh start: they go with the computers. */
+  "terminal.fresh_start": (ctx: Pick<TermCtx, "db">): { folders: number; people: number } => {
+    ensureTerminalTables(ctx.db);
+    const r = (ctx.db.all("SELECT COUNT(*) AS folders, COUNT(DISTINCT person) AS people FROM terminal_person_places") as Record<string, unknown>[])[0];
+    return { folders: Number(r?.["folders"]), people: Number(r?.["people"]) };
+  },
   /** terminal_run's new tab, opened and committed before its command runs (only terminal.run may call it: host/src/daemon/consumers.ts MODULE_PATH_CALL). */
   "terminal.open_tab": (ctx: TermCtx, input: unknown): Promise<{ terminalId: string }> =>
     openTabForRun(ctx, input as Parameters<typeof openTabForRun>[1]),

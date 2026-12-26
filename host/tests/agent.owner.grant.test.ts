@@ -199,18 +199,14 @@ test("the owner of a new agent reaches its folder from the start; after a reassi
       plan: [{ kind: "agents", action: "reassign", to: heir.id }],
     });
     assert.equal(removed.status, 200, JSON.stringify(removed.body));
-    // the agent was the previous owner's, so it changes owner; the folder was made by the creator and the previous owner only held a Manage grant on it, so the grant moves and the owner stays
+    // the agent, its folder and the access go to the new person together
     const agentWho = await sharesOf("agent", agent.id),
       folderWho = await sharesOf("folder", agent.folderId);
     assert.ok(agentWho.includes(`owner:${heir.id}`), `the new owner owns the agent: ${agentWho.join(", ")}`);
     assert.deepEqual(
       folderWho.filter((w) => w.startsWith("owner:")),
-      folderOwnerBefore,
-      "the folder's owner is unchanged",
-    );
-    assert.ok(
-      folderWho.some((w) => w.startsWith("direct:") && w.endsWith(`:${heir.id}`)),
-      `and the heir holds the previous owner's grant on the folder: ${folderWho.join(", ")}`,
+      [`owner:${heir.id}`],
+      "the new owner owns the folder",
     );
     for (const who of [agentWho, folderWho])
       assert.ok(!who.some((w) => w.endsWith(`:${first.id}`)), "the previous owner holds nothing");

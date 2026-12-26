@@ -609,3 +609,41 @@ export const pageRowOut = (p: Page) => ({
   ...((p.blurb ?? blurbOf(p.notes)) ? { blurb: (p.blurb ?? blurbOf(p.notes)) as string } : {}),
   visibleTo: VISIBLE_TO[p.layer],
 });
+
+/**
+ * An agent's page becomes one person's private page as it was when they last wrote in it, with the versions up to then: they may have been shut out since, so what came later is not theirs to read, nor is
+ * a description somebody else may have written. All of it is sealed for them, out of the graph and without the links that quoted it.
+ */
+export function pageToPerson(ctx: MemCtx, id: string, person: string): void {
+  const p = loadPage(ctx, id);
+  const last = rowsOf(
+    ctx.db,
+    "SELECT version, notes, enc FROM memory_page_versions WHERE page_id = ? AND by_actor = ? AND actor_kind = 'person' ORDER BY version DESC LIMIT 1",
+    id,
+    person,
+  )[0];
+  if (!p || !last) return;
+  const version = num(last["version"]);
+  // the sealed words stand on the page before the first plain version goes: a server that stops in between begins here again and must still have them
+  if (num(last["enc"]) === 0)
+    ctx.db.run("UPDATE memory_pages SET sealed = ? WHERE page_id = ?", sealPage(ctx, person, p.title, str(last["notes"])), id);
+  ctx.db.run("DELETE FROM memory_page_versions WHERE page_id = ? AND version > ?", id, version);
+  for (const v of ctx.db.all("SELECT version, notes FROM memory_page_versions WHERE page_id = ? AND enc = 0", id) as { version: number; notes: string }[])
+    ctx.db.run(
+      "UPDATE memory_page_versions SET notes = '', sealed = ?, enc = 2 WHERE page_id = ? AND version = ?",
+      sealText(ctx, person, v.notes),
+      id,
+      v.version,
+    );
+  ctx.db.run(
+    "UPDATE memory_pages SET layer = 'person', owner_ref = ?, agent_id = NULL, project_id = NULL, subject = ?, title = '', subject_ref = NULL, subtitle = NULL, blurb = NULL, notes = '', enc = 2, version = ? WHERE page_id = ?",
+    person,
+    `~${id}`,
+    version,
+    id,
+  );
+  ctx.db.run("DELETE FROM memory_page_links WHERE from_page = ? OR to_page = ?", id, id);
+  ctx.db.run("DELETE FROM memory_vectors WHERE doc_kind = 'page' AND doc_id = ?", id);
+  ctx.db.run("DELETE FROM memory_mentions WHERE page_id = ?", id);
+  ctx.db.run("DELETE FROM memory_graph_nodes WHERE node_id = ?", `page:${id}`);
+}

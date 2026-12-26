@@ -95,7 +95,7 @@ export function makeSample(): SampleSet {
   const pieces: Piece[] = structuredClone(PIECES);
   const notes = structuredClone(NOTES);
   const board = structuredClone(BOARD);
-  const st = { budget: 600, checkin: 1, started: false, added: 0, limits: ["At most 40 emails per inbox a day (8 inboxes)", "Never email anyone on the Do not contact list", "Stop sending if bounces pass 3%", "A reply that asks about price goes to Jordan"] };
+  const st = { budget: 600, started: false, added: 0, limits: ["At most 40 emails per inbox a day (8 inboxes)", "Never email anyone on the Do not contact list", "Stop sending if bounces pass 3%", "A reply that asks about price goes to Jordan"] };
   const nm = (k: WhoId): string => names[k] ?? k;
 
   const snap = (): GoalSnap => {
@@ -145,7 +145,7 @@ export function makeSample(): SampleSet {
         { name: "Apollo", how: "API", what: "Finding companies. 5 tools, search only; export is held.", id: "apollo" }, { name: "Premium Inboxes", how: "Browser", what: "The sending inboxes. 3 routines, learned by Rook.", id: "premium" },
         { name: "Google Calendar", how: "MCP", what: "The booking link. 6 tools.", id: "gcal" },
       ],
-      limits: [...st.limits], held: ["The first send of each new email version", "Anything over the budget"],
+      limits: [...st.limits], allowed: ["Answer a reply that asks for a time"], held: ["The first send of each new email version", "Anything over the budget"],
       runs: [["Claude Max (Work)", "Used first"], ["Claude Max (Personal)", "Used when Work is full"]], runsLine: "Claude Max (Work), then Personal",
       runsNote: "Jordan’s accounts, because Jordan started it. Before the first real send, 5 emails went to Jordan.",
       automated: { now: 38, before: 31 },
@@ -155,7 +155,6 @@ export function makeSample(): SampleSet {
         { rung: "An automation", example: "Send the booking link to an interested reply", why: "Done by hand 3 times. An automation since 5 December, 6 runs." },
         { rung: "Built into the table", example: "The Do not contact list", why: "Checked at the moment of sending, not remembered." },
       ],
-      checkin: st.checkin,
       draft: {
         sentence: { pre: "Book", mid: "demo calls with clinic owners by", n: "10", date: "31 January" },
         teamLine: "Mira leads, with Sage, Otto and Rook",
@@ -171,9 +170,25 @@ export function makeSample(): SampleSet {
     };
   };
 
+  /** The states the first sample has none of, picked by the goal's id: a stuck one, a draft, a number that counts down. */
+  const state = (id: string): GoalSnap => {
+    const s = snap();
+    s.mine = [{ id: "call", title: "Take the call with Coastline Dental on Tuesday", status: "Not started", due: at(9, 10) }];
+    if (id === "stuck") return { ...s, id, stuck: { reason: "The calendar stopped answering, so booked calls cannot be counted.", options: "1. Sign in again 2. Count the calls by hand", task: "stuck-ask", who: "usr_jordan" } };
+    if (id === "draft")
+      return { ...s, id, drafted: true, got: 0, mine: [], now: [], needs: [], waiting: [], learned: [], exact: [], funnel: [], report: null, pace: "", objectives: [{ bold: "0 of 10 calls booked", rest: ", read from the calendar." }], pause: { may: true, live: false, paused: false, draft: true, by: "", at: 0, budget: false, raise: false },
+        plan: [{ title: "Find 400 dental clinics with a named owner", who: "Sage", done: ["Each email is verified"] }, { title: "Write the first email", who: "Mira", done: ["Under 50 characters in the subject", "No price"] }, { title: "Take the booked calls", who: "You", done: [] }] };
+    if (id === "countdown")
+      return { ...s, id, title: "Unpaid invoices", sentence: "Collect the unpaid invoices of autumn", n: 0, got: 7, unit: "unpaid invoices", pace: "", objectives: [{ bold: "7 unpaid invoices left", rest: ", counted by hand.", after: "Counted by hand." }], funnel: [],
+        count: { num: "7", of: "left", label: "unpaid invoices left", reached: false, total: 20, done: 13 } };
+    return s;
+  };
+  const idOf = (i: unknown): string => (i as { id?: string } | undefined)?.id ?? "";
+
   return {
-    "goal.snap": () => snap(),
-    "goal.pieces": () => pieces,
+    "goal.snap": (i: unknown) => state(idOf(i)),
+    "goal.pieces": (i: unknown) => (idOf(i) === "draft" ? [] : pieces),
+    "goal.answer": () => ({ ok: true }),
     "goal.notes": () => notes,
     "goal.board": () => board,
     "goal.activity": (): Activity => ({
@@ -210,10 +225,6 @@ export function makeSample(): SampleSet {
     "goal.resume": () => ({ ok: true }),
     "goal.go": () => {
       st.started = true;
-      return { ok: true };
-    },
-    "goal.checkin": (i: unknown) => {
-      st.checkin = (i as { value: number }).value;
       return { ok: true };
     },
     "goal.limit": (i: unknown) => {

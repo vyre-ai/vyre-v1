@@ -46,7 +46,7 @@ async function goalHtml(more: Record<string, unknown>): Promise<string> {
   const e = engine(more);
   const p = createLiveProvider(e.client, createMaps((c, i) => e.client.call(c, i)), createTestClock(NOW));
   const snap = (await p.get("goal.snap", { id: "goal_web" })) as GoalSnap;
-  return goalPane({ snap, pieces: [], notes: {}, board: { facts: [], decisions: [], questions: [] }, act: [], now: NOW }, { tab: "overview", open: {}, planOpen: {}, planCheck: 0, n: null, date: null, started: false, edit: -1, budEdit: "", capped: false, moved: {} });
+  return goalPane({ snap, pieces: [], notes: {}, board: { facts: [], decisions: [], questions: [] }, act: [], now: NOW }, { tab: "overview", open: {}, planOpen: {}, n: null, date: null, started: false, edit: -1, budEdit: "", capped: false, moved: {} });
 }
 
 async function room(more: Record<string, unknown> = {}, onOpen: SurfaceCtx["onOpen"] = () => {}) {
@@ -93,7 +93,7 @@ test("the goal page has the same button and line", async () => {
   const e = engine();
   const p = createLiveProvider(e.client, createMaps((c, i) => e.client.call(c, i)), createTestClock(NOW));
   const read = async () => (await p.get("goal.snap", { id: "goal_web" })) as GoalSnap;
-  const html = async () => goalPane({ snap: await read(), pieces: [], notes: {}, board: { facts: [], decisions: [], questions: [] }, act: [], now: NOW }, { tab: "overview", open: {}, planOpen: {}, planCheck: 0, n: null, date: null, started: false, edit: -1, budEdit: "", capped: false, moved: {} });
+  const html = async () => goalPane({ snap: await read(), pieces: [], notes: {}, board: { facts: [], decisions: [], questions: [] }, act: [], now: NOW }, { tab: "overview", open: {}, planOpen: {}, n: null, date: null, started: false, edit: -1, budEdit: "", capped: false, moved: {} });
   assert.match(await html(), /data-ga="pause"/);
   await p.act("goal.pause", { id: "goal_web" });
   const paused = await html();

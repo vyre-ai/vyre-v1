@@ -1,7 +1,7 @@
 // Orphans close as a class (lane r42-alive, living tasks): an ask whose source is gone is gone. A chat closed or erased takes the questions and plans it asked with it; a finished parent takes its Unblock with it.
 // (A Run that stopped, an agent that was deleted and a held act that was dropped are handled where they already are: schedule.ts, the agent consumer and the Gate.)
 // The ask is put away, never deleted: Put back restores it. Every event here can arrive twice: an archived or closed task is left alone, so a second delivery changes nothing.
-import { allTasks, isOpen, isRequest, openIndex, readPolicy } from "../projections.ts";
+import { allTasks, isOpen, isRequest, openIndex, readPolicy, saveTask } from "../projections.ts";
 import { putAway } from "./archive.ts";
 import type { Task, TasksCtx } from "../projections.ts";
 
@@ -41,11 +41,24 @@ export function onGoalEnded(ctx: TasksCtx, event: Ev): string[] {
   return out;
 }
 
+/** A chat erased for good cannot be opened again, so no task keeps pointing at it (finished ones too). The id stays in a note: the next chat of the task is asked for under a new name, not answered with the erased one (thread.ts). */
+function forgetThread(ctx: TasksCtx, threadId: string): void {
+  for (const t of allTasks(ctx.db, "m.thread_id = ? OR c.worker_thread = ?", threadId, threadId)) {
+    if (t.threadId === threadId) {
+      delete t.threadId;
+      t.workingNotes = { ...t.workingNotes, "thread.gone": threadId };
+    }
+    if (t.workerThread === threadId) delete t.workerThread;
+    saveTask(ctx.db, t);
+  }
+}
+
 /** The chat a task was asked in is closed or gone: the open questions and plans of that chat are put away. */
 export function onChatGone(ctx: TasksCtx, event: Ev): string[] {
-  if (!readPolicy(ctx.db).tidy) return [];
   const threadId = typeof event.payload.threadId === "string" ? event.payload.threadId : "";
   if (threadId === "") return [];
+  if (event.name === "thread.erased") forgetThread(ctx, threadId); // not a matter of tidying: the link is dead
+  if (!readPolicy(ctx.db).tidy) return [];
   const idx = openIndex(ctx.db);
   const out: string[] = [];
   for (const t of allTasks(

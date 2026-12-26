@@ -3,6 +3,7 @@ import type { FolderFinder, FoundFolder } from "../../../../client/src/session-i
 import { esc as E } from "../esc.ts";
 import { filesOf } from "./bring-folders.ts";
 import type { FolderFile, Looked } from "./bring-folders.ts";
+import { skillName } from "./bring-skills.ts";
 
 const CUT = "[REDACTED]";
 
@@ -18,15 +19,36 @@ export interface LastLook {
   looked(): Looked;
 }
 
+/** Vyre keeps one skill of a name, so of two accounts with the same one the first comes. The other is named, unless it says the same. */
+function oneOfEach(files: readonly FolderFile[]): { files: FolderFile[]; twins: string[] } {
+  const taken = new Map<string, string>();
+  const stays = new Set<string>();
+  const twins: string[] = [];
+  for (const main of files.filter((f) => f.kind === "skill" && f.path === "SKILL.md")) {
+    const all = files.filter((f) => f.kind === "skill" && f.item === main.item);
+    const name = skillName(main.name, all)!;
+    const words = JSON.stringify(all.map((f) => [f.path, f.text]).sort());
+    const first = taken.get(name);
+    if (first === undefined) taken.set(name, words);
+    else {
+      stays.add(main.item);
+      if (first !== words) twins.push(main.account ? `${main.name} from ${main.account}` : main.name);
+    }
+  }
+  return { files: files.filter((f) => !stays.has(f.item)), twins };
+}
+
 export async function lastLook(finder: { folders?: FolderFinder | undefined; now(): number }, folders: readonly FoundFolder[]): Promise<LastLook> {
   const files: (FolderFile & { place: string; open: boolean; out: Set<number> })[] = [];
-  const big: string[] = [];
+  const big: string[] = [], twins: string[] = [];
   let failed = 0;
   for (const folder of folders) {
     const got = await filesOf(finder.folders!, folder);
     failed += got.failed;
     big.push(...got.big);
-    for (const f of got.files) files.push({ ...f, place: f.kind === "skill" ? "A skill you use everywhere" : folder.kind === "you" ? "Used everywhere" : folder.name, open: true, out: new Set() });
+    const come = oneOfEach(got.files);
+    twins.push(...come.twins);
+    for (const f of come.files) files.push({ ...f, place: f.kind === "skill" ? `A skill you use everywhere${f.account ? `, from ${f.account}` : ""}` : folder.kind === "you" ? "Used everywhere" : folder.name, open: true, out: new Set() });
   }
   const at = finder.now();
 
@@ -45,7 +67,8 @@ export async function lastLook(finder: { folders?: FolderFinder | undefined; now
       const says = files.length ? `Vyre ${files.some((f) => f.cut) ? "cut out the passwords it knows" : "found no passwords"}. It can miss one, so have a look.` : "";
       const stays = failed ? `<p class="hint" role="status">${failed === 1 ? "One file could not be read and stays" : `${failed} files could not be read and stay`} here.</p>` : "";
       const tooBig = big.length ? `<p class="hint" role="status">${E(big.join(", "))} ${big.length === 1 ? "is too big for a skill and stays" : "are too big for skills and stay"} here.</p>` : "";
-      return `<div class="wl-ll-top"><p class="left">${says}</p>${stays}${tooBig}</div>${files.length ? `<div class="wl-ll">${files.map((f, i) => `<div data-f="${i}">${file(f, i)}</div>`).join("")}</div>` : ""}<div class="act wl-ll-act"><button type="button" class="go" data-a="send-all">${files.length ? "Bring them" : "Bring the chats"}</button>` +
+      const same = twins.length ? `<p class="hint" role="status">${E(twins.join(", "))} ${twins.length === 1 ? "stays here: another skill has that name" : "stay here: other skills have those names"}.</p>` : "";
+      return `<div class="wl-ll-top"><p class="left">${says}</p>${stays}${tooBig}${same}</div>${files.length ? `<div class="wl-ll">${files.map((f, i) => `<div data-f="${i}">${file(f, i)}</div>`).join("")}</div>` : ""}<div class="act wl-ll-act"><button type="button" class="go" data-a="send-all">${files.length ? "Bring them" : "Bring the chats"}</button>` +
         `${files.length ? '<button type="button" class="lk" data-a="send-chats">Leave these here</button>' : ""}</div>`;
     },
     file: (i) => file(files[i]!, i),

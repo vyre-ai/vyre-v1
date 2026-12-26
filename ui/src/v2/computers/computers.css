@@ -1,0 +1,80 @@
+@import url("../faces/faces.css");
+/* Compute Manager, one page of four bands. Ported from the approved drawing: heights are fixed so that nothing moves on switching. */
+.v2-computers{font:15px/1.45 var(--font);color:var(--ink);background:var(--main);-webkit-font-smoothing:antialiased;container-type:inline-size;height:100%;overflow:auto;scrollbar-gutter:stable;--vf-ring:var(--main)}
+.v2-computers *{box-sizing:border-box}
+:where(.v2-computers) button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+.v2-computers button:focus-visible{outline:2px solid var(--act);outline-offset:3px;border-radius:12px}
+.v2-computers.dark button:focus-visible{outline-color:var(--ink)}
+.v2-computers .cm{width:min(1080px,100%);margin:0 auto;padding:16px 28px 28px}
+.v2-computers .cm-say{height:64px;display:flex;align-items:center}
+.v2-computers .cm-say h1{margin:0;font-size:22px;line-height:28px;font-weight:600;text-wrap:balance}
+.v2-computers .cm-say h1.quiet{color:var(--ink3);font-weight:400}
+
+.v2-computers .cm-pcs{height:200px;display:flex;align-items:flex-end;justify-content:safe center;gap:40px;overflow-x:auto;overflow-y:hidden;padding:0 4px 8px}
+.v2-computers .cm-pc{flex:none;width:150px;display:flex;flex-direction:column;align-items:center;transition:opacity .15s}
+.v2-computers .cm-pc.pale,.v2-computers .cm-pc.off{opacity:.4}
+.v2-computers .cm-pc[aria-pressed=true]{opacity:1}
+.v2-computers .cm-body{display:flex;flex-direction:column;align-items:center;width:100%}
+.v2-computers .cm-crew{display:flex;justify-content:center;gap:2px;margin-bottom:-5px;position:relative;z-index:1}
+.v2-computers .cm-body svg{width:100%;height:auto;max-height:96px;overflow:visible}
+.v2-computers .shell{fill:var(--bubble);stroke:var(--ink4);stroke-width:1.2}
+.v2-computers .edge{fill:var(--bubble);stroke:var(--ink4);stroke-width:1.2}
+.v2-computers .glass{fill:var(--screen)}
+.v2-computers .use{fill:var(--ink);opacity:.11;transition:transform .35s cubic-bezier(.3,1,.4,1)}
+.v2-computers .cm-pc:hover .shell{stroke:var(--ink3)}
+.v2-computers .cm-pc b{font-size:14.5px;margin-top:8px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.v2-computers .cm-pc[aria-pressed=true] b{text-decoration:underline;text-underline-offset:5px}
+.v2-computers .cm-pc small{height:18px;color:var(--ink3);font-size:12.5px}
+
+.v2-computers .cm-bar{height:48px;display:flex;justify-content:flex-end;align-items:center;gap:2px;border-bottom:1px solid var(--line)}
+.v2-computers .cm-bar button{height:34px;padding:0 12px;border-radius:9px;color:var(--ink3);font-size:14.5px;white-space:nowrap}
+.v2-computers .cm-bar button:hover{color:var(--ink)}
+.v2-computers .cm-bar button[aria-pressed=true]{color:var(--ink);background:var(--sel);-webkit-text-stroke:.35px currentColor}
+.v2-computers .cm-panel{padding-top:20px}
+.v2-computers .cm-empty,.v2-computers .cm-note{color:var(--ink3)}
+.v2-computers .cm-again{height:36px;padding:0 16px;border-radius:12px;box-shadow:0 0 0 1px var(--line2);font-weight:600}
+
+.v2-computers .cm-job{display:grid;grid-template-columns:36px minmax(0,1.6fr) minmax(0,1fr) 108px;align-items:center;column-gap:14px;min-height:52px;border-radius:12px}
+.v2-computers .cm-job b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.v2-computers .cm-where{color:var(--ink3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.v2-computers .cm-time{color:var(--ink3);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+
+.v2-computers .cm-chart{display:grid;grid-template-columns:48px minmax(0,1fr) minmax(0,140px);grid-template-rows:236px 24px;column-gap:8px}
+.v2-computers .cm-scale{position:relative;font-size:12.5px;color:var(--ink3)}
+.v2-computers .cm-scale span{position:absolute;right:0;transform:translateY(-50%)}
+.v2-computers .cm-scale span:nth-child(1){top:14%}.v2-computers .cm-scale span:nth-child(2){top:57%}.v2-computers .cm-scale span:nth-child(3){top:100%}
+.v2-computers .cm-plot{position:relative;cursor:crosshair;touch-action:pan-y}
+.v2-computers .cm-plot:focus-visible{outline:2px solid var(--ink3);outline-offset:4px;border-radius:6px}
+.v2-computers .cm-plot svg{display:block;width:100%;height:100%;overflow:visible}
+.v2-computers .cm-plot path{vector-effect:non-scaling-stroke;fill:none;stroke-linejoin:round;stroke-linecap:round}
+.v2-computers .cm-plot path.cm-rule{stroke:var(--line);stroke-width:1}
+.v2-computers .cm-plot path.cm-line{stroke:var(--ink3);stroke-width:1.5}
+.v2-computers .cm-plot path.cm-line.on{stroke:var(--ink);stroke-width:2}
+.v2-computers .cm-plot path.cm-line.off{opacity:.25}
+.v2-computers .cm-at{position:absolute;top:0;bottom:0;width:1px;background:var(--ink3);pointer-events:none}
+.v2-computers .cm-card{position:absolute;top:18px;width:200px;padding:9px 12px;border-radius:12px;background:var(--raised);box-shadow:var(--pop),0 0 0 1px var(--line);font-size:13px;pointer-events:none;z-index:3}
+.v2-computers .cm-card b{display:block}
+.v2-computers .cm-card span{display:flex;justify-content:space-between;gap:10px;color:var(--ink3);white-space:nowrap}
+.v2-computers .cm-card em{font-style:normal;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.v2-computers .cm-axis{grid-column:2;position:relative;font-size:12.5px;color:var(--ink3)}
+.v2-computers .cm-axis span{position:absolute;top:6px;white-space:nowrap}
+.v2-computers .cm-names{grid-column:3;grid-row:1;position:relative;font-size:13px}
+.v2-computers .cm-names span{position:absolute;left:0;max-width:100%;transform:translateY(-50%);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.v2-computers .cm-names span.off{color:var(--ink3)}
+.v2-computers .cm-chart.many{grid-template-rows:236px 24px auto}
+.v2-computers .cm-chart.many .cm-names{grid-column:2;grid-row:3;display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:8px}
+.v2-computers .cm-chart.many .cm-names span{position:static;transform:none}
+
+@container (max-width:720px){
+  .v2-computers .cm{padding:12px 14px 20px}
+  .v2-computers .cm-say{height:96px}.v2-computers .cm-say h1{font-size:18px;line-height:23px}
+  .v2-computers .cm-pcs{gap:8px;padding:0 0 6px}.v2-computers .cm-pc{width:96px}
+  .v2-computers .cm-pc b{font-size:12.5px}
+  .v2-computers .cm-bar{justify-content:space-between}.v2-computers .cm-bar button{padding:0 9px}
+  .v2-computers .cm-job{grid-template-columns:36px minmax(0,1fr) auto}.v2-computers .cm-where{display:none}
+  .v2-computers .cm-chart{grid-template-columns:38px minmax(0,1fr)}
+  .v2-computers .cm-names{grid-column:2;grid-row:3;display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:8px}
+  .v2-computers .cm-names span{position:static;transform:none}
+  .v2-computers .cm-crew .vf-svg{width:28px;height:28px}
+  .v2-computers .cm-axis span:nth-child(even){display:none}
+}

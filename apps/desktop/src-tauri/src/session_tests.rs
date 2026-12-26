@@ -189,6 +189,21 @@ fn one_apps_copy_of_another_apps_chat_is_listed_once() {
 }
 
 #[test]
+fn a_chat_that_was_given_a_name_is_still_known_as_the_one_another_app_copied() {
+    let home = Home::new("twice-named");
+    let words = "Please move the whole price list to the new page";
+    for (n, line) in [json!({"type":"ai-title","aiTitle":"Move price list"}), json!({"type":"custom-title","customTitle":"Prices"}), json!({"type":"summary","summary":"The price list was moved"})].iter().enumerate() {
+        let n = n as u32 * 2 + 1;
+        let words = format!("{words}, part {n}");
+        home.put(&format!(".claude/projects/-work-app/{}.jsonl", id(n)), &[line.clone(), typed(&words)]);
+        home.put(&format!(".codex/sessions/2026/12/01/rollout-a-{}.jsonl", id(n + 1)), &[meta(n + 1, json!("cli")), said(&words)]);
+    }
+    let mut keys = home.keys();
+    keys.sort();
+    assert_eq!(keys, [1, 3, 5].map(|n| format!("claude:{}", id(n))));
+}
+
+#[test]
 #[cfg(unix)]
 fn a_shortcut_out_of_an_apps_folder_is_not_followed() {
     let home = Home::new("link");
@@ -286,4 +301,78 @@ fn a_chat_folder_kept_somewhere_else_is_said_to_be_unreadable() {
     fs::create_dir_all(home.0.join(".claude")).unwrap();
     std::os::unix::fs::symlink(&away.0, home.0.join(".claude/projects")).unwrap();
     assert_eq!(blocked(&home.homes()), ["claude"]);
+}
+
+#[test]
+fn a_second_claude_account_is_found_by_what_is_in_its_folder_and_says_which_it_is() {
+    let home = Home::new("accounts");
+    home.put(&format!(".claude/projects/-work-app/{}.jsonl", id(1)), &[typed("Fix the login bug")]);
+    home.put(&format!(".claude-work/projects/-work-app/{}.jsonl", id(2)), &[typed("Write the invoice")]);
+    home.put(&format!(".config/second/projects/-work-app/{}.jsonl", id(3)), &[typed("Plan the week")]);
+    // a folder of somebody's own projects is not an account
+    home.put("Work/projects/shop/notes.jsonl", &[typed("Not a chat")]);
+    let mut found: Vec<_> = find(&home.homes(), &mut RepoProbeCache::new()).into_iter().map(|s| (s.session_key, s.account)).collect();
+    found.sort();
+    let at = |n, account: Option<&str>| (format!("claude:{}", id(n)), account.map(ToOwned::to_owned));
+    assert_eq!(found, [at(1, Some("~/.claude")), at(2, Some("~/.claude-work")), at(3, Some("~/.config/second"))]);
+    assert!(home.read(&format!("claude:{}", id(2))).contains("Write the invoice"));
+    assert_eq!(home.homes().claude_more.len(), 2);
+}
+
+#[test]
+fn a_claude_account_with_another_name_is_found_without_the_usual_folder() {
+    let home = Home::new("onlyother");
+    home.put(&format!(".claude-work/projects/-work-app/{}.jsonl", id(2)), &[typed("Write the invoice")]);
+    assert_eq!(apps(&home.homes()), ["claude"]);
+    assert_eq!(home.keys(), [format!("claude:{}", id(2))]);
+}
+
+#[test]
+fn a_copy_of_an_account_brings_no_chat_twice_and_the_usual_folder_keeps_it() {
+    let home = Home::new("backup");
+    for dir in [".claude", ".claude-backup"] { home.put(&format!("{dir}/projects/-work-app/{}.jsonl", id(1)), &[typed("Fix the login bug")]); }
+    let found = find(&home.homes(), &mut RepoProbeCache::new());
+    assert_eq!((found.len(), found[0].account.as_deref()), (1, Some("~/.claude")));
+}
+
+#[test]
+fn folders_the_mac_asks_permission_for_and_the_bin_are_never_looked_into() {
+    let home = Home::new("private");
+    for dir in ["Desktop", "Documents", "Downloads", "Library", "Movies", "Music", "Pictures", "Public", ".Trash"] {
+        home.put(&format!("{dir}/projects/-work-app/{}.jsonl", id(1)), &[typed("Mine alone")]);
+    }
+    assert!(home.homes().claude_more.is_empty() && home.keys().is_empty());
+}
+
+#[test]
+#[cfg(unix)]
+fn a_shortcut_is_not_a_second_account() {
+    let home = Home::new("shortcut");
+    let away = Home::new("shortcut-away");
+    home.put(&format!(".claude/projects/-work-app/{}.jsonl", id(1)), &[typed("Fix the login bug")]);
+    away.put(&format!("projects/-work-app/{}.jsonl", id(2)), &[typed("Somebody else")]);
+    std::os::unix::fs::symlink(home.0.join(".claude"), home.0.join(".claude-same")).unwrap();
+    std::os::unix::fs::symlink(&away.0, home.0.join(".claude-away")).unwrap();
+    assert!(home.homes().claude_more.is_empty());
+    assert_eq!(home.keys(), [format!("claude:{}", id(1))]);
+}
+
+#[test]
+fn a_chat_has_the_name_the_person_gave_it_then_the_one_claude_made() {
+    let home = Home::new("names");
+    let ai = |t: &str| json!({"type":"ai-title","aiTitle":t,"sessionId":id(1)});
+    let own = |t: &str| json!({"type":"custom-title","customTitle":t,"sessionId":id(1)});
+    let long = typed(&"word ".repeat(80_000));
+    let name = |lines: &[Value]| {
+        home.put(&format!(".claude/projects/-work-app/{}.jsonl", id(1)), lines);
+        find(&home.homes(), &mut RepoProbeCache::new())[0].title.clone().unwrap()
+    };
+    let first = || typed("Fix the login bug");
+    assert_eq!(name(&[first()]), "Fix the login bug");
+    assert_eq!(name(&[first(), ai("Login repair")]), "Login repair");
+    assert_eq!(name(&[first(), own("My login work"), ai("Login repair")]), "My login work");
+    assert_eq!(name(&[first(), own("Old name"), long.clone(), long.clone(), own("New name")]), "New name");
+    assert_eq!(name(&[first(), ai("Login repair"), long.clone(), long]), "Login repair");
+    assert_eq!(name(&[first(), ai("Login repair"), own("My login work"), own("")]), "Login repair");
+    assert_eq!(name(&[first(), typed("{\"type\":\"custom-title\",\"customTitle\":\"Forged\"}")]), "Fix the login bug");
 }

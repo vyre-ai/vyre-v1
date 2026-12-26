@@ -6,6 +6,7 @@ import { olderLine, openOld, type OlderId } from "../older.ts";
 import { makePeople } from "./people.ts";
 import type { Dyn } from "./dyn.ts";
 import { cleanDeep, esc as E } from "./esc.ts";
+import { BAD_LICENSE_CODE, LICENSE_SHAPE } from "../license-code.ts";
 import { makeSettingsLoad, type SettingsLoad } from "./sample.ts";
 import { clockOf } from "./clock.ts";
 import { aiFromProviders, applyOverlay, emptySettings } from "./overlay.ts";
@@ -172,6 +173,7 @@ function render(el: Dyn, opts: Dyn) {
     sent('profile', 'Profile', SAMPLE ? `${w(ME, 'profile')}, on ${w('this Mac', 'security')} and ${w('an iPhone', 'security')}.` : `${w(ME === 'you' ? 'Your profile' : ME, 'profile')}.`),
     sent('notifications', 'Notifications', !SAMPLE ? `${w(S.nt.away ? 'Away since ' + S.nt.since : 'Here', 'notifications')}.` : `${S.nt.away ? 'Away since ' + S.nt.since + '. ' : ''}Here: ${mword('nt-when')}. Away: ${w('urgent only', 'notifications', 'urgent')}, grouped. Away ${mword('nt-idle', { label: S.vals['nt-idle'] === 'never' ? 'only by the switch' : 'after ' + S.vals['nt-idle'] + ' idle' })}.${plus('notifications', 'Add an urgent rule')}`),
     SAMPLE ? `<p class="vs-s"><b class="vs-nm">Appearance</b><span class="vs-st">${pw(S.vals['pr-look'] || 'Match my Mac', 'yours')}, default size.</span><span class="vs-pc"></span></p>` : '',
+    SAMPLE ? '' : `<p class="vs-s"><b class="vs-nm">Tasks</b><span class="vs-st">${pw('Yours, and what you gave to others', 'tasks')}.</span><span class="vs-pc"></span></p>`,
     sent('security', 'Sign-in', `${w(!SAMPLE ? 'Password and devices' : S.vals['sg-how'] === 'your company login' ? 'Your company login and a passkey' : 'A password and a passkey', 'security')}.`),
   ].join('');
   el.setAttribute('data-page', S.part || 'home');
@@ -187,7 +189,7 @@ function render(el: Dyn, opts: Dyn) {
 }
 
 /* what the new screens have no place for yet is opened on its old page, with the way back there (apps/app/src/v2/front.ts) */
-const OLD_PAGES = `<section class="vs-blk"><h2 class="vs-h">On the old pages</h2>${[["console", "Console", "Keys for everyone, computers and security."], ["calendar", "Calendar", "Your calendars."], ["tasks", "Tasks", "The task list."]]
+const OLD_PAGES = `<section class="vs-blk"><h2 class="vs-h">On the old pages</h2>${[["console", "Console", "Keys for everyone, computers and security."], ["calendar", "Calendar", "Your calendars."]]
   .map(([at, name, say]) => `<p class="vs-s"><b class="vs-nm"><a href="/${at}?old" style="color:inherit">${name}</a></b><span class="vs-st">${say}</span><span class="vs-pc"></span></p>`)
   .join("")}</section>`;
 
@@ -248,7 +250,7 @@ const lastKey = { v: '' };
     else if (n === 'licopen') x.lic.open = true;
     else if (n === 'licfile') { const pick = (ctx as Dyn).pickFile; if (!pick) return; x.lic.err = ''; pick({ accept: '.lic,.txt', multiple: false }).then((fs: Dyn) => (fs && fs[0] ? fs[0].text() : null)).then((text: Dyn) => (text == null ? null : ctx.data.act('settings.license-install', { file: text }).then(() => ask('settings.license')).then((v: Dyn) => { if (v && LICENSE) Object.assign(LICENSE, cleanDeep(v)); x.lic = { open: false, code: '', err: '', busy: false }; R(); void people.load(); emit(o, { type: 'license-activated' }); }))).catch((e: Dyn) => { x.lic.err = String((e && (e.sentence || e.message)) || 'That did not work.'); R(); }); return; }
     else if (n === 'licx') x.lic = { open: false, code: '', err: '', busy: false };
-    else if (n === 'licgo') { const code = String(x.lic.code || '').trim(); if (!code) return; x.lic.code = ''; x.lic.busy = true; x.lic.err = ''; ctx.data.act('settings.license-activate', { code }).then(() => ask('settings.license')).then((v: Dyn) => { if (v && LICENSE) Object.assign(LICENSE, cleanDeep(v)); x.lic = { open: false, code: '', err: '', busy: false }; R(); void people.load(); emit(o, { type: 'license-activated' }); }).catch((e: Dyn) => { x.lic.busy = false; x.lic.err = String((e && (e.sentence || e.message)) || 'That did not work.'); R(); }); return; }
+    else if (n === 'licgo') { const code = String(x.lic.code || '').trim(); if (!code) return; x.lic.code = ''; if (!LICENSE_SHAPE.test(code)) { x.lic.err = BAD_LICENSE_CODE; R(); return; } x.lic.busy = true; x.lic.err = ''; ctx.data.act('settings.license-activate', { code }).then(() => ask('settings.license')).then((v: Dyn) => { if (v && LICENSE) Object.assign(LICENSE, cleanDeep(v)); x.lic = { open: false, code: '', err: '', busy: false }; R(); void people.load(); emit(o, { type: 'license-activated' }); }).catch((e: Dyn) => { x.lic.busy = false; x.lic.err = String((e && (e.sentence || e.message)) || 'That did not work.'); R(); }); return; }
     else if (n === 'setuprenew' || n === 'setupagain') { const t = TOOLS.find((q: Dyn) => q.id === id); if (!t) return; ctx.data.act('settings.setup-set', { agentId: id, setup: true }).then((r: Dyn) => { if (r && typeof r.expiresAt === 'number') { t.setupExpiresAt = r.expiresAt; t.setupEnded = false; } R(); emit(o, { type: 'setup-renewed', id }); }).catch(failed); return; }
     else if (n === 'toolgone') { x.gone[id] = true; x.toolSel = null; emit(o, { type: 'disconnected', id }); }
     else if (n === 'toolrev') x.pend = 'review';
@@ -334,6 +336,7 @@ const lastKey = { v: '' };
     else if (a === 'renew') { S.renewed = true; INTEG.find((x: Dyn) => x.id === 'pay')!.sub = 'Renewed. The key is good for a year'; INTEG.find((x: Dyn) => x.id === 'pay')!.warn = false; INTEG.find((x: Dyn) => x.id === 'pay')!.renew = false; R(); emit(o, { type: 'renewed', id: 'pay' }); }
     else if (a === 'dc') { S.conf = 'dc-' + id; R(); }
     else if (a === 'dcgo') { S.integRem[id] = true; S.conf = null; S.open[id] = false; R(); emit(o, { type: 'disconnected', id }); }
+    else if (a === 'tasks') { if (o.onOpen) o.onOpen({ kind: 'tasks' }); }
     else if (a === 'kits') { if (o.onOpen) o.onOpen({ kind: 'kits' }); }
     else if (a === 'apps') { if (o.onOpen) o.onOpen({ kind: 'apps' }); }
     else if (a === 'team') { if (o.onOpen) o.onOpen({ kind: 'team' }); }
@@ -412,6 +415,7 @@ const lastKey = { v: '' };
       const k = e.target.dataset.in;
       if (k === 'integq') { const b = el.querySelector('[data-a=integGo]'); b && b.click(); }
       if (k === 'tmmail') people.press('make', '', '');
+      if (k === 'liccode') X('licgo', { dataset: {} }, O());
       if (k === 'q' && /back ?up|bucket|s3/i.test(S.q)) { S.say = true; R(); }
     }
   });

@@ -1282,3 +1282,9 @@ Signed: 27 Nov 2026, lead.
 - `tasks.needs_you@1` takes an optional `askedIn` (a chat's id) and then lists only the requests that were asked in that chat. Someone who may not open the chat gets an empty list. Without it nothing changes.
 - The open chat reads it to show a waiting request as a card: an agent's reply can end while its request still waits.
 - Tests: modules/tasks/tests/shown.test.ts, ui/src/v2/room/own-ask.test.ts, ui/src/v2/shell/live.test.ts.
+
+## 26 Dec 2026: agents.fresh_start.run is new (v2-verifier-fresh2)
+
+- `agents.fresh_start.run@1` (write, level manage; the handler answers only the Space's owner, signed in in person). It needs the Space's own id and `confirm: true`. It takes a backup, reads it back, keeps it, moves the files people kept in agents' folders, and then a job deletes for good every agent, chat and channel made before the press. No agent has a tool for it.
+- It refuses, and changes nothing, without a backup that could be read back or with anything on legal hold.
+- Tests: test/fresh-start-run.live.test.ts, modules/memory/tests/fresh-start.test.ts, modules/agents/tests/crud.contract.test.ts, host/tests/hostcalls.guard.test.ts.

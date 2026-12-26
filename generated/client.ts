@@ -134,6 +134,7 @@ export function createClient(transport: Transport) {
       fresh_start: {
         move_files: call("agents.fresh_start.move_files", 1),
         preview: call("agents.fresh_start.preview", 1),
+        run: call("agents.fresh_start.run", 1),
       },
       get: call("agents.get", 1),
       guide: {

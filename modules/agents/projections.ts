@@ -52,6 +52,8 @@ export interface AgentsCtx {
     readsFiles(personId: string, folderId: string): Promise<boolean>;
     move(a: { agentId: string; folderId: string }, from: string, to: string): Promise<void>;
   };
+  /** The host's half of handlers/half-made.ts (host/src/seams/half-made.ts): the folder made for this agent, and that folder put in the Trash as the person it belongs to. */
+  halfMade?: { folderOf(agentId: string): string | undefined; trash(folderId: string): Promise<void> };
   space: string;
   principal: Principal;
   actingFor?: string | undefined;
@@ -146,6 +148,7 @@ const SCHEMA = [
   "0023_routine_handed.sql",
   "0024_left_behind.sql",
   "0025_chief.sql",
+  "0026_fresh_start.sql",
 ]
   .map((f) => readFileSync(new URL(`./migrations/${f}`, import.meta.url), "utf8"))
   .join("\n")
@@ -176,6 +179,7 @@ export function ensure(db: Db): void {
     db.all("SELECT agentId, doneJson FROM agents_erase WHERE agentId = ?", "probe");
     db.all("SELECT id FROM agents_erase_ids WHERE agentId = ?", "probe");
     db.all("SELECT nextAt FROM agents_erase_retry WHERE agentId = ?", "probe");
+    db.all("SELECT step FROM agents_fresh_start WHERE at = ?", 0);
     db.all("SELECT team FROM agents_agent WHERE id = ?", "probe");
     db.all("SELECT personId FROM agents_erase_people WHERE agentId = ?", "probe");
     db.all("SELECT key FROM agents_tool_ask WHERE key = ?", "probe");

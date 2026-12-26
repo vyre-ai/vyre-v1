@@ -27,11 +27,13 @@ function upward(find: Find, id: string): ResourceRow[] {
   return out;
 }
 
-/** The nearest folder on the way up that belongs to a record (a project, a deal), and whether that record or the folder itself is open to fewer than the Space. */
-function recordFolder(way: readonly ResourceRow[]): { id: string; closed: boolean } | null {
+const cut = (r: ResourceRow): boolean => r.parent_id === null && r.type !== "space";
+
+/** The nearest folder on the way up that belongs to a record (a project, a deal), and whether that record or the folder itself is open to fewer than the Space, or only a folder inside it is. */
+function recordFolder(way: readonly ResourceRow[]): { id: string; closed: boolean; inner: boolean } | null {
   const i = way.findIndex((r, n) => r.type === "folder" && way[n + 1]?.type === "record");
   if (i < 0) return null;
-  return { id: way[i]!.id, closed: way.slice(i).some((r) => r.parent_id === null && r.type !== "space") };
+  return { id: way[i]!.id, closed: way.slice(i).some(cut), inner: way.slice(0, i).some(cut) };
 }
 
 /** The highest mark (Restricted, Confidential) on a place or anything above it. */
@@ -43,11 +45,17 @@ export const isRecordFolder = (find: Find, id: string): boolean => recordFolder(
 /** Why this may not leave for the folder `to`, in words for the person; null when it may. `lies`: the folder it lies in for Files; access has a file on a shared shelf under the shelf, and it still belongs to its project. */
 export function staysPut(find: Find, id: string, to: string, principal: { kind: string; id: string }, lies?: string): string | null {
   if (isHostOwnService(principal)) return null;
-  const from = recordFolder(upward(find, id)) ?? (lies === undefined ? null : recordFolder(upward(find, lies)));
+  const way = upward(find, id);
+  const own = recordFolder(way);
+  const from = own ?? (lies === undefined ? null : recordFolder(upward(find, lies)));
   if (from === null) return null;
   if (from.id === id) return "This folder belongs to a project or a deal, so it stays where it is.";
-  if (from.closed && !upward(find, to).some((r) => r.id === from.id))
+  if (upward(find, to).some((r) => r.id === from.id)) return null;
+  if (from.closed)
     return "This belongs to a closed project or deal, so it stays in that folder. Moving it out could show it to more people.";
+  // a closed folder inside an open project stays closed wherever it goes, what is in it does not
+  if (from.inner && !(own !== null && way[0]?.type === "folder" && cut(way[0])))
+    return "This is in a closed folder of a project or a deal, so it stays in that project. Moving it out could show it to more people.";
   return null;
 }
 

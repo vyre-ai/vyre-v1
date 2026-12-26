@@ -1,5 +1,5 @@
 // chat module entry (lane L2). The host loads the generated stubs while host/modules.json says `status: 'stub'` and this file once it says `live` (ruling 25).
-import { freshStartChat } from "./handlers/fresh-start.ts";
+import { freshStartChat, freshStartClearChats } from "./handlers/fresh-start.ts";
 import { chatHeld } from "./handlers/holds.ts";
 import { tryAll, tryRun } from "../../lib/erase-agent.ts";
 import { onAutomationTrouble, onTimeMissed } from "./handlers/trouble-line.ts";
@@ -22,7 +22,7 @@ import { canSpeak, madeByMe, mayGovernChannel, mayLetSelfIn, maySeat, rootOf } f
 import { flushSeats } from "./handlers/reach-door.ts";
 import { nextIn } from "./handlers/next-in.ts";
 import { closedChannelHeirs, handOnChannels } from "./handlers/hand-on-channels.ts";
-import { ensureHome } from "./handlers/home-channel.ts";
+import { putAwayEmptyHome } from "./handlers/home-channel.ts";
 import { closePlaceholderQuestions } from "./handlers/placeholders.ts";
 import { onNeverSwitch } from "./handlers/never.ts";
 import { letBackIn } from "./handlers/task-lockout.ts";
@@ -48,13 +48,13 @@ export function letsIn(ctx: ChatCtx, threadId: string, madeAt: () => number | nu
 
 export const handlers: Record<string, Handler> = table as unknown as Record<string, Handler>;
 
-/** Every Team Space has #vyre (owner D22): made at the first start, and in an older Space that has neither #vyre nor #general. Hourly after that, which costs one read when it exists. */
+/** The first channel of older Spaces is put away when nobody wrote in it. */
 export const periodic = {
   "chat.home_channel": {
-    everyMs: 3_600_000,
+    everyMs: 86_400_000,
     immediate: true,
-    run: async (ctx: ChatCtx) => {
-      await ensureHome(ctx);
+    run: (ctx: ChatCtx) => {
+      putAwayEmptyHome(ctx);
     },
   },
   /** Agent messages to teammates whose time came: checked again and sent, or moved to their new time (lane l-agentdm). */
@@ -190,6 +190,7 @@ function ownedBy(ctx: ChatCtx, i: { person: string; heirs?: { to: string; owner:
 export const hostCalls = {
   /** The printout of a fresh start: see handlers/fresh-start.ts. */
   "chat.fresh_start": (ctx: ChatCtx) => freshStartChat(ctx),
+  "chat.fresh_start_clear": (ctx: ChatCtx, i: Parameters<typeof freshStartClearChats>[1]) => freshStartClearChats(ctx, i),
   /** Delete for good (F77): see handlers/erase-agent.ts. */
   "chat.erase_agent": (ctx: ChatCtx, i: Parameters<typeof eraseAgent>[1]) => eraseAgent(ctx, i),
   /** Is this chat or channel on legal hold? See handlers/holds.ts. */
@@ -200,7 +201,8 @@ export const hostCalls = {
     i: { person: string; kind: string; action: string; to?: string; heirs?: Record<string, string> },
   ): Promise<number> => {
     const now = ctx.now();
-    if (i.kind === "channels" && i.action === "reassign" && i.to) {
+    // without `to` only the closed channels named in `heirs` move
+    if (i.kind === "channels" && i.action === "reassign" && (i.to || i.heirs)) {
       const { person, to, heirs } = i;
       return (await flushSeats((c) => handOnChannels(c, person, to, heirs))(ctx, {})) as number;
     }

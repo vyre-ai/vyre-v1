@@ -52,3 +52,14 @@ export function guardPromotion(ctx: TasksCtx, t: Task): void {
   if (ctx.principal.kind !== "person" || !actionableByMe(ctx, t))
     raise(ctx, "validation.precondition_failed", "Only the person this waits for can hand it on.", { reason: "wrong_actor" });
 }
+
+/** A no to such a request. One that is gone, or that ended without a yes, has nothing left to refuse: the no then only puts the card away. Every other refusal is told, and the card stays. */
+export async function denyPromotion(ctx: TasksCtx, promotionId: string, note: string): Promise<void> {
+  try {
+    await ctx.call?.("memory.promotion.reject", { promotionId, ...(note === "" ? {} : { note }) });
+  } catch (e) {
+    const said = (e as { error?: { code?: string; details?: { status?: string; promotionId?: string } } }).error;
+    const over = said?.details?.promotionId === promotionId || said?.details?.status === "rejected";
+    if (said?.code !== "validation.bad_input" || !over) throw e;
+  }
+}

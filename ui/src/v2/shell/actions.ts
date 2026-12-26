@@ -1,10 +1,12 @@
 // What a press does: the table of `data-act` handlers, opening a window, Away, search, switching Space, and reading the data in.
+import { needsOf } from "./live.ts";
 import { keep } from "./box.ts";
 import { startInBox } from "../begin.ts";
 import { startProject } from "./first-project.ts";
 import { readStarts } from "./drafts.ts";
 import { openOld } from "../older.ts";
 import type { OlderId } from "../older.ts";
+import { newPlace } from "../more.ts";
 import { OLD_SECTIONS } from "./panels.ts";
 import { speaksTo } from "./box.ts";
 import type { App } from "./app.ts";
@@ -23,6 +25,7 @@ import { personOf } from "./util.ts";
 import { NO_AGENT_LINE } from "../../../../lib/agent-kind.ts";
 import { dayOf } from "./old-work.ts";
 import { namedChats } from "./chat-list.ts";
+import { openReportProblem } from "../../States/report-event.ts";
 
 const PLACES: Array<[string, string, string]> = [["mail", "Mail", "envelope"], ["files", "Files", "folder"], ["library", "Library", "lib"], ["settings", "Settings", "gear"]];
 /** The width of .sg-menu (shell.css). */
@@ -52,7 +55,7 @@ export function installActions(app: App): Actions {
     if ((t.kind === "agent" || t.kind === "person") && t.id) return void openChat({ kind: t.kind, id: t.id, title: t.title ?? "Chat" });
     if (t.kind === "home") return app.goPlace("");
     /* a task has no window of its own: it opens where it is worked on */
-    if (t.kind === "task" && t.id) return void app.get("shell.task", { taskId: t.id }).then((o) => (o ? app.go(o as Target) : app.lose()), () => app.lose());
+    if (t.kind === "task" && t.id) return void app.get("shell.task", { taskId: t.id }).then((o) => app.go(o ?? { kind: "tasks", id: t.id as string }), () => app.lose());
     if (unlisted(t, known(app))) return void findProject(app, t.id!).then((found) => (found ? app.go(t) : app.lose()));
     const p = paneFor(t, known(app));
     if (!p) return;
@@ -109,7 +112,7 @@ export function installActions(app: App): Actions {
   };
   app.merge = () => {
     S.asks = [...S.waiting, ...S.taskAsks, ...S.starts];
-    S.counts = { ...S.counts, needs: S.taskNeeds + S.waiting.length + S.starts.length };
+    S.counts = { ...S.counts, needs: needsOf(S.taskAsks.length, S.taskNeeds) + S.waiting.length + S.starts.length };
   };
 
   app.load = async () => {
@@ -413,7 +416,7 @@ export function installActions(app: App): Actions {
       const id = b.dataset["ask"];
       if (!id) return;
       S.openAsk = null;
-      /* a work hand-in is decided (tasks.decide); a held act or a request is answered (tasks.act). Either may refuse: the server's sentence is shown. */
+      /* a work hand-in is decided (tasks.decide); your own work, a held act or a request is answered (tasks.act). Either may refuse: the server's sentence is shown. */
       const ask = S.asks.find((x) => x.id === id) ?? S.projects.find((p) => p.ask?.id === id)?.ask;
       if (ask?.link) {
         window.open(ask.link, "_blank", "noopener");
@@ -421,7 +424,7 @@ export function installActions(app: App): Actions {
       }
       const pick = b.dataset["pick"];
       if (ask?.readIn && !pick) {
-        app.go(ask.readIn.threadId ? { kind: "chat", id: ask.readIn.threadId } : { kind: "goal", id });
+        app.go(ask.readIn.threadId ? { kind: "chat", id: ask.readIn.threadId } : { kind: "project", id: ask.project });
         return;
       }
       if (ask?.start) {
@@ -430,7 +433,7 @@ export function installActions(app: App): Actions {
         });
         return;
       }
-      void app.tell(ask?.kind === "work" ? "shell.decide" : "shell.approve", { ask: id, ...(pick ? { key: "answer", pick } : ask?.yes ? { key: ask.yes.key } : {}) }).then((sentence) => {
+      void app.tell(ask?.kind === "work" && !ask.yes ? "shell.decide" : "shell.approve", { ask: id, ...(pick ? { key: "answer", pick } : ask?.yes ? { key: ask.yes.key } : {}) }).then((sentence) => {
         if (sentence) notice(app, sentence);
       });
     },
@@ -498,7 +501,11 @@ export function installActions(app: App): Actions {
       app.renderLayers();
       app.go({ kind: "dashboard" });
     },
-    "see-tasks": () => void openOld(app.ctx.older, "tasks"),
+    "see-tasks": () => {
+      app.closeLayers();
+      app.renderLayers();
+      app.go({ kind: "tasks" });
+    },
     nav: (b) => {
       const open = typeof S.menu === "object" && S.menu !== null && "nav" in S.menu;
       app.closeLayers();
@@ -576,6 +583,11 @@ export function installActions(app: App): Actions {
       ctx.onAction({ type: "look-mode", mode: b.dataset["k"] });
       app.renderTop();
     },
+    report: () => {
+      app.closeLayers();
+      app.renderTop();
+      openReportProblem();
+    },
     signout: () => {
       app.closeLayers();
       // the app does the signing out: it sends the deletes still waiting first, which needs the sign-in
@@ -639,7 +651,9 @@ export function installActions(app: App): Actions {
     },
     "more-job": (b) => {
       app.closeLayers();
-      openOld(app.ctx.older, b.dataset["k"] as OlderId);
+      const to = newPlace(b.dataset["k"] ?? "");
+      if (to) app.go({ kind: to });
+      else openOld(app.ctx.older, b.dataset["k"] as OlderId);
       app.renderLayers();
     },
     shelve: (b) => {

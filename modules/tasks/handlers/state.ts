@@ -222,7 +222,7 @@ export function checkMove(
   ctx: TasksCtx,
   t: Task,
   to: TaskState,
-  o: { note?: string | undefined; expectedFrom?: TaskState | undefined } = {},
+  o: { note?: string | undefined; expectedFrom?: TaskState | undefined; takenBack?: boolean } = {},
   policy: Policy = readPolicy(ctx.db),
 ): Checked {
   const who = whoOn(ctx, t, "act");
@@ -241,7 +241,7 @@ export function checkMove(
     t.workingNotes[BATON_WAITING] !== undefined &&
     ctx.principal.kind === "person" &&
     mayEdit(ctx, t);
-  if (!startsWaiting && !mayAct(ctx, t, move, who))
+  if (!startsWaiting && o.takenBack !== true && !mayAct(ctx, t, move, who))
     raise(
       ctx,
       "validation.precondition_failed",
@@ -448,7 +448,9 @@ export function mayEdit(ctx: TasksCtx, t: Task): boolean {
   const who = whoOn(ctx, t, "act");
   if (isTrustedService(who)) return true;
   const me = (id: string | undefined): boolean => id !== undefined && (id === who.id || id === who.actingFor);
-  if (me(t.createdBy) || me(t.responsible) || me(t.takenBy)) return true;
+  // the server makes a held act in the name of the Space's owner: that gives the owner no right on it. The Gate would not follow a change by them, and then nobody could answer it
+  const made = t.source?.kind === "gate" ? undefined : t.createdBy;
+  if (me(made) || me(t.responsible) || me(t.takenBy)) return true;
   const can = (level: string): boolean =>
     !!ctx.authorize && ctx.authorize({ perm: null, level }, { type: "task", id: t.id }).effect === "allow";
   for (const a of [t.assigned, t.reviewer, t.approver]) {
@@ -1105,7 +1107,9 @@ export async function transition(ctx: TasksCtx, input: In): Promise<unknown> {
   if (input.to === "doing") await mayStartWaiting(ctx, t);
   const to = input.to as TaskState;
   await checkMaker(ctx, t, to);
-  const checked = checkMove(ctx, t, to, { note: input.note, expectedFrom: input.expectedFrom });
+  // memory takes back its own request when the fact is gone, whoever took the fact away (it has checked that they may): only that, never a yes
+  const takenBack = to === "canceled" && promotionOf(t) !== undefined && ctx.callerModule === "memory";
+  const checked = checkMove(ctx, t, to, { note: input.note, expectedFrom: input.expectedFrom, takenBack });
   // the same for a review or an approval an agent wants to finish: tasks.act asks who it was given to (authority-whens.ts, tasks.act_decides), and this way round would ask nobody
   if (decidesByMove(t, to) && !mayDecideByMove(ctx))
     raise(ctx, "validation.precondition_failed", "Approve a review from the request itself (tasks_act, approve).", {
@@ -1459,6 +1463,10 @@ export function guardGateSlots(ctx: TasksCtx, t: Task): void {
     raise(ctx, "validation.precondition_failed", "An agent cannot hand on an approval that was asked of a person.", {
       reason: "agent_cannot_reassign",
     });
+  // the Gate follows a move only by who may decide (modules/gate syncApprover): anybody else would leave the card with one person and the held act with another, and nobody could answer
+  const manages = ctx.authorize?.({ perm: null, level: "manage" }, { type: "task", id: t.id }).effect === "allow";
+  if (isOpen(t.state) && !manages && !actionableByMe(ctx, t))
+    raise(ctx, "validation.precondition_failed", "Only the person this waits on can hand it on.", { reason: "wrong_actor" });
 }
 
 /** The note on the question about a used-up limit (engine/handlers/spend-card.ts). The engine makes that question in the name of whoever wrote, so it is known by its module, never by who calls. */
@@ -1523,6 +1531,7 @@ export function guardHeldWords(ctx: TasksCtx, t: Task): void {
  * Seeing a task is not enough: another member, or a guest of something else, could otherwise plant instructions for someone else's agent.
  */
 function mustMayNote(ctx: TasksCtx, t: Task): void {
+  if (t.source?.kind === "gate" && mayMakeGateTask(ctx)) return;
   if (!mayEdit(ctx, t))
     raise(ctx, "validation.precondition_failed", "Only someone on this task can change its notes.", { reason: "wrong_actor" });
 }

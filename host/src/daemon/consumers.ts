@@ -55,9 +55,16 @@ export const MODULE_PATH_CALL: Readonly<Record<string, readonly string[]>> = {
   "files.fresh_start": ["agents.fresh_start.preview"],
   "memory.fresh_start": ["agents.fresh_start.preview"],
   "chat.fresh_start": ["agents.fresh_start.preview"],
-  "files.fresh_start_plan": ["agents.fresh_start.move_files"],
-  "files.fresh_start_move": ["agents.fresh_start.move_files"],
-  "access.fresh_start_move": ["agents.fresh_start.move_files"],
+  "terminal.fresh_start": ["agents.fresh_start.preview"],
+  "files.fresh_start_plan": ["agents.fresh_start.move_files", "agents.fresh_start.run"],
+  "files.fresh_start_move": ["agents.fresh_start.move_files", "agents.fresh_start.run"],
+  "files.fresh_start_close": ["agents.fresh_start.run"],
+  "access.fresh_start_move": ["agents.fresh_start.move_files", "agents.fresh_start.run"],
+  // the deleting itself: the owner's press may ask about holds and take the backup, and only the job may clear
+  "backup.fresh_start": ["agents.fresh_start.run"],
+  "chat.fresh_start_clear": ["agents.fresh_start.run", "host.hook.periodic.agents.erase_job"],
+  "memory.fresh_start_clear": ["agents.fresh_start.run", "host.hook.periodic.agents.erase_job"],
+  "search.fresh_start_clear": ["host.hook.periodic.agents.erase_job"],
   "access.strays": ["host.hook.periodic.projects.folder_backfill"],
   "access.tie_back": ["host.hook.periodic.projects.folder_backfill"],
   "terminal.workspace_revoke": ["projects.members.remove", "projects.teammates.remove"],
@@ -103,6 +110,8 @@ export const MODULE_PATH_CALL: Readonly<Record<string, readonly string[]>> = {
     "host.hook.call.memory.held",
     "host.hook.call.memory.erase_agent",
     "host.hook.call.memory.owned_held",
+    "host.hook.call.chat.fresh_start_clear",
+    "host.hook.call.memory.fresh_start_clear",
     ...ERASE_CALLERS,
   ],
   "files.held": ["governance.erase.find", "governance.erase.apply", "telephony.call.erase", "host.hook.call.telephony.held", "memory.notes.erase", "host.hook.call.memory.held"],
@@ -361,8 +370,8 @@ export interface HookRunner {
    * start runs the consumer again on the same event, so a consumer must be safe to run twice on one event (it is at least once, as after a crash).
    */
   close(boundMs?: number): Promise<void>;
-  /** Run one periodic job now. */
-  runPeriodic(name: string): Promise<void>;
+  /** Run one periodic job now and answer what it returns. */
+  runPeriodic(name: string): Promise<unknown>;
   /** Run a module's hostCall as that module and answer what it returns. */
   /** `as`: run it for that principal (the admin whose action this is), with their authority for anything the call asks of other modules; omitted: as the host. `run` is the Run this call belongs to, so a hold can resume it. */
   call(
@@ -734,7 +743,8 @@ export function createHookRunner(d: HookRunnerDeps): HookRunner {
     },
     async runPeriodic(name) {
       if (!byPeriodic.has(name)) throw new Error(`no periodic job named ${name}`);
-      await d.invoke(capName("periodic", name), {}, seed());
+      const r = await d.invoke(capName("periodic", name), {}, seed());
+      return r.status === "ok" ? r.output : undefined;
     },
   };
 }

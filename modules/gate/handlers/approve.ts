@@ -254,7 +254,9 @@ const neverWorks = (cap: string, code: string): boolean =>
   // an import whose preview, file or records moved on since it was asked about can never go as shown: it is asked again from a new preview
   (cap === "import.commit" && code === "validation.precondition_failed") ||
   // a change of a table that does not fit the table (it is gone, or there already) does not fit it at the next press either
-  (cap === "schema.apply" && code.startsWith("validation."));
+  (cap === "schema.apply" && code.startsWith("validation.")) ||
+  // somebody who has an open invitation already, or an address that is not one
+  (cap === "members.invites.create" && (code === "validation.duplicate" || code === "validation.bad_input"));
 
 // ---- gate.release ----
 
@@ -387,7 +389,7 @@ export async function release(ctx: GateCtx, input: In): Promise<unknown> {
   const kept = result === undefined || result === null ? undefined : JSON.stringify(result);
   // only a chat turn, or an agent that asked its person, waits for the answer, and a secret is never kept: vault.* calls resume the turn with "approved" only
   if (kept !== undefined && (h.threadId !== undefined || h.askedBy !== undefined) && !h.capName.startsWith("vault."))
-    h.result = kept.length <= 100_000 ? result : { truncated: true };
+    h.result = kept.length <= 100_000 ? forAsker(h.capName, result) : { truncated: true };
   settle(ctx, h, "approved", claims.by);
   addStepTargets(ctx, h);
   await cancelSchedules(ctx, h);
@@ -396,6 +398,13 @@ export async function release(ctx: GateCtx, input: In): Promise<unknown> {
   emitGate(ctx, "gate.approved", h, { by: claims.by, forPerson: claims.forPerson ?? undefined });
   await resumeRun(ctx, h);
   return { result: result ?? null };
+}
+
+/** What the agent that asked is told of the answer. An invitation link lets whoever holds it join, and what an agent knows the whole chat can ask it for: only the person who pressed gets the link. */
+function forAsker(cap: string, result: unknown): unknown {
+  if (!cap.startsWith("members.invites.") || typeof result !== "object" || result === null || !("link" in result)) return result;
+  const { link: _link, ...rest } = result;
+  return { note: "The invitation is made. Its link is shown to only the person who allowed this, on the card in the chat. They send it on; you can not read it.", ...rest };
 }
 
 /** Mail the sending window or a set time keeps back has not gone yet: the card's task says when it leaves, so it never reads "Sent". */
@@ -481,6 +490,8 @@ function roleAbove(h: Hold): Assignee | null {
 
 export async function expire(ctx: GateCtx, input: In): Promise<unknown> {
   const h = getHold(ctx, input.holdId);
+  // the server stopped while it ended this one: its timer runs again and does the rest
+  if (h.state === "expired" && isTrustedService(ctx.principal)) return dropped(ctx, h);
   if (h.state !== "held")
     raise(ctx, "validation.precondition_failed", `This hold is ${h.state} already.`, {
       reason: "not_held",
@@ -491,7 +502,6 @@ export async function expire(ctx: GateCtx, input: In): Promise<unknown> {
   const now = ctx.now();
   if (h.expiresAt > now)
     raise(ctx, "validation.precondition_failed", "It is not due yet.", { reason: "not_due", expiresAt: h.expiresAt });
-  const a = actOf(h.act);
 
   // 'escalate': once, to the delegate or the role above; nobody to pass it to means the act is dropped, never sent
   if (h.rule.onTimeout === "escalate" && h.escalatedAt === undefined && ctx.call) {
@@ -531,13 +541,18 @@ export async function expire(ctx: GateCtx, input: In): Promise<unknown> {
     }
   }
   settle(ctx, h, "expired", "system");
+  return dropped(ctx, h);
+}
+
+/** What follows once a hold ran out of time: its card closes, and who waits on it is told. Safe to do twice. */
+async function dropped(ctx: GateCtx, h: Hold): Promise<unknown> {
   await cancelSchedules(ctx, h);
   saveHold(ctx.db, h);
   if (ctx.call) {
     try {
-      await ctx.call("tasks.withdraw", { taskId: h.taskId, note: `Timed out: ${a.title} was not sent.` });
-    } catch {
-      /* already closed */
+      await ctx.call("tasks.withdraw", { taskId: h.taskId, note: `Timed out: ${actOf(h.act).title} was not sent.` });
+    } catch (e) {
+      ctx.log?.warn("gate.expired_card_open", { holdId: h.id, taskId: h.taskId, error: e instanceof Error ? e.message : "unknown" });
     }
   }
   emitGate(ctx, "gate.expired", h, { outcome: "dropped" });

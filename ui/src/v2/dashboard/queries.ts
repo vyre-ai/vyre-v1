@@ -25,7 +25,7 @@ export interface PageAnswer {
 }
 export interface Meaning {
   sentence: string;
-  rule: { kind: "records" | "typed"; type?: string; by?: string };
+  rule: { kind: "records" | "typed" | "tasks"; type?: string; by?: string };
   keeper?: string;
 }
 export interface NumberInfo {

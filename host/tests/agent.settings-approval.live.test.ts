@@ -122,6 +122,21 @@ test("an agent changing only its own model runs with no hold and agent.toml carr
   }
 });
 
+test("an agent the server gave a folder: the agent and its person open it, and it has its place like any other", async () => {
+  const d = await boot(seededDir());
+  try {
+    const { folderId, tomlFileId } = d.db!.all("SELECT folderId, tomlFileId FROM agents_agent WHERE id = 'agt_scout'")[0] as { folderId: string; tomlFileId: string };
+    for (const [who, token] of [["the agent", AGENT], ["its person", NOAH]] as const) {
+      const read = await call(d, "/v1/files/read", { fileId: tomlFileId }, token);
+      assert.equal(read.status, 200, `${who}: ${JSON.stringify(read.error)}`);
+    }
+    const home = d.db!.all("SELECT * FROM access_resources WHERE id = ?", folderId)[0] as Record<string, unknown>;
+    assert.equal(home["owner_id"], "usr_noah", "the folder is its person's, not the server's");
+  } finally {
+    await d.stop();
+  }
+});
+
 test("the same agent changing its tools is still held", async () => {
   const d = await boot(seededDir());
   try {

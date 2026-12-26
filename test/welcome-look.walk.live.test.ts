@@ -17,25 +17,26 @@ test("the words from the person's folders are shown first, and a line pressed ne
   // the agent wakes with a Claude sign-in found on this computer; no test signs in to a real account
   const claude: Record<string, unknown> = { local_signins: { claudeCode: true, codex: false }, subscription_start: { flowId: "f1", needsCode: false }, subscription_complete: { provider: { id: "p1" } } };
   for (const [name, out] of Object.entries(claude)) await page.route(`**/v1/providers/${name}*`, (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ data: out }) }));
-  await page.addInitScript(({ mine, site }) => {
-    const chat = { provider: "claude", sessionId: "c1", sessionKey: "claude:c1", title: "Fix the header", projectPath: "/Users/me/lakeside", updatedAt: "2026-12-20T10:00:00Z" };
+  await page.addInitScript(({ mine, site, work }) => {
+    const chat = { provider: "claude", sessionId: "c1", sessionKey: "claude:c1", title: "Fix the header", account: "~/.claude", projectPath: "/Users/me/lakeside", updatedAt: "2026-12-20T10:00:00Z" };
+    const other = { ...chat, sessionId: "c2", sessionKey: "claude:c2", title: "Write the invoice", account: "~/.claude-work" };
     const text = [["user", "Can you fix the header?"], ["assistant", "Done."]]
       .map(([role, words], i) => JSON.stringify({ type: role, uuid: `m${i}`, sessionId: "c1", cwd: "/Users/me/lakeside", timestamp: `2026-12-20T10:0${i}:00Z`, message: { role, content: words } })).join("\n");
-    const item = (key: string) => ({ key, kind: "instructions", name: "CLAUDE.md", bytes: 200 });
+    const item = (key: string, account?: string) => ({ key, kind: "instructions", name: "CLAUDE.md", bytes: 200, account });
     const folder = { place: null, gone: false, gitOriginUrl: null, updatedAt: null };
     (window as unknown as { __TAURI__: unknown }).__TAURI__ = { core: { invoke: async (cmd: string, a?: { key?: string }) => {
       if (cmd === "session_apps") return ["claude"];
       if (cmd === "session_unreadable") return [];
-      if (cmd === "discover_session_sources") return [chat];
+      if (cmd === "discover_session_sources") return [chat, other];
       if (cmd === "read_session_source") return { source: chat, text };
       if (cmd === "discover_folders") return [
-        { ...folder, key: "you", kind: "you", name: "you", chats: [], items: [item("mine")] },
-        { ...folder, key: "site", kind: "project", name: "lakeside", chats: ["claude:c1"], items: [item("site")] },
+        { ...folder, key: "you", kind: "you", name: "you", chats: [], items: [item("mine", "~/.claude"), item("work", "~/.claude-work")] },
+        { ...folder, key: "site", kind: "project", name: "lakeside", chats: ["claude:c1", "claude:c2"], items: [item("site")] },
       ];
-      if (cmd === "read_folder_item") return [{ path: "CLAUDE.md", text: a?.key === "mine" ? mine : site }];
+      if (cmd === "read_folder_item") return [{ path: "CLAUDE.md", text: a?.key === "mine" ? mine : a?.key === "work" ? work : site }];
       throw new Error(`not in this stand-in: ${cmd}`);
     } } };
-  }, { mine: MINE, site: SITE });
+  }, { mine: MINE, site: SITE, work: "Invoices go out on Friday." });
 
   await page.goto(w.on);
   await toKey(page);
@@ -50,7 +51,7 @@ test("the words from the person's folders are shown first, and a line pressed ne
   await page.locator('.lay.on [data-a="bring"]:not([disabled])').waitFor();
   await picture(page, "look-0-pick");
   assert.match(await page.locator(".v2-welcome .under .lay.on").innerText(), /You see them first/);
-  assert.match(await page.locator(".v2-welcome .under .lay.on").innerText(), /Vyre looked only in its usual folder/);
+  assert.match(await page.locator(".v2-welcome .under .lay.on").innerText(), /Bring 2 chats/);
   await page.click(".v2-welcome .sun");
   for (const width of [1000, 420]) {
     await page.setViewportSize({ width, height: 800 });
@@ -59,6 +60,9 @@ test("the words from the person's folders are shown first, and a line pressed ne
   await page.click(".v2-welcome .sun");
   await picture(page, "look-0-pick-420");
   await page.setViewportSize({ width: 1280, height: 800 });
+  await page.getByRole("button", { name: /claude-work/ }).click();
+  await page.getByRole("button", { name: "Bring 1 chat" }).waitFor();
+  await picture(page, "look-0-pick-one-off");
   await page.locator('.lay.on [data-a="bring"]').click();
   await page.locator(".wl-ll mark").waitFor();
   await picture(page, "look-1-light");
@@ -86,6 +90,6 @@ test("the words from the person's folders are shown first, and a line pressed ne
   const all = sent.join("\n");
   assert.match(all, /Ask before you publish anything/);
   assert.match(all, /Astro/, "the project's own instructions came with its first chat");
-  assert.doesNotMatch(all, /4411|ghp_/);
+  assert.doesNotMatch(all, /4411|ghp_|Invoices|claude:c2/);
   assert.deepEqual(w.broke, []);
 });

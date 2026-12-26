@@ -1,7 +1,9 @@
 // Finds what a person has set up around their work with AI apps on this computer: for each project folder its chats, instructions, skills and saved memory, and what they use in every project.
 // Read only. The page gets names and sizes; the text of one thing is read by its key, after the person chose it. Shortcuts that lead out of a folder are not followed.
+use crate::folder_pointed::{pointed, HOPS, MOST};
 use crate::session_files::{contained_file, contained_files};
 use crate::session_find::{all_found, Homes, SessionSource};
+use crate::session_place::{from_home, inside, is_top, plain};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -24,6 +26,8 @@ pub struct FolderItem {
     pub kind: &'static str,
     pub name: String,
     pub bytes: u64,
+    /// The folder of the Claude account it belongs to (~/.claude, ~/.claude-work); nothing for what belongs to none.
+    pub account: Option<String>,
     /// The file, or a skill's folder; and the folder it must stay inside. Neither crosses to the page.
     #[serde(skip_serializing)]
     path: PathBuf,
@@ -56,8 +60,8 @@ pub struct FolderFile {
 
 /// A copy that Claude Code made of a project to work in belongs to that project.
 fn project_of(cwd: &str) -> &str {
-    let cwd = cwd.find(WORKTREES).map_or(cwd, |at| &cwd[..at]);
-    if cwd.len() > 1 { cwd.trim_end_matches('/') } else { cwd }
+    let cwd = cwd.replace('\\', "/").find(WORKTREES).map_or(cwd, |at| &cwd[..at]);
+    if is_top(cwd) { cwd } else { cwd.trim_end_matches(['/', '\\']) }
 }
 
 /// The folder's name as Claude Code writes it for the place where it keeps the chats and the memory.
@@ -76,6 +80,8 @@ fn file_name(path: &Path) -> String {
 /// The things found for one folder. The same file reached by two names counts once.
 struct Items<'a> {
     folder: &'a str,
+    /// Whose things are being added now.
+    account: Option<String>,
     seen: HashSet<PathBuf>,
     out: Vec<FolderItem>,
 }
@@ -84,13 +90,39 @@ impl Items<'_> {
     fn add(&mut self, kind: &'static str, name: String, bytes: u64, path: PathBuf, root: &Path) {
         if bytes == 0 || !self.seen.insert(path.clone()) { return; }
         let key = format!("{}|{kind}|{}", self.folder, self.out.len());
-        self.out.push(FolderItem { key, kind, name, bytes, path, root: root.to_path_buf() });
+        self.out.push(FolderItem { key, kind, name, bytes, account: self.account.clone(), path, root: root.to_path_buf() });
     }
 
     fn text(&mut self, kind: &'static str, root: &Path, file: &Path) {
         let (Ok(root), Ok(real)) = (root.canonicalize(), file.canonicalize()) else { return; };
         if !contained_file(&root, &real) || size(&real) > MAX_TEXT { return; }
         self.add(kind, file_name(file), size(&real), real, &root);
+    }
+
+    /// An instruction file and the files it points to, each only from inside this same folder and named by its place in it.
+    fn instructions(&mut self, homes: &Homes, root: &Path, file: &Path) {
+        self.text("instructions", root, file);
+        let (Ok(root), Ok(first)) = (root.canonicalize(), file.canonicalize()) else { return; };
+        // an account can keep its folder inside this one, and its files are its own
+        let others: Vec<PathBuf> = homes.claudes().filter_map(|(r, _)| r.canonicalize().ok()).filter(|r| *r != root && r.starts_with(&root)).collect();
+        let (mut now, mut room) = (vec![first], MOST);
+        for _ in 0..HOPS {
+            let mut next = Vec::new();
+            for from in now {
+                if !contained_file(&root, &from) || size(&from) > MAX_TEXT { continue; }
+                let Ok(text) = std::fs::read_to_string(&from) else { continue; };
+                for path in pointed(&text) {
+                    let Some(real) = from.parent().and_then(|dir| dir.join(&path).canonicalize().ok()) else { continue; };
+                    let Ok(place) = real.strip_prefix(&root) else { continue; };
+                    let hidden = place.components().any(|c| { let c = c.as_os_str().to_string_lossy(); c.starts_with('.') && c != ".claude" });
+                    if hidden || room == 0 || self.seen.contains(&real) || !contained_file(&root, &real) || size(&real) > MAX_TEXT || others.iter().any(|o| real.starts_with(o)) { continue; }
+                    self.add("instructions", inside(place), size(&real), real.clone(), &root);
+                    room -= 1;
+                    next.push(real);
+                }
+            }
+            now = next;
+        }
     }
 
     fn skills(&mut self, root: &Path, dir: &Path) {
@@ -128,21 +160,22 @@ fn skill_files(folder: &Path) -> Vec<PathBuf> {
 }
 
 /// The folders Claude Code was used in, from its own list: chats are thrown away after a while, the instructions and the memory stay. Only the folder names are taken from that file.
-fn known_folders(home: &Path) -> Vec<String> {
-    let file = home.join(".claude.json");
-    if size(&file) > MAX_SETTINGS { return Vec::new(); }
+fn known_folders(file: &Path) -> Vec<String> {
+    if size(file) > MAX_SETTINGS { return Vec::new(); }
     let Some(all) = std::fs::read_to_string(file).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) else { return Vec::new(); };
-    all.get("projects").and_then(Value::as_object).map(|p| p.keys().cloned().collect()).unwrap_or_default()
+    all.get("projects").and_then(Value::as_object).map(|p| p.keys().map(|folder| plain(folder)).collect()).unwrap_or_default()
 }
 
 fn yours(home: &Path, homes: &Homes) -> Folder {
-    let mut items = Items { folder: "you", seen: HashSet::new(), out: Vec::new() };
-    if let Some(claude) = &homes.claude {
-        items.text("instructions", claude, &claude.join("CLAUDE.md"));
+    let mut items = Items { folder: "you", account: None, seen: HashSet::new(), out: Vec::new() };
+    for (claude, account) in homes.claudes() {
+        items.account = Some(account.to_string());
+        items.instructions(homes, claude, &claude.join("CLAUDE.md"));
         items.skills(claude, &claude.join("skills"));
         // what was remembered while working in no project at all
         items.memory(claude, &claude.join("projects").join(claude_name(&home.to_string_lossy())).join("memory"));
     }
+    items.account = None;
     if let Some(codex) = &homes.codex { items.text("instructions", codex, &codex.join("AGENTS.md")); }
     Folder { key: "you".into(), kind: "you", items: items.out, ..Folder::default() }
 }
@@ -150,12 +183,13 @@ fn yours(home: &Path, homes: &Homes) -> Folder {
 fn project(cwd: &str, chats: &[&SessionSource], home: &Path, homes: &Homes) -> Folder {
     let path = Path::new(cwd);
     let key = format!("folder:{cwd}");
-    let mut items = Items { folder: &key, seen: HashSet::new(), out: Vec::new() };
-    for name in ["CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md", "AGENTS.md"] { items.text("instructions", path, &path.join(name)); }
+    let mut items = Items { folder: &key, account: None, seen: HashSet::new(), out: Vec::new() };
+    for name in ["CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md", "AGENTS.md"] { items.instructions(homes, path, &path.join(name)); }
     items.skills(path, &path.join(".claude/skills"));
-    if let Some(claude) = &homes.claude {
+    for (claude, account) in homes.claudes() {
+        items.account = Some(account.to_string());
         // the memory sits beside the chats, so it is found for a folder that is gone too
-        let mut places: Vec<PathBuf> = chats.iter().filter(|s| s.provider == "claude").filter_map(|s| Path::new(&s.transcript_path).parent().map(Path::to_path_buf)).collect();
+        let mut places: Vec<PathBuf> = chats.iter().filter(|s| s.provider == "claude").filter_map(|s| Path::new(&s.transcript_path).parent().map(Path::to_path_buf)).filter(|p| p.starts_with(claude)).collect();
         places.push(claude.join("projects").join(claude_name(cwd)));
         places.sort();
         places.dedup();
@@ -165,7 +199,7 @@ fn project(cwd: &str, chats: &[&SessionSource], home: &Path, homes: &Homes) -> F
     Folder {
         kind: "project",
         name: file_name(path),
-        place: Some(path.strip_prefix(home).map_or_else(|_| cwd.to_string(), |rest| format!("~/{}", rest.display()))),
+        place: Some(from_home(cwd, &home.to_string_lossy())),
         gone: !path.is_dir(),
         git_origin_url: chats.iter().find_map(|s| s.git_origin_url.clone()),
         updated_at: newest.map(|n| n.to_string()),
@@ -177,8 +211,8 @@ fn project(cwd: &str, chats: &[&SessionSource], home: &Path, homes: &Homes) -> F
 
 /// What is used everywhere first, then the folders with the newest chat on top, then the chats without a folder. Nothing empty is listed.
 pub fn folders(home: &Path, homes: &Homes, chats: &[SessionSource]) -> Vec<Folder> {
-    let home = home.canonicalize().unwrap_or_else(|_| home.to_path_buf());
-    let nowhere = |cwd: &str| cwd == "/" || Path::new(cwd) == home;
+    let home = PathBuf::from(plain(&home.canonicalize().unwrap_or_else(|_| home.to_path_buf()).to_string_lossy()));
+    let nowhere = |cwd: &str| is_top(cwd) || Path::new(cwd) == home;
     let mut by: BTreeMap<String, Vec<&SessionSource>> = BTreeMap::new();
     let mut loose = Vec::new();
     for chat in chats {
@@ -187,9 +221,11 @@ pub fn folders(home: &Path, homes: &Homes, chats: &[SessionSource]) -> Vec<Folde
             None => loose.push(chat.session_key.clone()),
         }
     }
-    for cwd in known_folders(&home) {
+    // a further account keeps its list inside its own folder
+    let lists = std::iter::once(home.join(".claude.json")).chain(homes.claudes().map(|(root, _)| root.join(".claude.json")));
+    for cwd in lists.flat_map(|list| known_folders(&list)) {
         let cwd = project_of(&cwd);
-        if !nowhere(cwd) { by.entry(cwd.to_string()).or_default(); }
+        if !nowhere(cwd) && !homes.in_account(cwd) { by.entry(cwd.to_string()).or_default(); }
     }
     let mut projects: Vec<Folder> = by.iter().map(|(cwd, chats)| project(cwd, chats, &home, homes)).collect();
     projects.sort_by_key(|f| std::cmp::Reverse(f.updated_at.as_ref().and_then(|at| at.parse::<u64>().ok())));
@@ -210,7 +246,7 @@ pub fn read_item(item: &FolderItem) -> Result<Vec<FolderFile>, String> {
         let bytes = std::fs::read(&real).map_err(|_| "This could not be read.".to_string())?;
         // a picture beside a skill is passed over
         let Ok(text) = String::from_utf8(bytes) else { continue; };
-        out.push(FolderFile { path: real.strip_prefix(base).unwrap_or(&real).to_string_lossy().into_owned(), text });
+        out.push(FolderFile { path: inside(real.strip_prefix(base).unwrap_or(&real)), text });
     }
     if out.is_empty() { Err(gone()) } else { Ok(out) }
 }

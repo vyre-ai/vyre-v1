@@ -24,7 +24,8 @@ export function closedOnShelves(store: AccessStore, placement: ReadonlyMap<strin
     if (store.resources.get(key.slice(key.indexOf(":") + 1))?.parentId !== shelf) continue;
     const way = upward(store, prev.get(key) ?? null);
     const i = way.findIndex((r, n) => r.type === "folder" && way[n + 1]?.type === "record");
-    if (i >= 0 && way.slice(i).some(closed) && !upward(store, shelf).includes(way[i]!)) out.push(key);
+    // closed anywhere on the way up: the project, its folder, or only a folder inside it
+    if (i >= 0 && way.some(closed) && !upward(store, shelf).includes(way[i]!)) out.push(key);
   }
   return out;
 }

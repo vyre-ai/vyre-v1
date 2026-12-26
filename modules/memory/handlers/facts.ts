@@ -4,6 +4,7 @@
 // DECISION: where a fact lands follows "who accepts what" in spec 2.15: channel facts go straight to the project layer, run and Journey facts wait in proposed for the agent owner,
 //   everything from a chat goes to the asker's own layer and merges on its own only for a kind in the setting memory.auto_merge_kinds (default preference), or when the person typed it themselves.
 // DECISION: search is local and has no model call: BM25 over words, character trigrams for the "semantic" side, a small recency lift. The vector table of ARCH 6.10 is the same call shape and slots in later.
+import { tryRun } from "../../../lib/erase-agent.ts";
 import {
   chatFor,
   forgetSources,
@@ -407,6 +408,34 @@ export async function factsRemove(
   return { removed: removed.length };
 }
 
+/** One fact and everything that points at it, gone. The caller has asked about holds. */
+export function eraseFact(ctx: MemCtx, id: string, reason?: string): void {
+  // The line the trail keeps says that a fact was erased, by whom, when and where it lived. It never holds the words.
+  const r = rowsOf(ctx.db, "SELECT layer, owner_ref, agent_id, project_id FROM memory_facts WHERE id = ?", id)[0];
+  trail(ctx, {
+    action: "erase",
+    factId: id,
+    ...(r
+      ? {
+          layer: str(r["layer"]) as Layer,
+          ownerRef: str(r["owner_ref"]),
+          agentId: orNull(r["agent_id"]),
+          projectId: orNull(r["project_id"]),
+        }
+      : {}),
+    ...(reason ? { reason: reason } : {}),
+  });
+  ctx.db.run("DELETE FROM memory_fact_links WHERE fact_id = ?", id);
+  ctx.db.run("DELETE FROM memory_promotions WHERE fact_id = ?", id);
+  forgetSources(ctx.db, { kind: "fact", id });
+  ctx.db.run("DELETE FROM memory_vectors WHERE doc_kind = 'fact' AND doc_id = ?", id);
+  ctx.db.run("DELETE FROM memory_questions WHERE fact_a = ? OR fact_b = ?", id, id);
+  // where recall quoted it: the per-message record behind "Used N memories" and the thread's pointer log (the recall log is made on first use, so it may not be there yet)
+  ctx.db.run("DELETE FROM memory_pointer_log WHERE ref = ?", id);
+  tryRun(ctx.db, "DELETE FROM memory_recall_log WHERE kind = 'fact' AND ref = ?", id);
+  ctx.db.run("DELETE FROM memory_facts WHERE id = ?", id);
+}
+
 export async function erase(
   ctx: MemCtx,
   input: {
@@ -476,34 +505,7 @@ export async function erase(
   dropPages();
   await endRequests(ctx, all, "Erased");
   for (const id of all) {
-    // The line the trail keeps says that a fact was erased, by whom, when and where it lived. It never holds the words.
-    const r = rowsOf(ctx.db, "SELECT layer, owner_ref, agent_id, project_id FROM memory_facts WHERE id = ?", id)[0];
-    trail(ctx, {
-      action: "erase",
-      factId: id,
-      ...(r
-        ? {
-            layer: str(r["layer"]) as Layer,
-            ownerRef: str(r["owner_ref"]),
-            agentId: orNull(r["agent_id"]),
-            projectId: orNull(r["project_id"]),
-          }
-        : {}),
-      ...(input.reason ? { reason: input.reason } : {}),
-    });
-    ctx.db.run("DELETE FROM memory_fact_links WHERE fact_id = ?", id);
-    ctx.db.run("DELETE FROM memory_promotions WHERE fact_id = ?", id);
-    forgetSources(ctx.db, { kind: "fact", id });
-    ctx.db.run("DELETE FROM memory_vectors WHERE doc_kind = 'fact' AND doc_id = ?", id);
-    ctx.db.run("DELETE FROM memory_questions WHERE fact_a = ? OR fact_b = ?", id, id);
-    // where recall quoted it: the per-message record behind "Used N memories" and the thread's pointer log (the recall log is made on first use, so it may not be there yet)
-    ctx.db.run("DELETE FROM memory_pointer_log WHERE ref = ?", id);
-    try {
-      ctx.db.run("DELETE FROM memory_recall_log WHERE kind = 'fact' AND ref = ?", id);
-    } catch {
-      /* no recall yet */
-    }
-    ctx.db.run("DELETE FROM memory_facts WHERE id = ?", id);
+    eraseFact(ctx, id, input.reason);
   }
   ctx.emit("memory.erased", me, {
     count: all.size + pagesErased,

@@ -85,6 +85,26 @@ test('the ask: what needs the person, from tasks.needs_you; Allow and Deny are t
   await assert.rejects(bad.p.act('phone.approve', { id: 't1', choice: 0 }), /That needs the owner/);
 });
 
+const open = (): AskUi => ({ id: '', pick: {}, ev: false, more: false, how: false, say: false, notes: {}, done: '' });
+
+test('your own late task offers only Done, and Done is sent with tasks.act', async () => {
+  const w = world({ 'tasks.act': () => ({}), 'tasks.needs_you': () => ({ items: [{ task: { id: 't5', kind: 'work', state: 'todo', title: 'Pay the water bill', summary: 'The paper bill is on the fridge.', assigned: { kind: 'person', id: 'usr_me' } } }], total: 1 }) });
+  const d = (await w.p.get('phone.asks', {})) as Asks;
+  const a = d.asks[0]!;
+  assert.deepEqual([a.q, a.evS, a.only, a.ch, a.no], ['Pay the water bill', 'The paper bill is on the fridge.', { key: 'complete', label: 'Done' }, [], undefined]);
+  const html = viewAsk(d, open());
+  assert.match(html, /data-a="approve" data-id="t5">Done</);
+  assert.doesNotMatch(html, /Allow|Deny|data-a="pick"|data-a="say"/);
+  await w.p.act('phone.approve', { id: 't5', choice: 0, kind: 'work', key: a.only!.key });
+  assert.deepEqual(w.calls.filter((c) => c.cap === 'tasks.act' || c.cap === 'tasks.decide').map((c) => [c.cap, c.input]), [['tasks.act', { taskId: 't5', action: 'complete' }]]);
+});
+
+test('a request a role-mate already answered is not one that needs you', async () => {
+  const w = world({ 'tasks.needs_you': () => ({ items: [{ task: { id: 't1', kind: 'approve', title: 'Send it?' } }, { task: { id: 't2', kind: 'approve', state: 'done', title: 'Pay it?' }, handledBy: 'usr_ben' }], total: 2 }) });
+  const d = (await w.p.get('phone.asks', {})) as Asks;
+  assert.deepEqual([d.total, d.asks.map((a) => a.id)], [1, ['t1']]);
+});
+
 test('an ask keeps its task kind so the click can choose', async () => {
   const w = world({ 'tasks.needs_you': () => ({ items: [{ task: { id: 't1', kind: 'approve', title: 'Send it?' } }, { task: { id: 't2', kind: 'work', title: 'Version 3 is ready' } }], total: 2 }) });
   const a = (await w.p.get('phone.asks', {})) as Asks;

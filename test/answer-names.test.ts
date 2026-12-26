@@ -9,6 +9,7 @@ const KNOWN: Record<string, string> = {
   tsk_2shut: "task",
   thr_1open: "thread",
   thr_2shut: "thread",
+  chn_2shut: "channel",
   prj_1open: "project",
   prj_2shut: "project",
 };
@@ -53,6 +54,16 @@ test("a field nobody has looked at yet is left out, also deep in a line and on a
 });
 test("words beside the list still count", () => {
   assert.deepEqual(give("tasks.list", { tasks: [], summary: "Cedar pays 310k" }).reads, ["*"]);
+});
+test("an opened project only says which chat is its own: the chat is not read, nor its name seen", () => {
+  const project = { projectId: "prj_1open", title: "Harbour", channelId: "chn_2shut", threadId: "thr_2shut" };
+  const g = give("projects.get", { project });
+  assert.deepEqual(g.answer, { project });
+  assert.deepEqual(g.reads, ["project:prj_1open"]);
+  // words that belong to a chat still count, also in the same answer
+  const chats = [{ threadId: "thr_2shut", title: "Cedar pays 310k" }];
+  assert.deepEqual(give("projects.get", { project, chats }).reads, ["^names:thread:thr_2shut", "project:prj_1open"]);
+  assert.deepEqual(give("projects.get", { project: { ...project, chats } }).reads, ["^names:thread:thr_2shut", "project:prj_1open"]);
 });
 test("something opened counts as itself, and what hangs on it only as names", () => {
   const goal = { id: "gol_1aaaa", title: "Sell", why: "Pays 310k", projectId: "prj_2shut" };

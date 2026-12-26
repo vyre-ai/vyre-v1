@@ -2,6 +2,7 @@ import { eraseTables, eraseWhere, tryAll, tryRun } from "../../lib/erase-agent.t
 import type { EraseCtx, EraseIn, Footprint } from "../../lib/erase-agent.ts";
 // Automations module (lane L6). The host loads these handlers once the manifest status is live (ARCH 12.4).
 // `consumeEvent` is the trigger consumer the host runs for every event; `loadRunPlan` is what the executor reads for a Run of an Automation.
+import { askAboutUtc, keepTheirAnswer, moveToTheirClock, withdrawStaleAsk } from "./zone-ask.ts";
 import { onRunEnded } from "./handlers/trouble.ts";
 import type { RunEnded } from "./handlers/trouble.ts";
 import { setDocumentNetwork } from "./document-network.ts";
@@ -84,6 +85,26 @@ const TRIGGER_EVENTS: readonly string[] = [
 ];
 
 export const consumers = {
+  /** A person's time zone became known: what of theirs still runs on UTC is asked about. */
+  "automations.zone_known": {
+    on: ["settings.changed"],
+    run: (ctx: Ctx, event: { payload: Record<string, unknown> }) => askAboutUtc(ctx as unknown as AutoCtx, event.payload),
+  },
+  /** Move was pressed on that question. Keep ends the task as not approved, and nothing changes. */
+  "automations.zone_move": {
+    on: ["task.completed"],
+    run: (ctx: Ctx, event: { payload: Record<string, unknown> }) => moveToTheirClock(ctx as unknown as AutoCtx, event.payload),
+  },
+  /** Keep was pressed, or the card was closed another way: there is nothing left to take back. */
+  "automations.zone_keep": {
+    on: ["task.transitioned"],
+    run: (ctx: Ctx, event: { payload: Record<string, unknown> }) => keepTheirAnswer(ctx as unknown as AutoCtx, event.payload),
+  },
+  /** Changed or gone before the answer: the question is taken back. */
+  "automations.zone_ask_stale": {
+    on: ["automation.updated", "automation.deleted"],
+    run: (ctx: Ctx, event: { payload: Record<string, unknown> }) => withdrawStaleAsk(ctx as unknown as AutoCtx, event.payload),
+  },
   /** The Space's automations.* settings, copied here from settings.changed: a module reads only its own tables. */
   "automations.settings_sync": {
     on: ["settings.changed"],

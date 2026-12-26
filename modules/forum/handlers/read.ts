@@ -5,7 +5,7 @@ import { matching } from "../match.ts";
 import { NO_TOPIC, topicRow } from "../topics.ts";
 import { choicesOut } from "./choices.ts";
 import { filesOf } from "./files.ts";
-import { showable } from "./from-open.ts";
+import { mayShow } from "./from-open.ts";
 import { skillOn } from "./teach.ts";
 
 const LATEST = 2;
@@ -42,7 +42,6 @@ export function postOut(ctx: ForumCtx, r: PostRow, withText = false) {
     ...(files.length ? { files } : {}),
     ...(skill ? { skill } : {}),
     ...(choices ? { choices } : {}),
-    ...(r.person === me && !skill && showable(r) ? { mayShow: true } : {}),
     reactions: names.map((reaction) => {
       const who = reactions.filter((x) => x.reaction === reaction).map((x) => x.by_id);
       return { reaction, count: who.length, mine: who.includes(ctx.principal.id), who };
@@ -139,8 +138,14 @@ export async function feed(
   const page = rows.slice(0, limit);
   given(ctx, page);
   const last = page.at(-1);
+  const asked = new Map<string, Promise<boolean>>();
+  const posts = [];
+  for (const r of page) {
+    const post = underRoot(ctx, r);
+    posts.push({ ...post, ...(await mayShow(ctx, r, post.replies, asked)) });
+  }
   return {
-    posts: page.map((r) => underRoot(ctx, r)),
+    posts,
     ...(rows.length > limit && last ? { next: `${last.active_at}:${last.id}` } : {}),
   };
 }
@@ -167,7 +172,7 @@ export async function get(ctx: ForumCtx, input: { postId: string }) {
   };
   given(ctx, [r]); // what is above and under a post is read by the same people
   return {
-    post: postOut(ctx, r, true),
+    post: { ...postOut(ctx, r, true), ...(await mayShow(ctx, r, below(r))) },
     above: above.map((x) => postOut(ctx, x)),
     replies: (kids.get(r.id) ?? []).map((x) => ({ ...postOut(ctx, x), replies: below(x), then: chain(x).map((y) => postOut(ctx, y)) })),
   };

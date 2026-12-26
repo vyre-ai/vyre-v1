@@ -235,7 +235,7 @@ fetch_release() {
   say "  Downloading Vyre Server $REL_VERSION"
   fetch "$url" "$TMP/release.tgz" 900 || die "could not download $url; nothing was installed."
   got=$(sha256_of "$TMP/release.tgz")
-  [ "$got" = "$sum" ] || die "the download does not match the signed release (wanted $sum, got $got); nothing was installed."
+  [ "$got" = "$sum" ] || die "A new version may just be coming out: try again in a few minutes. Nothing was installed, because the download does not match the signed release (wanted $sum, got $got)."
   say "  ok  the download matches the signed release"
   REL_TARBALL=$TMP/release.tgz
 }

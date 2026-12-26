@@ -29,6 +29,8 @@ export type Queries = {
   "shell.spaces": { in: void; out: SpaceRef[] | null };
   /** Search: agents, people, projects and places that match. Null: the shell searches its own projects and places. */
   "shell.search": { in: { q: string }; out: Hit[] | null };
+  /** where a task opens, or null when it is only its own words */
+  "shell.task": { in: { taskId: string }; out: { kind: string; id: string } | null };
   /** Every chat the person is in, newest first. Null: the product cannot say. */
   "shell.chats": { in: void; out: ChatRow[] | null };
   /** The people here by id, to name a chat nobody named. Null: the person may not list them. */

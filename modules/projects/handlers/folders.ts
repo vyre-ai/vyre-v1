@@ -9,7 +9,7 @@
 //             In a Personal Space the owner sees everything and no grant is written.
 import { UNIT_MS, loopYield } from "../../../lib/loop-budget.ts";
 import { tieStrays } from "./stray-folders.ts";
-import { call, codeOf, ensure, followProject, followRecord, kindOfPrincipal, projectByRecord, tolerant } from "../projections.ts";
+import { call, codeOf, ensure, followProject, followRecord, kindOfPrincipal, moveOfRecord, projectByRecord, tolerant } from "../projections.ts";
 import type { ProjectsCtx } from "../projections.ts";
 import { folderNameOf } from "./names.ts";
 import { makeProject, projectsRoot } from "./project.ts";
@@ -157,6 +157,7 @@ export async function ensureFolder(
 export async function adoptRecord(ctx: ProjectsCtx, type: string, recordId: string): Promise<Made | undefined> {
   ensure(ctx.db);
   if (projectByRecord(ctx.db, recordId)) return undefined;
+  if (moveOfRecord(ctx.db, recordId)) return undefined; // a channel is becoming this project, and it is finished there (from-channel.ts)
   const fields = await recordFields(ctx, type, recordId);
   if (!fields) return undefined;
   const folderId = await folderOfRecord(ctx, recordId, fstr(fields["folder"]));
@@ -208,7 +209,7 @@ export async function adoptRecord(ctx: ProjectsCtx, type: string, recordId: stri
 }
 
 /** Whether a person, agent or group still exists in the Space: false only when the Space says it is gone (removed or unknown); a call that fails any other way does not decide. */
-async function isHere(ctx: ProjectsCtx, id: string): Promise<boolean> {
+export async function isHere(ctx: ProjectsCtx, id: string): Promise<boolean> {
   const kind = kindOfPrincipal(id);
   if (!kind) return false;
   try {
@@ -652,7 +653,13 @@ export async function sweepNeeded(ctx: ProjectsCtx): Promise<boolean> {
     records += (await call<{ count: number }>(ctx, "records.counts", { type })).count ?? 0;
   }
   const projects = (ctx.db.all("SELECT COUNT(*) AS n FROM projects_project") as Array<{ n: number }>)[0]?.n ?? 0;
-  return records - marked.size > projects;
+  // a channel that is becoming a project has its record before its project, and is finished elsewhere (move-channels.ts)
+  const halfMade = (
+    ctx.db.all(
+      "SELECT COUNT(DISTINCT recordId) AS n FROM projects_from_channel WHERE recordId IS NOT NULL AND recordId NOT IN (SELECT recordId FROM projects_project)",
+    ) as Array<{ n: number }>
+  )[0]?.n ?? 0;
+  return records - marked.size - halfMade > projects;
 }
 
 /**

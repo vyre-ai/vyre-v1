@@ -5,6 +5,7 @@
 import { NAMES_ITS_SITE } from "../../../lib/site-live-words.ts";
 import { theirsAlone } from "./theirs.ts";
 import { standsFor } from "../stands.ts";
+import { onlyChanges } from "../stands-moves.ts";
 import { asWritten, rehash } from "../stands-mail.ts";
 const CLOSED_WORDS = "It may contain words from something not everyone can open. Allow it only if whoever will see it may read them.";
 const CHANGED_LATER = "This changed while it waited, so nothing was sent. Read it again, then allow it.";
@@ -456,7 +457,7 @@ export async function park(ctx: GateCtx, input: In): Promise<unknown> {
   const page = input.page as { name?: string; seenBy: { kind: string; id: string }[] } | undefined;
   if (page?.name) names.page = { name: visibleText(page.name, 40), seenBy: await readerNames(ctx, page.seenBy) };
   const opens = input.opens as { name: string; seenBy: { kind: string; id: string }[] } | undefined;
-  if (opens) names.opens = { name: visibleText(opens.name, 40), to: await readerNames(ctx, opens.seenBy) };
+  if (opens) names.opens = { name: visibleText(opens.name, 40), to: await readerNames(ctx, opens.seenBy), ...((await onlyChanges(ctx, input.capName, input.input, { principal, actingFor: input.actingFor })) ? { change: true } : {}) };
   // somebody put in or taken out of a chat, channel, group or project: a card that can not say who and where is never made
   // a Vault key has its own words
   const shared = told.capName === "access.share" ? String((told.input as { resource?: { type?: unknown } } | null)?.resource?.type) : "";
@@ -480,7 +481,7 @@ export async function park(ctx: GateCtx, input: In): Promise<unknown> {
   const sentence = rest
     ? cut(`${agentSays || "An agent"} wants to delete the rest in this job. ${await soFar(ctx, rest)}`, 160)
     : agentSays
-    ? cut(holdSentence(agentSays, told.capName, told.input, names), routine ? 600 : names.tables ? 1000 : 120 - whenSaid.length) + whenSaid
+    ? cut(holdSentence(agentSays, told.capName, told.input, names), routine ? 600 : names.tables ? 1000 : told.capName === "members.invites.create" ? 240 : 120 - whenSaid.length) + whenSaid
     : ask && names.setting
     ? cut(holdSentence(agentName, told.capName, told.input, names), 160 - whenSaid.length) + whenSaid
     : names.site || names.raise || names.budget
@@ -583,7 +584,7 @@ export async function park(ctx: GateCtx, input: In): Promise<unknown> {
   }
   if (ctx.schedule) {
     try {
-      hold.expireSchedule = await ctx.schedule(expiresAt, "gate.expire", { holdId: id });
+      hold.expireSchedule = await ctx.schedule(expiresAt, "gate.expire", { holdId: id }, { system: true });
     } catch {
       ctx.log?.warn("gate.timer_failed", { holdId: id, which: "expire" });
     }
@@ -595,7 +596,7 @@ export async function park(ctx: GateCtx, input: In): Promise<unknown> {
           subject: { type: "task", id: taskId },
           title: summary,
           collapseKey: `approval.backstop:${taskId}`,
-        });
+        }, { system: true });
       } catch {
         ctx.log?.warn("gate.timer_failed", { holdId: id, which: "backstop" });
       }

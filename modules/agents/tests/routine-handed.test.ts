@@ -339,7 +339,7 @@ test("the server stopped while the item was being made: it still comes, and only
       if (keys.has(key)) stopped();
       keys.add(key);
       const id = `tsk_cut${kept.length}`;
-      if (!first || there) kept.push({ id, state: "todo", source: i["source"] });
+      if (!first || there) kept.push({ id, state: "todo", source: i["source"], createdBy: "svc_host" });
       if (first) {
         first = false;
         throw new Error("the power went");

@@ -30,6 +30,7 @@ export const ERASE_CALLERS = [
   "host.hook.consumer.agents.trashed_notice",
   "agents.delete_preview",
   "agents.delete_for_good",
+  "agents.fresh_start.run", // asks what is on legal hold before it takes anything
 ] as const;
 
 const missing = (e: unknown): boolean => /no such (table|column)/i.test(e instanceof Error ? e.message : String(e));

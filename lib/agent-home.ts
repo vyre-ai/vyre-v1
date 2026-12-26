@@ -4,6 +4,8 @@
 export const OWNER_LEFT = "The owner left this Space";
 /** How the id of a question about an agent that lost its person begins (modules/agents/left-behind.ts). Its item is for the one person it asks. */
 export const LEFT_ASK = "lft_";
+/** The same for the word that a fresh start of the Space is stuck (modules/agents/handlers/fresh-start-stuck.ts): it can name an agent that is being deleted. */
+export const FRESH_STUCK = "fst_";
 
 export interface HomeFacts {
   kind: string;

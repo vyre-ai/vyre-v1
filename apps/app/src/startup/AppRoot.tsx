@@ -6,8 +6,9 @@ import { serviceSlugOfPath } from "../open-service/logic.ts";
 import { Component, Suspense, useEffect, useState } from "react";
 import { lazyPart } from "../../../../ui/src/Lazy/index.tsx";
 import type { ReactElement, ReactNode } from "react";
-import { States } from "../../../../ui/src/States/index.tsx";
 import { claimToken } from "../claim/logic.ts";
+import { CrashPage } from "./CrashPage.tsx";
+import { captures } from "../shell/report/ring.ts";
 import { RequestAccess, requestCodeOf } from "../join/RequestAccess.tsx";
 import { isV2Path, markV2Entry, onV2Entry } from "../v2/path.ts";
 import { keepsOld } from "../v2/front.ts";
@@ -54,21 +55,14 @@ export class RootBoundary extends Component<{ children: ReactNode }, { failed: b
   }
   // the component stack names the screen that looped or threw (a production build gives only a React error number otherwise)
   override componentDidCatch(error: Error, info?: { componentStack?: string | null }): void {
+    captures.noteError({ code: "crash", message: error.message.slice(0, 200) });
     console.error(
       `vyre root crashed: ${error.message.slice(0, 160)} ${(info?.componentStack ?? "").replace(/\s+/g, " ").slice(0, 600)}`,
     );
   }
   override render(): ReactNode {
     if (!this.state.failed) return this.props.children;
-    return (
-      <States
-        kind="error"
-        message="Vyre stopped working"
-        cause="Something went wrong and this window could not carry on. Retry starts it again."
-        retryable
-        onRetry={() => (globalThis as { location?: { assign(url: string): void } }).location?.assign("/")}
-      />
-    );
+    return <CrashPage />;
   }
 }
 

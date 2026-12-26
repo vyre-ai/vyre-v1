@@ -126,3 +126,34 @@ test("a report queued before the session opened is sent once it opens, not left 
     restore();
   }
 });
+
+test("the reporting rule is asked for when the sheet is opened, not when the page loads", async () => {
+  const win = Object.assign(new EventTarget(), {
+    Image: class {
+      set src(_v: string) {
+        /* never loads */
+      }
+    },
+  });
+  (globalThis as { window?: unknown }).window = win;
+  const restore = installDom();
+  const calls: string[] = [];
+  const call = (async (cap: string) => {
+    calls.push(cap);
+    return cap === "reports.policy_get" ? { policy: "on" } : {};
+  }) as unknown as CapCall;
+  try {
+    const root = await mount(createRoot, <ReportHost call={call} place="files" />);
+    await flush();
+    assert.deepEqual(calls, [], "a page load asks nothing");
+    win.dispatchEvent(Object.assign(new Event(REPORT_PROBLEM_EVENT), { detail: { traceId: "tr_1" } }));
+    await flush();
+    await flush();
+    assert.ok(find(root, "report-disclosure"), "the sheet is open");
+    assert.deepEqual(calls, ["reports.policy_get"]);
+    assert.equal(find(root, "report-share"), null, "the rule that arrived is on the open sheet: nothing to ask the person");
+  } finally {
+    delete (globalThis as { window?: unknown }).window;
+    restore();
+  }
+});

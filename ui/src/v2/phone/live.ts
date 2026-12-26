@@ -78,6 +78,9 @@ const askOf = (a: Ask, kind?: string): AskFull => ({
   reach: {},
   ...(kind === 'answer'
     ? { ch: [], reply: 'only' as const }
+    // a yes with nothing to refuse (your own open task): one button, no choices
+    : a.yes && !a.no
+    ? { ch: [], only: a.yes, reply: 'none' as const }
     : { ch: (a.yes && a.no ? [a.yes.label, a.no.label] : answersOf(kind ?? '').ch).map((n): [string, string] => [n, '']), no: 1, reply: 'none' as const }),
   done: 'Done.',
   // as on a computer (asksOf): a request that must be read whole is opened, never answered here
@@ -117,7 +120,7 @@ const projectOf = (g: GoalSnap): ProjectState => {
       ['Waiting', or(g.waiting ?? [], 'Nothing is waiting.')],
       ['Needs you', or(g.needs ?? [], 'Nothing needs you.')],
     ],
-    ...(g.drafted && g.pause?.may ? { draft: true, leadName: name(g.lead), ...(g.budget ? { budget: money(g.budget) } : {}) } : {}),
+    ...(g.drafted && g.pause?.may ? { draft: true, ...(g.held.length ? { allows: g.held } : {}), leadName: name(g.lead), ...(g.budget ? { budget: money(g.budget) } : {}) } : {}),
     ...(g.spent > 0 ? { spent: `${money(g.spent)}${budget}` } : {}),
     ...(g.automated && g.automated.now > 0 ? { automated: `${g.automated.now}% automated, up from ${g.automated.before}% last week.` } : {}),
   };
@@ -202,8 +205,10 @@ export const maps: LiveMaps = {
     'phone.asks': {
       ...shellAsks,
       out: async (raw, i): Promise<Asks> => {
-        const kinds = new Map((Array.isArray(rec(raw)['items']) ? (rec(raw)['items'] as unknown[]) : []).map(rec).map((x) => [str(rec(x['task'])['id']), str(rec(x['task'])['kind'])] as const));
-        const asks = (await through(shellAsks, raw, i) as Ask[]).map((a) => askOf(a, kinds.get(a.id)));
+        // a row a role-mate already answered is news, not something that needs you
+        const items = (Array.isArray(rec(raw)['items']) ? (rec(raw)['items'] as unknown[]) : []).map(rec).filter((x) => x['handledBy'] === undefined);
+        const kinds = new Map(items.map((x) => [str(rec(x['task'])['id']), str(rec(x['task'])['kind'])] as const));
+        const asks = (await through(shellAsks, { ...rec(raw), items }, i) as Ask[]).map((a) => askOf(a, kinds.get(a.id)));
         return { asks, total: asks.length };
       },
     },
@@ -356,7 +361,8 @@ export const maps: LiveMaps = {
       cap: 'tasks.act',
       input: (i) => {
         const k = answersOf(str(rec(i)['kind']));
-        return { taskId: str(rec(i)['id']), ...(rec(i)['no'] === true ? { action: k.no, note: reason(i) } : { action: k.yes }) };
+        const own = str(rec(i)['key']);
+        return { taskId: str(rec(i)['id']), ...(rec(i)['no'] === true ? { action: k.no, note: reason(i) } : { action: own || k.yes }) };
       },
       out: () => ({ ok: true, done: 'Done.' }),
     },

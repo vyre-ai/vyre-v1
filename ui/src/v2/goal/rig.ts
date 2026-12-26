@@ -54,13 +54,13 @@ export interface Rig {
   surface: ReturnType<typeof mount>;
 }
 
-export async function rig(view: string, start: string[] = [], theme: "light" | "dark" = "light", data?: DataProvider): Promise<Rig> {
+export async function rig(view: string, start: string[] = [], theme: "light" | "dark" = "light", data?: DataProvider, id = "calls"): Promise<Rig> {
   const f = fakeEl();
   const p = data ?? createSampleProvider(makeSample());
   const opens: SurfaceTarget[] = [];
   const actions: SurfaceAction[] = [];
   const clock = createTestClock();
-  const ctx: SurfaceCtx = { now: clock.now, later: clock.later, view, id: "calls", theme, start: ["still", ...start], data: p, onAction: (a) => void actions.push(a), onOpen: (t) => void opens.push(t) };
+  const ctx: SurfaceCtx = { now: clock.now, later: clock.later, view, id, theme, start: ["still", ...start], data: p, onAction: (a) => void actions.push(a), onOpen: (t) => void opens.push(t) };
   const surface = mount(f.el, ctx);
   await settle();
   const press = async (ga: string, k?: string, more: Record<string, string> = {}): Promise<void> => {

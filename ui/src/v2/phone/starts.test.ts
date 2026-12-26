@@ -36,6 +36,23 @@ test('the question page holds a drafted goal with only Start', async () => {
   await p.close();
 });
 
+const MAY = "Start also allows this without asking: Send anything to anyone.";
+for (const view of ["home", "ask"]) {
+  test(`beside Start stands what it allows, on the phone: ${view}`, async () => {
+    const p = await withHome(() => {}, {
+      "phone.home": { space: "Acme", needs: 0, asksApart: true, messages: 0, placeholder: "Ask", cards: [{ id: "g_draft", projectId: "g_draft", n: "Book 10 demo calls", word: true, num: "Draft", of: "", st: "", now: "", draft: true }] },
+      "phone.asks": { asks: [], total: 0 },
+      "phone.project": null,
+      "phone.plan": [],
+      "phone.pause": { may: true, draft: true, allows: ["Send anything to anyone"], live: false, paused: false, by: "", at: 0, budget: false },
+    }, ...(view === "ask" ? ["ask"] as const : []));
+    const at = view === "ask" ? ".ak-allows" : ".pca-start small";
+    await p.waitForSelector(at, { timeout: 5000 });
+    assert.equal(await text(p, at), MAY);
+    await p.close();
+  });
+}
+
 const LATE = {
   'phone.home': { space: 'Acme', needs: 0, asksApart: true, messages: 0, placeholder: 'Ask', cards: [{ id: 'g_late', projectId: 'g_late', n: 'Book 10 demo calls', num: '4', of: 'of 10 calls', st: '', now: '', missed: true }] },
   'phone.asks': { asks: [], total: 0 },

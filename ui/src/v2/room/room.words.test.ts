@@ -1,180 +1,142 @@
-// Half-written messages stay with the chat they were typed in, beside the ones that were sent and did not arrive.
-import assert from "node:assert/strict";
+// Words a person typed are never lost and never land in another chat: a line that drops, another chat opened while something is on its way.
 import test from "node:test";
-import { FRESH_MS, keepIn } from "../outbox.ts";
+import assert from "node:assert/strict";
+import type { SampleData } from "./sample.ts";
 import type { SurfaceCtx } from "../surface.ts";
-import { createSampleData } from "./sample.ts";
-import { boot, settle } from "./test-boot.ts";
+import type { Room } from "./room.ts";
+import { findAll } from "./vnode.ts";
+import { acts, boot, settle } from "./test-boot.ts";
 
-const disk = () => {
-  const m = new Map<string, string>();
-  return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
+type Get = SurfaceCtx["data"]["get"];
+/** Holds back or changes one kind of answer. */
+function bend(sample: SampleData, kind: "get" | "act", f: (name: string, input: unknown, go: () => Promise<unknown>) => Promise<unknown>): void {
+  const was = sample.data[kind].bind(sample.data) as Get;
+  sample.data[kind] = ((n: string, i: unknown) => f(n, i, () => was(n as never, i as never) as Promise<unknown>)) as never;
+}
+const threadOf = (i: unknown): string => (i as { thread?: string }).thread ?? "";
+const down = (): Promise<never> => Promise.reject(Object.assign(new Error("line down"), { code: "network" }));
+const open = async (room: Room, id: string): Promise<void> => {
+  await room.act("thread", { id });
+  await settle();
 };
-/** Two chats of one project, the first one open, on a server whose answers the test may hold back. */
-async function two(over: (d: SurfaceCtx["data"]) => Partial<SurfaceCtx["data"]> = () => ({})) {
-  const sample = createSampleData();
-  const { room } = await boot({ data: { ...sample.data, ...over(sample.data) } });
-  const a = room.state.view!.thread.id;
-  const b = room.state.threads.find((t) => t.id !== a)!.id;
-  return { room, a, b, go: (id: string) => room.act("thread", { id }) };
+
+async function waits(): Promise<{ room: Room; sample: SampleData; id: string }> {
+  const { room, sample } = await boot();
+  await open(room, "replies");
+  room.input("field", "and check the prices");
+  await room.act("send");
+  await settle();
+  return { room, sample, id: (acts(room, "queued-edit")[0]!.data as { id: string }).id };
 }
 
-test("what is half written in one chat is there again on return, and never in the other one", async () => {
-  keepIn(disk());
-  const { room, a, b, go } = await two();
-  room.input("field", "for the first");
-  await go(b);
+test("Edit on a waiting message gives the words back when the line drops right after", async () => {
+  const { room, sample, id } = await waits();
+  let cut = false;
+  bend(sample, "act", (n, _i, go) => go().then((r) => ((cut ||= n === "room.unsay"), r)));
+  bend(sample, "get", (n, _i, go) => (cut && n === "room.thread" ? down() : go()));
+  await room.act("queued-edit", { id });
+  assert.equal(room.state.draft, "and check the prices");
+});
+
+test("Edit on a waiting message, and another chat opened at once: the words are in the box of their own chat", async () => {
+  const { room, sample, id } = await waits();
+  let free = (): void => {};
+  bend(sample, "act", (n, _i, go) => (n === "room.unsay" ? new Promise<void>((r) => (free = r)).then(go) : go()));
+  const pressed = room.act("queued-edit", { id });
+  await settle();
+  await open(room, "list");
+  free();
+  await pressed;
   assert.equal(room.state.draft, "");
-  room.input("field", "for the second");
-  await go(a);
-  assert.equal(room.state.draft, "for the first");
-  await go(b);
-  assert.equal(room.state.draft, "for the second");
+  await open(room, "replies");
+  assert.equal(room.state.draft, "and check the prices");
 });
 
-test("a message that fails after the person moved on goes back to its own chat, before what was typed there since", async () => {
-  keepIn(disk());
-  let fail = (): void => undefined;
-  const { room, a, b, go } = await two((d) => ({
-    act: (n, i) => (n === "room.send" ? new Promise((_, no) => (fail = () => no(new Error("offline")))) : d.act(n, i)),
-  }));
-  room.input("field", "Call them");
-  void room.act("send");
-  await settle();
-  room.input("field", "on Monday");
-  await go(b);
-  room.input("field", "other words");
-  fail();
-  await settle();
-  assert.equal(room.state.draft, "other words");
-  await go(a);
-  assert.equal(room.state.draft, "Call them on Monday");
-  await go(b);
-  await go(a);
-  assert.equal(room.state.draft, "Call them on Monday", "said once, however often the chat is opened");
-});
-
-test("a message that grew too old to send by itself is shown beside what is half written, once", async () => {
-  const kept = disk();
-  keepIn(kept);
-  const { room, a, b, go } = await two();
-  room.input("field", "and bring the list");
-  await go(b);
-  kept.setItem("vyre.unsent", JSON.stringify([{ key: "k1", me: room.state.me, thread: a, text: "Call them", at: room.state.now! - FRESH_MS - 1 }]));
-  await go(a);
-  assert.equal(room.state.draft, "Call them and bring the list");
-  await go(b);
-  await go(a);
-  assert.equal(room.state.draft, "Call them and bring the list");
-});
-
-test("Enter while another chat is still opening does not send that chat's words to the one before", async () => {
-  keepIn(disk());
-  let hold = false;
-  let answer = (): void => undefined;
-  const sent: unknown[] = [];
-  const { room, a, b, go } = await two((d) => ({
-    get: (n, i) => (hold && n === "room.thread" ? new Promise<void>((r) => (answer = r)).then(() => d.get(n, i)) : d.get(n, i)),
-    act: (n, i) => (n === "room.send" && sent.push(i), d.act(n, i)),
-  }));
-  await go(b);
-  room.input("field", "only for the second");
-  await go(a);
-  hold = true;
-  const opening = go(b);
-  await settle();
-  room.key("field", "Enter");
-  await settle();
-  assert.deepEqual(sent, []);
-  hold = false;
-  answer();
-  await opening;
-  assert.equal(room.state.draft, "only for the second");
-});
-
-test("a link to another chat of the project takes the box along: words stay with their chat, and what is sent goes to the one shown", async () => {
-  keepIn(disk());
-  const sent: { thread?: string; text?: string }[] = [];
-  const { room, a, b } = await two((d) => ({ act: (n, i) => (n === "room.send" && sent.push(i as { thread: string; text: string }), d.act(n, i)) }));
-  room.input("field", "for the first");
-  room.setCtx({ view: b });
-  await settle();
-  assert.equal(room.state.view?.thread.id, b);
-  assert.equal(room.state.draft, "");
-  room.input("field", "for the second");
-  void room.act("send");
-  await settle();
-  assert.deepEqual(sent.map((s) => [s.thread, s.text]), [[b, "for the second"]]);
-  room.setCtx({ view: a });
-  await settle();
-  assert.equal(room.state.draft, "for the first");
-});
-
-for (const [how, move] of [
-  ["a link", (r: Awaited<ReturnType<typeof two>>, id: string) => void r.room.setCtx({ view: id })],
-  ["the list", (r: Awaited<ReturnType<typeof two>>, id: string) => void r.go(id)],
+for (const [when, typed, want] of [
+  ["before what was typed since", "next", "/btw how many? next"],
+  ["once, when nothing was typed since", "", "/btw how many?"],
 ] as const)
-  test(`by ${how}: back in the first chat before the second one has opened, the first stays, and its words go to it`, async () => {
-    keepIn(disk());
-    let hold = "";
-    let answer = (): void => undefined;
-    const sent: { thread: string; text: string }[] = [];
-    const it = await two((d) => ({
-      get: (n, i) => (n === "room.thread" && (i as { thread: string }).thread === hold ? new Promise<void>((r) => (answer = r)).then(() => d.get(n, i)) : d.get(n, i)),
-      act: (n, i) => (n === "room.send" && sent.push(i as { thread: string; text: string }), d.act(n, i)),
-    }));
-    const { room, a, b } = it;
-    hold = b;
-    move(it, b);
+  test(`a side question that did not go out comes back ${when}`, async () => {
+    const { room, sample } = await boot();
+    let fail = (): void => {};
+    bend(sample, "act", (n, _i, go) => (n === "room.aside.ask" ? new Promise((_r, no) => (fail = () => no(new Error("line down")))) : go()));
+    room.input("field", "/btw how many?");
+    const sent = room.act("send");
     await settle();
-    room.input("field", "typed for the second");
-    room.key("field", "Enter");
-    await settle();
-    assert.equal(room.state.notice, "The chat is still opening.");
-    assert.deepEqual(sent, []);
-    move(it, a);
-    await settle();
-    answer();
-    await settle();
-    assert.equal(room.state.view?.thread.id, a);
-    assert.equal(room.state.notice, null, "nothing is opening any more");
-    room.input("field", "for the first");
-    void room.act("send");
-    await settle();
-    assert.deepEqual(sent.map((s) => [s.thread, s.text]), [[a, "for the first"]]);
-    hold = "";
-    move(it, b);
-    await settle();
-    assert.equal(room.state.view?.thread.id, b);
-    assert.equal(room.state.draft, "typed for the second");
+    room.input("field", typed);
+    fail();
+    await sent;
+    assert.equal(room.state.draft, want);
   });
 
-test("a rename that arrives while another chat is opening does not stop that one from opening", async () => {
-  keepIn(disk());
-  let renamed = (): void => undefined;
-  let answer = (): void => undefined;
-  let hold = "";
-  const { room, b, go } = await two((d) => ({
-    get: (n, i) => {
-      if (n === "chatmenu.chat") return Promise.resolve({ threadId: i?.["threadId"], title: "First", members: [] });
-      return n === "room.thread" && i?.["thread"] === hold ? new Promise<void>((r) => (answer = r)).then(() => d.get(n, i)) : d.get(n, i);
-    },
-    act: (n, i) => (n.startsWith("chatmenu.") ? new Promise((r) => (renamed = () => r({ ok: true }))) : d.act(n, i)),
-  }));
-  await room.act("cmopen");
+test("a side question that did not go out is in its own chat when another was opened meanwhile", async () => {
+  const { room, sample } = await boot();
+  let fail = (): void => {};
+  bend(sample, "act", (n, _i, go) => (n === "room.aside.ask" ? new Promise((_r, no) => (fail = () => no(new Error("line down")))) : go()));
+  room.input("field", "/btw how many?");
+  const sent = room.act("send");
   await settle();
-  await room.act("cmact", { k: "rename" });
-  room.input("cmname", "First again");
-  room.key("menu", "Enter");
+  await open(room, "list");
+  fail();
+  await sent;
+  assert.equal(room.state.draft, "");
+  await open(room, "v3");
+  assert.equal(room.state.draft, "/btw how many?");
+});
+
+/** What the "What should it keep?" box shows in the chat that is open. */
+async function keepBox(room: Room): Promise<{ value: string; type(words: string): void }> {
+  if (room.state.pop !== "model") await room.act("pop", { kind: "model" });
+  const box = findAll(room.tree(), (v) => v.attrs?.["id"] === "rm-keep")[0]!;
+  return { value: String(box.attrs?.["value"] ?? ""), type: (words) => void room.input(`own:${box.data!["own"]}`, words) };
+}
+const full = async (): Promise<{ room: Room; sample: SampleData; acted: unknown[] }> => {
+  const acted: unknown[] = [];
+  const { room, sample } = await boot();
+  bend(sample, "get", (n, _i, go) => (n === "room.full" ? Promise.resolve({ pct: 82 }) : go()));
+  bend(sample, "act", (n, i, go) => (n === "room.compact" ? (acted.push(i), Promise.resolve({ ok: true })) : go()));
+  await open(room, "list");
+  await open(room, "v3");
+  return { room, sample, acted };
+};
+
+test("what Compact should keep stays with the chat it was written about", async () => {
+  const { room, acted } = await full();
+  (await keepBox(room)).type("the lease questions");
+  await open(room, "list");
+  assert.equal((await keepBox(room)).value, "", "it is not shown under another chat");
+  await room.act("compact");
   await settle();
-  hold = b;
-  void go(b);
+  assert.equal((acted[0] as { keep?: string }).keep, undefined, "nor sent with it");
+  await open(room, "v3");
+  assert.equal((await keepBox(room)).value, "the lease questions");
+});
+
+test("a Compact that finishes after another chat was opened leaves what is typed there", async () => {
+  const { room, sample } = await full();
+  let free = (): void => {};
+  bend(sample, "act", (n, _i, go) => (n === "room.compact" ? new Promise<void>((r) => (free = r)).then(go) : go()));
+  const pressed = room.act("compact");
   await settle();
-  renamed();
+  await open(room, "list");
+  (await keepBox(room)).type("the dates");
+  free();
+  await pressed;
   await settle();
-  hold = "";
-  answer();
+  assert.equal((await keepBox(room)).value, "the dates");
+});
+
+test("an answer that comes back after another chat was opened does not put the old chat's messages under its name", async () => {
+  const { room, sample } = await boot();
+  let free = (): void => {};
+  let hold = true;
+  bend(sample, "get", (n, i, go) => (hold && n === "room.thread" && threadOf(i) === "v3" ? new Promise<void>((r) => (free = r)).then(go) : go()));
+  const pressed = room.act("retry", { turn: "t" });
   await settle();
-  assert.equal(room.state.view?.thread.id, b);
-  assert.equal(room.state.gone, false);
+  await open(room, "list");
+  hold = false;
+  free();
+  await pressed;
+  await settle();
+  assert.equal(room.state.view?.thread.id, "list");
 });

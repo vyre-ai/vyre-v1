@@ -1,6 +1,7 @@
 // The engine runtime on a booted daemon (P-L2_23): built the first time a handler or the periodic job runs with the module's database, bound so the control handlers reach it, and told
 // to recover the threads a dead host left mid-turn. Everything it needs from outside arrives through `EngineHostSeam` (host/src/seams/engine.ts): a way to call capabilities as a
 // person, and the opener of real sessions. The turn engine itself stays in agent/src/turn-engine and knows nothing about modules.
+import fs from "node:fs";
 import { sayLicense } from "./license-line.ts";
 import { OWNER_LEFT } from "../../lib/agent-home.ts";
 import { withToolLimits } from "./tool-limits.ts";
@@ -117,14 +118,16 @@ import {
 import { GIT_LOCAL_HOST } from "./github-session.ts";
 import { wslOn } from "../../sandbox/src/wsl/wsl.ts";
 import { EGRESS_SETTING, recordEgress } from "./egress-log.ts";
+import { settleLeft } from "../../sandbox/src/index.ts";
 import type { AccessAsked, EgressRule } from "../../sandbox/src/index.ts";
+import { asideLine } from "./aside-line.ts";
 import { closePluginRuntime, pluginRuntime } from "./plugin-host.ts";
 import { bindOauthStore } from "./mcp-oauth.ts";
 import { bindModelLister } from "./live-models.ts";
 import { createPluginTools } from "./plugin-tools.ts";
 import type { DefaultSandbox } from "./sandbox-default.ts";
 import type { SandboxPlan } from "./sandbox.ts";
-import type { EngineSessionPorts } from "./session.ts";
+import type { AsideTold, EngineSessionPorts } from "./session.ts";
 import type { PostAs } from "./handlers/bridge.ts";
 import {
   bindEngine,
@@ -285,11 +288,21 @@ export function setEngineHost(h: EngineHostSeam | null): void {
   }
   // Two daemons in one process: the next host half replaces the first while the first daemon may still be running (its turns go on through the opener it built), so its opener is NOT closed here.
   // It is handed to the first host half as `retire`, which the seam wiring calls when that daemon stops without holding the seam any more; before, the opener was dropped here and never closed.
-  else if (closeOpener && host && h !== host) {
+  // Its watch on the keys goes the same way: it runs as long as that daemon does, and ends with it, before its database closes.
+  else if (host && h !== host && (closeOpener || closeUnlockWatch)) {
     const old = host,
-      close = closeOpener;
+      close = closeOpener,
+      endWatch = closeUnlockWatch;
+    closeUnlockWatch = null;
     old.retire = () => {
-      const done = close().catch(() => undefined);
+      endWatch?.();
+      const done = close
+        ? close().catch((e: unknown) =>
+            old.log?.("the engine processes of a server that stopped did not close cleanly", {
+              error: e instanceof Error ? e.message : String(e),
+            }),
+          )
+        : Promise.resolve();
       old.closing?.(done);
       return done;
     };
@@ -922,6 +935,8 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
       recordEgress(ctx.db, h.call, where, e, now0, h.log),
   };
   const access = (asker: string) => engineAccessFor(h.call, asker);
+  // what an engine left that this computer would run by itself: said in its chat, by the line made further down
+  let tellAside: AsideTold | null = null;
   // the Space's git address, answered inside the egress proxy of a walled engine (sandbox-default.ts)
   setGitLocal(h.gitProxy ? { host: GIT_LOCAL_HOST, handle: (req, res) => h.gitProxy!.serve(req, res) } : null);
   // the agent woken when the last background helper of its chat has ended: the turn engine is built later, so the call goes through this
@@ -952,6 +967,7 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
         sessions,
         egress,
         access,
+        aside: (of, asides) => tellAside?.(of, asides),
         ...(h.gitProxy ? { gitProxy: h.gitProxy } : {}),
         ...(h.own ? { own: h.own } : {}),
         ...(apiTools ? { apiTools } : {}),
@@ -1057,6 +1073,10 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
         error: e instanceof Error ? e.message : String(e),
       }),
     );
+  };
+  tellAside = (of, asides) => {
+    h.log?.("put aside what an engine left that this computer would run by itself", { threadId: of?.threadId ?? null, asides });
+    if (of?.agent) noteLine(of.agent, of.person, of.threadId, { state: "note", text: asideLine(asides) });
   };
   // what the team knows, read as the agent in its chat so it gets no more than everyone in that chat may read; without the door there is no lookup
   const teamLookup = teamKnows(async (cap, input, who) => {
@@ -1929,6 +1949,13 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
     bindBridge(bridge);
     // the answers a dead host had not posted yet go first, so they stand in the chat before what is picked up again
     bridge?.resend();
+    // what an engine of a dead host left that this computer would run by itself; an engine start tries again and refuses when it can not
+    if (h.dataDir)
+      try {
+        settleLeft(fs.realpathSync(h.dataDir), (of, asides) => tellAside?.(of, asides));
+      } catch (e) {
+        h.log?.("what a stopped engine left could not be looked at", { error: e instanceof Error ? e.message : String(e) });
+      }
     // threads with work a dead host left: queued or running rows with no live lease
     await recoverStale(ctx, engine, ["queued", "running", "stopping"]);
     // a host that died in the moment of a stop never asked

@@ -22,5 +22,7 @@ type Payload = {
   title: string;
   why: "unblock_waiting" | "idle_agent" | "waiting_on_decision" | "unseen" | "still_unseen";
   notify: string;
+  many?: number;
+  quiet?: boolean;
 };
 ```

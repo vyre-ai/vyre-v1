@@ -1,8 +1,10 @@
 // The goals capabilities. Who may do what is decided here (a goal is not a kernel resource yet): see projections.ts canSee, mustControl, isOwnerPress, isLead.
+import { allowsList } from "../../../lib/goal-allows.ts";
 import {
   canSee,
   ENDED,
   LIVE,
+  NEEDS_LEAD,
   activity,
   addTask,
   andList,
@@ -29,6 +31,7 @@ import {
   note,
   money,
   mustControl,
+  mustHaveLead,
   newGoalId,
   nextCheckin,
   openWake,
@@ -233,7 +236,12 @@ function checkPermissions(ctx: GoalsCtx, ps: Permission[]): Permission[] {
   for (const p of ps)
     if ((p.act as string) === "pay")
       raise(ctx, "validation.precondition_failed", "Sending money always asks.", { reason: "money" });
-  return ps.map((p) => ({ act: p.act, target: p.target, label: p.label, granted: false }));
+  return ps.map((p) => {
+    const label = p.label.trim();
+    if (!label || label.length > 200)
+      raise(ctx, "validation.bad_input", "Say in one line, at most 200 letters, what a permission is for.", { field: "permissions" });
+    return { act: p.act, target: p.target, label, granted: false };
+  });
 }
 /** A goal's check-ins and deadline read in one zone. A goal is a shared thing, so it starts in the Space's time zone; a Space with none yet gives the owner's own. */
 async function zoneOf(ctx: GoalsCtx): Promise<string> {
@@ -429,7 +437,7 @@ export async function create(ctx: GoalsCtx, input: In) {
               target: g.finish.target,
               unit: g.finish.unit,
               plan: plan.map((c) => `${c.title} (${c.why})`),
-              permissions: g.permissions.map((p) => p.label),
+              permissions: allowsList(g.permissions),
             }),
           },
         ],
@@ -478,6 +486,7 @@ export async function confirm(ctx: GoalsCtx, input: In) {
     );
   if (g.status !== "draft")
     raise(ctx, "validation.precondition_failed", `This goal is ${g.status} already.`, { reason: "not_draft" });
+  mustHaveLead(ctx, g);
   if (afterYes) await mustBeOwnersYes(ctx, g, input.shown);
   rememberAsked(ctx, asked);
   const press = !afterYes && isOwnerPress(ctx, g);
@@ -822,6 +831,7 @@ export async function update(ctx: GoalsCtx, input: In) {
     // an outside tool is looked up among the lead's own servers, so another lead is another source
     if (g.finish.source?.kind === "mcp" && !isOwner(ctx, g) && !isSystem(ctx)) delete g.sourceBy;
     g.leadAgentId = input.leadAgentId;
+    if (g.status === "paused" && g.statusReason === NEEDS_LEAD) setStatus(ctx, g, "paused", "It has a new lead. Resume it to go on.");
     fields.push("lead");
   }
   if (input.owner !== undefined && input.owner !== g.owner) {
@@ -962,6 +972,11 @@ async function resumeGoal(ctx: GoalsCtx, g: Goal, reason: string): Promise<void>
     delete g.budgetTaskId;
     delete g.pendingRaise;
   }
+  // a question from before the pause is over: kept, it would stand in the way of the next one
+  if (g.stuckTaskId) {
+    await tryCall(ctx, "tasks.withdraw", { taskId: g.stuckTaskId, note: "The goal goes on." });
+    delete g.stuckTaskId;
+  }
   g.nextCheckinAt = nextCheckin(g, ctx.now());
   await syncGrants(ctx, g);
   const open = planTasks(ctx, g.id)
@@ -983,6 +998,7 @@ export async function resume(ctx: GoalsCtx, input: In) {
     raise(ctx, "validation.precondition_failed", `The budget is used (${budgetLine(g)}). Raise it first.`, {
       reason: "over_budget",
     });
+  mustHaveLead(ctx, g);
   await resumeGoal(ctx, g, "resumed");
   saveGoal(ctx, g);
   return out(ctx, g);
@@ -1033,6 +1049,7 @@ export async function extend(ctx: GoalsCtx, input: In) {
     raise(ctx, "validation.precondition_failed", `A ${g.status} goal cannot be extended.`, {
       reason: "not_extendable",
     });
+  if (g.status === "missed") mustHaveLead(ctx, g);
   g.deadline = input.deadline;
   emit(ctx, g, "goal.extended", { deadline: g.deadline, by: ctx.principal.id });
   note(ctx, g.id, "extended", said(ctx, `moved the deadline to ${atToken(g.deadline)}.`));
@@ -1281,7 +1298,12 @@ export async function markStuck(ctx: GoalsCtx, input: In) {
     });
   if (!LIVE.has(g.status))
     raise(ctx, "validation.precondition_failed", `A ${g.status} goal cannot be stuck.`, { reason: "not_live" });
-  if (g.status === "stuck" && g.stuckTaskId) return out(ctx, g);
+  if (g.status === "stuck" && g.stuckTaskId) {
+    // the owner said they cannot do the last one: something else that would help is a new question
+    const said = ctx.db.all("SELECT state FROM goals_task WHERE task_id = ?", g.stuckTaskId)[0] as { state: string | null } | undefined;
+    if (said?.state !== "canceled" || input.reason === g.statusReason) return out(ctx, g);
+    delete g.stuckTaskId;
+  }
   await stuck(ctx, g, input.reason, input.options);
   saveGoal(ctx, g);
   return out(ctx, g);

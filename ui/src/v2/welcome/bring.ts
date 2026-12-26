@@ -1,4 +1,5 @@
 // Brings the chosen old chats in, newest first. It goes on after the welcome has left. How far it came is kept on the device, so a page that loads anew or an app that was closed goes on from there.
+import { accountKey } from "../../../../client/src/session-import/apps.ts";
 import { confirmedSessionInput } from "../../../../client/src/session-import/confirm.ts";
 import type { SessionImporter } from "../../../../client/src/session-import/desktop.ts";
 import type { SessionSource } from "../../../../client/src/session-import/parse.ts";
@@ -25,6 +26,7 @@ export interface Brought {
   failed: number;
 }
 interface Left {
+  /** The accounts chosen (accountKey). */
   apps: string[];
   /** The last chat that came in was this old; the ones from here on are still to come. Null: none came in yet. */
   before: number | null;
@@ -40,6 +42,7 @@ const NOTE = "vyre.chats";
 /** A chat that is refused every time is not tried at every start for ever. */
 const TRIES = 3;
 
+const from = (s: SessionSource): string => accountKey(s.provider, s.account);
 const when = (s: SessionSource): number => modifiedAt(s.updatedAt);
 
 function read(keep: Keep | null | undefined): Left | null {
@@ -90,7 +93,7 @@ const newestFirst = (list: readonly SessionSource[]): SessionSource[] => [...lis
 
 /** Starts, and settles when the newest are in (all of them when there are fewer). The rest keep coming. */
 export function bring(finder: ChatFinder, call: Call, list: readonly SessionSource[], looked: Looked | null = null): Promise<Brought> {
-  return new Promise((ready) => void run(finder, call, newestFirst(list), { apps: [...new Set(list.map((s) => s.provider))], before: null, looked, tries: 0 }, ready));
+  return new Promise((ready) => void run(finder, call, newestFirst(list), { apps: [...new Set(list.map(from))], before: null, looked, tries: 0 }, ready));
 }
 
 /** The app opened again: what was still to come comes in now. Nothing was under way: nothing is looked for. */
@@ -109,7 +112,7 @@ export async function goOnBringing(finder: ChatFinder, call: Call): Promise<Brou
   } catch {
     return null; // the note is still there: the next start looks again
   }
-  const todo = newestFirst(found).filter((s) => apps.includes(s.provider) && (before === null || when(s) <= before));
+  const todo = newestFirst(found).filter((s) => apps.includes(from(s)) && (before === null || when(s) <= before));
   let done: Brought = { brought: 0, failed: 0 };
   await run(finder, call, todo, { ...left, tries: left.tries + 1 }, (b) => { done = b; });
   return done;

@@ -117,6 +117,6 @@ test("an ordinary invite is unchanged: Everyone, the home channel and the compan
   const steps = JSON.parse(String(h.raw.rows("members_joins")[0]!["steps"])) as { k: string }[];
   assert.deepEqual(
     steps.map((s) => s.k),
-    ["role:rol_member", "group:grp_everyone", "home", "channel:chn_a", "company", "checklist"],
+    ["role:rol_member", "group:grp_everyone", "channel:chn_a", "company", "checklist"],
   );
 });

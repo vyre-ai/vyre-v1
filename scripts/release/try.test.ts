@@ -7,7 +7,7 @@ import { once } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { SERVER_TARBALL } from "./pack.ts";
+import { serverTarball } from "./pack.ts";
 
 /** A try with two empty packages. `hang` is the Docker command that never answers. */
 function start(t: TestContext, hang = "nothing") {
@@ -18,14 +18,22 @@ function start(t: TestContext, hang = "nothing") {
   const [bin, tmp, server, packages] = dirs as [string, string, string, string];
   fs.writeFileSync(path.join(server, "VERSION"), "2.0.0-test\n");
   fs.writeFileSync(path.join(server, "images.lock"), "");
-  execFileSync("tar", ["-czf", path.join(packages, SERVER_TARBALL), "-C", home, "vyre-server"]);
+  execFileSync("tar", ["-czf", path.join(packages, serverTarball("2.0.0-test")), "-C", home, "vyre-server"]);
   const log = path.join(home, "asked");
   fs.writeFileSync(log, "");
-  fs.writeFileSync(path.join(bin, "docker"), `#!/bin/sh\necho "$*" >> "${log}"\ncase "$*" in *" ${hang} "*) echo hanging >> "${log}"; exec tail -f /dev/null;; esac\n`, { mode: 0o755 });
-  const child = spawn(process.execPath, [path.join(import.meta.dirname, "try.ts"), "--new", packages, "--old", packages], {
-    env: { ...process.env, PATH: `${bin}:${process.env["PATH"]}`, TMPDIR: tmp },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
+  fs.writeFileSync(
+    path.join(bin, "docker"),
+    `#!/bin/sh\necho "$*" >> "${log}"\ncase "$*" in *" ${hang} "*) echo hanging >> "${log}"; exec tail -f /dev/null;; esac\n`,
+    { mode: 0o755 },
+  );
+  const child = spawn(
+    process.execPath,
+    [path.join(import.meta.dirname, "try.ts"), "--new", packages, "--old", packages],
+    {
+      env: { ...process.env, PATH: `${bin}:${process.env["PATH"]}`, TMPDIR: tmp },
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  );
   t.after(() => child.kill("SIGKILL"));
   child.stdout.resume();
   child.stderr.resume();

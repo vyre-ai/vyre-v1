@@ -60,6 +60,7 @@ test("only the person a remember request waits on says yes to it or passes it on
     ["tasks.act", { taskId, action: "approve" }],
     ["tasks.act", { taskId, action: "reject" }],
     ["tasks.transition", { taskId, to: "done" }],
+    ["tasks.transition", { taskId, to: "canceled", note: "Not needed" }],
   ] as const) {
     const got = await hit(admin, cap, { ...input, idempotencyKey: key() });
     if (!cap.startsWith("access.")) assert.equal(got.ok, false, `${cap} ${JSON.stringify(input)} went through`);
@@ -105,6 +106,43 @@ test("only the person a remember request waits on says yes to it or passes it on
     assert.equal((await hit(owner, "memory.promotion.approve", { promotionId: gone.promotionId })).ok, false);
     assert.deepEqual([gone.status(), gone.kept()], ["rejected", 0], cap);
   }
+
+  // an admin who erases the fact, or deletes the place it came from, is not the one asked: the card goes all the same
+  for (const way of ["erase", "place"] as const) await t.test(`an admin takes the fact away: ${way}`, async () => {
+    const gone = await asked();
+    if (way === "place") d.db!.run("UPDATE memory_facts SET place_kind = 'channel', place_id = ? WHERE id = ?", `chn_gone${n}`, gone.factId);
+    const took =
+      way === "erase"
+        ? await hit(admin, "memory.erase", { factIds: [gone.factId] })
+        : await hit(admin, "memory.place.archive", { placeKind: "channel", placeId: `chn_gone${n}`, action: "delete" });
+    assert.equal(took.ok, true, `${way}: ${took.said}`);
+    assert.equal(d.db!.all("SELECT id FROM memory_facts WHERE id = ?", gone.factId).length, 0, `${way} took the fact away`);
+    assert.equal((await okAs(d, owner, "tasks.get", { taskId: gone.taskId })).task.state, "canceled", way);
+    assert.equal((await hit(owner, "tasks.needs_you", {})).said.includes(gone.taskId), false, way);
+    assert.equal(gone.kept(), 0, way);
+    for (const [read, i] of [["tasks.get", { taskId: gone.taskId }], ["tasks.history", { taskId: gone.taskId }], ["tasks.list", { scope: "all" }]] as const)
+      assert.equal((await hit(admin, read, i)).said.includes(WORDS), false, `${way}: the admin reads the words with ${read}`);
+  });
+
+  // a card left over from before, whose request is gone or already ended: Deny puts it away, for the one it asks and for the one who asked. Allow does not, and nobody else can
+  for (const left of ["DELETE FROM memory_promotions WHERE id = ?", "UPDATE memory_promotions SET status = 'rejected' WHERE id = ?"]) for (const by of [owner, asker]) await t.test(`a card left over: ${left.slice(0, 6)}, put away by ${by}`, async () => {
+    const old = await asked();
+    d.db!.run(left, old.promotionId);
+    assert.equal((await hit(owner, "tasks.act", { taskId: old.taskId, action: "approve", idempotencyKey: key() })).ok, false, left);
+    for (const who of [admin, colleague]) assert.equal((await hit(who, "tasks.act", { taskId: old.taskId, action: "reject", idempotencyKey: key() })).ok, false, `${who} ${left}`);
+    assert.equal((await okAs(d, by, "tasks.act", { taskId: old.taskId, action: "reject", idempotencyKey: key() })).task.state, "canceled", left);
+    assert.equal(old.kept(), 0);
+  });
+
+  // a request that already got its yes is not turned into a no: the person hears it, and the card stays
+  await t.test("a card whose request was already allowed", async () => {
+    const yes = await asked();
+    d.db!.run("UPDATE memory_promotions SET status = 'approved' WHERE id = ?", yes.promotionId);
+    const said = await hit(owner, "tasks.act", { taskId: yes.taskId, action: "reject", idempotencyKey: key() });
+    assert.equal(said.ok, false);
+    assert.match(said.said, /already decided/);
+    assert.equal((await okAs(d, owner, "tasks.get", { taskId: yes.taskId })).task.state, "awaiting_approval");
+  });
 
   // a card that only names a request, dressed as something else, is refused: a yes to it would be a yes to the request
   const real = await asked();

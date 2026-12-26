@@ -2,6 +2,7 @@
 // Also here: what the module reads from the event log. `consumers` lists, by name, the events each one reads and what it does with one; the host runs them after commit, at least once, so each is safe to repeat.
 import { tryAll, tryRun } from "../../lib/erase-agent.ts";
 import { onTrashed, runErase, sweepExpired } from "./handlers/erase.ts";
+import { freshStartPass } from "./handlers/fresh-start-run.ts";
 import { followGrant } from "./handlers/install.ts";
 import type { Handler } from "../../host/src/invoke.ts";
 import { handlers as table } from "./handlers/index.ts";
@@ -113,6 +114,7 @@ export const erasePeriodic = {
     everyMs: 3_000,
     immediate: true,
     run: async (ctx: AgentsCtx): Promise<string[]> => {
+      await freshStartPass(ctx);
       await sweepExpired(ctx);
       return runErase(ctx);
     },
@@ -329,6 +331,12 @@ export const hostCalls = {
       `SELECT "id", "folderId", "name", "kind", "runtime", "projectId", "threadId", "paused" FROM agents_agent WHERE ${HANDED_ON}`,
       i.person,
     ).map((r) => ({ ...homeOf(r), name: String(r["name"]), paused: Number(r["paused"]) !== 0 })),
+  /** the folder of every agent made for a project, whoever's it is: what lies in it follows the project when somebody is removed (host/src/seams/closed-projects.ts) */
+  "agents.project_folders": (ctx: Ctx): Array<{ projectId: string; folderId: string }> =>
+    rows(ctx, `SELECT "projectId", "folderId" FROM agents_agent WHERE "projectId" IS NOT NULL AND "folderId" IS NOT NULL`).map((r) => ({
+      projectId: String(r["projectId"]),
+      folderId: String(r["folderId"]),
+    })),
   "agents.owned_by": (ctx: Ctx, i: { person: string }) => ({
     // the person's private assistant is theirs alone: it is not something to hand on, so the wizard does not list it (it goes with the person, below)
     agents: kept(rows(ctx, `SELECT "id", "name" FROM agents_agent WHERE ${HANDED_ON}`, i.person), "agent", "name"),

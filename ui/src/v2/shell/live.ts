@@ -27,6 +27,9 @@ const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
 const WORDS: Record<string, string> = { active: "On the way", waiting: "Waiting", stuck: "Stuck", paused: "Paused", done: "Done", missed: "Missed", stopped: "Stopped", draft: "Draft", planning: "Planning" };
 
+/** A goal that ended says how, whatever pieces of work are still open. */
+const OVER: Record<string, string> = { done: "Finished", missed: "Missed", stopped: "Stopped" };
+
 /** The card's headline: the goal's number, else its tasks. One task alone is said as what is happening, not counted. */
 function headOf(g: Rec, p: Rec, hasNumber: boolean, tasks: number): Pick<Project, "num" | "of" | "word"> {
   if (hasNumber) {
@@ -35,6 +38,8 @@ function headOf(g: Rec, p: Rec, hasNumber: boolean, tasks: number): Pick<Project
     return measureOf({ value: p.value as number, target: p.target as number, ...start, direction: str(f.direction), unit: str(f.unit), words: `${str(f.line)}\n${str(g.title)}` });
   }
   if (str(g.status) === "draft" && tasks <= 1) return { num: "", of: "", word: "Draft" };
+  const over = OVER[str(g.status)];
+  if (over) return { num: "", of: "", word: over };
   if (tasks === 1) return { num: "", of: "", word: num(p.tasksDone) ? "Finished" : str(rec(g.question).taskId) ? "Waiting for you" : str(g.status) === "paused" ? "Paused" : "In progress" };
   return { num: String(num(p.tasksDone)), of: tasks ? `of ${tasks} tasks` : "" };
 }
@@ -63,7 +68,7 @@ export function projectOf(g: Rec): Project {
     title: str(g.title),
     team,
     ...headOf(g, p, hasNumber, tasks),
-    trend: status === "draft" && tasks <= 1 && !hasNumber ? "" : str(g.state) || WORDS[status] || "",
+    trend: !hasNumber && (OVER[status] || (status === "draft" && tasks <= 1)) ? "" : str(g.state) || WORDS[status] || "",
     ...(status === "draft" ? { draft: true } : {}),
     ...(status === "missed" ? { missed: true } : {}),
     line: str(g.now) || str(rec(g.blocked).short) || str(g.statusReason),
@@ -74,7 +79,7 @@ export function projectOf(g: Rec): Project {
     ...(readings.length > 1 ? { traj: readings } : {}),
     ...(hasNumber ? { target: p.target as number } : {}),
     ...(expected.length === 2 ? { pace: [expected[0]!, expected[1]!] as [number, number] } : {}),
-    ...(str(q.taskId) ? { ask: { id: str(q.taskId), project: id, text: str(q.text), action: "Approve" } } : {}),
+    ...(str(q.taskId) ? { ask: { id: str(q.taskId), project: id, text: str(q.text), action: "Open", readIn: {} } } : {}),
   };
 }
 
@@ -108,15 +113,46 @@ export function sentenceOf(t: Rec): string {
   return all.reduce((best, x) => (x.length > best.length ? x : best), "");
 }
 
+const low = (s: string): string => s.toLowerCase();
+
+/** What a request is about, and under it the longest thing said about it. One line when the note repeats the title, or the server cut the title short. */
+function saidOf(t: Rec): { text: string; detail?: string } {
+  if (rec(t.source).kind === "gate") return { text: sentenceOf(t) };
+  const title = str(t.title).trim();
+  const [why, summary] = [str(t.why).trim(), str(t.summary).trim()];
+  const note = why.length > summary.length ? why : summary;
+  const stem = title.replace(/(\.\.\.|\u2026)$/, "").trim();
+  if (!title || low(note).includes(low(stem))) return { text: note || title };
+  return { text: title, ...(note && !low(title).includes(low(note)) ? { detail: note } : {}) };
+}
+
+/** Work that waits on the person: handed in to be checked, their own to finish, or somebody else's to look at. */
+function workOf(t: Rec): Pick<Ask, "text" | "detail" | "action" | "yes" | "no" | "readIn"> {
+  const said = saidOf(t);
+  const state = str(t.state);
+  if (state !== "todo" && state !== "doing") return { ...said, action: "Approve", no: { key: "reject", label: OWN.review!.no.label } };
+  if (rec(t.assigned).kind !== "agent") return { ...said, action: "Done", yes: { key: "complete", label: "Done" } };
+  const chat = str(t.workerThread) || askedIn(t);
+  return { ...said, action: "Open", readIn: chat ? { threadId: chat } : {} };
+}
+
 /** The kinds that refuse approve and reject: the words the server takes for yes and no (modules/tasks ACT_KEYS). The task's own labels win over these. */
 const OWN: Record<string, { yes: Answer; no: Answer }> = {
   unblock: { yes: { key: "resolved", label: "Done, continue" }, no: { key: "cannot", label: "Can't do this" } },
   review: { yes: { key: "approve", label: "Looks good" }, no: { key: "send_back", label: "Send back" } },
 };
 
+/** A yes or no that names its own two buttons (Move, Keep). Only one with nothing to read first: what would be sent or made is never pressed through under other words. */
+function namedChoice(t: Rec): { yes: Answer; no: Answer } | undefined {
+  if (str(t.kind) !== "approve" || list(t.blocks).length || str(t.digest) || rec(t.source).kind === "gate") return undefined;
+  const label = (key: string): string => str(list(t.actions).map(rec).find((x) => x.key === key)?.label);
+  const [yes, no] = [label("approve"), label("reject")];
+  return yes && no && yes !== "Allow" ? { yes: { key: "approve", label: yes }, no: { key: "reject", label: no } } : undefined;
+}
+
 /** What the two buttons of a question say and send; nothing for a plain yes or no. */
 function answersOf(t: Rec): { yes: Answer; no: Answer } | undefined {
-  const own = OWN[str(t.kind)];
+  const own = OWN[str(t.kind)] ?? namedChoice(t);
   if (!own) return undefined;
   const named = (a: Answer): Answer => ({ key: a.key, label: str(list(t.actions).map(rec).find((x) => x.key === a.key)?.label) || a.label });
   return { yes: named(own.yes), no: named(own.no) };
@@ -142,8 +178,8 @@ function choicesOf(t: Rec): Ask["choices"] {
   return all.length ? all : undefined;
 }
 
-/** An agent's post for the Forum, or a new agent it wants to make. It is read whole, in the chat that asked, before a yes. */
-const READ_FIRST = new Set(["forum.post", "agents.create"]);
+/** An agent's post for the Forum, or a new agent it wants to make: read whole, in the chat that asked, before a yes. An invitation too: the chat's card is what shows its link after the yes. */
+const READ_FIRST = new Set(["forum.post", "agents.create", "members.invites.create"]);
 const readsFirst = (t: Rec): boolean => READ_FIRST.has(str(rec(rec(list(t.blocks)[0]).data).cap));
 
 /** The agent that would be made: its name on the line, so two of them can be told apart, whose it will be when that is somebody else (the server says so), and what it is told to do under it. */
@@ -185,9 +221,10 @@ function askOf(t: Rec): Ask {
   const choices = choicesOf(t);
   const goes = goesOf(t);
   const base = { id: str(t.id), project, ...(goes ? { goes } : {}), ...(str(t.kind) ? { kind: str(t.kind) } : {}) };
+  if (str(t.kind) === "work") return { ...base, ...workOf(t) };
   if (str(t.kind) === "answer") {
     const no = list(t.actions).map(rec).some((x) => x.key === "dismiss") ? { no: { key: "dismiss", label: "Not now" } } : {};
-    return { ...base, text: sentenceOf(t), action: "Open", ...read, ...(choices ? { choices } : {}), ...no };
+    return { ...base, ...saidOf(t), action: "Open", ...read, ...(choices ? { choices } : {}), ...no };
   }
   // a plan is named by its title, and its steps stand under it, one a line
   if (rec(list(t.blocks)[0]).type === "plan" && str(t.title)) return { ...base, text: str(t.title), ...(str(t.summary) ? { detail: str(t.summary) } : {}), action: "Approve" };
@@ -197,18 +234,24 @@ function askOf(t: Rec): Ask {
   if (own && str(t.title)) return { ...base, text: str(t.title), ...(str(t.why) || str(t.summary) ? { detail: str(t.why) || str(t.summary) } : {}), action: own.yes.label, ...own };
   // what is read first has no yes here, so what a yes would do is said where the yes is
   const why = rec(t.source).kind === "gate" && str(t.why) !== PLAIN_RULE && !readsFirst(t) ? str(t.why) : "";
-  return { ...base, text: sentenceOf(t), ...(why ? { detail: why } : {}), ...(isKeyAsk(t) || readsFirst(t) || str(t.digest) ? { action: "Open", ...read } : { action: "Approve" }) };
+  return { ...base, ...saidOf(t), ...(why ? { detail: why } : {}), ...(isKeyAsk(t) || readsFirst(t) || str(t.digest) ? { action: "Open", ...read } : { action: "Approve" }) };
 }
 
 /** What waits on the person: the most urgent first, then what has waited longest. A fact nobody recorded leaves its line out. */
 export function asksOf(answer: unknown): Ask[] {
   const rank = (t: Rec): number => (t.priority === "urgent" ? 0 : t.priority === "high" ? 1 : 2);
   return list(rec(answer).items)
+    .filter((it) => rec(it).handledBy === undefined) // somebody else already answered it: news, not something that waits
     .map((it) => rec(rec(it).task))
     .map((t) => ({ t, w: waiter(t) }))
     .sort((a, b) => rank(a.t) - rank(b.t) || (a.w.since ?? Number.MAX_SAFE_INTEGER) - (b.w.since ?? Number.MAX_SAFE_INTEGER))
     .map(({ t, w }): Ask => ({ ...askOf(t), ...(w.by ? { by: w.by } : {}), ...(w.since === undefined ? {} : { since: w.since }), ...(t.priority === "urgent" ? { urgent: true } : {}) }));
 }
+
+/** How many the list asks for at most: the most the server gives. */
+export const ASKS = 200;
+/** The number over the list is the rows of the list. The server's own count stands in only when the list is cut off, or could not be read. */
+export const needsOf = (rows: number, counted: number): number => (rows === 0 || rows >= ASKS ? Math.max(rows, counted) : rows);
 
 /** What opens a search hit that is not a person, an agent or a chat: the window kind of its place in the app. */
 const OPENS: Record<string, string> = { file: "file", folder: "files", setting: "settings", automation: "loop", inbox: "mail", app: "library", memory: "library", note: "library" };
@@ -246,19 +289,26 @@ export function hitsOf(answer: unknown): Hit[] {
 }
 
 type Open = NonNullable<Hit["open"]>;
-const taskOpens = (answer: unknown): Open | null => {
-  const t = rec(rec(answer).task);
+/** A goal's own task opens the goal, work an agent does the chat it is done in, a request the chat that asked. Any other task is only its own words: null. */
+export const taskPlace = (t: Rec): { kind: string; id: string } | null => {
+  const notes = rec(t.workingNotes);
+  const source = rec(t.source);
+  const goal = str(notes["goal.id"]) || (source.kind === "goal" ? str(source.id) : "");
+  if (goal && (notes["goal.root"] || source.kind === "goal")) return { kind: "goal", id: goal };
+  if (!str(t.workerThread) && rec(t.assigned).kind !== "agent") return str(t.kind) !== "work" && str(t.askThreadId) ? { kind: "chat", id: str(t.askThreadId) } : null;
   const chat = str(t.workerThread) || askedIn(t);
-  const goal = str(rec(t.workingNotes)["goal.id"]);
   return chat ? { kind: "chat", id: chat } : goal ? { kind: "goal", id: goal } : null;
 };
-/** The hits that are opened in a chat only the Space knows: a channel in its main one; a task where it is worked on, else where it was asked, else in its own, else in the project it belongs to. */
+/** The hits that are opened in a chat only the Space knows: a channel in its main one; a task where it is worked on, else on the Tasks page. */
 const READ: Record<string, (id: string, call: LiveCall) => Promise<Open | null>> = {
   channel: async (channelId, call) => {
     const chat = str(rec(rec(await call("channels.get", { channelId })).channel).mainThreadId);
     return chat ? { kind: "chat", id: chat } : null;
   },
-  task: async (taskId, call) => taskOpens(await call("tasks.get", { taskId })),
+  task: async (taskId, call) => {
+    const t = rec(rec(await call("tasks.get", { taskId })).task);
+    return taskPlace(t) ?? { kind: "tasks", id: taskId };
+  },
 };
 
 /** What one channel or task opens, for a link that names only the thing. Null when it is worked on nowhere. */
@@ -301,7 +351,7 @@ export const maps: LiveMaps = {
   get: {
     "shell.projects": { cap: "goals.list", input: () => ({ scope: "mine" }), also: { cap: "projects.list", input: () => ({ mine: true, limit: 200 }) }, out: (a, _i, p) => cardsOf(a, p) },
     "shell.pause": { cap: "goals.get", input: (i) => ({ goalId: str(rec(i).project) }), out: (a) => pauseOf(rec(a).goal) },
-    "shell.asks": { cap: "tasks.needs_you", input: () => ({ limit: 50 }), out: asksOf },
+    "shell.asks": { cap: "tasks.needs_you", input: () => ({ limit: ASKS }), out: asksOf },
     "shell.waiting": { cap: "mcp.oauth.waiting", input: () => ({}), out: waitingOf },
     "shell.count.needs": { cap: "tasks.count_needs_you", out: (a) => ({ count: num(rec(a).count) }) },
     "shell.count.running": { cap: "runs.count", input: () => ({ scope: "mine", statuses: ["running"] }), out: (a) => ({ count: num(rec(a).count) }) },
@@ -325,7 +375,7 @@ export const maps: LiveMaps = {
     "shell.checklist": { cap: "home.checklist", input: () => ({}), out: (a) => ({ visible: rec(a).visible === true, items: list(rec(a).items).map(rec).map((i) => ({ key: str(i.key), title: str(i.title), done: i.done === true })) }) },
     "shell.catchup": { cap: "home.digest", out: catchupOf },
     "shell.unread": { cap: "chat.recent", input: () => ({ filter: "unread" }), out: (a, _i, _also, call) => namedUnread(a, call) },
-    "shell.task": { cap: "tasks.get", input: (i) => ({ taskId: str(rec(i).taskId) }), out: taskOpens },
+    "shell.task": { cap: "tasks.get", input: (i) => ({ taskId: str(rec(i).taskId) }), out: (a) => taskPlace(rec(rec(a).task)) },
     "shell.record": { cap: "projects.get", input: (i) => ({ projectId: str(rec(i).projectId) }), out: (a) => ({ name: str(rec(rec(a).project).title) }) },
     "shell.faces": {
       cap: "agents.list",

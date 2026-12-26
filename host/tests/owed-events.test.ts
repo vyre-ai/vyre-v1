@@ -51,6 +51,7 @@ function world(t: TestContext) {
   t.after(() => (db.close(), fs.rmSync(dir, { recursive: true, force: true })));
   const log: EventEnvelope[] = [];
   const said: string[] = [];
+  const askedBy: (string | undefined)[] = [];
   const start = (first: Mode = "works", publish?: (events: EventEnvelope[]) => void) => {
     let mode = first;
     const commits: CommitBatch[] = [];
@@ -58,10 +59,12 @@ function world(t: TestContext) {
     const invoke = createInvoke({
       owed,
       ...(publish ? { publish } : {}),
-      caps: indexCapabilities([cap("chat.post", "chat"), cap("notes.save", "notes"), cap("agents.routine.fire", "agents"), cap("agents.routine.run_now", "agents"), cap("runs.start", "runs"), cap("tasks.create", "tasks"), ...LEFT.map((n) => cap(n, "agents")), cap("host.hook.consumer.agents.routine_ask", "agents")]),
+      caps: indexCapabilities([cap("chat.post", "chat"), cap("notes.save", "notes"), cap("agents.routine.fire", "agents"), cap("agents.routine.run_now", "agents"), cap("runs.start", "runs"), cap("files.folder.create", "files"), cap("tasks.create", "tasks"), ...LEFT.map((n) => cap(n, "agents")), cap("host.hook.consumer.agents.routine_ask", "agents")]),
       validateInput: () => [],
       authorize: () => ({ allow: true }) as never,
-      handler: () => (ctx, i: { ids: string[]; fails?: boolean }) => {
+      resources: { register: (a: { callerModule?: string }) => (askedBy.push(a.callerModule), []) } as never,
+      handler: () => async (ctx, i: { ids: string[]; fails?: boolean; folder?: boolean }) => {
+        if (i.folder) return ctx.call("files.folder.create" as never, { ids: i.ids } as never);
         for (const id of i.ids) ctx.emit("message.received" as never, `message/${id}`, { messageId: id });
         if (i.fails) throw new Error("stopped half way");
         return {};
@@ -90,7 +93,7 @@ function world(t: TestContext) {
     for (let i = 0; i < 200 && rows() < ids.length; i++) await new Promise((r) => setImmediate(r));
     assert.equal(rows(), ids.length, "what it owes is saved");
   };
-  return { db, log, said, start, rows, cutOff };
+  return { db, log, said, start, rows, cutOff, askedBy };
 }
 const told = (log: EventEnvelope[]) => log.map((e) => (e.payload as { messageId: string }).messageId);
 
@@ -262,7 +265,7 @@ test("never announced as someone who is gone", async (t) => {
 });
 
 test("a task that was made, and a routine or a Run that was started, and not yet told of is told of at the next start, once", async (t) => {
-  for (const name of ["tasks.create", "agents.routine.fire", "agents.routine.run_now", "runs.start"]) {
+  for (const name of ["tasks.create", "agents.routine.fire", "agents.routine.run_now", "runs.start", "files.folder.create"]) {
     const w = world(t);
     void w.start("killed").invoke(name, { ids: ["msg_1"] }, seed);
     for (let i = 0; i < 50; i++) await new Promise((r) => setImmediate(r));
@@ -272,6 +275,16 @@ test("a task that was made, and a routine or a Run that was started, and not yet
     assert.equal(w.rows(), 0);
     assert.equal(await w.start().replay(), 0);
   }
+});
+
+test("a folder another part of Vyre asked for is told of as asked for by that part: a new agent's folder is closed by it", async (t) => {
+  const w = world(t);
+  void w.start("killed").invoke("notes.save", { ids: ["fld_1"], folder: true }, seed);
+  for (let i = 0; i < 50; i++) await new Promise((r) => setImmediate(r));
+  assert.equal(w.rows(), 1);
+  w.askedBy.length = 0;
+  assert.equal(await w.start().replay(), 1);
+  assert.deepEqual(w.askedBy, ["notes"]);
 });
 
 test("what the server itself did with the agent of somebody who left is told of at the next start, once, as the server", async (t) => {

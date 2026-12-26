@@ -257,6 +257,13 @@ add("dashboard", "Dashboard", {
   live: () => import("./dashboard/live.ts"),
 });
 
+add("computers", "Compute Manager", {
+  load: () => import("./computers/index.ts"),
+  css: () => import("./computers/computers.css"),
+  sample: () => import("./computers/sample.ts"),
+  live: () => import("./computers/live.ts"),
+});
+
 add("tv", "TV", {
   load: () => import("./tv/index.ts"),
   css: () => import("./tv/tv.css"),
@@ -269,6 +276,13 @@ add("kits", "Ready-made", {
   css: () => import("./kits/kits.css"),
   sample: () => import("./kits/sample.ts"),
   live: () => import("./kits/live.ts"),
+});
+
+add("tasks", "Tasks", {
+  load: () => import("./tasks/index.ts"),
+  css: () => import("./tasks/tasks.css"),
+  sample: () => import("./tasks/sample.ts"),
+  live: () => import("./tasks/live.ts"),
 });
 
 add("welcome", "The way in", {

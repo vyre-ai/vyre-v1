@@ -79,5 +79,5 @@ test("a real AI account shows as the product has it, opened too", async () => {
 
 test("pages the new screens do not have yet are one press away from Settings", async () => {
   const el = await open("home");
-  for (const at of ["/console?old", "/calendar?old", "/tasks?old"]) assert.ok(el.innerHTML.includes(`href="${at}"`), at);
+  for (const at of ["/console?old", "/calendar?old"]) assert.ok(el.innerHTML.includes(`href="${at}"`), at);
 });

@@ -75,3 +75,10 @@ for (const origin of ["user", "sync"])
     const r = await w.call("goals.update", { goalId: goal.id, permissions }, { id: OWNER, kind: "person", origin });
     assert.deepEqual(granted(r.goal), [true]);
   });
+
+for (const [what, label] of [["blank", "  "], ["endless", "a".repeat(5000)]] as const)
+  test(`a permission with ${what} words is turned down`, async () => {
+    const w = world({ count: 10 });
+    const permissions = [{ act: "send", target: "*", label }];
+    await assert.rejects(w.call("goals.create", labGoal({ start: false, permissions })), (e) => code(e) === "validation.bad_input");
+  });

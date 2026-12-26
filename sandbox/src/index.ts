@@ -46,7 +46,10 @@ export {
   winFolder,
   winSystemFolders,
 } from "./engine-access.ts";
-export { projectKeeps } from "./self-run.ts";
+export { projectKeeps, projectKeepsSoon } from "./self-run.ts";
+export { fitWall } from "./wall-size.ts";
+export { lookAfter, settleLeft } from "./put-aside.ts";
+export type { Aside, RunOf } from "./put-aside.ts";
 export type { AccessAsked, EngineAccess, EngineAccessInput, EngineWhere } from "./engine-access.ts";
 export type { EgressEvent, EgressOptions, EgressProxy } from "./egress.ts";
 export {

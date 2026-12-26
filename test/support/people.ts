@@ -33,7 +33,7 @@ export const as =
 export async function join(
   d: Daemon,
   owner: Caller,
-  role: "Admin" | "Member",
+  role: "Admin" | "Member" | "Guest",
   username: string,
   name: string,
 ): Promise<Person> {

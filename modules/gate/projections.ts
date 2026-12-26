@@ -12,6 +12,7 @@ import { isTrustedService } from "../../lib/trust.ts";
 import { cut } from "../../lib/whole-text.ts";
 import { fail } from "../../host/src/routes/errors.ts";
 import { canonical } from "../../lib/canonical.ts";
+import type { Ctx } from "../../packages/contracts/src/ctx.ts";
 
 export { cut };
 
@@ -155,13 +156,16 @@ export interface GateCtx {
   readAs?(who: { principal: { kind: string; id: string }; actingFor?: string | undefined }, cap: string, input: unknown): Promise<unknown>;
   /** The tasks this call would open to somebody who may not open what their words were made from, for the person who is asked. Served to the gate module only. */
   wordsAlong?(person: string, cap: string, input: unknown): Promise<{ id: string; title: string | null; from: string[] }[]>;
+  /** What a move or a copy takes along, and who gets it there. Served to the gate module only. */
+  moveLook?: Ctx["moveLook"];
   authorize?(
     action: { perm: string | null; level: string },
     resource: { type: string; id: string | null },
   ): { effect: string };
   /** May every one of these people do this, each on their own grants */
   mayAll?(people: readonly string[], action: { perm: string | null; level: "view" | "use" | "edit" | "manage" }, resource: { type: string; id: string | null }): boolean;
-  schedule?(at: number | string, cap: string, input: unknown): Promise<string>;
+  /** `system`: it runs as the server, whoever asked for it */
+  schedule?(at: number | string, cap: string, input: unknown, opts?: { system?: boolean }): Promise<string>;
   keys?: {
     started(): Promise<Array<{ key: string; principal: string; cap: string; at: number }>>;
     release(key: string): Promise<boolean>;
@@ -765,6 +769,7 @@ export function previewBlocks(
         input,
         // a change of members, in words that name who and where (a surface has only ids)
         ...(names?.place ? { wants: placeShort(capName, input, names.place) } : {}),
+        ...(capName === "members.invites.create" ? { wants: holdShort(capName, input) } : {}),
         // a change of tables, in the names people see: the question, and every change as a row
         ...(capName === "schema.apply" ? { wants: holdShort(capName, input, { tables: names?.tables ?? {}, empties: names?.empties ?? {} }), rows: tableRows(input, visibleAddress, names?.tables, names?.empties) } : {}),
         ...(holdId ? { holdId } : {}),
