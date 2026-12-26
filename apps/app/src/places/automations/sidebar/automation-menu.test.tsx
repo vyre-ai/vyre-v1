@@ -6,7 +6,7 @@ import { find, flush, installDom, mount, press } from "../../../../../../ui/src/
 import { AutomationsList } from "./AutomationsList.tsx";
 import { AutomationsDataProvider } from "../canvas/data.tsx";
 import { createSampleAutomations, northwind } from "./sample.ts";
-import { fireUp } from "../../chats/sidebar/chats-open.support.tsx";
+import { fireUp } from "../../../onboarding/test-dom.ts";
 import type { Node } from "../../../onboarding/test-dom.ts";
 
 installDom();

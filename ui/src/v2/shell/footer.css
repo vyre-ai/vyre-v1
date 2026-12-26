@@ -20,7 +20,7 @@
 .v2-shell .x7-ovrow{display:flex;align-items:center;gap:4px}
 .v2-shell .x7-ovrow .x7-ovt{flex:1}
 /* The one composer's notice: why nothing was sent, with a button when there is something to do. It sits just above the bar. */
-.v2-shell .x7-askn{position:absolute;left:50%;transform:translateX(-50%);bottom:88px;z-index:42;display:flex;align-items:center;gap:var(--sp-3);max-width:min(560px,90vw);padding:var(--sp-2) var(--sp-3) var(--sp-2) var(--sp-4);border:1px solid var(--line2);border-radius:var(--r-12);background:var(--raised);box-shadow:var(--pop);font-size:var(--fs-13);color:var(--ink)}
+.v2-shell .x7-askn{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--x7-dock,126px) + 8px);z-index:42;display:flex;align-items:center;gap:var(--sp-3);max-width:min(560px,90vw);padding:var(--sp-2) var(--sp-3) var(--sp-2) var(--sp-4);border:1px solid var(--line2);border-radius:var(--r-12);background:var(--raised);box-shadow:var(--pop);font-size:var(--fs-13);color:var(--ink)}
 .v2-shell .x7-askn-b{font:600 var(--fs-13)/1 var(--font);color:var(--act-ink);background:var(--act);border-radius:var(--r-8);padding:var(--sp-2) var(--sp-3);white-space:nowrap}
 /* The top line's state is one sentence in words ("21 running, 4 need you, 7 new messages"): no icon, no pill, no dot. Colour only on what needs the person. */
 .v2-shell .sg-top .x7-state{gap:var(--sp-2);align-items:baseline}
@@ -68,8 +68,6 @@
 }
 /* without a name of its own the buttons stay beside the pill, and Huddle is its icon */
 @container roomv (min-width:480.1px) and (max-width:760px){
-  .v2-shell .x7-roomv:not(:has(.rm-thread:not(.same))) .v2-room .rm-hud[data-act="huddle"] .i{display:block}
-  .v2-shell .x7-roomv:not(:has(.rm-thread:not(.same))) .v2-room .rm-hud[data-act="huddle"] span{display:none}
   .v2-shell .x7-roomv:not(:has(.rm-thread:not(.same))) .x7-capslot{--x7-btns:106px;--x7-pick:142px}
 }
 @container roomv (min-width:620.1px) and (max-width:760px){
@@ -89,11 +87,13 @@
   .v2-shell .x7-roomv .x7-capslot{--x7-btns:0px;--x7-pick:0px}
 }
 /* The files waiting on the one composer, just above the bar, with who will be able to open them. */
-.v2-shell .x7-tray{position:absolute;left:50%;transform:translateX(-50%);bottom:84px;z-index:26;display:flex;flex-direction:column;gap:var(--sp-2);box-sizing:border-box;width:max-content;max-width:min(560px,calc(100% - 24px));padding:var(--sp-2) var(--sp-3);border:1px solid var(--line2);border-radius:var(--r-12);background:var(--raised);box-shadow:var(--pop)}
+.v2-shell .x7-tray{display:flex;flex-direction:column;gap:var(--sp-2);padding:2px 2px 4px}
 .v2-shell .x7-tray p{margin:0;font-size:var(--fs-13);color:var(--ink3)}
 /* with files waiting, a note stands above them */
-.v2-shell .x7-tray~.x7-askn,.v2-shell .x7-askn:has(~ .x7-tray){bottom:180px}
 /* a chat's pill that renames it: a hand, a light highlight, and its words are never selected by the press */
 .v2-shell .x7-capslot button.x7-retitle:not(:where(.v2-sf *)){cursor:pointer;user-select:none;-webkit-user-select:none}
 .v2-shell .x7-capslot button.x7-retitle:not(:where(.v2-sf *)):hover{background:var(--sel)}
 .v2-shell .x7-roomv .v2-room .rm-thread{user-select:none;-webkit-user-select:none}
+/* the box has two rows, and grows with what is written */
+.v2-shell .sg-dockbar:not(:where(.v2-sf *)){height:auto;min-height:116px}
+.v2-shell .sg-comp{width:560px;max-width:calc(100% - 24px)}

@@ -37,6 +37,8 @@ import { stopCardConsumers } from "./stop-cards.ts";
 import { gateResumeConsumers } from "./handlers/gate-resume.ts";
 import { sweepWaits } from "./crew-waits.ts";
 import { sweepHandoffs } from "./handoffs.ts";
+import { wakeForPost } from "./forum-wake.ts";
+import type { Told } from "./forum-wake.ts";
 import { joinQuiet, notePosted } from "./quiet-join.ts";
 import { warmApiToolCatalogSliced } from "./api-tools.ts";
 import { reconcileAll } from "./handlers/crew.ts";
@@ -232,10 +234,21 @@ export const consumers = keptWhileStopping({
   ...withRuntime(gateResumeConsumers),
   ...captureConsumers,
   ...stopCardConsumers,
-  /** A post in a project's Forum is something a quiet agent of that project may read (quiet-join.ts). */
+  /** A post in a project's Forum: a quiet agent of that project may read it (quiet-join.ts), and the agents it names or answers are started (forum-wake.ts). */
   "engine.forum_posted": {
     on: ["forum.posted"],
-    run: async (ctx: EngineCtx, event: Parameters<typeof notePosted>[1]): Promise<void> => notePosted(ctx, event),
+    run: async (ctx: EngineCtx, event: Parameters<typeof notePosted>[1] & { payload: { postId: string } }): Promise<string[]> => {
+      notePosted(ctx, event);
+      const { postId, projectId } = event.payload;
+      if (!projectId) return [];
+      // asked by this consumer's own call: nobody else may ask it (consumers.ts MODULE_PATH_CALL)
+      const told = (await ctx.call("host.hook.call.forum.told", { input: { postId } })) as Told | null;
+      if (!told) return [];
+      const engine = await ensureRuntime(ctx);
+      const host = engineHost();
+      if (!engine || !host) return [];
+      return wakeForPost(ctx, engine, host, waitChat(host, async (threadId, person) => openAs(ctx, threadId, person)), postId, told);
+    },
   },
   /** Somebody took an agent out of a thread: what it was doing there stops, as when it is stopped. One that stepped out by itself finishes its turn. */
   "engine.agent_taken_out": {
@@ -286,6 +299,7 @@ export const consumers = keptWhileStopping({
         "engine_reply_outbox",
         "engine_wait_wakes",
         "engine_wait_held",
+  "engine_forum_wakes",
       ])
         tryRun(ctx.db, `DELETE FROM ${t} WHERE thread_id = ?`, id);
       return [id];
@@ -941,6 +955,7 @@ const ENGINE_BY_THREAD = [
   "engine_reply_outbox",
   "engine_wait_wakes",
   "engine_wait_held",
+  "engine_forum_wakes",
 ] as const;
 export const hostCalls = {
   "engine.erase_agent": eraseTables(
@@ -949,6 +964,7 @@ export const hostCalls = {
       ["engine_waits", "agent_id"],
       ["engine_reply_outbox", "agent_id"],
       ["engine_wait_held", "agent_id"],
+      ["engine_forum_wakes", "agent_id"],
       ["engine_agent_state", "agent_id"],
       ["engine_unblock", "agent_id"],
       ["engine_crew_job", "agent_id"],

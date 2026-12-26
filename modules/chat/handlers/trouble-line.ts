@@ -6,7 +6,7 @@ import type { ChatCtx, ThreadRec } from "../projections.ts";
 import { mainWith } from "./agent-main.ts";
 import { quotedName } from "./departures.ts";
 import { deliver } from "./post.ts";
-import { projectMain } from "./project-main.ts";
+import { projectMain } from "./may-read.ts";
 
 export interface Trouble {
   automationId: string;

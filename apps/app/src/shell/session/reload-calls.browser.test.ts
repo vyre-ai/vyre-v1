@@ -148,7 +148,7 @@ test("a reload asks for each thing once, and Home waits only for what it shows",
     const seen = await reload([], 2500);
     const said = `${seen.length} calls: ${[...seen].sort().join(" ")}`;
     assert.deepEqual([...new Set(seen.filter((c, i) => seen.indexOf(c) !== i))], [], `asked twice, ${said}`);
-    assert.ok(seen.length <= 21, said);
+    assert.ok(seen.length <= 22, said); // 22: Home shows the last talks above the box, which is one call
     assert.equal(seen.filter((c) => c.startsWith("engine.spend")).length, 1, "the money of all projects is one call");
     // the projects are drawn while everything Home does not show there is still unanswered
     const drawn = await reload(BESIDE, 0);

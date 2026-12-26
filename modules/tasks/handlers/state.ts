@@ -48,6 +48,7 @@ import { checkProof } from "./proof.ts";
 import { REQUEST_NOTE } from "./resume.ts";
 import { markReminder } from "./clock.ts";
 import { chatToStayIn, keepRead, refuseClosedStep, refuseClosedTask, refuseHandover } from "./read-words.ts";
+import { byId } from "./person-named.ts";
 import { ensureThread, syncThread, unseat } from "./thread.ts";
 import type { DoneWhenKind } from "../projections.ts";
 import { guardPromotion, knowsWords, promotionOf } from "../request-words.ts";
@@ -579,14 +580,16 @@ function reachable(db: TasksCtx["db"], from: string, target: string, seen = new 
 const MAX_START_NOTES = 20;
 const MAX_NOTE_CHARS = 50_000;
 
-export async function create(ctx: TasksCtx, input: In): Promise<unknown> {
+export async function create(ctx: TasksCtx, asked: In): Promise<unknown> {
+  // "in 5 minutes" is summed here: a model's own clock is as old as its prompt, so its sum can name a time that has passed
+  const input: In = typeof asked.dueInMinutes === "number" ? { ...asked, due: ctx.now() + asked.dueInMinutes * 60_000 } : asked;
   const policy = readPolicy(ctx.db);
   const kind: TaskKind = input.kind ?? "work";
   const title = typeof input.title === "string" ? input.title.trim() : "";
   if (!title) raise(ctx, "validation.precondition_failed", "A task needs a title.", { reason: "title_required" });
-  const assigned = asAssignee(input.assigned);
-  let reviewer: Assignee | undefined = input.reviewer ? asAssignee(input.reviewer) : undefined;
-  let approver: Assignee | undefined = input.approver ? asAssignee(input.approver) : undefined;
+  const named = await byId(ctx, { assigned: asAssignee(input.assigned), reviewer: input.reviewer as Assignee | undefined, approver: input.approver as Assignee | undefined });
+  const { assigned } = named;
+  let { reviewer, approver } = named;
   // an Approve request is addressed to its approver and a Review request to its reviewer; the Gate puts the resolved approver in the slot
   if (kind === "approve" && !approver) approver = assigned;
   if (kind === "review" && !reviewer) reviewer = assigned;
@@ -1123,7 +1126,7 @@ export async function transition(ctx: TasksCtx, input: In): Promise<unknown> {
 export async function assign(ctx: TasksCtx, input: In): Promise<unknown> {
   const t = getTask(ctx, input.taskId);
   const slot = input.slot as Slot;
-  const to: Assignee | null = input.to ? asAssignee(input.to) : null;
+  const to: Assignee | null = input.to ? (await byId(ctx, { to: asAssignee(input.to) })).to : null;
   guardGateSlots(ctx, t);
   guardPersonOnly(ctx, t);
   mustEdit(ctx, t, "change who is on it");

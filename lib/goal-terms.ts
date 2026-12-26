@@ -10,6 +10,8 @@ export interface GoalTerms {
   spendMicros?: number;
   turns?: number;
   steps: string[];
+  /** What it may do once it runs again, in words. Only the Gate adds it, to the question to start a paused goal. */
+  may?: string[];
   /** a hash of everything an edit of the goal can change, also what the card does not show */
   print: string;
 }
@@ -103,7 +105,10 @@ export function goalTermLines(shown: unknown): { label: string; text: string }[]
     ["Turns", typeof t["turns"] === "number" ? `At most ${t["turns"]}` : ""],
     ["Steps", steps.join(", ")],
   ];
-  return rows.flatMap(([label, v]) =>
+  const may = Array.isArray(t["may"]) ? t["may"].map(String).filter(Boolean) : [];
+  const lines = rows.flatMap(([label, v]) =>
     typeof v === "string" && v !== "" ? [{ label, text: v.length > 240 ? `${v.slice(0, 239).trimEnd()}…` : v }] : [],
   );
+  // what the yes gives is never cut
+  return may.length ? [...lines, { label: "It may then", text: may.join("\n") }] : lines;
 }

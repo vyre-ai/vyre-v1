@@ -144,3 +144,27 @@ test("changed lists what was made, newest first: the person's own at any depth a
     (e: { error?: { code?: string } }) => e.error?.code === "validation.bad_input",
   );
 });
+
+test("a search looks everywhere the person may see: own files at any depth, what is shared with them and the Space's; never Trash, an agent's own folder or what they may not see", async () => {
+  const w = world();
+  const tree = (await run["files.tree"]!(w.ctx, {})) as { roots: { key: string; folderId?: string }[] };
+  const at = (key: string): string => tree.roots.find((r) => r.key === key)!.folderId!;
+  const folderIn = async (parentId: string, name: string): Promise<string> => (await run["files.folder.create"]!(w.ctx, { parentId, name, idempotencyKey: `s-${name}` })).folder.folderId as string;
+  const deals = await folderIn(at("personal"), "Contract drafts");
+  const mine = await make(w.ctx, await folderIn(deals, "2026"), "cleaning contract.md", 1);
+  const company = await make(w.ctx, at("shared_knowledge"), "copier contract.md", 2);
+  await make(w.ctx, await folderIn(at("agents"), "Mira"), "contract notes of an agent.md", 3);
+  w.hidden.add(await make(w.ctx, deals, "secret contract.md", 4));
+  const gone = await make(w.ctx, deals, "old contract.md", 5);
+  await run["files.delete"]!(w.ctx, { fileId: gone });
+  const found = async (input: Record<string, unknown>): Promise<string[]> => (await run["files.list"]!(w.ctx, input)).files.map((f: { fileId: string }) => f.fileId).sort();
+  const all = [mine, company].sort();
+  assert.deepEqual(await found({ q: "Contract", deep: true }), all);
+  assert.deepEqual(await found({ q: "contract" }), all, "a word with no folder given is a search, not a filter of the top");
+  assert.deepEqual(await found({ q: "contract", section: "personal" }), [mine]);
+  assert.deepEqual(await found({ q: "contract", section: "space" }), [company], "the Space section never holds anyone's own files");
+  assert.deepEqual(await found({ q: "cleaning", section: "space", deep: true }), []);
+  const folders = (await run["files.list"]!(w.ctx, { q: "contract" })).folders.map((f: { name: string }) => f.name);
+  assert.deepEqual(folders, ["Contract drafts"]);
+  assert.ok((await found({ deep: true })).includes(mine), "all folders, with no word");
+});

@@ -11,7 +11,7 @@ import type { Thread } from './types.ts';
 
 const said = { k: 'm' as const, id: 'm1', by: 'usr_anna', at: '', t: 'look', calls: ['agt_clara'] };
 
-async function open(o: { manages?: boolean; here?: string[]; unknown?: boolean } = {}) {
+async function open(o: { manages?: boolean; here?: string[]; unknown?: boolean; project?: { id: string; mayAdd: boolean } } = {}) {
   const writes: Array<{ name: string; input: unknown }> = [];
   const here = o.here ?? [];
   const get = async (name: string): Promise<unknown> => {
@@ -19,6 +19,7 @@ async function open(o: { manages?: boolean; here?: string[]; unknown?: boolean }
     if (name === 'session.principals') return [{ id: 'agt_clara', name: 'Clara' }];
     if (name === 'phone.thread') return { project: { id: 'c', n: 'c' }, thread: { id: 'th1', n: 'general', who: [], line: '', at: '', st: 'active', q: '', asks: [], live: null, only: null }, messages: [said] } satisfies Thread;
     if (name === 'room.here') return { agents: [...here], channel: 'ch_1' };
+    if (name === 'room.channel_project') return o.project ?? null;
     if (name === 'room.may_add') {
       if (o.unknown) throw new Error('permission.role_lacks_permission');
       return o.manages !== false;
@@ -55,8 +56,25 @@ test('the line under your message has Add, and Add adds the agent', async () => 
   assert.match(w.page(), /Clara isn&#39;t in this chat|Clara isn't in this chat/);
   assert.deepEqual(w.writes, []);
   await w.press();
-  assert.deepEqual(w.writes, [{ name: 'room.channel.agent.add', input: { channel: 'ch_1', agent: 'agt_clara' } }]);
+  assert.deepEqual(w.writes, [
+    { name: 'room.channel.agent.add', input: { channel: 'ch_1', agent: 'agt_clara' } },
+    { name: 'room.ask', input: { thread: 'th1', message: 'm1', agent: 'agt_clara', name: 'Clara', me: 'usr_anna' } },
+  ]);
   assert.doesNotMatch(w.page(), /in this chat/);
+});
+
+test('in a project’s chat Add puts the agent on the project, and then it is asked to answer', async () => {
+  const w = await open({ project: { id: 'prj_1', mayAdd: true } });
+  assert.match(w.page(), /in this project/);
+  await w.press();
+  assert.deepEqual(w.writes[0], { name: 'room.project.agent.add', input: { project: 'prj_1', agent: 'agt_clara' } });
+  assert.deepEqual(w.writes.slice(1).map((x) => x.name), ['room.ask']);
+});
+
+test('who may not change the people of the project gets no Add there', async () => {
+  const w = await open({ project: { id: 'prj_1', mayAdd: false }, manages: true });
+  assert.match(w.page(), /in this project/);
+  assert.doesNotMatch(w.page(), /addabsent/);
 });
 
 test('someone who may not add people gets the line without Add', async () => {
@@ -72,8 +90,8 @@ test('an agent who is here gets no line', async () => {
 test('the phone asks the same things of the engine as a computer', () => {
   const live = createLiveProvider({ call: async () => ({}) }, maps, createTestClock());
   assert.ok(live);
-  for (const name of ['room.here', 'room.may_add']) assert.ok(maps.get?.[name], name);
-  for (const name of ['room.agent.add', 'room.channel.agent.add']) assert.ok(maps.act?.[name], name);
+  for (const name of ['room.here', 'room.may_add', 'room.channel_project']) assert.ok(maps.get?.[name], name);
+  for (const name of ['room.agent.add', 'room.channel.agent.add', 'room.project.agent.add', 'room.ask']) assert.ok(maps.act?.[name], name);
 });
 
 test('when nobody can tell whether you may add, the line still shows, without Add', async () => {

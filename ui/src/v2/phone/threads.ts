@@ -74,7 +74,7 @@ export const startButton = (id: string): string => `<button class="hb-b on" data
 const startLine = (words: string[] | null, id: string): string => (words ? `${words.length ? `<span class="go-al">${E(startAllows(words))}</span>` : ''}${startButton(id)}` : '');
 
 /** "Clara isn't in this chat", with Add for who may. */
-const absentLine = (a: Absent, p: People): string => `<div class="nt ab" role="status"><span>${E(absentWords(a.agents.map((k) => nameOf(k, p))))}</span>${a.mayAdd ? '<button class="hb-b" data-a="addabsent">Add</button>' : ''}</div>`;
+const absentLine = (a: Absent, p: People): string => `<div class="nt ab" role="status"><span>${E(absentWords(a.agents.map((k) => nameOf(k, p)), a.project !== undefined))}</span>${a.mayAdd ? '<button class="hb-b" data-a="addabsent">Add</button>' : ''}</div>`;
 
 /** The files of a message: a picture is seen, anything else is its name and size. */
 const filesHtml = (files: { name: string; meta: string; src?: string }[] | undefined): string =>

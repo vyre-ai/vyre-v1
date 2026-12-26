@@ -24,10 +24,7 @@ import { TextAsk } from "../menus/TextAsk.tsx";
 import { askedCall } from "../goals/goal-menu.ts";
 import { useAddSheet } from "../addsheet/index.ts";
 import { nameOr } from "../names.ts";
-import { ChannelSheets } from "../channels/Sheets.tsx";
 import { NewGoalSheet } from "../goals/NewGoalSheet.tsx";
-import { onChannelRequest, takeChannelRequest } from "../channels/request.ts";
-import type { ChannelSheetKind } from "../channels/request.ts";
 import { createMenuApi } from "../menus/actions.ts";
 import { copyToClipboard } from "../menus/actions-b.ts";
 import { itemLink } from "../../../share/rows.ts";
@@ -144,7 +141,6 @@ export function SideChats({
   const ctx = useContextMenu(menu);
   const rt = useOptionalShellRuntime();
   const canChat = allows(rt, GATE.newChat);
-  const canChannel = allows(rt, GATE.newChannel);
   const manageAgents = allows(rt, "agents.manage");
   const canNewAgent = allows(rt, GATE.newAgent);
   const [filter, setFilter] = useState<FilterId>(startFilter ?? "all");
@@ -166,7 +162,6 @@ export function SideChats({
   const drafts = useMemo(() => draftThreads(scopeOf(meId)), [meId, draftTick]);
   const [pages, setPages] = useState<Partial<Record<(typeof SECTIONS_PAGED)[number], SideRow[]>>>({});
   const [more, setMore] = useState<ReadonlySet<SectionId>>(new Set());
-  const [sheet, setSheet] = useState<ChannelSheetKind | null>(null);
   const [goalSheet, setGoalSheet] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [ask, setAsk] = useState<
@@ -186,14 +181,6 @@ export function SideChats({
   useEffect(() => claimResumeFoot(), []);
   const personal = data.space.personal === true;
   const leave = (): void => slot?.openBody();
-  useEffect(() => {
-    const k = takeChannelRequest();
-    if (k && !personal) setSheet(k);
-    return onChannelRequest(() => {
-      const kind = takeChannelRequest();
-      if (kind && !personal) setSheet(kind);
-    });
-  }, [personal]);
 
   const first = q.status === "ready" ? q.data : null;
   // the rows past the first page, fetched when a section is opened with "N more" (the answer carries 50 of each and says how many there are)
@@ -320,7 +307,6 @@ export function SideChats({
         adds: new Set<SectionId>([
           "goals",
           ...(canChat ? (["chats"] as const) : []),
-          ...(personal ? [] : (["channels"] as const)),
           ...(canNewAgent ? (["team"] as const) : []),
         ]),
       }),
@@ -426,12 +412,10 @@ export function SideChats({
           ? { leave: () => guard(api.leaveChat(t)) }
           : { deleteChat: () => guard(api.deleteChat(t)) }
         : {}),
-      ...(r.kind === "channel" ? { leave: () => guard(menuApi.leaveChannel(x.key.slice(3))) } : {}),
       ...(r.kind === "chat" && t ? { rename: () => setAsk({ kind: "rename", threadId: t, title: x.title }) } : {}),
       ...(t && (r.kind === "chat" || r.kind === "person")
         ? { addPeople: () => add.open({ threadId: t, name: x.title }) }
         : {}),
-      ...(r.kind === "channel" && t ? { invite: () => add.open({ threadId: t, name: x.title }) } : {}),
       ...(r.kind === "goal"
         ? {
             reportProgress: () => setAsk({ kind: "report", goalId: x.key.slice(2) }),
@@ -457,7 +441,6 @@ export function SideChats({
   const newItems = (): ReturnType<typeof newMenu> =>
     newMenu({
       ...(canChat ? { newChat: startChat } : {}),
-      ...(canChannel && !personal ? { newChannel: () => setSheet("new") } : {}),
       newGoal: () => setGoalSheet(true),
       ...(data.nav.takeNote
         ? {
@@ -477,7 +460,7 @@ export function SideChats({
       { pick: setFilter },
     );
 
-  // the keys of the shell table that act on this list: new chat and channel, the nth pinned row, next and previous unread, hide
+  // the keys of the shell table that act on this list: new chat, the nth pinned row, next and previous unread, hide
   useEffect(() => {
     if (Platform.OS !== "web") return undefined;
     const doc = (
@@ -497,7 +480,6 @@ export function SideChats({
         f();
       };
       if (m.id === "chat.new" && canChat) run(startChat);
-      else if (m.id === "channel.new" && canChannel && !personal) run(() => setSheet("new"));
       else if (m.id === "goal.new") run(() => setGoalSheet(true));
       else if (m.id === "note.new" && data.nav.takeNote) run(() => data.nav.takeNote!());
       else if (m.id === "sidebar.hide") run(() => data.nav.toggleSidebar?.());
@@ -576,12 +558,6 @@ export function SideChats({
                         ),
                       ),
                     ...(canChat ? { newChat: startChat } : {}),
-                  }
-                : {}),
-              ...(s === "channels"
-                ? {
-                    ...(canChannel ? { newChannel: () => setSheet("new") } : {}),
-                    browseChannels: () => setSheet("browse"),
                   }
                 : {}),
               ...(s === "goals" ? { newGoal: () => setGoalSheet(true) } : {}),
@@ -723,7 +699,6 @@ export function SideChats({
           }}
         />
       ) : null}
-      {sheet ? <SheetHost kind={sheet} onSwitch={setSheet} onClose={() => setSheet(null)} /> : null}
     </View>
   );
 }
@@ -738,28 +713,6 @@ function GoalSheetHost({ onClose, onCreated }: { onClose(): void; onCreated(goal
       onClose={onClose}
       onCreated={onCreated}
       create={async (input) => ((await data.call("goals.create", input)) as CapMap["goals.create"]["out"]).goal.id}
-    />
-  );
-}
-
-function SheetHost({
-  kind,
-  onSwitch,
-  onClose,
-}: {
-  kind: ChannelSheetKind;
-  onSwitch(k: ChannelSheetKind): void;
-  onClose(): void;
-}): ReactElement {
-  const channels = useScreenQuery<{ channels: never[] }>(SIDE_SCREEN, "channels", {});
-  const agents = useScreenQuery<{ agents: never[] }>("chats.all-agents", "agents", {});
-  return (
-    <ChannelSheets
-      kind={kind}
-      channels={(channels.status === "ready" ? channels.data.channels : []) as never}
-      agents={(agents.status === "ready" ? agents.data.agents : []) as never}
-      onSwitch={onSwitch}
-      onClose={onClose}
     />
   );
 }

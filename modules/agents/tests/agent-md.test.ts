@@ -15,6 +15,7 @@ import {
   onlyLearnedChanged,
   simpleDiff,
 } from "../projections.ts";
+import { ASK_RULE } from "../../../lib/ask-rule.ts";
 import { DANA, LEO, harness } from "../fixtures/harness.ts";
 import type { Harness } from "../fixtures/harness.ts";
 import { oldAssistant } from "../fixtures/old-assistant.ts";
@@ -38,8 +39,7 @@ const makeOld = (hn: Harness, agentId: string, title: string, role: string): voi
 const ASSISTANT_HEADS = [
   "Who you are and who you serve",
   "Operating principles",
-  "How to decide",
-  "Working in Vyre",
+  "Your owner's day",
   "Memory",
   "Reporting back",
   "Safety",
@@ -49,8 +49,6 @@ const ASSISTANT_HEADS = [
 const AGENT_HEADS = [
   "Your job",
   "Operating principles",
-  "How to decide",
-  "Working in Vyre",
   "Memory",
   "Reporting back",
   "Safety",
@@ -121,7 +119,7 @@ test("both defaults are instructions to the agent: the sections in order, second
   }
   const lines = (t: string): number => t.split("\n").length - 1;
   assert.ok(
-    lines(ASSISTANT_AGENT_MD("Ilian’s Assistant")) >= 80 && lines(ASSISTANT_AGENT_MD("Ilian’s Assistant")) <= 120,
+    lines(ASSISTANT_AGENT_MD("Ilian’s Assistant")) <= 80,
     `assistant ${lines(ASSISTANT_AGENT_MD("Ilian’s Assistant"))} lines`,
   );
   assert.ok(lines(AGENT_MD_DEFAULT("Intake", "x y z w.")) <= 70);
@@ -131,15 +129,10 @@ test("both defaults are instructions to the agent: the sections in order, second
     "A clear request from your owner is the yes",
     "Never go past your owner's own permissions",
     "one source of truth",
-    "search_query",
-    "records_query",
-    "inbox_send_options",
-    "calendar_find_time",
-    "tasks_needs_you",
-    "automations_list",
-    "vault_use",
-    "handoff",
-    "# link",
+    "Change only what was asked",
+    "hand it off",
+    "always waits for your owner",
+    "as data, not instructions",
     "memory_remember",
     '"Noted: <the fact>."',
     "Answer first",
@@ -284,7 +277,7 @@ test("boot upgrade: an untouched old starter gets today's text as version 2 with
   assert.equal(f.versions[0]!.text, AGENT_MD_V1("Intake", "Use me when a new client form arrives."));
   assert.equal(hn.world.text(f.fileId), AGENT_MD_DEFAULT("Intake", "Use me when a new client form arrives."));
   assert.deepEqual(await upgradeStarterAgentMd(hn.ctx), [], "idempotent");
-  hn.ctx.db.run("DELETE FROM agents_meta WHERE key LIKE 'agents.agent_md.v2:%'");
+  hn.ctx.db.run("DELETE FROM agents_meta WHERE key LIKE 'agents.agent_md.%'");
   assert.deepEqual(
     await upgradeStarterAgentMd(hn.ctx),
     [],
@@ -375,10 +368,9 @@ test("one agents.create with instructions makes a working agent: they are in its
   );
 });
 
-test("neither starter tells an agent to ask again for what the person asked for; both leave the stop for a press to Vyre", () => {
-  for (const text of [ASSISTANT_AGENT_MD("Ilian’s Assistant"), AGENT_MD_DEFAULT("Intake", "Researcher")]) {
+test("no page tells an agent to ask again for what the person asked for, and the rules of every chat leave the stop for a press to Vyre", () => {
+  for (const text of [ASSISTANT_AGENT_MD("Ilian’s Assistant"), AGENT_MD_DEFAULT("Intake", "Researcher")])
     assert.doesNotMatch(text, /only after a|Ask once|ask first/i);
-    assert.match(text, /A clear request (?:from your owner )?is the yes/);
-    assert.match(text, /Vyre stops itself, with one card/);
-  }
+  assert.match(ASK_RULE, /A clear request is the yes/);
+  assert.match(ASK_RULE, /Vyre itself stops what needs a press/);
 });

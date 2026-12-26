@@ -1288,3 +1288,8 @@ Signed: 27 Nov 2026, lead.
 - `agents.fresh_start.run@1` (write, level manage; the handler answers only the Space's owner, signed in in person). It needs the Space's own id and `confirm: true`. It takes a backup, reads it back, keeps it, moves the files people kept in agents' folders, and then a job deletes for good every agent, chat and channel made before the press. No agent has a tool for it.
 - It refuses, and changes nothing, without a backup that could be read back or with anything on legal hold.
 - Tests: test/fresh-start-run.live.test.ts, modules/memory/tests/fresh-start.test.ts, modules/agents/tests/crud.contract.test.ts, host/tests/hostcalls.guard.test.ts.
+
+## 26 Dec 2026: memory.pointer takes `again` (v2-core-memory)
+
+- `memory.pointer@1` gains the optional input `again`: give also what this agent was told before in this chat. The engine sends it when the agent may no longer have it (a failed try, a new program, a shortened chat). Nothing else changed: same output, level, permission and errors, and a caller without it gets what it got.
+- Tests: modules/memory/tests/facts.pointer.test.ts, modules/engine/tests/recall.test.ts.

@@ -78,6 +78,12 @@ test("words for an agent go to the main chat as a post the server accepts", asyn
   assert.deepEqual(w.calls[1]!.input, { threadId, body: "Hello", idempotencyKey: "team:1" });
 });
 
+test("the hello after a new agent asks the engine for it, and answers with the chat", async () => {
+  const w = world({ "engine.hello": { threadId: "thr_1" } });
+  assert.deepEqual(await w.data.act("team.hello", { id: ID }), { threadId: "thr_1" });
+  assert.deepEqual(w.calls, [{ cap: "engine.hello", input: { agentId: ID } }]);
+});
+
 test("a new rule is sent as the server accepts it", async () => {
   const w = world({});
   await w.data.act("team.teach", { id: ID, line: "One question per email." });

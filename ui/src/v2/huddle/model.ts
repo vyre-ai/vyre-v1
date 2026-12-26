@@ -161,10 +161,10 @@ export function createModel(host: Host, init: { view?: string; id?: string; star
   /** People and agents by their names: the room knows them by id. A name not known yet is "Someone" and is looked up again, once per id. */
   const named = (c: Call): Call => ({ ...c, cast: c.cast.map((m) => {
     if (s.me && m.id === s.me) return { ...m, name: "You", role: "You" };
-    const name = s.names.get(m.id) ?? m.name;
-    if (!isId(name)) return { ...m, name };
+    const name = whoName(m.id, s.names.get(m.id) ?? m.name);
+    if (s.names.has(m.id) || !isId(m.name)) return { ...m, name };
     if (!sought.has(m.id)) { sought.add(m.id); if (!reading) void Promise.resolve().then(readNames); }
-    return { ...m, name: "Someone" };
+    return { ...m, name };
   }) });
   const redraw = (): void => { if (s.call) s.call = named(s.call); changed(); };
   const read = async (capability: string, take: (v: unknown) => void): Promise<void> => { take(await host.data.get(capability)); redraw(); };
@@ -201,7 +201,7 @@ export function createModel(host: Host, init: { view?: string; id?: string; star
     const media = m.agent ? `<button class="ph" data-ha="agent" data-k="${esc(m.id)}" aria-label="${esc(m.name)}" title="${esc(m.name)}">${face(m.id, size, st)}</button>` : `<span class="ph">${personFace(m, size)}</span>`;
     return `<div class="hd-p${on ? " on" : ""}" data-k="${esc(m.id)}" style="--ps:${size}px">${media}<span class="hd-lv"><i></i><i></i><i></i></span><div class="nm">${esc(m.name)}${sub}</div></div>`;
   };
-  const caps = (c: Call): string => { const shown = s.lines.length ? s.lines.slice(-3) : c.captions; return shown.map((l, j) => { const lv = shown.length - 1 - j; const m = c.cast.find((x) => x.id === l.who); const name = m?.name ?? s.names.get(l.who) ?? (l.who.startsWith("svc_") ? "Vyre" : isId(l.who) ? "Someone" : l.who); return `<p class="${lv === 0 ? "now" : "o" + lv}"><b>${esc(name)}:</b> ${esc(l.text)}</p>`; }).join(""); };
+  const caps = (c: Call): string => { const shown = s.lines.length ? s.lines.slice(-3) : c.captions; return shown.map((l, j) => { const lv = shown.length - 1 - j; const m = c.cast.find((x) => x.id === l.who); const name = m?.name ?? s.names.get(l.who) ?? whoName(l.who); return `<p class="${lv === 0 ? "now" : "o" + lv}"><b>${esc(name)}:</b> ${esc(l.text)}</p>`; }).join(""); };
   const keeps = (c: Call): string => {
     const who = c.cast.find((x) => x.agent)?.name ?? "Your agent";
     const head = c.mode === "phone" ? who + " keeps" : c.mode === "zoom" ? who + "’s notes" : "So far";

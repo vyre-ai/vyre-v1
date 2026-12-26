@@ -29,6 +29,7 @@ type In = {
   agentId: string;
   text: string;
   sinceIdx?: number;
+  again?: boolean;
 };
 ```
 
@@ -63,6 +64,7 @@ type Out = {
 {
   "name": "example",
   "input": {
+    "again": true,
     "agentId": "agt_a1b2c3",
     "sinceIdx": 1,
     "text": "example",

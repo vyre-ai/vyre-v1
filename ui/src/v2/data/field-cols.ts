@@ -1,4 +1,5 @@
 // How a column of a company's own table is shown and changed, from what the server says about the field: its choices by name, and which columns can not be typed into here.
+import { whoName } from "../../../../lib/who.ts";
 import type { Cell, ColDef } from "./queries.ts";
 
 export interface FieldDef {
@@ -72,7 +73,7 @@ export function labelOf(c: ColDef, v: unknown): string {
   if (Array.isArray(v)) return v.map((x) => labelOf(c, x)).join(", ");
   const s = String(v ?? "");
   const id = c.people ? (/(usr|agt)_[A-Za-z0-9]+/.exec(s)?.[0] ?? "") : "";
-  return c.choices?.find((x) => x.key === (id || s))?.title ?? (id ? (id.startsWith("agt_") ? "An agent" : "Someone") : s);
+  return c.choices?.find((x) => x.key === (id || s))?.title ?? (id ? whoName(id) : s);
 }
 
 /** Where a value stands among the choices of its column. One that is no longer a choice comes after them. */

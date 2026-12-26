@@ -288,3 +288,13 @@ test("a member who is not the source cannot erase it; an admin can", async () =>
   const admin = asPerson(h, { kind: "person", id: "usr_boss" }, { admin: true });
   assert.equal((await erase(admin.ctx, { factIds: ["fct_pub"] })).erased, 1);
 });
+
+test("how a person wants things done is not pushed out by many lines about who they are", async () => {
+  const h = seeded(chat([DANA]));
+  for (let i = 0; i < 30; i++)
+    seedFact(h, { id: `fct_who${i}`, layer: "person", owner: DANA, agentId: INTAKE, kind: "profile", text: `Dana worked at office ${i}.` });
+  seedFact(h, { id: "fct_how", layer: "person", owner: DANA, agentId: INTAKE, kind: "preference", text: "Dana wants tables, not prose." });
+  const lines = (await profileContext(h.ctx, { threadId: "thr_mine" })).people[0]!.private;
+  assert.ok(lines.slice(0, 12).some((l) => l.includes("tables, not prose")), lines.slice(0, 12).join("\n"));
+  assert.ok(!lines[0]!.includes("tables, not prose"), "who they are still comes first");
+});

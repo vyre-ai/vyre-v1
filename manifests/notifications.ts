@@ -16,7 +16,10 @@ import {
   t,
   write,
 } from "../packages/contracts/src/index.ts";
-import { id, pageIn, pageOut, resourceRef } from "./_common.ts";
+import { id, pageIn, pageOut, RESOURCE_TYPES, resourceRef } from "./_common.ts";
+
+/** What a notice is about: a thing with its own access, or a Forum post, which has its project's. */
+const about = t.obj({ type: t.enm(...RESOURCE_TYPES, "post"), id: t.str({ examples: ["rec_a1b2c3"] }) });
 
 const level = t.enm("interrupt", "badge", "digest");
 const place = t.enm(
@@ -84,7 +87,7 @@ const notificationRow = t.obj({
   place,
   title: t.str(),
   body: t.opt(t.str()),
-  subject: t.opt(resourceRef),
+  subject: t.opt(about),
   count: t.int({ minimum: 1 }),
   at: t.ts(),
   seenAt: t.opt(t.ts()),
@@ -290,7 +293,7 @@ export default defineManifest({
         kind: kindKey,
         level,
         place,
-        subject: t.opt(resourceRef),
+        subject: t.opt(about),
         collapsed: t.bool(),
         pushed: t.bool(),
         device: t.opt(id.device),
@@ -355,7 +358,7 @@ export default defineManifest({
         in: {
           to: t.str({ examples: ["usr_a1b2c3"] }),
           kind: kindKey,
-          subject: t.opt(resourceRef),
+          subject: t.opt(about),
           data: t.opt(t.rec()),
           title: t.opt(t.str()),
           body: t.opt(t.str()),
@@ -618,7 +621,7 @@ export default defineManifest({
         in: { person: t.str(), since: t.ts(), until: t.opt(t.ts()) },
         out: {
           items: t.arr(
-            t.obj({ kind: kindKey, title: t.str(), at: t.ts(), subject: t.opt(resourceRef), count: t.int() }),
+            t.obj({ kind: kindKey, title: t.str(), at: t.ts(), subject: t.opt(about), count: t.int() }),
           ),
         },
       },

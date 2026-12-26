@@ -1,6 +1,7 @@
 // The phone: the whole app in one column. This slice draws Home (the top line, one card per project with the question that waits, the composer). Further screens arrive as views of this same surface.
 
 
+import { growField } from '../grow-field.ts';
 import { findPage } from './chat-find.ts';
 import { fileLines } from '../shell/file-line.ts';
 import { atList, atNames } from '../at-list.ts';
@@ -92,13 +93,15 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     painting = true;
     writing.draw(body, v === 'thread' && !lost ? (D.thread?.thread.id ?? '') : '');
     painting = false;
+    const words = el.querySelector<HTMLTextAreaElement>('textarea[data-in=draft]');
+    if (words) growField(words);
     if (field) {
-      const again = el.querySelector<HTMLInputElement>(`input[data-in="${field}"]`);
+      const again = el.querySelector<HTMLInputElement>(`[data-in="${field}"]`);
       again?.focus();
       const moved = (n: number | null): number | null => (n === null ? null : caretAfter(was, again!.value, n));
       if (again && again.type !== 'date') again.setSelectionRange(moved(caret![0] ?? null), moved(caret![1] ?? null));
     }
-    if (v === 'thread' && !lost && greet(D.thread) && !field) el.querySelector<HTMLInputElement>('input[data-in=draft]')?.focus();
+    if (v === 'thread' && !lost && greet(D.thread) && !field) el.querySelector<HTMLTextAreaElement>('[data-in=draft]')?.focus();
     if (u.oops) {
       const line = el.ownerDocument.createElement('p');
       line.className = 'cm-note oops';
@@ -297,6 +300,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
       if (u.draft.trim() && !t.value.trim() && box !== null) letGo(box, mine.me());
       u.draft = t.value;
       keep();
+      growField(t as unknown as HTMLTextAreaElement);
       el.querySelector('.cm')?.classList.toggle('has', !!u.draft.trim());
     },
     { signal: ac.signal },
@@ -332,7 +336,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     'keydown',
     (e) => {
       // an Enter that only picks a word, as in Japanese or Chinese, sends nothing
-      if (e.key === 'Enter' && !picksAWord(e) && (e.target as HTMLElement).dataset['in'] === 'draft') send();
+      if (e.key === 'Enter' && !e.shiftKey && !picksAWord(e) && (e.target as HTMLElement).dataset['in'] === 'draft') (e.preventDefault(), send());
     },
     { signal: ac.signal },
   );

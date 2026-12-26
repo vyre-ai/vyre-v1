@@ -39,7 +39,7 @@ const measure = (): Seen => {
     right: box(".rm-right"),
     parts,
     field: box(".rm-comp .field"),
-    lead: !!document.querySelector(".rm-comp .lead .ln"),
+    lead: !!document.querySelector(".rm-comp .lead .face"),
     proj: document.querySelector(".rm-proj")?.textContent ?? "",
     scrollX: document.documentElement.scrollWidth - document.documentElement.clientWidth,
   };
@@ -91,12 +91,12 @@ test("the head is centred from 720 px and left-aligned below, and drops its part
   assert.equal((seen[900] as Seen).proj, "Demo calls");
 });
 
-test("the composer drops the lead's name when narrow; the placeholder is whole", async () => {
+test("the composer shows who answers by their face at every width; the placeholder is whole", async () => {
   const wide = await openSurface("room", { size: { width: 900, height: 760 } });
   assert.equal((await wide.page.evaluate(measure)).lead, true);
   await wide.close();
   const narrow = await openSurface("room", { size: { width: 420, height: 760 } });
-  assert.equal((await narrow.page.evaluate(measure)).lead, false);
+  assert.equal((await narrow.page.evaluate(measure)).lead, true);
   assert.match(await narrow.page.evaluate(() => (document.querySelector(".rm-comp .field") as HTMLTextAreaElement).placeholder), /^Message Mira$/);
   await narrow.close();
 });
@@ -105,7 +105,7 @@ test("Escape closes a list opened from the message box, also when the press left
   const s = await openSurface("room", { size: { width: 900, height: 760 } });
   await s.waitFor(".rm-comp .field");
   await s.page.evaluate(() => {
-    (document.querySelector(".rm-comp [aria-label=Model]") as HTMLElement).click();
+    (document.querySelector(".rm-comp .ai-btn") as HTMLElement).click();
     (document.activeElement as HTMLElement | null)?.blur();
   });
   await s.waitFor(".rm-pop");

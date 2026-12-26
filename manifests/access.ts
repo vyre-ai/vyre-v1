@@ -352,13 +352,16 @@ export default defineManifest({
 
   capabilities: [
     // ---- people and other principals
-    read("access.principals.list", "List principals (people, agents, outside actors, services) with roles and groups", {
+    read("access.principals.list", "List people and agents, with roles", {
       ...V,
       level: "member",
       in: {
         kind: t.opt(t.enm("person", "agent", "actor", "service")),
         status: t.opt(t.enm("invited", "active", "suspended", "removed")),
         q: t.opt(t.str()),
+        // the names of these writers of a goal the caller opens, also of an agent closed to them or deleted
+        ids: t.opt(t.arr(t.str())),
+        goalId: t.opt(t.str()),
         ...pageIn,
       },
       out: { principals: t.arr(principalRow), ...pageOut },
@@ -921,7 +924,7 @@ export default defineManifest({
     ),
     read(
       "access.clears",
-      "Whether a principal's clearance reaches a resource's label, asked before a key is stored or shared for an agent. Yes or no only. The server, a call another capability made, or a person with Edit on it may ask; anyone else gets not found",
+      "Whether a principal's clearance reaches a resource's label, asked before a key is stored or shared for an agent. Yes or no. For the server, capabilities and people with Edit on it; anyone else gets not found",
       {
         ...V,
         in: { principal: principalRef, target: resourceRef },

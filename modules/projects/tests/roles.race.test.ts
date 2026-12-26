@@ -247,6 +247,26 @@ test("an agent asked for a project with others in it makes it without them and s
   assert.deepEqual(asked.map((c) => [c.input.memberIds, c.input.agentIds]), [[[DANA], [BOT]]]);
   assert.ok(!h.world.grants.some((g) => [LEO, MAYA].includes(g.subject.id)), "nobody else holds anything");
 
+  // another agent is left out as a person is; the person's own Assistant comes in
+  const helper = "agt_01J00000000000000000000008";
+  const assistant = "agt_01J00000000000000000000009";
+  const a = harness({ principal: { kind: "agent", id: BOT }, actingFor: DANA });
+  a.world.handlers["agents.assistant_of"] = () => ({ agentId: assistant });
+  const two = await run(a, "projects.create", {
+    type: "project",
+    title: "With agents",
+    lead: helper,
+    members: [{ principal: assistant, role: "member" }],
+    idempotencyKey: key(),
+  });
+  assert.equal(
+    two.note,
+    `The project is ready. Name of ${helper} is not in it yet. Name of ${DANA} can add them under Add people.`,
+  );
+  const chats = a.world.calls.filter((c) => c.cap === "channels.create");
+  assert.deepEqual(chats.map((c) => c.input.agentIds), [[assistant]]);
+  assert.ok(!a.world.grants.some((g) => g.subject.id === helper), "the other agent holds nothing");
+
   const p = harness();
   const own = await run(p, "projects.create", { ...input, idempotencyKey: key() });
   assert.equal(own.note, undefined);

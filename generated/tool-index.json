@@ -51,7 +51,7 @@
     {
       "deferred": false,
       "name": "access_clears",
-      "summary": "Whether a principal's clearance reaches a resource's label, asked before a key is stored or shared for an agent. Yes or no only. The server, a call another capability made, or a person with Edit on it may ask; anyone else gets not found",
+      "summary": "Whether a principal's clearance reaches a resource's label, asked before a key is stored or shared for an agent. Yes or no. For the server, capabilities and people with Edit on it; anyone else gets not found",
       "toolset": "meta"
     },
     {
@@ -201,7 +201,7 @@
     {
       "deferred": false,
       "name": "access_principals_list",
-      "summary": "List principals (people, agents, outside actors, services) with roles and groups",
+      "summary": "List people and agents, with roles",
       "toolset": "meta"
     },
     {
@@ -3537,7 +3537,7 @@
     {
       "deferred": false,
       "name": "files_list",
-      "summary": "List files and folders in a folder or a section (Personal, Shared with me, Space). deep: every Space file you may see. changed: latest work. q: name filter",
+      "summary": "List a folder or section (Personal, Shared with me, Space). q alone finds names in every folder you may see. changed: latest work",
       "toolset": "files"
     },
     {
@@ -7881,7 +7881,7 @@
     {
       "deferred": false,
       "name": "projects_roles_of",
-      "summary": "The projects where one person holds a role, and which role, limited to the projects the asker can see",
+      "summary": "The projects one person or agent is in and its role there, only those the asker can see",
       "toolset": "records"
     },
     {
@@ -7905,7 +7905,7 @@
     {
       "deferred": false,
       "name": "projects_teammates_create",
-      "summary": "Make a teammate for this project: an agent with no computer and a project role (Lead, Member or Reviewer), by one yes; it shows on the Teammates tab, not on the Agents page",
+      "summary": "Make a new agent for a project and put it in: the one way to do both, by one yes. No computer; a project role (Lead, Member or Reviewer); it shows on the Teammates tab, not on the Agents page",
       "toolset": "records"
     },
     {

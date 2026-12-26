@@ -4,6 +4,7 @@
 // CONTRACT NOTE for module gate (P-L6_02): a held act is a task of kind approve whose source is { kind: 'gate', id: <holdId> }. After tasks.create the Gate writes
 // two reserved working notes, decision_id and payload_hash (tasks.working_notes.set, once each); the claims below carry them. gate.release unseals the token
 // with ctx.seal.unseal, checks the claims (task, hold, decision, hash, device) and expiry, and only then re-invokes the parked capability.
+import { byId } from "./person-named.ts";
 import { refuseHandover } from "./read-words.ts";
 import { shownDigest } from "../shown.ts";
 import { isTrustedService } from "../../../lib/trust.ts";
@@ -416,9 +417,10 @@ export async function delegate(ctx: TasksCtx, input: In): Promise<unknown> {
       reason: "wrong_actor",
     });
   guardBudgetCard(ctx, t);
-  const to = input.to as Assignee;
-  if (!to || typeof to.id !== "string" || to.id.trim() === "")
+  const said = input.to as Assignee;
+  if (!said || typeof said.id !== "string" || said.id.trim() === "")
     raise(ctx, "validation.bad_input", "Say who gets it.", { errors: ["/to/id: required"] });
+  const { to } = await byId(ctx, { to: said });
   // delegation never widens access: a person goes through the delegate chain to the first who can act on this item
   let passedTo: Assignee | undefined = to;
   if (to.kind === "person") passedTo = await nextHolder(ctx, t, to.id);

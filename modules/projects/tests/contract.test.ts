@@ -115,7 +115,7 @@ const scenarios: Scenario[] = [
   { cap: "projects.roles_of", setup: withProject, run: (hn) => run(hn, "projects.roles_of", { personId: DANA }) },
   {
     cap: "projects.roles_of",
-    run: (hn) => run(hn, "projects.roles_of", { personId: "agt_x" }),
+    run: (hn) => run(hn, "projects.roles_of", { personId: "grp_x" }),
     expect: "validation.bad_input",
   },
   {

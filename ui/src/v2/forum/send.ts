@@ -40,6 +40,8 @@ export interface SendHost {
   saved(scope: string, post: Post): Promise<void>;
   started(ghost: Ghost): void;
   ended(ghost: Ghost): void;
+  /** who was named after @ but not told, by id; none when everyone named was */
+  told(missed: string[]): void;
 }
 
 export function createSender(host: SendHost, here: () => To) {
@@ -126,6 +128,7 @@ export function createSender(host: SendHost, here: () => To) {
       offer(to);
       await host.show();
       host.ended(ghost);
+      host.told(((answer as { notTold?: { id: string }[] } | null)?.notTold ?? []).map((m) => m.id));
       return "sent";
     } catch (e) {
       // the words and files wait where they were written for, and Try again sends them there and nowhere else

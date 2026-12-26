@@ -215,3 +215,19 @@ test("the Enter that only picks a word, as in Japanese typing, saves no half nam
   assert.deepEqual(renames(), []);
   assert.equal(room.state.chat!.title, true, "the field stays open");
 });
+
+test("a project's chat offers its agents too, not a private one, and a press puts one in the project", async () => {
+  const { room } = await menuRoom({ kind: "channel", channelId: "ch_1", mayManage: true, members: [{ kind: "person", id: "jordan" }], project: { id: "prj_1", members: [], mayAdd: true } });
+  room.state.people = new Map([
+    ["jordan", { id: "jordan", name: "Jordan" }],
+    ["agt_kit", { id: "agt_kit", name: "Kit", agent: true }],
+    ["agt_diary", { id: "agt_diary", name: "Diary", agent: true, closed: true }],
+  ] as never);
+  await press(room, "cmopen");
+  await press(room, "cmact", { k: "add" });
+  assert.match(panel(room), /Add people and agents.*Kit/s);
+  assert.doesNotMatch(panel(room), /Diary/);
+  await press(room, "cmwho", { id: "agt_kit" });
+  assert.deepEqual(calls, [{ name: "chatmenu.addProject", input: { projectId: "prj_1", principal: "agt_kit", role: "member" } }]);
+  assert.match(panel(room), /Added to the project\./);
+});

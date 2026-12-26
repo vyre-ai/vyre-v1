@@ -1,6 +1,8 @@
 // The Forum on the product's own capabilities. Names of people and agents come from the host (session.principals), so they are not mapped here.
 import { knowFaces } from "../faces/shapes.ts";
-import type { LiveMaps } from "../provider/types.ts";
+import type { LiveClient, LiveMaps } from "../provider/types.ts";
+import { called } from "../room/called.ts";
+import type { Actions } from "./queries.ts";
 
 interface AgentRow {
   agentId: string;
@@ -18,6 +20,19 @@ interface TaskRow {
 interface ProjectRow {
   projectId: string;
   title: string;
+}
+
+type Post = Actions["forum.post"]["in"];
+type Reply = Actions["forum.reply"]["in"];
+
+/** What forum.post and forum.reply take at most. */
+const MOST = 20;
+
+/** Who the typed words name after @. A post that is not in a project reaches people only. */
+function tagged(body: string, place: Post["place"] | undefined, client: LiveClient | undefined): Pick<ReturnType<typeof called>, "mentions"> {
+  const all = called(body, client).mentions ?? [];
+  const mentions = (place && place !== "project" ? all.filter((m) => m.kind === "person") : all).slice(0, MOST);
+  return mentions.length ? { mentions } : {};
 }
 
 export const maps: LiveMaps = {
@@ -49,10 +64,10 @@ export const maps: LiveMaps = {
     },
   },
   act: {
-    "forum.post": { cap: "forum.post" },
+    "forum.post": { cap: "forum.post", input: (i, _call, client) => ({ ...(i as Post), ...tagged((i as Post).body, (i as Post).place, client) }) },
     "forum.follow": { cap: "forum.follow" },
     "forum.show": { cap: "forum.show" },
-    "forum.reply": { cap: "forum.reply" },
+    "forum.reply": { cap: "forum.reply", input: (i, _call, client) => ({ ...(i as Reply), ...tagged((i as Reply).body, undefined, client) }) },
     "forum.react": { cap: "forum.react" },
     "forum.choose": { cap: "forum.choose" },
   },

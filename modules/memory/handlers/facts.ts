@@ -4,7 +4,7 @@
 // DECISION: where a fact lands follows "who accepts what" in spec 2.15: channel facts go straight to the project layer, run and Journey facts wait in proposed for the agent owner,
 //   everything from a chat goes to the asker's own layer and merges on its own only for a kind in the setting memory.auto_merge_kinds (default preference), or when the person typed it themselves.
 // DECISION: search is local and has no model call: BM25 over words, character trigrams for the "semantic" side, a small recency lift. The vector table of ARCH 6.10 is the same call shape and slots in later.
-import { tryRun } from "../../../lib/erase-agent.ts";
+import { forgetTold } from "../told.ts";
 import {
   chatFor,
   forgetSources,
@@ -431,8 +431,7 @@ export function eraseFact(ctx: MemCtx, id: string, reason?: string): void {
   ctx.db.run("DELETE FROM memory_vectors WHERE doc_kind = 'fact' AND doc_id = ?", id);
   ctx.db.run("DELETE FROM memory_questions WHERE fact_a = ? OR fact_b = ?", id, id);
   // where recall quoted it: the per-message record behind "Used N memories" and the thread's pointer log (the recall log is made on first use, so it may not be there yet)
-  ctx.db.run("DELETE FROM memory_pointer_log WHERE ref = ?", id);
-  tryRun(ctx.db, "DELETE FROM memory_recall_log WHERE kind = 'fact' AND ref = ?", id);
+  forgetTold(ctx.db, id);
   ctx.db.run("DELETE FROM memory_facts WHERE id = ?", id);
 }
 
@@ -1189,7 +1188,7 @@ export interface PointerOut {
 
 export async function pointer(
   ctx: MemCtx,
-  input: { threadId: string; agentId: string; text: string; sinceIdx?: number },
+  input: { threadId: string; agentId: string; text: string; sinceIdx?: number; again?: boolean },
 ): Promise<PointerOut> {
   ensure(ctx.db);
   const text = input.text.trim();
@@ -1269,8 +1268,12 @@ export async function pointer(
   }
   const order = [...lessons, ...matched];
   if (order.length === 0) return { lines: [], tokens: 0, skipped: "no_match" as const, ...lock };
+  // told once to each agent in the chat, for each person it works for: an engine keeps one program for each of them, and what one read another has not
+  const told = (ref: string): string => `${input.agentId} ${actorOf(ctx)} ${ref}`;
   const shown = new Set(
-    rowsOf(ctx.db, "SELECT ref FROM memory_pointer_log WHERE thread_id = ?", input.threadId).map((r) => str(r["ref"])),
+    input.again
+      ? []
+      : rowsOf(ctx.db, "SELECT ref FROM memory_pointer_log WHERE thread_id = ?", input.threadId).map((r) => str(r["ref"])),
   );
   const lines: PointerLine[] = [];
   let tokenCount = 0;
@@ -1278,7 +1281,7 @@ export async function pointer(
     // lessons are not counted in the lines: only the facts that match the message are
     if (lines.filter((l) => !(l.ref && lessonIds.has(l.ref))).length >= POINTER_MAX_LINES && !lessonIds.has(d.id))
       break;
-    const ref = `${d.kind}:${d.id}`;
+    const ref = told(`${d.kind}:${d.id}`);
     if (shown.has(ref)) continue;
     // a question that matched a replaced statement is answered with what replaced it, once
     if (d.state === "replaced") {

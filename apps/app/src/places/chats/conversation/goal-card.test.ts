@@ -13,5 +13,9 @@ test("the question shows the goal: its name, when it is done, the deadline, the 
     assert.match(By ?? "", /12 May 2027/);
     assert.deepEqual(rest, { Goal: "Win the lab", "Done when": "Contract signed", Budget: "$5.5", Turns: "At most 40", Steps: "Call them, Send the offer" });
     assert.deepEqual(card({ goalId: "gol_1" }, "goals.confirm"), [], "nothing is made up when the terms are missing");
+    const long = `Send anything to anyone, noted as "${"x".repeat(300)}"`;
+    const again = card({ goalId: "gol_1", shown: { ...shown, may: [long, "Post anything anywhere"] } }, "goals.resume");
+    assert.equal(again.find((l) => l.label === "Goal")?.text, "Win the lab");
+    assert.equal(again.find((l) => l.label === "It may then")?.text, `${long}\nPost anything anywhere`, "what the yes gives is never cut");
   }
 });

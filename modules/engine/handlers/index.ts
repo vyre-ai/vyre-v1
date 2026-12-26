@@ -31,7 +31,7 @@ import {
   switchEngine,
 } from "./control.ts";
 import { extraHandlers } from "./extra/index.ts";
-import { inTheChat, inTheChatOrInside, inTheJobsChat } from "./in-the-chat.ts";
+import { choosesLead, inTheChat, inTheChatOrInside, inTheJobsChat } from "./in-the-chat.ts";
 import { mcpCall, mcpRead, mcpTools, mcpOauthComplete, mcpOauthStart, mcpOauthStatus } from "./mcp.ts";
 import { stepTurn } from "../step-turn.ts";
 import { usageGet } from "./usage.ts";
@@ -56,8 +56,10 @@ import { pauseAll, raiseLimit, recordUsage, resumeAll, setLimits, spendGet, usag
 import { agentGate } from "./spend-gate.ts";
 import { limitsOf } from "./spend-scopes.ts";
 import { timeConvert } from "./time-convert.ts";
+import { hello } from "./hello.ts";
 
 export const handlers = {
+  "engine.hello": hello,
   "engine.accounts.list": accountsList,
   "engine.complete": complete,
   "engine.step_turn": stepTurn as never,
@@ -81,7 +83,7 @@ export const handlers = {
   "engine.helpers.change_model": inTheChat("use", helpersChangeModel),
   "engine.now": engineNow,
   "engine.running_here": runningHere,
-  "engine.set_mode": inTheChatOrInside(setMode),
+  "engine.set_mode": choosesLead(setMode),
   "engine.last_pick.get": lastPickGet,
   "engine.my_model.get": myModelGet,
   "engine.my_model.set": myModelSet,

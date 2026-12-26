@@ -713,6 +713,7 @@ export const NO_TOOL: ReadonlyArray<readonly [RegExp, string]> = [
   [/^journeys\.migration_state$/, JOURNEY_BANNER],
   [/^journeys\.stage_since$/, JOURNEY_BOARD],
   [/^engine\.my_model\.(get|set)$/, OWN_MODEL],
+  [/^engine\.hello$/, PRESS],
   [/^chat\.transcript\.brief$/, CHAT_PAGE],
   [/^mounts\.database_(add|remove)$/, DATABASE_SETUP],
   [/^tasks\.(still_answer|still_needed)$/, PRESS],

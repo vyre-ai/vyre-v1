@@ -17,7 +17,7 @@ import { callOf, personBy } from "./people-names.ts";
 import type { Call } from "./people-names.ts";
 import { readFileSync } from "node:fs";
 import { isGoAhead } from "../../../lib/asked.ts";
-import { handleOf } from "../../../lib/person-handle.ts";
+import { handleOf, personMeant } from "../../../lib/person-handle.ts";
 import { chatAudience, othersRead } from "../../../lib/audience.ts";
 import type { Audience } from "../../../lib/audience.ts";
 import { dueAt, dueWords, endOfDay, inHours, localTime, readPresence, readPublicTime } from "../../../lib/presence.ts";
@@ -239,12 +239,7 @@ async function resolveTo(call: Call, to: string, me: string): Promise<string | n
   const r = (await call("access.principals.list", { kind: "person", status: "active", limit: 200 })) as {
     principals?: Array<{ id: string; name: string }>;
   } | null;
-  const people = (r?.principals ?? []).filter((p) => p.id !== me);
-  const q = to.trim().toLowerCase();
-  const byHandle = people.filter((p) => handleOf(p.name, p.id) === q);
-  if (byHandle.length === 1) return byHandle[0]!.id;
-  const byName = people.filter((p) => p.name.toLowerCase() === q || first(p.name).toLowerCase() === q);
-  return byName.length === 1 ? byName[0]!.id : null;
+  return personMeant(to, (r?.principals ?? []).filter((p) => p.id !== me));
 }
 const clip = (t: string, max: number): string => (t.length > max ? `${t.slice(0, max - 1)}…` : t);
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];

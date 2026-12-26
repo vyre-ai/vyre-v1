@@ -673,6 +673,7 @@ export const HOLD_PHRASES: Readonly<Record<string, string>> = {
   "notifications.rules.set": "change notification settings",
   "portal.account_disable": "turn off a client's portal account",
   "portal.link_record": "link a portal account to a client record",
+  "projects.create": "make a new project",
   "projects.links.rules.set": "change what links to a project on its own",
   "projects.teammates.create": "add an agent teammate to a project",
   "providers.add": "connect an AI account with a key",
@@ -752,6 +753,7 @@ export const HOLD_PHRASES: Readonly<Record<string, string>> = {
   "automations.restore_version": "restore an earlier version of an automation",
   "goals.create": "set a goal",
   "goals.confirm": "start a goal",
+  "goals.resume": "start a paused goal again",
   "sites.signin_link": "make a sign-in link for a site",
 };
 

@@ -57,6 +57,7 @@ export const sample: SampleSet = {
   "session.principals": [
     { id: "usr_you", name: "Jordan Lee", kind: "person" },
     { id: "usr_sam", name: "Sam Ruiz", kind: "person" },
+    { id: "usr_ana", name: "Ana Ortiz", kind: "person" },
     { id: "mira", name: "Mira", kind: "agent" },
     { id: "otto", name: "Otto", kind: "agent" },
     { id: "sage", name: "Sage", kind: "agent" },

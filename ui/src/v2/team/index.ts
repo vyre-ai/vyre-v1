@@ -5,7 +5,7 @@ import { shape } from "../shape.ts";
 import type { Surface, SurfaceCtx } from "../surface.ts";
 import { mountJoin } from "./join.ts";
 import { listHtml } from "./list.ts";
-import { loadEveryone, loadSheet } from "./model.ts";
+import { loadEveryone, loadSheet, readModels } from "./model.ts";
 import { agentShape, fromDevice } from "./device-first.ts";
 import type { Everyone, Sheet } from "./model.ts";
 import { mountNew } from "./new.ts";
@@ -13,6 +13,8 @@ import type { Child } from "./new.ts";
 import { agentHtml, personHtml, tabOf } from "./profile.ts";
 import type { Look, Tab } from "./profile.ts";
 import type { Model } from "./queries.ts";
+import { talk } from "./talk.ts";
+import { readFree } from "./projects.ts";
 import { noWork, readJobs, readPosts } from "./work.ts";
 
 export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: string, files?: File[]): boolean; hint(): string } {
@@ -32,7 +34,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
   let work = noWork();
   let asking = false;
   let editing: Look["editing"] = "";
-  let models: Model[] | "failed" | null = null;
+  let listed: Pick<Look, "models" | "free"> = {};
 
   el.classList.add("v2", "v2-team");
   el.tabIndex = -1;
@@ -57,6 +59,16 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
   /** Who is open here, and whether on Work: the window keeps it in its address. */
   const place = (): void => ctx.onAction({ type: "at", id: at, ...(tab === "work" ? { view: "work" } : {}) });
 
+  const chats = talk({
+    ctx: () => ctx,
+    at: () => at,
+    name: () => agent(),
+    note: (words) => {
+      note = words;
+      if (words) draw();
+    },
+  });
+
   function body(): string {
     if (failed) return `<p class="undo">Team could not be read. <button class="lk" data-a="retry">Try again</button></p>`;
     if (!everyone) return at ? agentShape("") : `<div class="tl"><h1>Team</h1>${shape("tiles")}</div>`;
@@ -66,7 +78,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
       if (!sheet) return agentShape(agent(), everyone.members.find((m) => m.id === at)?.face);
       const teams = [...new Set(everyone.members.flatMap((m) => (m.team ? [m.team] : [])))];
       const manage = everyone.admin || sheet.who.ownerId === everyone.me;
-      return agentHtml(sheet, everyone, { tab: tabOf(sheet, tab), now: ctx.now(), me: everyone.me, manage, asking, editing, models, teams, work });
+      return agentHtml(sheet, everyone, { tab: tabOf(sheet, tab), now: ctx.now(), me: everyone.me, manage, asking, editing, ...listed, teams, work });
     }
     return listHtml(everyone, left);
   }
@@ -102,7 +114,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
     const members = everyone.members;
     child =
       at === "new"
-        ? mountNew(box, ctx, { members, made: (id) => go(id), join: () => go("join") })
+        ? mountNew(box, ctx, { members, made: (id, title) => { const form = child; void chats.hello(id, title, () => !gone && child === form, () => go(id)); }, join: () => go("join") })
         : mountJoin(box, ctx, { members, back: () => go("") });
   }
 
@@ -185,35 +197,6 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
     void load();
   }
 
-  /** Words from the box on an agent\x27s page go into the person\x27s main chat with it, which then opens. */
-  let sends = 0;
-  async function send(text: string): Promise<void> {
-    const id = at;
-    const title = agent();
-    note = "";
-    try {
-      const { threadId } = (await ctx.data.act("team.main", { id })) as { threadId: string };
-      await ctx.data.act("team.post", { threadId, text, key: `team:${id}:${ctx.now()}:${++sends}` });
-      ctx.onOpen({ kind: "chat", id: threadId, title });
-    } catch (e) {
-      ctx.onAction({ type: "unsent", text });
-      note = (e as { sentence?: string }).sentence ?? "That did not send. Try again.";
-      draw();
-    }
-  }
-
-  /** A huddle is held in a chat: here, the main one. */
-  async function huddle(): Promise<void> {
-    note = "";
-    try {
-      const { threadId } = (await ctx.data.act("team.main", { id: at })) as { threadId: string };
-      ctx.onOpen({ kind: "huddle", id: threadId, view: "huddle" });
-    } catch (e) {
-      note = (e as { sentence?: string }).sentence ?? "The huddle did not start. Try again.";
-      draw();
-    }
-  }
-
   /** One effect, then the page is read again. A refusal is said in the words the product gave. */
   async function act(run: () => Promise<unknown>, after: () => void = () => undefined): Promise<void> {
     note = "";
@@ -229,20 +212,15 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
     await load();
   }
 
-  /** The list opens at once and fills when the accounts have answered. */
-  async function pickModel(): Promise<void> {
+  /** The list of models or projects opens at once and fills when it is read. */
+  async function pick(kind: "model" | "project"): Promise<void> {
     const id = at;
-    editing = "model";
-    models = null;
+    editing = kind;
+    listed = {};
     draw();
-    let got: Model[] | "failed" = "failed";
-    try {
-      got = ((await ctx.data.get("team.models", { id })) as { models: Model[] } | null)?.models ?? "failed";
-    } catch {
-      got = "failed"; // said in the list itself, with Try again
-    }
-    if (gone || at !== id || editing !== "model") return;
-    models = got;
+    const got = kind === "model" ? { models: await readModels(ctx.data, id) } : { free: await readFree(ctx.data, id) };
+    if (gone || at !== id || editing !== kind) return;
+    listed = got;
     draw();
   }
 
@@ -265,7 +243,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
       case "talk":
         return ctx.onOpen({ kind: "agent", id, title: name() });
       case "huddle":
-        return void huddle();
+        return void chats.huddle();
       case "message":
         return ctx.onOpen({ kind: "person", id, title: person()?.name ?? "" });
       case "chat":
@@ -278,10 +256,14 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
       case "work-again":
       case "work-more":
         return void half(d["k"], d["a"] === "work-more");
+      case "project":
+        return ctx.onOpen({ kind: "project", id: d["id"] ?? "", title: d["title"] ?? "" });
+      case "project-add":
+        return void act(() => ctx.data.act("team.project_add", { id, project: d["id"] ?? "" }));
       case "post":
         return ctx.onOpen({ kind: "forum", at: d["id"] ?? "" });
       case "edit":
-        if (d["k"] === "model") return void pickModel();
+        if (d["k"] === "model" || d["k"] === "project") return void pick(d["k"]);
         editing = d["k"] as Look["editing"];
         return draw();
       case "cancel":
@@ -395,7 +377,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
     say(text, files) {
       if (child) return child.say(text) ?? false;
       if (files?.length || !agent()) return false;
-      void send(text);
+      void chats.send(text);
       return true;
     },
     hint: () => child?.hint() ?? (agent() ? `Message ${agent()}` : "Who do you need?"),

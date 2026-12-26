@@ -9,11 +9,13 @@ import { projectOfRecord } from "../../lib/record-project.ts";
 import type { Blobs } from "../../packages/contracts/src/ctx.ts";
 import { agentBound } from "../../lib/redact.ts";
 import type { ClosedCtx } from "../../lib/closed-words.ts";
-import { mayOpen, topicRow } from "./topics.ts";
+import { mayOpen, peopleIn, topicRow } from "./topics.ts";
 
 export interface Db {
   all(sql: string, ...args: unknown[]): unknown[];
   run(sql: string, ...args: unknown[]): { changes: number };
+  /** All of it or nothing (host/src/ctx/db.ts). */
+  batch?<T>(fn: () => T): T;
 }
 
 /** The part of the host Ctx the handlers use. */
@@ -36,6 +38,8 @@ export interface ForumCtx {
   authorize?(action: { perm: string | null; level: "view" }, resource: { type: string; id: string | null }): { effect: string };
   /** Each person on their own grants, whoever is acting for them. */
   mayAll?(people: string[], action: { perm: string | null; level: "view" }, resource: { type: string; id: string | null }): boolean;
+  /** This agent working for this person, each on their own grants. */
+  agentMay?(agentId: string, person: string, action: { perm: string | null; level: "view" }, resource: { type: string; id: string | null }): boolean;
   emit(name: string, subject: string, payload: unknown, opts?: { vis?: string }): unknown;
   call(cap: string, input: unknown): Promise<unknown>;
   readsChat?: ClosedCtx["readsChat"];
@@ -66,6 +70,8 @@ export interface PostRow {
   body: string;
   more: string | null;
   mark: string | null;
+  /** who it tells, as JSON (handlers/told.ts) */
+  told: string | null;
   created_at: number;
   active_at: number;
   /** What an agent wrote it from (JSON), when nothing of that was closed. Empty: something was closed, or it is not known. */
@@ -104,7 +110,7 @@ export async function reach(ctx: ForumCtx): Promise<Reach> {
   const may = await places(ctx);
   const topic = (id: string): boolean => {
     const t = topicRow(ctx, id);
-    return t !== undefined && mayOpen(ctx, t, may.everyone, may.me);
+    return t !== undefined && mayOpen(t, may.everyone, may.me, peopleIn(ctx, id));
   };
   return { ...may, topic };
 }

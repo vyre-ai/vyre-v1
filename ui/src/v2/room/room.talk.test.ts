@@ -66,13 +66,11 @@ test("with no voice set up there is no microphone", async () => {
   assert.equal(buttons().includes("Talk"), false);
 });
 
-test("the microphone stands where Send does while the box is empty, and Send takes its place when you type", async () => {
+test("the microphone stands beside Send, with the box empty and with words in it", async () => {
   const { room, buttons } = await boot();
-  assert.equal(buttons().at(-1), "Talk");
-  assert.equal(buttons().includes("Send"), false);
+  assert.deepEqual(buttons().slice(-2), ["Talk", "Send"]);
   room.input("field", "Hello");
-  assert.equal(buttons().at(-1), "Send");
-  assert.equal(buttons().includes("Talk"), false);
+  assert.deepEqual(buttons().slice(-2), ["Talk", "Send"]);
 });
 
 test("what is said lands in the box and nothing is sent by itself", async () => {
@@ -81,10 +79,10 @@ test("what is said lands in the box and nothing is sent by itself", async () => 
   voice.says("Ship it");
   voice.says("on Friday");
   assert.equal(room.state.draft, "Ship it on Friday");
-  assert.equal(buttons().at(-1), "Stop listening");
+  assert.equal(buttons().at(-2), "Stop listening");
   room.talk.press();
   voice.onclose?.({});
-  assert.equal(buttons().at(-1), "Send");
+  assert.equal(buttons().at(-2), "Talk");
   assert.equal(mics(), 0);
   assert.equal(sent().length, 0);
   assert.deepEqual(ended, [{ sessionId: "s1" }], "the minutes are closed, so they are counted");
@@ -154,5 +152,5 @@ test("a blocked microphone says what to do, and the box is left alone", async ()
   await settle();
   assert.match(String(room.state.notice), /blocked the microphone/);
   assert.equal(room.state.draft, "");
-  assert.equal(buttons().at(-1), "Talk");
+  assert.equal(buttons().at(-2), "Talk");
 });

@@ -19,8 +19,8 @@ function fake(before?: (runs: { model: string; accountRef: string; paying?: stri
   const runs: { model: string; accountRef: string; paying?: string } = { model: "opus", accountRef: "acc_work" };
   const row = { threadId: "th_1", kind: "chat", title: "Pricing page", agents: [member], members: [], createdAt: NOW - 3_600_000, lastMessageAt: NOW - 600_000, unread: 0, scopeType: "project", scopeId: "calls", listed: true, planMode: false };
   const accounts = [
-    { ref: "acc_work", provider: "anthropic", title: "Claude", name: "Work", kind: "subscription", mine: true, status: "ok" },
-    { ref: "acc_oai", provider: "openai", title: "ChatGPT", kind: "subscription", mine: false, status: "ok" },
+    { ref: "acc_work", provider: "anthropic", driver: "claude_code", title: "Claude", name: "Work", kind: "subscription", mine: true, status: "ok" },
+    { ref: "acc_oai", provider: "openai", driver: "openai", title: "ChatGPT", kind: "subscription", mine: false, status: "ok" },
     { ref: "acc_old", provider: "openai", title: "Old key", kind: "api_key", mine: true, status: "failed" },
     { ref: "acc_away", provider: "openai", title: "Not for chats", kind: "subscription", mine: true, status: "ok", usable: false },
   ];
@@ -64,8 +64,9 @@ function fake(before?: (runs: { model: string; accountRef: string; paying?: stri
   return { client, calls };
 }
 
-async function open(before?: Parameters<typeof fake>[0]) {
+async function open(before?: Parameters<typeof fake>[0], shape?: (client: LiveClient) => void) {
   const f = fake(before);
+  shape?.(f.client);
   const opened: unknown[] = [];
   const clock = createTestClock(NOW);
   const data = createLiveProvider(f.client, maps, clock);
@@ -77,57 +78,98 @@ async function open(before?: Parameters<typeof fake>[0]) {
 }
 
 const labels = (tree: VNode): string[] => findAll(findAll(tree, (v) => hasCls(v, "rm-comp"))[0] as VNode, (v) => v.tag === "button").map((b) => String(b.attrs?.["aria-label"] ?? textOf(b)));
-const options = (tree: VNode): VNode[] => findAll(findAll(tree, (v) => hasCls(v, "rm-pop"))[0] as VNode, (v) => v.tag === "button");
+const menu = (tree: VNode): VNode => findAll(tree, (v) => hasCls(v, "rm-pop"))[0] as VNode;
+const models = (tree: VNode): VNode[] => findAll(menu(tree), (v) => v.tag === "button" && v.data?.["pick"] !== undefined);
+const accounts = (tree: VNode): VNode[] => findAll(menu(tree), (v) => hasCls(v, "ai-acc"));
+const accountNames = (tree: VNode): string[] => accounts(tree).map((a) => textOf(findAll(a, (v) => hasCls(v, "ai-who"))[0] as VNode));
+const button = (tree: VNode): VNode => findAll(tree, (v) => hasCls(v, "ai-btn"))[0] as VNode;
 const sets = (calls: { cap: string; input: unknown }[]) => calls.filter((c) => c.cap === "engine.set_model").map((c) => c.input);
 
-test("the model button lists what the chat may use and marks the one in use; a pick is written at once", async () => {
+test("one button names the model; its menu holds the accounts, the one in use open on its models", async () => {
+  const { room } = await open();
+  assert.match(String(button(room.tree()).attrs?.["aria-label"]), /^Model: Opus, Claude Work/);
+  assert.equal(labels(room.tree()).includes("AI account"), false, "there is no second button");
+  await room.act("pop", { kind: "ai" });
+  assert.deepEqual(accountNames(room.tree()), ["ClaudeWork", "ChatGPTEveryone", "Old keyYours"]);
+  assert.deepEqual(models(room.tree()).map(textOf), ["Opus", "Sonnet"]);
+  assert.equal(models(room.tree())[0]?.attrs?.["aria-checked"], "true");
+  assert.match(textOf(menu(room.tree())), /Add an AI account/);
+});
+
+test("a model is picked in one press and written at once", async () => {
   const { room, calls } = await open();
-  assert.ok(labels(room.tree()).includes("Model"), labels(room.tree()).join(", "));
-  await room.act("pop", { kind: "model" });
-  assert.deepEqual(options(room.tree()).map(textOf), ["Opus", "Sonnet"]);
-  assert.equal(options(room.tree())[0]?.attrs?.["aria-checked"], "true");
-  await room.act("choose", { kind: "model", id: "sonnet" });
+  await room.act("pop", { kind: "ai" });
+  await room.act("choose", { kind: "ai", id: "sonnet", account: "acc_work" });
   assert.deepEqual(sets(calls), [{ threadId: "th_1", agentId: "agt_mira", model: "sonnet", provider: "anthropic", accountRef: "acc_work" }]);
-  await room.act("pop", { kind: "model" });
-  assert.deepEqual(options(room.tree()).map(textOf), ["Sonnet", "Opus"]);
-  assert.equal(options(room.tree())[0]?.attrs?.["aria-checked"], "true");
+  assert.equal(menu(room.tree()), undefined, "the menu closes");
+  assert.match(String(button(room.tree()).attrs?.["aria-label"]), /^Model: Sonnet/);
 });
 
-test("a model picked earlier is the one ticked when the chat is opened", async () => {
+test("a model picked earlier is the one on the button and ticked", async () => {
   const { room } = await open((runs) => (runs.model = "sonnet"));
-  await room.act("pop", { kind: "model" });
-  assert.deepEqual(options(room.tree()).map((o) => o.attrs?.["aria-checked"]), ["true", "false"]);
-  assert.equal(textOf(options(room.tree())[0]!), "Sonnet");
+  assert.match(String(button(room.tree()).attrs?.["aria-label"]), /^Model: Sonnet/);
+  await room.act("pop", { kind: "ai" });
+  const on = models(room.tree()).filter((m) => m.attrs?.["aria-checked"] === "true");
+  assert.deepEqual(on.map(textOf), ["Sonnet"]);
 });
 
-test("another account of another maker gets that account's own model, and its list follows", async () => {
+test("opening another account changes nothing; one press on its model picks both", async () => {
   const { room, calls } = await open();
-  await room.act("pop", { kind: "account" });
-  assert.deepEqual(options(room.tree()).map(textOf), ["Claude Work", "ChatGPT Everyone", "Connect another account"]);
-  await room.act("choose", { kind: "account", id: "acc_oai" });
-  assert.deepEqual(sets(calls), [{ threadId: "th_1", agentId: "agt_mira", model: "gpt-b", provider: "openai", accountRef: "acc_oai" }]);
-  await room.act("pop", { kind: "model" });
-  assert.deepEqual(options(room.tree()).map(textOf), ["GPT B", "GPT A"]);
+  await room.act("pop", { kind: "ai" });
+  await room.act("ai-open", { id: "acc_oai" });
+  assert.deepEqual(models(room.tree()).map(textOf), ["GPT B", "GPT A"]);
+  assert.deepEqual(sets(calls), []);
+  await room.act("choose", { kind: "ai", id: "gpt-a", account: "acc_oai" });
+  assert.deepEqual(sets(calls), [{ threadId: "th_1", agentId: "agt_mira", model: "gpt-a", provider: "openai", accountRef: "acc_oai" }]);
 });
 
-test("Connect another account opens the AI accounts screen", async () => {
+test("an account that stopped working says so and offers the way to fix it", async () => {
   const { room, opened } = await open();
-  await room.act("pop", { kind: "account" });
+  await room.act("pop", { kind: "ai" });
+  const old = accounts(room.tree())[2] as VNode;
+  assert.match(textOf(old), /Not working/);
+  assert.equal(findAll(old, (v) => v.act === "ai-open").length, 0, "nothing to pick in it");
+  const fix = findAll(old, (v) => v.tag === "button")[0] as VNode;
+  assert.equal(textOf(fix), "Check it");
+  await room.act(fix.act as string);
+  assert.deepEqual(opened, [{ kind: "sys", id: "ai" }]);
+});
+
+const longChat = (client: LiveClient): void => {
+  const call = client.call;
+  const messages = Array.from({ length: 50 }, (_, i) => ({ messageId: "m" + i, threadId: "th_1", threadSeq: i + 1, kind: "user", author: { kind: "person", id: "usr_me" }, body: "line " + i, attachments: [], blocks: [], mentions: [], createdAt: NOW - 1000 + i }));
+  client.call = (cap, input) => (cap === "chat.messages.list" ? Promise.resolve({ messages, hasMore: false }) : call(cap, input));
+};
+
+test("another company on a long chat says it only knows the last part; a short chat says nothing", async () => {
+  const short = await open();
+  await short.room.act("pop", { kind: "ai" });
+  await short.room.act("ai-open", { id: "acc_oai" });
+  assert.doesNotMatch(textOf(menu(short.room.tree())), /Knows only the last part/);
+  const long = await open(undefined, longChat);
+  await long.room.act("pop", { kind: "ai" });
+  assert.doesNotMatch(textOf(menu(long.room.tree())), /Knows only the last part/, "the same company loses nothing");
+  await long.room.act("ai-open", { id: "acc_oai" });
+  assert.match(textOf(menu(long.room.tree())), /Knows only the last part of this chat/);
+});
+
+test("Add an AI account opens the AI accounts screen", async () => {
+  const { room, opened } = await open();
+  await room.act("pop", { kind: "ai" });
   await room.act("ai");
   assert.deepEqual(opened, [{ kind: "sys", id: "ai" }]);
 });
 
-test("an agent on an account this person does not have still has its model button, listing their own first account", async () => {
+test("an agent on an account this person does not have still has its button, on their own first account", async () => {
   const { room } = await open((runs) => ((runs.accountRef = "acc_of_a_teammate"), (runs.model = "their-model")));
-  assert.ok(labels(room.tree()).includes("Model"), labels(room.tree()).join(", "));
-  await room.act("pop", { kind: "model" });
-  assert.deepEqual(options(room.tree()).map(textOf), ["Sonnet", "Opus"]);
+  await room.act("pop", { kind: "ai" });
+  assert.deepEqual(models(room.tree()).map(textOf), ["Sonnet", "Opus"]);
 });
 
-test("the account button names the account that would pay, not the one saved for the chat or first in the list", async () => {
+test("the account open is the one that would pay, not the one saved for the chat or first in the list", async () => {
   const { room, calls } = await open((runs) => (runs.paying = "acc_oai"));
-  await room.act("pop", { kind: "account" });
-  assert.deepEqual(options(room.tree()).map((o) => o.attrs?.["aria-checked"]).slice(0, 2), ["false", "true"]);
+  await room.act("pop", { kind: "ai" });
+  assert.deepEqual(models(room.tree()).map(textOf), ["GPT B", "GPT A"]);
   // asking is only a question: nothing is charged and nothing waits for a yes
   assert.deepEqual(calls.find((c) => c.cap === "engine.account.resolve")?.input, { threadId: "th_1", agentId: "agt_mira", dry: true });
 });

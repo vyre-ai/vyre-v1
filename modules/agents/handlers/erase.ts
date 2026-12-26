@@ -5,7 +5,7 @@
 // person who pressed, because the person may not hold the permissions of every store (only whoever manages the agent may press it). The press only writes the row and says "Deleting".
 // DECISION: what stays, on purpose: the audit log, this row as the tombstone (id, name at the time, who, when), and backups made before.
 // DECISION: a person's Assistant is refused here in one sentence; it goes only with its person (agents.person_left) and, when Trash has kept it as long as Trash keeps things, by the same job.
-import { agentBy, agentOf, allows, canSee, ensure, isChief, raise, tolerant } from "../projections.ts";
+import { agentBy, agentOf, allows, askerOf, canSee, ensure, isChief, raise, tolerant } from "../projections.ts";
 import type { AgentRec, AgentsCtx } from "../projections.ts";
 import { eraseWhere, tryAll, tryRun } from "../../../lib/erase-agent.ts";
 import { inFreshStart } from "./fresh-start-run.ts";
@@ -488,16 +488,19 @@ async function backupsKeepMs(ctx: AgentsCtx): Promise<number | null | undefined>
   }
 }
 
-/** The agents deleted for good: the name they had and when. A person's Assistant is not listed. */
+/**
+ * The agents deleted for good: when, and for its own person the name it had. A person's Assistant is not listed.
+ * DECISION: who could see the agent is gone with its access rows, so nobody else is told the name (it showed a member and a guest the name of an agent kept to its maker).
+ */
 export async function erasedList(ctx: AgentsCtx) {
   ensure(ctx.db);
   const rows = ctx.db.all(
-    `SELECT agentId, name, finishedAt FROM agents_erase WHERE state = 'erased' AND kind <> 'assistant' ORDER BY finishedAt DESC LIMIT 500`,
+    `SELECT agentId, name, ownerId, finishedAt FROM agents_erase WHERE state = 'erased' AND kind <> 'assistant' ORDER BY finishedAt DESC LIMIT 500`,
   ) as Row[];
   return {
     agents: rows.map((r) => ({
       agentId: String(r["agentId"]),
-      name: String(r["name"]),
+      name: r["ownerId"] === askerOf(ctx) ? String(r["name"]) : "Deleted agent",
       erasedAt: Number(r["finishedAt"] ?? 0),
     })),
   };

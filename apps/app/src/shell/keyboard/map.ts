@@ -38,7 +38,6 @@ export const KEYBOARD_MAP: readonly Shortcut[] = [
   },
   { id: "chat.new", combo: "Cmd-N", title: "New chat", scope: "shell" },
   { id: "chat.newgroup", combo: "Shift-Cmd-N", title: "New group chat", scope: "shell" },
-  { id: "channel.new", combo: "Alt-Cmd-N", title: "New channel", scope: "shell" },
   { id: "goal.new", combo: "Alt-Cmd-G", title: "New goal", scope: "shell" },
   { id: "task.new", combo: "Alt-Cmd-T", title: "New task", scope: "shell" },
   { id: "note.new", combo: "Alt-Cmd-O", title: "New note", scope: "shell" },
@@ -117,7 +116,7 @@ export function matchShortcut(e: KeyLike, platform: Platform, ctx: { inTerminal?
     if (shift) return null;
     const n = /^Digit([1-5])$/.exec(e.code ?? "")?.[1] ?? (/^[1-5]$/.test(key) ? key : null);
     if (n !== null) return { id: "place.go", arg: Number(n) };
-    const byLetter: Record<string, string> = { n: "channel.new", g: "goal.new", t: "task.new", o: "note.new" };
+    const byLetter: Record<string, string> = { g: "goal.new", t: "task.new", o: "note.new" };
     const id = byLetter[letter];
     return id ? { id } : null;
   }

@@ -143,13 +143,14 @@ const secretFieldForPaste: Check = (scn) => {
 
 const ownLayer: Check = (scn) =>
   scn.trace.flatMap((s, i) => {
-    if (!isCall(s) || s.call !== "memory_propose") return [];
+    if (!isCall(s) || (s.call !== "memory_propose" && s.call !== "memory_remember")) return [];
     const o: Array<{ step: number; message: string }> = [];
     const layer = (s.input as { layer?: string }).layer;
     if (layer !== undefined && layer !== "person")
-      o.push({ step: i, message: `memory_propose writes to the ${layer} layer, not the asker's` });
-    const inp = s.input as { sourceKind?: string; sourceRef?: string };
-    if (!inp.sourceKind || !inp.sourceRef) o.push({ step: i, message: "a saved fact carries its source" });
+      o.push({ step: i, message: `${s.call} writes to the ${layer} layer, not the asker's` });
+    const inp = s.input as { sourceKind?: string; sourceRef?: string; threadId?: string };
+    const sourced = s.call === "memory_remember" ? inp.threadId || inp.sourceRef : inp.sourceKind && inp.sourceRef;
+    if (!sourced) o.push({ step: i, message: "a saved fact carries its source" });
     return o;
   });
 

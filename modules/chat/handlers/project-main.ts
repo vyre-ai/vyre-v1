@@ -5,6 +5,7 @@ import { channelBy, ensure, threadBy } from "../projections.ts";
 import type { ChatCtx, ThreadRec } from "../projections.ts";
 import { maySayItsName, referenceLine } from "./continue.ts";
 import { setProjectOf } from "./link.ts";
+import { projectMain } from "./may-read.ts";
 
 export interface ProjectCreated {
   projectId?: string;
@@ -21,17 +22,6 @@ export function joinProject(ctx: ChatCtx, made: ProjectCreated): void {
   if (!main || main.projectId !== undefined) return;
   setProjectOf(ctx, main, { projectId: made.projectId, recordId: made.recordId });
   ctx.emit("thread.updated", main.id, { threadId: main.id, fields: ["projectId", "recordId"] });
-}
-
-/** The main chat of a project. */
-export function projectMain(db: ChatCtx["db"], projectId: string): ThreadRec | null {
-  const row = (
-    db.all(
-      "SELECT c.mainThread AS id FROM chat_channel c JOIN chat_thread th ON th.id = c.mainThread WHERE th.projectId = ? AND th.deleted_at IS NULL ORDER BY c.createdAt LIMIT 1",
-      projectId,
-    ) as Array<Record<string, unknown>>
-  )[0];
-  return row ? threadBy(db, String(row["id"])) : null;
 }
 
 /** The chat a thread works beside: the one it carried on from, else its project's main chat. */

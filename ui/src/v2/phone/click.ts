@@ -15,7 +15,7 @@ import type { MailUi } from './mail.ts';
 import type { SkillsUi } from './skills.ts';
 import { makeClickMore } from './click2.ts';
 import { makeChatMenuClick } from './chatmenu.ts';
-import { keepNames } from './threads.ts';
+import { keepNames, nameOf } from './threads.ts';
 import { openReportProblem } from "../../States/report-event.ts";
 
 export interface Host {
@@ -187,7 +187,7 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
           const a = D.thread?.absent;
           if (!a?.mayAdd) break;
           b.setAttribute('disabled', '');
-          void addAbsent(h.ctx().data, a).then(() => {
+          void addAbsent(h.ctx().data, a, D.people.me ?? '', (k) => nameOf(k, D.people)).then(() => {
             u.note = '';
             if (D.thread?.thread.id === a.thread) D.thread = { ...D.thread, absent: null };
             render();

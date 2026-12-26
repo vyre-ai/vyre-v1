@@ -1,6 +1,7 @@
 // The live map of the Team screen, profiles and New agent: each name in queries.ts to one capability.
 import type { CapMap } from "../../../../generated/types.ts";
 import { sentenceOf, waiter } from "../shell/live.ts";
+import { projectMaps } from "./projects.ts";
 import { knowFaces } from "../faces/shapes.ts";
 import type { LiveCall, LiveMaps } from "../provider/types.ts";
 import type { Chat, Did, Draft, Jobs, Line, Member, Model, NewAgent, Profile, Skill, Standing, Waiting } from "./queries.ts";
@@ -143,6 +144,7 @@ const standing = (a: unknown): { people: Standing[] } => ({
 
 export const maps: LiveMaps = {
   get: {
+    ...projectMaps.get,
     "team.active": { cap: "members.list", input: () => ({ limit: 500 }), out: standing },
     "team.suspended": { cap: "members.list", input: () => ({ status: "suspended", limit: 500 }), out: standing },
     "team.list": { cap: "agents.list", input: () => ({ limit: 500 }), out: (a) => {
@@ -181,6 +183,7 @@ export const maps: LiveMaps = {
     "team.waiting": { cap: "mcp.oauth.waiting", input: () => ({}) },
   },
   act: {
+    ...projectMaps.act,
     "team.draft": {
       cap: "agents.draft",
       out: (a) => {
@@ -189,6 +192,7 @@ export const maps: LiveMaps = {
       },
     },
     "team.create": { cap: "agents.create", input: createInput, out: (a) => ({ id: (a as CapMap["agents.create"]["out"]).agent.agentId }) },
+    "team.hello": { cap: "engine.hello", input: who, out: (a) => ({ threadId: (a as CapMap["engine.hello"]["out"]).threadId }) },
     "team.role": { cap: "agents.role_line.set", input: (i) => ({ ...who(i), description: oneLineRole((i as { role: string }).role) }), out: done },
     "team.join": { cap: "agents.team.set", input: (i) => ({ ...who(i), team: (i as { team: string }).team }), out: done },
     "team.line": { cap: "gate.agent_lines.set", input: (i) => ({ ...who(i), act: (i as { act: string }).act, asks: (i as { asks: boolean }).asks }), out: done },

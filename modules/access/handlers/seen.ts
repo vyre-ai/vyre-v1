@@ -48,3 +48,29 @@ export async function chatmates(ctx: AccessCtx, me: string): Promise<Set<string>
   }
   return out;
 }
+
+type Who = { id?: string };
+type GoalShown = {
+  goal?: { leadAgentId?: string; helpers?: Who[] };
+  activity?: Array<{ by?: string }>;
+  tasks?: Array<{ assigned?: Who; setBy?: Who }>;
+  waiting?: Array<{ assigned?: Who }>;
+};
+
+/** Which of `ids` wrote or work on a goal the caller can open. Read as the caller, and only from the fields the server fills with who: words a person typed name nobody. */
+export async function shownOnGoal(ctx: AccessCtx, goalId: string | undefined, ids: readonly string[]): Promise<Set<string>> {
+  const call = (ctx as unknown as { call?: (cap: string, input: unknown) => Promise<unknown> }).call;
+  if (typeof call !== "function" || !goalId) return new Set();
+  // a goal they may not open shows them nobody
+  const g = await (call("goals.get", { goalId }) as Promise<GoalShown>).catch((): GoalShown => ({}));
+  const shown = new Set(
+    [
+      g.goal?.leadAgentId,
+      ...(g.goal?.helpers ?? []).map((w) => w.id),
+      ...(g.activity ?? []).flatMap((a) => a.by?.split(">") ?? []), // "agent>person": an agent writing for somebody
+      ...(g.tasks ?? []).flatMap((x) => [x.assigned?.id, x.setBy?.id]),
+      ...(g.waiting ?? []).map((w) => w.assigned?.id),
+    ].filter((id): id is string => typeof id === "string"),
+  );
+  return new Set(ids.slice(0, 200).filter((id) => shown.has(id)));
+}

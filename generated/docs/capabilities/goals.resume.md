@@ -11,7 +11,7 @@ Resume a paused goal
 | Grant level | member |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | admit when gate.goal_restarts(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |
@@ -26,6 +26,7 @@ Resume a paused goal
 ```ts
 type In = {
   goalId: string;
+  shown?: unknown;
 };
 ```
 
@@ -163,7 +164,8 @@ type Out = {
 {
   "name": "example",
   "input": {
-    "goalId": "gol_a1b2c3"
+    "goalId": "gol_a1b2c3",
+    "shown": {}
   },
   "output": {
     "goal": {

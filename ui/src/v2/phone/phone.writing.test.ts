@@ -21,7 +21,7 @@ interface Mouse {
 const mouse = (s: Opened): Mouse => (s.page as unknown as { mouse: Mouse }).mouse;
 const open = async (id = 'calls:v3'): Promise<Opened> => {
   const s = await openSurface('phone', { view: 'thread', id, size: { width: 390, height: 844 } });
-  await s.waitFor('.cm input');
+  await s.waitFor('.cm textarea');
   return s;
 };
 const stopped = async (s: Opened): Promise<number> => (await s.calls()).filter((c) => c.kind === 'act' && c.name === 'room.stop').length;
@@ -97,14 +97,14 @@ test('a Stop that is refused says why', async () => {
   await s.close();
 });
 
-test('with words in the box the button sends, and Stop comes back when the box is empty', async () => {
+test('with words in the box the button sends, and Stop stays beside it', async () => {
   const s = await open();
   await s.advance(350);
   await s.waitFor('.cm [aria-label=Stop]');
-  await s.fill('.cm input', 'wait');
-  assert.equal(await stopSeen(s), false);
+  await s.fill('.cm textarea', 'wait');
+  assert.equal(await stopSeen(s), true);
   assert.equal(await s.count('.cm.has .snd'), 1);
-  await s.fill('.cm input', '');
+  await s.fill('.cm textarea', '');
   assert.equal(await stopSeen(s), true);
   await s.close();
 });

@@ -19,6 +19,7 @@ import {
   touch,
 } from "../projections.ts";
 import type { Assignee, Priority, Task, TasksCtx } from "../projections.ts";
+import { allById, byId } from "./person-named.ts";
 import { chatToStayIn, keepRead, refuseClosedTask } from "./read-words.ts";
 import { INITIAL_STATE, checkOutside, checkSlots, responsibleFor } from "./state.ts";
 
@@ -147,7 +148,7 @@ function announce(ctx: TasksCtx, t: Task): void {
 }
 
 export async function plan(ctx: TasksCtx, input: In): Promise<unknown> {
-  const children = input.children as Child[];
+  const children = await allById(ctx, input.children as Child[]);
   if ((input.parentTaskId === undefined) === (input.parent === undefined))
     raise(ctx, "validation.bad_input", "Say which parent: parentTaskId for one that exists, or parent for a new one.", {
       errors: ["/parent: exactly one of parent or parentTaskId"],
@@ -202,7 +203,7 @@ export async function plan(ctx: TasksCtx, input: In): Promise<unknown> {
     if (parent.kind !== "work" || !isOpen(parent.state))
       raise(ctx, "validation.precondition_failed", "A plan goes under an open work task.", { reason: "parent_closed" });
   }
-  const top = (input.parent ?? {}) as { assigned?: Assignee; recordId?: string };
+  const top = await byId(ctx, (input.parent ?? {}) as { assigned?: Assignee; recordId?: string });
   const place = { recordId: top.recordId ?? parent?.recordId, parentTaskId: input.parentTaskId };
   await refuseClosedTask(ctx, [top.assigned, ...children.flatMap((c) => [c.assigned, c.reviewer, c.approver])], place);
   await chatToStayIn(ctx, place); // a plan is under its chat already (fresh): this refuses one that somebody in the chat may not open
@@ -214,7 +215,6 @@ export async function plan(ctx: TasksCtx, input: In): Promise<unknown> {
       title: string;
       brief?: string;
       doneMeans?: string[];
-      assigned?: Assignee;
       recordId?: string;
       due?: number;
     };
@@ -229,7 +229,7 @@ export async function plan(ctx: TasksCtx, input: In): Promise<unknown> {
       title,
     ).find((t) => t.kind === "work" && t.recordId === p.recordId && sameProjects(ctx, t.id, children));
     if (!parent) {
-      const made = fresh(ctx, title, p.assigned ?? meAssignee, {
+      const made = fresh(ctx, title, top.assigned ?? meAssignee, {
         ...notesOf(p.brief, p.doneMeans),
         [PLAN_PARENT]: "1",
       });

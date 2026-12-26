@@ -104,6 +104,8 @@ export interface Presses {
   menu: boolean;
   pick(id: string): Press;
   all: Press;
+  /** the words on that row; "All models" unless the screen says otherwise */
+  allWord?: string;
 }
 
 const tick = (): VNode =>
@@ -123,7 +125,7 @@ export function pickerView(p: Picker, on: Presses): VNode {
     a.top.map(button),
     a.groups.map((g) => h("div", { cls: "mp-group", data: { key: g.title }, attrs: { role: "group", "aria-label": g.title } }, h("p", { cls: "mp-head" }, g.title), g.rows.map(button))),
     a.search && !a.top.length && !a.groups.length ? h("p", { cls: "mp-none", attrs: { role: "status" } }, "No model matches.") : null,
-    a.more ? h("button", { cls: "opt mp-all", ...(on.all.act ? { act: on.all.act } : {}), ...(on.all.data ? { data: on.all.data } : {}), attrs: { type: "button", ...(on.menu ? { role: "menuitem" } : {}) } }, "All models") : null,
+    a.more ? h("button", { cls: "opt mp-all", ...(on.all.act ? { act: on.all.act } : {}), ...(on.all.data ? { data: on.all.data } : {}), attrs: { type: "button", ...(on.menu ? { role: "menuitem" } : {}) } }, on.allWord ?? "All models") : null,
   );
 }
 

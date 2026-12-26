@@ -435,7 +435,7 @@
       "blocks": [],
       "cap": "access.clears",
       "deferred": false,
-      "description": "Whether a principal's clearance reaches a resource's label, asked before a key is stored or shared for an agent. Yes or no only. The server, a call another capability made, or a person with Edit on it may ask; anyone else gets not found",
+      "description": "Whether a principal's clearance reaches a resource's label, asked before a key is stored or shared for an agent. Yes or no. For the server, capabilities and people with Edit on it; anyone else gets not found",
       "effects": "read",
       "inputSchema": {
         "properties": {
@@ -1753,12 +1753,21 @@
       "blocks": [],
       "cap": "access.principals.list",
       "deferred": false,
-      "description": "List principals (people, agents, outside actors, services) with roles and groups",
+      "description": "List people and agents, with roles",
       "effects": "read",
       "inputSchema": {
         "properties": {
           "cursor": {
             "type": "string"
+          },
+          "goalId": {
+            "type": "string"
+          },
+          "ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "kind": {
             "enum": [
@@ -24219,7 +24228,7 @@
       "blocks": [],
       "cap": "files.list",
       "deferred": false,
-      "description": "List files and folders in a folder or a section (Personal, Shared with me, Space). deep: every Space file you may see. changed: latest work. q: name filter",
+      "description": "List a folder or section (Personal, Shared with me, Space). q alone finds names in every folder you may see. changed: latest work",
       "effects": "read",
       "inputSchema": {
         "properties": {
@@ -26624,6 +26633,34 @@
             ],
             "type": "string"
           },
+          "mentions": {
+            "description": "Who to tell. An agent starts on it: only when it is its turn",
+            "items": {
+              "properties": {
+                "id": {
+                  "examples": [
+                    "usr_a1b2c3"
+                  ],
+                  "pattern": "^(usr|agt)_[a-z0-9]+$",
+                  "type": "string"
+                },
+                "kind": {
+                  "enum": [
+                    "person",
+                    "agent"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "id"
+              ],
+              "type": "object"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
           "more": {
             "description": "Folded part",
             "maxLength": 40000,
@@ -26807,6 +26844,34 @@
               "fun"
             ],
             "type": "string"
+          },
+          "mentions": {
+            "description": "Who to tell. An agent starts on it: only when it is its turn",
+            "items": {
+              "properties": {
+                "id": {
+                  "examples": [
+                    "usr_a1b2c3"
+                  ],
+                  "pattern": "^(usr|agt)_[a-z0-9]+$",
+                  "type": "string"
+                },
+                "kind": {
+                  "enum": [
+                    "person",
+                    "agent"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "id"
+              ],
+              "type": "object"
+            },
+            "maxItems": 20,
+            "type": "array"
           },
           "more": {
             "description": "Folded part",
@@ -30306,6 +30371,9 @@
             ],
             "pattern": "^gol_[a-z0-9]+$",
             "type": "string"
+          },
+          "shown": {
+            "description": "Any JSON value"
           }
         },
         "required": [
@@ -50873,7 +50941,8 @@
                   "number",
                   "domain",
                   "calendar",
-                  "skill"
+                  "skill",
+                  "post"
                 ],
                 "type": "string"
               }
@@ -54580,7 +54649,7 @@
       "blocks": [],
       "cap": "projects.roles_of",
       "deferred": false,
-      "description": "The projects where one person holds a role, and which role, limited to the projects the asker can see",
+      "description": "The projects one person or agent is in and its role there, only those the asker can see",
       "effects": "read",
       "inputSchema": {
         "properties": {
@@ -54588,7 +54657,7 @@
             "examples": [
               "usr_a1b2c3"
             ],
-            "pattern": "^usr_[a-z0-9]+$",
+            "pattern": "^(usr|agt)_[a-z0-9]+$",
             "type": "string"
           }
         },
@@ -54778,7 +54847,7 @@
       "blocks": [],
       "cap": "projects.teammates.create",
       "deferred": false,
-      "description": "Make a teammate for this project: an agent with no computer and a project role (Lead, Member or Reviewer), by one yes; it shows on the Teammates tab, not on the Agents page",
+      "description": "Make a new agent for a project and put it in: the one way to do both, by one yes. No computer; a project role (Lead, Member or Reviewer); it shows on the Teammates tab, not on the Agents page",
       "effects": "write",
       "inputSchema": {
         "properties": {
@@ -70529,6 +70598,11 @@
             "minimum": 0,
             "type": "integer"
           },
+          "dueInMinutes": {
+            "maximum": 525600,
+            "minimum": 1,
+            "type": "integer"
+          },
           "effort": {
             "minimum": 0,
             "type": "integer"
@@ -70633,7 +70707,7 @@
             "type": "object"
           },
           "relevantUntil": {
-            "description": "When it stops mattering",
+            "description": "Milliseconds since the Unix epoch",
             "examples": [
               1760000000000
             ],
@@ -70641,7 +70715,7 @@
             "type": "integer"
           },
           "remind": {
-            "description": "For 'remind me at 9': notifies at the due time. Only for the person asking, with due still ahead.",
+            "description": "Notifies at the due time; the asker only, due ahead.",
             "type": "boolean"
           },
           "reviewer": {

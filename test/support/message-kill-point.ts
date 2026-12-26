@@ -4,6 +4,8 @@
 //   queue  the agent is about to be lined up for a message the engine has just noted
 //   event  a saved message is about to be announced
 //   answer an agent's finished answer is about to be written into the chat
+//   post   a saved Forum post is about to be announced
+//   post-start the agent a post names is about to be noted as started
 //   task-half a new task is written, and what tells the others of it is about to be
 //   task-owed a task or its change is written, and its news is about to be kept with it
 //   task   a saved task is about to be announced
@@ -28,6 +30,8 @@ const file = path.join(process.env["VYRE_KILL_DIR"] ?? "", "kill-at");
 const POINTS: Record<string, { sql: string; holds?: string; starts?: string; last?: number }> = {
   queue: { sql: "INSERT INTO engine_thread_queue" },
   event: { sql: "INSERT INTO events (seq", holds: '"type":"message.received"' },
+  post: { sql: "INSERT INTO events (seq", holds: '"type":"forum.posted"' },
+  "post-start": { sql: "INSERT INTO engine_forum_wakes", starts: "agt_" },
   "task-half": { sql: "INSERT INTO tasks_history" },
   "task-owed": { sql: "INSERT INTO host_owed_event", holds: "task." },
   task: { sql: "INSERT INTO events (seq", holds: '"type":"task.created"' },

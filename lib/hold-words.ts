@@ -9,6 +9,7 @@ import { isSkillFile, skillBringsServers } from "./policy-files.ts";
 import { GONE_PHRASES, HOLD_PHRASES } from "./hold-phrases.ts";
 import { routineWants } from "./hold-routine.ts";
 import { placeShort, type HoldPlace } from "./hold-places.ts";
+import type { CardRow } from "./hold-rows.ts";
 import { validZone, zoneName } from "./zones.ts";
 import { outwardOf, posesAsAddress } from "./outward.ts";
 import { siteLiveWords, type SiteNames } from "./site-live-words.ts";
@@ -415,6 +416,8 @@ export interface HoldNames {
   empties?: Emptied;
   /** Who a change of members is about, and the chat, channel, group or project it is in. */
   place?: HoldPlace;
+  /** What a new project or task is, field by field. */
+  rows?: CardRow[];
 }
 
 const listNames = (xs: string[]): string =>

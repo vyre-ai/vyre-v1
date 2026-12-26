@@ -110,6 +110,7 @@ export function enqueue(
     threadId?: string;
     taskId?: string;
     messageId?: string;
+    postId?: string;
     asker: string;
     title?: string;
     text?: string;
@@ -120,7 +121,8 @@ export function enqueue(
   ensure(ctx.db);
   const a = agentBy(ctx.db, input.agentId);
   // owner only: a teammate's ask never runs on someone else's machine or on someone else's access
-  if (!a || !isOutside(a) || a.ownerId !== input.asker) return { queued: false };
+  if (!a || !isOutside(a)) return { queued: false };
+  if (a.ownerId !== input.asker) return { queued: false, outside: true };
   if (
     Number(
       (
@@ -128,10 +130,10 @@ export function enqueue(
       )[0]?.["n"] ?? 0,
     ) >= MAX_JOBS
   )
-    return { queued: false };
+    return { queued: false, outside: true };
   const now = ctx.now();
   const id = mintId("ojb", now);
-  const dedupe = input.messageId ?? (input.taskId ? `task:${input.taskId}:${input.kind}` : null);
+  const dedupe = input.messageId ?? input.postId ?? (input.taskId ? `task:${input.taskId}:${input.kind}` : null);
   const put = ctx.db.run(
     `INSERT OR IGNORE INTO agents_outside_jobs (id, agentId, kind, threadId, taskId, messageId, "from", title, text, dedupe, queuedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     id,
@@ -146,7 +148,7 @@ export function enqueue(
     dedupe,
     now,
   );
-  if (put.changes !== 1) return { queued: false };
+  if (put.changes !== 1) return { queued: false, outside: true };
   ctx.emit("agent.job_queued", a.id, { agentId: a.id, jobId: id, kind: input.kind });
   return { queued: true };
 }

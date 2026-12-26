@@ -1,5 +1,6 @@
 // The approval card of a chat (rc.8): when a turn parks on a hold the person answers it in the chat, with what the agent wants to do, a short excerpt, and Allow or Deny. This file is the words,
 // without a renderer. The hold is a task of kind approve (tasks.get); its first block carries { act, cap, input }; the actions are approve and reject.
+import { cardRows } from "../../../../../../lib/hold-rows.ts";
 import { goalTermLines } from "../../../../../../lib/goal-terms.ts";
 import { readable } from "../../../../../../lib/hold-fold.ts";
 import { forumPostRows } from "../../../../../../lib/forum-post-rows.ts";
@@ -26,13 +27,9 @@ export interface Held {
   detail?: string;
   /** a sentence the server wrote for this hold (a preview copy that is not the exact one): shown quietly under the title */ note?: string;
   /** the names the held send goes to, shown apart from the note */ noteSigners?: string[];
-  /** a change of tables, in the server's words with the names people see, and every change as a row */ wants?: string;
+  /** the step in the server's words with the names people see, and every part of it as a row (lib/hold-rows.ts) */ wants?: string;
   rows?: { label: string; text: string }[];
 }
-
-/** The rows the server wrote for a change of tables: what is done, and to what. */
-export const rowsIn = (rows: unknown): { label: string; text: string }[] =>
-  Array.isArray(rows) ? rows.map((r) => ({ label: text(obj(r)["label"]), text: text(obj(r)["text"]) })).filter((r) => r.text !== "") : [];
 
 /** The capability and input a hold's task carries in its first block, or an empty hold when it carries none. */
 export function heldOf(blocks: readonly { type: string; data: unknown }[]): Held {
@@ -41,7 +38,7 @@ export function heldOf(blocks: readonly { type: string; data: unknown }[]): Held
   const what = text(obj(d["ask"])["what"]);
   // an agent asking a teammate in their direct chat to approve something (lane l-agentdm): a plain yes or no, nothing runs as them
   const ow = obj(d["outward"]);
-  const rows = text(d["cap"]) === "schema.apply" ? rowsIn(d["rows"]) : [];
+  const rows = cardRows(d["cap"], d["rows"]);
   return {
     cap: text(d["cap"]),
     act: text(d["act"]),
@@ -140,7 +137,7 @@ export function excerptLines(input: Obj, cap?: string): Array<{ label: string; t
   // an outside app's tool takes whatever it likes under whatever name: every field it is sent is shown, none passed over for what it is called
   if (cap === "engine.mcp.call" && outsideTool(input)) return outsideLines(input);
   if (cap === "install.apply" && text(obj(input["card"])["name"])) return installLines(input);
-  if (cap === "goals.confirm") return goalTermLines(input["shown"]);
+  if (cap === "goals.confirm" || cap === "goals.resume") return goalTermLines(input["shown"]);
   if (cap === KEY_CAP) return keyCommandRows(input);
   if (cap === "forum.post") return forumPostRows(input);
   const out: Array<{ label: string; text: string; whole?: boolean }> = [];

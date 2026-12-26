@@ -30,7 +30,7 @@ import { agentMayChange } from "./g24a.ts";
 import { load, out } from "./load.ts";
 import { readFloor } from "./floor.ts";
 import { deliver } from "./post.ts";
-import { madeByMe, mayGovernChannel, rootOf, startsAlone } from "./may-read.ts";
+import { madeByMe, mayGovernChannel, mustChooseLead, mustSetUnasked, rootOf, startsAlone } from "./may-read.ts";
 import { followHome, grantsOf, homesOf, revokeGrants, shareOwnedWithReaders, sourceOf, trashOwned } from "./owned.ts";
 import type { Granted } from "./owned.ts";
 import { attachCards } from "./record-cards.ts";
@@ -69,6 +69,7 @@ async function tellEngine(ctx: ChatCtx, threadId: string, agentId: string, mode:
 // ---- settings ---------------------------------------------------------------------------------------------------------------------------------------
 
 /**
+ * In a channel or a project, and in the threads under them, the lead, and when any agent speaks unasked, are only for whoever manages it or started the thread (mustSetUnasked, 26 Dec 2026). For the rest:
  * Who may change how one agent answers in this chat (owner rule, 4 Nov 2026): the person who added it, the chat's owner, anyone who manages the chat, and the chat's lead agent. An agent that is
  * not the lead changes nothing unless it added the agent itself. Everyone else is told who can.
  */
@@ -145,6 +146,7 @@ export async function agentSettingsSet(
     raise(ctx, "validation.bad_input", "When is always, topics or hours.", { field: "when" });
   if (input.style !== undefined && input.style !== "short" && input.style !== "full")
     raise(ctx, "validation.bad_input", "Style is short or full.", { field: "style" });
+  if (input.mode !== undefined && (input.mode === "lead") !== (cur.mode === "lead")) mustChooseLead(ctx, t, input.mode === "lead" ? undefined : input.agentId);
   const clean = (k: "hoursFrom" | "hoursTo"): string | null | undefined => {
     const v = input[k];
     if (v === undefined || v === null) return v;
@@ -169,6 +171,13 @@ export async function agentSettingsSet(
   const nextFrom = from === undefined ? (cur.hoursFrom ?? (when === "hours" ? "09:00" : null)) : from;
   const nextTo = to === undefined ? (cur.hoursTo ?? (when === "hours" ? "17:00" : null)) : to;
   const style = input.style ?? cur.style ?? null;
+  const own = [when, nextTopics, nextFrom, nextTo];
+  const was = [cur.when ?? "always", cur.topics ?? null, cur.hoursFrom ?? null, cur.hoursTo ?? null];
+  // back to waiting until it is named, with nothing new written down, asks nobody
+  const waits = when === "always" && own.slice(1).every((v, i) => v === null || v === was[i + 1]);
+  const leads = cur.mode === "lead";
+  const changed = own.some((v, i) => v !== was[i]);
+  if (leads ? changed || style !== (cur.style ?? null) : changed && !waits) mustSetUnasked(ctx, t, leads);
 
   const mode: SetMode | undefined = input.mode;
   const sets: Array<[string, unknown]> = [
@@ -212,6 +221,7 @@ export async function agentCreate(
     });
   if (agentsOf(ctx.db, t.id).length >= MAX_AGENTS)
     raise(ctx, "validation.bad_input", `A chat can have at most ${MAX_AGENTS} agents.`);
+  if (input.mode === "lead") mustChooseLead(ctx, t);
   const brief = input.brief?.replace(/\s+/g, " ").trim();
   const key = input.idempotencyKey ?? ctx.trace.traceId;
   const made = (await ctx.call(
@@ -525,6 +535,8 @@ export async function outsideAgentAdd(ctx: ChatCtx, input: { threadId: string; a
     });
   if (agentsOf(ctx.db, t.id).length >= MAX_AGENTS && !agentsOf(ctx.db, t.id).some((a) => a.agentId === input.agentId))
     raise(ctx, "validation.bad_input", `A chat can have at most ${MAX_AGENTS} agents.`);
+  // brought in again to listen, the one that leads would step back
+  if (input.mode !== undefined && agentsOf(ctx.db, t.id).some((a) => a.agentId === input.agentId && a.mode === "lead")) mustChooseLead(ctx, t, input.agentId);
   const source = sourceOf(t.id);
   const wanted = scopeOf(ctx, t);
   const done: Granted[] = [];
@@ -591,6 +603,7 @@ export async function outsideAgentRemove(ctx: ChatCtx, input: { threadId: string
     raise(ctx, "validation.not_found", "That agent is not in this chat.");
   if (!agentMayChange(ctx, t, input.agentId))
     raise(ctx, "permission.role_lacks_permission", "Only the lead agent of a chat removes agents from it.");
+  if (agentsOf(ctx.db, t.id).some((a) => a.agentId === input.agentId && a.mode === "lead")) mustChooseLead(ctx, t, input.agentId);
   const revoked = await revokeGrants(ctx, t.id, input.agentId, grantsOf(ctx, t.id, input.agentId));
   ctx.db.run(
     `UPDATE chat_thread_agent SET "deleted_at" = ?, "version" = "version" + 1, "updated_at" = ? WHERE "thread" = ? AND "agentId" = ? AND "deleted_at" IS NULL`,

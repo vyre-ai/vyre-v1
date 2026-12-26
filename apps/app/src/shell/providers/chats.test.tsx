@@ -6,7 +6,7 @@ import type { LiveQuery } from "../../../../../client/src/index.ts";
 import type { ScreenHooks } from "../../../../../client/src/index.ts";
 import { createSample } from "../../places/chats/conversation/sample.ts";
 import type { ReactElement } from "react";
-import { LegacyChatsSidebarSlot as ChatsSidebarSlot } from "../../places/chats/sidebar/ChatsSidebar.tsx";
+import { ChatsSidebarSlot } from "../../places/chats/sidebar/ChatsSidebar.tsx";
 import { createSampleSidebar } from "../../places/chats/sidebar/sample.ts";
 import { SidebarContent } from "../sidebar/index.ts";
 import type { SidebarSlotApi } from "../sidebar/index.ts";
@@ -98,7 +98,7 @@ test("chats: with a runtime the sidebar lists the Space's chats and the first sc
       title: "Chats",
     }),
   ).replaceAll("<!-- -->", "");
-  assert.ok(side.includes("Tasks") && side.includes("Recent"), "the sidebar rows");
+  assert.ok(side.includes("data-testid=\"chats-sidebar\""), "the sidebar itself, not an empty slot");
   assert.ok(out.includes('data-testid="chats-landing"') && out.includes("What are we working on?"), "the first screen");
   assert.ok(!out.includes("-loading"), "no loading frame once the Space is open");
 });

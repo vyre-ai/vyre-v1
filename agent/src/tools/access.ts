@@ -124,7 +124,7 @@ export function toolsFor(deps: AccessDeps, ctx: ToolCtx): ToolSet {
   const inTask = ctx.thread.scope?.type === "task";
   for (const t of deps.catalog.all) {
     if (refusalFor(deps, ctx, t, level) !== null) continue;
-    (deps.defaults.has(t.name) || (inTask && TASK_BATON_TOOLS.has(t.name)) ? listed : searchable).push(t);
+    ((ctx.few ?? deps.defaults).has(t.name) || (inTask && TASK_BATON_TOOLS.has(t.name)) ? listed : searchable).push(t);
   }
   // an agent whose lists leave it no tool_search could never find the rest of what it may use: then all of it is listed
   if (!canSearch(deps.catalog, ctx.rules)) return { level, listed: [...listed, ...searchable], searchable: [] };

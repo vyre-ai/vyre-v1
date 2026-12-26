@@ -82,6 +82,7 @@ import {
   openRoot,
 } from "./life.ts";
 import { pausedOnBudget } from "./budget.ts";
+import { daysOf, finishOf, stopsOf } from "./card-facts.ts";
 import { closeRetired, oweBudgetCard, retire } from "./cards.ts";
 import type { PlanChild, Seat } from "./life.ts";
 import { agreeNumber, namedByVyre, readsSame, sendsOut, sourceWords } from "../sources.ts";
@@ -173,6 +174,10 @@ async function cardOf(ctx: GoalsCtx, g: Goal) {
   const expected = aim && trend.length > 1 ? [lineAt(aim, trend[0]!.at), lineAt(aim, trend[trend.length - 1]!.at)] : undefined;
   return clean({
     team: [...seat.values()],
+    from: g.createdAt,
+    finish: finishOf(g),
+    stops: stopsOf(g, taskCounts(ctx, g.id)),
+    days: daysOf(ctx, g, ctx.now(), NOISE),
     trend,
     pace,
     expected,
@@ -462,12 +467,14 @@ async function mustBeOwnersYes(ctx: GoalsCtx, g: Goal, shown: unknown): Promise<
       })
     )?.principal?.name;
     const who = typeof name === "string" && name !== "" && name !== g.owner ? name : "the person who owns it";
-    raise(ctx, "validation.precondition_failed", `The goal is still a draft. Only ${who} can start it.`, {
+    raise(ctx, "validation.precondition_failed", `${g.status === "draft" ? "The goal is still a draft. Only" : "The goal is still paused. Only"} ${who} can start it.`, {
       reason: "owner_only",
     });
   }
   const now = await goalTerms({ ...out(ctx, g), draftPlan: draftPlanOf(ctx, g) });
-  if (!now || !sameTerms(shown, now))
+  // `may` is the Gate's own line on the card, not a term of the goal
+  const { may: _may, ...terms } = (shown ?? {}) as Record<string, unknown>;
+  if (!now || !sameTerms(terms, now))
     raise(ctx, "validation.precondition_failed", "The goal changed after it was shown, so it did not start. Ask again.", {
       reason: "goal_changed",
     });
@@ -1009,7 +1016,10 @@ async function maySeatOthers(ctx: GoalsCtx, g: Goal, owner: string): Promise<boo
 }
 export async function resume(ctx: GoalsCtx, input: In) {
   const g = visible(ctx, input.goalId);
-  await mustControl(ctx, g);
+  // the owner's yes on the card is their own word, for the goal as the card showed it
+  const forOwner = ctx.approvedBy === g.owner || (ctx.actingFor ?? ctx.principal.id) === g.owner;
+  if (ctx.callerCap === "gate.release" && forOwner) await mustBeOwnersYes(ctx, g, input.shown);
+  else await mustControl(ctx, g);
   if (g.status !== "paused")
     raise(ctx, "validation.precondition_failed", "Only a paused goal resumes.", { reason: "not_paused" });
   if (overBudget(g))

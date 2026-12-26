@@ -786,6 +786,18 @@ test("Dashboard, TV and numbers: an agent's change waits for a person once the c
   assert.equal(await after({}, setup), false);
 });
 
+test("a new project asks first after outside words, and when a rule says giving access waits for a person", async () => {
+  const agent = (thread: string) => ({ principal: { kind: "agent", id: "agt_a" }, actingFor: "usr_dana", thread }) as never;
+  const under = (rule: unknown) => moduleWhens(new Map(), () => null, async (cap: string, input: unknown) => (cap === "gate.effective_rule" ? rule : answers(cap, input)))["gate.new_project"]!;
+  const none = under({ hold: true, adminRule: false });
+  const owner = under({ hold: true, adminRule: true, approvers: "owner" });
+  assert.equal(await none({}, agent("thr_clean")), false, "nothing to ask");
+  assert.equal(await none({}, agent("thr_read")), true, "outside words");
+  assert.equal(await owner({}, agent("thr_clean")), true, "the rule");
+  assert.equal(await under(null)({}, agent("thr_clean")), true, "a rule that can not be read counts as one");
+  assert.equal(await owner({}, person), false, "a person's own press");
+});
+
 test("a TV slide: an agent's waits for a person while a TV is on, or when the TVs can not be read", async () => {
   const clean = { principal: { kind: "agent", id: "agt_a" }, actingFor: "usr_dana", thread: "thr_clean" } as never;
   const tvs = (table: boolean, on: boolean) =>

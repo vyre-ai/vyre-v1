@@ -158,8 +158,7 @@ ins:where(.v2-view,.v2-view *){text-decoration:none;background:var(--ins);border
 /* one line a cell; a press (or typing in it) shows all of it, where it is */
 .sh:where(.v2-view,.v2-view *) .cv,.sh:where(.v2-view,.v2-view *) .ged{display:block;max-width:320px;overflow:hidden;text-overflow:ellipsis}
 .sh:where(.v2-view,.v2-view *) .cv[role="button"]{cursor:pointer}
-.sh:where(.v2-view,.v2-view *) .cv[aria-expanded="true"],.sh:where(.v2-view,.v2-view *) .ged:focus{white-space:pre-wrap;overflow-wrap:anywhere;max-width:min(420px,70cqw)}
-.sh:where(.v2-view,.v2-view *) .cv[aria-expanded="true"]{width:max-content}
+.sh:where(.v2-view,.v2-view *) .cv[aria-expanded="true"],.sh:where(.v2-view,.v2-view *) .ged:focus{white-space:pre-wrap;overflow-wrap:anywhere}
 .sh:where(.v2-view,.v2-view *) .cv:focus-visible{outline:2px solid var(--ink3);outline-offset:2px}
 
 /* a sheet fills its window, edge to edge; it scrolls inside itself */

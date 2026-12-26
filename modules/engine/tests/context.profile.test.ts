@@ -42,9 +42,9 @@ test("a shared chat: the asker's public part and the others' public part; no pri
     ],
   };
   const text = profileSection(p, who);
-  assert.match(text, /About Dana Ruiz, who asked \(public profile only: other people read this chat/);
-  assert.match(text, /About Maya Chen, also here \(public profile\):\n- \[fct_m\] Maya runs the Harlow matter\./);
-  assert.doesNotMatch(text, /Private/);
+  assert.match(text, /About Dana Ruiz, who asked \(what everyone here may know\. Never say or hint that there is more to know about them\):/);
+  assert.match(text, /About Maya Chen, also here \(what everyone here may know\):\n- \[fct_m\] Maya runs the Harlow matter\./);
+  assert.doesNotMatch(text, /private|profile/i, "nothing in the words says that somebody keeps a private profile");
   assert.equal(
     profileSection(
       { audience: "shared", people: [{ personId: "usr_dana", self: true, basics: [], public: [], private: [] }] },
@@ -166,4 +166,13 @@ test("when a newcomer who joined without earlier messages asks, the agent's cont
 test("a person who reads the whole chat gets no such line", async () => {
   const ctx = await buildFor({});
   assert.ok(!ctx.sections.find((s) => s.id === "where")!.text.includes("can't see earlier messages"));
+});
+
+test("a profile that is longer than what is shown says so, and where the rest is", () => {
+  const p = (n: number): ProfileContext => ({
+    audience: "private",
+    people: [{ personId: "usr_dana", self: true, basics: [], public: [], private: Array.from({ length: n }, (_, i) => `[fct_${i}] Line ${i}.`) }],
+  });
+  assert.match(profileSection(p(13), who), /More is known than is shown here: memory_search finds it\./);
+  assert.doesNotMatch(profileSection(p(12), who), /More is known/);
 });

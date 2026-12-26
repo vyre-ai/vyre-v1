@@ -31,7 +31,7 @@ A Journey is a stage flow on a subject record. A Run is one execution, with a du
 - Change one with `automations_update`; a definition change saves a new version. `automations_versions` lists them; `automations_restore_version` brings one back.
 
 ## Running and fixing
-- `automations_run` fires one now with a payload. `runs_list` filters by owner, subject, kind and status; `runs_get` and `runs_steps` show what happened.
+- `automations_run` fires one now with a payload. `runs_list` filters by owner, subject, kind and status; `runs_get` and `runs_steps` show what happened. `runs_retry` starts a failed run again.
 - A failed run: read the first failed step's error, fix the cause in the definition or the input, `automations_retry` from that step. Do not retry blind.
 - `runs_stop` halts a run at the next safe point. `runs_preview_undo` then `runs_undo` reverses its writes; sent messages and deployments cannot be undone, and it says so.
 - A trigger that did not fire: `automations_get` for status and filter, then `scheduler_missed` for schedules, or check a self-trigger or depth drop.

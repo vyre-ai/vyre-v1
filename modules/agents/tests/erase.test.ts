@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { handlers, restoreAgentFiles } from "../impl.ts";
 import { ERASE_STEPS, onTrashed, runErase, sweepExpired, retentionMs, TRASH_KEEP_MS } from "../handlers/erase.ts";
-import { DANA, failure, harness } from "../fixtures/harness.ts";
+import { DANA, MAYA, failure, harness } from "../fixtures/harness.ts";
 import type { Harness } from "../fixtures/harness.ts";
 
 const h = handlers as unknown as Record<string, (ctx: Harness["ctx"], input: any) => Promise<any>>;
@@ -429,4 +429,16 @@ test("legal hold: an answer that cannot be read starts nothing", async () => {
   await assert.rejects(h["agents.delete_for_good"]!(hn.ctx, { agentId: a.agentId }));
   assert.deepEqual(hn.named("agent.erasing"), []);
   assert.deepEqual(stepsCalled(hn), []);
+});
+
+test("the old name of an agent deleted for good is told to its own person only", async () => {
+  const hn = world();
+  const a = await make(hn, "Layoffs helper");
+  await h["agents.delete"]!(hn.ctx, { agentId: a.agentId });
+  await h["agents.delete_for_good"]!(hn.ctx, { agentId: a.agentId });
+  await runErase(hn.ctx as never);
+  const seenBy = async (ctx: Harness["ctx"]): Promise<string> => (await h["agents.erased"]!(ctx, {})).agents[0].name;
+  assert.equal(await seenBy(hn.ctx), "Layoffs helper");
+  assert.equal(await seenBy(hn.as({ kind: "person", id: MAYA })), "Deleted agent");
+  assert.equal(await seenBy(hn.as({ kind: "agent", id: "agt_other" }, DANA)), "Layoffs helper");
 });

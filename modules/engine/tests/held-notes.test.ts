@@ -24,7 +24,7 @@ test("a note survives a restart, is given once, and only to the person it was fo
   }
 });
 
-test("the notes of one agent in one chat are ten at most, the newest; and an erase of the conversation takes them", () => {
+test("the notes of one agent in one chat are fifty at most, the newest (a Forum post waits as a note, so ten lost posts); and an erase of the conversation takes them", () => {
   const h = harness();
   bindHeldNotes(h.db);
   try {
@@ -33,8 +33,8 @@ test("the notes of one agent in one chat are ten at most, the newest; and an era
     eraseConversation(h.db, { threadId: "thr_1", agentId: "agt_a" });
     assert.deepEqual(takeHeldNotes("thr_1", "agt_a", "usr_ana"), [], "erased with the conversation");
     assert.deepEqual(takeHeldNotes("thr_2", "agt_a", "usr_ana"), ["another chat"]);
-    for (let i = 0; i < 14; i++) queueHeldNote("thr_1", "agt_a", `note ${i}`, "usr_ana");
-    assert.deepEqual(takeHeldNotes("thr_1", "agt_a", "usr_ana").length, 10);
+    for (let i = 0; i < 54; i++) queueHeldNote("thr_1", "agt_a", `note ${i}`, "usr_ana");
+    assert.deepEqual(takeHeldNotes("thr_1", "agt_a", "usr_ana"), Array.from({ length: 50 }, (_, i) => `note ${i + 4}`));
   } finally {
     bindHeldNotes(null);
   }

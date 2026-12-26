@@ -51,7 +51,7 @@ export function createChatMenu(d: ChatMenuDeps): ChatMenu {
     try {
       const names = Object.fromEntries([...state.people].map(([k, p]) => [k, p.name]));
       const row = await d.data().get("chatmenu.chat", { threadId: id });
-      const f = factsOf(row, { me: state.me, names });
+      const f = factsOf(row, { me: state.me, names, closed: [...state.people.values()].filter((p) => p.closed).map((p) => p.id) });
       if (f.threadId) {
         m.facts = f;
         m.text = f.name;

@@ -10,7 +10,8 @@ import { questionResolve } from "../handlers/upkeep.ts";
 import { quote } from "../handlers/quotes.ts";
 import { harness, openRaw, NOW, DAY } from "../fixtures/harness.ts";
 import type { Harness } from "../fixtures/harness.ts";
-import { kindOf, sameSubject, disagree, placeOf } from "../place.ts";
+import { disagree } from "../clash.ts";
+import { kindOf, sameSubject, placeOf } from "../place.ts";
 
 const AGENT = "agt_helper",
   DANA = "usr_dana",
@@ -379,6 +380,18 @@ test("two people disagree on one subject: both stay, flagged disputed, and one q
   const qid = (s.raw.all("SELECT id FROM memory_questions")[0] as { id: string }).id;
   await questionResolve(dana.ctx, { questionId: qid, resolution: "keep_b" });
   assert.equal((s.raw.all("SELECT COUNT(*) AS n FROM memory_facts WHERE state = 'disputed'")[0] as { n: number }).n, 0);
+});
+
+test("a changed figure from another person is a question; a longer way of saying the same thing is not", async () => {
+  const run = async (first: string, second: string) => {
+    const s = setup();
+    s.w.said["thr_chan"] = [msg("msg_1", MAYA, first, NOW), msg("msg_2", OMAR, second, NOW + 1000)];
+    s.w.channelMembers = [DANA, MAYA, OMAR];
+    await capture(s.svc().ctx, { threadId: "thr_chan", reason: "closed" });
+    return (s.raw.all("SELECT COUNT(*) AS n FROM memory_questions")[0] as { n: number }).n;
+  };
+  assert.equal(await run("We decided the price is 40 per seat.", "We decided the price is 60 per seat."), 1);
+  assert.equal(await run("We decided to use Harbor for hosting.", "We decided to use Harbor for our hosting from Monday."), 0);
 });
 
 test("a message deleted drops what was derived from it, and the statement it replaced holds again", async () => {

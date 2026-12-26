@@ -28,6 +28,10 @@ export const QUIET_TABLE =
 
 export const POSTED_TABLE = 'CREATE TABLE IF NOT EXISTS "engine_forum_posted" ("project_id" TEXT NOT NULL, "by_id" TEXT NOT NULL, "at" INTEGER NOT NULL, PRIMARY KEY ("project_id", "by_id"))';
 
+/** Which agent was started for which post (forum-wake.ts), and how many answers between agents led to it. Ids and numbers only. */
+export const WAKES_TABLE =
+  'CREATE TABLE IF NOT EXISTS "engine_forum_wakes" ("post_id" TEXT NOT NULL, "agent_id" TEXT NOT NULL, "root_id" TEXT NOT NULL, "project_id" TEXT NOT NULL, "thread_id" TEXT NOT NULL, "round" INTEGER NOT NULL, "at" INTEGER NOT NULL, PRIMARY KEY ("post_id", "agent_id"))';
+
 /** Someone posted in a project's Forum: who and when is all that is kept. The words stay in the Forum, where the agent reads them by its own rights. */
 export function notePosted(ctx: EngineCtx, event: { actor: string; at: number; payload: { projectId?: string } }): void {
   if (!event.payload.projectId) return;
@@ -35,10 +39,13 @@ export function notePosted(ctx: EngineCtx, event: { actor: string; at: number; p
   ctx.db.run("INSERT OR REPLACE INTO engine_forum_posted (project_id, by_id, at) VALUES (?, ?, ?)", event.payload.projectId, event.actor, event.at);
 }
 
-interface Worked {
+/** Whose Forum chat it is. */
+interface Place {
   agent: string;
   project: string;
   person: string;
+}
+interface Worked extends Place {
   tokens: number;
 }
 interface Chat {
@@ -73,7 +80,7 @@ const planNearlyFull = (ctx: EngineCtx, w: Worked, now: number): boolean => {
   return !!last?.ref && nearlyFull(ctx.db, last.ref, now);
 };
 
-async function chatFor(ctx: EngineCtx, host: QuietHost, w: Worked, kept: Chat | undefined): Promise<string> {
+async function chatFor(ctx: EngineCtx, host: QuietHost, w: Place, kept: Chat | undefined): Promise<string> {
   if (kept) {
     try {
       await host.call("threads.get", { threadId: kept.thread_id }, w.person);
@@ -90,6 +97,20 @@ async function chatFor(ctx: EngineCtx, host: QuietHost, w: Worked, kept: Chat | 
   return made.thread.threadId;
 }
 
+const keptOf = (ctx: EngineCtx, w: Place): Chat | undefined =>
+  ctx.db.all("SELECT thread_id, looked_at FROM engine_quiet_chats WHERE agent_id = ? AND project_id = ? AND person_id = ?", w.agent, w.project, w.person)[0] as Chat | undefined;
+
+/** The agent's Forum chat in this project for this person, started when there is none. keepChat remembers it. */
+export async function keptChat(ctx: EngineCtx, host: QuietHost, w: Place): Promise<string> {
+  ctx.db.run(QUIET_TABLE);
+  return chatFor(ctx, host, w, keptOf(ctx, w));
+}
+/** Being called to a post is not having looked around: when it last did stays as it was. */
+export function keepChat(ctx: EngineCtx, w: Place, threadId: string): void {
+  const looked = keptOf(ctx, w)?.looked_at ?? ctx.now() - DAY;
+  ctx.db.run("INSERT OR REPLACE INTO engine_quiet_chats (agent_id, project_id, person_id, thread_id, looked_at) VALUES (?, ?, ?, ?, ?)", w.agent, w.project, w.person, threadId, looked);
+}
+
 /** One look: each agent that worked today, is idle, has free time left and has something new gets one turn. Returns the chats woken. */
 export async function joinQuiet(
   ctx: EngineCtx,
@@ -99,6 +120,7 @@ export async function joinQuiet(
 ): Promise<string[]> {
   ctx.db.run(QUIET_TABLE);
   ctx.db.run(POSTED_TABLE);
+  ctx.db.run(WAKES_TABLE);
   const now = ctx.now();
   const workers = workedSince(ctx, now - DAY);
   if (!workers.length) return [];
@@ -108,9 +130,7 @@ export async function joinQuiet(
   for (const w of workers) {
     if (woken.length >= AT_ONCE) break;
     if (agents.has(w.agent) || busy(ctx, w.agent)) continue;
-    const kept = ctx.db.all("SELECT thread_id, looked_at FROM engine_quiet_chats WHERE agent_id = ? AND project_id = ? AND person_id = ?", w.agent, w.project, w.person)[0] as
-      | Chat
-      | undefined;
+    const kept = keptOf(ctx, w);
     if (kept && now - kept.looked_at < GAP) continue;
     if ((w.tokens * share) / 100 - (kept ? spent(ctx, kept.thread_id, now - DAY) : 0) < TURN_TOKENS) continue;
     try {
@@ -118,6 +138,8 @@ export async function joinQuiet(
       const threadId = await chatFor(ctx, host, w, kept);
       ctx.db.run("INSERT OR REPLACE INTO engine_quiet_chats (agent_id, project_id, person_id, thread_id, looked_at) VALUES (?, ?, ?, ?, ?)", w.agent, w.project, w.person, threadId, now);
       queueHeldNote(threadId, w.agent, NOTE);
+      // a look around is nobody's answer: what it writes counts from the start (forum-wake.ts)
+      ctx.db.run("INSERT OR REPLACE INTO engine_forum_wakes (post_id, agent_id, root_id, project_id, thread_id, round, at) VALUES (?, ?, '', ?, ?, 0, ?)", `quiet:${now}`, w.agent, w.project, threadId, now);
       await open(threadId, w.person);
       engine.engage(threadId, { id: w.agent, mode: "listen" });
       engine.wake(threadId, w.agent, { about: `quiet:${now}`, routine: true, from: w.person });

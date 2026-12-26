@@ -256,7 +256,7 @@ test("profile live: private only in Olivia's own chats, public everywhere, share
       !inChannel.includes(PRIVATE) && !inChannel.includes(LEARNED),
       `a private fact in a channel turn: ${inChannel}`,
     );
-    assert.match(inChannel, /public profile only/);
+    assert.match(inChannel, /what everyone here may know/);
     const noahAsks = await ask(
       d,
       ch.mainThreadId,

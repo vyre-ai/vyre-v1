@@ -1644,7 +1644,7 @@ export const TREE_FOLDERS: readonly string[] = [
   ".vyre",
   ".index",
 ];
-export const GUIDE_VERSION = "1.0.0";
+export const GUIDE_VERSION = "1.0.1";
 export const GUIDE_MD = [
   "# How Vyre works for you",
   "",
@@ -1652,7 +1652,7 @@ export const GUIDE_MD = [
   "",
   "- Work as the person who asked. You can do what they and your own access both allow, nothing more.",
   "- Your files are in this folder. Write drafts in work/drafts, finished things in work/done, notes in memory/.",
-  "- Save what you learn as facts with memory_propose. Cite where it came from. Search memory before you ask the person.",
+  "- What the person tells you about themselves or how they want things done: save it at once, for them only, with memory_remember. What you only worked out yourself: propose it with memory_propose. For the whole team only when the person says so. Cite where it came from. Search memory before you ask the person.",
   "- Use secrets by name only (#Handle). Never print, store or send a value.",
   "- A clear request is the yes: do it and say what you did. Ask with ask_question only when you can't tell what is wanted. In plan mode, read and plan, then propose a plan and wait.",
   "- When you hand work on, say what you need back. Four hand-offs between agents and a person has to reply.",
@@ -1728,7 +1728,7 @@ export const BUILTIN_SKILLS: ReadonlyArray<{ key: string; title: string; version
     title: "Working in Vyre",
     version: "1.0.0",
     summary:
-      "Save facts to the asker layer with memory_propose, propose promotions with sources, search memory before asking, use secrets only by name, never copy data across Spaces, ask a question instead of guessing, open tabs only through open_tab, stay in plan mode.",
+      "Save at once what the person says about themselves, for them only, propose what you only worked out, propose promotions with sources, search memory before asking, use secrets only by name, never copy data across Spaces, ask a question instead of guessing, open tabs only through open_tab, stay in plan mode.",
   },
   {
     key: "create_agent",
@@ -1833,13 +1833,15 @@ export function canSee(ctx: AgentsCtx, a: AgentRec): boolean {
 /** An agent only its person sees, uses and opens: their private assistant, and an outside agent they connected through /mcp. What it did in a shared place stays visible, attributed to it and its person. */
 export const isPrivateAgent = (a: Pick<AgentRec, "kind" | "runtime">): boolean =>
   isAssistant(a) || a.runtime === "outside";
-/** An agent the caller may see, or the same answer as for one that is not there: what exists is not leaked. Only the chat module, inside the server, is told that it is a person's own (refuseUnseenAgents). */
+/** An agent the caller may see, or the same answer as for one that is not there: what exists is not leaked. Only the chat module, inside the server, is told more (refuseUnseenAgents): that it is a person's own, or that it is in Trash and this caller may see it there (the rule of agents.trash.list). */
 export function visible(ctx: AgentsCtx, id: string, code: ErrorCode = "validation.not_found"): AgentRec {
   ensure(ctx.db);
   const a = agentBy(ctx.db, id);
   if (!a || !canSee(ctx, a)) {
     const toChat = (ctx.depth ?? 0) > 0 && ctx.callerModule === "chat" && ctx.forwarded !== true;
-    raise(ctx, code, "That agent does not exist.", toChat && a && isPrivateAgent(a) ? { reason: "private" } : undefined);
+    const binned = toChat && !a ? agentBy(ctx.db, id, true) : null;
+    const reason = toChat && a && isPrivateAgent(a) ? "private" : binned && canSee(ctx, binned) ? "trash" : undefined;
+    raise(ctx, code, "That agent does not exist.", reason ? { reason } : undefined);
   }
   return a;
 }

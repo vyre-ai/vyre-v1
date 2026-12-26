@@ -109,6 +109,11 @@ function shortTimes(v: unknown): unknown {
 const NOT_SHOWN: Readonly<Record<string, readonly string[]>> = {
   "notes.update": ["image"],
   "chat.handoff": ["idempotencyKey"],
+  // an agent for a project is made with projects.teammates.create: only that puts it among the project's members
+  "agents.create": ["projectId"],
+  // the Gate writes the goal as the question showed it, whatever the model sent
+  "goals.confirm": ["shown"],
+  "goals.resume": ["shown"],
   // agents can not attach files in the Forum
   "forum.post": ["files"],
   "forum.reply": ["files"],

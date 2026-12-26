@@ -27,7 +27,6 @@ import { creditedToPerson, offered } from "../session/private-agents.ts";
 import { workspaceData } from "./workspace-data.ts";
 import { browserData } from "./browser-data.tsx";
 import { adminPages, adminTarget } from "./settings-admin.ts";
-import { requestChannelSheet } from "../../places/chats/channels/request.ts";
 import { NO_AGENT_ID } from "../../../../../lib/agent-kind.ts";
 
 export interface ChatsActions {
@@ -144,7 +143,6 @@ export function sidebarData(rt: ShellRuntime, a: ChatsActions): ChatsSidebarData
     openArtifacts: () => rt.open({ screen: "chats.artifacts" }),
     openSearch: () => rt.open({ screen: "shell.cmdk" }),
     openSpaceSwitcher: () => rt.open({ screen: "spaces.switcher" }),
-    openNewChannel: () => requestChannelSheet("new"),
     openSubject: (subject) => rt.open({ subject }),
     openProject: (projectId) => rt.open({ subject: { type: "project", id: projectId } }),
     openNewProject: () => rt.open({ screen: "records.projects", args: { create: true } }),

@@ -255,6 +255,7 @@ import {
   ownAddress,
   payloadHash,
 } from "./gate-hook.ts";
+import { goalMay } from "./goal-gives.ts";
 import { newChangers, newReaders, pagesWiden } from "./save-widens.ts";
 import { createMoveLook } from "./move-look.ts";
 import { createRecordFileLock, namesOf } from "./record-file-lock.ts";
@@ -445,6 +446,7 @@ import { fromStored, toNew } from "./commit.ts";
 import { createOwedEvents } from "./owed-events.ts";
 import { announcementSeed, announcementSpec, replayAnnouncements } from "./record-announce.ts";
 import { collectHooks, createHookRunner, SYSTEM_PRINCIPAL } from "./consumers.ts";
+import { madeInChat } from "../seams/made-in-chat.ts";
 import { bindStateKinds } from "../seams/state.ts";
 import { createRecordsVaultHost } from "../seams/records-vault.ts";
 import { isErased } from "../../../kernel/src/events/compact.ts";
@@ -3029,7 +3031,10 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
               ...o.hooks,
               ...[...loaded.moduleExports].filter(([id]) => id === "access").map(([id, ns]) => collectHooks(id, ns)),
             ]
-          : [...loaded.moduleExports].map(([id, ns]) => collectHooks(id, ns)),
+          : [
+              ...[...loaded.moduleExports].map(([id, ns]) => collectHooks(id, ns)),
+              { module: "chat", periodic: [], consumers: [madeInChat({ call: (n, i, as) => hookRunner.call(n, i, as), access: () => access.snap, refresh: () => syncAccess(true) })] },
+            ],
         log: { read: (q) => log!.read(q), currentHead: () => log!.currentHead() },
         // a guest is a person with no View on the Space (kernel/src/authorize/snapshot.ts); a consumer reads that from the event, it never asks
         outsiderOf: (actor) => actor.startsWith("usr_") && access.snap.info(actor)?.guest === true,
@@ -3868,7 +3873,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                 pin: pinnedMeeting(
                   () => keyHostCallAs,
                   (seed, id) => authorize(access.snap, { principal: seed.principal.id, actingFor: seed.actingFor, provider: seed.provider, action: { perm: null, level: "edit" }, resource: { type: "calendar", id }, now: now() }).effect !== "deny",
-                  pinnedDeploy(() => keyHostCallAs),
+                  pinnedDeploy(() => keyHostCallAs, undefined, (goalId) => goalMay(db, goalId)),
                 ),
                 callAs: (cap, input, person) => keyHostCallAs!(cap, input, person),
                 evaluators: moduleWhens(

@@ -195,20 +195,22 @@ const helper = (i: Row, home: "projectId" | "threadId"): boolean =>
 export const onlyHides = (cap: string, seed: Seed): boolean =>
   `${cap} < ${seed.callerModule ?? ""}/${seed.callerCap ?? ""}` === CLOSES_NEW_TABLE;
 
-/** Making the helper a person said yes to: the steps Vyre makes for that one start (engine.crew.start), or for one teammate (projects.teammates.create). */
-const MAKES_HELPER: ReadonlySet<string> = new Set([
+/** The steps Vyre makes to finish what a person said yes to: one helper's start (engine.crew.start), one teammate (projects.teammates.create), or one project with its own chat and folder (projects.create). */
+const FINISHES_YES: ReadonlySet<string> = new Set([
   "agents.create < engine/engine.crew.start",
   "projects.teammates.create < engine/engine.crew.start",
   "agents.create < projects/projects.teammates.create",
+  "channels.create < projects/projects.create",
+  "access.audience_set < projects/projects.create",
 ]);
 /**
- * The person the agent works for read what the helper is for and said yes. A second question for a step of it would break the start and leave the first question unanswerable. The words of that yes stand, so
+ * The person the agent works for read what the helper or the project is for and said yes. A second question for a step of it would stop it half way and leave the first question unanswerable. The words of that yes stand, so
  * outside words in the chat do not take it back. Only for a call freeInAuto has let through.
  */
-export const yesToHelper = (cap: string, seed: Seed): boolean =>
+export const yesCoversStep = (cap: string, seed: Seed): boolean =>
   seed.approvedBy !== undefined &&
   seed.approvedBy === seed.actingFor &&
-  MAKES_HELPER.has(`${cap} < ${seed.callerModule ?? ""}/${seed.callerCap ?? ""}`);
+  FINISHES_YES.has(`${cap} < ${seed.callerModule ?? ""}/${seed.callerCap ?? ""}`);
 
 /** For an agent this call (but never carry) only takes an automation's standing approvals away (modules/gate/handlers/grants.ts), so asking a person protects nothing. */
 const TAKES_AWAY = "gate.grants.set";
@@ -216,7 +218,7 @@ const TAKES_AWAY = "gate.grants.set";
 export async function freeInAuto(cap: string, input: unknown, seed: Seed, as?: AsPerson): Promise<boolean> {
   // in Ask first the person was asked about the whole import, tables and who sees them included. Their yes covers this step of it: a second question would undo what they said yes to
   const saidYes =
-    yesToHelper(cap, seed) || (onlyHides(cap, seed) && (seed.chatMode === "ask" || seed.approvedBy === seed.actingFor));
+    yesCoversStep(cap, seed) || (onlyHides(cap, seed) && (seed.chatMode === "ask" || seed.approvedBy === seed.actingFor));
   if (!worksForPerson(seed) && !(saidYes && forPerson(seed))) return false;
   const i = rec(input);
   try {

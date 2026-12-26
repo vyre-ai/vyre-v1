@@ -98,6 +98,8 @@ export interface ToolCtx {
   asker: string;
   thread: ThreadFacts;
   rules?: AgentRules;
+  /** A short list for this session: only these are listed, everything else it may use is found with tool_search. Listing grants nothing, so this changes only what the model reads. */
+  few?: ReadonlySet<string>;
   /** The lists as they are now, for work that goes on while a person can change them (a running script). Throws when they cannot be read. */
   rulesNow?(): Promise<AgentRules>;
   /** AI provider of the running engine, for label vs provider. */

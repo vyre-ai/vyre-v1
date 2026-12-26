@@ -1,4 +1,5 @@
 // The conversation surface: the head, the messages, the composer and the thread menu. Nothing global; two mounts share nothing.
+import { growField } from "../grow-field.ts";
 import { copyCode } from "./copy.ts";
 import { filesIn } from "../drop-files.ts";
 import { atList, atNames } from "../at-list.ts";
@@ -11,7 +12,7 @@ import { face as drawFace, faceStack as drawStack } from "../faces/index.ts";
 import { materialize } from "./vnode.ts";
 import { createMarks } from "./mark.ts";
 import { morph } from "../morph.ts";
-import { fitPicker, focusPicker, pickerPress } from "./model-menu.ts";
+import { fitMenu, focusMenu, menuPress } from "./ai-menu.ts";
 import type { Draw, Own } from "./vnode.ts";
 
 export type { Surface, SurfaceCtx } from "../surface.ts";
@@ -93,7 +94,7 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     // a value that is already right is left alone: setting it again would move the cursor and break a half-typed character
     if (field) {
       if (field.value !== room.state.draft) field.value = room.state.draft;
-      grow(field);
+      growField(field);
     }
     const edit = root.querySelector<HTMLTextAreaElement>("#rm-edit");
     if (edit && edit.value !== (room.state.msg?.edit?.text ?? "")) edit.value = room.state.msg?.edit?.text ?? "";
@@ -114,8 +115,8 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     const want = room.takeFocus();
     const item = want === "menu" ? root.querySelector<HTMLElement>(".rm-mmenu .opt") : null;
     const target = want === "menu" ? item : want === "find" ? finder : want === "filter" ? filter : want === "field" ? field : want === "edit" ? edit : want === "thread" ? root.querySelector<HTMLElement>(".rm-thread") : keep ? root.querySelector<HTMLElement>("#" + CSS.escape(keep)) : null;
-    fitPicker(root);
-    if (want === "picker") focusPicker(root);
+    fitMenu(root);
+    if (want === "picker") focusMenu(root);
     if (target && (want || target !== doc.activeElement)) {
       target.focus({ preventScroll: true });
       if (!want && sel && (target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement) && sel[0] != null && sel[1] != null) target.setSelectionRange(sel[0], sel[1]);
@@ -160,10 +161,6 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     panel.style.right = "auto";
   };
 
-  const grow = (f: HTMLTextAreaElement): void => {
-    f.style.height = "auto";
-    f.style.height = Math.min(168, Math.max(40, f.scrollHeight)) + "px";
-  };
 
   root.addEventListener("scroll", (e) => {
     if (e.target instanceof HTMLElement && e.target.id === "rm-scroll") look(e.target);
@@ -174,7 +171,7 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     const f = root.querySelector<HTMLTextAreaElement>("#rm-field");
     if (level === undefined && f) {
       f.value = room.state.draft;
-      grow(f);
+      growField(f);
       f.scrollTop = f.scrollHeight;
     }
   };
@@ -223,9 +220,9 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
   root.addEventListener("input", (e) => {
     const t = e.target;
     if (t instanceof HTMLTextAreaElement && t.id === "rm-field") {
-      grow(t);
+      growField(t);
       if (room.input("field", t.value)) paint();
-      else fitPicker(root);
+      else fitMenu(root);
     } else if (t instanceof HTMLTextAreaElement && t.id === "rm-edit") room.input("edit", t.value);
     else if (t instanceof HTMLInputElement && t.dataset["own"]) room.input(`own:${t.dataset["own"]}`, t.value);
     else if (t instanceof HTMLInputElement && t.dataset["secret"]) room.input(`secret:${t.dataset["secret"]}`, t.value);
@@ -258,7 +255,7 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     }
     // Escape hands the focus back to the button the menu hangs from
     const from = e.key === "Escape" ? room.state.msg?.menu?.id : undefined;
-        if (pickerPress(root, e)) return void e.preventDefault();
+        if (menuPress(root, e)) return void e.preventDefault();
     const scope = t?.id === "rm-field" ? "field" : t?.id === "rm-filter" ? "filter" : t?.id === "rm-edit" ? "edit" : t?.id === "rm-seek" ? "seek" : "menu";
     // Enter on a line of the panel presses that line
     if (e.key === "Enter" && t instanceof HTMLButtonElement && t.closest(".rm-chat")) return;
@@ -267,7 +264,7 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
   });
   // Escape closes the chat's menu, an open list and a message's menu wherever the focus is, also outside the room
   const away = new AbortController();
-  doc.defaultView?.addEventListener("resize", () => fitPicker(root), { signal: away.signal });
+  doc.defaultView?.addEventListener("resize", () => fitMenu(root), { signal: away.signal });
   // the button is drawn anew while it is held, so letting go is heard on the whole page
   for (const up of ["pointerup", "pointercancel"]) doc.addEventListener(up, () => room.talk.up(), { signal: away.signal });
   doc.addEventListener("keydown", (e) => {

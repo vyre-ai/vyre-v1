@@ -1,4 +1,5 @@
 // The plus on the one composer: files chosen for the surface in front, shown above the bar with who will be able to open them, until they are sent or taken out.
+import { growField } from "../grow-field.ts";
 import { keepWords, placeNow, speaksTo } from "./box.ts";
 import type { App } from "./app.ts";
 import type { Surface } from "../surface.ts";
@@ -25,6 +26,7 @@ export interface Attach {
 function followSend(app: App, files: () => File[]): () => void {
   const field = app.field;
   const draw = (): void => {
+    growField(field);
     const b = app.dock.querySelector('[data-act="send"]');
     if (!b) return;
     const off = !field.value.trim() && !files().length;
@@ -45,6 +47,8 @@ function followSend(app: App, files: () => File[]): () => void {
     });
   }
   field.addEventListener?.("input", draw);
+  const box = app.dock.querySelector?.<HTMLElement>(".sg-comp");
+  if (box && typeof ResizeObserver !== "undefined") new ResizeObserver(() => app.sg.style.setProperty("--x7-dock", `${box.offsetHeight + 18}px`)).observe(box);
   draw();
   return draw;
 }
@@ -63,10 +67,11 @@ export function createAttach(app: App): Attach {
   const send = followSend(app, () => files);
   const draw = (): void => {
     send();
-    app.sg.querySelector(".x7-tray")?.remove();
+    app.dock.querySelector(".x7-tray")?.remove();
     if (!files.length) return;
     const who = front().surface?.files?.() ?? "";
-    addHtml(app.sg, "beforeend", `<div class="x7-tray">${fileChipsHtml(files.map(chipOf), "data-act", "drop-file")}${who ? `<p>${esc(who)}</p>` : ""}</div>`);
+    const box = app.dock.querySelector(".sg-comp");
+    if (box) addHtml(box, "afterbegin", `<div class="x7-tray">${fileChipsHtml(files.map(chipOf), "data-act", "drop-file")}${who ? `<p>${esc(who)}</p>` : ""}</div>`);
   };
   const clear = (): void => {
     letGo(files);

@@ -11,6 +11,8 @@ import { shoot } from "./support/chat-shots.ts";
 import { scriptedModel } from "./support/live.ts";
 import { saveApiKey } from "../apps/app/src/onboarding/connect-ai.ts";
 import { loadFlow, markStep } from "../apps/app/src/onboarding/store.ts";
+import { giveFace } from "../ui/src/v2/welcome/face.ts";
+import { FIRST_FACE } from "../ui/src/v2/welcome/who.ts";
 import type { CapCall } from "../apps/app/src/shell/session/caps.ts";
 
 const OUT = process.env["VYRE_HOWYOUWORK_SHOTS"] ?? "shots-evidence/onboarding-howyouwork";
@@ -38,13 +40,11 @@ const model = scriptedModel(async function* (input, run) {
     instructed: /never more than three/.test(JSON.stringify(input.context ?? {})),
   });
   const say = SAYS[Math.min(at, SAYS.length - 1)]!;
-  yield* run("memory_propose", {
+  yield* run("memory_remember", {
     layer: "person",
     text: say.fact,
-    sourceKind: "manual",
     sourceRef: "onboarding",
     kind: "preference",
-    idempotencyKey: `howyouwork-${at}`,
   });
   yield { type: "text", text: say.reply };
 });
@@ -59,6 +59,8 @@ test("How you work is a talk: three questions one at a time, each answer a fact 
   try {
     const owner = s.world.owner;
     const call = createCapCaller({ baseUrl: s.world.d.url, token: () => owner.token }) as unknown as CapCall;
+    // a new person has no agent until the welcome makes one: this is the welcome's own way of making it (its person's Chief of Staff)
+    await giveFace(call as unknown as Parameters<typeof giveFace>[0], "new", { id: "", name: "Juno", face: FIRST_FACE }, "howyouwork-agent");
     // an AI account of the person's own, and the first step marked done, so the screen opens on How you work
     await saveApiKey(call, "anthropic", KEY, "howyouwork-key");
     await markStep(call, "personal", "ai", "done");

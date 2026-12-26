@@ -25,12 +25,12 @@ async function open(): Promise<Room> {
   };
   const { room } = await boot({ data: patched });
   await settle();
-  await room.act("pop", { kind: "model" });
+  await room.act("pop", { kind: "ai" });
   return room;
 }
 
 const pop = (room: Room): VNode => findAll(room.tree(), (v) => hasCls(v, "rm-pop"))[0] as VNode;
-const buttons = (room: Room): VNode[] => findAll(pop(room), (v) => v.tag === "button");
+const buttons = (room: Room): VNode[] => findAll(pop(room), (v) => v.tag === "button" && !hasCls(v, "ai-add"));
 const field = (room: Room): VNode | undefined => findAll(pop(room), (v) => v.tag === "input")[0];
 const heads = (room: Room): string[] => findAll(pop(room), (v) => hasCls(v, "mp-head")).map(textOf);
 
@@ -56,7 +56,7 @@ test("typing finds a model and it can be picked; closing forgets the words and A
   await room.act("choose", { ...buttons(room)[0]!.data } as Record<string, string>);
   assert.equal(room.state.model, "google/gemini-17");
   assert.equal(room.state.pop, null);
-  await room.act("pop", { kind: "model" });
+  await room.act("pop", { kind: "ai" });
   assert.equal(field(room)?.attrs?.["value"], "");
   assert.equal(textOf(buttons(room)[0]!), "Gemini 17");
   assert.deepEqual(heads(room), []);
@@ -66,10 +66,10 @@ test("Escape and a press outside also forget what was typed", async () => {
   const room = await open();
   room.input("find", "gemini");
   room.key("menu", "Escape");
-  await room.act("pop", { kind: "model" });
+  await room.act("pop", { kind: "ai" });
   assert.equal(field(room)?.attrs?.["value"], "");
   room.input("find", "gemini");
   await room.act("dismiss");
-  await room.act("pop", { kind: "model" });
+  await room.act("pop", { kind: "ai" });
   assert.equal(field(room)?.attrs?.["value"], "");
 });

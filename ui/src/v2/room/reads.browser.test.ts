@@ -36,7 +36,7 @@ const card = (s: Opened): Promise<Card> =>
 // Four screens side by side: one after another they take longer than one test file may.
 describe("every kind of request on every width", { concurrency: 4 }, () => {
   for (const size of SIZES)
-    for (const name of ["almost", "lines", "page", "copies", "longpage", "long", "plan"])
+    for (const name of ["almost", "lines", "page", "copies", "longpage", "long", "plan", "project"])
       test(`${name}, ${size.width} wide: no text is out of sight beside Allow`, async () => {
         const s = await openSurface("room", { view: "room", id: "c:th_hold_" + name, size });
         await s.waitFor(".askc .prb");

@@ -13,11 +13,11 @@ after(async () => {
 test('the composer: Send appears with text, Enter sends, the shell hears it', async () => {
   const p = await boot();
   assert.equal(await p.locator('.cm.has').count(), 0);
-  await p.locator('input[data-in=draft]').fill('Make me a dashboard for Stripe');
+  await p.locator('[data-in=draft]').fill('Make me a dashboard for Stripe');
   assert.equal(await p.locator('.cm.has').count(), 1);
-  await p.locator('input[data-in=draft]').press('Enter');
+  await p.locator('[data-in=draft]').press('Enter');
   assert.deepEqual(await actions(p), [{ type: 'say', text: 'Make me a dashboard for Stripe' }]);
-  assert.equal(await p.locator('input[data-in=draft]').inputValue(), '');
+  assert.equal(await p.locator('[data-in=draft]').inputValue(), '');
   assert.equal(await p.evaluate(() => (window as unknown as W).__v2.surface.say!('Add my Stripe revenue')), true);
   await p.close();
 });
@@ -25,9 +25,9 @@ test('the composer: Send appears with text, Enter sends, the shell hears it', as
 test('the writing box draws no square frame inside its round shape; a button reached by keyboard still shows its ring', async () => {
   const p = await withHome(() => {});
   const outline = (sel: string): Promise<string> => p.locator(sel).evaluate((el) => getComputedStyle(el).outlineStyle);
-  await p.locator('.cm input').click();
-  assert.equal(await outline('.cm input'), 'none');
-  await p.keyboard.press('Shift+Tab');
+  await p.locator('.cm textarea').click();
+  assert.equal(await outline('.cm textarea'), 'none');
+  await p.keyboard.press('Tab');
   assert.equal(await outline('.cm .cm-p'), 'solid');
   await p.close();
 });
@@ -98,7 +98,7 @@ test('New project under your initial starts the sentence in the box, ready to na
   const p = await boot();
   await p.locator('button[aria-label=You]').click();
   await p.getByRole('menuitem', { name: 'New project' }).click();
-  assert.equal(await p.locator('input[data-in=draft]').inputValue(), 'Start a project called ');
+  assert.equal(await p.locator('[data-in=draft]').inputValue(), 'Start a project called ');
   assert.equal(await p.getByRole('menu').count(), 0);
   await p.close();
 });

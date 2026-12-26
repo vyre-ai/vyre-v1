@@ -731,7 +731,7 @@ export default defineManifest({
     ),
     read(
       "files.list",
-      "List files and folders in a folder or a section (Personal, Shared with me, Space). deep: every Space file you may see. changed: latest work. q: name filter",
+      "List a folder or section (Personal, Shared with me, Space). q alone finds names in every folder you may see. changed: latest work",
       {
         level: "member",
         in: {

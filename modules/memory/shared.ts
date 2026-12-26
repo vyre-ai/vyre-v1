@@ -2,7 +2,8 @@
 // on the same subject by the same person replaces the older one, a statement by someone else that disagrees becomes an open question that names both, and the room sees one quiet "Noted" line with Undo.
 import { insertFact, normal } from "./factcore.ts";
 import type { NewFact } from "./factcore.ts";
-import { sameSubject, disagree, kindOf, placeOf } from "./place.ts";
+import { disagree, otherThing } from "./clash.ts";
+import { sameSubject, kindOf, placeOf } from "./place.ts";
 import type { Place } from "./place.ts";
 import { mintId, readFact, rowsOf, str } from "./projections.ts";
 import type { Fact, MemCtx } from "./projections.ts";
@@ -59,8 +60,10 @@ export function writeSharedWith(ctx: MemCtx, n: SharedIn, place: Place): SharedO
   let clash: Fact | undefined;
   if (n.status === "current" && TRACKED.has(kind)) {
     for (const f of same) {
-      if (kindOf(f.kind) !== kind || !sameSubject(f.text, n.text)) continue;
+      if (kindOf(f.kind) !== kind) continue;
+      // one's own newer word on a subject replaces the older one; another person's is a question only when the two plainly clash
       if (f.sourcePerson === n.sourcePerson) {
+        if (otherThing(f.text, n.text) || (!sameSubject(f.text, n.text) && !disagree(f.text, n.text))) continue;
         replaced = f;
         break;
       }

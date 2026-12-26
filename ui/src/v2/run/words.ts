@@ -1,4 +1,5 @@
 // Small pure helpers of the Automations surface: escaping, icons, the pressable words inside a sentence, and reading a typed sentence.
+import { whoName } from "../../../../lib/who.ts";
 import { castName } from '../cast.ts';
 import { esc } from '../esc.ts';
 import type { AgentKey, Step, Steps, Understood } from './types.ts';
@@ -52,7 +53,7 @@ export const nameAgents = (rows: ReadonlyArray<{ id: string; name: string; assis
 export const assistantOf = (person: string): string => assistants.get(person) ?? '';
 export const knownAgent = (k: string): boolean => named.has(k);
 /** An agent's name as people say it. A real agent that could not be read is not shown by its id. */
-export const agName = (k: AgentKey): string => named.get(k) ?? AG[k] ?? (k.startsWith('agt_') ? 'An agent' : k ? k.charAt(0).toUpperCase() + k.slice(1) : '');
+export const agName = (k: AgentKey): string => named.get(k) ?? AG[k] ?? (k.startsWith('agt_') ? whoName(k) : k ? k.charAt(0).toUpperCase() + k.slice(1) : '');
 
 /* ---------- the pressable words inside a sentence: {current|other|other} ---------- */
 

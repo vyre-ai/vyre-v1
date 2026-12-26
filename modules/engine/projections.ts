@@ -187,6 +187,7 @@ const SCHEMA = [
   "0034_wait_wakes.sql",
   "0035_wait_held.sql",
   "0036_wake_about.sql",
+  "0037_agent_hello.sql",
 ]
   .map((f) => readFileSync(new URL(`./migrations/${f}`, import.meta.url), "utf8"))
   .join("\n")
@@ -232,6 +233,7 @@ export function ensure(db: Db): void {
     db.all("SELECT message_id FROM engine_reply_outbox WHERE message_id = ?", "probe");
     db.all("SELECT folded_into FROM engine_thread_queue WHERE thread_id = ?", "probe");
     db.all("SELECT held_until, told_until, turn_id, own_clock, about FROM engine_thread_queue WHERE thread_id = ?", "probe");
+    db.all("SELECT agent_id FROM engine_hello WHERE agent_id = ?", "probe");
   } catch {
     // a database that has most of the tables (an older build) runs the whole list again: an ALTER that was already applied says "duplicate column" and is not a failure
     for (const stmt of SCHEMA) {

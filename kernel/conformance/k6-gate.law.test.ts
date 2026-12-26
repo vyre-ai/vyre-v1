@@ -135,6 +135,7 @@ const SPLIT: Record<string, string> = {
   "numbers.dismiss": "gate.after_outside(input)",
   "numbers.mine": "gate.after_outside(input)",
   "numbers.type": "gate.after_outside(input)",
+  "projects.create": "gate.new_project(input)",
   "tv.add": "gate.tv_slide_shown(input)",
   "tv.change": "gate.tv_slide_shown(input)",
   "tv.move": "gate.after_outside(input)",

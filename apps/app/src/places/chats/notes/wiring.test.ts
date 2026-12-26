@@ -2,41 +2,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { START, fromHash, openKeyOf, step } from "../mounts/route.ts";
-import { buildEntries, openEntry } from "../sidebar/model.ts";
-import type { SidebarInput } from "../sidebar/model.ts";
 import { hashOfHit, placeOfHit } from "../../../shell/cmdk/gate.ts";
 import { screenTitle, tabKey } from "../../../shell/tabs/store.ts";
-
-const input: SidebarInput = {
-  faces: [],
-  workingAgents: new Set(),
-  groups: [],
-  channels: [],
-  filter: "all",
-  closed: new Set(),
-};
-
-test("the Notes row sits under Tasks where the shell has Notes, and is the open row on the Notes page", () => {
-  assert.deepEqual(
-    buildEntries({ ...input, notes: true })
-      .filter((e) => e.type === "nav")
-      .map((e) => e.key),
-    ["nav:tasks", "nav:notes"],
-  );
-  assert.deepEqual(
-    buildEntries(input)
-      .filter((e) => e.type === "nav")
-      .map((e) => e.key),
-    ["nav:tasks"],
-    "no Notes page, no row",
-  );
-  assert.equal(
-    buildEntries({ ...input, notes: true, searching: true }).some((e) => e.key === "nav:notes"),
-    false,
-    "searching the sidebar hides the top rows",
-  );
-  assert.equal(openEntry(buildEntries({ ...input, notes: true }), "notes"), "nav:notes");
-});
 
 test("Notes is a route of Chats with a tab of its own; a link with a note id opens that note; Take a note opens the bar again each time", () => {
   assert.deepEqual(fromHash("screen=chats.notes").route, { view: "notes" });

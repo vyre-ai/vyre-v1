@@ -1,6 +1,6 @@
 # projects.teammates.create
 
-Make a teammate for this project: an agent with no computer and a project role (Lead, Member or Reviewer), by one yes; it shows on the Teammates tab, not on the Agents page
+Make a new agent for a project and put it in: the one way to do both, by one yes. No computer; a project role (Lead, Member or Reviewer); it shows on the Teammates tab, not on the Agents page
 
 | | |
 |---|---|

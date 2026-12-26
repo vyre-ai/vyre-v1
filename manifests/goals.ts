@@ -201,6 +201,10 @@ const goalLine = t.obj({
   updatedAt: t.ts(),
   // what a card on Home draws (17 Dec): who works on it, the number over time, the state in a word, what is happening now, the open ask, the money
   team: t.opt(t.arr(who)),
+  from: t.opt(t.ts()),
+  finish: t.opt(t.obj({ kind: t.enm("number", "checklist", "owner"), line: t.str(), direction: t.opt(t.enm("up", "down")), unit: t.opt(t.str()) })),
+  stops: t.opt(t.obj({ done: t.int({ minimum: 0 }), total: t.int({ minimum: 2 }), what: t.enm("stages", "tasks"), now: t.opt(t.str()) })),
+  days: t.opt(t.arr(t.int({ minimum: 0 }), { description: "What happened on each of the last 14 days, today last" })),
   trend: t.opt(t.arr(t.obj({ at: t.ts(), value: t.num(), entered: t.opt(who) }))),
   pace: t.opt(t.enm("on_pace", "behind")),
   state: t.opt(t.str({ description: "On pace, Behind, Running, Needs you, Waiting, Stuck, Paused, Done, Draft", examples: ["On pace"] })),
@@ -610,7 +614,10 @@ export default defineManifest({
       },
     ),
     write("goals.resume", "Resume a paused goal", {
-      in: target,
+      // what its owner allowed the goal comes back with it, so an agent asks the owner first
+      gate: { act: "admit", when: "gate.goal_restarts(input)" },
+      /** `shown`: the goal as the question to start it again showed it, as in goals.confirm. The Gate writes it. */
+      in: { ...target, shown: t.opt(t.json()) },
       out: { goal: goalRow },
       level: "member",
       emits: EMITS,

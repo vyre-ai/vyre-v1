@@ -91,7 +91,7 @@ test("the answer draws as the design says: Tasks, Goals, Pinned, Chats, Channels
   const { items } = itemsOf(out(), "assistant");
   const l = buildLayout({ items, pins: pinsOf(out()), filter: "all", folded: new Set(), more: new Set(), open: null });
   const heads = l.entries.flatMap((e) => (e.type === "head" ? [e.label] : []));
-  assert.deepEqual(heads, ["Goals", "Pinned", "Chats", "Channels", "Team"]);
+  assert.deepEqual(heads, ["Goals", "Pinned", "Chats", "Projects", "Team"]);
   const keys = l.entries.flatMap((e) => (e.type === "row" ? [e.key] : []));
   assert.equal(new Set(keys).size, keys.length);
 });

@@ -16,9 +16,9 @@ const ALL = Object.keys(GATE) as Gate[];
 const EXPECTED: Record<Role, Gate[]> = {
   owner: ALL,
   admin: ALL,
-  developer: ["spaceAutomations", "newChat", "newChannel", "newAgent", "sharedVault", "takeOver"],
+  developer: ["spaceAutomations", "newChat", "newAgent", "sharedVault", "takeOver"],
   // a member may send from a shared mailbox by default (comms.shared_send), and sending a file for signature is that same right
-  member: ["newChat", "newChannel", "newAgent", "sharedVault", "sendSignature"],
+  member: ["newChat", "newAgent", "sharedVault", "sendSignature"],
   guest: [],
 };
 

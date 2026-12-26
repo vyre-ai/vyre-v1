@@ -1,6 +1,7 @@
 // The ledger on the product's own capabilities: runs.activity.list for the tasks, runs.tree.get and runs.events.list for the steps inside one.
 // Names with no capability behind them (the quick find, a change to a skill) are left out of the maps, so they answer "not available yet"; GAPS.md lists them.
 // The server keeps how a task ended, not whether a single step worked, so no call is counted and no step is given a verdict.
+import { whoName } from "../../../../lib/who.ts";
 import type { CapMap } from "../../../../generated/types.ts";
 import type { LiveCall, LiveMaps } from "../provider/types.ts";
 import type { CallRow, LedgerPage, Step, TaskRow, TaskState, TaskView, Who } from "./queries.ts";
@@ -21,7 +22,7 @@ const called = (name: string | undefined, kind: Act["kind"]): string => name || 
 
 const whoOf = (w: { whoKind: string; whoId?: string | undefined; whoName?: string | undefined }): Who => {
   const agent = w.whoKind === "agent";
-  return { id: w.whoId ?? w.whoKind, name: w.whoName ?? (agent ? "An agent" : w.whoKind === "person" ? "A person" : "Vyre"), ...(agent && w.whoId ? {} : { noPage: true }), ...(agent ? {} : { kind: w.whoKind === "person" ? "person" as const : "vyre" as const }) };
+  return { id: w.whoId ?? w.whoKind, name: w.whoId ? whoName(w.whoId, w.whoName) : (w.whoName ?? (agent ? "An agent" : w.whoKind === "person" ? "A person" : "Vyre")), ...(agent && w.whoId ? {} : { noPage: true }), ...(agent ? {} : { kind: w.whoKind === "person" ? "person" as const : "vyre" as const }) };
 };
 
 /** The titles of the chats the work was done in. Without them a task still has a plain name, so a failed read costs nothing but that. */

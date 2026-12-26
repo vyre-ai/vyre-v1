@@ -41,7 +41,7 @@ test("only PDFs are offered, by name or by type, narrowed by what was typed", ()
 test("the palette offers Send a file for signature only to a person who may send", () => {
   const state = { away: false, offline: false };
   const has = (signing: boolean): boolean =>
-    gateActions(state, true, false, signing).some(
+    gateActions(state, false, signing).some(
       (a) => a.key === "sign.send" && a.title === "Send a file for signature",
     );
   assert.equal(has(true), true);

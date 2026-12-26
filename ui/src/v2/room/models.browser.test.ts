@@ -33,15 +33,15 @@ test("typing keeps the caret through a redraw, arrows walk the rows, Enter picks
     await p.setContent('<div id="root" style="width:900px;height:700px"></div>');
     await p.addScriptTag({ content: r.outputFiles.find((f) => f.path.endsWith(".js"))!.text });
     const focused = (): Promise<string> => p.evaluate(`(() => { const a = document.activeElement; return a.id || a.textContent; })()`);
-    await p.locator('.rm-comp [aria-label="Model"]').click();
+    await p.locator('.rm-comp .ai-btn').click();
     assert.equal(await focused(), "rm-find");
     await p.keyboard.type("gpt 4");
     await p.keyboard.press("ArrowLeft");
     await p.keyboard.press("ArrowLeft");
     // a narrower window makes the room draw itself again
-    const before = await p.locator(".rm-comp").innerHTML();
+    const before = await p.locator(".rm-foot").evaluate((el) => el.outerHTML);
     await p.evaluate(`document.getElementById("root").style.width = "420px"`);
-    await p.waitForFunction((was) => document.querySelector(".rm-comp")!.innerHTML !== was, before);
+    await p.waitForFunction((was) => document.querySelector(".rm-foot")!.outerHTML !== was, before);
     await p.keyboard.type("x");
     assert.equal(await p.locator("#rm-find").inputValue(), "gptx 4");
     await p.keyboard.press("Backspace");
@@ -54,14 +54,14 @@ test("typing keeps the caret through a redraw, arrows walk the rows, Enter picks
     assert.equal(await focused(), "rm-find");
     await p.keyboard.press("Enter");
     assert.equal(await p.locator(".rm-pop").count(), 0);
-    await p.locator('.rm-comp [aria-label="Model"]').click();
+    await p.locator('.rm-comp .ai-btn').click();
     assert.equal(await p.locator("#rm-find").inputValue(), "");
     assert.equal(await p.locator(".v2-model-picker button").first().textContent(), "GPT 49");
     await p.keyboard.press("ArrowDown");
     await p.keyboard.press("ArrowDown");
     await p.keyboard.press("Enter");
     assert.equal(await p.locator(".rm-pop").count(), 0);
-    await p.locator('.rm-comp [aria-label="Model"]').click();
+    await p.locator('.rm-comp .ai-btn').click();
     assert.equal(await p.locator(".v2-model-picker button").first().textContent(), "GPT 2");
     await p.keyboard.press("Escape");
     assert.equal(await p.locator(".rm-pop").count(), 0);

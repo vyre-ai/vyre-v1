@@ -658,7 +658,6 @@ export function createSampleSidebar(
     openAllAgents: () => void opened.push("all-agents"),
     openSearch: () => void opened.push("search"),
     openSpaceSwitcher: () => void opened.push("spaces"),
-    openNewChannel: () => void opened.push("new-channel"),
     openAgent: (id, section) => void opened.push(section ? `profile:${id}:${section}` : `profile:${id}`),
     openChatTab: (id) => void opened.push(`tab:${id}`),
     openGoal: (id) => void opened.push(`goal:${id}`),

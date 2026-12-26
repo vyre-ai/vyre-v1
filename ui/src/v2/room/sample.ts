@@ -116,8 +116,8 @@ function views(): Record<string, ThreadView> {
 
 const COMPOSER: Composer = {
   lead: "mira",
-  models: [{ id: "auto", name: "Picked for the task" }, { id: "fast", name: "The fastest" }, { id: "careful", name: "The most careful" }],
-  accounts: [{ id: "work", name: "Claude", sub: "Work" }, { id: "personal", name: "Claude", sub: "Personal" }, { id: "openai", name: "OpenAI", sub: "Key" }],
+  models: [{ id: "auto", name: "Picked for the task" }, { id: "fast", name: "The fastest" }, { id: "careful", name: "The most careful" }, { id: "claude-opus-5-6", name: "Claude Opus 5.6" }, { id: "claude-sonnet-5-6", name: "Claude Sonnet 5.6" }, { id: "claude-haiku-5-5", name: "Claude Haiku 5.5" }],
+  accounts: [{ id: "work", name: "Claude", sub: "Work", driver: "claude_code" }, { id: "personal", name: "Claude", sub: "Personal", driver: "claude_code", code: "expired" }, { id: "openai", name: "OpenAI", sub: "Key", driver: "openai" }],
   model: "auto",
   account: "work",
 };
@@ -228,6 +228,10 @@ export function createSampleData(): SampleData {
         const { lead: _who, ...lists } = COMPOSER;
         return copy({ ...lists, ...picked });
       }
+      case "room.ai.models":
+        return copy(i["account"] === "openai" ? [{ id: "openai/gpt-5", name: "GPT-5" }, { id: "openai/gpt-5-mini", name: "GPT-5 mini" }] : COMPOSER.models);
+      case "room.ai.used":
+        return i["account"] === "work" ? { pct: 42 } : null;
       case "room.composer": {
         /* a chat opened alone is led by whoever is in it */
         const solo = String(i["project"] ?? "").startsWith("c:") ? threads.find((t) => t.id === String(i["project"]).slice(2)) : undefined;
@@ -425,7 +429,7 @@ export function createSampleData(): SampleData {
   return sample;
 }
 
-const QUERY_NAMES = ["room.crew", "room.forward_to", "chatmenu.chat", "room.goal", "room.record", "room.channel", "room.team", "room.filecount", "room.project.threads", "room.hold", "room.need.key", "room.need.access", "room.hold.key", "room.hold.bind", "room.hold.text", "room.live", "room.pause", "room.head", "room.threads", "room.thread", "room.brief", "room.brain", "room.full", "room.composer", "room.people", "room.last"];
+const QUERY_NAMES = ["room.crew", "room.forward_to", "chatmenu.chat", "room.goal", "room.record", "room.channel", "room.team", "room.filecount", "room.project.threads", "room.hold", "room.need.key", "room.need.access", "room.hold.key", "room.hold.bind", "room.hold.text", "room.live", "room.pause", "room.head", "room.threads", "room.thread", "room.brief", "room.brain", "room.ai.models", "room.ai.used", "room.full", "room.composer", "room.people", "room.last"];
 const ACTION_NAMES = ["room.message.heart", "room.message.edit", "room.message.delete", "room.message.pin", "room.message.unpin", "room.message.task", "room.message.forward", "room.lead", "room.key.give", "room.key.no", "room.access.give", "room.access.no", "room.brain.set", "room.compact", "room.send", "room.talk.session", "room.talk.end", "room.read_aloud", "room.aside.ask", "room.aside.keep", "room.aside.close", "room.now", "room.unqueue", "room.unsay", "room.stop", "room.warm", "room.crew.stop", "room.answer", "room.thread.new", "room.thread.fork", "room.thread.continue", "room.seen", "room.viewing", "room.retry", "room.pause", "room.resume", "room.goal.start"];
 
 /** The same answers as a SampleSet, for the shared harness and provider (ui/src/v2/provider). One state per page load. */

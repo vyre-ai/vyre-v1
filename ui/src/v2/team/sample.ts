@@ -12,12 +12,14 @@ interface World {
   made: number;
   model: Record<string, string>;
   out: string[];
+  in: Record<string, string[]>;
 }
 const worlds = new WeakMap<SampleHelpers, World>();
 function world(h: SampleHelpers): World {
   let w = worlds.get(h);
   if (!w) {
     w = {
+      in: { mira: ["p_clinics"] },
       members: [
         member("mira", "Mira", "Builder", { team: "Sales", status: "working" }),
         member("sage", "Sage", "Researcher", { team: "Sales" }),
@@ -47,6 +49,8 @@ const idOf = (i: unknown): string => (i as { id: string }).id;
 const one = (h: SampleHelpers, i: unknown): Member => world(h).members.find((m) => m.id === idOf(i))!;
 const ok = { ok: true } as const;
 
+const PROJECTS = [{ id: "p_clinics", name: "Clinic outreach" }, { id: "p_demo", name: "Demo calls" }, { id: "p_price", name: "Price page" }];
+
 export const sample: SampleSet = {
   "session.me": { id: "usr_jordan", name: "Jordan" },
   "team.active": { people: [{ id: "usr_jordan", name: "Jordan", owner: true }, { id: "usr_priya", name: "Priya", owner: false }] },
@@ -68,6 +72,9 @@ export const sample: SampleSet = {
   }),
   "team.lines": (i, h) => ({ lines: (world(h).lines[idOf(i)] ?? []).map((l) => ({ ...l })) }),
   "team.skills": (i) => ({ skills: idOf(i) === "mira" ? [{ name: "Clinic emails", summary: "Writes the first email to a clinic.", own: true }] : [] }),
+  "team.in_projects": (i, h) => ({ projects: PROJECTS.filter((p) => world(h).in[idOf(i)]?.includes(p.id)) }),
+  "team.free_projects": (i, h) => ({ projects: PROJECTS.filter((p) => !world(h).in[idOf(i)]?.includes(p.id)) }),
+  "team.project_add": (i, h) => ((world(h).in[idOf(i)] ??= []).push((i as { project: string }).project), ok),
   "team.models": { models: [{ id: "claude-sonnet-5-5" }, { id: "claude-opus-5-5" }] },
   "team.model": (i, h) => ((world(h).model[idOf(i)] = (i as { model: string }).model), ok),
   "team.taught": (i, h) => ({ lines: [...(world(h).taught[idOf(i)] ?? [])] }),
@@ -112,6 +119,7 @@ export const sample: SampleSet = {
     w.members.push(member(id, n.name || n.role, n.role, n.team ? { team: n.team } : {}));
     return { id };
   },
+  "team.hello": (i) => ({ threadId: `t_main_${idOf(i)}` }),
   "team.role": (i, h) => ((one(h, i).role = (i as { role: string }).role), ok),
   "team.join": (i, h) => ((one(h, i).team = (i as { team: string }).team), ok),
   "team.line": (i, h) => {

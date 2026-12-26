@@ -1,6 +1,7 @@
 // A project always has a chat. When its chat was erased for good (a fresh start takes every chat) it gets a new, empty one for the people and agents who are on it now, made by the host, and as open or as closed as the old one was.
 import { clean, codeOf, ensure, call, membersOf, projectBy, projectByChannel, projectByRecord, readRecord, saveProject, writeRecord } from "../projections.ts";
 import type { Member, Project, ProjectsCtx } from "../projections.ts";
+import { isHere } from "./folders.ts";
 import { chatNameOf, nameTaken } from "./names.ts";
 import { oneAtATime, shareRole } from "./project.ts";
 
@@ -33,6 +34,18 @@ export async function newChats(ctx: ProjectsCtx, input: { ids: string[] }): Prom
     if (p) await oneAtATime(ctx, p.projectId, () => newChat(ctx, p.projectId, id, id));
   }
   return { done: true };
+}
+
+/** The event is tried only a few times, all within a second. What was begun and not finished after that is finished here (projects.finish_begun), and one that still fails keeps nobody else waiting. */
+export async function finishNewChats(ctx: ProjectsCtx): Promise<void> {
+  ensure(ctx.db);
+  for (const { projectId } of ctx.db.all("SELECT projectId FROM projects_new_chat") as Array<{ projectId: string }>) {
+    try {
+      await oneAtATime(ctx, projectId, () => newChat(ctx, projectId, undefined, ""));
+    } catch (e) {
+      ctx.log.warn("projects: a new chat could not be finished yet, it is tried again", { project: projectId, code: codeOf(e) });
+    }
+  }
 }
 
 /** A chat that is being made: what it was asked for with, and its id once it is there. */
@@ -140,13 +153,22 @@ async function letIn(ctx: ProjectsCtx, p: Project): Promise<void> {
     if (m.kind === "person") await call(ctx, "channels.members.add", { channelId, personIds: [m.principal] });
     if (m.kind === "agent") await call(ctx, "channels.agents.add", { channelId, agentId: m.principal, mode: m.principal === lead ? "lead" : "listen" });
   };
+  const gone = (): void => ctx.log.warn("projects: somebody on a project is gone, so the new chat is not shared with them", { project: p.projectId });
+  let failed: { error: unknown } | undefined;
   for (const m of members) {
     try {
+      // asked first: sharing with somebody who left goes through, and would let them in again if they ever came back
+      if (!(await isHere(ctx, m.principal))) {
+        gone();
+        continue;
+      }
       await shareRole(ctx, p, { type: "channel", id: channelId }, m, m.role);
       await seat(m);
     } catch (e) {
-      if (!isGone(e)) throw e;
-      ctx.log.warn("projects: somebody on a project is gone, so the new chat is not shared with them", { project: p.projectId });
+      if (isGone(e) || !(await isHere(ctx, m.principal))) gone();
+      // one who can not be let in now keeps nobody after them waiting; the whole is tried again
+      else failed ??= { error: e };
     }
   }
+  if (failed) throw failed.error;
 }

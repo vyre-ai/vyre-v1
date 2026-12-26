@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { defaultsSet, principalsList, putPrincipal } from "../handlers/roles.ts";
 import type { AccessCtx } from "../projections.ts";
 import { MemoryDb } from "../fixtures/db.ts";
-import { storeOf } from "../projections.ts";
+import { setPrivate, storeOf } from "../projections.ts";
 
 const NOW = 1_700_000_000_000;
 const DIARY = "agt_diary", HOME = "fld_diary", TEAM = "agt_team";
@@ -86,4 +86,37 @@ test("an agent closed to you is still named where it talks with you: a guest and
     assert.equal(rows.find((p) => p.id === DIARY)?.name, "Zebradiary");
     assert.ok(!rows.some((p) => p.id === "agt_alone"), "an agent in none of their chats stays unnamed");
   }
+});
+
+test("a writer a goal shows you is named by its name and nothing more, also a deleted agent; no other id is", async () => {
+  const { as, store } = rig();
+  putPrincipal(store, { id: "usr_gus", kind: "person", name: "usr_gus" });
+  for (const id of ["agt_wrote", "agt_helps", "agt_elsewhere"]) putPrincipal(store, { id, kind: "agent", name: id.slice(4), owner: "usr_ruby", title: "Keeps the books" } as never);
+  const shown = { goal: { helpers: [{ id: "agt_helps" }] }, activity: [{ by: "agt_wrote>usr_ruby", text: "ask agt_elsewhere" }] };
+  const looking = (c: AccessCtx): AccessCtx =>
+    ({
+      ...c,
+      call: async (cap: string, i: { goalId?: string }) => {
+        if (cap !== "goals.get") return { channels: [] };
+        if (i.goalId !== "gol_1") throw new Error("not found");
+        return shown;
+      },
+    }) as unknown as AccessCtx;
+  const ids = ["agt_wrote", "agt_helps", "agt_elsewhere"];
+  const rows = (await principalsList(looking(as("usr_sam")), { ids, goalId: "gol_1" })).principals;
+  assert.deepEqual(rows.map((p) => [p.id, p.name, p.owner, p.title]), [["agt_helps", "helps", undefined, undefined], ["agt_wrote", "wrote", undefined, undefined]]);
+  for (const input of [{ ids }, { ids, goalId: "gol_closed" }]) assert.deepEqual((await principalsList(looking(as("usr_sam")), input)).principals, [], "no goal they can open, no name");
+  const guest = { ...looking(as("usr_gus")), authorize: () => ({ effect: "deny" }) } as unknown as AccessCtx;
+  assert.deepEqual((await principalsList(guest, { ids, goalId: "gol_1" })).principals, []);
+});
+
+test("somebody's own agent reads as theirs on a goal, also after it was deleted", async () => {
+  const { as, store } = rig();
+  putPrincipal(store, { id: "agt_outside", kind: "agent", name: "Secretname", owner: "usr_ruby" } as never);
+  setPrivate(store, "agt_outside", true);
+  const c = { ...as("usr_sam"), call: async (cap: string) => (cap === "goals.get" ? { activity: [{ by: "agt_outside" }] } : { channels: [] }) } as unknown as AccessCtx;
+  assert.deepEqual((await principalsList(c, { ids: ["agt_outside"], goalId: "gol_1" })).principals.map((p) => p.name), ["usr_ruby (Agent)"]);
+  // deleted for good: the directory no longer has it, and nothing else is asked for its old name
+  store.principals.delete("agt_outside");
+  assert.deepEqual((await principalsList(c, { ids: ["agt_outside"], goalId: "gol_1" })).principals, []);
 });

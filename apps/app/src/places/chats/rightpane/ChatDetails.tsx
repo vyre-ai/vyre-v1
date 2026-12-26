@@ -40,8 +40,8 @@ export function detailsLine(
   if (thread.kind !== "channel") return "Group chat";
   if (channel === null) return null;
   return channel.visibility === "invite"
-    ? "Private channel. Only the people in it can read it."
-    : "Channel. Anyone in the Space can join.";
+    ? "Private. Only the people in it can read it."
+    : "Anyone in the Space can read it.";
 }
 
 const failureOf = (e: unknown): LoadFailure => {

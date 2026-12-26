@@ -10,7 +10,6 @@ import type { Viewer } from "../reach/reach.ts";
 import { livePlace } from "../rail/kits.ts";
 import type { CmdKData } from "./controller.ts";
 import type { AskAnswer, CmdAction, Hit, HitKind } from "./model.ts";
-import { requestChannelSheet } from "../../places/chats/channels/request.ts";
 import { requestSignPicker } from "../../places/files/sign/pick.ts";
 import { chatStartInput, realAssistant, startFailure } from "../../places/chats/landing/model.ts";
 import { resolveSpaceLink } from "../reach/space-link.ts";
@@ -275,7 +274,6 @@ export function shellHitTarget(hit: Hit, state: { inbox?: boolean }): { place: P
 
 export function gateActions(
   state: { away: boolean; offline: boolean; terminal?: boolean },
-  team = true,
   signOut = false,
   signing = false,
 ): readonly CmdAction[] {
@@ -285,7 +283,6 @@ export function gateActions(
     { key: "project.new", title: "New project", icon: "plus" },
     { key: "mail.connect", title: "Connect email", icon: "plus" },
     ...(signing ? [{ key: "sign.send", title: "Send a file for signature", icon: "plus" }] : []),
-    ...(team ? [{ key: "channel.new", title: "New channel", icon: "plus" }] : []),
     { key: "appearance.skin", title: "Switch skin", icon: "eye" },
     { key: "presence.away", title: state.away ? "Back from away" : "Set yourself away", icon: "clock" },
     { key: "network.offline", title: state.offline ? "Go online" : "Go offline", icon: "x" },
@@ -458,7 +455,6 @@ export function createGateSearch(d: GateSearchDeps): CmdKData {
         ...askActions(currentScreen()),
         ...gateActions(
           state,
-          rt.space.kind === "team" && allows(rt, GATE.newChannel),
           d.signOut !== undefined,
           allows(rt, GATE.sendSignature),
         ),
@@ -503,10 +499,7 @@ export function createGateSearch(d: GateSearchDeps): CmdKData {
       else if (a.key === "terminal.open") nav.go("chats", `screen=chats.terminal-list&at=${Date.now()}`);
       else if (a.key === "task.new") nav.go("chats");
       else if (a.key === "project.new") rt.open({ screen: "records.projects", args: { create: true } });
-      else if (a.key === "channel.new") {
-        nav.go("chats");
-        requestChannelSheet("new");
-      } else if (a.key === SKIN) nav.go("settings", "page=appearance");
+      else if (a.key === SKIN) nav.go("settings", "page=appearance");
       else if (a.key === "mail.connect") nav.go("settings", MAIL_PAGE_HASH);
       else if (a.key === "sign.send") requestSignPicker();
     },

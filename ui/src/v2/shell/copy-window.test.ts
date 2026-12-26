@@ -13,7 +13,7 @@ const PRESS = `.v2-room button[aria-label="Copy context"]`;
 const onTop = `(() => { const b = document.querySelector(".v2-room .rm-copy"); if (!b) return "no button"; const r = b.getBoundingClientRect(); if (!r.width) return "hidden"; return b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)) ? "seen" : "covered"; })()`;
 
 for (const width of [1440, 1000])
-  for (const [name, open] of [["a project chat", ".x7-panel"], ["a chat with an agent", "agent"]] as const)
+  for (const [name, open] of [["a project chat", ".x7-panel .x7-pn"], ["a chat with an agent", "agent"]] as const)
     test(`${name}, ${width} wide: the copy button is there and copies`, { skip: ok ? false : "no Chromium on this machine" }, async () => {
       const s = await openSurface("shell", { now: "2026-12-17T09:00:00Z", size: { width, height: 800 } });
       try {

@@ -55,6 +55,10 @@ type Out = {
     engine?: string;
     threadId?: string;
     mark?: "idea" | "fun";
+    mentions?: Array<{
+        kind: "person" | "agent";
+        id: string;
+      }>;
     body: string;
     more?: string;
     mayShow?: boolean;
@@ -143,6 +147,12 @@ type Out = {
       "forPerson": "usr_a1b2c3",
       "mark": "idea",
       "mayShow": true,
+      "mentions": [
+        {
+          "id": "usr_a1b2c3",
+          "kind": "person"
+        }
+      ],
       "model": "example",
       "more": "example",
       "parentId": "pst_a1b2c3",

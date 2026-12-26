@@ -23,7 +23,7 @@ import { refuseUnseenAgents } from "../projections.ts";
 import type { ChatCtx, Mode, ThreadKind, ThreadRec } from "../projections.ts";
 import { isHostService } from "../../../lib/trust.ts";
 import { givenTo } from "./given.ts";
-import { canSpeak, channelManageDenied, isPrivateRoot, mayGovernChannel, mayLetSelfIn, rootOf } from "./may-read.ts";
+import { canSpeak, channelManageDenied, isPrivateRoot, mayGovernChannel, leadRefusal, mayLetSelfIn, mustChooseLead, rootOf } from "./may-read.ts";
 import { floorOfPerson, readFloor } from "./floor.ts";
 import { mentions } from "./pace.ts";
 import { applyMode } from "./modes.ts";
@@ -294,9 +294,10 @@ export async function addAgentTo(ctx: ChatCtx, input: { threadId: string; agentI
   const now = agentsOf(ctx.db, t.id);
   const by = askerOf(ctx);
   const have = now.find((a) => a.agentId === input.agentId);
-  // The only agent leads; later ones listen, and so does anyone added to a channel, unless the caller says otherwise.
-  const mode: Mode = input.mode ?? have?.mode ?? (now.length === 0 && t.kind !== "channel" ? "lead" : "listen");
+  // The only agent leads; later ones listen, and so does anyone added to a channel or by somebody who may not choose the lead, unless the caller says otherwise.
+  const mode: Mode = input.mode ?? have?.mode ?? (now.length === 0 && t.kind !== "channel" && leadRefusal(ctx, t) === undefined ? "lead" : "listen");
   if (have && have.mode === mode) return out(ctx, t.id);
+  if (mode === "lead" || have?.mode === "lead") mustChooseLead(ctx, t, mode === "lead" ? undefined : input.agentId);
   if (!have && now.length >= MAX_AGENTS)
     raise(ctx, "validation.bad_input", `A chat can have at most ${MAX_AGENTS} agents.`);
   if (mode === "lead") {
@@ -327,6 +328,7 @@ export async function removeAgent(ctx: ChatCtx, input: { threadId: string; agent
     raise(ctx, "permission.role_lacks_permission", "Only the lead agent of a chat removes agents from it.");
   const have = agentsOf(ctx.db, t.id).find((a) => a.agentId === input.agentId);
   if (!have) raise(ctx, "validation.not_found", "That agent is not in this chat.");
+  if (have.mode === "lead") mustChooseLead(ctx, t, input.agentId);
   // an outside agent loses what bringing it in gave it first, at once: if that cannot be done the agent stays, so no access is left behind
   await revokeGrants(ctx, t.id, input.agentId, grantsOf(ctx, t.id, input.agentId));
   ctx.db.run(

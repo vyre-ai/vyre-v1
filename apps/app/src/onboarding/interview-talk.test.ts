@@ -23,7 +23,7 @@ test("the focus skills tell the Assistant to ask one question at a time, at most
   for (const [name, body] of SKILLS as [string, string][]) {
     assert.match(body, /one question at a time/, name);
     assert.match(body, /never more than three/, name);
-    assert.match(body, /memory_propose/, name);
+    assert.match(body, /save it at once with `memory_remember`: layer `person`/, name);
     assert.match(body, /sourceRef `onboarding`/, name);
     assert.match(body, /Never invent or guess/, name);
     for (const q of QUESTIONS)

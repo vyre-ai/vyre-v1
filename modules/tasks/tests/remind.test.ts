@@ -98,3 +98,13 @@ test("a step that sat too long is reminded even when many newer ones were told a
   }
   assert.equal(told, 230);
 });
+
+test("'in 5 minutes' is said as minutes and Vyre does the sum, also when the caller's own sum is stale", async () => {
+  const h = harness();
+  const stale = h.now() - 60_000;
+  await h.call("tasks.create", newTask({ title: "Water the plants", due: stale, dueInMinutes: 5, remind: true }), agent);
+  h.advance(4 * 60_000);
+  assert.deepEqual(await due(h), []);
+  h.advance(60_000);
+  assert.equal((await due(h)).length, 1);
+});

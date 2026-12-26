@@ -38,6 +38,15 @@ test("a change of tables shows the server's rows and its whole sentence, never t
   assert.doesNotMatch(JSON.stringify(other.rows), /Junk/);
 });
 
+test("a new project, its new agent and a new task show the server's rows, with names, and none of the codes in the call", () => {
+  for (const [cap, wants] of [["projects.teammates.create", "add an agent teammate to a project"], ["projects.create", "make a new project"], ["tasks.create", "create a task"]] as const) {
+    const data = { cap, act: "authority", input: { title: "Move", lead: "usr_1", due: 1760000000000 }, wants, rows: [{ label: "Lead", text: "Ben" }, { label: "Due", text: "Thu 9 Oct" }] };
+    const hv = holdView({ title: "t", summary: "", blocks: [{ type: "approval", data }] }, words);
+    assert.equal(hv.question, `Mira wants to ${wants}`);
+    assert.deepEqual(hv.rows, data.rows);
+  }
+});
+
 test("a request made in your own name asks you plainly, and another person's keeps the name", () => {
   const ask = (agent: string) => holdView({ title: "", summary: "", blocks: [{ type: "approval", data: { cap: "threads.members.add", act: "access", input: {}, wants: "add Ben to #kitchen" } }] }, { ...words, agent });
   assert.equal(ask("You").question, "Add Ben to #kitchen?");

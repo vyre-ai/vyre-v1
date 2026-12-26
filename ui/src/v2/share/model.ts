@@ -1,4 +1,5 @@
 // What the Share window knows about one thing: who can open it now, what can be taken back here, and the one line that says it.
+import { whoName } from "../../../../lib/who.ts";
 export interface Subject {
   kind: string;
   id: string;
@@ -38,7 +39,7 @@ export function readShares(answer: unknown, me: string, names: ReadonlyMap<strin
   for (const x of all) {
     const s = x.grant.subject;
     if (s.id === me || isEveryone(s)) continue;
-    others.set(s.id, names.get(s.id) ?? (s.kind === "group" ? "a group" : s.kind === "role" ? "a role" : "someone"));
+    others.set(s.id, names.get(s.id) ?? (s.kind === "group" ? "a group" : s.kind === "role" ? "a role" : whoName(s.id)));
   }
   const picked = direct.filter((d) => d.subject.id !== me);
   return {

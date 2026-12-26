@@ -53,7 +53,7 @@ export interface Target {
   title?: string | undefined;
 }
 const TOOLS: Record<string, { title: string; icon: string; col: Col; surface?: string }> = {
-  huddle: { title: "Huddle", icon: "people", col: "read" },
+  huddle: { title: "Huddle", icon: "huddle", col: "read" },
   mail: { title: "Mail", icon: "envelope", col: "full" },
   run: { title: "Automations", icon: "reload", col: "read", surface: "autos" },
   running: { title: "Automations", icon: "reload", col: "read", surface: "autos" },

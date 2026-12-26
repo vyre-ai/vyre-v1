@@ -1,0 +1,127 @@
+// The message box: the words on top, one row of tools under them. One box for a private chat, a group, a project and a side thread (../composer.css).
+import { chipOf, sizeWords } from "../file-chips.ts";
+import { aiButton, aiMenu } from "./ai-menu.ts";
+import { asideView } from "./aside.ts";
+import { compactingLine } from "./full.ts";
+import { invitedViews } from "./invited.ts";
+import { quoteLine } from "./msg-view.ts";
+import { openAsks } from "./model.ts";
+import { nowView } from "./side.ts";
+import { draftView, pausedView } from "./start.ts";
+import { crewView } from "./crew.ts";
+import { askView, face, firstName, icon, iconButton, nameOf } from "./view.ts";
+import type { RoomState } from "./view.ts";
+import { h } from "./vnode.ts";
+import type { VNode } from "./vnode.ts";
+
+export const placeholderFor = (s: RoomState): string => (s.project ? "Message the team" : s.composer?.to ? "Message " + firstName(s, s.composer.to) : s.composer?.lead ? "Message " + firstName(s, s.composer.lead) : s.composer && !s.guest ? "Message the team" : "Message");
+
+/** Whether who answers can be chosen here: a project with more than one in it. */
+const choosesLead = (s: RoomState): boolean => !!s.project && s.project.team.length >= 2;
+
+/** The lead, chosen from the tools row: a word with its face. */
+function leadPick(s: RoomState, lead: string): VNode {
+  return h(
+    "button",
+    { cls: "lead pick" + (s.pop === "lead" ? " on" : ""), act: "pop", data: { kind: "lead" }, attrs: { type: "button", id: "rm-lead", "aria-label": "Lead: " + nameOf(s, lead), title: "Who leads", "aria-haspopup": "menu", "aria-expanded": String(s.pop === "lead") } },
+    face(s, lead, 20),
+    s.compName ? h("span", { cls: "ln" }, firstName(s, lead)) : null,
+    s.project?.lead === lead ? h("span", { cls: "role" }, "lead") : null,
+    icon("down"),
+  );
+}
+
+/** A project's lead who is alone on the team: said by name and as lead, with nothing to choose. */
+function leadWord(s: RoomState, lead: string): VNode {
+  return h("span", { cls: "lead", attrs: { title: nameOf(s, lead) } }, face(s, lead, 20), s.compName ? h("span", { cls: "ln" }, firstName(s, lead)) : null, h("span", { cls: "role" }, "lead"));
+}
+
+/** What waits in the box. While it goes, the one being stored shows it; if it did not go, it is marked and can be tried again. */
+function filesRow(files: File[], up: RoomState["upload"][string] | undefined, sending: boolean): VNode {
+  const at = up?.files[up.stored];
+  const failed = !sending && !!up?.failed;
+  const goes = up?.files.length ?? 0;
+  return h(
+    "div",
+    { cls: "v-chips rm-files" },
+    files.map((f, i) => {
+      const c = chipOf(f);
+      const state = f !== at ? "" : sending ? " going" : failed ? " failed" : "";
+      return h(
+        "span",
+        { cls: "v-chip" + (c.src ? " pic" : "") + state, attrs: { title: c.name } },
+        c.src ? h("img", { attrs: { alt: "" }, draw: { kind: "own", paint: (el) => el.setAttribute("src", c.src as string) } }) : null,
+        h("span", null, c.name),
+        !c.src && c.size ? h("small", null, sizeWords(c.size)) : null,
+        sending ? null : h("button", { act: "drop-file", data: { k: String(i) }, attrs: { type: "button", "aria-label": "Remove " + c.name } }, "\u00d7"),
+      );
+    }),
+    sending ? h("span", { cls: "rm-sending", attrs: { role: "status" } }, goes > 1 && up && up.stored < goes ? `Uploading ${up.stored + 1} of ${goes}` : "Sending\u2026") : null,
+    failed ? h("button", { cls: "v-again", act: "send-files", attrs: { type: "button" } }, "Try again") : null,
+  );
+}
+
+function popView(s: RoomState): VNode | null {
+  const c = s.composer;
+  if (!s.pop || !c || s.pop === "first-lead") return null; // that list opens under the message (side.ts)
+  if (s.pop === "lead")
+    return h("div", { cls: "rm-pop left", attrs: { role: "menu", "aria-label": "Who leads" } }, (s.project?.team ?? []).map((id) => h("button", { cls: "opt" + (c.lead === id ? " on" : ""), act: "choose", data: { kind: "lead", id }, attrs: { type: "button", role: "menuitemradio", "aria-checked": String(c.lead === id) } }, face(s, id, 20), nameOf(s, id), c.lead === id ? icon("check") : null)));
+  return aiMenu(s);
+}
+
+function box(s: RoomState): VNode | null {
+  const c = s.composer;
+  if (!c) return null;
+  const working = !!(s.view?.live ?? s.live);
+  const thread = s.view?.thread.id ?? "";
+  const files = s.files[thread] ?? [];
+  const sending = !!s.sending[thread];
+  const canSend = !sending && (s.draft.trim() !== "" || files.length > 0);
+  const listening = !!s.talk?.on;
+  const talks = listening || (!!s.talk?.can && !s.guest);
+  const pick = !!c.lead && choosesLead(s);
+  const alone = !pick && !!c.lead && s.project?.lead === c.lead;
+  return h(
+    "div",
+    { cls: "rm-comp v-box" },
+    files.length ? filesRow(files, s.upload[thread], sending) : null,
+    quoteLine(s),
+    h(
+      "div",
+      { cls: "cx-words" },
+      c.lead && !pick && !alone ? h("span", { cls: "lead", attrs: { title: nameOf(s, c.lead) } }, face(s, c.lead, 24)) : null,
+      h("textarea", { cls: "field", attrs: { id: "rm-field", rows: "2", placeholder: placeholderFor(s), "aria-label": placeholderFor(s), autocomplete: "off" } }),
+    ),
+    h(
+      "div",
+      { cls: "cx-tools" },
+      iconButton("attach", "Add files", "plus"),
+      pick ? leadPick(s, c.lead) : alone ? leadWord(s, c.lead) : null,
+      h("span", { cls: "cx-gap" }),
+      aiButton(s),
+      talks ? iconButton("talk", listening ? "Stop listening" : "Talk", "mic", { cls: "mic" + (listening ? " on" : ""), attrs: { id: "rm-mic", "aria-pressed": String(listening), title: listening ? "Stop listening" : "Talk" } }) : null,
+      working ? h("button", { cls: "send stop", act: "stop", attrs: { type: "button", "aria-label": "Stop", title: "Stop" } }, icon("stop")) : null,
+      h("button", { cls: "send" + (canSend ? "" : " off"), act: "send", attrs: { type: "button", "aria-label": "Send", title: "Send", ...(canSend ? {} : { "aria-disabled": "true" }) } }, icon("up")),
+    ),
+    popView(s),
+  );
+}
+
+export function composerView(s: RoomState): VNode {
+  const thread = s.view?.thread.id ?? "";
+  const asks = s.view ? openAsks(s.view.messages.filter((m) => !(m.k === "ask" && (m.need || m.access)) || !!s.holds[m.task ?? ""]?.need || !!s.holds[m.task ?? ""]?.access), (t) => !!s.checking[t] || !!s.holds[t]?.closed) : [];
+  const links = invitedViews(s.links, thread);
+  return h(
+    "footer",
+    { cls: "rm-foot", data: { name: String(s.compName) } },
+    s.notice ? h("div", { cls: "rm-notice", attrs: { role: "status" } }, s.notice) : null,
+    pausedView(s),
+    draftView(s, s.own ?? ""),
+    asks.length || links.length ? h("div", { cls: "rm-asks" }, links, asks.map((a) => askView(s, a))) : null,
+    nowView(s),
+    compactingLine(s),
+    crewView(s),
+    asideView(s),
+    box(s),
+  );
+}

@@ -1,10 +1,13 @@
 // The top of Home: one sentence on how things stand, and the first-run checklist as one line. Pure markup.
+import { state } from "./tile.ts";
 import type { Checklist, FileLine, Project } from "./types.ts";
 import { esc, ic } from "./util.ts";
 
 const COUNT = ["", "One thing", "Two things", "Three things", "Four things", "Five things", "Six things"];
 /* the states in which work is going on; anything else, also a word this does not know, is not called moving */
 const MOVING = /^(Running|On pace|Behind|Moving|Improving|Waiting on them|Holding|Too early to call)$/;
+/* what the tile says of a job that is not going on, whatever its trend: a repeating job whose last run failed is one */
+const HALTED = new Set(["Failed", "Missed", "Stuck", "Stopped"]);
 
 export interface Headline {
   needs: number;
@@ -16,7 +19,7 @@ export function headlineHtml({ needs, projects }: Headline): string {
   const open = projects.filter((p) => p.trend !== "Done");
   /* "everything else" is what does not wait for the person */
   const rest = needs > 0 ? open.filter((p) => !p.ask && p.trend !== "Needs you") : open;
-  const moving = rest.length > 0 && rest.every((p) => !p.paused && MOVING.test(p.trend));
+  const moving = rest.length > 0 && rest.every((p) => !p.paused && MOVING.test(p.trend) && !HALTED.has(state(p)));
   if (needs > 0) {
     const more = moving ? " <span>Everything else is moving.</span>" : "";
     return `<h1 class="x7-say"><button data-act="tray">${esc(COUNT[needs] ?? `${needs} things`)}</button> ${needs === 1 ? "needs" : "need"} you.${more}</h1>`;

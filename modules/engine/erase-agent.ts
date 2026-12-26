@@ -21,6 +21,7 @@ export function eraseAgentRecord(db: Db, agentId: string, own: readonly string[]
   // before the chats: the turns are how the tool results are found
   for (const table of ["engine_turn_blocks", "engine_turn_journal", "engine_turn_info"])
     tryRun(db, `DELETE FROM ${table} WHERE turn_id IN (${turns})`, agentId);
+  tryRun(db, "DELETE FROM engine_hello WHERE agent_id = ?", agentId);
   for (const threadId of own) followDelete(db, { threadId });
   for (const threadId of chatsOf(db, agentId)) {
     eraseConversation(db, { threadId, agentId });

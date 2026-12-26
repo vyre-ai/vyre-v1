@@ -230,6 +230,9 @@ export async function markWaiting(
   // A wait for something to happen reads the log from here on, so what happens before the next sweep is not missed.
   // Read first: "waiting" and what it waits for are written with nothing in between, or a child that ends then wakes nobody.
   const cursor = eventNames(w.wait?.on).length > 0 ? await ctx.runEvents?.head() : undefined;
+  // read again: a stop that landed during the awaits above must not be written over
+  run = findRun(ctx.db, run.id) ?? run;
+  if (!isActive(run.status)) return run;
   run.status = "waiting";
   run.waitReason = w.reason;
   touch(ctx, run);
@@ -1341,30 +1344,24 @@ export async function drive(
           });
           continue;
         }
-        saveStep(ctx.db, { ...rowOf(ctx.db, runId, cur, attempt), state: "waiting" });
-        await markWaiting(ctx, run, { reason: "key", on: "a working key" });
-        return { status: "waiting" };
+        return park(ctx, runId, cur, attempt, { reason: "key", on: "a working key" });
       }
       if (c.reason === "not_scheduling_computer") {
         // a Personal Space on several computers: this computer no longer holds the schedule lease, so the send waits; the computer that does resumes the Run when the wait's time comes
         // (runs.sweep_waits runs only there) and the step runs again with the same key
-        saveStep(ctx.db, { ...rowOf(ctx.db, runId, cur, attempt), state: "waiting" });
-        await markWaiting(ctx, run, {
+        return park(ctx, runId, cur, attempt, {
           reason: "background",
           on: "the computer that runs scheduled work",
           wait: { on: { at: ctx.now() + SCHEDULER_WAIT_MS } },
         });
-        return { status: "waiting" };
       }
       if (c.reason === "spend_paused") {
         // somebody paused all AI: the step has not run, so the Run waits and goes on when the pause is lifted (looked at every hour as well, should that word be lost)
-        saveStep(ctx.db, { ...rowOf(ctx.db, runId, cur, attempt), state: "waiting" });
-        await markWaiting(ctx, run, {
+        return park(ctx, runId, cur, attempt, {
           reason: "background",
           on: "AI to be resumed",
           wait: { on: { event: "spend.resumed", at: ctx.now() + PAUSE_LOOK_MS } },
         });
-        return { status: "waiting" };
       }
       if (c.retryable && attempt <= policy.max) {
         const retryAt = ctx.now() + backoffMs(policy, attempt);
@@ -1389,24 +1386,20 @@ export async function drive(
     run = findRun(ctx.db, runId)!;
     if (result.wait) {
       const snap = result.wait.at !== undefined ? JSON.stringify({ at: result.wait.at }) : undefined;
-      saveStep(ctx.db, {
-        ...rowOf(ctx.db, runId, cur, attempt),
-        state: "waiting",
-        ...(snap ? { outputJson: snap } : {}),
-      });
-      if (isActive(run.status) && run.status !== "waiting")
-        await markWaiting(ctx, run, {
-          reason: result.wait.reason,
-          taskId: result.wait.taskId,
-          on: result.wait.on,
-          wait: waitExtras(result.wait),
-        });
+      const parked = await park(
+        ctx,
+        runId,
+        cur,
+        attempt,
+        { reason: result.wait.reason, taskId: result.wait.taskId, on: result.wait.on, wait: waitExtras(result.wait) },
+        snap,
+      );
       if (result.wait.event?.event === "run.child_terminal" && childSettled.delete(runId)) {
         const fresh = findRun(ctx.db, runId);
         if (fresh?.status === "waiting") resumeRun(ctx, fresh, result.wait.reason);
         continue;
       }
-      return { status: "waiting" };
+      return parked;
     }
     const outputJson = result.output === undefined ? undefined : logJson(result.output);
     saveStep(ctx.db, {
@@ -1436,6 +1429,26 @@ export async function drive(
     summary: opts.summary ? opts.summary(n) : `${n} step${n === 1 ? "" : "s"} done`,
   });
   return { status: "succeeded" };
+}
+
+/** Park the Run on this step. A Run that was stopped meanwhile stays stopped, and so does its step. */
+async function park(
+  ctx: RunsCtx,
+  runId: string,
+  step: string,
+  attempt: number,
+  w: Parameters<typeof markWaiting>[2],
+  outputJson?: string,
+): Promise<DriveResult> {
+  const run = findRun(ctx.db, runId)!;
+  if (!isActive(run.status)) return { status: run.status };
+  saveStep(ctx.db, {
+    ...rowOf(ctx.db, runId, step, attempt),
+    state: "waiting",
+    ...(outputJson ? { outputJson } : {}),
+  });
+  if (run.status === "waiting") return { status: "waiting" };
+  return { status: (await markWaiting(ctx, run, w)).status };
 }
 
 /** The parts of a step's wait that the consumers read: what to wake on (`on`), when to give up (`untilAt`) and what cancels it. */

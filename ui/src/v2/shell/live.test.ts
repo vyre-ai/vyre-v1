@@ -668,3 +668,21 @@ test("a yes or no that names its own buttons shows them; one with something to r
     assert.deepEqual([read!.yes, read!.no], [undefined, undefined]);
   }
 });
+
+test("a goal card keeps the facts the tile draws from: dates, readings, stages, days and which way is better", () => {
+  const card = projectOf({
+    id: "g1", title: "Cost per lead under $40", status: "active", from: 1000, deadline: 5000, finish: { kind: "number", line: "Cost per lead under $40", direction: "down" },
+    progress: { value: 52, target: 40, start: 71, tasks: 0, tasksDone: 0 }, trend: [{ at: 1000, value: 71 }, { at: 2000, value: 52 }],
+    stops: { done: 1, total: 3, what: "stages", now: "Plans" }, days: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 2],
+  });
+  assert.deepEqual([card.num, card.of, card.unit], ["$52", "was $71", "money"]);
+  assert.deepEqual([card.from, card.to, card.start, card.target, card.down, card.status], [1000, 5000, 71, 40, true, "active"]);
+  assert.deepEqual(card.readings, [{ at: 1000, value: 71 }, { at: 2000, value: 52 }]);
+  assert.deepEqual(card.stops, { done: 1, total: 3, what: "stages", now: "Plans" });
+  assert.equal(card.days?.[13], 2);
+});
+
+test("a fact the server did not send is absent from the card, never zero or made up", () => {
+  const card = projectOf({ id: "g2", title: "Launch", status: "active", progress: { tasks: 0, tasksDone: 0 } });
+  for (const k of ["from", "to", "readings", "start", "target", "down", "stops", "days", "unit"] as const) assert.equal(card[k], undefined, k);
+});

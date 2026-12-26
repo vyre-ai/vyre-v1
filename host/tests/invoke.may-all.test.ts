@@ -87,6 +87,18 @@ test("mayAll answers on each person's own grants: yes only when every one of the
     "a stranger in the list makes it no",
   );
   assert.equal(ctx.mayAll!([], view, { type: "folder", id: "fld_deal" }), true, "nobody else: nothing to hold back");
+
+  // an agent for a person: what both of them may open, and never what only one may
+  s.putPrincipal({ id: "agt_rook", kind: "agent", status: "active", name: "Rook" });
+  const grant = (id: string, folder: string): void => s.putGrant({ id, subject_kind: "actor", subject_id: "agt_rook", resource_type: "folder", resource_id: folder, level: "view" });
+  const rook = (person: string, folder: string): boolean => ctx.agentMay!("agt_rook", person, view, { type: "folder", id: folder });
+  assert.equal(rook("usr_dana", "fld_deal"), false, "Dana may open it, the agent may not");
+  grant("g_r1", "fld_deal");
+  grant("g_r2", "fld_open");
+  assert.equal(rook("usr_dana", "fld_deal"), true, "both may");
+  assert.equal(rook("usr_gus", "fld_deal"), false, "the agent may, the person it would work for may not");
+  assert.equal(rook("usr_gus", "fld_open"), true);
+  assert.equal(ctx.agentMay!("agt_nobody", "usr_dana", view, { type: "folder", id: "fld_deal" }), false, "an agent that does not exist");
 });
 
 test("what an agent reads for a person inside a chat is noted for the answer check; a person's own read, or one outside a chat, is not", async () => {

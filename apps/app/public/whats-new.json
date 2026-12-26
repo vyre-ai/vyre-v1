@@ -1,11 +1,11 @@
 {
-  "version": "2.0.1-beta.9",
+  "version": "2.0.1-beta.10",
   "lines": [
     "This is a beta: an early version, with changes that are still being tested.",
-    "Pressing Stop now takes a waiting card back, also while the agent is still writing.",
-    "Compute Manager has a new look: one card per computer, with the work running now and a way to stop it.",
-    "The chat menu no longer offers channels, on computer or phone.",
-    "In a terminal, the arrow keys, Tab and Ctrl+C now go to the terminal.",
-    "An assistant now reads its whole page in every chat."
+    "Home is new: each project is a tile with its figure, how it stands and a picture.",
+    "The message box is the same everywhere, with one button for the AI.",
+    "Name a teammate in a project's post: a person is told, and an agent starts on it.",
+    "Making an agent is one page: name, team, who it is shared with and instructions.",
+    "Agents can search inside files, and find a file by name in any folder you may see."
   ]
 }

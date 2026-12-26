@@ -5,6 +5,7 @@
 // An interrupt (stop and send) cancels every running turn now and runs the new message first. runTurn catches everything: a failed thread accepts the next message as a fresh turn.
 // A tool call held at the Gate parks the turn (turn.waiting { task }, state waiting); resume() queues the wake that continues it once the task is answered.
 // Messages and waits sit behind MessageStore and WaitStore, so a second host that takes the thread over (recover) replays the same bodies.
+import { HELLO, HELLO_NOTE } from "./hello.ts";
 import { invalidateReads } from "../tools/reads-epoch.ts";
 import { ASKED_ELSEWHERE_CODE } from "../../../lib/asked-elsewhere.ts";
 import { plainToolWords } from "../../../lib/plain-words.ts";
@@ -295,6 +296,7 @@ interface Running {
   /** who stopped it, said in the chat */ by?: StoppedBy;
   /** a pause was asked for: the turn stops at its next safe point (after the tool call it is on) and keeps its place */ pausing?: string;
   /** the turn runs on an engine that runs its own tools (a command-line engine) */ cli?: boolean;
+  /** a turn that can only talk (a new agent's hello): nothing is read into it, so what is said meanwhile gets a turn that has its tools */ talkOnly?: boolean;
 }
 /** What stops work only for a while: it stays in the queue and goes on by itself. */
 const WAITED_FOR: ReadonlySet<string> = new Set([...PLAN_FULL, GOAL_BUDGET, GOAL_BUDGET_BUSY, AI_PAUSED]);
@@ -698,7 +700,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
     },
   ): QueueItem {
     const mine = st.running.get(row.agentId);
-    const steer = row.kind === "message" && mine !== undefined && mine.asker === row.from;
+    const steer = row.kind === "message" && mine !== undefined && mine.asker === row.from && !mine.talkOnly;
     const item = queue.enqueue({
       threadId: st.thread.id,
       kind: row.kind,
@@ -861,7 +863,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       responders.length > 0 &&
       responders.every((a) => {
         const x = st.running.get(a);
-        return x !== undefined && !x.cancelled && x.asker === msg.author.id;
+        return x !== undefined && !x.cancelled && !x.talkOnly && x.asker === msg.author.id;
       });
     // a round where a person spoke to all the agents, or tagged more than one: each answers alone, and no answer sets off another agent (the lead posts no summary) unless it @mentions one or the person asks again
     if (steering) {
@@ -1556,6 +1558,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       lostLease: false,
       // an engine that runs its own tools cannot be held between calls from here: a limit holds its next call at the hook instead
       cli: CLI_DRIVERS.has(account?.driver ?? ""),
+      ...(item.about === HELLO ? { talkOnly: true } : {}),
     };
     st.running.set(item.agentId, run);
     // a Stop that came while this turn was starting: it ends cancelled before anything runs (the session opens and is cancelled at once; the reply loop breaks on its first event)
@@ -1721,6 +1724,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
           turnId: turn.id,
           traceId: turn.traceId,
           ...(paying ? { account: paying } : {}),
+          ...(item.about === HELLO ? { tools: "none" as const, talk: true } : {}),
         });
         run.session = session;
         // what really runs is what the record keeps: a session that says its model (a swapped or limited one) wins over the one the chat asked for, and a swap to the account's own default is not the asked model
@@ -1807,6 +1811,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
             // asked together with other agents (a round of independent answers): one headline line first, so the round table can set the answers side by side and claim agreement only when the headlines match
             const inRound = item.kind === "message" && askedAll.get(st.thread.id)?.has(item.agentId) === true;
             const notes = [
+              ...(item.about === HELLO ? [HELLO_NOTE] : []),
               ...(stopped ? [stopNote(stopped.why, stopped.ask)] : []),
               ...(inRound ? [ROUND_NOTE] : []),
               ...(untold.length > 0 ? [untoldNote(untold)] : []),

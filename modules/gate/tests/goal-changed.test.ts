@@ -13,18 +13,21 @@ const ask = (h: ReturnType<typeof harness>, over: Record<string, unknown>) =>
 
 test("a changed, started or ended goal takes back its own open question, and the agent is told why", async () => {
   const spec = consumers["gate.goal_changed"];
-  assert.deepEqual([...spec.on].sort(), ["goal.ended", "goal.started", "goal.updated"]);
+  assert.deepEqual([...spec.on].sort(), ["goal.ended", "goal.resumed", "goal.started", "goal.updated"]);
   for (const [name, why] of [
     ["goal.updated", /changed after you asked/],
     ["goal.started", /has started already/],
     ["goal.ended", /has ended/],
+    ["goal.resumed", /runs again already/],
   ] as const) {
     const h = harness();
     const mine = await ask(h, { capName: "goals.confirm", input: { goalId: "gol_a" } });
+    const again = await ask(h, { capName: "goals.resume", input: { goalId: "gol_a" } });
     const other = await ask(h, { capName: "goals.confirm", input: { goalId: "gol_b" } });
     const mail = await ask(h, {});
     const done = await spec.run(h.ctxFor(null, svc), { name, at: NOW + 1, payload: { goalId: "gol_a" } });
-    assert.deepEqual(done, [mine.holdId]);
+    assert.deepEqual([...done].sort(), [mine.holdId, again.holdId].sort());
+    assert.equal(findHold(h.db, again.holdId)!.state, "denied");
     assert.equal(findHold(h.db, mine.holdId)!.state, "denied");
     assert.equal(findHold(h.db, other.holdId)!.state, "held");
     assert.equal(findHold(h.db, mail.holdId)!.state, "held");

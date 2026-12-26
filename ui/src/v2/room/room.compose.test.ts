@@ -14,34 +14,33 @@ import { boot, q, settle } from "./test-boot.ts";
 test("the composer: the lead's face, a placeholder that names them, icon controls with labels, send", async () => {
   const { room } = await boot();
   const comp = q(room, "rm-comp")[0] as VNode;
-  assert.match(textOf(q(room, "lead")[0] as VNode), /Mira/);
+  assert.equal((q(room, "lead")[0] as VNode).attrs?.["title"], "Mira", "the face says who answers");
   const field = findAll(comp, (v) => v.tag === "textarea")[0] as VNode;
   assert.equal(field.attrs?.["placeholder"], "Message Mira");
   assert.equal(room.hint(), "Message Mira");
   const buttons = findAll(comp, (v) => v.tag === "button");
   for (const b of buttons) {
-    assert.ok(b.attrs?.["aria-label"], "every icon button has a label");
+    assert.ok(b.attrs?.["aria-label"], "every button has a label");
     assert.equal(b.attrs?.["title"], b.attrs?.["aria-label"]);
-    assert.equal(textOf(b), "", "no words on an icon control");
   }
-  assert.deepEqual(buttons.map((b) => b.attrs?.["aria-label"]), ["Add files", "Model", "AI account", "Send"]);
+  assert.deepEqual(buttons.map((b) => b.attrs?.["aria-label"]), ["Add files", "Model: Picked for the task, Claude Work", "Send"]);
 });
 
-test("narrow: the lead's name leaves the composer, the face stays", async () => {
+test("the face stays at every width; the name is in the placeholder", async () => {
   const { room } = await boot();
   assert.equal(composerShowsName(900), true);
   assert.equal(composerShowsName(420), false);
   room.setWidth(420);
   assert.equal(textOf(q(room, "lead")[0] as VNode), "M", "only the face");
-  assert.equal(q(room, "ln").length, 0);
+  assert.equal(room.hint(), "Message Mira");
 });
 
 test("send posts with the chosen model and account, clears the draft, and an empty draft sends nothing", async () => {
   const { room, sample } = await boot();
-  await room.act("pop", { kind: "model" });
+  await room.act("pop", { kind: "ai" });
   assert.equal(q(room, "rm-pop").length, 1);
-  await room.act("choose", { kind: "model", id: "careful" });
-  await room.act("choose", { kind: "account", id: "openai" });
+  await room.act("ai-open", { id: "openai" });
+  await room.act("choose", { kind: "ai", id: "openai/gpt-5", account: "openai" });
   assert.equal(q(room, "rm-pop").length, 0);
   await room.act("send");
   assert.equal(sample.log.filter((l) => l.a === "room.send").length, 0, "empty draft");
@@ -51,7 +50,7 @@ test("send posts with the chosen model and account, clears the draft, and an emp
   assert.equal(sent.length, 1);
   const { key, ...said } = sent[0]?.input as { key: string };
   assert.match(key, /^[0-9a-f]{32}$/, "the server can tell a second try from a new message");
-  assert.deepEqual(said, { thread: "v3", text: "Go ahead with the second wave too", model: "careful", account: "openai" });
+  assert.deepEqual(said, { thread: "v3", text: "Go ahead with the second wave too", model: "openai/gpt-5", account: "openai" });
   assert.equal(room.state.draft, "");
   await settle();
   assert.match(textOf(room.tree()), /Go ahead with the second wave too/);

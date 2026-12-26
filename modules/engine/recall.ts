@@ -1,9 +1,11 @@
 // Per-message recall (spec 2.15): before a turn runs, ask the memory module what it knows that matches the message, as the person who wrote it, and hand the lines to the driver on the turn input.
 // A person's own layer is only ever read for that person (the call acts for the asker). A memory that is slow, off or failing never holds a turn up: the turn runs without the lines.
-import { asksForWords, recallable } from "../../lib/recall-intent.ts";
+import { asksForWords, wordsToRecall } from "../../lib/recall-intent.ts";
 import { noteReads } from "../../host/src/seams/answer-reads.ts";
 import { behindQuote, perAsker } from "../../host/src/seams/answer-kept.ts";
 import type { TeamKnows } from "./team-knows.ts";
+import { CLI_DRIVERS } from "./node-turns.ts";
+import { instructionIn } from "./handlers/routine-run.ts";
 import { intoChat } from "./into-chat.ts";
 import type { ChatCall } from "./into-chat.ts";
 import type { EngineSession, OpenSession, RecallLine, TurnInput } from "../../agent/src/turn-engine/types.ts";
@@ -31,17 +33,32 @@ function noteQuoted(input: TurnInput, quotes: readonly QuoteRow[]): void {
   noteReads(into, quotes.flatMap(behindQuote).flatMap(perAsker).map(({ type, id, person, opened }) => ({ type, id, ...(opened && person === input.asker ? { opened } : {}) })));
 }
 
-/** The lines memory recalls for the message that caused this turn: facts from the pointer and the exact words of past chat lines, both as the asker; none for a wake, a resumed call or a message nobody wrote. */
-export async function recallFor(host: Call, input: TurnInput): Promise<RecallLine[]> {
+/**
+ * What memory is asked with: the message that caused the turn, whoever wrote it; for a planned job, its own instruction. A turn that only goes on (an approval came, a wait ended) is told again
+ * what the person's last message brought when the agent no longer has it, and nothing otherwise.
+ */
+function asksWith(input: TurnInput, again: boolean): string {
+  if (!input.resumed && input.trigger) return input.trigger.body;
+  // one note at a time: joined, the words of a stranger or of a mail would pass for the end of the job before them
+  const job = input.resumed ? "" : (input.notes ?? []).map(instructionIn).filter((x) => x !== "").join("\n\n");
+  if (job !== "") return job;
+  return again ? (input.history.findLast((m) => m.author.kind === "person" && m.author.id === input.asker)?.body ?? "") : "";
+}
+
+/** The lines memory recalls for this turn: facts from the pointer and, for a person's message, the exact words of past chat lines, both as the asker.
+ * `again`: also what this agent was told before in this chat. */
+export async function recallFor(host: Call, input: TurnInput, again = false): Promise<RecallLine[]> {
   const call = intoChat(host, input.threadId);
   const t = input.trigger;
-  // a greeting, thanks, a few words or an imported session's preamble is not something to recall against: nothing comes back for it, facts or quotes
-  if (input.resumed || !t || t.author.kind !== "person" || !recallable(t.body)) return [];
+  // a greeting, thanks or an imported session's preamble is not something to recall against: nothing comes back for it, facts or quotes
+  const words = wordsToRecall(asksWith(input, again));
+  if (words === "") return [];
+  const theirs = !input.resumed && t?.author.kind === "person" ? t.body : "";
   const facts = (async (): Promise<RecallLine[]> => {
     try {
       const out = (await call(
         "memory.pointer",
-        { threadId: input.threadId, agentId: input.agent.id, text: t.body },
+        { threadId: input.threadId, agentId: input.agent.id, text: words, ...(again ? { again } : {}) },
         input.asker,
       )) as { lines?: RecallLine[]; locked?: string };
       // the asker's private memory is under their own key and this server does not hold it now: one plain line says so, so "nothing recalled" is not read as "nothing known"
@@ -55,11 +72,11 @@ export async function recallFor(host: Call, input: TurnInput): Promise<RecallLin
   })();
   // exact words of earlier chats come back only when the person asked to find what was said; otherwise every message would be matched against everything ever typed
   const quotes = (async (): Promise<RecallLine[]> => {
-    if (!asksForWords(t.body)) return [];
+    if (!asksForWords(theirs)) return [];
     try {
       const out = (await call(
         "memory.quote",
-        { q: t.body, excludeThreadId: input.threadId, limit: QUOTES, minCoverage: 0.6 },
+        { q: theirs, excludeThreadId: input.threadId, limit: QUOTES, minCoverage: 0.6 },
         input.asker,
       )) as { quotes?: QuoteRow[] };
       noteQuoted(input, out.quotes ?? []);
@@ -89,7 +106,8 @@ export async function recallFor(host: Call, input: TurnInput): Promise<RecallLin
     ...f.filter((l) => l.ref).map((l) => ({ kind: "fact" as const, ref: l.ref as string })),
     ...q.filter((l) => l.ref).map((l) => ({ kind: "quote" as const, ref: l.ref as string })),
   ];
-  if (lines.length > 0)
+  // a turn no message started has no message to show them at
+  if (lines.length > 0 && t && !input.resumed)
     await call(
       "memory.recall.record",
       { threadId: input.threadId, messageId: t.id, agentId: input.agent.id, lines },
@@ -98,19 +116,39 @@ export async function recallFor(host: Call, input: TurnInput): Promise<RecallLin
   return [...f, ...q];
 }
 
-/** An OpenSession whose sessions get the recall on every send. */
+/** Agents in chats remembered as having answered; past this the oldest is forgotten, which only means it is told once more. */
+const ANSWERED = 2_000;
+
+/**
+ * An OpenSession whose sessions get the recall on every send. Memory gives a thing once, and that may only count when the agent still has it: its program is the same one that answered last time.
+ * After a failed or stopped try, a shortened chat, a new program or a restart it is given again, and always to an engine that is sent the chat anew each time (the chat's messages do not hold these lines).
+ */
 export function withRecall(open: OpenSession, call: Call, team?: TeamKnows): OpenSession {
+  const answered = new Set<string>();
   return async (spec) => {
     const session = await open(spec);
+    // a one-off job of the server (learning, upkeep): its prompt is not something a person said
+    if (spec.lean) return session;
+    // what an engine keeps, it keeps for one agent, one chat and one person
+    const keeps = CLI_DRIVERS.has(spec.account?.driver ?? "");
     return Object.create(session, {
       send: {
         value: (input: TurnInput) =>
           (async function* () {
-            const [remembered, known] = await Promise.all([recallFor(call, input), team?.look(input) ?? []]);
+            const who = `${input.threadId} ${input.agent.id} ${input.asker}`;
+            const has = keeps && session.warm && answered.has(who);
+            answered.delete(who);
+            let shortened = false;
+            const [remembered, known] = await Promise.all([recallFor(call, input, !has), team?.look(input) ?? []]);
             const lines = [...remembered, ...known];
             for await (const event of session.send(lines.length > 0 ? { ...input, recall: lines } : input)) {
               // a post counts as given once the agent has answered with it: a failed try gets it again
               if (event.type === "done") team?.gave(input, known);
+              if (event.type === "block" && event.kind === "compacted") shortened = true;
+              if (event.type === "done" && !shortened) {
+                answered.add(who);
+                if (answered.size > ANSWERED) answered.delete(answered.values().next().value as string);
+              }
               yield event;
             }
           })(),

@@ -34,15 +34,15 @@ const key = (threadId: string, agentId: string, person: string): string => `${th
 export function queueHeldNote(threadId: string, agentId: string, text: string, person = ""): void {
   if (db) {
     db.run("INSERT INTO engine_held_notes (thread_id, agent_id, person, text, at) VALUES (?, ?, ?, ?, ?)", threadId, agentId, person, text, clock());
-    // at most ten waiting for one agent, one chat and one person: the oldest go
+    // at most fifty waiting for one agent, one chat and one person: the oldest go. Not ten: a Forum post waits here as a note, and the eleventh post would lose the first
     db.run(
-      "DELETE FROM engine_held_notes WHERE thread_id = ? AND agent_id = ? AND person = ? AND qseq IS NULL AND rowid NOT IN (SELECT rowid FROM engine_held_notes WHERE thread_id = ? AND agent_id = ? AND person = ? AND qseq IS NULL ORDER BY rowid DESC LIMIT 10)",
+      "DELETE FROM engine_held_notes WHERE thread_id = ? AND agent_id = ? AND person = ? AND qseq IS NULL AND rowid NOT IN (SELECT rowid FROM engine_held_notes WHERE thread_id = ? AND agent_id = ? AND person = ? AND qseq IS NULL ORDER BY rowid DESC LIMIT 50)",
       threadId, agentId, person, threadId, agentId, person,
     );
     return;
   }
   const k = key(threadId, agentId, person);
-  pending.set(k, [...(pending.get(k) ?? []), text].slice(-10));
+  pending.set(k, [...(pending.get(k) ?? []), text].slice(-50));
 }
 
 /** The notes waiting for this agent in this chat for this asker, and the ones for nobody, taken (each is given once). With no asker (the server waking the agent): every note.
@@ -91,7 +91,7 @@ export function withHeldNotes(open: OpenSession): OpenSession {
     const send = (input: TurnInput): AsyncIterable<DriverEvent> => {
       const notes = takeHeldNotes(input.threadId, input.agent.id, input.asker, input.qseq);
       if (notes.length === 0) return s.send(input);
-      const told = s.send({ ...input, notice: [...(input.notice ? [input.notice] : []), ...notes].join("\n") });
+      const told = s.send({ ...input, notes, notice: [...(input.notice ? [input.notice] : []), ...notes].join("\n") });
       return (async function* () {
         for await (const ev of told) {
           // the account could not serve the turn: the notes are for the next try, on another account or later

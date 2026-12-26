@@ -315,3 +315,18 @@ test("every path through every capability: answers match the schema, errors are 
   assert.deepEqual([...covered].sort(), [...OURS].sort(), "every capability has a happy path");
   assert.ok(happy >= 11 && unhappy >= 10, `${happy} happy, ${unhappy} unhappy`);
 });
+
+test("the answer that reaches the limit says once that the agents now wait for a person", async () => {
+  const hn = harness({ calls: { "settings.get": () => ({ row: { value: 2 } }) } });
+  const c = await channelOf(hn);
+  const say = async (who: Harness["ctx"], body: string) =>
+    (await h["chat.post"]!(who, { threadId: c.mainThreadId, body, idempotencyKey: key() })).message;
+  const notes = (m: { blocks?: { type: string; data?: { text?: string } }[] }) =>
+    (m.blocks ?? []).filter((b) => b.type === "turn_status").map((b) => b.data?.text);
+  await say(hn.ctx, "go");
+  await say(hn.agent(INTAKE), "a");
+  assert.deepEqual(notes(await say(hn.agent(DRAFTER), "b")), [], "one short of the limit says nothing");
+  const last = await say(hn.agent(REVIEWER), "c");
+  assert.deepEqual(notes(last), ["The agents stopped after 2 answers in a row. They go on when you write."]);
+  assert.deepEqual(notes(await say(hn.agent(REVIEWER), "and")), [], "said once");
+});

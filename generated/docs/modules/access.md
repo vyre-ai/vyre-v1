@@ -17,7 +17,7 @@ Requires: files.
 - [access.audience_set](../capabilities/access.audience_set.md): Choose who a record type or one record is open to: everyone, only people added or only me; a type also says who may export; a record's Files folder can follow its record
 - [access.automation_senders](../capabilities/access.automation_senders.md): A person's press gives a Space Automation use of the mailboxes and numbers its send steps name, inside that person's own access, and takes back what no step names any more
 - [access.check](../capabilities/access.check.md): Access checker: can principal P do action A on resource R, with each step in plain words
-- [access.clears](../capabilities/access.clears.md): Whether a principal's clearance reaches a resource's label, asked before a key is stored or shared for an agent. Yes or no only. The server, a call another capability made, or a person with Edit on it may ask; anyone else gets not found
+- [access.clears](../capabilities/access.clears.md): Whether a principal's clearance reaches a resource's label, asked before a key is stored or shared for an agent. Yes or no. For the server, capabilities and people with Edit on it; anyone else gets not found
 - [access.client_link](../capabilities/access.client_link.md): Whether a link that hands a resource to somebody outside the company may work: its maker still sees it, nothing above it is Confidential or Restricted, and the public link setting allows them. Server only
 - [access.company_holds](../capabilities/access.company_holds.md): Whether the whole company holds an agent, yes or no, for a screen that may read no sharing list
 - [access.connector_builder.grant](../capabilities/access.connector_builder.grant.md): Give an assistant the Connector builder role (Member permissions plus connectors.manage), making the role if the Space has none. Needs access.manage.
@@ -50,7 +50,7 @@ Requires: files.
 - [access.policies.set](../capabilities/access.policies.set.md): Set a policy value; applies last in the decision
 - [access.principals.effective](../capabilities/access.principals.effective.md): Effective permissions, grants held and things owned for one principal (computed)
 - [access.principals.get](../capabilities/access.principals.get.md): Read one principal
-- [access.principals.list](../capabilities/access.principals.list.md): List principals (people, agents, outside actors, services) with roles and groups
+- [access.principals.list](../capabilities/access.principals.list.md): List people and agents, with roles
 - [access.projection_health](../capabilities/access.projection_health.md): Health probe: access projections are current and the epoch is advancing
 - [access.propose_change](../capabilities/access.propose_change.md): View-level Ask: store a drafted change for the editors of an object as a changeset or Review task; writes nothing to the object
 - [access.provider_check](../capabilities/access.provider_check.md): Which of these resources may not go to an AI provider, by the same label-against-provider rule a chat turn is held to

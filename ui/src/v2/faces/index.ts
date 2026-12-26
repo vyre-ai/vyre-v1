@@ -3,7 +3,8 @@
 import type { Surface, SurfaceCtx } from "../surface.ts";
 import { SIZES, faceSvg, normState } from "./draw.ts";
 import type { FaceState } from "./draw.ts";
-import { CAST, lineTones, recipe } from "./shapes.ts";
+import { CAST, knownName, lineTones, recipe } from "./shapes.ts";
+import { whoName } from "../../../../lib/who.ts";
 
 export type { FaceState } from "./draw.ts";
 export { SIZES, STATES } from "./draw.ts";
@@ -18,7 +19,10 @@ export interface FaceOpts {
 }
 
 /** A name from an id when none is given: "sage" is "Sage". */
-export const nameOf = (agentId: string): string => (agentId ? agentId.charAt(0).toUpperCase() + agentId.slice(1) : "Agent");
+export const nameOf = (agentId: string): string => {
+  const n = whoName(agentId, knownName(agentId));
+  return n ? n.charAt(0).toUpperCase() + n.slice(1) : "Agent";
+};
 
 const STATE_WORD: Record<string, string> = { working: ", working", needs: ", needs you", done: ", done", error: ", stopped with an error", resting: ", resting" };
 

@@ -112,7 +112,7 @@ const KINDS: { kind: ItemKind; o?: Partial<Item>; want: string[] }[] = [
   },
   {
     kind: "channel",
-    want: ["Open", "Open in New Tab", "Mark as unread", "Pin", "Mute", "Invite people…", "Copy link", "Leave channel"],
+    want: ["Open", "Open in New Tab", "Mark as unread", "Pin", "Mute", "Copy link"],
   },
   { kind: "project", want: ["Open project", "Open in New Tab", "Mark as unread", "Pin", "Mute", "Copy link"] },
   {
@@ -236,7 +236,7 @@ test("Notes & artifacts: Open, each tab by name, a new tab, New note", () => {
 const HEAD_TABLE: { section: "pinned" | "chats" | "channels" | "team" | "goals"; folded: boolean; want: string[] }[] = [
   { section: "chats", folded: false, want: ["Fold", "Mark all as read", "New chat"] },
   { section: "chats", folded: true, want: ["Unfold", "Mark all as read", "New chat"] },
-  { section: "channels", folded: false, want: ["Fold", "New channel…", "Browse channels…"] },
+  { section: "channels", folded: false, want: ["Fold"] },
   { section: "team", folded: false, want: ["Fold", "Invite someone…", "New agent…"] },
   { section: "pinned", folded: false, want: ["Fold", "Unpin all"] },
   { section: "goals", folded: false, want: ["Fold", "New goal\u2026"] },
@@ -249,8 +249,6 @@ for (const c of HEAD_TABLE)
       unfold: f,
       markAllRead: f,
       newChat: f,
-      newChannel: f,
-      browseChannels: f,
       invite: f,
       newAgent: f,
       unpinAll: f,
@@ -261,18 +259,18 @@ for (const c of HEAD_TABLE)
 
 // ---------------------------------------------------------------- "+" and Filter
 
-test('the "+" menu has all six things, an icon on each, and the key of each from the one table', () => {
+test('the "+" menu has all five things, an icon on each, and the key of each from the one table', () => {
   const f = () => {};
-  const m = newMenu({ newChat: f, newGroup: f, newChannel: f, newGoal: f, newTask: f, newNote: f }, (id) => `[${id}]`);
-  assert.deepEqual(labels(m), ["New chat", "New group chat", "New channel", "New goal", "New task", "New note"]);
+  const m = newMenu({ newChat: f, newGroup: f, newGoal: f, newTask: f, newNote: f }, (id) => `[${id}]`);
+  assert.deepEqual(labels(m), ["New chat", "New group chat", "New goal", "New task", "New note"]);
   assert.ok(m.filter(isItem).every((e) => typeof e.icon === "string" && e.icon.startsWith("<svg")));
   assert.deepEqual(
     m.filter(isItem).map((e) => e.hint),
-    ["[chat.new]", "[chat.newgroup]", "[channel.new]", "[goal.new]", "[task.new]", "[note.new]"],
+    ["[chat.new]", "[chat.newgroup]", "[goal.new]", "[task.new]", "[note.new]"],
   );
 });
 
-test('the "+" menu leaves out what this person cannot make (a guest has no channels)', () => {
+test('the "+" menu leaves out what this person cannot make (a guest makes only some)', () => {
   const f = () => {};
   assert.deepEqual(labels(newMenu({ newChat: f, newNote: f })), ["New chat", "New note"]);
 });
@@ -305,11 +303,7 @@ test("a head's plus menu holds the section's own makes and nothing dead", () => 
   const f = (): void => undefined;
   const labelsOf = (m: ReturnType<typeof plusMenu>): string[] => m.flatMap((x) => ("label" in x ? [x.label] : []));
   assert.deepEqual(labelsOf(plusMenu("chats", { newChat: f, markAllRead: f })), ["New chat"]);
-  assert.deepEqual(labelsOf(plusMenu("channels", { newChannel: f, browseChannels: f })), [
-    "New channel",
-    "Browse channels",
-  ]);
-  assert.deepEqual(labelsOf(plusMenu("channels", { browseChannels: f })), ["Browse channels"]);
+  assert.deepEqual(plusMenu("channels", {}), [], "the Projects head adds nothing");
   assert.deepEqual(labelsOf(plusMenu("team", { invite: f, newAgent: f })), ["Invite someone\u2026", "New agent\u2026"]);
   assert.deepEqual(labelsOf(plusMenu("team", { newAgent: f })), ["New agent\u2026"], "no Invite in a Personal Space");
   assert.deepEqual(plusMenu("team", {}), [], "nothing built, no menu");
@@ -318,8 +312,8 @@ test("a head's plus menu holds the section's own makes and nothing dead", () => 
   assert.deepEqual(labelsOf(plusMenu("goals", { newGoal: f })), ["New goal"]);
   assert.deepEqual(plusMenu("goals", {}), [], "no New goal built, no +");
   assert.deepEqual(
-    (["goals", "chats", "channels", "team"] as const).map((s) => plusWords(s, s === "team" ? "Team" : "")),
-    ["New goal", "New chat", "New channel", "Add teammate"],
+    (["goals", "chats", "team"] as const).map((s) => plusWords(s, s === "team" ? "Team" : "")),
+    ["New goal", "New chat", "Add teammate"],
     "the + says what it makes",
   );
 });

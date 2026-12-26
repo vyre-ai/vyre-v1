@@ -28,6 +28,11 @@ export const askChecks: Record<string, typeof askableAway> = {
 
 /** What the Space switcher shows as Needs you on this person's tile (spaces.attention, P-L7_21): the same count as tasks.count_needs_you, asked for the person the host call runs as. */
 export const hostCalls = {
+  /** The chats of a fresh start went: no task keeps pointing at one. Asked before the event log is cleared of them, because after that the event (tasks.orphans_chat) can no longer be read. */
+  "tasks.chats_gone": (ctx: TasksCtx, i: { ids: string[] }): { done: true } => {
+    for (const threadId of i.ids) onChatGone(ctx, { name: "thread.erased", payload: { threadId } });
+    return { done: true };
+  },
   /** Delete for good (F77): a task that still names the agent in a slot is unassigned with one line of history; the agent's own history lines (their notes) and what it asked of people go. */
   "tasks.erase_agent": (ctx: EraseCtx, i: EraseIn): Footprint => {
     const named: NonNullable<Footprint["named"]> = [];

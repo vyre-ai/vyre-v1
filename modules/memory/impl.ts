@@ -19,6 +19,7 @@ import type { Candidate, CaptureMessage, Extractor } from "./handlers/facts.ts";
 import type { Handler } from "../../host/src/invoke.ts";
 import { setMemoryKeyPort } from "./personal.ts";
 import type { MemoryKeyPort } from "./personal.ts";
+import { forgetTold, forgetToldAgent, forgetToldChat, forgetToldPerson } from "./told.ts";
 
 export const handlers: Record<string, Handler> = table as unknown as Record<string, Handler>;
 
@@ -41,6 +42,16 @@ export const consumers = {
       event: { name?: string; type?: string; seq: number; payload: Record<string, unknown> },
     ) => {
       await followSchemaChange(ctx as MemCtx, event);
+    },
+  },
+  /** A chat erased or a person removed: what agents were told there, or for them, goes too (told.ts). An agent's goes in memory.erase_agent. */
+  "memory.told_gone": {
+    on: ["thread.erased", "member.removed"],
+    run: async (ctx: unknown, event: { name?: string; seq: number; payload: Record<string, unknown> }) => {
+      const { db } = ctx as MemCtx;
+      const { threadId, personId } = event.payload;
+      if (event.name === "thread.erased" && typeof threadId === "string") forgetToldChat(db, threadId);
+      if (event.name === "member.removed" && typeof personId === "string") forgetToldPerson(db, personId);
     },
   },
 };
@@ -106,8 +117,10 @@ export const hostCalls = {
       tryRun(db, `DELETE FROM memory_vectors WHERE doc_kind = 'fact' AND doc_id = ?`, id);
       tryRun(db, `DELETE FROM memory_promotions WHERE fact_id = ? OR new_fact_id = ?`, id, id);
       tryRun(db, `DELETE FROM memory_read WHERE kind = 'fact' AND id = ?`, id);
+      forgetTold(db, id);
       tryRun(db, `DELETE FROM memory_facts WHERE id = ?`, id);
     }
+    forgetToldAgent(db, i.agentId);
     for (const id of pages) {
       tryRun(db, `DELETE FROM memory_page_versions WHERE page_id = ?`, id);
       tryRun(db, `DELETE FROM memory_page_links WHERE from_page = ? OR to_page = ?`, id, id);

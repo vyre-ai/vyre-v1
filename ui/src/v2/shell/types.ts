@@ -1,4 +1,5 @@
 // The shell's types. SurfaceCtx and Surface are the shared contract (ui/src/v2/surface.ts); the shell adds what only a host has: the registry door and the faces.
+import type { Unit } from "./measure.ts";
 import type { Surface, SurfaceCtx } from "../surface.ts";
 
 export type { Surface, SurfaceCtx };
@@ -132,6 +133,24 @@ export interface Project {
   running: number;
   /** How long since anything moved, for the quiet look of a still card. */
   last?: string | undefined;
+  /* what the tile draws from; a fact the server has not sent is absent */
+  /** When the goal started and when it is due, in milliseconds. */
+  from?: number | undefined;
+  to?: number | undefined;
+  /** The number over time, oldest first, what it was at the start, and whether less is better. */
+  readings?: { at: number; value: number }[] | undefined;
+  start?: number | undefined;
+  down?: boolean | undefined;
+  /** How to write a value of the number (measure.ts: written). */
+  unit?: Unit | undefined;
+  /** Stages or tasks passed, and the next open one. */
+  stops?: { done: number; total: number; what: "stages" | "tasks"; now?: string | undefined } | undefined;
+  /** What happened on each of the last 14 days, today last. */
+  days?: number[] | undefined;
+  /** Work that repeats: how the last runs went, oldest first, and when the next one is. */
+  runs?: { ok: boolean[]; next: number } | undefined;
+  /** The goal's own status (active, paused, done and so on). */
+  status?: string | undefined;
 }
 
 export interface Screen {

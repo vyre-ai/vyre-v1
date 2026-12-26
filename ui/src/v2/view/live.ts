@@ -71,7 +71,7 @@ export function blocksOf(text: string): Block[] {
     .map((l): Block => (l.startsWith("## ") ? ["h2", l.slice(3)] : l.startsWith("# ") ? ["h1", l.slice(2)] : ["p", l]));
 }
 
-/** files.viewer_data to the file as the surface draws it. The versions come from `file.versions`; the place name is a gap, so it says "Files". */
+/** files.viewer_data to the file as the surface draws it. The versions come from `file.versions`; the folder's name is read by `placed`. */
 export function fileOf(vd: ViewerData): ViewFile {
   const f = vd.file;
   const kind = KIND[f.kind] ?? (f.name.endsWith(".html") ? "html" : "other");
@@ -82,6 +82,7 @@ export function fileOf(vd: ViewerData): ViewFile {
     size: bytes(f.size),
     place: "Files",
     pid: f.folderId,
+    folder: true,
     vers: [{ n: 1, who: f.updatedBy, ago: dated(f.updatedAt), at: f.updatedAt, note: "Saved", today: false }],
     sg: [],
   };

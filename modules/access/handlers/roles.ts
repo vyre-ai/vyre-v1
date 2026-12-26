@@ -1,6 +1,6 @@
 import { updateGrant } from "./share.ts";
 import { checkPlaces, checkSpaceGiven, groupGivesStanding, peopleBehind } from "./places.ts";
-import { chatmates, leavesTheList, mayGiveEveryone } from "./seen.ts";
+import { chatmates, leavesTheList, mayGiveEveryone, shownOnGoal } from "./seen.ts";
 import { isTrustedService } from "../../../lib/trust.ts";
 // Roles, groups, grants and principals. Role permission changes stage as a diff, then Apply swaps the whole set.
 import { isOwnerRole } from "../../../kernel/src/authorize/snapshot.ts";
@@ -516,6 +516,8 @@ export async function principalsList(
     q?: string;
     cursor?: string;
     limit?: number;
+    ids?: string[];
+    goalId?: string;
   },
 ) {
   const store = storeOf(ctx);
@@ -526,9 +528,15 @@ export async function principalsList(
   // an agent the viewer may not open leaves the list, unless it is in a chat with them: there they read its name, and get no right to open it
   const closed = new Set([...store.principals.keys()].filter((id) => leavesTheList(store, id, viewer, ctx.now())));
   const talking = reach ?? (viewer && closed.size > 0 ? await chatmates(ctx, viewer.id) : new Set<string>());
+  // `ids` asks who wrote on a goal: one closed to the caller, or deleted, is then answered by its name and no more, and only when that goal shows it. A guest still gets only the people they talk with.
+  const asked = input.ids ? await shownOnGoal(ctx, input.goalId, input.ids) : null;
+  const unopened = (id: string): boolean => closed.has(id) && !talking.has(id);
   const all = [...store.principals.values()]
-    .filter((p) => (reach === null || reach.has(p.id)) && (!closed.has(p.id) || talking.has(p.id)))
-    .map((p) => principalView(store, p, viewer))
+    .filter((p) => (reach === null || reach.has(p.id)) && (asked ? asked.has(p.id) : !unopened(p.id)))
+    .map((p) => {
+      const view = principalView(store, p, viewer);
+      return asked && unopened(p.id) ? { id: view.id, kind: view.kind, name: view.name, status: view.status, roles: [], groups: [], createdAt: view.createdAt } : view;
+    })
     .filter((p) => {
       if (input.kind && p.kind !== input.kind) return false;
       if (input.status && p.status !== input.status) return false;

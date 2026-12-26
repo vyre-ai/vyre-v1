@@ -32,8 +32,11 @@ test("no stylesheet under v2 brings the blue back", () => {
 });
 
 t("Approve and Send are ink, and the keyboard ring shows", async (s) => {
-  await s.click('.x7-panel');
+  await s.click('.x7-panel .x7-pn');
   await s.waitFor(".v2-room .rm-comp .send");
+  /* Send turns ink once there is something to send; empty it stays quiet */
+  await s.page.fill(".v2-room .rm-comp textarea", "hello");
+  await s.waitFor(".v2-room .rm-comp .send:not(.off)");
   const got = await s.page.evaluate<{ send: string; ink: string; ring: string }>(`(() => {
     const send = document.querySelector('.v2-room .rm-comp .send');
     const probe = document.createElement('i'); send.after(probe); probe.style.color = 'var(--ink)';
@@ -48,7 +51,7 @@ t("Approve and Send are ink, and the keyboard ring shows", async (s) => {
 });
 
 t("a project has one header: the pill. The thread picker stays, clear of the pill", async (s) => {
-  await s.click('.x7-panel');
+  await s.click('.x7-panel .x7-pn');
   await s.waitFor(".v2-room .rm-thread");
   const seen = await s.page.evaluate<{ extra: string[]; pill: number; thread: { l: number; r: number; t: number; b: number }; cap: { l: number; r: number; t: number; b: number }; btn: number }>(`(() => {
     const vis = (e) => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
@@ -68,7 +71,7 @@ t("a project has one header: the pill. The thread picker stays, clear of the pil
 
 t("with the computer beside the chat, the pill keeps the project's name and the picker does not sit on it", async (s) => {
   await s.page.setViewportSize({ width: 1280, height: 800 });
-  await s.click('.x7-panel');
+  await s.click('.x7-panel .x7-pn');
   await s.waitFor(".v2-room .rm-thread");
   await s.click(".sg-ph .x7-wk");
   await s.waitFor(".sg-pane + .x7-div + .sg-pane");
@@ -83,7 +86,7 @@ t("with the computer beside the chat, the pill keeps the project's name and the 
 
 t("a chat named like its project says the name once, in the pill, with the chat's buttons beside it, also next to the computer", async (s) => {
   await s.page.setViewportSize({ width: 700, height: 800 }); /* wide, the list of threads stands beside the chat and there is no picker */
-  await s.click('.x7-panel[data-id="web"]');
+  await s.click('.x7-panel[data-id="web"] .x7-pn');
   await s.waitFor(".v2-room .rm-thread.same");
   await s.page.evaluate(`(() => { const e = document.createElement('style'); e.textContent = ${JSON.stringify(fs.readFileSync(path.join(HERE, "../room/room.css"), "utf8"))}; document.head.append(e); })()`);
   for (const [width, beside] of [[700, false], [1440, true], [1700, true]] as const) {
@@ -113,7 +116,7 @@ t("a chat named like its project says the name once, in the pill, with the chat'
 });
 
 t("a long goal name and a long chat title stop before each other, also when the room's styles load last", async (s) => {
-  await s.click('.x7-panel');
+  await s.click('.x7-panel .x7-pn');
   await s.waitFor(".v2-room .rm-thread");
   /* in the app the room's sheet comes in with the room, after the shell's */
   await s.page.evaluate(`(() => { const e = document.createElement('style'); e.textContent = ${JSON.stringify(fs.readFileSync(path.join(HERE, "../room/room.css"), "utf8"))}; document.head.append(e); })()`);

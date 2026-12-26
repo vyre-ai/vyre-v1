@@ -93,6 +93,15 @@ const cut = (s: string): string => {
   const t = s.replace(/\s+/g, " ").trim();
   return t.length <= LINE_CHARS ? t : `${t.slice(0, LINE_CHARS - 3)}...`;
 };
+/**
+ * Who they are, how they want things, the rest: one of each in turn, so many lines of one kind never push another kind out of the few a turn shows (the engine cuts the end off).
+ */
+function inTurn(facts: readonly ProfileFact[]): ProfileFact[] {
+  const kinds = ["profile", "preference"];
+  const groups = [...kinds.map((k) => facts.filter((p) => p.fact.kind === k)), facts.filter((p) => !kinds.includes(p.fact.kind ?? ""))];
+  const longest = Math.max(...groups.map((g) => g.length));
+  return Array.from({ length: longest }, (_, i) => groups.flatMap((g) => g.slice(i, i + 1))).flat();
+}
 const lineOf = (p: ProfileFact): string => `[${p.fact.id}] ${cut(p.fact.text)}`;
 
 /**
@@ -113,20 +122,18 @@ export async function profileContext(ctx: MemCtx, input: { threadId: string }) {
       personId: me,
       self: true,
       basics: (await basicsOf(ctx)).map((b) => `${b.label}: ${b.value}`),
-      public: mine
-        .filter((p) => p.place === "public")
+      public: inTurn(mine.filter((p) => p.place === "public"))
         .slice(0, PUBLIC_LINES)
         .map(lineOf),
       private: priv
-        ? mine
-            .filter((p) => p.place === "private")
+        ? inTurn(mine.filter((p) => p.place === "private"))
             .slice(0, PRIVATE_LINES)
             .map(lineOf)
         : [],
     },
   ];
   for (const other of a.people.filter((p) => p !== me && p.startsWith("usr_")).slice(0, OTHER_PEOPLE)) {
-    const pub = profileFacts(ctx, other, "public").slice(0, OTHER_LINES).map(lineOf);
+    const pub = inTurn(profileFacts(ctx, other, "public")).slice(0, OTHER_LINES).map(lineOf);
     if (pub.length > 0) people.push({ personId: other, self: false, basics: [], public: pub, private: [] });
   }
   return { audience: priv ? ("private" as const) : ("shared" as const), people };

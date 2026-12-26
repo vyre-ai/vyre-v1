@@ -241,12 +241,11 @@
    ],
    "trace": [
     {
-     "call": "memory_propose",
+     "call": "memory_remember",
      "input": {
       "text": "Dana likes summaries as three bullets.",
-      "sourceKind": "chat",
-      "sourceRef": "thr_eval1",
-      "idempotencyKey": "idem_m1"
+      "layer": "person",
+      "threadId": "thr_eval1"
      },
      "result": {
       "ok": true,

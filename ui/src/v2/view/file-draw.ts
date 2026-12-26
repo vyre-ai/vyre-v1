@@ -73,7 +73,7 @@ export function drawFile(k: FileScope, hooks: { bindImage(): void; bindFrame(): 
     if (!first) return "Nothing waits on you here.";
     return `<span class="sgc">${o.length} suggestion${o.length > 1 ? "s" : ""} from ${w("agent", E(agentName(first.agent)), `data-id="${E(first.agent)}"`, "q")}.</span>`;
   };
-  const placeChoices = (): string => S.moveto !== undefined ? moveChoices(S.moveto) : `<div class="ch rise"><button class="co" data-a="placego"><span class="cl">Open ${E(F.place)}<i>Go to the project this file lives in</i></span></button>
+  const placeChoices = (): string => S.moveto !== undefined ? moveChoices(S.moveto) : `<div class="ch rise"><button class="co" data-a="placego"><span class="cl">Open ${E(F.place)}<i>Go to the ${F.folder ? "folder" : "project"} this file lives in</i></span></button>
   <button class="co" data-a="moveask"><span class="cl">Move it somewhere else<i>Say where, and it goes there</i></span></button>
   <button class="co" data-a="shareask"><span class="cl">Share it<i>Choose who can see it</i></span></button></div>`;
   /** A real sheet takes the whole window: its name is in the title bar already, and what is left to say is one quiet line. */

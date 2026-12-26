@@ -6,7 +6,7 @@ import { Dimensions } from "react-native";
 import { find, flush, installDom, mount, press } from "../../../../../../ui/src/testing/dom.ts";
 import Vault from "../layout/index.tsx";
 import { createSampleVault } from "../layout/sample.ts";
-import { fireUp } from "../../chats/sidebar/chats-open.support.tsx";
+import { fireUp } from "../../../onboarding/test-dom.ts";
 import type { Node } from "../../../onboarding/test-dom.ts";
 
 Dimensions.set({

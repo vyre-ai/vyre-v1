@@ -20,5 +20,5 @@ export async function withShell(fn: (h: Harness) => Promise<void>, o: Parameters
 export const texts = (h: Harness, sel: string) => h.page.$$eval(sel, (els) => els.map((e) => (e.textContent ?? "").trim()));
 export const acts = (h: Harness) => h.page.evaluate(() => window.__shell.acts);
 export const keys = (h: Harness) => h.page.$$eval(".sg-pane", (e) => e.map((x) => (x as HTMLElement).dataset.key));
-export const openCalls = (h: Harness) => h.page.click('.x7-panel[data-id="calls"]');
+export const openCalls = (h: Harness) => h.page.click('.x7-panel[data-id="calls"] .x7-pn');
 export const through = (h: Harness, target: { kind: string; id?: string }) => h.page.evaluate((x) => window.__shell.ctxOf["room"]?.onOpen(x), target);

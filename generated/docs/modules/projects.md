@@ -42,12 +42,12 @@ Requires: agents, records, tasks.
 - [projects.plan](../capabilities/projects.plan.md): The plan: stages, tasks, milestones, dependency links and a today marker; one payload for Timeline, Board, List and Calendar
 - [projects.post_update](../capabilities/projects.post_update.md): Post the status update (by the lead, or drafted weekly by an agent) to the project channel and keep it on the Overview
 - [projects.reschedule](../capabilities/projects.reschedule.md): Move a task bar or resize it on the timeline; if it slips, the response carries a cascade proposal
-- [projects.roles_of](../capabilities/projects.roles_of.md): The projects where one person holds a role, and which role, limited to the projects the asker can see
+- [projects.roles_of](../capabilities/projects.roles_of.md): The projects one person or agent is in and its role there, only those the asker can see
 - [projects.set](../capabilities/projects.set.md): Set how the project stands (null: from its late tasks), or its mark, a small picture (null: none)
 - [projects.share_out](../capabilities/projects.share_out.md): Make a read-only link to the project Overview for a client; it expires in 30 days unless expiresAt or expiresInDays says otherwise
 - [projects.shared_view](../capabilities/projects.shared_view.md): System: what a shared link shows a client (title, status, goal, status update, next milestones; no people, threads or files). Only the host calls it, for /share/project/<token>
 - [projects.stages.set](../capabilities/projects.stages.set.md): Create, rename, reorder or remove the stages of a plan
-- [projects.teammates.create](../capabilities/projects.teammates.create.md): Make a teammate for this project: an agent with no computer and a project role (Lead, Member or Reviewer), by one yes; it shows on the Teammates tab, not on the Agents page
+- [projects.teammates.create](../capabilities/projects.teammates.create.md): Make a new agent for a project and put it in: the one way to do both, by one yes. No computer; a project role (Lead, Member or Reviewer); it shows on the Teammates tab, not on the Agents page
 - [projects.teammates.list](../capabilities/projects.teammates.list.md): The teammates of a project: agents with a role there, with the lead first. The lead is the default participant in a new chat in the project.
 - [projects.teammates.remove](../capabilities/projects.teammates.remove.md): Take a teammate off the project; one made for this project moves to Trash with it
 - [projects.templates.list](../capabilities/projects.templates.list.md): Project templates: record types derived from Project and template projects from installed Kits

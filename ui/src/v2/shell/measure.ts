@@ -11,7 +11,7 @@ export interface Measured {
   words?: string | undefined;
 }
 
-type Unit = "money" | "percent" | "hours" | "minutes" | "plain";
+export type Unit = "money" | "percent" | "hours" | "minutes" | "plain";
 
 const UNITS: Array<[RegExp, Unit]> = [
   [/^(\$|usd|dollars?)$/i, "money"],
@@ -20,7 +20,7 @@ const UNITS: Array<[RegExp, Unit]> = [
   [/^(min|mins|minutes?)$/i, "minutes"],
 ];
 
-function unitOf(m: Measured): Unit {
+export function unitOf(m: Measured): Unit {
   const own = (m.unit ?? "").trim();
   if (own) return UNITS.find(([re]) => re.test(own))?.[1] ?? "plain";
   const t = String(m.target).replace(".", "\\.");
@@ -43,7 +43,8 @@ function duration(minutes: number): string {
 
 const grouped = (v: number): string => v.toLocaleString("en-US", { maximumFractionDigits: 2 });
 
-function shown(v: number, unit: Unit): string {
+/** A value of a goal's number as the card says it: $40, 12%, 1 h 40. */
+export function written(v: number, unit: Unit): string {
   if (unit === "money") return `${v < 0 ? "-" : ""}$${grouped(Math.abs(v))}`;
   if (unit === "percent") return `${grouped(v)}%`;
   if (unit === "hours") return duration(v * 60);
@@ -53,10 +54,10 @@ function shown(v: number, unit: Unit): string {
 
 export function measureOf(m: Measured): { num: string; of: string } {
   const unit = unitOf(m);
-  const num = shown(m.value, unit);
+  const num = written(m.value, unit);
   /* counted down to nothing: "7 of 0" would say nothing */
   if (m.target === 0 && m.direction !== "up") return { num, of: "left" };
-  if (m.direction !== "down") return { num, of: `of ${shown(m.target, unit)}` };
+  if (m.direction !== "down") return { num, of: `of ${written(m.target, unit)}` };
   /* less is better: "of 40" would read as a part of a whole */
-  return { num, of: m.start !== undefined && m.start !== m.value ? `was ${shown(m.start, unit)}` : `under ${shown(m.target, unit)}` };
+  return { num, of: m.start !== undefined && m.start !== m.value ? `was ${written(m.start, unit)}` : `under ${written(m.target, unit)}` };
 }

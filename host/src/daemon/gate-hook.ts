@@ -6,8 +6,8 @@
 //   verify   the sealed approval token tasks.act minted must carry the hash of exactly this call, for this caller, and not be past its expiry. gate.release then re-invokes the parked
 //            call as its original caller with that token (CallOpts.approvalToken and .onBehalfOf, honoured by the pipeline for gate.release alone).
 // The daemon wraps this hook with withGateNesting, so one approval covers one send and not its provider call.
-import { goalGives } from "./goal-gives.ts";
-import { binOf, freeInAuto, onlyHides, yesToHelper } from "./auto-free.ts";
+import { goalGives, restartGives } from "./goal-gives.ts";
+import { binOf, freeInAuto, onlyHides, yesCoversStep } from "./auto-free.ts";
 import type { AsPerson } from "./auto-free.ts";
 import { WORK_WITHOUT_ASKING } from "../../../lib/chat-mode.ts";
 import { NEVER_ASK_SENDS } from "../../../lib/never-ask.ts";
@@ -671,9 +671,9 @@ export function createGateHook(d: GateHookDeps): GateHook {
           }
         }
       }
-      // Auto and Never ask: the closed list of what stays in the Space and can be put back, and Vyre's own follow-up steps. Never past a rule somebody wrote, never once outside words reached the chat, but for one step that only hides a new table, and for making a helper the person said yes to.
+      // Auto and Never ask: the closed list of what stays in the Space and can be put back, and Vyre's own follow-up steps. Never past a rule somebody wrote, never once outside words reached the chat, but for one step that only hides a new table, and for the steps of a helper or a project the person said yes to.
       if (r !== null && r.adminRule !== true && seed.thread && (await freeInAuto(cap.name, input, seed, d.asPerson))) {
-        const clean = onlyHides(cap.name, seed) || yesToHelper(cap.name, seed)
+        const clean = onlyHides(cap.name, seed) || yesCoversStep(cap.name, seed)
           ? { granted: true }
           : ((await d.call("gate.grants.take", { act, targets, outside: { threads: threads(seed.thread) } })) as {
               granted?: unknown;
@@ -924,7 +924,13 @@ export function moduleWhens(
     return (callerCap === "engine.crew.start" && callerModule === "engine") || (callerCap === "projects.teammates.create" && callerModule === "projects");
   };
   out["gate.by_actor"] = (_input, seed) => heldCaller(seed) && seed.setupGrant !== true && !forHelper(seed);
-  out["gate.goal_gives"] = (input, seed) => heldCaller(seed) && seed.setupGrant !== true && goalGives(db(), input);
+  // the yes to start a paused goal again reaches what that start does itself; the host sets all three, on a nested call only
+  const restartYes = (seed: object): string | undefined => {
+    const { callerCap, callerModule, approvedBy } = seed as { callerCap?: string; callerModule?: string; approvedBy?: string };
+    return callerCap === "goals.resume" && callerModule === "goals" ? approvedBy : undefined;
+  };
+  out["gate.goal_gives"] = (input, seed) => heldCaller(seed) && seed.setupGrant !== true && goalGives(db(), input, restartYes(seed));
+  out["gate.goal_restarts"] = (input, seed) => heldCaller(seed) && seed.setupGrant !== true && restartGives(db(), input, seed.actingFor);
   Object.assign(out, authorityWhens(call, (seed) => heldCaller(seed) && seed.setupGrant !== true, upFrom, callAs, opensTask, mayWithAgent, (folderId) => {
     const at = db();
     if (!at) throw new Error("The pages on this folder could not be read.");
@@ -1396,6 +1402,8 @@ export function moduleWhens(
 export function pinnedDeploy(
   callAs: () => ((cap: string, input: unknown, person: string) => Promise<unknown>) | null,
   timeoutMs = 5_000,
+  /** What a goal's owner allowed it, in words (goal-gives.ts). */
+  may: (goalId: string) => string[] = () => [],
 ): NonNullable<GateHookDeps["pin"]> {
   return async (cap, input, seed) => {
     const i = (input ?? {}) as { siteId?: unknown; commit?: unknown; key?: unknown; goalId?: unknown };
@@ -1412,11 +1420,12 @@ export function pinnedDeploy(
       });
     }
     // the start of a goal is parked with the goal as it is now, which the card shows: the yes covers that goal only, and goals.confirm refuses when it is another by then. What the caller sent as shown is replaced
-    if (cap === "goals.confirm" && typeof i.goalId === "string") {
+    if ((cap === "goals.confirm" || cap === "goals.resume") && typeof i.goalId === "string") {
       const asker = seed.actingFor?.startsWith("usr_") ? seed.actingFor : seed.principal.kind === "person" ? seed.principal.id : undefined;
       const read = callAs();
       const shown = asker && read ? await goalTerms(await read("goals.get", { goalId: i.goalId }, asker).catch(() => null)) : null;
-      if (shown) return { ...(input as object), shown };
+      // a paused goal gets back what its owner allowed it, so the card names that too
+      if (shown) return { ...(input as object), shown: cap === "goals.resume" ? { ...shown, may: may(i.goalId) } : shown };
       throw fail("validation.precondition_failed", seed.trace?.traceId ?? "0".repeat(32), {
         message: "Couldn't read this goal, so there is nothing to ask about. Try again.",
       });

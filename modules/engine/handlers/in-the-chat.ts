@@ -42,6 +42,21 @@ export const inTheChatOrInside = <I extends { threadId: string }, O>(run: Run<I,
   return marked(async (ctx: EngineCtx, input: I): Promise<Awaited<O>> => (isSystemCall(ctx) ? await run(ctx, input) : await ask(ctx, input)));
 };
 
+/**
+ * Which agent leads a chat is not for everybody in it. The chat knows for whom (leadRefusal in modules/chat), so it is asked, and its own ways have asked before they tell the engine: only a direct call is
+ * asked here. An agent may always step back itself.
+ */
+export const choosesLead = <I extends { threadId: string; agentId: string; mode: "lead" | "listen" }, O>(run: Run<I, O>): Asked<I, O> => {
+  const direct = inTheChat("use", async (ctx: EngineCtx, input: I): Promise<Awaited<O>> => {
+    const { why } = (await ctx.call("host.hook.call.chat.lead_refusal", {
+      input: { threadId: input.threadId, ...(input.mode === "listen" ? { stepsBack: input.agentId } : {}) },
+    })) as { why?: string };
+    if (why !== undefined) raise(ctx, "permission.role_lacks_permission", why);
+    return await run(ctx, input);
+  });
+  return marked(async (ctx: EngineCtx, input: I): Promise<Awaited<O>> => (isSystemCall(ctx) || isServer(ctx) ? await run(ctx, input) : await direct(ctx, input)));
+};
+
 /** For the calls that name a teammate's job: the job belongs to the chat it was started from. Whoever is not in that chat hears what they hear about a job that does not exist. */
 export const inTheJobsChat = <I extends { jobId: string }, O>(run: Run<I, O>): Asked<I, O> =>
   marked(async (ctx: EngineCtx, input: I): Promise<Awaited<O>> => {

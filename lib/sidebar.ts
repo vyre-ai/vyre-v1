@@ -11,7 +11,7 @@ export const SECTION_LABEL: Record<SectionId, string> = {
   goals: "Goals",
   pinned: "Pinned",
   chats: "Chats",
-  channels: "Channels",
+  channels: "Projects",
   team: "Team",
 };
 /** Hard caps (design 2.4): "N more" carries the marks of what it hides, so nothing is hidden silently and nothing pushes the rest away. */
@@ -22,7 +22,7 @@ export const SECTION_WHAT: Record<SectionId, string> = {
   goals: "goals",
   pinned: "pinned items",
   chats: "chats",
-  channels: "channels",
+  channels: "projects",
   team: "the team",
 };
 /** Fixed row heights, so the window needs no measuring (design 2.9). */

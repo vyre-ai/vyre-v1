@@ -44,7 +44,7 @@ Requires: mounts.
 - [files.health](../capabilities/files.health.md): Blob store and tree health: free space, orphaned blobs, index lag
 - [files.knowledge](../capabilities/files.knowledge.md): The Knowledge section of the tree: the knowledge folders and files the caller may read, plus the Memory and Graph entries
 - [files.lint](../capabilities/files.lint.md): Lint a guidance file: line counts against the limits, Inherits VYRE.md, Override lines, secret scan, agent.toml schema, routine prompt files, handoff names, repeated facts
-- [files.list](../capabilities/files.list.md): List files and folders in a folder or a section (Personal, Shared with me, Space). deep: every Space file you may see. changed: latest work. q: name filter
+- [files.list](../capabilities/files.list.md): List a folder or section (Personal, Shared with me, Space). q alone finds names in every folder you may see. changed: latest work
 - [files.marks.add](../capabilities/files.marks.add.md): Highlight part of a file for the team, or hide it from AI (a span, a box on a scan or picture, a transcript range, or a piece of the name); anyone who can open the file may
 - [files.marks.list](../capabilities/files.marks.list.md): The redactions and highlights on a file, its review for AI, what a new version could not place, and agents waiting to read it
 - [files.marks.place](../capabilities/files.marks.place.md): A redaction a new version could not carry over: place it on a near match, or drop it

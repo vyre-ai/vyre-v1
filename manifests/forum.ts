@@ -21,6 +21,10 @@ const mark = t.opt(t.enm("idea", "fun"));
 const body = t.str({ maxLength: 4000, description: "Empty if only files" });
 const more = t.opt(t.str({ maxLength: 40_000, description: "Folded part" }));
 
+const mention = t.obj({ kind: t.enm("person", "agent"), id: t.str({ pattern: "^(usr|agt)_[a-z0-9]+$", examples: ["usr_a1b2c3"] }) });
+const mentions = t.opt(t.arr(mention, { maxItems: 20, description: "Who to tell. An agent starts on it: only when it is its turn" }));
+const notTold = t.opt(t.arr(mention, { description: "Could not be told" }));
+
 const fileIn = t.opt(
   t.arr(t.obj({ name: t.str({ minLength: 1, maxLength: 255 }), data: t.str({ maxLength: 11_200_000, description: "base64" }) }), {
     maxItems: 4,
@@ -58,6 +62,7 @@ const shape = {
   engine: t.opt(t.str()),
   threadId: t.opt(id.thread),
   mark,
+  mentions: t.opt(t.arr(mention)),
   body: t.str(),
   more: t.opt(t.str()),
   /** only its person gets this: an agent wrote it for them from nothing closed, and one press may show it to everyone */
@@ -84,8 +89,8 @@ export default defineManifest({
   capabilities: [
     create("forum.post", "Post to all, a project or yourself", {
       ...M,
-      in: { body, more, mark, place: t.opt({ ...t.enm("everyone", "project", "me", "topic"), description: "Only if the person said who reads it. Left out: theirs alone" }), projectId: t.opt(id.project), topicId: t.opt(topicId), topic: t.opt(t.str({ maxLength: 60, description: "Made if new" })), topicFor: t.opt(audience), topicPeople: t.opt(t.arr(id.user, { maxItems: 100 })), files: fileIn, choices: t.opt(t.arr(t.str({ maxLength: 80 }), { minItems: 2, maxItems: 6 })), skill: t.opt(t.str({ maxLength: 100, description: "Skill to share; needs jobs" })), jobs },
-      out: { post: postRow },
+      in: { body, more, mark, mentions, place: t.opt({ ...t.enm("everyone", "project", "me", "topic"), description: "Only if the person said who reads it. Left out: theirs alone" }), projectId: t.opt(id.project), topicId: t.opt(topicId), topic: t.opt(t.str({ maxLength: 60, description: "Made if new" })), topicFor: t.opt(audience), topicPeople: t.opt(t.arr(id.user, { maxItems: 100 })), files: fileIn, choices: t.opt(t.arr(t.str({ maxLength: 80 }), { minItems: 2, maxItems: 6 })), skill: t.opt(t.str({ maxLength: 100, description: "Skill to share; needs jobs" })), jobs },
+      out: { post: postRow, notTold },
       emits: ["forum.posted"],
       offline: "queue",
       errors: ["validation.not_found", "validation.bad_input", "permission.no_grant"],
@@ -94,8 +99,8 @@ export default defineManifest({
     }),
     create("forum.reply", "Reply to a post, same readers", {
       ...M,
-      in: { postId, body, more, mark, files: fileIn, jobs },
-      out: { post: postRow },
+      in: { postId, body, more, mark, mentions, files: fileIn, jobs },
+      out: { post: postRow, notTold },
       emits: ["forum.posted"],
       offline: "queue",
       errors: ["validation.not_found", "validation.bad_input", "permission.no_grant"],

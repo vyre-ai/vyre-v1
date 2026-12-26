@@ -118,3 +118,23 @@ export const typeInto = async (n: Node | null, value: string): Promise<void> => 
     });
   });
 };
+
+/** The elements above the one with this test id, outermost first, or null when it is not there. */
+const chainTo = (n: Node, id: string, up: Node[] = []): Node[] | null => {
+  if (n.props["data-testid"] === id) return up;
+  for (const c of n.children ?? [])
+    if (typeof c !== "string") {
+      const f = chainTo(c, id, [...up, n]);
+      if (f) return f;
+    }
+  return null;
+};
+/** Calls the nearest handler named prop above rowId with event, then lets the tree settle (a right-click on a row, as the browser would send it). */
+export const fireUp = async (root: Node, rowId: string, prop: string, event: unknown): Promise<void> => {
+  const w = [...(chainTo(root, rowId) ?? [])].reverse().find((n) => typeof n.props[prop] === "function");
+  if (!w) throw new Error(rowId + " has no " + prop);
+  await act(async () => {
+    (w.props[prop] as (e: unknown) => void)(event);
+  });
+  await flush();
+};

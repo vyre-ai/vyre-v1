@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { ReactElement } from "react";
 import { ChatsPlace, SIDEBAR_W, WIDE } from "../places/chats/ChatsPlace.tsx";
-import { LegacyChatsSidebarSlot as ChatsSidebarSlot } from "../places/chats/sidebar/ChatsSidebar.tsx";
+import { ChatsSidebarSlot } from "../places/chats/sidebar/ChatsSidebar.tsx";
 import { SidebarContent } from "../shell/sidebar/index.ts";
 import type { SidebarSlotApi } from "../shell/sidebar/index.ts";
 import { createSample as createConversationSample } from "../places/chats/conversation/sample.ts";
@@ -67,18 +67,6 @@ test("the sidebar, the open chat and the agent pane sit side by side, in that or
   );
   assert.equal(SIDEBAR_W, 272);
   assert.equal(WIDE, 640);
-});
-
-test("the sidebar runs Tasks, Recent, Channels, Agents in the prototype's order", () => {
-  const out = side();
-  const ids = ["row-nav:tasks", "head-recent", "head-channels", "head-faces"].map((id) =>
-    out.indexOf(`data-testid="${id}"`),
-  );
-  assert.ok(ids.every((i) => i >= 0));
-  assert.deepEqual(
-    [...ids].sort((a, b) => a - b),
-    ids,
-  );
 });
 
 test("the open chat is Harbor onboarding with its composer, and the pane follows its agent on shared tabs", () => {

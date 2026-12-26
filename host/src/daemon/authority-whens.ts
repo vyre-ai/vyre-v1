@@ -50,6 +50,13 @@ export function authorityWhens(call: Call, held: (seed: Seed) => boolean, upFrom
   // What an agent puts in front of people (the published Dashboard, a TV, a company number) waits for a person once its chat has read a stranger's words.
   out["gate.after_outside"] = async (_input, seed) => held(seed) && (await readOutside(seed));
 
+  // A new project asks before anything is made, once its chat has read a stranger's words or when somebody wrote a rule that giving access waits for a person: that rule holds the project's chat, and asked
+  // only there it leaves a page without a project.
+  out["gate.new_project"] = async (_input, seed) =>
+    held(seed) &&
+    ((await readOutside(seed)) ||
+      rec(await call("gate.effective_rule", { principal: { kind: seed.principal.kind, id: seed.principal.id }, act: "authority" })).adminRule !== false);
+
   const outside = async (ids: readonly string[]): Promise<boolean> => {
     if (ids.length === 0) return false;
     const found = rec(await call("gate.text.outside", { ids: [...ids] })).outside;

@@ -221,7 +221,7 @@ test("a name is never cut without a way to read it: the full name and who it is 
     /aria-label="Close every onboarding task for new clients and send the welcome pack, Goal · 9 of 14"/,
   );
   assert.equal(tipOf(mk("chat", "agent", { failed: "Stopped" })).who, "Agent · Stopped");
-  assert.equal(tipOf(mk("channel", "channel", { private: true })).who, "Private channel");
+  assert.equal(tipOf(mk("channel", "channel", { private: true })).who, "Private chat");
   assert.equal(tipOf(mk("person", "person")).who, "Person");
   assert.equal(tipText(mk("chat", "agent", { muted: true })), "Launch crew\nAgent · Muted");
 });
@@ -307,7 +307,6 @@ test("a section head's plus: in a hover slot (hidden at rest), shown by hover, f
   assert.match(head("team", "Team", { ...st, cursor: true }), /data-on="1"/);
   // words
   assert.match(head("chats", "Chats"), /aria-label="New chat"/);
-  assert.match(head("channels", "Channels"), /aria-label="New channel"/);
   assert.match(head("team", "Team"), /aria-label="Add teammate"/);
   assert.match(head("goals", "Goals"), /aria-label="New goal"/);
   assert.match(head("goals", "Goals"), /title="New goal\n[^"]*G"/, "the tip names it and its key");

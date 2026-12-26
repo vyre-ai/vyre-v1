@@ -196,8 +196,6 @@
 .v2-team .may em { font-style:normal; color:var(--ink3); font-size:15px; }
 .v2-team .nv { color:var(--ink2); font-size:15px; margin:0 0 22px; }
 .v2-team .rl { font-size:16px; margin:0 0 8px; }
-.v2-team .mk aside .b1 { margin-top:14px; }
-.v2-team .mk aside>.lk { margin-top:12px; }
 .v2-team .mk .ln { padding-top:18px; border-top:1px solid var(--line); font-size:15.5px; }
 .v2-team .tryl { margin-top:20px; font-size:14.5px; line-height:21px; color:var(--ink3); max-width:36em; }
 .v2-team .pg .tabs~.may { margin-top:24px; }
@@ -251,20 +249,13 @@
 .v2-team .undo { padding:26px 22px 0; font-size:15px; color:var(--ink2); }
 .v2-team .ed1 { margin:0 0 8px; }
 .v2-team .may div>p:not(.bt) { padding:8px 0; font-size:16px; line-height:23px; }
-.v2-team .mates { display:flex; flex-wrap:wrap; gap:10px 6px; margin:6px 0 0 -8px; }
-.v2-team .mates>span { display:grid; grid-template-columns:minmax(0,1fr); justify-items:center; gap:4px; min-width:64px; max-width:128px; padding:8px 6px 6px; border-radius:14px; }
-.v2-team .mates i { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; max-width:100%; overflow-wrap:anywhere; unicode-bidi:plaintext; text-align:center; font-style:normal; font-size:13px; line-height:17px; color:var(--ink2); }
-.v2-team .mates .me { background:var(--sel); }
-.v2-team .mates .me i { color:var(--ink); font-weight:600; }
-/* naming a new agent on a phone: face, question, name, Next, so Next stays in sight above the keyboard */
+/* naming a new agent: the field, the sentence, then Add, kept close so Add stays in sight above a phone's keyboard */
+.v2-team .mk .nm2 { margin-bottom:14px; }
+.v2-team .mk .err { margin:0 0 14px; }
+.v2-team .acts.go { align-items:center; gap:18px; margin:0 0 30px; }
+.v2-team .acts.go .b1 { min-width:0; max-width:100%; overflow:hidden; text-overflow:ellipsis; }
 @container (max-width:520px) {
-.v2-team .on.mk:has(.nm2) { display:flex; flex-direction:column; align-items:stretch; gap:0; }
-.v2-team .on.mk:has(.nm2)>aside, .v2-team .on.mk:has(.nm2)>.pg { display:contents; }
-.v2-team .on.mk:has(.nm2) .big { order:-4; align-self:flex-start; margin:0 0 12px; zoom:.55; }
-.v2-team .on.mk:has(.nm2) .say2 { order:-3; }
-.v2-team .on.mk:has(.nm2) .nm2 { order:-2; margin-bottom:14px; }
-.v2-team .on.mk:has(.nm2) .b1 { order:-1; flex:none; min-height:44px; margin:0; }
-.v2-team .on.mk:has(.nm2) aside>.lk { order:-1; align-self:flex-start; flex:none; margin:12px 0 26px; }
+.v2-team .mk .say2 { font-size:22px; line-height:30px; margin-bottom:14px; }
 }
 
 /* the page's shape while it is first read: quiet blocks, never a lone word */

@@ -2,6 +2,7 @@
 //   engine.turn.enqueue/start/append/wait/finish/fallback, engine.turn.get, engine.turns.list, engine.turn.retry.
 // The worker in @vyre/agent calls these through invoke, so every turn event has an owning capability and a trace id. Each turn is one engine_turns row;
 // queue rows stay in engine_thread_queue (shared with the in-process engine). A write that repeats (same queue row, same outcome) answers with the first result.
+import { HELLO } from "../../../../agent/src/turn-engine/hello.ts";
 import { nodeOfTurn, setTurnStop, stopOfTurn, whereOfTurn } from "../../node-turns.ts";
 import { REFUSAL_WORDS, egressOfTurn } from "../../egress-log.ts";
 import { engines } from "../../engine-install.ts";
@@ -936,6 +937,8 @@ export async function turnRetry(
     enqueuedAt: ctx.now(),
     routine: oldQ ? num(oldQ["routine"]) === 1 : false,
     steer: false,
+    // trying a hello again is still the hello: no tools
+    ...(oldQ && str(oldQ["about"]) === HELLO ? { about: HELLO } : {}),
   });
   // the messages that were read together in the failed turn are read together again
   queue.relink(threadId, oldSeq, item.qseq);

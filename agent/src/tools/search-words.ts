@@ -10,6 +10,7 @@ export const SEARCH_WORDS: Readonly<Record<string, string>> = {
   projects_create: "new start project spin space everything one place create teammates members",
   projects_overview: "how going progress status",
   projects_members_set: "add person project team",
+  projects_teammates_create: "make hire new agent assistant helper for put into project team",
   projects_archive: "finished close put away hide project",
   goals_create: "target aim want reach by new set up goal",
   goals_get: "target how close progress goal quarter",

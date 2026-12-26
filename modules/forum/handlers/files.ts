@@ -64,20 +64,23 @@ export function checkFiles(ctx: ForumCtx, files: FileIn[] | undefined): Ready[] 
   });
 }
 
-export async function keepFiles(ctx: ForumCtx, postId: string, files: Ready[]): Promise<void> {
-  for (const [seq, f] of files.entries()) {
-    const blob = await ctx.blobs.put(f.bytes, f.mime);
-    ctx.db.run(
-      "INSERT INTO forum_file (id, post_id, blob_id, name, mime, size, seq) VALUES (?, ?, ?, ?, ?, ?, ?)",
-      mintId("ffl", ctx.now()).replaceAll("-", ""),
-      postId,
-      blob.id,
-      f.name,
-      f.mime,
-      f.bytes.byteLength,
-      seq,
-    );
-  }
+/** The bytes first, because that takes a moment. The rows are written with the post, in one go (posts.ts save). */
+export async function storeFiles(ctx: ForumCtx, files: Ready[]): Promise<(postId: string) => void> {
+  const stored: { file: Ready; blobId: string }[] = [];
+  for (const file of files) stored.push({ file, blobId: (await ctx.blobs.put(file.bytes, file.mime)).id });
+  return (postId) => {
+    for (const [seq, { file, blobId }] of stored.entries())
+      ctx.db.run(
+        "INSERT INTO forum_file (id, post_id, blob_id, name, mime, size, seq) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        mintId("ffl", ctx.now()).replaceAll("-", ""),
+        postId,
+        blobId,
+        file.name,
+        file.mime,
+        file.bytes.byteLength,
+        seq,
+      );
+  };
 }
 
 /** What a post says about its files. The bytes come from forum.file only. */

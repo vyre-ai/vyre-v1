@@ -851,6 +851,8 @@ export type AccessPrincipalsListIn = {
   kind?: "person" | "agent" | "actor" | "service";
   status?: "invited" | "active" | "suspended" | "removed";
   q?: string;
+  ids?: Array<string>;
+  goalId?: string;
   cursor?: string;
   limit?: number;
 };
@@ -1965,12 +1967,14 @@ export type AgentsOutsideEnqueueIn = {
   threadId?: string;
   taskId?: string;
   messageId?: string;
+  postId?: string;
   asker: string;
   title?: string;
   text?: string;
 };
 export type AgentsOutsideEnqueueOut = {
   queued: boolean;
+  outside?: boolean;
 };
 export type AgentsOutsideGiveBackIn = {
   agentId: string;
@@ -15239,6 +15243,12 @@ export type EngineHealthOut = {
   latencyMs?: number;
   oldestQueuedMs: number;
 };
+export type EngineHelloIn = {
+  agentId: string;
+};
+export type EngineHelloOut = {
+  threadId: string;
+};
 export type EngineHelperModelsIn = {
   threadId?: string;
   agentId?: string;
@@ -19128,6 +19138,10 @@ export type ForumChooseOut = {
     engine?: string;
     threadId?: string;
     mark?: "idea" | "fun";
+    mentions?: Array<{
+        kind: "person" | "agent";
+        id: string;
+      }>;
     body: string;
     more?: string;
     mayShow?: boolean;
@@ -19194,6 +19208,10 @@ export type ForumDidOut = {
       engine?: string;
       threadId?: string;
       mark?: "idea" | "fun";
+      mentions?: Array<{
+          kind: "person" | "agent";
+          id: string;
+        }>;
       body: string;
       more?: string;
       mayShow?: boolean;
@@ -19263,6 +19281,10 @@ export type ForumFeedOut = {
       engine?: string;
       threadId?: string;
       mark?: "idea" | "fun";
+      mentions?: Array<{
+          kind: "person" | "agent";
+          id: string;
+        }>;
       body: string;
       more?: string;
       mayShow?: boolean;
@@ -19319,6 +19341,10 @@ export type ForumFeedOut = {
           engine?: string;
           threadId?: string;
           mark?: "idea" | "fun";
+          mentions?: Array<{
+              kind: "person" | "agent";
+              id: string;
+            }>;
           body: string;
           more?: string;
           mayShow?: boolean;
@@ -19399,6 +19425,10 @@ export type ForumGetOut = {
     engine?: string;
     threadId?: string;
     mark?: "idea" | "fun";
+    mentions?: Array<{
+        kind: "person" | "agent";
+        id: string;
+      }>;
     body: string;
     more?: string;
     mayShow?: boolean;
@@ -19455,6 +19485,10 @@ export type ForumGetOut = {
       engine?: string;
       threadId?: string;
       mark?: "idea" | "fun";
+      mentions?: Array<{
+          kind: "person" | "agent";
+          id: string;
+        }>;
       body: string;
       more?: string;
       mayShow?: boolean;
@@ -19511,6 +19545,10 @@ export type ForumGetOut = {
       engine?: string;
       threadId?: string;
       mark?: "idea" | "fun";
+      mentions?: Array<{
+          kind: "person" | "agent";
+          id: string;
+        }>;
       body: string;
       more?: string;
       mayShow?: boolean;
@@ -19567,6 +19605,10 @@ export type ForumGetOut = {
           engine?: string;
           threadId?: string;
           mark?: "idea" | "fun";
+          mentions?: Array<{
+              kind: "person" | "agent";
+              id: string;
+            }>;
           body: string;
           more?: string;
           mayShow?: boolean;
@@ -19609,6 +19651,10 @@ export type ForumPostIn = {
   body: string;
   more?: string;
   mark?: "idea" | "fun";
+  mentions?: Array<{
+      kind: "person" | "agent";
+      id: string;
+    }>;
   place?: "everyone" | "project" | "me" | "topic";
   projectId?: string;
   topicId?: string;
@@ -19648,6 +19694,10 @@ export type ForumPostOut = {
     engine?: string;
     threadId?: string;
     mark?: "idea" | "fun";
+    mentions?: Array<{
+        kind: "person" | "agent";
+        id: string;
+      }>;
     body: string;
     more?: string;
     mayShow?: boolean;
@@ -19684,6 +19734,10 @@ export type ForumPostOut = {
         who: Array<string>;
       }>;
   };
+  notTold?: Array<{
+      kind: "person" | "agent";
+      id: string;
+    }>;
 };
 export type ForumReactIn = {
   postId: string;
@@ -19711,6 +19765,10 @@ export type ForumReactOut = {
     engine?: string;
     threadId?: string;
     mark?: "idea" | "fun";
+    mentions?: Array<{
+        kind: "person" | "agent";
+        id: string;
+      }>;
     body: string;
     more?: string;
     mayShow?: boolean;
@@ -19753,6 +19811,10 @@ export type ForumReplyIn = {
   body: string;
   more?: string;
   mark?: "idea" | "fun";
+  mentions?: Array<{
+      kind: "person" | "agent";
+      id: string;
+    }>;
   files?: Array<{
       name: string;
       data: string;
@@ -19784,6 +19846,10 @@ export type ForumReplyOut = {
     engine?: string;
     threadId?: string;
     mark?: "idea" | "fun";
+    mentions?: Array<{
+        kind: "person" | "agent";
+        id: string;
+      }>;
     body: string;
     more?: string;
     mayShow?: boolean;
@@ -19820,6 +19886,10 @@ export type ForumReplyOut = {
         who: Array<string>;
       }>;
   };
+  notTold?: Array<{
+      kind: "person" | "agent";
+      id: string;
+    }>;
 };
 export type ForumShowIn = {
   postId: string;
@@ -19845,6 +19915,10 @@ export type ForumShowOut = {
     engine?: string;
     threadId?: string;
     mark?: "idea" | "fun";
+    mentions?: Array<{
+        kind: "person" | "agent";
+        id: string;
+      }>;
     body: string;
     more?: string;
     mayShow?: boolean;
@@ -22348,6 +22422,20 @@ export type GoalsListOut = {
           kind: "person" | "agent" | "group" | "role";
           id: string;
         }>;
+      from?: number;
+      finish?: {
+        kind: "number" | "checklist" | "owner";
+        line: string;
+        direction?: "up" | "down";
+        unit?: string;
+      };
+      stops?: {
+        done: number;
+        total: number;
+        what: "stages" | "tasks";
+        now?: string;
+      };
+      days?: Array<number>;
       trend?: Array<{
           at: number;
           value: number;
@@ -22827,6 +22915,7 @@ export type GoalsReportOut = {
 };
 export type GoalsResumeIn = {
   goalId: string;
+  shown?: unknown;
 };
 export type GoalsResumeOut = {
   goal: {
@@ -32543,6 +32632,7 @@ export type MemoryPointerIn = {
   agentId: string;
   text: string;
   sinceIdx?: number;
+  again?: boolean;
 };
 export type MemoryPointerOut = {
   lines: Array<{
@@ -36124,7 +36214,7 @@ export type NotificationsDigestCollectOut = {
       title: string;
       at: number;
       subject?: {
-        type: "space" | "record_type" | "record" | "project" | "folder" | "file" | "channel" | "thread" | "inbox" | "mailbox" | "vault_folder" | "vault_item" | "automation_group" | "automation" | "agent" | "connector" | "connection" | "site" | "form" | "kit" | "terminal" | "computer" | "task" | "run" | "number" | "domain" | "calendar" | "skill";
+        type: "space" | "record_type" | "record" | "project" | "folder" | "file" | "channel" | "thread" | "inbox" | "mailbox" | "vault_folder" | "vault_item" | "automation_group" | "automation" | "agent" | "connector" | "connection" | "site" | "form" | "kit" | "terminal" | "computer" | "task" | "run" | "number" | "domain" | "calendar" | "skill" | "post";
         id: string;
       };
       count: number;
@@ -36171,7 +36261,7 @@ export type NotificationsListOut = {
       title: string;
       body?: string;
       subject?: {
-        type: "space" | "record_type" | "record" | "project" | "folder" | "file" | "channel" | "thread" | "inbox" | "mailbox" | "vault_folder" | "vault_item" | "automation_group" | "automation" | "agent" | "connector" | "connection" | "site" | "form" | "kit" | "terminal" | "computer" | "task" | "run" | "number" | "domain" | "calendar" | "skill";
+        type: "space" | "record_type" | "record" | "project" | "folder" | "file" | "channel" | "thread" | "inbox" | "mailbox" | "vault_folder" | "vault_item" | "automation_group" | "automation" | "agent" | "connector" | "connection" | "site" | "form" | "kit" | "terminal" | "computer" | "task" | "run" | "number" | "domain" | "calendar" | "skill" | "post";
         id: string;
       };
       count: number;
@@ -36283,7 +36373,7 @@ export type NotificationsSendIn = {
   to: string;
   kind: "approval.requested" | "answer.requested" | "unblock.requested" | "approval.backstop" | "dm" | "mention" | "call.incoming" | "agent.blocked" | "incident.owned" | "task.assigned" | "reply.followed" | "agent.task_finished" | "digest.away" | "mention.thread" | "run.failed" | "conflict.needs_you" | "access.requested" | "access.decided" | "sync.attention" | "health.degraded" | "problem.report" | "member.joined" | "setup.used" | "member.join_requested" | "limit.hit" | "vault.rotation_due" | "vault.key_expiring" | "rule.broken" | "reply.thread" | "task.turn" | "task.returned" | "task.finished" | "task.unseen" | "task.waiting" | "task.due" | "task.reminder" | "machine.alert" | "license.reminder" | "numbers.review" | "item.shared" | "space.deletion_scheduled" | "space.deletion_cancelled" | "ci.paused" | "hook.asked";
   subject?: {
-    type: "space" | "record_type" | "record" | "project" | "folder" | "file" | "channel" | "thread" | "inbox" | "mailbox" | "vault_folder" | "vault_item" | "automation_group" | "automation" | "agent" | "connector" | "connection" | "site" | "form" | "kit" | "terminal" | "computer" | "task" | "run" | "number" | "domain" | "calendar" | "skill";
+    type: "space" | "record_type" | "record" | "project" | "folder" | "file" | "channel" | "thread" | "inbox" | "mailbox" | "vault_folder" | "vault_item" | "automation_group" | "automation" | "agent" | "connector" | "connection" | "site" | "form" | "kit" | "terminal" | "computer" | "task" | "run" | "number" | "domain" | "calendar" | "skill" | "post";
     id: string;
   };
   data?: Record<string, unknown>;
@@ -38099,6 +38189,7 @@ export type ProjectsRolesOfOut = {
       projectId: string;
       title: string;
       role: "lead" | "member" | "reviewer" | "guest";
+      archived?: boolean;
     }>;
 };
 export type ProjectsSetIn = {
@@ -48289,6 +48380,7 @@ export type TasksCreateIn = {
     id: string;
   };
   due?: number;
+  dueInMinutes?: number;
   remind?: boolean;
   effort?: number;
   priority?: "urgent" | "high" | "normal" | "low";
@@ -57267,6 +57359,7 @@ export interface CapMap {
   "engine.defaults.set": { in: EngineDefaultsSetIn; out: EngineDefaultsSetOut };
   "engine.drop_queued": { in: EngineDropQueuedIn; out: EngineDropQueuedOut };
   "engine.health": { in: EngineHealthIn; out: EngineHealthOut };
+  "engine.hello": { in: EngineHelloIn; out: EngineHelloOut };
   "engine.helper_models": { in: EngineHelperModelsIn; out: EngineHelperModelsOut };
   "engine.helpers.change_model": { in: EngineHelpersChangeModelIn; out: EngineHelpersChangeModelOut };
   "engine.helpers.status": { in: EngineHelpersStatusIn; out: EngineHelpersStatusOut };
@@ -61711,7 +61804,7 @@ export type NotificationDeliveredPayload = {
   level: "interrupt" | "badge" | "digest";
   place: "home" | "chats" | "inbox" | "records" | "files" | "apps" | "automations" | "vault" | "settings" | "console";
   subject?: {
-    type: "space" | "record_type" | "record" | "project" | "folder" | "file" | "channel" | "thread" | "inbox" | "mailbox" | "vault_folder" | "vault_item" | "automation_group" | "automation" | "agent" | "connector" | "connection" | "site" | "form" | "kit" | "terminal" | "computer" | "task" | "run" | "number" | "domain" | "calendar" | "skill";
+    type: "space" | "record_type" | "record" | "project" | "folder" | "file" | "channel" | "thread" | "inbox" | "mailbox" | "vault_folder" | "vault_item" | "automation_group" | "automation" | "agent" | "connector" | "connection" | "site" | "form" | "kit" | "terminal" | "computer" | "task" | "run" | "number" | "domain" | "calendar" | "skill" | "post";
     id: string;
   };
   collapsed: boolean;

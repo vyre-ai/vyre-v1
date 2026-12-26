@@ -67,7 +67,7 @@ test("owner only: a teammate does not see it, cannot read it, and cannot give it
       asker: SAM,
       text: "do this",
     }),
-    { queued: false },
+    { queued: false, outside: true },
   );
 });
 
@@ -93,11 +93,15 @@ test("the queue: one job per message, oldest first, only for the agent itself, a
   assert.deepEqual(await put("msg_1"), { queued: true });
   hn.advance(10);
   assert.deepEqual(await put("msg_2"), { queued: true });
-  assert.deepEqual(await put("msg_2"), { queued: false }, "the same message twice is one job");
+  assert.deepEqual(await put("msg_2"), { queued: false, outside: true }, "the same message twice is one job");
+  const post = () => h["agents.outside.enqueue"]!(nested(hn), { agentId, kind: "mention", postId: "pst_1", asker: DANA, title: "T", text: "pst_1" });
+  hn.advance(10);
+  assert.deepEqual([await post(), await post()], [{ queued: true }, { queued: false, outside: true }], "the same Forum post twice is one job");
   const first = await h["agents.next"]!(me, {});
   assert.equal(first.job.text, "msg_1");
-  assert.equal(first.waiting, 1);
+  assert.equal(first.waiting, 2);
   assert.equal((await h["agents.next"]!(me, {})).job.text, "msg_2");
+  assert.equal((await h["agents.next"]!(me, {})).job.text, "pst_1");
   assert.equal((await h["agents.next"]!(me, {})).job, null);
   await assert.rejects(async () => h["agents.next"]!(hn.ctx, {}), "a person has no queue");
   const vyreAgent = (await h["agents.create"]!(hn.ctx, { name: "Plain", idempotencyKey: "p" })).agent.agentId;

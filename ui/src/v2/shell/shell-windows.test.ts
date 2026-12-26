@@ -7,7 +7,7 @@ import type { Harness } from "./tests/harness.ts";
 import { DRAFTS, t, texts, withShell } from "./tests/shell-kit.ts";
 
 /* ---------- windows ---------- */
-const openCalls = (h: Harness) => h.page.click('.x7-panel[data-id="calls"]');
+const openCalls = (h: Harness) => h.page.click('.x7-panel[data-id="calls"] .x7-pn');
 const log = (h: Harness) => h.page.evaluate(() => window.__shell.log);
 const surfaceOpen = (h: Harness, target: { kind: string; id?: string }) =>
   h.page.evaluate((t) => window.__shell.ctxOf["room"]?.onOpen(t), target);
@@ -159,7 +159,7 @@ t("the one composer: with a conversation open it is inside that window, so the f
     await h.page.click('.x7-ov, .x7-panel[data-id="ads"]');
     await h.page.click('.sg-pane .sg-ph [data-act="close"]');
     await h.page.evaluate(() => window.__shell.surface.update({}));
-    await h.page.click(".x7-panel[data-id=calls]");
+    await h.page.click(".x7-panel[data-id=calls] .x7-pn");
     await surfaceOpen(h, { kind: "mail" });
     await h.page.click('.sg-pane[data-kind=room7] [data-act="close"]');
     assert.equal(await h.page.$eval(".sg-dockbar", (e) => (e as HTMLElement).hidden), false);

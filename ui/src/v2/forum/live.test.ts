@@ -34,6 +34,27 @@ test("posting, replying, liking and reading go to the Forum and come back in the
   assert.deepEqual(await data.get("forum.projects", {}), [{ id: "prj_calls", title: "Demo calls" }]);
 });
 
+test("a name after @ is told: a person anywhere, an agent only on a project post", async () => {
+  const people = [{ id: "prn_ben", name: "Ben Ode", kind: "person" }, { id: "agt_scout", name: "Scout", kind: "agent" }];
+  const sent: Record<string, unknown>[] = [];
+  const client: LiveClient = {
+    async call(_cap, input) {
+      sent.push(input as Record<string, unknown>);
+      return {};
+    },
+    session: { read: (k: string) => (k === "principals" ? people : { id: ME, name: "Alex" }) } as LiveClient["session"],
+  };
+  const data = createLiveProvider(client, maps, createTestClock());
+  const both = "@Ben and @Scout please look";
+  await data.act("forum.post", { body: both, place: "project", projectId: "prj_calls" });
+  await data.act("forum.post", { body: both, place: "everyone" });
+  await data.act("forum.reply", { postId: "pst_1", body: both });
+  await data.act("forum.post", { body: "no names here", place: "everyone" });
+  const ben = { kind: "person", id: "prn_ben" };
+  const scout = { kind: "agent", id: "agt_scout" };
+  assert.deepEqual(sent.map((s) => s["mentions"]), [[ben, scout], [ben], [ben, scout], undefined]);
+});
+
 test("the faces row reads the agents the viewer may see, in the shape the screen draws", async () => {
   const client: LiveClient = { call: async () => ({ agents: [{ agentId: "agt_otto", name: "Otto", face: "seed", status: "working" }] }) };
   const data = createLiveProvider(client, maps, createTestClock());

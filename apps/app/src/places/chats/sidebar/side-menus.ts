@@ -73,8 +73,7 @@ function pinItem(_x: Item, d: RowDo, pinned: boolean): MenuItem | null {
  * The menu of one row. `pinned` says whether it sits in Pinned now (the word follows the state). Kinds and their items are the table of design 2.6:
  *  chat (agent, Assistant, group)  Open, tab | Mark, Pin, Mute, Rename, Add people, Copy link | Archive, then Delete (a chat of me and agents) or Leave
  *  direct message / person         Message, tab | Mark, Pin, Mute | View profile, Add to a chat, Copy handle
- *  channel                         Open, tab | Mark, Pin, Mute, Invite people, Copy link | Leave channel
- *  project                         Open project, tab | Mark, Pin, Mute | Copy link
+ *  project, or an old shared chat  Open project, tab | Mark, Pin, Mute | Copy link
  *  agent (Team)                    Message, tab | Pin, Mute | View profile, Add to a chat | Pause, Edit instructions | Delete agent (managers; never the Assistant)
  *  goal                            Open, tab | Pin, Report progress, Mark stuck, Pause | Copy link
  *  waiting task                    (what its state asks, as the menu's head) Open, tab | Copy link
@@ -106,17 +105,7 @@ export function rowMenu(x: Item, pinned: boolean, d: RowDo, can: RowCan = {}): M
     case "project":
       return clean([...openGroup(x, d, "Open project"), sep, ...mark(), pin, mute, sep, link]);
     case "channel":
-      return clean([
-        ...openGroup(x, d),
-        sep,
-        ...mark(),
-        pin,
-        mute,
-        it("Invite people…", d.invite),
-        link,
-        sep,
-        it("Leave channel", d.leave, { danger: true }),
-      ]);
+      return clean([...openGroup(x, d), sep, ...mark(), pin, mute, sep, link]);
     case "person":
       return clean([
         ...openGroup(x, d, "Message"),
@@ -209,8 +198,6 @@ export interface HeadDo {
   unfold?: () => void;
   markAllRead?: () => void;
   newChat?: () => void;
-  newChannel?: () => void;
-  browseChannels?: () => void;
   invite?: () => void;
   newAgent?: () => void;
   unpinAll?: () => void;
@@ -223,10 +210,7 @@ export function headMenu(section: SectionId, folded: boolean, d: HeadDo, keyOf: 
     goals: [it("New goal\u2026", d.newGoal, { hint: keyOf("goal.new") })],
     pinned: [it("Unpin all", d.unpinAll, { danger: true })],
     chats: [it("Mark all as read", d.markAllRead), it("New chat", d.newChat, { hint: keyOf("chat.new") })],
-    channels: [
-      it("New channel…", d.newChannel, { hint: keyOf("channel.new") }),
-      it("Browse channels…", d.browseChannels),
-    ],
+    channels: [],
     team: [it("Invite someone…", d.invite), it("New agent…", d.newAgent)],
   };
   const mine = own[section].filter(some);
@@ -248,7 +232,6 @@ export const NEW_ICON = {
   group: svg(
     "M6 7.5a2.3 2.3 0 100-4.6 2.3 2.3 0 000 4.600zM2 13.500c.5-2.300 2.100-3.500 4-3.500s3.500 1.200 4 3.500M11.500 7a1.800 1.800 0 100-3.600M11.500 10c1.400 0 2.400.9 2.800 2.500",
   ),
-  channel: svg("M6.2 2.5l-1 11M10.8 2.5l-1 11M3 6h10.200M2.800 10h10"),
   goal: svg("M8 14a6 6 0 100-12 6 6 0 000 12zM8 10.500a2.500 2.500 0 100-5 2.500 2.500 0 000 5z"),
   task: svg("M8 14a6 6 0 100-12 6 6 0 000 12zM5.500 8.200l1.800 1.800 3.400-3.600"),
   note: svg("M3.500 2.700h9v7.100l-3.600 3.500H3.500zM12.500 9.800H8.900v3.500"),
@@ -260,7 +243,6 @@ const platformOf = (): Platform =>
 const COMBO: Record<string, string> = {
   "chat.new": "Cmd-N",
   "chat.newgroup": "Shift-Cmd-N",
-  "channel.new": "Alt-Cmd-N",
   "goal.new": "Alt-Cmd-G",
   "task.new": "Alt-Cmd-T",
   "note.new": "Alt-Cmd-O",
@@ -272,12 +254,11 @@ export const defaultKey: KeyOf = (id) => (COMBO[id] ? formatCombo(COMBO[id]!, pl
 export interface NewDo {
   newChat?: () => void;
   newGroup?: () => void;
-  newChannel?: () => void;
   newGoal?: () => void;
   newTask?: () => void;
   newNote?: () => void;
 }
-/** The "+" menu: all six things, an icon on every item, each with its key (design 2.5). */
+/** The "+" menu: all five things, an icon on every item, each with its key (design 2.5). */
 export function newMenu(d: NewDo, keyOf: KeyOf = defaultKey): MenuEntry[] {
   const m = (label: string, icon: string, id: string, f?: () => void): MenuItem | null =>
     it(label, f, { icon, hint: keyOf(id) });
@@ -285,14 +266,13 @@ export function newMenu(d: NewDo, keyOf: KeyOf = defaultKey): MenuEntry[] {
     { head: "Make" },
     m("New chat", NEW_ICON.chat, "chat.new", d.newChat),
     m("New group chat", NEW_ICON.group, "chat.newgroup", d.newGroup),
-    m("New channel", NEW_ICON.channel, "channel.new", d.newChannel),
     m("New goal", NEW_ICON.goal, "goal.new", d.newGoal),
     m("New task", NEW_ICON.task, "task.new", d.newTask),
     m("New note", NEW_ICON.note, "note.new", d.newNote),
   ]);
 }
 
-/** A section head's "+" menu: only what the section makes or adds (design 2.5, the section "+" row), no Fold and no Mark all as read. An item whose action is not built is not drawn, so a section with nothing to add has no "+". Chats: New chat. Channels: New channel, Browse channels. Team: Invite someone (a Team Space), New agent. */
+/** A section head's "+" menu: only what the section makes or adds (design 2.5, the section "+" row), no Fold and no Mark all as read. An item whose action is not built is not drawn, so a section with nothing to add has no "+". Chats: New chat. Projects: none. Team: Invite someone (a Team Space), New agent. */
 export function plusMenu(section: SectionId, d: HeadDo, keyOf: KeyOf = defaultKey): MenuEntry[] {
   const m = (label: string, icon: string, id: string, f?: () => void): MenuItem | null =>
     it(label, f, { icon, hint: keyOf(id) });
@@ -301,25 +281,19 @@ export function plusMenu(section: SectionId, d: HeadDo, keyOf: KeyOf = defaultKe
       return tidy([m("New goal", NEW_ICON.goal, "goal.new", d.newGoal)]);
     case "chats":
       return tidy([m("New chat", NEW_ICON.chat, "chat.new", d.newChat)]);
-    case "channels":
-      return tidy([
-        m("New channel", NEW_ICON.channel, "channel.new", d.newChannel),
-        it("Browse channels", d.browseChannels),
-      ]);
     case "team":
       return tidy([it("Invite someone\u2026", d.invite), it("New agent\u2026", d.newAgent)]);
     default:
       return [];
   }
 }
-/** What the "+" of a section head says it does (its tooltip and its label), in the words of the thing it makes: New goal, New chat, New channel, Add teammate. The Team head reads Agents in a Personal Space, where the plus makes an agent. */
+/** What the "+" of a section head says it does (its tooltip and its label), in the words of the thing it makes: New goal, New chat, Add teammate. The Team head reads Agents in a Personal Space, where the plus makes an agent. */
 export function plusWords(section: SectionId, label: string): string {
   if (section === "goals") return "New goal";
   if (section === "chats") return "New chat";
-  if (section === "channels") return "New channel";
   return label === "Agents" ? "New agent" : "Add teammate";
 }
-const PLUS_KEY: Partial<Record<SectionId, string>> = { goals: "goal.new", chats: "chat.new", channels: "channel.new" };
+const PLUS_KEY: Partial<Record<SectionId, string>> = { goals: "goal.new", chats: "chat.new" };
 /** The key the "+" of a section runs, for the second line of its tip; empty where there is none. */
 export const plusKey = (section: SectionId, keyOf: KeyOf = defaultKey): string =>
   PLUS_KEY[section] ? keyOf(PLUS_KEY[section]!) : "";

@@ -66,7 +66,7 @@ test("words changed after that Enter are not sent", async () => {
 
 test("a menu pressed before the chat is there opens once it is", async () => {
   const { room, open } = held();
-  await room.act("pop", { kind: "model" });
+  await room.act("pop", { kind: "ai" });
   await open();
   assert.ok(room.state.pop, "the menu is open");
   room.destroy();
@@ -74,8 +74,8 @@ test("a menu pressed before the chat is there opens once it is", async () => {
 
 test("a menu pressed twice early leaves it closed", async () => {
   const { room, open } = held();
-  await room.act("pop", { kind: "model" });
-  await room.act("pop", { kind: "model" });
+  await room.act("pop", { kind: "ai" });
+  await room.act("pop", { kind: "ai" });
   await open();
   assert.equal(room.state.pop, null);
   room.destroy();

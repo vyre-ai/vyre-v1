@@ -318,7 +318,7 @@ test("the same while it is still stuck: the server takes up its own task, not th
   assert.deepEqual(r.closed, ["tsk_stuck done"]);
 });
 
-test("projects get their new chats before the log forgets which chats went, and a failure there holds the clearing back", async () => {
+test("tasks let go of their chats and projects get new ones before the log forgets which chats went, and a failure there holds the clearing back", async () => {
   const hn = harness();
   const owner = { ...hn.ctx, left: { spaceOwner: () => hn.ctx.principal.id } } as AgentsCtx;
   const pass = () => (periodic as unknown as Record<string, { run(ctx: AgentsCtx): Promise<unknown> }>)["agents.erase_job"]!.run(owner);
@@ -330,11 +330,21 @@ test("projects get their new chats before the log forgets which chats went, and 
     order.push(`chats ${(i as { input: { ids: string[] } }).input.ids.join()}`);
     return { done: true };
   });
+  let shut = true;
+  hn.world.answer("host.hook.call.tasks.chats_gone", (i: unknown) => {
+    if (shut) throw new Error("tasks are away");
+    order.push(`tasks ${(i as { input: { ids: string[] } }).input.ids.join()}`);
+    return { done: true };
+  });
   hn.world.answer("host.hook.call.governance.erase_agent", () => (order.push("log"), {}));
   await h["agents.fresh_start.run"]!(owner, { space: hn.ctx.space, confirm: true });
   for (let n = 0; n < 4; n++) await pass();
   assert.deepEqual(order, []);
+  shut = false;
+  await pass();
+  assert.deepEqual(order, ["tasks chn_a"], "projects are still away, so the log is not cleared");
+  order.length = 0;
   away = false;
   for (let n = 0; n < 4; n++) await pass();
-  assert.deepEqual(order, ["chats chn_a", "log"]);
+  assert.deepEqual(order, ["tasks chn_a", "chats chn_a", "log"]);
 });

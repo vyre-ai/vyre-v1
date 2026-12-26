@@ -5,6 +5,7 @@ import { ASK_FOR_LICENSE } from '../../../../lib/words/license-ask.ts';
 import { whoName } from "../../../../lib/who.ts";
 import type { CapMap } from '../../../../generated/types.ts';
 import type { LiveMap, LiveMaps, LiveCall, LiveClient } from '../provider/types.ts';
+import { absentMaps } from '../room/absent-live.ts';
 import { maps as roomMaps, messageOf, threadOf } from '../room/live.ts';
 import type { Message, Thread as RoomThread, ThreadView } from '../room/queries.ts';
 import { maps as shellMaps } from '../shell/live.ts';
@@ -256,8 +257,7 @@ export const maps: LiveMaps = {
     'room.hold.text': get(roomMaps, 'room.hold.text'),
     'room.hold.key': get(roomMaps, 'room.hold.key'),
     'room.hold.bind': get(roomMaps, 'room.hold.bind'),
-    'room.here': get(roomMaps, 'room.here'),
-    'room.may_add': get(roomMaps, 'room.may_add'),
+    ...absentMaps.get,
     'phone.goal': get(roomMaps, 'room.goal'),
     'phone.pause': get(roomMaps, 'room.pause'),
     'phone.record': get(roomMaps, 'room.record'),
@@ -381,8 +381,7 @@ export const maps: LiveMaps = {
     },
     'phone.chatStart': act(shellMaps, 'shell.chat.start'),
     'phone.chatMain': act(shellMaps, 'shell.chat.main'),
-    'room.agent.add': act(roomMaps, 'room.agent.add'),
-    'room.channel.agent.add': act(roomMaps, 'room.channel.agent.add'),
+    ...absentMaps.act,
     'phone.retry': get({ get: roomMaps.act! }, 'room.retry'),
     'phone.goalStart': get({ get: roomMaps.act! }, 'room.goal.start'),
     'phone.goalExtend': act(shellMaps, 'shell.extend'),

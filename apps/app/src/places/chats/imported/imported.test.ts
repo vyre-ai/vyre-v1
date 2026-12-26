@@ -13,7 +13,6 @@ import {
   toolLabel,
 } from "./model.ts";
 import { continueImported } from "./continue.ts";
-import { buildEntries } from "../sidebar/model.ts";
 import { step, START } from "../mounts/route.ts";
 
 const D = (s: string): number => Date.parse(s);
@@ -126,36 +125,6 @@ test("Continue here asks the continue capability for the assistant in this Space
     ),
     /nope/,
   );
-});
-
-test("the sidebar lists the Imported group after Chats only when there are sessions, and folds it when asked", () => {
-  const base = {
-    personal: true,
-    faces: [],
-    workingAgents: new Set<string>(),
-    groups: [],
-    channels: [],
-    filter: "all" as const,
-    closed: new Set<never>(),
-  };
-  const none = buildEntries(base);
-  assert.equal(
-    none.some((e) => e.key === "h:imported"),
-    false,
-  );
-  const imported = importedRows([
-    { conversationId: "isc_a", provider: "codex", title: "A", startedAt: 1 },
-    { conversationId: "isc_b", provider: "claude_code", title: "B", startedAt: 2 },
-  ]);
-  const keys = buildEntries({ ...base, imported }).map((e) => e.key);
-  assert.deepEqual(
-    keys.slice(keys.indexOf("h:recent")).filter((k) => k !== "e:recent"),
-    ["h:recent", "h:imported", "i:isc_b", "i:isc_a"],
-  );
-  const folded = buildEntries({ ...base, imported, closed: new Set(["imported" as const]) }).map((e) => e.key);
-  assert.ok(folded.includes("h:imported") && !folded.includes("i:isc_b"));
-  const head = buildEntries({ ...base, imported }).find((e) => e.key === "h:imported");
-  assert.ok(head?.type === "head" && head.count === 2 && head.label === "Imported");
 });
 
 test("opening an imported session is a place of its own", () => {

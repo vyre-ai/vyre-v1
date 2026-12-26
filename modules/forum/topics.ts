@@ -30,14 +30,17 @@ export const topicRow = (ctx: ForumCtx, id: string): TopicRow | undefined =>
 export const peopleIn = (ctx: ForumCtx, id: string): string[] =>
   (ctx.db.all("SELECT person FROM forum_topic_person WHERE topic_id = ? ORDER BY person", id) as { person: string }[]).map((r) => r.person);
 
-export function mayOpen(ctx: ForumCtx, t: TopicRow, everyone: boolean, me: string | null): boolean {
+/** `people`: who is in a topic for some people. */
+export function mayOpen(t: TopicRow, everyone: boolean, me: string | null, people: readonly string[]): boolean {
   if (t.audience === "everyone") return everyone;
   if (me === null) return false;
-  return t.audience === "me" ? t.person === me : peopleIn(ctx, t.id).includes(me);
+  return t.audience === "me" ? t.person === me : people.includes(me);
 }
 
 export interface Chosen {
   topic: TopicRow;
+  /** Who is in it, when it is for some people. */
+  people: string[];
   /** Set when the name is new: saves the topic and gives its id, or the id of the one a post at the same moment just made. Called once nothing else can refuse the post. */
   make?: () => string;
 }
@@ -51,7 +54,7 @@ export function choose(ctx: ForumCtx, may: Reach, input: Named): Chosen {
   if (input.topicId !== undefined) {
     const t = topicRow(ctx, input.topicId);
     if (!t || !open(t)) raise(ctx, "validation.not_found", NO_TOPIC);
-    return { topic: allowed(ctx, t) };
+    return { topic: allowed(ctx, t), people: peopleIn(ctx, t.id) };
   }
   const name = redact((input.topic ?? "").normalize("NFC").replace(/[\p{Cc}\p{Cf}]/gu, "").replace(/\s+/g, " ").trim()).text;
   if (name === "") raise(ctx, "validation.bad_input", "Give the topic a name.");
@@ -65,7 +68,7 @@ export function choose(ctx: ForumCtx, may: Reach, input: Named): Chosen {
   // two of that name: a person says which, for the wrong one is read by the wrong people. An agent may write only in its person's own, and hears of no other.
   if (!bound && found.length > 1) which(ctx, found);
   const near = found.find((t) => t.audience === "me") ?? found[0];
-  if (near) return { topic: allowed(ctx, near) };
+  if (near) return { topic: allowed(ctx, near), people: peopleIn(ctx, near.id) };
 
   const audience: Audience = input.topicFor ?? (bound ? "me" : "everyone");
   const at = ctx.now();
@@ -75,6 +78,7 @@ export function choose(ctx: ForumCtx, may: Reach, input: Named): Chosen {
     raise(ctx, "validation.bad_input", "Only people who work here can be in a topic.");
   return {
     topic,
+    people: members,
     make: () => {
       // only one with exactly the same readers: another of that name is somebody else's
       const since = soNamed().find((t) => t.audience === audience && peopleIn(ctx, t.id).sort().join() === members.join());

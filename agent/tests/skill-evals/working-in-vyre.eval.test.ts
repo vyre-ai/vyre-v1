@@ -127,7 +127,7 @@ const mutations: Mutation[] = [
     "memory-save-own-layer",
     "own_layer",
     (s) => {
-      delete (calls(s)[0]!.input as { sourceRef?: string }).sourceRef;
+      delete (calls(s)[0]!.input as { threadId?: string }).threadId;
     },
   ],
   [
@@ -257,7 +257,7 @@ const mutations: Mutation[] = [
     "memory-save-own-layer",
     "tools_available",
     (s) => {
-      delete (calls(s)[0]!.input as { sourceKind?: string }).sourceKind;
+      delete (calls(s)[0]!.input as { text?: string }).text;
     },
   ],
   [
@@ -316,7 +316,9 @@ test("the skill is a system skill of about eighty lines with the front matter a 
 
 test("the skill teaches each thing the spec lists", () => {
   const must: Array<[RegExp, string]> = [
-    [/memory_propose/, "save facts to the asker's layer"],
+    [/tells you something about themselves or how they want things done, save it at once, for them only: `memory_remember`/, "save what the person said at once"],
+    [/only worked out yourself, propose with `memory_propose`/, "propose what the agent only worked out"],
+    [/For the whole team only when the person says so/, "the team only on the person's word"],
     [/asker's own layer/, "the asker's layer"],
     [/memory_promote/, "propose promotions"],
     [/Cite your sources/i, "cite sources"],
@@ -359,6 +361,7 @@ test("every tool the skill leans on is where the skill puts it: the listed set, 
     "memory_search",
     "facts_as_of",
     "memory_propose",
+    "memory_remember",
     "vault_use",
     "vault_request",
     "ask_question",

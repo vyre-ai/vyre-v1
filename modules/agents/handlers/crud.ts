@@ -87,6 +87,7 @@ import { followLeft, leaveBehind } from "../left-behind.ts";
 import { LESSONS_HEADING, cleanTeam, faceFor, unlikeAnyOther } from "./team.ts";
 import { isAdmin } from "./connections.ts";
 import { readTemplate, templateVersion } from "./routines.ts";
+import { TODAY, renewed } from "../starter-page.ts";
 import { isHostService } from "../../../lib/trust.ts";
 import { OWNER_LEFT } from "../../../lib/agent-home.ts";
 import { vyreErrorOf } from "../../../packages/contracts/src/errors.ts";
@@ -1802,8 +1803,8 @@ async function adoptAgentPrincipals(ctx: AgentsCtx, put: string[]): Promise<void
 // ---- the starter AGENT.md upgrade ------------------------------------------------------------------------------------------------------------------------
 
 /**
- * Boot: agents made before the fuller starter carry the old nine-line AGENT.md. One whose file is still version 1 and exactly that old text (no person has saved it) gets today's
- * default as a new version, so its history keeps the old one. Anything else, a file someone edited or one that started from the Space's Agent template, is left alone.
+ * Boot: an agent whose AGENT.md is still a default an earlier Vyre wrote gets today's text as a new version, so its history keeps the old one. Its title, job line and what it learned stay (starter-page.ts).
+ * The old nine-line text counts only while it is version 1. Anything else, a file someone edited or one that started from the Space's Agent template, is left alone.
  * An assistant still called "<First> Assistant" waits for its rename, so the title it gets is the possessive one. A decision once made is noted and not made again.
  * Answers the agents it upgraded.
  */
@@ -1812,21 +1813,25 @@ export async function upgradeStarterAgentMd(ctx: AgentsCtx): Promise<string[]> {
   const done: string[] = [];
   for (const a of allAgents(ctx.db)) {
     if (a.agentMdFileId === undefined) continue;
-    const key = `agents.agent_md.v2:${a.id}`;
+    const key = `agents.agent_md.${TODAY}:${a.id}`;
     if (meta(ctx.db, key) !== undefined) continue;
     if (isAssistant(a) && /^[^\s’']+ Assistant$/.test(a.name)) continue;
     try {
       const versions = await versionsOf(ctx, a.agentMdFileId);
-      const text = versions.length === 1 ? await textOf(ctx, a.agentMdFileId) : "";
-      if (versions.length !== 1 || !isAgentMdV1(text)) {
+      const text = await textOf(ctx, a.agentMdFileId);
+      const next =
+        versions.length === 1 && isAgentMdV1(text)
+          ? AGENT_MD_DEFAULT(a.name, a.config.description, a.kind)
+          : renewed(text, a.name);
+      if (next === undefined) {
         setMeta(ctx.db, key, "kept");
         continue;
       }
       await saveFile(
         ctx,
         a.agentMdFileId,
-        AGENT_MD_DEFAULT(a.name, a.config.description, a.kind),
-        "Vyre wrote a fuller starter AGENT.md",
+        next,
+        "Vyre renewed the page it wrote for this agent",
       );
       setMeta(ctx.db, key, "upgraded");
       done.push(a.id);

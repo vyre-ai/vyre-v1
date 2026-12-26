@@ -39,12 +39,13 @@ import type { GuestLevel } from "./guest.ts";
 import { createChatMenu } from "./chatmenu.ts";
 import { createFind } from "./find.ts";
 import { factsOf, mayRename } from "../chatmenu/chatmenu.ts";
-import { chooseBrain, readBrain } from "./brain.ts";
+import { chooseBrain, openAccount, openAi, readBrain } from "./brain.ts";
 import { readMine } from "./empty.ts";
 import { compactNow, readFull } from "./full.ts";
 import { createLive } from "./turns.ts";
 import { alsoIn, CANNOT_KEEP, deliver, forget, keep, keyFor, letGo, lostFiles, onHeld, onItsWay, pending, resend, said, takeOld, unsent } from "../outbox.ts";
 import type { Unsent } from "../outbox.ts";
+import { refused } from "../forum/outbox.ts";
 import { createMsgActions } from "./msg.ts";
 import { firstName, placeholderFor, roomView } from "./view.ts";
 import type { RoomState } from "./view.ts";
@@ -141,7 +142,10 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
 
   const repaint = (): void => {
     state.now = ctx.now();
-    if (state.pop !== "model") delete state.picker;
+    if (state.pop !== "ai") {
+      delete state.picker;
+      delete state.ai;
+    }
     box.keep();
     if (alive) paint();
   };
@@ -531,7 +535,7 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
     const safe = keep(e);
     if (!safe && onItsWay(e)) return forget(e.key);
     state.draft = safe ? rest : t;
-    if (!safe) state.notice = CANNOT_KEEP;
+    state.notice = safe ? null : CANNOT_KEEP;
     state.pop = null;
     if (quote) delete state.msg!.quote;
     let ok = false;
@@ -539,8 +543,10 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
       const going = deliver(e, post);
       repaint();
       ok = await going;
-    } catch {
+    } catch (err) {
       ok = false;
+      // the server said no: its sentence shows over the words that stayed. A weak line says nothing of the kind
+      if (refused(err) && box.on(id)) state.notice = sentenceOf(err);
     }
     if (!safe) {
       if (state.notice === CANNOT_KEEP) state.notice = null;
@@ -752,21 +758,31 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
     }
     case "pop": {
       const k = data["kind"];
-      if (k === "model" || k === "account" || k === "lead" || k === "first-lead") state.pop = state.pop === k ? null : k;
-      if (state.pop === "model") focus = "picker";
-      return repaint();
+      if (k === "ai" || k === "lead" || k === "first-lead") state.pop = state.pop === k ? null : k;
+      if (state.pop !== "ai") return repaint();
+      focus = "picker";
+      const asked = openAi(ctx.data, state, repaint);
+      repaint();
+      return asked;
     }
-    case "choose":
+    case "choose": {
+      // read before the menu closes: closing it forgets the other accounts' lists
+      const others = state.ai?.lists[data["account"] ?? ""];
       state.pop = null; // closed at once: a second press cannot pick a second agent
       repaint();
       if (data["kind"] === "lead" && data["id"]) await chooseLead(ctx.data, state, data["id"]);
       if (data["kind"] === "first-lead" && data["id"]) await pickFirstLead(ctx.data, state, data["id"]);
       if (data["kind"] === "ask-lead") await askLead(ctx.data, state);
       if (data["kind"] === "add-absent") await absent.add();
-      if ((data["kind"] === "model" || data["kind"] === "account") && data["id"]) await chooseBrain(ctx.data, state, data["kind"], data["id"], repaint);
+      if (data["kind"] === "ai" && data["id"]) await chooseBrain(ctx.data, state, data["id"], data["account"] ?? "", others, repaint);
       if (data["kind"] === "lead") await Promise.all([readBrain(ctx.data, state, repaint), readFull(ctx.data, state, repaint)]);
       focus = "field";
       return repaint();
+    }
+    case "ai-open":
+    case "ai-again":
+      focus = "picker";
+      return openAccount(ctx.data, state, data["id"] ?? "", repaint);
     case "allmodels":
       state.picker = { find: state.picker?.find ?? "", all: true };
       focus = "picker";

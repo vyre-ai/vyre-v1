@@ -50,6 +50,11 @@ export interface Model {
   /** the vendor's own short name for it, when a saved choice may use that */
   alias?: string;
 }
+/** A project, by its id and name. */
+export interface Named {
+  id: string;
+  name: string;
+}
 export interface Draft {
   role: string;
   team?: string;
@@ -134,6 +139,10 @@ export interface Queries {
   "team.jobs": { in: { id: string; cursor?: string }; out: Jobs };
   "team.did": { in: { id: string; cursor?: string }; out: Did };
   "team.projects": { in: Record<string, never>; out: { names: Record<string, string> } };
+  /** the open projects this agent works in, of those this person can see */
+  "team.in_projects": { in: { id: string }; out: { projects: Named[] } };
+  /** the projects it is not in and this person may add it to */
+  "team.free_projects": { in: { id: string }; out: { projects: Named[] } };
   /** what waits for this person, by the chat it is asked in */
   "team.asks": { in: Record<string, never>; out: { asks: Waiting[] } };
   "team.busy": { in: Record<string, never>; out: { chats: { title: string; agents: string[] }[] } };
@@ -146,11 +155,14 @@ export interface Queries {
 export interface Actions {
   "team.draft": { in: { sentence: string }; out: Draft };
   "team.create": { in: NewAgent; out: { id: string } };
+  /** the new agent's first words, in the chat they are said in */
+  "team.hello": { in: { id: string }; out: { threadId: string } };
   "team.role": { in: { id: string; role: string }; out: { ok: true } };
   "team.join": { in: { id: string; team: string }; out: { ok: true } };
   "team.line": { in: { id: string; act: string; asks: boolean }; out: { ok: true } };
   /** an empty model goes back to the usual one */
   "team.model": { in: { id: string; model: string }; out: { ok: true } };
+  "team.project_add": { in: { id: string; project: string }; out: { ok: true } };
   "team.rename": { in: { id: string; name: string }; out: { ok: true } };
   "team.teach": { in: { id: string; line: string }; out: { ok: true } };
   "team.forget": { in: { id: string; line: string }; out: { ok: true } };

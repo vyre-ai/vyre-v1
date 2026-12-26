@@ -177,16 +177,6 @@ export function sameSubject(a: string, b: string): boolean {
   return shared >= Math.min(2, x.size, y.size) && shared / Math.min(x.size, y.size) >= 0.6;
 }
 
-/** Do two statements about one subject disagree? Same subject and a different value (a number, date, name or option not in the other). */
-export function disagree(a: string, b: string): boolean {
-  if (!sameSubject(a, b)) return false;
-  const x = subjectWords(a),
-    y = subjectWords(b);
-  for (const w of x) if (!y.has(w)) return true;
-  for (const w of y) if (!x.has(w)) return true;
-  return false;
-}
-
 // ---- states
 
 /** What a fact is in the eyes of a reader: current, replaced (a later fact replaced it), disputed (an open question names it) or source removed (its message was deleted). */

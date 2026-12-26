@@ -1745,9 +1745,14 @@ function folderOfAdoptedPage(ctx: ShareCtx, store: AccessStore, res: ResourceRec
   );
 }
 
-/** The jobs of projects that make a chat for a project by themselves: two after the old one was erased for good (modules/projects/handlers/rechat.ts), and the one that turns a page into a project. */
+/** The jobs of projects that make a chat for a project by themselves: three after the old one was erased for good (modules/projects/handlers/rechat.ts), one of them for what stopped half way, and the one that turns a page into a project. */
 const ADOPT_JOB = "host.hook.periodic.projects.folder_backfill";
-const NEW_CHAT_JOBS = new Set(["host.hook.consumer.projects.new_chat", "host.hook.call.projects.new_chats", ADOPT_JOB]);
+const NEW_CHAT_JOBS = new Set([
+  "host.hook.consumer.projects.new_chat",
+  "host.hook.call.projects.new_chats",
+  "host.hook.periodic.projects.finish_begun",
+  ADOPT_JOB,
+]);
 /** The first share of the chat such a job just made: the server made it, no person owns it and nobody was given it yet. From then on it carries the project's grant like any project chat. */
 function firstShareOfNewChat(ctx: ShareCtx, store: AccessStore, res: ResourceRec): boolean {
   const c = ctx as ShareCtx & { callerCap?: string; callerModule?: string };

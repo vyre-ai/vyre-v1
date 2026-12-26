@@ -1171,7 +1171,6 @@ export function createSample(variant: Variant = "idle", o: SampleOptions = {}): 
       setThread({ planMode: i.planMode });
       return { planMode: i.planMode };
     },
-    "threads.make_channel": () => ({ channelId: "ch_new" }),
     "threads.reopen": () => {
       const { closedAt: _c, ...rest } = threadRow();
       replica.put("threads", [rest]);

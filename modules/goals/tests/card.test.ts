@@ -1,7 +1,8 @@
 // What a card on Home draws for a goal, from goals.list: who works on it, the number's readings, the state in a word, what is happening now, the open ask and the money.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ALINA, DAY, HELPER, LEAD, OWNER, labGoal, lead, owner, step, world } from "../fixtures/world.ts";
+import { ALINA, DAY, HELPER, LEAD, OWNER, T0, labGoal, lead, owner, step, world } from "../fixtures/world.ts";
+import { stopsOf } from "../handlers/card-facts.ts";
 
 const line = async (w: ReturnType<typeof world>, id: string) =>
   ((await w.call("goals.list", { scope: "mine" }, owner)).goals as Array<Record<string, any>>).find((g) => g.id === id)!; // eslint-disable-line @typescript-eslint/no-explicit-any // standard-ok: test reads a loose answer
@@ -70,4 +71,38 @@ test("the card gets the goal's budget, so money reads as spent of it", async () 
   const w = world({ count: 120 });
   const { goal } = await w.call("goals.create", labGoal({ budget: { spendMicros: 600_000_000 } }));
   assert.equal((await line(w, goal.id)).budgetMicros, 600_000_000);
+});
+
+test("the card gets when the goal started, its finish line, its stages and the work of the last 14 days", async () => {
+  const w = world({ count: 120 });
+  const checklist = { kind: "checklist", line: "Ready for the move", items: [{ id: "a", text: "Lease", done: true }, { id: "b", text: "Plans", done: false }, { id: "c", text: "Movers", done: false }] };
+  const { goal } = await w.call("goals.create", labGoal({ finish: checklist }));
+  const made = T0;
+  w.tick(2 * DAY);
+  await w.call("goals.report", { goalId: goal.id, summary: "Compared two offers." }, lead);
+  const l = await line(w, goal.id);
+  assert.equal(l.from, made);
+  assert.deepEqual(l.finish, { kind: "checklist", line: "Ready for the move" });
+  assert.deepEqual(l.stops, { done: 0, total: 3, what: "stages", now: "Lease" });
+  assert.equal(l.days.length, 14);
+  assert.ok(l.days[13] >= 1, "today has the report");
+  assert.ok(l.days[11] >= 1, "the day it was made has its own count");
+  assert.equal(l.days[12], 0);
+  assert.equal(l.days[0], 0);
+});
+
+test("a number goal says which way is better; with no stages the card counts its tasks, and one task is no row of stops", async () => {
+  const w = world({ count: 120 });
+  const two = await w.call("goals.create", labGoal({ plan: [step("reminder", "Remind Lab 7 attendees"), step("list", "Make the list")] }));
+  const one = await w.call("goals.create", labGoal({ title: "One thing", plan: [step("reminder", "Remind Lab 7 attendees")] }));
+  const l = await line(w, two.goal.id);
+  assert.equal(l.finish.kind, "number");
+  assert.equal(l.finish.source, undefined);
+  assert.deepEqual(l.stops, { done: 0, total: 2, what: "tasks" });
+  assert.equal((await line(w, one.goal.id)).stops, undefined);
+});
+
+test("stages that are ticked are passed, and the card names the next open one", () => {
+  const g = { finish: { kind: "checklist", line: "Move", items: [{ id: "a", text: "Lease", done: true }, { id: "b", text: "Plans" }] } } as unknown as Parameters<typeof stopsOf>[0];
+  assert.deepEqual(stopsOf(g, { done: 0, total: 0 }), { done: 1, total: 2, what: "stages", now: "Plans" });
 });

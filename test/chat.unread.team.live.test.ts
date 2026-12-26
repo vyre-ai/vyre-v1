@@ -9,13 +9,7 @@ import { boot, seededDir, waitFor } from "./memory-live-kit.ts";
 import { api, join, ok, standIn } from "./member-key-kit.ts";
 import { createRemoteScreenHooks } from "../apps/app/src/shell/session/remote-hooks.ts";
 import type { RemoteHooks } from "../apps/app/src/shell/session/remote-hooks.ts";
-import {
-  anyUnread,
-  buildEntries,
-  dmPerson,
-  peopleWithUnread,
-  personUnread,
-} from "../apps/app/src/places/chats/sidebar/model.ts";
+import { anyUnread } from "../apps/app/src/places/chats/sidebar/model.ts";
 import type { RecentOut } from "../apps/app/src/places/chats/sidebar/model.ts";
 import { kitById, railFor } from "../apps/app/src/shell/rail/kits.ts";
 import type { Daemon } from "../host/src/daemon/daemon.ts";
@@ -94,20 +88,15 @@ const recentOf = (m: Member): RecentOut | null => snap<RecentOut>(m, "chat.recen
 const channelsOf = (m: Member): Channels["channels"] => snap<Channels>(m, "channels.list", {})?.channels ?? [];
 const dmRow = (r: RecentOut, threadId: string) =>
   [...r.starred, ...r.today, ...r.yesterday, ...r.earlier].find((x) => x.threadId === threadId);
+/** Who a direct message is with, as the server names it: a chat with no agent and exactly one other person. */
+const dmPerson = (i: RecentOut["today"][number]): string | null =>
+  i.kind === "chat" && i.agents.length === 0 && i.people?.length === 1 ? i.people[0]! : null;
 /** Ben's view, mapped exactly as the sidebar and the rail map it. */
 function view(m: Member, other: { personId: string; name: string }, threadId: string) {
   const recent = recentOf(m);
   if (!recent) return null;
-  const people = peopleWithUnread([{ id: other.personId, name: other.name }], personUnread(recent));
-  const row = buildEntries({
-    faces: [],
-    workingAgents: new Set(),
-    groups: [],
-    channels: [],
-    filter: "all",
-    closed: new Set(),
-    people,
-  }).find((e) => e.key === `p:${other.personId}`);
+  const row = dmRow(recent, threadId);
+  const withOther = row !== undefined && dmPerson(row) === other.personId;
   const dot =
     railFor({
       kit: kitById("northwind"),
@@ -116,7 +105,7 @@ function view(m: Member, other: { personId: string; name: string }, threadId: st
       dots: { chats: anyUnread(recent, channelsOf(m)) },
       active: "records",
     }).top.find((e) => e.place === "chats")?.dot === true;
-  return { person: row && row.type === "person" ? row.unread : -1, recent: dmRow(recent, threadId)?.unread ?? -1, dot };
+  return { person: withOther ? row.unread : -1, recent: row?.unread ?? -1, dot };
 }
 
 test("Team server: a direct message lights the person's row, Recent and the rail for the one it was sent to, live; opening it clears all three; a channel message raises the channel", async () => {

@@ -466,6 +466,8 @@ export default defineManifest({
       "projects.create",
       "Make a project: the record, exactly one channel and one folder (Projects/<name>), and an empty plan",
       {
+        // its chat and folder open something, so in a chat that read a stranger's words they wait for a person: asked here, before anything is made, and that yes covers them (host/src/daemon/auto-free.ts, yesCoversStep)
+        gate: { act: "authority", scope: "access", when: "gate.new_project(input)" },
         in: {
           type: id.recordType,
           title: t.str(),
@@ -547,10 +549,10 @@ export default defineManifest({
     ),
     read(
       "projects.roles_of",
-      "The projects where one person holds a role, and which role, limited to the projects the asker can see",
+      "The projects one person or agent is in and its role there, only those the asker can see",
       {
-        in: { personId: id.user },
-        out: { roles: t.arr(t.obj({ projectId: id.project, title: t.str(), role })) },
+        in: { personId: t.str({ pattern: "^(usr|agt)_[a-z0-9]+$", examples: ["usr_a1b2c3"] }) },
+        out: { roles: t.arr(t.obj({ projectId: id.project, title: t.str(), role, archived: t.opt(t.bool({ description: "true when the project is archived" })) })) },
         tool: "records",
         label: "check",
       },
@@ -654,7 +656,7 @@ export default defineManifest({
     ),
     create(
       "projects.teammates.create",
-      "Make a teammate for this project: an agent with no computer and a project role (Lead, Member or Reviewer), by one yes; it shows on the Teammates tab, not on the Agents page",
+      "Make a new agent for a project and put it in: the one way to do both, by one yes. No computer; a project role (Lead, Member or Reviewer); it shows on the Teammates tab, not on the Agents page",
       {
         gate: { act: "authority", scope: "agents", when: "gate.by_actor(input)" },
         in: {

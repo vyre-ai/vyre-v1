@@ -938,6 +938,7 @@ export function createClient(transport: Transport) {
       },
       drop_queued: call("engine.drop_queued", 1),
       health: call("engine.health", 1),
+      hello: call("engine.hello", 1),
       helper_models: call("engine.helper_models", 1),
       helpers: {
         change_model: call("engine.helpers.change_model", 1),

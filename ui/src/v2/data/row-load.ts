@@ -1,4 +1,5 @@
 // Gathers one row for its page. Every part is read as the person looking, so what they may not open is simply not there.
+import { whoName } from "../../../../lib/who.ts";
 import { DataError } from "../provider/types.ts";
 import type { SurfaceData } from "../surface.ts";
 
@@ -68,7 +69,7 @@ const idIn = (v: string): string => /(usr|agt)_[A-Za-z0-9]+/.exec(v)?.[0] ?? "";
 const words = (v: unknown, names: Map<string, string>): string => {
   if (v === null || v === undefined || v === "") return "";
   const ref = refOf(v);
-  if (ref) return names.get(ref) ?? (RECORD.test(ref) ? "" : ref.startsWith("agt_") ? "An agent" : "Someone");
+  if (ref) return names.get(ref) ?? (RECORD.test(ref) ? "" : whoName(ref));
   if (typeof v === "string") return v;
   if (Array.isArray(v)) return v.map((x) => words(x, names)).filter(Boolean).join(", ");
   if (typeof v === "object") return obj(v)["masked"] ? "Hidden" : str(obj(v)["name"]) || str(obj(v)["title"]) || JSON.stringify(v);
@@ -123,7 +124,7 @@ export async function loadRow(data: Reader, id: string, now = 0): Promise<RowPag
   const names = new Map<string, string>([...list(people), ...list(agents)].map((p) => [str(p["id"]), str(p["name"])]));
   const actor = (raw: string): { who: string; actorId: string; kind: Actor } => {
     const a = idIn(raw);
-    if (a) return { who: names.get(a) ?? (a.startsWith("agt_") ? "An agent" : "Someone"), actorId: a, kind: a.startsWith("agt_") ? "agent" : "person" };
+    if (a) return { who: whoName(a, names.get(a)), actorId: a, kind: a.startsWith("agt_") ? "agent" : "person" };
     if (raw === "form" || STRANGER.test(raw)) return { who: "A visitor", actorId: "", kind: "outside" };
     return { who: "Vyre", actorId: "", kind: "app" };
   };
@@ -205,7 +206,7 @@ export async function loadRow(data: Reader, id: string, now = 0): Promise<RowPag
   }
   for (const c of list(comments)) {
     page.events.push({ at: num(c["at"]), ...actor(str(c["by"])), text: str(c["text"]) });
-    for (const a of Array.isArray(c["replying"]) ? (c["replying"] as string[]) : []) page.replying.push(names.get(a) ?? "An agent");
+    for (const a of Array.isArray(c["replying"]) ? (c["replying"] as string[]) : []) page.replying.push(whoName(a, names.get(a)));
   }
   const noun: Record<string, string> = { email: "Mail", sms: "Text", call: "Call", meeting: "Meeting", note: "Note" };
   /** Who sent what went out from here. Only mail says who; an agent that sent for a person is said to be an agent. */
@@ -217,7 +218,7 @@ export async function loadRow(data: Reader, id: string, now = 0): Promise<RowPag
     const sent = str(by["id"]);
     if (str(by["kind"]) === "agent") {
       if (sent.startsWith("agt_")) return actor(sent);
-      return { who: names.has(sent) ? `An agent for ${names.get(sent)}` : "An agent", actorId: "", kind: "agent" };
+      return { who: names.has(sent) ? `An agent for ${names.get(sent)}` : whoName("agt_"), actorId: "", kind: "agent" };
     }
     // a person's id under an automation or a service says for whom it went, not who sent it
     const machine = str(by["kind"]) === "automation" || str(by["kind"]) === "service";

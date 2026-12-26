@@ -8,7 +8,7 @@ const mail = { "test.older": ["calendar"] };
 
 t("a window with old jobs has More next to Minimise; a press on a line opens that job's page", () =>
   withShell(async (h) => {
-    await h.page.click('.x7-panel[data-id="calls"]');
+    await h.page.click('.x7-panel[data-id="calls"] .x7-pn');
     await h.page.evaluate(() => window.__shell.ctxOf["room"]?.onOpen({ kind: "mail" }));
     const labels = await h.page.$$eval(".sg-pane[data-kind=mail] .sg-ph button", (b) => b.map((x) => x.getAttribute("aria-label")));
     assert.deepEqual(labels.filter((l) => l === "More" || l === "Minimise"), ["More", "Minimise"]);

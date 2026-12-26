@@ -27,6 +27,8 @@ export interface WaitChat {
   /** the agents that may start in the chat, asked now and as that person: none in an archived channel, refused when it is closed to them */
   agents: (threadId: string, personId: string) => Promise<readonly string[]>;
   paused: (agentId: string, personId: string) => Promise<boolean>;
+  /** may this person give the agent new work */
+  usable: (agentId: string, personId: string) => Promise<boolean>;
   open: (threadId: string, personId: string) => Promise<unknown>;
 }
 
@@ -46,6 +48,8 @@ export function waitChat(
     ((await host.call("threads.get", { threadId }, as)) as { thread: Thread }).thread;
   return {
     open,
+    usable: async (agentId, personId) =>
+      ((await host.call("agents.outside.usable", { agentId }, personId)) as { usable?: boolean }).usable === true,
     agents: async (threadId, personId) => {
       const t = await read(threadId, personId);
       // a thread under a message of a channel is archived with its channel
@@ -70,7 +74,7 @@ export function waitChat(
 }
 
 /** May the agent start there for this person? A no is an answer: the person left, was suspended, or the chat is gone. Anything else is thrown and tried again. */
-async function may(chat: WaitChat, w: Wake): Promise<"start" | "paused" | "no"> {
+export async function may(chat: WaitChat, w: Wake): Promise<"start" | "paused" | "no"> {
   try {
     if (!(await chat.agents(w.threadId, w.personId)).includes(w.agentId)) return "no";
     if (await chat.paused(w.agentId, w.personId)) return "paused";
@@ -83,13 +87,13 @@ async function may(chat: WaitChat, w: Wake): Promise<"start" | "paused" | "no"> 
 }
 
 /** All of it is kept or none: a server that dies halfway does it again. */
-function together(ctx: EngineCtx, write: () => void): void {
+export function together(ctx: EngineCtx, write: () => void): void {
   if (ctx.db.batch) ctx.db.batch(write);
   else write();
 }
 
 /** Start the agent with these notes, unless a turn of it for this person is about to begin: that one is given them. */
-function start(ctx: EngineCtx, engine: TurnEngine, w: Wake, about: string, notes: readonly string[]): void {
+export function start(ctx: EngineCtx, engine: TurnEngine, w: Wake, about: string, notes: readonly string[]): void {
   const next = ctx.db.all(
     "SELECT 1 AS x FROM engine_thread_queue WHERE thread_id = ? AND agent_id = ? AND from_principal = ? AND state = 'queued' AND routine = 0 AND steer = 0",
     w.threadId,
@@ -98,7 +102,24 @@ function start(ctx: EngineCtx, engine: TurnEngine, w: Wake, about: string, notes
   );
   if (next.length === 0 && answered(ctx, w)) return;
   for (const note of notes) queueHeldNote(w.threadId, w.agentId, note, w.personId);
-  if (next.length === 0) engine.wake(w.threadId, w.agentId, { about: `wait:${about}`, from: w.personId });
+  if (next.length === 0) engine.wake(w.threadId, w.agentId, { about, from: w.personId });
+}
+
+/** The name a note for a Forum post waits under: it is new work, so whether the person may give it is asked again when the agent is turned on (startHeldWaits). */
+export const heldPost = (postId: string, agentId: string): string => `post:${postId}:${agentId}`;
+const isPost = (heldId: string): boolean => heldId.startsWith("post:");
+
+/** The agent is paused: the note waits until it is turned on again. */
+export function hold(ctx: EngineCtx, w: Wake, id: string, note: string): void {
+  ctx.db.run(
+    "INSERT INTO engine_wait_held (run_id, thread_id, agent_id, person, note, at) VALUES (?, ?, ?, ?, ?, ?)",
+    id,
+    w.threadId,
+    w.agentId,
+    w.personId,
+    note,
+    ctx.now(),
+  );
 }
 
 /** The message that ended the wait was this person's own and the agent was started by it: it has read it, and does not do the work twice. */
@@ -134,17 +155,8 @@ export async function onWaitEnded(
       wake.threadId,
       ctx.now(),
     );
-    if (answer === "start") start(ctx, engine, wake, runId, [note]);
-    else
-      ctx.db.run(
-        "INSERT INTO engine_wait_held (run_id, thread_id, agent_id, person, note, at) VALUES (?, ?, ?, ?, ?, ?)",
-        runId,
-        wake.threadId,
-        wake.agentId,
-        wake.personId,
-        note,
-        ctx.now(),
-      );
+    if (answer === "start") start(ctx, engine, wake, `wait:${runId}`, [note]);
+    else hold(ctx, wake, runId, note);
   });
   return answer === "start" ? [runId] : [];
 }
@@ -165,19 +177,21 @@ export async function startHeldWaits(
     const w: Wake = { threadId: c.threadId, agentId, personId: c.personId };
     const answer = await may(chat, w);
     if (answer === "paused") continue;
+    const usable = answer === "start" && (await chat.usable(agentId, c.personId));
     together(ctx, () => {
       const at = [agentId, w.threadId, w.personId] as const;
-      const rows = ctx.db.all(
+      const held = ctx.db.all(
         "SELECT run_id, note FROM engine_wait_held WHERE agent_id = ? AND thread_id = ? AND person = ? ORDER BY at, rowid",
         ...at,
       ) as Array<{ run_id: string; note: string }>;
       ctx.db.run("DELETE FROM engine_wait_held WHERE agent_id = ? AND thread_id = ? AND person = ?", ...at);
+      const rows = usable ? held : held.filter((r) => !isPost(r.run_id));
       if (answer === "no" || rows.length === 0) return;
       start(
         ctx,
         engine,
         w,
-        rows.at(-1)!.run_id,
+        `wait:${rows.at(-1)!.run_id}`,
         rows.map((r) => r.note),
       );
       started.push(w.threadId);

@@ -1,8 +1,8 @@
 // The row menus of Chats: what each kind offers for each state, in what order, with which key, and that every item calls what it says. A menu has an item only when it works for this person.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { agentMenu, channelMenu, chatMenu, keyLabel, personMenu, shortcutFor, tidy } from "./kinds.ts";
-import type { AgentDo, AgentFacts, ChannelDo, ChatDo, ChatFacts, PersonDo } from "./kinds.ts";
+import { agentMenu, chatMenu, keyLabel, personMenu, shortcutFor, tidy } from "./kinds.ts";
+import type { AgentDo, AgentFacts, ChatDo, ChatFacts, PersonDo } from "./kinds.ts";
 import { createMenuApi, muteKey } from "./actions.ts";
 import type { MenuEntry, MenuItem } from "../../../../../../ui/src/Menu/index.tsx";
 
@@ -209,49 +209,6 @@ test("chat: open, change, archive, then leave or delete last", () => {
   });
 });
 
-const channelDo: ChannelDo = {
-  open: rec("open"),
-  markRead: rec("read"),
-  markUnread: rec("unread"),
-  star: rec("star"),
-  mute: rec("mute"),
-  copyLink: rec("link"),
-  leave: rec("leave"),
-  archive: rec("archive"),
-};
-test("channel: read state, star, mute, copy link; an admin may archive, a member may leave", () => {
-  const f = { name: "launch", unread: true, starred: false, muted: false, member: true, admin: true };
-  assert.deepEqual(labels(channelMenu(f, channelDo)), [
-    "Open",
-    "-",
-    "Mark as Read",
-    "Star",
-    "Mute",
-    "-",
-    "Copy Link",
-    "-",
-    "Archive Channel",
-    "Leave Channel",
-  ]);
-  assert.deepEqual(labels(channelMenu({ ...f, unread: false, starred: true, muted: true, admin: false }, channelDo)), [
-    "Open",
-    "-",
-    "Mark as Unread",
-    "Remove Star",
-    "Unmute",
-    "-",
-    "Copy Link",
-    "-",
-    "Leave Channel",
-  ]);
-  assert.deepEqual(
-    labels(channelMenu({ ...f, member: false, admin: false }, channelDo)),
-    ["Open", "-", "Mark as Read", "Star", "Mute", "-", "Copy Link"],
-    "someone who is not in it can only look",
-  );
-  assert.equal(rows(channelMenu(f, channelDo)).at(-1)!.danger, true);
-});
-
 test("tidy: an item left out leaves no empty group and no separator at either end", () => {
   const a = { label: "A", onSelect: () => undefined };
   assert.deepEqual(
@@ -331,8 +288,6 @@ test("the writes: each item is one capability with its own input", async () => {
   await api.resume("agt_1");
   await api.deleteAgent("agt_1");
   await api.renameThread("thr_1", "New name");
-  await api.leaveChannel("chn_1");
-  await api.archiveChannel("chn_1");
   assert.deepEqual(sent, [
     { cap: "notifications.mute.set", input: { target: { kind: "person", id: "usr_1" } } },
     { cap: "notifications.mute.clear", input: { target: { kind: "thread", id: "thr_1" } } },
@@ -342,12 +297,10 @@ test("the writes: each item is one capability with its own input", async () => {
     { cap: "agents.resume", input: { agentId: "agt_1" } },
     { cap: "agents.delete", input: { agentId: "agt_1" } },
     { cap: "threads.update", input: { threadId: "thr_1", title: "New name" } },
-    { cap: "channels.leave", input: { channelId: "chn_1" } },
-    { cap: "channels.archive", input: { channelId: "chn_1" } },
   ]);
 });
 
-test("the extra items come with what the sidebar can do: Poke, Add to a Chat, Share, Edit Instructions for an agent; Call, Add to a Chat, Copy @name for a person; Add People, Copy Link, Notifications for a chat and a channel", () => {
+test("the extra items come with what the sidebar can do: Poke, Add to a Chat, Share, Edit Instructions for an agent; Call, Add to a Chat, Copy @name for a person; Add People, Copy Link, Notifications for a chat", () => {
   calls.length = 0;
   const more = { poke: rec("poke"), addToChat: rec("addchat"), share: rec("share"), editInstructions: rec("instr") };
   const a = agentMenu(agent(), { ...agentDo, ...more });
@@ -425,32 +378,6 @@ test("the extra items come with what the sidebar can do: Poke, Add to a Chat, Sh
       chatMenu(chat({ local: true }), { ...chatDo, addPeople: rec("x"), copyLink: rec("x"), notifications: rec("x") }),
     ).some((x) => /Add People|Copy Link|Notifications/.test(x)),
     "a chat the server does not know has none of these",
-  );
-  const ch = channelMenu(
-    { name: "launch", unread: false, starred: false, muted: false, member: true, admin: false },
-    { ...channelDo, invite: rec("invite"), notifications: rec("notif") },
-  );
-  assert.deepEqual(labels(ch), [
-    "Open",
-    "-",
-    "Mark as Unread",
-    "Star",
-    "Mute",
-    "Notifications\u2026",
-    "-",
-    "Invite\u2026",
-    "Copy Link",
-    "-",
-    "Leave Channel",
-  ]);
-  assert.ok(
-    !labels(
-      channelMenu(
-        { name: "x", unread: false, starred: false, muted: false, member: false, admin: false },
-        { ...channelDo, invite: rec("invite") },
-      ),
-    ).includes("Invite\u2026"),
-    "only a member invites",
   );
 });
 

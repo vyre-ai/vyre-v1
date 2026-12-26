@@ -7,7 +7,7 @@ import { createBlobStore } from "../../../host/src/ctx/blobs.ts";
 import { scopedDb } from "../../../host/src/ctx/db.ts";
 import { registry } from "../../../generated/registry.ts";
 import { validateEvent, validateInput, validateOutput } from "../../../generated/validators.ts";
-import { handlers } from "../impl.ts";
+import { handlers, hostCalls } from "../impl.ts";
 import type { Db, ForumCtx } from "../projections.ts";
 
 // Boundary B2 keeps node:sqlite out of module import lines; the fixture asks the runtime for the built-in.
@@ -48,7 +48,7 @@ export interface ThreadDef {
   people?: string[];
 }
 
-export function harness(o: { projects?: Record<string, string[]>; threads?: Record<string, ThreadDef>; guests?: string[]; /** Who is in the company; not known without it. */ members?: string[]; tasks?: Record<string, string>; done?: string[]; unchecked?: string[]; selfChecked?: string[]; histories?: Record<string, [string, string][]>; checkers?: Record<string, string>; skills?: Record<string, { tier: string; files?: number; own?: boolean }>; /** What agents themselves may open, whoever they act for. */ agentProjects?: string[] } = {}) {
+export function harness(o: { projects?: Record<string, string[]>; threads?: Record<string, ThreadDef>; guests?: string[]; /** Who is in the company; not known without it. */ members?: string[]; tasks?: Record<string, string>; done?: string[]; unchecked?: string[]; selfChecked?: string[]; histories?: Record<string, [string, string][]>; checkers?: Record<string, string>; skills?: Record<string, { tier: string; files?: number; own?: boolean }>; /** What agents themselves may open, whoever they act for. */ agentProjects?: string[]; /** Who may give an agent work. Not listed: nobody. */ usable?: Record<string, string[]> } = {}) {
   const saved: { by: string; text: string; source: string; keep?: boolean }[] = [];
   let turnModel = "test-model-1";
   const sqlite = new DatabaseSync(":memory:");
@@ -88,6 +88,7 @@ export function harness(o: { projects?: Record<string, string[]>; threads?: Reco
       ...(o.members ? { members: () => o.members! } : {}),
       mayAll: (people, _action, r) =>
         people.every((p) => (r.type === "space" ? !o.guests?.includes(p) : projects[r.id ?? ""]?.includes(p) === true)),
+      agentMay: (_agent, person, _action, r) => (!o.agentProjects || o.agentProjects.includes(r.id ?? "")) && projects[r.id ?? ""]?.includes(person) === true,
       emit(name, subject, payload, opts) {
         if (!allowed.has(name)) throw new Error(`${cap} emitted ${name}, which it does not declare`);
         const bad = validateEvent(name, payload);
@@ -132,6 +133,7 @@ export function harness(o: { projects?: Record<string, string[]>; threads?: Reco
         if (c === "projects.get") return { project: { title: `Title of ${(input as { projectId: string }).projectId}` } };
         if (c === "projects.list") return { projects: Object.keys(projects).map((p) => ({ projectId: p, recordId: `rec_${p}` })) };
         if (c === "agents.get") return { agent: { runtime: (input as { agentId: string }).agentId === OUTSIDE ? "outside" : "vyre" } };
+        if (c === "agents.outside.usable") return { usable: o.usable?.[(input as { agentId: string }).agentId]?.includes(personFor(who) ?? "") === true };
         if (c === "engine.turns.list")
           return { turns: [{ agentId: who.id, model: turnModel, engine: "claude", state: "running" }] };
         throw new Error(`unexpected call to ${c}`);
@@ -160,10 +162,14 @@ export function harness(o: { projects?: Record<string, string[]>; threads?: Reco
     return result;
   }
 
+  /** Whom a saved post tells, asked as the server does. */
+  const told = (postId: string) => hostCalls["forum.told"](ctxFor("forum.post", { id: "host", kind: "service" as never }), { postId });
+
   return {
     call,
     /** what the host hands a module when it asks one of its own questions */
     ctx: (cap: string, person: string): ForumCtx => ctxFor(cap, { id: person }),
+    told,
     saved,
     /** the model the agent's running turn is on */
     model(m: string): void {

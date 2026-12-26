@@ -93,10 +93,45 @@ test("a draft without an AI account uses the sentence, names no one, makes nothi
 
 test("a model answer is read as plain lines, and nothing else in it counts", () => {
   assert.deepEqual(parseDraft("Sure!\nRole: Fix bugs.\nTeam: Coders\nDoes:\n- Read reports\n- Open a change\nName: Bob"), {
-    role: "Fix bugs.",
+    role: "Fix bugs",
     team: "Coders",
     instructions: "- Read reports\n- Open a change",
   });
   assert.equal(parseDraft("I cannot help with that."), undefined);
   assert.deepEqual(closeTo("someone to run our channel", [{ agentId: "a", name: "Ledger", role: "Keeps the books" }]), []);
+});
+
+/** An AI account that answers every draft with `text`, and keeps what it was asked. */
+const answering = (hn: Harness, text: string): { system: string } => {
+  const asked = { system: "" };
+  hn.world.handlers["engine.my_ai"] = () => ({ accounts: [{ ref: "#a", usable: true, kind: "subscription" }] });
+  hn.world.handlers["engine.models.list"] = () => ({ models: [] });
+  hn.world.handlers["engine.complete"] = (i) => ((asked.system = String(i["system"])), { text });
+  return asked;
+};
+
+test("the job line of a draft says in plain words what the agent does, with no full stop to double", async () => {
+  const hn = harness();
+  const lines: [string, string][] = [
+    ["Use when you need help with the rental flats..", "Helps with the rental flats"],
+    ["Use this teammate when you need someone to chase late rent.", "Helps to chase late rent"],
+    ["Use for recording repairs.", "Helps with recording repairs"],
+    ["Use when a tenant writes in.", "Helps when a tenant writes in"],
+    ["Looks after the rental flats.", "Looks after the rental flats"],
+    ["Looks after the flats. Answers tenants.", "Looks after the flats; answers tenants"],
+  ];
+  for (const [said, shown] of lines) {
+    answering(hn, `Role: ${said}\nTeam: Home`);
+    assert.equal((await call(hn, "agents.draft", { sentence: "look after my flats" })).role, shown, said);
+  }
+});
+
+test("the AI is asked what the agent does, and an answer with no job in it leaves the sentence, without its full stop", async () => {
+  const hn = harness();
+  const asked = answering(hn, "Role: Use when you need help...");
+  const d = await call(hn, "agents.draft", { sentence: "Look after my rental flats." });
+  assert.equal(d.role, "Look after my rental flats");
+  assert.equal(d.drafted, false);
+  assert.match(asked.system, /what this teammate does/);
+  assert.doesNotMatch(asked.system, /when to use/);
 });

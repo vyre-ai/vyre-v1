@@ -4,8 +4,9 @@ import assert from "node:assert/strict";
 import { BOT, DANA, LEO, MAYA, harness } from "../fixtures/harness.ts";
 import type { Harness } from "../fixtures/harness.ts";
 import { mkProject } from "../fixtures/seed.ts";
-import { newChats, onChatErased } from "../handlers/rechat.ts";
-import { membersRemove, membersSet } from "../handlers/project.ts";
+import { finishNewChats, newChats, onChatErased } from "../handlers/rechat.ts";
+import { membersRemove, membersSet, oneAtATime } from "../handlers/project.ts";
+import { periodic } from "../impl.ts";
 import { membersOf, projectBy, saveMember } from "../projections.ts";
 
 type Made = { projectId: string; recordId: string; channelId?: string };
@@ -236,6 +237,51 @@ test("a new chat that is erased before everybody is in is followed by another on
   assert.equal(projectBy(h.db, p.projectId)!.channelId, chats(h, p)[0]!.channelId);
 });
 
+for (const cap of ["channels.create", "access.share", "channels.members.add", "channels.agents.add", "records.update"])
+  test(`a new chat that stopped at ${cap} is finished later by itself, without another word about the old one`, async () => {
+    const { h, p, old } = await start();
+    h.world.down.add(cap);
+    await assert.rejects(erase(h, old));
+    await finishNewChats(h.ctx);
+    assert.equal(h.warned.filter((w) => w.includes("could not be finished yet")).length, 1, "still down: said, not thrown");
+    h.world.down.delete(cap);
+    for (const _ of [1, 2]) await finishNewChats(h.ctx);
+    assert.equal(chats(h, p).length, 1);
+    assert.equal(projectBy(h.db, p.projectId)!.channelId, chats(h, p)[0]!.channelId);
+    assert.deepEqual(inChat(h, p), [BOT, DANA].sort());
+    assert.equal(h.rows("SELECT 1 FROM projects_new_chat").length, 0);
+  });
+
+test("one new chat that keeps failing does not keep another project from its own", async () => {
+  const { h, p, old } = await start();
+  const other = (await mkProject(h, { title: "Other" })) as Made;
+  const lost = projectBy(h.db, other.projectId)!.channelId!;
+  h.world.down.add("access.share");
+  for (const id of [old, lost]) await assert.rejects(erase(h, id));
+  h.world.down.delete("access.share");
+  const share = h.world.handlers["access.share"]!;
+  const stuck = chats(h, p)[0]!.channelId;
+  h.world.handlers["access.share"] = (i, o) => {
+    if (i.resource.id === stuck) throw new Error("still down");
+    return share(i, o);
+  };
+  await finishNewChats(h.ctx);
+  assert.deepEqual(h.rows("SELECT projectId FROM projects_new_chat").map((r) => r["projectId"]), [p.projectId]);
+  assert.ok(inChat(h, other).includes(DANA));
+});
+
+test("a project in the Trash with a half made chat is left alone, quietly, until it is back", async () => {
+  const { h, p } = await halfMade();
+  const record = h.world.records.get(p.recordId)!;
+  h.world.records.delete(p.recordId);
+  await finishNewChats(h.ctx);
+  assert.deepEqual(h.warned.filter((w) => w.includes("could not be finished yet")), []);
+  assert.deepEqual(inChat(h, p), []);
+  h.world.records.set(p.recordId, record);
+  await finishNewChats(h.ctx);
+  assert.deepEqual(inChat(h, p), [BOT, DANA, LEO].sort());
+});
+
 test("two projects of one name both get their chat", async () => {
   const { h, p, old } = await start();
   const other = (await mkProject(h, { title: "Other" })) as Made;
@@ -271,3 +317,74 @@ for (const cap of ["host.hook.call.chat.was_open", "channels.create"])
     const holds = h.world.grants.filter((g) => g.resource.id === now).map((g) => g.subject.id);
     assert.deepEqual(holds.sort(), [DANA, LEO].sort());
   });
+
+/** Refuses one person with a code that is used for many other things too. */
+function shareFailsFor(h: Harness, who: string, code: string): () => void {
+  const share = h.world.handlers["access.share"]!;
+  h.world.handlers["access.share"] = (i, o) => {
+    if (i.subject.id === who) throw Object.assign(new Error(code), { error: { code, message: "no" } });
+    return share(i, o);
+  };
+  return () => void (h.world.handlers["access.share"] = share);
+}
+
+test("somebody who left the company while the chat is half made gets nothing, the others get in, and it is finished", async () => {
+  const { h, p } = await halfMade();
+  const first = membersOf(h.db, p.projectId)[0]!.principal;
+  h.world.unknown.add(first);
+  shareFailsFor(h, first, "validation.precondition_failed");
+  await finishNewChats(h.ctx);
+  assert.deepEqual(inChat(h, p), [BOT, DANA, LEO].filter((x) => x !== first).sort());
+  assert.equal(h.rows("SELECT 1 FROM projects_new_chat").length, 0);
+});
+
+test("somebody who left the company keeps no permission on the new chat, also when only their seat is refused", async () => {
+  const { h, p } = await halfMade();
+  h.world.unknown.add(LEO);
+  // as on a real server: sharing with somebody who left goes through, and the chat then does not take them
+  const add = h.world.handlers["channels.members.add"]!;
+  h.world.handlers["channels.members.add"] = (i, o) => {
+    if (i.personIds.includes(LEO)) throw Object.assign(new Error("no"), { error: { code: "validation.precondition_failed", message: "no" } });
+    return add(i, o);
+  };
+  await finishNewChats(h.ctx);
+  const now = projectBy(h.db, p.projectId)!.channelId;
+  assert.deepEqual(h.world.grants.filter((g) => g.resource.id === now && g.subject.id === LEO), []);
+  assert.deepEqual(inChat(h, p), [BOT, DANA].sort());
+  assert.equal(h.rows("SELECT 1 FROM projects_new_chat").length, 0);
+});
+
+test("the same refusal for somebody who is still in the company is not taken for gone: the others get in, and it is tried again", async () => {
+  const { h, p } = await halfMade();
+  const first = membersOf(h.db, p.projectId)[0]!.principal;
+  const mend = shareFailsFor(h, first, "validation.precondition_failed");
+  await finishNewChats(h.ctx);
+  assert.deepEqual(inChat(h, p), [BOT, DANA, LEO].filter((x) => x !== first).sort());
+  assert.equal(h.rows("SELECT 1 FROM projects_new_chat").length, 1);
+  mend();
+  await finishNewChats(h.ctx);
+  assert.deepEqual(inChat(h, p), [BOT, DANA, LEO].sort());
+  assert.equal(h.rows("SELECT 1 FROM projects_new_chat").length, 0);
+});
+
+test("the server's own clock finishes a half made chat", async () => {
+  const { h, p } = await halfMade();
+  await periodic["projects.finish_begun"].run(h.ctx as never);
+  assert.deepEqual(inChat(h, p), [BOT, DANA, LEO].sort());
+});
+
+test("finishing waits in line: somebody taken off the project meanwhile is not let in again", async () => {
+  const { h, p } = await halfMade();
+  let go = (): void => {};
+  const held = new Promise<void>((r) => (go = r));
+  const before = oneAtATime(h.ctx, p.projectId, async () => {
+    await held;
+    h.db.run("DELETE FROM projects_member WHERE projectId = ? AND principal = ?", p.projectId, LEO);
+  });
+  const later = finishNewChats(h.ctx);
+  for (let i = 0; i < 50; i++) await Promise.resolve();
+  assert.deepEqual(inChat(h, p), [], "nothing happens beside the other job");
+  go();
+  await Promise.all([before, later]);
+  assert.deepEqual(inChat(h, p), [BOT, DANA].sort());
+});

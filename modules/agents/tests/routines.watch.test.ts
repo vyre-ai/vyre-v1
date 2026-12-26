@@ -356,3 +356,15 @@ test("a watcher whose owner is suspended starts nothing, and stays on for when t
   status = "active";
   assert.equal((await fire(hn, msg())).length, 1);
 });
+
+test("a watcher does not start once the agents have gone back and forth as far as a chat allows: a person writes first", async () => {
+  const { hn, id } = await setup();
+  let runs = 0;
+  hn.world.answer("runs.start", () => ({ runId: `run_h${++runs}` }));
+  hn.world.answer("threads.get", () => ({ thread: { threadId: "thr_leads", channelId: "chn_leads" } }));
+  await watch(hn, id);
+  const other = { kind: "agent", id: "agt_other" };
+  assert.deepEqual(await fire(hn, msg({ author: other, depth: 8 })), [], "at the limit nothing starts, so nothing is paid for");
+  assert.equal((await fire(hn, msg({ author: other, depth: 7 }))).length, 1, "one short of it, it still answers");
+  assert.equal((await fire(hn, msg({ depth: 0 }))).length, 1, "and a person writing starts it again");
+});

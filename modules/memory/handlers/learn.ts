@@ -144,6 +144,8 @@ export const LEARN_SYSTEM =
 export const LESSON_SYSTEM =
   " When a You line corrects what the Agent just did (it edits or rewrites the Agent's draft, says no, undoes or refuses something, asks for it another way), also add " +
   '{"op":"lesson","line":N,"text":the rule the Agent should follow next time, one short sentence using only words from the chat,"how":"edit"|"refuse"|"reverse"|"rewrite"}. ' +
+  "Keep a lesson only when the correction plainly holds for later work too. An order about this answer or this moment is not a lesson, " +
+  'such as "do not search again", "stop", "not now", "skip that one" or "just tell me what you found": leave it out. When you are not sure, leave it out. ' +
   "A lesson is about how the Agent should work for this person, never a fact about someone else.";
 
 export interface LearnOp {
@@ -382,7 +384,6 @@ export async function learnTurn(ctx: MemCtx, input: LearnIn): Promise<LearnOut> 
 
   const tz = await timezoneOf(ctx);
   const { day } = localDay(ctx.now(), tz);
-  const taught = new Set<string>();
   const ran = await modelPass(ctx, input, {
     asker,
     day,
@@ -391,11 +392,12 @@ export async function learnTurn(ctx: MemCtx, input: LearnIn): Promise<LearnOut> 
     known: relatedOf(known, mineOnly),
     w,
     tally,
-    taught,
   });
   if (!ran) {
     // the free rules: the quota is spent, the account is paused or out, or no cheap model is there
     countRulePass(ctx, asker, day);
+    // only here: a model that read the lines can tell a lasting correction from an order for the moment, and the word rules would add back what it left out
+    if (keepLessons) lessonRules(w, lines, tally, from >= 0);
     for (const c of heuristicExtract(mineOnly)) {
       // in a place others read, the asker's own lines of every kind become the place's memory (the kinds a model keeps are the model's call); elsewhere only what they say about themselves
       if (shared && !place && !SELF_KINDS.has(c.kind)) continue;
@@ -406,8 +408,6 @@ export async function learnTurn(ctx: MemCtx, input: LearnIn): Promise<LearnOut> 
       );
     }
   }
-  // the free rules also catch a correction the model passed over; a line the model already made a lesson from is not counted twice
-  if (keepLessons) lessonRules(w, lines, taught, tally, from >= 0);
   ctx.emit("memory.captured", input.threadId, {
     threadId: input.threadId,
     proposed: tally.proposed,
@@ -434,7 +434,6 @@ async function modelPass(
     known: Fact[];
     w: Writer;
     tally: Tally;
-    taught: Set<string>;
   },
 ): Promise<boolean> {
   const acct = input.account;
@@ -486,8 +485,7 @@ async function modelPass(
     if (!line?.mine) continue; // a fact comes from something the asker said, never from an agent's reply or another person
     const key = `${input.threadId}:${line.m.messageId}:learn`;
     if (op.op === "lesson") {
-      if (
-        p.w.lessons &&
+      if (p.w.lessons)
         addLesson(
           p.w,
           {
@@ -498,9 +496,7 @@ async function modelPass(
           },
           p.lines,
           p.tally,
-        )
-      )
-        p.taught.add(line.m.messageId);
+        );
     } else if (op.op === "add")
       addFact(p.w, { text: op.text!, kind: op.kind ?? "note", messageId: line.m.messageId, key }, p.tally);
     else {
@@ -712,11 +708,11 @@ function addLesson(
 }
 
 /** The rules for lessons: a line of the person's straight after the agent's that says no, undoes, or asks for it another way. */
-function lessonRules(w: Writer, lines: Line[], taught: Set<string>, tally: Tally, hadBefore: boolean): void {
+function lessonRules(w: Writer, lines: Line[], tally: Tally, hadBefore: boolean): void {
   lines.forEach((l, i) => {
     // straight after the agent's line; the first line of a pass follows whatever an earlier pass read, which is the agent's last word when the chat had one
     const afterAgent = i === 0 ? hadBefore : lines[i - 1]?.mine === false;
-    if (!l.mine || taught.has(l.m.messageId) || !afterAgent) return;
+    if (!l.mine || !afterAgent) return;
     const spot = correctionOf(l.m.body);
     if (spot)
       addLesson(

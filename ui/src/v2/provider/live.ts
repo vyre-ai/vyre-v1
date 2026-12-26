@@ -17,6 +17,7 @@ import { CALM_READS } from "./calm.ts";
 import { createPeek } from "./device.ts";
 import { openFramesStream } from "./frames.ts";
 import { againAfter, lostOnTheWay, oneWait } from "./lost.ts";
+import { nameAll } from "./namer.ts";
 import { recalled } from "./recalled.ts";
 import { openTurnsStream } from "./turns.ts";
 import type { SoFar } from "./turns.ts";
@@ -104,6 +105,7 @@ export function createLiveProvider(client: LiveClient, maps: LiveMaps, clock: Cl
     } catch (e) {
       throw failure(e);
     }
+    nameAll(client);
     return m.out ? m.out(raw, input, also, call, client) : raw;
   };
 

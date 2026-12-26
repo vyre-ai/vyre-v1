@@ -42,7 +42,8 @@ t("a sentence in the bar goes to your main chat with the Assistant, and opens th
 
 t("pressing the Send button sends the sentence too, and the bar holds no button that does nothing", () =>
   withShell(async (h) => {
-    assert.deepEqual(await h.page.$$eval(".sg-dockbar button", (e) => e.map((b) => b.getAttribute("aria-label"))), ["Add", "Send"]);
+    assert.deepEqual(await h.page.$$eval(".sg-dockbar .sg-comp button", (e) => e.map((b) => b.getAttribute("aria-label"))), ["Add", "Send"]);
+    assert.deepEqual(await h.page.$$eval(".sg-dockbar .x7-go button", (e) => e.filter((b) => !b.textContent?.trim() || !b.getAttribute("data-act")).length), 0, "every recent row above the bar has a name and opens something");
     await h.page.fill(".x7-field", "Draft the Friday email");
     await h.page.click('.sg-dockbar button[aria-label="Send"]');
     await h.page.waitForSelector(".sg-pane");

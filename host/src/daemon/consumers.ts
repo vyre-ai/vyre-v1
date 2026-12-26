@@ -45,7 +45,7 @@ export const GUARDED_CALL_PERMISSION = "members.remove";
  * Host calls the host makes as itself and nobody else may: the save of a sign-in a CLI refreshed during a turn (`vault.signin_refreshed`, host/src/seams/signin-refresh.ts). The handler refuses unless the
  * call is the host's own top-level hook call as the host service: not a person's or an agent's call, not another module's ctx.call, not a gateway, session or MCP call.
  */
-export const HOST_ONLY_CALL = /^(vault\.signin_refreshed|vault\.mine_(set|remove)|identity\.carry_(sign_in|use)|chat\.next_in|gate\.recover)$/;
+export const HOST_ONLY_CALL = /^(vault\.signin_refreshed|vault\.mine_(set|remove)|identity\.carry_(sign_in|use)|chat\.(next_in|shut_to)|gate\.recover)$/;
 /**
  * Host calls only one module's own path may make: the capability whose handler calls it (ctx.callerCap, set by the pipeline on every nested call) must be one of these. `terminal.workspace_revoke` cuts
  * an agent's workspace from a project at once, so only the projects module's removals may ask it (third look, 12 Nov): any other module's ctx.call could otherwise cut a member agent's workspace.
@@ -68,9 +68,12 @@ export const MODULE_PATH_CALL: Readonly<Record<string, readonly string[]>> = {
   // was a chat that is gone open to everybody: only for the project that gets a new one in its place
   "chat.was_open": ["host.hook.consumer.projects.new_chat", "host.hook.call.projects.new_chats"],
   "projects.new_chats": ["host.hook.periodic.agents.erase_job"],
+  "tasks.chats_gone": ["host.hook.periodic.agents.erase_job"],
   "access.strays": ["host.hook.periodic.projects.folder_backfill"],
   "access.tie_back": ["host.hook.periodic.projects.folder_backfill"],
   "terminal.workspace_revoke": ["projects.members.remove", "projects.teammates.remove"],
+  // whom a saved Forum post still has to tell: only what starts the agents and what sends the notices may ask
+  "forum.told": ["host.hook.consumer.engine.forum_posted", "host.hook.consumer.notifications.fanout"],
   // terminal_run's new tab, opened in a call of its own so it is committed (and its access resource registered) before the command runs
   "terminal.open_tab": ["terminal.run"],
   // locking a person out, in a call of its own so it is saved before anything that can fail
@@ -385,7 +388,7 @@ export interface HookRunner {
 }
 
 /** What the door asks of everybody who calls, a guest too (invoke.ts): may they know of this chat, run or task? A guest has no view on the Space, so asked for that they would be shut out of the one chat they were let into. */
-const ASKED_OF_ALL = new Set(["files.held", "records.held", "governance.on_hold", "chat.held", "telephony.held", "telephony.sms_held", "inbox.held", "mail.held", "memory.held", "chat.agent_beside_me", "chat.channel_sight", "chat.may_seat", "chat.sight", "chat.visible_to_me", "forum.readers", "forum.wider", "runs.sight", "runs.shut_to_me", "tasks.sight", "tasks.words_along", "tasks.words_shut"]);
+const ASKED_OF_ALL = new Set(["files.held", "records.held", "governance.on_hold", "chat.held", "telephony.held", "telephony.sms_held", "inbox.held", "mail.held", "memory.held", "chat.agent_beside_me", "chat.channel_sight", "chat.lead_refusal", "chat.may_seat", "chat.sight", "chat.visible_to_me", "forum.readers", "forum.wider", "runs.sight", "runs.shut_to_me", "tasks.sight", "tasks.words_along", "tasks.words_shut"]);
 const capName = (kind: "consumer" | "periodic" | "call", name: string): string => `host.hook.${kind}.${name}`;
 
 export function createHookRunner(d: HookRunnerDeps): HookRunner {

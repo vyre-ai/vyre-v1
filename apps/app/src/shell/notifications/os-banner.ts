@@ -32,6 +32,7 @@ const OPENS = new Set([
   "channel",
   "thread",
   "record",
+  "post",
 ]);
 export const BANNERS_PER_MINUTE = 3;
 export const MEMORY_LIMIT = 500;

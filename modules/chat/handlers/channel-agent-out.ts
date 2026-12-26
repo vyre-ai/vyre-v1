@@ -9,11 +9,16 @@ import { nameOf } from "./notify.ts";
 import { familyOf, grantsOf, revokeGrants, trashOwned } from "./owned.ts";
 
 export async function agentOutOfChannel(ctx: ChatCtx, channel: { id: string; mainThread: string }, agentId: string): Promise<void> {
-  const { id: channelId, mainThread } = channel;
   ensure(ctx.db);
   // also one taken out before this rule, so that taking it out once more clears the older threads
-  if (ctx.db.all(`SELECT 1 FROM chat_thread_agent WHERE "thread" = ? AND "agentId" = ?`, mainThread, agentId).length === 0) return;
-  const seats = familyOf(ctx, mainThread).flatMap((thread) => {
+  if (ctx.db.all(`SELECT 1 FROM chat_thread_agent WHERE "thread" = ? AND "agentId" = ?`, channel.mainThread, agentId).length === 0) return;
+  await agentOutOfThreads(ctx, channel, agentId, familyOf(ctx, channel.mainThread));
+}
+
+/** The same for one that may only be in a thread under it. */
+export async function agentOutOfThreads(ctx: ChatCtx, channel: { id: string; mainThread: string }, agentId: string, threads: readonly string[]): Promise<void> {
+  const { id: channelId, mainThread } = channel;
+  const seats = threads.flatMap((thread) => {
     const seat = agentsOf(ctx.db, thread).find((a) => a.agentId === agentId);
     return seat ? [{ thread, owned: seat.owned === true }] : [];
   });

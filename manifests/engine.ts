@@ -601,6 +601,16 @@ export default defineManifest({
         risk: "low",
       },
     ),
+    write("engine.hello", "Ask an agent I just made to say hello in our main chat: once, and that turn can only talk", {
+      in: { agentId: id.agent },
+      out: { threadId: id.thread },
+      on: ["agent", "/agentId"],
+      level: "use",
+      emits: ["turn.queued"],
+      offline: "online",
+      idem: "natural",
+      risk: "low",
+    }),
     write("engine.stop", "Stop one agent working in a thread (per-agent Stop)", {
       in: { ...threadT, agentId: t.opt(id.agent) },
       out: { stopped: t.int() },

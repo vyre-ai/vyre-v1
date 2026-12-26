@@ -419,8 +419,8 @@ test("a post\x27s page has no row of faces", async () => {
   await s.close();
 });
 
-test("the box beside a chat lists names after @, and Enter picks one without posting", async () => {
-  const s = await open();
+test("the box beside a project's chat lists names after @, and Enter picks one without posting", async () => {
+  const s = await open({ id: "prj_calls" });
   await s.waitFor(".f-pt");
   await s.page.evaluate("window.__v2.surface.update({ ownBox: true }); 0");
   await s.waitFor(".f-comp:not([hidden])");

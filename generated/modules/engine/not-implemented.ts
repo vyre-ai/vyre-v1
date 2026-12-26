@@ -27,6 +27,7 @@ export const handlers: Handlers<HandlerCtx> = {
   "engine.defaults.set": async (ctx) => { throw new VyreErr(notImplemented("engine.defaults.set", ctx.trace)); },
   "engine.drop_queued": async (ctx) => { throw new VyreErr(notImplemented("engine.drop_queued", ctx.trace)); },
   "engine.health": async (ctx) => { throw new VyreErr(notImplemented("engine.health", ctx.trace)); },
+  "engine.hello": async (ctx) => { throw new VyreErr(notImplemented("engine.hello", ctx.trace)); },
   "engine.helper_models": async (ctx) => { throw new VyreErr(notImplemented("engine.helper_models", ctx.trace)); },
   "engine.helpers.change_model": async (ctx) => { throw new VyreErr(notImplemented("engine.helpers.change_model", ctx.trace)); },
   "engine.helpers.status": async (ctx) => { throw new VyreErr(notImplemented("engine.helpers.status", ctx.trace)); },

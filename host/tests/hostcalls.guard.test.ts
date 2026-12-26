@@ -79,6 +79,21 @@ const hooks: ModuleHooks[] = [
     ],
   },
   {
+    module: "forum",
+    consumers: [],
+    periodic: [],
+    calls: [
+      {
+        name: "forum.told",
+        module: "forum",
+        run: () => {
+          touched.push("told");
+          return { done: true };
+        },
+      },
+    ],
+  },
+  {
     module: "terminal",
     consumers: [],
     periodic: [],
@@ -201,6 +216,7 @@ test("no registry route or tool names a host call: nothing reaches them through 
 test("the save of a refreshed CLI sign-in is the host's own call: run as the host it runs; as a person, an agent, a nested call, the gateway or MCP it is refused", async () => {
   const { runner, invoke } = rig();
   assert.equal(HOST_ONLY_CALL.test("vault.signin_refreshed") && !HOST_ONLY_CALL.test("vault.owned_by"), true);
+  assert.equal(HOST_ONLY_CALL.test("chat.next_in") && HOST_ONLY_CALL.test("chat.shut_to"), true, "who is in a private chat is told to the host only");
   assert.deepEqual(await runner.call("vault.signin_refreshed", { ticket: "t", itemId: "vit_1", asker: "usr_pat" }), {
     saved: false,
     reason: "gone",
@@ -228,6 +244,25 @@ test("the save of a refreshed CLI sign-in is the host's own call: run as the hos
     );
   }
   assert.deepEqual(touched, [], "none of them ran");
+});
+
+test("who a Forum post tells (forum.told) is answered to the start of agents and to the notices alone; a person, an agent and any other call are refused", async () => {
+  const { invoke } = rig();
+  const cap = "host.hook.call.forum.told";
+  const input = { input: { postId: "pst_1" } };
+  for (const from of ["host.hook.consumer.engine.forum_posted", "host.hook.consumer.notifications.fanout"]) {
+    touched.length = 0;
+    const r = await invoke(cap as never, input, { space: "spc_t", principal: { kind: "service", id: "svc_host" }, origin: "hook", depth: 1, callerCap: from } as unknown as CtxSeed);
+    assert.deepEqual([(r as { output?: unknown }).output, touched], [{ done: true }, ["told"]], from);
+  }
+  touched.length = 0;
+  for (const seed of [
+    { principal: { kind: "person", id: "usr_admin" }, origin: "user", depth: 0 },
+    { principal: { kind: "person", id: "usr_admin" }, origin: "user", depth: 1, callerCap: "forum.read" },
+    { principal: { kind: "agent", id: "agt_1" }, origin: "mcp", depth: 1, callerCap: "host.hook.consumer.chat.anything" },
+  ])
+    await assert.rejects(invoke(cap as never, input, { space: "spc_t", ...seed } as unknown as CtxSeed), (e) => code(e) === "permission.no_grant");
+  assert.deepEqual(touched, []);
 });
 
 test("cutting an agent's workspace from a project (terminal.workspace_revoke) runs only as a nested call from projects.members.remove or projects.teammates.remove; any other caller is refused", async () => {
@@ -315,4 +350,9 @@ test("what a fresh start would take is told only to its printout, which only the
 
 test("whether an erased chat was open is told only to the two jobs that make a project's new chat", () => {
   assert.deepEqual(MODULE_PATH_CALL["chat.was_open"], ["host.hook.consumer.projects.new_chat", "host.hook.call.projects.new_chats"]);
+});
+
+test("only the fresh start may ask for the new chats of projects, and tell tasks which chats went", () => {
+  for (const call of ["projects.new_chats", "tasks.chats_gone"])
+    assert.deepEqual(MODULE_PATH_CALL[call], ["host.hook.periodic.agents.erase_job"], call);
 });

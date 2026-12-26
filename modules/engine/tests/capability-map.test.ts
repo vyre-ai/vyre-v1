@@ -1,4 +1,4 @@
-// The capability map: every tool it names exists, every area of the catalog has a line, it stays about a page, and it rides in the stable rules section of every turn.
+// The capability map: every tool and kind it names exists, every area of the catalog has one, it stays short, and it rides in the stable rules section of every turn.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -12,43 +12,31 @@ const tools = (
 ).tools;
 const names = new Set(tools.map((t) => t.name));
 
-test("every tool the map names is a real tool", () => {
-  const named = [...new Set(CAPABILITY_MAP.match(/\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b/g) ?? [])];
-  assert.ok(named.length > 100, `${named.length} names`);
+/** What the map names: whole tools ("search_query") and the beginnings of a kind ("mail_"). */
+const said = [...new Set(CAPABILITY_MAP.match(/\b[a-z]+(?:_[a-z]+)*_?(?=[\s,.;:)])/g) ?? [])].filter((w) => w.includes("_"));
+const kinds = said.filter((w) => w.endsWith("_"));
+/** The client's own way to call a found tool (agent/src/mcp/server.ts), not one of the catalog. */
+const CLIENT = "use_tool";
+
+test("every tool and every kind the map names is real", () => {
+  assert.ok(kinds.length > 40, `${kinds.length} kinds`);
   assert.deepEqual(
-    named.filter((n) => !names.has(n)),
+    said.filter((w) => w !== CLIENT && !(w.endsWith("_") ? tools.some((t) => t.name.startsWith(w)) : names.has(w))),
     [],
   );
 });
 
-test("it is about a page: 1.0k to 1.6k tokens", () => {
+test("it is short: under 450 tokens", () => {
   const t = estimateTokens(CAPABILITY_MAP);
-  assert.ok(t >= 1000 && t <= 1600, `${t} tokens`);
-  console.log(`capability map: ${CAPABILITY_MAP.length} characters, about ${t} tokens`);
+  assert.ok(t > 200 && t < 450, `${t} tokens`);
 });
 
-test("every area an agent works in has tools named, and each line names the tools a task starts with", () => {
-  const named = new Set(CAPABILITY_MAP.match(/\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b/g) ?? []);
-  for (const set of [
-    "inbox",
-    "files",
-    "records",
-    "memory",
-    "tasks",
-    "vault",
-    "chats",
-    "agents",
-    "automations",
-    "computer",
-    "terminal",
-    "sites",
-  ]) {
+test("every area an agent works in has a kind named", () => {
+  for (const set of ["inbox", "files", "records", "memory", "tasks", "vault", "chats", "agents", "automations", "computer", "terminal", "sites"])
     assert.ok(
-      tools.some((t) => t.toolset === set && named.has(t.name)),
-      `no tool of ${set}`,
+      tools.some((t) => t.toolset === set && kinds.some((k) => t.name.startsWith(k))),
+      `no kind of ${set}`,
     );
-  }
-  for (const line of CAPABILITY_MAP.split("\n").slice(1)) assert.match(line, /^- [A-Z][^:]*: .*_.*\.$/, line);
 });
 
 test("it is in the stable rules section of a turn's context", async () => {

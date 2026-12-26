@@ -414,3 +414,19 @@ test("nobody takes off or rewrites the mark that only the owner may answer with 
     await d.stop();
   }
 });
+
+test("an agent's first call of its own work and what waits for it runs: a CLI engine can only call what its list holds", async () => {
+  const d = await boot(seededDir(), null);
+  try {
+    const id = await makeAgent(d, "Lister", "You answer intake questions.");
+    const s = await session(d, id, "lister");
+    const listed = await s.listed();
+    for (const name of ["tasks_my_work", "tasks_needs_you"]) {
+      assert.ok(listed.includes(name), `${name} is listed`);
+      const r = await s.tool(name);
+      assert.notEqual(r.isError, true, JSON.stringify(r.content));
+    }
+  } finally {
+    await d.stop();
+  }
+});

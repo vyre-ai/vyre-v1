@@ -11,7 +11,7 @@ Make a project: the record, exactly one channel and one folder (Projects/<name>)
 | Grant level | edit |
 | Risk | medium |
 | Resource | record (create under /type) |
-| Gate | none |
+| Gate | authority (access) when gate.new_project(input) |
 | Idempotency | key |
 | Offline | online |
 | Audit | none |

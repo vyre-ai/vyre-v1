@@ -86,7 +86,7 @@ test("a side question that did not go out is in its own chat when another was op
 
 /** What the "What should it keep?" box shows in the chat that is open. */
 async function keepBox(room: Room): Promise<{ value: string; type(words: string): void }> {
-  if (room.state.pop !== "model") await room.act("pop", { kind: "model" });
+  if (room.state.pop !== "ai") await room.act("pop", { kind: "ai" });
   const box = findAll(room.tree(), (v) => v.attrs?.["id"] === "rm-keep")[0]!;
   return { value: String(box.attrs?.["value"] ?? ""), type: (words) => void room.input(`own:${box.data!["own"]}`, words) };
 }

@@ -11,7 +11,7 @@ import { createSampleVault } from "../layout/sample.ts";
 import { ProviderPage } from "../providers/index.ts";
 import { withProviders } from "../providers/sample.ts";
 import type { Provider } from "../layout/model.ts";
-import { fireUp } from "../../chats/sidebar/chats-open.support.tsx";
+import { fireUp } from "../../../onboarding/test-dom.ts";
 import type { Node } from "../../../onboarding/test-dom.ts";
 import { setArmDelay } from "../../../../../../ui/src/InlineConfirm/index.tsx";
 

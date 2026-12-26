@@ -120,3 +120,19 @@ test("the running account, every account with its models, usability and limits (
   assert.match(text, /Codex: cannot run here: Your Codex sign-in is locked on this server\./);
   assert.match(text, /Today: 1 turn, 60k new in, 940k cached, 8\.3k out/);
 });
+
+test("in a brand new Space, before any reply was ever recorded, it still answers", async () => {
+  const h = harness();
+  ensureExtra(h.db);
+  const ctx = {
+    ...h.ctx,
+    now: () => NOW,
+    principal: { kind: "person", id: "usr_ilian" },
+    async call(cap: string) {
+      return cap === "engine.accounts.list" ? { accounts: [GO] } : { session: null, week: null };
+    },
+  } as unknown as EngineCtx;
+  const out = (await selfAi(ctx, {})) as { accounts: unknown[]; use: { today: { turns: number } } };
+  assert.equal(out.accounts.length, 1);
+  assert.equal(out.use.today.turns, 0);
+});

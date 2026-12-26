@@ -1245,6 +1245,7 @@ test("the server may give a project's people the chat it just made for them, onl
   };
   assert.equal(await tryIt({}), "no error", "both people get it");
   assert.equal(await tryIt({ callerCap: "host.hook.call.projects.new_chats" }), "no error");
+  assert.equal(await tryIt({ callerCap: "host.hook.periodic.projects.finish_begun" }), "no error", "the job that finishes one that stopped half way");
   for (const [why, got] of [
     ["another job", await tryIt({ callerCap: "projects.members.set" })],
     ["another module under the same name", await tryIt({ callerModule: "app_x" })],

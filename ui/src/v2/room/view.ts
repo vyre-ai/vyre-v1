@@ -1,6 +1,5 @@
 // The room as trees. Same DOM classes as the prototype (head, msg, note, askc, comp), scoped under .v2-room by room.css.
-import { compactingLine, fullBlock, nearlyFull } from "./full.ts";
-import { modelMenu } from "./model-menu.ts";
+import { HUDDLE_PATHS } from "../faces/huddle.ts";
 import { said, unsent } from "../outbox.ts";
 import { firstWords } from "./first.ts";
 import type { PauseState } from "../pause.ts";
@@ -16,19 +15,18 @@ import type { Block, Composer, Message, Person, ProjectInfo, RoomHead, Thread, T
 import type { GuestLevel } from "./guest.ts";
 import type { HoldView } from "./hold.ts";
 import { accessView } from "./access.ts";
-import { invitedViews } from "./invited.ts";
 import type { InvitedLinks } from "./invited.ts";
 import { needView } from "./needs.ts";
 import { absentView } from "./absent.ts";
 import type { Absent } from "./absent.ts";
-import { kidsView, nowView, sideView, unaskedView, unledView } from "./side.ts";
-import { draftView, goalButtons, pausedView } from "./start.ts";
+import { kidsView, sideView, unaskedView, unledView } from "./side.ts";
+import { goalButtons } from "./start.ts";
+import { composerView } from "./composer.ts";
 import { emptyView } from "./empty.ts";
-import { asideView } from "./aside.ts";
 import type { Aside } from "./aside.ts";
 import { queuedView } from "./queued.ts";
 import { waitingForLead } from "./unled.ts";
-import { editBox, editing, goneRow, msgBar, quoted, quoteLine } from "./msg-view.ts";
+import { editBox, editing, goneRow, msgBar, quoted } from "./msg-view.ts";
 import type { MsgUi } from "./msg.ts";
 import { h, textWithLinks } from "./vnode.ts";
 import { chipOf, sizeWords } from "../file-chips.ts";
@@ -64,7 +62,9 @@ export interface RoomState {
   fit: HeadFit;
   compName: boolean;
   menu: { open: boolean; filter: string; sel: string | null; doneOpen: boolean };
-  pop: null | "model" | "account" | "lead" | "first-lead";
+  pop: null | "ai" | "lead" | "first-lead";
+  /** the AI menu while it is open: the account shown open, the models of the others, and how much of each limit is used */
+  ai?: { open: string; lists: Record<string, Composer["models"] | "failed">; used: Record<string, { pct: number; resetsAt?: number }> };
   openNotes: Record<string, boolean>;
   /** what is typed in the model menu and whether "All models" was pressed; gone when it closes */
   picker?: { find: string; all: boolean };
@@ -156,6 +156,9 @@ const ICONS: Record<string, string[]> = {
   check: ["M5 12l5 5 9-10"], more: ["M6 12h.01", "M12 12h.01", "M18 12h.01"],
 };
 
+const huddleSign = (): VNode =>
+  h("svg", { svg: true, cls: "i hu", attrs: { viewBox: "0 0 24 24", fill: "currentColor", "fill-rule": "evenodd", "aria-hidden": "true" } }, HUDDLE_PATHS.map((d) => h("path", { svg: true, attrs: { d } })));
+
 export function icon(name: string): VNode {
   return h(
     "svg",
@@ -222,7 +225,7 @@ export function headView(s: RoomState): VNode {
     fit.state && hd.state ? h("span", { cls: "rm-state" }, hd.state) : null,
     fit.number && hd.number ? h("span", { cls: "rm-num" }, hd.number) : null,
     ),
-    h("div", { cls: "rm-right" }, s.view && !s.gone ? iconButton("cmopen", "Chat options", "more", { attrs: { "aria-expanded": String(!!s.chat) } }) : null, chatPanel(s.chat), s.pause?.may && s.pause.live ? h("button", { cls: "rm-hud", act: "pause", attrs: { type: "button", title: "Nothing new starts until it carries on" } }, "Pause") : null, s.head ? iconButton("copyctx", "Copy context", "copy", { cls: "rm-copy" }) : null, s.view ? h("button", { cls: "rm-hud", act: "huddle", attrs: { type: "button", "aria-label": "Huddle", title: "Huddle" } }, icon("mic"), h("span", null, "Huddle")) : null),
+    h("div", { cls: "rm-right" }, s.view && !s.gone ? iconButton("cmopen", "Chat options", "more", { attrs: { "aria-expanded": String(!!s.chat) } }) : null, chatPanel(s.chat), s.pause?.may && s.pause.live ? h("button", { cls: "rm-hud", act: "pause", attrs: { type: "button", title: "Nothing new starts until it carries on" } }, "Pause") : null, s.head ? iconButton("copyctx", "Copy context", "copy", { cls: "rm-copy" }) : null, s.view ? h("button", { cls: "rm-hud", act: "huddle", attrs: { type: "button", "aria-label": "Huddle", title: "Huddle" } }, huddleSign()) : null),
     s.menu.open ? menuView(s) : null,
   );
 }
@@ -458,98 +461,6 @@ export function askView(s: CardState, a0: Extract<Message, { k: "ask" }>): VNode
   );
 }
 
-function popView(s: RoomState): VNode | null {
-  const c = s.composer;
-  if (!s.pop || !c || s.pop === "first-lead") return null; // that list opens under the message (side.ts)
-  if (s.pop === "lead")
-    return h("div", { cls: "rm-pop left", attrs: { role: "menu", "aria-label": "Who leads" } }, (s.project?.team ?? []).map((id) => h("button", { cls: "opt" + (c.lead === id ? " on" : ""), act: "choose", data: { kind: "lead", id }, attrs: { type: "button", role: "menuitemradio", "aria-checked": String(c.lead === id) } }, face(s, id, 20), nameOf(s, id), c.lead === id ? icon("check") : null)));
-  if (s.pop === "model") return modelMenu(s, fullBlock(s));
-  const rows = c.accounts.map((a) => ({ id: a.id, t: a.name + " " + a.sub, on: s.account === a.id }));
-  return h("div", { cls: "rm-pop", attrs: { role: "menu", "aria-label": "AI account" } }, rows.map((r) => h("button", { cls: "opt" + (r.on ? " on" : ""), act: "choose", data: { kind: s.pop as string, id: r.id }, attrs: { type: "button", role: "menuitemradio", "aria-checked": String(r.on) } }, r.t, r.on ? icon("check") : null)), h("button", { cls: "opt", act: "ai", attrs: { type: "button", role: "menuitem" } }, "Connect another account"));
-}
-
-export const placeholderFor = (s: RoomState): string => (s.project ? "Message the team" : s.composer?.to ? "Message " + firstName(s, s.composer.to) : s.composer?.lead ? "Message " + firstName(s, s.composer.lead) : s.composer && !s.guest ? "Message the team" : "Message");
-
-/** Who answers. In a project it opens the team, and picking one makes them the lead. */
-function leadView(s: RoomState, lead: string): VNode {
-  const inside = [face(s, lead, 28), s.compName ? h("span", { cls: "ln" }, firstName(s, lead)) : null];
-  const role = s.compName && s.project?.lead === lead ? h("span", { cls: "role" }, "lead") : null;
-  if (!s.project || s.project.team.length < 2) return h("span", { cls: "lead", attrs: { title: nameOf(s, lead) } }, inside, role);
-  return h("button", { cls: "lead pick" + (s.pop === "lead" ? " on" : ""), act: "pop", data: { kind: "lead" }, attrs: { type: "button", id: "rm-lead", "aria-label": "Lead: " + nameOf(s, lead), title: "Who leads", "aria-haspopup": "menu", "aria-expanded": String(s.pop === "lead") } }, inside, s.compName ? h("span", { cls: "role" }, "lead") : null, icon("down"));
-}
-
-/** What waits above the box. While it goes, the one being stored shows it; if it did not go, it is marked and can be tried again. */
-function filesRow(files: File[], up: RoomState["upload"][string] | undefined, sending: boolean): VNode {
-  const at = up?.files[up.stored];
-  const failed = !sending && !!up?.failed;
-  const goes = up?.files.length ?? 0;
-  return h(
-    "div",
-    { cls: "v-chips rm-files" },
-    files.map((f, i) => {
-      const c = chipOf(f);
-      const state = f !== at ? "" : sending ? " going" : failed ? " failed" : "";
-      return h(
-        "span",
-        { cls: "v-chip" + (c.src ? " pic" : "") + state, attrs: { title: c.name } },
-        c.src ? h("img", { attrs: { alt: "" }, draw: { kind: "own", paint: (el) => el.setAttribute("src", c.src as string) } }) : null,
-        h("span", null, c.name),
-        !c.src && c.size ? h("small", null, sizeWords(c.size)) : null,
-        sending ? null : h("button", { act: "drop-file", data: { k: String(i) }, attrs: { type: "button", "aria-label": "Remove " + c.name } }, "\u00d7"),
-      );
-    }),
-    sending ? h("span", { cls: "rm-sending", attrs: { role: "status" } }, goes > 1 && up && up.stored < goes ? `Uploading ${up.stored + 1} of ${goes}` : "Sending\u2026") : null,
-    failed ? h("button", { cls: "v-again", act: "send-files", attrs: { type: "button" } }, "Try again") : null,
-  );
-}
-
-export function composerView(s: RoomState): VNode {
-  const c = s.composer;
-  const working = !!(s.view?.live ?? s.live);
-  const thread = s.view?.thread.id ?? "";
-  const files = s.files[thread] ?? [];
-  const sending = !!s.sending[thread];
-  const canSend = !sending && (s.draft.trim() !== "" || files.length > 0);
-  const stopMode = working && !canSend;
-  // the microphone stands where Send does while the box is empty; while it listens it stays, whatever it has written
-  const listening = !!s.talk?.on;
-  const mic = listening || (!!s.talk?.can && !s.guest && !sending && s.draft.trim() === "" && !files.length);
-  const asks = s.view ? openAsks(s.view.messages.filter((m) => !(m.k === "ask" && (m.need || m.access)) || !!s.holds[m.task ?? ""]?.need || !!s.holds[m.task ?? ""]?.access), (t) => !!s.checking[t] || !!s.holds[t]?.closed) : [];
-  const links = invitedViews(s.links, thread);
-  return h(
-    "footer",
-    { cls: "rm-foot", data: { name: String(s.compName) } },
-    s.notice ? h("div", { cls: "rm-notice", attrs: { role: "status" } }, s.notice) : null,
-    pausedView(s),
-    draftView(s, s.own ?? ""),
-    asks.length || links.length ? h("div", { cls: "rm-asks" }, links, asks.map((a) => askView(s, a))) : null,
-    nowView(s),
-    compactingLine(s),
-    crewView(s),
-    asideView(s),
-    c && files.length ? filesRow(files, s.upload[thread], sending) : null,
-    c ? quoteLine(s) : null,
-    c
-      ? h(
-          "div",
-          { cls: "rm-comp" },
-          c.lead ? leadView(s, c.lead) : null,
-          h("textarea", { cls: "field", attrs: { id: "rm-field", rows: "1", placeholder: placeholderFor(s), "aria-label": placeholderFor(s), autocomplete: "off" } }),
-          iconButton("attach", "Add files", "plus"),
-          c.models.length ? iconButton("pop", nearlyFull(s) === null ? "Model" : `Model, this chat is ${nearlyFull(s)}% full`, "model", { cls: [s.pop === "model" ? "on" : "", nearlyFull(s) === null ? "" : "full"].filter(Boolean).join(" "), data: { kind: "model" }, attrs: { "aria-haspopup": "menu", "aria-expanded": String(s.pop === "model") } }) : null,
-          c.accounts.length ? iconButton("pop", "AI account", "account", { cls: s.pop === "account" ? "on" : "", data: { kind: "account" }, attrs: { "aria-haspopup": "menu", "aria-expanded": String(s.pop === "account") } }) : null,
-          stopMode || (listening && working)
-            ? h("button", { cls: "send stop", act: "stop", attrs: { type: "button", "aria-label": "Stop", title: "Stop" } }, icon("stop"))
-            : mic
-              ? null
-              : h("button", { cls: "send" + (canSend ? "" : " off"), act: "send", attrs: { type: "button", "aria-label": "Send", title: "Send", ...(canSend ? {} : { "aria-disabled": "true" }) } }, icon("up")),
-          mic ? h("button", { cls: "send mic" + (listening ? " on" : ""), act: "talk", attrs: { type: "button", id: "rm-mic", "aria-label": listening ? "Stop listening" : "Talk", title: listening ? "Stop listening" : "Talk", "aria-pressed": String(listening) } }, icon("mic")) : null,
-          popView(s),
-        )
-      : null,
-  );
-}
-
 /** The bar Cmd F opens. The count is written by the mount, which is who sees the words on the page. */
 export function findView(s: RoomState): VNode | null {
   const f = s.find;
@@ -573,3 +484,4 @@ export function roomView(s: RoomState): VNode {
 }
 
 export { COMPOSER_NAME_AT, rowOrder };
+export { placeholderFor } from "./composer.ts";

@@ -1,6 +1,6 @@
 # projects.roles_of
 
-The projects where one person holds a role, and which role, limited to the projects the asker can see
+The projects one person or agent is in and its role there, only those the asker can see
 
 | | |
 |---|---|
@@ -37,6 +37,7 @@ type Out = {
       projectId: string;
       title: string;
       role: "lead" | "member" | "reviewer" | "guest";
+      archived?: boolean;
     }>;
 };
 ```
@@ -59,6 +60,7 @@ type Out = {
   "output": {
     "roles": [
       {
+        "archived": true,
         "projectId": "prj_a1b2c3",
         "role": "lead",
         "title": "example"

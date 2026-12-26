@@ -85,7 +85,8 @@ export interface ViewFile {
   kind: FileKindName;
   size: string;
   place: string;
-  pid: string; // the project the place opens
+  pid: string; // the project the place opens, or the folder when `folder` is set
+  folder?: true;
   vers: Version[]; // newest first
   sg: Suggestion[];
   lead?: string; // one quiet line under the head (pdf, video, audio)

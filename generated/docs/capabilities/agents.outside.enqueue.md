@@ -30,6 +30,7 @@ type In = {
   threadId?: string;
   taskId?: string;
   messageId?: string;
+  postId?: string;
   asker: string;
   title?: string;
   text?: string;
@@ -41,6 +42,7 @@ type In = {
 ```ts
 type Out = {
   queued: boolean;
+  outside?: boolean;
 };
 ```
 
@@ -61,12 +63,14 @@ type Out = {
     "asker": "example",
     "kind": "mention",
     "messageId": "msg_a1b2c3",
+    "postId": "example",
     "taskId": "tsk_a1b2c3",
     "text": "example",
     "threadId": "thr_a1b2c3",
     "title": "example"
   },
   "output": {
+    "outside": true,
     "queued": true
   }
 }

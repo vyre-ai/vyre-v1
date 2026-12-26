@@ -368,10 +368,25 @@ const TASK_EVENTS: ReadonlySet<string> = new Set([
   "task.nudged",
 ]);
 
+/** A Forum post tells the people it names, and the person an agent wrote for when somebody answers that agent. The Forum says who, and asks again whether each may still read it (forum/handlers/told.ts). */
+async function planPost(ctx: NotifCtx, postId: string): Promise<SendIn[]> {
+  // not caught: a Forum that cannot answer now is asked again with the next delivery, or a person is never told
+  const t = (await ctx.call?.("host.hook.call.forum.told", { input: { postId } })) as { by: { kind: string; id: string }; people: Array<{ id: string; answered?: boolean }> } | null | undefined;
+  if (!t || t.people.length === 0) return [];
+  const data = { from: await nameOf(ctx, t.by.id), where: "the Forum", ...(t.by.kind === "agent" ? { agentId: t.by.id } : { fromId: t.by.id }) };
+  return t.people.map((p) => {
+    const kind = p.answered ? "reply.followed" : "mention";
+    // an agent can write many posts in a short time: what it names somebody in is one notice until they look, and it opens the first
+    const one = t.by.kind === "agent" && kind === "mention" ? t.by.id : postId;
+    return { to: p.id, kind, subject: { type: "post", id: postId }, data, collapseKey: `${kind}:${one}` };
+  });
+}
+
 /** Who an event is for and what it says, for the events whose manifest names a notification kind. Undefined means this event files nothing. */
 export function plan(ctx: NotifCtx, e: Ev): Promise<SendIn | SendIn[] | undefined> | SendIn | SendIn[] | undefined {
   const p = e.payload;
   if (TASK_EVENTS.has(e.name)) return planTask(ctx, e);
+  if (e.name === "forum.posted") return planPost(ctx, String(p.postId ?? ""));
   if (e.name === "machine.alert") {
     // one line for each admin; it collapses while the same alert lasts, and the machine page is where it opens
     return adminsOf(ctx).then((to) =>
@@ -695,6 +710,7 @@ export const consumers = {
       "task.completed",
       "task.due",
       "task.nudged",
+      "forum.posted",
       "run.failed",
       "automation.trouble",
       "automation.time_missed",

@@ -1,4 +1,5 @@
 // Drawing the frame's parts: the top line, the wall, and the layers over them (account menu, need-you panel, history list, search).
+import { paintTiles } from "./card.ts";
 import { fileLines } from "./file-line.ts";
 import { moreHtml } from "../more.ts";
 import { moreWindow } from "./stage.ts";
@@ -9,6 +10,7 @@ import { lookNow } from "../look.ts";
 import { accountHtml, addMenuHtml, historyHtml, navHtml, paletteHtml, trayHtml, unreadMenuHtml } from "./panels.ts";
 import { roomPane } from "./stage.ts";
 import { topHtml, wallHtml } from "./view.ts";
+import { recentHtml } from "./recent.ts";
 import type { TopState } from "./view.ts";
 
 export function installRender(app: App): void {
@@ -44,6 +46,8 @@ export function installRender(app: App): void {
   };
   const files = fileLines(app);
   app.dropFileLine = files.stop;
+  /* a tile's picture is drawn to its real width, so again whenever the frame changes size */
+  new ResizeObserver(() => paintTiles(flIn, S.projects)).observe(flIn);
   app.renderWall = () => {
     const sc = flIn.querySelector<HTMLElement>(".x7-screens");
     const left = sc ? sc.scrollLeft : 0;
@@ -53,12 +57,19 @@ export function installRender(app: App): void {
     const day = !!at?.matches(".x7-mday") && flIn.contains(at); // a day has no place in the words
     const [from, to] = typing && at ? [at.selectionStart, at.selectionEnd] : [null, null];
     setHtml(flIn, wallHtml({ projects: S.projects, screens: S.screens, screen: S.screen, openAsk: S.openAsk, checklist: S.checklist, checklistOpen: S.checklistOpen, naming: S.naming, lost: S.lost, fileLine: files.read(), made: S.made, old: S.old, missed: S.missed, now: app.ctx.now(), dashboard: S.dashboard, tasks: app.ctx.older !== undefined, needs: S.read.projects && S.read.needs ? S.counts.needs : null, down: S.read.failed ? (navigator.onLine === false ? "offline" : "failed") : null }));
+    paintTiles(flIn, S.projects);
     const next = flIn.querySelector<HTMLElement>(".x7-screens");
     if (next) next.scrollLeft = left;
     const field = typing ? flIn.querySelector<HTMLInputElement | HTMLTextAreaElement>(typing) : null;
     field?.focus();
     field?.setSelectionRange(from, to);
     if (day) flIn.querySelector<HTMLElement>(".x7-mday")?.focus();
+    app.renderRecent();
+  };
+  app.renderRecent = () => {
+    const go = sg.querySelector<HTMLElement>(".x7-go");
+    /* Home only: the first screen, with no piece of old work open over it */
+    if (go) setHtml(go, S.screen === 0 && !S.old.open ? recentHtml(S.recent, app.field.value, app.ctx.now()) : "");
   };
   /** The need-you panel, the search palette and the history list sit over the frame; drawn after everything else. */
   app.renderLayers = () => {

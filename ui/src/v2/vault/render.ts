@@ -1,5 +1,6 @@
 // The Vault page as markup: a state in, a string out. Every value from data goes through esc().
 // A secret's value is never an input here: an item carries names, hosts, rules and the server's own masked hint.
+import { whoName } from "../../../../lib/who.ts";
 import { keyWhoHtml, type KeyWho, type MayShare } from "../key-who.ts";
 import { castName } from '../cast.ts';
 import type { Allow, Holder, Page, SiteRule, VItem } from "./queries.ts";
@@ -242,7 +243,7 @@ function itemMore(v: View, it: VItem): string {
   return `<div class="vt-more"><div class="vt-fact"><span class="k">What it is</span><div class="v"><span>${esc(it.what || it.short)}</span></div></div>${val}${allowFacts(it)}${wh}${where}
     <div class="vt-fact"><span class="k">Last used</span><div class="v"><span>${esc(it.used || "Not used yet")}</span></div></div>${next}
     ${it.check ? `<button class="vt-go" data-a="check" data-id="${esc(it.id)}"><span>${esc(it.check.line)}</span>${I.chev}</button>` : ""}
-    ${it.learn ? `<button class="vt-go" data-a="learned" data-id="${esc(it.learn)}"><span>${way}</span>${I.chev}</button>` : ""}${(v.secrets[it.id]?.may.change ? historyFacts(v.past[it.id], it.id, (w) => v.page.holders.find((h) => h.id === w)?.name ?? "Someone", v.now) : "") + deleteFacts(v.secrets[it.id], it)}</div>`;
+    ${it.learn ? `<button class="vt-go" data-a="learned" data-id="${esc(it.learn)}"><span>${way}</span>${I.chev}</button>` : ""}${(v.secrets[it.id]?.may.change ? historyFacts(v.past[it.id], it.id, (w) => whoName(w, v.page.holders.find((h) => h.id === w)?.name), v.now) : "") + deleteFacts(v.secrets[it.id], it)}</div>`;
 }
 
 function visaRow(v: View): string {
@@ -283,7 +284,7 @@ export const PHONE_BOX = '<div class="vt-phonebox"><input data-pb="1" placeholde
 
 export function render(v: View): string {
   const T = v.page.items.length;
-  const asked = askRows(v.asks, (id) => v.page.holders.find((h) => h.id === id)?.name ?? "Someone");
+  const asked = askRows(v.asks, (id) => whoName(id, v.page.holders.find((h) => h.id === id)?.name));
   if (!T && !v.page.card && !v.forId) return `<div class="vt-page"><div data-result>${result(v)}</div>${goneLine(v)}${asked}${askCard(v)}${v.cls ? "" : `<p class="vt-hint">Nothing here yet. Paste a key or a sign-in in the box below.</p>`}</div>`;
   if (v.forId) {
     const ctx = v.forId, its = v.page.items.filter((i) => i.uses.some((u) => u.id === ctx)), use = its[0]?.uses.find((u) => u.id === ctx);

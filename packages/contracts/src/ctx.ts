@@ -181,6 +181,8 @@ export interface Ctx {
    * open (lib/audience.ts). Answers yes or no only. Present on a booted daemon; a hand-built test ctx may omit it.
    */
   mayAll?(people: readonly string[], action: { perm: string | null; level: Level }, resource: ResourceRef): boolean;
+  /** May this agent do this while working for this person? Both on their own grants, as when the agent asks itself. Present on a booted daemon; a hand-built test ctx may omit it. */
+  agentMay?(agentId: string, person: string, action: { perm: string | null; level: Level }, resource: ResourceRef): boolean;
   /** May every one of these people read this chat now? A chat answers this itself: an open channel gives nobody a grant of their own. */
   readsChat?(people: readonly string[], chat: ResourceRef): boolean;
   /** Was this chat always this person's alone, with agents? Nobody else ever a member or an author there, or in a chat it came from. Present on a booted daemon; a hand-built test ctx may omit it. */

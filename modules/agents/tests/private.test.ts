@@ -156,3 +156,19 @@ test("a chosen voice can be taken back to automatic, which is what Undo does aft
   assert.equal((await h["agents.update"]!(hn.ctx, { agentId: id, patch: { voice: SPEECH_VOICES[0]!.id } })).agent.voice, SPEECH_VOICES[0]!.id);
   assert.equal((await h["agents.update"]!(hn.ctx, { agentId: id, patch: { voice: "" } })).agent.voice, undefined);
 });
+
+test("an agent in Trash: only the chat module is told, and only for a person who could see it", async () => {
+  const hn = harness();
+  const theirs = (await h["agents.create"]!(hn.ctx, { name: "Diary", idempotencyKey: "diary" })).agent.agentId;
+  const outside = await connect(hn);
+  await h["agents.delete"]!(hn.ctx, { agentId: theirs });
+  await h["agents.delete"]!(hn.ctx, { agentId: outside });
+  const chat = { depth: 1, callerModule: "chat" };
+  const get = (ctx: Harness["ctx"], agentId: string) => refusal(() => h["agents.get"]!({ ...ctx, ...chat } as never, { agentId }));
+  const gone = { code: "validation.not_found", message: "That agent does not exist." };
+  assert.equal((await get(hn.ctx, theirs)).reason, "trash", "its owner is told it is in Trash");
+  assert.equal((await refusal(() => h["agents.get"]!(hn.ctx, { agentId: theirs }))).reason, undefined, "a direct call is not");
+  hn.allowOnly(() => false); // a member nobody shared it with
+  assert.deepEqual(await get(hn.person(LEO), theirs), gone, "somebody else's hidden agent");
+  assert.deepEqual(await get(hn.person(LEO), outside), gone, "somebody else's private agent");
+});

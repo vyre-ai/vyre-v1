@@ -1,6 +1,6 @@
 # access.principals.list
 
-List principals (people, agents, outside actors, services) with roles and groups
+List people and agents, with roles
 
 | | |
 |---|---|
@@ -28,6 +28,8 @@ type In = {
   kind?: "person" | "agent" | "actor" | "service";
   status?: "invited" | "active" | "suspended" | "removed";
   q?: string;
+  ids?: Array<string>;
+  goalId?: string;
   cursor?: string;
   limit?: number;
 };
@@ -70,6 +72,10 @@ type Out = {
   "name": "example",
   "input": {
     "cursor": "example",
+    "goalId": "example",
+    "ids": [
+      "example"
+    ],
     "kind": "person",
     "limit": 1,
     "q": "example",

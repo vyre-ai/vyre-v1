@@ -32,13 +32,8 @@ test("a refused read of a chat just made is not a refusal; of any other chat it 
 
 test("what a chat.start answer names", () => {
   assert.equal(threadOfStart({ thread: { threadId: "thr_1" } }), "thr_1");
-  assert.equal(
-    threadOfStart({ channel: { mainThreadId: "thr_main" } }),
-    "thr_main",
-    "a channel made by channels.create: its main thread",
-  );
   assert.equal(threadOfStart({ helper: { threadId: "thr_helper" } }), "thr_helper", "a helper's thread");
-  assert.deepEqual([...MAKES_A_THREAD].sort(), ["channels.create", "chat.helper.start", "chat.start"]);
+  assert.deepEqual([...MAKES_A_THREAD].sort(), ["chat.helper.start", "chat.start"]);
   assert.equal(threadOfStart({}), null);
   assert.equal(threadOfStart(null), null);
 });

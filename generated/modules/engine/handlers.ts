@@ -27,6 +27,7 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "engine.defaults.set": Handler<"engine.defaults.set", X>;
   "engine.drop_queued": Handler<"engine.drop_queued", X>;
   "engine.health": Handler<"engine.health", X>;
+  "engine.hello": Handler<"engine.hello", X>;
   "engine.helper_models": Handler<"engine.helper_models", X>;
   "engine.helpers.change_model": Handler<"engine.helpers.change_model", X>;
   "engine.helpers.status": Handler<"engine.helpers.status", X>;

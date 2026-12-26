@@ -53,3 +53,14 @@ test("a sheet takes the whole window, scrolls inside itself, and keeps a long te
   assert.deepEqual(s.errors(), []);
   await s.close();
 });
+
+test("opening a long cell, or typing in it, leaves every column as wide as it was", async () => {
+  for (const size of [{ width: 1200, height: 700 }, { width: 420, height: 800 }]) {
+    const s = await open(size);
+    const columns = () => s.page.evaluate(() => [...document.querySelectorAll("thead tr:first-child th")].map((c) => Math.round(c.getBoundingClientRect().width)));
+    const before = await columns();
+    await s.click('.ged[data-gr="3"][data-gc="2"]');
+    assert.deepEqual(await columns(), before, `at ${size.width} wide`);
+    await s.close();
+  }
+});

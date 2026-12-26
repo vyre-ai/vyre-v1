@@ -12,17 +12,14 @@ import type { LiveCall, LiveMaps } from "../provider/types.ts";
 import type { Answer, Ask, CatchUp, Hit, LockItem, Project } from "./types.ts";
 import { pauseOf } from "../pause.ts";
 import { undoOf } from "./undo.ts";
-import { personOf } from "./util.ts";
+import { num, personOf, rec, str, type Rec } from "./util.ts";
 import { dateIn, deviceZone } from "../../../../lib/zones.ts";
-import { measureOf } from "./measure.ts";
+import { measureOf, unitOf } from "./measure.ts";
+import { tileFacts } from "./tile-facts.ts";
 import { isKeyAsk } from "../../../../lib/key-command.ts";
 import { forumPostRows } from "../../../../lib/forum-post-rows.ts";
 import { visibleWords } from "../../../../lib/visible-text.ts";
 
-type Rec = Record<string, unknown>;
-const rec = (v: unknown): Rec => (v && typeof v === "object" ? (v as Rec) : {});
-const str = (v: unknown, d = ""): string => (typeof v === "string" ? v : d);
-const num = (v: unknown, d = 0): number => (typeof v === "number" && Number.isFinite(v) ? v : d);
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
 const WORDS: Record<string, string> = { active: "On the way", waiting: "Waiting", stuck: "Stuck", paused: "Paused", done: "Done", missed: "Missed", stopped: "Stopped", draft: "Draft", planning: "Planning" };
@@ -68,6 +65,7 @@ export function projectOf(g: Rec): Project {
     title: str(g.title),
     team,
     ...headOf(g, p, hasNumber, tasks),
+    ...tileFacts(g, p, hasNumber),
     trend: !hasNumber && (OVER[status] || (status === "draft" && tasks <= 1)) ? "" : str(g.state) || WORDS[status] || "",
     ...(status === "draft" ? { draft: true } : {}),
     ...(status === "missed" ? { missed: true } : {}),

@@ -938,6 +938,7 @@ export function stubs(ctx: CallCtx) {
       },
       drop_queued: call("engine.drop_queued"),
       health: call("engine.health"),
+      hello: call("engine.hello"),
       helper_models: call("engine.helper_models"),
       helpers: {
         change_model: call("engine.helpers.change_model"),

@@ -26,7 +26,7 @@ export const SHAPE_WORDS: Record<Shape, string> = {
   agent: "Agent",
   assistant: "Chief of Staff",
   group: "Group chat",
-  channel: "Channel",
+  channel: "Shared chat",
   project: "Project",
   goal: "Goal",
   task: "Needs you",
@@ -38,7 +38,7 @@ export const stateOfItem = (x: Item): WorkState | null =>
 export function tipOf(x: Item): { title: string; who: string } {
   const ws = stateOfItem(x);
   if (ws) return { title: x.title, who: [STATE_MARKS[ws].words, ...(x.sub ? [x.sub] : [])].join(" · ") };
-  const bits: string[] = [x.private === true ? "Private channel" : SHAPE_WORDS[x.shape]];
+  const bits: string[] = [x.private === true ? "Private chat" : SHAPE_WORDS[x.shape]];
   if (x.progress) bits.push(`${x.progress.done} of ${x.progress.total}`);
   if (x.failed !== undefined) bits.push(x.failed === "" ? "Failed" : x.failed);
   else if (x.muted) bits.push("Muted");

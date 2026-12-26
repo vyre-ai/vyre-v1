@@ -53,7 +53,7 @@ const count = (icon: string, n: number, act: string, label: string, amber: boole
   n ? `<button class="hm-c${amber ? ' am' : ''}" data-a="${act}" aria-label="${n} ${E(label)}" title="${n} ${E(label)}">${icon}<b>${n}</b></button>` : '';
 
 export function composer(placeholder: string, draft: string): string {
-  return `<div class="cm vg vg-cap${draft ? ' has' : ''}"><button class="cm-p" data-a="plus" aria-label="Add" title="Add">${I.plus}</button><input data-in="draft" type="text" placeholder="${E(placeholder)}" value="${E(draft)}" enterkeyhint="send" autocomplete="off" autocapitalize="sentences" aria-label="${E(placeholder)}"><button class="snd" data-a="send" aria-label="Send" title="Send">${I.send}</button></div>`;
+  return `<div class="cm v-box${draft ? ' has' : ''}"><div class="cx-words"><textarea class="field" data-in="draft" rows="2" placeholder="${E(placeholder)}" enterkeyhint="send" autocomplete="off" autocapitalize="sentences" aria-label="${E(placeholder)}">${E(draft)}</textarea></div><div class="cx-tools"><button class="cm-p" data-a="plus" aria-label="Add" title="Add">${I.plus}</button><span class="cx-gap"></span><button class="snd" data-a="send" aria-label="Send" title="Send">${I.send}</button></div></div>`;
 }
 
 /** While away: what needs the person, what was done meanwhile (each with Undo), what changed. The check marks it read. */

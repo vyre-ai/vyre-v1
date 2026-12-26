@@ -284,13 +284,13 @@ test("a yes to the whole import covers closing the tables it makes, and nothing 
   assert.equal(await set(yes, { audience: "space" }), true, "opens");
   assert.equal(await set(yes, {}, { adminRule: true }), true, "a rule");
   assert.equal(await set({ ...yes, callerCap: "sync_specs.preview" }), true, "from another step");
-  const other = { ...from("projects", "projects.create"), chatMode: "ask" as const, ...yes };
-  assert.equal(await asks("access.audience_set", follows, other, {}), true, "another follow-up");
+  const other = { ...from("agents", "agents.routine.save"), chatMode: "ask" as const, ...yes };
+  assert.equal(await asks("scheduler.schedule", wake, other, {}), true, "another follow-up");
 });
 
-test("a yes to starting a helper covers making that helper, also after outside words, and nothing else", async () => {
-  const steps = FOLLOW.filter(([, i]) => i === helper || i === mate || i === born);
-  assert.equal(steps.length, 3);
+test("a yes to a helper or a project covers the steps that make it, also after outside words, and nothing else", async () => {
+  const steps = FOLLOW.filter(([, i]) => [helper, mate, born, chat, follows].includes(i as never));
+  assert.equal(steps.length, 5);
   for (const [n, i, s] of steps) {
     const ask = (seed: Partial<CtxSeed>, more: Record<string, unknown> = {}, w: World = {}): Promise<boolean> =>
       asks(n, { ...i, ...more }, { ...s, chatMode: undefined, approvedBy: s.actingFor, ...seed }, w);
@@ -302,9 +302,24 @@ test("a yes to starting a helper covers making that helper, also after outside w
     assert.equal(await ask({ approvedBy: undefined, actingFor: undefined }), true, `${n}: nobody behind the agent`);
     assert.equal(await ask({ depth: 0 }), true, `${n}: the agent's own call`);
     assert.equal(await ask({ callerCap: "chat.post" }), true, `${n}: from another step`);
-    assert.equal(await ask({}, { limits: {} }), true, `${n}: more than a plain helper`);
+    assert.equal(await ask({}, { limits: {} }), true, `${n}: more than the step itself`);
     assert.equal(await ask({}, {}, { adminRule: true }), true, `${n}: a rule`);
   }
+});
+
+test("a yes to a project lets nobody into its chat but the person and their own agents", async () => {
+  const s = { ...from("projects", "projects.create"), chatMode: "ask" as const, approvedBy: "usr_p" };
+  assert.equal(await asks("channels.create", chat, s), false);
+  for (const more of [
+    { visibility: "public" },
+    { memberIds: ["usr_p", "usr_q"] },
+    { agentIds: ["agt_a", "agt_other"] },
+    { leadAgentId: "agt_other" },
+  ])
+    assert.equal(await asks("channels.create", { ...chat, ...more }, s), true, JSON.stringify(more));
+  assert.equal(await asks("channels.create", chat, s, { noReads: true }), true, "the Assistant cannot be looked up");
+  const opens = { resource: follows.resource, audience: "space" };
+  assert.equal(await asks("access.audience_set", opens, s), true, "opens a folder");
 });
 
 test("outside words in the chat stop everything on the list but an import closing its new, empty table: that only hides something, and asking would leave it undone", async () => {

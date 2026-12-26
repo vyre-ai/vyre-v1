@@ -499,7 +499,12 @@ export function useAddSheet(
         d.current.call("threads.agent_settings.set", agentSettingsInput(threadId, agentId, next)),
       ).then(
         () => undefined,
-        () => d.current.toast(`Could not change how ${d.current.nameOf(agentId)} answers. Try again.`),
+        (e: unknown) => {
+          // a refusal says why and who can do it; trying again would not help
+          const why = (e as { error?: { code?: string; message?: string } } | null)?.error;
+          const refused = why?.code === "permission.role_lacks_permission" ? why.message : undefined;
+          d.current.toast(refused || `Could not change how ${d.current.nameOf(agentId)} answers. Try again.`);
+        },
       );
     };
     if (pending.current) clearTimeout(pending.current);

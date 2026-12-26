@@ -4,22 +4,25 @@ import { redact } from "../../../lib/secret-scrub.ts";
 import { agentBound } from "../../../lib/redact.ts";
 import { mayWriteTo, personOf, raise, reach, seesProject, visible } from "../projections.ts";
 import { choose as chooseTopic } from "../topics.ts";
-import type { Chosen, Named, TopicRow } from "../topics.ts";
+import type { Chosen, Named } from "../topics.ts";
 import type { ForumCtx, PostRow, Where } from "../projections.ts";
 import { postOut } from "./read.ts";
-import { checkFiles, keepFiles } from "./files.ts";
+import { checkFiles, storeFiles } from "./files.ts";
 import type { FileIn } from "./files.ts";
 import { announce } from "./announce.ts";
 import { fromOpen } from "./from-open.ts";
 import { cleanChoices, keepChoices } from "./choices.ts";
 import { checkedJobs, hasSkill, keep, ownSkill, writtenBy } from "./teach.ts";
 import type { Job, Teaching } from "./teach.ts";
+import { atOf, whoIsTold } from "./told.ts";
+import type { At, Mention } from "./told.ts";
 
 export interface Words {
   body: string;
   more?: string;
   mark?: "idea" | "fun";
   files?: FileIn[];
+  mentions?: Mention[];
   choices?: string[];
 }
 
@@ -31,7 +34,7 @@ export function words(ctx: ForumCtx, input: Words): { body: string; more: string
   return { body, more };
 }
 
-async function save(ctx: ForumCtx, to: Where & { topicId?: string | null }, under: PostRow | null, input: Words, teaching: Teaching, made?: () => string) {
+async function save(ctx: ForumCtx, to: At & { topicId?: string | null }, under: PostRow | null, input: Words, teaching: Teaching, made?: () => string) {
   const person = personOf(ctx);
   await mayWriteTo(ctx, to);
   const text = words(ctx, input);
@@ -39,6 +42,8 @@ async function save(ctx: ForumCtx, to: Where & { topicId?: string | null }, unde
   const choices = cleanChoices(ctx, input.choices);
   const by = await writtenBy(ctx);
   const open = to.place === "me" ? await fromOpen(ctx) : null;
+  const { told, notTold } = await whoIsTold(ctx, to, person, under, input.mentions ?? []);
+  const fileRows = await storeFiles(ctx, files);
   const at = ctx.now();
   const id = mintId("pst", at).replaceAll("-", "");
   const r: PostRow = {
@@ -56,38 +61,45 @@ async function save(ctx: ForumCtx, to: Where & { topicId?: string | null }, unde
     // a post an agent asked for and a person said yes to is that person's: it does not point others at their chat
     thread_id: ctx.principal.kind === "agent" ? (ctx.thread ?? null) : null,
     ...text,
+    told: told.length ? JSON.stringify(told) : null,
     created_at: at,
     active_at: at,
     from_open: open,
   };
-  if (made) r.topic_id = made();
-  ctx.db.run(
-    "INSERT INTO forum_post (id, root_id, parent_id, place, project_id, person, author_kind, author_id, model, engine, thread_id, body, more, created_at, active_at, mark, topic_id, from_open) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    r.id,
-    r.root_id,
-    r.parent_id,
-    r.place,
-    r.project_id,
-    r.person,
-    r.author_kind,
-    r.author_id,
-    r.model,
-    r.engine,
-    r.thread_id,
-    r.body,
-    r.more,
-    r.created_at,
-    r.active_at,
-    r.mark,
-    r.topic_id,
-    r.from_open,
-  );
-  await keepFiles(ctx, r.id, files);
-  keepChoices(ctx, r.id, choices);
-  keep(ctx, r.root_id, at, by.model, teaching);
-  if (under) ctx.db.run("UPDATE forum_post SET active_at = ? WHERE id = ?", at, r.root_id);
-  announce(ctx, r, "forum.posted");
-  return { post: postOut(ctx, r) };
+  // in one go: a post that is saved is also told of, when the server is killed right here too (host/src/daemon/owed-events.ts)
+  const write = (): void => {
+    if (made) r.topic_id = made();
+    ctx.db.run(
+      "INSERT INTO forum_post (id, root_id, parent_id, place, project_id, person, author_kind, author_id, model, engine, thread_id, body, more, created_at, active_at, mark, topic_id, from_open, told) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      r.id,
+      r.root_id,
+      r.parent_id,
+      r.place,
+      r.project_id,
+      r.person,
+      r.author_kind,
+      r.author_id,
+      r.model,
+      r.engine,
+      r.thread_id,
+      r.body,
+      r.more,
+      r.created_at,
+      r.active_at,
+      r.mark,
+      r.topic_id,
+      r.from_open,
+      r.told,
+    );
+    fileRows(r.id);
+    keepChoices(ctx, r.id, choices);
+    keep(ctx, r.root_id, at, by.model, teaching);
+    if (under) ctx.db.run("UPDATE forum_post SET active_at = ? WHERE id = ?", at, r.root_id);
+    announce(ctx, r, "forum.posted");
+  };
+  if (ctx.db.batch) ctx.db.batch(write);
+  else write();
+  return { post: postOut(ctx, r), ...(notTold.length ? { notTold } : {}) };
 }
 
 export type Aimed = Named & { place: Where["place"] | "topic"; projectId?: string };
@@ -101,7 +113,7 @@ export function placed(ctx: ForumCtx, input: Partial<Aimed>): Aimed["place"] {
 }
 
 /** Where a new post goes, refused when the caller may not name that place. Nothing is saved: `make` creates a topic of a new name. */
-export async function aim(ctx: ForumCtx, input: Aimed): Promise<Where & { topicId: string | null; topic?: TopicRow; make?: () => string }> {
+export async function aim(ctx: ForumCtx, input: Aimed): Promise<At & { topicId: string | null; make?: () => string }> {
   const named = input.topicId !== undefined || input.topic !== undefined;
   if ((input.place === "topic") !== named || (input.topicId !== undefined && input.topic !== undefined))
     raise(ctx, "validation.bad_input", "A topic post names its topic, and only a topic post does.");
@@ -110,8 +122,8 @@ export async function aim(ctx: ForumCtx, input: Aimed): Promise<Where & { topicI
   if (input.projectId !== undefined && !seesProject(ctx, input.projectId))
     raise(ctx, "validation.not_found", "There is no such project.");
   if (input.place !== "topic") return { place: input.place, projectId: input.projectId ?? null, topicId: null };
-  const { topic, make }: Chosen = chooseTopic(ctx, await reach(ctx), input);
-  return { place: topic.audience === "everyone" ? "everyone" : "me", projectId: null, topicId: topic.id, topic, ...(make ? { make } : {}) };
+  const { topic, people, make }: Chosen = chooseTopic(ctx, await reach(ctx), input);
+  return { place: topic.audience === "everyone" ? "everyone" : "me", projectId: null, topicId: topic.id, topic, people, ...(make ? { make } : {}) };
 }
 
 export async function post(ctx: ForumCtx, input: Words & Partial<Aimed> & { skill?: string; jobs?: Job[] }) {
@@ -127,7 +139,7 @@ export async function reply(ctx: ForumCtx, input: Words & { postId: string; jobs
   const under = await visible(ctx, input.postId);
   if (input.jobs?.length && !hasSkill(ctx, under.root_id)) raise(ctx, "validation.bad_input", "There is no skill on that post to give results for.");
   const jobs = input.jobs?.length ? await checkedJobs(ctx, input.jobs, (await visible(ctx, under.root_id)).author_id) : [];
-  return save(ctx, { place: under.place, projectId: under.project_id, topicId: under.topic_id }, under, input, { jobs });
+  return save(ctx, { ...atOf(ctx, under), topicId: under.topic_id }, under, input, { jobs });
 }
 
 export async function react(ctx: ForumCtx, input: { postId: string; reaction: string; on?: boolean }) {

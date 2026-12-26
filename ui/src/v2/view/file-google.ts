@@ -105,6 +105,15 @@ export function gridHtml(f: ViewFile): string {
 const flat = (s: string): string => s.replace(/\s*\n\s*/g, " ");
 
 /** Typing that is left (or ends with Enter) is sent to Google. A refusal keeps what was typed on the page and says why. */
+/** A cell that is about to show all of its words keeps the width it has as one line, so its column neither grows nor collapses. */
+export function holdWidth(box: HTMLElement): void {
+  box.style.whiteSpace = "nowrap";
+  const long = box.scrollWidth > box.clientWidth || (box.textContent ?? "").includes("\n");
+  const width = box.getBoundingClientRect().width;
+  box.style.whiteSpace = "";
+  if (long) box.style.width = `${width}px`;
+}
+
 export function bindGoogle(el: HTMLElement, ctx: () => SurfaceCtx, k: FileScope, signal: AbortSignal): void {
   const sent = new Map<string, string>();
   const say = (words: string): void => {
@@ -146,10 +155,20 @@ export function bindGoogle(el: HTMLElement, ctx: () => SurfaceCtx, k: FileScope,
     }
   };
   el.addEventListener(
+    "focusin",
+    (e) => {
+      const box = closestEl(e.target, ".sh .ged");
+      if (box) holdWidth(box);
+    },
+    { signal },
+  );
+  el.addEventListener(
     "focusout",
     (e) => {
       const box = closestEl(e.target, ".ged");
-      if (box && k.f?.google?.edit) void send(k.f, box);
+      if (!box) return;
+      box.style.width = "";
+      if (k.f?.google?.edit) void send(k.f, box);
     },
     { signal },
   );

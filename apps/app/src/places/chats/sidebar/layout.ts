@@ -63,7 +63,7 @@ export interface LayoutInput {
   failed?: ReadonlySet<SectionId>;
   /** The first read has not answered. */
   loading?: boolean;
-  /** A Personal Space: no Channels, and Team reads "Agents". */
+  /** A Personal Space: no Projects, and Team reads "Agents". */
   personal?: boolean;
   /** A guest sees no Team. */
   guest?: boolean;

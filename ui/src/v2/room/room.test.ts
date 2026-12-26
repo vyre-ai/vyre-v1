@@ -122,15 +122,15 @@ test("a person's message sits on the right, the last one shows who has seen it",
   assert.equal(findAll(q(room, "seen")[0] as VNode, (v) => hasCls(v, "face")).length, 2);
 });
 
-test("the live line shows while an agent works; the composer then offers stop, and a draft turns it back to send", async () => {
+test("the live line shows while an agent works; the composer then offers stop beside send", async () => {
   const { room, sample } = await boot();
   assert.equal(q(room, "live").length, 0);
   await room.act("thread", { id: "list" });
   assert.match(textOf(q(room, "live")[0] as VNode), /Sage is checking 94 new emails, 61 done/);
   assert.equal(acts(room, "stop").length, 1);
-  assert.equal(acts(room, "send").length, 0);
+  assert.equal(acts(room, "send").length, 1);
   room.input("field", "wait");
-  assert.equal(acts(room, "stop").length, 0);
+  assert.equal(acts(room, "stop").length, 1, "stopping stays one press while you write");
   assert.equal(acts(room, "send").length, 1);
   room.input("field", "");
   await room.act("stop");
@@ -195,7 +195,7 @@ test("a chat named like its project is marked, so its name is said once; a chat 
 test("the chat's head has a Huddle button that opens the huddle of this thread", async () => {
   const { room, opened } = await boot();
   const b = q(room, "rm-hud")[0] as VNode;
-  assert.equal(textOf(b), "Huddle");
+  assert.deepEqual([b.attrs?.["aria-label"], b.attrs?.["title"]], ["Huddle", "Huddle"]);
   await room.act("huddle", {});
   assert.deepEqual(opened.at(-1), { kind: "huddle", id: room.state.view!.thread.id, view: "huddle" });
 });

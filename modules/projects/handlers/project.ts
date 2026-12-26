@@ -12,6 +12,7 @@ import {
   addLink,
   addPin,
   allProjects,
+  archivedAt,
   allows,
   buildStages,
   call,
@@ -64,6 +65,7 @@ import {
   attachesOf,
   templateBy,
 } from "../projections.ts";
+import { makesForAPerson, namesOtherAgent, rolesFrom, splitStarters } from "../../../lib/project-starters.ts";
 import { isHostService } from "../../../lib/trust.ts";
 import { oneAtATime as queued } from "../../../lib/one-at-a-time.ts";
 import { asTheChannelIs } from "./channel-now.ts";
@@ -395,9 +397,6 @@ export async function membersSet(ctx: ProjectsCtx, input: In): Promise<unknown> 
 }
 
 /** Take a principal off a project: its grants of this project go, the lead field is cleared if it was the lead, and the project says so. */
-export function removeMember(ctx: ProjectsCtx, p: Project, m: Member): Promise<void> {
-  return oneAtATime(ctx, p.projectId, () => removeMemberNow(ctx, asItIs(ctx, p), m));
-}
 async function removeMemberNow(ctx: ProjectsCtx, p: Project, asked: Member): Promise<void> {
   const m = memberOf(ctx.db, p.projectId, asked.principal) ?? asked; // the role as it stands now, in the queue (a change may have run while this waited)
   for (const r of resourcesOf(ctx, p))
@@ -569,12 +568,8 @@ export async function makeProject(ctx: ProjectsCtx, o: Plan): Promise<Made> {
   const now = ctx.now();
   const projectId = newId("prj", now);
   const maker = me(ctx);
-  const members = new Map<string, Role>();
   const lead = o.lead ?? (maker.startsWith("usr_") ? maker : undefined);
-  if (lead) members.set(lead, "lead");
-  for (const m of o.members) if (!members.has(m.principal) || m.role === "lead") members.set(m.principal, m.role);
-  // whoever makes the project stays on it, even when someone else leads
-  if (maker.startsWith("usr_") && !members.has(maker)) members.set(maker, "member");
+  const members: Map<string, Role> = rolesFrom<Role>(maker, lead, o.members);
   for (const id of members.keys())
     if (!kindOfPrincipal(id))
       raise(ctx, "validation.bad_input", "A person, an agent or a group holds a project role.", { principal: id });
@@ -703,21 +698,41 @@ export async function makeProject(ctx: ProjectsCtx, o: Plan): Promise<Made> {
   return { projectId, recordId, channelId, folderId, ...(closed ? { folderClosed: true } : {}) };
 }
 
-/** Copy the stages and the open tasks of a template project into a new one; dates keep their distance from the template's start. */
-async function copyTemplate(
-  ctx: ProjectsCtx,
-  templateId: string,
-  made: Made,
-  start: number | undefined,
-): Promise<void> {
-  const from = projectBy(ctx.db, templateId);
-  if (!from) return;
-  const fields = await readRecord(ctx, from);
+/** What a copy takes along, read before anything is made. */
+interface CopyFrom {
+  from: Project;
+  fields: Record<string, unknown>;
+  tasks: TaskView[];
+}
+
+/**
+ * The project a new one is copied from, read with the caller's own rights. One they may not see, or one in the Trash, is answered like an id that does not exist.
+ * All of it is read here, before the new project is made, so a refusal leaves no half-made project with the stage names of a closed one (guard, 26 Dec 2026).
+ */
+async function sourceOf(ctx: ProjectsCtx, template: string): Promise<CopyFrom> {
+  const missing = (): never =>
+    raise(ctx, "validation.bad_input", `There is no project template called ${template}.`, { template });
+  const from = template.startsWith("prj_") ? projectBy(ctx.db, template) : undefined;
+  if (!from || !allows(ctx, "view", from.projectId)) return missing();
+  try {
+    return { from, fields: await readRecord(ctx, from), tasks: await loadTasks(ctx, from) };
+  } catch (e) {
+    const code = codeOf(e);
+    if (code === "validation.not_found") return missing();
+    if (code === "permission.no_grant" || code === "permission.not_found")
+      raise(ctx, "permission.no_grant", "You cannot open the page of this project, so you cannot make a copy of it.");
+    throw e;
+  }
+}
+
+/** Copy the open tasks of a template project into a new one, for whoever makes the copy; dates keep their distance from the template's start. */
+async function copyTemplate(ctx: ProjectsCtx, source: CopyFrom, made: Made, start: number | undefined): Promise<void> {
+  const { from, fields } = source;
   const base = msOf(fields["start"]);
   const shift = start !== undefined && base !== undefined ? start - base : 0;
   const plans = plansOf(ctx.db, from.projectId);
   const ids = new Map<string, string>();
-  for (const t of await loadTasks(ctx, from)) {
+  for (const t of source.tasks) {
     if (t.state === "canceled") continue;
     const plan = plans.get(t.taskId);
     const out = await call<{ task?: { id?: string } }>(
@@ -725,9 +740,7 @@ async function copyTemplate(
       "tasks.create",
       clean({
         title: t.title,
-        assigned: t.assigned
-          ? { kind: t.assigned.startsWith("agt_") ? "agent" : "person", id: t.assigned }
-          : { kind: "person", id: me(ctx) },
+        assigned: { kind: "person", id: me(ctx) },
         recordId: made.recordId,
         due: t.due === undefined ? undefined : t.due + shift,
       }),
@@ -756,36 +769,44 @@ async function copyTemplate(
 type Starters = Array<{ principal: string; role: Role }>;
 
 /**
- * An agent never lets other people in: who gets access stays with the person it works for. A project it is asked to make with others in it is made without them, and the answer says who is missing.
+ * An agent never lets others in, people or agents: who gets access stays with the person it works for. A project it is asked to make with others in it is made without them, and the answer says who is missing.
+ * Only the agent itself and the person's own Assistant come in with it, as the Gate lets the project's chat through (host/src/daemon/auto-free.ts).
  * Without this the project's channel waited for a yes that made a channel and no project (lead, 24 Dec 2026).
+ * An agent named as lead comes in as a member and the person leads: refused at the very end, it left a page and a chat behind. Who is in and who is not: lib/project-starters.ts, which the card reads too.
  */
 async function withoutOthers(
   ctx: ProjectsCtx,
-  lead: string | undefined,
-  members: Starters,
+  askedLead: string | undefined,
+  asked: Starters,
 ): Promise<{ lead?: string | undefined; members: Starters; note?: string }> {
   const maker = me(ctx);
-  const other = (id: string): boolean => (id.startsWith("usr_") && id !== maker) || kindOfPrincipal(id) === "group";
-  const out = new Map<string, Role>();
-  if (lead !== undefined && other(lead)) out.set(lead, "lead");
-  for (const m of members) if (other(m.principal) && !out.has(m.principal)) out.set(m.principal, m.role);
-  if (ctx.principal.kind !== "agent" || !maker.startsWith("usr_") || out.size === 0) return { lead, members };
-  // somebody who does not exist is refused as before, not named as missing
-  await vetStarters(ctx, out);
+  if (!makesForAPerson(ctx.principal.kind, maker)) return { lead: askedLead, members: asked };
+  const own = namesOtherAgent(ctx.principal.id, askedLead, asked)
+    ? (await call<{ agentId?: string }>(ctx, "agents.assistant_of", { personId: maker })).agentId
+    : undefined;
+  const { lead, members, missing: out, stay } = splitStarters<Role>({ maker, self: ctx.principal.id, own }, askedLead, asked);
   const nameOf = async (id: string): Promise<string> => {
     if (kindOfPrincipal(id) === "group")
       return (await call<{ group: { name: string } }>(ctx, "access.groups.get", { groupId: id })).group.name;
     const got = await call<{ principal: { name: string } }>(ctx, "access.principals.get", {
-      principal: { kind: "person", id },
+      principal: { kind: id.startsWith("agt_") ? "agent" : "person", id },
     });
     return got.principal.name;
   };
-  const names = await Promise.all([...out.keys()].map(nameOf));
-  const who = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+  const listed = async (ids: string[]): Promise<string> => {
+    const names = await Promise.all(ids.map(nameOf));
+    return names.length === 1 ? names[0]! : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+  };
+  if (out.size === 0 && stay.length === 0) return { lead, members };
+  // somebody who does not exist is refused as before, not named as missing
+  if (out.size > 0) await vetStarters(ctx, out);
+  const person = await nameOf(maker);
+  const led = stay.length === 0 ? "" : ` ${await listed(stay)} ${stay.length === 1 ? "is" : "are"} in it as ${stay.length === 1 ? "a member" : "members"}, and ${lead === undefined || lead === maker ? person : await nameOf(lead)} leads it.`;
+  const missing = out.size === 0 ? "" : ` ${await listed([...out.keys()])} ${out.size === 1 ? "is" : "are"} not in it yet. ${person} can add them under Add people.`;
   return {
-    lead: lead !== undefined && other(lead) ? undefined : lead,
-    members: members.filter((m) => !other(m.principal)),
-    note: `The project is ready. ${who} ${names.length === 1 ? "is" : "are"} not in it yet. ${await nameOf(maker)} can add them under Add people.`,
+    lead,
+    members,
+    note: `The project is ready.${led}${missing}`,
   };
 }
 
@@ -807,11 +828,9 @@ export async function create(ctx: ProjectsCtx, input: In): Promise<unknown> {
       });
   }
   const template = typeof input.template === "string" ? input.template : undefined;
-  const from = template?.startsWith("prj_") ? projectBy(ctx.db, template) : undefined;
-  if (template !== undefined && !from)
-    raise(ctx, "validation.bad_input", `There is no project template called ${template}.`, { template });
+  const source = template === undefined ? undefined : await sourceOf(ctx, template);
   const stages =
-    input.stages !== undefined ? buildStages(ctx, input.stages) : from ? stagesOf(ctx.db, from.projectId) : [];
+    input.stages !== undefined ? buildStages(ctx, input.stages) : source ? stagesOf(ctx.db, source.from.projectId) : [];
   const start = await withoutOthers(ctx, input.lead, (input.members ?? []) as Starters);
   const made = await makeProject(ctx, {
     type: input.type,
@@ -823,11 +842,11 @@ export async function create(ctx: ProjectsCtx, input: In): Promise<unknown> {
     due: input.due,
     stages: stages.map((s) => ({ key: s.key, title: s.title })),
     members: start.members,
-    source: from ? "template" : "new",
+    source: source ? "template" : "new",
     // the record, the folder and the chat are asked for with this key, and there too it is only the caller's own
     key: ownKey(ctx, String(input.idempotencyKey)),
   });
-  if (from) await copyTemplate(ctx, from.projectId, made, input.start);
+  if (source) await copyTemplate(ctx, source, made, input.start);
   // the project starts on the page template: its blocks, made now, authored by whoever made the project
   if (pageTemplate !== undefined) startPage(ctx, made.projectId, pageTemplate);
   const res = clean({ ...made, note: start.note });
@@ -902,8 +921,8 @@ export async function rolesOf(ctx: ProjectsCtx, input: In): Promise<unknown> {
   ensure(ctx.db);
   const who = me(ctx);
   const person = input.personId;
-  if (typeof person !== "string" || !person.startsWith("usr_"))
-    raise(ctx, "validation.bad_input", "That is not a person.");
+  if (typeof person !== "string" || !/^(usr|agt)_/.test(person))
+    raise(ctx, "validation.bad_input", "That is not a person or an agent.");
   const shown = allProjects(ctx.db).filter(
     (p) =>
       memberOf(ctx.db, p.projectId, person) !== undefined &&
@@ -914,7 +933,8 @@ export async function rolesOf(ctx: ProjectsCtx, input: In): Promise<unknown> {
       const fields = await fieldsUnlessGone(ctx, p);
       if (!fields) return undefined;
       const row = projectRow(ctx, p, fields, []);
-      return { projectId: p.projectId, title: row.title, role: memberOf(ctx.db, p.projectId, person)!.role };
+      const archived = archivedAt(ctx.db, p.projectId) !== undefined;
+      return { projectId: p.projectId, title: row.title, role: memberOf(ctx.db, p.projectId, person)!.role, ...(archived ? { archived } : {}) };
     }),
   );
   return { roles: roles.filter((r) => r !== undefined) };

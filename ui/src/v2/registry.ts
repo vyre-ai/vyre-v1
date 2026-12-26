@@ -99,7 +99,7 @@ export function createRegistry(opts: RegistryOptions = {}): Registry {
 /** The app's registry. */
 // the base: shared tokens, then the agent faces' stylesheet every surface draws with
 export const registry: Registry = createRegistry({
-  base: () => Promise.all([import("./tokens.css"), import("./faces/faces.css"), import("./file-chips.css"), import("./key-who.css"), import("./copy-context.css"), import("./at-list.css")]),
+  base: () => Promise.all([import("./tokens.css"), import("./faces/faces.css"), import("./file-chips.css"), import("./composer.css"), import("./key-who.css"), import("./copy-context.css"), import("./at-list.css")]),
 });
 const add = registry.add;
 
@@ -112,7 +112,7 @@ add("forum", "Forum", {
 });
 add("shell", "Shell", {
   load: () => import("./shell/index.ts"),
-  css: () => Promise.all([import("./shell/shell.css"), import("./begin.css")]),
+  css: () => Promise.all([import("./shell/shell.css"), import("./shell/tile.css"), import("./begin.css")]),
   sample: () => import("./shell/sample.ts"),
   live: () => import("./shell/live.ts"),
 });

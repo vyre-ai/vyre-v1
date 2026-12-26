@@ -30,11 +30,7 @@ const search = (permissions: ReadonlySet<string> | undefined) =>
   });
 const keys = (s: ReturnType<typeof search>) => s.actions("").map((a) => a.key);
 
-test("New channel is offered to a person who holds channels.create, and is absent for one who does not", () => {
-  assert.ok(keys(search(new Set(["channels.create"]))).includes("channel.new"));
-  assert.ok(!keys(search(new Set(["chats.create"]))).includes("channel.new"), "a Guest: absent, not disabled");
-});
-
-test("a server that sends no permission list keeps the action (the person is not judged on nothing)", () => {
-  assert.ok(keys(search(undefined)).includes("channel.new"));
+test("nothing offers to make a channel, whatever the person holds", () => {
+  for (const held of [new Set(["channels.create"]), undefined])
+    assert.ok(!search(held).actions("").some((a) => /channel/i.test(a.title)));
 });

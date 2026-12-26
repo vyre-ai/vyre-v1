@@ -40,8 +40,14 @@ test("a real run against a local repo mirrors it, skips absent inputs and warms 
   fs.writeFileSync(path.join(repo, "package.json"), "{}");
   g("add", ".");
   g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x");
+  // A stand-in for docker: it writes down what it is asked to pull and asks no registry.
+  const bin = path.join(root, "bin");
+  const pulls = path.join(root, "pulls.txt");
+  fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, "docker"), `#!/bin/sh\necho "$*" >> "${pulls}"\n`, { mode: 0o755 });
   const env = {
     ...process.env,
+    PATH: `${bin}${path.delimiter}${process.env.PATH}`,
     PREWARM_ROOT: path.join(root, "cache"),
     PREWARM_REPO: repo,
     PREWARM_REF: "main",
@@ -52,6 +58,15 @@ test("a real run against a local repo mirrors it, skips absent inputs and warms 
   assert.match(r.stdout, /^prewarm mirror ok .*cloned/m);
   assert.match(r.stdout, /^prewarm node_modules skip /m);
   assert.match(r.stdout, /^prewarm pass_cache ok /m);
+  const listed = fs
+    .readFileSync(new URL("../../ci/fleet/images.txt", import.meta.url), "utf8")
+    .split("\n")
+    .filter((l) => l && !l.startsWith("#"));
+  assert.deepEqual(
+    fs.readFileSync(pulls, "utf8").trim().split("\n"),
+    listed.map((i) => `pull -q ${i}`),
+  );
+  assert.match(r.stdout, new RegExp(`^prewarm docker ok .*pulled ${listed.length} images`, "m"));
   const again = spawnSync("bash", [script], { env, encoding: "utf8" });
   assert.match(again.stdout, /^prewarm mirror ok .*fetched/m);
 });

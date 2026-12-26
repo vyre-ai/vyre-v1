@@ -55,7 +55,7 @@ test("a channel's pane says what the channel is: name, topic, who can read it, a
     await flush();
     await flush();
     assert.equal(textOf(find(root!, "chat-details-title")), "#launch-week");
-    assert.match(textOf(find(root!, "chat-details-line")), /Private channel\. Only the people in it can read it\./);
+    assert.match(textOf(find(root!, "chat-details-line")), /^Private\. Only the people in it can read it\./);
     assert.equal(textOf(find(root!, "chat-details-topic")), "Everything for the 3 Dec launch");
     assert.match(textOf(find(root!, "chat-details")), /People\s*2/);
     assert.match(textOf(find(root!, "row-chat-person-usr_me")), /You/);
@@ -100,7 +100,7 @@ test("a group chat's pane is the group: its name and who is in it, no channel wo
     assert.equal(find(root!, "chat-details-topic"), null);
     assert.equal(
       detailsLine({ kind: "channel" as const }, { visibility: "public" }),
-      "Channel. Anyone in the Space can join.",
+      "Anyone in the Space can read it.",
     );
   } finally {
     restore();
@@ -168,7 +168,7 @@ test("a private channel is never described as open: no access line while its rea
       },
     });
     await flush();
-    assert.match(textOf(find(waiting!, "chat-details-line")), /Private channel/);
+    assert.match(textOf(find(waiting!, "chat-details-line")), /Only the people in it/);
     const broken = async (cap: string): Promise<unknown> => {
       if (cap === "threads.get") return { thread: thread("channel", "chn_1") };
       throw Object.assign(new Error("The server is busy."), { code: "internal.error" });

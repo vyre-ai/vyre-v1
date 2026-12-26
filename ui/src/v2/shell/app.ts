@@ -16,6 +16,7 @@ import { newStage } from "./stage.ts";
 import type { Pane, Stage, Target } from "./stage.ts";
 import type { Account, Ask, CatchUp, Checklist, Counts, Hit, Project, Screen, ShellCtx, Space, SpaceRef, Surface } from "./types.ts";
 import { composerHtml } from "./view.ts";
+import type { Recent } from "./recent.ts";
 import type { Attach } from "./attach.ts";
 
 type Out<K extends keyof Queries> = Queries[K]["out"];
@@ -64,6 +65,8 @@ export interface ShellState {
   naming: Naming | null;
   /** Work found in the person's old chats. */
   old: OldState;
+  /** the last talks, shown above the box on Home */
+  recent: Recent;
   /** One line on Home when what was asked for could not be opened. */
   lost: string;
   /** Which of the two reads behind Home's headline have answered. */
@@ -110,7 +113,7 @@ export interface App {
   floor: HTMLElement;
   flIn: HTMLElement;
   dock: HTMLElement;
-  field: HTMLInputElement;
+  field: HTMLTextAreaElement;
   /** The files waiting on the one composer. */
   attach: Attach;
   home: HTMLElement;
@@ -127,6 +130,8 @@ export interface App {
   tell(name: string, input?: unknown): Promise<string | null>;
   renderTop(): void;
   renderWall(): void;
+  /** The last talks above the box. */
+  renderRecent(): void;
   /** stops following the file Home has a line about */
   dropFileLine(): void;
   renderLayers(): void;
@@ -197,6 +202,7 @@ export function createApp(el: HTMLElement, ctx: ShellCtx): App {
     checklistOpen: false,
     naming: null,
     old: noOldWork(),
+    recent: { chats: [], people: {} },
     lost: "",
     read: { projects: false, needs: false, failed: false },
     tray: false,
@@ -242,6 +248,7 @@ export function createApp(el: HTMLElement, ctx: ShellCtx): App {
     dropFileLine: none,
     renderTop: none,
     renderWall: none,
+    renderRecent: none,
     renderLayers: none,
     drawPalette: none,
     renderStage: none,

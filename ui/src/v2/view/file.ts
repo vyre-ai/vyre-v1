@@ -1,6 +1,6 @@
 // The file viewer: every kind of file opens as the thing itself, with one sentence for its head (ported from prototypes/next-view/view.js).
 // All state lives inside mountFile. Values from data go through esc(); the preview of an HTML file or a site is a sandboxed frame set by property, never markup.
-import { foldersFor, moveFile } from "./file-move.ts";
+import { foldersFor, moveFile, placed } from "./file-move.ts";
 import { CastName } from '../cast.ts';
 import type { Surface, SurfaceCtx } from "../surface.ts";
 import { AGN, INITIAL, closestEl, esc, motionOK, setMarkup, w } from "./dom.ts";
@@ -15,7 +15,7 @@ import type { SignStrip } from "../sign/strip.ts";
 import { drawFile } from "./file-draw.ts";
 import { bindOther, withLink } from "./file-other.ts";
 import { fileShare } from "./file-share.ts";
-import { bindGoogle } from "./file-google.ts";
+import { bindGoogle, holdWidth } from "./file-google.ts";
 import { follower } from "./file-follow.ts";
 import { recall } from "./file-work.ts";
 import { DataError } from "../provider/types.ts";
@@ -214,7 +214,7 @@ export function mountFile(el: HTMLElement, ctx0: SurfaceCtx): Surface & { hint()
         const id = b.dataset["id"] ?? "";
         switch (a) {
           case "place": S.popen = !S.popen; S.moveto = undefined; break;
-          case "placego": open({ kind: "project", id: F.pid }); S.popen = false; return;
+          case "placego": open({ kind: F.folder ? "files" : "project", id: F.pid }); S.popen = false; return;
           case "moveask":
             S.moveto = null;
             void foldersFor(ctx, F.pid ?? "")
@@ -252,7 +252,12 @@ export function mountFile(el: HTMLElement, ctx0: SurfaceCtx): Surface & { hint()
             break;
           }
           case "tab": S.tab = n; S.cell = null; break;
-          case "whole": b.setAttribute("aria-expanded", String(b.getAttribute("aria-expanded") !== "true")); return;
+          case "whole": {
+            const opened = b.getAttribute("aria-expanded") === "true";
+            if (opened) b.style.width = ""; else holdWidth(b);
+            b.setAttribute("aria-expanded", String(!opened));
+            return;
+          }
           case "cell": {
             S.cell = { tab: S.tab, r: Number(b.dataset["r"]), c: Number(b.dataset["c"]) };
             const tabs = F.sheet ? (S.sg[1] === "accepted" && F.sheet.accepted ? F.sheet.accepted : F.sheet.tabs) : [];
@@ -371,7 +376,7 @@ export function mountFile(el: HTMLElement, ctx0: SurfaceCtx): Surface & { hint()
       el.append(none);
       return;
     }
-    const linked = await withLink(ctx, f);
+    const linked = await withLink(ctx, await placed(ctx.data, f));
     if (left()) return;
     f = linked;
     follow.stop();

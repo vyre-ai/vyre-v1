@@ -352,6 +352,8 @@ export function createToolSession(deps: CallDeps): ToolSession {
           ok: true,
           content: {
             data: {
+              // a short list: the engine refuses a direct call of anything not on it, so the answer says the way in
+              ...(ctx.few ? { hint: "Call any of these that is not in your tool list through use_tool, with its name and arguments." } : {}),
               tools: found.map((f) => ({
                 name: f.name,
                 summary: f.summary,

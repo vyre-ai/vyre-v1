@@ -1286,8 +1286,8 @@ async function filesList(
   const deep = o["deep"] === true;
   if (o["deep"] !== undefined && typeof o["deep"] !== "boolean")
     fail(ctx, "validation.bad_input", "The input is not valid.", { field: "deep" });
-  if (deep && (section !== "space" || folderId !== undefined))
-    fail(ctx, "validation.bad_input", "deep lists the whole Space section: give section space and no folder.", {
+  if (deep && (folderId !== undefined || section === "personal" || section === "shared"))
+    fail(ctx, "validation.bad_input", "deep looks through everything: give no folder, and no section (or section space for the company's files only).", {
       field: "deep",
     });
   const changed = o["changed"] === true;
@@ -1304,6 +1304,9 @@ async function filesList(
 
   if (changed) {
     fileRows = changedFiles(ctx, kind);
+  } else if (!folderId && section !== "shared" && (q !== "" || (deep && section === undefined))) {
+    // a word with no folder given is a search: every folder, at any depth, filtered below like any list
+    ({ folders: folderRows, files: fileRows } = searchRows(ctx, section, q));
   } else if (folderId) {
     // a folder the caller can not see answers like one that is not there, before anything is said about Trash
     if (!mayFind(ctx, "folder", mustFolder(ctx, folderId))) noFolder(ctx, folderId);
@@ -1420,6 +1423,23 @@ function changedFiles(ctx: Ctx, kind: string | undefined): Row[] {
     String(ensurePersonal(ctx).id),
     ...(kind ? [kind] : []),
   );
+}
+
+/**
+ * Every live folder and file under the section asked for (none: the caller's own, the Space's, and other people's for what is shared with the caller), newest first. Agents' own folders and the Agent
+ * template are setup, not work, as in changedFiles. A search gives the folders too, never the top ones. The caller still filters every row by access.
+ */
+function searchRows(ctx: Ctx, section: string | undefined, q: string): { folders: Row[]; files: Row[] } {
+  const roots = section === "personal" ? "id = ?" : section === "space" ? "scope = 'space'" : "1 = 1";
+  const down = `WITH RECURSIVE down(id) AS (
+       SELECT id FROM files_folder WHERE deleted_at IS NULL AND parent_id IS NULL AND ${roots} AND IFNULL(root_key, '') NOT IN ('agents', 'agent_template')
+       UNION ALL SELECT d.id FROM files_folder d JOIN down ON d.parent_id = down.id WHERE d.deleted_at IS NULL
+     )`;
+  const args = section === "personal" ? [String(ensurePersonal(ctx).id)] : [];
+  const files = many(ctx, `${down} SELECT f.* FROM files_file f JOIN down ON down.id = f.folder_id WHERE f.deleted_at IS NULL ORDER BY f.updated_at DESC`, ...args);
+  const folders = q === "" ? [] : many(ctx, `${down} SELECT d.* FROM files_folder d JOIN down ON down.id = d.id WHERE d.parent_id IS NOT NULL ORDER BY d.updated_at DESC`, ...args);
+  const named = (row: Row): boolean => String(row.name).toLowerCase().includes(q);
+  return { folders: folders.filter(named), files: files.filter(named).slice(0, DEEP_MAX) };
 }
 
 async function filesRecent(ctx: Ctx, input: unknown): Promise<{ files: FileOut[] }> {

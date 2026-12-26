@@ -1,8 +1,8 @@
-// What a chat or task call still has to announce. Such a call saves its rows in modules.db while it runs and its events reach events.db only when it is done, so a server killed in between keeps a message nobody was told of, or a task that is listed and that nobody may open (its access is made from its news).
+// What a chat, task or Forum call still has to announce. Such a call saves its rows in modules.db while it runs and its events reach events.db only when it is done, so a server killed in between keeps a message nobody was told of, or a task that is listed and that nobody may open (its access is made from its news).
 // Each event is therefore also written here, in modules.db, the moment the handler makes it (in the same transaction as the message or the task, where the handler uses one). The rows go when the call's commit landed, or when the
 // call failed and announces nothing. Whatever is left at a start was owed by a call that was killed: it is committed then through invoke.commitEvents, under the ids it was made with, so an event that did land is not
 // written a second time. When the log refuses the events and the server goes on (a full disk), the call is tried again here within seconds, and before the next call that changes something, so nobody waits for a
-// restart. Only the calls of the chat and tasks modules and the ones in KEPT. Most hooks make their events again when they run again; one that finds its work done and says nothing the second time belongs in KEPT.
+// restart. Only the calls of the chat, tasks and forum modules and the ones in KEPT. Most hooks make their events again when they run again; one that finds its work done and says nothing the second time belongs in KEPT.
 import type { CapabilityDef } from "../../../packages/contracts/src/types.ts";
 import type { EmitOpts } from "../../../packages/contracts/src/ctx.ts";
 import type { EventEnvelope } from "../../../packages/contracts/src/envelope.ts";
@@ -27,7 +27,7 @@ export interface OwedEvents {
 /** The wait before the log is asked again: doubled each time, up to the longest. */
 const FIRST_RETRY_MS = 1_000;
 const LONGEST_RETRY_MS = 30_000;
-const KEPT_MODULES = new Set(["chat", "tasks"]);
+const KEPT_MODULES = new Set(["chat", "tasks", "forum"]);
 /** Beside those modules': a routine that was started moved its time on, so if nobody hears of the start, that day's work is lost. And a Run that was started: asked again it answers the same Run and tells nobody. */
 const KEPT = new Set([
   "agents.routine.fire",

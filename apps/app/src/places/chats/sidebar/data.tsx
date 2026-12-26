@@ -25,7 +25,6 @@ export interface ChatsNav {
   openSearch(): void;
   openSpaceSwitcher(): void;
   /** Opens the New channel sheet. */
-  openNewChannel(): void;
   /** One goal's page, from its row in the Goals group. */
   openGoal?(goalId: string): void;
   openProject?(projectId: string): void;

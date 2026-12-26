@@ -24,11 +24,15 @@ test("a cut name never splits a word", () => {
   assert.equal(shortName("Supercalifragilistic", 10), "");
 });
 
-test("the name offered is the job's word, else a given name, and never one in use", () => {
+test("the name offered is the job's word, else a short drafted role, else nothing, and never one of ours or one in use", () => {
   const long = "Use for recording transactions, reconciling accounts and keeping the books";
   assert.equal(suggestName(long, []), "Bookkeeper");
   assert.equal(suggestName(long, ["bookkeeper"]), "Bookkeeper 2");
-  assert.equal(suggestName("A hand with everything", ["Nova"]), "Juniper");
+  assert.equal(suggestName("A hand with everything", []), "");
+  assert.equal(suggestName("A hand with everything", [], "all-rounder"), "All-rounder");
+  assert.equal(suggestName("A hand with everything", ["All-rounder"], "all-rounder"), "");
+  assert.equal(suggestName("A hand with everything", [], "Looks after all the odd jobs"), "");
+  assert.equal(suggestName(long, ["bookkeeper", "bookkeeper 2", "bookkeeper 3"]), "");
 });
 
 test("a description cut into a name is told apart from a name a person chose", () => {
@@ -37,4 +41,19 @@ test("a description cut into a name is told apart from a name a person chose", (
   assert.equal(looksLikeDescription("Maya's Assistant", about), false);
   assert.equal(looksLikeDescription("Dex", "Dex sorts the inbox"), false);
   assert.equal(looksLikeDescription("The Night Desk of Harbour and Sons", about), false); // long, and chosen on purpose
+});
+
+test("a job that only writes, reports or keeps papers along the way is not named a writer, an analyst or a lawyer", () => {
+  const flats = "Someone to help with my rental flats: write to the tenants, keep the contracts and report repairs";
+  assert.equal(suggestName(flats, []), "Rent helper");
+  assert.equal(suggestName(`${flats} Helps with writing listings`, ["rent helper"]), "Rent helper 2");
+  assert.equal(suggestName("Someone to help me move house and write to the movers", []), "");
+  assert.equal(suggestName("Water the plants and report what is dry", []), "");
+  assert.equal(suggestName("Someone to write our blog", []), "Writer");
+  assert.equal(suggestName("A bookkeeper for the rental flats", []), "Bookkeeper");
+});
+
+test("a job line that says what the agent does is never offered as its name", () => {
+  for (const line of ["Waters plants", "Does taxes", "Plans trips"]) assert.equal(suggestName(line, [], line), "");
+  assert.equal(suggestName("A hand with everything", [], "Gardener"), "Gardener");
 });

@@ -1,4 +1,5 @@
-// What a chat's own menu offers, the words it asks before acting, and what each press calls. Phone and computer draw it their own way; the list and the words are one.
+// What a chat or channel's own menu offers, the words it asks before acting, and what each press calls. Phone and computer draw it their own way; the list and the words are one.
+import { whoName } from "../../../../lib/who.ts";
 export interface Who {
   id: string;
   name: string;
@@ -16,7 +17,7 @@ export interface ChatFacts {
   people: Who[];
   /** People who could be added. */
   others: Who[];
-  /** Set for a chat that belongs to a project: adding here adds to the project, so `add` is who is not in it yet, and empty for someone who may not manage it. */
+  /** Set for a chat that belongs to a project: adding here adds to the project, so `add` is who is not in it yet, people first and then agents, and empty for someone who may not manage it. */
   project?: { id: string; add: Who[] };
 }
 
@@ -33,13 +34,18 @@ export interface Call {
   input: Record<string, unknown>;
 }
 
-export function factsOf(row: unknown, who: { me: string; names: Record<string, string> }): ChatFacts {
+const ADD_PROJECT = 'Add people and agents';
+
+export function factsOf(row: unknown, who: { me: string; names: Record<string, string>; closed?: readonly string[] }): ChatFacts {
   const t = (row ?? {}) as { threadId?: string; channelId?: string; kind?: string; title?: string; members?: { kind: string; id: string }[]; mayManage?: boolean; project?: { id: string; members: string[]; mayAdd: boolean } };
   const members = (t.members ?? []).filter((m) => m.kind === 'person').map((m) => m.id);
-  const named = (id: string): Who => ({ id, name: who.names[id] ?? 'Someone' });
+  const named = (id: string): Who => ({ id, name: whoName(id, who.names[id]) });
   const pool = Object.keys(who.names).filter((id) => id.startsWith('usr_') && id !== who.me);
   const listed = (ids: string[]): Who[] => ids.map(named).sort((a, b) => a.name.localeCompare(b.name));
   const p = t.project;
+  // a project takes agents too; a private or hidden one is not offered
+  const agents = Object.keys(who.names).filter((id) => id.startsWith('agt_') && !who.closed?.includes(id));
+  const outside = (ids: string[]): Who[] => listed(ids.filter((id) => !p?.members.includes(id)));
   return {
     threadId: String(t.threadId ?? ''),
     ...(t.kind === 'channel' && t.channelId ? { channelId: t.channelId } : {}),
@@ -48,7 +54,7 @@ export function factsOf(row: unknown, who: { me: string; names: Record<string, s
     mayManage: t.mayManage !== false,
     people: members.filter((id) => id !== who.me).map(named),
     others: listed(pool.filter((id) => !members.includes(id))),
-    ...(p ? { project: { id: p.id, add: p.mayAdd ? listed(pool.filter((id) => !p.members.includes(id))) : [] } } : {}),
+    ...(p ? { project: { id: p.id, add: p.mayAdd ? [...outside(pool), ...outside(agents)] : [] } } : {}),
   };
 }
 
@@ -56,7 +62,7 @@ export function actsFor(f: ChatFacts): MenuItem[] {
   const item = (k: ChatAct, label: string): MenuItem => ({ k, label });
   const last = (k: ChatAct, label: string): MenuItem => ({ k, label, danger: true });
   if (f.channelId && !f.joined) return [item('join', 'Join')];
-  const add = (f.project ? f.project.add : f.others).length ? [item('add', 'Add people')] : [];
+  const add = (f.project ? f.project.add : f.others).length ? [item('add', f.project ? ADD_PROJECT : 'Add people')] : [];
   const remove = f.people.length ? [item('remove', 'Remove people')] : [];
   if (f.channelId && !f.mayManage) return [...(f.project ? add : []), last('leave', 'Leave')];
   if (f.channelId) return [item('rename', 'Rename'), ...add, ...remove, last('leave', 'Leave'), last('closechannel', 'Archive')];
@@ -100,7 +106,7 @@ export function callFor(k: ChatAct, f: ChatFacts, value = ''): Call {
 
 /** The actions that need a person picked: who is offered, and what picking them does. */
 export function pickFor(k: ChatAct, f: ChatFacts): { title: string; words: string; list: Who[] } | null {
-  if (k === 'add' && f.project) return { title: 'Add people', words: 'They join the project and can open its chats.', list: f.project.add };
+  if (k === 'add' && f.project) return { title: ADD_PROJECT, words: 'They join the project and can open its chats.', list: f.project.add };
   if (k === 'add') return { title: 'Add people', words: f.channelId ? 'They can read all of it.' : 'The chat becomes a group chat.', list: f.others };
   if (k === 'remove') return { title: 'Remove people', words: 'Press a name to take them out. They lose this chat.', list: f.people };
   return null;

@@ -2,7 +2,7 @@
 // What does not exist yet is listed in GAPS.md, and each such field is left empty here (never the sample), so a real goal never shows invented words.
 import { allowsWords } from "../../../../lib/goal-allows.ts";
 import { pauseOf } from "../pause.ts";
-import { whoName } from "../../../../lib/who.ts";
+import { knowsName, learnNames, whoName } from "../../../../lib/who.ts";
 import { partsIn, validZone } from "../../../../lib/zones.ts";
 import { knowFaces } from "../faces/shapes.ts";
 import type { LiveMap, LiveMaps } from "../provider/types.ts";
@@ -247,8 +247,18 @@ type Named = (k: string) => string;
 /** The agents' names one client has read, and the ids it asked for. Kept by client, so one Space's names never show in another. */
 const books = new WeakMap<Call, { names: Record<string, string>; asked: Set<string> }>();
 
+/** The writers this goal shows whose names no list gives this person: an agent closed to them, or deleted. */
+async function nameWriters(call: Call, ids: string[], goalId: string): Promise<void> {
+  if (!ids.length) return;
+  try {
+    const r = (await call("access.principals.list", { ids, goalId })) as { principals?: { id: string; name: string }[] };
+    learnNames(r.principals ?? []);
+  } catch { // standard-ok: the other names still show
+  }
+}
+
 /** The names of all agents; read again when a goal names an agent that was not asked for yet (one made since). */
-async function namesOf(call: Call | undefined, ids: string[]): Promise<Record<string, string>> {
+async function namesOf(call: Call | undefined, ids: string[], goalId: string): Promise<Record<string, string>> {
   if (!call) return {};
   const book = books.get(call);
   if (book && ids.every((id) => !id.startsWith("agt_") || id in book.names || book.asked.has(id))) return book.names;
@@ -256,6 +266,7 @@ async function namesOf(call: Call | undefined, ids: string[]): Promise<Record<st
     const r = (await call("agents.list", { teammates: "include", limit: 500 })) as { agents?: { agentId: string; name: string; face?: string }[] }; // a goal's agents belong to its project, and are left out unless asked for
     knowFaces(r.agents ?? []);
     const names = Object.fromEntries((r.agents ?? []).map((a) => [a.agentId, a.name]));
+    await nameWriters(call, ids.filter((id) => id.startsWith("agt_") && !(id in names) && !knowsName(id)), goalId);
     books.set(call, { names, asked: new Set([...(book?.asked ?? []), ...ids]) });
     return names;
   } catch { // standard-ok: a goal still opens when the names cannot be read
@@ -278,8 +289,8 @@ async function moneyOf(call: Call | undefined, g: GoalsGet): Promise<SpendAnswer
  * A surface-level answer is built from one goals.get, so a read and the next always agree.
  */
 export function createMaps(own?: Call): LiveMaps {
-  const namer = async (call: Call | undefined, ids: string[]): Promise<Named> => {
-    const d = await namesOf(call, ids);
+  const namer = async (call: Call | undefined, ids: string[], goalId: string): Promise<Named> => {
+    const d = await namesOf(call, ids, goalId);
     return (k) => whoName(k, d[k]);
   };
   const goal: LiveMap = { cap: "goals.get", input: (i) => ({ goalId: (i as { id: string }).id }) };
@@ -290,21 +301,21 @@ export function createMaps(own?: Call): LiveMaps {
         ...goal,
         out: async (a, _i, _also, call = own) => {
           const g = a as GoalsGet;
-          const ids = [...new Set([...idsOf(g), ...g.activity.flatMap((r) => writerOf(r) ?? [])])];
-          const [d, money, stuck, mine] = await Promise.all([namesOf(call, ids), moneyOf(call, g), stuckOf(call, g), mineOf(call, g)]);
+          const ids = [...new Set([...idsOf(g), ...whoWrote(g.activity)])]; // also who signed the latest report
+          const [d, money, stuck, mine] = await Promise.all([namesOf(call, ids, g.goal.id), moneyOf(call, g), stuckOf(call, g), mineOf(call, g)]);
           return { ...snapOf(g, asOf(g), (k) => whoName(k, d[k]), [...ids, ...Object.keys(d)], money), ...(stuck ? { stuck } : {}), mine };
         },
       },
-      "goal.pieces": { ...goal, out: async (a, _i, _also, call = own) => piecesOf(a as GoalsGet, await namer(call, idsOf(a as GoalsGet))) },
+      "goal.pieces": { ...goal, out: async (a, _i, _also, call = own) => piecesOf(a as GoalsGet, await namer(call, idsOf(a as GoalsGet), (a as GoalsGet).goal.id)) },
       "goal.board": {
         cap: "goals.board.list",
         input: (i) => ({ goalId: (i as { id: string }).id }),
-        out: async (a, _i, _also, call = own) => {
+        out: async (a, i, _also, call = own) => {
           const b = a as BoardAnswer;
-          return boardFrom(b, await namer(call, [...b.questions, ...b.decisions, ...b.facts].flatMap((l) => [l.by.id, ...(l.waitingOn ? [l.waitingOn.id] : [])])));
+          return boardFrom(b, await namer(call, [...b.questions, ...b.decisions, ...b.facts].flatMap((l) => [l.by.id, ...(l.waitingOn ? [l.waitingOn.id] : [])]), (i as { id: string }).id));
         },
       },
-      "goal.activity": { ...goal, out: async (a, _i, _also, call = own) => activityOf(a as GoalsGet, await namer(call, [...idsOf(a as GoalsGet), ...whoWrote((a as GoalsGet).activity)])) },
+      "goal.activity": { ...goal, out: async (a, _i, _also, call = own) => activityOf(a as GoalsGet, await namer(call, [...idsOf(a as GoalsGet), ...whoWrote((a as GoalsGet).activity)], (a as GoalsGet).goal.id)) },
       "goal.activity.earlier": {
         cap: "goals.activity",
         input: (i) => ({ goalId: (i as { id: string }).id, before: (i as { before: number }).before, limit: PAGE }),

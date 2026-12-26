@@ -2093,7 +2093,7 @@ function ConversationView(): ReactElement {
     contexts,
     new Set(lead && leadPickOff ? [lead.agentId] : []),
   );
-  // a person @mentioned who is not in a private chat: Add them (the chat becomes a group chat), or start a channel instead
+  // a person @mentioned who is not in a private chat: Add them (the chat becomes a group chat)
   const personMention =
     thread.kind === "chat"
       ? mentionsIn(
@@ -2695,17 +2695,6 @@ function ConversationView(): ReactElement {
                               [
                                 { label: "Add, from now on", checked: true, onSelect: () => addIt(false) },
                                 { label: "Add, with earlier messages", onSelect: () => addIt(true) },
-                                { separator: true },
-                                {
-                                  label: "Start a channel instead",
-                                  onSelect: () =>
-                                    void act
-                                      .startChannel(data, personMention.id, data.newKey())
-                                      .then(
-                                        () => say("Channel started. This chat stays private."),
-                                        fail("Could not start the channel."),
-                                      ),
-                                },
                               ],
                               x,
                               y,

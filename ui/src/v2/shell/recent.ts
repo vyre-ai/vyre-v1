@@ -1,0 +1,27 @@
+// The last three talks above the box on Home: one row each, pressed to go back into it. Typing puts them away.
+import { knownName } from "../faces/shapes.ts";
+import { namedChats } from "./chat-list.ts";
+import type { ChatRow } from "./chat-list.ts";
+import { dayOf } from "./old-work.ts";
+import { esc, faceHtml, personHtml, personOf } from "./util.ts";
+
+const ROWS = 3;
+
+export interface Recent {
+  chats: readonly ChatRow[];
+  people: Readonly<Record<string, string>>;
+}
+
+export function recentHtml(recent: Recent, typed: string, now: number): string {
+  if (typed.trim()) return "";
+  return namedChats(recent.chats, recent.people, "")
+    .slice(0, ROWS)
+    .map((c) => {
+      const row = recent.chats.find((r) => r.id === c.id);
+      const agent = row?.agents[0];
+      const person = recent.people[row?.people[0] ?? ""] ?? "";
+      const who = agent ? (knownName(agent) ?? "") : "";
+      return `<button data-act="recent-open" data-id="${esc(c.id)}" data-t="${esc(c.title)}">${agent ? faceHtml({ id: agent, name: who }, 20) : person ? personHtml(personOf(person, person), 20) : "<i></i>"}<b>${esc(c.title)}</b><span>${esc(who)}</span><em>${esc(dayOf(c.at, now))}</em></button>`;
+    })
+    .join("");
+}

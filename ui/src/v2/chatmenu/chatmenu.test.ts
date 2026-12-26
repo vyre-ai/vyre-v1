@@ -26,6 +26,15 @@ test('the people offered to add are the ones not already in, and never agents', 
   assert.deepEqual(facts(withSam).people, [{ id: 'usr_sam', name: 'Sam' }]);
 });
 
+test('a chat of a project offers people and then agents who are not in it, never a private one, and only to someone who may add', () => {
+  const who = { me: 'usr_me', names: { ...names, agt_ada: 'Ada', agt_in: 'Ina', agt_mine: 'Diary' }, closed: ['agt_mine'] };
+  const of = (mayAdd: boolean): ChatFacts => factsOf(row({ ...channel, mayManage: true, project: { id: 'prj_1', members: ['usr_me', 'usr_sam', 'agt_in'], mayAdd } }), who);
+  assert.deepEqual(of(true).project?.add, [{ id: 'usr_ari', name: 'Ari' }, { id: 'agt_ada', name: 'Ada' }, { id: 'agt_kit', name: 'Kit' }]);
+  assert.ok(actsFor(of(true)).some((a) => a.label === 'Add people and agents'));
+  assert.deepEqual(callFor('add', of(true), 'agt_kit'), { act: 'addProject', input: { projectId: 'prj_1', principal: 'agt_kit', role: 'member' } });
+  assert.ok(!actsFor(of(false)).some((a) => a.k === 'add'));
+});
+
 test('delete, leave and channel archive ask first and say what happens', () => {
   assert.deepEqual(askFor('delete', facts()), { title: 'Delete this chat?', words: 'It is hidden and its agents stop. You can undo this for a while.', yes: 'Delete chat' });
   assert.deepEqual(askFor('leave', facts(withSam)), { title: 'Leave this chat?', words: 'The others keep it. You no longer see it.', yes: 'Leave chat' });

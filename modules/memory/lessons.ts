@@ -33,19 +33,51 @@ const SENTENCES = (s: string): string[] =>
     .split(/(?<=[.!?])\s+|\n+/)
     .map((x) => x.trim())
     .filter((x) => x !== "");
-const NO = /^(?:no|nope|nah)\b[\s,.:;!-]*/i;
+/** A "no" that stands on its own ("No, use euros."). In "No emojis please." it belongs to the word behind it: cut off, the rule would say the opposite. */
+const NO = /^(?:(?:no|nope|nah)(?:\s*[,.:;!\u2013\u2014]+\s*|\s+-+\s+|$)|(?:nope|nah)\s+|no\s+(?=(?:don'?t|do not|never|not|please|that'?s|it'?s|i|you|we)\b))/i;
+/** "No emojis please.", "No calls before nine.": a thing the person does not want. */
+const NONE = /^no\s+\w/i;
+/** Words that open like an order or a rule and are neither ("No need to search.", "Don't worry about it.", "Never got the mail.", "Always a pleasure, thanks!"). */
+const CHATTER =
+  /^(?:no (?:need|problem|worr(?:y|ies)|thanks?|idea|rush|hurry|doubt|way|matter|wonder|luck|clue|longer|pressure|big deal)\b|no (?:news|answer|reply|word)\b.*\b(?:from|yet|so far)\b|no one (?!(?:should|may|must|can)\b)|no (?:changes?|comments?|questions?)(?: from me| needed)?[.!]*$|(?:please )?(?:don'?t|do not) worry\b|never (?:got|had|saw|heard|received|knew|met|was|been)\b|always (?:a pleasure|nice|good to|happy to|glad)\b)/i;
 const REVERSE = /^(?:undo|revert|roll (?:it|that|this) back|take (?:it|that|this) back|put (?:it|that|this) back)\b/i;
 const REFUSE =
-  /^(?:don'?t|do not|never|stop|please (?:don'?t|stop)|not like that|that'?s (?:wrong|not right|not what i)|wrong\b|show me\b.{0,60}\bfirst)/i;
+  /^(?:don'?t|do not|never|stop|please (?:don'?t|do not|never|stop)|not (?:like that|so|too)\b|that'?s (?:wrong|not right|not what i)|wrong\b|show me\b.{0,60}\bfirst)/i;
 const REWRITE =
   /^(?:rewrite|redo|re-?do|make (?:it|that|this)|keep (?:it|them)|shorten|too (?:long|short|formal|casual|wordy)|shorter|instead|actually)\b/i;
+
+/** Words that say a correction holds for later work too, wherever in the message it stands. */
+const LASTING =
+  /\b(?:from now on|going forward|in (?:the )?future|next time|always|never(?! ?mind)|every time|whenever)\b/i;
+const FROM_NOW = /^(?:from now on|going forward|in (?:the )?future|next time)\b[\s,:]*/i;
+/** News, not an order, behind "from now on" ("From now on it is Sara who runs the shop.", "In future years the rent goes up."). */
+const NEWS = /^(?:it|we|the|they|he|she|this|that|there|i|my|our|years?|\w+ (?:is|are|will|may|has|goes|runs))\b/i;
+/** A standing wish that starts with no other sign ("Please always put the number first.", "I always want the short version."). */
+const STANDING = /^(?:please )?always\b|^i (?:always|never) (?:want|need|like)\b|^(?:whenever|every time) you (?!(?:are|have|can|want|like|feel)\b)[^,]{3,60}, \w/i;
+/** A short word before the correction ("Good. But don't send it yet."): the message still starts with the correction. */
+const ACK = /^(?:ok(?:ay)?|thanks?|thank you|good|great|nice|fine|cool|perfect|yes|yeah|hi|hey|hello|sorry|wait)\b.{0,20}$/i;
+
+/** A new request, or a question, before the order: the order behind it is about that request ("Tell me what you found. Do not search again."). A remark before it is not one ("I read it. Too long."). */
+const REQUEST =
+  /\?$|(?:^|[,:]\s*)(?:(?:now|then|next|and|so|ok(?:ay)?|please|just|first)\s+)*(?:(?:can|could|will|would) you|i (?:need|want|would like)|i'?d like|let'?s|add|ask|book|build|call|check|collect|compare|copy|count|create|do|draft|fill|find|fix|get|give|go|help|list|look|make|move|open|pick|plan|post|prepare|pull|put|read|remind|reply|run|schedule|search|send|set|share|show|sort|start|sum|summari[sz]e|tell|translate|try|turn|update|use|write)\b/i;
+/** An order for this moment only: "Do not search again.", "Stop searching.", "Don't do that.", "Not now, skip that one." It is no rule for later work, unless it also says what to do first. */
+const MOMENT =
+  /\b(?:again|any ?more|yet|now|for now|today|tonight|this time|this one|that one)\b|^(?:don'?t|do not|stop|please (?:don'?t|stop))\s+[\w-]+(?:\s+(?:it|that|this|them|these|those))?(?:[\s,]+please)?[.!]*$|^(?:(?:actually|ok(?:ay)?)[\s,]+)?(?:skip|leave|forget|cancel|never ?mind)\b|^actually\b.*\?$|^(?:not like that|wrong|that'?s (?:wrong|not right))[.!]*$|^(?:please )?stop(?: the \w*[^\Ws])?(?:[\s,]+please)?[.!]*$|^(?:the (?:other|first|second|last|next|new|old) \w+|tomorrow|later)[.!]*$/i;
+/** "Not like that. Put the total on top.": the second sentence says how it should be. */
+const NOT_SO = /^not like that[.!]*$/i;
+/** An undo and nothing else ("Undo that, please."): it is about what was just done. */
+const BARE_UNDO = /^\w+(?:\s+(?:it|that|this|them|back|all))*(?:[\s,]+please)?[.!]*$/i;
+/** What makes an order for the moment a way of working: what the agent does before it acts. */
+const FIRST = /\b(?:first|before|without|unless|until)\b/i;
 
 export interface Spotted {
   how: How;
   text: string;
 }
 
-/** What a person's line says about what the agent just did, when it is a correction: the words they used, trimmed to one short lesson. Null when it is not one. */
+/** What a person's line says about what the agent just did, when it is a correction: the words they used, trimmed to one short lesson. Null when it is not one.
+ *  A correction opens the message. An order behind a new request ("Tell me what you found. Do not search again.") is about that request only, and an order for the moment ("Do not search again.") is
+ *  about that moment only: both count only when their words say they last. */
 export function correctionOf(body: string): Spotted | null {
   // a line break ends a sentence (it was collapsed to a space first, so two lines of one message read as one run-on: "...here first And you are not my agent")
   const sentences = SENTENCES(body)
@@ -58,19 +90,26 @@ export function correctionOf(body: string): Spotted | null {
       .replace(/^(?:but|and|so|well)\b[\s,]*/i, "")
       .trim();
     const startsNo = NO.test(s);
-    const how: How | null = REVERSE.test(bare)
+    const act = bare.replace(FROM_NOW, "");
+    if (CHATTER.test(act)) continue;
+    const how: How | null = REVERSE.test(act)
       ? "reverse"
-      : startsNo || REFUSE.test(bare)
+      : startsNo || NONE.test(act) || REFUSE.test(act)
         ? "refuse"
-        : REWRITE.test(bare)
+        : REWRITE.test(act) || STANDING.test(act) || (act !== bare && !NEWS.test(act))
           ? "rewrite"
           : null;
     if (how === null) continue;
+    const lasts = LASTING.test(s);
+    if (!lasts && sentences.slice(0, i).some((x) => !ACK.test(x) && REQUEST.test(x))) continue;
     // the correction and, when it is a short one, the sentence that finishes it ("Don't send it yet. Show me first.")
     const next = sentences[i + 1];
     // two sentences keep their punctuation, so they read as two ("Show me the draft first. And you are not my automation agent."): a sentence the person wrote with none gets its full stop
     const stop = (x: string): string => (/[.!?]$/.test(x) ? x : `${x}.`);
-    const second = next !== undefined && next.length <= 80 && !next.endsWith("?") ? next : "";
+    const passing = (x: string): boolean => MOMENT.test(x) && !LASTING.test(x) && !FIRST.test(x);
+    const second = next !== undefined && next.length <= 80 && !next.endsWith("?") && !passing(next) && !CHATTER.test(next) ? next : "";
+    const moment = how === "reverse" ? BARE_UNDO.test(act) : passing(act) && !(NOT_SO.test(act) && REQUEST.test(second));
+    if (!lasts && moment && !FIRST.test(`${s} ${second}`) && !LASTING.test(second)) continue;
     const text = (second !== "" ? [stop(bare), stop(`${second.slice(0, 1).toUpperCase()}${second.slice(1)}`)] : [bare])
       .join(" ")
       .trim();

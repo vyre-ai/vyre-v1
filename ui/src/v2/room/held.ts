@@ -2,6 +2,7 @@
 // because that file reaches modules that only run on a server (lib/mcp-hubs.ts, lib/hold-words.ts import node:net), and a surface is bundled for the browser.
 import type { Later } from "../../../../lib/later-words.ts";
 import { goalDraftLines, goalTermLines } from "../../../../lib/goal-terms.ts";
+import { cardRows } from "../../../../lib/hold-rows.ts";
 import { readable } from "../../../../lib/hold-fold.ts";
 import { forumPostRows } from "../../../../lib/forum-post-rows.ts";
 import { visibleWords } from "../../../../lib/visible-text.ts";
@@ -31,20 +32,16 @@ export interface Held {
   note?: string;
   /** what the agent wants to do, in the server's words with names (a change of members) */
   wants?: string;
-  /** a change of tables: every change in the names people see, the deletes first */
+  /** what the server wrote for this step, row by row, in the names people see (lib/hold-rows.ts) */
   rows?: { label: string; text: string }[];
 }
-
-/** The rows the server wrote for a change of tables. Any other step shows what it carries. */
-export const rowsOf = (cap: string, rows: unknown): { label: string; text: string }[] =>
-  cap === "schema.apply" && Array.isArray(rows) ? rows.map((r) => ({ label: text(obj(r)["label"]), text: text(obj(r)["text"]) })).filter((r) => r.text !== "") : [];
 
 /** The capability and input a hold's task carries in its first block. */
 export function heldOf(blocks: readonly { type: string; data: unknown }[]): Held {
   const d = obj(blocks[0]?.data);
   const ow = obj(d["outward"]);
   const later = obj(d["later"]);
-  const rows = rowsOf(text(d["cap"]), d["rows"]);
+  const rows = cardRows(d["cap"], d["rows"]);
   return {
     cap: text(d["cap"]),
     act: text(d["act"]),
@@ -137,7 +134,7 @@ export function excerptLines(input: Obj, cap?: string): { label: string; text: s
   // an outside app's tool takes whatever it likes under whatever name: every field it is sent is shown, none passed over for what it is called
   if (cap === "engine.mcp.call" && outsideTool(input)) return outsideLines(input);
   if (cap === "install.apply" && text(obj(input["card"])["name"])) return installLines(input);
-  if (cap === "goals.confirm") return goalTermLines(input["shown"]);
+  if (cap === "goals.confirm" || cap === "goals.resume") return goalTermLines(input["shown"]);
   if (cap === KEY_CAP) return keyCommandRows(input);
   if (cap === "forum.post") return forumPostRows(input);
   const out: { label: string; text: string; whole?: boolean }[] = [];

@@ -31,3 +31,6 @@ export const openers = (v: View): string => {
   if (place === "people") return "Only the people in this topic can open this.";
   return `Everyone who can see ${v.who.projects.get((v.at ? post?.projectId : v.who.scope) ?? "") ?? "this project"} can open this.`;
 };
+
+/** Said after a send when someone named after @ was left out. The words themselves are saved. */
+export const missedOut = (v: View, ids: string[]): string => `Saved. Not told, because this is not open to them: ${ids.map((id) => nameOf(v.who, id)).join(", ")}.`;

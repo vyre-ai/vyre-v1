@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createRoot } from "test-renderer";
 import { find, flush, installDom, mount, press, textOf } from "../../../../../../ui/src/testing/dom.ts";
-import { ChatsSidebar, LegacyChatsSidebar, NEW_SIDEBAR } from "./ChatsSidebar.tsx";
+import { ChatsSidebar } from "./ChatsSidebar.tsx";
 import { PRESENCE_QUIET_MS } from "./SideChats.tsx";
 import type { ChatsSidebarData } from "./data.tsx";
 import type { SideOut, SideRow } from "./side-data.ts";
@@ -91,7 +91,6 @@ function dataFor(answer: SideOut | "loading" | "failed"): ChatsSidebarData {
       openAllAgents() {},
       openSearch() {},
       openSpaceSwitcher() {},
-      openNewChannel() {},
       openTasks() {},
       openNotes() {},
     },
@@ -101,11 +100,6 @@ function dataFor(answer: SideOut | "loading" | "failed"): ChatsSidebarData {
 }
 const html = (a: SideOut | "loading" | "failed"): string =>
   renderToStaticMarkup(<ChatsSidebar data={dataFor(a)} window={{ start: 0, end: 200 }} />).replaceAll("<!-- -->", "");
-
-test("the product shows the new sidebar; the old one is a separate export", () => {
-  assert.equal(NEW_SIDEBAR, true);
-  assert.notEqual(ChatsSidebar, LegacyChatsSidebar);
-});
 
 test("a full Space: Tasks, then Goals, Pinned, Chats, Channels, Team in that order, every row named in words", () => {
   const h = html(FULL);

@@ -7,7 +7,6 @@ export const GATE = {
   /** + on the Space section of Automations, Promote to Space, and changing a Space automation (it opens read-only with Ask an admin) */
   spaceAutomations: "automations.space",
   newChat: "chats.private",
-  newChannel: "channels.create",
   newAgent: "agents.create",
   /** New shared folder in the Vault */
   sharedVault: "vault.shared_create",

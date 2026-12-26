@@ -50,6 +50,7 @@ export interface HarnessOptions {
   now?: number;
   /** give the Gate a way to read as a person; off, it has none */
   readAs?: boolean;
+  inSeat?: GateCtx["inSeat"];
   wordsAlong?: GateCtx["wordsAlong"];
   authorize?: (
     who: { id: string },
@@ -111,10 +112,11 @@ export function harness(o: HarnessOptions = {}) {
       authorize: (action, resource) => ({
         effect: (o.authorize ?? (() => false))(who, action, resource) ? "allow" : "deny",
       }),
-      ...(o.readAs ? { readAs: async (_who, c, input) => {
+      ...(o.inSeat ? { inSeat: o.inSeat } : {}),
+      ...(o.readAs ? { readAs: async (who, c, input) => {
         const fn = callees[c];
         if (!fn) throw Object.assign(new Error(c), { code: "permission.not_found" });
-        return fn(input);
+        return fn(input, who.principal);
       } } satisfies Partial<GateCtx> : {}),
       ...(o.wordsAlong ? { wordsAlong: o.wordsAlong } : {}),
       mayAll: (people, action, resource) => people.every((p) => (o.authorize ?? (() => false))({ id: p, kind: "person" }, action, resource)),

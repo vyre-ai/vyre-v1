@@ -450,7 +450,8 @@ export default defineManifest({
         reviewer: t.opt(assignee),
         approver: t.opt(assignee),
         due: t.opt(ms()),
-        remind: t.opt(t.bool({ description: "For 'remind me at 9': notifies at the due time. Only for the person asking, with due still ahead." })),
+        dueInMinutes: t.opt(t.int({ minimum: 1, maximum: 525600 })),
+        remind: t.opt(t.bool({ description: "Notifies at the due time; the asker only, due ahead." })),
         effort: t.opt(t.int({ minimum: 0 })),
         priority: t.opt(priority),
         labels: t.opt(t.arr(t.str())),
@@ -463,7 +464,7 @@ export default defineManifest({
         parentTaskId: t.opt(id.task),
         dependsOn: t.opt(t.arr(id.task)),
         expiresAt: t.opt(ms()),
-        relevantUntil: t.opt(t.ts({ description: "When it stops mattering" })),
+        relevantUntil: t.opt(t.ts()),
         doneWhen: t.opt(doneWhenText),
         actions: t.opt(t.arr(action)),
         notes: t.opt(t.rec(t.str())), // working notes to start the task with: the brief, what done means, the schema its outputs must match

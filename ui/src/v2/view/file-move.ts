@@ -1,7 +1,8 @@
 // "Move it somewhere else" on the file page: the folders Files offers, listed where it was pressed. A move says where the file went, with Undo.
 import { esc } from "../esc.ts";
-import { COMPANY_ID, isDatabase, loadFront } from "../files/place.ts";
-import type { SurfaceCtx } from "../surface.ts";
+import { COMPANY_ID, isDatabase, loadFront, loadName } from "../files/place.ts";
+import type { SurfaceCtx, SurfaceData } from "../surface.ts";
+import type { ViewFile } from "./types.ts";
 
 export interface Folder {
   id: string;
@@ -55,4 +56,11 @@ export async function moveFile(o: {
         }
       : undefined,
   );
+}
+
+/** A real file arrives with its folder's id only. Its page names that folder, and says "Files" when the folder cannot be read. */
+export async function placed(data: SurfaceData, file: ViewFile): Promise<ViewFile> {
+  if (!file.folder || !file.pid) return file;
+  const name = await loadName(data, file.pid).catch(() => ""); // standard-ok: the page still opens, under the word it already has
+  return name ? { ...file, place: name } : file;
 }

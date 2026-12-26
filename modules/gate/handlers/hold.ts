@@ -13,6 +13,8 @@ import { isOutsideTrigger, readAutomationMark, triggerWords } from "../../../lib
 import { holdSentence, holdShort, holdTitle } from "../../../lib/hold-words.ts";
 import { PLACE_CAPS } from "../../../lib/hold-places.ts";
 import { placeOf } from "./hold-places.ts";
+import { holdRows } from "./hold-rows.ts";
+import { zoneOf } from "./zone-of.ts";
 import { visibleText } from "../../../lib/visible-text.ts";
 import { seatOf } from "../../../lib/whose-list.ts";
 import type { ListedTask } from "../../../lib/whose-list.ts";
@@ -53,6 +55,7 @@ import { dropHold } from "./approve.ts";
 import { askForRest, soFar } from "./many.ts";
 import type { Job } from "./many.ts";
 import { erasedWith, outsideRead, refuseUselessErase } from "./erase-ask.ts";
+import { refuseTakenName } from "./name-taken.ts";
 import { importWords } from "./import-ask.ts";
 import { tableNames } from "../../../lib/table-words.ts";
 
@@ -163,15 +166,6 @@ async function routineChatOf(ctx: GateCtx, input: unknown): Promise<string | und
   } catch {
     // a chat that cannot be read: the question still says there is one, and no name
     return "a private chat";
-  }
-}
-
-/** The time zone a person set for themselves; undefined when they set none or it cannot be read (the question then keeps the routine's own clock). */
-async function zoneOf(ctx: GateCtx, personId: string): Promise<string | undefined> {
-  try {
-    return ((await ctx.call?.("settings.public_of", { personId })) as { timezone?: string } | null)?.timezone;
-  } catch {
-    return undefined;
   }
 }
 
@@ -431,6 +425,7 @@ export async function park(ctx: GateCtx, input: In): Promise<unknown> {
   const rule = theirs ? { ...effective, approvers: "asker", peopleOnly: true, onTimeout: "drop" as const, personOnly: true } : effective;
   const approver = ask ? { kind: "person" as const, id: principal.id } : approverFor(rule.approvers, asker);
   if (input.capName === "agents.delete_for_good" && approver.kind === "person") await refuseUselessErase(ctx, input.input, approver.id);
+  if (principal.kind === "agent" && !ask && approver.kind === "person") await refuseTakenName(ctx, input.capName, input.input, approver.id);
   const expiresAt = now + rule.afterHours * HOUR;
   const backstopAt = now + rule.emailBackstopHours * HOUR;
   const id = newHoldId();
@@ -467,6 +462,9 @@ export async function park(ctx: GateCtx, input: In): Promise<unknown> {
       raise(ctx, "validation.precondition_failed", "Vyre could not tell who or where this is about, so nobody was asked. Check the ids and try again.", { reason: "place_unknown" });
     names.place = place;
   }
+  // a new project or task: every field of it, in names
+  const rows = plain ? undefined : await holdRows(ctx, told.capName, told.input, { approver, maker: input.actingFor ?? principal.id, self: principal });
+  if (rows) names.rows = rows;
   const routine = input.capName === "agents.routine.save";
   if (routine) {
     names.now = ctx.now();
@@ -835,6 +833,14 @@ export async function rulesSet(ctx: GateCtx, input: In): Promise<unknown> {
 
 // ---- crash recovery and member removal ----
 
+/** The names on the card of a hold that is asked again. */
+async function namesAgain(ctx: GateCtx, h: Hold): Promise<HoldNames> {
+  const { cap, input } = laterOf(h.capName, h.input) ?? { cap: h.capName, input: h.input };
+  const names = h.principal.kind === "agent" ? await holdNamesOf(ctx, cap, input) : {};
+  const rows = await holdRows(ctx, cap, input, { approver: h.approver, maker: h.actingFor ?? h.principal.id, self: h.principal });
+  return rows ? { ...names, rows } : names;
+}
+
 /** At boot: a hold whose approved call was running when the process died goes back to held and is marked possibly sent, so the approver checks before sending it again. */
 export async function recover(ctx: Pick<GateCtx, "db" | "now" | "call">): Promise<string[]> {
   const stuck = holdsWhere(ctx.db, "state = 'held' AND sending_at IS NOT NULL");
@@ -861,7 +867,7 @@ export async function recover(ctx: Pick<GateCtx, "db" | "now" | "call">): Promis
                 h.input,
                 undefined,
                 h.id,
-                h.principal.kind === "agent" ? await holdNamesOf(ctx as GateCtx, laterOf(h.capName, h.input)?.cap ?? h.capName, laterOf(h.capName, h.input)?.input ?? h.input) : undefined,
+                await namesAgain(ctx as GateCtx, h),
                 true,
                 h.step ? unnamedReceiver(h.input, h.capName, h.step.filled === true) : undefined,
               ),

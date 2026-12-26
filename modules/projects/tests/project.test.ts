@@ -1016,7 +1016,19 @@ test("roles_of says which role a person holds on which projects, and only the pr
     1,
     "Leo sees his own",
   );
-  await refused(run(h, "projects.roles_of", { personId: "agt_helper" }), "validation.bad_input");
+  await refused(run(h, "projects.roles_of", { personId: "grp_helpers" }), "validation.bad_input");
+});
+
+test("roles_of names an agent's projects too, says which is archived, and still only the ones the asker can see", async () => {
+  const h = harness();
+  const open = await mkProject(h, { title: "Open work" });
+  const old = await mkProject(h, { title: "Old work" });
+  for (const p of [open, old]) await run(h, "projects.members.set", { projectId: p.projectId, principal: "agt_helper", role: "member" });
+  await run(h, "projects.archive", { projectId: old.projectId });
+  const roles = (await run(h, "projects.roles_of", { personId: "agt_helper" })).roles as { title: string; archived?: boolean }[];
+  assert.deepEqual(roles.map((r) => [r.title, r.archived ?? false]).sort(), [["Old work", true], ["Open work", false]]);
+  h.allowOnly(() => false);
+  assert.deepEqual((await run(h, "projects.roles_of", { personId: "agt_helper" }, h.person(MAYA))).roles, [], "a closed project is not named to somebody outside it");
 });
 
 // ---- archive ----

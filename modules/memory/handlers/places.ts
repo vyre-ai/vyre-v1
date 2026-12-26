@@ -1,4 +1,5 @@
 // Memory by place (MEMORY-RULES 1, 3, 9): the Knows tab list of what Vyre remembers in a place, what happens to memory when a message in it is deleted, and when the place is archived or deleted.
+import { forgetTold } from "../told.ts";
 import { actorOf, ensure, makeAccess, orNull, raise, readFact, rowsOf, str } from "../projections.ts";
 import type { Fact, MemCtx } from "../projections.ts";
 import { PLACE_KINDS, diffValue, kindOf, stateOf } from "../place.ts";
@@ -205,10 +206,10 @@ export async function placeArchive(
         "DELETE FROM memory_fact_links WHERE fact_id = ?",
         "DELETE FROM memory_promotions WHERE fact_id = ?",
         "DELETE FROM memory_questions WHERE fact_a = ? OR fact_b = ?",
-        "DELETE FROM memory_pointer_log WHERE ref = ?",
         "DELETE FROM memory_facts WHERE id = ?",
       ])
         ctx.db.run(sql, f.id, ...(sql.includes("fact_a") ? [f.id] : []));
+      forgetTold(ctx.db, f.id);
       try {
         ctx.db.run("DELETE FROM memory_vectors WHERE doc_kind = 'fact' AND doc_id = ?", f.id);
       } catch {

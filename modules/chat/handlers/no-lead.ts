@@ -7,8 +7,7 @@ import type { RouteMention } from "../../../lib/route.ts";
 import { addAgent, agentsModuleSays, agentsOf } from "../projections.ts";
 import type { AgentRec, ChatCtx, ThreadRec } from "../projections.ts";
 import { setMode } from "./g24a.ts";
-import { chainOf, rootOf } from "./may-read.ts";
-import { projectMain } from "./project-main.ts";
+import { chainOf, projectMain, rootOf } from "./may-read.ts";
 
 const PROJECT_CHATS: ReadonlySet<string> = new Set(["channel", "chat", "thread"]);
 

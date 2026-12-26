@@ -13,7 +13,7 @@ import { madeByNow, ownedThings } from "./handlers/owned-things.ts";
 import type { OldChannels } from "../../host/src/seams/old-channels.ts";
 import type { OwnedProject } from "../../host/src/seams/closed-projects.ts";
 import { itemOf, offer } from "./handlers/attach.ts";
-import { newChats, onChatErased } from "./handlers/rechat.ts";
+import { finishNewChats, newChats, onChatErased } from "./handlers/rechat.ts";
 import { projectBy, projectRow, shownFields } from "./projections.ts";
 import type { Ctx } from "../../packages/contracts/src/ctx.ts";
 
@@ -100,6 +100,8 @@ export const periodic = {
   "projects.finish_begun": {
     everyMs: 20_000,
     async run(ctx: Ctx): Promise<void> {
+      // first, because it never throws
+      await finishNewChats(ctx as never);
       await finishBegun(ctx as never);
     },
   },

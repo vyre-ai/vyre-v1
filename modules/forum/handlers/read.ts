@@ -7,6 +7,7 @@ import { choicesOut } from "./choices.ts";
 import { filesOf } from "./files.ts";
 import { mayShow } from "./from-open.ts";
 import { skillOn } from "./teach.ts";
+import { mentionsOf } from "./told.ts";
 
 const LATEST = 2;
 const JOINED = 2;
@@ -22,6 +23,7 @@ export function postOut(ctx: ForumCtx, r: PostRow, withText = false) {
   const files = filesOf(ctx, r.id);
   const skill = skillOn(ctx, r, withText);
   const topic = r.topic_id ? topicRow(ctx, r.topic_id) : undefined;
+  const mentions = mentionsOf(r);
   const choices = choicesOut(ctx, r.id);
   return {
     postId: r.id,
@@ -38,6 +40,7 @@ export function postOut(ctx: ForumCtx, r: PostRow, withText = false) {
     body: r.body,
     ...(r.more ? { more: r.more } : {}),
     ...(r.mark ? { mark: r.mark } : {}),
+    ...(mentions.length ? { mentions } : {}),
     createdAt: r.created_at,
     ...(files.length ? { files } : {}),
     ...(skill ? { skill } : {}),

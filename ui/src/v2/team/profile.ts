@@ -5,6 +5,8 @@ import { esc } from "../esc.ts";
 import { face } from "./face.ts";
 import { initials, stateOf, statusWord } from "./list.ts";
 import type { Everyone, Person, Sheet } from "./model.ts";
+import { projectsLine } from "./projects.ts";
+import type { Free } from "./projects.ts";
 import type { Chat, Line, Model } from "./queries.ts";
 import { ago } from "./when.ts";
 import { workHtml } from "./work.ts";
@@ -19,10 +21,12 @@ export interface Look {
   manage: boolean;
   /** the Remove question is open */
   asking: boolean;
-  /** a role, team or rule box, or the list of models, is open */
-  editing: "" | "role" | "team" | "rule" | "model";
+  /** a role, team or rule box, or the list of models or projects, is open */
+  editing: "" | "role" | "team" | "rule" | "model" | "project";
   /** the models to pick from: none while they are read, "failed" when they could not be */
   models?: Model[] | "failed" | null;
+  /** the projects to add it to */
+  free?: Free;
   teams: string[];
   /** what the agent did, read when Work is opened */
   work: Work;
@@ -113,6 +117,7 @@ function about(sheet: Sheet, everyone: Everyone, l: Look): string {
       : l.editing === "team"
       ? box("team", w.team ?? "", "Team name", l.teams)
       : `<p>${w.team ? "In" : "Not in a"} <button class="w" data-a="edit" data-k="team">${w.team ? esc(w.team) : "team yet"}</button></p>`;
+  const projects = projectsLine(w.name, sheet.projects, !w.assistant, l.editing === "project", l.free ?? null);
   const model = thinks(w, l);
   const computer = w.computer ? "<p>Has a computer of its own</p>" : "";
   const access = w.vaultKeys.length ? `<p>Has access to <span class="wf">${esc(w.vaultKeys.join(", "))}</span></p>` : "";
@@ -121,7 +126,7 @@ function about(sheet: Sheet, everyone: Everyone, l: Look): string {
   const rule = l.editing === "rule" ? box("rule", "", `A rule for ${w.name}, in your own words`, []) : `<p><button class="lk sm" data-a="edit" data-k="rule">Add a rule</button></p>`;
   const made = owner ? `<p>${owner.id === l.me ? "You" : `<button class="lk0" data-a="person" data-id="${esc(owner.id)}">${esc(owner.name)}</button>`} made <bdi>${esc(w.name)}</bdi>.</p>` : "";
   const taught = l.manage ? `<div class="blk"><p class="bt">What you taught <bdi>${esc(w.name)}</bdi></p>${rules || `<p class="bd">Nothing yet.</p>`}${rule}</div>` : "";
-  return `${role}${two(sheet.lines, w.name, l.manage)}<div class="ln">${team}${model}${computer}${access}${mine ? "" : made}${mine && owner ? made : ""}</div>${taught}${skills}${end(sheet, l)}`;
+  return `${role}${two(sheet.lines, w.name, l.manage)}<div class="ln">${team}${projects}${model}${computer}${access}${mine ? "" : made}${mine && owner ? made : ""}</div>${taught}${skills}${end(sheet, l)}`;
 }
 
 function end(sheet: Sheet, l: Look): string {

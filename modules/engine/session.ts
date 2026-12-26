@@ -169,7 +169,7 @@ export interface OpenerHost {
 
 import { PEOPLE_RULE, PROBE_RULE } from "../../lib/probe.ts";
 const MEMORY_RULES =
-  "You remember through Vyre memory. Facts recalled for a message come with their source: say where you know a thing from. Quotes are the exact words people wrote in earlier chats and runs: quote them as written, never reword them, and use memory_quote with a ref to read a whole line or to look for words. Look up with memory_search, save what you learn with memory_remember and cite where it came from, and close a fact that is wrong or no longer true with memory_forget. Memory you cannot see is not yours to guess.";
+  "You remember through Vyre memory. Facts recalled for a message come with their source: say where you know a thing from. Quotes are the exact words people wrote in earlier chats and runs: quote them as written, never reword them, and use memory_quote with a ref to read a whole line or to look for words. Look up with memory_search, save at once, for them only, what the person tells you about themselves or how they want things done (memory_remember, layer person), propose what you only worked out yourself (memory_propose), save for the whole team only when the person says so, cite where it came from, and close a fact that is wrong or no longer true with memory_forget. Memory you cannot see is not yours to guess.";
 
 /**
  * The system prompt of an API-key chat. With the turn context (modules/engine/context.ts) it is the ordered context: identity, rules, where, the memory block, skills, what the agent can do here,
@@ -669,6 +669,7 @@ export function buildNodeOpener(h: OpenerHost, launcher: Launcher): SessionOpene
     placement: "device",
     apiContext: async (spec, input) => {
       if (spec.lean === true) return { system: [{ text: spec.agent.role ?? "", stable: true }], tools: [] }; // a one-shot (memory learning): its own system prompt and nothing else
+      if (spec.tools === "none" && spec.talk) return { system: await system(spec, input), tools: [] }; // a new agent's hello: itself, with nothing to use
       if (spec.tools === "none")
         return {
           system: [
@@ -911,6 +912,7 @@ export function buildOpener(h: OpenerHost): SessionOpener {
     // A session with tools "none" (an automation's AI step) gets no tools and no agent role: its prompt carries everything it needs.
     apiContext: async (spec, input) => {
       if (spec.lean === true) return { system: [{ text: spec.agent.role ?? "", stable: true }], tools: [] }; // a one-shot (memory learning): its own system prompt and nothing else
+      if (spec.tools === "none" && spec.talk) return { system: await system(spec, input), tools: [] }; // a new agent's hello: itself, with nothing to use
       if (spec.tools === "none")
         return {
           system: [

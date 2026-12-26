@@ -100,3 +100,31 @@
 .v2-shell .x7-missed .x7-msay{display:block;margin-top:4px;font-size:var(--fs-14);line-height:20px;font-weight:400;color:var(--ink2);white-space:normal}
 .v2-shell .x7-missed [aria-disabled=true]{opacity:.45;cursor:default}
 .v2-shell .sg-tray .x7-missed .x7-msay{margin-top:10px}
+
+/* Home, the way the drawing next-new-talk has it: a 912 column, three tiles a row, the last talks above the box */
+.v2-shell .sg-floor:has(>.fl-in>.x7-wall){display:flex;flex-direction:column}
+.v2-shell .sg.whole .sg-floor:has(>.fl-in>.x7-wall){margin-bottom:172px;padding-bottom:12px}
+.v2-shell .sg-floor>.fl-in:has(>.x7-wall){width:100%;margin:auto}
+@media (max-width:620px){.v2-shell .sg.whole .sg-floor:has(>.fl-in>.x7-wall){padding-left:12px;padding-right:12px}.v2-shell .x7-wall .x7-sh{margin-left:60px}}
+.v2-shell .sg.whole:has(.x7-go button) .sg-floor:has(>.fl-in>.x7-wall){margin-bottom:264px}
+.v2-shell .x7-wall{max-width:912px}
+.v2-shell .x7-wall .x7-wgrid{grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:auto;gap:24px}
+.v2-shell .x7-wall .x7-wgrid .x7-wg.p{grid-column:auto;grid-row:auto}
+.v2-shell .x7-wall .x7-say{margin:0 0 24px;padding:0 24px;font-size:var(--fs-30);line-height:40px;font-weight:600;letter-spacing:-.024em;text-wrap:balance}
+.v2-shell .sg-dockbar{flex-direction:column;justify-content:flex-end;align-items:center;gap:8px}
+.v2-shell .sg-comp{width:912px}
+.v2-shell .x7-go{display:flex;flex-direction:column;width:912px;max-width:calc(100% - 24px)}
+.v2-shell .x7-go:empty{display:none}
+.v2-shell .x7-go button{display:flex;align-items:center;gap:12px;height:40px;padding:0 24px;border:0;border-radius:14px;background:none;font:inherit;font-size:var(--fs-14);color:var(--ink);text-align:left;cursor:pointer}
+.v2-shell .x7-go button:hover{background:var(--hover)}
+.v2-shell .x7-go button>.v2-faces,.v2-shell .x7-go button>.vfp,.v2-shell .x7-go button>i{flex:none;width:20px;height:20px;margin:0 2px}
+.v2-shell .x7-go b{min-width:0;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.v2-shell .x7-go span{flex:1;min-width:0;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.v2-shell .x7-go em{font-style:normal;color:var(--ink3);font-variant-numeric:tabular-nums}
+.v2-shell .sg:not(.whole) .x7-go{display:none}
+/* the first-run line and the headline start on the tiles' inner edge */
+.v2-shell .x7-wall .x7-first{margin:0 0 20px;padding:0 24px}
+@media (max-width:620px){.v2-shell .x7-wall .x7-first{padding:0 20px}}
+@media (max-height:760px){.v2-shell .x7-go button:nth-child(n+2){display:none}.v2-shell .sg.whole:has(.x7-go button) .sg-floor:has(>.fl-in>.x7-wall){margin-bottom:208px}.v2-shell .x7-wall .x7-say{margin-bottom:16px}}
+@media (max-width:860px){.v2-shell .x7-wall .x7-wgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}}
+@media (max-width:620px){.v2-shell .x7-wall .x7-wgrid{grid-template-columns:minmax(0,1fr)}.v2-shell .x7-wall .x7-say{padding:0 20px;font-size:var(--fs-26);line-height:32px}.v2-shell .x7-go button{padding:0 20px}}

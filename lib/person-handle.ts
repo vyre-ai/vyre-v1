@@ -7,3 +7,11 @@ export const mayMean = (words: string, name: string, id: string): boolean => {
   const said = words.trim().toLowerCase();
   return said !== "" && [handleOf(name, id), name.toLowerCase(), (name.split(" ")[0] ?? "").toLowerCase()].includes(said);
 };
+
+/** The one person these words stand for: their handle, else their name or first name. Null when they fit nobody, or more than one. */
+export const personMeant = (words: string, people: readonly { id: string; name: string }[]): string | null => {
+  const said = words.trim().toLowerCase();
+  const byHandle = people.filter((p) => handleOf(p.name, p.id) === said);
+  const fits = byHandle.length > 0 ? byHandle : people.filter((p) => mayMean(said, p.name, p.id));
+  return fits.length === 1 ? fits[0]!.id : null;
+};

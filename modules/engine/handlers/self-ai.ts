@@ -4,6 +4,7 @@
 //            read as the provider reported them (a Claude Code or Codex sign-in reports its session and week windows with each turn), or plainly "not readable"
 //   use      the asker's own turns today and this month: turns, input (new and cached apart), output and cost
 import { rows, num } from "./extra/util.ts";
+import { ensureInfo } from "./extra/reply-info.ts";
 import type { EngineCtx } from "../projections.ts";
 
 type Obj = Record<string, unknown>;
@@ -31,6 +32,8 @@ const monthStart = (t: number): number => {
 };
 
 function useSince(ctx: EngineCtx, person: string, since: number): Use {
+  // a new Space has recorded no reply yet, so the table may not be there
+  ensureInfo(ctx.db);
   const r = rows(
     ctx,
     `SELECT COUNT(*) AS turns, COALESCE(SUM(u.tokens_in), 0) AS tin, COALESCE(SUM(u.tokens_out), 0) AS tout, COALESCE(SUM(u.cost_micros), 0) AS cost,

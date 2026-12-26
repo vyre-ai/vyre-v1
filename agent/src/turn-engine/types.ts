@@ -399,6 +399,8 @@ export interface TurnInput {
   handover?: { from: string; said: string; steps: readonly string[] };
   /** A note from Vyre for this turn (a held call was answered: modules/engine/held-notes.ts). The engine's input only; never a chat message. */
   notice?: string;
+  /** The waiting notes that are part of `notice`, each on its own: what may be looked up in memory is judged note by note (modules/engine/recall.ts). */
+  notes?: readonly string[];
 }
 
 export interface ResumedCall {
@@ -501,6 +503,8 @@ export interface SessionSpec {
   mode?: ChatMode;
   /** "none": the session has no Vyre tools and no tools of its own (an automation's AI step answers in words and sends nothing). Absent: the agent's tools. */
   tools?: "none";
+  /** With tools "none": still the agent talking as itself, with its own role and the chat (a new agent's hello), not the one-line prompt of an automation step. */
+  talk?: boolean;
   /** The CLI engine's own tools the agent's lists switch off (tools/builtins.ts). An API driver has none of its own and ignores it. */
   builtinsOff?: readonly ("shell" | "read" | "write" | "web_search" | "web_fetch")[];
   /**

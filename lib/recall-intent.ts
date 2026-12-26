@@ -67,6 +67,21 @@ const bare = (s: string): string =>
     .replace(/\s+/g, " ")
     .trim();
 
+/** How much of each end of a pasted message is kept: the person's own words stand before or after the paste. */
+const END_CHARS = 320;
+
+/**
+ * The words memory is asked with for a message, or "" when nothing should be asked. Wider than `recallable`: a short order ("Invite Ann") and a long paste are asked too, because how the person
+ * wants things done counts for them as much. Never a greeting, thanks, a command or an imported session.
+ */
+export function wordsToRecall(text: string): string {
+  const t = text.trim();
+  if (t === "" || t.startsWith("/") || IMPORTED_PREAMBLE.test(t) || SMALL_TALK.has(bare(t)) || bare(t).length < 3) return "";
+  if (t.length <= MAX_CHARS) return t;
+  const parts = t.split(/\n\s*\n/);
+  return `${(parts[0] ?? "").trim().slice(0, END_CHARS)}\n\n${(parts.at(-1) ?? "").trim().slice(-END_CHARS)}`;
+}
+
 export function recallable(text: string): boolean {
   const t = text.trim();
   if (t === "" || t.startsWith("/")) return false;

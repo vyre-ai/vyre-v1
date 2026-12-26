@@ -17,9 +17,6 @@ export const ic = (name: string, cls = ""): string =>
 export const moneyOf = (p: Pick<Project, "spent" | "budget">): string =>
   p.spent > 0 ? money(p.spent) + (p.budget ? " of " + money(p.budget) : "") : "";
 
-/** A still card: nothing moved for a while. */
-export const isStill = (p: Pick<Project, "last">): boolean => !/min|h ago|^\d+ h$|now/i.test(p.last ?? "");
-
 /** Two letters and a steady colour from a name, so a person keeps theirs. */
 export function personOf(id: string, name: string): Person {
   let h = 0;
@@ -38,3 +35,9 @@ export function faceHtml(a: Agent, size: number): string {
   return `<span class="v2-faces" data-agent="${esc(a.id)}" data-state="${st}" role="img" aria-label="${esc(a.name || nameOf(a.id))}" style="width:${size}px;height:${size}px">${faceSvg(a.id, size, st)}</span>`;
 }
 export const stackHtml = (list: Agent[], size: number): string => `<span class="stack">${list.map((a) => faceHtml(a, size)).join("")}</span>`;
+
+/* reading a loose answer of the server: what is not of the asked kind is the default */
+export type Rec = Record<string, unknown>;
+export const rec = (v: unknown): Rec => (v && typeof v === "object" ? (v as Rec) : {});
+export const str = (v: unknown, d = ""): string => (typeof v === "string" ? v : d);
+export const num = (v: unknown, d = 0): number => (typeof v === "number" && Number.isFinite(v) ? v : d);

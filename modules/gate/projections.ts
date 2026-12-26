@@ -5,6 +5,7 @@
 import { placeShort, type HoldPlace } from "../../lib/hold-places.ts";
 import { agentStanding } from "../../lib/agent-asker.ts";
 import { holdShort, holdTitle, visibleAddress } from "../../lib/hold-words.ts";
+import type { CardRow } from "../../lib/hold-rows.ts";
 import { tableRows, type TableNames, type Emptied } from "../../lib/table-words.ts";
 import { KEY_CAP, keyCardNote } from "../../lib/key-command.ts";
 import { outwardOf } from "../../lib/outward.ts";
@@ -153,6 +154,8 @@ export interface GateCtx {
   db: Db;
   emit(name: string, subject: string, payload: unknown, opts?: { vis?: string }): { id: string };
   call?(cap: string, input: unknown, opts?: CallOpts): Promise<unknown>;
+  /** who sits in a role or group now (lib/seat.ts) */
+  inSeat?(seat: { kind: "group" | "role"; id: string }, id: string): boolean;
   readAs?(who: { principal: { kind: string; id: string }; actingFor?: string | undefined }, cap: string, input: unknown): Promise<unknown>;
   /** The tasks this call would open to somebody who may not open what their words were made from, for the person who is asked. Served to the gate module only. */
   wordsAlong?(person: string, cap: string, input: unknown): Promise<{ id: string; title: string | null; from: string[] }[]>;
@@ -744,7 +747,7 @@ export function previewBlocks(
   input: unknown,
   edited?: { by: string; at: number },
   holdId?: string,
-  names?: { people?: Record<string, string>; attachments?: string[]; note?: string; place?: HoldPlace; tables?: TableNames; empties?: Emptied },
+  names?: { people?: Record<string, string>; attachments?: string[]; note?: string; place?: HoldPlace; tables?: TableNames; empties?: Emptied; rows?: CardRow[] },
   possiblySent = false,
   unnamed?: { note: string; noteSigners: string[] },
 ): { type: string; v: number; data: unknown }[] {
@@ -772,6 +775,7 @@ export function previewBlocks(
         ...(capName === "members.invites.create" ? { wants: holdShort(capName, input) } : {}),
         // a change of tables, in the names people see: the question, and every change as a row
         ...(capName === "schema.apply" ? { wants: holdShort(capName, input, { tables: names?.tables ?? {}, empties: names?.empties ?? {} }), rows: tableRows(input, visibleAddress, names?.tables, names?.empties) } : {}),
+        ...(names?.rows ? { wants: holdShort(capName, input), rows: names.rows } : {}),
         ...(holdId ? { holdId } : {}),
         ...(note ? { note, noteSigners: own ? plainCopySigners(a, input) : (unnamed?.noteSigners ?? []) } : {}),
         ...(outward ? { outward: { ...outward, ...(edited ? { edited } : {}) } } : {}),

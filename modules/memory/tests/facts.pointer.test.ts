@@ -2,8 +2,8 @@
 // none for a short acknowledgement or a step in the middle of a tool loop, and fast on a big memory.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { factsList, pointer } from "../handlers/facts.ts";
-import { contractErrors, DAY, harness, NOW, seedFact, seedNote } from "../fixtures/harness.ts";
+import { erase, factsList, pointer } from "../handlers/facts.ts";
+import { asPerson, contractErrors, DAY, harness, NOW, seedFact, seedNote } from "../fixtures/harness.ts";
 
 const base = { agentId: "agt_intake" };
 
@@ -44,7 +44,7 @@ test("a matching fact comes back as a line with its title, the fact, true since,
   assert.deepEqual(contractErrors("memory.pointer", "out", out), []);
   assert.deepEqual(
     h.rows("SELECT ref FROM memory_pointer_log").map((r) => r["ref"]),
-    ["fact:fct_1"],
+    ["agt_intake usr_dana fact:fct_1"],
   );
 });
 
@@ -208,4 +208,29 @@ test("lessons: as many as fit (newest first) ride the first message of a chat wh
   assert.deepEqual([second.lines.length, second.tokens, second.skipped], [0, 0, "duplicate"], "not again in this chat");
   const other = await pointer(h.ctx, { ...base, threadId: "thr_b", text: "Run it again please" });
   assert.equal(other.lines.length, refs.length, "a new chat gets them again");
+});
+
+test("told means told to this agent: a second agent in the same chat gets the fact too, and a try that did not count gets it again", async () => {
+  const h = harness();
+  seedFact(h, { id: "fct_1", layer: "space", text: "Refunds above 500 dollars need a second approver" });
+  const ask = { threadId: "thr_a", text: "Do refunds need a second approver?" };
+  const n = async (agentId: string, again?: boolean): Promise<number> =>
+    (await pointer(h.ctx, { ...ask, agentId, ...(again ? { again } : {}) })).lines.length;
+  assert.equal(await n("agt_intake"), 1);
+  assert.equal(await n("agt_intake"), 0);
+  assert.equal(await n("agt_billing"), 1, "the second agent has not read it");
+  const maya = asPerson(h, { kind: "person", id: "usr_maya" });
+  assert.equal((await pointer(maya.ctx, { ...ask, agentId: "agt_intake" })).lines.length, 1, "nor has the program the same agent runs for another person");
+  assert.equal(await n("agt_intake", true), 1, "the first try did not count");
+  assert.equal(await n("agt_intake"), 0, "and it is noted again");
+  assert.deepEqual(contractErrors("memory.pointer", "in", { ...ask, agentId: "agt_intake", again: true }), []);
+});
+
+test("a fact that is erased leaves nothing behind in the list of what was told", async () => {
+  const h = harness();
+  seedFact(h, { id: "fct_1", layer: "person", owner: "usr_dana", agentId: "agt_intake", text: "Refunds above 500 dollars need a second approver" });
+  assert.equal((await pointer(h.ctx, { ...base, threadId: "thr_a", text: "Do refunds need a second approver?" })).lines.length, 1);
+  assert.equal(h.rows("SELECT ref FROM memory_pointer_log").length, 1);
+  await erase(h.ctx, { factIds: ["fct_1"] });
+  assert.equal(h.rows("SELECT ref FROM memory_pointer_log").length, 0);
 });

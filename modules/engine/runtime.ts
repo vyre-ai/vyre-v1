@@ -1,6 +1,8 @@
 // The engine runtime on a booted daemon (P-L2_23): built the first time a handler or the periodic job runs with the module's database, bound so the control handlers reach it, and told
 // to recover the threads a dead host left mid-turn. Everything it needs from outside arrives through `EngineHostSeam` (host/src/seams/engine.ts): a way to call capabilities as a
 // person, and the opener of real sessions. The turn engine itself stays in agent/src/turn-engine and knows nothing about modules.
+import { helloOwed } from "./handlers/hello.ts";
+import { HELLO } from "../../agent/src/turn-engine/hello.ts";
 import fs from "node:fs";
 import { sayLicense } from "./license-line.ts";
 import { OWNER_LEFT } from "../../lib/agent-home.ts";
@@ -2210,7 +2212,7 @@ export async function wakeAfterUnblock(ctx: EngineCtx, taskId: string, by?: Move
   await open(ctx, row.thread_id, asPerson(ctx.db, row.thread_id, asker));
   // a yes to a paid key starts what waited for it, each once; with nothing waiting the agent is woken to carry on
   if (!row.paid_ref || engine.releaseHeld(row.thread_id, { agentId: row.agent_id }) === 0)
-    engine.wake(row.thread_id, row.agent_id, { about: `unblock:${taskId}` });
+    engine.wake(row.thread_id, row.agent_id, { about: helloOwed(ctx.db, row.thread_id, row.agent_id) ? HELLO : `unblock:${taskId}` });
   return true;
 }
 

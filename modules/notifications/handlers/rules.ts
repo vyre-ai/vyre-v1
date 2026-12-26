@@ -39,6 +39,7 @@ import { holdKinds } from "./hold.ts";
 
 /** The title of a reply.thread row that holds more than one reply. */
 const REPLIES_TITLE = "{{count}} new replies in {{where}}";
+const POSTS_TITLE = "{{from}} mentioned you in {{count}} posts in {{where}}";
 const RANK: Record<Level, number> = { digest: 0, badge: 1, interrupt: 2 };
 /** In the contract's kind enum: a kind outside it can be neither sent nor listed. */
 const LISTED = KINDS.filter((k) => k.key !== "vault.rotation_due");
@@ -276,7 +277,8 @@ export async function sendOne(
   if (prior) {
     collapsed = true;
     // a burst of replies in one thread is one row that says how many: "3 new replies in #intake"
-    const many = def.key === "reply.thread" ? render(REPLIES_TITLE, { ...vars, count: prior.count + 1 }) : title;
+    const manyTitle = def.key === "reply.thread" ? REPLIES_TITLE : def.key === "mention" && prior.subject?.type === "post" ? POSTS_TITLE : null;
+    const many = manyTitle ? render(manyTitle, { ...vars, count: prior.count + 1 }) : title;
     row = {
       ...prior,
       level,

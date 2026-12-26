@@ -22,7 +22,6 @@ import {
   mintId,
   raise,
   refOf,
-  refuseUnseenAgents,
   threadBy,
   together,
 } from "../projections.ts";
@@ -40,6 +39,7 @@ import { recordMentions } from "./pace.ts";
 import { mentionOfAnswered } from "./answered-agent.ts";
 import { reopenThread } from "./done.ts";
 import { isMainChat } from "./agent-main.ts";
+import { namedInReach } from "./named-agents.ts";
 
 export interface Mention {
   kind: "person" | "agent";
@@ -365,10 +365,9 @@ export async function post(ctx: ChatCtx, input: PostInput) {
   if (body.trim() === "" && blocks.length === 0 && attachments.length === 0)
     raise(ctx, "validation.bad_input", "Write something, or attach a file.");
   if (body.length > MAX_BODY) raise(ctx, "validation.bad_input", `A message can hold at most ${MAX_BODY} characters.`);
-  const mentions = cleanMentions(ctx, input.mentions);
-  await refuseUnseenAgents(
+  const mentions = await namedInReach(
     ctx,
-    mentions.filter((m) => m.kind === "agent").map((m) => m.id),
+    cleanMentions(ctx, input.mentions),
     // a guest holds no view on any agent: what they name outside the chat stays a plain mention (no turn), as it always was
     (agentId) => mayAskInChat(ctx, agentId, thread.id) || !seesSpace(ctx),
   );
@@ -393,6 +392,8 @@ export async function post(ctx: ChatCtx, input: PostInput) {
   // Hops: an agent answering another agent is one hop further from the last person who spoke; a person's message starts again at 0. A Job's line (a helper's or a teammate's
   // result) is posted whatever the budget says, so the work lands, but it carries the next hop: the lead's answer to it parks at the limit (owner ruling, 3 Nov 2026).
   let depth = 0;
+  // the answer that uses up the last hop: nothing more runs until a person writes, and it says so itself
+  let last: number | undefined;
   const job = author.kind === "agent" && isJobResult(ctx, thread, author.id, blocks);
   if (job) {
     const prev = lastMessage(ctx.db, thread.id);
@@ -402,6 +403,7 @@ export async function post(ctx: ChatCtx, input: PostInput) {
     if (prev && refOf(prev.author).kind === "agent") depth = prev.author === author.id ? prev.depth : prev.depth + 1;
     if (depth >= 1) {
       const limit = await hopLimit(ctx);
+      if (depth === limit && prev && depth > prev.depth) last = limit;
       if (depth > limit)
         raise(
           ctx,
@@ -455,7 +457,7 @@ export async function post(ctx: ChatCtx, input: PostInput) {
       author: author.id,
       kind: author.kind === "agent" ? "agent" : "text",
       body,
-      blocks,
+      blocks: last === undefined ? blocks : [...blocks, { type: "turn_status", v: 1, id: mintId("blk", ctx.now()), data: { state: "note", text: `The agents stopped after ${last} answers in a row. They go on when you write.` } }],
       ...(input.replyTo !== undefined ? { replyTo: input.replyTo } : {}),
       ...(input.via ? { via: { routineOwner: input.via.routineOwner } } : {}),
       ...(author.kind === "agent" && ctx.actingFor !== undefined && !ctx.sharedKey ? { paidBy: ctx.actingFor } : {}),

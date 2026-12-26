@@ -1,5 +1,6 @@
 // The Vault: one page of keys and sign-ins. It shows names, hosts, rules, limits and last use, and never a value.
 // What a person pastes (through the one composer, say) is held in this closure only until the action that stores it returns, and is never written into the page.
+import { whoName } from "../../../../lib/who.ts";
 import { mayShareKey, whoUnsaid, NOT_SHARED, type KeyWho } from "../key-who.ts";
 import type { Card, Done, Group, Holder, Page, SiteRule, VItem, Ask } from "./queries.ts";
 import { secretsOf } from "./secret.ts";
@@ -32,7 +33,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
   let ready = false;
 
   const hidden = secretsOf({ ctx: () => ctx, secrets: v.secrets, redraw: () => draw() });
-  const nameOf = (id: string) => v.page.holders.find((h) => h.id === id)?.name ?? "Someone";
+  const nameOf = (id: string) => whoName(id, v.page.holders.find((h) => h.id === id)?.name);
   const wanted = asksOf({ ctx: () => ctx, asks: v.asks, nameOf, reload: () => load() });
   const draw = () => {
     if (!alive) return;

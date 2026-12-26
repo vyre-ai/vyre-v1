@@ -33,7 +33,11 @@ export function attach(app: App, a: Actions): () => void {
   const onKey = (e: KeyboardEvent): void => {
     const t = e.target as HTMLElement;
     /* an Enter that only picks a word, as when typing Japanese or Chinese, sends nothing */
-    if (t === field && e.key === "Enter") return picksAWord(e) ? undefined : a.send();
+    if (t === field && e.key === "Enter") {
+      if (e.shiftKey || picksAWord(e)) return; // Shift and Enter is a new line
+      e.preventDefault();
+      return a.send();
+    }
     if (t.classList.contains("x7-newname") && e.key === "Enter") return picksAWord(e) ? undefined : a.table["ck-start"]?.(t);
     if (t.classList.contains("x7-mday") && (e.key === "Enter" || e.key === "Escape")) {
       e.preventDefault();
@@ -75,7 +79,10 @@ export function attach(app: App, a: Actions): () => void {
     const piece = t.classList.contains("x7-olddone") ? openWork(S.old) : undefined;
     if (piece) S.old.done[idOfWork(piece)] = (t as HTMLTextAreaElement).value;
     if (t.classList.contains("x7-palq")) void a.palQuery((t as HTMLInputElement).value);
-    if (t === field) keep(app);
+    if (t === field) {
+      keep(app);
+      app.renderRecent();
+    }
   };
   const onContext = (e: MouseEvent): void => {
     const n = (e.target as HTMLElement).closest<HTMLElement>(".x7-nav");

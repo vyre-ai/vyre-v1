@@ -2,6 +2,7 @@
 // Approving goes through tasks.act, which mints a sealed approval token bound to this task, this hold, its decision id and payload hash, the approver and the device, valid 10 minutes.
 // gate.release opens that token with ctx.seal, checks every claim against the hold, then re-invokes the parked call as its original caller with the token (the host lets exactly this payload through).
 // Held -> sending is one guarded UPDATE, so two taps send once. A failed send goes back to held with its error: the person approved it and may try again.
+import { nameTaken } from "./name-taken.ts";
 import { actOf, cut, getHold, holdsWhere, raise, saveHold, sha, withAbout } from "../projections.ts";
 import type { Assignee, GateCtx, Hold } from "../projections.ts";
 import { isTrustedService } from "../../../lib/trust.ts";
@@ -256,6 +257,7 @@ const neverWorks = (cap: string, code: string): boolean =>
   // a change of a table that does not fit the table (it is gone, or there already) does not fit it at the next press either
   (cap === "schema.apply" && code.startsWith("validation.")) ||
   // somebody who has an open invitation already, or an address that is not one
+  nameTaken(cap, code) ||
   (cap === "members.invites.create" && (code === "validation.duplicate" || code === "validation.bad_input"));
 
 // ---- gate.release ----

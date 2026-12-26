@@ -46,6 +46,8 @@ function placeOfThing(kind: string, id: string): string | null {
       return `w/loop/${at}`;
     case "agent":
       return `w/team/${at}`;
+    case "post":
+      return `w/forum/at/${at}`;
     // only the Space knows where these are: found.ts asks it once the person is signed in
     case "record":
     case "task":

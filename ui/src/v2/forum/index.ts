@@ -3,7 +3,6 @@
 import type { Feed, Named, PostPage, Actions, Picked } from "./queries.ts";
 import { add, chipOfPicked, createFiles, refusal } from "./files.ts";
 import { fileChipsHtml } from "../file-chips.ts";
-import { atList, atNames } from "../at-list.ts";
 import { knownFor, preview, readNames } from "./known.ts";
 import { createRail, RAIL } from "./rail.ts";
 import { isFresh, SHEET } from "./topics.ts";
@@ -13,17 +12,16 @@ import { authorOf, composer, idsOnPage, render, sameRows, type View } from "./re
 import { createSender, keyOf, type Held, type To } from "./send.ts";
 import { like, pick } from "./choices.ts";
 import { inputs } from "./input.ts";
-import { hint, openers } from "./says.ts";
+import { hint, missedOut, openers } from "./says.ts";
 import { createNow } from "./now.ts";
+import { callList } from "./call.ts";
 import type { Surface, SurfaceCtx } from "../surface.ts";
 
 export type { Surface, SurfaceCtx };
 // the shell's box asks this surface who could open what it is about to send
 type TakesFiles = Surface & { files(): string | null };
-
 const PAGE = 30;
 const isPost = (id: string | undefined): id is string => !!id && id.startsWith("pst_");
-
 export function mount(el: HTMLElement, first: SurfaceCtx): TakesFiles {
   /** ownBox: the shell has no box where this stands (beside a chat), so this one is shown. */
   let ctx: SurfaceCtx & { ownBox?: boolean } = first;
@@ -81,6 +79,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): TakesFiles {
     draw();
   });
   let picked: Picked[] = [];
+  const offAt = callList(el, field, { get: (q) => ctx.data.get(q) }, () => (v.at ? v.page?.post.place === "project" : rail.place(v.who.scope).place === "project"));
   // what is typed is published where it was typed, so each page keeps its own words and files; only the front one's are in the box
   const drafts = new Map<string, { text: string; files: Picked[] }>();
   const here = (): To => ({ at: v.at, scope: v.who.scope });
@@ -250,6 +249,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): TakesFiles {
       boxAt,
       setBox,
       fail: (what, e, retry) => void fail(what, e, retry),
+      told: (ids) => (ids.length ? void fail("tag", { sentence: missedOut(v, ids) }) : ctx.onAction({ type: "sent", what: "tag" })),
       show: () => show(),
       place: (scope) => rail.place(scope),
       saved: (scope, post) => rail.saved(scope, post),
@@ -321,8 +321,6 @@ export function mount(el: HTMLElement, first: SurfaceCtx): TakesFiles {
     cancelSearch();
     cancelSearch = ctx.later(250, () => { limit = PAGE; void show(); });
   };
-  // names after "@" in this surface's own box; the shell's box has its own list
-  const offAt = atList(el, (t) => t === field, atNames(ctx.data));
   const { click, key } = inputs(el, field, search, {
     v,
     press: (a, k, on) => void press(a, k, on),

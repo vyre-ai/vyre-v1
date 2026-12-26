@@ -607,7 +607,13 @@ export default defineManifest({
       "memory.pointer",
       "Pointer block for a message: up to about 5 lines from a local lookup, no model call, deduplicated against the thread",
       {
-        in: { threadId: id.thread, agentId: id.agent, text: t.str(), sinceIdx: t.opt(t.int()) },
+        in: {
+          threadId: id.thread,
+          agentId: id.agent,
+          text: t.str(),
+          sinceIdx: t.opt(t.int()),
+          again: t.opt(t.bool({ description: "What this agent was told before in this chat may be gone from it (a failed try, a new start): give it again" })),
+        },
         out: {
           lines: t.arr(
             t.obj({

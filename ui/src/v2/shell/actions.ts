@@ -166,6 +166,12 @@ export function installActions(app: App): Actions {
       app.renderTop();
       app.notch.fit();
     };
+    // the people are asked for only when a talk has no agent to name it: a reload does not ask for them twice
+    void soft(app.get("shell.chats"), null).then(async (chats) => {
+      const unnamed = (chats ?? []).some((c) => !c.agents.length && c.people.length);
+      S.recent = { chats: chats ?? [], people: (unnamed ? await soft(app.get("shell.people"), null) : null) ?? {} };
+      app.renderRecent();
+    });
     void soft(app.get("shell.count.running"), { count: 0 }).then(count("running"));
     void soft(app.get("shell.count.messages"), { count: 0 }).then(count("messages"));
     void soft(app.get("shell.dashboard"), null).then((dashboard) => {
@@ -234,6 +240,7 @@ export function installActions(app: App): Actions {
       b.classList.toggle("on", on);
       if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
     });
+    app.renderRecent();
   };
   const resetSpace = async (): Promise<void> => {
     for (const l of app.live.values()) l.surface?.unmount();
@@ -348,6 +355,7 @@ export function installActions(app: App): Actions {
     }
     app.field.value = "";
     keep(app);
+    app.renderRecent();
     if (l?.surface?.say?.(text)) return;
     void app.ask(text);
   };
@@ -473,6 +481,7 @@ export function installActions(app: App): Actions {
         yes.disabled = false;
       }
     },
+    "recent-open": (b) => app.go({ kind: "chat", id: b.dataset["id"], title: b.dataset["t"] }),
     "open-project": (b) => app.go({ kind: "project", id: b.dataset["id"] }),
     "open-card": (b) => app.go({ kind: "project", id: b.dataset["open"] }),
     reject: (b) => {

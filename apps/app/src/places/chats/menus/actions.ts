@@ -27,8 +27,6 @@ export interface MenuApi {
   resume(agentId: string): Promise<void>;
   deleteAgent(agentId: string): Promise<void>;
   renameThread(threadId: string, title: string): Promise<void>;
-  leaveChannel(channelId: string): Promise<void>;
-  archiveChannel(channelId: string): Promise<void>;
 }
 
 export function createMenuApi(data: Pick<ChatsSidebarData, "call">): MenuApi {
@@ -98,12 +96,6 @@ export function createMenuApi(data: Pick<ChatsSidebarData, "call">): MenuApi {
     },
     async renameThread(threadId, title) {
       await data.call("threads.update", { threadId, title });
-    },
-    async leaveChannel(channelId) {
-      await data.call("channels.leave", { channelId });
-    },
-    async archiveChannel(channelId) {
-      await data.call("channels.archive", { channelId });
     },
   };
 }

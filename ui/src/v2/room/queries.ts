@@ -149,7 +149,8 @@ export interface Composer {
   /** the colleague the box writes to, in a chat between two people */
   to?: string;
   models: { id: string; name: string; provider?: string; isDefault?: boolean }[];
-  accounts: { id: string; name: string; sub: string; provider?: string }[];
+  /** driver is the company's; code and why say why one cannot run here */
+  accounts: { id: string; name: string; sub: string; provider?: string; driver?: string; code?: string; why?: string }[];
   model: string;
   account: string;
 }
@@ -169,6 +170,8 @@ export interface Queries {
   /** is there a voice that speaks: Read aloud is offered only then */
   "room.speaks": { in: undefined; out: boolean };
   "room.here": { in: { thread: string }; out: { agents: string[]; channel?: string } | null };
+  /** the project this channel belongs to, and whether you may change who is on it */
+  "room.channel_project": { in: { channel: string }; out: { id: string; mayAdd: boolean } | null };
   "room.may_add": { in: { channel: string; me: string }; out: boolean | null };
   /** the person's own agent: it answers them in a project nobody leads */
   "room.assistant": { in: void; out: { agentId: string; name: string } | null };
@@ -184,6 +187,9 @@ export interface Queries {
   "room.brief": { in: { thread: string }; out: string };
   "room.full": { in: { thread: string; agent: string }; out: { pct: number } | null };
   "room.brain": { in: { thread: string; agent: string }; out: Brain | null };
+  "room.ai.models": { in: { thread: string; account: string }; out: Composer["models"] };
+  /** how much of an account's limit is used, when its provider says */
+  "room.ai.used": { in: { thread: string; agent: string; account: string }; out: { pct: number; resetsAt?: number } | null };
   "room.composer": { in: { project: string }; out: Composer };
   "room.people": { in: { project: string }; out: Person[] };
   "room.last": { in: { project: string }; out: string | null };
@@ -242,6 +248,8 @@ export interface Actions {
   "room.lead": { in: { thread: string; agent: string }; out: { ok: boolean } };
   /** the agent leads the project, where nobody did */
   "room.project.lead": { in: { project: string; agent: string }; out: { ok: boolean } };
+  /** the agent joins the project: its chat, its files and its page */
+  "room.project.agent.add": { in: { project: string; agent: string }; out: { ok: boolean } };
   /** asks an agent, by name, to answer one message */
   "room.ask": { in: { thread: string; message: string; agent: string; name: string; me: string }; out: { ok: boolean } };
   "room.message.heart": { in: { thread: string; message: string; remove: boolean }; out: { ok: boolean } };

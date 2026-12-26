@@ -34,9 +34,21 @@ const UNMET = 'CREATE TABLE IF NOT EXISTS "engine_routine_unmet" ("run_id" TEXT 
 const WELL = "well:";
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 
+/** Where the instruction a person wrote starts in the two notes below. */
+const ITS_OWN = "it is the routine's own instruction:\n";
+const FOR_THIS = "answer here, once. Its instruction:\n";
+
+/** The instruction in a routine's or a watcher's note, without the message that woke the watcher, which a stranger may have written. "" for any other note. */
+export function instructionIn(note: string): string {
+  const mark = note.startsWith('Your routine "') ? ITS_OWN : note.startsWith('Your watcher "') ? FOR_THIS : "";
+  // a routine's instruction is after the first mark, whatever it says itself; a watcher's note holds the message first, so there the last mark counts
+  const at = mark === "" ? -1 : mark === ITS_OWN ? note.indexOf(mark) : note.lastIndexOf(mark);
+  return at < 0 ? "" : note.slice(at + mark.length);
+}
+
 /** What the agent is told when its routine is due: what to do, and that nobody is waiting in the chat for an answer to a question. */
 export function routineNote(r: { title: string; prompt: string }): string {
-  return `Your routine "${r.title}" is due now. Do what it says and post the result here. Nobody asked this in the chat; it is the routine's own instruction:\n${r.prompt}`;
+  return `Your routine "${r.title}" is due now. Do what it says and post the result here. Nobody asked this in the chat; ${ITS_OWN}${r.prompt}`;
 }
 
 /** What a watcher's agent is told: the new message that woke it, who wrote it, and the routine's instructions for it. It answers in that thread, once. */
@@ -44,7 +56,7 @@ export function watcherNote(
   r: { title: string; prompt: string },
   m: { who: string; body: string; where: string },
 ): string {
-  return `Your watcher "${r.title}" was woken by a new message in ${m.where} from ${m.who}:\n"""\n${m.body.slice(0, 4000)}\n"""\nDo what the watcher says for this message and answer here, once. Its instruction:\n${r.prompt}`;
+  return `Your watcher "${r.title}" was woken by a new message in ${m.where} from ${m.who}:\n"""\n${m.body.slice(0, 4000)}\n"""\nDo what the watcher says for this message and ${FOR_THIS}${r.prompt}`;
 }
 
 /** The routine's chat: the channel it posts to, else one chat with the agent for this routine, made once and kept. */

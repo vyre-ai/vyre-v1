@@ -133,6 +133,6 @@ export function wallHtml(w: WallState): string {
 
 /** The one composer: plus, who it speaks to, the field, send. */
 export function composerHtml(placeholder: string): string {
-  return `<div class="sg-dockbar"><div class="sg-comp vg vg-cap"><button class="ib" data-act="plus" aria-label="Add" title="Add">${ic("plus")}</button><span class="x7-to2"></span><input class="x7-field" placeholder="${esc(placeholder)}" aria-label="${esc(placeholder)}" autocomplete="off"><button class="send" data-act="send" aria-label="Send" title="Send">${ic("up")}</button></div></div>`;
+  return `<div class="sg-dockbar"><div class="x7-go"></div><div class="sg-comp v-box"><div class="cx-words"><textarea class="field x7-field" rows="2" placeholder="${esc(placeholder)}" aria-label="${esc(placeholder)}" autocomplete="off"></textarea></div><div class="cx-tools"><button class="ib" data-act="plus" aria-label="Add" title="Add">${ic("plus")}</button><span class="x7-to2"></span><span class="cx-gap"></span><button class="send" data-act="send" aria-label="Send" title="Send">${ic("up")}</button></div></div></div>`;
 }
 

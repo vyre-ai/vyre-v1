@@ -10,6 +10,7 @@ import { readFileSync } from "node:fs";
 import { forgetSelfPause, isSelfPaused, noteRun } from "../routine-guard.ts";
 import { ZONE_PROBLEM, cronProblem, routineZone, tidyCron } from "../../../lib/routine-cron.ts";
 import { cannotUse } from "../../../lib/may-use.ts";
+import { DEFAULT_AGENT_HOPS } from "../../../lib/route.ts";
 import { refusalFor, rightToHand } from "../../../lib/routine-right.ts";
 import type { RoutineRight } from "../../../lib/routine-right.ts";
 import { tellMissed, tellPaused, withdrawTold } from "../routine-told.ts";
@@ -1024,10 +1025,17 @@ export async function builtinSkillsList(_ctx: AgentsCtx, _input: Record<string, 
 
 // ---- watchers ----
 
+/** The Policies setting engine.agent_hops, as modules/chat reads it. */
+async function agentHops(ctx: AgentsCtx): Promise<number> {
+  const out = await tolerant<{ row?: { value?: unknown } }>(ctx, "settings.get", { key: "engine.agent_hops" }, {});
+  const v = out.row?.value;
+  return typeof v === "number" && Number.isInteger(v) && v >= 1 ? v : DEFAULT_AGENT_HOPS;
+}
+
 /** A message was posted: every enabled watcher on that thread's channel starts one run under its owner. A message the watcher's own agent wrote, or one an agent wrote on a routine, never fires it. */
 export async function onMessageReceived(
   ctx: AgentsCtx,
-  event: { payload: { messageId: string; threadId: string; author: { kind: string; id: string }; via?: string } },
+  event: { payload: { messageId: string; threadId: string; author: { kind: string; id: string }; depth?: number; via?: string } },
 ): Promise<string[]> {
   ensure(ctx.db);
   const p = event.payload;
@@ -1036,6 +1044,8 @@ export async function onMessageReceived(
   const t = await tolerant<{ thread?: { channelId?: string } }>(ctx, "threads.get", { threadId: p.threadId }, {});
   const channel = t.thread?.channelId;
   if (!channel) return [];
+  // Agents have answered each other as often as a chat allows before a person writes (chat.post refuses one more): a watcher that started now would be paid for and never shown, and its turn would set the others off again
+  if (p.author.kind === "agent" && (p.depth ?? 0) >= (await agentHops(ctx))) return [];
   const fired: string[] = [];
   for (const w of watchers) {
     if (str(w["channelId"]) !== channel) continue;

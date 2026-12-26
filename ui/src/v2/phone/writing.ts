@@ -80,7 +80,7 @@ export function createWriting(el: HTMLElement, host: WritingHost): Writing {
     if (!box) return;
     const on = !!line && may;
     box.classList.toggle('working', on);
-    const button = box.querySelector(':scope > .stp');
+    const button = box.querySelector('.stp');
     if (!on) return button?.remove();
     if (button) return;
     const stop = doc.createElement('button');
@@ -90,7 +90,7 @@ export function createWriting(el: HTMLElement, host: WritingHost): Writing {
     stop.setAttribute('aria-label', 'Stop');
     stop.title = 'Stop';
     stop.innerHTML = I.stop; // standard-ok: a fixed drawing
-    box.append(stop);
+    box.querySelector('.snd')?.before(stop);
   };
 
   /** Something about the reply changed: only its own parts are touched, and a reader at the end stays there. */

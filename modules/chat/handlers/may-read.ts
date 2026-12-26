@@ -2,7 +2,7 @@
 //   It imports no other handler, so any of them can ask it without the chat files loading each other in a circle (host/tests/slice-graph.test.ts).
 import { agentStanding } from "../../../lib/agent-asker.ts";
 import { isTrustedService } from "../../../lib/trust.ts";
-import { agentsOf, askerOf, channelBy, isMember, membersOf, threadBy } from "../projections.ts";
+import { agentsOf, askerOf, channelBy, channelOfRecord, isMember, membersOf, raise, threadBy } from "../projections.ts";
 import type { ChannelRec, ChatCtx, Db, ThreadRec } from "../projections.ts";
 
 type Row = Record<string, unknown>;
@@ -128,6 +128,65 @@ export const isGuest = (ctx: ChatCtx, person: string): boolean =>
 export function channelManageDenied(ctx: ChatCtx, channelId: string): boolean {
   const host = ctx as ChatCtx & { authorize?: unknown };
   return typeof host.authorize === "function" && !mayGovernChannel(ctx, channelId);
+}
+
+/** The main chat of a project. */
+export function projectMain(db: ChatCtx["db"], projectId: string): ThreadRec | null {
+  const row = (
+    db.all(
+      "SELECT c.mainThread AS id FROM chat_channel c JOIN chat_thread th ON th.id = c.mainThread WHERE th.projectId = ? AND th.deleted_at IS NULL ORDER BY c.createdAt LIMIT 1",
+      projectId,
+    ) as Array<Record<string, unknown>>
+  )[0];
+  return row ? threadBy(db, String(row["id"])) : null;
+}
+
+/**
+ * What somebody has to manage to say which agent leads here: the channel this chat is or hangs under, else the main chat of its project. That chat learns its project a moment after both are made, so it is
+ * looked for by the project's page too, and a project without a chat is asked about itself. A chat for chosen people is theirs, and one that belongs to no channel and no project has nobody above it.
+ */
+function governs(ctx: ChatCtx, t: ThreadRec): { type: "channel" | "project"; id: string } | undefined {
+  const chain = chainOf(ctx, t);
+  if (chain.some((c) => c.reach === "people")) return undefined;
+  const root = chain[chain.length - 1]!;
+  const of = t.projectId !== undefined ? t : root;
+  const byPage = (): string | undefined => (of.recordId === undefined ? undefined : channelOfRecord(ctx.db, of.recordId)?.id);
+  const channelId = root.channelId ?? (of.projectId === undefined ? undefined : (projectMain(ctx.db, of.projectId)?.channelId ?? byPage()));
+  if (channelId !== undefined) return { type: "channel", id: channelId };
+  return of.projectId === undefined ? undefined : { type: "project", id: of.projectId };
+}
+
+/** Is choosing the lead, and what an agent does unasked, NOT for this caller? In a thread it is also for the person who started it. An agent is held to the person it works for. */
+function leadIsNotTheirs(ctx: ChatCtx, t: ThreadRec): boolean {
+  if (t.kind !== "channel" && t.starter === askerOf(ctx)) return false;
+  const over = governs(ctx, t);
+  if (over === undefined) return false;
+  if (over.type === "channel") return channelManageDenied(ctx, over.id);
+  const { authorize } = ctx as ChatCtx & { authorize?: (action: { perm: null; level: string }, resource: { type: string; id: string }) => { effect?: string } };
+  return typeof authorize === "function" && authorize({ perm: null, level: "manage" }, over).effect !== "allow";
+}
+
+const whoChooses = (t: ThreadRec): string =>
+  t.kind === "channel" ? "Only somebody who manages this chat" : "Only whoever started this thread, or somebody who manages the chat it belongs to,";
+
+/** Why the caller may not choose which agent leads here, or undefined when they may. An agent may always step back itself (`stepsBack`). The engine asks this too (chat.lead_refusal). */
+export const leadRefusal = (ctx: ChatCtx, t: ThreadRec, stepsBack?: string): string | undefined =>
+  stepsBack === ctx.principal.id || !leadIsNotTheirs(ctx, t) ? undefined : `${whoChooses(t)} chooses which agent leads it.`;
+
+/** Who leads the main chat of a channel or a project, or a thread under it, whatever door is used. */
+export function mustChooseLead(ctx: ChatCtx, t: ThreadRec, stepsBack?: string): void {
+  const why = leadRefusal(ctx, t, stepsBack);
+  if (why !== undefined) raise(ctx, "permission.role_lacks_permission", why);
+}
+
+/** What an agent does there unasked, and everything about the one that leads it, is for the same people, whoever brought the agent in. */
+export function mustSetUnasked(ctx: ChatCtx, t: ThreadRec, leads: boolean): void {
+  if (!leadIsNotTheirs(ctx, t)) return;
+  raise(
+    ctx,
+    "permission.role_lacks_permission",
+    `${whoChooses(t)} ${leads ? "changes how its lead agent answers." : "decides when an agent answers without being named."}`,
+  );
 }
 
 /**

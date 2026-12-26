@@ -1,23 +1,45 @@
 // Learn from every correction, on a booted daemon (owner approval 3 Nov 2026): a person corrects an agent in chat and the post-turn learning pass keeps one lesson; the agent's next chat opens with it in
 // its memory block and memory.used names it; Undo takes it away; a lesson learned in a private chat never reaches a channel other people read; and with the person's switch off nothing is kept.
 // Nothing is faked inside the daemon: chat, agents, engine, memory and the hook runner are live. The model vendor stand-in is the memory live kit's, which answers a chat turn with the prompt the engine
-// sent (so the reply shows the memory block) and the learning pass with something the pass cannot parse, so it is the free rules that read the correction.
+// sent (so the reply shows the memory block); the learning pass gets a proper model answer here, worded unlike anything the free word rules could make, so a lesson seen below came from the model's answer.
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
   boot,
   call,
+  clock,
   close as closeChat,
   connect,
   hostLog,
   newAgent,
   say,
   seededDir,
+  standIn,
   waitFor,
 } from "./memory-live-kit.ts";
+import type { DriverEvent, EngineSession, OpenSession, TurnInput } from "../agent/src/turn-engine/types.ts";
 import type { Daemon } from "../host/src/daemon/daemon.ts";
 
-const LESSON = "Keep notes to Sara to three lines, the number first.";
+const LESSON = "Notes to Sara: three lines, the number first.";
+/** The kit's stand-in, which also answers the learning pass as a model does: one lesson for a line of the person's that starts with "No,", else nothing worth keeping. */
+const learner: OpenSession = async (...a) => {
+  const session = await standIn(...a);
+  return {
+    ...session,
+    async *send(input: TurnInput): AsyncGenerator<DriverEvent> {
+      const asked = String(input.trigger?.body ?? "");
+      if (!asked.includes("The chat since you last looked:")) {
+        yield* session.send(input);
+        return;
+      }
+      const line = /^\[(\d+)\] You: No, /m.exec(asked)?.[1];
+      const ops = line ? [{ op: "lesson", line: Number(line), text: LESSON, how: "edit" }] : [];
+      yield { type: "text", text: JSON.stringify({ ops }) };
+      yield { type: "usage", inputTokens: 900, outputTokens: 40 };
+      yield { type: "done" };
+    },
+  } as EngineSession;
+};
 type Msg = { messageId: string; author?: { kind?: string }; body?: string };
 
 /** Post to a chat the agent is in and wait for the agent's nth non-empty reply. */
@@ -85,7 +107,7 @@ const waitLessons = (d: Daemon, agentId: string, n: number) =>
   );
 
 test("lessons live: a correction in chat makes one lesson; the next chat uses it and shows it; Undo removes it; it never reaches a channel; the switch turns it all off", async () => {
-  const d = await boot(seededDir());
+  const d = await boot(seededDir(), learner);
   try {
     await connect(d);
     const mira = (await newAgent(d, "Mira")).id;
@@ -99,7 +121,7 @@ test("lessons live: a correction in chat makes one lesson; the next chat uses it
     assert.equal(made.length, 1, JSON.stringify(made));
     assert.equal(made[0]!.text, LESSON);
     // sent: true is deliberate (ca49c8fcb, "every lesson that fits is sent and Knows says which are not"): a new lesson fits, so it is put in front of the agent in every chat
-    assert.deepEqual(made[0]!.lesson, { how: "refuse", used: 0, scope: "you", sent: true });
+    assert.deepEqual(made[0]!.lesson, { how: "edit", used: 0, scope: "you", sent: true });
     const line = second.messages.find((m) => m.author?.kind === "person" && String(m.body).startsWith("No, keep"))!;
     const feed = await call(d, "memory.learned", { threadId });
     assert.equal(feed.status, 200, JSON.stringify(feed.data));
@@ -170,6 +192,48 @@ test("lessons live: a correction in chat makes one lesson; the next chat uses it
     await d.hooks?.pump?.();
     assert.deepEqual(await lessons(d, mira, ["current", "proposed"]), [], "off means nothing is learned");
     await closeChat(d, q);
+  } finally {
+    await d.stop();
+  }
+});
+
+test("lessons live: a planned job starts with what the person taught the agent", async () => {
+  const d = await boot(seededDir(), learner);
+  try {
+    await connect(d);
+    const mira = (await newAgent(d, "Mira")).id;
+    const started = await call(d, "chat.start", { kind: "chat", agentIds: [mira], idempotencyKey: "lp-start" });
+    const threadId = started.data.thread.threadId as string;
+    await post(d, threadId, mira, "Draft the October note for Sara.", "lp-1", 1);
+    await post(d, threadId, mira, "No, keep notes to Sara to three lines, the number first.", "lp-2", 2);
+    await waitLessons(d, mira, 1);
+
+    const saved = await call(d, "agents.routine.save", {
+      agentId: mira,
+      title: "Morning note",
+      cron: "* * * * *",
+      prompt: "Write the morning note for Sara.",
+      idempotencyKey: "lp-routine",
+    });
+    assert.equal(saved.status, 200, JSON.stringify(saved.data));
+    clock.t += 61_000; // its time comes
+    const reply = await waitFor(
+      async () => {
+        await d.hooks?.pump?.();
+        const chats = (await call(d, "threads.list", { kind: ["chat"], limit: 50 })).data.threads as Array<{
+          threadId: string;
+          title?: string;
+        }>;
+        const chat = chats.find((t) => t.title === "Morning note");
+        if (!chat) return null;
+        const msgs = (await call(d, "chat.messages.list", { threadId: chat.threadId })).data.messages as Msg[];
+        return msgs.find((m) => m.author?.kind === "agent" && (m.body ?? "") !== "")?.body ?? null;
+      },
+      40_000,
+      () => hostLog(d),
+    );
+    assert.match(reply, /Write the morning note for Sara\./, "the job's own instruction reached the model");
+    assert.ok(reply.includes(LESSON), `the lesson reached the model too: ${reply}`);
   } finally {
     await d.stop();
   }

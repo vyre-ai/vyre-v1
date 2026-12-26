@@ -47,8 +47,6 @@ const props = (layout: SidebarListProps["layout"], calls: string[] = []): Sideba
     unfold: f,
     markAllRead: f,
     newChat: f,
-    newChannel: f,
-    browseChannels: f,
     invite: f,
     newAgent: f,
     unpinAll: f,

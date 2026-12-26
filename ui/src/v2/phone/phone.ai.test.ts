@@ -53,10 +53,10 @@ test('words sent with no AI account stay in the box, and the line has a button t
       window.__opened = [];
       x.mount(document.getElementById("host"), { view: "home", theme: "light", data, now: () => Date.now(), onAction() {}, onOpen: (t) => window.__opened.push(t) });
     })()`);
-    await p.fill('input[data-in="draft"]', 'Book the room');
-    await p.press('input[data-in="draft"]', 'Enter');
+    await p.fill('textarea[data-in="draft"]', 'Book the room');
+    await p.press('textarea[data-in="draft"]', 'Enter');
     await p.click('button.set-ai', { timeout: 5000 });
-    assert.equal(await p.inputValue('input[data-in="draft"]'), 'Book the room');
+    assert.equal(await p.inputValue('textarea[data-in="draft"]'), 'Book the room');
     assert.deepEqual(await p.evaluate('window.__opened'), [{ kind: 'ai' }]);
   } finally {
     await browser.close();

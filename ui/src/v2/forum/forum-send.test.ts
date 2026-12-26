@@ -166,3 +166,24 @@ test("a post Vyre refuses does not hold back the one behind it", async () => {
   assert.equal(await s.page.evaluate(inBox), "one:1", "the refused one waits in the box");
   await s.close();
 });
+
+test("someone tagged but left out is named after the send, and the note goes with the next send that reaches everyone", async () => {
+  const s = await open();
+  await s.waitFor(".f-pt");
+  await s.page.evaluate("(async () => { const p = window.__v2.provider; const real = p.act.bind(p); const other = (await p.get('session.principals'))[1]; window.__name = other.name; window.__missed = [{ kind: other.kind, id: other.id }]; p.act = async (n, i) => ({ ...(await real(n, i)), notTold: window.__missed }); })()");
+  await s.page.evaluate("window.__v2.surface.update({ ownBox: true }); 0");
+  const notes = async () => (await s.events()).map((e) => e.action).filter((a) => a?.["what"] === "tag").map((a) => [a!.type, String(a!["sentence"] ?? "")]);
+  await s.fill(".f-comp textarea", "@Scout look");
+  await s.press(".f-comp textarea", "Enter");
+  await s.page.waitForFunction(() => !(document.querySelector(".f-comp textarea") as HTMLTextAreaElement).value);
+  await s.page.evaluate("window.__missed = undefined; 0");
+  await s.fill(".f-comp textarea", "all good");
+  await s.press(".f-comp textarea", "Enter");
+  await s.page.waitForFunction(() => !(document.querySelector(".f-comp textarea") as HTMLTextAreaElement).value);
+  const [first, second] = await notes();
+  const name = (await s.page.evaluate("window.__name")) as string;
+  assert.equal(first![0], "failed");
+  assert.equal(first![1], `Saved. Not told, because this is not open to them: ${name}.`);
+  assert.equal(second![0], "sent");
+  await s.close();
+});

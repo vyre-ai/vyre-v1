@@ -41,7 +41,7 @@ function setup() {
       return 1;
     },
   };
-  const chat = { agents: () => agents(), paused: async () => paused, open: () => opens() };
+  const chat = { agents: () => agents(), paused: async () => paused, usable: async () => true, open: () => opens() };
   const ctx = { db, now: () => 1 } as never;
   return {
     started,

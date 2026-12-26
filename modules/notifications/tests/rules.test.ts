@@ -537,6 +537,7 @@ test("the fanout consumer files a row for the events that name a kind and ignore
     "task.completed",
     "task.due",
     "task.nudged",
+    "forum.posted",
     "run.failed",
     "automation.trouble",
     "automation.time_missed",

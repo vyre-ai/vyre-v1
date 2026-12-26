@@ -19,15 +19,16 @@ import { keyAnsweredByOther } from "./handlers/connect-line.ts";
 import { askerOf, channelBy, ensure, threadBy } from "./projections.ts";
 import type { ChatCtx } from "./projections.ts";
 import { floorOfPerson } from "./handlers/floor.ts";
-import { canSpeak, madeByMe, mayGovernChannel, mayLetSelfIn, maySeat, rootOf } from "./handlers/may-read.ts";
+import { canSpeak, leadRefusal, madeByMe, mayGovernChannel, mayLetSelfIn, maySeat, rootOf } from "./handlers/may-read.ts";
 import { flushSeats } from "./handlers/reach-door.ts";
-import { nextIn } from "./handlers/next-in.ts";
+import { nextIn, shutTo } from "./handlers/next-in.ts";
 import { closedChannelHeirs, handOnChannels } from "./handlers/hand-on-channels.ts";
 import { putAwayEmptyHome } from "./handlers/home-channel.ts";
 import { closePlaceholderQuestions } from "./handlers/placeholders.ts";
 import { onNeverSwitch } from "./handlers/never.ts";
 import { letBackIn } from "./handlers/task-lockout.ts";
 import { closeLeftOver, onGuestOut } from "./handlers/guest-out.ts";
+import { onOwnerOut } from "./handlers/own-agents-out.ts";
 import { NOTIFY_EVENTS, notify } from "./handlers/notify.ts";
 import type { NotifyEvent } from "./handlers/notify.ts";
 
@@ -112,6 +113,11 @@ export const consumers = {
   "chat.guest_out": {
     on: ["channel.member_removed"],
     run: (ctx: ChatCtx, event: Parameters<typeof onGuestOut>[1]) => onGuestOut(ctx, event),
+  },
+  /** Somebody was taken out of a channel or a project, or left it: the agents of their own that they brought in go with them. */
+  "chat.own_agents_out": {
+    on: ["channel.member_removed"],
+    run: (ctx: ChatCtx, event: Parameters<typeof onOwnerOut>[1]) => onOwnerOut(ctx, event),
   },
   /** A manager took or gave back the keyboard of an agent's terminal: its owner reads one quiet line in their chat with it. */
   "chat.keyboard_lines": {
@@ -244,6 +250,8 @@ export const hostCalls = {
   },
   /** Who is still in a private chat when somebody goes: the host asks, for the agents that chat made (handlers/next-in.ts). */
   "chat.next_in": (ctx: ChatCtx, i: Parameters<typeof nextIn>[1]) => (ensure(ctx.db), nextIn(ctx, i)),
+  /** Who takes over what somebody made in a chat they are now out of (host/src/seams/made-in-chat.ts). */
+  "chat.shut_to": (ctx: ChatCtx, i: Parameters<typeof shutTo>[1]) => (ensure(ctx.db), shutTo(ctx, i)),
   /** Is this chat there, and may this person know of it? The door asks it of every chat a call names (invoke.ts). A deleted chat is no secret: each action says it in its own words. `seats`: the call only changes who is in it, which the owner of the company may do from outside for themselves (handlers/load.ts, which looks at who). */
   "chat.sight": async (ctx: ChatCtx, i: { threadId: string; seats?: boolean }): Promise<"open" | "shut" | "gone"> => {
     ensure(ctx.db);
@@ -262,6 +270,12 @@ export const hostCalls = {
     const main = threadBy(ctx.db, ch.mainThread);
     // who made it still finds it after leaving it (handlers/g24b.ts, load)
     return (main !== null && canSpeak(ctx, main)) || madeByMe(ctx, ch) || (i.seats === true && mayLetSelfIn(ctx)) ? "open" : "shut";
+  },
+  /** Why the caller may not choose which agent leads this chat, for the engine's own way to set it (engine.set_mode). Empty: they may. */
+  "chat.lead_refusal": (ctx: ChatCtx, i: { threadId: string; stepsBack?: string }): { why?: string } => {
+    const t = threadBy(ctx.db, i.threadId);
+    const why = t === null ? "That chat does not exist or is not yours." : leadRefusal(ctx, t, i.stepsBack);
+    return why === undefined ? {} : { why };
   },
   /** May the caller bring this person or agent into a channel through the project it belongs to? The host asks before a project does it with the rights of the program (host/src/seams/project-chat-people.ts). */
   "chat.may_seat": (ctx: ChatCtx, i: { channelId: string; adds?: string }): "yes" | "self" | "no" => (

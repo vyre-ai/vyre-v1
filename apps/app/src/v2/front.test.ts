@@ -41,6 +41,7 @@ test("a link to a record, a task or a channel opens 2.0, which asks the Space wh
 test("a link to an agent opens it in Team", () => {
   assert.equal(go("/open/agent/agt_1"), "/v2/w/team/agt_1");
   assert.equal(go("/chat#subject=agent:agt_1"), "/v2/w/team/agt_1");
+  assert.equal(go("/open/post/pst_1"), "/v2/w/forum/at/pst_1", "a notice about a Forum post opens the post");
 });
 
 test("the pages a mail of Vyre names open in 2.0: the Inbox is Home, deleting a Space is in Settings", () => {

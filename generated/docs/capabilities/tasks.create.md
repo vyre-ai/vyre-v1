@@ -47,6 +47,7 @@ type In = {
     id: string;
   };
   due?: number;
+  dueInMinutes?: number;
   remind?: boolean;
   effort?: number;
   priority?: "urgent" | "high" | "normal" | "low";
@@ -205,6 +206,7 @@ type Out = {
     ],
     "doneWhen": "vault_item:Hosting key",
     "due": 1760000000000,
+    "dueInMinutes": 1,
     "effort": 1,
     "expiresAt": 1760000000000,
     "fields": {},

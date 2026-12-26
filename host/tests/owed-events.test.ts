@@ -59,7 +59,7 @@ function world(t: TestContext) {
     const invoke = createInvoke({
       owed,
       ...(publish ? { publish } : {}),
-      caps: indexCapabilities([cap("chat.post", "chat"), cap("notes.save", "notes"), cap("agents.routine.fire", "agents"), cap("agents.routine.run_now", "agents"), cap("runs.start", "runs"), cap("files.folder.create", "files"), cap("tasks.create", "tasks"), ...LEFT.map((n) => cap(n, "agents")), cap("host.hook.consumer.agents.routine_ask", "agents")]),
+      caps: indexCapabilities([cap("chat.post", "chat"), cap("notes.save", "notes"), cap("agents.routine.fire", "agents"), cap("agents.routine.run_now", "agents"), cap("runs.start", "runs"), cap("files.folder.create", "files"), cap("tasks.create", "tasks"), cap("forum.post", "forum"), cap("forum.reply", "forum"), ...LEFT.map((n) => cap(n, "agents")), cap("host.hook.consumer.agents.routine_ask", "agents")]),
       validateInput: () => [],
       authorize: () => ({ allow: true }) as never,
       resources: { register: (a: { callerModule?: string }) => (askedBy.push(a.callerModule), []) } as never,
@@ -264,8 +264,8 @@ test("never announced as someone who is gone", async (t) => {
   assert.equal(w.log[0]!.actor, "usr_owner");
 });
 
-test("a task that was made, and a routine or a Run that was started, and not yet told of is told of at the next start, once", async (t) => {
-  for (const name of ["tasks.create", "agents.routine.fire", "agents.routine.run_now", "runs.start", "files.folder.create"]) {
+test("a task that was made, a post in the Forum, and a routine or a Run that was started, and not yet told of is told of at the next start, once", async (t) => {
+  for (const name of ["tasks.create", "forum.post", "forum.reply", "agents.routine.fire", "agents.routine.run_now", "runs.start", "files.folder.create"]) {
     const w = world(t);
     void w.start("killed").invoke(name, { ids: ["msg_1"] }, seed);
     for (let i = 0; i < 50; i++) await new Promise((r) => setImmediate(r));

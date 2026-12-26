@@ -81,6 +81,23 @@ test("a custom match rule uses the chosen field", async () => {
   assert.equal(w.records.get("rec_p")?.fields.name, "New");
 });
 
+test("a form that does not ask for the match field makes a new record each time, and loses nothing", async () => {
+  const w = harness();
+  const f = await openForm(w, {
+    fields: [
+      { field: "name", mode: "ask" },
+      { field: "phone", mode: "ask" },
+    ],
+  });
+  const first = await submit(f, { answers: { phone: "555", name: "Dana" } });
+  w.advance(120_000);
+  const second = await submit(f, { answers: { phone: "555", name: "Dana L" } });
+  assert.notEqual(second.recordId, first.recordId);
+  assert.deepEqual(w.records.get(first.recordId)?.fields, { phone: "555", name: "Dana" });
+  assert.deepEqual(w.records.get(second.recordId)?.fields, { phone: "555", name: "Dana L" });
+  assert.equal(w.tasks.length, 0);
+});
+
 test("questions: unknown refused, Show ignored, Hide only with a prefill key", async () => {
   const w = harness();
   const f = await openForm(w, {

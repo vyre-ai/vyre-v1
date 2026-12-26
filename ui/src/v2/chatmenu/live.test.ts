@@ -40,7 +40,7 @@ test('a side chat of a project adds to the project, for someone who manages it',
 
 test('someone who does not manage the project is not offered Add people there', async () => {
   const f = await factsFor({ ...sideChat, reach: 'project' }, 'edit');
-  assert.ok(!actsFor(f).some((a) => a.label === 'Add people'));
+  assert.ok(!actsFor(f).some((a) => a.k === 'add'));
 });
 
 test('a side chat kept to named people adds to the chat only', async () => {

@@ -78,7 +78,7 @@ test("the rules: a line that says no, undoes or asks for it another way is a cor
     how: "refuse",
     text: "Keep notes to Sara to three lines.",
   });
-  assert.equal(correctionOf("Undo that, please.")?.how, "reverse");
+  assert.equal(correctionOf("Undo that. Ask me before you move a file.")?.how, "reverse");
   assert.equal(correctionOf("Rewrite it with the number first.")?.how, "rewrite");
   assert.deepEqual(correctionOf("Good. But don't send it yet. Show me first."), {
     how: "refuse",
@@ -94,9 +94,114 @@ test("the rules: a line that says no, undoes or asks for it another way is a cor
     how: "refuse",
     text: "Don't send it yet! And ask me first.",
   });
+  // an order at the end of a new request is about that request, not about the work to come
+  assert.equal(correctionOf("For each file search, tell me what you sent and what came back. Do not search again."), null);
+  assert.equal(correctionOf("Sum up the terms for me. Keep it under five lines."), null);
+  // unless its own words say it holds from now on
+  assert.deepEqual(correctionOf("Send me the list. From now on, don't write to clients without me."), {
+    how: "refuse",
+    text: "From now on, don't write to clients without me.",
+  });
+  assert.equal(correctionOf("Send me the list. Never write to clients without me.")?.how, "refuse");
   assert.equal(correctionOf("No."), null, "a bare no says nothing to keep");
   assert.equal(correctionOf("Thanks, that works."), null);
   assert.equal(correctionOf("Can you send it today?"), null);
+});
+
+test("the rules: an order for the moment is no lesson, also when it stands alone", () => {
+  for (const x of [
+    "Do not search again.",
+    "Don't search again, just tell me.",
+    "Stop searching.",
+    "Stop it now.",
+    "Please don't send it.",
+    "Don't do that!",
+    "No, not now.",
+    "No, skip that one.",
+    "Undo that, please.",
+    "Not like that. Do not search again.",
+    "What did you find? Don't open the file.",
+    "Now write to Sara. Keep it short.",
+    "Stop, not now.",
+    "No, not now, later please.",
+    "Wait. Don't send it yet.",
+    "Actually never mind, I found it.",
+    "Actually, what time is it in Paris?",
+    "From now on it is Sara who runs the shop.",
+    "In the future we may move to Berlin.",
+    "In future years the rent goes up.",
+  ])
+    assert.equal(correctionOf(x), null, x);
+});
+
+test("the rules: a real correction is kept, also behind a remark", () => {
+  for (const x of [
+    "I read it. Too long, three lines are enough.",
+    "Thanks for this, very helpful overall. Don't use bullet points in letters.",
+    "The table is hard to read. Too long. Keep it to three lines.",
+    "I read it. No, clients get the formal tone.",
+    "Hmm. Don't write to clients without asking me.",
+    "This reads like a robot. Rewrite it in plain words.",
+    "Thanks for the draft you made for Sara. Don't use exclamation marks with clients.",
+    "The mail went to the wrong Sara. Don't write to clients without me.",
+    "Stop using exclamation marks.",
+    "Stop using bullet points",
+    "Don't search my private mail",
+    "You sent it to Sara. Don't send anything before I have seen it.",
+    "Always put the number first.",
+    "Please always put the number first.",
+    "That is not what I asked for. Always send me the short version.",
+    "Next time, ask me first.",
+    "I always want the short version.",
+    "Do not search again without asking me.",
+    "Never do that again.",
+    "Don't send it yet. Show me first.",
+    "No, keep notes to Sara to three lines.",
+  ])
+    assert.notEqual(correctionOf(x), null, x);
+});
+
+test("the rules: a rule is never kept as its opposite: a no that belongs to the next word stays", () => {
+  for (const x of [
+    "No emojis please.",
+    "No bullet points in letters.",
+    "No calls before nine.",
+    "No one may write to clients without me.",
+  ])
+    assert.equal(correctionOf(x)?.text, x);
+  assert.doesNotMatch(correctionOf("No-code tools only, never write scripts.")?.text ?? "", /^Code/);
+  assert.equal(correctionOf("No, no emojis please.")?.text, "No emojis please.");
+  assert.equal(correctionOf("From now on no emojis please.")?.text, "From now on no emojis please.");
+  assert.equal(correctionOf("No, use euros.")?.text, "Use euros.");
+  assert.equal(correctionOf("No - use euros.")?.text, "Use euros.");
+  assert.equal(correctionOf("No don't write to clients without me.")?.text, "Don't write to clients without me.");
+});
+
+test("the rules: more of what people write, kept and not kept", () => {
+  for (const x of [
+    "Not so formal, please.",
+    "Not like that. Put the total on top.",
+    "Whenever you quote a price, add the tax.",
+    "Every time you write to Sara, copy me in.",
+    "I read the letter. Please never use bullet points.",
+    "Stop the exclamation marks please.",
+  ])
+    assert.notEqual(correctionOf(x), null, x);
+  for (const x of [
+    "No need to search.",
+    "No, no need to search.",
+    "No problem, thanks!",
+    "No answer from Sara yet.",
+    "Please stop.",
+    "Stop the search please.",
+    "Don't worry about it.",
+    "Never got the mail.",
+    "No, tomorrow.",
+    "No, the other file.",
+    "Always a pleasure, thanks!",
+    "Whenever you have time, call Sara.",
+  ])
+    assert.equal(correctionOf(x), null, x);
 });
 
 test("lessonText: the person's own note first; with none, the draft's words, but never from a chat other people read", () => {
@@ -196,6 +301,24 @@ test("with a model: its lesson op makes the lesson, once, and the rules do not a
   assert.equal(f.text, "Notes to Sara: three lines, the number first");
   assert.equal(f.lesson?.how, "edit");
   assert.ok(seenPrompts.at(-1)!.length > 0);
+});
+
+const MOMENT = "For each file search, tell me what you sent and what came back. Do not search again.";
+test("an order for the moment leaves no lesson, with a model or without one", async () => {
+  const messages = [say(1, "Sum up the supplier terms for me."), say(2, DRAFT, agent), say(3, MOMENT)];
+  const read = harness({ respond: chat({ messages }) });
+  assert.equal((await capture(read.ctx, turn())).via, "model");
+  assert.equal(lessons(read).length, 0);
+  const rules = harness({ respond: chat({ messages }) });
+  assert.equal((await capture(rules.ctx, turn(null))).via, "rules");
+  assert.equal(lessons(rules).length, 0);
+});
+
+test("a model that read the line and kept no lesson has the last word: the word rules do not add one behind it", async () => {
+  const messages = [say(1, "Sum up the supplier terms."), say(2, DRAFT, agent), say(3, "Don't search again, just tell me.")];
+  const h = harness({ respond: chat({ messages }) });
+  assert.equal((await capture(h.ctx, turn())).via, "model");
+  assert.equal(lessons(h).length, 0);
 });
 
 test("the pass is told about lessons only while the switch is on; off, nothing is kept and other learning goes on", async () => {

@@ -50,10 +50,11 @@ test("@mentioning someone who is not in the chat shows one strip on the composer
     );
     assert.equal(find(root, "channel-earlier"), null);
     assert.equal(find(root, "channel-start"), null, "the channel is in the caret menu now");
-    // the caret holds the three ways, the default first
+    // the caret holds the two ways, the default first, and no way to make a channel
     await press(find(root, "channel-add-menu"));
-    for (const label of ["Add, from now on", "Add, with earlier messages", "Start a channel instead"])
+    for (const label of ["Add, from now on", "Add, with earlier messages"])
       assert.ok(find(root, `menu-item-${label}`), label);
+    assert.equal(find(root, "menu-item-Start a channel instead"), null);
     await press(find(root, "menu-item-Add, with earlier messages"));
     await flush();
     assert.deepEqual(
@@ -63,7 +64,7 @@ test("@mentioning someone who is not in the chat shows one strip on the composer
   });
 });
 
-test("the strip's Add is from now on (no flag); Start a channel instead makes a channel", async () => {
+test("the strip's Add is from now on (no flag)", async () => {
   await withDom(async () => {
     const s = createSample("idle");
     const root = await mount(createRoot, <Conversation data={s.data} />);
@@ -75,14 +76,6 @@ test("the strip's Add is from now on (no flag); Start a channel instead makes a 
       s.calls.filter((c) => c.cap === "threads.members.add").map((c) => c.input),
       [{ threadId: "c1", personId: "usr_maya" }],
     );
-    const again = createSample("idle");
-    const root2 = await mount(createRoot, <Conversation data={again.data} />);
-    await typeInto(find(root2, "composer-field"), "@Maya Chen can you look at this");
-    await flush();
-    await press(find(root2, "channel-add-menu"));
-    await press(find(root2, "menu-item-Start a channel instead"));
-    await flush();
-    assert.ok(again.calls.some((c) => c.cap === "threads.make_channel"));
   });
 });
 
@@ -262,4 +255,30 @@ test("the line after adding names who went in and who did not", () => {
     x.viaChat.map((p) => p.kind),
     ["outside", "guest"],
   );
+});
+
+test("a change this person may not make says the server's reason, and any other failure says to try again", async () => {
+  const reason = "Only the person who made Docs can let it read every message here.";
+  const said = async (fails: () => Error): Promise<string[]> => {
+    let toasts: string[] = [];
+    await withDom(async () => {
+      const s = createSample("idle");
+      const call = s.data.call.bind(s.data);
+      const data = Object.assign(Object.create(s.data) as typeof s.data, {
+        call: ((cap: string, input: unknown) =>
+          cap === "threads.agent_settings.set" ? Promise.reject(fails()) : (call as (c: string, i: unknown) => unknown)(cap, input)) as typeof s.data.call,
+      });
+      const root = await mount(createRoot, <Conversation data={data} />);
+      await press(find(root, "participants-button"));
+      await rightClick(root, "people-row-agt_docs");
+      await press(find(root, "menu-item-How and when it responds"));
+      await press(find(root, "as-how-listen"));
+      await flush();
+      toasts = s.toasts;
+    });
+    return toasts;
+  };
+  const code = "permission.role_lacks_permission";
+  assert.deepEqual(await said(() => Object.assign(new Error(code), { error: { code, message: reason } })), [reason]);
+  assert.deepEqual(await said(() => new Error("offline")), ["Could not change how Docs answers. Try again."]);
 });

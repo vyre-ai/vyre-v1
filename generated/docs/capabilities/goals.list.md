@@ -76,6 +76,20 @@ type Out = {
           kind: "person" | "agent" | "group" | "role";
           id: string;
         }>;
+      from?: number;
+      finish?: {
+        kind: "number" | "checklist" | "owner";
+        line: string;
+        direction?: "up" | "down";
+        unit?: string;
+      };
+      stops?: {
+        done: number;
+        total: number;
+        what: "stages" | "tasks";
+        now?: string;
+      };
+      days?: Array<number>;
       trend?: Array<{
           at: number;
           value: number;
@@ -133,8 +147,18 @@ type Out = {
           "until": 1760000000000,
           "what": "example"
         },
+        "days": [
+          1
+        ],
         "deadline": 1760000000000,
+        "finish": {
+          "direction": "up",
+          "kind": "number",
+          "line": "example",
+          "unit": "example"
+        },
         "folderId": "fld_a1b2c3",
+        "from": 1760000000000,
         "id": "gol_a1b2c3",
         "leadAgentId": "agt_a1b2c3",
         "nextCheckinAt": 1760000000000,
@@ -167,6 +191,12 @@ type Out = {
         "state": "On pace",
         "status": "draft",
         "statusReason": "example",
+        "stops": {
+          "done": 1,
+          "now": "example",
+          "total": 2,
+          "what": "stages"
+        },
         "team": [
           {
             "id": "agt_a1b2c3",

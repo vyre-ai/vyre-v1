@@ -408,7 +408,7 @@ test("the mode decides: off applies to nobody, new-only applies to new agents, a
 test("the guide and the built-in skills are Vyre's own text", async () => {
   const hn = harness();
   const g = await call(hn, "agents.guide.get", {});
-  assert.deepEqual([g.version, g.path], ["1.0.0", ".vyre/guide.md"]);
+  assert.deepEqual([g.version, g.path], ["1.0.1", ".vyre/guide.md"]);
   assert.match(g.body, /Use secrets by name only/);
   assert.match(g.body, /Four hand-offs/);
   const s = await call(hn, "agents.builtin_skills.list", {});

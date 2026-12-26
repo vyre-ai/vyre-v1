@@ -33,7 +33,8 @@ test("a project that is planning, waiting or a draft is not called moving, and a
 
 test("a card draws its line in the lead agent's colour with that face on it, and only the lead's", () => {
   const html = panelHtml(p(), null);
-  assert.match(html, /class="x7-road" style="--c:#[0-9a-fA-F]{6}"/);
+  assert.match(html, /class="x7-panel[^"]*x7-tile" style="--c:#[0-9a-fA-F]{6}"/);
+  assert.match(html, /<span class="x7-pic">/);
   assert.match(html, /data-agent="mira"/);
   assert.doesNotMatch(html, /data-agent="otto"/);
   assert.notEqual(panelHtml(p({ team: [{ id: "otto", name: "Otto" }] }), null).match(/--c:(#\w+)/)?.[1], html.match(/--c:(#\w+)/)?.[1]);

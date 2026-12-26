@@ -2,7 +2,7 @@
 // In 1.0 a thread is a chat and a project is the scope those chats carry. A name with no mapping is "not available yet" (GAPS.md): the provider answers null or refuses, and the room says so.
 // Times stay as milliseconds here; the room writes "Today" and "9:41 AM" from them with the host's clock and the Space's time zone, so nothing here reads a clock.
 import { invitedOf } from "./invited.ts";
-import { called, ownAssistant } from "./called.ts";
+import { called } from "./called.ts";
 import { pauseOf } from "../pause.ts";
 import { assistantOf } from "../shell/assistant.ts";
 import { plainAnswer, questionMessage, questionTasks } from "./question.ts";
@@ -19,11 +19,11 @@ import { uploadAttachments } from "../chat-upload.ts";
 import { sizeWords as size } from "../file-chips.ts";
 import type { CapMap } from "../../../../generated/types.ts";
 import type { LiveCall, LiveClient, LiveMap, LiveMaps } from "../provider/types.ts";
-import { brain, brainSet } from "./brain-maps.ts";
+import { aiModels, aiUsed, brain, brainSet } from "./brain-maps.ts";
 import { compact, full } from "./full-maps.ts";
 import { afterOf, messageMaps } from "./msg-maps.ts";
 import { chatMenuMaps } from "../chatmenu/live.ts";
-import { askPost } from "../../../../lib/ask-agent.ts";
+import { absentMaps } from "./absent-live.ts";
 import { statusView, wordsFor } from "../../../../apps/app/src/places/chats/conversation/status.ts";
 import { stepDid, workOf } from "../../stream/work.ts";
 import type { Block, Message, Thread, ThreadView, Worked } from "./queries.ts";
@@ -384,17 +384,6 @@ const own: LiveMap = {
   out: (raw) => threadOf((raw as { thread: ThreadRow }).thread),
 };
 
-/** Which agents are in a chat, your own Assistant counted in; in a channel, which one. */
-const here: LiveMap = {
-  cap: "threads.get",
-  input: (i) => ({ threadId: str(obj(i)["thread"]) }),
-  out: (raw, _i, _also, _call, client) => {
-    const t = (raw as { thread: ThreadRow & { channelId?: string } }).thread;
-    const own = ownAssistant(client);
-    return { agents: [...t.agents.map((a) => a.agentId), ...(own ? [own] : [])], ...(t.channelId ? { channel: t.channelId } : {}) };
-  },
-};
-
 const speaks: LiveMap = { cap: "talk.status", input: () => ({}), out: (raw) => obj(raw)["speaks"] === true };
 
 /** Is there a voice that hears this person? */
@@ -402,13 +391,6 @@ const talk: LiveMap = {
   cap: "talk.status",
   input: () => ({}),
   out: (raw) => obj(raw)["on"] === true && obj(raw)["source"] !== "none",
-};
-
-/** A channel's agents are added by those who manage it. */
-const mayAdd: LiveMap = {
-  cap: "channels.get",
-  input: (i) => ({ channelId: str(obj(i)["channel"]) }),
-  out: (raw) => obj(obj(raw)["channel"])["mayManage"] === true,
 };
 
 /** What a guest may do in a chat (guest.ts): the level the server gives the caller on it. */
@@ -452,9 +434,10 @@ async function storeOnce(client: Parameters<typeof uploadAttachments>[0], files:
 }
 
 export const maps: LiveMaps = {
-  get: { ...chatMenuMaps.get, ...messageMaps.get, "room.pause": pause, "room.brain": brain, "room.full": full, "room.brief": brief, "room.level": level, "room.row": own, "room.here": here, "room.may_add": mayAdd, "room.assistant": { cap: "agents.list", input: () => ({ section: "personal", limit: 100 }), out: assistantOf }, "room.talk": talk, "room.speaks": speaks, "room.goal": goal, "room.record": record, "room.channel": channel, "room.team": team, "room.filecount": fileCount, "room.project.threads": projectThreads, "room.threads": threads, "room.thread": thread, "room.older": older, "room.live": live, "room.crew": crew, "room.aside": aside, "room.hold": hold, "room.need.key": needKey, "room.need.access": needAccess, "room.hold.text": holdText, "room.hold.key": holdKey, "room.hold.bind": holdBind },
+  get: { ...chatMenuMaps.get, ...absentMaps.get, ...messageMaps.get, "room.pause": pause, "room.brain": brain, "room.ai.models": aiModels, "room.ai.used": aiUsed, "room.full": full, "room.brief": brief, "room.level": level, "room.row": own, "room.assistant": { cap: "agents.list", input: () => ({ section: "personal", limit: 100 }), out: assistantOf }, "room.talk": talk, "room.speaks": speaks, "room.goal": goal, "room.record": record, "room.channel": channel, "room.team": team, "room.filecount": fileCount, "room.project.threads": projectThreads, "room.threads": threads, "room.thread": thread, "room.older": older, "room.live": live, "room.crew": crew, "room.aside": aside, "room.hold": hold, "room.need.key": needKey, "room.need.access": needAccess, "room.hold.text": holdText, "room.hold.key": holdKey, "room.hold.bind": holdBind },
   act: {
     ...chatMenuMaps.act,
+    ...absentMaps.act,
     ...messageMaps.act,
     "room.brain.set": brainSet,
     "room.compact": compact,
@@ -509,11 +492,8 @@ export const maps: LiveMaps = {
       input: (i) => ({ threadId: str(obj(i)["thread"]), messageId: str(obj(i)["message"]), idempotencyKey: key() }),
       out: (raw) => ({ thread: (raw as CapMap["threads.continue_from"]["out"]).thread.threadId }),
     },
-    "room.agent.add": { cap: "threads.add_agent", input: (i) => ({ threadId: str(obj(i)["thread"]), agentId: str(obj(i)["agent"]), mode: "listen" }), out: () => ({ ok: true }) },
-    "room.channel.agent.add": { cap: "channels.agents.add", input: (i) => ({ channelId: str(obj(i)["channel"]), agentId: str(obj(i)["agent"]) }), out: () => ({ ok: true }) },
     "room.lead": { cap: "threads.add_agent", input: (i) => ({ threadId: str(obj(i)["thread"]), agentId: str(obj(i)["agent"]), mode: "lead" }), out: () => ({ ok: true }) },
     "room.project.lead": { cap: "projects.members.set", input: (i) => ({ projectId: str(obj(i)["project"]), principal: str(obj(i)["agent"]), role: "lead", idempotencyKey: key() }), out: () => ({ ok: true }) },
-    "room.ask": { cap: "chat.post", input: (i) => askPost(str(obj(i)["thread"]), str(obj(i)["message"]), { id: str(obj(i)["agent"]), name: str(obj(i)["name"]) }, str(obj(i)["me"]), key()), out: () => ({ ok: true }) },
     "room.ask_person": { cap: "chat.start", input: (i) => ({ kind: "chat", agentIds: [], personId: str(obj(i)["person"]), idempotencyKey: key() }), out: (raw) => ({ thread: (raw as CapMap["chat.start"]["out"]).thread.threadId }) },
     // reading a thread marks it read: the next visit draws "Since you were here" from what was unread
     "room.seen": { cap: "threads.mark_read", input: (i) => ({ threadId: str(obj(i)["thread"]) }), out: () => ({ ok: true }) },

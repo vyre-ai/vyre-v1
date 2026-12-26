@@ -51,31 +51,38 @@ export function shortName(raw: string, max: number): string {
   return out.replace(/[,;:.\-]+$/, "");
 }
 
-/** What a job is called, by the words that describe it. The first that fits wins, so the narrower jobs come first. */
+/**
+ * What a job is called, by the words that describe it. The first that fits wins, so the narrower jobs come first. A word has to name the job itself: nearly any
+ * job writes, reports or keeps a contract along the way, and that does not make it a writer, an analyst or a lawyer.
+ */
 const JOBS: ReadonlyArray<readonly [RegExp, string]> = [
   [/book-?keep|transaction|reconcil|ledger|invoic|expense/, "Bookkeeper"],
   [/youtube|video|podcast/, "Producer"],
   [/website|web ?site|web page/, "Webmaster"],
   [/develop|\bcode\b|engineer|\bbugs?\b/, "Developer"],
-  [/support|customers?\b|tickets?\b|help ?desk/, "Support"],
-  [/\bsales\b|prospect|\bleads\b/, "Sales"],
   [/marketing|social media|campaign|\bseo\b/, "Marketer"],
   [/design|\blogo|\bbrand/, "Designer"],
+  [/landlord|\btenants?\b|\btenanc|\blettings?\b|\brent(al|ed)? (flat|home|house|propert|apartment|unit)|\b(my|our) flats\b/, "Rent helper"],
+  [/customers?\b|help ?desk|support (desk|inbox|queue|tickets?|requests?)/, "Support"],
+  [/\bsales\b|prospect|\bleads\b/, "Sales"],
   [/research|investigat/, "Researcher"],
   [/recruit|hiring|candidate/, "Recruiter"],
-  [/legal|contract|lawyer/, "Paralegal"],
-  [/write|writing|\bblog|\bcontent\b|\bcopy\b/, "Writer"],
+  [/\blegal\b|lawyer|\bcontracts?\b/, "Paralegal"],
+  [/\bwriter\b|(copy|ghost|content)-?writ|\bblog|newsletter|\bwrit(e|es|ing) (\w+ ){0,2}(posts?|articles?|copy|content|stories)\b|\bhelps? (me |us )?(with )?((my|our) )?writing\b/, "Writer"],
   [/calendar|schedul|meetings?\b/, "Scheduler"],
-  [/report|\bdata\b|analy/, "Analyst"],
+  [/\banaly|\bdata\b|\breporting\b|\b(daily|weekly|monthly|quarterly) reports?\b/, "Analyst"],
 ];
-const SPARE = ["Nova", "Juniper", "Maple", "Lark", "Kestrel"];
-
-/** A short name to offer for a new teammate, from what was said about the job: the job's word, else a given name. Never one already in use. */
-export function suggestName(about: string, taken: readonly string[]): string {
+/** A short name to offer for a new teammate: the job's word, else the drafted role when it is short enough to be a name, else nothing. Never one already in use, and never a given name of ours. */
+export function suggestName(about: string, taken: readonly string[], role = ""): string {
   const held = new Set(taken.map((n) => n.trim().toLowerCase()));
+  const free = (n: string): boolean => !held.has(n.toLowerCase());
   const job = JOBS.find(([re]) => re.test(about.toLowerCase()))?.[1];
-  const tries = job ? [job, `${job} 2`, `${job} 3`] : [];
-  return [...tries, ...SPARE].find((n) => !held.has(n.toLowerCase())) ?? "";
+  const found = job ? [job, `${job} 2`, `${job} 3`].find(free) : undefined;
+  if (found) return found;
+  const own = role.trim();
+  // a line that says what the agent does ("Waters plants") is not something to call it
+  const does = /^[a-z]+s /i.test(own);
+  return own && !does && own.length <= 14 && free(own) ? own.charAt(0).toUpperCase() + own.slice(1) : "";
 }
 
 /** Is this name a description that was cut into a name ("Use for recording transactions, reconciling accounts and kee")? */

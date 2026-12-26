@@ -2503,6 +2503,14 @@ export function createInvoke(deps: InvokeDeps): Invoke {
           }
         });
       },
+      // an agent for a person, by the same rule its own calls meet. A check that cannot run says no.
+      agentMay(agentId, person, action, resource): boolean {
+        try {
+          return deps.authorize({ principal: agentId, actingFor: person, action, resource, now: now() }).effect === "allow";
+        } catch {
+          return false;
+        }
+      },
       async recordFieldGate(person, type, recordId, opts) {
         return (
           (await deps.recordAccess?.fieldGate?.({ principal: person }, type, recordId, trace.traceId, undefined, {

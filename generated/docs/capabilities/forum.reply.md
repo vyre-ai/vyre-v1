@@ -29,6 +29,10 @@ type In = {
   body: string;
   more?: string;
   mark?: "idea" | "fun";
+  mentions?: Array<{
+      kind: "person" | "agent";
+      id: string;
+    }>;
   files?: Array<{
       name: string;
       data: string;
@@ -65,6 +69,10 @@ type Out = {
     engine?: string;
     threadId?: string;
     mark?: "idea" | "fun";
+    mentions?: Array<{
+        kind: "person" | "agent";
+        id: string;
+      }>;
     body: string;
     more?: string;
     mayShow?: boolean;
@@ -101,6 +109,10 @@ type Out = {
         who: Array<string>;
       }>;
   };
+  notTold?: Array<{
+      kind: "person" | "agent";
+      id: string;
+    }>;
 };
 ```
 
@@ -133,10 +145,22 @@ type Out = {
       }
     ],
     "mark": "idea",
+    "mentions": [
+      {
+        "id": "usr_a1b2c3",
+        "kind": "person"
+      }
+    ],
     "more": "example",
     "postId": "pst_a1b2c3"
   },
   "output": {
+    "notTold": [
+      {
+        "id": "usr_a1b2c3",
+        "kind": "person"
+      }
+    ],
     "post": {
       "body": "example",
       "by": {
@@ -167,6 +191,12 @@ type Out = {
       "forPerson": "usr_a1b2c3",
       "mark": "idea",
       "mayShow": true,
+      "mentions": [
+        {
+          "id": "usr_a1b2c3",
+          "kind": "person"
+        }
+      ],
       "model": "example",
       "more": "example",
       "parentId": "pst_a1b2c3",

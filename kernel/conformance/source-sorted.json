@@ -208,7 +208,7 @@
     "dropbox": "account.remove app.set connect.complete files.create_folder files.delete files.restore files.upload receive_webhook",
     "dropbox_sign": "cancel create",
     "email_builder": "ask_cancel create html_set restore_version save saved_blocks.save send_test snippets.delete snippets.save",
-    "engine": "checkpoint.set crew.merge crew.message crew.push crew.repo.set crew.stop defaults.set incident.assign incident.note incident.open incident.resolve mcp.call mcp.oauth_complete my_model.set policy.set review.mark runtime.opt_in spend.caps.set spend.pause_all spend.raise step_turn turn.append turn.fallback turn.finish turn.record_usage turn.retry turn.wait",
+    "engine": "hello checkpoint.set crew.merge crew.message crew.push crew.repo.set crew.stop defaults.set incident.assign incident.note incident.open incident.resolve mcp.call mcp.oauth_complete my_model.set policy.set review.mark runtime.opt_in spend.caps.set spend.pause_all spend.raise step_turn turn.append turn.fallback turn.finish turn.record_usage turn.retry turn.wait",
     "esign": "cancel hook invite_next remind send signer_view",
     "events": "replay",
     "files": "agent_access.set comments.add comments.delete comments.resolve copy create create_many delete folder.create folder.delete folder.move folder.purge folder.rename folder.restore folder.settings marks.add marks.place marks.remove markup.save move name_version purge redact.later redact.request rename restore restore_version review revoke_external save share star upload_url versions_purge write",

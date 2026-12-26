@@ -4,9 +4,7 @@ import assert from "node:assert/strict";
 import { renderToStaticMarkup } from "react-dom/server";
 import { resetAssistant, setAssistantId } from "../../../../../ui/src/Avatar/index.tsx";
 import { Face as NeedsFace } from "./needsyou/parts.tsx";
-import { Face as SideFace, FaceStack } from "./sidebar/parts.tsx";
-import { FaceButton } from "./conversation/parts.tsx";
-import { rowOf } from "./sidebar/model.ts";
+import { Face as SideFace } from "./sidebar/parts.tsx";
 
 const mark = /data-avatar="assistant"/;
 const setup = (): void => {
@@ -23,29 +21,6 @@ test("message rows and Needs you rows show the assistant as the Vyre mark, whate
   assert.match(renderToStaticMarkup(<NeedsFace name="Ilian Assistant" seedId="agt_me" size={26} />), mark);
 });
 
-test("the chat header and the chat list show the assistant as the Vyre mark", () => {
-  setup();
-  assert.match(
-    renderToStaticMarkup(
-      <FaceButton
-        name="Ilian Assistant"
-        seedId="agt_me"
-        mode="lead"
-        working={false}
-        onPress={() => undefined}
-        title="t"
-        testID="f"
-      />,
-    ),
-    mark,
-  );
-  const row = rowOf(
-    { threadId: "t1", title: "hi", agents: ["agt_me"], unread: 0, working: false, starred: false, lastAt: 1 } as never,
-    () => "Ilian Assistant",
-  );
-  assert.match(renderToStaticMarkup(<SideFace name={row.who} seedId={row.whoId} kind={row.kind} size={18} />), mark);
-});
-
 test("an agent shows its face tile and a person their avatar", () => {
   setup();
   const agent = renderToStaticMarkup(<SideFace name="Scout" seedId="agt_scout" kind="agent" size={18} />);
@@ -55,24 +30,4 @@ test("an agent shows its face tile and a person their avatar", () => {
     renderToStaticMarkup(<SideFace name="Maya Chen" seedId="usr_maya" kind="person" size={18} />),
     /data-avatar="person"/,
   );
-});
-
-test("a group chat row stacks up to three faces", () => {
-  setup();
-  const row = rowOf(
-    {
-      threadId: "g",
-      title: "Plan",
-      agents: ["agt_me", "agt_a", "agt_b", "agt_c"],
-      unread: 0,
-      working: false,
-      starred: false,
-      lastAt: 1,
-    } as never,
-    (id) => id,
-  );
-  assert.equal(row.members?.length, 3);
-  const html = renderToStaticMarkup(<FaceStack members={row.members!} size={16} />);
-  assert.equal((html.match(/data-avatar=/g) ?? []).length, 3);
-  assert.match(html, mark, "the assistant in the stack is still the mark");
 });

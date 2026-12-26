@@ -6,6 +6,7 @@ import type { Harness } from "../fixtures/db.ts";
 import { alice, owner, newTask } from "../fixtures/seed.ts";
 import { allTasks, saveTask } from "../projections.ts";
 import { ensureThread } from "../handlers/thread.ts";
+import { hostCalls } from "../impl.ts";
 import { onChatGone, onGoalEnded, onParentFinished } from "../handlers/orphans.ts";
 
 const me = { id: owner.id };
@@ -147,4 +148,15 @@ test("a chat erased for good is forgotten by every task that pointed at it, also
   };
   await ensureThread(ctx, allTasks(h.db, "c.id = ?", open)[0]!);
   assert.deepEqual(keys, [`task-thread:${open}:${T1}`]);
+});
+
+test("a fresh start tells tasks itself which chats went, so a task lets go of its chat also when the event is never read", async () => {
+  const h = harness();
+  const [gone, kept] = [await mk(h, { title: "Write the letter" }), await mk(h, { title: "Another letter" })];
+  for (const [id, threadId] of [[gone, T1], [kept, T2]] as const) saveTask(h.db, { ...allTasks(h.db, "c.id = ?", id)[0]!, threadId });
+  const tell = () => hostCalls["tasks.chats_gone"](h.ctxFor("tasks.archive", svc), { ids: ["chn_a", T1] });
+  tell();
+  tell();
+  assert.equal((await get(h, gone)).threadId, undefined);
+  assert.equal((await get(h, kept)).threadId, T2);
 });

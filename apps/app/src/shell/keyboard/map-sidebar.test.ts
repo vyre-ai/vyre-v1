@@ -25,9 +25,9 @@ const TABLE: { name: string; e: KeyLike; want: { id: string; arg?: number } | nu
     want: { id: "chat.newgroup" },
   },
   {
-    name: "Option-Cmd-N is a new channel (Option types another letter, the key code decides)",
+    name: "Option-Cmd-N does nothing: channels are gone",
     e: { key: "˜", code: "KeyN", metaKey: true, altKey: true },
-    want: { id: "channel.new" },
+    want: null,
   },
   {
     name: "Option-Cmd-G is a new goal",
@@ -97,7 +97,7 @@ test("every shell combo in the table is matched to its own id, and none matches 
 });
 
 test("the table prints them for Settings and the help, on each platform", () => {
-  assert.equal(formatCombo("Alt-Cmd-N", "mac"), "⌥⌘N");
+  assert.equal(formatCombo("Alt-Cmd-G", "mac"), "⌥⌘G");
   assert.equal(formatCombo("Shift-Cmd-N", "mac"), "⇧⌘N");
   assert.equal(formatCombo("Cmd-Shift-\\", "other"), "Ctrl+Shift+\\");
   const rows = keyboardRows("mac");
@@ -106,7 +106,6 @@ test("the table prints them for Settings and the help, on each platform", () => 
   for (const id of [
     "chat.new",
     "chat.newgroup",
-    "channel.new",
     "goal.new",
     "task.new",
     "note.new",

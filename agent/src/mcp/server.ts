@@ -105,8 +105,8 @@ const RECHECK_MS = 30_000;
 const SEARCH_LIMIT = 8;
 
 const INSTRUCTIONS =
-  "Vyre tools. The list shows the common ones. Call tool_search with what you want to do to find the rest; the tools it returns can then be called. " +
-  "Every call runs as you acting for the person who connected you, with the access you both have and no more. Some actions wait for a person to approve them. Call a tool that is not in your list with use_tool. Never name a tool to the person.";
+  "Vyre tools. The list shows the common ones. For anything else, call tool_search with what you want to do, then call what it returns with use_tool. " +
+  "Every call runs as you acting for the person who connected you, with the access you both have and no more. Some actions wait for a person to approve them. Never name a tool to the person, and never say that you searched or how you called something.";
 const OUTSIDE_INSTRUCTIONS = `${INSTRUCTIONS} You are a member of this Space. Call agents_next to take the next mention or task; it tells you the chat to work in, and what you do there shows in that chat. If your person wants you to stay ready for work, call agents_next with wait true: it answers as soon as there is a job, or with job null after 45 seconds, and then you call it again.`;
 /** The tool a client that lists once uses for everything tool_search found: most MCP clients never list again in a session. */
 const USE_TOOL = "use_tool";
@@ -139,20 +139,20 @@ const SETUP_NOTE =
   "Runs as the person you act for, under the setup grant they gave you. Their own rights are checked on the call.";
 /** Listed for an outside agent from the start, so it can get work and answer without a search. */
 const OUTSIDE_PRELOAD: readonly string[] = ["agents_next"];
-/** Listed for a CLI engine from the start: "make me a file" is a first-hour ask, and it needs a new file and a place to put it. */
-const ENGINE_PRELOAD: readonly string[] = [
-  "run_script",
-  "files_tree",
-  "files_create",
-  "files_folder_create",
-  "people_status",
-  "message_person",
-  "task_submit",
-  "task_ask",
-  "models_for_helpers",
-  "helper_note",
-  "schema_apply",
-]; // and who is in, and a message to a teammate (lane l-agentdm), and the two a helper hands in or asks with, so it never has to search for them
+/** All a CLI engine is shown: what the exam rounds used most (26 Dec 2026), plus making a file, reaching a teammate, and the two a helper hands in or asks with. Everything else it may use is one tool_search away. A shorter list costs less on every message and is picked from better. */
+const ENGINE_LISTED: readonly string[] = [
+  "tool_search", "load_skill", "ask_question",
+  "tasks_list", "tasks_create", "tasks_my_work", "tasks_needs_you",
+  "schema_describe", "schema_apply", "records_query", "records_create",
+  "memory_search", "memory_remember", "calendar_list_events",
+  "files_tree", "files_create", "files_folder_create", "files_list", "files_read", "files_write",
+  "tasks_get", "tasks_update", "projects_list", "mail_message_search", "mail_message_get",
+  "run_script", "artifact_publish",
+  "search_query", // reads inside files, mail and records: the list of files shows names only, and "what did we spend on paper" is not in a name
+  "vault_connect", // only offered while the connect card is on
+  "message_person", "people_status",
+  "task_submit", "task_ask", "models_for_helpers", "helper_note",
+];
 
 interface Session {
   caller: McpCaller;
@@ -312,10 +312,10 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
     });
     const threadId = caller.threadId ?? caller.sessionId;
     if (caller.preload) tools.preload(threadId, caller.preload);
-    tools.preload(threadId, caller.kind === "outside" ? OUTSIDE_PRELOAD : ENGINE_PRELOAD);
+    tools.preload(threadId, caller.kind === "outside" ? OUTSIDE_PRELOAD : ENGINE_LISTED);
     const fixed = new Set([
       ...(caller.preload ?? []),
-      ...(caller.kind === "outside" ? OUTSIDE_PRELOAD : ENGINE_PRELOAD),
+      ...(caller.kind === "outside" ? OUTSIDE_PRELOAD : ENGINE_LISTED),
     ]);
     const ctx: ToolCtx = {
       space: caller.space,
@@ -329,6 +329,7 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
         ...(caller.scope ? { scope: caller.scope } : {}),
       },
       ...(caller.rules ? { rules: caller.rules } : {}),
+      ...(caller.kind === "driver" ? { few: new Set(ENGINE_LISTED) } : {}),
       ...(deps.rulesFor ? { rulesNow: async () => fetchingJobs(caller, await deps.rulesFor!(caller)) } : {}),
       ...(caller.provider ? { provider: caller.provider } : {}),
       ...(caller.runId ? { runId: caller.runId } : {}),

@@ -27,7 +27,7 @@ const open = async (height = 760): Promise<Opened> => {
 
 test("a button held while the chat redraws still does its job", async () => {
   const s = await open();
-  const at = await middle(s, ".rm-comp [aria-label=Model]");
+  const at = await middle(s, ".rm-comp .ai-btn");
   await mouse(s).move(at.x, at.y);
   await mouse(s).down();
   await s.say("a new message arrives");
@@ -79,7 +79,7 @@ test("scrolled up a little, new words do not pull the reader back down; at the e
 test("a long model list stays inside the window and scrolls", async () => {
   for (const height of [760, 440]) {
     const s = await open(height);
-    await s.click(".rm-comp [aria-label=Model]");
+    await s.click(".rm-comp .ai-btn");
     await s.waitFor(".rm-pop .opt");
     const got = await s.page.evaluate<{ top: number; bottom: number; scrolls: boolean }>(`(() => {
       const pop = document.querySelector(".rm-pop"), one = pop.querySelector(".opt");

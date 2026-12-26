@@ -107,7 +107,7 @@ export function refOf(id: string): { kind: Principal["kind"]; id: string } {
   return { kind: p === "agt_" ? "agent" : p === "act_" ? "actor" : p === "svc_" ? "service" : "person", id };
 }
 /** The agents module's answer: "private" for another person's Assistant or outside agent, "gone" for an agent it does not know, else the agent is there. A refusal that is not "not found" is no reason to refuse. */
-export async function agentsModuleSays(ctx: ChatCtx, agentId: string): Promise<"ok" | "gone" | "private"> {
+export async function agentsModuleSays(ctx: ChatCtx, agentId: string): Promise<"ok" | "gone" | "private" | "trash"> {
   try {
     await ctx.call!("agents.get", { agentId });
     return "ok";
@@ -119,7 +119,8 @@ export async function agentsModuleSays(ctx: ChatCtx, agentId: string): Promise<"
     };
     const code = x.code ?? x.error?.code;
     // told to this module only: nobody else hears that such an agent is there
-    if ((x.details ?? x.error?.details)?.reason === "private") return "private";
+    const reason = (x.details ?? x.error?.details)?.reason;
+    if (reason === "private" || reason === "trash") return reason;
     // Only "not found" refuses here. A permission refusal from agents.get is NOT a reason to refuse the chat: a member who may talk to a Space agent often may not read its settings,
     // and treating that as "does not exist" stopped ordinary chats with agents (12 Nov, CI on 664e3b157: ten live files). Who may reach a chat's own agent is decided by access.
     return code === "validation.not_found" ? "gone" : "ok";
@@ -134,6 +135,8 @@ export async function refuseUnseenAgents(
   ids: readonly string[],
   /** the door rule of a chat: an agent that is a member of THIS chat may be asked in it by whoever may post there, whether or not the asker could use it anywhere else (mayAskInChat) */
   inChat?: (agentId: string) => boolean,
+  /** An agent in Trash that this person may see there is handed here and not refused (chat.post drops it). Without this it is as much "not there" as any other. */
+  inTrash?: (agentId: string) => void,
 ): Promise<void> {
   if (!ctx.call || ctx.principal.kind !== "person") return;
   // one answer for an agent that is not there and for one that is somebody else's
@@ -165,7 +168,8 @@ export async function refuseUnseenAgents(
     }
     const said = await agentsModuleSays(ctx, agentId);
     // an agent of this chat is asked here whatever the asker could use elsewhere, except one that is its person's alone
-    if (said === "private" || (said === "gone" && !here)) refuse(agentId);
+    if (said === "trash" && inTrash) inTrash(agentId);
+    else if (said === "private" || (said !== "ok" && !here)) refuse(agentId);
   }
 }
 
