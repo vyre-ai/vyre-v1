@@ -3,7 +3,7 @@
 // copied from another machine. It runs at the very start of a boot, before any database is opened, so the files are still exactly what the older release left.
 //   <data>/data-format           what the data folder was last opened as: {"format": 2, "at": ms}. A folder that has none and holds a Space is format 1 (every 1.x release)
 //   <data>/backups/pre-upgrade-format-1-to-2-<time>/   the database files (with their write-ahead logs) and the key files, mode 0600, and RESTORE.txt
-// The marker moves forward only after the server has started cleanly (markDataFormat), so a boot that fails half way is tried again from the same pristine copy, never from a second copy of half-moved data.
+// The format in the marker moves forward only after the server has started cleanly (markDataFormat), so a boot that fails half way is tried again from the same pristine copy, never from a second copy of half-moved data.
 // If the copy cannot be made (no room, not writable) the boot stops before it changes anything and says why: the closed choice.
 import fs from "node:fs";
 import path from "node:path";
@@ -35,6 +35,8 @@ interface Marker {
   format?: unknown;
   /** The event log's head when this release last stopped cleanly. A log that is longer than this at the next start was written by a release that was not this one. */
   cleanHead?: unknown;
+  /** The copy this unfinished upgrade made, by folder name. Only in a folder that had a mark already (a rollback, a later format): every further try uses it again. */
+  copy?: unknown;
 }
 function readMarker(root: string): Marker | null {
   try {
@@ -44,6 +46,14 @@ function readMarker(root: string): Marker | null {
     return null;
   }
 }
+/** Whole or not at all: a full disk or a power cut must not leave half a mark, which would read as a folder of an older release. */
+function writeMarker(root: string, m: { format: number; at: number; cleanHead?: number; copy?: string }): void {
+  const next = path.join(root, `${MARKER}.new`);
+  fs.writeFileSync(next, JSON.stringify(m), { mode: 0o600 });
+  toDisk(next);
+  fs.renameSync(next, path.join(root, MARKER));
+}
+const copyOf = (m: Marker): { copy?: string } => (typeof m.copy === "string" ? { copy: m.copy } : {});
 const headOf = (root: string): number => Number(readLogMeta(path.join(root, "events.db"), "head_seq") ?? 0);
 
 /**
@@ -63,14 +73,26 @@ export function readDataFormat(root: string): number {
 export function markDataFormat(root: string, now: number, format: number = DATA_FORMAT): void {
   const have = readDataFormat(root);
   if (have >= format && fs.existsSync(path.join(root, MARKER)) && typeof readMarker(root)?.cleanHead !== "number") return;
-  fs.writeFileSync(path.join(root, MARKER), JSON.stringify({ format: Math.max(have, format), at: now }), { mode: 0o600 });
+  writeMarker(root, { format: Math.max(have, format), at: now });
 }
 
-/** Written when this release has stopped and closed its databases: the log head it left. */
+/**
+ * Written before a start opens the databases: from here this release writes to the log itself, so the length it left at its last stop says nothing any more. Without this a start that writes a little and
+ * then fails looks like an older release at the next try, and every try copies the whole Space (Larkin, 26 Dec 2026).
+ */
+export function markOpening(root: string, now: number): void {
+  const m = readMarker(root);
+  if (!m || typeof m.format !== "number" || typeof m.cleanHead !== "number") return;
+  writeMarker(root, { format: m.format, at: now, ...copyOf(m) });
+}
+
+/** Written when this release has stopped and closed its databases, also after a start that failed: the log head it left. */
 export function markCleanStop(root: string, now: number): void {
   const m = readMarker(root);
   if (!m || typeof m.format !== "number") return;
-  fs.writeFileSync(path.join(root, MARKER), JSON.stringify({ format: m.format, at: now, cleanHead: headOf(root) }), { mode: 0o600 });
+  const head = headOf(root);
+  if (head === 0) return; // the log could not be read: a length of nothing would make the next start take it for an older release's work
+  writeMarker(root, { format: m.format, at: now, cleanHead: head, ...copyOf(m) });
 }
 
 // ---- the copy as something a person can see, keep and remove
@@ -160,10 +182,13 @@ export function backupBeforeUpgrade(root: string, now: number, to: number = DATA
   // a copy that was cut off half way (the power went) is worth nothing and holds the room this one needs: it goes before the room is counted
   if (fs.existsSync(backups) && fs.statSync(backups).isDirectory())
     for (const n of fs.readdirSync(backups)) if (n.startsWith(prefix) && n.endsWith(".partial")) fs.rmSync(path.join(backups, n), { recursive: true, force: true });
-  // a copy from a try that never finished (no mark yet) is the pristine one and is kept; a folder that was marked and then written by an older release again is a new upgrade and gets a new copy
+  // a copy from a try that never finished is the pristine one and is used again: any there is when the folder has no mark, the one the mark names when it has. A folder an older release has written to since
+  // is a new upgrade and gets a new copy
+  const marker = readMarker(root);
+  const wroteSince = marker !== null && typeof marker.cleanHead === "number" && headOf(root) > marker.cleanHead;
   const existing =
-    readMarker(root) === null && fs.existsSync(backups) && fs.statSync(backups).isDirectory()
-      ? fs.readdirSync(backups).filter((n) => n.startsWith(prefix) && !n.endsWith(".partial"))
+    !wroteSince && fs.existsSync(backups) && fs.statSync(backups).isDirectory()
+      ? fs.readdirSync(backups).filter((n) => n.startsWith(prefix) && !n.endsWith(".partial") && (marker === null || n === marker.copy))
       : [];
   if (existing.length > 0)
     return { from, to, made: false, dir: path.join(backups, existing[0]!), why: "the copy from the first try of this upgrade is kept" };
@@ -207,6 +232,7 @@ export function backupBeforeUpgrade(root: string, now: number, to: number = DATA
     fs.renameSync(partial, dir);
     toDisk(backups, true);
     toDisk(root, true);
+    if (marker !== null) writeMarker(root, { format: from, at: now, copy: path.basename(dir) });
   } catch (e) {
     fs.rmSync(partial, { recursive: true, force: true });
     if (e instanceof UpgradeBackupError) throw e;

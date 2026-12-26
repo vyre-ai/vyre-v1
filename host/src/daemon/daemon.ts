@@ -477,7 +477,7 @@ import type { NetworkPort, PhonePort } from "./commands.ts";
 import { alive, clearInfo, ensureAdminToken, ensureDirs, pathsFor, readInfo, writeInfo } from "./config.ts";
 import type { DaemonConfig, DaemonPaths, Role } from "./config.ts";
 import { migrate } from "./hosttables.ts";
-import { backupBeforeUpgrade, markCleanStop, markDataFormat, prunePreUpgradeCopies, removeAllPreUpgradeCopies } from "./upgrade-backup.ts";
+import { backupBeforeUpgrade, markCleanStop, markDataFormat, markOpening, prunePreUpgradeCopies, removeAllPreUpgradeCopies } from "./upgrade-backup.ts";
 import { runUpgradeSteps } from "./upgrade-1-to-2.ts";
 import { requestListener } from "./http.ts";
 import { NO_TRUST, noteForwarded, parseTrust, setTrust, strayForwarders } from "./proxy-trust.ts";
@@ -970,8 +970,9 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   const token = ensureAdminToken(paths);
   const sink = openLogSink(paths.logs, now, token);
   // runs last (the closers run in reverse), once the databases are closed: the log head this release leaves, so a start that finds a longer log knows an older release wrote to it (upgrade-backup.ts)
-  let startedClean = false;
-  const closers: (() => Promise<void> | void)[] = [() => sink.close(), () => (startedClean ? markCleanStop(paths.root, now()) : undefined)];
+  // a start that fails half way leaves it too: it has written to the log itself, and the next try must not take that for an older release's work
+  if (hasSpace) markOpening(paths.root, now());
+  const closers: (() => Promise<void> | void)[] = [() => sink.close(), () => (hasSpace ? markCleanStop(paths.root, now()) : undefined)];
   // a delete for good rewrites the database files (backup.ts rewriteDatabases). One that could not, because a file was busy, is asked again every minute (erase.rewrite below) and at the next start, here before a database is opened
   let rewriteHeld = 0; // requests that delete many items: the rewrite waits for their end, and the mark on disk keeps it owed if the server stops before
   let rewriteAsked = 0;
@@ -2681,7 +2682,8 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           };
           for (const g of namedChanges(world, asks ? { id, parent_id: null } : task, () => true, "svc_host", () => `gnt_${globalThis.crypto.randomUUID().replaceAll("-", "")}`)) {
             const letIn = await appendRepair({
-              id: `evt_res_named_${g.id}`,
+              // the grant keeps its id when it is taken away, so that needs a name of its own: an earlier start may have given it
+              id: `evt_res_named_${g.type === "grant.revoked" ? "off_" : ""}${g.id}`,
               type: g.type,
               sv: 1,
               trace_id: "c0".repeat(16),
@@ -9854,7 +9856,6 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       const stepDb = db;
       const call = spaceCall;
       markDataFormat(paths.root, now());
-      startedClean = true;
       // the copy made before the upgrade goes after 30 days, and sooner if someone was erased since it was made (the copy still holds them); checked now and every six hours
       const pruneCopies = async (): Promise<void> => {
         // an erase counts when it ran (governance.erase.list), whether or not it left a tombstone: a record erased into the trash leaves none, and the copy still holds it

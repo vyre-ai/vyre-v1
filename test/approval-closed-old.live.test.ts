@@ -53,3 +53,32 @@ test("a request to teach an agent something is closed to colleagues, also one fr
     await d.stop();
   }
 });
+
+// Beta 5 let the admins in at its start and beta 6 no longer does: that start stopped with an event ID collision, and a customer was without a server (26 Dec 2026).
+test("a right that an earlier start gave on a request is taken away at the next one, and the server comes up", async () => {
+  const dir = seededDir();
+  let d = await start(dir);
+  try {
+    const { agent } = await okAs(d, owner, "agents.create", { name: "Spark", role: "You help the team.", idempotencyKey: key() });
+    const { fact } = await okAs(d, noah, "memory.remember", { layer: "person", text: "Dana likes quokkas" });
+    const { taskId } = await okAs(d, noah, "memory.promote", { factId: fact.factId, toLayer: "agent", agentId: agent.agentId ?? agent.id });
+    // what the start of the earlier version wrote, with the name it gave it
+    const id = "gnt_givenbyanearlierstart";
+    await d.log!.append({
+      id: `evt_res_named_${id}`, type: "grant.created", sv: 1, trace_id: "c0".repeat(16), actor: "svc_host", vis: "space", entity: "grant", entity_id: id,
+      payload: { id, subject_kind: "person", subject_id: "usr_adam", resource_type: "task", resource_id: taskId, level: "use", by: "svc_host", source: "on-task" },
+    } as never);
+    const given = (): boolean => d.db!.all("SELECT 1 FROM access_grants WHERE id = ?", id).length > 0;
+    await d.stop();
+    for (const when of ["the next start", "the start after that"]) {
+      d = await start(dir);
+      assert.equal(given(), false, `the right is gone, ${when}`);
+      assert.equal(await opens(d, "usr_adam", taskId), false, `an admin, who is not asked, ${when}`);
+      assert.equal(await opens(d, noah, taskId), true, `the person who asks, ${when}`);
+      assert.equal(await opens(d, owner, taskId), true, `who decides, ${when}`);
+      await d.stop();
+    }
+  } finally {
+    await d.stop();
+  }
+});

@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { DATA_FORMAT, UpgradeBackupError, backupBeforeUpgrade, listPreUpgradeCopies, madeAt, markCleanStop, markDataFormat, prunePreUpgradeCopies, readDataFormat, removeAllPreUpgradeCopies, removePreUpgradeCopy } from "./upgrade-backup.ts";
+import { DATA_FORMAT, UpgradeBackupError, backupBeforeUpgrade, listPreUpgradeCopies, madeAt, markCleanStop, markDataFormat, markOpening, prunePreUpgradeCopies, readDataFormat, removeAllPreUpgradeCopies, removePreUpgradeCopy } from "./upgrade-backup.ts";
 
 const T0 = 1_760_000_000_000;
 const folder = (files: Record<string, string> = {}): string => {
@@ -188,4 +188,68 @@ test("RESTORE.txt tells the person to delete the copy folder after restoring fro
   assert.match(text, /delete this whole folder/);
   assert.match(text, /delete the file named data-format/);
   assert.doesNotMatch(text, /rename/);
+});
+
+// one start of a server, as daemon.ts does it: the copy, the mark that it is open, what it writes to the log, and how it ends
+const start = (root: string, at: number, head: number, end: "clean" | "failed" | "killed"): ReturnType<typeof backupBeforeUpgrade> => {
+  const r = backupBeforeUpgrade(root, at);
+  markOpening(root, at);
+  withHead(root, head);
+  if (end === "clean") markDataFormat(root, at);
+  if (end !== "killed") markCleanStop(root, at);
+  return r;
+};
+
+test("a start that writes to the log and then fails, or is killed, is not taken for an older release: no try makes a copy (Larkin, 26 Dec 2026)", () => {
+  for (const end of ["failed", "killed"] as const) {
+    const root = realFolder();
+    start(root, T0, 20, "clean");
+    for (let n = 1; n <= 4; n++) {
+      const r = start(root, T0 + n * 3600_000, 20 + n, end);
+      assert.equal(r.from, DATA_FORMAT, `${end}, try ${n}`);
+      assert.equal(r.made, false, `${end}, try ${n}`);
+    }
+    assert.equal(listPreUpgradeCopies(root).length, 1, "only the copy of the upgrade itself");
+  }
+});
+
+test("after a rollback the new upgrade makes one copy, and every failed try after it uses that one", () => {
+  for (const end of ["failed", "killed"] as const) {
+    const root = realFolder();
+    start(root, T0, 20, "clean");
+    withHead(root, 30); // the older release wrote
+    const first = start(root, T0 + 3600_000, 31, end);
+    assert.equal(first.made, true);
+    for (let n = 2; n <= 4; n++) {
+      const r = start(root, T0 + n * 3600_000, 30 + n, end);
+      assert.equal(r.from, 1, "still an upgrade that has not finished");
+      assert.equal(r.made, false, `${end}, try ${n}`);
+      assert.equal(r.dir, first.dir);
+    }
+    assert.equal(listPreUpgradeCopies(root).length, 2);
+    start(root, T0 + 9 * 3600_000, 40, "clean");
+    assert.equal(readDataFormat(root), DATA_FORMAT);
+  }
+});
+
+test("an older release that writes after a failed start is still seen, and its work gets a copy of its own", () => {
+  const root = realFolder();
+  start(root, T0, 20, "clean");
+  start(root, T0 + 3600_000, 21, "failed");
+  withHead(root, 30);
+  const again = start(root, T0 + 2 * 3600_000, 31, "failed");
+  assert.equal(again.made, true);
+  withHead(root, 40); // back to the older release once more, after the upgrade failed
+  assert.equal(start(root, T0 + 3 * 3600_000, 41, "failed").made, true);
+});
+
+test("a log that can not be read at the stop leaves no length behind that the next start would take for a rollback", () => {
+  const root = realFolder();
+  start(root, T0, 20, "clean");
+  markOpening(root, T0 + 1);
+  fs.renameSync(path.join(root, "events.db"), path.join(root, "aside"));
+  fs.writeFileSync(path.join(root, "events.db"), "not a database");
+  markCleanStop(root, T0 + 2);
+  fs.renameSync(path.join(root, "aside"), path.join(root, "events.db"));
+  assert.equal(readDataFormat(root), DATA_FORMAT);
 });

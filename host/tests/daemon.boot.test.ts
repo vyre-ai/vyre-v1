@@ -4,10 +4,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import path from "node:path";
+import { readLogMeta } from "../src/daemon/sqlite.ts";
 import { authorize } from "../../kernel/src/authorize/index.ts";
 import { readInfo } from "../src/daemon/config.ts";
 import { buildAccess } from "../src/daemon/access.ts";
 import { bootCore, CORE_SPACE } from "../../fixtures/seed/core/index.ts";
+import { DATA_FORMAT, listPreUpgradeCopies, markCleanStop, markDataFormat, readDataFormat } from "../src/daemon/upgrade-backup.ts";
 import { boot, one, post, recordingNetwork, seededDirFrom, twice } from "./daemon-boot-rig.ts";
 
 const seededDir = seededDirFrom(bootCore);
@@ -242,9 +245,20 @@ test("boot repairs an imported agent birth without access events and makes the a
   }
 });
 
-test("boot fails closed when a reconciliation event id belongs to different data", async () => {
+test("boot fails closed when a reconciliation event id belongs to different data, and no try copies the Space", async () => {
   const agent = "agt_import2";
   const dir = seededDir([
+    {
+      id: "evt_import_agent_1b",
+      type: "agent.created",
+      sv: 1,
+      trace_id: "c0".repeat(16),
+      actor: "svc_import",
+      vis: "space",
+      entity: "agent",
+      entity_id: "agt_import1b",
+      payload: { agentId: "agt_import1b", name: "Imported first", ownerId: "usr_mia" },
+    },
     {
       id: "evt_import_agent_2",
       type: "agent.created",
@@ -269,7 +283,14 @@ test("boot fails closed when a reconciliation event id belongs to different data
     },
   ]);
   try {
-    await assert.rejects(() => boot(dir), /reconciliation event ID collision/);
+    // this release stopped well here before; every failed try writes a little and must not copy the whole Space for it (Larkin, 26 Dec 2026: 3.8 GB for each try, until the disk was full)
+    markDataFormat(dir, Date.now());
+    markCleanStop(dir, Date.now());
+    const head = Number(readLogMeta(path.join(dir, "events.db"), "head_seq"));
+    for (let n = 0; n < 3; n++) await assert.rejects(() => boot(dir), /reconciliation event ID collision/);
+    assert.ok(Number(readLogMeta(path.join(dir, "events.db"), "head_seq")) > head, "the failed tries wrote to the log");
+    assert.equal(readDataFormat(dir), DATA_FORMAT);
+    assert.deepEqual(listPreUpgradeCopies(dir), []);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

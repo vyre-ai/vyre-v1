@@ -1,11 +1,11 @@
 {
-  "version": "2.0.1-beta.6",
+  "version": "2.0.1-beta.7",
   "lines": [
     "This is a beta: an early version, with changes that are still being tested.",
+    "A company with some history starts again after an update, and a failed start no longer copies all its data again. Beta 6 was withdrawn.",
     "Removing somebody who leads a closed project that you are only a member of now works.",
     "Allow on an invitation for somebody who is invited already closes the card, and the agent is told why.",
     "When your agent has only looked at a project, you can show its Forum post to everyone.",
-    "Deleting an agent for good works when it leads a goal: the goal keeps its history, pauses, and asks for another lead before it goes on.",
-    "Settings: half a pasted license code is answered with \"That does not look like a license code\" instead of a general message."
+    "Deleting an agent for good works when it leads a goal: the goal keeps its history, pauses, and asks for another lead before it goes on."
   ]
 }
