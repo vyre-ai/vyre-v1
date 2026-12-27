@@ -97,6 +97,7 @@ export const maps: LiveMaps = {
     "settings.checkpoint-set": { cap: "engine.checkpoint.set" },
     "settings.away-clear": { cap: "notifications.away.clear", input: () => ({}) },
     "settings.license-activate": { cap: "license.activate", input: (i) => ({ code: String(asIn(i).code ?? "") }) },
+    "settings.file-waiting": { cap: "sessions.file_waiting", input: () => ({}) },
     "settings.license-install": { cap: "license.install", input: (i) => ({ file: String(asIn(i).file ?? "") }) },
   },
 };

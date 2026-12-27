@@ -1,6 +1,7 @@
 // The daemon's HTTP face on node:http: `GET /healthz` (no auth, no secrets) and everything else through the gateway. The live socket upgrades on the same server (ws.ts owns the upgrade).
 import http from "node:http";
 import type { GatewayReq, GatewayRes } from "../gateway.ts";
+import { readUpTo } from "../read-up-to.ts";
 import { safeUrl } from "../safe-url.ts";
 import { wholeJson } from "../../../lib/whole-text.ts";
 
@@ -8,18 +9,12 @@ export const MAX_BODY_BYTES = 5 * 1024 * 1024;
 
 async function readBody(
   req: http.IncomingMessage,
-): Promise<{ ok: true; json: unknown } | { ok: false; status: number; why: string }> {
-  const chunks: Buffer[] = [];
-  let size = 0;
-  for await (const c of req) {
-    const b = c as Buffer;
-    size += b.length;
-    if (size > MAX_BODY_BYTES) return { ok: false, status: 413, why: "the request body is too large" };
-    chunks.push(b);
-  }
-  if (!size) return { ok: true, json: undefined };
+): Promise<{ ok: true; json: unknown } | { ok: false; status: number; why: string; close?: boolean }> {
+  const r = await readUpTo(req, MAX_BODY_BYTES);
+  if (!r.ok) return { ok: false, status: 413, why: "the request body is too large", close: !r.ended };
+  if (!r.body.length) return { ok: true, json: undefined };
   try {
-    return { ok: true, json: JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown };
+    return { ok: true, json: JSON.parse(r.body.toString("utf8")) as unknown };
   } catch {
     return { ok: false, status: 400, why: "the request body is not JSON" };
   }
@@ -61,7 +56,7 @@ export function requestListener(d: HttpDeps): http.RequestListener {
         if (method !== "GET" && method !== "HEAD") {
           const b = await readBody(req);
           if (!b.ok) {
-            send(res, b.status, { error: { code: "validation.bad_input", message: b.why } });
+            send(res, b.status, { error: { code: "validation.bad_input", message: b.why } }, b.close ? { connection: "close" } : {});
             return;
           }
           body = b.json;

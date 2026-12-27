@@ -7,7 +7,7 @@ import { noteReads } from "./answer-reads.ts";
 
 /** `person`: whom it was read for. `opened`: they could open it then. */
 export type Source = { type: string; id: string | null; person: string; opened?: boolean };
-export type Asks = Partial<Pick<ClosedDeps, "mayAll" | "readsChat" | "everyone">> & {
+export type Asks = Partial<Pick<ClosedDeps, "mayAll" | "readsChat" | "nothingMissing" | "everyone">> & {
   call?(cap: string, input: unknown): Promise<unknown>;
 };
 
@@ -25,6 +25,7 @@ export async function closedInChat<R extends Source>(ctx: Asks, reads: readonly 
     call: (cap, input) => ctx.call!(cap, input),
     mayAll: ctx.mayAll.bind(ctx),
     readsChat: (who, chat) => ctx.readsChat?.(who, chat) === true,
+    nothingMissing: (who, record, askers) => ctx.nothingMissing?.(who, record, askers) === true,
     everyone: () => ctx.everyone?.() ?? [],
   };
   const out: R[] = [];

@@ -146,3 +146,29 @@ test("a yes that did not get through is never sent by itself: something to appro
   assert.equal(sent, 0);
   assert.deepEqual(takeOld("th", "usr_a", 3000), ["Yes, send it"]);
 });
+
+test("pressed words that came back into the box stay a press, also with the person's own words beside them", async () => {
+  const no = Object.assign(new Error("no"), { code: "permission_denied" });
+  for (const [how, err] of [["no line", new TypeError("Failed to fetch")], ["refused", no]] as const) {
+    keepIn(disk());
+    const key = keyFor("usr_a", "th", "Message Noah", true);
+    await assert.rejects(deliver(one({ key, text: "Message Noah" }), async () => { throw err; }));
+    assert.match(keyFor("usr_a", "th", "Message Noah"), /^pick_/, how);
+    assert.match(keyFor("usr_a", "th", "Message Noah half a thought"), /^pick_/, how);
+    assert.notEqual(keyFor("usr_a", "th", "Message Noah half a thought"), key, how);
+    assert.doesNotMatch(keyFor("usr_a", "th", "Something of my own"), /^pick_/, how);
+    assert.doesNotMatch(keyFor("usr_a", "other", "Message Noah half a thought"), /^pick_/, how);
+    letGo("th", "usr_a"); // the box was emptied
+    assert.doesNotMatch(keyFor("usr_a", "th", "Message Noah half a thought"), /^pick_/, how);
+  }
+});
+
+test("pressed words stay a press after a second failure, when only the person's own half is changed", async () => {
+  keepIn(disk());
+  const lost = async (): Promise<boolean> => { throw new TypeError("Failed to fetch"); };
+  const send = (text: string, pressed = false) => assert.rejects(deliver(one({ key: keyFor("usr_a", "th", text, pressed), text }), lost));
+  await send("Message Noah", true);
+  await send("Message Noah half a thought");
+  assert.match(keyFor("usr_a", "th", "Message Noah and be quick"), /^pick_/);
+  assert.doesNotMatch(keyFor("usr_a", "th", "Something of my own"), /^pick_/);
+});

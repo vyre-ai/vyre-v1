@@ -27,6 +27,22 @@ const isId = (v: string): boolean => idsIn(v).has(v);
 const isWords = (v: unknown): boolean =>
   typeof v === "string" ? v !== "" && !isId(v) : typeof v === "number" || typeof v === "bigint";
 
+/** Which things this line is, or, when it is none itself and says something, the things it points at. */
+export function thingsOf(o: Record<string, unknown>, typeOf: (id: string) => string | undefined, lineIs?: { field: string; type: string }): string[] {
+  const known = (v: unknown): v is string => typeof v === "string" && !WHO.test(v) && typeOf(v) !== undefined;
+  let own = known(o["id"]) ? [o["id"]] : [];
+  // a record type has a key for an id (schema.describe)
+  if (own.length === 0 && typeof o["key"] === "string" && "plural" in o && typeOf(o["key"]) === "record_type") own = [o["key"]];
+  const named = lineIs && o[lineIs.field];
+  if (own.length === 0 && typeof named === "string" && typeOf(named) === lineIs?.type) own = [named];
+  if (own.length === 0 && Object.entries(o).some(([k, x]) => !ABOUT.has(k) && isWords(x))) {
+    const ids = Object.entries(o).flatMap(([k, x]) => (/Id$/.test(k) && known(x) ? [x] : []));
+    const things = ids.filter((i) => !AGENT.test(i));
+    own = things.length > 0 ? things : ids;
+  }
+  return own;
+}
+
 /**
  * `typeOf`: the type of a thing access knows. `covered`: the type of the one thing the call was about: it is already noted, so what stands beside the items is that thing's.
  * `same`: this line is the same for everybody (lib/same-for-all.ts).
@@ -62,16 +78,7 @@ export function foundIn(
     }
     const o = v as Record<string, unknown>;
     if (saysWho(o) || same(o)) continue;
-    let own = known(o["id"]) ? [o["id"]] : [];
-    // a record type has a key for an id (schema.describe)
-    if (own.length === 0 && typeof o["key"] === "string" && "plural" in o && typeOf(o["key"]) === "record_type") own = [o["key"]];
-    const named = lineIs && o[lineIs.field];
-    if (own.length === 0 && typeof named === "string" && typeOf(named) === lineIs?.type) own = [named];
-    if (own.length === 0 && Object.entries(o).some(([k, x]) => !ABOUT.has(k) && isWords(x))) {
-      const ids = Object.entries(o).flatMap(([k, x]) => (/Id$/.test(k) && known(x) ? [x] : []));
-      const things = ids.filter((i) => !AGENT.test(i));
-      own = things.length > 0 ? things : ids;
-    }
+    const own = thingsOf(o, typeOf, lineIs);
     own.forEach(add);
     const here = own.length > 0 ? typeOf(own[0]!) : inside;
     for (const [k, x] of Object.entries(o)) {

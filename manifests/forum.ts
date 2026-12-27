@@ -87,7 +87,7 @@ export default defineManifest({
   ],
 
   capabilities: [
-    create("forum.post", "Post to all, a project or yourself", {
+    create("forum.post", "Post to all, a project or yourself. Never repeat private words unasked", {
       ...M,
       in: { body, more, mark, mentions, place: t.opt({ ...t.enm("everyone", "project", "me", "topic"), description: "Only if the person said who reads it. Left out: theirs alone" }), projectId: t.opt(id.project), topicId: t.opt(topicId), topic: t.opt(t.str({ maxLength: 60, description: "Made if new" })), topicFor: t.opt(audience), topicPeople: t.opt(t.arr(id.user, { maxItems: 100 })), files: fileIn, choices: t.opt(t.arr(t.str({ maxLength: 80 }), { minItems: 2, maxItems: 6 })), skill: t.opt(t.str({ maxLength: 100, description: "Skill to share; needs jobs" })), jobs },
       out: { post: postRow, notTold },
@@ -180,6 +180,19 @@ export default defineManifest({
       out: { post: postRow },
       emits: ["forum.posted"],
       errors: ["validation.not_found", "validation.precondition_failed", "permission.no_grant"],
+    }),
+    write("forum.take_back", "Take back what your agent posted, or put it back", {
+      ...M,
+      in: { postId, on: t.opt(t.bool()) },
+      out: { takenBack: t.bool() },
+      emits: ["forum.reacted"],
+      errors: ["validation.not_found", "permission.no_grant"],
+    }),
+    read("forum.from_chat", "What a chat’s agents posted for others", {
+      ...M,
+      in: { threadId: id.thread },
+      out: { posts: t.arr(t.obj({ postId, agentId: id.agent, place, topic: t.opt(t.str()), projectId: t.opt(id.project), reply: t.bool(), createdAt: t.ts(), takenBack: t.bool() })) },
+      errors: ["permission.no_grant"],
     }),
     write("forum.follow", "Follow or mute a topic or a project", {
       ...M,

@@ -231,3 +231,18 @@ test("a version that lacks the current step is refused", async () => {
   );
   assert.deepEqual(pins, []);
 });
+
+test("a run whose steps are not shown to who moves it stays where it is, before and right at the move", async () => {
+  for (const shutFrom of [1, 2]) {
+    const { h, id, runId, pins } = await setup();
+    let asked = 0;
+    h.callee("runs.steps", () =>
+      ++asked >= shutFrom ? { steps: [], closed: true } : { steps: [{ step: "tag", state: "succeeded", attempt: 1 }, { step: "hold", state: "waiting", attempt: 1 }] },
+    );
+    await h.call("automations.update", { automationId: id, definition: { ...definition, nodes: [warm, hold] } }, alice);
+    const move = migrateRuns(ctxOf(h, []), { automationId: id, toVersion: 2, runIds: [runId] });
+    if (shutFrom === 1) await assert.rejects(move, (e) => reasonOf(e) === "unsafe_cohort");
+    else assert.deepEqual(((await move) as { held: string[] }).held, [runId]);
+    assert.deepEqual(pins, []);
+  }
+});

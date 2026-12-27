@@ -60,6 +60,10 @@ test("a lapsed Space runs no automation or routine and tells the owner once; ren
     assert.equal(r.status, 200, `${cap}: ${JSON.stringify(body).slice(0, 400)}`);
     return body.data;
   };
+  const refused = async (token: string, cap: string, input: unknown): Promise<void> => {
+    const r = await fetch(`${d.url}/v1/${cap.replaceAll(".", "/")}`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: JSON.stringify(input) });
+    assert.equal(pick<string>(await r.json(), "error", "code"), "permission.license_required", `${cap} ${JSON.stringify(input)}`);
+  };
   try {
     await d.scheduler.stop();
     const code = decodeURIComponent(new URL(d.claim!.url).pathname.split("/").pop() ?? "");
@@ -134,11 +138,23 @@ test("a lapsed Space runs no automation or routine and tells the owner once; ren
     assert.ok((await autoRuns()) > ran, "automations run again");
     assert.notEqual((await routine()).lastRun?.runId, lastRun, "the routine runs again");
 
+    const me = pick<string>(await call(token, "identity.whoami", {}), "principal", "id");
+    const task = async (title: string) =>
+      pick<string>(await call(token, "tasks.create", { title, assigned: { kind: "person", id: me }, idempotencyKey: `skip-${title}` }), "task", "id");
+    const mine = [await task("Water the plants"), await task("Call the bank")];
     lapse();
     await passes(2);
     const again = await open();
     assert.equal(again.length, 1, "a new lapse is told again, once");
-    await call(token, "tasks.withdraw", { taskId: again[0]!.id, note: "seen" });
+    // what the buttons on the pages send: Dismiss on the item, the tick on a task, Pause on an automation. What starts something, through the same calls, stays closed
+    await refused(token, "tasks.act", { taskId: mine[0], action: "start" });
+    await refused(token, "tasks.act", { taskId: again[0]!.id, action: "resolved" });
+    await call(token, "tasks.act", { taskId: again[0]!.id, action: "cannot", note: "Dismiss" });
+    assert.equal(pick<string>(await call(token, "tasks.act", { taskId: mine[0], action: "complete" }), "task", "state"), "done");
+    assert.equal(pick<string>(await call(token, "tasks.act", { taskId: mine[1], action: "cancel" }), "task", "state"), "canceled");
+    await refused(token, "tasks.act", { taskId: mine[0], action: "reopen" });
+    assert.equal(pick<string>(await call(token, "automations.set_enabled", { automationId: autos[0], enabled: false }), "automation", "status"), "off");
+    await refused(token, "automations.set_enabled", { automationId: autos[0], enabled: true });
     await passes(3);
     assert.equal((await open()).length, 0, "a closed item is not made again for the same lapse");
   } finally {

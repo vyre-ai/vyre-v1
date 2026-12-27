@@ -5,11 +5,13 @@ import {
   sessionsArchive,
   sessionsContinue,
   sessionsDelete,
+  sessionsFileWaiting,
   sessionsGet,
   sessionsImport,
   sessionsList,
   sessionsRename,
 } from "../handlers/sessions.ts";
+import { sessionsImportFolder } from "../handlers/folder.ts";
 
 const payload = {
   provider: "codex" as const,
@@ -33,6 +35,43 @@ const payload = {
     },
   ],
 };
+
+test("a moved chat is found by its name or by words said in it, only its owner's, and a % or _ is only a character", async () => {
+  const h = harness();
+  const chat = (id: string, title: string, text: string) => ({
+    sourceSessionId: id,
+    title,
+    startedAt: 1,
+    messages: [{ sourceMessageId: "m1", role: "user" as const, text, at: 1 }],
+  });
+  await sessionsImport(h.ctx, {
+    ...payload,
+    sessions: [chat("a", "Oven timer", "The Vulcan forgets the time."), chat("b", "Invoice totals", "They are 100% off.")],
+  });
+  const titles = async (q: string) =>
+    ((await sessionsList(h.ctx, { q })) as { sessions: { title: string }[] }).sessions.map((s) => s.title);
+  assert.deepEqual(await titles("vulcan FORGETS"), ["Oven timer"]);
+  assert.deepEqual(await titles("oven vulcan"), ["Oven timer"], "one word from the name, one from what was said");
+  assert.deepEqual(await titles("0% off"), ["Invoice totals"]);
+  assert.deepEqual(await titles("%"), ["Invoice totals"]);
+  assert.deepEqual(await titles("_"), []);
+  assert.deepEqual(await titles("vulcan invoice"), []);
+});
+
+test("sessions.list with a project gives only that project's chats, page by page, and nobody else's", async () => {
+  const h = harness();
+  const chat = (id: string) => ({ sourceSessionId: id, title: id, startedAt: 1, messages: [{ sourceMessageId: "m1", role: "user" as const, text: id, at: 1 }] });
+  await sessionsImport(h.ctx, { ...payload, sessions: ["a", "b", "c", "d"].map(chat) });
+  for (const [title, project, owner] of [["a", "prj_web", null], ["b", "prj_web", null], ["c", "prj_other", null], ["d", "prj_web", "usr_noah"]] as const) {
+    h.ctx.db.run("UPDATE import_conversation SET projectId = ?, destinationKind = 'project', owner = coalesce(?, owner) WHERE sourceSessionId = ?", project, owner, title);
+  }
+  type Page = { sessions: { title: string }[]; next?: string };
+  const first = (await sessionsList(h.ctx, { projectId: "prj_web", limit: 1 })) as Page;
+  const second = (await sessionsList(h.ctx, { projectId: "prj_web", limit: 1, cursor: first.next })) as Page;
+  assert.deepEqual([...first.sessions, ...second.sessions].map((s) => s.title).sort(), ["a", "b"]);
+  assert.equal(second.next, undefined);
+  assert.equal(((await sessionsList(h.ctx, {})) as Page).sessions.length, 3, "without a project: all of your own, as before");
+});
 
 test("direct import sanitizes messages and titles before immutable storage or conflicts", async () => {
   const h = harness();
@@ -82,6 +121,7 @@ test("sessions.import requires previewed consent, persists provenance immutably,
   assert.equal(created.updated, 0);
   assert.equal(created.sessions[0]?.provider, "codex");
   assert.equal(h.only("projects.create").length, 1);
+  assert.equal(h.only("projects.create")[0]!.input.summary, undefined, "the project says nothing its owner did not write");
   assert.deepEqual(h.rows("SELECT sourceKey, sourceSessionId, immutable FROM import_conversation"), [
     { sourceKey: "codex:rollout-111", sourceSessionId: "rollout-111", immutable: 1 },
   ]);
@@ -270,6 +310,8 @@ test("session project calls carry the required idempotency key in input and cont
     agentId: "agt_intake",
   });
   assert.match(h.only("chat.start")[0].input.first, /Ship the release/);
+  const listed = ((await sessionsList(h.ctx, {})) as { sessions: { title: string }[] }).sessions[0]!;
+  assert.equal(h.only("chat.start")[0].input.title, listed.title, "the continued chat keeps the name the old one has in the list");
   assert.deepEqual(
     h.only("projects.file_chat").map((call) => call.input),
     [{ projectId: imported.sessions[0].destination.projectId, threadId: continued.threadId }],
@@ -827,4 +869,122 @@ test("a project in the trash takes no old chats: they come in without one, and j
   assert.ok(back.kind === "project");
   assert.equal(back.projectId, before.projectId);
   assert.equal(h.only("projects.create").length, 1);
+});
+
+test("a very long old chat: the agent is told where its part begins, and reads everything before it in pages, only for its owner", async () => {
+  const h = harness();
+  const said = (n: number) => `Line ${n}. ${"word ".repeat(200)}`.trim();
+  const messages = Array.from({ length: 200 }, (_, i) => ({ sourceMessageId: `m${i + 1}`, role: "user" as const, text: said(i + 1), at: i + 1 }));
+  const { sessions } = (await sessionsImport(h.ctx, { ...payload, sessions: [{ ...payload.sessions[0]!, messages }] })) as { sessions: { conversationId: string }[] };
+  const conversationId = sessions[0]!.conversationId;
+  await sessionsContinue(h.ctx, { conversationId, destinationSpaceId: SPACE, destinationScope: "personal", agentId: "agt_test" });
+  const first = String((h.calls.find((c) => c.cap === "chat.start")!.input as { first: string }).first);
+  const told = /only the last part[^]*conversationId "(isc_\w+)" and before (\d+)/.exec(first);
+  assert.ok(told, first.slice(0, 600));
+  assert.equal(told[1], conversationId);
+
+  type Page = { messages: { text: string }[]; before?: number };
+  const read: string[] = [];
+  let before: number | undefined = Number(told[2]);
+  let pages = 0;
+  while (before !== undefined) {
+    const page = (await sessionsGet(h.ctx, { conversationId, before })) as Page;
+    assert.ok(JSON.stringify(page.messages).length < 25_000, "a page is short enough for an agent to read whole");
+    read.unshift(...page.messages.map((m) => m.text));
+    before = page.before;
+    pages++;
+    assert.ok(pages < 50, "the pages come to an end");
+  }
+  assert.ok(pages > 1);
+  assert.deepEqual(read, messages.slice(0, read.length).map((m) => m.text), "from the first message on, none twice and none missing");
+  assert.ok(first.includes(`user: Line ${read.length + 1}. `), "the next message is the first one the agent has whole");
+  assert.equal(((await sessionsGet(h.ctx, { conversationId })) as Page).messages.length, 200, "without a place to start the whole chat comes, as before");
+  await assert.rejects(
+    async () => sessionsGet({ ...h.ctx, actingFor: "usr_other" }, { conversationId, before: 50 }),
+    (e) => codeOf(e) === "validation.not_found",
+  );
+});
+
+test("one old message longer than a page still comes, and the pages go on before it", async () => {
+  const h = harness();
+  const messages = ["First words", "x".repeat(40_000), "Last words"].map((text, i) => ({ sourceMessageId: `m${i}`, role: "user" as const, text, at: i + 1 }));
+  const { sessions } = (await sessionsImport(h.ctx, { ...payload, sessions: [{ ...payload.sessions[0]!, messages }] })) as { sessions: { conversationId: string }[] };
+  const read = async (before: number) => {
+    const page = (await sessionsGet(h.ctx, { conversationId: sessions[0]!.conversationId, before })) as { messages: { text: string }[]; before?: number };
+    return [page.messages.map((m) => m.text.length), page.before];
+  };
+  assert.deepEqual(await read(4), [[10], 3]);
+  assert.deepEqual(await read(3), [[40_000], 2]);
+  assert.deepEqual(await read(2), [[11], undefined]);
+});
+
+test("a page of an old chat is for an agent: a key that an older import kept is cut, and what a tool printed is left out", async () => {
+  const h = harness();
+  const messages = [{ sourceMessageId: "m1", role: "assistant" as const, text: "Hello", at: 1, tools: [{ id: "t1", name: "Bash", summary: "Ran the build", ok: true, output: "printed ".repeat(200) }] }];
+  const { sessions } = (await sessionsImport(h.ctx, { ...payload, sessions: [{ ...payload.sessions[0]!, messages }] })) as { sessions: { conversationId: string }[] };
+  const conversationId = sessions[0]!.conversationId;
+  h.ctx.db.run("UPDATE import_message SET text = ? WHERE conversationId = ?", "Use this:\nAPI_TOKEN=abc123verysecret", conversationId);
+  const page = JSON.stringify(await sessionsGet(h.ctx, { conversationId, before: 2 }));
+  assert.match(page, /API_TOKEN=[^]*Ran the build/);
+  assert.doesNotMatch(page, /abc123verysecret|printed/);
+  assert.match(JSON.stringify(await sessionsGet(h.ctx, { conversationId })), /printed/, "the person's own page still shows it");
+});
+
+/** Makes this harness answer projects.create as a box with no license code does, for as long as `refuse` says so. */
+function noLicense(h: ReturnType<typeof harness>, refuse: () => boolean): void {
+  type Call = NonNullable<typeof h.ctx.call>;
+  const make = h.ctx.call!.bind(h.ctx) as Call;
+  const call: Call = async (cap, input, opts) => {
+    if (cap === "projects.create" && refuse()) throw Object.assign(new Error("no license"), { error: { code: "permission.license_required", message: "no license" } });
+    return make(cap, input, opts);
+  };
+  h.ctx.call = call;
+}
+
+test("with no license code yet a chat from a folder still comes in, without a project, and joins one once it can be made", async () => {
+  let licensed = false;
+  const h = harness();
+  noLicense(h, () => !licensed);
+  const first = (await sessionsImport(h.ctx, payload)) as Brought & { imported: number };
+  assert.equal(first.imported, 1);
+  assert.equal(first.sessions[0]?.destination.kind, "imported_sessions");
+  assert.equal(h.rows("SELECT * FROM import_project_binding").length, 0, "no project was made up");
+  assert.deepEqual(h.rows("SELECT identityKey, waitingName FROM import_conversation"), [{ identityKey: "github.com/vyre-ai/vyre-v1|/work/vyre-v1", waitingName: "vyre-v1" }], "which folder it was is kept");
+  licensed = true;
+  const again = (await sessionsImport(h.ctx, payload)) as Brought & { imported: number };
+  assert.equal(again.imported, 0, "the same chat is not brought twice");
+  assert.equal(again.sessions[0]?.destination.kind, "project");
+});
+
+test("with no license code a folder's instructions are refused as that, not as a folder with no project", async () => {
+  const h = harness();
+  noLicense(h, () => true);
+  const folder = { consent: { previewedAt: 1, confirmedAt: 2 }, repo: payload.sessions[0]!.repo, items: [{ kind: "instructions", name: "CLAUDE.md", text: "Be brief." }] };
+  await assert.rejects(() => sessionsImportFolder(h.ctx, folder), (e: unknown) => (e as { error?: { code?: string } }).error?.code === "permission.license_required");
+});
+
+test("any other reason a project can not be made still fails the chat, so it is shown as not come", async () => {
+  const h = harness();
+  h.ctx.call = (async (cap: string) => {
+    if (cap === "spaces.matrix") return { kind: "personal", features: [] };
+    throw Object.assign(new Error("no room"), { error: { code: "permission.denied", message: "no room" } });
+  }) as NonNullable<typeof h.ctx.call>;
+  await assert.rejects(() => sessionsImport(h.ctx, payload), /no room/);
+  assert.equal(h.rows("SELECT * FROM import_conversation").length, 0);
+});
+
+test("once there is a license code, the waiting chats go into their projects without reading the computer again, and only once", async () => {
+  let licensed = false;
+  const h = harness();
+  noLicense(h, () => !licensed);
+  const second = { ...payload.sessions[0]!, sourceSessionId: "rollout-112" };
+  await sessionsImport(h.ctx, { ...payload, sessions: [payload.sessions[0]!, second] });
+  assert.deepEqual(await sessionsFileWaiting(h.ctx), { filed: 0, waiting: 2 });
+  licensed = true;
+  assert.deepEqual(await sessionsFileWaiting(h.ctx), { filed: 2, waiting: 0 });
+  const rows = h.rows("SELECT projectId, destinationKind, waitingName FROM import_conversation");
+  assert.equal(new Set(rows.map((r) => r["projectId"])).size, 1, "one folder, one project");
+  assert.ok(rows.every((r) => r["destinationKind"] === "project" && r["waitingName"] === null));
+  assert.equal(h.rows("SELECT * FROM import_project_binding").length, 1);
+  assert.deepEqual(await sessionsFileWaiting(h.ctx), { filed: 0, waiting: 0 });
 });

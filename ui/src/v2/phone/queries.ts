@@ -2,6 +2,7 @@
 import type { HomeSaid, HomeSayIn } from '../home-say.ts';
 import type { Made } from '../begin.ts';
 import type { PauseState } from '../pause.ts';
+import type { OldChat } from '../shell/chat-list.ts';
 import type { Account, Asks, Away, CatchUp, Door, FindResult, Home, LicenseLine, Knows, Lock, Mail, Huddle, Ring, Board3, Piece, ProjectState, Settings, Spent, Thread, Threads, Usage } from './types.ts';
 
 /** What a send carries: the message, who and what, and the row's own send details. */
@@ -51,6 +52,8 @@ export interface Queries {
   'phone.ring': { in: { id: string }; out: Ring };
   /** Find anything in this Space: what matches the start of a word, by kind. */
   'phone.find': { in: { q: string }; out: FindResult };
+  /** Chats brought over from another tool and not gone on with yet. */
+  'phone.old_chats': { in: Record<string, never>; out: OldChat[] | null };
   /** Settings: the page of sentences and every sheet under it. */
   'phone.settings': { in: Record<string, never>; out: Settings };
   /** Whether the person is away. */

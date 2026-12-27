@@ -1,3 +1,4 @@
+import { createRequire } from "node:module";
 // Redaction for AI, the files half of the read gate (host/src/seams/agent-read.ts asks it for every call an agent is behind): Agent access inherited down the tree, the layer, review, requests,
 // re-anchoring, and every content and name path refusing or redacting. Each test shows the original text never reaches an agent in a Redacted or Not available folder.
 // @reads /modules/files/handlers/redact.ts
@@ -983,14 +984,15 @@ test("a person adds a row to a waiting table and the agent adds one: the agent c
   await hide(c, sheet, "Elena Rivera");
   await c.w.call(c.ctx, "files.review", { fileId: sheet });
   const agent = c.w.ctxFor({ kind: "agent", id: AGENT.principal.id, actingFor: "usr_ilian" });
-  const over = () => gate(c.w, "files.write", { fileId: sheet, content: { text: "x" } }, {}, AGENT, "before");
+  const over = (cap = "files.write") => gate(c.w, cap, { fileId: sheet, content: { text: "x" } }, {}, AGENT, "before");
   const add = (ctx: typeof agent, name: string) =>
     c.w.call(ctx, "sheets.append_rows", { fileId: sheet, rows: [{ Name: name, Paid: "no" }] });
   await add(agent, "Total");
   assert.equal((await over()).refuse, undefined, "only the agent changed it");
   await add(c.ctx, "Dana Wolfe");
   await add(agent, "Total again");
-  assert.equal((await over()).refuse?.code, "validation.version_conflict");
+  for (const cap of ["files.write", "sheets.update_row", "sheets.upsert_row", "sheets.delete_row"])
+    assert.equal((await over(cap)).refuse?.code, "validation.version_conflict", cap);
   c.w.done();
 });
 
@@ -1017,5 +1019,239 @@ test("the kept version shows a highlight whose place is no longer known on every
   await hide(c, c.open, "Elena Rivera");
   await c.w.write(c.open, "The client list. A client. Elena Rivera is a client. So is Dana Wolfe.");
   assert.equal((await c.read(c.open)).output.text, "The ==client== list. A ==client==. [REDACTED] is a ==client==.");
+  c.w.done();
+});
+
+// A person hid "Rivera" in the names themselves. A refusal names the file, so it has to use the name an agent may read.
+async function hiddenNames(): Promise<Awaited<ReturnType<typeof reviewedIntake>>> {
+  const c = await reviewedIntake();
+  for (const id of [c.intake, c.retainer])
+    await c.w.call(c.ctx, "files.marks.add", { target: { type: "file", id }, kind: "redact", shape: "name", text: "Rivera" });
+  return c;
+}
+const saysHiddenName = (x: Obj, reason: string, what: string): void => {
+  assert.equal(x.refuse?.details.reason, reason, what);
+  assert.ok(!JSON.stringify(x).includes("Rivera"), `${what}: ${x.refuse.message}`);
+  assert.match(x.refuse.message, /^\[REDACTED\] (retainer\.txt|intake form\.txt|debts\.csv) /, what);
+};
+const RAW = { text: "x", base64: "eA==", mime: "application/pdf" };
+
+test("a refusal for a file nobody reviewed, or one closed to AI, does not say the hidden part of its name", async () => {
+  const c = await hiddenNames();
+  const calls: [string, Obj][] = [
+    ["files.read", { fileId: c.retainer, as: "text" }],
+    ["connector.content", { fileId: c.retainer }],
+  ];
+  for (const [cap, input] of calls) saysHiddenName(await gate(c.w, cap, input, RAW), "needs_review", `not reviewed, ${cap}`);
+  const asked = c.w.events.find((e) => e.name === "file.redact_requested")!.payload;
+  assert.equal(asked.name, "[REDACTED] retainer.txt", "this name goes on the card in the chat, which the agent can read back");
+  await c.w.call(c.ctx, "files.agent_access.set", { target: { type: "file", id: c.retainer }, value: "off" });
+  for (const [cap, input] of calls) saysHiddenName(await gate(c.w, cap, input, RAW), "agent_access_off", `closed, ${cap}`);
+  c.w.done();
+});
+
+test("every other refusal about a file hides the hidden part of its name too", async () => {
+  const c = await hiddenNames();
+  const fileId = c.intake;
+  const svc = c.w.ctxFor({ kind: "service", id: "svc_host" });
+  const ask = (o: Obj) => agentGate(svc, { who: AGENT, output: RAW, ...o }) as Promise<Obj>;
+  const before = (cap: string) => ask({ phase: "before", cap, input: { fileId } });
+  const after = (cap: string, input: Obj = {}, by?: string) =>
+    ask({ phase: "after", cap, input: { fileId, ...input }, ...(by ? { by: { module: "docs", effects: by } } : {}) });
+  saysHiddenName(await ask({ phase: "before", cap: "mail.send", input: {}, sends: [fileId] }), "redacted_file", "sent with a mail");
+  saysHiddenName(await before("files.restore_version"), "redacted_earlier_version", "an earlier version brought back");
+  saysHiddenName(await after("files.diff"), "redacted_earlier_version", "two versions compared");
+  saysHiddenName(await after("connector.content"), "redacted_file", "read at the provider");
+  saysHiddenName(await after("files.get", {}, "outward"), "redacted_file", "looked up to be sent");
+  saysHiddenName(await after("files.read", { as: "text" }, "write"), "redacted_file", "opened by an action that writes");
+  saysHiddenName(await after("previews.get"), "redacted_binary", "a picture of it");
+  const bytes = { base64: "eA==", mime: "application/pdf" };
+  saysHiddenName(await ask({ phase: "after", cap: "files.read", input: { fileId, as: "base64" }, output: bytes }), "redacted_binary", "its bytes");
+  const change = (id: string, file: string): void => {
+    c.w.sql.prepare("INSERT INTO files_changeset (id, folder_id, state, author, opened_at, updated_at) VALUES (?, ?, 'open', 'agt_intake', 1, 1)").run(...([id, c.claimId] as never[]));
+    c.w.sql.prepare("INSERT INTO files_changeset_file (changeset_id, path, status, file_id, folder_id, name, updated_at) VALUES (?, 'a', 'modified', ?, ?, 'a', 1)").run(...([id, file, c.claimId] as never[]));
+  };
+  change("chs_a", fileId);
+  change("chs_b", c.retainer);
+  saysHiddenName(await after("changesets.diff", { changesetId: "chs_a" }), "redacted_earlier_version", "a change to it");
+  saysHiddenName(await after("changesets.get", { changesetId: "chs_a" }, "write"), "redacted_file", "a change to it, opened by an action that writes");
+  saysHiddenName(await after("changesets.get", { changesetId: "chs_b" }), "needs_review", "a change to a file nobody reviewed");
+  await c.w.call(c.ctx, "files.agent_access.set", { target: { type: "file", id: c.retainer }, value: "off" });
+  saysHiddenName(await after("changesets.get", { changesetId: "chs_b" }), "agent_access_off", "a change to a closed file");
+  await c.w.write(fileId, "Name: Elena Rivera. Born 03/14/1986. More.");
+  saysHiddenName(await before("files.write"), "needs_review", "written over");
+  saysHiddenName(await before("files.copy"), "redacted_file", "copied");
+  const address = { url: "/x", mime: "text/plain" };
+  saysHiddenName(await ask({ phase: "after", cap: "files.read", input: { fileId, as: "url" }, output: address }), "needs_review", "changed since the review");
+  saysHiddenName(await after("files.read", { as: "text" }, "write"), "redacted_file", "changed, opened by an action that writes");
+  c.w.done();
+});
+
+test("a refusal hides a name piece that was hidden on the folder, and the note after the review does not say it either", async () => {
+  const c = await claim();
+  await c.w.call(c.ctx, "files.marks.add", {
+    target: { type: "folder", id: c.claimId },
+    kind: "redact",
+    shape: "name",
+    text: "Rivera",
+  });
+  saysHiddenName(await gate(c.w, "files.read", { fileId: c.retainer, as: "text" }, RAW), "needs_review", "hidden on the folder");
+  await c.w.call(c.ctx, "files.review", { fileId: c.retainer });
+  const ready = c.w.events.find((e) => e.name === "file.redact_ready")!.payload;
+  assert.equal(ready.name, "[REDACTED] retainer.txt", "this name goes into the note that wakes the agent");
+  c.w.done();
+});
+
+test("the answer to a change shows the name an agent may read, and still says what was changed", async () => {
+  const c = await hiddenNames();
+  for (const [fileId, access] of [[c.intake, null], [c.retainer, null], [c.retainer, "off"]] as const) {
+    if (access) await c.w.call(c.ctx, "files.agent_access.set", { target: { type: "file", id: fileId }, value: access });
+    const file = { fileId, folderId: c.claimId, name: "Rivera x.txt", version: 2, summary: "One line added" };
+    const r = await agentGate(c.w.ctxFor({ kind: "service", id: "svc_host" }), { phase: "changed", cap: "files.write", input: { fileId }, output: { file }, who: AGENT }) as Obj;
+    assert.deepEqual(r.output, { file: { ...file, name: "[REDACTED] x.txt" } });
+  }
+  c.w.done();
+});
+
+test("a folder found by search shows its name the way an agent may read it, and one inside a closed folder is left out", async () => {
+  const c = await claim();
+  await c.w.call(c.ctx, "files.marks.add", { target: { type: "folder", id: c.claimId }, kind: "redact", shape: "name", text: "Rivera" });
+  const inside = await c.w.folder(c.bill, "Rivera bills");
+  const hit = (id: string, title: string, path: string) => ({ kind: "folder", id, title, path, link: `vyre://folder/${id}` });
+  const r = await gate(c.w, "search.query", { q: "Rivera" }, {
+    hits: [hit(c.claimId, "Rivera injury claim", "Projects/Rivera injury claim"), hit(c.med, "Medical records", "Projects/Rivera injury claim/Medical records"), hit(inside, "Rivera bills", "Projects/Rivera injury claim/Billing/Rivera bills")],
+  });
+  assert.deepEqual(r.output.hits, [
+    hit(c.claimId, "[REDACTED] injury claim", "Projects/[REDACTED] injury claim"),
+    hit(c.med, "Medical records", "Projects/[REDACTED] injury claim/Medical records"),
+  ]);
+  c.w.done();
+});
+
+test("an agent cannot replace the text of a file it may not read, unless it wrote all of it", async () => {
+  const c = await hiddenNames();
+  const over = (fileId: string, cap = "files.write") => gate(c.w, cap, { fileId, content: { text: "x" } }, {}, AGENT, "before");
+  const agent = c.w.ctxFor({ kind: "agent", id: AGENT.principal.id, actingFor: "usr_ilian" });
+  const own = (await c.w.call(agent, "files.create", { folderId: c.claimId, name: "own.txt", content: { text: "mine" } })).file.fileId as string;
+  saysHiddenName(await over(c.retainer), "needs_review", "nobody reviewed it");
+  assert.equal((await over(own)).refuse, undefined, "its own text, not reviewed yet");
+  for (const id of [c.retainer, own]) await c.w.call(c.ctx, "files.agent_access.set", { target: { type: "file", id }, value: "off" });
+  for (const cap of ["files.write", "files.save"]) saysHiddenName(await over(c.retainer, cap), "agent_access_off", `closed, ${cap}`);
+  assert.equal((await over(own)).refuse, undefined, "its own text, closed");
+  await c.w.write(own, "A person added this.");
+  assert.equal((await over(own)).refuse?.details.reason, "agent_access_off", "a person wrote in it since");
+  c.w.done();
+});
+
+test("an agent cannot change or delete rows of a table it may not read, and the refusal confirms no row and no column", async () => {
+  const c = await hiddenNames();
+  const row = (fileId: string, cap: string, more: Obj, who: Obj = AGENT) => gate(c.w, cap, { fileId, ...more }, {}, who as never, "before");
+  const agent = c.w.ctxFor({ kind: "agent", id: AGENT.principal.id, actingFor: "usr_ilian" });
+  const table = await c.w.file(c.claimId, "Rivera debts.csv", "Name,Debt\nDana Wolfe,500\n", "text/csv");
+  await c.w.call(c.ctx, "files.marks.add", { target: { type: "file", id: table }, kind: "redact", shape: "name", text: "Rivera" });
+  const own = (await c.w.call(agent, "files.create", { folderId: c.claimId, name: "own.csv", content: { text: "Name,Debt\nA,1\n" } })).file.fileId as string;
+  const ROWS: [string, Obj, Obj][] = [
+    ["sheets.update_row", { key: { column: "Name", value: "Dana Wolfe" }, values: { Debt: 0 } }, { key: { column: "Nope", value: "Nobody" }, values: { Nope: 0 } }],
+    ["sheets.upsert_row", { key: { column: "Name", value: "Dana Wolfe" }, values: { Debt: 0 } }, { key: { column: "Nope", value: "Nobody" }, values: { Nope: 0 } }],
+    ["sheets.delete_row", { rowId: "r1_1" }, { rowId: "r9_9" }],
+  ];
+  const all = async (reason: string, when: string): Promise<void> => {
+    for (const [cap, right, wrong] of ROWS) {
+      const r = await row(table, cap, right);
+      saysHiddenName(r, reason, `${cap}, ${when}`);
+      assert.deepEqual(await row(table, cap, wrong), r, `${cap}, ${when}: a wrong guess is answered like a right one`);
+      assert.equal((await row(own, cap, right)).refuse, undefined, `${cap}, ${when}: a table it wrote itself`);
+    }
+    assert.equal((await row(table, "sheets.append_rows", { rows: [{ Name: "New" }] })).refuse, undefined, `adding rows, ${when}`);
+  };
+  await all("needs_review", "nobody reviewed it");
+  for (const id of [table, own]) await c.w.call(c.ctx, "files.agent_access.set", { target: { type: "file", id }, value: "off" });
+  await all("agent_access_off", "closed");
+  c.w.done();
+});
+
+test("a step an agent wrote runs in a person's name: what that person wrote is not the agent's own", async () => {
+  const c = await hiddenNames();
+  const step = { principal: { kind: "user", id: "usr_ilian" }, origin: "automation" };
+  await c.w.call(c.ctx, "files.agent_access.set", { target: { type: "file", id: c.retainer }, value: "off" });
+  for (const cap of ["files.write", "files.save", "sheets.update_row", "sheets.upsert_row", "sheets.delete_row"])
+    assert.equal((await gate(c.w, cap, { fileId: c.retainer }, {}, step as never, "before")).refuse?.details.reason, "agent_access_off", cap);
+  c.w.done();
+});
+
+test("an agent cannot find out a hidden cell of a reviewed table by trying: a right guess is answered like a wrong one", async () => {
+  const c = await hiddenNames();
+  const table = await c.w.file(c.claimId, "debts.csv", "Name,City,Debt\nDana Wolfe,Oslo,20\nOla Berg,Rome,7\n", "text/csv");
+  await c.w.call(c.ctx, "files.marks.add", { target: { type: "file", id: table }, kind: "redact", shape: "span", text: "20" });
+  await c.w.call(c.ctx, "files.review", { fileId: table });
+  const read = async (more: Obj = {}) => {
+    const input = { fileId: table, ...more };
+    return gate(c.w, "sheets.read_rows", input, await c.w.call(c.ctx, "sheets.read_rows", input), AGENT);
+  };
+  const rows = ((await read()).output as { rows: { rowId: string; values: Obj }[] }).rows;
+  assert.equal(rows[0]?.values.Debt, "[REDACTED]");
+  const [dana, ola] = rows.map((r) => r.rowId);
+  const tries: [string, (guess: string) => Obj][] = [
+    ["sheets.update_row", (g) => ({ rowId: dana, values: { City: "Bergen" }, expect: { Debt: g } })],
+    ["sheets.update_row", (g) => ({ key: { column: "Debt", value: g }, values: { City: "Bergen" } })],
+    ["sheets.update_row", (g) => ({ rowId: dana, values: { Debt: g } })],
+    ["sheets.upsert_row", (g) => ({ match: ["Debt"], values: { Debt: g, City: "Bergen" } })],
+    ["sheets.upsert_row", (g) => ({ match: ["Name"], values: { Name: "Dana Wolfe", Debt: g } })],
+    ["sheets.delete_row", (g) => ({ rowId: dana, key: { column: "Debt", value: g } })],
+  ];
+  for (const [cap, input] of tries) {
+    const [right, wrong] = await Promise.all(["20", "21"].map((g) => gate(c.w, cap, { fileId: table, ...input(g) }, {}, AGENT, "before")));
+    assert.equal(right?.refuse?.details.reason, "hidden_cells", `${cap} ${JSON.stringify(input("20"))}`);
+    assert.deepEqual(wrong, right, cap);
+  }
+  const [hit, miss] = [await read({ where: { Debt: "20" } }), await read({ where: { Debt: "21" } })];
+  assert.equal(hit.refuse?.details.reason, "hidden_cells", "a filter");
+  assert.deepEqual(miss, hit);
+  // what it may read it may also use
+  for (const [cap, more] of [
+    ["sheets.update_row", { key: { column: "Name", value: "Dana Wolfe" }, values: { City: "Bergen" }, expect: { City: "Oslo" } }],
+    ["sheets.update_row", { rowId: ola, values: { Debt: "8" }, expect: { Debt: "7" } }],
+    ["sheets.upsert_row", { match: ["Name"], values: { Name: "Ola Berg", Debt: "8" } }],
+    ["sheets.delete_row", { rowId: ola }],
+  ] as [string, Obj][])
+    assert.equal((await gate(c.w, cap, { fileId: table, ...more }, {}, AGENT, "before")).refuse, undefined, `${cap} ${JSON.stringify(more)}`);
+  assert.equal(((await read({ where: { City: "Rome" } })).output as { total: number }).total, 1);
+  c.w.done();
+});
+
+test("a number hidden in an Excel table is not shown to an agent, and can not be tried out", async () => {
+  const c = await hiddenNames();
+  const { Workbook } = createRequire(import.meta.url)("exceljs") as {
+    Workbook: new () => { addWorksheet(n: string): { addRow(v: unknown[]): unknown }; xlsx: { writeBuffer(): Promise<ArrayBuffer> } };
+  };
+  const wb = new Workbook(), ws = wb.addWorksheet("Debts");
+  for (const r of [["Name", "Debt"], ["Dana Wolfe", 4120], ["Ola Berg", 7]]) ws.addRow(r);
+  const base64 = Buffer.from(await wb.xlsx.writeBuffer()).toString("base64");
+  const table = (await c.w.call(c.ctx, "files.create", { folderId: c.claimId, name: "debts.xlsx", content: { base64 } })).file.fileId as string;
+  await c.w.call(c.ctx, "files.marks.add", { target: { type: "file", id: table }, kind: "redact", shape: "span", text: "4120" });
+  await c.w.call(c.ctx, "files.review", { fileId: table });
+  const input = { fileId: table };
+  const seen = await gate(c.w, "sheets.read_rows", input, await c.w.call(c.ctx, "sheets.read_rows", input), AGENT);
+  assert.deepEqual((seen.output as { rows: { values: Obj }[] }).rows.map((r) => r.values.Debt), ["[REDACTED]", 7]);
+  for (const above of [4000, 5000]) {
+    const where = { ...input, where: { Debt: { gt: above } } };
+    const r = await gate(c.w, "sheets.read_rows", where, await c.w.call(c.ctx, "sheets.read_rows", where), AGENT);
+    assert.equal(r.refuse?.details.reason, "hidden_cells", `more than ${above}`);
+  }
+  c.w.done();
+});
+
+test("an agent that names a column by its hidden name is answered like one that names no column there is", async () => {
+  const c = await hiddenNames();
+  const table = await c.w.file(c.claimId, "owed.csv", "Name,Elena owes\nDana,20\n", "text/csv");
+  await c.w.call(c.ctx, "files.marks.add", { target: { type: "file", id: table }, kind: "redact", shape: "span", text: "Elena" });
+  await c.w.call(c.ctx, "files.review", { fileId: table });
+  const ask = (column: string) =>
+    gate(c.w, "sheets.update_row", { fileId: table, key: { column: "Name", value: "Dana" }, values: { [column]: "1" } }, {}, AGENT, "before");
+  const right = await ask("Elena owes");
+  assert.equal(right.refuse?.details.reason, "hidden_cells");
+  assert.ok(!JSON.stringify(right).includes("Elena"));
+  assert.deepEqual(await ask("Peter owes"), right);
+  assert.equal((await ask("Name")).refuse, undefined);
   c.w.done();
 });

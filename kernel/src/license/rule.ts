@@ -21,6 +21,8 @@ export interface CallFacts {
   step?: boolean;
   /** For a call made from inside another one: that one's name, as the door knows it (a caller cannot set it). */
   inside?: string;
+  /** True when what was asked only finishes, dismisses or pauses something (onlyEnds). The door says it from the call's input; absent, the call may start work. */
+  ends?: boolean;
 }
 
 /**
@@ -60,6 +62,19 @@ export const RUNS_WORK_PREFIXES: readonly string[] = [
 ];
 const UNDOING = /^(?:delete|archive|unarchive|remove|stop|pause|cancel|withdraw|interrupt|drop_queued|erase|purge|release|unlink|finish|complete|resume|restore|give_back|sign_out)/;
 
+/**
+ * Calls whose name does not say whether they start or end something: which one it is stands in what was asked. Only these exact answers end it.
+ * Each word for a task belongs to one kind of task (modules/tasks/handlers/act.ts ACT_KEYS), and none of these lets a held act go. A run that waited for the task wakes, may do nothing, and waits for the license.
+ */
+const ENDS: Readonly<Record<string, (asked: Record<string, unknown>) => boolean>> = {
+  "tasks.act": (asked) => typeof asked["action"] === "string" && ["complete", "dismiss", "cannot", "cancel"].includes(asked["action"]),
+  "automations.set_enabled": (asked) => asked["enabled"] === false,
+};
+
+/** True when this call, with this input, only ends something. The input is not checked yet when the door asks, so anything unexpected is a no. */
+export const onlyEnds = (cap: string, input: unknown): boolean =>
+  Object.hasOwn(ENDS, cap) && typeof input === "object" && input !== null && ENDS[cap]!(input as Record<string, unknown>);
+
 /** An export is named so in its last segment (records.export, backup.export_start, memory.graph_export). */
 const EXPORT_SEGMENT = /(?:^|_)export(?:_|$)/;
 
@@ -87,7 +102,7 @@ const reportsAProblem = (c: CallFacts): boolean =>
 
 /** True when a person, with no license, may not do this: it starts something that runs or sends. */
 export const runsWork = (c: CallFacts): boolean =>
-  !(c.cap === "runs.start" && PERSON_DELETES.includes(c.inside ?? "")) && !reportsAProblem(c) && !UNDOING.test(lastSegment(c.cap)) && (c.effects === "outward" || OPEN_EXCEPT.includes(c.cap) || RUNS_WORK_PREFIXES.some((p) => c.cap.startsWith(p)));
+  !(c.cap === "runs.start" && PERSON_DELETES.includes(c.inside ?? "")) && !reportsAProblem(c) && c.ends !== true && !UNDOING.test(lastSegment(c.cap)) && (c.effects === "outward" || OPEN_EXCEPT.includes(c.cap) || RUNS_WORK_PREFIXES.some((p) => c.cap.startsWith(p)));
 
 /**
  * May this call go ahead in this state. With no active license: the host's own upkeep goes on, a person's own calls go on unless

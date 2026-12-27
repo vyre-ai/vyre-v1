@@ -37,9 +37,14 @@ for (const read of [true, false])
 
 test("in a chat with Noah, words can not travel as the reason, the key or the name of a thing", { timeout: 300_000 }, () => world(async (w) => {
   const c = await fresh(w);
+  // the agent opens nothing closed while Noah is in the chat, so it reads it before
+  assert.match(await turn(w, c, ["tasks_get", { taskId: w.closed }]), /310k/, "the agent read it while the owner was alone in the chat");
   await ok(w.d, w.owner.token, "threads.members.add", { threadId: c, personId: w.noah.id });
-  await turn(w, c, ["tasks_get", { taskId: w.closed }], ["access_request", { resource: { type: "folder", id: "fld_limit310k" }, level: "view", note: WHY, idempotencyKey: "limit310k" }]);
-  await settle(w, "the agent answered", async () => (await bodies(w, w.owner.token, c)).length > 1);
+  const before = (await bodies(w, w.owner.token, c)).length;
+  await turn(w, c, ["access_request", { resource: { type: "folder", id: "fld_limit310k" }, level: "view", note: WHY, idempotencyKey: "limit310k" }]);
+  await settle(w, "the agent answered", async () => (await bodies(w, w.owner.token, c)).length > before + 1);
+  // the ask was really made, only its card is not in the chat
+  assert.match(JSON.stringify((await as(w.d, w.owner.token)("access.requests.list" as never, { mine: true } as never)).data), /fld_limit310k/);
   const chat = JSON.stringify((await as(w.d, w.noah.token)("chat.messages.list", { threadId: c })).data);
   assert.doesNotMatch(chat + (await seenByNoah(w)), /310k/);
 }));

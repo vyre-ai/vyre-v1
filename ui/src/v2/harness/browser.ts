@@ -12,6 +12,7 @@ interface PwPage {
   waitForFunction(fn: () => unknown, arg?: unknown, o?: { timeout?: number }): Promise<unknown>;
   waitForSelector(sel: string, o?: { timeout?: number }): Promise<unknown>;
   click(sel: string, o?: { timeout?: number }): Promise<void>;
+  tap(sel: string): Promise<void>;
   fill(sel: string, text: string): Promise<void>;
   press(sel: string, key: string): Promise<void>;
   evaluate<T>(fn: (() => T) | string): Promise<T>;
@@ -45,6 +46,8 @@ export interface OpenOptions {
   data?: "sample" | "nomaps";
   /** Ask for a file at load, before any press, and keep the answer for `pickProbe`. */
   probePick?: boolean;
+  /** A phone: a finger, nothing can be pointed at. */
+  touch?: boolean;
   /** Let things move. Off by default: a test reads the page as it lands. */
   motion?: boolean;
 }
@@ -101,6 +104,7 @@ export async function openSurface(mod: string, o: OpenOptions = {}): Promise<Ope
     viewport: o.size ?? { width: 1280, height: 800 },
     reducedMotion: o.motion ? "no-preference" : "reduce",
     colorScheme: o.theme ?? "light",
+    ...(o.touch ? { hasTouch: true, isMobile: true } : {}),
   });
   // no network: the harness page is a file, and a surface that reaches out is a surface that does not go through ctx.data
   await ctx.route(/^(?!file:)/, (r) => r.abort());

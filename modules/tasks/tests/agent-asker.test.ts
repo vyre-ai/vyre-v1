@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { harness, codeOf } from "../fixtures/db.ts";
 import type { Harness } from "../fixtures/db.ts";
 import { alice, bob, cara, bot, newTask } from "../fixtures/seed.ts";
+import { peekReads } from "../../../host/src/seams/answer-reads.ts";
 import { findTask } from "../projections.ts";
 import type { TasksCtx } from "../projections.ts";
 
@@ -211,4 +212,17 @@ test("acts through the agent, by the asker's role on the task: a follower reads 
       assert.equal(findTask(h.db, id)!.state === "todo", !may, `${role} ${move}: the state moved only when it may`);
     }
   }
+});
+
+test("the overview counts as reading the tasks it names, and as nothing when it names none", async () => {
+  const h = world();
+  const empty = { ...forB, readIn: "outside:empty" };
+  assert.equal((await h.call("tasks.digest", {}, empty)).text, "");
+  assert.deepEqual(peekReads("outside:empty", bot.id, bob.id), []);
+  const id = await handed(h);
+  assert.match((await h.call("tasks.digest", {}, { ...forA, readIn: "outside:full" })).text, /Northwind filing/);
+  assert.deepEqual(
+    peekReads("outside:full", bot.id, alice.id).map(({ type, id: which }) => ({ type, id: which })),
+    [{ type: "task", id }],
+  );
 });

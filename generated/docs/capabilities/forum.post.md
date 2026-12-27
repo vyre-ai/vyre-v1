@@ -1,6 +1,6 @@
 # forum.post
 
-Post to all, a project or yourself
+Post to all, a project or yourself. Never repeat private words unasked
 
 | | |
 |---|---|

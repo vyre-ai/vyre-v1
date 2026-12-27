@@ -1,7 +1,7 @@
 // A tab on an item is named for the item.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { recordTitle, titleAsk, typeTitleAsk } from "./titles.ts";
+import { askForHash, recordTitle, titleAsk, typeTitleAsk } from "./titles.ts";
 
 test("each kind of item names its tab from the read that knows it", () => {
   assert.deepEqual(titleAsk({ type: "automation", id: "aut_1" })?.input, { automationId: "aut_1" });
@@ -40,6 +40,12 @@ test("each kind of item names its tab from the read that knows it", () => {
     null,
     "no name yet: the place's name stays",
   );
+});
+
+test("an old chat brought from another app names its tab, not \"New chat\"", () => {
+  const ask = askForHash("chats", "subject=imported:isc_1");
+  assert.deepEqual([ask?.cap, ask?.input], ["sessions.get", { conversationId: "isc_1" }]);
+  assert.equal(ask?.name({ session: { title: "Oven timer keeps resetting" } }), "Oven timer keeps resetting");
 });
 
 test("a record is named by its name, else its title, else its first text", () => {

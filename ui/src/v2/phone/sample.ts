@@ -322,6 +322,7 @@ export const sample: SampleSet = {
     ];
   },
   'phone.people': { per_s: 'Sam Ortiz' },
+  'phone.old_chats': [],
   'phone.mail': () => buildMail('mail'),
   'phone.texts': () => buildMail('texts'),
   'phone.textSend': (input, h) => {

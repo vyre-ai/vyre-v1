@@ -1,7 +1,7 @@
 // Step 6, chats: what a person sees and what gets sent. A fake frame stands in; the finder and the server answer from a table.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fakeEl, flush, press, pressables, words, type FakeEl } from "../start/test-dom.ts";
+import { fakeEl, flush, press, pressables, type, words, type FakeEl } from "../start/test-dom.ts";
 import { chatsStep, newestBrought, NEWEST } from "./chats.ts";
 import type { StepCtx } from "./types.ts";
 
@@ -9,13 +9,15 @@ type Source = { provider: string; sessionId: string; sessionKey: string; updated
 const src = (provider: string, i: number): Source => ({ provider, sessionId: `s${i}`, sessionKey: `${provider}:${i}`, updatedAt: String(1_700_000_000_000 + i * 60_000) });
 const many = (provider: string, n: number): Source[] => Array.from({ length: n }, (_, i) => src(provider, i));
 
-function frame(o: { sources?: Source[]; fails?: boolean; finder?: null; unreadable?: string; blocked?: string[]; company?: boolean; memory?: string[]; known?: boolean; folders?: unknown[]; text?: string; accounts?: { provider: string; kind: string; usable: boolean }[] } = {}) {
+function frame(o: { sources?: Source[]; fails?: boolean; finder?: null; unreadable?: string; blocked?: string[]; company?: boolean; memory?: string[]; known?: boolean; folders?: unknown[]; text?: string; accounts?: { provider: string; kind: string; usable: boolean }[]; license?: string; refuses?: string } = {}) {
+  const sent: string[] = [];
   const floor = fakeEl(), under = fakeEl();
   const seen = { done: [] as unknown[], later: 0, head: "", imports: [] as { sourceKey: string; provider: string }[], folders: [] as { items: { text: string }[] }[], timers: [] as (() => void)[] };
   let looks = 0;
   const stop = new AbortController();
   const finder = {
     now: () => 1_800_000_000_000,
+    pause: () => new Promise<void>(() => {}), // the app is closed before anything is sent again
     unreadable: async () => { if (!o.blocked) throw new Error("an older app has no such question"); return o.blocked; },
     discover: async () => { if (o.fails && !looks++) throw new Error("no"); return o.sources ?? []; },
     ...(o.folders ? { folders: { find: async () => o.folders, read: async () => (o.text ? [{ path: "CLAUDE.md", text: o.text, cut: o.text.includes("[REDACTED]") }] : []) } } : {}),
@@ -34,6 +36,12 @@ function frame(o: { sources?: Source[]; fails?: boolean; finder?: null; unreadab
       if (cap === "engine.models_catalog") return { accounts: o.accounts ?? [] };
       if (cap === "memory.profile.get") return { public: [], private: (o.memory ?? []).map((text, i) => ({ factId: `f${i}`, text })) };
       if (cap === "sessions.import_folder") { seen.folders.push(input); return {}; }
+      if (cap === "license.status") return { state: o.license ?? "active" };
+      if (cap === "license.activate") {
+        if (o.refuses) throw Object.assign(new Error("no"), { sentence: o.refuses });
+        sent.push((input as { code: string }).code);
+        return { state: "active" };
+      }
       assert.equal(cap, "sessions.import");
       seen.imports.push(input);
       return {};
@@ -41,7 +49,7 @@ function frame(o: { sources?: Source[]; fails?: boolean; finder?: null; unreadab
     done: (p?: unknown) => { seen.done.push(p); }, later: () => { seen.later++; }, back: () => undefined,
   } as unknown as StepCtx;
   chatsStep.open(c);
-  return { floor, under, seen, stop };
+  return { floor, under, seen, stop, sent };
 }
 const settle = async () => { for (let i = 0; i < 1200; i++) await flush(); };
 const go = (el: FakeEl) => pressables(el).find((b) => b.dataset["a"] === "bring")!;
@@ -261,4 +269,61 @@ test("somebody whose Memory already says what they do is not asked again, and ca
   await flush();
   assert.equal(back.seen.head, "What do you do?");
   assert.deepEqual(back.seen.done, []);
+});
+
+test("with no license code the last look says projects wait, and the code can be entered beside it", async () => {
+  const f = frame({ sources: many("claude", 3), license: "none" });
+  await settle();
+  press(f.under, "bring");
+  await settle();
+  assert.equal(f.seen.imports.length, 0, "nothing leaves before the person has seen it");
+  assert.match(words(f.under), /Projects need a license code\. Your 3 chats come over now, and get their projects when you enter it\./);
+  type(f.under, "code", "VYRE-AAAA-BBBB-CCCC");
+  press(f.under, "activate");
+  await settle();
+  assert.deepEqual(f.sent, ["VYRE-AAAA-BBBB-CCCC"]);
+  assert.doesNotMatch(words(f.under), /license code/);
+  press(f.under, "send-all");
+  await settle();
+  assert.equal(f.seen.imports.length, 3);
+});
+
+test("a code that is refused says why, and the chats still come without it", async () => {
+  const f = frame({ sources: many("claude", 1), license: "none", refuses: "That code was used." });
+  await settle();
+  press(f.under, "bring");
+  await settle();
+  assert.match(words(f.under), /Your chat comes over now, and gets its project when you enter it\./);
+  type(f.under, "code", "VYRE-AAAA-BBBB-CCCC");
+  press(f.under, "activate");
+  await settle();
+  assert.match(f.under.innerHTML, /That code was used\./);
+  press(f.under, "send-all");
+  await settle();
+  assert.equal(f.seen.imports.length, 1);
+});
+
+test("the last look says how many skills and instruction files inside the chosen projects stay behind, also with nothing else to show", async () => {
+  const skill = (key: string) => ({ key, kind: "skill", name: key });
+  const project = (key: string, chat: string, items: unknown[], inner?: number) => ({ key, kind: "project", name: key, chats: [chat], items, ...(inner ? { inner } : {}) });
+  const f = frame({ sources: many("claude", 2), folders: [project("folder:/w/a", "claude:0", [skill("x"), skill("y")], 2), project("folder:/w/b", "claude:1", [skill("z")], 1), project("folder:/w/c", "codex:7", [skill("q")], 5)] });
+  await flush();
+  press(f.under, "bring");
+  await flush();
+  assert.match(words(f.under), /3 skills saved in your projects and 3 instruction files in folders inside them stay on this computer\./);
+  assert.equal(f.seen.head, "Have a look first.");
+  press(f.under, "Bring the chats");
+  await newestBrought();
+  assert.equal(f.seen.imports.length, 2);
+  assert.equal(f.seen.folders.length, 0);
+  const one = frame({ sources: many("claude", 1), folders: [project("folder:/w/a", "claude:0", [skill("x")])] });
+  await flush();
+  press(one.under, "bring");
+  await flush();
+  assert.match(words(one.under), /1 skill saved in a project stays on this computer\./);
+  const inside = frame({ sources: many("claude", 1), folders: [project("folder:/w/a", "claude:0", [], 1)] });
+  await flush();
+  press(inside.under, "bring");
+  await flush();
+  assert.match(words(inside.under), /1 instruction file in a folder inside a project stays on this computer\./);
 });

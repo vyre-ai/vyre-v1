@@ -350,17 +350,24 @@ export default defineManifest({
     }),
     read(
       "sessions.list",
-      "List the current owner private imported session archive in this Personal Space; in any other Space the list is empty and personalOnly is true",
+      "List the owner's private imported chats in this Personal Space; any other Space gives an empty list and personalOnly true. `q` keeps chats with every word in the name or in what was said, `projectId` those in that project",
       {
-        in: pageIn,
+        in: { ...pageIn, q: t.opt(t.str()), projectId: t.opt(id.project) },
         out: { sessions: t.arr(archiveSession), next: t.opt(t.str()), personalOnly: t.opt(t.bool()) },
         perm: "chats.private",
         tool: "chats",
       },
     ),
-    read("sessions.get", "Read an immutable imported session transcript owned by the signed-in person", {
-      in: { conversationId: t.id("isc") },
-      out: { session: archiveSession, messages: t.arr(importedMessage) },
+    read("sessions.get", "Read an imported session the signed-in person owns, whole or a page", {
+      in: {
+        conversationId: t.id("isc"),
+        before: t.opt(t.int({ minimum: 1, description: "A page: messages before this number" })),
+      },
+      out: {
+        session: archiveSession,
+        messages: t.arr(importedMessage),
+        before: t.opt(t.int({ description: "before for the next page; absent at the start" })),
+      },
       perm: "chats.private",
       tool: "chats",
       errors: ["validation.not_found"],
@@ -423,7 +430,7 @@ export default defineManifest({
     ),
     write(
       "sessions.continue",
-      "Start a separate live Vyre chat linked to an immutable imported conversation; it never writes back to the local provider store",
+      "Go on with an imported session in a new Vyre chat; the original is never changed",
       {
         in: {
           conversationId: t.id("isc"),
@@ -441,7 +448,7 @@ export default defineManifest({
     ),
     write(
       "sessions.rename",
-      "Give an imported session a new title in Vyre. Only the title shown changes: the copied transcript and its source provenance stay as they were",
+      "Give an imported session a new title in Vyre. Nothing else in it changes",
       {
         in: { conversationId: t.id("isc"), title: t.str({ minLength: 1, maxLength: 200 }) },
         out: { session: archiveSession },
@@ -506,6 +513,16 @@ export default defineManifest({
       "The pieces of work that sessions.learn found in the owner's imported chats, without those they settled. It only repeats what is kept and never asks an AI; outside the Personal Space it is empty",
       { in: {}, out: { work: t.arr(oldWork) }, perm: "chats.private", agent: false },
     ),
+    write("sessions.file_waiting", "Put the chats that came in while there was no license code into their projects. With still no code, nothing changes", {
+      in: {},
+      out: { filed: t.int({ minimum: 0 }), waiting: t.int({ minimum: 0 }) },
+      perm: "chats.private",
+      idem: "natural",
+      risk: "low",
+      offline: "online",
+      agent: false,
+      errors: ["validation.precondition_failed"],
+    }),
     write("sessions.settle_work", "Leave these imported chats out of the owner's old work: they made a project of it, or do not want to see it", {
       in: { conversationIds: t.arr(t.id("isc"), { minItems: 1, maxItems: 80 }) },
       out: { settled: t.bool() },

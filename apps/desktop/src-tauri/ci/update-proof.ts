@@ -11,6 +11,31 @@ import type { ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
+/** The log from the shell's last "removed the earlier service worker" line on (lib.rs NO_SERVICE_WORKER), or nothing when it never said so. The last: the reloaded page can still see the worker and
+ *  report the removal a second time, ahead of what it draws. */
+export function afterRemoval(log: string): string {
+  const at = log.lastIndexOf("page serviceworker");
+  return at < 0 ? "" : log.slice(at);
+}
+/** Every report of how much the page drew since that removal. */
+export function reportsAfterRemoval(log: string): number[] {
+  return [...afterRemoval(log).matchAll(/page rendered: (\d+) chars/g)].map((m) => Number(m[1]));
+}
+/** Waits until the latest report since the removal shows a drawing; a report from before it does not count. False when there is none after ms. */
+export async function waitDrawnAfterRemoval(
+  read: () => string,
+  ms: number,
+  clock: { now(): number; sleep(ms: number): Promise<void> },
+): Promise<boolean> {
+  const drawn = (): boolean => (reportsAfterRemoval(read()).at(-1) ?? 0) > 0;
+  const end = clock.now() + ms;
+  while (clock.now() < end && !drawn()) await clock.sleep(250);
+  return drawn();
+}
+
+// The proof runs only when this file is the program; its test imports the functions above. The body is left unindented.
+// prettier-ignore
+if (import.meta.main) {
 const argv = process.argv.slice(2);
 // --day-two <app> <out>: the shipped app (rc.18) opened twice on this profile, so the second start shows what a person saw before this fix; its blank second start is recorded, not asserted.
 const dayTwo = argv[0] === "--day-two";
@@ -209,17 +234,13 @@ if (kept) {
   profileListing("kept");
   const run = launch(GOOD, "upgraded-start", true);
   const removed = await run.waitFor(/page serviceworker: removed \d+ service worker/, 60_000);
-  await run.waitFor(/page rendered: [1-9]\d* chars/, 30_000);
+  await waitDrawnAfterRemoval(run.log, 60_000, { now: Date.now, sleep });
   await sleep(4000);
   shot("upgraded-start");
   // the page's last report after the worker's removal, which must be nonzero and still nonzero about 3 s later (a page that drew and went blank must not pass); every report is printed
-  const reportsAfter = (): number[] =>
-    [...(run.log().split("page serviceworker")[1] ?? "").matchAll(/page rendered: (\d+) chars/g)].map((m) =>
-      Number(m[1]),
-    );
-  const first = reportsAfter();
+  const first = reportsAfterRemoval(run.log());
   await sleep(3000);
-  const later = reportsAfter();
+  const later = reportsAfterRemoval(run.log());
   const after = later.at(-1) ?? 0;
   console.log(
     `update-proof: first start over the shipped app's profile: worker removed=${removed}, then ${after} chars (every report after the removal: ${later.join(", ") || "none"}; at the first look: ${first.join(", ") || "none"})`,
@@ -232,7 +253,7 @@ if (kept) {
   if (after === 0) {
     failures.push("upgrade: the app draws nothing after removing the earlier worker");
     console.log(
-      `update-proof: the shell said, after the worker was removed:\n${(run.log().split("page serviceworker")[1] ?? "").split("\n").slice(0, 40).join("\n")}`,
+      `update-proof: the shell said, after the worker was removed:\n${afterRemoval(run.log()).split("\n").slice(0, 40).join("\n")}`,
     );
   }
   await quit("upgraded-start");
@@ -367,3 +388,4 @@ if (failures.length > 0) {
 }
 console.log("update-proof: ok");
 process.exit(0);
+}

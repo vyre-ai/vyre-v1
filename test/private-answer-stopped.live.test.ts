@@ -10,6 +10,7 @@ const SECRET = "The walk-away number is 310k.";
 let task = "";
 
 let said310 = false;
+let looked = "";
 let running = "";
 const engine = (async () => {
   const waiting = new Map<string, (r: unknown) => void>();
@@ -22,8 +23,10 @@ const engine = (async () => {
         for (const [id, name, args] of [["c0", "tool_search", { query: "tasks get" }], ["c1", "tasks_get", { taskId: task }]] as const) {
           const got = new Promise((resolve) => waiting.set(id, resolve));
           yield { type: "tool_call", id, name, input: args };
-          await got;
+          looked = JSON.stringify(await got);
         }
+        yield { type: "text", text: "I looked." };
+      } else if (String(input.trigger?.body ?? "").includes("Tell us")) {
         yield { type: "text", text: SECRET };
         said310 = true; // the words are with the daemon once the generator is asked for more
         await new Promise<void>((r) => (release = r)); // still working when Stop is pressed
@@ -62,13 +65,17 @@ test("Stop halfway: words resting on something Noah may not open never reach the
     await connect(d);
     const agent = (await okAs(d, owner, "agents.create", { name: "Team", role: "Helps", sharing: "everyone", idempotencyKey: key() })).agent.agentId as string;
     task = await closedTask(d);
-    const ch = (await okAs(d, owner, "channels.create", { name: "ops", visibility: "invite", memberIds: [noah], idempotencyKey: key() })).channel as { channelId: string; mainThreadId: string };
+    const ch = (await okAs(d, owner, "channels.create", { name: "ops", visibility: "invite", memberIds: [], idempotencyKey: key() })).channel as { channelId: string; mainThreadId: string };
     await okAs(d, owner, "channels.agents.add", { channelId: ch.channelId, agentId: agent, idempotencyKey: key() });
     await okAs(d, owner, "threads.set_mode", { threadId: ch.mainThreadId, mode: "auto", idempotencyKey: key() });
     const said = async (who: string, threadId: string): Promise<string> => JSON.stringify((await okAs(d, who, "chat.messages.list", { threadId })).messages);
     const pump = async (): Promise<void> => { clock.t += 1000; await d.hooks?.pump?.(); };
 
     await okAs(d, owner, "chat.post", { threadId: ch.mainThreadId, body: "Look at Henderson", mentions: [{ kind: "agent", id: agent }], idempotencyKey: key() });
+    await waitFor(async () => { await pump(); return running && (await said(owner, running)).includes("I looked.") ? true : null; });
+    assert.match(looked, /Henderson limit/, "the agent read the task while Olivia was alone in the channel");
+    await okAs(d, owner, "channels.members.add", { channelId: ch.channelId, personIds: [noah], idempotencyKey: key() });
+    await okAs(d, owner, "chat.post", { threadId: running, body: "Tell us the number", mentions: [{ kind: "agent", id: agent }], idempotencyKey: key() });
     await waitFor(async () => { await pump(); return said310 ? true : null; });
     await okAs(d, owner, "engine.stop", { threadId: running, idempotencyKey: key() });
 
@@ -139,12 +146,22 @@ test("a question, a plan and a new task card never show Noah what they may not o
     task = await closedTask(d);
     const pump = async (): Promise<void> => { clock.t += 1000; await d.hooks?.pump?.(); };
     const ran = async (kase: string, members: string[]): Promise<{ noah: string; olivia: string }> => {
-      const ch = (await okAs(d, owner, "channels.create", { name: `c-${kase}-${members.length}`, visibility: "invite", memberIds: members, idempotencyKey: key() })).channel as { channelId: string; mainThreadId: string };
+      const ch = (await okAs(d, owner, "channels.create", { name: `c-${kase}-${members.length}`, visibility: "invite", memberIds: [], idempotencyKey: key() })).channel as { channelId: string; mainThreadId: string };
       await okAs(d, owner, "channels.agents.add", { channelId: ch.channelId, agentId: agent, idempotencyKey: key() });
       await okAs(d, owner, "threads.set_mode", { threadId: ch.mainThreadId, mode: "auto", idempotencyKey: key() });
       reached = "";
       running = "";
-      await okAs(d, owner, "chat.post", { threadId: ch.mainThreadId, body: `CASE${kase} look`, mentions: [{ kind: "agent", id: agent }], idempotencyKey: key() });
+      // the agent opens nothing closed with somebody else there, so it reads the task before they come and goes on in the same thread
+      let where = ch.mainThreadId;
+      if (members.length > 0) {
+        await okAs(d, owner, "chat.post", { threadId: where, body: "CASEread look", mentions: [{ kind: "agent", id: agent }], idempotencyKey: key() });
+        await waitFor(async () => { await pump(); return reached === "read" ? true : null; });
+        for (let i = 0; i < 20; i++) await pump();
+        assert.match(results.findLast((r) => r.startsWith("read tasks_get")) ?? "", /"ok":true/, "the agent read the task");
+        where = running;
+        await okAs(d, owner, "channels.members.add", { channelId: ch.channelId, personIds: members, idempotencyKey: key() });
+      }
+      await okAs(d, owner, "chat.post", { threadId: where, body: `CASE${kase} look`, mentions: [{ kind: "agent", id: agent }], idempotencyKey: key() });
       await waitFor(async () => { await pump(); return reached === kase || (members.length === 0 && kase === "question" && JSON.stringify((await okAs(d, owner, "chat.messages.list", { threadId: running || ch.mainThreadId })).messages).includes("shall I send it")) ? true : null; }).catch((e) => { throw new Error(`${kase} ${members.length}: ${e.message}; ${results.join(" | ")}`); });
       const thread = running;
       if (kase === "task") await okAs(d, owner, "engine.stop", { threadId: thread, idempotencyKey: key() });

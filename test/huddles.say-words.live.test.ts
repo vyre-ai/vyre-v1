@@ -32,8 +32,13 @@ test("an agent speaks in a huddle without a question, and asks before it says wo
   const said: string[] = [];
   const model = scriptedModel(async function* (input, run) {
     const body = input.trigger?.body ?? "";
+    if (/Read the private note/.test(body)) {
+      yield* run("tool_search", { query: "chat_messages_list" });
+      const note = yield* run("chat_messages_list", { threadId: source });
+      said.push(/310k/.test(JSON.stringify(note.content)) ? "read" : "not read");
+      return void (yield { type: "text", text: "Done." });
+    }
     if (!/aloud/.test(body)) return;
-    if (/private note/.test(body)) yield* run("chat_messages_list", { threadId: source });
     yield* run("tool_search", { query: "huddle say aloud" });
     const r = yield* run("huddles_say", { text: /private note/.test(body) ? "The limit is 310k." : "Morning. Three items today." });
     said.push(r.ok ? "ok" : JSON.stringify(r.content));
@@ -50,23 +55,30 @@ test("an agent speaks in a huddle without a question, and asks before it says wo
     await api(d.token, "agents.update", { agentId, patch: { accountPolicy: "key", accountKey: dig(acct, "provider.handle") }, idempotencyKey: "v-upd" });
     await api(d.token, "talk.space.connect", { provider: "elevenlabs", fields: [{ key: "api_key", value: EL_KEY, secret: true }], idempotencyKey: "el-space" });
 
-    // a channel Mia is not in, and a chat of the owner, Mia and the agent, with a huddle in it
+    // a channel Mia is not in, and two chats of the owner, Mia and the agent, with a huddle in each. In the second the agent read the channel before Mia came
     source = String(dig(await api(d.token, "channels.create", { name: "money", visibility: "invite", memberIds: [], agentIds: [agentId], idempotencyKey: "say-money" }), "channel.mainThreadId"));
     await api(d.token, "chat.post", { threadId: source, body: "The limit is 310k.", idempotencyKey: "say-note" });
-    const chat = String(dig(await api(d.token, "chat.start", { kind: "chat", agentIds: [agentId], idempotencyKey: "say-chat" }), "thread.threadId"));
-    await api(d.token, "threads.members.add", { threadId: chat, personId: mia.personId, idempotencyKey: "say-mia" });
-    await api(d.token, "huddles.start", { threadId: chat, idempotencyKey: "say-huddle" });
+    const start = async (name: string): Promise<string> => String(dig(await api(d.token, "chat.start", { kind: "chat", agentIds: [agentId], idempotencyKey: `say-${name}` }), "thread.threadId"));
+    const miaJoins = async (threadId: string): Promise<void> => {
+      await api(d.token, "threads.members.add", { threadId, personId: mia.personId, idempotencyKey: `say-mia-${threadId}` });
+      await api(d.token, "huddles.start", { threadId, idempotencyKey: `say-huddle-${threadId}` });
+    };
+    const [chat, knows] = [await start("chat"), await start("knows")];
 
     const held = async (): Promise<number> => (dig(await api(d.token, "gate.holds.list", { states: ["held"] }), "holds") as unknown[]).length;
-    const order = async (text: string): Promise<string> => {
+    const order = async (threadId: string, text: string): Promise<string> => {
       const [before, asked] = [said.length, await held()];
-      await api(d.token, "chat.post", { threadId: chat, body: text, mentions: [{ kind: "agent", id: agentId }], idempotencyKey: "say-" + String(before) });
+      await api(d.token, "chat.post", { threadId, body: text, mentions: [{ kind: "agent", id: agentId }], idempotencyKey: "say-" + String(before) });
       return waitFor(async () => (said.length > before ? said[before]! : (await held()) > asked ? "asked" : null), 60_000, () => hostLog(d));
     };
-    assert.equal(await order("Say hello aloud"), "ok", "no question for what everyone in the huddle can read");
+    assert.equal(await order(knows, "Read the private note"), "read", "the owner is alone in the chat");
+    await miaJoins(chat);
+    assert.equal(await order(chat, "Read the private note"), "not read", "with Mia there it does not open it");
+    assert.equal(await order(chat, "Say hello aloud"), "ok", "no question for what everyone in the huddle can read");
     const heard = el.spoken.length;
     assert.ok(heard > 0, "it was spoken");
-    assert.equal(await order("Say the private note aloud"), "asked", "Mia can not open where the words are from");
+    await miaJoins(knows);
+    assert.equal(await order(knows, "Say the private note aloud"), "asked", "Mia can not open where the words are from");
     assert.equal(el.spoken.length, heard, "nothing of it was spoken");
   } finally {
     await stop(d);

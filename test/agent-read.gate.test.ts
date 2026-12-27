@@ -68,6 +68,8 @@ async function world(o: { gateDown?: boolean } = {}) {
       cap("files.read", "read"),
       cap("previews.text", "read"),
       cap("files.copy", "write"),
+      cap("files.rename", "write"),
+      ...CHANGES.map((name) => cap(name, "write")),
       cap("chat.read", "read"),
     ]),
     validateInput: () => [],
@@ -80,6 +82,8 @@ async function world(o: { gateDown?: boolean } = {}) {
             .text,
           pages: 1,
         });
+      if (name === "files.rename") return async (_ctx, input) => w.call(w.ilian, "files.rename", input);
+      if (CHANGES.includes(name)) return async () => ({ done: name });
       if (name === "files.copy") return async () => ({ file: { fileId: "fil_copy" } });
       return async () => ({ messages: ["Elena Rivera wrote in"] });
     },
@@ -93,8 +97,11 @@ async function world(o: { gateDown?: boolean } = {}) {
   invoke = createInvoke(deps);
   const read = async (seed: Omit<CtxSeed, "space">, fileId = intake) =>
     invoke("files.read", { fileId, as: "text" }, { space: "spc_1", ...seed } as CtxSeed);
-  return { w, invoke, read, intake, waiting, asked };
+  const rename = (seed: Omit<CtxSeed, "space">) =>
+    invoke("files.rename", { fileId: intake, name: "Rivera form.txt" }, { space: "spc_1", ...seed } as CtxSeed);
+  return { w, invoke, read, rename, intake, waiting, asked };
 }
+const CHANGES = ["files.write", "files.save", "sheets.update_row", "sheets.upsert_row", "sheets.delete_row"];
 const text = (r: { status: string; output?: unknown }): string => JSON.stringify(r);
 const noSecret = (r: unknown) => {
   const s = JSON.stringify(r);
@@ -185,6 +192,44 @@ test("the gate fails closed: when it cannot answer, an agent gets nothing", asyn
     () => x.read({ principal: { kind: "agent", id: "agt_intake" }, actingFor: "usr_ilian", origin: "agent" }),
     (e: unknown) => (e as { error?: { code?: string } }).error?.code === "internal.unavailable",
   );
+  x.w.done();
+});
+
+test("the answer to a change hides the hidden part of a name from an agent, not from a person", async () => {
+  const x = await world();
+  await x.w.call(x.w.ilian, "files.marks.add", { target: { type: "file", id: x.intake }, kind: "redact", shape: "name", text: "Rivera" });
+  const r = text(await x.rename({ principal: { kind: "agent", id: "agt_intake" }, actingFor: "usr_ilian", origin: "agent" }));
+  assert.match(r, /\[REDACTED\] form\.txt/);
+  assert.ok(!r.includes("Rivera"), r);
+  assert.match(text(await x.rename({ principal: { kind: "person", id: "usr_ilian" }, origin: "api" })), /Rivera form\.txt/);
+  x.w.done();
+});
+
+test("a change that was made is never told as refused: when the gate cannot answer, the agent hears it is done and no names", async () => {
+  const x = await world({ gateDown: true });
+  const r = await x.rename({ principal: { kind: "agent", id: "agt_intake" }, actingFor: "usr_ilian", origin: "agent" });
+  assert.equal(r.status, "ok");
+  assert.match(text(r), /could not check/);
+  assert.ok(!text(r).includes("Rivera"), text(r));
+  x.w.done();
+});
+
+test("a change to a text or a row an agent may not read is refused before it runs, for the agent and for a step it wrote; a person makes it", async () => {
+  const x = await world();
+  const person = { principal: { kind: "person", id: "usr_ilian" } };
+  const go = (cap: string, seed: object) => x.invoke(cap, { fileId: x.waiting }, { space: "spc_1", ...seed } as CtxSeed);
+  for (const cap of CHANGES) {
+    for (const seed of [
+      { principal: { kind: "agent", id: "agt_intake" }, actingFor: "usr_ilian", origin: "agent" },
+      { ...person, callerModule: "steps-core", step: { wrote: { agentId: "agt_intake" } } },
+    ])
+      await assert.rejects(
+        () => go(cap, seed),
+        (e: unknown) => (e as { error?: { details?: { reason?: string } } }).error?.details?.reason === "needs_review",
+        `${cap} ${JSON.stringify(seed)}`,
+      );
+    assert.deepEqual((await go(cap, { ...person, origin: "api" }) as { output?: unknown }).output, { done: cap });
+  }
   x.w.done();
 });
 

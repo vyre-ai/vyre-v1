@@ -18,6 +18,25 @@ export function chatRows(answer: unknown): ChatRow[] {
     .sort((x, y) => y.at - x.at);
 }
 
+/** A chat brought over from another tool that nobody has gone on with yet (chat.recent does not have it). */
+export interface OldChat { id: string; title: string; at: number }
+
+/** Every page of sessions.list as one list; the continued and the put away are left out. `only` goes with every page: the project they are asked for. */
+export async function oldChats(first: unknown, call?: (cap: string, input: unknown) => Promise<unknown>, only: { projectId?: string } = {}): Promise<OldChat[]> {
+  const out: OldChat[] = [];
+  let page = (first ?? {}) as Record<string, unknown>;
+  for (let n = 0; n < 20; n++) {
+    for (const r of (Array.isArray(page["sessions"]) ? page["sessions"] : []) as Record<string, unknown>[]) {
+      if (r["continuedThreadId"] || r["archived"] || !r["conversationId"]) continue;
+      out.push({ id: String(r["conversationId"]), title: String(r["title"]), at: Number(r["startedAt"] ?? r["importedAt"] ?? 0) });
+    }
+    if (!page["next"] || !call) break;
+    page = (await call("sessions.list", { ...only, limit: 100, cursor: page["next"] })) as Record<string, unknown>;
+  }
+  /* one move gives them all nearly one moving time, which the server sorts by: here the day shown decides */
+  return out.sort((x, y) => y.at - x.at);
+}
+
 /** Each chat with the name a person knows it by (else who is in it), narrowed to the words typed. */
 export function namedChats(rows: readonly ChatRow[], people: Readonly<Record<string, string>>, q: string): Array<{ id: string; title: string; at: number }> {
   const n = q.trim().toLowerCase();

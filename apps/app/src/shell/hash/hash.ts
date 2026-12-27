@@ -53,6 +53,7 @@ const SUBJECT_PLACE: Readonly<Record<string, string>> = {
   chat: "chats",
   person: "chats",
   thread: "chats",
+  imported: "chats",
   channel: "chats",
   agent: "chats",
   message: "chats",

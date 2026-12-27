@@ -245,6 +245,9 @@ import { Supervisor } from "../supervisor/index.ts";
 import type { RunningUnit, ServiceSpec, UnitExit } from "../supervisor/index.ts";
 import { createReadAs } from "./read-as.ts";
 import { taskShared } from "../gateway/task-shared.ts";
+import { insideOf, textsOf } from "../gateway/handed-on.ts";
+import { factsOrAll, handedShut } from "../gateway/handed-shut.ts";
+import type { HandedFact } from "../gateway/handed-shut.ts";
 import type { TaskAlong, TaskShared } from "../gateway/task-shared.ts";
 import {
   createGateHook,
@@ -440,6 +443,7 @@ import type { OwnPlaceAgent } from "../gateway/principals.ts";
 import { liveGrants, pendingHomeChanges } from "../gateway/agent-homes.ts";
 import { letInByName, namedChanges } from "../gateway/task-named.ts";
 import { aloneInOf, chatDoor, readsChatOf } from "./chat-door.ts";
+import { nothingMissing as missingNothing } from "./whole-record.ts";
 import { closedBoxes, isMail, mailOpen as mailOpenIn } from "../seams/mail-closed.ts";
 import type { LetsIn } from "./chat-door.ts";
 import { fromStored, toNew } from "./commit.ts";
@@ -455,6 +459,7 @@ import { createSpaceStore, spaceStoreDrivers, spaceStorePath } from "./store.ts"
 import { createViewAs } from "./view-as.ts";
 import { createRecordAccess } from "./record-access.ts";
 import { createAgentGate } from "../seams/agent-read.ts";
+import { createRunReads } from "../seams/run-reads.ts";
 import { privateFiling } from "../seams/private-filing.ts";
 import { createArchivedGuard } from "./archived-guard.ts";
 import { createProjectAbove } from "./project-above.ts";
@@ -492,7 +497,7 @@ import type { ChromeBridge } from "../bridge/chrome.ts";
 import { coerceQuery } from "./query.ts";
 import type { PropSchema } from "./query.ts";
 import { openDb, readLogMeta } from "./sqlite.ts";
-import { keepReadsIn } from "../seams/answer-kept.ts";
+import { handedIn, keepReadsIn } from "../seams/answer-kept.ts";
 import { openInviteHashes } from "./invite-hashes.ts";
 import { bindSpacePorts, unbindSpacePorts } from "./module-ports.ts";
 import type { HostDb } from "./sqlite.ts";
@@ -2295,6 +2300,14 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   const mailOpen = (person: string, r: { type: string; id: string | null }): boolean =>
     !staleFor(person) &&
     mailOpenIn(db!, (p, box) => authorize(access.snap, { principal: p, action: { perm: null, level: "view" }, resource: box, now: now() }).effect === "allow", person, r);
+  /** Does nobody of these people open this record with a field missing (whole-record.ts)? A check that can not run says no. */
+  const nothingMissing = (people: readonly string[], record: { type: string; id: string | null }, askers: readonly string[]): boolean => {
+    try {
+      return connectorTables !== null && ![...people, ...askers].some(staleFor) && missingNothing({ db: connectorTables, snap: access.snap, now: now() }, people, record.id, askers);
+    } catch {
+      return false;
+    }
+  };
   let chatAlone: ((person: string, threadId: string) => boolean) | null = null;
   const aloneIn = (person: string, threadId: string): boolean => chatAlone?.(person, threadId) === true;
   /** Every active person, for a check that must hold for all of them. A list that is out of date can miss somebody, so it is no answer. */
@@ -2324,6 +2337,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     return [{ kind: "group", id: "grp_everyone" }, ...found.filter((p) => !all.includes(p)).map((id) => ({ kind: "person", id }))];
   };
   const topOf = (folderId: string): string | undefined => foldersOver(db!, folderId).at(-1);
+  const others = (folderId: string): { type: string; id: string }[] => [...access.snap.allResources()].filter((r) => r.type !== "file" && r.type !== "folder" && access.snap.chain(r.id)?.some((x) => x.id === folderId) === true).map((r) => ({ type: r.type, id: r.id }));
   const moveLook = createMoveLook({
     topOf,
     reach: saveReach,
@@ -2339,7 +2353,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       const agents = shared.length === 0 ? [] : [...access.snap.allPrincipals()].filter((p) => p.kind !== "person" && p.status === "active");
       return [...byName, ...shared.flatMap((g) => agents.filter((p) => access.snap.info(p.id)?.keys.has(g.key)).map((p) => ({ kind: p.kind, id: p.id, level: g.row.level })))];
     },
-    others: (folderId) => [...access.snap.allResources()].filter((r) => r.type !== "file" && r.type !== "folder" && access.snap.chain(r.id)?.some((x) => x.id === folderId) === true).map((r) => ({ type: r.type, id: r.id })),
+    others,
   });
 
   // what each probe last wrote: a scheduled probe whose state and detail have not changed writes again only once a minute, inside the 90 s after which health calls a report stale
@@ -4104,6 +4118,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       }, aloneIn, {
         everyone,
         readsChat: (people, chat) => people.every((person) => readsChat(person, chat)),
+        nothingMissing,
         mayAll: (people, action, resource) =>
           people.every((person) => {
             try {
@@ -4112,6 +4127,14 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
               return false;
             }
           }),
+      }, {
+        // on their own access, unlike the calls above: what this person would get if they asked
+        callAs: async (person, cap, input) => {
+          if (staleFor(person)) return undefined;
+          const r = await invoke(cap, input, { space: spaceId, principal: { kind: "person", id: person } as unknown as typeof SYSTEM_PRINCIPAL, origin: "hook" });
+          return r.status === "ok" ? r.output : undefined;
+        },
+        madeIn: (id) => (db!.all("SELECT thread FROM automations_made_in WHERE automation_id = ?", id)[0] as { thread?: string } | undefined)?.thread,
       });
       const invoke = createInvoke({
         owed,
@@ -4137,6 +4160,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         members,
         readsChat,
         mailOpen,
+        nothingMissing,
         aloneIn,
         membership: (principal, actingFor) =>
           (isMemberOrGuest(access.snap, principal) &&
@@ -4201,6 +4225,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           who.principal.kind !== "service" &&
           (await hookRunner.call("runs.shut_to_me", { runId }, behindCall(who))) === true,
         // the read gate (Redaction for AI): every call an agent is behind hands back the redacted rendition of a file, or a refusal
+        runReads: createRunReads((n, i) => hookRunner.call(n, i)),
         agentGate: createAgentGate({
           call: (n, i) => hookRunner.call(n, i),
           filing: privateFiling(opensTask),
@@ -4224,6 +4249,12 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           (db!.all("SELECT ownerId FROM agents_agent WHERE id = ? AND deletedAt IS NULL", agentId)[0] as { ownerId?: string } | undefined)?.ownerId,
         readByOthers: async (seed, thread) => seed.actingFor !== undefined && chatsSeen.othersRead(seed.actingFor, thread),
         closedThere: (asker, thread, things) => chatsSeen.closed(asker, thread, things),
+        worksOn: (taskId, agent, chats) => {
+          const at = taskPlacesOf(db!, () => false);
+          return at.namedOn(taskId).some((n) => n.id === agent) || chats.includes(at.workerThreadOf?.(taskId) ?? "");
+        },
+        chatIsFor: (taskId, chats) => chats.includes(taskPlacesOf(db!, () => false).workerThreadOf?.(taskId) ?? "") || chats.some((chat) => access.snap.resource(chat)?.parent_id === taskId),
+        namedThere: (asker, thread, id) => chatsSeen.named(asker, thread, id),
         noteOwnChat: async ({ principal, actingFor: asker, thread }) => {
           if (thread !== undefined && asker !== undefined) await chatsSeen.note(principal.id, asker, thread);
         },
@@ -4245,8 +4276,10 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         widerPost: async (seed, input) => {
           const { actingFor: person } = seed;
           if (person === undefined) return null;
+          // words from outside read in this chat, or above it (kernel law 6): such a post is not sent on the agent's own say, its person sees one card with the words and who reads them
+          const outside = seed.outside !== undefined || (loaded.serving.get("gate") === "live" && [seed.thread, seed.from].some((t) => t !== undefined && outsideChats(db!, threadChain(t)).size > 0));
           const w = (await hookRunner.call("forum.wider", { person, agent: seed.principal.id, ...(seed.thread === undefined ? {} : { thread: seed.thread }), input }, behindCall(seed))) as WiderPost | null;
-          return w === null ? null : { input: w.input, readers: w.readers, what: forumAsk(w, person, (id) => access.snap.info(id)?.p.name ?? "someone") };
+          return w === null ? null : { input: w.input, readers: w.readers, ...(outside ? { what: forumAsk(w, person, (id) => access.snap.info(id)?.p.name ?? "someone") } : {}) };
         },
         shutToAsker: async (seed) => {
           const { id: agent } = seed.principal;
@@ -4263,13 +4296,40 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           if (place === undefined || asker === undefined) return "open";
           const seen = ask.seen ?? [];
           const reads = peekReads(place, agent, asker).filter((r) => !seen.includes(`${r.type}:${r.id ?? ""}`));
-          if (reads.length === 0) return "open";
+          const handed = (ask.closed || ask.factsOnly === true) && ask.counted !== undefined && handedIn(place, agent).length > 0;
+          if (reads.length === 0 && !handed) return "open";
           // a Forum post is read by the people of its place, who may be far fewer than the company
-          const forum = ask.post === undefined ? null : ask.post.readers !== undefined ? ask.post.readers : ((await hookRunner.call("forum.readers", { ...ask.post, person: asker, agent, ...(seed.thread === undefined ? {} : { thread: seed.thread }) }, behindCall(seed))) as string[] | null);
-          const readers = ask.into === undefined ? { company: true, land: withPages(ask.land, (id) => pagesShowing(db!, id)), ...(forum === null ? {} : { readers: forum }) } : { chat: ask.into };
+          const chat = ask.into ?? ask.inChat;
+          const forum = ask.post === undefined ? null : ask.post.cap.startsWith("memory.") ? ((await hookRunner.call("memory.readers", ask.post.input, { principal: { kind: "person", id: asker } })) as string[] | null) : ask.post.readers !== undefined ? ask.post.readers : ((await hookRunner.call("forum.readers", { ...ask.post, person: asker, agent, ...(seed.thread === undefined ? {} : { thread: seed.thread }) }, behindCall(seed))) as string[] | null);
+          const readers = chat === undefined ? { company: true, land: withPages(ask.land, (id) => pagesShowing(db!, id)), ...(forum === null ? {} : { readers: forum }) } : { chat };
           const under = Object.fromEntries([...(ask.land?.places ?? []), ...reads].flatMap((p) => (p.id === null || !(p.type === "file" || p.type === "folder") ? [] : [[p.id, foldersOver(db!, p.id)]])));
-          const verdict = ask.closed ? await hookRunner.call("tasks.words_shut", { taskIds: [], to: [], ...readers, under, home: seed.thread, place, agent, asker, seen }, behindCall(seed)) : "open";
-          if (verdict !== "open") return verdict === "ask" ? "ask" : "shut";
+          const verdict = ask.closed && reads.length > 0 ? await hookRunner.call("tasks.words_shut", { taskIds: [], to: [], ...readers, under, home: seed.thread, place, agent, asker, seen }, behindCall(seed)) : "open";
+          if (verdict !== "open" && verdict !== "ask") return "shut";
+          if (handed) {
+            const along = await textsOf(ask.from, insideOf(db!, others), (fileId, versionId) => dispatchSystem!("files.read", { fileId, ...(versionId === undefined ? {} : { versionId }), as: "text" }));
+            // asked as the person: only they can open what memory keeps private for them. When it can not be asked, everything counts
+            const facts = await factsOrAll(
+              () => hookRunner.call("memory.handed_in", { place, agent, input: { said: ask.input, along: along.texts }, unread: along.unread }, { principal: { kind: "person", id: asker } }),
+              (error) => sink.log({ space: spaceId, level: 40, msg: "the facts an agent was handed could not be compared with its words", place: "agent-read", attrs: { error } }),
+            );
+            const judge = async (thing: HandedFact["thing"]) => {
+              const over = { ...under, ...(thing.type === "folder" && thing.id !== null ? { [thing.id]: foldersOver(db!, thing.id) } : {}) };
+              const v = await hookRunner.call("tasks.words_shut", { taskIds: [], to: [], ...readers, under: over, home: seed.thread, agent, asker, reads: [thing] }, behindCall(seed));
+              return v === "open" || v === "ask" ? v : ("shut" as const);
+            };
+            const found = await handedShut(facts, { seen, space: spaceId, spoken: ask.into !== undefined, judge });
+            ask.counted?.(found.keys, found.words);
+            // a yes to the fact does not cover what else was read: where the action would refuse that after the yes, nobody is asked
+            const refusedAfter = async (): Promise<boolean> => {
+              if (ask.checkedBy?.startsWith("tasks.")) return (await hookRunner.call("tasks.would_refuse", { cap: ask.checkedBy, input: ask.input, place, thread: seed.thread, agent, asker }, behindCall(seed))) === true;
+              const at = ask.checkedIn !== undefined ? { chat: ask.checkedIn } : ask.checkedBy?.startsWith("memory.") && forum !== null ? { company: true, readers: forum } : null;
+              if (at === null || peekReads(place, agent, asker).length === 0) return false;
+              return (await hookRunner.call("tasks.words_shut", { taskIds: [], to: [], ...at, home: seed.thread, place, agent, asker }, behindCall(seed))) !== "open";
+            };
+            if (found.verdict === "ask" && (await refusedAfter())) return "shut";
+            if (found.verdict !== "open") return found.verdict;
+          }
+          if (verdict === "ask") return "ask";
           // a stranger's words leave the stranger's chat only on a yes: for an agent from outside, as for its posts
           return ask.guest && seed.readIn !== undefined && strangersElsewhere(db!, reads, ask.chat, threadChain) ? "ask" : "open";
         },
@@ -7756,6 +7816,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
             everyone,
             members,
             readsChat: (people, chat) => people.every((p) => readsChat(p, chat)),
+            nothingMissing,
             // each person on their own grants, never as anyone's agent: the answer check of a shared chat (gap 6)
             mayAll: (people, action, resource) =>
               people.every((p) => {
@@ -7776,6 +7837,17 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                 },
                 threadId,
               ),
+            projectOver: ({ taskId, folderId }) => {
+              try {
+                return projectAbove.projectsOver([
+                  ...(taskId ? [{ kind: "task" as const, id: taskId }] : []),
+                  ...(folderId ? [{ kind: "folder" as const, id: folderId }] : []),
+                ])[0];
+              } catch (e) {
+                sink.log({ space: spaceId, level: 40, msg: "engine.project_over", place: "engine", attrs: { error: String(e) } });
+                return undefined;
+              }
+            },
             agentPersonIn: (threadId, agentId) => {
               return agentPersonIn(
                 {

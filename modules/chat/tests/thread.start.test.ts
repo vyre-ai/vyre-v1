@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { handlers } from "../impl.ts";
 import { lastMessages, threadBy, threadOut } from "../projections.ts";
+import { oldChatText } from "../../../lib/old-chat.ts";
 import { isDirect } from "../handlers/may-read.ts";
 import {
   DANA,
@@ -298,3 +299,15 @@ test("a thread carries its reply count and the time of its last message, and a d
 
 // Run on the final commit of this packet, after merging main, so the CI log lists this file as ok.
 // run on the final commit
+
+test("an old chat somebody goes on with wakes nobody until they ask something", async () => {
+  const text = (next?: string) => oldChatText("isc_1", [{ role: "user", text: "Where were we?" }, { role: "assistant", text: "At the roof." }], next);
+  const copied = async (over: Record<string, unknown>) => {
+    const hn = harness();
+    await start(hn.ctx, { agentIds: [INTAKE], scopeType: "imported_session", scopeId: "imp_1", ...over });
+    return (hn.named("message.received")[0]!.payload as { copy?: boolean }).copy;
+  };
+  assert.equal(await copied({ first: text() }), true);
+  assert.equal(await copied({ first: text("And the walls?") }), undefined, "they asked something with it");
+  assert.equal(await copied({ first: text(), scopeType: undefined, scopeId: undefined }), undefined, "the same words typed into a new chat are a question");
+});

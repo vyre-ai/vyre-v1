@@ -11,6 +11,22 @@ const schemaOf = (t: ToolDef): Schema => (t.inputSchema ?? {}) as Schema;
 const FOR_THE_ASKER: Readonly<Record<string, string>> = { "tasks.create": "assigned" };
 export const forAskerField = (cap: string): string | undefined => FOR_THE_ASKER[cap];
 
+/** Inputs a model is not shown but may still say, because old skills do: read by fillInput, never refused as unknown. */
+export const STILL_TAKEN: Readonly<Record<string, readonly string[]>> = { "tasks.create": ["due"] };
+
+/** A task's `due` as a model writes it. Milliseconds stay. A day, or a time on no zone, becomes `dueDay`, which the server reads on the right clock (and says so when it is no day). A time that names its zone is that instant. */
+function readDue(out: Record<string, unknown>): void {
+  const said = typeof out["due"] === "string" ? out["due"].trim() : undefined;
+  if (said === undefined) return;
+  if (/^\d{11,}$/.test(said)) out["due"] = Number(said);
+  else if (/T.*(Z|[+-]\d\d:?\d\d)$/i.test(said) && !Number.isNaN(Date.parse(said))) out["due"] = Date.parse(said);
+  else if (out["dueDay"] === undefined) {
+    const day = /^(\d{4}-\d\d-\d\d)(?:[T ](\d\d:\d\d)(?::\d\d(?:\.\d+)?)?)?$/.exec(said);
+    out["dueDay"] = day === null ? said : day[2] === undefined ? day[1] : `${day[1]}T${day[2]}`;
+    delete out["due"];
+  }
+}
+
 /** Capabilities that end, remove or move a chat: with no chat named they are not done to the one the model is in. */
 const NOT_THIS_CHAT =
   /(?:^|[._])(?:delete|remove|archive|close|stop|drop|purge|revoke|interrupt|reject|restart|move|leave|stop_all)(?:[._]|$)/;
@@ -154,6 +170,7 @@ export function fillInput(t: ToolDef, input: unknown, ctx: ToolCtx): Filled {
       }
     }
   }
+  if (t.cap === "tasks.create") readDue(out);
   const who = FOR_THE_ASKER[t.cap];
   if (who !== undefined && who in props && out[who] === undefined && /^usr_[a-z0-9]+$/.test(ctx.asker)) {
     out[who] = { kind: "person", id: ctx.asker };

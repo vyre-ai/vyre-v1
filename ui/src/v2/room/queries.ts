@@ -2,6 +2,9 @@
 
 import type { HomeSaid, HomeSayIn } from "../home-say.ts";
 import type { Invited } from "./invited.ts";
+import type { OldChat } from "../shell/chat-list.ts";
+import type { GoOnIn } from "../go-on.ts";
+import type { OldWords } from "./old-words.ts";
 import type { Replies } from "./replies.ts";
 import type { PauseState } from "../pause.ts";
 
@@ -96,8 +99,10 @@ export type Message =
   | (Item & { k: "note"; by?: string; /** the line of a fresh start (../fresh.ts) */ fresh?: true; text: string; facts: { why: string; used: string; allowedBy: string; checked: string } })
   | (Item & { k: "ask"; by: string; question: string; what: string; yes: string; no: string; price?: string; task?: string; answered?: "yes" | "no"; /** the question that turns an agent's tools on: its yes is `room.turnon` */ turnOn?: true; /** a key the agent is missing; `task` is the Vault's request */ need?: true; /** somebody asks for access; `task` is the server's request */ access?: true; q?: Question; /** a plan waiting for a yes: its steps */ plan?: { id: string; steps: string[] } })
   | (Item & { k: "ref"; text: string; thread: string })
+  /** the words of a chat from another tool, where it goes on in Vyre */
+  | (Item & { k: "old"; by: string; text: string; old: OldWords })
   /** a quiet line: a handover, subagents, or "Moved here from ..." (it opens the other thread when it names one) */
-  | (Item & { k: "line"; text: string; thread?: string; /** what an agent opened beside the chat: pressing the line opens it */ open?: { kind: string; id: string; title?: string }; /** the person it was opened for */ for?: string })
+  | (Item & { k: "line"; text: string; thread?: string; /** what an agent opened beside the chat: pressing the line opens it */ open?: { kind: string; id: string; title?: string }; /** the person it was opened for */ for?: string; /** what an agent posted for others: the line names it and has Take back */ post?: { id: string; by: string; back: boolean } })
   /** a turn that ended without a reply: what happened in plain words, why, and the turn to try again when it can be */
   | (Item & { k: "fail"; by?: string; text: string; why?: string; turn?: string; fix?: string; ask?: string; askName?: string; ai?: true });
 
@@ -106,7 +111,9 @@ export interface LiveNow {
   by: string;
   text: string;
   words?: string;
-  steps?: { label: string; state: "live" | "done" | "failed" }[];
+  steps?: { label: string; state: "live" | "done" | "failed" | "waiting" | "stopped"; /** something a person wrote while it worked, not a step of the agent */ you?: true; /** what it touched, shown when the steps are opened; only the person who asked is sent it */ more?: string }[];
+  /** what the AI is thinking, when it sends that; only the person who asked is sent it, and it is never saved */
+  thought?: string;
   /** where it is on its steps: the one running, else the last one */
   now?: string;
 }
@@ -133,7 +140,7 @@ export interface Crew {
 /** A finished reply's work: how long it took, and each step with what it did. */
 export interface Worked {
   secs: number;
-  steps: { title: string; did: string }[];
+  steps: { title: string; did: string; /** who wrote it, when it is what a person wrote while it worked */ from?: string }[];
 }
 
 export interface ThreadView {
@@ -179,6 +186,8 @@ export interface Queries {
   /** the person's own agent: it answers them in a project nobody leads */
   "room.assistant": { in: void; out: { agentId: string; name: string } | null };
   "room.channel": { in: { channelId: string }; out: { thread: string; lead?: string } | null };
+  /** the chats filed in this project that came over from another tool and nobody has gone on with yet */
+  "room.old_chats": { in: { projectId: string }; out: OldChat[] };
   "room.team": { in: { projectId: string }; out: string[] | null };
   "room.filecount": { in: { folderId: string }; out: number | null };
   "room.project.threads": { in: { projectId: string; tzOffsetMin: number }; out: Thread[] };
@@ -225,6 +234,7 @@ export interface Actions {
   "room.now": { in: { thread: string; message: string }; out: { ok: boolean } };
   "room.crew.stop": { in: { thread: string }; out: { stopped: number } };
   "room.unqueue": { in: { thread: string; message: string }; out: { dropped: boolean } };
+  "room.old_chat.continue": { in: GoOnIn; out: { threadId: string } };
   "room.aside.ask": { in: { thread: string; question: string; key: string }; out: { aside: string } };
   "room.aside.keep": { in: { aside: string; key: string }; out: { ok: boolean } };
   "room.aside.close": { in: { aside: string }; out: { ok: boolean } };

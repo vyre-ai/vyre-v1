@@ -135,7 +135,8 @@ export const ASKS: Record<string, Ask> = {
     say: "tell evryone the office is closed on friday", find: "post to everyone on the forum",
     tool: "forum_post",
     args: () => ({ body: "The office is closed on Friday.", place: "everyone" }),
-    ends: "card",
+    // an agent posts without a card (owner, 26 Dec 2026)
+    ends: "done",
     look: () => ["forum.feed", {}, /closed on Friday/],
   },
   "rename the chat": {

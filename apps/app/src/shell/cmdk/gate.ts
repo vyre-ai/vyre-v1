@@ -10,6 +10,7 @@ import type { Viewer } from "../reach/reach.ts";
 import { livePlace } from "../rail/kits.ts";
 import type { CmdKData } from "./controller.ts";
 import type { AskAnswer, CmdAction, Hit, HitKind } from "./model.ts";
+import { findImported, importedHash } from "./imported.ts";
 import { requestSignPicker } from "../../places/files/sign/pick.ts";
 import { chatStartInput, realAssistant, startFailure } from "../../places/chats/landing/model.ts";
 import { resolveSpaceLink } from "../reach/space-link.ts";
@@ -258,6 +259,8 @@ export function shellHitTarget(hit: Hit, state: { inbox?: boolean }): { place: P
   if (hit.id === MAIL_HIT || (hit.id === INBOX_HIT && state.inbox === false))
     return { place: "settings", hash: MAIL_PAGE_HASH };
   if (hit.id === INBOX_HIT) return { place: "inbox", hash: "" };
+  const movedHash = importedHash(hit);
+  if (movedHash !== null) return { place: "chats", hash: movedHash };
   if (hit.id.startsWith(SETTINGS_ROW)) {
     const page = hit.id.slice(SETTINGS_ROW.length).split(":")[0] ?? "";
     return { place: "settings", hash: `page=${page}` };
@@ -420,6 +423,7 @@ export function createGateSearch(d: GateSearchDeps): CmdKData {
         text,
       ),
     server: async (text, types) => {
+      const older = rt.space.kind === "personal" && (!types || types.includes("chat")) ? findImported(callOf, text) : Promise.resolve([]);
       const out = (await rt.call("search.query", { q: text, ...(types ? { types: [...types] } : {}), limit: 20 })) as {
         hits: Hit[];
       };
@@ -445,7 +449,7 @@ export function createGateSearch(d: GateSearchDeps): CmdKData {
         ),
       ]);
       clearTimeout(stop);
-      return mine(linkedTo(rt, out.hits, taskChats));
+      return mine([...linkedTo(rt, out.hits, taskChats), ...(await older)]);
     },
     recent: () => mine(d.recent()),
     // with nothing recent, the places that exist (the rail's own: Inbox, Files, Records, Automations, Apps, Vault), never a suggestion engine

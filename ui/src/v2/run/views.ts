@@ -24,6 +24,7 @@ export interface State {
     step: Record<string, boolean>;
     test: Record<string, boolean>;
     testLines: Record<string, string[]>;
+    testState: Record<string, 'running' | 'passed' | 'stopped'>;
     undo: { l: string; i: number; x: Step } | null;
     out: Record<string, string>;
     fail: Fail;
@@ -199,6 +200,14 @@ const keptBy = (l: Loop): string => {
   return `<div class="rn-uses"><button class="rn-ln" data-a="agent" data-k="${E(k)}">${face(k, 18, 'idle')}<span>${E(agName(k))} keeps it working</span></button></div>`;
 };
 
+/* the line above the steps once Test was pressed. A kept automation is tested by the product, on a made-up example */
+const testSaid = (S: State, l: Loop): string => {
+  const state = S.board.testState[l.id];
+  if (state === 'running') return 'Testing. Nothing is sent or changed.';
+  if (state) return `${state === 'stopped' ? 'The test stopped.' : 'Tested with a made-up example.'} Nothing was sent or changed.`;
+  return S.board.testLines[l.id] ? `Tested on ${castName("record")}. Nothing was sent or changed.` : 'The test did not run. Nothing was changed.';
+};
+
 export const viewLoop = (S: State, id: string): string => {
   const l = loopById(S, id);
   /* never another one in its place: a person could pause or change the wrong automation */
@@ -222,7 +231,7 @@ export const viewLoop = (S: State, id: string): string => {
           : '';
       const wd = ts && lines[i] ? `<div class="rn-wd2">${E(lines[i])}</div>` : '';
       /* a kept automation's steps are only read here: nothing on this page saves a change to them */
-      if (l.kept) return `<div class="rn-lstep" data-i="${i}"><div class="rn-lr rn-kept"><span class="rn-sn">${i + 1}</span><span class="rn-lt">${E(x.t)}</span><span class="rn-lm"><span class="rn-kind">${E(x.ex ? 'Exact' : 'Uses AI')}</span></span></div></div>`;
+      if (l.kept) return `<div class="rn-lstep" data-i="${i}"><div class="rn-lr rn-kept"><span class="rn-sn">${i + 1}</span><span class="rn-lt">${E(x.t)}</span><span class="rn-lm"><span class="rn-kind">${E(x.ex ? 'Exact' : 'Uses AI')}</span></span></div>${wd}</div>`;
       return `<div class="rn-lstep" data-i="${i}"><div class="rn-lr"><button class="rn-grip" data-a="grip" data-id="${E(l.id)}" data-i="${i}" aria-label="Move step ${i + 1}. Up and down arrows move it." title="Move step ${i + 1}">${I.grip}</button><span class="rn-sn">${i + 1}</span><span class="rn-lt">${sentence(S, x.t, l.id + ':' + i)}</span><span class="rn-lm">${mkEl}<button class="rn-rm" data-a="rm" data-id="${E(l.id)}" data-i="${i}" aria-label="Remove step ${i + 1}" title="Remove step ${i + 1}">${P('<path d="M4 4l8 8M12 4l-8 8"/>')}</button></span></div>${wd}${offer}</div>`;
     })
     .join('');
@@ -270,7 +279,7 @@ export const viewLoop = (S: State, id: string): string => {
     ${
       tab === 'steps'
         ? `<div class="rn-lsec"><p class="rn-ss1">${E(stepsSentence(st))}</p>
-      ${ts ? `<div class="rn-tn"><span>${S.board.testLines[l.id] ? `Tested on ${castName("record")}. Nothing was sent or changed.` : 'The test did not run. Nothing was changed.'}</span>${ib('test', I.run, 'Test again', l.id)}</div>` : ''}
+      ${ts ? `<div class="rn-tn"><span>${testSaid(S, l)}</span>${ib('test', I.run, 'Test again', l.id)}</div>` : ''}
       <div class="rn-lsteps" data-steps>${stepRows}</div>${un}${change}</div>`
         : `<div class="rn-lsec"><div class="rn-lruns">${runRows}</div>${addrBlock}</div>`
     }

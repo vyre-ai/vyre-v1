@@ -19,7 +19,6 @@ Mapped live (`live.ts`): the board from `automations.list` (names, groups, trigg
 | Change by asking | `run.ask { id, text }` routed to the assistant (`automations.proposal.*`) | automations |
 | Save sentence, steps, sharing, "if this Mac was asleep" | `automations.update` takes a definition, not sentences; need `if_missed: 'run_once' \| 'skip' \| 'run_each'` as a sentence | automations, scheduler-api |
 | Make a step exact | `run.exact { id, step }`: an agent step with 20 identical runs becomes a fixed node | engine |
-| Test it, one line per step | `automations.test` runs it; need `lines: string[]` of what each step would do, nothing sent | automations |
 | Send a test to an outgoing address | `run.sendTest { id }` returns the status and time | automations |
 | Switch to another AI account when one is full | `run.switch { id, to }` | accounts |
 | Agents with session age, context and subagents | `agents.sessions` list with `since`, `ctxPct`, `subs: { task, model, age, ctxPct }[]` | agents |

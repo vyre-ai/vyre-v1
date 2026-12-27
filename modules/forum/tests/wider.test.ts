@@ -69,3 +69,19 @@ test("a key in the words is gone before the card is made", async () => {
   const r = await ask(world(), { place: "everyone", body: `Use ${key}`, more: `Again ${key}` });
   assert.ok(!JSON.stringify(r).includes(key));
 });
+
+test("what is remembered about the person alone, or was typed far back in a private chat, is not repeated", async () => {
+  const secret = "between us the Hargrove offer drops to forty thousand if they stall";
+  const typed = [secret, ...Array.from({ length: 450 }, (_, k) => `line number ${k}`), "tell the team"];
+  const w = harness({ projects: { [OWN]: [BOSS, ANNA] }, threads: { thr_1: { people: [BOSS] } }, typed, facts: ["sees the cardiologist every second Thursday"] });
+  for (const i of [{ body: `Heads up: ${secret}.` }, { body: "Which day?", choices: ["sees the cardiologist every second Thursday", "Other"] }, { place: "topic", topic: "sees the cardiologist every second Thursday", topicFor: "everyone" }])
+    await assert.rejects(ask(w, { place: "everyone", ...i }), /in private/, JSON.stringify(i));
+});
+
+test("only the line the person just asked with is left out: not the newest line of their other chats, and not nothing", async () => {
+  const other = "between us the Hargrove offer drops to forty thousand if they stall";
+  const asked = "please tell the whole team the office is closed on Friday afternoon";
+  const w = harness({ projects: { [OWN]: [BOSS, ANNA] }, threads: { thr_1: { people: [BOSS] } }, typed: [{ threadId: "thr_1", text: asked }, { threadId: "thr_2", text: other }] });
+  await assert.rejects(ask(w, { place: "everyone", body: other }), /in private/);
+  await ask(w, { place: "everyone", body: asked });
+});

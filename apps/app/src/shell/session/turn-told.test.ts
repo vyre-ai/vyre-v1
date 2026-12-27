@@ -7,11 +7,11 @@ const f = (kind: string, more: Record<string, unknown> = {}) => ({ t: "turn", tu
 
 function open() {
   const reg = createTurnStreams({ setTimer: () => 0, clearTimer: () => undefined });
-  const got: { type: string; messageId?: string | null }[] = [];
+  const got: { type: string; messageId?: string | null; text?: string }[] = [];
   openTurnsStream(reg, "thr_a", { frame: (x) => got.push(x as (typeof got)[number]), state: () => undefined });
   reg.onFrame(f("start"));
   reg.onFrame(f("delta", { text: "Zebra yes.", at: 0 }));
-  return { reg, ends: () => got.filter((x) => x.type === "end") };
+  return { reg, got, ends: () => got.filter((x) => x.type === "end") };
 }
 
 test("a turn is told as ended only once its saved message is named", () => {
@@ -27,4 +27,17 @@ test("a turn that made no message is told as ended with none", () => {
   reg.onFrame(f("end", { state: "cancelled" }));
   reg.onFrame(f("final", { messageId: null }));
   assert.deepEqual(ends().map((x) => x.messageId), [null]);
+});
+
+test("the thinking words reach the chat as the AI sends them, and a turn without them says nothing of it", () => {
+  const { reg, got } = open();
+  const thought = () => got.filter((x) => x.type === "thinking").map((x) => x.text);
+  reg.onFrame(f("step", { phase: "call", id: "s1", name: "Read", at: 1 }));
+  assert.deepEqual(thought(), []);
+  reg.onFrame(f("thinking", { text: "Two years, " }));
+  reg.onFrame(f("thinking", { text: "not one." }));
+  assert.deepEqual(thought(), ["Two years, ", "Two years, not one."]);
+  // a step that follows does not repeat them
+  reg.onFrame(f("step", { phase: "result", id: "s1", ok: true }));
+  assert.equal(thought().length, 2);
 });

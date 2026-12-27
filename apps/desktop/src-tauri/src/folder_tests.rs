@@ -301,3 +301,35 @@ fn a_home_folder_that_is_itself_a_work_copy_makes_no_project_of_the_accounts_cha
     let all = home.found();
     assert_eq!(all.iter().map(|f| (f.kind, f.chats.len())).collect::<Vec<_>>(), [("loose", 1)]);
 }
+
+#[test]
+fn a_file_the_global_instructions_point_to_from_the_home_folder_comes_along() {
+    let home = Home::new("pointed-home");
+    home.put(".claude/CLAUDE.md", "@~/.claude/house.md @~/Documents/private.md");
+    home.put(".claude/house.md", "Be short.");
+    home.put("Documents/private.md", "Not an instruction of this account.");
+    let all = home.found();
+    let you = all.iter().find(|f| f.kind == "you").unwrap();
+    assert_eq!(names(you, "instructions"), ["CLAUDE.md", "house.md"]);
+}
+
+#[test]
+fn instruction_files_in_folders_inside_a_project_are_counted_and_not_read() {
+    let home = Home::new("inner");
+    home.put("Work/shop/CLAUDE.md", "Use pnpm. @docs/AGENTS.md");
+    home.put("Work/shop/docs/AGENTS.md", "Comes along, so it is not counted.");
+    home.put("Work/shop/api/CLAUDE.md", "Return JSON.");
+    home.put("Work/shop/api/deep/er/AGENTS.md", "Be kind.");
+    home.put("Work/shop/empty/CLAUDE.md", "");
+    home.put("Work/shop/node_modules/x/CLAUDE.md", "Not theirs.");
+    home.put("Work/shop/.hidden/CLAUDE.md", "Not looked at.");
+    home.put("Work/shop/web/CLAUDE.md", "Its own project.");
+    home.put("Work/shop/web/admin/CLAUDE.md", "Counted once, for the web project.");
+    home.chat(1, &home.at("Work/shop"));
+    home.chat(2, &home.at("Work/shop/web"));
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(home.0.join("Work/shop/api"), home.0.join("Work/shop/again")).unwrap();
+    let all = home.found();
+    assert_eq!(project(&all, "~/Work/shop").inner, 2);
+    assert_eq!(project(&all, "~/Work/shop/web").inner, 1);
+}

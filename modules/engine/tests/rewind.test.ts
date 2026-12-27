@@ -57,8 +57,9 @@ function setup(o: { members?: string[]; kind?: string; placement?: string } = {}
   };
   return { data, h, ctx, msgs, state };
 }
-const turn = (s: { data: string }, who: string, id: string, messageId: string, now: number, waitMs = 5000) =>
-  checkpointTurn({ dataDir: s.data, person: who, thread: T, agent: AGENT, turnId: id, messageId, now, waitMs });
+const turn = async (s: { data: string }, who: string, id: string, messageId: string, now: number, waitMs = 5000) =>
+  (await checkpointTurn({ dataDir: s.data, person: who, thread: T, agent: AGENT, turnId: id, messageId, now, waitMs }))
+    .saved;
 const done = (s: { data: string }) => fs.rmSync(s.data, { recursive: true, force: true });
 
 test("points name the message a turn answered; going back restores the folder, folds from that message to the end, and every step is a row that can be listed and undone, both ways", async () => {

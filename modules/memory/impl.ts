@@ -10,6 +10,8 @@ type EraseDb = { run(sql: string, ...a: unknown[]): { changes: number }; all(sql
 import { handlers as table } from "./handlers/index.ts";
 import { followSchemaChange } from "./handlers/graph.ts";
 import type { MemCtx } from "./projections.ts";
+import { handedWords } from "./handed-words.ts";
+import { memoryReaders } from "./readers.ts";
 import { factItem, memoryHeld, noteItem, pageItem } from "./holds.ts";
 import { heldAmong, onHold } from "../../packages/contracts/src/legal-hold.ts";
 import { setCaptureExtractor, heuristicExtract } from "./handlers/facts.ts";
@@ -77,6 +79,10 @@ export const hostCalls = {
   /** The printout of a fresh start: see handlers/fresh-start.ts. */
   "memory.fresh_start": (ctx: Parameters<typeof freshStartMemory>[0]) => freshStartMemory(ctx),
   "memory.fresh_start_clear": (ctx: MemCtx, i: Parameters<typeof freshStartClearMemory>[1]) => freshStartClearMemory(ctx, i),
+  /** Which facts was this agent handed in this chat, and do they stand in these words? See handed-words.ts. */
+  "memory.handed_in": (ctx: MemCtx, i: Parameters<typeof handedWords>[1]) => handedWords(ctx, i),
+  /** Who reads what is written into this memory? See readers.ts. */
+  "memory.readers": (ctx: MemCtx, i: Parameters<typeof memoryReaders>[1]) => memoryReaders(ctx, i),
   /** Is this fact or note on legal hold? See holds.ts. */
   "memory.held": (ctx: MemCtx, i: { factId?: string; noteId?: string }) => memoryHeld(ctx, i),
   /**

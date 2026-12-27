@@ -284,3 +284,26 @@ test("with no keys yet, the 0 opens the Vault itself, where the first key is add
   ok(h);
   await h.close();
 });
+
+test("Use it refused says why on that row, and the button stays", async () => {
+  const h = await open();
+  await h.ready();
+  await h.page.evaluate(() => {
+    type Prov = { act: (n: string, i?: unknown) => Promise<unknown> };
+    const w = window as unknown as { __v2: { provider: Prov; surface: { update(c: object): void } } };
+    const p = w.__v2.provider;
+    const send = p.act.bind(p);
+    p.act = async (n, i) => {
+      if (n === "library.use-template") throw Object.assign(new Error("no"), { sentence: "Enter a license code to do this." });
+      return send(n, i);
+    };
+    w.__v2.surface.update({ data: p });
+  });
+  await h.page.locator('.lb-row[data-k="templates"]').click();
+  const row = h.page.locator(".lb-r2", { has: h.page.locator(".lb-act:not(.done)") }).first();
+  await row.locator(".lb-act").click();
+  await h.page.waitForFunction(() => document.querySelector(".v2-library")?.textContent?.includes("Enter a license code to do this."));
+  assert.ok((await h.page.locator(".lb-act:not(.done)").count()) > 0, "the button is still there");
+  ok(h);
+  await h.close();
+});

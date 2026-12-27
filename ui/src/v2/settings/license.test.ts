@@ -76,6 +76,7 @@ test("a license file is picked from the person's own press, read, and sent once 
   await flush();
   assert.deepEqual(picked, { accept: ".lic,.txt", multiple: false });
   assert.deepEqual(acts.find((a) => a.a === "settings.license-install")?.input, { file: "LICENSE-FILE-CONTENT" });
+  assert.ok(acts.some((a) => a.a === "settings.file-waiting"), "what waited for a code is filed");
   assert.ok(!el.innerHTML.includes("LICENSE-FILE-CONTENT"));
 });
 

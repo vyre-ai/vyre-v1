@@ -66,9 +66,10 @@ test("two tagged agents: both show within a second, each answers once, nobody el
   }
 });
 
-test("let them discuss: the thread under the ask gets the seed, the first agent answers and tags the second, who ends on a Decided line", async () => {
+test("let them discuss: the thread under the ask gets the seed, whoever answered first begins and tags the other, who ends on a Decided line", async () => {
   const dir = seededDir();
-  let nova = "";
+  let dex = "",
+    nova = "";
   const seen: string[] = [];
   const d = await boot(
     dir,
@@ -78,10 +79,10 @@ test("let them discuss: the thread under the ask gets the seed, the first agent 
       seen.push(`${who === nova ? "nova" : "dex"}|${body.slice(0, 40)}`);
       if (/Talk it over/.test(body)) {
         yield { type: "text", text: "Fair point, the disk is simpler." };
-        yield { type: "done", mentions: [{ kind: "agent", id: nova }] };
+        yield { type: "done", mentions: [{ kind: "agent", id: who === nova ? dex : nova }] };
         return;
       }
-      if (who === nova && /Fair point/.test(body)) {
+      if (/Fair point/.test(body)) {
         yield { type: "text", text: "Decided: the server disk." };
         return;
       }
@@ -90,7 +91,7 @@ test("let them discuss: the thread under the ask gets the seed, the first agent 
   );
   try {
     await connect(d);
-    const dex = await makeAgent(d, "Dex");
+    dex = await makeAgent(d, "Dex");
     nova = await makeAgent(d, "Nova");
     const started = await call(d, "chat.start", { kind: "chat", agentIds: [dex, nova], idempotencyKey: "dx-start" });
     const threadId = started.data.thread.threadId as string;
@@ -128,11 +129,11 @@ test("let them discuss: the thread under the ask gets the seed, the first agent 
       40_000,
       () => JSON.stringify([last, seen]),
     );
-    assert.deepEqual(
-      said.map((m) => (m.author.id === dex ? "dex" : m.author.id === nova ? "nova" : "person")),
-      ["person", "dex", "nova"],
-      "the seed, then each agent once, ending on Decided",
-    );
+    // which of the two answers first is up to the machine, and that one begins
+    const order = said.map((m) => (m.author.id === dex ? "dex" : m.author.id === nova ? "nova" : "person"));
+    assert.equal(order[0], "person", "the seed");
+    assert.deepEqual(order.slice(1).sort(), ["dex", "nova"], "then each agent once");
+    assert.match(said.at(-1)!.body, /^Decided:/, "ending on Decided");
     // the "talking it over" line in the chat has become the decision, and still points at the thread
     const line = await waitFor(async () => {
       const msgs = (await call(d, "chat.messages.list", { threadId })).data.messages as {

@@ -4,6 +4,7 @@
 // Skipped, with a reason: changed_since (another write came after the Run's), not_undoable (no inverse is known), sent (a message left), deployed (a site or automation went live).
 import { clean, emitRun, patchExtra, raise, seeRun, manageRun } from "../projections.ts";
 import type { RunsCtx } from "../projections.ts";
+import { mustSeeWhatItRead } from "./step-records.ts";
 
 type In = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -145,6 +146,7 @@ export async function planUndo(ctx: RunsCtx, runId: string): Promise<Plan> {
 
 export async function previewUndo(ctx: RunsCtx, input: In): Promise<unknown> {
   const run = seeRun(ctx, input.runId);
+  await mustSeeWhatItRead(ctx, run.id);
   const plan = await planUndo(ctx, run.id);
   return {
     undone: plan.steps.map((s) => ({ eventId: s.event.id, summary: s.inverse.summary })),
@@ -154,6 +156,7 @@ export async function previewUndo(ctx: RunsCtx, input: In): Promise<unknown> {
 
 export async function undo(ctx: RunsCtx, input: In): Promise<unknown> {
   const run = manageRun(ctx, input.runId);
+  await mustSeeWhatItRead(ctx, run.id);
   if (run.status === "queued" || run.status === "running" || run.status === "waiting") {
     raise(ctx, "validation.precondition_failed", "Stop the run before undoing it.", {
       reason: "run_active",

@@ -166,6 +166,7 @@ export function harness(o: HarnessOptions = {}) {
         total: rows.length,
       };
     },
+    "runs.steps": () => ({ steps: [] }),
     "runs.stop": (i) => {
       const r = runs.find((x) => x.id === i.runId);
       if (r) r.status = "stopped";
@@ -229,6 +230,7 @@ export function harness(o: HarnessOptions = {}) {
       },
       authorize: (action, resource) => ({ effect: authorize(who, action, resource) ? "allow" : "deny" }),
       readsChat: () => true, // this harness has no chats of its own: `closed` says it all
+      nothingMissing: () => true,
       mayAll: (people, action, resource) =>
         people.every((id) => !o.closed?.(id, resource) && (resource.type !== "automation" || authorize({ id }, action, resource))),
       everyone: o.everyone ?? (() => ["usr_alice", "usr_bob", "usr_admin"]),

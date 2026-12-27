@@ -12,12 +12,7 @@ import type { VNode } from "./vnode.ts";
 export type AiAccount = Composer["accounts"][number];
 type Models = Composer["models"];
 
-/** A chat this long loses its older part when another company's model takes over: the new one is sent only the recent messages. */
-const KEPT_MESSAGES = 40;
-
 const MARK_OF: Record<string, keyof typeof BRAND_MARKS> = { anthropic: "claude", claude_code: "claude", claude: "claude", openai: "openai", codex: "openai", xai: "grok", grok: "grok" };
-
-const companyKey = (driver: string): string => MARK_OF[driver] ?? driver;
 
 /** The company's own mark where we have it, else the first letter of the account. */
 export function sign(driver: string, name: string): VNode {
@@ -64,12 +59,6 @@ export function accountWords(s: RoomState, a: AiAccount): string {
 
 const modelsOf = (s: RoomState, id: string): Models | "failed" | undefined => (id === s.account && s.composer?.models.length ? s.composer.models : s.ai?.lists[id]);
 
-const losesOlder = (s: RoomState, a: AiAccount): boolean => {
-  const now = inUse(s);
-  const v = s.view;
-  return !!now?.driver && !!a.driver && companyKey(now.driver) !== companyKey(a.driver) && !!v && (!!v.older || v.messages.length > KEPT_MESSAGES);
-};
-
 function inside(s: RoomState, a: AiAccount): VNode {
   const models = modelsOf(s, a.id);
   if (models === "failed") return h("div", { cls: "ai-models" }, h("p", { cls: "ai-note", attrs: { role: "status" } }, "Could not read the models."), h("button", { cls: "opt", act: "ai-again", data: { id: a.id }, attrs: { type: "button", role: "menuitem" } }, "Try again"));
@@ -80,7 +69,7 @@ function inside(s: RoomState, a: AiAccount): VNode {
     { models, current, recent: recentModels(), find: s.picker?.find ?? "", all: s.picker?.all ?? false },
     { findId: "rm-find", menu: true, pick: (id) => ({ act: "choose", data: { kind: "ai", id, account: a.id } }), all: { act: "allmodels" }, allWord: "More" },
   );
-  return h("div", { cls: "ai-models" }, list, losesOlder(s, a) ? h("p", { cls: "ai-note" }, "Knows only the last part of this chat") : null);
+  return h("div", { cls: "ai-models" }, list);
 }
 
 function row(s: RoomState, a: AiAccount, open: boolean, only: boolean): VNode {

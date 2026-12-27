@@ -9322,6 +9322,18 @@ export type ChatEditOut = {
         state?: "live" | "done" | "waiting" | "error";
         traceId: string;
       }>;
+    steps?: Array<{
+        id: string;
+        at?: number;
+        ms?: number;
+        say: string;
+        state: "running" | "done" | "failed" | "waiting" | "stopped";
+        kind: "tool" | "words" | "you";
+        more?: string;
+        by?: {
+          name: string;
+        };
+      }>;
     replyTo?: string;
     via?: {
       routineOwner: string;
@@ -9689,6 +9701,18 @@ export type ChatHistoryPageOut = {
           state?: "live" | "done" | "waiting" | "error";
           traceId: string;
         }>;
+      steps?: Array<{
+          id: string;
+          at?: number;
+          ms?: number;
+          say: string;
+          state: "running" | "done" | "failed" | "waiting" | "stopped";
+          kind: "tool" | "words" | "you";
+          more?: string;
+          by?: {
+            name: string;
+          };
+        }>;
       replyTo?: string;
       via?: {
         routineOwner: string;
@@ -9806,6 +9830,18 @@ export type ChatMessageGetOut = {
         state?: "live" | "done" | "waiting" | "error";
         traceId: string;
       }>;
+    steps?: Array<{
+        id: string;
+        at?: number;
+        ms?: number;
+        say: string;
+        state: "running" | "done" | "failed" | "waiting" | "stopped";
+        kind: "tool" | "words" | "you";
+        more?: string;
+        by?: {
+          name: string;
+        };
+      }>;
     replyTo?: string;
     via?: {
       routineOwner: string;
@@ -9877,6 +9913,18 @@ export type ChatMessagesListOut = {
           state?: "live" | "done" | "waiting" | "error";
           traceId: string;
         }>;
+      steps?: Array<{
+          id: string;
+          at?: number;
+          ms?: number;
+          say: string;
+          state: "running" | "done" | "failed" | "waiting" | "stopped";
+          kind: "tool" | "words" | "you";
+          more?: string;
+          by?: {
+            name: string;
+          };
+        }>;
       replyTo?: string;
       via?: {
         routineOwner: string;
@@ -9900,6 +9948,15 @@ export type ChatMessagesListOut = {
     }>;
   hasMore: boolean;
   foldedInto?: string;
+};
+export type ChatMessagesPrivateTypedIn = {
+  threadId?: string;
+};
+export type ChatMessagesPrivateTypedOut = {
+  lines: Array<{
+      threadId: string;
+      text: string;
+    }>;
 };
 export type ChatNoteOfferAnswerIn = {
   threadId: string;
@@ -10089,6 +10146,18 @@ export type ChatPinsListOut = {
           state?: "live" | "done" | "waiting" | "error";
           traceId: string;
         }>;
+      steps?: Array<{
+          id: string;
+          at?: number;
+          ms?: number;
+          say: string;
+          state: "running" | "done" | "failed" | "waiting" | "stopped";
+          kind: "tool" | "words" | "you";
+          more?: string;
+          by?: {
+            name: string;
+          };
+        }>;
       replyTo?: string;
       via?: {
         routineOwner: string;
@@ -10211,6 +10280,18 @@ export type ChatPostOut = {
         data: unknown;
         state?: "live" | "done" | "waiting" | "error";
         traceId: string;
+      }>;
+    steps?: Array<{
+        id: string;
+        at?: number;
+        ms?: number;
+        say: string;
+        state: "running" | "done" | "failed" | "waiting" | "stopped";
+        kind: "tool" | "words" | "you";
+        more?: string;
+        by?: {
+          name: string;
+        };
       }>;
     replyTo?: string;
     via?: {
@@ -10811,6 +10892,18 @@ export type ChatToAssistantOut = {
         data: unknown;
         state?: "live" | "done" | "waiting" | "error";
         traceId: string;
+      }>;
+    steps?: Array<{
+        id: string;
+        at?: number;
+        ms?: number;
+        say: string;
+        state: "running" | "done" | "failed" | "waiting" | "stopped";
+        kind: "tool" | "words" | "you";
+        more?: string;
+        by?: {
+          name: string;
+        };
       }>;
     replyTo?: string;
     via?: {
@@ -19414,6 +19507,21 @@ export type ForumFollowIn = {
 export type ForumFollowOut = {
   state: "follow" | "mute" | "none";
 };
+export type ForumFromChatIn = {
+  threadId: string;
+};
+export type ForumFromChatOut = {
+  posts: Array<{
+      postId: string;
+      agentId: string;
+      place: "everyone" | "project" | "me" | "topic";
+      topic?: string;
+      projectId?: string;
+      reply: boolean;
+      createdAt: number;
+      takenBack: boolean;
+    }>;
+};
 export type ForumGetIn = {
   postId: string;
 };
@@ -19969,6 +20077,13 @@ export type ForumShowOut = {
       }>;
   };
 };
+export type ForumTakeBackIn = {
+  postId: string;
+  on?: boolean;
+};
+export type ForumTakeBackOut = {
+  takenBack: boolean;
+};
 export type ForumTakeSkillIn = {
   postId: string;
 };
@@ -20122,6 +20237,7 @@ export type GateGrantsAskIn = {
   changes?: Array<string>;
   ends?: "none" | "sent" | "all";
   takeBack?: boolean;
+  pressed?: boolean;
   since?: number;
 };
 export type GateGrantsAskOut = {
@@ -20409,6 +20525,7 @@ export type GateParkIn = {
     once?: string;
   };
   closedWords?: boolean;
+  closedFacts?: Array<string>;
   origin?: string;
   ask?: {
     by: {
@@ -41141,6 +41258,7 @@ export type RunsStartIn = {
     recordId: string;
     fields: Array<string>;
   };
+  given?: string;
   idempotencyKey: string;
 };
 export type RunsStartOut = {
@@ -41198,6 +41316,7 @@ export type RunsStepsOut = {
       endedAt?: number;
       traceSpan?: string;
     }>;
+  closed?: boolean;
   next?: string;
   total?: number;
 };
@@ -42299,8 +42418,14 @@ export type SessionsDeleteIn = {
 export type SessionsDeleteOut = {
   deleted: boolean;
 };
+export type SessionsFileWaitingIn = Record<string, unknown>;
+export type SessionsFileWaitingOut = {
+  filed: number;
+  waiting: number;
+};
 export type SessionsGetIn = {
   conversationId: string;
+  before?: number;
 };
 export type SessionsGetOut = {
   session: {
@@ -42328,6 +42453,7 @@ export type SessionsGetOut = {
           output?: string;
         }>;
     }>;
+  before?: number;
 };
 export type SessionsImportIn = {
   provider: "codex" | "claude_code" | "cowork" | "grok" | "opencode";
@@ -42425,6 +42551,8 @@ export type SessionsLearnOut = {
 export type SessionsListIn = {
   cursor?: string;
   limit?: number;
+  q?: string;
+  projectId?: string;
 };
 export type SessionsListOut = {
   sessions: Array<{
@@ -57056,6 +57184,7 @@ export interface CapMap {
   "chat.message.get": { in: ChatMessageGetIn; out: ChatMessageGetOut };
   "chat.message_person": { in: ChatMessagePersonIn; out: ChatMessagePersonOut };
   "chat.messages.list": { in: ChatMessagesListIn; out: ChatMessagesListOut };
+  "chat.messages.private_typed": { in: ChatMessagesPrivateTypedIn; out: ChatMessagesPrivateTypedOut };
   "chat.note_offer.answer": { in: ChatNoteOfferAnswerIn; out: ChatNoteOfferAnswerOut };
   "chat.note_offer.make": { in: ChatNoteOfferMakeIn; out: ChatNoteOfferMakeOut };
   "chat.noted": { in: ChatNotedIn; out: ChatNotedOut };
@@ -57587,11 +57716,13 @@ export interface CapMap {
   "forum.feed": { in: ForumFeedIn; out: ForumFeedOut };
   "forum.file": { in: ForumFileIn; out: ForumFileOut };
   "forum.follow": { in: ForumFollowIn; out: ForumFollowOut };
+  "forum.from_chat": { in: ForumFromChatIn; out: ForumFromChatOut };
   "forum.get": { in: ForumGetIn; out: ForumGetOut };
   "forum.post": { in: ForumPostIn; out: ForumPostOut };
   "forum.react": { in: ForumReactIn; out: ForumReactOut };
   "forum.reply": { in: ForumReplyIn; out: ForumReplyOut };
   "forum.show": { in: ForumShowIn; out: ForumShowOut };
+  "forum.take_back": { in: ForumTakeBackIn; out: ForumTakeBackOut };
   "forum.take_skill": { in: ForumTakeSkillIn; out: ForumTakeSkillOut };
   "forum.topics": { in: ForumTopicsIn; out: ForumTopicsOut };
   "gate.acts.list": { in: GateActsListIn; out: GateActsListOut };
@@ -58719,6 +58850,7 @@ export interface CapMap {
   "sessions.archive": { in: SessionsArchiveIn; out: SessionsArchiveOut };
   "sessions.continue": { in: SessionsContinueIn; out: SessionsContinueOut };
   "sessions.delete": { in: SessionsDeleteIn; out: SessionsDeleteOut };
+  "sessions.file_waiting": { in: SessionsFileWaitingIn; out: SessionsFileWaitingOut };
   "sessions.get": { in: SessionsGetIn; out: SessionsGetOut };
   "sessions.import": { in: SessionsImportIn; out: SessionsImportOut };
   "sessions.import_folder": { in: SessionsImportFolderIn; out: SessionsImportFolderOut };
@@ -61641,6 +61773,7 @@ export type MessageReceivedPayload = {
   job?: boolean;
   copy?: boolean;
   typed?: boolean;
+  pressed?: boolean;
   poke?: {
     agentId: string;
     by: string;

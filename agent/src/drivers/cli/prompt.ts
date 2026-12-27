@@ -1,5 +1,6 @@
 // What a CLI engine is sent for one turn. A resumed engine session already holds what it said and was told, so it gets only what happened in the thread since its own last reply;
 // a fresh one (no session to resume, or a switch from another engine) gets the recent thread. The canonical transcript (agent/src/transcript) decides when to roll a session over.
+import { IMPORTED_PREAMBLE } from "../../../../lib/recall-intent.ts";
 import { contextPrompt, speaker } from "../../turn-engine/context.ts";
 import type { TurnContext } from "../../turn-engine/context.ts";
 import { recallText } from "../../turn-engine/recall.ts";
@@ -30,12 +31,11 @@ export function defaultPrompt(
     rows.forEach((m, i) => {
       if (m.author.kind === "agent" && m.author.id === self) last = i;
     });
-  let context = rows
-    .slice(last + 1)
-    .slice(-MAX_MESSAGES)
-    .map((m) => say(m, input.context))
-    .join("\n");
-  if (context.length > MAX_CHARS) context = context.slice(-MAX_CHARS);
+  const since = rows.slice(last + 1).slice(-MAX_MESSAGES);
+  // a chat brought in from another tool opens the thread as one message, already cut to size (lib/old-chat.ts): it goes along whole
+  const old = since.filter((m) => m.author.kind === "person" && IMPORTED_PREAMBLE.test(m.body));
+  const said = since.filter((m) => !old.includes(m)).map((m) => say(m, input.context)).join("\n");
+  const context = [...old.map((m) => say(m, input.context)), ...(said === "" ? [] : [said.slice(-MAX_CHARS)])].join("\n");
   const parts: string[] = [];
   const front = contextPrompt(input.context, fresh, sent);
   if (front !== "") parts.push(front);

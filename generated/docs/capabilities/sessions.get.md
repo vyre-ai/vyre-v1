@@ -1,6 +1,6 @@
 # sessions.get
 
-Read an immutable imported session transcript owned by the signed-in person
+Read an imported session the signed-in person owns, whole or a page
 
 | | |
 |---|---|
@@ -26,6 +26,7 @@ Read an immutable imported session transcript owned by the signed-in person
 ```ts
 type In = {
   conversationId: string;
+  before?: number;
 };
 ```
 
@@ -58,6 +59,7 @@ type Out = {
           output?: string;
         }>;
     }>;
+  before?: number;
 };
 ```
 
@@ -76,9 +78,11 @@ type Out = {
 {
   "name": "example",
   "input": {
+    "before": 1,
     "conversationId": "isc_a1b2c3"
   },
   "output": {
+    "before": 1,
     "messages": [
       {
         "at": 1760000000000,

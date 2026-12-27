@@ -135,6 +135,17 @@ const historyHit = t.obj({
   score: t.num(),
 });
 const reaction = t.obj({ emoji: t.str({ examples: ["thumbs_up"] }), by: t.arr(t.str()) });
+// one step of a reply (lib/turn-steps.ts): the same object a screen is sent while the agent works
+const turnStepRow = t.obj({
+  id: t.str(),
+  at: t.opt(t.ts()),
+  ms: t.opt(t.int({ minimum: 0 })),
+  say: t.str({ examples: ["Read a page"] }),
+  state: t.enm("running", "done", "failed", "waiting", "stopped"),
+  kind: t.enm("tool", "words", "you"),
+  more: t.opt(t.str()),
+  by: t.opt(t.obj({ name: t.str() })),
+});
 const messageRow = t.obj({
   messageId: id.message,
   threadId: id.thread,
@@ -143,6 +154,7 @@ const messageRow = t.obj({
   kind: t.enm("text", "agent", "system", "quiet"),
   body: t.str(),
   blocks: t.arr(blockSchema),
+  steps: t.opt(t.arr(turnStepRow)),
   replyTo: t.opt(id.message),
   via: t.opt(t.obj({ routineOwner: id.user })),
   paidBy: t.opt(id.user),
@@ -1652,6 +1664,16 @@ export default defineManifest({
       offline: "patch",
       idem: "natural",
     }),
+    read(
+      "chat.messages.private_typed",
+      "The Forum only: what the person behind a post typed in their private chats, so a post more people read does not repeat it",
+      {
+        in: { threadId: t.opt(id.thread) },
+        out: { lines: t.arr(t.obj({ threadId: id.thread, text: t.str() })) },
+        perm: null,
+        idem: "natural",
+      },
+    ),
     read("chat.messages.list", "Messages of a thread by sequence window (last 50 first, older stream in)", {
       in: {
         ...threadT,
@@ -2896,6 +2918,8 @@ export default defineManifest({
         job: t.opt(t.bool()),
         copy: t.opt(t.bool()),
         typed: t.opt(t.bool()),
+        // an option an agent offered, pressed by a person: it orders nothing and ends the orders before it
+        pressed: t.opt(t.bool()),
         poke: t.opt(t.obj({ agentId: id.agent, by: id.user, outside: t.opt(t.bool()) })),
       },
       subject: ["thread", "/threadId"],

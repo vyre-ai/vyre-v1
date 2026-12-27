@@ -41,11 +41,11 @@ function door(license?: (c: { cap: string; effects: string; caller: string; call
   return { invoke, calls };
 }
 
-test("the licence hook is asked before validation with the capability, its effects, the caller and who it is, and whether it is a step", async () => {
+test("the licence hook is asked before validation with the capability, its effects, the caller and who it is, whether it is a step, and what was asked", async () => {
   const seen: unknown[] = [];
   const d = door((c) => void seen.push(c));
-  await d.invoke("things.read", {}, { space: "spc_1", principal: { kind: "person", id: "usr_dana" } });
-  assert.deepEqual(seen, [{ cap: "things.read", effects: "read", caller: "person", callerId: "usr_dana", step: false }]);
+  await d.invoke("things.read", { of: "one" }, { space: "spc_1", principal: { kind: "person", id: "usr_dana" } });
+  assert.deepEqual(seen, [{ cap: "things.read", effects: "read", caller: "person", callerId: "usr_dana", step: false, input: { of: "one" } }]);
   assert.deepEqual(d.calls.slice(0, 2), ["license", "validate"]);
 });
 

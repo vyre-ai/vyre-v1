@@ -73,6 +73,19 @@ export const ARRIVALS: ReadonlySet<string> = new Set([
   "zoom.recordings.download",
 ]);
 
+/** The purpose the engine gives when it takes a turn's own account key from the Vault (host/src/seams/engine-session.ts). */
+export const ENGINE_KEY_PURPOSE = "engine account";
+
+/**
+ * A use of a key writes that it was used and nothing the caller said, so the item is not made from the caller's chat (host/src/seams/text-source.ts). Else one chat with outside words would label the key every
+ * turn runs on, and with it every later chat. A purpose of the caller's own is kept with the use, so that one is still labelled.
+ */
+export const onlyUses = (cap: string, input: unknown): boolean => {
+  if (cap === "providers.space_key.use") return true;
+  const purpose = (input as { purpose?: unknown } | null | undefined)?.purpose;
+  return cap === "vault.use" && (purpose === undefined || purpose === ENGINE_KEY_PURPOSE);
+};
+
 export const bringsOutside = (cap: string, effects: string): boolean => OUTSIDE_CALLS.has(cap) || (effects === "read" && OUTSIDE_READS.has(cap));
 
 /** The calls that make a chat, or words in a chat, out of another chat: what is made carries what was said there. Any other write that names a chat is saying where, not what from (kernel/conformance/source-sorted.json). */

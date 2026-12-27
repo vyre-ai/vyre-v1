@@ -54,3 +54,8 @@ test("it tells agents about sections, marks and choices", () => {
   for (const w of ["[!section]", "++underline++", "==highlight==", "```choices"])
     assert.ok(REPLY_FORMAT.includes(w), w);
 });
+
+test("it says to tell what was chosen and to offer the other way, and to offer nothing when nothing was open", () => {
+  assert.match(REPLY_FORMAT, /say what you chose, and offer the other way \(at most two\)/);
+  assert.match(REPLY_FORMAT, /Nothing was open: no block/);
+});

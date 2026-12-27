@@ -367,7 +367,7 @@ export function subagentsOfActivity(
     steps: ReadonlyArray<{
       id: string;
       name: string;
-      state: "live" | "done" | "failed";
+      state: "live" | "done" | "failed" | "waiting" | "stopped";
       detail?: string;
       at?: number;
       endedAt?: number;
@@ -395,7 +395,7 @@ export function subagentsOfActivity(
         // the task line follows the call by up to a frame: the row is there at once and says "Starting" until it lands
         title: asker ? (task !== "" ? task : "Starting") : `Helper ${nth}`,
         agentId: turn.agentId,
-        state: x.state === "live" ? "working" : x.state === "done" ? "done" : "failed",
+        state: x.state === "live" || x.state === "waiting" ? "working" : x.state === "done" ? "done" : "failed",
         ...(x.state === "live" && own.length > 0 ? { step: own[own.length - 1]! } : {}),
         ...(own.length > 0 ? { steps: own } : {}),
         startedAt,

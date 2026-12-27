@@ -90,6 +90,8 @@ export interface RunsCtx {
   runChats?: RunChats;
   /** the event log, as whoever waits may read it (event-waits.ts) */
   runEvents?: RunEvents;
+  /** may AI have every one of these files, with nothing hidden and no review to wait for? The files module knows (files.whole_for_agents). */
+  filesWholeForAgents?(fileIds: string[]): Promise<boolean>;
   chatsAsked?: Map<string, boolean>;
 }
 

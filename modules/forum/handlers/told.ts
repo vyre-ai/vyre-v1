@@ -1,7 +1,7 @@
 // Who a post tells: the people and agents it names, and the agent whose post it answers. Decided as the writer when the post is saved, and kept with it, so a restart loses nobody.
 // Naming somebody never shows them more: a person is told only of a post they may read, an agent only in a project it may open for the writer's person, and only when that person may give it work.
 import type { ForumCtx, PostRow, Where } from "../projections.ts";
-import { raise } from "../projections.ts";
+import { gone, raise } from "../projections.ts";
 import { mayOpen, peopleIn, topicRow } from "../topics.ts";
 import type { TopicRow } from "../topics.ts";
 
@@ -73,7 +73,7 @@ export const mentionsOf = (r: PostRow): Mention[] => toldOf(r).filter((t) => !t.
 /** For the server alone (daemon/consumers.ts MODULE_PATH_CALL): who is still to be told of a saved post. Asked again now, because access may have changed since; whether the person may give an agent work is asked again by the engine. */
 export function told(ctx: ForumCtx, input: { postId: string }) {
   const r = ctx.db.all("SELECT * FROM forum_post WHERE id = ?", input.postId)[0] as PostRow | undefined;
-  if (!r) return null;
+  if (!r || gone(ctx).includes(r.id)) return null;
   const all = toldOf(r);
   const at = atOf(ctx, r);
   return {

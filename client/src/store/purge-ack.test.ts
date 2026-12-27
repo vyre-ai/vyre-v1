@@ -91,3 +91,17 @@ test("a wipe that fails acknowledges nothing", async () => {
   assert.equal(calls, 0);
   assert.deepEqual(acker.status("dev_d4", 2), { tries: 0, acked: false });
 });
+
+test("with no wait of its own the acker still retries, on the plain timer", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let calls = 0;
+  const acker = createPurgeAcker(async () => {
+    if (++calls === 1) throw new Error("no server");
+    return {};
+  });
+  await acker.afterWipe("dev_a2", 1, async () => null);
+  await tick();
+  t.mock.timers.tick(500);
+  await tick();
+  assert.deepEqual(acker.status("dev_a2", 1), { tries: 2, acked: true });
+});

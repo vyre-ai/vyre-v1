@@ -6,7 +6,7 @@
 // DECISION: a `wait` Run that times out finishes as succeeded with a summary that starts "Timed out", so the waking thread reads it; any other Run whose wait times out fails and lands in Needs you.
 // DECISION: the Run thread (kind `run`) is minted here as thread_id; the chat module renders it from the Run and its step log.
 // DECISION: step cap lives in the engine (opts.maxSteps, default 500); runs.record_step has no cap field and only refuses a runaway log (HARD_STEP_ROWS).
-import { hideQuotes, unquoted } from "./step-records.ts";
+import { carryReads, hiddenFromAgent, hideQuotes, mayReadWhatItRead, mustSeeWhatItRead, openToAi, readSomething, unquoted } from "./step-records.ts";
 import { eventFor, eventNames, matches } from "../event-waits.ts";
 import { homeOf, needChats, shutTo, shutToMe } from "../private-work.ts";
 import { isBranch } from "./alerts.ts";
@@ -208,6 +208,8 @@ export async function start(ctx: RunsCtx, input: In): Promise<unknown> {
         JSON.stringify(read.fields),
       );
     if (key) ctx.db.run("INSERT OR REPLACE INTO runs_idem (idem_key, run_id) VALUES (?, ?)", key, run.id);
+    if (ctx.run) carryReads(ctx, ctx.run, run.id);
+    if (input.given && (isSystemCall(ctx) || isTrustedService(ctx.principal))) carryReads(ctx, input.given, run.id);
     return run.id;
   };
   return { runId: ctx.db.batch ? ctx.db.batch(save) : save() };
@@ -245,7 +247,7 @@ export async function markWaiting(
     ...(w.on ? { label: w.on } : {}),
     ...(w.wait ?? {}),
   });
-  emitRun(ctx, "run.waiting", run.id, { reason: w.reason, taskId, on: w.on });
+  emitRun(ctx, "run.waiting", run.id, { reason: w.reason, taskId, on: readSomething(ctx, run.id) ? undefined : w.on });
   return run;
 }
 
@@ -447,7 +449,7 @@ export async function finishRun(
     );
     emitRun(ctx, "run.failed", run.id, {
       kind: run.kind,
-      step: err.step,
+      step: readSomething(ctx, run.id) ? undefined : err.step,
       code: err.code,
       message: err.message,
       owner: run.owner,
@@ -577,6 +579,7 @@ export async function stopRun(ctx: RunsCtx, run: Run, reason: string | undefined
 
 export async function retry(ctx: RunsCtx, input: In): Promise<unknown> {
   const old = manageRun(ctx, input.runId);
+  await mustSeeWhatItRead(ctx, old.id);
   if (old.status !== "failed" && old.status !== "stopped")
     raise(ctx, "validation.precondition_failed", "Only a failed or stopped run can be retried.", {
       reason: "not_retryable",
@@ -598,6 +601,7 @@ export async function retry(ctx: RunsCtx, input: In): Promise<unknown> {
     parentRun: old.id,
   });
   patchExtra(ctx.db, run.id, clean({ retryOf: old.id, fromStep: from }));
+  carryReads(ctx, old.id, run.id);
   // the steps before it keep their results, so the engine resumes at that step
   if (at)
     for (const s of steps)
@@ -620,18 +624,17 @@ export async function replay(ctx: RunsCtx, input: In): Promise<unknown> {
     parentRun: src.id,
   });
   patchExtra(ctx.db, run.id, clean({ replayOf: src.id, replayVersion: version }));
+  carryReads(ctx, src.id, run.id);
   return { runId: run.id };
 }
 
 // ---- reads ----
 
 export async function get(ctx: RunsCtx, input: In): Promise<unknown> {
-  return {
-    run: (() => {
-      const x = seeRun(ctx, input.runId);
-      return clean({ ...runOut(x, readTrigger(ctx.db, x.id)), errorCode: readExtra(ctx.db, x.id).errorCode });
-    })(),
-  };
+  const x = seeRun(ctx, input.runId);
+  const code = readExtra(ctx.db, x.id).errorCode;
+  const errorCode = code === undefined || (await hiddenFromAgent(ctx, x.id)) ? undefined : code;
+  return { run: clean({ ...runOut(x, readTrigger(ctx.db, x.id)), errorCode }) };
 }
 /** The status of up to 200 Runs in one call, for the host's sweeps. EVERY id asked gets an answer: its status, or "gone" for a Run that is not there (the host sees every Run, so nothing is hidden by who asks). */
 export async function states(ctx: RunsCtx, input: In): Promise<unknown> {
@@ -660,6 +663,8 @@ export async function list(ctx: RunsCtx, input: In): Promise<unknown> {
 }
 export async function steps(ctx: RunsCtx, input: In): Promise<unknown> {
   seeRun(ctx, input.runId);
+  if (await hiddenFromAgent(ctx, input.runId)) return { steps: [], closed: true };
+  const closed = !isTrustedService(ctx.principal) && !(await mayReadWhatItRead(ctx, input.runId));
   const p = page(allSteps(ctx.db, input.runId), input.cursor, input.limit);
   const notes = ctx.db.all("SELECT step, attempt, note FROM runs_step_notes WHERE run_id = ?", input.runId) as {
     step: string;
@@ -671,7 +676,8 @@ export async function steps(ctx: RunsCtx, input: In): Promise<unknown> {
     return mine.length > 0 ? { ...stepOut(s), notes: mine } : stepOut(s);
   });
   return clean({
-    steps: await hideQuotes(ctx, input.runId, shownSteps),
+    steps: closed ? hideQuotes(shownSteps) : shownSteps,
+    ...(closed ? { closed } : {}),
     next: p.next,
     total: p.total,
   });
@@ -1046,11 +1052,12 @@ export interface DriveResult {
 function waitsForWorkingKey(step: PlanStep, code: string): boolean {
   if (code === "key.lost") return true;
   if (code !== "provider.auth_failed") return false;
-  return step.key === "ai" || (step.key === undefined && step.id === "ai");
+  return isAi(step);
 }
+const isAi = (step: PlanStep): boolean => step.key === "ai" || (step.key === undefined && step.id === "ai");
 /** How long a step that met "not the scheduling computer" waits before the lease holder tries it. */
 export const SCHEDULER_WAIT_MS = 10_000;
-/** How often a Run that waits for paused AI looks again by itself. */
+/** How often a Run that waits for paused AI, or for a license, looks again by itself. */
 export const PAUSE_LOOK_MS = 60 * 60_000;
 interface Caught {
   code: string;
@@ -1304,7 +1311,8 @@ export async function drive(
         (step.effects === "write" || step.effects === "outward") &&
         (step.key === undefined || step.id in recorded);
       if (stubbed) result = { output: step.id in recorded ? recorded[step.id] : step.sample };
-      else
+      else {
+        if (isAi(step)) await openToAi(ctx, runId);
         result = await exec(step, {
           attempt,
           key,
@@ -1316,6 +1324,7 @@ export async function drive(
           startedAt,
           ...(priorAt !== undefined ? { priorAt } : {}),
         });
+      }
     } catch (e) {
       const c0 = caught(e);
       // a refused input is named in a person's words ("Create a task: choose who it is for."), never "Something in what you entered is not right."
@@ -1361,6 +1370,14 @@ export async function drive(
           reason: "background",
           on: "AI to be resumed",
           wait: { on: { event: "spend.resumed", at: ctx.now() + PAUSE_LOOK_MS } },
+        });
+      }
+      if (c.code === "permission.license_required") {
+        // no active license: the door refused before anything happened, so the Run keeps its place and goes on when the license is back
+        return park(ctx, runId, cur, attempt, {
+          reason: "background",
+          on: "an active license",
+          wait: { on: { event: "license.changed", at: ctx.now() + PAUSE_LOOK_MS } },
         });
       }
       if (c.retryable && attempt <= policy.max) {

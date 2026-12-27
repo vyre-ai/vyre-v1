@@ -6,11 +6,12 @@ import type { SessionSource } from "../../../../client/src/session-import/parse.
 import { BRAND_MARKS } from "../brand-marks.ts";
 import { esc as E } from "../esc.ts";
 import type { FoundFolder } from "../../../../client/src/session-import/folders.ts";
-import { everywhereToBring, foldersToBring, isPage } from "./bring-folders.ts";
+import { everywhereToBring, foldersToBring, isPage, staysBehind } from "./bring-folders.ts";
 import { bring, NEWEST } from "./bring.ts";
 import type { Brought, ChatFinder } from "./bring.ts";
 import type { Looked } from "./bring-folders.ts";
 import { lastLook } from "./last-look.ts";
+import { waitingCode } from "./waiting-code.ts";
 import type { LastLook } from "./last-look.ts";
 import { remembered } from "./remembered.ts";
 import type { Call, Facts, Step, StepCtx } from "./types.ts";
@@ -94,6 +95,7 @@ export const chatsStep: Step = {
     let found: SessionSource[] = [];
     let folders: FoundFolder[] = [];
     let everywhere: FoundFolder | undefined;
+    const code = waitingCode(c, () => drawUnder());
     let last: LastLook | null = null;
     let ai = "Your AI";
     let unread = "";
@@ -128,11 +130,13 @@ export const chatsStep: Step = {
       return { ...f, items: f.items.filter((i) => !i.account || (!none && !off.has(accountKey("claude", i.account)))) };
     };
     const yours = (): FoundFolder | undefined => (everywhere ? kept(everywhere) : undefined);
-    /** The project folders of the chosen chats that have instructions or a memory. */
-    const along = (): FoundFolder[] => {
+    /** The project folders of the chosen chats. */
+    const projects = (): FoundFolder[] => {
       const keys = new Set(chosen().map((s) => s.sessionKey));
-      return folders.filter((f) => f.chats.some((k) => keys.has(k))).map(kept).filter((f) => f.items.some(isPage));
+      return folders.filter((f) => f.chats.some((k) => keys.has(k))).map(kept);
     };
+    /** Those of them that have instructions or a memory. */
+    const along = (): FoundFolder[] => projects().filter((f) => f.items.some(isPage));
 
     function drawFloor(): void {
       const list = view === "pick" ? apps() : [];
@@ -153,7 +157,7 @@ export const chatsStep: Step = {
       } else if (view === "tell") {
         c.under.innerHTML = `${warn}<div class="box"><input data-k="told" placeholder="I run a small design studio" aria-label="What you do" autocomplete="off" maxlength="200" value="${E(told)}"><button type="button" data-a="send" aria-label="Send">${SEND}</button></div>`; // standard-ok: the typed words are escaped
       } else if (view === "last") {
-        c.under.innerHTML = last!.html(); // standard-ok: every word from a file is escaped there
+        c.under.innerHTML = code.html(chosen().length) + last!.html(); // standard-ok: every word from a file is escaped there
       } else {
         const total = chosen().length;
         const reads = !total ? "" : `${E(ai)} reads how ${total === 1 ? "it" : `the newest ${num(Math.min(total, NEWEST))}`} began, once. Chats between agents stay out.${withFolders(along().length, yours())}`;
@@ -193,7 +197,7 @@ export const chatsStep: Step = {
       if (elsewhere) return tell();
       hello();
       try {
-        const [list, name, warning, places, you] = await Promise.all([finder!.discover(), reader(call!), blocked(finder!), foldersToBring(finder!), everywhereToBring(finder!)]);
+        const [list, name, warning, places, you] = await Promise.all([finder!.discover(), reader(call!), blocked(finder!), foldersToBring(finder!), everywhereToBring(finder!), code.check()]);
         if (c.signal.aborted) return;
         found = list;
         ai = name;
@@ -215,17 +219,18 @@ export const chatsStep: Step = {
     async function go(): Promise<void> {
       const you = yours();
       const places = [...(you?.items.length ? [you] : []), ...along()];
-      if (!chosen().length || !places.length) return leave(null);
+      const behind = staysBehind(projects());
+      if (!chosen().length || (!places.length && !behind.skills && !behind.inner && !code.waits())) return leave(null);
       leaving = true;
       drawUnder();
       c.who("thinking");
-      last = await lastLook(finder!, places);
+      last = await lastLook(finder!, places, behind);
       if (c.signal.aborted) return;
       leaving = false;
-      if (last.empty) return leave(null);
+      if (last.empty && !code.waits()) return leave(null);
       c.who("awake");
       view = "last";
-      c.head("Have a look first.", "Press a line to leave it out.");
+      c.head("Have a look first.", last.lines ? "Press a line to leave it out." : "");
       draw();
     }
 
@@ -281,6 +286,7 @@ export const chatsStep: Step = {
         (c.under.querySelector(`[data-a="account"][data-i="${i}"]`) as { focus?(): void } | null)?.focus?.();
       } else if (a === "bring") void go();
       else if (a === "fold" || a === "line") touch(t!.dataset!["i"]!);
+      else if (a === "activate") code.activate();
       else if (a === "send-all") leave(last!.looked());
       else if (a === "send-chats") leave(null);
       else if (a === "more") { menu = !menu; drawUnder(); }
@@ -292,9 +298,11 @@ export const chatsStep: Step = {
     const until = { signal: c.signal };
     c.floor.addEventListener("click", press as unknown as EventListener, until);
     c.under.addEventListener("click", press as unknown as EventListener, until);
-    c.under.addEventListener("input", ((e: Ev) => { if (e.target.dataset?.["k"] === "told") typed(e.target.value ?? ""); }) as unknown as EventListener, until);
+    c.under.addEventListener("input", ((e: Ev) => { if (e.target.dataset?.["k"] === "told") typed(e.target.value ?? "");
+      else if (e.target.dataset?.["k"] === "code") code.typed(e.target.value ?? ""); }) as unknown as EventListener, until);
     c.under.addEventListener("keydown", ((e: Ev) => {
       if (e.key === "Enter" && !e.isComposing && e.target.dataset?.["k"] === "told") { e.preventDefault?.(); send(); }
+      else if (e.key === "Enter" && e.target.dataset?.["k"] === "code") { e.preventDefault?.(); code.activate(); }
       else if (e.key === "Escape" && menu) { menu = false; drawUnder(); }
     }) as unknown as EventListener, until);
 

@@ -105,6 +105,8 @@ test("on a live Space a child is still told which part to open, at mount and lat
   assert.deepEqual(s.mounted[0]!.start, ["page=profile"]);
   h.update({ start: ["say", "page=servers"] });
   assert.deepEqual(s.updates.at(-1)!.start, ["page=servers"]);
+  h.update({ start: ["page=general", "license", "joined"] });
+  assert.deepEqual(s.updates.at(-1)!.start, ["page=general", "license"], "a button that says Enter a license code opens the field");
 });
 
 test("a window whose code does not arrive says so in plain words and opens by itself; a closed one never does", async () => {

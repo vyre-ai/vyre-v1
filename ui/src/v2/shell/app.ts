@@ -1,7 +1,7 @@
 // The shell's one store and its parts. `createApp` builds the frame's DOM and the state; the other files (render, stage-dom, history, actions, events) each add
 // their functions to the same `App`, so no module holds state of its own and two mounts never share any.
 import type { MissedState } from "./missed.ts";
-import type { ChatRow } from "./chat-list.ts";
+import type { ChatRow, OldChat } from "./chat-list.ts";
 import type { Naming } from "./first-project.ts";
 import type { Made } from "../begin.ts";
 import { addHtml, setHtml } from "./dom.ts";
@@ -77,7 +77,7 @@ export interface ShellState {
   /** The account menu, the windows menu, a history list, or a window's "More" is open. */
   menu: "me" | "windows" | { hist: { x: number; y: number } } | { more: { key: string; x: number; y: number } } | { add: { x: number; y: number } } | { unread: { rows: Array<{ threadId: string; title: string; unread: number }>; x: number; y: number } } | { nav: { x: number; y: number } } | null;
   /** Search. `only`: opened from "Chats", so it lists and searches chats alone; `failed`: they could not be read. */
-  pal: { q: string; sel: number; hits: Hit[]; only?: boolean; failed?: boolean; chats: ChatRow[]; people: Record<string, string> } | null;
+  pal: { q: string; sel: number; hits: Hit[]; only?: boolean; failed?: boolean; chats: ChatRow[]; old: OldChat[]; oldFailed?: boolean; people: Record<string, string> } | null;
   stage: Stage;
 }
 

@@ -465,3 +465,20 @@ test("offers: an Automation that starts on a stage of the Journey's type and is 
     "a stage the Journey does not have is not offered",
   );
 });
+
+test("why it did not run: an agent that is not shown the steps hears that it ran or stopped, and no count of steps", async () => {
+  for (const [status, verdict] of [["succeeded", "ran"], ["stopped", "stopped"], ["failed", "failed"]] as const) {
+    const h = harness();
+    world(h);
+    h.callee("comms.senders.list", () => ({ senders: [{ id: "mbx_space", channel: "email", address: "hello@northwind.example", usable: true }] }));
+    const on = await made(h, welcome());
+    await h.call("automations.set_enabled", { automationId: on, enabled: true }, alice);
+    const ev = LOG[2]!;
+    await h.consumer(engine, (ctx) => consumeEvent(ctx, { id: ev.id, type: ev.type, payload: ev.payload }));
+    h.callee("runs.get", () => ({ run: { status } }));
+    h.callee("runs.steps", () => ({ steps: [], closed: true }));
+    const [a] = (await h.call("automations.why_not", { type: "customer", recordId: "rec_bright", eventId: "evt_b1" }, alice)).automations;
+    assert.equal(a.verdict, verdict);
+    assert.doesNotMatch(JSON.stringify([a.line, a.checks.slice(-1)]), /\d/);
+  }
+});

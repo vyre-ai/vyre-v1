@@ -3,12 +3,15 @@
 // labelled with the Automation and the Run, which is what lets "Undo this run" and the row trigger work.
 import { stepError } from "../projections.ts";
 import type { StepsCtx } from "../projections.ts";
+import type { withStep } from "./step-ref.ts";
 
 type In = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 export interface SheetEnv {
   ctx: StepsCtx;
   run: { id: string; label?: string };
+  /** goes with every call, so a file that is closed to an agent stays closed to a step it wrote */
+  opts?: ReturnType<typeof withStep>;
 }
 const MAX_ROWS = 10_000;
 
@@ -18,7 +21,7 @@ export const labelOf = (env: SheetEnv): string => `${env.run.label ?? "Automatio
 const call = async (env: SheetEnv, cap: string, input: Record<string, unknown>): Promise<any> => {
   // eslint-disable-line @typescript-eslint/no-explicit-any
   if (!env.ctx.call) throw stepError("internal.unavailable", "Spreadsheets are not available right now.", true);
-  return env.ctx.call(cap, input);
+  return env.ctx.call(cap, input, env.opts);
 };
 const withSheet = (i: In): Record<string, unknown> =>
   typeof i.sheet === "string" && i.sheet ? { sheet: i.sheet } : {};

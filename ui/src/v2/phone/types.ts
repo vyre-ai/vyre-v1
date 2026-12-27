@@ -2,6 +2,7 @@
 import type { Replies } from '../room/replies.ts';
 import type { Worked } from '../room/queries.ts';
 import type { AskMessage } from '../room/card.ts';
+import type { OldWords } from '../room/old-words.ts';
 import type { Made } from '../begin.ts';
 
 import type { Need } from '../mail/queries.ts';
@@ -117,6 +118,8 @@ export type Msg =
   | { k: 'day'; t: string }
   | { k: 'm'; id?: string; calls?: string[]; by: string; at: string; t: string; /** what was sent with it */ files?: { name: string; meta: string; src?: string }[]; /** the drafted goal it is about */ goal?: string; /** the answers in the thread under it */ replies?: Replies; /** how long it took and what it did */ work?: Worked }
   | { k: 'since'; t: string }
+  /** The words of a chat from another tool, where it goes on in Vyre; `t` is all of it, as written. */
+  | { k: 'old'; id: string; by: string; t: string; old: OldWords }
   | { k: 'settled'; by: string; t: string; m: string; body: string[] }
   | { k: 'fresh' }
   | { k: 'note'; t: string; to?: string; id?: string; open?: { kind: string; id: string; title?: string }; for?: string; ts?: number }
@@ -313,6 +316,8 @@ export interface FindResult {
   q: string;
   /** Opened from "Chats": chats alone. */
   chats?: boolean;
+  /** Something that could not be read, said under what could. */
+  note?: string;
   /** Results grouped by kind, the kinds in a fixed order; three of a kind when nothing was typed, eight when something was. */
   groups: Array<{ kind: string; items: Found[] }>;
 }

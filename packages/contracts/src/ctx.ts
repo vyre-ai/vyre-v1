@@ -185,6 +185,8 @@ export interface Ctx {
   agentMay?(agentId: string, person: string, action: { perm: string | null; level: Level }, resource: ResourceRef): boolean;
   /** May every one of these people read this chat now? A chat answers this itself: an open channel gives nobody a grant of their own. */
   readsChat?(people: readonly string[], chat: ResourceRef): boolean;
+  /** Does nobody of these people open this record with a field missing that one of `askers` sees (host/src/daemon/whole-record.ts)? Absent: no record counts as whole. */
+  nothingMissing?(people: readonly string[], record: ResourceRef, askers: readonly string[]): boolean;
   /** Was this chat always this person's alone, with agents? Nobody else ever a member or an author there, or in a chat it came from. Present on a booted daemon; a hand-built test ctx may omit it. */
   aloneIn?(person: string, threadId: string): boolean;
   /** Why this file, folder or item may not leave where it is for the folder `to` (it belongs to a closed project), in words for the person; null when it may. Ask before anything is written. `lies`: the folder it lies in now, for a file that was put on a shared shelf and hangs there. */
@@ -219,6 +221,8 @@ export interface Ctx {
   /** The calls that began and never said how they ended (their repeat key is started), and freeing one a person has checked. Offered to the Gate module's keys capabilities only. */
   /** The person who pressed yes on a held call that now runs (the releaser), never the caller it runs as. Set only on the Gate's resume path; absent on any other call. A handler that must refuse an agent without a person's approval reads it. */
   approvedBy?: string;
+  /** An agent Forum post or reply the door has checked: it may be read by more people than saw where it was written (modules/forum mayWriteTo). */
+  postsWide?: boolean;
   /** A read made as another caller, served to the gate module only: what a held call points at is read as whoever asked. */
   readAs?(who: { principal: { kind: string; id: string }; actingFor?: string | undefined }, cap: string, input: unknown): Promise<unknown>;
   /** The tasks this call would open to somebody who may not open what their words were made from, for the person who is asked. Served to the gate module only. */

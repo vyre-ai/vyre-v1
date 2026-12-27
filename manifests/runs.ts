@@ -799,7 +799,8 @@ export default defineManifest({
     ),
     read("runs.steps", "The durable step log of a Run", {
       in: { ...target, ...pageIn },
-      out: { steps: t.arr(stepRow), ...pageOut },
+      /** `closed`: the Run read a file or record the caller may not see. A person then gets the steps without their reasons, an agent gets none. */
+      out: { steps: t.arr(stepRow), closed: t.opt(t.bool()), ...pageOut },
       on: ["run", "/runId"],
       tool: "automations",
     }),
@@ -932,6 +933,8 @@ export default defineManifest({
         trigger: t.opt(runTrigger),
         /** the record that set the Run off: what the Run was given counts as read from it */
         read: t.opt(t.obj({ type: t.str(), recordId: t.str(), fields: t.arr(t.str()) })),
+        /** the older Run whose start this one is given again: the files that one read stay with it (Vyre itself only) */
+        given: t.opt(id.run),
       },
       out: runStarted,
       emits: ["run.started"],

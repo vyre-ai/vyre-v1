@@ -107,6 +107,7 @@ export const msgOf = (m: Message): Msg => {
   if (m.k === 'line') return { k: 'note', t: m.text, id: m.id, ...(m.thread ? { to: m.thread } : {}), ...(m.open ? { open: m.open } : {}), ...(m.for ? { for: m.for } : {}), ...(m.ts ? { ts: m.ts } : {}) };
   if (m.k === 'note') return m.fresh ? { k: 'fresh' } : { k: 'note', t: m.text };
   if (m.k === 'ask') return { k: 'ask', ask: m };
+  if (m.k === 'old') return { k: 'old', id: m.id, by: m.by, t: m.text, old: m.old };
   return { k: 'note', t: m.k === 'ref' ? m.text : '' };
 };
 
@@ -332,6 +333,7 @@ export const maps: LiveMaps = {
     // Find anything: the shell's search
     'phone.find': { ...get(shellMaps, 'shell.search'), out: async (raw, i, also, call) => findOf(str(rec(i)['q']), (await through(get(shellMaps, 'shell.search'), raw, i, also, call)) as Hit[]) },
     'phone.chats': get(shellMaps, 'shell.chats'),
+    'phone.old_chats': get(shellMaps, 'shell.old_chats'),
     'phone.people': get(shellMaps, 'shell.people'),
     // Running is the desktop board's own map
     'run.board': get(runMaps, 'run.board'),
@@ -393,6 +395,7 @@ export const maps: LiveMaps = {
     },
     'phone.chatStart': act(shellMaps, 'shell.chat.start'),
     'phone.chatMain': act(shellMaps, 'shell.chat.main'),
+    'phone.oldContinue': act(shellMaps, 'shell.old_work.continue'),
     ...absentMaps.act,
     'phone.retry': get({ get: roomMaps.act! }, 'room.retry'),
     'phone.goalStart': get({ get: roomMaps.act! }, 'room.goal.start'),

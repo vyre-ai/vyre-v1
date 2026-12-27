@@ -64,6 +64,7 @@ export type EngineStreamEvent =
       agentId: string;
       state: "done" | "failed" | "cancelled" | "waiting";
       code?: string;
+      /** the turn waits for a person to press something */ parked?: boolean;
     }
   | { kind: "final"; threadId: string; turnId: string; agentId: string; messageId: string | null };
 
@@ -82,6 +83,8 @@ export type PublishTyping = (
 export interface EngineHostSeam {
   /** May every one of these people do this on this resource, each on their own grants? The engine checks an answer against everyone in the chat with it (gap 6). */
   chatLabel?(threadId: string): string | undefined;
+  /** The project a task or a folder is in (daemon/project-above.ts), nearest first; undefined when there is none or it could not be read. */
+  projectOver?(of: { taskId?: string; folderId?: string }): string | undefined;
   /** Somebody in this chat who may use this agent that sits in it (agent-beside.ts). */
   agentPersonIn?(threadId: string, agentId: string): string | undefined;
   mayAll?(
@@ -91,6 +94,8 @@ export interface EngineHostSeam {
   ): boolean;
   /** May every one of these people read this chat or channel, by the chat's own rule? Absent: nobody is known to. */
   readsChat?(people: readonly string[], chat: { type: string; id: string | null }): boolean;
+  /** Does nobody of these people open this record with a field missing that one of `askers` sees (lib/answer-closed.ts)? Absent: no record counts as whole. */
+  nothingMissing?(people: readonly string[], record: { type: string; id: string | null }, askers: readonly string[]): boolean;
   /** Every active person of the company, for the same check. Throws while that is not known. */
   everyone?(): readonly string[];
   /** Forget who was allowed to watch turns, so the next piece of text asks again (a member left, a grant was revoked). */
@@ -182,11 +187,14 @@ export interface EngineHostDeps {
   /** Each person's own authorize, for the answer check (EngineHostSeam.mayAll). */
   mayAll?: EngineHostSeam["mayAll"];
   readsChat?: EngineHostSeam["readsChat"];
+  nothingMissing?: EngineHostSeam["nothingMissing"];
   everyone?: EngineHostSeam["everyone"];
   /** A chat's label, from access (chat-label.ts), for the Space's AI rule. */
   chatLabel?: EngineHostSeam["chatLabel"];
   /** Who in a chat may use an agent that sits in it (agent-beside.ts), for a turn somebody else there asks for. */
   agentPersonIn?: EngineHostSeam["agentPersonIn"];
+  /** Which project a chat's task or folder is in, for what an agent is told there. */
+  projectOver?: EngineHostSeam["projectOver"];
   /** The daemon's invoke pipeline. */
   invoke: Invoke;
   now?: () => number;
@@ -354,9 +362,11 @@ export function createEngineHost(d: EngineHostDeps): EngineHostSeam {
     ...(d.turns ? { turns: d.turns } : {}),
     ...(d.mayAll ? { mayAll: d.mayAll } : {}),
     ...(d.readsChat ? { readsChat: d.readsChat } : {}),
+    ...(d.nothingMissing ? { nothingMissing: d.nothingMissing } : {}),
     ...(d.everyone ? { everyone: d.everyone } : {}),
     ...(d.chatLabel ? { chatLabel: d.chatLabel } : {}),
     ...(d.agentPersonIn ? { agentPersonIn: d.agentPersonIn } : {}),
+    ...(d.projectOver ? { projectOver: d.projectOver } : {}),
     typing,
     holder: `host:${d.space}`,
     licensed: true,

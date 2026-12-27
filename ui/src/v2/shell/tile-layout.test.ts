@@ -54,26 +54,6 @@ for (const width of [1440, 1000, 420]) {
   });
 }
 
-test("the shadow of a tile under the mouse is whole, with no straight edge", async () => {
-  const s = await openSurface("shell", { now: "2026-12-26T11:00:00Z", size: { width: 1440, height: 900 } });
-  try {
-    await s.waitFor(".x7-tile .x7-pic");
-    /* one project: the row is only as tall as its one tile */
-    await s.page.evaluate(() => document.querySelectorAll(".x7-screen:not(:first-child), .x7-wgrid > :not(:first-child)").forEach((e) => e.remove()));
-    await (s.page as unknown as { hover(sel: string): Promise<void> }).hover(".x7-tile");
-    await s.page.waitForTimeout(500);
-    const room = await s.page.evaluate(() => {
-      const tile = document.querySelector<HTMLElement>(".x7-tile")!;
-      const [, y, blur] = getComputedStyle(tile).boxShadow.match(/0px (\d+)px (\d+)px/)!.map(Number);
-      const clip = tile.closest<HTMLElement>(".x7-screens")!.getBoundingClientRect();
-      return { below: Math.round(clip.bottom - tile.getBoundingClientRect().bottom), needs: y! + blur! };
-    });
-    assert.ok(room.below >= room.needs, `the shadow reaches ${room.needs}px below the tile, the row shows ${room.below}px`);
-  } finally {
-    await s.close();
-  }
-});
-
 const long = "Agency-level access to Amicus Pro established and checked soon"; // 62 letters
 const walking: Project = { id: "long", name: "A goal", status: "running", line: "", team: [], to: Date.parse("2028-09-28T12:00:00Z"), stops: { done: 0, total: 7, what: "stages", now: long } };
 
@@ -108,3 +88,23 @@ for (const width of [1440, 1000, 420]) {
     }
   });
 }
+
+test("the shadow of a tile under the mouse is whole, with no straight edge", async () => {
+  const s = await openSurface("shell", { now: "2026-12-26T11:00:00Z", size: { width: 1440, height: 900 } });
+  try {
+    await s.waitFor(".x7-tile .x7-pic");
+    /* one project: the row is only as tall as its one tile */
+    await s.page.evaluate(() => document.querySelectorAll(".x7-screen:not(:first-child), .x7-wgrid > :not(:first-child)").forEach((e) => e.remove()));
+    await (s.page as unknown as { hover(sel: string): Promise<void> }).hover(".x7-tile");
+    await s.page.waitForTimeout(500);
+    const room = await s.page.evaluate(() => {
+      const tile = document.querySelector<HTMLElement>(".x7-tile")!;
+      const [, y, blur] = getComputedStyle(tile).boxShadow.match(/0px (\d+)px (\d+)px/)!.map(Number);
+      const clip = tile.closest<HTMLElement>(".x7-screens")!.getBoundingClientRect();
+      return { below: Math.round(clip.bottom - tile.getBoundingClientRect().bottom), needs: y! + blur! };
+    });
+    assert.ok(room.below >= room.needs, `the shadow reaches ${room.needs}px below the tile, the row shows ${room.below}px`);
+  } finally {
+    await s.close();
+  }
+});

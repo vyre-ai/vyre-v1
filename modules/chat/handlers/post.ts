@@ -27,6 +27,8 @@ import {
 } from "../projections.ts";
 import { messageAsMe } from "./floor.ts";
 import { callKey } from "../call-key.ts";
+import { isGoAhead } from "../../../lib/asked.ts";
+import { PICKED, isOffered } from "../../../lib/choices.ts";
 import { HOST_SERVICE, isHostService, isTenantService, isTrustedService } from "../../../lib/trust.ts";
 import { asPerson, canSpeak, carriesAnswer, mayAskInChat, peopleIn, rootOf, seesSpace } from "./may-read.ts";
 import type { ChatCtx, MessageRec, ThreadRec } from "../projections.ts";
@@ -155,6 +157,7 @@ export function inertCard(data: unknown): unknown {
  *   counts   a message the person typed; a voice message the person recorded (the app dictates into the composer, so it is typed); a suggestion or canned line the person pressed (typed by the composer);
  *            an ANSWER the person gave on a question or plan card an agent asked (this function).
  *   never    a post made by an MCP client or any tool acting with the person's identity (origin is not user or sync); an edit of an old message (the flag is written once, when the message is first received);
+ *            an option an agent offered to press in a reply (pressedOption): those words are the agent's;
  *            an attachment with no words (it has no words to ask with: nothing in the Gate's request reader matches); anything an agent, an Automation, a module or the server wrote.
  * A card answer is posted inside the answering call (depth 1), so it is not typed by the depth rule. It counts only when the post is the one the answering handler writes: the person is its author, the call
  * began at their own press (origin user or sync), the idempotency key names a card of this chat, and that card is answered, by this same person. An agent, an outside agent, a call that names a card nobody
@@ -170,6 +173,25 @@ export function answeredCard(
     return false;
   const b = blockBy(ctx.db, key.slice("answer_".length));
   return b !== null && b.thread === thread.id && b.state === "done" && b.answeredBy === author.id;
+}
+
+/** How far back an offered option is looked for: the old chat keeps the buttons of every reply it shows. */
+const OFFERED_IN = 300;
+
+/**
+ * The person pressed an option an agent offered. The button says so itself, and for a client that does not, the same words are looked up among what the agents here offered, also in a reply deleted since.
+ * A plain yes stays the person's: it says no more than typing it would.
+ */
+function pressedOption(ctx: ChatCtx, thread: ThreadRec, body: string, key: string | undefined): boolean {
+  if (isGoAhead(body)) return false;
+  if (key?.startsWith(PICKED)) return true;
+  const rows = ctx.db.all(
+    "SELECT body FROM (SELECT body, kind FROM chat_message WHERE thread = ? ORDER BY threadSeq DESC LIMIT ?) WHERE kind = 'agent' AND body LIKE '%choices%' UNION ALL SELECT body FROM chat_message WHERE id = ? AND kind = 'agent'",
+    thread.id,
+    OFFERED_IN,
+    thread.parentMessageId ?? "",
+  ) as Array<{ body: string }>;
+  return isOffered(body, rows.map((r) => r.body));
 }
 
 /**
@@ -200,6 +222,8 @@ export function deliver(
     answered?: boolean;
     /** No agent was in the chat when this was sent: one added later leaves it alone, however late the message is delivered. */
     nobodyHere?: boolean;
+    /** An option an agent offered, pressed: the agent's words, so never the person's own order. It still ends the orders before it. */
+    pressed?: boolean;
     /** A line the system leaves in a person's name (a connect card's answer): never the person's typed words, whatever the call's origin. */
     quiet?: boolean;
   } = {},
@@ -233,7 +257,9 @@ export function deliver(
     m.kind !== "system" &&
     m.kind !== "quiet" &&
     (ctx.depth === 0 || saidOnHome(ctx) || opts.answered === true)
-      ? { typed: true }
+      ? opts.pressed === true
+        ? { pressed: true }
+        : { typed: true }
       : {}),
     // a poke starts a turn for that agent now (threads.poke); its line is never the person's own typed request
     ...(opts.poke ? { poke: opts.poke } : {}),
@@ -487,6 +513,7 @@ export async function post(ctx: ChatCtx, input: PostInput) {
       {
         job,
         answered: answeredCard(ctx, thread, author, input.idempotencyKey),
+        pressed: author.kind === "person" && pressedOption(ctx, thread, body, input.idempotencyKey),
         nobodyHere: agentsOf(ctx.db, thread.id).length === 0 && agentsOf(ctx.db, rootOf(ctx, thread).id).length === 0,
       },
     );

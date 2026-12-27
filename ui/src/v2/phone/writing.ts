@@ -141,22 +141,28 @@ export function createWriting(el: HTMLElement, host: WritingHost): Writing {
     if (!thread) return;
     const ctx = host.ctx();
     const here = (): boolean => at === thread;
+    let writing = false;
+    let looked = false;
     const read = (v: unknown): void => {
       if (!here()) return;
       const t = Array.isArray(v) ? (v[0] as { by: string; text: string } | undefined) : undefined;
+      writing = !!t;
       live.read(t ? { by: t.by, text: nameIn(t.by) + ' is writing' + (t.text ? ': ' + t.text : '') } : null);
     };
     const stream = ctx.data.stream('session.turns', { thread }, { frame: (f) => here() && live.frame(f, thread), state: () => undefined });
     let cancel = (): void => undefined;
-    // where every change is heard of, one look after opening is enough: it finds what came while the page was still connecting
+    // where every change is heard of, one look after opening finds what came while the page was still connecting; after that it asks only while
+    // somebody is shown as writing, since a reply can end without this page being told
     const tick = (): void => {
       cancel = ctx.later(POLL_MS, () => {
         if (!here()) return;
+        if (looked && ctx.data.follows && !writing) return tick();
+        looked = true;
         void ctx.data.get('room.live', { thread }).then(
           (v) => {
             if (!here()) return;
             if (v) read(v);
-            if (!ctx.data.follows) tick();
+            tick();
           },
           () => here() && tick(),
         );
@@ -198,9 +204,9 @@ export function createWriting(el: HTMLElement, host: WritingHost): Writing {
         paint(next.content);
         morph(el, next.content);
         settle();
-        // a box that was typed in does not follow its value attribute
-        const box = el.querySelector<HTMLInputElement>('input[data-in="draft"]');
-        const words = box?.getAttribute('value') ?? '';
+        // a box that was typed in does not follow the words it is drawn with
+        const box = el.querySelector<HTMLTextAreaElement>('textarea[data-in="draft"]');
+        const words = box?.defaultValue ?? '';
         if (box && box.value !== words) box.value = words;
       } else {
         el.innerHTML = html; // standard-ok: every value is escaped with esc() where the markup is built

@@ -56,8 +56,8 @@ export const CARRY_CAPS: ReadonlySet<string> = new Set([
   "git.push",
   "git.sync",
 ]);
-/** Writes of a whole new text: refused while an agent can read only an older version of the file. */
-const OVER_CAPS: ReadonlySet<string> = new Set(["files.write", "files.save"]);
+/** Changes to what already stands in a file, the whole text or a row: refused while an agent may not read the text as it is now. Adding rows is not one: it touches and tells nothing that was there. */
+const OVER_CAPS: ReadonlySet<string> = new Set(["files.write", "files.save", "sheets.update_row", "sheets.upsert_row", "sheets.delete_row"]);
 /** Connector calls that reach a provider file a mount holds: the id names the provider's item. */
 export const CONNECTOR_CAPS: ReadonlyMap<string, string> = new Map([
   ["google.docs.get_document", "documentId"],
@@ -79,6 +79,9 @@ export function gated(cap: string, effects: string): boolean {
   if (CONNECTOR_CAPS.has(cap) || ENGINE_FEEDS.has(cap)) return true;
   return effects === "read" && PREFIXES.some((p) => cap.startsWith(p));
 }
+
+/** The answer to a change in the same families: it names the file or folder, so its names are made the ones an agent may read. */
+const changes = (cap: string, effects: string): boolean => effects !== "read" && !gated(cap, effects) && PREFIXES.some((p) => cap.startsWith(p));
 
 const who = (s: GateSeed): Record<string, unknown> => ({
   principal: s.principal,
@@ -153,7 +156,17 @@ export function createAgentGate(d: {
       }
     },
     async after(cap, effects, input, output, seed, by) {
-      if (!behind(seed) || !gated(cap, effects)) return { output };
+      if (!behind(seed)) return { output };
+      if (!by && changes(cap, effects)) {
+        try {
+          return await ask({ phase: "changed", cap, input, output, who: who(seed) });
+        } catch (e) {
+          d.warn?.("the read gate did not answer after a change", { cap, error: e instanceof Error ? e.message : String(e) });
+          // the change stands, so it is not told as refused: an agent would do it again
+          return { output: { note: "This is done. Vyre could not check which names agents may see, so the details are left out." } };
+        }
+      }
+      if (!gated(cap, effects)) return { output };
       if (by && (KEEPS_WHOLE.has(by.module) || !(opensContent(cap) || (cap === "files.get" && by.effects === "outward"))))
         return { output };
       const opened = by ? { by } : {};

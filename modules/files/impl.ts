@@ -10,7 +10,7 @@ import type { Ctx } from "../../packages/contracts/src/ctx.ts";
 export { handlers } from "./handlers/index.ts";
 export { inline } from "./projections.ts";
 import { consumers as projectionConsumers } from "./projections.ts";
-import { agentGate, redactConsumers } from "./handlers/redact.ts";
+import { agentGate, wholeForAgents, redactConsumers } from "./handlers/redact.ts";
 import { ensurePersonalOf, inTrash } from "./handlers/tree.ts";
 /** The module's consumers: Redaction for AI's (a Review task for a request to read with no chat, closed on Done). */
 export const consumers = {
@@ -87,6 +87,8 @@ export const hostCalls = {
   /** The read gate's files half (Redaction for AI): the host asks before and after every call an agent is behind (host/src/seams/agent-read.ts). Never throws a refusal: it answers one, so the request it
    * makes ("Redact before I can read") is committed with its event. */
   "files.agent_gate": (ctx: unknown, i: unknown) => agentGate(ctx as never, i),
+  /** Whether AI may have all of these files: what a Run read out of them is shown to an agent only then (runs step-records.ts). */
+  "files.whole_for_agents": (ctx: unknown, i: { fileIds: string[] }) => wholeForAgents(ctx as never, i.fileIds),
   /** Whether a file is in the Trash: the blob route asks before it hands a picture of one to somebody who can not edit it. */
   "files.in_trash": (ctx: unknown, i: { fileId: string }) => ({ trashed: inTrash(ctx as never, i.fileId) }),
   /** The bytes for an upload slot from files.upload_url (the blob route's PUT): sealed into the blob store like any upload. */

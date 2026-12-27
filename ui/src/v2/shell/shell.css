@@ -93,13 +93,14 @@
 .v2-shell .pal-f input:not(:where(.v2-sf *)){flex:1;border:0;outline:0;background:none;font-size:17px;color:var(--ink)}
 .v2-shell .pal-l:not(:where(.v2-sf *)){padding:6px;max-height:min(440px,calc(100vh - 220px));overflow-y:auto}
 .v2-shell .pal-r:not(:where(.v2-sf *)){flex-shrink:0}
-.v2-shell .pal-r b:not(:where(.v2-sf *)){overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
+.v2-shell .pal-r b:not(:where(.v2-sf *)){overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0;flex-shrink:0;max-width:70%}
+.v2-shell .pal-l h5:not(:where(.v2-sf *)){margin:12px 12px 4px;font:600 var(--fs-12)/1.2 var(--font);color:var(--ink3)}
 .v2-shell .pal-none:not(:where(.v2-sf *)){padding:10px 12px;font-size:14px}
 .v2-shell .pal-r:not(:where(.v2-sf *)){display:flex;align-items:center;gap:12px;width:100%;height:44px;padding:0 12px;border-radius:10px;font-size:14px;text-align:left}
-.v2-shell .pal-r .dim:not(:where(.v2-sf *)){font-size:13px}
+.v2-shell .pal-r .dim:not(:where(.v2-sf *)){font-size:13px;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .v2-shell .pal-r kbd:not(:where(.v2-sf *)){margin-left:auto}
 .v2-shell .pal-r.on:not(:where(.v2-sf *)),.v2-shell .pal-r:hover:not(:where(.v2-sf *)){background:var(--sel)}
-.v2-shell .pal-r .pi:not(:where(.v2-sf *)){width:24px;height:24px;border-radius:7px;display:grid;place-items:center;background:var(--hover);color:var(--ink2)}
+.v2-shell .pal-r .pi:not(:where(.v2-sf *)){flex-shrink:0;width:24px;height:24px;border-radius:7px;display:grid;place-items:center;background:var(--hover);color:var(--ink2)}
 .v2-shell .pal-r .pi svg.i:not(:where(.v2-sf *)){width:15px;height:15px}
 .v2-shell .pal-r.ask svg.i:not(:where(.v2-sf *)){width:18px;height:18px;color:var(--ink3)}
 .v2-shell [data-vf-still] .pal:not(:where(.v2-sf *)){animation:none}
@@ -735,6 +736,9 @@
 .v2-shell .x7-roomv .v2-room .rm-thread{margin:0}
 .v2-shell .x7-roomv .v2-room .rm-thread::before{content:none}
 .v2-shell .x7-roomv .v2-room .rm-head .rm-menu{left:auto;right:30px;transform:none}
+/* In an agent's chat the fade under the head starts in the agent's colour: a fade in the plain page colour lay as a white strip over the top of the window. */
+.v2-shell .x7-roomv:has(.v2-room.tinted)::before{content:none}
+.v2-shell .x7-roomv .v2-room.tinted .rm-head::before{content:"";position:absolute;inset:0 0 0 -20px;z-index:-1;pointer-events:none;background:linear-gradient(color-mix(in srgb, var(--c) 15%, var(--main)) 30%, transparent)}
 /* a chat named like its project: the pill says the name, so the picker is only an icon */
 .v2-shell .x7-roomv .v2-room .rm-thread.same b{display:none}
 .v2-shell .x7-roomv .v2-room .rm-thread.same svg.i{width:16px;height:16px;transform:none}
@@ -918,7 +922,7 @@
 .v2-shell .x7-go button:hover{background:var(--hover)}
 .v2-shell .x7-go button>.v2-faces,.v2-shell .x7-go button>.vfp,.v2-shell .x7-go button>i{flex:none;width:20px;height:20px;margin:0 2px}
 .v2-shell .x7-go b{min-width:0;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.v2-shell .x7-go span{flex:1;min-width:0;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.v2-shell .x7-go b+span{flex:1;min-width:0;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .v2-shell .x7-go em{font-style:normal;color:var(--ink3);font-variant-numeric:tabular-nums}
 .v2-shell .sg:not(.whole) .x7-go{display:none}
 /* the first-run line and the headline start on the tiles' inner edge */
@@ -930,6 +934,37 @@
 /* the windows end above the message box, also when it grows to more lines (beta 10) */
 .v2-shell .sg .sg-stage:not(:where(.v2-sf *)){padding-bottom:max(98px,calc(var(--x7-dock,0px) + 10px))}
 .v2-shell .sg.x7-inroom .sg-stage:not(:where(.v2-sf *)){padding-bottom:12px}
+/* The top of a chat: after the logo, the agent and the topic as a path, with nothing drawn around them. */
+.v2-shell .x7-path{display:flex;align-items:center;gap:8px;min-width:0;max-width:100%;pointer-events:auto;font-size:14px;white-space:nowrap}
+.v2-shell .x7-path .x7-sep{color:var(--ink3);flex:none}
+.v2-shell .x7-path .x7-crumb{flex:0 0 auto;max-width:14ch;overflow:hidden;text-overflow:ellipsis;height:32px;padding:0 4px;border-radius:8px;color:var(--ink3);cursor:pointer}
+.v2-shell .x7-path .x7-crumb:hover{color:var(--ink);background:var(--hover)}
+.v2-shell .x7-path .x7-cap{position:static;transform:none;flex:0 1 auto;min-width:0;max-width:none;height:32px;padding:0 4px;gap:0;border-radius:8px;background:none;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;color:var(--ink)}
+/* In a chat the buttons of the window stay out of the way until the mouse comes near the top; touch always shows them. */
+@media (hover:hover){
+.v2-shell .sg-pane:has(.x7-path) :is(.sg-ph .ib,.v2-room .rm-head .rm-copy,.v2-room .rm-head [data-act="cmopen"]){opacity:0;transition:opacity .15s ease}
+.v2-shell .sg-pane:has(.x7-path):has(:is(.sg-ph,.v2-room .rm-right,.x7-path):hover) :is(.sg-ph .ib,.v2-room .rm-head .rm-copy,.v2-room .rm-head [data-act="cmopen"]),
+.v2-shell .sg-pane:has(.x7-path) :is(.sg-ph .ib,.v2-room .rm-head .rm-copy,.v2-room .rm-head [data-act="cmopen"]):is(:focus-visible,[aria-expanded="true"]){opacity:1}
+}
+/* A phone has room for one window: the one in use has it all, so what was just opened is what is seen. */
+@media (max-width:700px){
+.v2-shell .sg-panes>.sg-pane:not(.focus),.v2-shell .sg-panes>.x7-div{display:none}
+.v2-shell .sg-panes>.sg-pane.sg-pane.focus{flex:1 1 0;min-width:0;max-width:none}
+/* its title stands after the logo, which stays in the corner */
+.v2-shell .sg-panes>.sg-pane:not(:first-child).focus>.sg-ph{padding-left:56px}
+}
+/* In a narrower window the path stays on the top line with its buttons after it: the agent keeps its name, the topic is what is cut. */
+@container roomv (min-width:480.1px) and (max-width:760px){
+.v2-shell .sg-pane:has(.x7-path) .x7-roomv.x7-roomv .v2-room.v2-room .rm-head{height:72px;margin:-16px -20px 0 0;justify-content:flex-end;align-items:center;padding:0 var(--x7-head-r,52px) 14px 0}
+.v2-shell .sg-pane:has(.x7-path) .x7-roomv.x7-roomv .x7-capslot{--x7-btns:100px}
+.v2-shell .sg-pane:has(.x7-path) .x7-roomv.x7-roomv:has(.rm-hud[data-act="pause"]) .x7-capslot{--x7-btns:160px}
+}
+/* A phone has no room for both: the buttons take the line under the path, at the right where they stand on a wide screen. */
+@container roomv (max-width:480px){
+.v2-shell .sg-pane:has(.x7-path) .x7-roomv.x7-roomv .v2-room.v2-room .rm-head{justify-content:flex-end}
+}
+/* beside the window that holds the logo, every top bar is as tall as that one, so the titles and the lines meet */
+.v2-shell .sg-panes:has(>.sg-pane.x7-notched)>.sg-pane:not([data-kind="goal"]):not([data-kind="room7"]):not([data-kind="side7"]):not([data-kind="work7"]):not([data-kind="room"]):not([data-kind="person"]) .sg-ph:not(:where(.v2-sf *)){height:56px}
 
 /* the row of tiles clips what hangs out of it: it keeps room for the shadow of a tile under the mouse, and takes no more space */
 .v2-shell .x7-wall .x7-screens{margin-top:-12px;margin-bottom:-24px}

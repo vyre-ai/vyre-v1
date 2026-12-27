@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createLive } from "./turns.ts";
 import { liveBody, workedFor, workedHead, workedView } from "./work.ts";
-import { messageOf } from "./live.ts";
+import { maps, messageOf } from "./live.ts";
 import type { LiveNow } from "./queries.ts";
 import { listView, type RoomState } from "./view.ts";
 import { findAll, textOf, type VNode } from "./vnode.ts";
@@ -112,4 +112,100 @@ test("the walking line carries a name when the chat has more than one agent, and
   };
   assert.deepEqual(named(["mira"]), []);
   assert.deepEqual(named(["mira", "noah"]), ["Mira"]);
+});
+
+const walker = { face: { tag: "span", cls: "face", children: [] } as unknown as VNode, colour: "#78C6EC" };
+
+test("while it works, the server's own sentence is shown as it is, with what it touched when opened", () => {
+  const f = follow();
+  f.push({ type: "start", agentId: "mira" });
+  f.push({ type: "step", steps: [{ id: "a", name: "Bash", state: "done", say: "Ran the tests: 3 passing", more: "npm test", detail: "npm test" }, { id: "b", name: "Read", state: "live", say: "Reading plan.md", detail: "docs/plan.md" }] });
+  const body = node(liveBody(f.now() as LiveNow, true, {}, false, walker));
+  assert.equal(textOf(cls(body, "livel")[0] as VNode), "Reading plan.md");
+  assert.deepEqual(findAll(body, (v) => v.tag === "li").map((v) => findAll(v, (n) => n.tag === "span" || n.tag === "small").map(textOf)), [["Ran the tests: 3 passing", "npm test"], ["Reading plan.md"]]);
+});
+
+test("a step that was cut off is marked on the line and said in words", () => {
+  const f = follow();
+  f.push({ type: "start", agentId: "mira" });
+  f.push({ type: "step", steps: [{ id: "a", name: "Bash", state: "stopped", say: "Running a command" }] });
+  const body = node(liveBody(f.now() as LiveNow, true, {}, false, walker));
+  assert.equal(cls(body, "stopped").length, 2, "its stop and its line in the list");
+  assert.match(textOf(findAll(body, (v) => v.tag === "li")[0] as VNode), /Stopped/);
+});
+
+test("after a reload the saved steps read as they did: the server's sentence, what it touched, how it ended", () => {
+  const m = messageOf({ messageId: "m1", threadSeq: 1, createdAt: 1, kind: "agent", body: "Here.", author: { kind: "agent", id: "agt_mira" }, blocks: [
+    { id: "c", type: "tool_call", v: 1, state: "done", data: { id: "1", name: "Bash" } },
+    { id: "r", type: "tool_result", v: 1, state: "done", data: { id: "1", ok: true, secs: 40 } },
+  ], steps: [
+    { id: "1", say: "Ran the tests: 3 passing", more: "npm test", state: "done", kind: "tool", ms: 40000 },
+    { id: "2", say: "Read a page", state: "failed", kind: "tool", ms: 200 },
+    { id: "3", say: "Running a command", state: "stopped", kind: "tool" },
+  ] } as unknown as Parameters<typeof messageOf>[0]);
+  assert.ok(m.k === "m" && m.work);
+  assert.equal(workedFor(m.work.secs), "Worked 40 sec");
+  assert.deepEqual(m.work.steps, [
+    { title: "Ran the tests: 3 passing", did: "npm test. Done in 40s." },
+    { title: "Read a page", did: "It did not work." },
+    { title: "Running a command", did: "Stopped." },
+  ]);
+});
+
+test("what a person wrote while it worked is a stop, in its place by time, live and after a reload", () => {
+  const lines: (LiveNow | null)[] = [];
+  const live = createLive(() => "Mira", (l) => lines.push(l), () => Promise.resolve(), () => 0, (id) => (id === "usr_me" ? "You" : ""));
+  const push = (f: object): void => live.frame({ turnId: "t1", ...f }, "th_1");
+  live.saved([{ id: "asked", by: "usr_me", text: "Price the trip", ts: 5 }]);
+  push({ type: "start", agentId: "mira" });
+  push({ type: "step", steps: [{ id: "a", name: "Read", state: "done", say: "Read the plan", at: 10 }, { id: "b", name: "Bash", state: "live", say: "Running a command", at: 30 }] });
+  live.saved([{ id: "asked", by: "usr_me", text: "Price the trip", ts: 5 }, { id: "n", by: "usr_me", text: "Count one year", ts: 20 }, { id: "o", by: "agt_rook", text: "Me too", ts: 21 }]);
+  const now = lines[lines.length - 1] as LiveNow;
+  const body = node(liveBody(now, true, {}, false, walker));
+  assert.deepEqual(findAll(body, (v) => v.tag === "li").map((v) => textOf(v)), ["Read the plan", "You: Count one year", "Running a command"]);
+  assert.equal(cls(body, "you").length, 2, "its stop and its line in the list");
+  assert.equal(textOf(cls(body, "livel")[0] as VNode), "Running a command", "the sentence under the face stays the agent\x27s step");
+
+  const reply = { messageId: "r", threadSeq: 3, createdAt: 50, kind: "agent", body: "Done.", author: { kind: "agent", id: "agt_mira" }, blocks: [
+    { id: "c", type: "tool_call", v: 1, state: "done", data: { id: "1", name: "Read" } },
+  ], steps: [{ id: "1", say: "Read the plan", state: "done", kind: "tool", at: 10 }, { id: "2", say: "Ran a command", state: "done", kind: "tool", at: 30 }] };
+  const said = (messageId: string, createdAt: number, body: string) => ({ messageId, threadSeq: createdAt, createdAt, kind: "text", body, author: { kind: "person", id: "usr_me" } });
+  const view = maps.get?.["room.older"]?.out?.({ messages: [said("asked", 5, "Price the trip"), said("n", 20, "Count one year"), reply] } as never, { thread: "th_1" } as never, undefined as never, undefined as never, undefined as never);
+  return Promise.resolve(view).then((v) => {
+    const m = (v as { messages: { id: string; work?: Parameters<typeof workedView>[1] }[] }).messages.find((x) => x.id === "r");
+    assert.ok(m?.work);
+    const list = workedView("r", m.work, true, () => "You") as VNode;
+    assert.deepEqual(findAll(list, (v2) => v2.tag === "li").map((v2) => textOf(findAll(v2, (n) => n.tag === "span")[0] as VNode)), ["Read the plan", "You: Count one year", "Ran a command"]);
+  });
+});
+
+test("a step that stopped to ask someone says it is waiting, live and after a reload, and never reads as done", () => {
+  const f = follow();
+  f.push({ type: "start", agentId: "mira" });
+  f.push({ type: "step", steps: [{ id: "a", name: "Bash", state: "waiting", say: "Running a command" }] });
+  const body = node(liveBody(f.now() as LiveNow, true, {}, false, walker));
+  assert.equal(cls(body, "waiting").length, 2, "its stop and its line in the list");
+  assert.match(textOf(findAll(body, (v) => v.tag === "li")[0] as VNode), /Waiting/);
+  const m = messageOf({ messageId: "m1", threadSeq: 1, createdAt: 1, kind: "agent", body: "May I?", author: { kind: "agent", id: "agt_mira" }, blocks: [
+    { id: "c", type: "tool_call", v: 1, state: "done", data: { id: "1", name: "Bash" } },
+  ], steps: [{ id: "1", say: "Running a command", state: "waiting", kind: "tool" }] } as unknown as Parameters<typeof messageOf>[0]);
+  assert.ok(m.k === "m" && m.work);
+  assert.deepEqual(m.work.steps, [{ title: "Running a command", did: "Waiting." }]);
+});
+
+test("the AI\x27s thinking words show when the line is opened, and only then; a turn without them looks as before", () => {
+  const f = follow();
+  f.push({ type: "start", agentId: "mira" });
+  assert.equal(findAll(node(liveBody(f.now() as LiveNow, true, {})), (v) => v.act === "note").length, 0, "nothing to press while there is nothing to open");
+  f.push({ type: "thinking", text: "The year may be the financial one." });
+  const shut = node(liveBody(f.now() as LiveNow, false, {}));
+  assert.doesNotMatch(textOf(shut), /financial/);
+  assert.equal((cls(shut, "livel")[0] as VNode).act, "note", "with no step yet, the writing line opens to them");
+  assert.match(textOf(node(liveBody(f.now() as LiveNow, true, {}))), /The year may be the financial one\./);
+  // words and steps that come after keep them
+  f.push({ type: "step", steps: [{ id: "a", name: "Read", state: "live" }] });
+  f.push({ type: "text", text: "So far" });
+  const walked = node(liveBody(f.now() as LiveNow, true, {}, false, walker));
+  assert.equal(textOf(cls(walked, "thought")[0] as VNode), "The year may be the financial one.");
+  assert.equal(cls(node(liveBody(f.now() as LiveNow, false, {}, false, walker)), "thought").length, 0);
 });

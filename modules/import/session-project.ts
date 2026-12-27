@@ -7,7 +7,7 @@ export interface Repo {
 }
 
 const REMOTE = /^(?:https?:\/\/|git@)([^/:]+)[/:](.+?)(?:\.git)?\/?$/i;
-interface Identity {
+export interface Identity {
   /** `<host/owner/repo>|<folder>`, or `folder|<folder>` for a folder with no remote. */
   key: string;
   root: string;

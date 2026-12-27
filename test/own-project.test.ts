@@ -8,7 +8,7 @@ const read = (type: string, id: string): { type: string; id: string } => ({ type
 const OWN = [read("thread", "thr_1"), read("channel", "chn_1"), read("record", "rec_1"), read("folder", "fld_1"), read("project", "prj_1")];
 const ELSEWHERE = read("channel", "chn_9");
 const ctx = (more: Partial<ClosedCtx> = {}, thread: object = chat): ClosedCtx =>
-  ({ everyone: () => ["usr_ann", "usr_bob", "usr_gus"], members: () => ["usr_ann", "usr_bob"], mayAll: (people: readonly string[]) => !people.includes("usr_gus"), readsChat: () => false, call: async () => ({ thread }), ...more }) as ClosedCtx;
+  ({ everyone: () => ["usr_ann", "usr_bob", "usr_gus"], members: () => ["usr_ann", "usr_bob"], mayAll: (people: readonly string[]) => !people.includes("usr_gus"), readsChat: () => false, nothingMissing: () => true, call: async () => ({ thread }), ...more }) as ClosedCtx;
 const into = { home: "thr_1", asker: "usr_ann", land: { places: [{ type: "folder", id: "fld_1" }], people: [] } };
 const left = async (c: ClosedCtx, i = into): Promise<readonly { id: string | null }[]> => pastOwnProject(c, i, [...OWN, ELSEWHERE]);
 

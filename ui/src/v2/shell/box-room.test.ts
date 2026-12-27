@@ -15,7 +15,12 @@ t("an open window ends above the message box as the box grows", () =>
     await h.page.evaluate(() => window.__shell.ctxOf["room"]?.onOpen({ kind: "mail" }));
     await h.page.click('.sg-pane[data-kind=room7] [data-act="close"]');
     await h.page.waitForSelector(".sg-dockbar:not([hidden]) .sg-comp");
-    assert.ok((await gap(h)) >= 0, `at rest the box lies ${-(await gap(h))}px over the window`);
+    /* the window that was closed goes away by itself: the one left is measured once it has its place */
+    const clear = () => h.page.waitForFunction(() => {
+      const box = document.querySelector(".sg-dockbar .sg-comp")!.getBoundingClientRect();
+      return Array.from(document.querySelectorAll(".sg-pane")).every((e) => e.getBoundingClientRect().bottom <= box.top);
+    }, undefined, { timeout: 4000 });
+    await clear().catch(async () => assert.fail(`at rest the box lies ${-(await gap(h))}px over the window`));
     await h.page.fill(".sg-dockbar .x7-field", "one\ntwo\nthree\nfour\nfive");
     await h.page.waitForFunction(() => {
       const box = document.querySelector(".sg-dockbar .sg-comp")!.getBoundingClientRect();

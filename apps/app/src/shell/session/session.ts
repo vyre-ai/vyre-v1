@@ -1,3 +1,4 @@
+import { chatOfSource } from "../reach/space-link.ts";
 import { QUIET_MS, createChatHold, isOwnAction, isTyping } from "./quiet-reads.ts";
 import { createRoundCoalescer } from "./round-coalesce.ts";
 import { createSharedReads } from "./shared-reads.ts";
@@ -935,7 +936,10 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
     warm: (t, pressed) => prefetchTarget(t, pressed === true),
     links,
     openUrl: (url) => {
-      if (o.openUrl) o.openUrl(url);
+      // where a remembered fact was said is a chat of this Space, not a website
+      const said = chatOfSource(url);
+      if (said !== null) open(said);
+      else if (o.openUrl) o.openUrl(url);
       else (globalThis as { open?: (u: string, t: string, f: string) => unknown }).open?.(url, "_blank", "noopener");
     },
   };

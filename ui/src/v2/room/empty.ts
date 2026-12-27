@@ -1,7 +1,7 @@
 // A chat nobody has written in yet: who gets the first message, so nobody writes into the dark. The server decides who answers (modules/chat/handlers/no-lead.ts); this says the same beforehand.
 import type { SurfaceData } from "../surface.ts";
 import { unsent } from "../outbox.ts";
-import { face, firstName, nameOf, type RoomState } from "./view.ts";
+import { face, nameOf, type RoomState } from "./view.ts";
 import { h, type VNode } from "./vnode.ts";
 
 const START = "No messages yet. Start with the box below.";
@@ -38,7 +38,7 @@ export function emptyView(s: RoomState): VNode | null {
   if (still(s)) return page(null, "", "No messages yet.");
   const c = s.composer;
   if (!c) return null;
-  if (c.to) return page(face(s, c.to, 44), `${firstName(s, c.to)} gets your message.`, START);
+  if (c.to) return page(face(s, c.to, 44), `${nameOf(s, c.to)} gets your message.`, START);
   if (c.lead) return page(face(s, c.lead, 44), `${nameOf(s, c.lead)} will answer.`, START);
   if (!s.project) return page(null, "", "No messages yet. Write @ and a name to ask someone.");
   if (s.mine === undefined) return null;

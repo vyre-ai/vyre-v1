@@ -28,7 +28,13 @@ async function asked(run: () => Promise<unknown>): Promise<string> {
   return made[0]!;
 }
 const share = (personId: string) => asked(() => r.act("member", "access_share", { resource, subject: { kind: "person", id: personId }, level: "use" }));
-const post = (words: string) => asked(() => r.act("member", "forum_post", { topic: "Pair", topicFor: "people", topicPeople: ["usr_sana"], body: words }));
+/** A question for the member alone: their agent makes a task for a colleague, in a chat that asks first. (A post asks nobody since 26 Dec 2026: agents post without a card.) */
+const askFirst = (words: string) =>
+  asked(async () => {
+    const t = (await r.must("member", "chat.start", { kind: "chat", agentIds: [r.assistant("member")] })).thread.threadId;
+    await r.must("member", "threads.set_mode", { threadId: t, mode: "ask" });
+    await r.chain("member", [{ k: "x", tool: "tasks_create", input: () => ({ title: words, assigned: { kind: "person", id: "usr_sana" } }) }], undefined, r.assistant("member"), t);
+  });
 /** Its timer is due now: runs it, and says what it answered. */
 async function due(job: string): Promise<void> {
   db().run("UPDATE host_schedule SET run_at = 1 WHERE id = ?", job);
@@ -83,14 +89,15 @@ test("a question for one person is passed up to the admins, and the timer an ear
 });
 
 test("the server stopped while it ended a question: after the start the card is closed as well", async () => {
-  const id = await post("half-done words");
+  const id = await askFirst("half-done words");
   db().run("UPDATE gate_holds SET state = 'expired', decided_by = 'system' WHERE task_id = ?", id);
   await due(hold(id).expire_schedule);
   assert.equal((await card("member", id)).state, "canceled");
 });
 
 test("a question for one person, whom nobody stands in for, ends too, and the owner still meets nothing of it", async () => {
-  const id = await post("late-heron words");
+  const id = await askFirst("late-heron words");
+  assert.equal(JSON.parse(hold(id).approver).id, "usr_noah", hold(id).approver);
   await timeOut(id);
   assert.equal(hold(id).state, "expired");
   assert.equal((await card("member", id)).state, "canceled");
@@ -98,7 +105,7 @@ test("a question for one person, whom nobody stands in for, ends too, and the ow
 });
 
 test("the reminder before that reaches who is asked", async () => {
-  const id = await post("early-wren words");
+  const id = await askFirst("early-wren words");
   await due(hold(id).backstop_schedule);
   const said = (await r.must("member", "notifications.list", {})) as Any;
   assert.ok(JSON.stringify(said).includes("approval.backstop"), JSON.stringify(said).slice(0, 600));

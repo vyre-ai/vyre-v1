@@ -5,6 +5,8 @@ import { homeSayMap } from "../home-say.ts";
 import { isFreshLine } from "../fresh.ts";
 import { invitedOf } from "./invited.ts";
 import { called } from "./called.ts";
+import { goOnMap } from "../go-on.ts";
+import { oldChats } from "../shell/chat-list.ts";
 import { pauseOf } from "../pause.ts";
 import { assistantOf } from "../shell/assistant.ts";
 import { plainAnswer, questionMessage, questionTasks } from "./question.ts";
@@ -17,6 +19,7 @@ import { unseenLine } from "./unseen.ts";
 import { named, nameless, openedOf, withNames } from "./openline.ts";
 import { withReplies } from "./replies.ts";
 import { ownAsk, rememberScope } from "./own-ask.ts";
+import { placed, posted } from "./posted.ts";
 import { storeOnce } from "../chat-upload.ts";
 import { sizeWords as size } from "../file-chips.ts";
 import type { CapMap } from "../../../../generated/types.ts";
@@ -24,10 +27,12 @@ import type { LiveCall, LiveClient, LiveMap, LiveMaps } from "../provider/types.
 import { aiModels, aiUsed, brain, brainSet } from "./brain-maps.ts";
 import { compact, full } from "./full-maps.ts";
 import { afterOf, messageMaps } from "./msg-maps.ts";
+import { oldWords } from "./old-words.ts";
 import { chatMenuMaps } from "../chatmenu/live.ts";
 import { absentMaps } from "./absent-live.ts";
 import { statusView, wordsFor } from "../../../../apps/app/src/places/chats/conversation/status.ts";
-import { stepDid, workOf } from "../../stream/work.ts";
+import { workOf } from "../../stream/work.ts";
+import { savedLines, withWritten } from "./saved-steps.ts";
 import type { Block, Message, Thread, ThreadView, Worked } from "./queries.ts";
 
 type Row = CapMap["chat.messages.list"]["out"]["messages"][number];
@@ -40,7 +45,7 @@ const key = (): string => globalThis.crypto.randomUUID();
 /** What the reply's saved steps say, or nothing when it took none. */
 function workedOf(r: Row): Worked | null {
   const w = workOf({ blocks: r.blocks ?? [] } as unknown as Parameters<typeof workOf>[0]);
-  return w ? { secs: w.secs, steps: w.steps.map((s) => ({ title: s.title, did: stepDid(s) })) } : null;
+  return w ? { secs: w.secs, steps: savedLines(r, w.steps) } : null;
 }
 
 export function messageOf(r: Row): Message {
@@ -89,6 +94,9 @@ export function messagesOf(r: Row): Message[] {
   // Vyre's own line about a turn it could not answer (no license): its words once, and who can do something about it
   const stopped = r.kind === "system" ? (r.blocks ?? []).map((b) => (b.type === "turn_status" ? obj(b.data) : {})).find((d) => d["state"] === "failed") : undefined;
   if (stopped) return [{ k: "fail", id: r.messageId, day: "", at: "", ts: r.createdAt, text: r.body, ...(str(stopped["fix"]) ? { fix: str(stopped["fix"]) } : {}), ...(str(stopped["ask"]) ? { ask: str(stopped["ask"]), askName: str(stopped["askName"]) } : {}), ...(str(stopped["turnId"]) ? { turn: str(stopped["turnId"]) } : {}) }];
+  // only the message a chat begins with: anyone can type these words later on
+  const old = r.kind === "text" && r.threadSeq === 1 && r.author.kind === "person" ? oldWords(r.body) : undefined;
+  if (old) return [{ k: "old", id: r.messageId, day: "", at: "", ts: r.createdAt, by: r.author.id, text: r.body, old }];
   // a message of files alone has no words and is still a message
   const out: Message[] = r.body.trim() === "" && !r.attachments?.length && (r.kind === "text" || r.kind === "agent") ? [] : [messageOf(r)];
   for (const b of r.blocks ?? []) {
@@ -216,7 +224,11 @@ const byTime = (raw: unknown): Row[] => [...(raw as CapMap["chat.messages.list"]
 function shown(rows: Row[]): Message[] {
   // a waiting question or plan is its own card: the turn parked on it is not also an Allow or Deny
   const asked = new Set([...questionTasks(rows), ...planTasks(rows)]);
-  return newestNeeds(rows.flatMap(seen)).filter((m) => !(m.k === "ask" && m.task && asked.has(m.task))).map((m) => (m.k === "m" ? { ...m, text: plainAnswer(m.text, rows) } : m));
+  return newestNeeds(rows.flatMap(seen)).filter((m) => !(m.k === "ask" && m.task && asked.has(m.task))).map((m) => {
+    if (m.k !== "m") return m;
+    const row = m.work ? rows.find((r) => r.messageId === m.id) : undefined;
+    return { ...m, text: plainAnswer(m.text, rows), ...(m.work && row ? { work: { ...m.work, steps: withWritten(row, m.work.steps, rows) } } : {}) };
+  });
 }
 
 const threadOut: NonNullable<LiveMap["out"]> = (raw, i, _also, call, client) => {
@@ -241,7 +253,10 @@ const thread: LiveMap = {
     // read side by side: a chat opens no later for it
     const rows = byTime(raw);
     const own = ownAsk(call, str(obj(i)["thread"]), shown(rows), [...questionTasks(rows), ...planTasks(rows)]);
-    return Promise.all([view, own]).then(([v, o]) => ({ ...(v as ThreadView), messages: [...(v as ThreadView).messages, ...o] }));
+    return Promise.all([view, own, posted(call, str(obj(i)["thread"]))]).then(([v, o, p]) => {
+      const t = v as ThreadView;
+      return { ...t, messages: [...placed(t.messages, p, t.older !== undefined), ...o] };
+    });
   },
 };
 
@@ -418,13 +433,14 @@ const aside: LiveMap = {
 };
 
 export const maps: LiveMaps = {
-  get: { ...chatMenuMaps.get, ...absentMaps.get, ...messageMaps.get, "room.pause": pause, "room.brain": brain, "room.ai.models": aiModels, "room.ai.used": aiUsed, "room.full": full, "room.brief": brief, "room.level": level, "room.row": own, "room.assistant": { cap: "agents.list", input: () => ({ section: "personal", limit: 100 }), out: assistantOf }, "room.talk": talk, "room.speaks": speaks, "room.goal": goal, "room.record": record, "room.channel": channel, "room.team": team, "room.filecount": fileCount, "room.project.threads": projectThreads, "room.threads": threads, "room.thread": thread, "room.older": older, "room.live": live, "room.crew": crew, "room.aside": aside, "room.hold": hold, "room.need.key": needKey, "room.need.access": needAccess, "room.hold.text": holdText, "room.hold.key": holdKey, "room.hold.bind": holdBind },
+  get: { ...chatMenuMaps.get, ...absentMaps.get, ...messageMaps.get, "room.pause": pause, "room.brain": brain, "room.ai.models": aiModels, "room.ai.used": aiUsed, "room.full": full, "room.brief": brief, "room.level": level, "room.row": own, "room.assistant": { cap: "agents.list", input: () => ({ section: "personal", limit: 100 }), out: assistantOf }, "room.talk": talk, "room.speaks": speaks, "room.goal": goal, "room.record": record, "room.channel": channel, "room.team": team, "room.old_chats": { cap: "sessions.list", input: (i) => ({ projectId: str(obj(i)["projectId"]), limit: 100 }), out: (a, i, _also, call) => oldChats(a, call, { projectId: str(obj(i)["projectId"]) }) }, "room.filecount": fileCount, "room.project.threads": projectThreads, "room.threads": threads, "room.thread": thread, "room.older": older, "room.live": live, "room.crew": crew, "room.aside": aside, "room.hold": hold, "room.need.key": needKey, "room.need.access": needAccess, "room.hold.text": holdText, "room.hold.key": holdKey, "room.hold.bind": holdBind },
   act: {
     ...chatMenuMaps.act,
     ...absentMaps.act,
     ...messageMaps.act,
     "room.brain.set": brainSet,
     "room.compact": compact,
+    "room.old_chat.continue": goOnMap,
     "room.talk.session": { cap: "talk.session", input: () => ({}), out: (a) => a },
     "room.read_aloud": { cap: "talk.read_aloud", input: (i) => i, out: (a) => a },
     "room.talk.end": { cap: "talk.session_end", input: (i) => i, out: () => ({ ok: true }) },
@@ -491,6 +507,7 @@ export const maps: LiveMaps = {
       out: () => ({ ok: true }),
     },
     // a yes or no to a plan: the plan itself
+    "room.post.take": { cap: "forum.take_back", input: (i) => ({ postId: str(obj(i)["post"]), on: obj(i)["on"] === true }), out: () => ({ ok: true }) },
     "room.plan.approve": { cap: "chat.approve_plan", input: (i) => ({ threadId: str(obj(i)["thread"]), planId: str(obj(i)["plan"]) }), out: () => ({ ok: true }) },
     "room.plan.reject": { cap: "chat.plan.reject", input: (i) => ({ threadId: str(obj(i)["thread"]), planId: str(obj(i)["plan"]) }), out: () => ({ ok: true }) },
     ...needActs,

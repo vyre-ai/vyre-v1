@@ -3,7 +3,7 @@ import { knowFaces } from '../faces/shapes.ts';
 import type { CapMap } from '../../../../generated/types.ts';
 import type { LiveMaps } from '../provider/types.ts';
 import { stepWords } from '../../../../lib/words/steps.ts';
-import type { PastRun } from './queries.ts';
+import type { PastRun, TestRun } from './queries.ts';
 import type { Board, Loop, Project, Step } from './types.ts';
 
 type AutoRow = CapMap['automations.list']['out']['automations'][number];
@@ -12,6 +12,19 @@ const word = (status: string): string =>
   status === 'succeeded' ? 'Succeeded' : status === 'failed' ? 'Failed' : status === 'waiting' ? 'Waiting' : status === 'stopped' ? 'Stopped' : 'Running';
 
 const groupOf = (a: AutoRow): string => a.groupId ?? (a.kind === 'space' ? 'space' : 'mine');
+
+const OVER = new Set(['succeeded', 'failed', 'stopped', 'cancelled', 'waiting']);
+
+type TestStep = CapMap['runs.steps']['out']['steps'][number];
+
+/** What one step of a test came to, in a person's words. A step still going says nothing yet. */
+const cameTo = (s: TestStep): string =>
+  s.state === 'succeeded' ? 'Passed.' : s.state === 'skipped' ? 'Skipped.' : s.state === 'waiting' ? 'Would wait here.' : s.state === 'failed' || s.state === 'stopped' ? (s.error?.message ?? 'Stopped here.') : '';
+
+function testRun(steps: TestStep[], status: string): TestRun {
+  const bad = status === 'failed' || status === 'stopped' || status === 'cancelled';
+  return { state: !OVER.has(status) ? 'running' : bad ? 'stopped' : 'passed', lines: Object.fromEntries(steps.map((s) => [s.step, cameTo(s)])) };
+}
 
 function toLoop(a: AutoRow): Loop {
   return {
@@ -78,7 +91,7 @@ export const maps: LiveMaps = {
       cap: 'automations.get',
       input: (i) => ({ automationId: (i as { id: string }).id }),
       out: (raw) => ({
-        steps: (raw as CapMap['automations.get']['out']).automation.definition.nodes.map((n, i): Step => ({ t: stepWords(n, undefined, i + 1), ex: n.key === 'ai' || n.ai !== undefined ? 0 : 1 })),
+        steps: (raw as CapMap['automations.get']['out']).automation.definition.nodes.map((n, i): Step => ({ id: n.id, t: stepWords(n, undefined, i + 1), ex: n.key === 'ai' || n.ai !== undefined ? 0 : 1 })),
       }),
     },
     'run.runs': {
@@ -90,6 +103,12 @@ export const maps: LiveMaps = {
           .map((x): PastRun => ({ id: x.id, at: x.startedAt, status: x.status, ...(x.summary ? { summary: x.summary } : {}), ...(x.waitReason ? { waitReason: x.waitReason } : {}) })),
       }),
     },
+    'run.testSteps': {
+      cap: 'runs.steps',
+      input: (i) => ({ runId: (i as { runId: string }).runId, limit: 500 }),
+      also: { cap: 'runs.get', input: (i) => ({ runId: (i as { runId: string }).runId }) },
+      out: (raw, _input, also) => testRun((raw as CapMap['runs.steps']['out']).steps, (also as CapMap['runs.get']['out']).run.status),
+    },
     'run.reads': {
       cap: 'automations.get',
       input: (i) => ({ automationId: (i as { id: string }).id }),
@@ -97,6 +116,11 @@ export const maps: LiveMaps = {
     },
   },
   act: {
+    'run.test': {
+      cap: 'automations.test',
+      input: (i) => ({ automationId: (i as { id: string }).id }),
+      out: (raw) => ({ runId: (raw as CapMap['automations.test']['out']).runId }),
+    },
     'run.pause': {
       cap: 'automations.set_enabled',
       input: (i) => ({ automationId: (i as { id: string }).id, enabled: !(i as { paused: boolean }).paused }),

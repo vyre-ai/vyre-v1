@@ -2,6 +2,7 @@
 // owner floor and the agent's own rule), the fixed summary line of a hold, and the exact preview blocks.
 // Durable tables: migrations/0001_gate_holds.sql. Every statement names only gate_* tables (ctx.db refuses anything else, ARCH B2).
 // The act kinds below mirror manifests/gate.ts gateActs (frozen, ruling 9); the contract test of this module compares them.
+import { forumPostRows } from "../../lib/forum-post-rows.ts";
 import { placeShort, type HoldPlace } from "../../lib/hold-places.ts";
 import { agentStanding } from "../../lib/agent-asker.ts";
 import { holdShort, holdTitle, visibleAddress } from "../../lib/hold-words.ts";
@@ -828,6 +829,9 @@ export function rawSecretIn(input: unknown, path = ""): string | null {
   return null;
 }
 
+/** The steps that put words where others read them. */
+export const isWords = (cap: string): boolean => cap === "forum.post" || cap === "forum.reply";
+
 /** One input value as a line on the card: text as it is, anything else as compact JSON. */
 const shown = (v: unknown): string => (typeof v === "string" ? v : v === undefined ? "" : JSON.stringify(v));
 
@@ -852,6 +856,7 @@ export function askBlocks(o: {
   agentName: string;
   capName: string;
   input: unknown;
+  calls?: readonly string[] | undefined;
 }): { type: string; v: number; data: unknown }[] {
   const rows: [string, string][] = [
     ["What happens", o.what],
@@ -859,7 +864,10 @@ export function askBlocks(o: {
     ["Runs as", "You, once, exactly as shown"],
     ["Tool", o.capName],
   ];
-  const inputs: [string, string][] = isObj(o.input)
+  // a post or a reply is shown to its last word: what a person does not see they can not say yes to
+  const inputs: [string, string][] = isObj(o.input) && isWords(o.capName)
+    ? forumPostRows(o.input, o.calls).map((r) => [r.label, r.text])
+    : isObj(o.input)
     ? flatRows(o.input).filter(([k]) => k !== "idempotencyKey")
     : [["input", cut(shown(o.input), 400)]];
   // the first block also carries { act, cap, input } like every hold's preview, so the chat's approval card reads it the same way, plus `ask` for its own first line

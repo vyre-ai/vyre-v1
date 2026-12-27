@@ -8,7 +8,7 @@ import type { LicenseBody } from "../src/license/file.ts";
 import { createLicenseKeeper } from "../src/license/keeper.ts";
 import type { LicenseNotice } from "../src/license/keeper.ts";
 import type { KeyValue } from "../src/license/keys.ts";
-import { mayStart, startsWork, stateAt } from "../src/license/rule.ts";
+import { mayStart, onlyEnds, startsWork, stateAt } from "../src/license/rule.ts";
 
 const vyre = ed25519Pair();
 const other = ed25519Pair();
@@ -233,6 +233,25 @@ test("with no license nobody gets an AI answer, though finishing one's own work 
   assert.equal(keeper.gate({ cap: "tasks.complete", effects: "write", caller: "person" }).ok, true);
   keeper.install(issue());
   assert.equal(askAi("person"), true);
+});
+
+test("with no license a person ticks off, dismisses, cancels and pauses; the same calls still start nothing", () => {
+  const { keeper } = space();
+  const press = (cap: string, input: unknown, caller = "person", step = false) =>
+    keeper.gate({ cap, effects: "write", caller, step, ends: onlyEnds(cap, input) }).ok;
+  for (const action of ["complete", "dismiss", "cannot", "cancel"]) {
+    assert.equal(press("tasks.act", { action }), true, action);
+    assert.equal(press("tasks.act", { action }, "agent"), false, `${action}, by an agent`);
+    assert.equal(press("tasks.act", { action }, "service"), false, `${action}, by a service somebody made`);
+    assert.equal(press("tasks.act", { action }, "person", true), false, `${action}, in an automation`);
+  }
+  for (const action of ["approve", "answer", "resolved", "start", "submit", "reopen", "reject", "send_back", "Complete", "", undefined, ["complete"]])
+    assert.equal(press("tasks.act", { action }), false, String(action));
+  assert.equal(press("automations.set_enabled", { enabled: false }), true);
+  assert.equal(press("automations.set_enabled", { enabled: false }, "agent"), false);
+  for (const enabled of [true, undefined, null, 0, "", "false"]) assert.equal(press("automations.set_enabled", { enabled }), false, String(enabled));
+  for (const input of [undefined, null, "complete", 7]) assert.equal(press("tasks.act", input), false, String(input));
+  assert.equal(press("tasks.create", { action: "complete", enabled: false }), false, "the words mean something only in their own call");
 });
 
 test("a person can report a problem with no license, and that opens nothing else", () => {

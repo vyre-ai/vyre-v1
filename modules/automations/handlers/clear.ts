@@ -519,9 +519,12 @@ async function runStory(
   };
   let status = "running";
   let steps: StepRow[] = [];
+  let untold = false; // the steps are not shown to an agent that may not see what the Run read
   try {
     status = ((await ctx.call!("runs.get", { runId })) as { run?: { status?: string } } | null)?.run?.status ?? status;
-    steps = ((await ctx.call!("runs.steps", { runId, limit: 500 })) as { steps?: StepRow[] } | null)?.steps ?? [];
+    const log = (await ctx.call!("runs.steps", { runId, limit: 500 })) as { steps?: StepRow[]; closed?: boolean } | null;
+    steps = log?.steps ?? [];
+    untold = log?.closed === true && steps.length === 0;
   } catch {
     return { verdict: "ran", line: "Started", checks: [{ ok: true, line: "It started a run" }] };
   }
@@ -570,8 +573,9 @@ async function runStory(
     return {
       verdict: "stopped",
       line: "Stopped by a person",
-      checks: [started, { ok: false, line: `${done} of ${total} steps ran`, detail: "Someone stopped this run." }],
+      checks: [started, clean({ ok: false, line: untold ? "Someone stopped this run." : `${done} of ${total} steps ran`, detail: untold ? undefined : "Someone stopped this run." })],
     };
+  if (untold) return { verdict: "ran", line: "Ran", checks: [started, { ok: true, line: "It finished" }] };
   // finished: did it reach the end, or did a step end it early?
   const lastRan = ran[ran.length - 1];
   const lastNode = lastRan ? order.find((n) => n.id === lastRan.step) : undefined;

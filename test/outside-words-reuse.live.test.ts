@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { ok } from "./support/model-space.ts";
-import { bodies, chat, forNoah, key, NOT_OPEN, noahsTasks, shared, turn, world } from "./support/words-world.ts";
+import { bodies, chat, forNoah, key, letIn, NOT_OPEN, noahsTasks, shared, turn, world } from "./support/words-world.ts";
 import type { Call } from "./support/words-world.ts";
 
 test("a private chat read the closed task and opened the connection: the room next to it still works, and the private chat stays shut", { timeout: 110_000 }, () =>
@@ -32,11 +32,15 @@ test("a room opened the connection: a private chat that read the closed task on 
 
 test("a private chat opened the connection: an answer in the room with closed words in it does not reach Noah", { timeout: 110_000 }, () =>
   world(async (w) => {
-    const [priv, room] = [await chat(w), await chat(w, true)];
-    await turn(w, priv, ["tasks_get", { taskId: w.closed }]);
-    const said = await turn(w, room, ["tasks_get", { taskId: w.closed }]);
+    const [priv, room] = [await chat(w), await chat(w)];
+    const read: Call = ["tasks_get", { taskId: w.closed }];
+    await turn(w, priv, read);
+    assert.match(await turn(w, room, read), /310k/, "the agent knows it from when the owner was alone in the room");
+    await letIn(w, room);
+    const said = await turn(w, room);
     shared(w, priv, room);
-    assert.doesNotMatch(said, /310k/, "the room's answer is judged by who is in the room");
+    assert.match(said, /privately/, "the room's answer is judged by who is in the room now");
+    assert.doesNotMatch(await turn(w, room, read), /310k/, "and it does not open it again there");
     assert.doesNotMatch((await bodies(w, w.noah.token, room)).join("\n"), /310k/);
     assert.match(await turn(w, room, forNoah(w, "Walk away at 310k")), /not_open_to_everyone|can not answer that here|sent you the details privately/);
     assert.doesNotMatch(await noahsTasks(w), /310k/);

@@ -1,6 +1,6 @@
 // What the room listens to for one open thread: the turns being written (the stream), the live turns read, the thread's messages, the thread list, and a gentle re-read on the host's clock for
 // a runtime that is not told of every change (a reply that has arrived must show without a reload). One that is told looks once more after opening, for what came while the page was still
-// connecting, and then only after the helpers while something works. Returns what to call to stop listening.
+// connecting, and then only after the helpers while something works and after a reply shown as being written. Returns what to call to stop listening.
 import { VIEWING_MS, keepViewing } from "./opened.ts";
 import type { SurfaceCtx } from "../surface.ts";
 import type { Crew } from "./queries.ts";
@@ -23,7 +23,13 @@ export interface Heard {
 
 export function watchThread(ctx: SurfaceCtx, list: { name: string; input: unknown }, id: string, ok: () => boolean, h: Heard): (() => void)[] {
   const stream = ctx.data.stream("session.turns", { thread: id }, { frame: (f) => ok() && h.frame(f), state: () => undefined });
-  const live = (v: unknown): void => h.live(Array.isArray(v) ? (v[0] as { by: string; text: string } | undefined) : undefined);
+  // somebody is shown as writing: the reply can end without this page being told, so that is asked again at each tick
+  let writing = false;
+  const live = (v: unknown): void => {
+    const t = Array.isArray(v) ? (v[0] as { by: string; text: string } | undefined) : undefined;
+    writing = !!t;
+    h.live(t);
+  };
   const crew = (c: unknown): void => {
     if (ok()) h.crew((c ?? null) as Crew | null);
   };
@@ -37,6 +43,7 @@ export function watchThread(ctx: SurfaceCtx, list: { name: string; input: unknow
       if (stopped || !ok()) return;
       if (looked && ctx.data.follows) {
         if (h.busy()) void readCrew();
+        if (writing) void ctx.data.get("room.live", { thread: id }).then((l) => !stopped && ok() && l && live(l), () => undefined);
         tick();
         return;
       }

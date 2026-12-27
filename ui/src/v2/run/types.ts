@@ -10,6 +10,8 @@ export interface Project {
 }
 
 export interface Step {
+  /** Its id in a kept automation: a test says what each step came to by it. */
+  id?: string;
   t: string;
   /** 1 when the step runs the same way every time ("Exact"); 0 when an agent decides. */
   ex: 0 | 1;

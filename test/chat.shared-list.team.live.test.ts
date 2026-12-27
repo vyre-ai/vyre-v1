@@ -29,7 +29,7 @@ test("Team: in a channel a search leaves out what only the asker may open, answe
     if (!m) return;
     if (m[1] === "search_query") yield* run("tool_search", { query: "search_query search everything" });
     const r = yield* run(m[1]!, JSON.parse(m[2]!));
-    got.push(JSON.stringify(r.content).slice(0, 900));
+    got.push(JSON.stringify(r.content));
     yield { type: "text", text: "Here is the list." };
   });
   const ownerToken = { v: "" };
@@ -95,7 +95,7 @@ test("Team: in a channel a search leaves out what only the asker may open, answe
     assert.equal(first.posted, "Here is the list.", "the answer is posted in the channel");
     assert.ok(!first.got.includes(solo) && !first.got.includes("4100"), "nothing of the private chat reaches the agent here: " + first.got);
     assert.match(first.got, /Order tile samples/, "what everybody there may open is still given");
-    assert.match(first.got, /leftOut/, "the agent is told the list is not whole");
+    assert.ok(!/leftOut|not shown/.test(first.got), "the agent is not told that something is missing: it could test guesses with it");
 
     const second = await say(room, 'search_query {"q":"tile"}', "sl-2");
     assert.equal(second.posted, "Here is the list.");
@@ -112,7 +112,7 @@ test("Team: in a channel a search leaves out what only the asker may open, answe
 
     // alone with the agent the same search is whole
     const alone = await say(solo, 'search_query {"q":"tile"}', "sl-3");
-    assert.ok(!alone.got.includes("leftOut"), alone.got);
+    assert.ok(alone.got.includes(solo) && !/leftOut|not shown/.test(alone.got), alone.got);
   } finally {
     await stop(d);
   }

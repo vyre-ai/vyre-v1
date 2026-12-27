@@ -19,6 +19,8 @@ export interface Audience {
   project?: string;
   /** The public channel it is, or hangs under. Whoever may open that reads it: everybody in the company, but not a guest of some other chat. */
   channel?: string;
+  /** An answer from here lands as a comment on this record. It counts as read by the whole company, but whoever reads it there can open the record. */
+  record?: string;
   /** It is, or hangs under, an invite-only channel: closed whoever is in it now, also when that is one person. */
   invite?: true;
   /** A fact kept for a place (rule 1): the chat it was learned in. Who may read it is whoever may open that chat NOW, not who could when it was written. */
@@ -109,7 +111,7 @@ export async function chatAudience(call: Call, threadId: string): Promise<Audien
     let t = ((await call("threads.get", { threadId })) as { thread?: ThreadOut }).thread;
     if (!t) return SPACE_WIDE;
     for (const p of people(t)) seen.add(p);
-    if (postsShared(t)) return { space: true, people: [...seen] };
+    if (postsShared(t)) return { space: true, people: [...seen], record: t.recordId! };
     for (let i = 0; i < 8 && t.parentThreadId && !t.channelId; i++) {
       const up: ThreadOut | undefined = (
         (await call("threads.get", { threadId: t.parentThreadId })) as { thread?: ThreadOut }
@@ -117,7 +119,7 @@ export async function chatAudience(call: Call, threadId: string): Promise<Audien
       if (!up) return SPACE_WIDE;
       t = up;
       for (const p of people(t)) seen.add(p);
-      if (postsShared(t)) return { space: true, people: [...seen] };
+      if (postsShared(t)) return { space: true, people: [...seen], record: t.recordId! };
     }
     if (t.channelId || t.kind === "channel") {
       if (!t.channelId) return { space: true, people: [...seen] };

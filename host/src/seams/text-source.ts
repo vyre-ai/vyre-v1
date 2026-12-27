@@ -11,7 +11,7 @@ import { pointer } from "../routes/resource.ts";
 import { mintId } from "../../../lib/ids.ts";
 import { alwaysOutside, fromOutside, madeAt, outsideChats } from "../../../lib/text-from.ts";
 import { holding, writtenBehind } from "../../../lib/page-files.ts";
-import { ARRIVALS, CHAT_COPIES } from "../../../lib/outside.ts";
+import { ARRIVALS, CHAT_COPIES, onlyUses } from "../../../lib/outside.ts";
 import { GUEST_CAPS } from "../../../kernel/src/authorize/guest-caps.ts";
 
 type Announced = Pick<EventEnvelope, "type" | "entity" | "entityId" | "payload">;
@@ -151,6 +151,7 @@ export function createTextSource(d: TextSourceDeps): TextSource {
     },
     begin(cap, input, seed) {
       const arrival = seed.outside ?? (seed.principal.kind === "actor" || ARRIVALS.has(cap.name) || newsOfGuest(cap.name, input) ? cap.name : undefined);
+      if (arrival === undefined && onlyUses(cap.name, input)) return null;
       // a stranger's words are no chat's own, also when an agent let them in
       const thread = arrival === undefined ? (seed.from ?? seed.thread ?? null) : null;
       const own = thread ? d.threads(thread) : [];
@@ -228,7 +229,7 @@ export function createTextSource(d: TextSourceDeps): TextSource {
       const source = kept.length ? fromOutside(d.db, [...idsIn(input)].filter((i) => !WHO.test(i) && !PLACE.test(i) && !i.startsWith("thr_"))).values().next().value : undefined;
       if (source) for (const i of kept) d.db.run(`INSERT OR IGNORE INTO gate_text_source (id, source, thread_id, at) VALUES (?, ?, ?, ?)`, i, source, null, d.now());
       const chat = seed.into ?? (seed.principal.kind === "agent" ? seed.thread : undefined);
-      if (!chat) return;
+      if (!chat || (seed.keyTake && onlyUses(cap.name, input))) return;
       const own = d.threads(chat);
       if (showsGuestName(input, output)) return d.mark(own, `text:${cap.name}`);
       const ids = idsIn(input);

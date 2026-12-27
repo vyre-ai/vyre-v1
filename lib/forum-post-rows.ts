@@ -3,8 +3,11 @@ import { visibleWords } from "./visible-text.ts";
 
 const MARK: Record<string, string> = { idea: "Idea", fun: "Fun" };
 
-export function forumPostRows(input: Record<string, unknown>): { label: string; text: string }[] {
+/** `calls`: the names of whoever the post names, for a caller that can read them. A called agent starts work, so the person sees who it is. */
+export function forumPostRows(input: Record<string, unknown>, calls?: readonly string[]): { label: string; text: string }[] {
   const row = (label: string, v: unknown): { label: string; text: string }[] => (typeof v === "string" && v !== "" ? [{ label, text: visibleWords(v) }] : []);
   const choices = Array.isArray(input["choices"]) ? input["choices"].map(String).join("\n") : "";
-  return [...row("Post", input["body"]), ...row("Longer part", input["more"]), ...row("Choices", choices), ...row("Marked as", MARK[String(input["mark"])])];
+  const named = calls ?? (Array.isArray(input["mentions"]) ? input["mentions"].map((m) => String((m as { id?: unknown })?.id)) : []);
+  const results = Array.isArray(input["jobs"]) && input["jobs"].length > 0 ? JSON.stringify(input["jobs"]) : "";
+  return [...row("Post", input["body"]), ...row("Longer part", input["more"]), ...row("Choices", choices), ...row("Marked as", MARK[String(input["mark"])]), ...row("Calls", named.join(", ")), ...row("Skill", input["skill"]), ...row("Results on past jobs", results)];
 }

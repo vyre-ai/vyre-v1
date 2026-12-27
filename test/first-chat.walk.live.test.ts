@@ -32,8 +32,8 @@ interface Screen {
 }
 
 const screens: Record<string, Screen> = {
-  computer: { size: { width: 1440, height: 900 }, home: "input.x7-field", chat: "#rm-field", send: "[data-act=send]", row: ".msg[data-mk]", words: ".bub, .md", own: ".mine" },
-  phone: { size: { width: 390, height: 844 }, home: "input[data-in=draft]", chat: "[data-in=draft]", send: "[data-a=send]", row: ".ms", words: ".ms-t", own: ".me" },
+  computer: { size: { width: 1440, height: 900 }, home: ".x7-field", chat: "#rm-field", send: "[data-act=send]", row: ".msg[data-mk]", words: ".bub, .md", own: ".mine" },
+  phone: { size: { width: 390, height: 844 }, home: "[data-in=draft]", chat: "[data-in=draft]", send: "[data-a=send]", row: ".ms", words: ".ms-t", own: ".me" },
 };
 
 for (const [name, s] of Object.entries(screens)) {

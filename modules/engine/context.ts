@@ -18,6 +18,8 @@ import type { ChatCall } from "./into-chat.ts";
 import { answeredMessages } from "./answered-message.ts";
 import { INSTRUCTIONS_PAGE } from "../../lib/project-instructions.ts";
 import { ownInstructions, projectInstructions } from "./project-page.ts";
+import { TASK_CLOSED, closedFor, goalClosed, placeOfGoal, wordless } from "./closed-here.ts";
+import type { ClosedHere } from "./closed-here.ts";
 
 type Call = ChatCall;
 type Obj = Record<string, unknown>;
@@ -72,8 +74,12 @@ export interface ContextDeps {
   cacheMs?: number;
   /** One read gives up after this long. Default 1500 ms. */
   readMs?: number;
-  /** Text for the one turn after a model switch (taken once): the engine the chat moved from and the summary it starts from. */
-  handoff?: (threadId: string, agentId?: string) => string | undefined;
+  /** What an agent that takes over is told: noted for its next turn (taken once), or read from who answered last (handover.ts). */
+  handoff?: (threadId: string, agentId: string, now: { turnId: string; driver?: string }) => string | undefined;
+  /** The project a task or a folder is in, for a chat that names no project itself. It only says which one: what is read there is read as the asker. */
+  projectOver?: (of: { taskId?: string; folderId?: string }) => string | undefined;
+  /** What somebody in the chat may not open is not named to the agent (closed-here.ts). Absent: everything the asker may see is. */
+  closedHere?: ClosedHere;
 }
 
 /** Messages kept word for word once a summary stands for the older ones (the handoff and rollover rule: the last 20 turns). */
@@ -336,7 +342,7 @@ export function taskSection(
   const out: string[] = [
     `The task below (taskId ${String(t["id"])}, ${state.replace("_", " ")}). It is this turn's task: every baton call names this taskId.`,
   ];
-  words.push(`Title: ${one(t["title"], 120)}`);
+  if (t["title"] !== undefined) words.push(`Title: ${one(t["title"], 120)}`);
   const seat = mine.includes(turn) ? turn : undefined;
   // the person who is asking is the Assigned: their own Assistant, or any agent acting for them, does the work as them (the Gate still holds what leaves Vyre)
   const forAsker =
@@ -508,8 +514,8 @@ export function takeHandoff(threadId: string, agentId?: string): string | undefi
 export function createContextBuilder(d: ContextDeps) {
   const cache: ReadCache = new Map();
   return {
-    build: (input: TurnInput): Promise<TurnContext> =>
-      turnBuilder({ ...d, call: intoChat(d.call, input.threadId) }, cache, keptFor(input), d.call).build(input),
+    build: (input: TurnInput, driver?: string): Promise<TurnContext> =>
+      turnBuilder({ ...d, call: intoChat(d.call, input.threadId) }, cache, keptFor(input), d.call).build(input, driver),
   };
 }
 
@@ -645,9 +651,10 @@ function turnBuilder(d: ContextDeps, cache: ReadCache, chat: string, lookUp: Cal
     scopeType: string | undefined,
     scopeId: string | undefined,
     asker: string,
+    shut: (type: string, id: string) => Promise<boolean>,
   ): Promise<string | undefined> {
     if (!scopeType || !scopeId) return undefined;
-    const title = await scopeTitle(scopeType, scopeId, asker);
+    const title = (await shut(scopeType, scopeId)) ? undefined : await scopeTitle(scopeType, scopeId, asker);
     return `about ${scopeType} ${scopeId}${title ? ` "${one(title, 80)}"` : ""}`;
   }
 
@@ -806,7 +813,7 @@ function turnBuilder(d: ContextDeps, cache: ReadCache, chat: string, lookUp: Cal
     return framed();
   }
 
-  async function build(input: TurnInput): Promise<TurnContext> {
+  async function build(input: TurnInput, driver?: string): Promise<TurnContext> {
     const asker = input.asker;
     const agentId = input.agent.id;
     const [reviewerOut, screen, summary, agentOut, thread, nameMap, space, routines, zone, waits, computers] =
@@ -880,11 +887,23 @@ function turnBuilder(d: ContextDeps, cache: ReadCache, chat: string, lookUp: Cal
     const kind = str(th?.["kind"]) ?? "chat";
     // a thread of a project is about that project even when nothing else scopes it: a tagged agent is told the goal it joins
     const projectId = str(th?.["projectId"]);
+    const shut = closedFor(d.closedHere, input.threadId, asker, readMs);
     const scope = await scopeLine(
       str(th?.["scopeType"]) ?? (projectId ? "project" : undefined),
       str(th?.["scopeId"]) ?? projectId,
       asker,
+      shut,
     );
+    const ownProject = projectId ?? (str(th?.["scopeType"]) === "project" ? str(th?.["scopeId"]) : undefined);
+    // a job's chat knows only its task, and an old chat that was brought in only its folder: the project is the one these are in
+    const folderId = str(th?.["folderId"]);
+    const overProject =
+      ownProject === undefined && (taskId ?? folderId) !== undefined
+        ? d.projectOver?.({ ...(taskId ? { taskId } : {}), ...(folderId ? { folderId } : {}) })
+        : undefined;
+    // named only when everybody here can open it: an id alone would tell them it is there
+    const overTitle = overProject === undefined || (await shut("project", overProject)) ? undefined : await scopeTitle("project", overProject, asker);
+    const over = overProject !== undefined && overTitle !== undefined ? { id: overProject, line: `about project ${overProject} "${one(overTitle, 80)}"` } : undefined;
     // what the chat is about is named in its first words
     const about: Read[] = [
       ...(str(th?.["scopeType"]) && str(th?.["scopeId"]) ? [{ type: str(th?.["scopeType"])!, id: str(th?.["scopeId"])! }] : []),
@@ -900,7 +919,7 @@ function turnBuilder(d: ContextDeps, cache: ReadCache, chat: string, lookUp: Cal
           : kind === "thread"
             ? "a thread"
             : "a chat";
-    const hereLabels = `${title ? `called "${one(title, 80)}"` : ""}${title && scope ? ", " : ""}${scope ?? ""}`;
+    const hereLabels = [title ? `called "${one(title, 80)}"` : undefined, scope, over?.line].filter((x) => x !== undefined).join(", ");
     const hereLine =
       hereLabels === ""
         ? `threadId ${input.threadId}. This is ${hereKind}.`
@@ -973,7 +992,7 @@ function turnBuilder(d: ContextDeps, cache: ReadCache, chat: string, lookUp: Cal
     // any chat can start a crew: the agent is told how, in the person's words ("start two teammates"), so it never needs a tool name from them and never asks them to set anything up first
     if (kind === "chat") {
       const projectId = str(th?.["scopeType"]) === "project" ? str(th?.["scopeId"]) : undefined;
-      const mates2 = projectId
+      const mates2 = projectId && !(await shut("project", projectId))
         ? arr<Obj>((await read<Obj>("projects.teammates.list", { projectId }, asker))?.["teammates"]).filter(
             (m) => str(m["agentId"]) && str(m["agentId"]) !== agentId,
           )
@@ -1014,7 +1033,7 @@ function turnBuilder(d: ContextDeps, cache: ReadCache, chat: string, lookUp: Cal
       "unknown",
       ownInstructions(await read("memory.page.get", { title: INSTRUCTIONS_PAGE, layer: "person", threadId: input.threadId }, asker)),
     );
-    const ofProject = projectId ?? (str(th?.["scopeType"]) === "project" ? str(th?.["scopeId"]) : undefined);
+    const ofProject = ownProject ?? over?.id;
     if (ofProject)
       add(
         "project",
@@ -1033,7 +1052,12 @@ function turnBuilder(d: ContextDeps, cache: ReadCache, chat: string, lookUp: Cal
     );
     // the answered message may stand in the chat this one hangs on
     const above = answered === "" ? undefined : str(th?.["parentThreadId"]);
-    add("here", false, above ? [...about, { type: "thread", id: above }] : about, answered === "" ? hereLine : `${hereLine}\n\n${answered}`);
+    const hereFrom: Read[] = [
+      ...about,
+      ...(over ? [{ type: "project", id: over.id }] : []),
+      ...(above ? [{ type: "thread", id: above }] : []),
+    ];
+    add("here", false, hereFrom, answered === "" ? hereLine : `${hereLine}\n\n${answered}`);
 
     // the person: their profile as this chat's audience allows (public always, private only when nobody else reads the chat), and the public profile of the others here
     add(
@@ -1169,16 +1193,17 @@ function turnBuilder(d: ContextDeps, cache: ReadCache, chat: string, lookUp: Cal
     if (taskId) {
       const t = await taskOf(taskId, asker, true);
       if (t) {
-        const answers = await answersOf(t, asker);
-        add("task", false, answers.length > 0 ? "unknown" : [{ type: "task", id: taskId }], taskSection(t, agentId, nameMap, answers, asker));
+        const closed = await shut("task", taskId);
+        const answers = closed ? [] : await answersOf(t, asker);
+        add("task", false, answers.length > 0 ? "unknown" : [{ type: "task", id: taskId }], closed ? `${taskSection(wordless(t), agentId, nameMap, [], asker)}\n${TASK_CLOSED}` : taskSection(t, agentId, nameMap, answers, asker));
       }
       goalTask = t;
     }
     const goalOfTask = str(((goalTask?.["workingNotes"] ?? {}) as Obj)["goal.id"]);
     const theGoal = goalId ?? goalOfTask;
     if (theGoal) {
-      const b = await read<Obj>("goals.brief", { goalId: theGoal, agentId }, asker);
-      const text = str(b?.["text"]);
+      const place = d.closedHere ? placeOfGoal((await read<Obj>("goals.get", { goalId: theGoal }, asker))?.["goal"] as Obj | undefined) : undefined;
+      const text = place && (await shut(place.type, place.id)) ? goalClosed(theGoal) : str((await read<Obj>("goals.brief", { goalId: theGoal, agentId }, asker))?.["text"]);
       if (text)
         add(
           "goal",
@@ -1301,7 +1326,7 @@ function turnBuilder(d: ContextDeps, cache: ReadCache, chat: string, lookUp: Cal
         "here",
         `${cutTo(older, 8_000)}\nThe full transcript is chats/${input.threadId}/transcript.md; transcript_search finds an exact line.`,
       );
-    const taken = d.handoff?.(input.threadId, agentId);
+    const taken = d.handoff?.(input.threadId, agentId, { turnId: input.turnId, ...(driver ? { driver } : {}) });
     if (taken) {
       // the agent is about to forget: it gets the chat's page with what it was told (never more than the person it answers may read)
       const page = back === undefined ? str((await read<Obj>("chat.transcript.brief", { threadId: input.threadId, forAgent: true }, asker))?.["text"]) : undefined;
@@ -1390,7 +1415,7 @@ export function withTurnContext(
           (async function* () {
             let context: TurnContext | undefined;
             try {
-              context = await b.build(input);
+              context = await b.build(input, spec.account?.driver);
             } catch {
               context = undefined;
             }

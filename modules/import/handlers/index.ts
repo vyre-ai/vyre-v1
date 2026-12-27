@@ -14,6 +14,7 @@ import {
   sessionsImport,
   sessionsList,
   sessionsRename,
+  sessionsFileWaiting,
 } from "./sessions.ts";
 
 export const handlers = {
@@ -33,6 +34,7 @@ export const handlers = {
   "sessions.get": sessionsGet,
   "sessions.import": sessionsImport,
   "sessions.import_folder": sessionsImportFolder,
+  "sessions.file_waiting": sessionsFileWaiting,
   "sessions.continue": sessionsContinue,
   "sessions.rename": sessionsRename,
   "sessions.archive": sessionsArchive,

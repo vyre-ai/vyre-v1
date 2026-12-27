@@ -104,9 +104,9 @@ function which(ctx: ForumCtx, found: TopicRow[]): never {
   });
 }
 
-/** An agent writes a topic only for its person. */
+/** An agent writes a topic only for its person, unless the door has checked this post. */
 function allowed(ctx: ForumCtx, t: TopicRow): TopicRow {
-  if (agentBound(ctx) && t.audience !== "me")
+  if (agentBound(ctx) && t.audience !== "me" && ctx.postsWide !== true)
     raise(ctx, "permission.no_grant", "More people would see this than saw what it came from. Post it in a topic only for your person, and they can post it wider.");
   return t;
 }

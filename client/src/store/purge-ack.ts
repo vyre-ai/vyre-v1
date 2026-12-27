@@ -2,6 +2,8 @@
 // finished without errors (a failed wipe throws and nothing is acknowledged: data left behind is not a purge), once per device and epoch, and retried with a growing delay when the server cannot
 // be reached; the wipe itself never waits on it. The client never imports sync: the wipe is passed in as a function.
 
+import { sleep } from "../sleep.ts";
+
 export const PURGE_ACK_CAPABILITY = "devices.purge_ack" as const;
 
 export interface PurgeAckOpts {
@@ -27,7 +29,7 @@ export function createPurgeAcker(
 ): PurgeAcker {
   const backoff = o.backoffMs ?? defaultBackoff;
   const max = o.maxTries ?? 8;
-  const sleep = o.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const wait = o.sleep ?? sleep;
   const seen = new Map<string, { tries: number; acked: boolean; running: Promise<void> | null }>();
   const keyOf = (d: string, e: number): string => `${d}\u0000${e}`;
 
@@ -38,7 +40,7 @@ export function createPurgeAcker(
         await call(PURGE_ACK_CAPABILITY, { deviceId });
         st.acked = true;
       } catch {
-        if (st.tries < max) await sleep(backoff(st.tries));
+        if (st.tries < max) await wait(backoff(st.tries));
       }
     }
   }

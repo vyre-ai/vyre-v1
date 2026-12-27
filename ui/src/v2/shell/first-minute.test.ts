@@ -153,7 +153,9 @@ const press = async (s: Opened, q: string): Promise<void> => {
 t("pressing an agent opens your main chat with them, ready to type", async (s) => {
   await press(s, "Otto");
   await s.waitFor(".v2-room .rm-comp");
-  assert.equal(await s.text(".x7-capnm b"), "Otto");
+  // a chat with no topic yet: the path names the agent, once
+  assert.equal(await s.text('.x7-path [data-act="crumb-agent"]'), "Otto");
+  assert.equal(await s.count(".x7-capnm"), 0);
   assert.match((await s.page.evaluate<string>(`document.querySelector('.v2-room textarea, .v2-room .rm-comp input').placeholder`)), /Otto/);
   const calls = await s.calls();
   assert.ok(calls.some((c) => c.name === "shell.chat.main"), "their main chat was asked for");

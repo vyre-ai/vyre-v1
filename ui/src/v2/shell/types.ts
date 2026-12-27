@@ -95,6 +95,10 @@ export interface Hit {
   id: string;
   title: string;
   sub: string;
+  /** The heading this row stands under, when it does not belong to the rows above. */
+  group?: "Imported" | undefined;
+  /** A moved chat nobody has gone on with: picking it goes on with it. */
+  moved?: true | undefined;
   agent?: Agent | undefined;
   person?: Person | undefined;
   icon?: string | undefined;

@@ -4,6 +4,7 @@
 import { highlight } from "../stream/highlight.ts";
 import { createIncrementalMarkdown } from "../stream/markdown.ts";
 import type { Block, Inline } from "../stream/markdown.ts";
+import { MOST_PRESSED, canPress, plainChoice } from "../../../lib/choices.ts";
 import { esc, safeHref, stripBidi } from "./esc.ts";
 import { h, materialize } from "./room/vnode.ts";
 import type { VNode } from "./room/vnode.ts";
@@ -17,6 +18,8 @@ export interface MdOptions {
   name?: (target: string) => VNode | string | null;
   /** A name of a thing that has a window is pressable (act "open-ref", data id and title); only a screen that answers it asks for this. */
   open?: boolean;
+  /** The options an agent offers are buttons (act "pick-option", data text): a press sends those words. Only a screen that answers it asks for this. */
+  choose?: boolean;
   /** The text is still being written: what is unfinished stays open. */
   streaming?: boolean;
 }
@@ -113,7 +116,10 @@ function block(b: Block, o: MdOptions): VNode {
     case "img": return h("p", null, link(b.src, [stripBidi(b.alt) || "Picture"]));
     case "fn": return h("p", { cls: "fn" }, h("sup", null, stripBidi(b.id)), " ", inline(b.inline, o));
     case "hr": return h("hr", null);
-    case "choices": return h("ul", null, b.options.map((t) => h("li", null, stripBidi(t))));
+    case "choices":
+      if (o.choose && b.options.length <= MOST_PRESSED && b.options.every(canPress))
+        return h("div", { cls: "nxts", attrs: { role: "group", "aria-label": "Options" } }, b.options.map(plainChoice).map((t) => h("button", { cls: "nxt", act: "pick-option", data: { text: t }, attrs: { type: "button" } }, t)));
+      return h("ul", null, b.options.map((t) => h("li", null, plainChoice(t))));
     case "math": return code("", b.text, o);
     case "mermaid": return o.code?.("mermaid", b.text, b.closed) ?? code("mermaid", b.text, o);
     case "chart": return o.code?.("chart", b.text, b.closed) ?? code("chart", b.text, o);

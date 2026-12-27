@@ -37,6 +37,7 @@ type In = {
   changes?: Array<string>;
   ends?: "none" | "sent" | "all";
   takeBack?: boolean;
+  pressed?: boolean;
   since?: number;
 };
 ```
@@ -79,6 +80,7 @@ type Out = {
     "named": [
       "example"
     ],
+    "pressed": true,
     "since": 1760000000000,
     "stopped": [
       "example"

@@ -1,6 +1,6 @@
 // What an agent has read in each chat (seams/answer-reads.ts): in modules.db on a running server, so a restart keeps it; in memory where there is no database (unit tests).
 import type { RawDb } from "../ctx/db.ts";
-import { asGiven, asName, isGiven, isName, nameless } from "./answer-names.ts";
+import { asGiven, asHanded, asName, isGiven, isHanded, isName, nameless } from "./answer-names.ts";
 
 export interface KeptRead {
   type: string;
@@ -44,7 +44,7 @@ function opensNow(person: string, r: Thing): boolean | null {
   }
 }
 /** To be asked about again later? Not known counts as yes. */
-const marked = (asker: string, r: Thing): Opened => (opens !== null && asker !== "" && !NOT_ASKED.has(nameless(r).type) && opensNow(asker, r) !== false ? 1 : 0);
+const marked = (asker: string, r: Thing): Opened => (opens !== null && asker !== "" && !isHanded(r) && !NOT_ASKED.has(nameless(r).type) && opensNow(asker, r) !== false ? 1 : 0);
 
 /** Is one of these closed to this person now? Not known counts as closed. */
 export const shutNow = (person: string, reads: readonly (Thing & { others?: boolean; opened?: boolean })[]): boolean =>
@@ -93,11 +93,11 @@ export function keepReads(n: Omit<Note, "resource">, reads: readonly (Note["reso
   const had = new Set(rows.map((r) => `${r.type}:${r.id}`));
   const fresh = new Set<string>();
   // counted apart: a long list of names must not make a chat count as one that read too much
-  const sortOf = (r: { type: string }) => (isName(r) ? "names" : isGiven(r) ? "given" : "words");
-  const room = { names: MAX_PER_CHAT, given: MAX_PER_CHAT, words: MAX_PER_CHAT };
+  const sortOf = (r: { type: string }) => (isName(r) ? "names" : isGiven(r) ? "given" : isHanded(r) ? "handed" : "words");
+  const room = { names: MAX_PER_CHAT, given: MAX_PER_CHAT, handed: MAX_PER_CHAT, words: MAX_PER_CHAT };
   for (const r of rows) room[sortOf(r)] -= 1;
   const unlisted = { type: "*", id: null };
-  const past = { names: asName(unlisted).type, given: asGiven(unlisted).type, words: unlisted.type };
+  const past = { names: asName(unlisted).type, given: asGiven(unlisted).type, handed: asHanded(null).type, words: unlisted.type };
   for (const r of reads) {
     const at = `${r.type}:${r.id ?? ""}`;
     if (!had.has(at) && !fresh.has(at)) {
@@ -113,6 +113,11 @@ export function keepReads(n: Omit<Note, "resource">, reads: readonly (Note["reso
   }
   return fresh;
 }
+
+/** Keep which facts memory put in front of a turn by itself. */
+export const keepHanded = (n: Omit<Note, "resource">, facts: readonly string[]): void => void keepReads(n, facts.map(asHanded), false);
+/** The facts this chat was handed. Null among them: there were more than the list holds. */
+export const handedIn = (thread: string, agent: string): Array<string | null> => everyKept(thread, agent).filter(isHanded).map((r) => r.id);
 
 export function forgetRead(thread: string, agent: string, r: { type: string; id: string }): void {
   if (db)
@@ -150,7 +155,7 @@ export function linkReads(a: string, b: string): void {
 /** Words were put somewhere else: that place now holds what their writer had read, for whoever works there. One way only, as it stands now. */
 export function handOn(from: string, agent: string, to: string, except?: ReadonlySet<string>): void {
   if (from === to) return;
-  for (const r of allKept(from, agent).filter((x) => !except?.has(`${x.type}:${x.id ?? ""}`))) for (const asker of r.askers) put(to, "", { type: r.type, id: r.id ?? "", asker, cleared: 0, opened: r.opened[asker] ?? 0 });
+  for (const r of everyKept(from, agent).filter((x) => !except?.has(`${x.type}:${x.id ?? ""}`))) for (const asker of r.askers) put(to, "", { type: r.type, id: r.id ?? "", asker, cleared: 0, opened: r.opened[asker] ?? 0 });
 }
 
 /** A chat that starts with words of another one (a copy, or one carried on from a message) holds all that agents had read there. What is read in it later stays its own. */
@@ -199,7 +204,9 @@ export function putBack(ids: readonly string[]): void {
 export const keptReads = (thread: string, agent: string): KeptRead[] => allKept(thread, agent).filter((r) => !isName(r) && !isGiven(r));
 
 /** The same, with the names and the memory. */
-export function allKept(thread: string, agent: string): KeptRead[] {
+export const allKept = (thread: string, agent: string): KeptRead[] => everyKept(thread, agent).filter((r) => !isHanded(r));
+
+function everyKept(thread: string, agent: string): KeptRead[] {
   const out = new Map<string, KeptRead>();
   // "cleared" was judged against the readers of the chat it was read in, so from another chat it counts as not cleared
   const kin = kinOf(thread).flatMap((t) => allRowsOf(t).map((r) => ({ ...r, cleared: 0 })));

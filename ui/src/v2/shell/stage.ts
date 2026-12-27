@@ -26,6 +26,8 @@ export interface Pane {
   /** The chat in this window may be renamed by pressing its title; `shown` is which chat said so. */
   renamable?: boolean | undefined;
   shown?: string | undefined;
+  /** The agent this chat is with, as its room says; its name stands before the topic at the top. */
+  withAgent?: { id: string; name: string } | undefined;
   /** The one thing open inside the window (a post in the Forum): it has its own place, and the window stays the same. */
   at?: string | undefined;
   /** What opens it again (history uses this when the window was closed). */

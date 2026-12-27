@@ -6,11 +6,12 @@
 // model refresh; search is lexical, because the module holds no embedding index.
 import { linkReads } from "../../../host/src/seams/answer-reads.ts";
 import { hasOwnPlace } from "../../../lib/asker-place.ts";
-import { stepWords } from "../../../lib/plain-words.ts";
+import { stepClass, stepWords } from "../../../lib/plain-words.ts";
 import { modelName } from "../../../lib/model-names.ts";
 import { briefJob, tierOf } from "../../../lib/model-tiers.ts";
 import { questionBody } from "../../../lib/helper-result.ts";
 import { lastJoin, readFloor } from "./floor.ts";
+import { pageCards } from "./page-cards.ts";
 import { pageTurns } from "./page-words.ts";
 import { callKey } from "../call-key.ts";
 import { buildPage, createTranscript, redact, refreshSummary, transcriptPath } from "../../../agent/src/transcript/index.ts";
@@ -131,10 +132,25 @@ const privateOwner = (ctx: ChatCtx): string =>
  * What a saved call says to a reader of the chat (F51): which step ran, in plain words, never the one-line summary of what it was asked to touch (a file's name or id, a Vault item, a query). The summary
  * is not shared even by the asker's own transcript view; what the call returned stays the asker's private row. Applied when a row is read, so transcripts written before this rule are served the same way.
  */
-export function stepRow(r: Row): Row {
-  return String(r["kind"]) === "tool_call"
-    ? { ...r, content: JSON.stringify(stepWords(String(r["toolName"] ?? ""))) }
-    : r;
+export function stepRow(r: Row, mine?: ReadonlySet<string>): Row {
+  if (String(r["kind"]) !== "tool_call") return r;
+  const name = String(r["toolName"] ?? "");
+  return {
+    ...r,
+    content: JSON.stringify(stepWords(name)),
+    // the tool's own name is for the person whose turn it was; anything shared (the summary) passes no set
+    ...(name !== "" && !mine?.has(String(r["turnId"])) ? { toolName: stepClass(name) } : {}),
+  };
+}
+
+/** The turns of a chat this reader asked for: the ones that keep a private row for them. */
+function turnsAskedBy(ctx: ChatCtx, threadId: string): ReadonlySet<string> {
+  const found = ctx.db.all(
+    'SELECT DISTINCT turnId FROM chat_transcript_row WHERE thread = ? AND "privateTo" = ?',
+    threadId,
+    askerOf(ctx),
+  ) as Row[];
+  return new Set(found.map((r) => String(r["turnId"])));
 }
 
 /** The one row filter of every transcript read: shared rows, and the reader's own private ones. `r` is the row alias. */
@@ -249,9 +265,10 @@ export async function transcriptGet(ctx: ChatCtx, input: { threadId: string; tur
     readFloor(ctx, t),
     ...own.args,
   ) as Row[];
+  const mine = turnsAskedBy(ctx, t.id);
   return {
     turnId: input.turnId,
-    rows: rows.map(stepRow).map((r) => ({
+    rows: rows.map((r) => stepRow(r, mine)).map((r) => ({
       idx: Number(r["idx"]),
       role: String(r["role"]),
       kind: String(r["kind"]),
@@ -279,7 +296,8 @@ export async function transcriptRead(ctx: ChatCtx, input: { threadId: string; fr
     limit + 1,
   ) as Row[];
   const shown = rows.slice(0, limit);
-  const parts = shown.map(stepRow).map((r) => {
+  const mine = turnsAskedBy(ctx, t.id);
+  const parts = shown.map((r) => stepRow(r, mine)).map((r) => {
     const tool = r["toolName"] ? `, ${String(r["toolName"])}` : "";
     return `## #${Number(r["idx"])} ${String(r["role"])} (${String(r["kind"])}${tool}), ${new Date(Number(r["at"])).toISOString()}\n\n${textOf(json(r["content"]))}\n`;
   });
@@ -412,13 +430,13 @@ export async function transcriptBrief(ctx: ChatCtx, input: { threadId: string; f
   ) as Row[];
   const hidden = new Set(answered.map((r) => String(r["toolCallId"])).filter((id) => !seen.has(id)));
   const turns = pageTurns(ctx.db, t.id, floor, rows, (kept) => turnsOf(kept, t.id).turns);
-  return { text: buildPage(turns, { ...(t.title ? { title: t.title } : {}), hidden }) };
+  return { text: buildPage(turns, { ...(t.title ? { title: t.title } : {}), hidden, ...pageCards(ctx.db, t.id, floor) }) };
 }
 
 /** The stored rows of a thread as the agent package's turns: one turn per turn id, in the order written. */
 function turnsOf(rows: Row[], threadId: string): { turns: Turn[]; lastIdx: number[] } {
   const groups = new Map<string, Row[]>();
-  for (const r of rows.map(stepRow)) {
+  for (const r of rows.map((row) => stepRow(row))) {
     const id = String(r["turnId"]);
     const g = groups.get(id);
     if (g) g.push(r);

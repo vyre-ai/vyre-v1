@@ -3,10 +3,11 @@ import test from "node:test";
 import { peekReads } from "../src/seams/answer-reads.ts";
 import { ownChat } from "../src/seams/own-chat.ts";
 
-const gone = ownChat(() => async () => { throw new Error("not yours any more"); }, () => true, {});
+const none = { callAs: async () => undefined, madeIn: () => undefined };
+const gone = ownChat(() => async () => { throw new Error("not yours any more"); }, () => true, {}, none);
 const looked = () => async () => ({ thread: { threadId: "thr_a", starter: "usr_mia" } });
-const mine = ownChat(looked, () => true, {});
-const wasShared = ownChat(looked, () => false, {});
+const mine = ownChat(looked, () => true, {}, none);
+const wasShared = ownChat(looked, () => false, {}, none);
 
 test("a chat that can no longer be looked up counts as read, so words leaving it are asked about", async () => {
   await gone.note("agt_a", "usr_mia", "thr_gone");

@@ -1,5 +1,5 @@
-// The audience check at the answer-posting step (agent-visibility gap 6). Olivia asks an agent in a channel Mia is in about a deal open only to the people added to it (Olivia and the agent). The agent reads it as Olivia, which it may; but
-// Mia may not open it, so the answer goes to Olivia privately, in her own chat with the agent, and the channel gets one line. Mia never sees the deal's words, posted or live.
+// The audience check at the answer-posting step (agent-visibility gap 6). Olivia asks an agent in a channel about a deal open only to the people added to it (Olivia and the agent). The agent reads it as Olivia, which it may while she is alone there.
+// Then Mia comes into the channel. She may not open the deal, so the next answer goes to Olivia privately, in her own chat with the agent, and the channel gets one line. Mia never sees the deal's words, posted or live.
 // Real chats on a booted daemon; only the model is scripted.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -24,8 +24,11 @@ type Msg = { author?: { kind?: string; id?: string }; body?: string };
 
 test("Team: an answer built on a deal Mia may not open goes to Olivia privately; the channel gets one line", async () => {
   const deal = { id: "" };
+  let known = "", asked = "", looked = false;
   const model = scriptedModel(async function* (input, run) {
-    if (!/Cedar/.test(input.trigger?.body ?? "")) return;
+    if (/where is Cedar at/.test(input.trigger?.body ?? "")) return void (yield { type: "text", text: known });
+    if (!/look at Cedar/.test(input.trigger?.body ?? "")) return;
+    asked = input.threadId;
     yield* run("tool_search", { query: "records get" });
     const r = yield* run("records_get", { type: "rt_deal", recordId: deal.id });
     const f = r.content as {
@@ -33,12 +36,11 @@ test("Team: an answer built on a deal Mia may not open goes to Olivia privately;
       record?: { fields?: { name?: string; stage?: string } };
     };
     const rec = f.data?.record ?? f.record;
-    yield {
-      type: "text",
-      text: r.ok
-        ? `${rec?.fields?.name} is at stage ${rec?.fields?.stage}, with a walk-away of 310k.`
-        : `FAILED ${JSON.stringify(r.content).slice(0, 300)}`,
-    };
+    known = r.ok
+      ? `${rec?.fields?.name} is at stage ${rec?.fields?.stage}, with a walk-away of 310k.`
+      : `FAILED ${JSON.stringify(r.content).slice(0, 300)}`;
+    yield { type: "text", text: "I looked." };
+    looked = true;
   });
   const ownerToken = { v: "" };
   const d = await boot(seededDir(), model, {
@@ -149,29 +151,41 @@ test("Team: an answer built on a deal Mia may not open goes to Olivia privately;
     const ch = await api("usr_olivia", "channels.create", {
       name: "deals",
       visibility: "invite",
-      memberIds: ["usr_mia"],
+      memberIds: [],
       agentIds: [agentId],
       idempotencyKey: "aa-channel",
     });
     assert.equal(ch.status, 200, JSON.stringify(ch.data));
     const threadId = ch.data.channel.mainThreadId as string;
 
-    assert.equal(
-      (
-        await api("usr_olivia", "chat.post", {
-          threadId,
-          body: "Deals, where is Cedar at?",
-          mentions: [{ kind: "agent", id: agentId }],
-          idempotencyKey: "aa-post",
-        })
-      ).status,
-      200,
-    );
+    const ask = async (where: string, body: string): Promise<void> =>
+      assert.equal(
+        (
+          await api("usr_olivia", "chat.post", {
+            threadId: where,
+            body,
+            mentions: [{ kind: "agent", id: agentId }],
+            idempotencyKey: `aa-post-${body}`,
+          })
+        ).status,
+        200,
+      );
+    await ask(threadId, "Deals, look at Cedar");
+    await waitFor(async () => (await d.hooks?.pump?.(), looked || null), 20_000, () => hostLog(d));
+    assert.match(known, /negotiation/, "the agent read the deal while Olivia was alone in the channel");
+    const joined = await api("usr_olivia", "channels.members.add", {
+      channelId: ch.data.channel.channelId,
+      personIds: ["usr_mia"],
+      idempotencyKey: "aa-mia",
+    });
+    assert.equal(joined.status, 200, JSON.stringify(joined.data));
+    // in the thread under the first question, where the agent has what it read
+    await ask(asked, "Deals, where is Cedar at?");
     const line = await waitFor(
       async () => {
         await d.hooks?.pump?.();
-        const ms = await listAll<Msg>(api, "usr_mia", threadId);
-        return ms?.find((m) => m.author?.id === agentId && (m.body ?? "") !== "") ?? null;
+        const ms = await listAll<Msg>(api, "usr_mia", asked);
+        return ms?.find((m) => m.author?.id === agentId && !["", "I looked."].includes(m.body ?? "")) ?? null;
       },
       20_000,
       () => hostLog(d),
@@ -200,7 +214,10 @@ test("Team: an answer built on a deal Mia may not open goes to Olivia privately;
       "Mia cannot open Olivia's private answers",
     );
     // and nothing of it in what Mia can read of the channel's transcript
-    const miaT = JSON.stringify((await api("usr_mia", "chat.transcript.read", { threadId })).data);
+    const miaT = JSON.stringify([
+      (await api("usr_mia", "chat.transcript.read", { threadId })).data,
+      (await api("usr_mia", "chat.transcript.read", { threadId: asked })).data,
+    ]);
     assert.doesNotMatch(miaT, /negotiation|310k/, miaT.slice(0, 2500));
   } catch (e) {
     console.error("FAILED:", e instanceof Error ? e.message.slice(0, 1500) : e);

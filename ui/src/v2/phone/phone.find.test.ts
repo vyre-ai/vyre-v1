@@ -81,3 +81,25 @@ test('Chats lists every chat, newest first; typing narrows; a press opens the ch
   assert.deepEqual(await opened(p), [{ kind: 'chat', id: 'ch_price' }]);
   await p.close();
 });
+
+test("the words of the search field sit level with its icon, inside the box", async () => {
+  for (const start of [["chats"], []]) {
+    const p = await boot(start);
+    const box = (s: string) => p.locator(s).evaluate((e) => { const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, mid: r.top + r.height / 2 }; });
+    const [field, icon, input] = [await box(".cm"), await box(".cm-f .ic"), await box("input[data-in=find]")];
+    assert.ok(Math.abs(icon.mid - input.mid) <= 2, `icon at ${icon.mid}, words at ${input.mid}`);
+    assert.ok(input.top >= field.top && input.bottom <= field.bottom, "the words stay inside the box");
+    await p.close();
+  }
+});
+
+test("a name too long for one line stays inside its own row", async () => {
+  const p = await boot(["chats"]);
+  const spill = await p.locator(".row2.fr").first().evaluate((row) => {
+    row.querySelector("b")!.textContent = "Why the invoice export breaks on long names and what to do about it";
+    const r = row.getBoundingClientRect(), t = row.querySelector(".r2t")!.getBoundingClientRect();
+    return Math.max(r.top - t.top, t.bottom - r.bottom);
+  });
+  assert.ok(spill <= 0, `the words stick out of the row by ${spill}px`);
+  await p.close();
+});

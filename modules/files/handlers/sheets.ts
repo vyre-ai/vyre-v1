@@ -109,7 +109,7 @@ export const sheetsHooks: { afterRead?: () => Promise<void> } = {};
 
 // ---- the table model ----
 
-interface Grid {
+export interface Grid {
   columns: string[];
   rows: Cell[][];
 }
@@ -395,6 +395,8 @@ function extOf(name: string): string {
   const i = name.lastIndexOf(".");
   return i < 0 ? "" : name.slice(i + 1).toLowerCase();
 }
+
+const isTable = (file: Row): boolean => String(file.mime) === GOOGLE_SHEET || ["csv", "xlsx"].includes(extOf(String(file.name)));
 
 function formatOf(ctx: Ctx, file: Row): Format {
   const name = String(file.name);
@@ -1167,6 +1169,45 @@ async function sheetsUpdateRow(ctx: Ctx, input: unknown): Promise<{ rowId: strin
   });
 }
 
+/** The sheet a call names, as it stands, with its row ids; null when there is no such sheet or the file is no table: the call itself then says so. */
+export async function gridOf(ctx: Ctx, o: Record<string, unknown>): Promise<{ grid: Grid; ids: string[] } | null> {
+  const wanted = optStr(ctx, o, "sheet");
+  const known = liveFile(ctx, reqStr(ctx, o, "fileId"));
+  if (!isTable(known)) return null;
+  const { file, book } = await tableFile(ctx, String(known.id));
+  if (book) {
+    if (wanted !== undefined && !book.names().includes(wanted)) return null;
+    const sheet = pickSheet(ctx, book, wanted);
+    const grid = book.grid(sheet);
+    return { grid, ids: idsFor(ctx, String(file.id), num(file.version), sheet, grid.rows.length).ids };
+  }
+  const id = await googleTarget(ctx, file);
+  const grid = await gGrid(ctx, id, (await gSheet(ctx, id, wanted)).title);
+  return { grid, ids: grid.rows.map((_, i) => `g${i + 2}`) };
+}
+
+const matchAt = (grid: Grid, match: readonly string[], values: Record<string, unknown>, format: Format): number =>
+  grid.rows.findIndex((cells) =>
+    match.every((m) => {
+      const col = grid.columns.indexOf(m);
+      return col >= 0 && String(cells[col] ?? "") === cellText(toCell(values[m], format));
+    }),
+  );
+
+/** The row a change names, or -1 when it names none or no single one (the change itself then says so). */
+export function rowOf(ctx: Ctx, cap: string, t: { grid: Grid; ids: string[] }, o: Record<string, unknown>): number {
+  if (cap === "sheets.upsert_row") {
+    const values = o.values !== null && typeof o.values === "object" ? (o.values as Record<string, unknown>) : {};
+    return Array.isArray(o.match) ? matchAt(t.grid, o.match.map((m) => String(m).trim()), values, "xlsx") : -1;
+  }
+  try {
+    return findRow(ctx, t.grid, { ids: t.ids, next: 0 }, o);
+  } catch (e) {
+    if (vyreErrorOf(e)) return -1;
+    throw e;
+  }
+}
+
 async function sheetsUpsertRow(
   ctx: Ctx,
   input: unknown,
@@ -1183,12 +1224,7 @@ async function sheetsUpsertRow(
   return edit(ctx, fileId, optStr(ctx, o, "sheet"), optStr(ctx, o, "label"), ({ book, sheet, ids, file: f }) => {
     const format = formatOf(ctx, f);
     const grid = book.grid(sheet);
-    const at = grid.rows.findIndex((cells) =>
-      match.every((m) => {
-        const col = grid.columns.indexOf(m);
-        return col >= 0 && String(cells[col] ?? "") === cellText(toCell(values[m], format));
-      }),
-    );
+    const at = matchAt(grid, match, values, format);
     if (at >= 0) rowUnchanged(ctx, grid.columns, grid.rows[at], o);
     const columns = book.ensureColumns(sheet, Object.keys(values));
     if (at < 0) {

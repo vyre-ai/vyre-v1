@@ -58,6 +58,7 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "chat.message.get": Handler<"chat.message.get", X>;
   "chat.message_person": Handler<"chat.message_person", X>;
   "chat.messages.list": Handler<"chat.messages.list", X>;
+  "chat.messages.private_typed": Handler<"chat.messages.private_typed", X>;
   "chat.note_offer.answer": Handler<"chat.note_offer.answer", X>;
   "chat.note_offer.make": Handler<"chat.note_offer.make", X>;
   "chat.noted": Handler<"chat.noted", X>;

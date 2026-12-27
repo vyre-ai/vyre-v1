@@ -2,13 +2,17 @@
 // A person's one main chat with an agent (2.0, DESIGN-AGENTS-2.0 parts 3 and 13). Every door that opens "your chat with this agent" asks here, so they all open the same one.
 //   mainWith     finds it, or makes it: the remembered one while it is still only theirs, else the chat of theirs with the latest talk, else a new one
 //   threadsMain  threads.main, the same for the person who asks
+//   renameMains  a renamed agent: each main chat still carrying its old name takes the new one
 // Nothing is moved or joined together: their other chats with the agent stay as they are, beside it.
 import { addAgent, addMember, agentsOf, askerOf, ensure, insertThread, membersOf, raise, refuseUnseenAgents, threadBy, threadOut, together } from "../projections.ts";
 import type { ChatCtx, Db, ThreadRec } from "../projections.ts";
 import { archivedIds } from "./archive-state.ts";
+import { touch } from "./load.ts";
 import { ensurePrivate, sealedBy } from "./private.ts";
+import { ensureTitleState } from "./title-state.ts";
 
 const MAX_TITLE = 80;
+const asTitle = (name: string): string => name.trim().slice(0, MAX_TITLE);
 
 /** Whether a chat is between this person and this agent alone and about nothing else. A sealed one does not count: it takes no plain text, and a line of Vyre's own would stand in it unsealed. */
 function onlyTheirs(db: Db, t: ThreadRec, person: string, agentId: string): boolean {
@@ -58,7 +62,7 @@ function latest(ctx: ChatCtx, person: string, agentId: string): ThreadRec | null
 }
 
 function make(ctx: ChatCtx, person: string, agentId: string, agentName: string | undefined): ThreadRec {
-  const t = insertThread(ctx, { kind: "chat", title: agentName?.trim().slice(0, MAX_TITLE) || undefined, starter: person, listed: true });
+  const t = insertThread(ctx, { kind: "chat", title: asTitle(agentName ?? "") || undefined, starter: person, listed: true });
   addMember(ctx, t.id, person, "owner");
   addAgent(ctx, t.id, { agentId, mode: "lead", addedBy: person });
   ctx.emit("thread.started", t.id, { threadId: t.id, kind: t.kind, starter: person });
@@ -88,6 +92,29 @@ export function mainWith(ctx: ChatCtx, person: string, agentId: string, agentNam
     );
     return t;
   });
+}
+
+/** A main chat is titled with the agent name until it has a topic, so a rename reaches it. A topic, and a title somebody typed, stay. */
+export function renameMains(ctx: ChatCtx, event: { payload: { agentId?: string; name?: string; was?: string } }): string[] {
+  const { agentId, name, was } = event.payload;
+  if (!agentId || !name || !was) return [];
+  ensure(ctx.db);
+  ensurePrivate(ctx.db);
+  ensureTitleState(ctx.db);
+  const rows = ctx.db.all(
+    `SELECT DISTINCT m."thread" AS "thread" FROM chat_agent_main m
+     WHERE m."agentId" = ? AND NOT EXISTS (SELECT 1 FROM chat_title_state s WHERE s."thread" = m."thread" AND s."source" = 'user')`,
+    agentId,
+  ) as Array<{ thread: string }>;
+  const done: string[] = [];
+  for (const { thread } of rows) {
+    const t = threadBy(ctx.db, thread);
+    if (!t || t.title !== asTitle(was)) continue;
+    touch(ctx, t.id, "title = ?", asTitle(name));
+    ctx.emit("thread.updated", t.id, { threadId: t.id, fields: ["title"] });
+    done.push(t.id);
+  }
+  return done;
 }
 
 export async function threadsMain(ctx: ChatCtx, input: { agentId: string }) {

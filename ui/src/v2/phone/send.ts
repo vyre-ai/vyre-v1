@@ -42,10 +42,10 @@ const post = (ctx: SurfaceCtx, thread: string) => async (e: Unsent): Promise<boo
 };
 
 /** Words on their way: written down on this device until the server has them. Gives back the message once it went, with the chat it is in. */
-async function say(h: SendHost, thread: string, text: string, typed?: Unsent): Promise<Unsent | null> {
+async function say(h: SendHost, thread: string, text: string, typed?: Unsent, pressed = false): Promise<Unsent | null> {
   const ctx = h.ctx();
   const me = h.me?.() ?? '';
-  const key = again(me, chatOf(thread), text)?.key ?? typed?.key ?? keyFor(me, chatOf(thread), text);
+  const key = again(me, chatOf(thread), text)?.key ?? typed?.key ?? keyFor(me, chatOf(thread), text, pressed);
   // words typed in another box (Home) stay one message with what that box holds
   if (typed && typed.key !== key) forget(typed.key);
   const e: Unsent = { key, me, thread: chatOf(thread), text, at: ctx.now(), had: h.had?.(text) ?? 0, ...(typed ? { from: typed.thread } : alsoIn(me, chatOf(thread), text)) };
@@ -119,9 +119,9 @@ async function startChat(h: SendHost, text: string): Promise<void> {
   if (sent && here(h)) ctx.onOpen({ kind: 'thread', id: `c:${sent.thread}` });
 }
 
-export async function sendWords(h: SendHost, text: string): Promise<void> {
+export async function sendWords(h: SendHost, text: string, pressed = false): Promise<void> {
   try {
-    if (h.view() === 'thread') await say(h, h.ctx().id ?? '', text);
+    if (h.view() === 'thread') await say(h, h.ctx().id ?? '', text, undefined, pressed);
     else await startChat(h, text);
   } catch (e) {
     h.failed(text, why(e));
@@ -149,6 +149,14 @@ export async function openHit(h: SendHost, hit: { kind?: unknown; id?: unknown }
       if (!here(h)) return;
       if (asks?.asks.some((a) => a.id === id)) return ctx.onOpen({ kind: 'ask', id });
       return ctx.onOpen({ kind: 'goal', id });
+    }
+    if (hit.kind === 'imported') {
+      const [who, space] = (await Promise.all([ctx.data.get('phone.assistant', {}), ctx.data.get('session.space', {})])) as [{ agentId: string } | null, { id: string }];
+      if (!who) throw Object.assign(new Error('no assistant'), { sentence: NO_AGENT_LINE });
+      const chat = (await ctx.data.act('phone.oldContinue', { conversationId: id, spaceId: space.id, agentId: who.agentId })) as { threadId?: string } | null;
+      if (!chat?.threadId) throw new Error('no thread');
+      if (here(h)) ctx.onOpen({ kind: 'chat', id: chat.threadId });
+      return;
     }
     const person = hit.kind === 'person';
     // an agent has one main chat with you, and every door opens it

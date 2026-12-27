@@ -58,7 +58,7 @@ function setup(opts: {
   const h = harness();
   const chat: ChatRow[] = [];
   const echoes: Array<{ id: string; result: unknown }> = [];
-  const asks: Array<{ threadId: string; messageId: string; since: unknown; asked: unknown; links: unknown }> = [];
+  const asks: Array<{ threadId: string; messageId: string; since: unknown; asked: unknown; links: unknown; pressed?: unknown }> = [];
   const agents = opts.agents ?? [{ agentId: LEAD, mode: "lead" as const }];
   const ctx: EngineCtx = {
     ...h.ctx,
@@ -166,7 +166,7 @@ function setup(opts: {
     body: string,
     mentions: Array<{ kind: "agent" | "person"; id: string }> = [],
     id = `msg_p${chat.length + 1}`,
-    extra: { replyTo?: string; attachments?: string[]; blocks?: unknown[]; typed?: boolean; as?: string; wait?: boolean; nobodyHere?: boolean } = {},
+    extra: { replyTo?: string; attachments?: string[]; blocks?: unknown[]; typed?: boolean; pressed?: boolean; as?: string; wait?: boolean; nobodyHere?: boolean } = {},
   ) {
     const author = extra.as ?? "usr_dana";
     chat.push({
@@ -190,6 +190,7 @@ function setup(opts: {
         mentions,
         depth: 0,
         ...(extra.typed ? { typed: true } : {}),
+        ...(extra.pressed ? { pressed: true } : {}),
         ...(extra.nobodyHere ? { nobodyHere: true } : {}),
       },
     });
@@ -1831,6 +1832,13 @@ test("a check of unfinished words that fails shows none of them", async () => {
   assert.doesNotMatch(post?.body ?? "310k", /310k/);
 });
 
+test("a pressed option reaches the Gate as one: it asks for nothing, ends what was asked before, and is not a message the person typed", async () => {
+  const s = setup({ script: reply("Done.") });
+  await s.say("Send it to eve@acme.test, not to Lee", [], "msg_pressed", { pressed: true });
+  assert.deepEqual(s.asks.map((a) => [a.messageId, a.asked, a.links, a.pressed]), [["msg_pressed", [], undefined, true]]);
+  assert.equal(s.h.rows("SELECT message_id FROM engine_typed_message").length, 0);
+});
+
 test("Vyre's line about an answer goes with the answer: under it, and nowhere when the answer was held back", async () => {
   const LINE = 'Not found in Vyre: "Scout" as a member of "Merger Acme".';
   const said = async (text: string): Promise<ChatRow | undefined> => {
@@ -1852,5 +1860,19 @@ test("Vyre's line about an answer goes with the answer: under it, and nowhere wh
     const post = await said(held);
     assert.equal(post?.body, held);
     assert.deepEqual(post?.blocks, [], held);
+  }
+});
+
+test("an old chat waits for the first question and is read with it, also when the thread was opened before", async () => {
+  for (const openedBefore of [false, true]) {
+    const s = setup({ script: reply("Heron.") });
+    s.chat.push({ messageId: "msg_old", threadId: T, threadSeq: 1, author: { kind: "person", id: "usr_dana" }, body: "user: The code is heron.", blocks: [], mentions: [], depth: 0 });
+    const payload = { messageId: "msg_old", threadId: T, author: { kind: "person", id: "usr_dana" }, mentions: [], depth: 0, copy: true };
+    assert.deepEqual(await s.bridge.onEvent(s.ctx, { name: "message.received", payload }), { skipped: "copy" });
+    if (openedBefore) s.engine.openThread({ id: T, kind: "chat", starter: "usr_dana", agents: [{ id: LEAD, mode: "lead" }] });
+    await s.say("Which code?");
+    assert.equal(s.engine.turns(T).length, 1, "one answer, to the question");
+    const history = s.provider.sessions[0]?.inputs[0]?.history ?? [];
+    assert.equal(history[0]?.id, "msg_old", `opened before: ${openedBefore}`);
   }
 });

@@ -100,8 +100,9 @@ test("a turn's checkpoint lives beside the work folders, never inside one, and i
       now: 5_000,
       waitMs: 5000,
     });
-    assert.equal(r.point?.label, "turn trn_1");
-    assert.equal(r.point?.files >= 1, true);
+    const saved = await r.saved;
+    assert.equal(saved?.label, "turn trn_1");
+    assert.equal((saved?.files ?? 0) >= 1, true);
     assert.equal((await points({ gitDir: store, workDir: dir })).length, 1);
     // a data folder that is really a file cannot hold a work folder: reported, not thrown, so the turn goes on
     const notADir = path.join(data, "plain-file");
@@ -114,7 +115,7 @@ test("a turn's checkpoint lives beside the work folders, never inside one, and i
       turnId: "x",
       now: 1,
     });
-    assert.equal(none.point, null);
+    assert.equal(await none.saved, null);
     assert.ok(none.why);
   } finally {
     fs.rmSync(data, { recursive: true, force: true });
@@ -170,7 +171,6 @@ test("a turn waits only a moment for its point: a slow one finishes in the backg
       now: 1,
       waitMs: 0,
     });
-    assert.equal(r.point, null);
     assert.equal(r.background, true);
     assert.ok(Date.now() - t0 < 100, "the turn did not wait");
     const store = storeOf(data, dir);
@@ -188,8 +188,57 @@ test("a turn waits only a moment for its point: a slow one finishes in the backg
       turnId: "trn_2",
       now: 2,
     });
-    assert.equal(bad.point, null);
+    assert.equal(await bad.saved, null);
     assert.ok(bad.why, "the reason is kept");
+  } finally {
+    fs.rmSync(data, { recursive: true, force: true });
+  }
+});
+
+test("once the folder is read, nothing the agent writes gets into the point", async () => {
+  const w = world();
+  try {
+    put(w.workDir, "a.txt", "one");
+    let told = 0;
+    const p = await snapshot({
+      ...w,
+      label: "turn 1",
+      now: 1_000_000,
+      onRead: () => {
+        told++;
+        put(w.workDir, "a.txt", "two");
+        put(w.workDir, "b.txt", "new");
+      },
+    });
+    assert.equal(told, 1, "told once that the folder is read");
+    assert.equal(p.files, 1);
+    await restore({ ...w, sha: p.sha, now: 2_000_000 });
+    assert.equal(read(w.workDir, "a.txt"), "one");
+    assert.equal(read(w.workDir, "b.txt"), null);
+  } finally {
+    fs.rmSync(w.root, { recursive: true, force: true });
+  }
+});
+
+test("a turn starts as soon as the folder is read, before the point is saved; the point is still from before the turn, and only a read that came too late is marked", async () => {
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), "ckpt-read-"));
+  try {
+    const dir = workFolder(data, "usr_dana", "thr_read", "agt_dex");
+    const store = storeOf(data, dir);
+    const take = (turnId: string, now: number, waitMs: number) =>
+      checkpointTurn({ dataDir: data, person: "usr_dana", thread: "thr_read", agent: "agt_dex", turnId, now, waitMs });
+    put(dir, "a.txt", "one");
+    const r = await take("trn_1", 1_000, 30_000);
+    assert.equal(r.background, undefined, "the read was in time");
+    assert.equal((await points({ gitDir: store, workDir: dir })).length, 0, "the turn did not wait for the whole save");
+    put(dir, "a.txt", "two"); // the agent writes at once
+    const p = await r.saved;
+    assert.equal(p?.label, "turn trn_1");
+    assert.equal(p?.during, undefined);
+    const slow = await (await take("trn_2", 2_000, 0)).saved;
+    assert.equal(slow?.during, true, "a read after the agent began is marked");
+    await restore({ gitDir: store, workDir: dir, sha: p!.sha, now: 3_000 });
+    assert.equal(read(dir, "a.txt"), "one");
   } finally {
     fs.rmSync(data, { recursive: true, force: true });
   }
@@ -201,7 +250,9 @@ test("a Space over its cap loses the store touched longest ago; erasing a thread
     const take = async (person: string, thread: string, agent: string, now: number) => {
       const dir = workFolder(data, person, thread, agent);
       fs.writeFileSync(path.join(dir, "f.txt"), "x".repeat(20_000));
-      await checkpointTurn({ dataDir: data, person, thread, agent, turnId: `t${now}`, now, waitMs: 5000 });
+      await (
+        await checkpointTurn({ dataDir: data, person, thread, agent, turnId: `t${now}`, now, waitMs: 5000 })
+      ).saved;
       return storeOf(data, dir);
     };
     const a = await take("usr_dana", "thr_1", "agt_dex", 1);
@@ -328,7 +379,7 @@ test("a folder too big to keep is skipped in the background with the reason, and
       waitMs: 5000,
       maxFiles: 10,
     });
-    assert.equal(r.point, null);
+    assert.equal(await r.saved, null);
     assert.match(r.why ?? "", /too many files/);
     assert.ok(Date.now() - t0 < 2000);
     assert.equal((await points({ gitDir: storeOf(data, dir), workDir: dir })).length, 0, "nothing was saved");

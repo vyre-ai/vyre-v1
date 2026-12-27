@@ -10,7 +10,7 @@ import type { CapabilityDef } from "../../packages/contracts/src/types.ts";
 const cap = (name: string, effects: "read" | "write"): CapabilityDef =>
   ({ v: 1, name, summary: "s", input: { type: "object", properties: {} }, output: { type: "object" }, errors: [], resource: { type: "space" }, permission: null, level: "member", risk: "low", effects, emits: [], idempotency: "natural", surfaces: {}, examples: [] }) as unknown as CapabilityDef;
 
-function door(owner: string | undefined, verdict: "ask" | "shut", actingFor?: string, real = false, chats: string[] = []): { close: () => void; read: (at: string) => void; look: (ownLook?: CtxSeed["ownLook"]) => Promise<unknown>; approve: (body?: string) => Promise<unknown>; write: (body?: string) => Promise<{ status: string }>; asked: Array<string | undefined>; parked: Array<string | undefined>; ran: string[] } {
+function door(owner: string | undefined, verdict: "ask" | "shut", actingFor?: string, real = false, chats: string[] = []): { deps: InvokeDeps; named: Array<readonly string[] | undefined>; close: () => void; read: (at: string) => void; look: (ownLook?: CtxSeed["ownLook"]) => Promise<unknown>; approve: (body?: string) => Promise<unknown>; write: (body?: string) => Promise<{ status: string }>; asked: Array<string | undefined>; parked: Array<string | undefined>; ran: string[] } {
   const s = new AccessSnapshot();
   s.putPrincipal({ id: "usr_dana", kind: "person", status: "active", name: "Dana" });
   s.putPrincipal({ id: "svc_nightly", kind: "svc", status: "active", name: "Nightly", owner: "usr_dana" });
@@ -20,6 +20,7 @@ function door(owner: string | undefined, verdict: "ask" | "shut", actingFor?: st
   const asked: Array<string | undefined> = [];
   const parked: Array<string | undefined> = [];
   const ran: string[] = [];
+  const named: Array<readonly string[] | undefined> = [];
   // with `real`, the stand-in checks only what no yes covered, as the daemon does
   const reads: string[] = [];
   let closed = false;
@@ -40,13 +41,13 @@ function door(owner: string | undefined, verdict: "ask" | "shut", actingFor?: st
     gate: {
       required: async () => null,
       verify: () => true,
-      park: async (a: { seed: CtxSeed }) => (parked.push(a.seed.actingFor), { taskId: "tsk_1" }),
+      park: async (a: { seed: CtxSeed }) => (parked.push(a.seed.actingFor), named.push(a.seed.closedFacts), { taskId: "tsk_1" }),
     } as unknown as NonNullable<InvokeDeps["gate"]>,
   };
   const seed: CtxSeed = { space: "spc_1", principal: { kind: "agent", id: "agt_night" }, ...(actingFor === undefined ? {} : { actingFor }), thread: "thr_1" };
   const invoke = createInvoke(deps);
   const run = (more: Partial<CtxSeed>, body = "words"): Promise<{ status: string }> => invoke("tasks.say" as never, { threadId: "thr_guest", body } as never, { ...seed, ...more });
-  return { close: () => void (closed = true), look: (ownLook) => invoke("tasks.look" as never, {} as never, { ...seed, thread: ownLook ? `thr_${ownLook.cap}` : "thr_look", ownLook }), write: (body?: string) => run({}, body), approve: (body?: string) => run({ approval: "yes" }, body), read: (at) => reads.push(at), asked, parked, ran };
+  return { deps, named, close: () => void (closed = true), look: (ownLook) => invoke("tasks.look" as never, {} as never, { ...seed, thread: ownLook ? `thr_${ownLook.cap}` : "thr_look", ownLook }), write: (body?: string) => run({}, body), approve: (body?: string) => run({ approval: "yes" }, body), read: (at) => reads.push(at), asked, parked, ran };
 }
 
 test("the question goes to the person the agent belongs to, and nothing is written meanwhile", async () => {
@@ -137,4 +138,69 @@ test("what is closed to the person now is written nowhere, whatever the action a
   await assert.rejects(d.write(), (e: unknown) => /not_open_to_everyone/.test(JSON.stringify(e)));
   assert.deepEqual([d.parked, d.ran], [["usr_dana"], ["say", "say"]]);
   await d.look();
+});
+
+test("the facts from memory that counted are named in the question, and a yes covers those alone", async () => {
+  const d = door("usr_dana", "ask");
+  const seen: string[][] = [];
+  let counts = ["^handed:fact:fct_a"];
+  d.deps.carriedWordsShut = async (_seed, why) => {
+    seen.push([...(why.seen ?? [])]);
+    assert.equal((why.input as { body: string }).body, "words", "the check is given the words themselves");
+    const left = counts.filter((k) => !why.seen?.includes(k));
+    why.counted?.(left, left.map((k) => `text of ${k.split(":").at(-1)}`));
+    return left.length > 0 ? "ask" : "open";
+  };
+  assert.equal((await d.write()).status, "held");
+  assert.deepEqual(d.named, [["text of fct_a"]]);
+  await d.approve();
+  assert.equal((await d.write()).status, "ok");
+  counts = ["^handed:fact:fct_a", "^handed:fact:fct_b"];
+  assert.equal((await d.write()).status, "held", "another fact asks again");
+  assert.deepEqual(d.named.at(-1), ["text of fct_b"]);
+});
+
+/** The same door with other actions behind it, and what the check is given for each. */
+function doorFor(name: string, over: Partial<CapabilityDef>) {
+  const d = door("usr_dana", "ask", "usr_dana");
+  const given: Array<Record<string, unknown>> = [];
+  const c = { ...cap(name, "write"), ...over } as CapabilityDef;
+  d.deps.caps = indexCapabilities([c]);
+  d.deps.carriedReads = () => ["channel:one"];
+  d.deps.carriedWordsShut = async (_s, why) => (given.push(why as unknown as Record<string, unknown>), "open");
+  const run = (input: unknown) => createInvoke(d.deps)(name as never, input as never, { space: "spc_1", principal: { kind: "agent", id: "agt_night" }, actingFor: "usr_dana", thread: "thr_1" });
+  return { given, run, deps: d.deps };
+}
+const ids = (...names: string[]) => ({ input: { type: "object", properties: Object.fromEntries(names.map((n) => [n, { type: "string" }])) } }) as unknown as Partial<CapabilityDef>;
+
+test("a file that is copied or moved is compared by what is in it, not by where it goes", async () => {
+  // a copy leaves its older versions and comments behind, a move takes them along
+  for (const [name, past] of [["files.copy", { fresh: true }], ["files.move", {}]] as const) {
+    const d = doorFor(name, ids("fileId", "toFolderId"));
+    await d.run({ fileId: "fil_a", toFolderId: "fld_b" });
+    assert.deepEqual(d.given[0]?.["from"], { files: ["fil_a"], unread: false, ...past }, name);
+    assert.equal(typeof d.given[0]?.["counted"], "function", name);
+  }
+});
+
+test("a new page is made for its person alone, so no fact counts; on a page that is there already they do", async () => {
+  for (const [there, counts] of [[[], false], [["sit_1"], true]] as const) {
+    const d = doorFor("sites.artifact_publish", ids("title", "folderId"));
+    d.deps.landsOn = async () => there;
+    await d.run({ title: "Plan", folderId: "fld_a" });
+    assert.equal(d.given.length, 1);
+    assert.equal(typeof d.given[0]?.["counted"] === "function", counts);
+  }
+});
+test("a post or a task has the facts from memory compared, and its own check keeps judging what was read", async () => {
+  for (const name of ["chat.post", "tasks.create", "chat.question.ask", "chat.plan.propose"]) {
+    const d = doorFor(name, ids("threadId", "body"));
+    await d.run({ threadId: "thr_guest", body: "words" });
+    assert.equal(d.given[0]?.["factsOnly"], true, name);
+    assert.equal(d.given[0]?.["closed"], false, name);
+    assert.equal(typeof d.given[0]?.["counted"], "function", name);
+  }
+  const m = doorFor("memory.remember", ids("text"));
+  await m.run({ text: "words" });
+  assert.equal(m.given.some((g) => g["factsOnly"] === true || g["closed"] === true), false, "saving to memory shows it to nobody new");
 });

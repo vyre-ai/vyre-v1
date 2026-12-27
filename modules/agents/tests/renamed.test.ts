@@ -18,7 +18,7 @@ test("a rename after creation announces the new name; another change announces n
   await h["agents.update"]!(hn.ctx, { agentId: id, patch: { name: "Front Desk" } });
   const told = hn.named("agent.renamed");
   assert.equal(told.length, 1);
-  assert.deepEqual(told[0]!.payload, { agentId: id, name: "Front Desk" });
+  assert.deepEqual(told[0]!.payload, { agentId: id, name: "Front Desk", was: "Intake" });
 });
 
 test("the boot job tells access the current name of an agent whose principal is stale, once", async () => {

@@ -86,10 +86,11 @@ test("an agent can not add a follower who may not open what it was made from; Ol
 test("in a chat where Olivia had it read, the agent writes nothing from it for Adam, and still does in a chat where nobody had", LIMIT, async () => {
   const make = (name: string): string => tool("automations_create", { name, definition: post("310k"), ...key() });
   await c.sharedKey(); // Adam has no account of his own
-  const [quiet, read] = [await c.room("usr_adam"), await c.room("usr_adam")];
+  const [quiet, read] = [await c.room("usr_adam"), await c.chat()];
   const said = await c.turnOf("usr_adam", quiet, make("Adam clean"));
   assert.ok(rowOf("Adam clean"), said);
-  await c.turn(read, c.read);
+  assert.match(await c.turn(read, c.read), /310k/, "Olivia had it read while she was alone in the chat");
+  await c.letIn("usr_adam", read);
   await c.turnOf("usr_adam", read, make("Adam closed"));
   assert.equal(rowOf("Adam closed"), undefined);
 });

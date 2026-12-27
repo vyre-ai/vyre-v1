@@ -29,6 +29,7 @@ const people = ["usr_admin", "usr_maya", "usr_mgr", "usr_mgr2", "usr_other"];
 const at = (h: H, who: string, kind = "person", actingFor?: string, extra: object = {}) =>
   Object.assign(h.as(who, kind as never, actingFor), {
     mayAll: (them: readonly string[], _a: unknown, r: { id: string | null }) => r.id !== source.id || them.every((p) => !shut.has(p)),
+    nothingMissing: () => true,
     readsChat: (them: readonly string[]) => them.every((p) => p === "usr_maya"),
     aloneIn: (_p: string, id: string) => alone.has(id),
     everyone: () => [...people, "usr_gus"],

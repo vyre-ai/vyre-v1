@@ -2,7 +2,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { harness, MiniRun } from "../fixtures/db.ts";
-import { node } from "../fixtures/seed.ts";
+import { callOf, node } from "../fixtures/seed.ts";
+import { runStep } from "../handlers/control.ts";
 
 const what = [{ type: "task", id: "tsk_closed" }];
 const reads = [{ ...what[0]!, person: "usr_alice" }];
@@ -53,4 +54,22 @@ test("every task a step makes carries what the agent had read, waiting or not", 
     await new MiniRun(h, [s], { input: { text: "310k" } }).run();
     assert.deepEqual((h.only("tasks.create")[0]!.opts?.step as { read?: unknown } | undefined)?.read, [{ person: "usr_alice", reads: what }], JSON.stringify(s.input));
   }
+});
+
+test("every table step tells the door which agent wrote it, and says nothing of one when no agent did", async () => {
+  const steps: [string, string, Record<string, unknown>][] = [
+    ["sheets.create", "sheet.create", { folderId: "fld_1", name: "t", format: "csv", columns: ["A"] }],
+    ["sheets.append_rows", "sheet.add_rows", { fileId: "fil_1", rows: [{ A: "1" }] }],
+    ["sheets.read_rows", "sheet.find_rows", { fileId: "fil_1" }],
+    ["sheets.read_rows", "sheet.read_all", { fileId: "fil_1" }],
+    ["sheets.update_row", "sheet.update_rows", { fileId: "fil_1", rowId: "r_1", values: { A: "2" } }],
+    ["sheets.delete_row", "sheet.delete_rows", { fileId: "fil_1", rowId: "r_1" }],
+  ];
+  for (const [cap, key, input] of steps)
+    for (const wrote of [AGENT, undefined]) {
+      const h = harness({ [cap]: () => ({ rows: [] }) }, { run: { ...RUN, ...(wrote ? { wrote } : {}) } });
+      await runStep(h.env, node("s", key, input), callOf());
+      const step = h.only(cap)[0]!.opts?.step as { automationId?: string; wrote?: unknown } | undefined;
+      assert.deepEqual([step?.automationId, step?.wrote], ["aut_1", wrote], key);
+    }
 });

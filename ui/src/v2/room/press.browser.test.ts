@@ -76,6 +76,23 @@ test("scrolled up a little, new words do not pull the reader back down; at the e
   await s.close();
 });
 
+test("scrolled up, what you send yourself brings you down to it", async () => {
+  const s = await open(420);
+  for (let i = 0; i < 4; i++) await s.say("line " + i);
+  await said(s, "line 3");
+  const at = await middle(s, "#rm-scroll");
+  await mouse(s).move(at.x, at.y);
+  await mouse(s).wheel(0, -4000);
+  await s.page.waitForFunction(() => (document.querySelector("#rm-scroll") as HTMLElement).scrollTop === 0);
+  await s.fill("#rm-field", "my own words");
+  assert.equal(await s.page.evaluate(() => (document.querySelector("#rm-scroll") as HTMLElement).scrollTop), 0, "typing leaves the reader where they are");
+  await s.page.keyboard.press("Enter");
+  await said(s, "my own words");
+  const left = await s.page.evaluate(() => { const e = document.querySelector("#rm-scroll") as HTMLElement; return e.scrollHeight - e.scrollTop - e.clientHeight; });
+  assert.ok(left < 2, "at the end, where the words are: " + left);
+  await s.close();
+});
+
 test("a long model list stays inside the window and scrolls", async () => {
   for (const height of [760, 440]) {
     const s = await open(height);

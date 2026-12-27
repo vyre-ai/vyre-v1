@@ -78,6 +78,27 @@ test("who can open a project: chosen where it is made and under Add people", asy
     assert.equal(overtook, false, "the second change waits for the first");
     await B.unroute("**/*");
 
+    // the server takes a press and its answer is lost: the newer press is still sent
+    let lose = (): void => {};
+    const lost = new Promise<void>((go) => (lose = go));
+    let dropped = 0;
+    await B.route("**/*", async (route) => {
+      const r = route.request();
+      const body = `${r.url()} ${r.postData() ?? ""}`;
+      if (!body.includes("access/audience_set") || !body.includes('"space"') || dropped++ > 0) return route.fallback();
+      await route.fetch();
+      await lost;
+      await route.abort();
+    });
+    await B.getByTestId("as-opens-pick-space").click();
+    await B.getByTestId("as-opens-pick-added").click();
+    lose();
+    await B.getByTestId("as-opens-line").filter({ hasText: "Only people added" }).waitFor({ timeout: 15_000 });
+    await B.waitForTimeout(1500);
+    assert.equal(dropped > 0, true, "the answer was really lost");
+    assert.equal(await calOpens(made.projectId), 404, "closed, as the screen says, after a lost answer");
+    await B.unroute("**/*");
+
     await B.getByTestId("as-cancel").click();
     await B.setViewportSize({ width: 390, height: 780 });
     await B.waitForTimeout(800);

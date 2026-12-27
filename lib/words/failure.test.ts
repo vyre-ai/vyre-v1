@@ -47,3 +47,10 @@ test("a refused step says what to look into, whichever permission code it was", 
 test("the engine's bare no_account reads as no AI account", () => {
   assert.equal(failureWhy("no_account").what, "Connect your AI to get replies.");
 });
+
+test("a model that cannot run has its own sentence, and is retried like before", () => {
+  const why = failureWhy("engine.model_unavailable");
+  assert.equal(why.what, "That model cannot run here.");
+  assert.equal(why.fix, "Choose another model.");
+  assert.equal(why.cause, "other");
+});

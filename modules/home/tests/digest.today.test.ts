@@ -244,6 +244,17 @@ test("checklist: AI account first and Invite someone last, each done from what e
   assert.equal(r.items[0].done && r.items.at(-1).done, true);
 });
 
+test("checklist: a Personal Space has nobody to invite, so the step is not there", async () => {
+  const h = harness();
+  h.callee("spaces.onboarding.get", () => steps([]));
+  ai(h, [], [{ status: "active" }]);
+  h.callee("spaces.matrix", () => ({ kind: "personal" }));
+  const keys = async () => (await h.call("home.checklist", {}, alice)).items.map((i: { key: string }) => i.key);
+  assert.equal((await keys()).includes("invite_someone"), false);
+  h.callee("spaces.matrix", () => ({ kind: "team" }));
+  assert.equal((await keys()).includes("invite_someone"), true, "a company still has it");
+});
+
 test("checklist: meeting the Assistant and a first project tick by themselves once they have happened", async () => {
   const h = harness();
   ai(h, [], []);

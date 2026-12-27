@@ -24,7 +24,10 @@ test("what an agent asked in a shared chat is a card for the asker, and nothing 
   const people = [await join(d, owner, "Member", "ben", "Ben Cole"), await join(d, owner, "Admin", "cara", "Cara Diaz")];
   const started = await owner("chat.start", { kind: "chat", agentIds: [agent.id], idempotencyKey: "others-start" });
   assert.equal(started.status, 200, JSON.stringify(started.data));
-  const body = `TOOL forum_post ${JSON.stringify({ body: WORDS, place: "everyone", idempotencyKey: "own-ask-others" })}`;
+  // a post asks nobody since 26 Dec 2026 (agents post without a card): a task for a colleague, in a chat that asks first, still does
+  const dana = await join(d, owner, "Member", "dana", "Dana Reyes");
+  assert.equal((await owner("threads.set_mode", { threadId: started.data.thread.threadId, mode: "ask" })).status, 200);
+  const body = `TOOL tasks_create ${JSON.stringify({ title: WORDS, assigned: { kind: "person", id: dana.id } })}`;
   const posted = await owner("chat.post", { threadId: started.data.thread.threadId, body, mentions: [{ kind: "agent", id: agent.id }], idempotencyKey: "others-post" });
   assert.equal(posted.status, 200, JSON.stringify(posted.data));
   type Item = { task: { id: string; askThreadId?: string } };

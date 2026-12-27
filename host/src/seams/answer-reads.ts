@@ -13,10 +13,11 @@ export interface ReadResource {
   type: string;
   id: string | null;
 }
-/** A read as the checks see it. `others`: it was read for another person than the one asking now, so the asker must be checked like everyone else. `opened`: the asker could open it when it was read, so they are checked too: it can be closed to them since. */
+/** A read as the checks see it. `others`: it was read for another person than the one asking now, so the asker must be checked like everyone else. `opened`: the asker could open it when it was read, so they are checked too: it can be closed to them since. `askers`: everybody it was read for in this chat, when that is somebody else too: the agent knows what any of them saw. */
 export interface HeldRead extends ReadResource {
   others?: boolean;
   opened?: boolean;
+  askers?: readonly string[];
 }
 /** An agent from outside works in no chat, so what it reads is kept for itself and its person. The MCP door names the place (CtxSeed.readIn). */
 export const outsidePlace = (person: string): string => `outside:${person}`;
@@ -39,7 +40,7 @@ const notes = new Map<string, Map<string, ReadResource & { cleared?: boolean; fr
 
 /** Reads whose handler gives only what every reader of the chat may open, and notes what it gave itself. The pipeline does not note them: it cannot tell an empty answer from a full one. */
 /** files.resolve is here for the other reason: it answers a path the caller typed with an id and nothing else. An agent asks it where to save, and saving a file is not reading its folder. */
-export const NOTES_ITSELF: ReadonlySet<string> = new Set(["forum.feed", "forum.get", "forum.did", "files.resolve"]);
+export const NOTES_ITSELF: ReadonlySet<string> = new Set(["forum.feed", "forum.get", "forum.did", "files.resolve", "tasks.digest"]);
 /** Reads that can answer with nothing but "fine", and how that looks. Such an answer holds only what the caller sent, so it is not something it read. Any other answer of theirs counts as always:
  *  a check of an automation's steps that finds something may name a skill, a Journey value or a record type it looked up. */
 export const ONLY_FINE: Readonly<Record<string, (answer: unknown) => boolean>> = {
@@ -96,6 +97,7 @@ function allOf(thread: string, agent: string, asker: string): Array<HeldRead & {
       cleared: r.cleared && have?.cleared !== false,
       ...(others ? { others: true } : {}),
       ...(r.opened[asker] === 1 ? { opened: true } : {}),
+      ...(r.askers.some((a) => a !== asker) ? { askers: [...new Set([...r.askers, ...(have ? [asker] : [])])] } : {}),
     });
   }
   return [...out.values()];
@@ -113,6 +115,7 @@ const bare = (r: HeldRead & { cleared: boolean }): HeldRead => ({
   id: r.id,
   ...(r.others ? { others: true } : {}),
   ...(r.opened ? { opened: true } : {}),
+  ...(r.askers ? { askers: r.askers } : {}),
 });
 
 // A list or a search of this turn was cut down for the people in the chat (seams/answer-names.ts): the person who asked is told, privately, when the answer is posted.
@@ -169,7 +172,8 @@ export function restsOn(thread: string, agent: string, asker: string): HeldRead[
     const at = `${own.type}:${own.id ?? ""}`;
     // noted in more than one way: checked for the asker too when one of them was for somebody else
     const others = r.others === true || out.get(at)?.others === true;
-    out.set(at, { type: own.type, id: own.id, ...(others ? { others: true } : {}) });
+    const askers = [...new Set([...(out.get(at)?.askers ?? []), ...(r.askers ?? [])])];
+    out.set(at, { type: own.type, id: own.id, ...(others ? { others: true } : {}), ...(askers.length > 0 ? { askers } : {}) });
   }
   return [...out.values()];
 }

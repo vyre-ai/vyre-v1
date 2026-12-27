@@ -1,6 +1,7 @@
 // The project's own parts of the room: the list at the side, the threads under the message that started them, and who is at work.
 import { groupThreads } from "./model.ts";
 import type { Thread } from "./queries.ts";
+import { cameOverView } from "./came-over.ts";
 import { canLead } from "./unled.ts";
 import { face, faceStack, icon, iconButton } from "./view.ts";
 import type { RoomState } from "./view.ts";
@@ -40,6 +41,7 @@ export function sideView(s: RoomState): VNode {
     g.needs.length + g.active.length === 0 && !s.opening ? h("div", { cls: "rm-empty" }, "No open threads") : null,
     g.done.length ? h("button", { cls: "rm-fold", act: "side-done", attrs: { type: "button", id: "rm-side-done", "aria-expanded": String(s.sideDone) } }, "Done", h("span", { cls: "n" }, String(g.done.length))) : null,
     s.sideDone ? g.done.map((t) => row(s, t)) : null,
+    cameOverView(s, "side"),
     s.project
       ? h(
           "div",

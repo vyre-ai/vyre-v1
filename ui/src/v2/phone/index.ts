@@ -88,6 +88,8 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     // a redraw while the person types (a message arriving) must not take the cursor away
     const typing = el.ownerDocument.activeElement as HTMLInputElement | null;
     const field = typing && el.contains(typing) ? typing.dataset['in'] : undefined;
+    // a fold that was opened with the keyboard keeps the keyboard
+    const fold = typing && el.contains(typing) ? typing.dataset['key'] : undefined;
     const caret = field ? [typing!.selectionStart, typing!.selectionEnd] : null;
     const was = field ? typing!.value : '';
     painting = true;
@@ -101,6 +103,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
       const moved = (n: number | null): number | null => (n === null ? null : caretAfter(was, again!.value, n));
       if (again && again.type !== 'date') again.setSelectionRange(moved(caret![0] ?? null), moved(caret![1] ?? null));
     }
+    if (fold) el.querySelector<HTMLElement>(`[data-key="${CSS.escape(fold)}"]`)?.focus({ preventScroll: true });
     if (v === 'thread' && !lost && greet(D.thread) && !field) el.querySelector<HTMLTextAreaElement>('[data-in=draft]')?.focus();
     if (u.oops) {
       const line = el.ownerDocument.createElement('p');
@@ -220,12 +223,13 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     }
     if (u.draft.trim() === e.text && here(view(), ctx.id ?? '')) (u.draft = ''), render();
   });
-  const send = (): void => {
-    const text = u.draft.trim();
+  /** `picked`: an option the agent offered. What is half-written stays in the box. */
+  const send = (picked?: string): void => {
+    const text = picked ?? u.draft.trim();
     if (!text) return;
     const at = place();
     const still = staying();
-    u.draft = '';
+    if (picked === undefined) u.draft = '';
     u.note = '';
     keep();
     ctx.onAction({ type: 'say', text });
@@ -241,6 +245,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     };
     // words this browser cannot keep go back into the box until they have arrived
     const unkept = (words: string): void => {
+      if (picked !== undefined) return void (u.note = CANNOT_KEEP);
       if (place() !== at) return void drafts.set(at, words);
       u.draft = words;
       u.note = CANNOT_KEEP;
@@ -253,7 +258,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
       if (u.note === CANNOT_KEEP) u.note = '';
       render();
     };
-    void sendWords({ ctx: () => ctx, view, failed, unkept, arrived, still, ...mine }, text).then(() => alive && render());
+    void sendWords({ ctx: () => ctx, view, failed, unkept, arrived, still, ...mine }, text, picked !== undefined).then(() => alive && render());
     render();
   };
 

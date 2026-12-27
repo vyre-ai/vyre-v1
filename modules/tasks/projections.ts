@@ -171,6 +171,8 @@ export interface TasksCtx {
   ): boolean;
   /** May every one of these people read this chat or channel, by the chat's own rule? Absent: nobody is known to. */
   readsChat?(people: readonly string[], chat: { type: string; id: string | null }): boolean;
+  /** Does nobody of these people open this record with a field missing that one of `askers` sees (lib/answer-closed.ts)? Absent: no record counts as whole. */
+  nothingMissing?(people: readonly string[], record: { type: string; id: string | null }, askers: readonly string[]): boolean;
   /** was this chat always this person's alone, with agents (the gateway supplies it) */
   aloneIn?(person: string, threadId: string): boolean;
   /** every active person of the company (the host supplies it); throws while the list is being read again */

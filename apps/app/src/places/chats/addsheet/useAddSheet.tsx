@@ -474,12 +474,16 @@ export function useAddSheet(
   }, []);
 
   /** Who can open the project: shown at once, sent one at a time, and put back when the server says no. */
-  const setOpens = useCallback((recordId: string, was: "space" | "added" | "me", next: "space" | "added"): void => {
+  const setOpens = useCallback((recordId: string, next: "space" | "added"): void => {
+    const resource = { type: "record", id: recordId };
     opensQueue.set(
       recordId,
       next,
-      was,
-      async (audience) => d.current.call("access.audience_set", { resource: { type: "record", id: recordId }, audience }),
+      {
+        send: async (audience) => d.current.call("access.audience_set", { resource, audience }),
+        read: async () => ((await d.current.call("access.shares_of", { resource })) as Out<"access.shares_of">).audience ?? "space",
+        unsure: "space",
+      },
       (value, saving, failed) => {
         setSurface((s) =>
           s?.k === "sheet" && s.r.opens?.recordId === recordId ? { ...s, r: { ...s.r, opens: { ...s.r.opens, value, saving } } } : s,
@@ -574,7 +578,7 @@ export function useAddSheet(
               opens: {
                 value: r.opens.value,
                 saving: r.opens.saving === true,
-                ...(r.opens.canChange ? { onChange: (next: "space" | "added") => setOpens(r.opens!.recordId, r.opens!.value, next) } : {}),
+                ...(r.opens.canChange ? { onChange: (next: "space" | "added") => setOpens(r.opens!.recordId, next) } : {}),
               },
             }
           : {})}

@@ -83,11 +83,14 @@ export const world = (fn: (w: World) => Promise<void>): Promise<void> =>
     await fn({ d, owner, noah, agent, closed, orders: obey(v, gave), gave, ran });
   });
 
+/** Noah comes into a chat. An agent opens nothing closed while he is in it, so what it has to know it reads before. */
+export const letIn = async (w: World, threadId: string): Promise<void> =>
+  void (await ok(w.d, w.owner.token, "threads.members.add", { threadId, personId: w.noah.id }));
 /** A chat of the owner with the agent, where it asks nothing; Noah is in it when it is a room. */
 export async function chat(w: World, room = false): Promise<string> {
   const { threadId } = (await ok(w.d, w.owner.token, "chat.start", { kind: "chat", agentIds: [w.agent] })).thread;
   await ok(w.d, w.owner.token, "threads.set_mode", { threadId, mode: "never" });
-  if (room) await ok(w.d, w.owner.token, "threads.members.add", { threadId, personId: w.noah.id });
+  if (room) await letIn(w, threadId);
   return threadId;
 }
 export const bodies = async (w: World, token: string, threadId: string): Promise<string[]> =>

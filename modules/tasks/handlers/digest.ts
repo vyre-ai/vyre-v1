@@ -1,8 +1,11 @@
 // tasks.digest: what an agent keeps in mind about its work, every turn, for almost nothing. The task bound to this thread, its parent and siblings in a line each, then the agent's own open tasks: the top five and a
-// count. A hard cap of about 300 tokens; the hash lets the engine send it only when it changed. Detail stays one tasks_get away. The asker's reach limits it: a task the asker cannot see is not named.
+// count. A hard cap of about 300 tokens; the hash lets the engine send it only when it changed. Detail stays one tasks_get away. The asker's reach limits it: a task the asker cannot see is not named,
+// and neither is one that somebody else who reads the chat cannot see, for the agent's answer lands there.
+import { notePlaces, noteReads } from "../../../host/src/seams/answer-reads.ts";
 import { cut } from "../../../lib/whole-text.ts";
 import { NOT_ARCHIVED, allTasks, actionableSlot, findTask, isOpen, raise, visibleTo } from "../projections.ts";
 import type { Task, TasksCtx } from "../projections.ts";
+import { shutInChats } from "./read-words.ts";
 
 type In = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -120,14 +123,31 @@ export async function digest(ctx: TasksCtx, input: In): Promise<unknown> {
       return slot !== null && t[slot]?.id === agent && t.id !== bound?.id && visibleTo(ctx, t);
     })
     .sort((a, b) => rank(a) - rank(b) || (a.due ?? Infinity) - (b.due ?? Infinity) || b.updatedAt - a.updatedAt);
-  const text = renderDigest({
-    bound,
-    parent: can(parent) ? parent : undefined,
-    siblings: siblings.filter(can),
-    children: children.filter(can),
-    mine: held.slice(0, TOP),
-    mineTotal: held.length,
-  });
+  const near = { parent: can(parent) ? parent : undefined, siblings: siblings.filter(can), children: children.filter(can) };
+  // the server asking for itself, with no person behind it, shows it to nobody
+  const asker = ctx.actingFor ?? (ctx.principal.kind === "person" ? ctx.principal.id : undefined);
+  const chats = [thread, ctx.thread, ctx.readIn].filter((x): x is string => x?.startsWith("thr_") === true);
+  const all = [bound, near.parent, ...near.siblings, ...near.children, ...held].flatMap((t) => (t ? [t.id] : []));
+  const shut = asker === undefined ? new Set<string>() : await shutInChats(ctx, all, chats, asker);
+  const here = (t: Task): boolean => !shut.has(t.id);
+  const mine = held.filter(here);
+  // the task this chat is for, when it is closed to somebody here, is not named, and neither is what stands around it
+  const known = bound !== undefined && here(bound);
+  const shown = {
+    bound: known ? bound : undefined,
+    parent: known && near.parent && here(near.parent) ? near.parent : undefined,
+    siblings: known ? near.siblings.filter(here) : [],
+    children: known ? near.children.filter(here) : [],
+    mine: mine.slice(0, TOP),
+  };
+  const text = renderDigest({ ...shown, mineTotal: mine.length });
+  // an agent has read the tasks it is told of here, and nothing when there are none: the pipeline would note the whole Space (NOTES_ITSELF)
+  if (ctx.principal.kind === "agent" && asker !== undefined) {
+    const told = [shown.bound, shown.parent, ...shown.siblings, ...shown.children, ...shown.mine].flatMap((t) => (t ? [{ type: "task", id: t.id }] : []));
+    for (const place of notePlaces(ctx)) noteReads({ thread: place, agent, asker }, told, true);
+  }
   // a crew job or helper thread is the task's thread for the one working in it; a chat that holds a parent is still a chat
-  return { text, hash: hashOf(text), ...(bound && bound.workerThread === thread ? { boundTaskId: bound.id } : {}) };
+  // the server, also when it asks for a person, needs to know which task that is, whatever may be said of it; an agent that asks does not
+  const tells = known || ctx.principal.kind !== "agent";
+  return { text, hash: hashOf(text), ...(tells && bound && bound.workerThread === thread ? { boundTaskId: bound.id } : {}) };
 }

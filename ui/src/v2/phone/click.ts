@@ -27,7 +27,8 @@ export interface Host {
   render(): void;
   view(): string;
   reloadAsks(): Promise<void>;
-  send(): void;
+  /** Sends the box, or the option of a reply that was pressed. */
+  send(picked?: string): void;
   /** A search result that has to be looked up before it opens. */
   hit(to: { kind?: unknown; id?: unknown }): void;
   /** A new chat in a project: it opens, or the screen says why not. */
@@ -78,7 +79,8 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
   };
   return (e: MouseEvent): void => {
       // a thing named in a reply is drawn by the shared markdown, which marks it data-act
-      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-a],[data-act="open-ref"]');
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-a],[data-act="open-ref"],[data-act="pick-option"]');
+      if (b?.dataset['act'] === 'pick-option') return send(b.dataset['text'] ?? '');
       if (b?.dataset['act'] === 'open-ref') {
         const to = b.dataset['id'] ?? '';
         const kind = opensAs(to);
@@ -120,7 +122,7 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
           if (to === 'newproject') {
             u.draft = 'Start a project called ';
             render();
-            const box = el.querySelector<HTMLInputElement>('input[data-in=draft]');
+            const box = el.querySelector<HTMLTextAreaElement>('textarea[data-in=draft]');
             box?.focus();
             box?.setSelectionRange(u.draft.length, u.draft.length);
             break;
@@ -146,7 +148,7 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
           }
           u.draft = startInBox(way, u.draft);
           render();
-          const box = el.querySelector<HTMLInputElement>('input[data-in=draft]');
+          const box = el.querySelector<HTMLTextAreaElement>('textarea[data-in=draft]');
           box?.focus();
           box?.setSelectionRange(u.draft.length, u.draft.length);
           break;
@@ -393,7 +395,7 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
           const f = D.find?.groups.flatMap((g) => g.items)[Number(b.dataset['n'])];
           const to = f?.open as { kind?: unknown; id?: unknown } | undefined;
           // an agent or a person has a screen of its own while the chat is found: it says so, and Back leaves it
-          if (to?.kind === 'goal') h.hit(to);
+          if (to?.kind === 'goal' || to?.kind === 'imported') h.hit(to);
           else if (f) h.ctx().onOpen(f.open);
           break;
         }

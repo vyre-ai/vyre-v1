@@ -2,9 +2,11 @@
 // ctx.data.stream("session.turns", { thread }, { frame, state }) gives, per turn, in order:
 //   { type: "start", turnId, agentId }
 //   { type: "text",  turnId, text, delta }            text is everything written so far, markdown and all; delta is what is new (a word or a few), "" when the text was replaced
-//   { type: "step",  turnId, steps: [{ id, name, state: "live" | "done" | "failed", detail? }] }
+//   { type: "step",  turnId, steps: [{ id, name, state: "live" | "done" | "failed" | "stopped", detail?, say?, at?, ms?, more?, kind }] }
+//     say is the server's plain sentence for the step (lib/turn-steps.ts): a screen shows it as it is
 //   { type: "end",   turnId, messageId }              messageId is the saved chat message, or null when the turn made none
-// What the model is thinking is never passed on.
+//   { type: "thinking", turnId, text }               what the AI is thinking, as far as it sends it (the newest part when it is long). The server sends it to the person whose turn
+//     it is and to nobody else, and it is never saved: after a reload there is none
 import type { StreamHandle, StreamHandlers } from "../surface.ts";
 
 interface BlockLike {
@@ -20,7 +22,7 @@ export interface TurnsSource {
   turnsOf(threadId: string): readonly TurnLike[];
   activityOf(
     rowId: string,
-  ): { get(): { steps: readonly StepLike[]; version: number }; subscribe(l: () => void): () => void } | undefined;
+  ): { get(): { steps: readonly StepLike[]; version: number; thinking?: string }; subscribe(l: () => void): () => void } | undefined;
   subscribe(listener: () => void): () => void;
   /** Takes the turns being written with their words so far, and says when a piece came whose beginning this device never saw. */
   seed?(threadId: string, turns: readonly SoFar[]): void;
@@ -42,8 +44,13 @@ export interface TurnLike {
 export interface StepLike {
   id: string;
   name: string;
-  state: "live" | "done" | "failed";
+  state: "live" | "done" | "failed" | "waiting" | "stopped";
+  by?: { name: string };
   detail?: string;
+  say?: string;
+  began?: number;
+  ms?: number;
+  more?: string;
 }
 
 const inlineText = (xs: readonly InlineLike[] | undefined): string =>
@@ -96,6 +103,7 @@ export function openTurnsStream(src: TurnsSource | undefined, thread: string, on
   interface Tracked {
     text: string;
     stepsVersion: number;
+    thought: string;
     ended: boolean;
     off: (() => void)[];
   }
@@ -116,6 +124,10 @@ export function openTurnsStream(src: TurnsSource | undefined, thread: string, on
     if (!a || a.version === tr.stepsVersion) return;
     const first = tr.stepsVersion === -1;
     tr.stepsVersion = a.version;
+    if (a.thinking && a.thinking !== tr.thought) {
+      tr.thought = a.thinking;
+      on.frame({ type: "thinking", turnId: t.turnId, text: a.thinking });
+    }
     if (first && a.steps.length === 0) return;
     on.frame({
       type: "step",
@@ -125,6 +137,12 @@ export function openTurnsStream(src: TurnsSource | undefined, thread: string, on
         name: s.name,
         state: s.state,
         ...(s.detail ? { detail: s.detail } : {}),
+        kind: "tool",
+        ...(s.say ? { say: s.say } : {}),
+        ...(s.began !== undefined ? { at: s.began } : {}),
+        ...(s.ms !== undefined ? { ms: s.ms } : {}),
+        ...(s.more ? { more: s.more } : {}),
+        ...(s.by ? { by: s.by } : {}),
       })),
     });
   };
@@ -141,7 +159,7 @@ export function openTurnsStream(src: TurnsSource | undefined, thread: string, on
       // once ended, nothing more of it is told: a word still being typed out would look like a new answer that never ends
       if (tr?.ended) continue;
       if (!tr) {
-        const fresh: Tracked = { text: "", stepsVersion: -1, ended: false, off: [] };
+        const fresh: Tracked = { text: "", stepsVersion: -1, thought: "", ended: false, off: [] };
         tr = fresh;
         tracked.set(t.turnId, fresh);
         on.frame({ type: "start", turnId: t.turnId, agentId: t.agentId });

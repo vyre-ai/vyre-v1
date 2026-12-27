@@ -1,5 +1,6 @@
 // Finds what a person has set up around their work with AI apps on this computer: for each project folder its chats, instructions, skills and saved memory, and what they use in every project.
 // Read only. The page gets names and sizes; the text of one thing is read by its key, after the person chose it. Shortcuts that lead out of a folder are not followed.
+use crate::folder_inner::inner_instructions;
 use crate::folder_pointed::{pointed, HOPS, MOST};
 use crate::session_files::{contained_file, contained_files};
 use crate::session_find::{all_found, Homes, SessionSource};
@@ -50,6 +51,8 @@ pub struct Folder {
     pub updated_at: Option<String>,
     pub chats: Vec<String>,
     pub items: Vec<FolderItem>,
+    /// Instruction files in folders inside a project, which are not brought over.
+    pub inner: usize,
 }
 
 #[derive(Serialize)]
@@ -100,7 +103,7 @@ impl Items<'_> {
     }
 
     /// An instruction file and the files it points to, each only from inside this same folder and named by its place in it.
-    fn instructions(&mut self, homes: &Homes, root: &Path, file: &Path) {
+    fn instructions(&mut self, homes: &Homes, home: &Path, root: &Path, file: &Path) {
         self.text("instructions", root, file);
         let (Ok(root), Ok(first)) = (root.canonicalize(), file.canonicalize()) else { return; };
         // an account can keep its folder inside this one, and its files are its own
@@ -112,7 +115,9 @@ impl Items<'_> {
                 if !contained_file(&root, &from) || size(&from) > MAX_TEXT { continue; }
                 let Ok(text) = std::fs::read_to_string(&from) else { continue; };
                 for path in pointed(&text) {
-                    let Some(real) = from.parent().and_then(|dir| dir.join(&path).canonicalize().ok()) else { continue; };
+                    // "~/" is the person's own folder, as Claude Code reads it
+                    let at = match path.strip_prefix("~/") { Some(rest) => Some(home.join(rest)), None => from.parent().map(|dir| dir.join(&path)) };
+                    let Some(real) = at.and_then(|at| at.canonicalize().ok()) else { continue; };
                     let Ok(place) = real.strip_prefix(&root) else { continue; };
                     let hidden = place.components().any(|c| { let c = c.as_os_str().to_string_lossy(); c.starts_with('.') && c != ".claude" });
                     if hidden || room == 0 || self.seen.contains(&real) || !contained_file(&root, &real) || size(&real) > MAX_TEXT || others.iter().any(|o| real.starts_with(o)) { continue; }
@@ -170,7 +175,7 @@ fn yours(home: &Path, homes: &Homes) -> Folder {
     let mut items = Items { folder: "you", account: None, seen: HashSet::new(), out: Vec::new() };
     for (claude, account) in homes.claudes() {
         items.account = Some(account.to_string());
-        items.instructions(homes, claude, &claude.join("CLAUDE.md"));
+        items.instructions(homes, home, claude, &claude.join("CLAUDE.md"));
         items.skills(claude, &claude.join("skills"));
         // what was remembered while working in no project at all
         items.memory(claude, &claude.join("projects").join(claude_name(&home.to_string_lossy())).join("memory"));
@@ -184,7 +189,7 @@ fn project(cwd: &str, chats: &[&SessionSource], home: &Path, homes: &Homes) -> F
     let path = Path::new(cwd);
     let key = format!("folder:{cwd}");
     let mut items = Items { folder: &key, account: None, seen: HashSet::new(), out: Vec::new() };
-    for name in ["CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md", "AGENTS.md"] { items.instructions(homes, path, &path.join(name)); }
+    for name in ["CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md", "AGENTS.md"] { items.instructions(homes, home, path, &path.join(name)); }
     items.skills(path, &path.join(".claude/skills"));
     for (claude, account) in homes.claudes() {
         items.account = Some(account.to_string());
@@ -205,6 +210,7 @@ fn project(cwd: &str, chats: &[&SessionSource], home: &Path, homes: &Homes) -> F
         updated_at: newest.map(|n| n.to_string()),
         chats: chats.iter().map(|s| s.session_key.clone()).collect(),
         items: items.out,
+        inner: 0,
         key,
     }
 }
@@ -228,9 +234,12 @@ pub fn folders(home: &Path, homes: &Homes, chats: &[SessionSource]) -> Vec<Folde
         if !nowhere(cwd) && !homes.in_account(cwd) { by.entry(cwd.to_string()).or_default(); }
     }
     let mut projects: Vec<Folder> = by.iter().map(|(cwd, chats)| project(cwd, chats, &home, homes)).collect();
+    let taken: HashSet<PathBuf> = projects.iter().flat_map(|f| f.items.iter().map(|i| i.path.clone())).collect();
+    let own: HashSet<PathBuf> = by.iter().filter(|(_, chats)| !chats.is_empty()).filter_map(|(cwd, _)| Path::new(cwd).canonicalize().ok()).collect();
+    for (folder, cwd) in projects.iter_mut().zip(by.keys()) { folder.inner = inner_instructions(Path::new(cwd), &taken, &own); }
     projects.sort_by_key(|f| std::cmp::Reverse(f.updated_at.as_ref().and_then(|at| at.parse::<u64>().ok())));
     let loose = Folder { key: "loose".into(), kind: "loose", chats: loose, ..Folder::default() };
-    std::iter::once(yours(&home, homes)).chain(projects).chain(std::iter::once(loose)).filter(|f| !f.chats.is_empty() || !f.items.is_empty()).collect()
+    std::iter::once(yours(&home, homes)).chain(projects).chain(std::iter::once(loose)).filter(|f| !f.chats.is_empty() || !f.items.is_empty() || f.inner > 0).collect()
 }
 
 /// The text of one thing: one file, or a skill's files with their names inside the skill. Looked at again when it is read, because a file can become a shortcut in between.

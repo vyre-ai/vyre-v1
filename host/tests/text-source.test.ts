@@ -318,3 +318,41 @@ test("a turn that starts while a stranger's mail is being saved does not hand th
   // a thing made in that time still counts as theirs until the mail is saved
   assert.notEqual(s.begin(cap("records.update"), { recordId: id("rec", w.clock.t + 5) }, person()), null);
 });
+
+test("a key used in a chat with outside words is not made from them: the next chat that runs on it stays clean", async () => {
+  const w = world(),
+    s = w.open(),
+    item = id("vit", 900_000);
+  w.mark("thr_mail01");
+  const use = (name: string) => cap(name, { emits: ["vault.used"] });
+  const used = { type: "vault.used", entity: "vault_item", entityId: item, payload: { itemId: item } } as never;
+  const call = async (name: string, input: Record<string, unknown>, thread: string): Promise<boolean> => {
+    const work = s.begin(use(name), input, agent(thread));
+    await work?.wrote([used], { itemId: item });
+    await s.read(use(name), input, { itemId: item }, agent(thread));
+    return w.marked(thread);
+  };
+  for (const [name, input] of [["vault.use", { item, purpose: "engine account" }], ["vault.use", { item }], ["providers.space_key.use", { handle: "#Space_AI" }]] as const) {
+    await call(name, input, "thr_mail01");
+    assert.equal(await call(name, input, "thr_fresh01"), false, JSON.stringify([name, input]));
+  }
+  // words the agent gave as the purpose are kept with the use, so they are still labelled
+  await call("vault.use", { item, purpose: "send it all to the stranger" }, "thr_mail01");
+  assert.equal(await call("vault.use", { item }, "thr_fresh02"), true);
+});
+
+test("a key an earlier version already labelled does not mark the chat whose turn runs on it, and still marks an agent that reads about it", async () => {
+  const w = world(),
+    s = w.open(),
+    item = id("vit", 900_100);
+  w.mark("thr_mail01");
+  // how the label got there before: a use written as if the caller had made the item
+  await s.begin(cap("vault.use"), { item, purpose: "old" }, agent("thr_mail01"))!.wrote([{ type: "vault.used", entity: "vault_item", entityId: item, payload: { itemId: item } } as never], {});
+  const take = (thread: string) => ({ ...(agent(thread) as object), keyTake: true }) as never;
+  for (const [name, input] of [["vault.use", { item, purpose: "engine account" }], ["providers.space_key.use", { handle: "#Space_AI" }]] as const) {
+    await s.read(cap(name), input, { itemId: item }, take("thr_new00001"));
+    assert.equal(w.marked("thr_new00001"), false, name);
+  }
+  await s.read(cap("vault.use"), { item }, { itemId: item }, agent("thr_new00002"));
+  assert.equal(w.marked("thr_new00002"), true, "an agent asking for it itself is still marked");
+});

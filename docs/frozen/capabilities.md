@@ -1293,3 +1293,8 @@ Signed: 27 Nov 2026, lead.
 
 - `memory.pointer@1` gains the optional input `again`: give also what this agent was told before in this chat. The engine sends it when the agent may no longer have it (a failed try, a new program, a shortened chat). Nothing else changed: same output, level, permission and errors, and a caller without it gets what it got.
 - Tests: modules/memory/tests/facts.pointer.test.ts, modules/engine/tests/recall.test.ts.
+
+## 27 Dec 2026: sessions.file_waiting (v2-numbers)
+
+- New write `sessions.file_waiting@1` (module import, permission chats.private, people only): puts the imported chats that came in while there was no license code into their projects, from the folder kept with each chat. No input; output `{ filed, waiting }`. With still no code it changes nothing. Additive: no existing capability, event or kind changed. Snapshot: `docs/frozen/snapshots/import.json`.
+- Tests: modules/import/tests/sessions.test.ts, modules/import/tests/contract.test.ts.

@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { handedIn } from "../../../host/src/seams/answer-kept.ts";
 import { hasReads, restsOn } from "../../../host/src/seams/answer-reads.ts";
 import type { SessionSpec, TurnInput } from "../../../agent/src/turn-engine/types.ts";
 import { capabilitySkills, createContextBuilder } from "../context.ts";
@@ -28,6 +29,15 @@ test("private lines of the profile are known afterwards; a public profile is not
   assert.equal(hasReads("thr_priv", AGENT, ANA), false, "it holds back no answer and no task");
   await createContextBuilder({ call: profileCall([]), now: () => 0 }).build(turnIn("thr_pub"));
   assert.deepEqual(restsOn("thr_pub", AGENT, ANA), []);
+});
+
+test("each line of the profile is a fact the agent was handed, private or public", async () => {
+  const people = [
+    { personId: ANA, self: true, basics: ["Time zone: Lisbon"], public: ["[fct_1] Runs sales"], private: ["[fct_2] Dana is moving to Porto (not confirmed)"] },
+    { personId: "usr_ben", self: false, basics: [], public: ["[fct_3] Ben says [fct_9] a lot"], private: [] },
+  ];
+  await createContextBuilder({ call: async (cap: string) => (cap === "threads.get" ? ALONE : cap === "memory.profile.context" ? { people } : {}), now: () => 0 }).build(turnIn("thr_lines"));
+  assert.deepEqual(handedIn("thr_lines", AGENT).sort(), ["fct_1", "fct_2", "fct_3"]);
 });
 
 test("the agent's memory map is known afterwards when it names something, from the instructions and from the work folder", async () => {

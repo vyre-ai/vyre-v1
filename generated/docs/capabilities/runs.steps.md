@@ -51,6 +51,7 @@ type Out = {
       endedAt?: number;
       traceSpan?: string;
     }>;
+  closed?: boolean;
   next?: string;
   total?: number;
 };
@@ -75,6 +76,7 @@ type Out = {
     "runId": "run_a1b2c3"
   },
   "output": {
+    "closed": true,
     "next": "example",
     "steps": [
       {

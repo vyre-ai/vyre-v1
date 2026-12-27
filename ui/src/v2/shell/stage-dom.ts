@@ -70,6 +70,18 @@ export function nameChat(app: App, p: Pane, a: Record<string, unknown>): void {
   app.renderStage();
 }
 
+/** The room says which agent its chat is with (onAction type "with"; no name: none). The window's top names them before the topic. */
+export function withChat(app: App, p: Pane, a: Record<string, unknown>): void {
+  const mine = [...app.S.stage.panes, ...app.S.stage.shelf].find((x) => x.key === p.key);
+  if (!mine || p.target.kind !== "chat") return;
+  const id = String(a["agent"] ?? "");
+  const name = String(a["name"] ?? "");
+  const next = id && name ? { id, name } : undefined;
+  if (mine.withAgent?.id === next?.id && mine.withAgent?.name === next?.name) return;
+  mine.withAgent = next;
+  app.renderStage();
+}
+
 /** A screen that shows one thing by name (an agent\x27s page) calls its window after it. */
 export function nameWindow(app: App, key: string, title: string): void {
   const st = app.S.stage;
@@ -114,6 +126,7 @@ export function installStage(app: App): void {
       if (a.type === "failed") return noticeFor(app, p, a);
       if (a.type === "sent") return dropNotice(app, p.key, String(a["what"] ?? ""));
       if (a.type === "thread") return nameChat(app, p, a);
+      if (a.type === "with") return withChat(app, p, a);
       if (a.type === "renamable") return renamableChat(app, p, String(a["id"] ?? ""));
       if (a.type === "title") return nameWindow(app, p.key, String(a["title"] ?? ""));
       if (a.type === "unsent") return giveBack(app, `${p.key} ${[...S.stage.panes, ...S.stage.shelf].find((x) => x.key === p.key)?.at ?? ""}`, String(a["text"] ?? ""));

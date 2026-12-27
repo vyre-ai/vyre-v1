@@ -1,5 +1,5 @@
 // Read: the feed, one post with what is above and under it, and the post as the contract returns it.
-import { given, raise, reach, visible } from "../projections.ts";
+import { given, gone, raise, reach, visible } from "../projections.ts";
 import type { ForumCtx, Place, PostRow, Reach } from "../projections.ts";
 import { matching } from "../match.ts";
 import { NO_TOPIC, topicRow } from "../topics.ts";
@@ -54,12 +54,10 @@ export function postOut(ctx: ForumCtx, r: PostRow, withText = false) {
 
 /** How many answers are anywhere under a post, and the latest ones. */
 function underRoot(ctx: ForumCtx, r: PostRow) {
-  const n = ctx.db.all("SELECT COUNT(*) AS n FROM forum_post WHERE root_id = ? AND parent_id IS NOT NULL", r.id) as { n: number }[];
-  const latest = ctx.db.all(
-    "SELECT * FROM forum_post WHERE root_id = ? AND parent_id IS NOT NULL ORDER BY created_at DESC, id DESC LIMIT ?",
-    r.id,
-    LATEST,
-  ) as PostRow[];
+  const here = "root_id = ? AND parent_id IS NOT NULL AND id NOT IN (SELECT value FROM json_each(?))";
+  const out = JSON.stringify(gone(ctx));
+  const n = ctx.db.all(`SELECT COUNT(*) AS n FROM forum_post WHERE ${here}`, r.id, out) as { n: number }[];
+  const latest = ctx.db.all(`SELECT * FROM forum_post WHERE ${here} ORDER BY created_at DESC, id DESC LIMIT ?`, r.id, out, LATEST) as PostRow[];
   return { ...postOut(ctx, r), replies: n[0]?.n ?? 0, latest: latest.reverse().map((x) => postOut(ctx, x)) };
 }
 
@@ -68,7 +66,7 @@ const fold = (s: string): string => s.normalize("NFC").toLowerCase();
 
 /** The posts that have every word, in the post or in the answers under it. Which of them the caller may see is decided by the query that uses this. */
 function rootsWith(ctx: ForumCtx, q: string): string[] {
-  const all = ctx.db.all("SELECT root_id, body, more FROM forum_post") as { root_id: string; body: string; more: string | null }[];
+  const all = ctx.db.all("SELECT root_id, body, more FROM forum_post WHERE id NOT IN (SELECT value FROM json_each(?))", JSON.stringify(gone(ctx))) as { root_id: string; body: string; more: string | null }[];
   const words = fold(q).split(/\s+/).filter(Boolean);
   const threads = new Map<string, string>();
   for (const p of all) threads.set(p.root_id, `${threads.get(p.root_id) ?? ""}\n${fold(p.body)}\n${fold(p.more ?? "")}`);
@@ -81,8 +79,8 @@ export function readable(ctx: ForumCtx, may: Reach): { where: string; args: unkn
   const topics = ctx.db.all("SELECT id FROM forum_topic") as { id: string }[];
   return {
     where:
-      "((topic_id IS NULL AND ((place = 'everyone' AND ?) OR (place = 'me' AND person = ?) OR (place = 'project' AND project_id IN (SELECT value FROM json_each(?))))) OR topic_id IN (SELECT value FROM json_each(?)))",
-    args: [may.everyone ? 1 : 0, may.me, JSON.stringify(used.map((p) => p.id).filter(may.project)), JSON.stringify(topics.map((t) => t.id).filter(may.topic))],
+      "id NOT IN (SELECT value FROM json_each(?)) AND ((topic_id IS NULL AND ((place = 'everyone' AND ?) OR (place = 'me' AND person = ?) OR (place = 'project' AND project_id IN (SELECT value FROM json_each(?))))) OR topic_id IN (SELECT value FROM json_each(?)))",
+    args: [JSON.stringify(gone(ctx)), may.everyone ? 1 : 0, may.me, JSON.stringify(used.map((p) => p.id).filter(may.project)), JSON.stringify(topics.map((t) => t.id).filter(may.topic))],
   };
 }
 
@@ -156,7 +154,8 @@ export async function feed(
 /** One post on its own page: what it answers, up to the first post, and its direct answers, oldest first, each with the start of what was answered to it. */
 export async function get(ctx: ForumCtx, input: { postId: string }) {
   const r = await visible(ctx, input.postId);
-  const thread = ctx.db.all("SELECT * FROM forum_post WHERE root_id = ? ORDER BY created_at, id", r.root_id) as PostRow[];
+  const out = new Set(gone(ctx));
+  const thread = (ctx.db.all("SELECT * FROM forum_post WHERE root_id = ? ORDER BY created_at, id", r.root_id) as PostRow[]).filter((x) => !out.has(x.id));
   const byId = new Map(thread.map((x) => [x.id, x]));
   const above: PostRow[] = [];
   for (let at = r.parent_id; at; at = byId.get(at)?.parent_id ?? null) {

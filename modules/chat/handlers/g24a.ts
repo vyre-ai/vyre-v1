@@ -17,6 +17,8 @@ import {
   refOf,
   threadBy,
   threadOut,
+  startedFrom,
+  typedBy,
 } from "../projections.ts";
 import { messageAsMe } from "./floor.ts";
 import { refuseUnseenAgents } from "../projections.ts";
@@ -82,7 +84,47 @@ export function unreadOf(ctx: Pick<ChatCtx, "db">, threadId: string, person: str
 // ---- reads ------------------------------------------------------------------------------------------------------------------------------------------
 
 export async function get(ctx: ChatCtx, input: { threadId: string }) {
-  return out(ctx, load(ctx, input.threadId).id);
+  const t = load(ctx, input.threadId);
+  return out(ctx, t.id);
+}
+
+/**
+ * What the person behind this call typed in private, for the Forum to compare a post with. No other module, person or agent gets it. Left out is what they just asked the posting agent for: their newest line in the chat that
+ * posts, or, where they typed nothing there (a helper, a chat an agent started), in the nearest chat it was started from. Only that one line, so a private line typed somewhere else is never taken for the request; with no
+ * such chat, nothing is left out.
+ */
+export async function privateTyped(ctx: ChatCtx, input: { threadId?: string }) {
+  if (ctx.callerModule !== "forum") raise(ctx, "permission.no_grant", "Only the Forum reads this.");
+  ensure(ctx.db);
+  const closed = new Map<string, boolean>();
+  const typed = typedBy(ctx.db, askerOf(ctx));
+  const where = typed.map((l) => l.threadId);
+  let asked = -1;
+  const seen = new Set<string>();
+  for (let at = input.threadId; asked === -1 && at !== undefined && !seen.has(at); at = startedFrom(ctx.db, at)) {
+    seen.add(at);
+    asked = where.lastIndexOf(at);
+  }
+  const lines: { threadId: string; text: string }[] = [];
+  for (const [i, { threadId, text, open, projectId }] of typed.entries()) {
+    if (i === asked) continue;
+    if (projectId !== undefined && !closed.has(projectId)) closed.set(projectId, await projectClosed(ctx, projectId));
+    if (projectId !== undefined ? closed.get(projectId) === true : !open) lines.push({ threadId, text });
+  }
+  return { lines };
+}
+
+/** Did somebody close this project to the people they add? One that can not be looked up counts as closed. */
+async function projectClosed(ctx: ChatCtx, projectId: string): Promise<boolean> {
+  if (!ctx.call) return true;
+  try {
+    const { project } = (await ctx.call("projects.get", { projectId })) as { project?: { recordId?: string } };
+    if (!project?.recordId) return true;
+    const { audience } = (await ctx.call("access.shares_of", { resource: { type: "record", id: project.recordId } })) as { audience?: string };
+    return audience === "added";
+  } catch {
+    return true;
+  }
 }
 
 /**
@@ -613,6 +655,7 @@ export async function move(ctx: ChatCtx, input: { threadId: string; projectId: s
 export const g24aHandlers = {
   "threads.get": get,
   "threads.open_state": openState,
+  "chat.messages.private_typed": privateTyped,
   "threads.list": list,
   "threads.close": refuseClosedWords(close, (i) => i.result),
   "threads.reopen": reopen,

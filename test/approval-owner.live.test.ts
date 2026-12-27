@@ -36,20 +36,30 @@ async function meets(who: string, taskId: string, word: string): Promise<string[
   return out;
 }
 const press = (who: string, taskId: string, action = "approve") => r.as(who, "tasks.act", { taskId, action, ...(action === "reject" ? { note: "Not now" } : {}) });
-const inAskChat = async (tool: string, input: Record<string, unknown>): Promise<ToolOut> => {
-  const t = (await r.must("member", "chat.start", { kind: "chat", agentIds: [r.assistant("member")] })).thread.threadId;
+const inAskChat = async (tool: string, input: Record<string, unknown>, agent = r.assistant("member")): Promise<ToolOut> => {
+  const t = (await r.must("member", "chat.start", { kind: "chat", agentIds: [agent] })).thread.threadId;
   await r.must("member", "threads.set_mode", { threadId: t, mode: "ask" });
-  return (await r.chain("member", [{ k: "x", tool, input: () => input }], undefined, undefined, t))["x"]!;
+  return (await r.chain("member", [{ k: "x", tool, input: () => input }], undefined, agent, t))["x"]!;
 };
 
-test("a post for two people: the owner and an admin meet nothing of the card, before and after the yes", async () => {
-  const id = await asked(() => r.act("member", "forum_post", { topic: "Pair", topicFor: "people", topicPeople: ["usr_sana"], body: "owner-ibis words" }));
+// an agent's post goes without a card (Ivan, 26 Dec): what still has to hold is that it reaches its own readers and nobody else
+test("a post for two people: the owner and an admin meet none of it", async () => {
+  const out = await r.act("member", "forum_post", { topic: "Pair", topicFor: "people", topicPeople: ["usr_sana"], body: "owner-heron words" });
+  assert.ok(out.ok, out.text.slice(0, 300));
+  const postId = (out.json.data ?? out.json).post.postId as string;
+  for (const who of ["owner", "usr_adam", "usr_mia"]) assert.deepEqual(await meets(who, postId, "owner-heron"), [], who);
+  assert.equal((await r.as("usr_sana", "forum.get", { postId })).status, 200, "who it is for reads it");
+  assert.notEqual((await r.as("owner", "forum.get", { postId })).status, 200);
+});
+
+test("a card for two people: the owner and an admin meet nothing of it, before and after the yes", async () => {
+  const id = await asked(() => inAskChat("tasks_create", { title: "owner-ibis words", assigned: { kind: "person", id: "usr_sana" } }));
   for (const who of ["owner", "usr_adam", "usr_mia"]) assert.deepEqual(await meets(who, id, "owner-ibis"), [], who);
   for (const who of ["owner", "usr_adam"])
     for (const action of ["approve", "reject"]) assert.notEqual((await press(who, id, action)).status, 200, `${who} can not ${action} it`);
   assert.ok((await meets("member", id, "owner-ibis")).includes(`tasks.get {"taskId":"${id}"}`), "who is asked reads it");
   assert.equal((await press("member", id)).status, 200, "and says yes");
-  for (const who of ["owner", "usr_adam"]) assert.deepEqual(await meets(who, id, "owner-ibis"), [], `${who}, after the yes`);
+  for (const who of ["owner", "usr_adam"]) assert.deepEqual(await meets(who, id, id), [], `${who}: the card stays closed after the yes, though the task it made is an ordinary one`);
 });
 
 test("a task made in a chat that asks first is closed to the owner as well", async () => {
@@ -94,13 +104,20 @@ test("whoever made a shared agent meets nothing of what it asks a colleague, als
     const agent = (await r.must(maker, "agents.create", { name: `Helper of ${maker}`, role: "You help." })).agent.agentId as string;
     await r.must(maker, "access.share", { resource: { type: "agent", id: agent }, subject: { kind: "person", id: "usr_noah" }, level: "use" });
     const word = `maker-otter-${maker.replace("usr_", "")}`;
-    const id = await asked(async () => (await r.chain("member", [{ k: "x", tool: "forum_post", input: () => ({ topic: "Pair", topicFor: "people", topicPeople: ["usr_sana"], body: word }) }], undefined, agent))["x"]!);
+    const id = await asked(() => inAskChat("tasks_create", { title: word, assigned: { kind: "person", id: "usr_sana" } }, agent));
     assert.deepEqual(await meets(maker, id, word), [], `${maker} made the agent`);
     const told = await r.chain(maker, [{ k: "get", tool: "tasks_get", input: () => ({ taskId: id }) }, { k: "list", tool: "tasks_list", input: () => ({ scope: "all", limit: 100 }) }], undefined, agent);
     assert.ok(told["list"]!.ok, `the agent answers ${maker}`);
     for (const [k, v] of Object.entries(told)) assert.ok(!v.text.includes(word) && !(k === "list" && v.text.includes(id)), `the agent tells ${maker}: ${k} ${v.text.slice(0, 200)}`);
     assert.notEqual((await press(maker, id)).status, 200, `${maker} can not say yes to it`);
     assert.equal((await press("member", id)).status, 200, "who is asked says yes");
-    assert.deepEqual(await meets(maker, id, word), [], `${maker}, after the yes`);
+    assert.deepEqual(await meets(maker, id, id), [], `${maker}: the card stays closed after the yes`);
+    // a post of the same agent for the same two people goes without a card, and its maker meets none of it either
+    const said = `maker-heron-${maker.replace("usr_", "")}`;
+    const out = (await r.chain("member", [{ k: "x", tool: "forum_post", input: () => ({ topic: `Pair ${said}`, topicFor: "people", topicPeople: ["usr_sana"], body: said }) }], undefined, agent))["x"]!;
+    assert.ok(out.ok, out.text.slice(0, 300));
+    const postId = (out.json.data ?? out.json).post.postId as string;
+    assert.equal((await r.as("usr_sana", "forum.get", { postId })).status, 200, "who it is for reads it");
+    assert.deepEqual(await meets(maker, postId, said), [], `${maker} and the post`);
   }
 });

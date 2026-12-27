@@ -1,4 +1,5 @@
 // Settings never says a thing happened, or is true, before the product says so.
+import { refused } from "./refused.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mount } from "./index.ts";
@@ -87,4 +88,10 @@ test("what could not be loaded is not said to be empty", async () => {
   assert.ok(!words(ai.el).includes("No accounts"));
   const home = await open("settings", [], {});
   assert.ok(!words(home.el).includes("None connected yet"), words(home.el));
+});
+
+test("a press refused for a missing license says so in the server's words, not that the role forbids it", () => {
+  const sentence = "Enter a license code to do this.";
+  assert.equal(refused("That was not changed.", { code: "permission.license_required", sentence }), `That was not changed. ${sentence}`);
+  assert.equal(refused("That was not changed.", { code: "permission.denied" }), "That was not changed. Your role does not allow that.");
 });

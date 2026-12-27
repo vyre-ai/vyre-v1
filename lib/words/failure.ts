@@ -72,6 +72,7 @@ export const FAILURE_WORDS: Readonly<Record<string, Why>> = {
     "Check your AI accounts in Settings.",
     "No AI account works",
   ),
+  "engine.model_unavailable": W("other", "That model cannot run here.", "Choose another model.", "Model not available"),
   [SPEND_LIMIT]: W(
     "limit",
     "A spending limit is used up.",

@@ -1,4 +1,5 @@
 // The conversation surface: the head, the messages, the composer and the thread menu. Nothing global; two mounts share nothing.
+import { chatColour } from "./composer.ts";
 import { growField } from "../grow-field.ts";
 import { copyCode } from "./copy.ts";
 import { filesIn } from "../drop-files.ts";
@@ -26,6 +27,10 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
   el.appendChild(root);
 
   let shownThread: string | null = null;
+  /** The chat whose box was last given the cursor: once per chat opened. */
+  let aimed = "";
+  /** what the window was last told about who this chat is with */
+  let saidWith = "|";
   const marks = createMarks(doc.defaultView as Window & typeof globalThis);
   /** which match was last brought into view: a new message does not pull the list back to it */
   let shownMatch = "";
@@ -89,6 +94,16 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     next.appendChild(materialize(doc, room.tree(), drawFaces));
     const settle = holdFold(root);
     morph(root, next);
+    const colour = chatColour(room.state);
+    const agent = room.state.head?.solo ? room.state.composer?.lead ?? "" : "";
+    const agentName = agent ? room.state.people.get(agent)?.name ?? "" : "";
+    if (`${agent}|${agentName}` !== saidWith) {
+      saidWith = `${agent}|${agentName}`;
+      ctx.onAction({ type: "with", agent, name: agentName });
+    }
+    root.classList.toggle("tinted", !!colour);
+    if (colour) root.style.setProperty("--c", colour);
+    else root.style.removeProperty("--c");
     painting = false;
     settle(); // before the reader is placed: the end of the chat counts the held height
     putSecrets(root, room.state);
@@ -125,8 +140,18 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
       if (!want && sel && (target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement) && sel[0] != null && sel[1] != null) target.setSelectionRange(sel[0], sel[1]);
     }
 
+    // a chat opens with the cursor in its box; never taken from another field, and not on a phone, where it would raise the keyboard
+    const opened = room.state.view?.thread.id ?? "";
+    if (field && opened && opened !== aimed) {
+      aimed = opened;
+      const typing = active && !root.contains(active) && active.matches("input,textarea,[contenteditable]");
+      if (!want && !typing && !doc.defaultView?.matchMedia?.("(pointer: coarse)").matches) field.focus({ preventScroll: true });
+    }
+
     const sc = root.querySelector<HTMLElement>("#rm-scroll");
     if (sc) {
+      // what a person writes themselves is shown to them, also when they had scrolled up; while finding, the found words stay
+      if (room.takeSent() && !room.state.find) follow = true;
       const id = room.state.view?.thread.id ?? null;
       if (id !== shownThread && id) {
         shownThread = id;

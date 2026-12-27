@@ -23,6 +23,8 @@ import {
   type AgentAccess,
   type Mark,
 } from "../../../lib/redact.ts";
+import { restsOnHidden, rowsForAgent } from "./sheet-hidden.ts";
+import { gridOf } from "./sheets.ts";
 import { type FileOut, bytesToB64, fail, many, one, num, rec, optStr, optInt, treeHandlers } from "./tree.ts";
 
 type Row = Record<string, unknown>;
@@ -130,6 +132,10 @@ function nameMarks(ctx: Ctx, fileId: string | null, folderId: string | null): Ma
       );
   return out;
 }
+
+/** The name of a file in anything said to an agent, a refusal too: without the pieces a person hid. */
+const shownName = (ctx: Ctx, file: Row): string =>
+  agentName(str(file.name), nameMarks(ctx, str(file.id), str(file.folder_id)));
 
 async function textOf(ctx: Ctx, fileId: string, versionId?: string): Promise<string | null> {
   return (await readText(ctx, fileId, versionId))?.text ?? null;
@@ -344,7 +350,8 @@ export function askToRedact(ctx: Ctx, file: Row, w: Who): string {
   ctx.emit("file.redact_requested", `file/${fileId}`, {
     requestId: id,
     fileId,
-    name: str(file.name),
+    // the card in the chat and the task say this name, and agents read both
+    name: shownName(ctx, file),
     ...(agent ? { agentId: agent } : {}),
     ...(asker ? { actingFor: asker } : {}),
     ...(w.thread ? { threadId: w.thread } : {}),
@@ -409,6 +416,14 @@ const refuseCarry = (name: string, id: string): Gate => ({
     details: { reason: "redacted_file", fileId: id },
   },
 });
+/** The same words whatever the agent asked with, so they never tell whether it guessed right. */
+const refuseHidden = (name: string, id: string, column: string): Gate => ({
+  refuse: {
+    code: "permission.no_grant",
+    message: `${column ? `The column ${column} of ${name || "this file"}` : name || "This file"} has cells hidden from AI, so an agent may not search by them or change them. Use a column without hidden cells, or a row by its id; a person can do the rest.`,
+    details: { reason: "hidden_cells", fileId: id },
+  },
+});
 const refuseFolder = (folderId: string, what: string): Gate => ({
   refuse: {
     code: "permission.no_grant",
@@ -421,6 +436,14 @@ const hides = (s: StateOut): boolean => s.state === "off" || s.state === "needs"
 /** Has this file parts hidden from AI, or does its folder ask for a review first? Then only the version a person reviewed may reach an agent. */
 const guarded = (s: StateOut): boolean =>
   s.state === "needs" || s.access.value !== "on" || s.marks.some((m) => m.kind === "redact");
+/** May AI have every one of these as it is: nothing hidden, no review asked for, not in the trash? What was read before a review can hold what was hidden since, so a folder that asks for one is a no. */
+export async function wholeForAgents(ctx: Ctx, fileIds: string[]): Promise<boolean> {
+  for (const id of fileIds) {
+    const s = await stateOf(ctx, id);
+    if (!s || s.file.deleted_at != null || guarded(s)) return false;
+  }
+  return true;
+}
 /** The marks sit on the current version. An earlier one may hold names that were never marked, or the same words in another place. */
 const refuseEarlier = (name: string, id: string): Gate => ({
   refuse: {
@@ -446,8 +469,11 @@ const BACK = new Set(["files.restore_version", "mounts.restore"]);
  * nothing: Vyre fills in the newest one for an agent that never saw that text. Only an agent that
  * wrote every version since the reviewed one goes on writing: with a version of anybody else in between, or one that is no longer stored, somebody has to look first.
  */
-const OVER = new Set(["files.write", "files.save"]);
-const wroteAllSince = (ctx: Ctx, file: Row, kept: number, who: string): boolean =>
+// A change to a row is held the same way: "no row has that value" would tell what stands in a table the agent may not read.
+const OVER = new Set(["files.write", "files.save", "sheets.update_row", "sheets.upsert_row", "sheets.delete_row"]);
+/** Only for an agent that calls as itself. A step it wrote runs as a person, and a version then names that person: nothing shows whose words they are. */
+const wroteAllSince = (ctx: Ctx, file: Row, kept: number, w: Who): boolean =>
+  agentOfWho(w) !== undefined &&
   num(
     one(
       ctx,
@@ -455,13 +481,23 @@ const wroteAllSince = (ctx: Ctx, file: Row, kept: number, who: string): boolean 
       str(file.id),
       kept,
       num(file.version),
-      who,
+      w.principal.id,
     )?.own,
   ) ===
   num(file.version) - kept;
 
 const fileIdIn = (input: unknown): string | undefined =>
   isObj(input) && typeof input.fileId === "string" ? input.fileId : undefined;
+
+/** A refusal when this call on a table a person reviewed rests on a cell the agent reads as [REDACTED]. */
+async function tableGuess(ctx: Ctx, s: StateOut, cap: string, inp: O): Promise<Gate | null> {
+  const red = s.marks.filter((m) => m.kind === "redact");
+  if (!red.length) return null;
+  const texts = redactedTexts(red);
+  // a mark without words can not be found in the rows, so every cell may be under it
+  const column = texts.length === red.length ? await restsOnHidden(ctx, cap, inp, texts) : "";
+  return column === null ? null : refuseHidden(shownName(ctx, s.file), str(s.file.id), column);
+}
 
 /** Every file below a folder that is not clear for agents, with why (for a folder handed to an engine or a git tree). */
 async function unclearBelow(ctx: Ctx, folderId: string): Promise<boolean> {
@@ -493,9 +529,12 @@ async function unclearBelow(ctx: Ctx, folderId: string): Promise<boolean> {
   return false;
 }
 
-/** Names and paths an agent reads: hidden pieces become [REDACTED]; files it may not open at all, and what sits inside a Not available folder, are left out of lists. */
+/**
+ * Names and paths an agent reads: hidden pieces become [REDACTED]; files it may not open at all, and what sits inside a Not available folder, are left out of lists.
+ * The answer to a change (`change`) leaves nothing out: the agent has to hear what it changed.
+ */
 type Look = { drop: boolean; blank: boolean; marks: Mark[]; texts: string[] };
-async function namesPass(ctx: Ctx, v: unknown, cache: Map<string, Look>): Promise<unknown> {
+async function namesPass(ctx: Ctx, v: unknown, cache: Map<string, Look>, change = false): Promise<unknown> {
   const look = async (fileId: string | null, folderId: string | null): Promise<Look> => {
     const k = `${fileId ?? ""}|${folderId ?? ""}`;
     const hit = cache.get(k);
@@ -533,16 +572,17 @@ async function namesPass(ctx: Ctx, v: unknown, cache: Map<string, Look>): Promis
     if (!isObj(x)) return x;
     const isFileRef = (x.type === "file" || x.kind === "file" || x.entity === "file") && typeof x.id === "string";
     const fileId = typeof x.fileId === "string" ? x.fileId : isFileRef ? (x.id as string) : null;
-    const folderId = typeof x.folderId === "string" ? x.folderId : null;
+    const isFolderRef = (x.type === "folder" || x.kind === "folder" || x.entity === "folder") && typeof x.id === "string";
+    const folderId = typeof x.folderId === "string" ? x.folderId : isFolderRef ? (x.id as string) : null;
     const o: O = {};
     for (const [k, y] of Object.entries(x)) o[k] = await walk(y);
     if (!fileId && !folderId) return o;
     const l = await look(fileId, folderId);
-    if (l.drop && ("name" in x || "title" in x)) return DROP;
+    if (l.drop && !change && ("name" in x || "title" in x)) return DROP;
     for (const k of ["name", "title", "path", "fullPath"])
       if (typeof o[k] === "string") o[k] = agentName(o[k] as string, l.marks);
     for (const k of ["snippet", "excerpt", "preview", "summary", "text", "body", "markdown"])
-      if (typeof o[k] === "string") o[k] = l.blank ? "" : l.texts.length ? scrubAll(o[k] as string, l.texts) : o[k];
+      if (typeof o[k] === "string") o[k] = l.blank && !change ? "" : l.texts.length ? scrubAll(o[k] as string, l.texts) : o[k];
     return o;
   };
   const r = await walk(v);
@@ -585,7 +625,7 @@ async function keptRead(
 }
 
 /**
- * The read gate's files half. `phase` before: a write an agent may not make (carry a file out of its layer). `phase` after: the output an agent may have. Every capability named here is one an agent
+ * The read gate's files half. `phase` before: a write an agent may not make (carry a file out of its layer). `phase` after: the output an agent may have. `phase` changed: the answer to a change that was made. Every capability named here is one an agent
  * reaches content or names through; anything else comes back as it was.
  */
 export async function agentGate(ctx: Ctx, input: unknown): Promise<Gate> {
@@ -602,20 +642,27 @@ export async function agentGate(ctx: Ctx, input: unknown): Promise<Gate> {
     if (Array.isArray(o.sends))
       for (const id of o.sends) {
         const s = await stateOf(ctx, str(id));
-        if (s && hides(s)) return refuseCarry(str(s.file.name), str(id));
+        if (s && hides(s)) return refuseCarry(shownName(ctx, s.file), str(id));
       }
     if (BACK.has(cap) && fid) {
       const s = await stateOf(ctx, fid);
-      if (s && guarded(s)) return refuseEarlier(str(s.file.name), fid);
+      if (s && guarded(s)) return refuseEarlier(shownName(ctx, s.file), fid);
     }
     if (OVER.has(cap) && fid) {
       const s = await stateOf(ctx, fid);
-      if (s?.kept && !wroteAllSince(ctx, s.file, s.kept.version, w.principal.id)) return refuseOver(str(s.file.name), fid);
+      if (s?.kept && !wroteAllSince(ctx, s.file, s.kept.version, w)) return refuseOver(shownName(ctx, s.file), fid);
+      // what the agent may not read is not replaced or changed unseen, unless every version of it is its own
+      if (s && !s.kept && (s.state === "off" || s.state === "needs") && !wroteAllSince(ctx, s.file, 0, w))
+        return s.state === "off"
+          ? refuseOff(shownName(ctx, s.file), fid)
+          : refuseNeeds(shownName(ctx, s.file), fid, askToRedact(ctx, s.file, w));
+      const why = s && cap.startsWith("sheets.") && isObj(inp) ? await tableGuess(ctx, s, cap, inp) : null;
+      if (why) return why;
     }
     if (CARRY.has(cap)) {
       if (fid) {
         const s = await stateOf(ctx, fid);
-        if (s && s.state !== "clear") return refuseCarry(str(s.file.name), fid);
+        if (s && s.state !== "clear") return refuseCarry(shownName(ctx, s.file), fid);
       }
       const folderId = isObj(inp) && typeof inp.folderId === "string" ? inp.folderId : undefined;
       if (folderId && (await unclearBelow(ctx, folderId))) return refuseFolder(folderId, "move it");
@@ -624,6 +671,8 @@ export async function agentGate(ctx: Ctx, input: unknown): Promise<Gate> {
     if (tree && (await unclearBelow(ctx, tree))) return refuseFolder(tree, "send it to another server");
     return { output: out };
   }
+  // it is done already, so nothing is refused here: only the names in the answer are made the ones an agent may read
+  if (str(o.phase) === "changed") return { output: await namesPass(ctx, out, new Map(), true) };
   // a folder handed to a CLI engine on a person's computer, read straight from disk: only folders with nothing hidden from AI below them
   if (cap === "mounts.engine_folders" && isObj(out) && Array.isArray(out.folders)) {
     const keep: unknown[] = [];
@@ -654,13 +703,13 @@ export async function agentGate(ctx: Ctx, input: unknown): Promise<Gate> {
     const folderId = isObj(inp) && typeof inp.folderId === "string" ? inp.folderId : undefined;
     if (fid) {
       const s = await stateOf(ctx, fid);
-      if (s?.state === "off") return refuseOff(str(s.file.name), fid);
-      if (s?.state === "needs") return refuseNeeds(str(s.file.name), fid, askToRedact(ctx, s.file, w));
+      if (s?.state === "off") return refuseOff(shownName(ctx, s.file), fid);
+      if (s?.state === "needs") return refuseNeeds(shownName(ctx, s.file), fid, askToRedact(ctx, s.file, w));
       if (s?.state === "redacted")
         return {
           refuse: {
             code: "permission.no_grant",
-            message: `${str(s.file.name)} has parts hidden from AI. Read it through Files (files_read): you get it with [REDACTED] where they are.`,
+            message: `${shownName(ctx, s.file)} has parts hidden from AI. Read it through Files (files_read): you get it with [REDACTED] where they are.`,
             details: { reason: "redacted_file", fileId: fid },
           },
         };
@@ -678,7 +727,7 @@ export async function agentGate(ctx: Ctx, input: unknown): Promise<Gate> {
   // an action that sends looks a file up before it attaches it by its id: the id goes nowhere when the file has hidden parts
   if (cap === "files.get" && by !== undefined) {
     const s = by === "outward" && fid ? await stateOf(ctx, fid) : null;
-    return s && hides(s) ? refuseCarry(str(s.file.name), fid!) : { output: out };
+    return s && hides(s) ? refuseCarry(shownName(ctx, s.file), fid!) : { output: out };
   }
   if (cap === "changesets.diff" || cap === "changesets.get") {
     const csId = isObj(inp) && typeof inp.changesetId === "string" ? inp.changesetId : "";
@@ -691,11 +740,11 @@ export async function agentGate(ctx: Ctx, input: unknown): Promise<Gate> {
     for (const id of ids) {
       const s = await stateOf(ctx, id);
       if (!s) continue;
-      if (s.state === "off") return refuseOff(str(s.file.name), id);
-      if (s.state === "needs") return refuseNeeds(str(s.file.name), id, askToRedact(ctx, s.file, w));
+      if (s.state === "off") return refuseOff(shownName(ctx, s.file), id);
+      if (s.state === "needs") return refuseNeeds(shownName(ctx, s.file), id, askToRedact(ctx, s.file, w));
       // what a change replaces or proposes was not reviewed either
-      if (cap === "changesets.diff" && guarded(s)) return refuseEarlier(str(s.file.name), id);
-      if (carries && hides(s)) return refuseCarry(str(s.file.name), id);
+      if (cap === "changesets.diff" && guarded(s)) return refuseEarlier(shownName(ctx, s.file), id);
+      if (carries && hides(s)) return refuseCarry(shownName(ctx, s.file), id);
       texts = texts.concat(redactedTexts(s.marks));
     }
     if (carries) return { output: out };
@@ -711,7 +760,7 @@ export async function agentGate(ctx: Ctx, input: unknown): Promise<Gate> {
   if (FILE_CONTENT.has(cap) && fid) {
     const s = await stateOf(ctx, fid);
     if (!s) return { output: out };
-    const name = str(s.file.name);
+    const name = shownName(ctx, s.file);
     // what to redact is a person's list: it names the very words, and other forms of them
     if (cap === "files.redact.detect")
       return {
@@ -785,6 +834,15 @@ export async function agentGate(ctx: Ctx, input: unknown): Promise<Gate> {
           return { output: { ...out, base64: bytesToB64(bytes), size: bytes.byteLength, truncated: false } };
         }
         return refuseBinary(name, fid);
+      }
+    }
+    if (cap === "sheets.read_rows" && isObj(inp) && hasRed) {
+      const why = isObj(inp.where) && Object.keys(inp.where).length ? await tableGuess(ctx, s, cap, inp) : null;
+      if (why) return why;
+      const table = await gridOf(ctx, inp);
+      if (table && isObj(out)) {
+        noteRead(ctx, s, w);
+        return { output: await namesPass(ctx, rowsForAgent(out, table.grid, texts), new Map()) };
       }
     }
     noteRead(ctx, s, w);
@@ -1169,7 +1227,8 @@ async function review(ctx: Ctx, input: unknown): Promise<O> {
     ctx.emit("file.redact_ready", `file/${fileId}`, {
       requestId: str(r.id),
       fileId,
-      name: str(s.file.name),
+      // this wakes the agent, and the note it gets says the name
+      name: shownName(ctx, s.file),
       by: person(ctx),
       ...(r.agent ? { agentId: str(r.agent) } : {}),
       ...(r.asker ? { actingFor: str(r.asker) } : {}),

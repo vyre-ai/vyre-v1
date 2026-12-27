@@ -15,6 +15,13 @@ export const WEB_THREADS: Thread[] = [
   th("web-blog", "Blog move", "Done", ["rook"], { status: "done" }),
 ];
 
+/** Chats that came over from another tool into this project; the days are counted from the sample's own clock. */
+const WEB_OLD = [
+  { id: "isc_nav", title: "Which pages go in the menu", at: Date.UTC(2026, 11, 14, 10) },
+  { id: "isc_type", title: "Typefaces that load fast", at: Date.UTC(2026, 11, 9, 10) },
+  { id: "isc_host", title: "Move the domain without losing mail while the old host still answers", at: Date.UTC(2026, 10, 30, 10) },
+];
+
 export const webViews = (): Record<string, ThreadView> => {
   const main: ThreadView = {
     thread: th(MAIN, "Main chat", "", ["mira"], { main: true }),
@@ -43,6 +50,8 @@ export function webRead(q: string): unknown {
       return ["mira", "otto", "sage", "rook"];
     case "room.filecount":
       return 5;
+    case "room.old_chats":
+      return WEB_OLD.map((c) => ({ ...c }));
     default:
       return undefined;
   }

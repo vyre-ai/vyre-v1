@@ -6,6 +6,7 @@ export interface ClosedCtx {
   call?(cap: string, input: unknown): Promise<unknown>;
   mayAll?: ClosedDeps["mayAll"];
   readsChat?: ClosedDeps["readsChat"];
+  nothingMissing?: ClosedDeps["nothingMissing"];
   /** Was this chat always this person's alone, with agents: nobody else ever in it or writing there? */
   aloneIn?(person: string, threadId: string): boolean;
   everyone?(): readonly string[];
@@ -98,6 +99,7 @@ export async function anyClosed(ctx: ClosedCtx, reads: readonly Held[], people: 
     call: (cap, input) => (ctx.call ? ctx.call(cap, input) : Promise.reject(new Error("no way to ask about this agent"))),
     ...(ctx.mayAll ? { mayAll: ctx.mayAll.bind(ctx) } : {}),
     ...(ctx.readsChat ? { readsChat: ctx.readsChat.bind(ctx) } : {}),
+    ...(ctx.nothingMissing ? { nothingMissing: ctx.nothingMissing.bind(ctx) } : {}),
   };
   for (const r of reads) if (await closedFor(d, r, judgedOf(r, people, asker), asker)) return true;
   return false;

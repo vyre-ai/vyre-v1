@@ -58,6 +58,7 @@ export const handlers: Handlers<HandlerCtx> = {
   "chat.message.get": async (ctx) => { throw new VyreErr(notImplemented("chat.message.get", ctx.trace)); },
   "chat.message_person": async (ctx) => { throw new VyreErr(notImplemented("chat.message_person", ctx.trace)); },
   "chat.messages.list": async (ctx) => { throw new VyreErr(notImplemented("chat.messages.list", ctx.trace)); },
+  "chat.messages.private_typed": async (ctx) => { throw new VyreErr(notImplemented("chat.messages.private_typed", ctx.trace)); },
   "chat.note_offer.answer": async (ctx) => { throw new VyreErr(notImplemented("chat.note_offer.answer", ctx.trace)); },
   "chat.note_offer.make": async (ctx) => { throw new VyreErr(notImplemented("chat.note_offer.make", ctx.trace)); },
   "chat.noted": async (ctx) => { throw new VyreErr(notImplemented("chat.noted", ctx.trace)); },

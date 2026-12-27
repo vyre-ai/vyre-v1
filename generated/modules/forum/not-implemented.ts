@@ -10,11 +10,13 @@ export const handlers: Handlers<HandlerCtx> = {
   "forum.feed": async (ctx) => { throw new VyreErr(notImplemented("forum.feed", ctx.trace)); },
   "forum.file": async (ctx) => { throw new VyreErr(notImplemented("forum.file", ctx.trace)); },
   "forum.follow": async (ctx) => { throw new VyreErr(notImplemented("forum.follow", ctx.trace)); },
+  "forum.from_chat": async (ctx) => { throw new VyreErr(notImplemented("forum.from_chat", ctx.trace)); },
   "forum.get": async (ctx) => { throw new VyreErr(notImplemented("forum.get", ctx.trace)); },
   "forum.post": async (ctx) => { throw new VyreErr(notImplemented("forum.post", ctx.trace)); },
   "forum.react": async (ctx) => { throw new VyreErr(notImplemented("forum.react", ctx.trace)); },
   "forum.reply": async (ctx) => { throw new VyreErr(notImplemented("forum.reply", ctx.trace)); },
   "forum.show": async (ctx) => { throw new VyreErr(notImplemented("forum.show", ctx.trace)); },
+  "forum.take_back": async (ctx) => { throw new VyreErr(notImplemented("forum.take_back", ctx.trace)); },
   "forum.take_skill": async (ctx) => { throw new VyreErr(notImplemented("forum.take_skill", ctx.trace)); },
   "forum.topics": async (ctx) => { throw new VyreErr(notImplemented("forum.topics", ctx.trace)); },
 };

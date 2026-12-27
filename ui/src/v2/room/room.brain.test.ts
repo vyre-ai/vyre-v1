@@ -141,16 +141,13 @@ const longChat = (client: LiveClient): void => {
   client.call = (cap, input) => (cap === "chat.messages.list" ? Promise.resolve({ messages, hasMore: false }) : call(cap, input));
 };
 
-test("another company on a long chat says it only knows the last part; a short chat says nothing", async () => {
-  const short = await open();
-  await short.room.act("pop", { kind: "ai" });
-  await short.room.act("ai-open", { id: "acc_oai" });
-  assert.doesNotMatch(textOf(menu(short.room.tree())), /Knows only the last part/);
-  const long = await open(undefined, longChat);
-  await long.room.act("pop", { kind: "ai" });
-  assert.doesNotMatch(textOf(menu(long.room.tree())), /Knows only the last part/, "the same company loses nothing");
-  await long.room.act("ai-open", { id: "acc_oai" });
-  assert.match(textOf(menu(long.room.tree())), /Knows only the last part of this chat/);
+test("another company on a long chat is offered like any other: it gets the chat's page, so nothing warns that it knows less", async () => {
+  const { room } = await open(undefined, longChat);
+  await room.act("pop", { kind: "ai" });
+  await room.act("ai-open", { id: "acc_oai" });
+  const under = accounts(room.tree()).map((v) => textOf(v as VNode)).join(" ");
+  assert.notEqual(under, "");
+  assert.doesNotMatch(textOf(menu(room.tree())), /knows only|last part/i);
 });
 
 test("Add an AI account opens the AI accounts screen", async () => {

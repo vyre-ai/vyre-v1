@@ -75,3 +75,15 @@ test("another turn's words that are on screen stay there when a turn that was no
   r.frame({ turnId: "tu_2", type: "end", messageId: "msg_2" });
   assert.equal(r.words(), "first");
 });
+
+test("with no end heard, the line goes when the server no longer says that agent is writing", () => {
+  let now: LiveNow | null = null;
+  const live = createLive(() => "Dex", (l) => (now = l), () => Promise.resolve(), () => 0);
+  live.frame({ type: "start", turnId: "tu_1", agentId: "agt_dex" }, "th_1");
+  // nothing was said of this agent yet, so an empty answer is older than the turn and takes nothing away
+  live.read(null);
+  assert.ok(now);
+  live.read({ by: "agt_dex", text: "Dex is writing" });
+  live.read(null);
+  assert.equal(now, null);
+});

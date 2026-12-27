@@ -163,7 +163,8 @@ test("a queued helper reads as 'Starts when Alpha is done' from the real nodes, 
     });
     const again = await waitFor(async () => {
       const s2 = await seen(pair);
-      return s2.node?.status === "queued" ? s2 : null;
+      // two reads, a moment apart: the node is re-armed a little before the strip stops saying failed, so wait until both have moved
+      return s2.node?.status === "queued" && s2.view?.state === "working" ? s2 : null;
     }, 20_000);
     assert.equal(again.line, `Starts when ${front} is done`, "waiting again, on the new attempt");
     assert.equal(again.view?.blocked, undefined, "no longer blocked: it can start");

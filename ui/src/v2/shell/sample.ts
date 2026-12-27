@@ -94,6 +94,8 @@ export const sample: SampleSet = {
   ],
   "shell.search": (i) => hits((i as { q?: string } | undefined)?.q ?? ""),
   "shell.chats": (_i, h) => (st(h).own ? [] : sampleChats()),
+  "shell.old_chats": [],
+  "shell.search_old": [],
   "shell.people": { per_s: "Sam Ortiz" },
   "shell.spend": () => ({ byProject: Object.fromEntries(PROJECTS.map((p) => [p.id, p.spent * 1_000_000])) }),
   "shell.catchup": (_i, h): CatchUp => ({

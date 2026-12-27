@@ -22,12 +22,21 @@ export interface LiveTurn {
   asker?: string;
 }
 
+const helperOf = (v: unknown): { name: string } | undefined => (v && typeof v === "object" && "name" in v && typeof v.name === "string" ? { name: v.name } : undefined);
+
 /** What a turn is doing right now, from the host's step and thinking frames: for the live line under a reply being written. Never persisted, never logged. */
 export interface ActivityStep {
   id: string;
   name: string;
-  state: "live" | "done" | "failed";
+  state: "live" | "done" | "failed" | "waiting" | "stopped";
+  /** who helped, on a step that was handed to a helper */
+  by?: { name: string };
   /** what it touches, from the host in safe words ("model.ts", "stream pacing") */ detail?: string;
+  /** the server's own sentence, when it began and how long it took, and a second line (lib/turn-steps.ts) */
+  say?: string;
+  began?: number;
+  ms?: number;
+  more?: string;
   /** when this device saw it start and end (a subagent's row keeps a clock from these) */
   at?: number;
   endedAt?: number;
@@ -111,6 +120,7 @@ export function createTurnStreams(o: TurnStreamOptions = {}): TurnStreams {
     }); // unref: a quiet turn's timer never keeps a server-side render or a test process alive
   const clearT = o.clearTimer ?? ((h) => clearTimeout(h as ReturnType<typeof setTimeout>));
   const turns = new Map<string, LiveTurn>();
+  const soFarOnly = new Set<string>(); // turns no frame has told of, only the words so far
   const timers = new Map<string, unknown>();
   const byThread = new Map<string, readonly LiveTurn[]>();
   const listeners = new Set<() => void>();
@@ -254,6 +264,7 @@ export function createTurnStreams(o: TurnStreamOptions = {}): TurnStreams {
       watchers.delete(turnId);
     }
     turns.delete(turnId);
+    soFarOnly.delete(turnId);
     have.delete(turnId);
     held.delete(turnId);
     acts.delete(turnId);
@@ -318,6 +329,7 @@ export function createTurnStreams(o: TurnStreamOptions = {}): TurnStreams {
         kind = str(d["kind"]);
       if (threadId === "" || agentId === "") return;
       const turnId = f.turn;
+      soFarOnly.delete(turnId);
       if (kind === "substeps" && Array.isArray(d["steps"])) {
         const t = ensure(turnId, threadId, agentId);
         if (t.state === "ended") return;
@@ -355,15 +367,22 @@ export function createTurnStreams(o: TurnStreamOptions = {}): TurnStreams {
             const id = str(raw["id"]),
               name = str(raw["name"]);
             if (id === "") continue;
+            const told = {
+              ...(typeof raw["say"] === "string" ? { say: raw["say"] } : {}),
+              ...(typeof raw["at"] === "number" ? { began: raw["at"] } : {}),
+              ...(typeof raw["ms"] === "number" ? { ms: raw["ms"] } : {}),
+              ...(typeof raw["more"] === "string" ? { more: raw["more"] } : {}),
+              ...(helperOf(raw["by"]) ? { by: helperOf(raw["by"])! } : {}),
+            };
             if (raw["phase"] === "input") {
               const detail = str(raw["detail"]);
               if (detail !== "")
-                touchAct(turnId, (s) => ({ ...s, steps: s.steps.map((x) => (x.id === id ? { ...x, detail } : x)) }));
+                touchAct(turnId, (s) => ({ ...s, steps: s.steps.map((x) => (x.id === id ? { ...x, detail, ...told } : x)) }));
             } else if (raw["phase"] === "call")
               touchAct(turnId, (s) =>
                 s.steps.some((x) => x.id === id)
                   ? s
-                  : { ...s, steps: [...s.steps, { id, name, state: "live" as const, at: now() }] },
+                  : { ...s, steps: [...s.steps, { id, name, state: "live" as const, at: now(), ...told }] },
               );
             else if (raw["launched"] !== true)
               // a result that only says the work STARTED (a helper launched in the background) does not end the step: its own end comes later, from the crew read
@@ -371,7 +390,12 @@ export function createTurnStreams(o: TurnStreamOptions = {}): TurnStreams {
                 ...s,
                 steps: s.steps.map((x) =>
                   x.id === id
-                    ? { ...x, state: raw["ok"] === false ? ("failed" as const) : ("done" as const), endedAt: now() }
+                    ? {
+                        ...x,
+                        ...told,
+                        state: raw["state"] === "waiting" || raw["state"] === "stopped" ? raw["state"] : raw["ok"] === false ? ("failed" as const) : ("done" as const),
+                        endedAt: now(),
+                      }
                     : x,
                 ),
               }));
@@ -436,9 +460,12 @@ export function createTurnStreams(o: TurnStreamOptions = {}): TurnStreams {
       };
     },
     seed(threadId, list) {
+      // no frame ever came for it and the host no longer has it: it ended without this device hearing
+      for (const t of turns.values()) if (t.threadId === threadId && soFarOnly.has(t.turnId) && !list.some((s) => s.turnId === t.turnId)) drop(t.turnId);
       for (const s of list) {
         if (s.turnId === "" || s.agentId === "") continue;
         const fresh = !turns.has(s.turnId);
+        if (fresh) soFarOnly.add(s.turnId);
         const t = ensure(s.turnId, threadId, s.agentId);
         if (t.state === "ended") continue;
         add(t, 0, s.text, true);
@@ -504,6 +531,7 @@ export function createTurnStreams(o: TurnStreamOptions = {}): TurnStreams {
       watchers.clear();
       acts.clear();
       turns.clear();
+      soFarOnly.clear();
       have.clear();
       held.clear();
       for (const th of threads) rebuild(th);

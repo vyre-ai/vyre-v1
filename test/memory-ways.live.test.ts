@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { as } from "./support/people.ts";
 import { ok, pumped } from "./support/model-space.ts";
-import { bodies, channels, chat, key, NOT_OPEN, turn, world } from "./support/words-world.ts";
+import { bodies, channels, chat, key, letIn, NOT_OPEN, turn, world } from "./support/words-world.ts";
 import type { Call, World } from "./support/words-world.ts";
 
 const post = (open: string, body: string): Call => ["chat_post", { threadId: open, body, ...key() }];
@@ -70,12 +70,14 @@ test("the exact words of an earlier private chat are not posted in an open chann
     await turn(w, await chat(w), read);
     const quote: Call = ["memory_quote", { q: "walk away 310k" }];
     assert.match(await turn(w, await chat(w), quote, post(open, "Walk away at 310k")), NOT_OPEN, "looked up by the agent");
-    // the same words in a room: the agent answered there in private, and the room itself is open to Noah
-    const room = await chat(w, true);
+    // the same words in a room: the agent said them while the owner was alone in it, and then Noah comes in
+    const room = await chat(w);
     await turn(w, room, read);
     const fromRoom: Call = ["memory_quote", { q: "walk away 310k", threadId: room }];
-    assert.match(await turn(w, await chat(w), fromRoom), /Walk away at 310k/, "the owner's agent finds it");
+    assert.match(await turn(w, await chat(w), fromRoom), /Walk away at 310k/, "the owner's agent finds it while the owner is alone in the room");
     assert.match(await turn(w, await chat(w), fromRoom, post(open, "Walk away at 310k")), NOT_OPEN, "from a room");
+    await letIn(w, room);
+    assert.doesNotMatch(await turn(w, await chat(w), fromRoom), /310k/, "with Noah in it, what was said before Noah came is not found any more");
     // handed over by Vyre, because the person asks what was said
     await ok(w.d, w.owner.token, "chat.post", { threadId: await chat(w), body: "Walk away limit for the Miller house is 354k" });
     const asks = await chat(w);
@@ -89,23 +91,26 @@ test("the exact words of an earlier private chat are not posted in an open chann
   }),
 );
 
-test("the written record of a room is known to hold what the agent read there in private", { timeout: 200_000 }, () =>
+test("the written record of a room is known to hold what the agent read there before Noah came", { timeout: 200_000 }, () =>
   world(async (w) => {
     const { open, read } = await channels(w);
     const plain = await chat(w, true);
     await turn(w, plain, remember("Walk away means leaving politely"));
     const said = await turn(w, await chat(w), ["transcript_read", { threadId: plain }], post(open, "Leaving politely is fine"));
     assert.doesNotMatch(said, NOT_OPEN, "a record with nothing closed in it holds nothing back");
-    const room = await chat(w, true);
+    const room = await chat(w);
     await turn(w, room, read);
-    for (const look of [
+    const looks: Call[] = [
       ["transcript_search", { q: "walk away 310k", threadId: room }],
       ["transcript_search", { q: "walk away 310k" }],
       ["transcript_read", { threadId: room }],
-    ] as Call[]) {
+    ];
+    for (const look of looks) {
       assert.match(await turn(w, await chat(w), look), /310k/, `${look[0]} finds it for the owner`);
       assert.match(await turn(w, await chat(w), look, post(open, "Walk away at 310k")), NOT_OPEN, look[0]);
     }
+    await letIn(w, room);
+    for (const look of [looks[0]!, looks[2]!]) assert.doesNotMatch(await turn(w, await chat(w), look), /310k/, `${look[0]}, once Noah is in the room`);
     const seen = await seenByNoah(w, open);
     assert.match(seen, /Leaving politely/);
     assert.doesNotMatch(seen, /310k/);

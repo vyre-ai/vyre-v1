@@ -58,6 +58,7 @@ type In = {
     once?: string;
   };
   closedWords?: boolean;
+  closedFacts?: Array<string>;
   origin?: string;
   ask?: {
     by: {
@@ -126,6 +127,9 @@ type Out = {
     "capName": "mail.send",
     "capVersion": 1,
     "changed": true,
+    "closedFacts": [
+      "example"
+    ],
     "closedWords": true,
     "decisionId": "example",
     "idempotencyKey": "idem_1",

@@ -25,6 +25,11 @@ export function internalNames(text: string): string[] {
   return [...new Set(out)];
 }
 
+/** A call that hands work to a helper: the engine's own subagent, or one of Vyre's. Takes the name with or without its server. */
+export function isHelperTool(tool: string): boolean {
+  return /^(Agent|Task|sub_task.*|crew_(start|message))$/.test(tool.replace(/^mcp__.+?__/, ""));
+}
+
 /** What a helper is doing right now, in words a person reads: never the name of the tool. `detail` is what the call touches (a file, an address), already in safe words. */
 export function stepWords(tool: string, detail?: string): string {
   tool = tool.replace(/^mcp__.+?__/, ""); // a tool that comes through a server is named server__tool: the tool is what is said
@@ -35,7 +40,7 @@ export function stepWords(tool: string, detail?: string): string {
   if (/^(Write|Edit|MultiEdit|NotebookEdit|files_create|files_write)/i.test(tool)) return `Editing${d || " a file"}`;
   if (/^(Bash|terminal_run)/i.test(tool)) return "Running a command";
   if (/^(WebSearch|web_search)/i.test(tool)) return "Searching the web";
-  if (/^(Agent|Task)$/.test(tool) || /^sub_task/.test(tool)) return "Working with a helper";
+  if (isHelperTool(tool)) return "Working with a helper";
   if (/^tool_search/i.test(tool)) return d !== "" ? `Looking for${d}` : "Looking for the right tool";
   return "Working";
 }
@@ -67,7 +72,8 @@ export function doneWords(tool: string, label?: string, ran?: string): string {
     return label ? `Edited ${label}` : "Edited a file";
   if (/^(Bash|terminal_run|command)/i.test(tool)) return "Ran a command";
   if (/^(WebSearch|web_search)/i.test(tool)) return "Searched the web";
-  if (/^(Agent|Task)$/.test(tool) || /^sub_task/.test(tool)) return "Worked with a helper";
+  if (isHelperTool(tool)) return "Worked with a helper";
+  if (/^tool_search/i.test(tool)) return "Looked for the right tool";
   return "Did a step";
 }
 
@@ -107,6 +113,7 @@ export function stepClass(tool: string): string {
   if (/^(Write|Edit|MultiEdit|NotebookEdit|files_create|files_write)/i.test(tool)) return "Edit";
   if (/^(Bash|terminal_run)/i.test(tool)) return "Bash";
   if (/^(WebSearch|web_search)/i.test(tool)) return "WebSearch";
+  // only the engine's own helpers: a screen makes a helper row for each "Agent" step, and one handed to a teammate has its own card
   if (/^(Agent|Task)$/.test(tool) || /^sub_task/.test(tool)) return "Agent";
   if (/^tool_search/i.test(tool)) return "tool_search";
   return "Tool";

@@ -170,6 +170,7 @@ export async function edit(ctx: ChatCtx, input: { threadId: string; messageId: s
   if (input.body === m.body) return { message: messageOut(m, enc, askerOf(ctx)) };
   if ((await heldAmong(ctx, [threadHoldItem(ctx, t.id)])).held.size > 0) onHold(ctx, "message", "edited"); // an edit writes over the old words, and nothing keeps them
   const now = ctx.now();
+  if (ctx.principal.kind === "person") ctx.db.run("INSERT INTO chat_message_past (message, body) VALUES (?, ?)", m.id, m.body);
   ctx.db.run(
     "UPDATE chat_message SET body = ?, editedAt = ?, version = version + 1, updated_at = ? WHERE id = ?",
     input.body,

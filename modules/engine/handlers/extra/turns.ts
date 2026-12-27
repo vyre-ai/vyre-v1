@@ -19,6 +19,7 @@ import { isInChat } from "../../../../lib/in-chat.ts";
 import { isSystemCall } from "../../../../lib/trust.ts";
 import type { ErrShape, Row, TurnOut, TurnState } from "./util.ts";
 import { safeReason } from "../../../../lib/engine-said.ts";
+import { stepClass, stepWords } from "../../../../lib/plain-words.ts";
 import { SIGN_IN_CODES, clearStuck, raiseStuck } from "./stuck.ts";
 import type { Stuck } from "./stuck.ts";
 
@@ -651,7 +652,7 @@ interface Step {
   ok: boolean;
 }
 
-function stepOf(block: Row, prevAt: number): Step {
+function stepOf(block: Row, prevAt: number, mine: boolean): Step {
   let data: unknown = null;
   try {
     data = JSON.parse(str(block["data"]));
@@ -659,8 +660,9 @@ function stepOf(block: Row, prevAt: number): Step {
     data = null;
   }
   const d = (typeof data === "object" && data !== null ? data : {}) as Record<string, unknown>;
-  const title =
-    typeof d["title"] === "string" ? d["title"] : typeof d["name"] === "string" ? d["name"] : str(block["kind"]);
+  const own = typeof d["title"] === "string" ? d["title"] : typeof d["name"] === "string" ? d["name"] : undefined;
+  // the worker's title or the tool's name is the asker's; anyone else reads the plain words of the live line
+  const title = own === undefined ? str(block["kind"]) : mine ? own : stepWords(String(d["name"] ?? ""));
   const failed =
     (d["error"] !== undefined && d["error"] !== null && d["error"] !== false) ||
     d["ok"] === false ||
@@ -721,16 +723,16 @@ export async function turnGet(
   const steps: Step[] = [];
   const denials: Array<{ cap: string; reason: string }> = [];
   for (const b of blocks) {
-    steps.push(stepOf(b, prev));
+    steps.push(stepOf(b, prev, asked));
     prev = num(b["at"]);
     if (str(b["kind"]) === "tool_result") {
       try {
         const d = JSON.parse(str(b["data"])) as Record<string, unknown> | null;
-        if (d && d["denied"] === true)
-          denials.push({
-            cap: typeof d["cap"] === "string" ? d["cap"] : str(d["name"]),
-            reason: typeof d["reason"] === "string" ? d["reason"] : "Not allowed",
-          });
+        if (d && d["denied"] === true) {
+          const cap = typeof d["cap"] === "string" ? d["cap"] : str(d["name"]);
+          const reason = typeof d["reason"] === "string" ? d["reason"] : "Not allowed";
+          denials.push(asked ? { cap, reason } : { cap: stepClass(cap), reason: "Not allowed" });
+        }
       } catch {
         /* a block that is not JSON has no denial to show */
       }

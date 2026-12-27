@@ -26553,7 +26553,7 @@
       "blocks": [],
       "cap": "forum.post",
       "deferred": false,
-      "description": "Post to all, a project or yourself",
+      "description": "Post to all, a project or yourself. Never repeat private words unasked",
       "effects": "write",
       "inputSchema": {
         "properties": {
@@ -60291,7 +60291,7 @@
       "blocks": [],
       "cap": "sessions.continue",
       "deferred": false,
-      "description": "Start a separate live Vyre chat linked to an immutable imported conversation; it never writes back to the local provider store",
+      "description": "Go on with an imported session in a new Vyre chat; the original is never changed",
       "effects": "write",
       "inputSchema": {
         "properties": {
@@ -60343,10 +60343,15 @@
       "blocks": [],
       "cap": "sessions.get",
       "deferred": false,
-      "description": "Read an immutable imported session transcript owned by the signed-in person",
+      "description": "Read an imported session the signed-in person owns, whole or a page",
       "effects": "read",
       "inputSchema": {
         "properties": {
+          "before": {
+            "description": "A page: messages before this number",
+            "minimum": 1,
+            "type": "integer"
+          },
           "conversationId": {
             "examples": [
               "isc_a1b2c3"
@@ -60555,7 +60560,7 @@
       "blocks": [],
       "cap": "sessions.list",
       "deferred": false,
-      "description": "List the current owner private imported session archive in this Personal Space; in any other Space the list is empty and personalOnly is true",
+      "description": "List the owner's private imported chats in this Personal Space; any other Space gives an empty list and personalOnly true. `q` keeps chats with every word in the name or in what was said, `projectId` those in that project",
       "effects": "read",
       "inputSchema": {
         "properties": {
@@ -60566,6 +60571,16 @@
             "maximum": 500,
             "minimum": 1,
             "type": "integer"
+          },
+          "projectId": {
+            "examples": [
+              "prj_a1b2c3"
+            ],
+            "pattern": "^prj_[a-z0-9]+$",
+            "type": "string"
+          },
+          "q": {
+            "type": "string"
           }
         },
         "type": "object"
@@ -60579,7 +60594,7 @@
       "blocks": [],
       "cap": "sessions.rename",
       "deferred": false,
-      "description": "Give an imported session a new title in Vyre. Only the title shown changes: the copied transcript and its source provenance stay as they were",
+      "description": "Give an imported session a new title in Vyre. Nothing else in it changes",
       "effects": "write",
       "inputSchema": {
         "properties": {

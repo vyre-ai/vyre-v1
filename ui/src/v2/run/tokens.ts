@@ -21,7 +21,7 @@ export const emptyState = (b: Board): State => ({
   asked: {},
   askOpen: {},
   askText: {},
-  board: { open: {}, subs: {}, step: {}, test: {}, testLines: {}, undo: null, out: {}, fail: null, add: false, addText: '', sel: null, note: '', repair: false, rest: null },
+  board: { open: {}, subs: {}, step: {}, test: {}, testLines: {}, testState: {}, undo: null, out: {}, fail: null, add: false, addText: '', sel: null, note: '', repair: false, rest: null },
   project: {},
   page: { runOpen: {}, failed: {}, who: {}, sleep: {}, tab: {}, whoOpen: {}, spendOpen: {} },
   menu: null,

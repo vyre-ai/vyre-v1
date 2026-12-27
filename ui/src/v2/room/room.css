@@ -7,6 +7,10 @@
 .v2-room button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
 .v2-room button:focus-visible, .v2-room input:focus-visible, .v2-room textarea:focus-visible, .v2-room [role="option"]:focus-visible { outline: 2px solid var(--act); outline-offset: 2px; }
 .v2-room .rm { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; }
+/* the wash is painted as a border picture, so it can reach over the space a window puts around the chat without moving anything */
+.v2-room.tinted .rm { border-image: linear-gradient(color-mix(in srgb, var(--c) 15%, transparent), transparent 304px) fill 0 / 0 / var(--rm-bleed, 0); }
+.v2-room.tinted:is(.x7-roomv *) { --rm-bleed: 16px 20px 0; }
+.v2-room.tinted .msg.mine .bub { background: color-mix(in srgb, var(--c) 22%, var(--main)); }
 .v2-room svg.i { width: 16px; height: 16px; flex: none; }
 
 /* faces: drawn by the shared faces module (ui/src/v2/faces); only where they sit is the room's */
@@ -47,7 +51,7 @@
 .v2-room .rm-sec .n { font-weight: 400; }
 .v2-room .rm-sec.fold svg.i { width: 12px; height: 12px; margin-left: auto; transition: transform .2s ease; }
 .v2-room .rm-sec.fold[aria-expanded="true"] svg.i { transform: rotate(180deg); }
-.v2-room .rm-trow { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 10px; border-radius: 11px; cursor: pointer; }
+.v2-room .rm-trow { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; min-height: 48px; padding: 6px 10px; border-radius: 11px; cursor: pointer; }
 .v2-room .rm-trow:hover, .v2-room .rm-trow.sel { background: var(--hover); }
 .v2-room .rm-trow.cur b::after { content: ""; display: inline-block; width: 5px; height: 5px; margin-left: 6px; border-radius: 50%; background: var(--ink3); vertical-align: middle; }
 .v2-room .rm-trow .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -75,6 +79,13 @@
 .v2-room .msg .md { font-size: 15px; line-height: 1.55; }
 .v2-room .msg .md :is(p, ul, ol, pre, blockquote) { margin: 0 0 .65em; }
 .v2-room .msg .md > :last-child { margin-bottom: 0; }
+/* a table in an answer is the card of the drawing */
+.v2-room .msg .md .tw { border-radius: 16px; box-shadow: 0 0 0 1px var(--line2), var(--shadow); background: var(--raised); margin: 12px 1px 16px; }
+.v2-room .msg .md table { width: 100%; font-size: 14px; }
+.v2-room .msg .md :is(th, td) { height: 40px; padding: 8px 16px; vertical-align: middle; border-bottom: 0; border-top: 1px solid var(--line); font-weight: 400; color: var(--ink3); }
+.v2-room .msg .md thead th { border-top: 0; }
+.v2-room .msg .md td strong { color: var(--ink); }
+@media (max-width: 620px) { .v2-room .msg .md :is(th, td) { padding: 8px 10px; } }
 .v2-room .msg a { color: inherit; text-decoration: underline; text-decoration-color: var(--line2); text-underline-offset: 2px; }
 .v2-room .msg.mine { justify-content: flex-end; position: relative; }
 .v2-room .msg.mine > div { max-width: 76%; display: flex; flex-direction: column; align-items: flex-end; }
@@ -86,6 +97,8 @@
 .v2-room .msg.mine .rm-waits { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--ink3); margin-top: 2px; }
 .v2-room .msg.mine .rm-waits button { border: 0; background: none; padding: 4px 6px; font: inherit; font-weight: 600; color: var(--ink2); cursor: pointer; }
 .v2-room .msg.mine .tm { display: flex; align-items: center; font-size: 12px; color: var(--ink3); margin-top: 4px; }
+.v2-room .msg.mine .rm-at { opacity: 0; transition: opacity .15s ease; }
+.v2-room .msg.mine:hover .rm-at, .v2-room .msg.mine:focus-within .rm-at { opacity: 1; }
 .v2-room .seen { display: inline-flex; align-items: center; gap: 3px; margin-left: 8px; color: var(--ink3); }
 .v2-room .ib { width: 28px; height: 28px; border-radius: 8px; display: inline-grid; place-items: center; color: var(--ink3); flex: none; }
 .v2-room .ib:hover, .v2-room .ib.on { background: var(--hover); color: var(--ink); }
@@ -106,12 +119,19 @@
 :is(.v2-room, .v2-phone) .rail .stop { position: relative; flex: 0 1 56px; min-width: 0; border-bottom: 2.5px solid var(--walk, var(--ink3)); animation: rm-walk .42s cubic-bezier(.4, 0, .2, 1) both; }
 :is(.v2-room, .v2-phone) .rail .stop::after { content: ""; position: absolute; z-index: 1; right: -5px; bottom: -6px; width: 10px; height: 10px; border-radius: 50%; background: var(--walk, var(--ink3)); }
 :is(.v2-room, .v2-phone) .rail .stop.failed::after { content: "\00d7"; right: -7px; bottom: -8px; width: 14px; height: 14px; box-sizing: border-box; background: var(--main); border: 2px solid var(--red); color: var(--red); font: 700 12px/9px var(--font); text-align: center; }
+:is(.v2-room, .v2-phone) .rail .stop.stopped::after { background: var(--ink3); }
+:is(.v2-room, .v2-phone) .rail .stop.you::after { background: var(--ink); }
+:is(.v2-room, .v2-phone) .rail .stop.waiting::after { box-sizing: border-box; background: var(--main); border: 2.5px solid var(--amber); }
 :is(.v2-room, .v2-phone) .rail .walker { position: relative; z-index: 2; flex: none; display: flex; margin: 0 -16px 8px; }
 :is(.v2-room, .v2-phone) .rail .rest { flex: 1; min-width: 16px; border-bottom: 2.5px dotted var(--line2); }
 :is(.v2-room, .v2-phone) .run.odd .walker > * { animation: rm-hop-a .3s ease-in-out 2 alternate; }
 :is(.v2-room, .v2-phone) .run.even .walker > * { animation: rm-hop-b .3s ease-in-out 2 alternate; }
-:is(.v2-room, .v2-phone) .run .livel { display: block; margin-top: 8px; padding: 0; border: 0; background: none; font: inherit; color: var(--ink2); text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+:is(.v2-room, .v2-phone) .run .livel { display: block; margin: 12px 0 4px; padding: 0; border: 0; background: none; font: inherit; color: var(--ink2); text-align: left; overflow-wrap: anywhere; cursor: pointer; }
 :is(.v2-room, .v2-phone) .run .livel span { display: block; animation: rm-roll .24s cubic-bezier(.2, .9, .3, 1) both; }
+/* with its steps open the line stays at the top of the chat, so a long list scrolls under the face and not the face out of sight */
+:is(.v2-room, .v2-phone) .run:has(+ .steps), :is(.v2-room, .v2-phone) .run:has(+ .thought) { position: sticky; top: 0; z-index: 3; padding-top: 4px; background: var(--main); }
+:is(.v2-room, .v2-phone) .thought { margin: 4px 0 8px; font-size: 13px; color: var(--ink3); white-space: pre-wrap; overflow-wrap: anywhere; }
+:is(.v2-room, .v2-phone) .run + .steps, :is(.v2-room, .v2-phone) .run + .thought { margin-top: 8px; }
 @keyframes rm-walk { from { flex-basis: 0; } }
 @keyframes rm-hop-a { to { transform: translateY(-5px) rotate(4deg); } }
 @keyframes rm-hop-b { to { transform: translateY(-5px) rotate(4deg); } }
@@ -146,9 +166,14 @@
 .v2-room .noteb dd { margin: 0; overflow-wrap: anywhere; }
 .v2-room .ref { display: flex; align-items: center; gap: 6px; max-width: calc(100% - 44px); margin: 0 0 22px 44px; font-size: 13px; color: var(--ink3); text-align: left; }
 .v2-room .ref svg { flex: none; }
+.v2-room .rm-old .msg:not(.mine), .v2-room .rm-old .ref { margin-left: 0; }
+.v2-room .rm-oldmore { display: block; margin: 0 auto 18px; }
+.v2-room .rm-oldend { display: flex; align-items: center; gap: 12px; margin: 22px 0 18px; font-size: 12.5px; color: var(--ink3); }
+.v2-room .rm-oldend::before, .v2-room .rm-oldend::after { content: ""; flex: 1; height: 1px; background: var(--line2); }
 .v2-room .ref:hover { color: var(--ink); }
 .v2-room .ref span { white-space: nowrap; }
 .v2-room .ref em { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: normal; color: var(--ink2); }
+.v2-room .ref.quiet em { white-space: normal; }
 
 /* blocks */
 .v2-room .blk { margin-top: 10px; max-width: 520px; padding: 12px 14px; border-radius: 14px; background: var(--main); box-shadow: inset 0 0 0 1px var(--line2); font-size: 13.5px; }
@@ -191,6 +216,10 @@
 :is(.v2-room, [data-askcard], [data-asklinks]) .qopt { min-height: 36px; padding: 7px 12px; border-radius: 10px; box-shadow: inset 0 0 0 1px var(--line2); color: var(--ink); font-size: 13.5px; text-align: left; overflow-wrap: anywhere; }
 :is(.v2-room, [data-askcard], [data-asklinks]) .qopt:hover { background: var(--hover); }
 :is(.v2-room, [data-askcard], [data-asklinks]) .qopt.on { box-shadow: inset 0 0 0 2px var(--act); }
+/* Next steps under an answer: plain words side by side. The thin line under each one fills in when it is pointed at. */
+:is(.v2-room, .v2-phone .md) .nxts { display: flex; flex-wrap: wrap; gap: 4px 24px; margin-top: 8px; }
+:is(.v2-room, .v2-phone .md) .nxt { --at: 100%; max-width: 100%; padding: 4px 0; color: var(--ink); font-weight: 500; text-align: left; overflow-wrap: anywhere; background: linear-gradient(var(--ink), var(--ink)) 0 var(--at) / 0 1.5px no-repeat, linear-gradient(var(--line2), var(--line2)) 0 var(--at) / 100% 1.5px no-repeat; transition: background-size .3s cubic-bezier(.2, .9, .3, 1); }
+:is(.v2-room, .v2-phone .md) .nxt:is(:hover, :focus-visible, :active) { background-size: 100% 1.5px, 100% 1.5px; }
 :is(.v2-room, [data-askcard], [data-asklinks]) .qown { width: 100%; min-height: 36px; margin-top: 6px; padding: 0 12px; border: 0; border-radius: 10px; background: transparent; box-shadow: inset 0 0 0 1px var(--line2); color: var(--ink); font: inherit; font-size: 13.5px; }
 .v2-room .rm-pop { position: absolute; z-index: 20; right: 8px; bottom: calc(100% + 8px); min-width: 220px; max-width: calc(100% - 16px); padding: 6px; border-radius: 14px; background: var(--main); box-shadow: inset 0 0 0 1px var(--line2), 0 12px 36px color-mix(in srgb, var(--ink) 14%, transparent); max-height: max(140px, min(420px, 100dvh - 260px)); overflow-y: auto; }
 .v2-room .rm-pop .opt { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 34px; padding: 0 10px; border-radius: 9px; font-size: 14px; text-align: left; }

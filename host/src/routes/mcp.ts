@@ -1,6 +1,7 @@
 // The MCP module owns protocol/auth/tool semantics; the host only adapts its structural request/response port to the daemon's shared Node HTTP server, and says which address a request reached: a token is bound to that
 // address, so the answer can never come from the Host header alone (see `origin` in the daemon).
 import type http from "node:http";
+import { readUpTo } from "../read-up-to.ts";
 import { safeUrl } from "../safe-url.ts";
 import { verifiedVisitor, visitorOfRequest } from "../seams/visitor-proof.ts";
 import { clientOf } from "../daemon/proxy-trust.ts";
@@ -54,17 +55,15 @@ export function createMcpRoute(deps: McpRouteDeps): {
       if (url.pathname !== "/mcp" && !signIn) return false;
       if (signIn && APP_PAGES.test(url.pathname) && (req.method === "GET" || req.method === "HEAD")) return false;
       void (async () => {
-        const chunks: Buffer[] = [];
-        let size = 0;
-        for await (const chunk of req) {
-          const b = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-          size += b.length;
-          if (size > MAX_BODY) {
-            res.writeHead(413, { "content-type": "application/json", "cache-control": "no-store" });
-            res.end(JSON.stringify({ error: "request too large" }));
-            return;
-          }
-          chunks.push(b);
+        const read = await readUpTo(req, MAX_BODY);
+        if (!read.ok) {
+          res.writeHead(413, {
+            "content-type": "application/json",
+            "cache-control": "no-store",
+            ...(read.ended ? {} : { connection: "close" }),
+          });
+          res.end(JSON.stringify({ error: "request too large" }));
+          return;
         }
         const live = deps.runtime();
         if (!live) {
@@ -75,7 +74,7 @@ export function createMcpRoute(deps: McpRouteDeps): {
         const headers = Object.fromEntries(
           Object.entries(req.headers).map(([k, v]) => [k, Array.isArray(v) ? v.join(", ") : v]),
         );
-        const body = Buffer.concat(chunks).toString("utf8");
+        const body = read.body.toString("utf8");
         const origin = deps.origin(req);
         if (signIn) {
           const visitor = verifiedVisitor(req) ? visitorOfRequest(req) : clientOf(req).address; // the daemon read what the relay vouched for before any route ran (seams/visitor-proof.ts)

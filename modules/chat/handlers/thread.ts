@@ -32,6 +32,7 @@ import {
   threadOut,
   together,
 } from "../projections.ts";
+import { asksNothing } from "../../../lib/old-chat.ts";
 import { messageAsMe } from "./floor.ts";
 import { callKey } from "../call-key.ts";
 import type { ChatCtx, Mode, PlanStep, ThreadRec } from "../projections.ts";
@@ -143,7 +144,8 @@ function postFirst(ctx: ChatCtx, t: ThreadRec, body: string | undefined): void {
       kind: ctx.principal.kind === "agent" ? "agent" : "text",
       body,
     });
-    deliver(ctx, t, m, [], { kind: ctx.principal.kind, id: ctx.principal.id }, { notify: false });
+    const copy = t.scopeType === "imported_session" && asksNothing(body); // the agent reads it with the first question
+    deliver(ctx, t, m, [], { kind: ctx.principal.kind, id: ctx.principal.id }, { notify: false, copy });
   });
 }
 

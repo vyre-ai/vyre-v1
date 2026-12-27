@@ -641,6 +641,13 @@ export async function grantsAsk(ctx: GateCtx, input: In): Promise<unknown> {
     ctx.db.run("DELETE FROM gate_grants WHERE (kind = 'named' OR (kind = 'turn' AND used_at IS NULL)) AND person = ? AND message_id = ?", person, input.messageId);
     return { ok: true };
   }
+  // the person pressed an option an agent wrote: a change of mind ("do not send it") ends every order before it, but the words are the agent's. So they ask for nothing, make no link known, do not take the
+  // outside-words mark off and do not start the count of deletes again
+  if (input.pressed === true) {
+    ctx.db.run("UPDATE gate_grants SET expires_at = ? WHERE kind = 'turn' AND person = ? AND thread_id = ? AND used_at IS NULL", now, person, input.threadId);
+    keepNamed(ctx, { threadId: input.threadId, messageId: input.messageId, asked: [], ends: input.ends === "none" ? "none" : "all" }, person);
+    return { ok: true };
+  }
   // an older ask is taken back when this message arrives, unless the agent has not replied since it: every message the person sends between two replies is one ask. A yes to open something never outlives the next
   // message, because "wait" may be what it says
   ctx.db.run(

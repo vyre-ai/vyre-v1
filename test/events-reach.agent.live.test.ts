@@ -132,10 +132,10 @@ test(
         name: "T-private-file.txt",
         content: { text: "C-body" },
       });
-      const turn = async (who: string, tool: string, args: unknown): Promise<Seen> => {
+      const turn = async (who: string, tool: string, args: unknown, where = threadId): Promise<Seen> => {
         const before = seen.length;
         await ok(who, "chat.post", {
-          threadId,
+          threadId: where,
           body: `${tool} ${JSON.stringify(args)}`,
           mentions: [{ kind: "agent", id: agent }],
         });
@@ -170,32 +170,31 @@ test(
         rows.push(await turn(who, "events_since", { after: 0, limit: 1000 }));
         rows.push(await turn(who, "events_list", { limit: 500 }));
       }
+      // Mia reads the channel too, so there the agent finds nothing of Olivia's, also in Olivia's turn. In her own chat with it, she gets all of it.
+      const own = (await ok("usr_olivia", "chat.start", { kind: "chat", agentIds: [agent] })).thread.threadId as string;
+      const alone = [
+        await turn("usr_olivia", "events_since", { after: 0, limit: 1000 }, own),
+        await turn("usr_olivia", "events_list", { limit: 500 }, own),
+      ];
       console.log(
         `AGENT-DOOR ${JSON.stringify(rows.map((r) => [r.asker, r.tool, r.ok, /T-private-file/.test(r.text), r.text.length, r.text.slice(0, 120)]))}`,
       );
       assert.equal(rows.length, 4);
-      for (const r of rows) {
-        const seenMade = [...madeIds].filter((i) => r.text.includes(i));
-        const named = /T-agent-made/.test(r.text);
-        if (r.asker === "usr_olivia")
-          assert.equal(
-            seenMade.length,
-            madeIds.size,
-            `Olivia's turn with the agent still gets the ids of what it made for her (${r.tool})`,
-          );
-        else
-          assert.deepEqual(
-            [seenMade, named],
-            [[], false],
-            `Mia's ${r.tool} reads nothing of what the same agent made for Olivia`,
-          );
+      const madeIn = (r: Seen): string[] => [...madeIds].filter((i) => r.text.includes(i));
+      for (const r of alone) {
+        assert.equal(r.asker, "usr_olivia");
+        assert.equal(madeIn(r).length, madeIds.size, `Olivia alone with the agent gets the ids of what it made for her (${r.tool})`);
+        assert.match(r.text, /T-private-file/, `Olivia alone with the agent reads her private file name (${r.tool})`);
       }
-      for (const r of rows)
-        assert.equal(
-          /T-private-file/.test(r.text),
-          r.asker === "usr_olivia",
-          `${r.asker}'s ${r.tool} ${/T-private-file/.test(r.text) ? "reads" : "does not read"} Olivia's private file name`,
+      for (const r of rows) {
+        assert.ok(r.ok, `${r.asker}'s ${r.tool} in the channel is answered`);
+        assert.match(r.text, /evt_seed_0001/, `${r.asker}'s ${r.tool} in the channel still reads what everybody may`);
+        assert.deepEqual(
+          [madeIn(r), /T-agent-made/.test(r.text), /T-private-file/.test(r.text)],
+          [[], false, false],
+          `${r.asker}'s ${r.tool}, in the channel Mia reads, holds nothing of what is Olivia's alone`,
         );
+      }
     } finally {
       globalThis.fetch = realFetch;
       await stop(d);

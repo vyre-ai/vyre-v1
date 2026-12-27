@@ -426,7 +426,8 @@ export function fromHash(hash: string): Shown {
   const screen = p.get("screen") ?? "";
   const arg = (k: string): string => p.get(k) ?? "";
   const fixed = { x: 8, y: 48 };
-  const subject = /^(thread|chat|channel|task|goal|artifact|project):(.+)$/.exec(arg("subject"));
+  const subject = /^(thread|chat|channel|task|goal|artifact|project|imported):(.+)$/.exec(arg("subject"));
+  if (subject?.[1] === "imported") return step(START, { t: "imported", conversationId: subject[2]! });
   if (subject?.[1] === "project")
     return step(START, { t: "project", projectId: subject[2]!, ...(arg("tab") === "" ? {} : { tab: arg("tab") }) });
   if (subject?.[1] === "goal") return step(START, { t: "goal", goalId: subject[2]! });

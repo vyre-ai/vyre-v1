@@ -54,6 +54,18 @@ type Out = {
           state?: "live" | "done" | "waiting" | "error";
           traceId: string;
         }>;
+      steps?: Array<{
+          id: string;
+          at?: number;
+          ms?: number;
+          say: string;
+          state: "running" | "done" | "failed" | "waiting" | "stopped";
+          kind: "tool" | "words" | "you";
+          more?: string;
+          by?: {
+            name: string;
+          };
+        }>;
       replyTo?: string;
       via?: {
         routineOwner: string;
@@ -146,6 +158,20 @@ type Out = {
           }
         ],
         "replyTo": "msg_a1b2c3",
+        "steps": [
+          {
+            "at": 1760000000000,
+            "by": {
+              "name": "example"
+            },
+            "id": "example",
+            "kind": "tool",
+            "more": "example",
+            "ms": 1,
+            "say": "Read a page",
+            "state": "running"
+          }
+        ],
         "threadId": "thr_a1b2c3",
         "threadSeq": 1,
         "via": {

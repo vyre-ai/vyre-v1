@@ -13,6 +13,7 @@ import { setSweep } from "../../../sandbox/src/egress-sweep.ts";
 import { realClock } from "../../../kernel/src/clock/index.ts";
 import type { CtxSeed, Invoke } from "../invoke.ts";
 import { HANDLE } from "./ports.ts";
+import { ENGINE_KEY_PURPOSE } from "../../../lib/outside.ts";
 import type { VaultPort } from "./ports.ts";
 import type { SigninRefresh } from "./signin-refresh.ts";
 
@@ -362,7 +363,7 @@ export function createEngineSessionHost(d: EngineSessionHostDeps): EngineSession
       const r =
         spent && spent.until > clock()
           ? ({ status: "ok", output: spent.output } as const)
-          : await d.invoke("providers.space_key.use", { handle }, seedOf(who));
+          : await d.invoke("providers.space_key.use", { handle }, { ...seedOf(who), keyTake: true });
       // the Space key is held for a person's approval: said as itself, with the task that decides it, so the turn waits for the answer instead of reading as a sign-in that is gone
       if (r.status === "held") {
         if (pendingUses.size >= 200) pendingUses.delete(pendingUses.keys().next().value as string);
@@ -436,9 +437,9 @@ export function createEngineSessionHost(d: EngineSessionHostDeps): EngineSession
           ? ({ status: "ok", output: spent.output } as const)
           : await d.invoke(
               "vault.use",
-              { item, ...(field === undefined ? {} : { fields: [field] }), purpose: "engine account" },
+              { item, ...(field === undefined ? {} : { fields: [field] }), purpose: ENGINE_KEY_PURPOSE },
               agentic
-                ? { space: d.space, principal: { kind: "agent", id: who.agentId }, actingFor: who.asker, origin: "engine", ...(who.threadId ? { thread: who.threadId } : {}) }
+                ? { space: d.space, principal: { kind: "agent", id: who.agentId }, actingFor: who.asker, origin: "engine", ...(who.threadId ? { thread: who.threadId } : {}), ...(who.account === true ? { keyTake: true } : {}) }
                 : { space: d.space, principal: { kind: service ? "service" : "person", id: who.asker }, origin: "engine" },
             );
       // a use the person's rules hold for approval is said as itself, with the task that decides it: the turn waits for that answer (approveUse), and it is not "no access"

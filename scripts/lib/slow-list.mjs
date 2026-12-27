@@ -34,6 +34,8 @@ export const LONG = new Set([
   "test/chat-brain.live.test.ts",
   "test/chat-brain.sessions.live.test.ts",
   "test/chat.agents-together.live.test.ts",
+  // waits 80 s for a routine to start by its time; 88 to 106 s on a good machine, stopped at 120 s on GitHub (26 Dec 2026)
+  "test/clock.step0.outside-routine.live.test.ts",
   "test/connect.services.safe.live.test.ts",
   "test/connector.export.live.test.ts",
   "test/handoffs-thousand.killed.live.test.ts",
@@ -53,6 +55,8 @@ export const LONG = new Set([
   "test/project-closed-maker-removed.live.test.ts",
   "test/schema.trash-purge.live.test.ts",
   "test/search.scrub-removed-fields.live.test.ts",
+  // 85 s on the build box, stopped at 120 s there when the box was twice as busy as it has cores (27 Dec 2026)
+  "test/shared-open.team.live.test.ts",
   "test/spend-answer-gone.live.test.ts",
 ]);
 

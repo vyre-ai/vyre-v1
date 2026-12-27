@@ -12,6 +12,7 @@ import { fileExportsImporter } from "../src/loader.ts";
 import { coreOf, createSyncEngine } from "../src/daemon/syncengine.ts";
 import type { BindingRow, EngineCtx } from "../src/daemon/syncengine.ts";
 import { createSpaceStore } from "../src/daemon/store.ts";
+import { timeCpu, wallCeiling, watchHeld } from "../../testkit/src/cpu-time.ts";
 
 const SSN = "123-45-6789";
 const SSN2 = "987-65-4321";
@@ -282,9 +283,15 @@ test("syncengine: sealing the values that waited for the Vault gives the event l
   const N = 600;
   let vaultOpen = false;
   let kept = 0;
+  // work, not time on the clock: on a busy machine 1 ms on the clock can be hardly any work, and then this test would check nothing
+  const step = (): void => {
+    let n = 0;
+    for (let i = 0; i < 20_000; i++) n += Math.sqrt(n + i);
+    assert.ok(n > 0);
+  };
   const busy = (ms: number): void => {
-    const end = performance.now() + ms;
-    while (performance.now() < end);
+    let used = 0;
+    while (used < ms) used += timeCpu(step).cpuMs;
   };
   const ctx: EngineCtx = {
     trace: { traceId: "0123456789abcdef0123456789abcdef" },
@@ -336,17 +343,19 @@ test("syncengine: sealing the values that waited for the Vault gives the event l
   await engine.run(ctx, row, { mode: "incremental" });
   assert.equal(kept, 0, "the Vault was locked: nothing kept, every value waits in memory");
   vaultOpen = true;
-  let last = performance.now(),
-    worst = 0;
-  const timer = setInterval(() => {
-    const at = performance.now();
-    worst = Math.max(worst, at - last - 2);
-    last = at;
-  }, 2);
-  await engine.run(ctx, row, { mode: "incremental" });
-  await new Promise<void>((r) => setTimeout(r, 10));
-  clearInterval(timer);
-  process.stderr.write(`[sealwait] ${kept} values kept, longest block ${Math.round(worst)} ms\n`);
+  // Vyre's own working time, not the clock: in a join the clock also counts the time other programs had the processor (red on the first try there since 23 Dec, 27 Dec 2026 measured)
+  const watch = watchHeld(2);
+  let held = { cpuMs: 0, wallMs: 0 };
+  try {
+    await engine.run(ctx, row, { mode: "incremental" });
+    await new Promise<void>((r) => setTimeout(r, 10));
+  } finally {
+    held = watch.stop();
+  }
+  process.stderr.write(
+    `[sealwait] ${kept} values kept, longest block ${Math.round(held.cpuMs)} ms of work, ${Math.round(held.wallMs)} ms on the clock\n`,
+  );
   assert.equal(kept, N, "every value that waited is kept");
-  assert.ok(worst <= 100, `the loop was held for ${Math.round(worst)} ms (budget 100 ms)`);
+  assert.ok(held.cpuMs <= 100, `the loop was held for ${Math.round(held.cpuMs)} ms of work (budget 100 ms)`);
+  assert.ok(held.wallMs < wallCeiling(100), `${Math.round(held.wallMs)} ms on the clock in one stretch, something hangs`);
 });

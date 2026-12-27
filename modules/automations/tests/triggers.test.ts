@@ -736,3 +736,27 @@ test("an automation a record change starts remembers the agent that made the cha
   assert.equal(next.length, 1, "the other automation; the first does not set itself off");
   assert.deepEqual(chosen(next[0]!.run_id), CHOSE, "a step of its Run made the next change");
 });
+
+test("a test on an older start tells runs which Run it came from, and is not offered when that one read something closed to who asks", async () => {
+  const h = harness();
+  const id = await live(h, manual);
+  const { runId: past } = await h.call("automations.run", { automationId: id, idempotencyKey: "p1", payload: { to: "SECRET-ROW" } }, alice);
+  const given: unknown[] = [];
+  h.callee("runs.start", (i) => {
+    given.push(i.given);
+    return { runId: "run_try00000000000000000000000001" };
+  });
+  const ask = () => h.call("automations.test", { automationId: id, trigger: "manual", eventRunId: past }, alice);
+  await ask();
+  assert.deepEqual(given, [past]);
+  const gone = (): never => {
+    throw Object.assign(new Error("no"), { error: { code: "permission.not_found", message: "no" } });
+  };
+  for (const log of [() => ({ steps: [], closed: true }), () => ({ steps: [{ step: "a", state: "succeeded" }], closed: true }), gone]) {
+    h.callee("runs.steps", log);
+    await assert.rejects(ask(), (e) => reasonOf(e) === "no_event");
+    const offered = await h.call("automations.test_events", { automationId: id, trigger: "manual" }, alice);
+    assert.doesNotMatch(JSON.stringify(offered.events), /SECRET-ROW/);
+  }
+  assert.equal(given.length, 1);
+});

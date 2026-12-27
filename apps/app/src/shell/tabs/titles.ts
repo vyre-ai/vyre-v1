@@ -67,6 +67,11 @@ export function titleAsk(
       return { cap: "tasks.get", input: { taskId: id }, name: (o) => at(o, "task", "title") };
     case "artifact":
       return { cap: "sites.get", input: { siteId: id }, name: (o) => at(o, "site", "name") };
+    // a chat brought from another app, opened as it was (places/chats/imported)
+    case "imported": {
+      const read = { cap: "sessions.get", input: { conversationId: id } };
+      return { ...read, live: read, name: (o) => at(o, "session", "title") };
+    }
     case "goal":
       return { cap: "goals.get", input: { goalId: id }, name: (o) => at(o, "goal", "title") };
     case "run":

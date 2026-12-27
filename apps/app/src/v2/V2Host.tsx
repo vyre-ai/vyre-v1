@@ -16,6 +16,8 @@ import { keepDraftsIn } from "../../../../ui/src/v2/kept-words.ts";
 import { keepModelsIn } from "../../../../ui/src/v2/recent-models.ts";
 import { NewLook, newLookThisLoad } from "./NewLook.tsx";
 import { V2Route } from "./V2Route.tsx";
+import { usePageTheme } from "./V2Surface.tsx";
+import { mountComing } from "../../../../ui/src/v2/coming.ts";
 import { forgetBack } from "./older.ts";
 import { goOnBringing } from "../../../../ui/src/v2/welcome/bring.ts";
 import { oldChats } from "./door/old-chats.ts";
@@ -33,10 +35,20 @@ const lift = (): void => mark("app.usable");
 export function V2Host({ runtime, onSignOut, onAddSpace, onSwitchSpace }: { runtime: ShellRuntime; onSignOut?: () => void; onAddSpace?: () => void; onSwitchSpace?: (id: string) => void }): ReactElement {
   useEffect(forgetBack, []);
   useEffect(() => takeClaimLook(runtime), [runtime.space.id, runtime.me.id]);
+  // the quiet line about old chats coming in stands on the page, over whichever screen is open
+  const page = usePageTheme();
+  useEffect(() => {
+    const body = (globalThis as { document?: Document }).document?.body;
+    if (!body) return undefined;
+    void import("../../../../ui/src/v2/coming.css");
+    return mountComing(body, page);
+  }, [page]);
   // old chats that were still coming in when the page or the app closed
   useEffect(() => {
     const finder = runtime.space.kind === "personal" ? oldChats(browserStore(), runtime.space.id, () => runtime.me.id) : null;
     if (finder) void goOnBringing(finder, (cap, input) => runtime.call(cap, input as Record<string, unknown>));
+    // chats that came in while there was no license code go into their projects once there is one
+    if (runtime.space.kind === "personal") void runtime.call("sessions.file_waiting", {}).catch((e: unknown) => globalThis.reportError?.(e));
   }, [runtime.space.id, runtime.me.id]);
   // a person who never chose a time zone gets this computer's, so what the server does for them (a reminder at 9) runs on their clock
   useEffect(() => {

@@ -11,8 +11,8 @@ import { CSV, MAPPING, makeXlsx, run, stage } from "../fixtures/seed.ts";
 
 const mine = registry.capabilities.filter((c) => c.module === "import");
 
-test("the handler table covers exactly the 23 capabilities of the import manifest", () => {
-  assert.equal(mine.length, 23);
+test("the handler table covers exactly the 24 capabilities of the import manifest", () => {
+  assert.equal(mine.length, 24);
   assert.deepEqual(Object.keys(handlers).sort(), mine.map((c) => c.name).sort());
   for (const c of mine) assert.equal(typeof handlers[c.name], "function", c.name);
 });
@@ -289,6 +289,7 @@ const scenarios: Scenario[] = [
     expect: "validation.bad_input",
   },
   { cap: "sessions.old_work", setup: imported, run: (hn) => run(hn, "sessions.old_work", {}) },
+  { cap: "sessions.file_waiting", setup: imported, run: (hn) => run(hn, "sessions.file_waiting", {}) },
   { cap: "sessions.settle_work", setup: imported, run: (hn, conversationId) => run(hn, "sessions.settle_work", { conversationIds: [conversationId] }) },
   { cap: "sessions.settle_work", run: (hn) => run(hn, "sessions.settle_work", { conversationIds: ["isc_none"] }), expect: "validation.not_found" },
 ];

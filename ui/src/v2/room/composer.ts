@@ -1,4 +1,5 @@
 // The message box: the words on top, one row of tools under them. One box for a private chat, a group, a project and a side thread (../composer.css).
+import { COLOURS, recipe } from "../faces/shapes.ts";
 import { chipOf, sizeWords } from "../file-chips.ts";
 import { aiButton, aiMenu } from "./ai-menu.ts";
 import { asideView } from "./aside.ts";
@@ -14,10 +15,36 @@ import type { RoomState } from "./view.ts";
 import { h } from "./vnode.ts";
 import type { VNode } from "./vnode.ts";
 
-export const placeholderFor = (s: RoomState): string => (s.project ? "Message the team" : s.composer?.to ? "Message " + firstName(s, s.composer.to) : s.composer?.lead ? "Message " + firstName(s, s.composer.lead) : s.composer && !s.guest ? "Message the team" : "Message");
+export function placeholderFor(s: RoomState): string {
+  if (s.project) return "Message the team";
+  const c = s.composer;
+  const who = c?.to || c?.lead;
+  if (!who) return c && !s.guest ? "Message the team" : "Message";
+  const name = sayName(s, who);
+  return (!c?.to && goingOn(s, nameOf(s, who), name)) || "Message " + name;
+}
+
+const cut = (text: string, at: number): string => (text.length > at ? text.slice(0, at - 1).trimEnd() + "\u2026" : text);
+/** A name as the box says it: firstName's rule, and only a very long one is cut. */
+const sayName = (s: RoomState, id: string): string => cut(firstName(s, id), 30);
+
+/** In an agent's own chat that has begun: what to say while it works, or what the chat is about. "" for a fresh one. */
+function goingOn(s: RoomState, full: string, name: string): string {
+  if (!s.head?.solo) return "";
+  if (s.view?.live ?? s.live) return `Tell ${name} something while it works`;
+  const topic = s.head.thread.name;
+  if (!s.view?.messages.length || topic === full || topic === "New chat") return "";
+  return "Go on with " + cut(topic, 40);
+}
 
 /** Whether who answers can be chosen here: a project with more than one in it. */
 const choosesLead = (s: RoomState): boolean => !!s.project && s.project.team.length >= 2;
+
+/** An agent's own chat (not a project's) is drawn in that agent's colour; "" for every other chat. */
+export function chatColour(s: RoomState): string {
+  const lead = s.head?.solo ? s.composer?.lead : "";
+  return lead ? COLOURS[recipe(lead).colour]?.body ?? "" : "";
+}
 
 /** The lead, chosen from the tools row: a word with its face. */
 function leadPick(s: RoomState, lead: string): VNode {
@@ -25,7 +52,7 @@ function leadPick(s: RoomState, lead: string): VNode {
     "button",
     { cls: "lead pick" + (s.pop === "lead" ? " on" : ""), act: "pop", data: { kind: "lead" }, attrs: { type: "button", id: "rm-lead", "aria-label": "Lead: " + nameOf(s, lead), title: "Who leads", "aria-haspopup": "menu", "aria-expanded": String(s.pop === "lead") } },
     face(s, lead, 20),
-    s.compName ? h("span", { cls: "ln" }, firstName(s, lead)) : null,
+    s.compName ? h("span", { cls: "ln" }, sayName(s, lead)) : null,
     s.project?.lead === lead ? h("span", { cls: "role" }, "lead") : null,
     icon("down"),
   );
@@ -33,7 +60,7 @@ function leadPick(s: RoomState, lead: string): VNode {
 
 /** A project's lead who is alone on the team: said by name and as lead, with nothing to choose. */
 function leadWord(s: RoomState, lead: string): VNode {
-  return h("span", { cls: "lead", attrs: { title: nameOf(s, lead) } }, face(s, lead, 20), s.compName ? h("span", { cls: "ln" }, firstName(s, lead)) : null, h("span", { cls: "role" }, "lead"));
+  return h("span", { cls: "lead", attrs: { title: nameOf(s, lead) } }, face(s, lead, 20), s.compName ? h("span", { cls: "ln" }, sayName(s, lead)) : null, h("span", { cls: "role" }, "lead"));
 }
 
 /** What waits in the box. While it goes, the one being stored shows it; if it did not go, it is marked and can be tried again. */

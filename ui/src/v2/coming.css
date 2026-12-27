@@ -1,0 +1,10 @@
+/* The line about old chats coming in: a small piece in the lower corner, above the writing box, in the same look as the note under the writing box. */
+.v2-coming{position:fixed;right:var(--sp-4);bottom:calc(var(--x7-dock,126px) + 8px);z-index:60;width:max-content;max-width:min(360px,calc(100vw - 2 * var(--sp-4)));box-sizing:border-box;padding:var(--sp-2) var(--sp-3) var(--sp-2) var(--sp-4);border:1px solid var(--line2);border-radius:var(--r-12);background:var(--raised);box-shadow:var(--pop);font:var(--fs-13)/var(--lh) var(--font);color:var(--ink)}
+.v2-coming[hidden]{display:none}
+.v2-coming-h{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3);min-height:28px}
+.v2-coming-l{margin:var(--sp-2) 0;padding:0;list-style:none;max-height:min(200px,30vh);overflow-y:auto;color:var(--ink2)}
+.v2-coming-l li{padding:2px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.v2-coming-b{font:600 var(--fs-13)/1 var(--font);color:var(--act-ink);background:var(--act);border:0;border-radius:var(--r-8);padding:var(--sp-2) var(--sp-3);margin-bottom:var(--sp-1);cursor:pointer}
+.v2-coming-x{display:grid;place-items:center;width:28px;height:28px;flex:none;border:0;border-radius:var(--r-8);background:none;color:var(--ink2);cursor:pointer;padding:0}
+.v2-coming-x:hover{background:var(--hover);color:var(--ink)}
+.v2-coming-x svg{width:14px;height:14px}

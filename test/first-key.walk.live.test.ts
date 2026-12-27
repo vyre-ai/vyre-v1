@@ -20,11 +20,10 @@ test("a new owner saves a key in the Vault, sees it only after Show, and finds i
     };
 
     await page.goto(`${origin}/v2`);
-    await page.locator("[data-act=me]").click();
-    await page.locator("[data-act=open-tool][data-k=skills]").filter({ visible: true }).first().click();
-    await page.locator("[data-a=kind][data-k=vault]").filter({ visible: true }).first().click();
+    await page.locator("[data-act=nav]").click();
+    await page.locator("[data-act=open-tool][data-k=vault]").filter({ visible: true }).first().click();
     await page.locator(".vt-page").filter({ visible: true }).waitFor();
-    const box = page.locator("input.x7-field").filter({ visible: true });
+    const box = page.locator(".x7-field").filter({ visible: true });
     await box.fill(`WEATHER_API_KEY=${VALUE}`);
     await box.press("Enter");
     await page.locator("[data-a=addenv]").click();

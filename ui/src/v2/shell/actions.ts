@@ -20,11 +20,11 @@ import { findProject, known, NOT_HERE, unlisted, remember } from "./find-project
 import { CHECK_STEPS } from "./home.ts";
 import { noOldWork } from "./old-work.ts";
 import { missedPresses } from "./missed.ts";
-import { oldWorkPresses } from "./old-work-do.ts";
+import { oldWorkPresses, continueOld } from "./old-work-do.ts";
 import { personOf } from "./util.ts";
 import { NO_AGENT_LINE } from "../../../../lib/agent-kind.ts";
 import { dayOf } from "./old-work.ts";
-import { namedChats } from "./chat-list.ts";
+import { namedChats, type OldChat } from "./chat-list.ts";
 import { openReportProblem } from "../../States/report-event.ts";
 
 const PLACES: Array<[string, string, string]> = [["mail", "Mail", "envelope"], ["files", "Files", "folder"], ["library", "Library", "lib"], ["settings", "Settings", "gear"]];
@@ -266,27 +266,36 @@ export function installActions(app: App): Actions {
   /** A chat as a row of search, with when it last moved. */
   const chatHits = (q: string): Hit[] =>
     namedChats(S.pal?.chats ?? [], S.pal?.people ?? {}, q).map((c): Hit => ({ kind: "place", id: c.id, title: c.title, sub: dayOf(c.at, app.ctx.now()), icon: "room", open: { kind: "chat", id: c.id } }));
+  const movedRows = (list: readonly OldChat[]): Hit[] =>
+    list.map((c): Hit => ({ kind: "place", id: c.id, title: c.title, sub: dayOf(c.at, app.ctx.now()), icon: "room", group: "Imported", moved: true }));
+  /** The moved chats of "Chats", narrowed to the words typed. */
+  const oldHits = (q: string): Hit[] => movedRows((S.pal?.old ?? []).filter((c) => c.title.toLowerCase().includes(q.trim().toLowerCase())));
   /** Search. From "Chats" it lists every chat; else the latest few come first, before anything is typed. */
   const openPalette = async (only = false): Promise<void> => {
     app.closeLayers();
-    const [chats, people] = await Promise.all([app.get("shell.chats"), app.get("shell.people")]);
-    S.pal = { q: "", sel: 0, hits: [], only, failed: !chats, chats: chats ?? [], people: people ?? {} };
+    const [chats, people, old] = await Promise.all([app.get("shell.chats"), app.get("shell.people"), only ? app.get("shell.old_chats").catch(() => "failed" as const) : null]);
+    S.pal = { q: "", sel: 0, hits: [], only, failed: !chats, chats: chats ?? [], old: old === "failed" ? [] : old ?? [], oldFailed: old === "failed", people: people ?? {} };
     S.pal.hits = await searchHits("");
     app.renderTop();
     app.renderLayers();
   };
   /** Search through the product when it can, else over the projects and the places the shell knows. */
   const searchHits = async (q: string): Promise<Hit[]> => {
-    if (S.pal?.only) return chatHits(q);
+    if (S.pal?.only) return [...chatHits(q), ...oldHits(q)];
     const latest = q.trim() ? [] : chatHits("").slice(0, LATEST);
-    const got = await app.get("shell.search", { q });
-    if (got && (got.length > 0 || q.trim())) return [...latest, ...got]; // the product answered (an empty page for a blank query is not an answer)
+    /* a search of the moved chats that fails hides those rows only; only a Personal space has any */
+    const [got, moved] = await Promise.all([app.get("shell.search", { q }), q.trim() ? app.get("shell.search_old", { q }).catch(() => null) : null]);
+    const old = movedRows(moved ?? []).map((h): Hit => ({ ...h, sub: "Imported", group: undefined }));
+    /* what is called what was typed comes first; the rest keep the server's order */
     const n = q.trim().toLowerCase();
+    const named = (h: Hit): boolean => h.title.toLowerCase().startsWith(n);
+    const ranked = (rows: Hit[]): Hit[] => (n ? [...rows.filter(named), ...rows.filter((h) => !named(h))] : rows);
+    if (got && (got.length > 0 || q.trim())) return [...latest, ...ranked([...got, ...old])]; // the product answered (an empty page for a blank query is not an answer)
     const all: Hit[] = [
       ...S.projects.map((p): Hit => ({ kind: "project", id: p.id, title: p.title, sub: p.short, icon: "proj" })),
       ...PLACES.map(([id, title, icon]): Hit => ({ kind: "place", id, title, sub: "Place", icon })),
     ];
-    return [...latest, ...all.filter((h) => !n || (h.title + " " + h.sub).toLowerCase().includes(n)).slice(0, 8)];
+    return [...latest, ...all.filter((h) => !n || (h.title + " " + h.sub).toLowerCase().includes(n)).slice(0, 8), ...old];
   };
   let palSeq = 0;
   const palQuery = async (q: string): Promise<void> => {
@@ -334,9 +343,19 @@ export function installActions(app: App): Actions {
       app.renderWall();
     }
   };
+  const openImported = async (h: Hit, still = staying(app)): Promise<void> => {
+    let id: string;
+    try {
+      id = await continueOld(app, h.id);
+    } catch (e) {
+      return notice(app, (e as { sentence?: string }).sentence ?? "Couldn't open the chat. Try again.");
+    }
+    if (still()) app.go({ kind: "chat", id, title: h.title });
+  };
   const palPick = (h: Hit): void => {
     S.pal = null;
-    if (h.open) app.go(h.open);
+    if (h.moved) void openImported(h);
+    else if (h.open) app.go(h.open);
     else if (h.kind === "project") app.go({ kind: "project", id: h.id });
     else if (h.kind === "place") app.go({ kind: h.id });
     else void openChat(h);
@@ -714,11 +733,12 @@ export function installActions(app: App): Actions {
       const p = S.stage.panes[idOf(b)];
       app.go({ kind: "work", id: p?.project ?? p?.id });
     },
+    "crumb-agent": (b) => app.go({ kind: "team", id: b.dataset["id"] }),
     overview: (b) => app.go({ kind: "goal", id: b.dataset["id"] }),
     retitle: (b) => {
       const p = S.stage.panes[idOf(b)];
       const l = p && app.live.get(p.key);
-      l?.surface?.rename?.(() => l.article.querySelector(".x7-cap")?.getBoundingClientRect() ?? null);
+      l?.surface?.rename?.(() => l.article.querySelector(".x7-retitle")?.getBoundingClientRect() ?? null);
     },
     ov: () => {
       const open = S.menu === "windows";

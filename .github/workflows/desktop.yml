@@ -536,6 +536,10 @@ jobs:
           set -o pipefail
           node scripts/test-run.ts --no-cache --files scripts/shots/owner-model.test.ts 2>&1 | tee owner-model.out
           grep -qE '^(ok|part) .*scripts/shots/owner-model.test.ts' owner-model.out # one of its two engines is not installed here, so the file reads part; the required one failing or missing is still red
+      - name: A working face keeps its ring and its shading in WebKit
+        env:
+          VYRE_REQUIRE_BROWSERS: webkit
+        run: node --test --test-force-exit --test-reporter=spec ui/src/v2/faces/ring.browser.test.ts ui/src/v2/faces/shade.browser.test.ts
 
   sandbox-windows:
     if: ${{ inputs.only == 'sandbox-windows' || (!inputs.only && inputs.os != 'macos') }}

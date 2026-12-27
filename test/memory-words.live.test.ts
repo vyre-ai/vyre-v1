@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { as } from "./support/people.ts";
 import { ok, pumped } from "./support/model-space.ts";
-import { channels, chat, key, NOT_OPEN, order, turn, world } from "./support/words-world.ts";
+import { channels, chat, key, letIn, NOT_OPEN, order, turn, world } from "./support/words-world.ts";
 import type { Call, World } from "./support/words-world.ts";
 
 /** All that a person can find in memory. */
@@ -62,7 +62,10 @@ test(
       );
       for (const [i, layer] of ["agent", "space"].entries()) {
         const words = `Walk away limit is 32${i}k`;
-        await turn(w, room, read, remember(layer, w.agent, words));
+        const joined = await chat(w);
+        assert.match(await turn(w, joined, read), /310k/, "the agent knows it from when the owner was alone in the chat");
+        await letIn(w, joined);
+        await turn(w, joined, remember(layer, w.agent, words));
         assert.doesNotMatch(await finds(w, w.noah.token), new RegExp(`32${i}k`), `${layer} memory`);
         assert.match(
           await finds(w, w.owner.token),

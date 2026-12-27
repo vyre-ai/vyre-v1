@@ -3873,7 +3873,7 @@
     {
       "deferred": false,
       "name": "forum_post",
-      "summary": "Post to all, a project or yourself",
+      "summary": "Post to all, a project or yourself. Never repeat private words unasked",
       "toolset": "chats"
     },
     {
@@ -8745,13 +8745,13 @@
     {
       "deferred": false,
       "name": "sessions_continue",
-      "summary": "Start a separate live Vyre chat linked to an immutable imported conversation; it never writes back to the local provider store",
+      "summary": "Go on with an imported session in a new Vyre chat; the original is never changed",
       "toolset": "chats"
     },
     {
       "deferred": false,
       "name": "sessions_get",
-      "summary": "Read an immutable imported session transcript owned by the signed-in person",
+      "summary": "Read an imported session the signed-in person owns, whole or a page",
       "toolset": "chats"
     },
     {
@@ -8763,13 +8763,13 @@
     {
       "deferred": false,
       "name": "sessions_list",
-      "summary": "List the current owner private imported session archive in this Personal Space; in any other Space the list is empty and personalOnly is true",
+      "summary": "List the owner's private imported chats in this Personal Space; any other Space gives an empty list and personalOnly true. `q` keeps chats with every word in the name or in what was said, `projectId` those in that project",
       "toolset": "chats"
     },
     {
       "deferred": false,
       "name": "sessions_rename",
-      "summary": "Give an imported session a new title in Vyre. Only the title shown changes: the copied transcript and its source provenance stay as they were",
+      "summary": "Give an imported session a new title in Vyre. Nothing else in it changes",
       "toolset": "chats"
     },
     {

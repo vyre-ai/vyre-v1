@@ -417,3 +417,12 @@ test("a call whose result only says the work was launched (a helper in the backg
   s.onFrame(f("trn_bg", { kind: "step", phase: "result", id: "a1", name: "Agent", ok: true }));
   assert.equal(s.activityOf(turnRowId("trn_bg"))?.get().steps[0]?.state, "done", "its own result ends it");
 });
+
+test("a turn known only from the words so far is gone when they are asked again and it is not there", () => {
+  const t = timers();
+  const s = createTurnStreams({ setTimer: t.set, clearTimer: t.clear });
+  s.seed("thr_a", [{ turnId: "trn_old", agentId: "agt_x", text: "" }]);
+  s.onFrame(f("trn_heard", { kind: "start" }));
+  s.seed("thr_a", []);
+  assert.deepEqual(s.turnsOf("thr_a").map((x) => x.turnId), ["trn_heard"]);
+});

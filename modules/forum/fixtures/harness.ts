@@ -48,7 +48,7 @@ export interface ThreadDef {
   people?: string[];
 }
 
-export function harness(o: { projects?: Record<string, string[]>; threads?: Record<string, ThreadDef>; guests?: string[]; /** Who is in the company; not known without it. */ members?: string[]; tasks?: Record<string, string>; done?: string[]; unchecked?: string[]; selfChecked?: string[]; histories?: Record<string, [string, string][]>; checkers?: Record<string, string>; skills?: Record<string, { tier: string; files?: number; own?: boolean }>; /** What agents themselves may open, whoever they act for. */ agentProjects?: string[]; /** Who may give an agent work. Not listed: nobody. */ usable?: Record<string, string[]> } = {}) {
+export function harness(o: { projects?: Record<string, string[]>; threads?: Record<string, ThreadDef>; guests?: string[]; /** Who is in the company; not known without it. */ members?: string[]; tasks?: Record<string, string>; done?: string[]; unchecked?: string[]; selfChecked?: string[]; histories?: Record<string, [string, string][]>; checkers?: Record<string, string>; skills?: Record<string, { tier: string; files?: number; own?: boolean }>; /** What agents themselves may open, whoever they act for. */ agentProjects?: string[]; /** Lines remembered about the person alone. */ facts?: string[]; /** What the person typed in private, oldest first: a plain line is from the chat that posts. */ typed?: (string | { threadId: string; text: string })[]; /** Who may give an agent work. Not listed: nobody. */ usable?: Record<string, string[]> } = {}) {
   const saved: { by: string; text: string; source: string; keep?: boolean }[] = [];
   let turnModel = "test-model-1";
   const sqlite = new DatabaseSync(":memory:");
@@ -103,6 +103,14 @@ export function harness(o: { projects?: Record<string, string[]>; threads?: Reco
           if (!t) throw new Error("no such thread");
           const { people = [], ...rest } = t;
           return { thread: { threadId: id, ...rest, members: people.map((p) => ({ kind: "person", id: p })) } };
+        }
+        // what Vyre remembers about the person alone, and what they typed in a chat
+        if (c === "memory.facts.list") return { facts: (o.facts ?? []).map((text) => ({ text })) };
+        // as chat answers it: without the newest line of the chat that is named, or the newest of all
+        if (c === "chat.messages.private_typed") {
+          const all = (o.typed ?? []).map((l) => (typeof l === "string" ? { threadId: who.thread ?? "thr_1", text: l } : l));
+          const here = all.map((l) => l.threadId).lastIndexOf((input as { threadId?: string }).threadId ?? "");
+          return { lines: all.filter((_, i) => i !== (here === -1 ? all.length - 1 : here)) };
         }
         // a task sits on a record; a project's record is named after it here
         if (c === "tasks.get") {

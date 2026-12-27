@@ -1,6 +1,6 @@
 # sessions.list
 
-List the current owner private imported session archive in this Personal Space; in any other Space the list is empty and personalOnly is true
+List the owner's private imported chats in this Personal Space; any other Space gives an empty list and personalOnly true. `q` keeps chats with every word in the name or in what was said, `projectId` those in that project
 
 | | |
 |---|---|
@@ -27,6 +27,8 @@ List the current owner private imported session archive in this Personal Space; 
 type In = {
   cursor?: string;
   limit?: number;
+  q?: string;
+  projectId?: string;
 };
 ```
 
@@ -66,7 +68,9 @@ type Out = {
   "name": "example",
   "input": {
     "cursor": "example",
-    "limit": 1
+    "limit": 1,
+    "projectId": "prj_a1b2c3",
+    "q": "example"
   },
   "output": {
     "next": "example",

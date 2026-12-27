@@ -1,7 +1,7 @@
 // Every piece of data the shell reads and every action it takes, as typed names (surface contract, queries.ts).
 // The Space and the person are the runtime's own reads, session.space and session.me (never mapped in live.ts).
 import type { HomeSaid, HomeSayIn } from "../home-say.ts";
-import type { ChatRow } from "./chat-list.ts";
+import type { ChatRow, OldChat } from "./chat-list.ts";
 import type { PauseState } from "../pause.ts";
 import type { Account, Ask, Checklist, CatchUp, Hit, LockItem, Project, Screen, SpaceRef, FileState } from "./types.ts";
 import type { Made } from "../begin.ts";
@@ -30,10 +30,14 @@ export type Queries = {
   "shell.spaces": { in: void; out: SpaceRef[] | null };
   /** Search: agents, people, projects and places that match. Null: the shell searches its own projects and places. */
   "shell.search": { in: { q: string }; out: Hit[] | null };
+  /** Moved chats nobody has gone on with, by their name or by what was said in them. search.query does not have them. */
+  "shell.search_old": { in: { q: string }; out: OldChat[] | null };
   /** where a task opens, or null when it is only its own words */
   "shell.task": { in: { taskId: string }; out: { kind: string; id: string } | null };
   /** Every chat the person is in, newest first. Null: the product cannot say. */
   "shell.chats": { in: void; out: ChatRow[] | null };
+  /** Chats brought over from another tool and not gone on with yet. Null: the product cannot say. */
+  "shell.old_chats": { in: void; out: OldChat[] | null };
   /** The people here by id, to name a chat nobody named. Null: the person may not list them. */
   "shell.people": { in: void; out: Record<string, string> | null };
   /** The chats an agent is working in right now. */

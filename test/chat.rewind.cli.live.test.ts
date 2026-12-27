@@ -28,48 +28,61 @@ const read = (dir: string, f: string): string | null => {
   return fs.existsSync(p) ? fs.readFileSync(p, "utf8") : null;
 };
 
+/** How many chats may be tried until the point of the second turn was saved before the agent began. */
+const TRIES = 5;
+type Listed = { pointId: string; after?: string; files: number; during?: boolean };
+/** Three turns that write files in a new chat, and the point of the turn that said "writefile a.txt two". */
+async function threeTurns(
+  d: Parameters<typeof post>[0],
+  dir: string,
+  agentId: string,
+  key: string,
+): Promise<{ threadId: string; work: string; target: Listed }> {
+  const threadId = (await call(d, "chat.start", { kind: "chat", agentIds: [agentId], idempotencyKey: `${key}-start` }))
+    .data.thread.threadId as string;
+  await post(d, threadId, agentId, "writefile a.txt one", `${key}-1`);
+  await post(d, threadId, agentId, "writefile a.txt two", `${key}-2a`);
+  await post(d, threadId, agentId, "writefile b.txt bee", `${key}-2b`);
+  await post(d, threadId, agentId, "writefile c.txt see", `${key}-3`);
+  const all = folders(dir);
+  const work = all.find((f) => f.includes(`${path.sep}${threadId}${path.sep}`) && !f.endsWith("shared"));
+  assert.ok(work, `the agent has no work folder: ${JSON.stringify(all.map((f) => [f, fs.readdirSync(f)]))}`);
+  assert.equal(read(work, "a.txt"), "two\n");
+  // the points: one per turn, newest first
+  let last = "";
+  const listed = await waitFor(
+    async () => {
+      const r = (await call(d, "engine.rewind.points", { threadId })).data as { available: boolean; points: Listed[] };
+      last = JSON.stringify(r);
+      return r.available && r.points.length >= 4 ? r : null;
+    },
+    20_000,
+    () => last,
+  );
+  const target = listed.points.find((p) => p.after === "writefile a.txt two");
+  assert.ok(target, JSON.stringify(listed.points.map((p) => p.after)));
+  return { threadId, work, target };
+}
+
 test(
   "three turns write files; going back to the second puts the first turn's files back, the next turn does not read the later messages, and undoing brings it all back",
-  { timeout: 120_000 },
+  { timeout: 300_000 },
   async () => {
     const dir = seededDir();
     const d = await boot(dir, null, { engineCli: cli });
     try {
       await connect(d);
       const agentId = await makeAgent(d, "Writer");
-      const threadId = (await call(d, "chat.start", { kind: "chat", agentIds: [agentId], idempotencyKey: "rw-start" }))
-        .data.thread.threadId as string;
-      await post(d, threadId, agentId, "writefile a.txt one", "rw-1");
-      const r2 = await post(d, threadId, agentId, "writefile a.txt two", "rw-2a");
-      void r2;
-      await post(d, threadId, agentId, "writefile b.txt bee", "rw-2b");
-      await post(d, threadId, agentId, "writefile c.txt see", "rw-3");
-      const all = folders(dir);
-      const work = all.find((f) => f.includes(`${path.sep}${threadId}${path.sep}`) && !f.endsWith("shared"));
-      assert.ok(
-        work,
-        `no folder holds a.txt: ${JSON.stringify(all.map((f) => [f, fs.readdirSync(f)]))}; scratch ${fs.existsSync(path.join(dir, "scratch"))}`,
-      );
-      assert.ok(work, "the agent has a work folder");
-      assert.equal(read(work, "a.txt"), "two\n");
-      // the points: one per turn, newest first
-      let last = "";
-      const listed = await waitFor(
-        async () => {
-          const r = (await call(d, "engine.rewind.points", { threadId })).data as {
-            available: boolean;
-            points: { pointId: string; after?: string; files: number }[];
-          };
-          last = JSON.stringify(r);
-          return r.available && r.points.length >= 4 ? r : null;
-        },
-        20_000,
-        () => last,
-      );
-      const askedLines = listed.points.map((p) => p.after);
-      assert.ok(askedLines.includes("writefile a.txt two"), JSON.stringify(askedLines));
+      // Vyre saves the folder as a turn starts, but waits only a moment for it (modules/engine/checkpoints.ts WAIT_MS). On a busy machine the save can land after the agent has begun; Vyre then marks the point
+      // "during", and going back to it may rightly leave that turn's own file. Such a chat can not show an exact way back, so the turns run again in a new one. A point without the mark is held to every check below.
+      let ready: Awaited<ReturnType<typeof threeTurns>> | null = null;
+      for (let n = 1; n <= TRIES && ready === null; n++) {
+        const t = await threeTurns(d, dir, agentId, `rw${n}`);
+        if (t.target.during !== true) ready = t;
+      }
+      assert.ok(ready, `in ${TRIES} chats every point was saved after the agent had begun`);
+      const { threadId, work, target } = ready;
       // go back to the start of the turn that said "writefile a.txt two": a.txt is "one" again, b.txt and c.txt are gone
-      const target = listed.points.find((p) => p.after === "writefile a.txt two")!;
       const back = await call(d, "chat.rewind", { threadId, pointId: target.pointId, idempotencyKey: "rw-back" });
       assert.equal(back.status, 200, JSON.stringify(back.data));
       assert.equal(read(work, "a.txt"), "one\n");

@@ -1,4 +1,4 @@
-// Automations as a company with its own data sees it: the product answers the list, and can not test a run yet.
+// Automations as a company with its own data sees it: every answer comes from the product, never from the sample.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mount } from "./index.ts";
@@ -306,4 +306,59 @@ test("its page says it has not run yet, and offers no old page to somebody who m
   assert.doesNotMatch(words(el), /Change the steps/);
   press(el, "runs");
   assert.match(words(el), /Not run yet\./);
+});
+
+/** A kept automation the product can test: the run it starts, how far it is, and what each step came to. */
+const tested = async (run: string, steps: unknown[]): Promise<{ said: string; calls: Array<[string, unknown]>; el: ReturnType<typeof fakeEl> }> => {
+  const el = Object.assign(fakeEl(), { removeAttribute: () => undefined, setAttribute: () => undefined });
+  const k = fakeCtx({}, { view: "loop", id: AUTOMATION.id, now: () => 0 });
+  const calls: Array<[string, unknown]> = [];
+  const nodes = [{ id: "n_1", key: "ai", title: "Sort the replies" }, { id: "n_2", key: "send_email" }, { id: "n_3", key: "stop" }];
+  k.ctx.data = createLiveProvider(
+    {
+      call: async (cap, input) => {
+        calls.push([cap, input]);
+        if (cap === "automations.list") return { automations: [AUTOMATION] };
+        if (cap === "automations.get") return { automation: { ...AUTOMATION, definition: { triggers: [], nodes } }, reads: [] };
+        if (cap === "runs.list") return { runs: [] };
+        if (cap === "automations.test") return { runId: "run_t" };
+        if (cap === "runs.get") return { run: { id: "run_t", status: run } };
+        if (cap === "runs.steps") return { steps };
+        throw new Error("not mapped");
+      },
+    },
+    maps,
+    createTestClock(),
+  );
+  mount(el as unknown as HTMLElement, k.ctx);
+  await flush();
+  await flush();
+  press(el, "test");
+  for (let i = 0; i < 6; i++) await flush();
+  return { said: words(el), calls, el };
+};
+
+test("pressing Test runs the product\u2019s test and says under each step what came of it", async () => {
+  const { said, calls } = await tested("failed", [
+    { step: "n_1", attempt: 1, state: "succeeded" },
+    { step: "n_2", attempt: 1, state: "failed", error: { code: "validation.bad_input", message: "Send an email: choose who it is to." } },
+  ]);
+  assert.deepEqual(calls.find(([c]) => c === "automations.test")?.[1], { automationId: "auto_1" });
+  assert.match(said, /The test stopped\. Nothing was sent or changed\./);
+  assert.match(said, /Sort the replies Uses AI Passed\./);
+  assert.match(said, /Send an email Exact Send an email: choose who it is to\./);
+  assert.match(said, /Stop here Exact Not reached\./);
+  assert.doesNotMatch(said, /Tidewater|Kim|did not run/);
+});
+
+test("a test that is still going says so and claims nothing yet", async () => {
+  const { said } = await tested("running", [{ step: "n_1", attempt: 1, state: "running" }]);
+  assert.match(said, /Testing\. Nothing is sent or changed\./);
+  assert.doesNotMatch(said, /Tested|Not reached|Passed/);
+});
+
+test("a finished test says it used a made-up example", async () => {
+  const { said } = await tested("succeeded", [{ step: "n_1", attempt: 1, state: "succeeded" }, { step: "n_2", attempt: 1, state: "succeeded" }, { step: "n_3", attempt: 1, state: "skipped" }]);
+  assert.match(said, /Tested with a made-up example\. Nothing was sent or changed\./);
+  assert.match(said, /Stop here Exact Skipped\./);
 });

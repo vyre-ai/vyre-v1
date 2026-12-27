@@ -29,6 +29,8 @@ export interface TaskPlaces {
   parentOf(taskId: string): string | null;
   /** the agent a task is given to, or null when somebody else has it */
   agentOf(taskId: string): string | null;
+  /** the chat a task is worked on in, or null when it has none of its own */
+  workerThreadOf?(taskId: string): string | null;
   /** the chat or run a task was made from */
   madeFrom(taskId: string): { type: "thread" | "run"; id: string } | null;
   /** the person who holds this card of a request for access, or null when the task is no such card */
@@ -230,6 +232,10 @@ export function taskPlacesOf(db: Pick<HostDb, "all">, openAgent: (agentId: strin
         const n = v === null ? null : (JSON.parse(v) as Named | null);
         return n === null ? [] : [{ ...n, slot }];
       });
+    },
+    workerThreadOf(taskId) {
+      if (!has("tasks_core")) return null;
+      return (db.all("SELECT worker_thread AS thread FROM tasks_core WHERE id = ?", taskId)[0] as { thread?: string | null } | undefined)?.thread ?? null;
     },
     askedOf(taskId) {
       if (!has("tasks_meta")) return null;

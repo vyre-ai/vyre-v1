@@ -27,11 +27,11 @@ export interface MountDeps {
   allowStart: boolean;
 }
 
-/** What of a start reaches a surface: everything on sample data, else only page=<part>, which opens a part and invents nothing. */
+/** What of a start reaches a surface: everything on sample data, else only page=<part>, which opens a part, and license, which opens the field for the code there. Neither invents anything. */
 export const startFor = (all: boolean, start: SurfaceCtx["start"] | null): SurfaceCtx["start"] => {
   if (all || !start) return start ?? undefined;
   const pages = start.filter((t) => /^page=[a-z-]+$/.test(t));
-  return pages.length ? pages : undefined;
+  return pages.length ? [...pages, ...start.filter((t) => t === "license")] : undefined;
 };
 
 export function createMountSurface(deps: MountDeps): NonNullable<SurfaceCtx["mountSurface"]> {

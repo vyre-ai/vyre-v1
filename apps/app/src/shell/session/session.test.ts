@@ -890,6 +890,28 @@ test("session: opening a target maps the screen to its rail place and passes the
   s.close();
 });
 
+test("session: where a remembered fact was said opens that chat at that message, a website still opens as one", async () => {
+  const opened: string[] = [];
+  const sites: string[] = [];
+  const s = await openRealSession({
+    baseUrl: "http://s.test",
+    token: "t",
+    fetch: sessionGateway().fetch,
+    routes: async () => ROUTES,
+    screens: async () => SCREENS,
+    dial: fakeServer().dial,
+    navigate: (p, h) => opened.push(`${p} ${decodeURIComponent(h)}`),
+    openUrl: (u) => sites.push(u),
+    pollMs: 1_000_000,
+  });
+  for (const link of ["/chats/thr_1#msg_7", "/chats/thr_2?m=msg_8", "/chats/thr_3"]) s.runtime.openUrl(link);
+  for (const link of ["https://example.test/chats/thr_1#msg_7", "/chats/thr_1/../../x"]) s.runtime.openUrl(link);
+  await settle();
+  assert.deepEqual(opened.sort(), ["chats subject=thread:thr_1&m=msg_7", "chats subject=thread:thr_2&m=msg_8", "chats subject=thread:thr_3"]);
+  assert.deepEqual(sites, ["https://example.test/chats/thr_1#msg_7", "/chats/thr_1/../../x"]);
+  s.close();
+});
+
 function memoryStore(): KeyValueStore {
   const m = new Map<string, string>();
   return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v), removeItem: (k) => void m.delete(k) };

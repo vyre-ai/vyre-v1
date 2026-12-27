@@ -193,3 +193,30 @@ test("a shared automation runs its other steps under its own name, and that name
   assert.notEqual(write.status, "succeeded", write.text);
   assert.doesNotMatch(JSON.stringify(await o.call("records.query", { type: "company" })), /NOT-GIVEN/);
 });
+
+test("one word of a contact handed to a second automation is as closed as the contact", { timeout: 200_000 }, async () => {
+  const follow = async (name: string, nodes: Any[]): Promise<string> => {
+    const made = await o.call("automations.create", { name, definition: { triggers: [{ key: "manual" }], nodes }, ...key() });
+    const id = made.automation?.id ?? made.id;
+    await o.call("automations.set_enabled", { automationId: id, enabled: true, ...key() });
+    await o.call("automations.followers.add", { automationId: id, follower: b.personId, ...key() });
+    return id;
+  };
+  const second = await follow("Takes a name", [{ id: "n1", key: "transform", input: { value: "{{ trigger.input }}", mapping: { who: "who" } } }]);
+  const first = await follow("Hands a name on", [
+    { id: "n0", key: "records.find", input: { type: "contact" }, next: ["n2"] },
+    { id: "n2", key: "call_automation", input: { automationId: second, trigger: "manual", payload: { input: { who: "{{ steps.n0.out.rows[0].fields.name }}" } } } },
+  ]);
+  const run = await o.call("automations.run", { automationId: first, ...key() });
+  await settled(o, run.runId);
+  const child = (await o.call("runs.list", { scope: "subject", subject: { type: "automation", id: second } })).runs[0].id as string;
+  await settled(o, child);
+  const word = JSON.parse(await rows(o, child));
+  assert.match(JSON.stringify(word), /SECRET-ROW|STARTED-BY-THIS/, "the owner sees the name that was handed on");
+  assert.deepEqual(JSON.parse(await rows(b, child)), word, "so does a colleague who may read the contacts");
+  await audience("added");
+  const shut = await b.attempt("runs.step_io", { runId: child, step: "n1" });
+  await audience("space");
+  assert.equal(shut.ok, false, JSON.stringify(shut));
+  assert.match(shut.error.message, /records you cannot see/);
+});

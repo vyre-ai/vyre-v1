@@ -9,9 +9,11 @@ import { whoName } from "../../../../lib/who.ts";
 import { COPY_ICON } from '../copy-context.ts';
 import { esc } from '../esc.ts';
 import { mdHtml } from '../md.ts';
+import { optionsIn } from '../options.ts';
 import { composer, face } from './home.ts';
 import { colleagueOf } from '../room/model.ts';
 import { workedFor } from '../room/work.ts';
+import { oldChat } from './old.ts';
 import { I } from './icons.ts';
 import type { Worked } from '../room/queries.ts';
 import type { Msg, Thread, ThreadRow, Threads } from './types.ts';
@@ -89,7 +91,7 @@ function workedHtml(w: Worked, key: string, open: Record<string, boolean>): stri
   const steps = on ? `<ul class="steps">${w.steps.map((s) => `<li><span>${E(s.title)}</span><small>${E(s.did)}</small></li>`).join('')}</ul>` : '';
   return `<div class="work"><button class="workl" data-a="more" data-key="${E(key)}" aria-expanded="${on}">${E(workedFor(w.secs))}</button>${steps}</div>`;
 }
-function message(m: Msg, open: Record<string, boolean>, i: number, p: People, drafts: Drafts, absent?: Absent | null): string {
+function message(m: Msg, open: Record<string, boolean>, i: number, p: People, drafts: Drafts, absent?: Absent | null, choose = false): string {
   switch (m.k) {
     case 'day':
       return `<div class="dy">${E(m.t)}</div>`;
@@ -111,6 +113,9 @@ function message(m: Msg, open: Record<string, boolean>, i: number, p: People, dr
       const has = m.body.length > 0;
       return `<div class="se${has ? ' has' : ''}${on ? ' on' : ''}"><button class="se-h" data-a="${has ? 'more' : 'none'}" data-key="n${i}" aria-expanded="${on}"><span class="se-i">${who(m.by, 18, 'awake', p)}</span><span class="se-t">${E(m.t)}</span><span class="se-m">${E(m.m)}</span>${has ? I.chev : ''}</button>${on && has ? `<div class="se-b">${m.body.map((t) => `<p>${E(t)}</p>`).join('')}</div>` : ''}</div>`;
     }
+    case 'old':
+      // as on a computer: to everyone else it is what this person wrote, under their name
+      return p.me && m.by === p.me ? oldChat(m.id, m.old, !!open[m.id]) : message({ k: 'm', by: m.by, at: '', t: m.t }, open, i, p, drafts);
     case 'pass':
       return `<div class="ps">${who(m.from, 18, 'awake', p)}<span>${E(nameOf(m.from, p))} passed this to</span>${who(m.to, 18, 'awake', p)}<span><b>${E(nameOf(m.to, p))}</b>, ${E(m.why)}</span></div>`;
     case 'subs':
@@ -118,7 +123,7 @@ function message(m: Msg, open: Record<string, boolean>, i: number, p: People, dr
     case 'm': {
       const under = m.replies ? `<button class="ms-re" data-a="thread-note" data-id="${E(m.replies.thread)}">${E(repliesLine(m.replies.count, m.replies.by.map((k) => (k === p.me ? 'you' : nameOf(k, p)))))}</button>` : '';
       if (m.by === 'jordan' || (p.me && m.by === p.me)) return `<div class="ms me">${filesHtml(m.files)}${m.t ? `<div class="ms-t">${E(m.t)}</div>` : ''}<div class="ms-m">${E(m.at)}</div>${under}</div>${absent && absent.message === m.id ? absentLine(absent, p) : ''}`;
-      return `<div class="ms" data-k="${E(m.by)}"><div class="ms-m">${who(m.by, 22, 'awake', p)}<b>${E(nameOf(m.by, p))}</b><span>${E(m.at)}</span></div>${m.work ? workedHtml(m.work, 'w' + (m.id ?? i), open) : ''}<div class="ms-t md">${mdHtml(m.t, { name: named(p), open: true })}</div>${filesHtml(m.files)}${m.goal ? `<div class="ms-go">${startLine(drafts[m.goal] || null, m.goal)}<button class="hb-b" data-a="goal" data-id="${E(m.goal)}">Open goal</button></div>` : ''}${under}</div>`;
+      return `<div class="ms" data-k="${E(m.by)}"><div class="ms-m">${who(m.by, 22, 'awake', p)}<b>${E(nameOf(m.by, p))}</b><span>${E(m.at)}</span></div>${m.work ? workedHtml(m.work, 'w' + (m.id ?? i), open) : ''}<div class="ms-t md">${mdHtml(m.t, { name: named(p), open: true, choose })}</div>${filesHtml(m.files)}${m.goal ? `<div class="ms-go">${startLine(drafts[m.goal] || null, m.goal)}<button class="hb-b" data-a="goal" data-id="${E(m.goal)}">Open goal</button></div>` : ''}${under}</div>`;
     }
   }
 }
@@ -150,12 +155,13 @@ export function viewThread(t: Thread, open: Record<string, boolean>, draft: stri
     .filter((e) => said({ messages: t.messages.map((m) => (m.k === 'm' ? { k: m.k, by: m.by, text: m.t } : m)) }, p.me, e.text) <= (e.had ?? 0))
     .map((e) => `<div class="ms me"><div class="ms-t">${E(e.text)}</div><div class="ms-m" role="status">Sending\u2026</div></div>`)
     .join('');
+  const pick = optionsIn(t.messages, going !== '');
   const pinned = a ? `<button class="pca pin" data-a="ask" data-id="${E(a.id)}" data-job="${E(t.project.id)}">${a.urgent ? '<em class="urg">Urgent</em> ' : ''}${E(a.q)}${a.urgent ? ` <span class="urg-w">${E(a.urgent.charAt(0).toUpperCase() + a.urgent.slice(1))}</span>` : ''}</button>` : '';
   const d = a ? null : draftStrip(t.project.id, t.drafts ?? {}, t.messages);
   // a line that also says what Start allows can be long: it stands in the chat, so it covers no message
   const long = !!d && !!d.start && d.start.length > 0;
   const line = d ? `<div class="gdl${long ? ' in' : ''}" role="status"><span>${DRAFT_LINE}${d.start && long ? ` ${E(startAllows(d.start))}` : ''}</span>${d.start ? startButton(d.id) : ''}</div>` : '';
-  return `<div class="sc"><div class="edge"></div><div class="at pg thr"><div class="chat${d && !long ? ' has-dr' : ''}">${talk(t.messages.map((m, i) => message(m, shown, i, p, t.drafts ?? {}, t.absent)), t.messages.map((m) => m.k).lastIndexOf('fresh'), going)}${t.messages.length || going || a ? '' : untouched(t, p, !!d)}${long ? line : ''}<div data-asklinks></div></div></div>${top(t.thread.n || (to ? nameOf(to, p) : 'Chat'), t.project.n, `<button class="rbtn vg vg-btn" data-a="copyctx" aria-label="Copy context" title="Copy context">${COPY_ICON}</button><button class="rbtn vg vg-btn" data-a="chatmenu" aria-label="Chat options" title="Chat options">${I.more}</button>`, renames)}${pinned}${long ? '' : line}${composer(box, draft)}</div>`;
+  return `<div class="sc"><div class="edge"></div><div class="at pg thr"><div class="chat${d && !long ? ' has-dr' : ''}">${talk(t.messages.map((m, i) => message(m, shown, i, p, t.drafts ?? {}, t.absent, m === pick)), t.messages.map((m) => m.k).lastIndexOf('fresh'), going)}${t.messages.length || going || a ? '' : untouched(t, p, !!d)}${long ? line : ''}<div data-asklinks></div></div></div>${top(t.thread.n || (to ? nameOf(to, p) : 'Chat'), t.project.n, `<button class="rbtn vg vg-btn" data-a="copyctx" aria-label="Copy context" title="Copy context">${COPY_ICON}</button><button class="rbtn vg vg-btn" data-a="chatmenu" aria-label="Chat options" title="Chat options">${I.more}</button>`, renames)}${pinned}${long ? '' : line}${composer(box, draft)}</div>`;
 }
 
 /** A chat read again carries codes for names and no members: keep what the screen already says. */

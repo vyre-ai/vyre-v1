@@ -167,4 +167,10 @@ test("a search looks everywhere the person may see: own files at any depth, what
   const folders = (await run["files.list"]!(w.ctx, { q: "contract" })).folders.map((f: { name: string }) => f.name);
   assert.deepEqual(folders, ["Contract drafts"]);
   assert.ok((await found({ deep: true })).includes(mine), "all folders, with no word");
+  // every word counts on its own, in any order
+  assert.deepEqual(await found({ q: "contract zebra" }), [], "every word has to be there, not just one");
+  const both = (await run["files.list"]!(w.ctx, { q: "drafts contract" })).folders.map((f: { name: string }) => f.name);
+  assert.deepEqual(both, ["Contract drafts"], "the words of a name in any order");
+  const searched = (await run["files.folder.search"]!(w.ctx, { q: "drafts contract" })).folders.map((f: { name: string }) => f.name);
+  assert.deepEqual(searched, ["Contract drafts"]);
 });

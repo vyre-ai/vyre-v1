@@ -769,6 +769,7 @@ export function createGateHook(d: GateHookDeps): GateHook {
       else if (a.seed.actingFor) input["actingFor"] = a.seed.actingFor;
       if (a.seed.origin === "sites-push") input["origin"] = a.seed.origin;
       if (a.seed.carriesClosed === true) input["closedWords"] = true;
+      if (a.seed.closedFacts?.length) input["closedFacts"] = a.seed.closedFacts.slice(0, 5).map((x) => (x.length > 200 ? `${x.slice(0, 199)}\u2026` : x));
       // it carried a yes and is held all the same: what was read has changed, and the new card says so
       if (a.seed.laterYes !== undefined) input["changed"] = true;
       if (a.seed.run) input["runId"] = a.seed.run;

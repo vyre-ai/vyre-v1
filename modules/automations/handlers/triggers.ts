@@ -57,6 +57,8 @@ export interface StartOpts {
   eventId?: string | undefined;
   version?: number | undefined;
   parentRun?: string | undefined;
+  /** The older Run whose start this one is given again: what that one read stays closed here too. */
+  given?: string | undefined;
   key: string;
   principal?: { kind: "person" | "service"; id: string } | undefined;
   scope?: RunScope | undefined;
@@ -130,6 +132,7 @@ export async function startRun(ctx: AutoCtx, a: Automation, o: StartOpts): Promi
       subject: { type: "automation", id: a.id },
       definitionVersion: version,
       parentRun: o.parentRun,
+      given: o.given,
       idempotencyKey: o.key,
       read: startedBy(o.payload),
     }),
@@ -234,6 +237,12 @@ function mustBeValid(ctx: AutoCtx, a: Automation): void {
   if (bad) raise(ctx, "validation.precondition_failed", bad.message, { reason: "invalid_definition", issues });
 }
 
+/** What an older Run was started with, as far as the person may see it; null when it is gone, or it read or was handed something closed to them. */
+async function startAsSeen(ctx: AutoCtx, link: RunLink): Promise<unknown> {
+  const log = (await ctx.call?.("runs.steps", { runId: link.runId, limit: 1 }).catch(() => null)) as { closed?: boolean } | null | undefined;
+  return !log || log.closed ? null : payloadAsSeen(ctx, me(ctx), link.payload);
+}
+
 export async function test(ctx: AutoCtx, input: In): Promise<unknown> {
   const a = getAutomation(ctx, input.automationId);
   onlyAsOwner(ctx, a);
@@ -247,7 +256,7 @@ export async function test(ctx: AutoCtx, input: In): Promise<unknown> {
     raise(ctx, "validation.precondition_failed", "That past event is not there any more. Pick another.", {
       reason: "no_event",
     });
-  const pastPayload = past === undefined ? undefined : await payloadAsSeen(ctx, me(ctx), past.payload);
+  const pastPayload = past === undefined ? undefined : await startAsSeen(ctx, past);
   if (past !== undefined && pastPayload === null)
     raise(ctx, "validation.precondition_failed", "That past event is not there any more. Pick another.", {
       reason: "no_event",
@@ -261,6 +270,7 @@ export async function test(ctx: AutoCtx, input: In): Promise<unknown> {
     trigger: real?.trigger ?? key,
     payload: input.sample ?? pastPayload ?? real?.payload ?? def.sample,
     test: true,
+    given: past?.runId,
     depth: 0,
     version: input.version,
     key: `test:${a.id}:${ctx.now()}:${rand()}`,
@@ -338,7 +348,7 @@ export async function testEvents(ctx: AutoCtx, input: In): Promise<unknown> {
   const links = pastEvents(ctx.db, key, 8, a.id);
   const events: Array<{ runId: string; at: number; payload: unknown }> = [];
   for (const l of links) {
-    const payload = await payloadAsSeen(ctx, me(ctx), l.payload);
+    const payload = await startAsSeen(ctx, l);
     if (payload !== null) events.push({ runId: l.runId, at: l.startedAt, payload });
   }
   return { events, sample: TRIGGERS.get(key)?.sample ?? {} };

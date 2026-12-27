@@ -166,3 +166,29 @@ test("a reply's Details tab names the kind of each step to a second member, neve
   const own = JSON.stringify(await h["chat.reply_details"]!(hn.ctx, { threadId, messageId }));
   assert.equal(own.includes("vault_use"), true, "the asker sees their own steps whole");
 });
+
+test("the exact name of a tool in the written record is the asker\x27s; a colleague reads the family of the step", async () => {
+  const hn = baseHarness({
+    calls: {
+      "agents.get": (i) => ({ agent: { agentId: i["agentId"], name: "Checker", runtime: "vyre" } }),
+      "access.principals.get": () => ({ principal: { name: "Someone" } }),
+    },
+  });
+  const threadId = (await h["chat.start"]!(hn.ctx, { kind: "chat", agentIds: [INTAKE], idempotencyKey: "sd9" })).thread
+    .threadId as string;
+  await h["threads.members.add"]!(hn.ctx, { threadId, personId: MAYA });
+  const rows = [
+    { role: "assistant", kind: "tool_call", content: "x", toolName: "mcp__zlinear__ZTOOL_search", toolCallId: "t1" },
+    { role: "tool", kind: "tool_result", content: "nothing", toolName: "mcp__zlinear__ZTOOL_search", toolCallId: "t1" },
+  ];
+  await h["chat.transcript.append"]!(hn.ctx, { threadId, turnId: "trn_new", rows });
+  const maya = hn.person(MAYA);
+  for (const got of [
+    await h["chat.transcript.read"]!(maya, { threadId }),
+    await h["chat.transcript.get"]!(maya, { threadId, turnId: "trn_new" }),
+  ])
+    assert.doesNotMatch(JSON.stringify(got), /ZTOOL|zlinear/);
+  assert.equal((await h["chat.transcript.get"]!(maya, { threadId, turnId: "trn_new" })).rows[0].toolName, "Tool");
+  const own = await h["chat.transcript.get"]!(hn.ctx, { threadId, turnId: "trn_new" });
+  assert.equal(own.rows[0].toolName, "mcp__zlinear__ZTOOL_search");
+});

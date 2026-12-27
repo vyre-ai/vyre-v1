@@ -1,5 +1,6 @@
 // What the person can do to one automation: test it, pause it, run it, retry it, save its steps.
 import type { SurfaceCtx } from '../surface.ts';
+import type { TestRun } from './queries.ts';
 import type { Loop } from './types.ts';
 import { loopById, readsLine } from './views.ts';
 import { refused } from '../settings/refused.ts';
@@ -11,17 +12,41 @@ export function makeActions(h: Host): Actions {
   const S = h.S;
   const c = (): SurfaceCtx => h.ctx();
   void [el, emit, open, act, R, lost, S, c];
+  /* one watch per automation being tested; it ends when the run is over, the result is closed, or the page goes */
+  const testing = new Map<string, () => void>();
+  const stopTest = (id: string): void => {
+    testing.get(id)?.();
+    testing.delete(id);
+  };
+  const followTest = (id: string, runId: string): void => {
+    const off = c().data.watch('run.testSteps', { runId }, (v) => {
+      const t = v as TestRun | null;
+      if (!S || !t || testing.get(id) !== off) return;
+      const steps = loopById(S, id)?.steps?.list ?? [];
+      S.board.testLines[id] = steps.map((x) => t.lines[x.id ?? ''] ?? (t.state === 'running' ? '' : 'Not reached.'));
+      S.board.testState[id] = t.state;
+      if (t.state !== 'running') stopTest(id);
+      R();
+    });
+    testing.set(id, off);
+  };
   const runTest = async (id: string): Promise<void> => {
     if (!S) return;
+    stopTest(id);
+    delete S.board.testLines[id];
+    delete S.board.testState[id];
     try {
-      const r = (await act('run.test', { id })) as { lines: string[] };
-      S.board.testLines[id] = r.lines;
+      const r = (await act('run.test', { id })) as { lines?: string[]; runId?: string };
+      if (r.lines) S.board.testLines[id] = r.lines;
+      else S.board.testState[id] = 'running';
       emit({ type: 'test', id });
+      S.board.test[id] = true;
+      if (r.runId) followTest(id, r.runId);
     } catch {
-      delete S.board.testLines[id]; // no lines: the view says nothing was run
+      S.board.test[id] = true; // no lines: the view says nothing was run
     }
-    S.board.test[id] = true;
   };
+  const stopTests = (): void => [...testing.keys()].forEach(stopTest);
 
   const saveSteps = (l: Loop): void => {
     void act('run.save', { id: l.id, patch: { steps: l.steps } }).catch(() => lost('That change was not saved.'));
@@ -111,7 +136,7 @@ export function makeActions(h: Host): Actions {
     R();
   };
 
-  return { runTest, saveSteps, doPause, doRun, doRetry };
+  return { runTest, stopTest, stopTests, saveSteps, doPause, doRun, doRetry };
 }
 
 /** Move step `from` to `to` in an automation, if both places exist. */

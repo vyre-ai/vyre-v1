@@ -31,6 +31,8 @@ import { shellReachesInternet } from "./shell-internet.ts";
 import { screenAnswer, settleAnswer } from "./answer-audience.ts";
 import { ANSWER_HELD } from "../../agent/src/turn-engine/engine.ts";
 import { clearReads } from "../../host/src/seams/answer-reads.ts";
+import { closedReads } from "../../lib/answer-closed.ts";
+import type { Thing } from "../../lib/answer-closed.ts";
 import { createCrewWatcher } from "./crew-watch.ts";
 import { createNodeMirror } from "./node-mirror.ts";
 import { firstTryOf } from "./first-try.ts";
@@ -78,6 +80,7 @@ import { checkedOpen, createRunnableAccount } from "./runnable-account.ts";
 import { skipLocked } from "./locked-account.ts";
 import type { NodeCliProbe } from "./cli-programs.ts";
 import { configureEngines, engines, enginesRoot } from "./engine-install.ts";
+import { takingOver } from "./handover.ts";
 import { capabilitySkills, createContextBuilder, runningLine, takeHandoff, withTurnContext } from "./context.ts";
 import { withTranscript } from "./transcript.ts";
 import { withNativeSkills } from "./skills-native.ts";
@@ -160,6 +163,8 @@ export interface EngineHostSeam {
   call(cap: string, input: unknown, as?: string, into?: string): Promise<unknown>;
   /** The sensitivity label access keeps for a chat (host/src/seams/chat-label.ts); undefined when none was set. */
   chatLabel?(threadId: string): string | undefined;
+  /** The project a task or a folder is in (daemon/project-above.ts), nearest first; undefined when there is none or it could not be read. */
+  projectOver?(of: { taskId?: string; folderId?: string }): string | undefined;
   /** Somebody in this chat who may use this agent that sits in it (host/src/seams/agent-beside.ts); undefined when there is nobody left. */
   agentPersonIn?(threadId: string, agentId: string): string | undefined;
   /** The real session opener. A daemon passes the host's `session` ports instead and the module builds it; a test passes a scripted one here. */
@@ -214,6 +219,8 @@ export interface EngineHostSeam {
   ): boolean;
   /** May every one of these people read this chat or channel, by the chat's own rule? Absent: nobody is known to. */
   readsChat?(people: readonly string[], chat: { type: string; id: string | null }): boolean;
+  /** Does nobody of these people open this record with a field missing that one of `askers` sees (lib/answer-closed.ts)? Absent: no record counts as whole. */
+  nothingMissing?(people: readonly string[], record: { type: string; id: string | null }, askers: readonly string[]): boolean;
   /** Every active person of the company, for the same check. Absent: a chat the whole company reads counts as closed. */
   everyone?(): readonly string[];
   /** The skills the turn context indexes and loads a focus skill from. Default: the skills module's loader (skills.list and skills.load as the asker), with the built-ins on disk when it cannot answer. */
@@ -1235,6 +1242,7 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
       call: h.call,
       mayAll: h.mayAll!,
       ...(h.readsChat ? { readsChat: h.readsChat } : {}),
+      ...(h.nothingMissing ? { nothingMissing: h.nothingMissing } : {}),
       ...(h.everyone ? { everyone: h.everyone } : {}),
       ...(h.postAs ? { postAs: (agentId: string, post: unknown) => h.postAs!(agentId, post as never) } : {}),
       newId: () => BRIDGE_PREFIX + mintEngineId("b", now()).slice(2),
@@ -1287,7 +1295,10 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
       call: h.call,
       skills: h.skills ?? capabilitySkills(h.call),
       now,
-      handoff: takeHandoff,
+      ...(h.projectOver ? { projectOver: h.projectOver } : {}),
+      ...(h.mayAll ? { closedHere: (threadId: string, asker: string, things: readonly Thing[]) => closedReads(audienceDeps(), things, { threadId, asker }) } : {}),
+      handoff: (threadId, agentId, at) =>
+        takeHandoff(threadId, agentId) ?? (at.driver ? takingOver(ctx.db, { threadId, agentId, turnId: at.turnId, driver: at.driver }) : undefined),
       digests: {
         get: (t, a) => getDigest(ctx.db, t, a),
         refresh: (o) => {

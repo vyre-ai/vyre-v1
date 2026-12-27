@@ -193,7 +193,7 @@ test("another member of a shared chat sees the model, agent, asker, where and to
     turn.tools.map((x) => [x.name, x.args]),
     [
       ["Read", undefined],
-      ["records.get", undefined],
+      ["Tool", undefined],
     ],
   );
   assert.deepEqual(turn.files, { read: [], written: [] });
@@ -458,4 +458,40 @@ test("a job of the Space itself still learns whether an agent is at work in a ch
     async () => H["engine.turns.list"]({ ...as({ kind: "person", id: "usr_eve" }).ctx, origin: "user" }, { threadId: T }), // her own call, not one the engine makes for her
     (e) => codeOf(e) === "validation.not_found",
   );
+});
+
+test("a colleague in the chat learns no tool name, skill name or waiting card from a reply or its steps; the asker sees them", async () => {
+  const h = harness({ principal: { kind: "person", id: "usr_dana" } });
+  const at = { startedAt: 1_000_200, endedAt: 1_000_900, ok: true };
+  await recordTurn(
+    h,
+    apiInfo({
+      tools: [
+        { id: "c1", name: "Skill", detail: "Letter to let Bob go", ...at },
+        { id: "c2", name: "vault_use", ...at },
+        { id: "c3", name: "mcp__zlinear__ZTOOL_search", held: "tsk_secret1", ...at },
+      ],
+    }),
+  );
+  linkReply(h.ctx.db, { threadId: T, turnId: "trn_reply1", messageId: MSG }, h.ctx.now());
+  h.ctx.db.run(
+    "INSERT INTO engine_turn_blocks (turn_id, idx, kind, data, at) VALUES (?, 90, ?, ?, ?)",
+    "trn_reply1",
+    "tool_result",
+    JSON.stringify({ name: "vault_use", ok: false, denied: true, reason: "The Payroll key is not yours." }),
+    1_000_950,
+  );
+  const secret = /Letter to let Bob go|vault_use|ZTOOL|zlinear|tsk_secret1|Payroll/;
+  const omar = member(h, "usr_omar");
+  const reply = (await H["engine.turn.of_message"](omar, { threadId: T, messageId: MSG })).turn;
+  const read = (await H["engine.turn.get"](omar, { turnId: "trn_reply1" })).what;
+  assert.doesNotMatch(JSON.stringify(reply), secret);
+  assert.doesNotMatch(JSON.stringify(read), secret);
+  assert.equal(read.steps[0]?.title, "Working", "the step is still said, in plain words");
+  const dana = member(h, "usr_dana");
+  const own = (await H["engine.turn.of_message"](dana, { threadId: T, messageId: MSG })).turn;
+  assert.deepEqual(own.skills, ["Letter to let Bob go"]);
+  assert.equal(own.tools[2]?.name, "mcp__zlinear__ZTOOL_search");
+  assert.equal(own.tools[2]?.heldTaskId, "tsk_secret1");
+  assert.match(JSON.stringify((await H["engine.turn.get"](dana, { turnId: "trn_reply1" })).what), /vault_use.*Payroll|Payroll.*vault_use/);
 });

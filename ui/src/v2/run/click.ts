@@ -115,6 +115,7 @@ export function makeClick(h: Host, a: Actions): (e: MouseEvent) => void {
         void runTest(id).then(R);
         break;
       case 'testx':
+        a.stopTest(id);
         S.board.test[id] = false;
         R();
         break;

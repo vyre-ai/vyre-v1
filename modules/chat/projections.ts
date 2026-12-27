@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import { fail } from "../../host/src/routes/errors.ts";
 import { mintId as mint } from "../../lib/ids.ts";
 import { stepClass, stepWords } from "../../lib/plain-words.ts";
+import { savedSteps, type TurnStep } from "../../lib/turn-steps.ts";
 import type { ErrorCode, EventName } from "../../packages/contracts/src/types.ts";
 
 export interface Db {
@@ -68,6 +69,8 @@ export interface ChatCtx {
   ): boolean;
   /** May every one of these people read this chat or channel, by the chat's own rule? Absent: nobody is known to. */
   readsChat?(people: readonly string[], chat: { type: string; id: string | null }): boolean;
+  /** Does nobody of these people open this record with a field missing that one of `askers` sees (lib/answer-closed.ts)? Absent: no record counts as whole. */
+  nothingMissing?(people: readonly string[], record: { type: string; id: string | null }, askers: readonly string[]): boolean;
   /** was this chat always this person's alone, with agents (the gateway supplies it) */
   aloneIn?(person: string, threadId: string): boolean;
   /** does this person have that role or sit in that group now (the gateway supplies it) */
@@ -255,6 +258,13 @@ const RESULT_SCHEMA = readFileSync(new URL("./migrations/0019_thread_result.sql"
   .split(";")
   .map((s) => s.trim())
   .filter((s) => s.length > 0);
+const PAST_SCHEMA = readFileSync(new URL("./migrations/0021_edited_words.sql", import.meta.url), "utf8")
+  .split("\n")
+  .filter((l) => !l.trimStart().startsWith("--"))
+  .join("\n")
+  .split(";")
+  .map((s) => s.trim())
+  .filter((s) => s.length > 0);
 const WAS_OPEN_SCHEMA = readFileSync(new URL("./migrations/0020_was_open.sql", import.meta.url), "utf8")
   .split("\n")
   .filter((l) => !l.trimStart().startsWith("--"))
@@ -388,6 +398,11 @@ export function ensure(db: Db): void {
     db.all("SELECT key FROM chat_call_key WHERE caller = ?", "probe");
   } catch {
     for (const stmt of CALL_KEY_SCHEMA) db.run(stmt);
+  }
+  try {
+    db.all("SELECT message FROM chat_message_past WHERE message = ?", "probe");
+  } catch {
+    for (const stmt of PAST_SCHEMA) db.run(stmt);
   }
   try {
     db.all("SELECT channelId FROM chat_was_open WHERE channelId = ?", "probe");
@@ -744,8 +759,36 @@ export function threadsUp(db: Db, t: ThreadRec): string[] {
 }
 
 /** The chat an agent started this one from, when its level follows that chat. */
+/** The chat a thread was started from: the chat above it, else the one an agent or a continuation started it from. A mode the person pressed there since does not change where it came from. */
+export const startedFrom = (db: Db, id: string): string | undefined =>
+  threadBy(db, id)?.parentThreadId ?? optStr((db.all("SELECT origin FROM chat_level_from WHERE thread = ?", id) as Row[])[0]?.["origin"]);
+
 export const levelFrom = (db: Db, id: string): string | undefined =>
   optStr((db.all("SELECT origin FROM chat_level_from WHERE thread = ? AND own = 0", id) as Row[])[0]?.["origin"]);
+
+/** Everything this person typed, oldest first, also what they later edited away, each marked when everybody in the company reads it there for sure: a public channel and what hangs under it. A chat its project opens to the whole team carries `projectId`: it is open unless somebody closed that project. For the Forum only, never a screen. */
+export function typedBy(db: Db, person: string): { threadId: string; text: string; open: boolean; projectId?: string }[] {
+  const places = new Map<string, { open: boolean; projectId?: string }>();
+  const placeOf = (id: string): { open: boolean; projectId?: string } => {
+    let v = places.get(id);
+    if (v === undefined) {
+      const t = threadBy(db, id);
+      const channelId = t === null ? undefined : threadsUp(db, t).map((up) => threadBy(db, up)).find((up) => up?.kind === "channel")?.channelId;
+      v = { open: channelId !== undefined && channelBy(db, channelId)?.visibility === "public", ...(t?.reach === "project" && t.projectId !== undefined ? { projectId: t.projectId } : {}) };
+      places.set(id, v);
+    }
+    return v;
+  };
+  const rows = db.all(
+    'SELECT "thread" AS thread, body, "createdAt" AS at, 0 AS past, rowid AS n FROM chat_message WHERE author = ? UNION ALL SELECT m."thread" AS thread, p.body AS body, m."createdAt" AS at, -1 AS past, p.rowid AS n FROM chat_message_past p JOIN chat_message m ON m.id = p.message WHERE m.author = ? ORDER BY at, past, n',
+    person,
+    person,
+  ) as Row[];
+  return rows.map((r) => {
+    const threadId = str(r["thread"]);
+    return { threadId, text: str(r["body"]), ...placeOf(threadId) };
+  });
+}
 
 /**
  * The level of a thread is never looser than the thread above it, nor than the chat an agent started it from: a Job under an Ask first chat asks, and so does a task made in one. Read live, so a change
@@ -936,6 +979,12 @@ export function stepsFor(blocks: MessageRec["blocks"], mayDetail: boolean): Mess
   });
 }
 
+/** The reply's steps as the screen reads them, live or after a reload; what each touched is the asker's alone (F51). A reply that took none has no list. */
+function stepList(m: MessageRec, viewer?: string): { steps?: TurnStep[] } {
+  const steps = savedSteps(m.blocks, viewer === undefined || (m.askedBy ?? m.paidBy) === viewer);
+  return steps.length > 0 ? { steps } : {};
+}
+
 export function messageOut(m: MessageRec, enc: number, viewer?: string): Record<string, unknown> {
   return {
     messageId: m.id,
@@ -945,6 +994,7 @@ export function messageOut(m: MessageRec, enc: number, viewer?: string): Record<
     kind: m.kind,
     body: m.body,
     blocks: viewer === undefined ? m.blocks : stepsFor(m.blocks, (m.askedBy ?? m.paidBy) === viewer),
+    ...stepList(m, viewer),
     ...(m.replyTo !== undefined ? { replyTo: m.replyTo } : {}),
     ...(m.via !== undefined ? { via: m.via } : {}),
     ...(m.paidBy !== undefined ? { paidBy: m.paidBy } : {}),

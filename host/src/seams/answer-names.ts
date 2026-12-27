@@ -3,7 +3,7 @@
 // else it leaves them out, and the agent opens the thing to read them, which counts. Search shows its words and counts them, but to an agent no person started (an automation, a wake) it shows the words
 // only of what everybody may open: with closed words it could not hand in its work, and nobody is there to say yes (lead, 24 Dec).
 // Names are still noted, as a kind of their own: an answer in a chat other people read is held to them too (seams/answer-reads.ts).
-import { gaveOf, saysWho } from "./answer-found.ts";
+import { gaveOf, saysWho, thingsOf } from "./answer-found.ts";
 import { idsIn } from "./text-source.ts";
 
 export interface Read {
@@ -66,7 +66,22 @@ const HIT = new Set(["kind", "id", "title", "snippet", "recordType", "link", "pa
 const SEARCHES: Readonly<Record<string, { is: readonly string[]; names: ReadonlySet<string> }>> = {
   "search.query": { is: ["id"], names: HIT },
   "chat.search": { is: ["threadId"], names: new Set(["threadId", "messageId", "threadSeq", "thread", "author", "at", "score", "found"]) },
+  "chat.transcript.search": { is: ["threadId"], names: new Set(["threadId", "turnId", "idx", "role", "at", "link"]) },
+  "chat.history.search": { is: ["threadId"], names: new Set(["source", "ref", "messageId", "threadId", "threadTitle", "threadKind", "seq", "role", "author", "at", "link", "score", "truncated"]) },
 };
+
+/** Lists whose lines are words all through, so they count as read whole. In a chat others read, a line somebody there may not open is left out of them too. */
+const WHOLE_LISTS: Readonly<Record<string, Readonly<Record<string, { is: readonly string[] }>>>> = {
+  "runs.list": { runs: { is: ["id"] } },
+  "automations.list": { automations: { is: ["id"] } },
+  "events.list": { events: { is: ["subject"] } },
+  "events.since": { events: { is: ["subject"] } },
+  "calendar.list_events": { events: { is: ["calendarId"] } },
+  "meetings.list": { meetings: { is: ["id"] } },
+  "memory.quote": { quotes: { is: ["threadId"] } },
+};
+/** An answer that is nothing but the id of one thing. Closed, it is the answer for a thing that is not there, and the agent is not told that anything is missing. */
+const POINTERS: Readonly<Record<string, string>> = { "tasks.by_key": "taskId" };
 
 const NAMES = "^names:";
 const UNKNOWN: Read = { type: "*", id: null };
@@ -76,6 +91,14 @@ export const isName = (r: { type: string }): boolean => r.type.startsWith(NAMES)
 const GIVEN = "^given:";
 export const asGiven = (r: Read): Read => ({ type: `${GIVEN}${r.type}`, id: r.id });
 export const isGiven = (r: { type: string }): boolean => r.type.startsWith(GIVEN);
+// Which facts memory put in front of a turn by itself. Kept apart from all of the above: it says nothing until a write is compared with those facts (modules/memory/handed-words.ts).
+const HANDED = "^handed:";
+export const asHanded = (id: string | null): Read => (id === null ? { type: `${HANDED}*`, id } : { type: `${HANDED}fact`, id });
+export const isHanded = (r: { type: string }): boolean => r.type.startsWith(HANDED);
+/** How a yes remembers the fact it covered. */
+export const handedKey = (id: string | null): string => `${asHanded(id).type}:${id ?? ""}`;
+/** How a yes remembers a private fact that was not in the text: it says nothing about a text that does hold the fact. */
+export const looseKey = (id: string): string => `${HANDED}loose:${id}`;
 /** The thing a noted name or memory belongs to. */
 export const nameless = <R extends { type: string }>(r: R): R => {
   const mark = isName(r) ? NAMES : isGiven(r) ? GIVEN : "";
@@ -115,25 +138,93 @@ const plain = (v: unknown): string => (typeof v === "string" ? v.replace(/[[\]â€
 const titleOnly = (hit: Line): boolean =>
   Object.keys(hit).every((k) => HIT.has(k)) && (hit["snippet"] === undefined || (typeof hit["snippet"] === "string" && plain(hit["title"]).includes(plain(hit["snippet"]))));
 
-/** What the agent is told when a list or a search is not whole. */
-export const LEFT_OUT =
-  "Some things are not shown here, because not everyone in this chat may open them. Answer with the rest. Do not say what is missing or that anything is: the person who asked is told privately.";
-const COUNTS = new Set(["total", "count"]);
+const COUNTS: ReadonlySet<string> = new Set(["total", "count"]);
+const PAGES: ReadonlySet<string> = new Set(["next", "nextCursor", "cursor"]);
 
-/** A list or a search for a chat that others read: without the lines `closed` names, so the answer can be posted there to all of them. A line nobody can place counts as closed. Null: nothing left out. */
+export interface Less {
+  answer: Line;
+  /** Something was taken out. The person who asked is told in private; the agent is not, or it could test guesses about what it may not open. */
+  cut: boolean;
+}
+const linesIn = (o: Line): number => Object.values(o).filter(Array.isArray).flat().length;
+/** How many there are, for the lines that are left. A list that goes on has no number, cut or not: the number would tell of lines that are not shown. */
+export function counted(before: Line, after: Line, asks: boolean): Line {
+  const [was, left] = [linesIn(before), linesIn(after)];
+  const goesOn = [...PAGES].some((k) => before[k] !== undefined && before[k] !== null);
+  // a guess that finds only closed things and one that finds nothing are the same answer: none, and no next page
+  const none = asks && left === 0;
+  return Object.fromEntries(
+    Object.entries(after).flatMap(([k, v]) => {
+      if (COUNTS.has(k) && typeof v === "number") return none ? [[k, 0]] : !goesOn && v === was ? [[k, left]] : [];
+      return none && PAGES.has(k) ? [] : [[k, v]];
+    }),
+  );
+}
+
+/** An answer with no row of its own above: each line of it that is a closed thing goes, however deep it stands. `holds`: the kinds that are kept from a chat; a tool of the agent is not one. */
+async function anyListWithout(
+  answer: Line,
+  typeOf: (id: string) => string | undefined,
+  closed: (things: Read[]) => Promise<readonly Read[]>,
+  holds: (type: string) => boolean,
+): Promise<{ kept: Line; cut: boolean } | null> {
+  const itself = (v: unknown): string[] => {
+    const ids = typeof v === "string" ? [...idsIn(v)].filter((id) => id === v) : isLine(v) && !saysWho(v) ? thingsOf(v, typeOf) : [];
+    return ids.filter((id) => holds(typeOf(id) ?? ""));
+  };
+  // a line that is nothing itself is the thing it holds: what waits for somebody is {task: {id, title}, reason}
+  const isIt = (v: unknown): string[] => {
+    const own = itself(v);
+    return own.length > 0 || !isLine(v) || saysWho(v) ? own : Object.values(v).filter(isLine).flatMap(itself);
+  };
+  const found = new Set<string>();
+  let lists = false;
+  const look = (v: unknown): void => {
+    if (Array.isArray(v)) {
+      lists = true;
+      for (const x of v) isIt(x).forEach((id) => found.add(id));
+      v.forEach(look);
+    } else if (isLine(v)) Object.values(v).forEach(look);
+  };
+  look(answer);
+  if (!lists) return null;
+  const shut = new Set(found.size === 0 ? [] : (await closed([...found].map((id) => ({ type: typeOf(id)!, id })))).map((r) => r.id));
+  if (shut.size === 0) return { kept: answer, cut: false };
+  const less = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.filter((x) => !isIt(x).some((id) => shut.has(id))).map(less);
+    return isLine(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, less(x)])) : v;
+  };
+  return { kept: less(answer) as Line, cut: true };
+}
+
+/** An answer for a chat that others read: without the lines `closed` names, so it can be posted there to all of them. In a list that has a row above, a line nobody can place counts as closed; in any other
+ *  it stays, and the agent's own answer is held to it as before. `asks`: the call looked for something. Null: no list in it. */
 export async function withoutClosed(
   cap: string,
   answer: unknown,
   typeOf: (id: string) => string | undefined,
   closed: (things: Read[]) => Promise<readonly Read[]>,
-): Promise<Line | null> {
+  holds: (type: string) => boolean = () => true,
+  asks = false,
+): Promise<Less | null> {
   if (!isLine(answer)) return null;
+  const pointer = Object.hasOwn(POINTERS, cap) ? POINTERS[cap]! : undefined;
+  if (pointer !== undefined) {
+    const id = answer[pointer];
+    if (typeof id !== "string") return null;
+    const type = typeOf(id);
+    return type === undefined || (await closed([{ type, id }])).length > 0 ? { answer: { ...answer, [pointer]: null }, cut: true } : null;
+  }
   const search = Object.hasOwn(SEARCHES, cap) ? SEARCHES[cap] : undefined;
-  const lists: Readonly<Record<string, Lines | { is: readonly string[] }>> | undefined = search ? { hits: search } : NAME_LISTS[cap];
-  if (!lists) return null;
+  const lists: Readonly<Record<string, Lines | { is: readonly string[] }>> | undefined = search ? { hits: search } : (NAME_LISTS[cap] ?? WHOLE_LISTS[cap]);
+  if (!lists) {
+    const less = await anyListWithout(answer, typeOf, closed, holds);
+    return less && { answer: counted(answer, less.kept, asks), cut: less.cut };
+  }
   const thingOf = (line: unknown, is: readonly string[]): Read => {
     for (const f of isLine(line) ? is : []) {
-      const id = (line as Line)[f];
+      const at = (line as Line)[f];
+      const id = isLine(at) ? at["id"] : at;
       const type = typeof id === "string" ? typeOf(id) : undefined;
       if (type !== undefined) return { type, id: id as string };
     }
@@ -142,12 +233,9 @@ export async function withoutClosed(
   const key = (r: Read): string => `${r.type}:${r.id}`;
   const found = Object.entries(lists).flatMap(([k, l]) => (Array.isArray(answer[k]) ? (answer[k] as unknown[]).map((line) => thingOf(line, l.is)) : []));
   const shut = new Set((await closed([...new Map(found.map((r) => [key(r), r])).values()])).map(key));
-  if (shut.size === 0) return null;
-  const kept: Line = Object.fromEntries(Object.entries(answer).filter(([k]) => !COUNTS.has(k)));
-  for (const [k, l] of Object.entries(lists)) {
-    if (Array.isArray(kept[k])) kept[k] = (kept[k] as unknown[]).filter((line) => !shut.has(key(thingOf(line, l.is))));
-  }
-  return kept;
+  const kept: Line = { ...answer };
+  for (const [k, l] of Object.entries(lists)) if (Array.isArray(kept[k])) kept[k] = (kept[k] as unknown[]).filter((line) => !shut.has(key(thingOf(line, l.is))));
+  return { answer: counted(answer, kept, asks), cut: shut.size > 0 };
 }
 
 /** What an agent gets of an answer, and what it has read with it, beside the thing the call was about. `openToAll`: everybody in the company may open this. `alone`: no person started the agent's turn. */

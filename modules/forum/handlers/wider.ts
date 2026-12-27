@@ -1,14 +1,16 @@
-// What an agent's post needs before others may read it: the door asks this first, and a post that only its person reads, or that stays in the project of its chat, needs nothing (host/src/invoke.ts).
+// An agent's post or reply that more people would read than saw its chat: the door asks this first, to check what the agent had looked up against those readers (host/src/invoke.ts). No card: agents post without asking (owner, 26 Dec 2026),
+// except from a chat that read words from outside the company, where the door shows its person one card for the post (lead, 27 Dec 2026).
 import { redact } from "../../../lib/secret-scrub.ts";
-import { mayWriteTo, personOf, raise } from "../projections.ts";
+import { mayWriteTo, personOf, raise, visible } from "../projections.ts";
 import type { ForumCtx } from "../projections.ts";
 import { peopleIn } from "../topics.ts";
+import { keepPrivate } from "../private-words.ts";
 import { aim, placed, words } from "./posts.ts";
 import type { Aimed, Words } from "./posts.ts";
 import { cleanChoices } from "./choices.ts";
 
 type WiderCtx = ForumCtx & { everyone?(): readonly string[] };
-type PostInput = Partial<Aimed> & Words & { skill?: string; jobs?: unknown[] };
+type PostInput = Partial<Aimed> & Words & { postId?: string; skill?: string; jobs?: unknown[] };
 export interface Wider {
   /** The post exactly as it will be written: keys taken out, and a topic that is there named by its id. */
   input: Record<string, unknown>;
@@ -18,9 +20,10 @@ export interface Wider {
   project?: string;
 }
 
-/** Null when no yes is needed. Asked as the person, so what they may not write themselves is refused here, before a card is made. */
+/** Null when the post stays with its person or in the project of its chat. Asked as the person, so what they may not write themselves is refused here. */
 export async function wider(ctx: WiderCtx, i: { person: string; agent: string; thread?: string; input: PostInput }): Promise<Wider | null> {
   const as: ForumCtx = { ...ctx, principal: { kind: "agent", id: i.agent }, actingFor: i.person, ...(i.thread === undefined ? {} : { thread: i.thread }) };
+  if (i.input.postId !== undefined) return under(ctx, as, i.input);
   const input = { ...i.input, place: placed(as, i.input) };
   if (input.place === "me" || input.topicFor === "me") return null;
   personOf(ctx);
@@ -34,6 +37,7 @@ export async function wider(ctx: WiderCtx, i: { person: string; agent: string; t
 
   const { body, more } = words(ctx, input);
   const choices = cleanChoices(ctx, input.choices);
+  await keepPrivate(as, i.person, { long: [body, more ?? ""], short: [input.topic ?? "", ...(input.choices ?? [])] });
   const { topicId: _id, topic: _name, topicFor: _for, topicPeople: _people, ...rest } = input;
   const members = !to.topic || to.topic.audience !== "people" ? null : to.make ? [...new Set([i.person, ...(input.topicPeople ?? [])])].sort() : peopleIn(ctx, to.topic.id);
   const where = !to.topic
@@ -47,6 +51,19 @@ export async function wider(ctx: WiderCtx, i: { person: string; agent: string; t
     ...(to.topic ? { topic: { name: to.topic.name, isNew: to.make !== undefined } } : {}),
     ...(to.projectId === null ? {} : { project: await titleOf(ctx, to.projectId) }),
   };
+}
+
+/** A reply is read by whoever reads the post it answers. */
+async function under(ctx: WiderCtx, as: ForumCtx, input: PostInput): Promise<Wider | null> {
+  const parent = await visible(as, input.postId ?? "");
+  if (parent.place === "me" && !parent.topic_id) return null;
+  if (parent.place === "project" && (await mayWriteTo(as, { place: parent.place, projectId: parent.project_id }).then(() => true, () => false))) return null;
+  const topic = parent.topic_id ? (ctx.db.all("SELECT audience FROM forum_topic WHERE id = ?", parent.topic_id)[0] as { audience: string } | undefined) : undefined;
+  if (topic?.audience === "me") return null;
+  const readers = parent.project_id !== null ? inProject(ctx, parent.project_id) : topic?.audience === "people" ? peopleIn(ctx, parent.topic_id!) : null;
+  const written = words(ctx, input);
+  await keepPrivate(as, personOf(as), { long: [written.body, written.more ?? ""], short: input.choices ?? [] });
+  return { input: { ...input, ...written, ...(written.more === null ? { more: undefined } : {}) }, readers };
 }
 
 /** Where the person's own post of this would go; null when the name is that of a topic only they read. Two shared topics of one name are not listed to an agent. */

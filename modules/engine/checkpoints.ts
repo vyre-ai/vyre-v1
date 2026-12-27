@@ -7,7 +7,7 @@
 // What a point does not hold, and so does not put back (also on the card): files the folder's own .gitignore lists, node_modules, logs, secret files (.env, keys, certificates), and a folder inside the work
 // folder that is its own git repository (kept as one entry: git cannot snapshot a repository inside a repository).
 // Cost (measured on a build box, modules/engine/tests/checkpoints.measure.ts): a folder of 100 small files, 64 ms; 20,000 files and 2 GB, about 470 ms after the first and 14 s the first time. So a turn
-// waits at most WAIT_MS for its point: a slower one finishes in the background, one at a time per folder, and the point is then the folder as it was a moment into the turn.
+// waits only until the folder has been read, and at most WAIT_MS: the rest is saved in the background, one at a time per folder. A folder read later than that is the folder as it was a moment into the turn.
 // Retention: at most KEEP_POINTS per folder and KEEP_MS old; a store over STORE_CAP or the Space's checkpoints over SPACE_CAP lose their oldest points; the disk is never filled by this (MIN_FREE).
 import fs from "node:fs";
 import path from "node:path";
@@ -236,6 +236,8 @@ export function snapshot(o: {
   workDir: string;
   label: string | (() => string);
   now: number;
+  /** Told once the folder has been read. Everything after works on the store's own copy, so what is written in the folder from then on is not in this point. */
+  onRead?: () => void;
 }): Promise<Point> {
   return inOrder(o.gitDir, async () => {
     await ready(o.gitDir, o.workDir);
@@ -246,6 +248,7 @@ export function snapshot(o: {
     // a path tracked from an earlier point that is a secret now would still be re-read by add: it leaves the index first
     if (fs.existsSync(path.join(o.gitDir, "index"))) await unstage(o.gitDir, o.workDir, secrets);
     await run(o.gitDir, o.workDir, ["add", "-A", "--ignore-errors"], "The folder could not be read");
+    o.onRead?.();
     await unstage(o.gitDir, o.workDir, await namedSecrets(o.gitDir, o.workDir));
     await unstage(o.gitDir, o.workDir, await contentSecrets(o.gitDir, o.workDir));
     const tree = (await run(o.gitDir, o.workDir, ["write-tree"], "The folder could not be saved")).trim();
@@ -710,8 +713,9 @@ export function erase(dataDir: string, what: { threadId?: string; agentId?: stri
 }
 
 /**
- * The point taken as an agent's turn starts, labelled with the turn. A turn waits at most WAIT_MS for it; a slower one finishes in the background (and is then pruned). Never stops a turn: a folder that
- * cannot be read, a full disk (less than MIN_FREE left) or a failing git ends as `point: null` with the reason in `why`.
+ * The point taken as an agent's turn starts, labelled with the turn. A turn waits until its folder has been read, and at most WAIT_MS; the rest of the save finishes in the background (and is then pruned):
+ * `saved` is the finished point, or null. `background` says the read itself came too late. Never stops a turn: a folder that cannot be read, a full disk (less than MIN_FREE left) or a failing git gives
+ * no point, with the reason in `why` when it was known before the turn went on.
  */
 export async function checkpointTurn(o: {
   dataDir: string;
@@ -725,18 +729,27 @@ export async function checkpointTurn(o: {
   waitMs?: number;
   maxFiles?: number;
   maxBytes?: number;
-}): Promise<{ point: Point | null; why?: string; background?: boolean }> {
+}): Promise<{ saved: Promise<Point | null>; why?: string; background?: boolean }> {
   try {
     const workDir = workFolder(o.dataDir, o.person, o.thread, o.agent);
     const gitDir = storeOf(o.dataDir, workDir);
     try {
       const s = fs.statfsSync(o.dataDir);
-      if (s.bavail * s.bsize < MIN_FREE) return { point: null, why: "The disk is nearly full: no point was saved." };
+      if (s.bavail * s.bsize < MIN_FREE)
+        return { saved: Promise.resolve(null), why: "The disk is nearly full: no point was saved." };
     } catch {
       /* free space unknown: go on */
     }
-    // A point is "before" the message only while the folder was read before the agent could write. The turn goes on after WAIT_MS; a point that finishes later is labelled "during", and the card never says "before" for it.
+    // A point is "before" the message only while the folder was read before the agent could write. The turn goes on after WAIT_MS; a folder read later than that is labelled "during", and the card never says "before" for it.
     let late = false;
+    let isRead = false;
+    let onRead = (): void => undefined;
+    const folderRead = new Promise<void>((r) => {
+      onRead = () => {
+        isRead = true;
+        r();
+      };
+    });
     const tag = `${o.turnId}${o.messageId ? ` ${o.messageId}` : ""}`;
     const work = Promise.resolve()
       .then(async () => {
@@ -746,27 +759,28 @@ export async function checkpointTurn(o: {
         });
         if (why !== null) throw new GitError("validation.bad_input", why);
       })
-      .then(() => snapshot({ gitDir, workDir, label: () => `${late ? "during" : "turn"} ${tag}`, now: o.now }))
+      .then(() => snapshot({ gitDir, workDir, label: () => `${late ? "during" : "turn"} ${tag}`, now: o.now, onRead }))
       .then(async (p) => {
         await prune({ gitDir, workDir, now: o.now, cheap: true }); // this store's count and age only: the hourly sweep walks the rest
         return p;
       });
-    const slow = Symbol("slow");
-    const got = await Promise.race([
-      work,
-      new Promise<typeof slow>((r) => {
-        const t = setTimeout(() => r(slow), o.waitMs ?? WAIT_MS);
-        (t as { unref?: () => void }).unref?.();
-      }),
-    ]);
-    if (got === slow) {
-      late = true;
-      work.catch(() => undefined); // it finishes on its own; a failure there is nobody's turn
-      return { point: null, background: true };
+    const saved = work.catch(() => null); // once the turn goes on, a failed save is nobody's turn
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const waited = new Promise<void>((r) => {
+      timer = setTimeout(() => {
+        if (!isRead) late = true;
+        r();
+      }, o.waitMs ?? WAIT_MS);
+      timer.unref?.();
+    });
+    try {
+      await Promise.race([work, folderRead, waited]); // a failure before the read ends here, with its reason
+    } finally {
+      clearTimeout(timer);
     }
-    return { point: got };
+    return { saved, ...(late ? { background: true } : {}) };
   } catch (e) {
-    return { point: null, why: e instanceof Error ? e.message : String(e) };
+    return { saved: Promise.resolve(null), why: e instanceof Error ? e.message : String(e) };
   }
 }
 

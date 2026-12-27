@@ -141,6 +141,7 @@ test("agent-optout is exactly the automation plumbing and the provider check, an
     "notifications.urgent_words.set",
     "plugins.connection.checked",
     "sessions.delete",
+    "sessions.file_waiting", // filing what waited for a license code is the person's move, as the import was
     "sessions.import_folder", // what somebody set up on their own computer is brought in by that person only
     "sessions.learn", // what a person's old chats say about them is asked for by that person only
     "sessions.old_work", // the same answer, for their Home

@@ -14,6 +14,7 @@ import type { ToolTrace, TurnInfo } from "../../../../agent/src/turn-engine/type
 import { loadTurn } from "./turns.ts";
 import { num, optNum, rows, str } from "./util.ts";
 import { safeReason } from "../../../../lib/engine-said.ts";
+import { stepClass } from "../../../../lib/plain-words.ts";
 
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS engine_turn_info (
@@ -169,13 +170,14 @@ export interface ReplyTurn {
 const READS = new Set(["Read", "NotebookRead", "Glob", "Grep"]);
 const WRITES = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
 
-function toolOut(t: ToolTrace, full: boolean): ReplyTool {
+/** A tool's own name, what it was asked and the card it waits on say what the person's turn reached into: theirs only. Anyone else is told the family of the step. */
+function toolOut(t: ToolTrace, mine: boolean): ReplyTool {
   return {
-    name: t.name,
-    ...(full && t.detail ? { args: t.detail } : {}),
+    name: mine ? t.name : stepClass(t.name),
+    ...(mine && t.detail ? { args: t.detail } : {}),
     ...(t.ok === undefined ? {} : { ok: t.ok }),
     ...(t.endedAt !== undefined ? { durationMs: Math.max(0, t.endedAt - t.startedAt) } : {}),
-    ...(t.held ? { heldTaskId: t.held } : {}),
+    ...(mine && t.held ? { heldTaskId: t.held } : {}),
   };
 }
 
@@ -244,7 +246,8 @@ export function turnOfMessage(ctx: EngineCtx, input: { threadId: string; message
       tools: traces.map((x) => toolOut(x, mine)),
       // a file name is what a tool was asked to touch: the asker only, never a manager of AI spend (F51); the account and the cost stay with the managers
       files: mine ? { read: named(READS), written: named(WRITES) } : { read: [], written: [] },
-      skills: [...new Set(traces.filter((x) => x.name === "Skill" && x.detail).map((x) => x.detail as string))],
+      // a skill's name can say what the work was about: the asker only
+      skills: mine ? [...named(new Set(["Skill"]))] : [],
       switches: (info?.switches ?? []).map((s) => ({
         at: s.at,
         why: s.why,

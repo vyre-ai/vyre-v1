@@ -12,6 +12,7 @@ mod artifact_view;
 mod chrome;
 mod commands;
 mod folder_find;
+mod folder_inner;
 mod folder_pointed;
 #[cfg(test)]
 mod folder_tests;

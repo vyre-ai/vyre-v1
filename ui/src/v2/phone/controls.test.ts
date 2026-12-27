@@ -99,6 +99,7 @@ test('New project under your initial starts the sentence in the box, ready to na
   await p.locator('button[aria-label=You]').click();
   await p.getByRole('menuitem', { name: 'New project' }).click();
   assert.equal(await p.locator('[data-in=draft]').inputValue(), 'Start a project called ');
+  assert.equal(await p.locator('[data-in=draft]').evaluate((e) => e === document.activeElement), true, 'the cursor is in the box');
   assert.equal(await p.getByRole('menu').count(), 0);
   await p.close();
 });

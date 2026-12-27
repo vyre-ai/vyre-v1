@@ -126,12 +126,13 @@ test("a long list of names does not make the chat count as one that read too muc
 
 /** What is left out of a list for a chat that somebody else reads too, judged by the real rule: here both may open whatever does not end in "shut". */
 const forBoth = async (cap: string, answer: unknown): Promise<Record<string, unknown> | null> => {
-  const d: ClosedDeps = { call: async () => ({}), mayAll: (_p, _a, r) => r.id?.endsWith("shut") !== true, readsChat: () => true };
-  return withoutClosed(cap, answer, typeOf, async (things) => {
+  const d: ClosedDeps = { call: async () => ({}), mayAll: (_p, _a, r) => r.id?.endsWith("shut") !== true, readsChat: () => true, nothingMissing: () => true };
+  const less = await withoutClosed(cap, answer, typeOf, async (things) => {
     const out = [];
     for (const r of things) if (await closedFor(d, r, ["usr_other"], "usr_asker")) out.push(r);
     return out;
   });
+  return less && less.answer;
 };
 
 test("in a chat others read, a line nobody can place is left out like a closed one", async () => {
@@ -140,9 +141,49 @@ test("in a chat others read, a line nobody can place is left out like a closed o
   assert.deepEqual(less, { tasks: [known] });
 });
 
-test("a list that lost a line no longer says how many there were", async () => {
-  const known = { id: "tsk_1open", title: "Call Cedar" };
-  const less = await forBoth("tasks.list", { tasks: [known, { id: "tsk_2shut", title: "Call Birch" }], total: 2, count: 2, more: "x" });
-  assert.deepEqual(less, { tasks: [known], more: "x" });
+test("in a chat others read, old talks, events, meetings, quotes, runs and automations lose the lines of a closed thing", async () => {
+  const about = (id: string) => ({ subject: { type: "task", id }, payload: { title: id } });
+  const by = (field: string) => (id: string) => ({ [field]: id, text: id });
+  const rows: [cap: string, list: string, line: (id: string) => object][] = [
+    ["chat.transcript.search", "hits", by("threadId")],
+    ["chat.history.search", "hits", by("threadId")],
+    ["events.list", "events", about],
+    ["events.since", "events", about],
+    ["calendar.list_events", "events", by("calendarId")],
+    ["meetings.list", "meetings", by("id")],
+    ["runs.list", "runs", by("id")],
+    ["automations.list", "automations", by("id")],
+    ["memory.quote", "quotes", by("threadId")],
+  ];
+  for (const [cap, list, line] of rows) {
+    assert.deepEqual(await forBoth(cap, { [list]: [line("tsk_1open"), line("tsk_2shut")] }), { [list]: [line("tsk_1open")] }, cap);
+    assert.deepEqual(await forBoth(cap, { [list]: [line("tsk_1open")] }), { [list]: [line("tsk_1open")] }, `${cap}: nothing closed, nothing left out`);
+  }
 });
 
+test("a list that lost a line says how many are left", async () => {
+  const known = { id: "tsk_1open", title: "Call Cedar" };
+  const less = await forBoth("tasks.list", { tasks: [known, { id: "tsk_2shut", title: "Call Birch" }], total: 2, count: 2, more: "x" });
+  assert.deepEqual(less, { tasks: [known], total: 1, count: 1, more: "x" });
+});
+
+
+test("a list no rule names loses its closed lines too, however deep they stand, and keeps what is no thing at all", async () => {
+  const open = { id: "tsk_1open", title: "Call Cedar" };
+  const shut = { id: "tsk_2shut", title: "Call Birch" };
+  assert.deepEqual(await forBoth("some.new_list", { groups: [{ name: "Late", items: [open, shut], ids: ["tsk_1open", "tsk_2shut"] }] }), {
+    groups: [{ name: "Late", items: [open], ids: ["tsk_1open"] }],
+  });
+  assert.deepEqual(await forBoth("some.new_list", { fields: [{ name: "Price", kind: "number" }] }), { fields: [{ name: "Price", kind: "number" }] });
+  assert.equal(await forBoth("some.new_read", { text: "310k" }), null);
+});
+test("a line that only holds a closed thing one level down goes too, whole", async () => {
+  const closed = async (things: { type: string; id: string | null }[]) => things.filter((r) => r.id?.endsWith("shut"));
+  const items = [
+    { task: { id: "tsk_2shut", title: "Cedar pays 310k" }, reason: "review" },
+    { task: { id: "tsk_1open", title: "Paint" }, reason: "ask" },
+    { by: { kind: "person", id: "usr_1aaaa", name: "Mia" }, reason: "hello" },
+  ];
+  const less = await withoutClosed("tasks.needs_you", { items, total: 3 }, typeOf, closed);
+  assert.deepEqual(less, { answer: { items: items.slice(1), total: 2 }, cut: true });
+});

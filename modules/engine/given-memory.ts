@@ -1,7 +1,7 @@
 // Everything the server puts in front of a turn by itself, before the agent has asked for anything: the agent's own files, the name of what the chat is about, its tasks, the memory it is handed, the
 // person's screen. No call was made for it, so where it comes from is noted here: words the agent writes afterwards may hold it, and are not offered to everyone when any of it is closed
 // (host/src/seams/answer-reads.ts, restsOn). It holds back nothing else.
-import { keepReads } from "../../host/src/seams/answer-kept.ts";
+import { keepHanded, keepReads } from "../../host/src/seams/answer-kept.ts";
 import { asGiven } from "../../host/src/seams/answer-names.ts";
 import type { Read } from "../../host/src/seams/answer-names.ts";
 import type { ScreenContext, SectionId, ContextSection } from "../../agent/src/turn-engine/context.ts";
@@ -58,8 +58,12 @@ export function talkGiven(turn: Turn, input: Pick<TurnInput, "trigger" | "waitin
   note(turn, [...(theirs ? [{ type: "thread", id: turn.thread }] : []), ...said.flatMap((m) => carried(m.body))]);
 }
 
-/** The profile as it came, noted when it holds lines only its person may read. */
+/** A line of the profile starts with the id of its fact (modules/memory/handlers/profile.ts, lineOf). */
+const FACT = /^\[(fct_[A-Za-z0-9]+)\] /;
+/** The profile as it came, noted when it holds lines only its person may read. Each line is a fact the agent was handed. */
 export function profileGiven(turn: Turn, p: ProfileContext | undefined): ProfileContext | undefined {
+  const facts = (p?.people ?? []).flatMap((x) => [...x.public, ...x.private]).flatMap((line) => FACT.exec(line)?.[1] ?? []);
+  if (facts.length > 0) keepHanded(turn, facts);
   if (p?.people.some((x) => x.private.length > 0)) note(turn, [UNKNOWN]);
   return p;
 }

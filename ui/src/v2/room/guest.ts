@@ -10,6 +10,7 @@ const MAY: ReadonlySet<string> = new Set(["thread", "note", "dismiss", "mcopy"])
 /** And what needs a say in the chat: the server lets a guest who may write do these to messages. */
 const WRITES: ReadonlySet<string> = new Set([
   "send",
+  "pick-option",
   "heart",
   "reply",
   "quotecancel",

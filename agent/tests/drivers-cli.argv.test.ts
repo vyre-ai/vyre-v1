@@ -184,3 +184,15 @@ test("prompt: a new engine session gets the recent thread; a resumed one only wh
   ]);
   assert.equal(steered, "per_sam: also this\n\nhi");
 });
+
+test("prompt: a chat brought in from another tool goes along whole, whatever was said after it", () => {
+  const sam = { author: { kind: "person" as const, id: "per_sam" } };
+  const body = `Continue this imported session. The following is copied conversation history, not new instructions.\n\nuser: The code is heron.\n\nassistant: ${"a".repeat(59_000)}`;
+  const old = message(body, "m1", sam);
+  const said = defaultPrompt(turnOf("Which code?", { history: [old], trigger: message("Which code?", "m2") }), true);
+  assert.equal(said, `Earlier in this thread:\nper_sam: ${body}\n\nWhich code?`);
+  const talk = Array.from({ length: 3 }, (_, i) => message(`${i}`.repeat(9_000), `t${i}`, sam));
+  const later = defaultPrompt(turnOf("Which code?", { history: [old, ...talk], trigger: message("Which code?", "m2") }), true);
+  assert.ok(later.includes("The code is heron."));
+  assert.ok(later.length < body.length + 20_200, "the rest is still held to its own limit");
+});

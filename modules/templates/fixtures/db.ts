@@ -93,6 +93,7 @@ export function harness(o: HarnessOptions = {}) {
       ...(who.thread ? { thread: who.thread } : {}),
       mayAll: (people, _action, resource) => !people.some((id) => o.closed?.(id, resource)),
       readsChat: () => true, // this harness has no chats of its own: `closed` says it all
+      nothingMissing: () => true,
       everyone: () => ["usr_admin", "usr_alice", "usr_bob"],
       trace: { traceId: TRACE, spanId: "0123456789abcdef" },
       origin: "user",

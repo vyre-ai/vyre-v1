@@ -48,10 +48,12 @@ export async function company() {
     await as("usr_olivia", "threads.set_mode", { threadId, mode: "never" });
     return threadId;
   };
+  /** Somebody comes into a chat. The agent opens nothing closed while they are in it, so what it has to know it reads before. */
+  const letIn = async (who: string, threadId: string): Promise<void> => void (await as("usr_olivia", "threads.members.add", { threadId, personId: who, ...key() }));
   /** The same with somebody else in it. */
   const room = async (who: string): Promise<string> => {
     const threadId = await chat();
-    await as("usr_olivia", "threads.members.add", { threadId, personId: who, ...key() });
+    await letIn(who, threadId);
     return threadId;
   };
   const say = async (who: string, threadId: string, ...lines: string[]): Promise<void> =>
@@ -82,6 +84,6 @@ export async function company() {
     await d.stop();
     await stub?.close();
   };
-  return { d, as, olivia, pump, sharedKey, agent, hers, read: tool("tasks_get", { taskId: closed }), channel, chat, room, say, turn, turnOf, sees, stop };
+  return { d, as, olivia, pump, sharedKey, agent, hers, read: tool("tasks_get", { taskId: closed }), channel, chat, letIn, room, say, turn, turnOf, sees, stop };
 }
 export type Company = Awaited<ReturnType<typeof company>>;

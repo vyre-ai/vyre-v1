@@ -100,6 +100,10 @@ test('a thread: the composer sends to this thread', async () => {
   await p.locator('[data-in=draft]').fill('Hold it until Tuesday');
   await p.locator('[data-in=draft]').press('Enter');
   assert.deepEqual(await actions(p), [{ type: 'say', text: 'Hold it until Tuesday' }]);
+  assert.equal(await p.locator('[data-in=draft]').inputValue(), '', 'the sent words leave the box');
+  await p.locator('[data-in=draft]').fill('And the price list');
+  await p.locator('[data-a=send]').click();
+  assert.equal(await p.locator('[data-in=draft]').inputValue(), '', 'also when sent with the arrow');
   assert.equal((await p.evaluate(() => (window as unknown as W).__v2.surface.say!('Also tell Otto'))), true);
   await p.close();
 });

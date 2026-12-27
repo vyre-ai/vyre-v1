@@ -12,6 +12,8 @@ export interface Caller {
   device?: string;
   depth?: number;
   callerModule?: string;
+  /** the Run whose step made the call */
+  run?: string;
 }
 export const alice: Caller = { id: "usr_alice", kind: "person" };
 export const bob: Caller = { id: "usr_bob", kind: "person" };

@@ -36,6 +36,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     fill: {} as Record<string, boolean>,
     filled: {} as Record<string, string>,
     used: {} as Record<string, boolean>,
+    why: {} as Record<string, string>,
   };
   const still = (): boolean => (ctx.start ?? []).includes("still");
 
@@ -110,8 +111,8 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
   const plain = (id: string): string => (itemsOf(id).length ? `<section class="lb-g">${itemsOf(id).map((t) => row(t, { what: t.where })).join("")}</section>` : nothing(id, unlisted));
 
   /** A kind this surface draws itself: its rows with one action each. */
-  const r2 = (it: Item, meta: string, act: string): string =>
-    `<div class="lb-r2">${line(it, "lb-row lb-rb", `<span class="lb-mark">${IC[MARK[it.k]]}</span><span class="lb-tx two"><b>${esc(it.name)}</b><i>${meta}</i></span><span class="lb-who">${it.who ? face(it.who, 22) : ""}</span>`)}${act}</div>`;
+  const r2 = (it: Item, meta: string, act: string, why?: string): string =>
+    `<div class="lb-r2">${line(it, "lb-row lb-rb", `<span class="lb-mark">${IC[MARK[it.k]]}</span><span class="lb-tx two"><b>${esc(it.name)}</b><i>${meta}</i></span><span class="lb-who">${it.who ? face(it.who, 22) : ""}</span>`)}${act}${why ? `<span class="lb-why" role="status">${esc(why)}</span>` : ""}</div>`;
   const who = (id: string | undefined): string => (id ? whoName(id, AG[id] ?? NAMES[id]) : "");
   function ownView(k: string): string {
     if (!itemsOf(k).length) return slotAll() + nothing(k, unlisted);
@@ -150,6 +151,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
               t,
               `${templateLine(t)}${t.exact ? '. <u class="lb-ex">exact steps</u>' : ""}`,
               used ? `<span class="lb-act done">${t.who ? `Set up by ${esc(who(t.who))}` : "Set up"}</span>` : `<button class="lb-act" data-a="use" data-id="${esc(t.id)}">Use it</button>`,
+              S.why[t.id],
             );
           })
           .join("") +
@@ -307,9 +309,12 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
         draw();
       } else if (a === "use") {
         S.used[id] = true;
+        delete S.why[id];
         // "Set up" is only said of what was set up, and the numbers follow it.
         void ctx.data.act("library.use-template", { id }).then(recount, (e: unknown) => {
           delete S.used[id];
+          const said = (e as { sentence?: unknown } | null)?.sentence;
+          S.why[id] = typeof said === "string" ? said : "That was not set up.";
           act({ type: "fault", name: "library.use-template", message: String(e) });
           if (!dead) draw();
         });

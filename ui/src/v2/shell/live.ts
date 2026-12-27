@@ -8,7 +8,8 @@ import { assistantOf } from "./assistant.ts";
 import { foldProjects } from "./find-fold.ts";
 import { ASK_FOR_LICENSE } from "../../../../lib/words/license-ask.ts";
 import { knowFaces } from "../faces/shapes.ts";
-import { chatRows } from "./chat-list.ts";
+import { goOnMap } from "../go-on.ts";
+import { chatRows, oldChats } from "./chat-list.ts";
 import type { LiveCall, LiveMaps } from "../provider/types.ts";
 import type { Answer, Ask, CatchUp, Hit, LockItem, Project } from "./types.ts";
 import { pauseOf } from "../pause.ts";
@@ -370,7 +371,9 @@ export const maps: LiveMaps = {
     "shell.spend": { cap: "engine.spend.by_space", input: () => ({}), out: (a) => ({ byProject: Object.fromEntries(list(rec(a).byProject).map(rec).map((p) => [str(p.projectId), num(p.micros)])) }) },
     "shell.count.messages": { cap: "spaces.switcher", out: (a) => ({ count: num(rec(a).unread) }) },
     "shell.search": { cap: "search.query", input: (i) => ({ q: str(rec(i).q).trim(), limit: 8 }), out: foundOf },
+    "shell.search_old": { cap: "sessions.list", input: (i) => ({ q: str(rec(i).q).trim(), limit: 8 }), out: (a) => oldChats(a) },
     "shell.chats": { cap: "chat.recent", input: () => ({ filter: "all", limit: 500 }), out: chatRows },
+    "shell.old_chats": { cap: "sessions.list", input: () => ({ limit: 100 }), out: (a, _i, _also, call) => oldChats(a, call) },
     "shell.working": { cap: "engine.now", out: (a) => list(rec(a).working).map((w) => str(rec(w).threadId)).filter(Boolean) },
     "shell.people": { cap: "access.principals.list", input: () => ({ kind: "person", status: "active", limit: 500 }), out: (a) => Object.fromEntries(list(rec(a).principals).map(rec).map((p) => [str(p.id), str(p.name)])) },
     "shell.old_work": { cap: "sessions.old_work", input: () => ({}), out: (a) => ({ work: list(rec(a).work) as OldWork[] }) },
@@ -434,7 +437,7 @@ export const maps: LiveMaps = {
     "shell.chat.post": { cap: "chat.post", input: (i, _call, client) => ({ threadId: str(rec(i).threadId), body: str(rec(i).text), idempotencyKey: str(rec(i).key), ...called(str(rec(i).text), client) }), out: (a) => ({ ok: !!rec(a).message }) },
     "shell.project.goal": { cap: "records.update", input: (i) => ({ type: "project", recordId: str(rec(i).recordId), patch: { goal: str(rec(i).goal) } }), out: () => ({ ok: true }) },
     "shell.old_work.settle": { cap: "sessions.settle_work", input: (i) => ({ conversationIds: list(rec(i).conversationIds).map((x) => str(x)) }) },
-    "shell.old_work.continue": { cap: "sessions.continue", input: (i) => ({ conversationId: str(rec(i).conversationId), destinationSpaceId: str(rec(i).spaceId), destinationScope: "personal", agentId: str(rec(i).agentId) }), out: (a) => ({ threadId: str(rec(a).threadId) }) },
+    "shell.old_work.continue": goOnMap,
     "shell.catchup.seen": { cap: "home.mark_digest_seen", input: (i) => ({ digestId: str(rec(i).id) }) },
     // no map yet (GAPS.md): shell.space.switch, shell.say, shell.screens.save
   },

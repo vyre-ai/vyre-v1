@@ -5,9 +5,14 @@ import { startProject } from "./first-project.ts";
 import type { MadeProject } from "./first-project.ts";
 import { idOfWork, openWork } from "./old-work.ts";
 import type { OldWork } from "./old-work.ts";
-import { NO_AGENT_LINE } from "../../../../lib/agent-kind.ts";
+import { goOn } from "../go-on.ts";
 
 const said = (e: unknown, otherwise: string): string => (e as { sentence?: string }).sentence ?? otherwise;
+
+/** A moved chat goes on as a chat of this product, with the person's Assistant. */
+export function continueOld(app: App, conversationId: string): Promise<string> {
+  return goOn(conversationId, { space: app.get("session.space"), agent: app.get("shell.assistant"), act: (i) => app.ctx.data.act("shell.old_work.continue", i) });
+}
 
 /** Close the page of a piece and put the focus back on its card. False: no page was open. */
 export function closeOldWork(app: App): boolean {
@@ -82,11 +87,7 @@ export function oldWorkPresses(app: App): Record<string, (b: HTMLElement) => voi
       const conversationId = b.dataset["id"] ?? "";
       const title = openWork(S.old)?.name ?? "";
       void once(async () => {
-        const [space, who] = await Promise.all([app.get("session.space"), app.get("shell.assistant")]);
-        if (!who) throw Object.assign(new Error("no assistant"), { sentence: NO_AGENT_LINE });
-        const chat = (await app.ctx.data.act("shell.old_work.continue", { conversationId, spaceId: space.id, agentId: who.agentId })) as { threadId: string };
-        if (!chat.threadId) throw new Error("no chat came back");
-        app.go({ kind: "chat", id: chat.threadId, title });
+        app.go({ kind: "chat", id: await continueOld(app, conversationId), title });
       }, "Couldn't open the chat. Try again.");
     },
   };

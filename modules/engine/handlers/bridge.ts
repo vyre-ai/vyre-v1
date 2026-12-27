@@ -244,6 +244,7 @@ export type StreamEvent =
       agentId: string;
       state: "done" | "failed" | "cancelled" | "waiting";
       /** why a failed turn failed; host_lost means the server stopped under it */ code?: string;
+      /** the turn waits for a person to press something, not for an AI plan to have room */ parked?: boolean;
     }
   | { kind: "final"; threadId: string; turnId: string; agentId: string; messageId: string | null };
 
@@ -893,6 +894,7 @@ export function createBridge(o: BridgeOptions): Bridge {
                 ? "cancelled"
                 : "waiting",
           ...(e.type === "turn.failed" ? { code: e.code } : {}),
+          ...(parked ? { parked } : {}),
         });
         const asked = askerFor(e.threadId, e.turnId);
         if ((parked || held) && asked !== undefined) carryReads(e.threadId, e.agentId, asked);
@@ -1032,6 +1034,7 @@ export function createBridge(o: BridgeOptions): Bridge {
         // the saved reply keeps the step, so "Worked 3s · 1 step" shows under it as under a CLI model's reply: the name and how long, never what the call touched
         const seg = live.get(c.turnId);
         if (seg) delete seg.asked;
+        const took = Math.max(0, (o.now ?? Date.now)() - c.at);
         seg?.blocks.push({
           type: "tool_result",
           v: 1,
@@ -1039,7 +1042,8 @@ export function createBridge(o: BridgeOptions): Bridge {
             id,
             name: c.name,
             ok: result.ok,
-            secs: Math.max(0, Math.round(((o.now ?? Date.now)() - c.at) / 1000)),
+            secs: Math.max(0, Math.round(took / 1000)),
+            ms: took,
           },
         });
         emit({
@@ -1180,16 +1184,17 @@ export function createBridge(o: BridgeOptions): Bridge {
             // words (stepWords at read time), and its end is said when the result goes back (lead, 12 Nov 2026: a running helper showed only "Working")
             const name = typeof ev.name === "string" ? ev.name : "";
             if (ev.id !== "") {
-              seg.calls?.set(ev.id, { name, at: (o.now ?? Date.now)() });
+              const at = (o.now ?? Date.now)();
+              seg.calls?.set(ev.id, { name, at });
               seg.step = { id: ev.id, name };
               calls.set(ev.id, {
                 threadId: input.threadId,
                 turnId: input.turnId,
                 agentId: input.agent.id,
                 name,
-                at: (o.now ?? Date.now)(),
+                at,
               });
-              seg.blocks.push({ type: "tool_call", v: 1, data: { id: ev.id, name } });
+              seg.blocks.push({ type: "tool_call", v: 1, data: { id: ev.id, name, at } });
               // a card the tool is about to post (a plan, a question) comes after the words that lead up to it: the words so far go out as their own message first, before the tool runs
               const lead = seg.text.slice(seg.from ?? 0).trimStart();
               if (CARD_TOOLS.has(name) && lead.trim() !== "") {
@@ -1345,14 +1350,15 @@ export function createBridge(o: BridgeOptions): Bridge {
                 const { detail: _drop, ...rest } = data as Record<string, unknown>;
                 data = rest;
               }
-              if (call) data = { ...data, name: call.name, secs: Math.max(0, Math.round((now - call.at) / 1000)) };
+              if (call)
+                data = { ...data, name: call.name, ms: Math.max(0, now - call.at), secs: Math.max(0, Math.round((now - call.at) / 1000)) };
               // a test run keeps its counts on its call ("1 passing, 1 failing"): the summary lines themselves are not saved
               if (said !== "" && testCounts(said) !== "" && !shared) {
                 const blk = seg.blocks.find((x) => x.type === "tool_call" && (x.data as { id?: unknown }).id === id);
                 if (blk) blk.data = { ...(blk.data as Record<string, unknown>), ran: testCounts(said) };
               }
             }
-            seg.blocks.push({ type: ev.kind, v: 1, data });
+            seg.blocks.push({ type: ev.kind, v: 1, data: ev.kind === "tool_call" ? { ...data, at: now } : data });
           } else if (ev.type === "done") {
             // The engine routes the reply with the mentions the driver ends on: a reply addressed to the asker (a reviewer's verdict) names them, so it reaches them and no agent answers it.
             const aimed = o.addressAsker?.(input.threadId, input.agent.id)
@@ -1531,6 +1537,7 @@ export function createBridge(o: BridgeOptions): Bridge {
         );
     } catch (e) {
       if (!(e instanceof RangeError) || !/already open/.test(e.message)) throw e;
+      engine.reloadMessages(threadId); // opened before its messages were copied here (a model picked before the first question)
     }
     opened.add(threadId);
     return true;
@@ -1722,6 +1729,11 @@ export function createBridge(o: BridgeOptions): Bridge {
           error: e instanceof Error ? e.message : String(e),
         });
       }
+    }
+    // an option the agent offered, pressed: it asks for nothing, but it ends what the person asked before it, as any next message does
+    if (a.kind === "person" && p["pressed"] === true) {
+      grantArgs = { messageId, asked: [], ends: endsIn(str(got.message.body)), pressed: true };
+      await reader(ctx, authorId, threadId)("gate.grants.ask", { threadId, ...grantArgs });
     }
     const mentions = ((p["mentions"] ?? []) as RouteMention[]).map((m) => ({ kind: m.kind, id: m.id }));
     // a reply to a person is for that person: the engine routes it past the lead

@@ -1,11 +1,11 @@
 {
-  "version": "2.0.1-beta.12",
+  "version": "2.0.1-beta.13",
   "lines": [
     "This is a beta: an early version, with changes that are still being tested.",
-    "The menu on Home sits at the top, and the number of open windows now opens a list of them.",
-    "The ring around a working face is centred, and hidden faces no longer spoil the others.",
-    "An agent shows its own name and face in a chat, as on its page.",
-    "A goal that was missed says so once, on Home and on its page.",
-    "In dark mode the message box has an edge you can see."
+    "Bring your Claude chats and projects. You see how many have arrived, and which did not come.",
+    "Old chats look like normal chats, and search finds them.",
+    "The chat has a new look in the colour of your agent, with next steps to press under an answer.",
+    "Agents are given your project's instructions.",
+    "Vyre asks before an agent writes a private fact's words or numbers where somebody who may not read it would see them."
   ]
 }

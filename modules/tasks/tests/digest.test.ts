@@ -104,3 +104,67 @@ test("a crew job or helper's thread is told which task it is doing; a chat that 
   assert.match(chat.text, /On this chat: \S+ Ship uploads/);
   assert.match(chat.text, /Children \(0 of 3 finished\):/);
 });
+
+test("in a chat others read, a task one of them may not open is not in the overview, in no line and no number", async () => {
+  const shut = new Set<string>();
+  const h = harness({
+    closed: (who, r) => who === bob.id && shut.has(r.id ?? ""),
+    everyone: () => [alice.id, bob.id],
+    calls: {
+      "threads.get": (i: { threadId: string }) => ({
+        thread: { threadId: i.threadId, kind: "chat", members: [alice.id, ...(i.threadId === "thr_shared" ? [bob.id] : [])].map((id) => ({ kind: "person", id })) },
+      }),
+    },
+  });
+  const p = await planned(h);
+  const secret = (await h.call("tasks.create", newTask({ title: "Zebra papers", assigned: ai(bot.id) }), me)).task.id as string;
+  await h.call("tasks.update", { taskId: p.a, workerThread: "thr_shared" }, me);
+  const at = (threadId: string, who: object = me): Promise<{ text: string }> => digest(h, { agentId: bot.id, threadId }, who as never);
+  const open = (await at("thr_shared")).text;
+  assert.match(open, /Zebra papers/);
+  assert.match(open, /Siblings \(0 of 2 finished\)/);
+  for (const id of [secret, p.parent, p.b]) shut.add(id);
+  const less = (await at("thr_shared")).text;
+  assert.match(less, /On this chat: \S+ Flow/, "the task it is there for stays");
+  assert.match(less, /Siblings \(0 of 1 finished\)/);
+  assert.doesNotMatch(less, /Zebra|Ship uploads|Tests|working on/);
+  assert.match((await at("thr_alone")).text, /Zebra papers/, "alone with the agent nothing changes");
+  shut.add(p.a);
+  shut.delete(p.b);
+  const asked = (await h.call("tasks.digest", { threadId: "thr_shared" }, { id: bot.id, kind: "agent", actingFor: alice.id, thread: "thr_shared" } as never)) as { text: string; boundTaskId?: string };
+  assert.doesNotMatch(asked.text, /On this chat|Flow|Siblings|Parent/, "the closed task this chat is for is not named, nor what stands around it");
+  assert.equal(asked.boundTaskId, undefined);
+  assert.equal(((await digest(h, { agentId: bot.id, threadId: "thr_shared" })) as { boundTaskId?: string }).boundTaskId, p.a, "the server still knows which task it is");
+  shut.delete(p.a);
+  shut.add(p.b);
+  // the agent asks itself, in its chat, and names no chat or another one
+  for (const input of [{}, { threadId: "thr_alone" }])
+    assert.doesNotMatch((await digest(h, input, { id: bot.id, kind: "agent", actingFor: alice.id, thread: "thr_shared" } as never)).text, /Zebra/);
+});
+test("in a chat others read, a job one of them may not open is not named; which job the chat is for is still told", async () => {
+  const hidden = new Set<string>();
+  const h = harness({
+    everyone: () => [alice.id, bob.id],
+    closed: (who, r) => who === bob.id && hidden.has(String(r.id)),
+    calls: {
+      "threads.get": (i: unknown) => {
+        const both = (i as { threadId: string }).threadId === "thr_both";
+        return { thread: { kind: "chat", starter: alice.id, members: (both ? [alice.id, bob.id] : [alice.id]).map((id) => ({ kind: "person", id })) } };
+      },
+    },
+  });
+  const p = await planned(h);
+  await h.call("tasks.update", { taskId: p.a, workerThread: "thr_both" }, me);
+  const told = (threadId: string) => digest(h, { agentId: bot.id, threadId }, me);
+  const open = (await told("thr_both")).text;
+  for (const name of [/Flow/, /Ship uploads/, /Links/, /Tests/]) assert.match(open, name);
+  for (const id of [p.a, p.b]) hidden.add(id);
+  const both = await told("thr_both");
+  assert.equal(both.boundTaskId, p.a);
+  assert.doesNotMatch(both.text, /Flow|Tests/);
+  assert.doesNotMatch(both.text, /Siblings|Links/, "what stands around it would tell that there is one");
+  assert.match(both.text, /Ship uploads/, "its own open work is still told");
+  assert.match((await told("thr_alone")).text, /Tasks you, the agent, are working on \(2\)[\s\S]*Flow/);
+  hidden.add(p.parent);
+  assert.doesNotMatch((await told("thr_both")).text, /Ship|working on/);
+});

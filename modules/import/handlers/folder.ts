@@ -122,7 +122,11 @@ async function write(ctx: ImportCtx, where: Where, words: Words): Promise<State>
 
 async function whereFor(ctx: ImportCtx, repo: Repo | undefined): Promise<Where> {
   if (!repo) return { layer: "person" };
-  const { destination: to } = await destination(ctx, me(ctx), ctx.space, "personal", { repo });
+  const found = await destination(ctx, me(ctx), ctx.space, "personal", { repo });
+  const to = found.destination;
+  // no license code yet: said as that, so the app keeps them and sends them again once the project can be made
+  if ("waitingName" in found)
+    raise(ctx, "permission.license_required", "This folder's instructions come in once there is a license code.");
   if (to.kind !== "project")
     raise(ctx, "validation.precondition_failed", "This folder has no project here: it holds no one piece of work, or its project is in the trash.");
   return { layer: "project", projectId: to.projectId };

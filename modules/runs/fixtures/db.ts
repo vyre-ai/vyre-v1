@@ -25,6 +25,8 @@ const migration = [
   "0010_wait_note.sql",
   "0011_run_reads.sql",
   "0012_wait_cursor.sql",
+  "0013_file_reads.sql",
+  "0014_record_reads.sql",
 ]
   .map((f) => readFileSync(new URL(`../migrations/${f}`, import.meta.url), "utf8"))
   .join("\n");
@@ -57,6 +59,8 @@ export interface HarnessOptions {
   runChats?: RunsCtx["runChats"];
   /** the event log a wait reads; the default is none */
   runEvents?: RunsCtx["runEvents"];
+  /** the host half of "may AI have all of these files"; the default is none, which counts as no */
+  filesWholeForAgents?: RunsCtx["filesWholeForAgents"];
   /** capabilities a handler may call, by name */
   calls?: Record<string, Callee>;
 }
@@ -105,6 +109,7 @@ export function harness(o: HarnessOptions = {}) {
       depth: who.depth ?? 1,
       ...(who.callerModule ? { callerModule: who.callerModule } : {}),
       ...(who.device ? { device: who.device } : {}),
+      ...(who.run ? { run: who.run } : {}),
       now: () => clock,
       db: scopedDb("runs", raw, TRACE),
       emit(name, subject, payload, opts) {
@@ -130,6 +135,7 @@ export function harness(o: HarnessOptions = {}) {
       },
       ...(o.runChats ? { runChats: o.runChats } : {}),
       ...(o.runEvents ? { runEvents: o.runEvents } : {}),
+      ...(o.filesWholeForAgents ? { filesWholeForAgents: o.filesWholeForAgents } : {}),
       authorize: (action, resource) => ({ effect: authorize(who, action, resource) ? "allow" : "deny" }),
     };
   }

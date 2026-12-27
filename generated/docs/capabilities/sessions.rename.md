@@ -1,6 +1,6 @@
 # sessions.rename
 
-Give an imported session a new title in Vyre. Only the title shown changes: the copied transcript and its source provenance stay as they were
+Give an imported session a new title in Vyre. Nothing else in it changes
 
 | | |
 |---|---|

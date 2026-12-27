@@ -184,6 +184,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
       alive = false;
       ac.abort();
       off();
+      a.stopTests();
       el.innerHTML = '';
       el.classList.remove('v2', 'v2-run');
       delete el.dataset['theme'];

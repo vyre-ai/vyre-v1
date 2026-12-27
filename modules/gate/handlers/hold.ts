@@ -8,6 +8,7 @@ import { standsFor } from "../stands.ts";
 import { onlyChanges } from "../stands-moves.ts";
 import { asWritten, rehash } from "../stands-mail.ts";
 const CLOSED_WORDS = "It may contain words from something not everyone can open. Allow it only if whoever will see it may read them.";
+const closedNote = (facts: readonly string[] = []): string => [CLOSED_WORDS, ...(facts.length > 0 ? ["From memory:", ...facts] : [])].join("\n");
 const CHANGED_LATER = "This changed while it waited, so nothing was sent. Read it again, then allow it.";
 import { isOutsideTrigger, readAutomationMark, triggerWords } from "../../../lib/automation-content.ts";
 import { holdSentence, holdShort, holdTitle } from "../../../lib/hold-words.ts";
@@ -31,6 +32,7 @@ import {
   allRules,
   approverFor,
   askBlocks,
+  isWords,
   clean,
   cut,
   effectiveRule,
@@ -127,6 +129,12 @@ async function automationStartLine(ctx: GateCtx, threadId: string): Promise<stri
 }
 /** Open asks one agent may have waiting for one person (lead ruling, 3 Nov). */
 export const MAX_OPEN_ASKS = 5;
+
+/** Who a post names, by name. */
+async function calledNames(ctx: GateCtx, input: unknown): Promise<string[]> {
+  const mentions = (input as { mentions?: PrincipalRef[] } | null)?.mentions ?? [];
+  return Promise.all(mentions.map(async (m) => visibleText(await nameOf(ctx, m, m.id), 80) + (m.kind === "agent" ? " (agent)" : "")));
+}
 
 /** A principal's name as people know it, for the card and the answers. Falls back to "An agent", or what the caller names. */
 async function nameOf(ctx: GateCtx, p: PrincipalRef, fallback = "An agent"): Promise<string> {
@@ -550,10 +558,10 @@ export async function park(ctx: GateCtx, input: In): Promise<unknown> {
         assigned: approver,
         blocks: withAbout(
           plain
-            ? askBlocks({ act: a.key, what: plain.what, agentName, capName: input.capName, input: input.input })
+            ? askBlocks({ act: a.key, what: plain.what, agentName, capName: input.capName, input: input.input, calls: isWords(input.capName) ? await calledNames(ctx, input.input) : undefined })
             : cardBlocks(a, input.capName, input.input, undefined, id, names, false, input.step ? unnamedReceiver(input.input, input.capName, input.step.filled === true) : undefined),
           stands.about,
-          input.closedWords === true ? CLOSED_WORDS : input.changed === true ? CHANGED_LATER : undefined,
+          input.closedWords === true ? closedNote(input.closedFacts) : input.changed === true ? CHANGED_LATER : undefined,
         ),
         source: { kind: "gate", id },
         expiresAt,

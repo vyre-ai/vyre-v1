@@ -16,6 +16,9 @@ export interface Host {
 }
 export interface Actions {
   runTest(id: string): Promise<void>;
+  /** Stop following a test run: one, or all of them when the page goes. */
+  stopTest(id: string): void;
+  stopTests(): void;
   saveSteps(l: Loop): void;
   doPause(id: string, to: boolean): void;
   doRun(id: string): Promise<void>;

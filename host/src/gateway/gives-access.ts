@@ -16,7 +16,7 @@ export const PUTS_LIVE: ReadonlySet<string> = new Set([
 /** What sites.update may change without showing anybody anything new. Any other field, a new one too, counts as putting it live. */
 const SAME_SITE = new Set(["siteId", "name", "limits", "expectedUpdatedAt", "idempotencyKey"]);
 /** A move to a folder the call names: who may open that folder gets it. The field that names the folder. */
-const MOVES: ReadonlyMap<string, string> = new Map([["files.move", "toFolderId"], ["files.copy", "toFolderId"], ["files.folder.move", "toParentId"], ["folders.move", "parentId"], ["folders.place", "folderId"]]);
+export const MOVES: ReadonlyMap<string, string> = new Map([["files.move", "toFolderId"], ["files.copy", "toFolderId"], ["files.folder.move", "toParentId"], ["folders.move", "parentId"], ["folders.place", "folderId"]]);
 /** Saving a new file: where it lands is worked out as for any other writing. */
 const SAVES = new Set(["documents.fill", "documents.make", "documents.make_pdf", "mail.attachment.save", "zoom.recordings.download"]);
 

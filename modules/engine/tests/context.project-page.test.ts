@@ -79,3 +79,59 @@ test("a long page is cut, and the agent is told how much is missing and where it
   assert.ok(text.length < INSTRUCTIONS_MAX + 1200);
   assert.match(text, /1,200 more characters are not shown here\. Read the whole page with memory_open_page \{pageId "pag_1"\}/);
 });
+
+/** A chat that names no project itself: the server says which one its task or folder is in. */
+async function through(o: { thread: Record<string, unknown>; bound?: string; over?: string; page?: unknown; project?: unknown; seen?: Seen[]; asked?: unknown[] }) {
+  const answers: Record<string, unknown> = {
+    "agents.get": { agent: { agentId: "agt_a", name: "Ada" } },
+    "threads.get": { thread: { kind: "chat", members: [{ kind: "person", id: "usr_olivia" }], agents: [], ...o.thread } },
+    "memory.page.get": o.page,
+    "projects.get": o.project,
+    "tasks.digest": o.bound === undefined ? undefined : { boundTaskId: o.bound },
+  };
+  const call = async (cap: string, i: unknown, as?: string, into?: string): Promise<unknown> => {
+    o.seen?.push({ cap, input: i, as, into });
+    if (answers[cap] === undefined) throw new Error(`no ${cap}`);
+    return answers[cap];
+  };
+  const projectOver = (of: { taskId?: string; folderId?: string }): string | undefined => {
+    o.asked?.push(of);
+    return o.over;
+  };
+  const { sections } = await createContextBuilder({ call, now: () => 1, projectOver }).build(input);
+  return { project: sections.find((s) => s.id === "project"), here: sections.find((s) => s.id === "here")?.text ?? "", all: sections.map((s) => s.text).join("\n") };
+}
+const named = { project: { projectId: "prj_9", title: "Harbour" } };
+
+test("a job in a project, and an old chat that lies in its folder, are told the page and which project it is", async () => {
+  for (const [o, asked] of [
+    [{ thread: { scopeType: "task", scopeId: "tsk_1" } }, { taskId: "tsk_1" }],
+    [{ thread: {}, bound: "tsk_2" }, { taskId: "tsk_2" }],
+    [{ thread: { scopeType: "imported_session", scopeId: "ses_1", folderId: "fld_1" } }, { folderId: "fld_1" }],
+  ] as const) {
+    const seen: Seen[] = [];
+    const calls: unknown[] = [];
+    const got = await through({ ...o, over: "prj_9", page: page("Use tabs."), project: named, seen, asked: calls });
+    assert.match(got.project?.text ?? "", /Use tabs\./);
+    assert.deepEqual(calls, [asked]);
+    assert.match(got.here, /about project prj_9 "Harbour"/);
+    const reads = seen.filter((x) => x.cap === "projects.get" || (x.cap === "memory.page.get" && (x.input as { layer: string }).layer === "project"));
+    assert.equal(reads.length, 2);
+    assert.ok(reads.every((x) => x.as === "usr_olivia"));
+    assert.deepEqual(reads.find((x) => x.cap === "memory.page.get")?.input, { title: "Instructions", layer: "project", projectId: "prj_9", threadId: "thr_1" });
+  }
+});
+
+test("a project the person who asks may not open is not told, not even that it is there", async () => {
+  const got = await through({ thread: { scopeType: "task", scopeId: "tsk_1" }, over: "prj_9" });
+  assert.equal(got.project, undefined);
+  assert.ok(!got.all.includes("prj_9"));
+});
+
+test("a chat that names its project is not looked up, and a task in no project is told nothing", async () => {
+  const asked: unknown[] = [];
+  const own = await through({ thread: { projectId: "prj_1", folderId: "fld_1" }, over: "prj_9", page: page("Use tabs."), project: named, asked });
+  assert.deepEqual(asked, []);
+  assert.ok(!own.all.includes("prj_9"));
+  assert.equal((await through({ thread: { scopeType: "task", scopeId: "tsk_1" }, page: page("Use tabs.") })).project, undefined);
+});

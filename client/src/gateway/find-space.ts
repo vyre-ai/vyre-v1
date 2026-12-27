@@ -5,6 +5,7 @@
 //
 // The relay answers /__vyre/info.json for a name it holds ({ name, label, route, relay, online }) and, from rc.41, for a vyre.run name nobody holds ({ name, held: false }), both readable from
 // any page. A relay deployed before that sends no CORS header, so another page cannot read its answer: then only "something answered" is known and the name rule stands, marked unsure.
+import { sleep } from "../sleep.ts";
 import { probeDirectSpace, PROBE_TIMEOUT_MS, type ProbeOptions } from "./space-probe.ts";
 
 export type Found =
@@ -178,7 +179,7 @@ export function setQuietWaitsForTests(waits: readonly number[]): () => void {
 /** findSpace with the quiet retry every way in shares: no answer at all is asked again, twice, before anyone is told. A sure answer (direct, the relay's, none) is final at once. */
 export async function findSpaceQuietly(address: string, o: QuietOptions = {}): Promise<Found> {
   const waits = o.waits ?? quietWaits;
-  const wait = o.wait ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const wait = o.wait ?? sleep;
   let found = await findSpace(address, o);
   for (let i = 0; i < waits.length && found.kind === "offline"; i++) {
     o.onRetry?.(i + 1);

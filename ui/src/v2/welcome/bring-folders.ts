@@ -24,6 +24,13 @@ type Kind = "instructions" | "memory";
 export const isPage = (i: FolderItem): i is FolderItem & { kind: Kind } => i.kind === "instructions" || i.kind === "memory";
 /** Of a project folder only pages come: a skill saved for one project is not yet used in its chats. */
 const comes = (f: FoundFolder, i: FolderItem): boolean => isPage(i) || (i.kind === "skill" && f.kind === "you");
+
+/** What stands in these project folders and stays on the computer: their skills, and the instruction files in folders inside them (an older Mac app does not count those). */
+export interface StaysBehind { skills: number; inner: number }
+export const staysBehind = (folders: readonly FoundFolder[]): StaysBehind => folders.filter((f) => f.kind === "project").reduce(
+  (n, f) => ({ skills: n.skills + f.items.filter((i) => i.kind === "skill").length, inner: n.inner + (f.inner ?? 0) }),
+  { skills: 0, inner: 0 },
+);
 /** A hidden file of a skill stays, so neither does a tool server it brought (.mcp.json), which would run code. */
 const hidden = (path: string): boolean => path.split("/").some((part) => part.startsWith("."));
 
@@ -32,9 +39,9 @@ type Finder = { folders?: FolderFinder | undefined };
 /** Where it is on the computer: the Mac app's key is "folder:" and the whole path. */
 const rootOf = (f: FoundFolder): string => f.key.replace(/^folder:/, "");
 
-/** Every folder with something that can come. One the server makes no project of (Desktop, Documents) is not in it: it stays on the computer and is not shown. */
+/** Every folder with something that can come, or that has to be named because it stays. One the server makes no project of (Desktop, Documents) is not in it: it stays on the computer and is not shown. */
 async function look(finder: Finder): Promise<FoundFolder[]> {
-  return ((await finder.folders?.find()) ?? []).filter((f) => f.items.some((i) => comes(f, i)) && (f.kind === "you" || (f.kind === "project" && projectRoot(rootOf(f)) !== undefined)));
+  return ((await finder.folders?.find()) ?? []).filter((f) => (f.items.some((i) => comes(f, i) || i.kind === "skill") || !!f.inner) && (f.kind === "you" || (f.kind === "project" && projectRoot(rootOf(f)) !== undefined)));
 }
 
 /** The project folders that have something to bring. None when this Mac app is too old to look, or the look failed: the chats still come in. */
@@ -127,12 +134,15 @@ export interface FolderBringer {
   after(sessionKey: string, repo: SessionPayload["repo"]): Promise<void>;
   /** After the last chat: what did not get through is sent once more. False when something is still to come. */
   rest(): Promise<boolean>;
+  /** What is still to come waits for a license code: trying again now would not bring it. */
+  waits(): boolean;
 }
 
 /** Sends what the person looked at. What they use everywhere goes at once, so their agent knows how they work from the first minute. It never fails a chat; the server keeps one copy, so sending again is safe. */
 export async function folderBringer(finder: Finder & { now(): number }, call: Call, looked: Looked): Promise<FolderBringer> {
   const tried = new Set<string>(), sent = new Set<string>();
   const repos = new Map<string, SessionPayload["repo"]>();
+  const licensed = new Set<string>(); // refused only for want of a license code
   const send = async (folder: FoundFolder): Promise<void> => {
     tried.add(folder.key);
     try {
@@ -141,7 +151,10 @@ export async function folderBringer(finder: Finder & { now(): number }, call: Ca
       const repo = folder.kind === "you" ? {} : { repo: repos.get(folder.key) ?? { root: rootOf(folder) } };
       if (items.length) await call("sessions.import_folder", { consent: { previewedAt: looked.at, confirmedAt: Math.max(looked.at, finder.now()) }, ...repo, items });
       if (await bringSkills(call, folder, files)) sent.add(folder.key);
-    } catch {
+      licensed.delete(folder.key);
+    } catch (e) {
+      if ((e as { code?: unknown }).code === "permission.license_required") licensed.add(folder.key);
+      else licensed.delete(folder.key);
       return; // rest() says so, and the note on the device stays
     }
   };
@@ -165,5 +178,6 @@ export async function folderBringer(finder: Finder & { now(): number }, call: Ca
         return false; // the folders could not be looked for just now
       }
     },
+    waits: () => licensed.size > 0 && [...tried].every((key) => sent.has(key) || licensed.has(key)),
   };
 }

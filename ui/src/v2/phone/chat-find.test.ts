@@ -1,0 +1,38 @@
+// The phone's "Chats" after a move: the chats brought over are there, and a press goes on with one.
+import assert from "node:assert/strict";
+import test from "node:test";
+import { findPage, readChats } from "./chat-find.ts";
+import { viewFind } from "./find.ts";
+import { openHit } from "./send.ts";
+import type { SurfaceCtx } from "../surface.ts";
+
+const ROWS = [{ id: "ch_1", title: "Launch plan", at: 2, agents: [], people: [] }];
+const OLD = [{ id: "isc_1", title: "Garden quote", at: 1 }];
+const data = (reads: Record<string, unknown>, acts: unknown[] = []): SurfaceCtx["data"] => ({
+  get: async (q: string) => { if (reads[q] instanceof Error) throw reads[q]; return reads[q] ?? null; },
+  act: async (a: string, input: unknown) => { acts.push([a, input]); return { threadId: "th_new" }; },
+}) as unknown as SurfaceCtx["data"];
+
+test("the moved chats stand under Imported, and typing narrows them", async () => {
+  const d = data({ "phone.chats": ROWS, "phone.old_chats": OLD });
+  const chats = await readChats(d, true);
+  const all = await findPage(d, chats, "", true, 3);
+  assert.deepEqual(all.groups.map((g) => [g.kind, g.items.map((i) => i.t)]), [["Chats", ["Launch plan"]], ["Imported", ["Garden quote"]]]);
+  assert.deepEqual(all.groups[1]!.items[0]!.open, { kind: "imported", id: "isc_1" });
+  assert.deepEqual((await findPage(d, chats, "garden", true, 3)).groups.map((g) => g.kind), ["Imported"]);
+});
+
+test("when the moved chats cannot be read, the others still list and it says so", async () => {
+  const d = data({ "phone.chats": ROWS, "phone.old_chats": new Error("no") });
+  const page = await findPage(d, await readChats(d, true), "", true, 3);
+  assert.deepEqual(page.groups.map((g) => g.kind), ["Chats"]);
+  assert.match(viewFind(page, "", "Northwind"), /Imported chats could not be read\./);
+});
+
+test("pressing a moved chat goes on with it and opens it as a chat", async () => {
+  const acts: unknown[] = [], opened: unknown[] = [];
+  const ctx = { data: data({ "phone.assistant": { agentId: "agt_1" }, "session.space": { id: "spc_1" } }, acts), onOpen: (t: unknown) => opened.push(t) } as unknown as SurfaceCtx;
+  await openHit({ ctx: () => ctx, view: () => "find", failed: (_w, why) => assert.fail(why) }, { kind: "imported", id: "isc_1" });
+  assert.deepEqual(acts, [["phone.oldContinue", { conversationId: "isc_1", spaceId: "spc_1", agentId: "agt_1" }]]);
+  assert.deepEqual(opened, [{ kind: "chat", id: "th_new" }]);
+});

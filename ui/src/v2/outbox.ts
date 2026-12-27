@@ -1,6 +1,7 @@
 // Messages that have left the box and that the server does not have yet. Each one is kept on this device until the server answers, so a weak line, a reload or a
 // closed tab loses nothing: it is shown as "Sending" and sent again with the same key, which the server uses to post it once.
 import { isGoAhead } from "../../../lib/asked.ts";
+import { PICKED } from "../../../lib/choices.ts";
 import { refused } from "./forum/outbox.ts";
 
 export interface Unsent {
@@ -24,6 +25,8 @@ export interface Unsent {
   mark?: string;
   /** the message this one answers */
   replyTo?: string;
+  /** the words in it that came from a pressed option: the agent's, whatever is written beside them */
+  picked?: string;
 }
 type Disk = { getItem(k: string): string | null; setItem(k: string, v: string): void };
 
@@ -126,7 +129,10 @@ export function takeOld(thread: string, me: string, now: number): string[] {
 }
 
 /** Saves it, or saves what is now known about it (the chat it goes to). */
-export const keep = (e: Unsent): boolean => save([...all().filter((x) => x.key !== e.key), e]);
+export const keep = (e: Unsent): boolean => save([...all().filter((x) => x.key !== e.key), marked(e)]);
+/** A press remembers which words were the option's, also when it takes the place of one that did not get through. */
+const marked = (e: Unsent): Unsent =>
+  e.picked || !e.key.startsWith(PICKED) ? e : { ...e, picked: all().find((x) => x.me === e.me && x.thread === e.thread && x.picked && e.text.includes(x.picked))?.picked ?? e.text };
 
 /** True while the same words to the same chat are still on their way: with the words left in the box, a second press must not say them twice. */
 export const onItsWay = (e: Unsent): boolean =>
@@ -157,10 +163,18 @@ export const letGo = (box: string, me: string): void => {
 };
 
 /** Writes words down in place of older ones waiting for the same box: those had come back into it, so what is sent from it now replaces them. */
-export const replace = (e: Unsent): boolean => (letGo(e.from ?? e.thread, e.me), keep(e));
+export const replace = (e: Unsent): boolean => {
+  const m = marked(e);
+  letGo(e.from ?? e.thread, e.me);
+  return keep(m);
+};
 
-/** The key to send these words with: the old one when they are words that did not get through, because only the answer may have been lost and the server then still posts them once. */
-export const keyFor = (me: string, thread: string, text: string): string => again(me, thread, text)?.key ?? newKey();
+/** Whether these words hold an option that was pressed and came back into this box: then they are not the person's own order, whatever is written beside them. */
+export const isPress = (me: string, box: string, text: string): boolean => waiting(box, me).some((e) => !!e.picked && text.includes(e.picked));
+
+/** The key to send these words with: the old one when they are words that did not get through, because only the answer may have been lost and the server then still posts them once. The key of a pressed option says that it was pressed: the words are the agent's. */
+export const keyFor = (me: string, thread: string, text: string, pressed = false): string =>
+  again(me, thread, text)?.key ?? (pressed || isPress(me, thread, text) ? PICKED : "") + newKey();
 
 /** Keeps the message, sends it, and forgets it once the server has answered (a refusal too: then the words go back to the box). */
 export async function deliver(e: Unsent, post: (e: Unsent) => Promise<boolean>): Promise<boolean> {
@@ -174,8 +188,12 @@ export async function deliver(e: Unsent, post: (e: Unsent) => Promise<boolean>):
     if (ok) arrivedNow({ ...e, from: box });
     return ok;
   } catch (err) {
-    if (refused(err)) forget(e.key);
-    else if (!leaving) keep({ ...e, ...(e.thread === box ? {} : { from: box }), held: true });
+    if (refused(err)) {
+      const m = marked(e);
+      forget(e.key);
+      // back in the box they are still the agent's words: written down as a press that has not been sent
+      if (m.picked) keep({ ...m, key: PICKED + newKey(), held: true });
+    } else if (!leaving) keep({ ...e, ...(e.thread === box ? {} : { from: box }), held: true });
     stopped.forEach((f) => f(e));
     throw err;
   } finally {

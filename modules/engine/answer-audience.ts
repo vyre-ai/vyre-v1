@@ -99,7 +99,7 @@ export async function screenAnswer(
   if (q.reply.trim() === "") return { body: "", withheld: true, closed };
   // closed to this person too: nothing of the answer goes anywhere
   const shut = closedToAsker(d, closed, q.asker);
-  if (shut.length > 0) return { body: shut.some((r) => r.others) ? NOT_FOR_YOU : NOT_ANY_MORE, withheld: true, closed };
+  if (shut.length > 0) return { body: shut.some((r) => r.others || r.askers) ? NOT_FOR_YOU : NOT_ANY_MORE, withheld: true, closed };
   await sendPrivately(d, q);
   return { body: PRIVATELY, withheld: true, closed };
 }

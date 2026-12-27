@@ -10,11 +10,13 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "forum.feed": Handler<"forum.feed", X>;
   "forum.file": Handler<"forum.file", X>;
   "forum.follow": Handler<"forum.follow", X>;
+  "forum.from_chat": Handler<"forum.from_chat", X>;
   "forum.get": Handler<"forum.get", X>;
   "forum.post": Handler<"forum.post", X>;
   "forum.react": Handler<"forum.react", X>;
   "forum.reply": Handler<"forum.reply", X>;
   "forum.show": Handler<"forum.show", X>;
+  "forum.take_back": Handler<"forum.take_back", X>;
   "forum.take_skill": Handler<"forum.take_skill", X>;
   "forum.topics": Handler<"forum.topics", X>;
 }

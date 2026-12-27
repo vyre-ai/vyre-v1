@@ -38,6 +38,20 @@ test("the approval card: a label is one line, and its buttons and boxes fit a fi
   assert.equal(await s.page.evaluate(`getComputedStyle(document.querySelector(".qown")).fontSize`), "16px", "a smaller box makes an iPhone zoom in");
 });
 
+test("the next steps under an answer are words side by side: each fits a finger, a long one wraps, and the line under it stays close to the word", async () => {
+  const long = "Send the whole list to everybody in the team and tell them that it is new";
+  type Pressed = { top: number; h: number; right: number; border: string; bg: string };
+  const drawn = async (...options: string[]): Promise<Pressed[]> => {
+    const s = await show(viewThread(chat([{ k: "m", by: "agt_q", at: "", t: "Which one?\n\n```choices\n" + options.join("\n") + "\n```\n" }]), {}, "", people));
+    return s.page.evaluate<Pressed[]>(`[...document.querySelectorAll("[data-act=pick-option]")].map((e) => { const r = e.getBoundingClientRect(), c = getComputedStyle(e); return { top: Math.round(r.top), h: Math.round(r.height), right: Math.round(r.right), border: c.boxShadow, bg: c.backgroundPositionY }; })`);
+  };
+  const at = [...(await drawn("Contacts", "My email")), ...(await drawn(long))]; // only the newest answer has buttons, and at most two
+  assert.equal(at.length, 3);
+  assert.equal(at[0]!.top, at[1]!.top, "side by side");
+  assert.ok(at[2]!.h > at[0]!.h && at[2]!.right <= 360, JSON.stringify(at[2]));
+  for (const b of at) assert.ok(b.h >= 44 && b.border === "none" && /6px/.test(b.bg), JSON.stringify(b));
+});
+
 test("the buttons between messages fit a finger", async () => {
   const s = await show(viewThread({ ...chat([{ k: "note", t: "Mira started a thread", to: "thr_2" }, { k: "settled", by: "agt_q", t: "Inbox check ran", m: "", body: ["8 new"] }, { k: "m", id: "m1", by: "usr_me", at: "", t: "@Clara hello" }]), absent: { thread: "thr_1", message: "m1", agents: ["agt_c"], mayAdd: true } } as never, {}, "", people));
   const all = await s.page.evaluate<number[]>(heights("button.nt, .se-h, .nt.ab .hb-b"));

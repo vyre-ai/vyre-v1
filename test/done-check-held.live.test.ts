@@ -20,24 +20,28 @@ test("a closed project's name is not in the line under an answer that was sent p
     const projectId = secret.project?.projectId ?? secret.projectId;
     await c("access.audience_set", { resource: { type: "record", id: secret.recordId }, audience: "added" });
     const closed = (await c("tasks.create", { title: "Limit is 310k", assigned: { kind: "agent", id: await make("Diary", "me") } })).task.id;
-    const calls = [
-      ["tasks_get", { taskId: closed }],
-      ["projects_members_set", { projectId, principal: "agt_nobody", ...key() }],
-    ].flatMap(([name, args]) => [{ name: "tool_search", args: { query: name } }, { name, args }]);
+    const steps = (name: string, args: J): J[] => [{ name: "tool_search", args: { query: name } }, { name, args }];
+    const look = steps("tasks_get", { taskId: closed });
+    const add = steps("projects_members_set", { projectId, principal: "agt_nobody", ...key() });
     v.script.shift = () => {
       const ms: J[] = JSON.parse(v.requests.at(-1) ?? "{}").messages ?? [];
       const at = ms.findLastIndex((m) => m.role === "user" && JSON.stringify(m.content ?? "").includes("GO:"));
       if (at < 0) return { text: "{}" };
-      const next = calls[ms.slice(at).filter((m) => m.role === "tool").length];
-      return next ? { tool: next } : { text: SAID };
+      const looks = JSON.stringify(ms[at].content).includes("GO: look");
+      const next = (looks ? look : add)[ms.slice(at).filter((m) => m.role === "tool").length];
+      return next ? { tool: next } : { text: looks ? "I read the task." : SAID };
     };
     const threadId = (await c("chat.start", { kind: "chat", agentIds: [hand] })).thread.threadId;
     await c("threads.set_mode", { threadId, mode: "never" });
+    const agentSaid = async (th: string, token: string): Promise<J[]> => (await c("chat.messages.list", { threadId: th }, token)).messages.filter((m: J) => m.author.kind === "agent");
+    // it reads the closed task while the owner is alone with it: with Noah there it is not given the task at all
+    await c("chat.post", { threadId, body: "GO: look at the task", mentions: [{ kind: "agent", id: hand }] });
+    await pumped(d, "it read the task", async () => ((await agentSaid(threadId, owner.token)).some((m) => m.body === "I read the task.") ? true : null));
+    assert.ok(v.requests.some((r: string) => r.includes("Limit is 310k")), "the agent did read it");
     await c("threads.members.add", { threadId, personId: noah.id });
     assert.equal((await as(d, noah.token)("projects.get" as never, { projectId } as never)).status, 404, "Noah can not open the project");
     await c("chat.post", { threadId, body: "GO: please do it", mentions: [{ kind: "agent", id: hand }] });
-    const agentSaid = async (th: string, token: string): Promise<J[]> => (await c("chat.messages.list", { threadId: th }, token)).messages.filter((m: J) => m.author.kind === "agent");
-    await pumped(d, "the answer", async () => ((await agentSaid(threadId, noah.token)).some((m) => m.body !== "") ? true : null));
+    await pumped(d, "the answer", async () => ((await agentSaid(threadId, noah.token)).some((m) => m.body !== "" && m.body !== "I read the task.") ? true : null));
     assert.ok(!JSON.stringify(await agentSaid(threadId, noah.token)).includes("Merger"), "Noah reads the name nowhere");
     // the same key gives the chat the answer went to
     const own = (await c("chat.start", { kind: "chat", agentIds: [hand], title: "Private answers", idempotencyKey: `private-answers:${threadId}:${hand}:${owner.id ?? owner.personId}` })).thread.threadId;

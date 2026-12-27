@@ -10,6 +10,8 @@ const ID = /^[A-Za-z0-9_.-]{1,128}$/;
 /** What a kind and id name: the open link's own mapping, else the subject router's (any type a place shows). */
 function ofKind(kind: string, id: string, at?: string): OpenTarget | null {
   if (!KIND.test(kind) || !ID.test(id)) return null;
+  // a chat brought from another app is no thread: it opens on its own saved page
+  if (id.startsWith("isc_") && (kind === "chat" || kind === "thread")) return { subject: { type: "imported", id } };
   // a knowledge page has a screen of its own (the one the Knowledge list opens when a row is pressed); a computer is a row on the Console's Computers page (the page opens, the row is not picked)
   if (kind === "knowledge") return { screen: "files.knowledge", args: { v: "page", pageId: id } };
   if (kind === "machine") return { screen: "console.machines" };
@@ -31,6 +33,12 @@ const sameOrigin = (a: string, origins: readonly string[]): boolean => {
     return false;
   }
 };
+
+/** The chat, and the message in it, that a source link of memory names: /chats/<chat>, with #<message> or ?m=<message>. It has no web address in front, so it is always this Space's own. */
+export function chatOfSource(link: string): OpenTarget | null {
+  const m = /^\/chats\/([A-Za-z0-9_.-]{1,128})(?:(?:#|\?m=)([A-Za-z0-9_.-]{1,128}))?$/.exec(link);
+  return m === null ? null : ofKind("thread", m[1]!, m[2]);
+}
 
 /** The thing a pasted address of one of `origins` (this Space's web addresses) names, else null. Words around an address make it a message, not a link. */
 export function resolveSpaceLink(text: string, origins: readonly string[]): OpenTarget | null {

@@ -91,6 +91,7 @@ import { useEscapeLayer } from "../../../../../../ui/src/Overlay/escape.ts";
 import { useNoticeLive } from "../../../shell/noticeslot/use-notice.ts";
 import type { CommandEnv } from "./commands.ts";
 import { parseSlash } from "../../../../../../lib/chat-commands.ts";
+import { PICKED } from "../../../../../../lib/choices.ts";
 import { agentForPerson } from "../../../../../../lib/words/agent-name.ts";
 import { pluginNames } from "./commands.ts";
 import { composerSuggest, previewOf } from "./suggest.ts";
@@ -1120,11 +1121,12 @@ function ConversationView(): ReactElement {
       submit({ text, chips: [], files: [], folder: null, links: [], refs: [], mode: "queue", answers: "" }, "queue"),
   });
 
-  const submit = (payload: ComposerSend, kind: SendKind): void => {
+  /** `pressed`: an option the agent offered. Its words are only ever posted: they run no command and steer no helper. */
+  const submit = (payload: ComposerSend, kind: SendKind, pressed = false): void => {
     // a slash command is not a message: it runs, and nothing is posted (a name that is not a command is an ordinary message)
     setCard(null); // the next send closes the card; a new command opens its own
     closeAsides();
-    const route = payload.files.length === 0 ? routeAt(payload.text, atNodes, otherFirsts) : null;
+    const route = payload.files.length === 0 && !pressed ? routeAt(payload.text, atNodes, otherFirsts) : null;
     // the box empties itself when a message is sent: when nothing was sent, the words are put back, so they are never lost
     // what the person has typed since is never overwritten: the words that were not sent go in front of it
     const keepWords = (): void => {
@@ -1184,14 +1186,14 @@ function ConversationView(): ReactElement {
       );
       return;
     }
-    if (payload.files.length === 0 && parseSlash(payload.text, pluginNames(data.pluginCommands?.())) !== null) {
+    if (payload.files.length === 0 && !pressed && parseSlash(payload.text, pluginNames(data.pluginCommands?.())) !== null) {
       unsay();
       setTyped("");
       void runSlash(payload.text, commandEnv());
       return;
     }
     setSentOnPage((n) => n + 1); // sending brings the person's own message (and the reply after it) into view, wherever the feed was scrolled
-    const key = data.newKey();
+    const key = (pressed ? PICKED : "") + data.newKey();
     const mentions = mentionsIn(payload.text, data.directory);
     const refs = act.sendRefs(payload);
     const files = payload.files.map((f) => ({
@@ -1226,8 +1228,8 @@ function ConversationView(): ReactElement {
   };
 
   const found = finding ? findMatches(win.rows, query) : [];
-  // the message a search result or a fork's link opened on is marked like the current find match, for a few seconds
-  const matches = finding ? found : focusId !== null && all.some((m) => m.messageId === focusId) ? [focusId] : [];
+  // the message a search result or a fork's link opened on is marked like the current find match, for a few seconds. Only once it is drawn: the chat goes to it one time, and before that there is nothing to go to
+  const matches = finding ? found : focusId !== null && win.rows.some((m) => m.messageId === focusId) ? [focusId] : [];
   const activeId = finding ? (found.length > 0 ? found[Math.min(matchAt, found.length - 1)] : undefined) : matches[0];
   // in the order the chat reads: a reply being written sits after the message that started it, before what was sent while it writes
   const timelineMessages = byOrder([
@@ -1793,7 +1795,7 @@ function ConversationView(): ReactElement {
         },
       ),
     reply: (text) =>
-      submit({ text, chips: [], files: [], folder: null, links: [], refs: [], mode: "queue", answers: "" }, "queue"),
+      submit({ text, chips: [], files: [], folder: null, links: [], refs: [], mode: "queue", answers: "" }, "queue", true),
     approvePlan: (planId) =>
       void act
         .approvePlan(data, planId)
@@ -2903,10 +2905,15 @@ function ScrollToMessage({ id }: { id: string }): null {
     if (Platform.OS !== "web") return;
     const doc = (
       globalThis as unknown as {
-        document?: { querySelector(s: string): { scrollIntoView?: (o: object) => void } | null };
+        document?: {
+          querySelector(s: string): { scrollIntoView?: (o: object) => void; dispatchEvent?: (e: Event) => void } | null;
+        };
       }
     ).document;
-    doc?.querySelector(`[data-testid="msg-${id}"]`)?.scrollIntoView?.({ block: "center" });
+    const row = doc?.querySelector(`[data-testid="msg-${id}"]`);
+    // the person asked to go here: without this the feed takes the move for its own and goes back to the end
+    row?.dispatchEvent?.(new Event("vyre-restore", { bubbles: true }));
+    row?.scrollIntoView?.({ block: "center" });
   }, [id]);
   return null;
 }

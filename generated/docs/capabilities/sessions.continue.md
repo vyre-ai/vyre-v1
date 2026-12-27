@@ -1,6 +1,6 @@
 # sessions.continue
 
-Start a separate live Vyre chat linked to an immutable imported conversation; it never writes back to the local provider store
+Go on with an imported session in a new Vyre chat; the original is never changed
 
 | | |
 |---|---|

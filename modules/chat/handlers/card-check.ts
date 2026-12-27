@@ -46,6 +46,7 @@ async function closedTo(ctx: ChatCtx, threadId: string, asker: string, reads: Pa
       call: (cap, i) => (call ? call(cap, i) : Promise.reject(new Error("no way to ask who reads this chat"))),
       ...(ctx.mayAll ? { mayAll: ctx.mayAll.bind(ctx) } : {}),
       ...(ctx.readsChat ? { readsChat: ctx.readsChat.bind(ctx) } : {}),
+      ...(ctx.nothingMissing ? { nothingMissing: ctx.nothingMissing.bind(ctx) } : {}),
       ...(ctx.everyone ? { everyone: ctx.everyone.bind(ctx) } : {}),
     },
     reads,

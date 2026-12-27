@@ -758,6 +758,7 @@ export function createPeopleExtras(
       get runEvents() {
         return d.events?.() ?? undefined;
       },
+      filesWholeForAgents: async (fileIds: string[]): Promise<boolean> => (await d.call("files.whole_for_agents", { fileIds })) === true,
       runChats: {
         of(runId: string): string | null {
           const snap = d.access();

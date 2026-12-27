@@ -1,6 +1,7 @@
 // Which of the things an agent read may somebody in a chat not open (agent-visibility gap 6). One rule for the two places that show an agent's words to others: the answer and its unfinished
 // words (modules/engine/answer-audience.ts) and the cards the agent puts in the chat itself, a question or a plan (modules/chat). A check that cannot be made counts everything as closed.
 import { chatAudience } from "./audience.ts";
+import type { Audience } from "./audience.ts";
 
 export interface Thing {
   type: string;
@@ -11,10 +12,14 @@ export interface ClosedDeps {
   call(cap: string, input: unknown, as?: string): Promise<unknown>;
   /** May every one of these people do this on this resource (each on their own grants)? */
   mayAll?(people: readonly string[], action: { perm: string | null; level: "view" | "use" | "edit" | "manage" }, resource: Thing): boolean;
+  /** Does nobody of these people open this record with a field missing that one of `askers` sees, or any field when there are none (host/src/daemon/whole-record.ts)? Whether they open it is not asked here: mayAll does that. */
+  nothingMissing?(people: readonly string[], record: Thing, askers: readonly string[]): boolean;
   /** May every one of these people read this chat or channel, by the chat's own rule? A closed channel has its own list, and mayAll does not know it. */
   readsChat?(people: readonly string[], chat: Thing): boolean;
   /** Every active person of the company, whoever asks. Throws while that is not known. */
   everyone?(): readonly string[];
+  /** Before each thing of a long list: a moment for everybody else who waits for the server. */
+  turn?(): Promise<void>;
 }
 
 /**
@@ -22,8 +27,13 @@ export interface ClosedDeps {
  * Never an empty list: a chat always has a reader, so nobody found means the question was not answered. Who is in the company comes from the door, because a list a caller asks for holds only
  * whom that caller may see: for a service or a guest that is a few people, or none.
  */
-async function readersOf(d: ClosedDeps, threadId: string, asker: string): Promise<string[] | null> {
-  const a = await chatAudience((cap, input) => d.call(cap, input, asker), threadId);
+export async function readersOf(d: ClosedDeps, threadId: string, asker: string): Promise<string[] | null> {
+  return readersIn(d, await audienceOf(d, threadId, asker), threadId);
+}
+
+const audienceOf = (d: ClosedDeps, threadId: string, asker: string): Promise<Audience> => chatAudience((cap, input) => d.call(cap, input, asker), threadId);
+
+function readersIn(d: ClosedDeps, a: Audience, threadId: string): string[] | null {
   const known = (people: readonly string[]): string[] | null => (people.length > 0 ? [...new Set(people)] : null);
   if (!a.space && a.project === undefined) return known(a.people);
   if (!d.everyone || !d.mayAll) return null;
@@ -70,12 +80,15 @@ const CHATS: ReadonlySet<string> = new Set(["thread", "channel"]);
 const opensIt = (d: ClosedDeps, people: readonly string[], r: Thing): boolean =>
   r.type !== "skill" && d.mayAll?.(people, { perm: null, level: "view" }, r) === true && (!CHATS.has(r.type) || d.readsChat?.(people, r) === true);
 
-/** `others`: it was read for somebody else. `opened`: the person asking could open it when it was read for them. In both cases they are asked about like everybody else: it may be closed to them now. */
-export type Held = Thing & { others?: boolean; opened?: boolean };
-const askerToo = (r: Held): boolean => r.others === true || r.opened === true;
+/** `others`: it was read for somebody else. `opened`: the person asking could open it when it was read for them. In both cases they are asked about like everybody else: it may be closed to them now. `askers`: everybody it was read for, when that is somebody else too. */
+export type Held = Thing & { others?: boolean; opened?: boolean; askers?: readonly string[] };
+/** Do they all see what the agent saw of this record? A field hidden from somebody closes it, unless nobody it was read for sees that field either. */
+const seeAll = (d: ClosedDeps, people: readonly string[], r: Held, asker: string): boolean =>
+  r.type !== "record" || d.nothingMissing?.(people, r, r.askers ?? (r.others === true ? [] : [asker])) === true;
+const askerToo = (r: Held): boolean => r.others === true || r.opened === true || r.askers !== undefined;
 
 /** The ones that are closed to the person asking now. Then not even a private answer may carry them. */
-export const closedToAsker = <R extends Held>(d: ClosedDeps, closed: readonly R[], asker: string): R[] => closed.filter((r) => askerToo(r) && !opensIt(d, [asker], r));
+export const closedToAsker = <R extends Held>(d: ClosedDeps, closed: readonly R[], asker: string): R[] => closed.filter((r) => askerToo(r) && !(opensIt(d, [asker], r) && seeAll(d, [asker], r, asker)));
 
 /** Those of `people` who are asked about for this read: not the person it was read for, unless it can be closed to them. */
 export const judgedOf = (r: Held, people: readonly string[], asker: string): string[] => people.filter((p) => p !== asker || askerToo(r));
@@ -88,18 +101,24 @@ export async function closedReads<R extends Held>(
   judged: (readers: readonly string[]) => readonly R[] = () => reads,
 ): Promise<R[]> {
   if (reads.length === 0) return [];
-  const readers = await readersOf(d, q.threadId, q.asker);
+  const a = await audienceOf(d, q.threadId, q.asker);
+  const readers = readersIn(d, a, q.threadId);
   if (readers === null || !d.mayAll) return [...reads]; // who reads the chat, or what they may open, cannot be known: never share
   const all = [...new Set([...readers, q.asker])];
+  // The record a comment is on is judged for the people of the chat alone: whoever else reads the comment has opened the record. Not "who may open it" from the list of the company: somebody who
+  // is given only some rows can open it, and the check by its id says no (kernel authorize: a row filter needs the row). Opening it is not seeing every field, so that is asked for all of them.
+  const chat = [...new Set([...a.people, q.asker])];
   const closed: R[] = [];
   for (const r of judged(readers)) {
-    if (await closedFor(d, r, judgedOf(r, all, q.asker), q.asker)) closed.push(r);
+    if (d.turn) await d.turn();
+    const own = a.record !== undefined && r.type === "record" && r.id === a.record;
+    if ((await closedFor(d, r, judgedOf(r, own ? chat : all, q.asker), q.asker)) || (own && !seeAll(d, judgedOf(r, all, q.asker), r, q.asker))) closed.push(r);
   }
   return closed;
 }
 
 /** May one of these people not open this thing? A check that cannot be made says yes. */
-export async function closedFor(d: ClosedDeps, r: Thing, readers: readonly string[], asker: string): Promise<boolean> {
+export async function closedFor(d: ClosedDeps, r: Held, readers: readonly string[], asker: string): Promise<boolean> {
   if (readers.length === 0) return false;
   if (r.type === "*" || !d.mayAll) return true;
   // a read in an agent's own Space browser profile (a chrome tool with no computer named): shared with the readers who could have got the same by asking the agent themselves (lead, 12 Nov;
@@ -107,5 +126,5 @@ export async function closedFor(d: ClosedDeps, r: Thing, readers: readonly strin
   // pass for every reader. A private agent or an Assistant (personal) is asked by its person alone, so its answers stay private. Watching the live view is a different question (sbrowser/policy.ts).
   // A skill in an agent's own library, named by the agent, is as open as that: whoever may ask the agent can hear it.
   if (r.type === "browser_profile" || r.type === "agent_skill") return !(await allMayAsk(d, readers, asker, String(r.id ?? "")));
-  return !opensIt(d, readers, r);
+  return !(opensIt(d, readers, r) && seeAll(d, readers, r, asker));
 }

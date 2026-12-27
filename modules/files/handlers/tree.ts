@@ -1343,8 +1343,8 @@ async function filesList(
     folderRows = [];
   }
   if (q !== "") {
-    fileRows = fileRows.filter((row) => String(row.name).toLowerCase().includes(q));
-    folderRows = folderRows.filter((row) => String(row.name).toLowerCase().includes(q));
+    fileRows = fileRows.filter((row) => hasWords(row, q));
+    folderRows = folderRows.filter((row) => hasWords(row, q));
   }
 
   // Listing a container is not permission to reveal every child in it. Children
@@ -1438,7 +1438,7 @@ function searchRows(ctx: Ctx, section: string | undefined, q: string): { folders
   const args = section === "personal" ? [String(ensurePersonal(ctx).id)] : [];
   const files = many(ctx, `${down} SELECT f.* FROM files_file f JOIN down ON down.id = f.folder_id WHERE f.deleted_at IS NULL ORDER BY f.updated_at DESC`, ...args);
   const folders = q === "" ? [] : many(ctx, `${down} SELECT d.* FROM files_folder d JOIN down ON down.id = d.id WHERE d.parent_id IS NOT NULL ORDER BY d.updated_at DESC`, ...args);
-  const named = (row: Row): boolean => String(row.name).toLowerCase().includes(q);
+  const named = (row: Row): boolean => hasWords(row, q);
   return { folders: folders.filter(named), files: files.filter(named).slice(0, DEEP_MAX) };
 }
 
@@ -1761,6 +1761,12 @@ async function folderGet(ctx: Ctx, input: unknown): Promise<{ folder: FolderOut 
   return { folder: folderOut(ctx, mustFolder(ctx, reqStr(ctx, o, "folderId"))) };
 }
 
+/** A search finds a name that holds every word typed, in any order: "terms supplier" finds "Supplier terms". `q` is already lower case. */
+function hasWords(row: { name?: unknown }, q: string): boolean {
+  const name = String(row.name).toLowerCase();
+  return q.split(/\s+/).every((word) => name.includes(word));
+}
+
 const inHomes = (row: { path?: unknown }): number => Number(String(row.path).startsWith("Agents/"));
 function closeness(row: { name?: unknown }, q: string): number {
   const name = String(row.name).toLowerCase();
@@ -1779,7 +1785,7 @@ async function folderSearch(ctx: Ctx, input: unknown): Promise<{ folders: Folder
   if (!q) return { folders: [] };
   const rows = many(ctx, "SELECT * FROM files_folder WHERE deleted_at IS NULL")
     .filter((row) => {
-      if (!String(row.name).toLowerCase().includes(q)) return false;
+      if (!hasWords(row, q)) return false;
       const path = String(row.path);
       const inChannels = path === "Channels" || path.startsWith("Channels/");
       if (scope === "channels") return inChannels;

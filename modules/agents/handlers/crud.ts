@@ -663,7 +663,7 @@ export async function update(ctx: AgentsCtx, input: { agentId: string; patch: Re
     ...(versionId !== undefined ? { versionId } : {}),
     by: by(ctx),
   });
-  announceName(ctx, a.id, res.fields);
+  announceName(ctx, a, res.fields);
   return { agent: agentOut(agentBy(ctx.db, a.id)!, now) };
 }
 
@@ -1247,7 +1247,7 @@ export async function restoreVersion(ctx: AgentsCtx, input: { agentId: string; v
       at: now,
     });
   ctx.emit("agent.config_changed", a.id, { agentId: a.id, fields, versionId: restoredId, by: by(ctx) });
-  announceName(ctx, a.id, fields);
+  announceName(ctx, a, fields);
   return { agent: agentOut(agentBy(ctx.db, a.id)!, now) };
 }
 
@@ -1626,7 +1626,7 @@ export async function onFileVersion(ctx: AgentsCtx, event: FileVersionEvent): Pr
   const fields = changedFields(a.config, checked.config);
   storeConfig(ctx.db, a.id, { name: checked.config.name, text, config: checked.config, versionId, at: ctx.now() });
   ctx.emit("agent.config_changed", a.id, { agentId: a.id, fields, versionId, by: who });
-  announceName(ctx, a.id, fields);
+  announceName(ctx, a, fields);
   return [a.id];
 }
 
@@ -1846,10 +1846,10 @@ export async function upgradeStarterAgentMd(ctx: AgentsCtx): Promise<string[]> {
 }
 
 /** The agent's name changed: access gives its principal the new name (agent.renamed), so the people directory never shows an old one. */
-function announceName(ctx: AgentsCtx, agentId: string, fields: readonly string[]): void {
+function announceName(ctx: AgentsCtx, before: AgentRec, fields: readonly string[]): void {
   if (!fields.includes("name")) return;
-  const a = agentBy(ctx.db, agentId);
-  if (a) ctx.emit("agent.renamed", a.id, { agentId: a.id, name: a.name });
+  const a = agentBy(ctx.db, before.id);
+  if (a) ctx.emit("agent.renamed", a.id, { agentId: a.id, name: a.name, was: before.name });
 }
 
 /**

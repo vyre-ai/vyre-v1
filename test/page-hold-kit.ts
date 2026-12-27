@@ -10,9 +10,9 @@ import { mailArrives } from "./mail-arrives-kit.ts";
 export type Row = Record<string, any>; // standard-ok: answers of many calls, read loosely as a client would
 
 /** Boots the server and gives back the calls the tests are written in. `sayIn` posts and waits until `done` or a question; `go` waits for the tool's answer. */
-export async function pageWorld(t: TestContext) {
+export async function pageWorld(t: TestContext, extra: Parameters<typeof boot>[3] = {}) {
   const dir = seededDir();
-  const d = await boot(dir, standIn, undefined, { now: () => Date.now() });
+  const d = await boot(dir, standIn, undefined, { now: () => Date.now(), ...extra });
   t.after(async () => {
     await d.stop();
     fs.rmSync(dir, { recursive: true, force: true });
@@ -27,7 +27,7 @@ export async function pageWorld(t: TestContext) {
         db.close();
       }
     }
-    return [];
+    throw new Error(`no table ${table}: a count of nothing would pass for nothing made`);
   };
   let n = 0;
   const ok = async (cap: string, input: Record<string, unknown>): Promise<Row> => {

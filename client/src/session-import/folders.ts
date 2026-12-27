@@ -26,6 +26,8 @@ export interface FoundFolder {
   /** The session keys of its chats, newest first. */
   chats: string[];
   items: FolderItem[];
+  /** Instruction files in folders inside a project. They are not brought over; only their number is known. */
+  inner?: number;
 }
 export interface FolderText {
   /** The file name; for a skill, its place inside the skill. */

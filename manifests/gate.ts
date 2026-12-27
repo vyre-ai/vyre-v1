@@ -274,6 +274,8 @@ export default defineManifest({
           threadId: t.opt(id.thread),
           step: t.opt(stepRef),
           closedWords: t.opt(t.bool()),
+          // the facts from memory that brought that question: the card names them
+          closedFacts: t.opt(t.arr(t.str())),
           // what started the call, when it was not a person's own press (a push): the rule is judged as for anything that is not a person
           origin: t.opt(t.str()),
           // Ask the person (docs/ask-the-person.md): an agent asked the person this runs as (principal); only that person approves it, and the card names the agent and what happens. `named`: the card says what this very call does, not what the action does in general.
@@ -521,6 +523,8 @@ export default defineManifest({
           ends: t.opt(t.enm("none", "sent", "all")),
           // the person edited this message: only take back what it asked for
           takeBack: t.opt(t.bool()),
+          // the message is an option an agent offered, pressed: it only ends earlier orders
+          pressed: t.opt(t.bool()),
           since: t.opt(
             t.ts({
               description:

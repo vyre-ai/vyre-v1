@@ -36,6 +36,8 @@ export interface ForumCtx {
   /** The bytes of files on posts; only this module opens them. */
   blobs: Blobs;
   authorize?(action: { perm: string | null; level: "view" }, resource: { type: string; id: string | null }): { effect: string };
+  /** The door has checked this post or reply: more people may read it than saw where it was written. */
+  postsWide?: boolean;
   /** Each person on their own grants, whoever is acting for them. */
   mayAll?(people: string[], action: { perm: string | null; level: "view" }, resource: { type: string; id: string | null }): boolean;
   /** This agent working for this person, each on their own grants. */
@@ -43,6 +45,7 @@ export interface ForumCtx {
   emit(name: string, subject: string, payload: unknown, opts?: { vis?: string }): unknown;
   call(cap: string, input: unknown): Promise<unknown>;
   readsChat?: ClosedCtx["readsChat"];
+  nothingMissing?: ClosedCtx["nothingMissing"];
   everyone?(): readonly string[];
   members?(): readonly string[];
   log?: { warn(msg: string, attrs?: Record<string, unknown>): void };
@@ -166,6 +169,14 @@ export function given(ctx: ForumCtx, rows: readonly PostRow[]): void {
   }
 }
 
+/** Every post that was taken back, and all that was answered under one: nobody reads these. */
+export function gone(ctx: ForumCtx): string[] {
+  const rows = ctx.db.all(
+    "WITH RECURSIVE gone AS (SELECT id FROM forum_post WHERE taken_at IS NOT NULL UNION SELECT p.id FROM gone g CROSS JOIN forum_post p ON p.parent_id = g.id) SELECT id FROM gone",
+  ) as { id: string }[];
+  return rows.map((r) => r.id);
+}
+
 export function maySee(r: PostRow, may: Reach): boolean {
   if (r.topic_id) return may.topic(r.topic_id);
   if (r.place === "everyone") return may.everyone;
@@ -177,7 +188,7 @@ export function maySee(r: PostRow, may: Reach): boolean {
 export async function visible(ctx: ForumCtx, postId: string): Promise<PostRow> {
   const may = await reach(ctx);
   const r = ctx.db.all("SELECT * FROM forum_post WHERE id = ?", postId)[0] as PostRow | undefined;
-  if (!r || !maySee(r, may)) raise(ctx, "validation.not_found", NO_POST);
+  if (!r || !maySee(r, may) || gone(ctx).includes(r.id)) raise(ctx, "validation.not_found", NO_POST);
   return r;
 }
 
@@ -199,7 +210,7 @@ async function threadProject(ctx: ForumCtx): Promise<string | null> {
 
 /** Refuse a write that would be read by more people than the writer learned it from. A person at their own screen is their own source. */
 export async function mayWriteTo(ctx: ForumCtx, to: Where): Promise<void> {
-  if (!agentBound(ctx) || to.place === "me") return;
+  if (!agentBound(ctx) || to.place === "me" || ctx.postsWide === true) return;
   if (to.place === "project" && to.projectId === (await threadProject(ctx))) return;
   raise(
     ctx,

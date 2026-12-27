@@ -50,6 +50,8 @@ export interface MemCtx {
   ): boolean;
   /** May every one of these people read this chat or channel, by the chat's own rule? Absent: nobody is known to. */
   readsChat?(people: readonly string[], chat: { type: string; id: string | null }): boolean;
+  /** Does nobody of these people open this record with a field missing that one of `askers` sees (lib/answer-closed.ts)? Absent: no record counts as whole. */
+  nothingMissing?(people: readonly string[], record: { type: string; id: string | null }, askers: readonly string[]): boolean;
   /** every active person of the company (the host supplies it); throws while the list is being read again */
   everyone?(): readonly string[];
   /** where what an agent from outside has read is kept: it works in no chat (seams/answer-reads.ts readPlace) */
@@ -564,7 +566,7 @@ export async function autoMergeKinds(ctx: MemCtx): Promise<string[]> {
 
 // ---- local ranking (no model call): words, trigrams, recency
 
-const STOP = new Set([
+export const STOP = new Set([
   "a",
   "an",
   "the",

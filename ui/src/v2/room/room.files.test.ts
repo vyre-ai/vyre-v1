@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createTestClock } from "../clock.ts";
-import { keepIn } from "../outbox.ts";
+import { deliver, keepIn, keyFor } from "../outbox.ts";
 import { createLiveProvider } from "../provider/index.ts";
 import type { LiveClient } from "../provider/types.ts";
 import type { SurfaceCtx } from "../surface.ts";
@@ -206,4 +206,20 @@ test("a name used many times over can still be sent", async () => {
   const post = await sendMap.input({ thread: "t", text: "", key: "another-message", files: [file("image.png")] }, undefined, client);
   assert.equal(post.attachments.length, 1);
   assert.match(made[0] ?? "", /^image \([0-9a-f]{6}\)\.png$/);
+});
+
+test("pressed words that came back into the box are still a press when a file goes with them", async () => {
+  const keys: string[] = [];
+  const { r } = await room(async (i) => (keys.push((i as { key: string }).key), { ok: true }));
+  const kept = new Map<string, string>();
+  keepIn({ getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, v) });
+  const { me } = r.state;
+  const thread = r.state.view!.thread.id;
+  const text = "Message Noah";
+  await assert.rejects(deliver({ key: keyFor(me, thread, text, true), me, thread, text, at: 0 }, async () => { throw new TypeError("Failed to fetch"); }));
+  r.input("field", "Message Noah half a thought");
+  await r.act("send");
+  await settle();
+  assert.equal(keys.length, 1);
+  assert.match(keys[0]!, /^pick_/);
 });

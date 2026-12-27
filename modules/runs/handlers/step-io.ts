@@ -52,13 +52,14 @@ function shown(json: string | undefined): { value?: unknown; hidden: number; tru
 
 export async function stepIo(ctx: RunsCtx, input: { runId: string; step: string; attempt?: number }): Promise<unknown> {
   seeRun(ctx, input.runId);
+  // before the step is looked up: whether it is there tells which way the Run went
+  if (!(await mayReadWhatItRead(ctx, input.runId)))
+    raise(ctx, "permission.no_grant", "This run read files or records you cannot see, so what it read is not shown to you.");
   const rows = allSteps(ctx.db, input.runId).filter(
     (s) => s.step === input.step && (input.attempt === undefined || s.attempt === input.attempt),
   );
   const row = rows[rows.length - 1];
   if (!row) raise(ctx, "validation.not_found", "That step has no log in this run.");
-  if (!(await mayReadWhatItRead(ctx, input.runId)))
-    raise(ctx, "permission.no_grant", "This run read records you cannot see, so what it read is not shown to you.");
   const i = shown(row.inputJson);
   const o = shown(row.outputJson);
   return {

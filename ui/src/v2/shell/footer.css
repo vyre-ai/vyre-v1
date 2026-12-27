@@ -107,3 +107,34 @@
 /* the box has two rows, and grows with what is written */
 .v2-shell .sg-dockbar:not(:where(.v2-sf *)){height:auto;min-height:116px}
 .v2-shell .sg-comp{width:560px;max-width:calc(100% - 24px)}
+/* The top of a chat: after the logo, the agent and the topic as a path, with nothing drawn around them. */
+.v2-shell .x7-path{display:flex;align-items:center;gap:8px;min-width:0;max-width:100%;pointer-events:auto;font-size:14px;white-space:nowrap}
+.v2-shell .x7-path .x7-sep{color:var(--ink3);flex:none}
+.v2-shell .x7-path .x7-crumb{flex:0 0 auto;max-width:14ch;overflow:hidden;text-overflow:ellipsis;height:32px;padding:0 4px;border-radius:8px;color:var(--ink3);cursor:pointer}
+.v2-shell .x7-path .x7-crumb:hover{color:var(--ink);background:var(--hover)}
+.v2-shell .x7-path .x7-cap{position:static;transform:none;flex:0 1 auto;min-width:0;max-width:none;height:32px;padding:0 4px;gap:0;border-radius:8px;background:none;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;color:var(--ink)}
+/* In a chat the buttons of the window stay out of the way until the mouse comes near the top; touch always shows them. */
+@media (hover:hover){
+.v2-shell .sg-pane:has(.x7-path) :is(.sg-ph .ib,.v2-room .rm-head .rm-copy,.v2-room .rm-head [data-act="cmopen"]){opacity:0;transition:opacity .15s ease}
+.v2-shell .sg-pane:has(.x7-path):has(:is(.sg-ph,.v2-room .rm-right,.x7-path):hover) :is(.sg-ph .ib,.v2-room .rm-head .rm-copy,.v2-room .rm-head [data-act="cmopen"]),
+.v2-shell .sg-pane:has(.x7-path) :is(.sg-ph .ib,.v2-room .rm-head .rm-copy,.v2-room .rm-head [data-act="cmopen"]):is(:focus-visible,[aria-expanded="true"]){opacity:1}
+}
+/* A phone has room for one window: the one in use has it all, so what was just opened is what is seen. */
+@media (max-width:700px){
+.v2-shell .sg-panes>.sg-pane:not(.focus),.v2-shell .sg-panes>.x7-div{display:none}
+.v2-shell .sg-panes>.sg-pane.sg-pane.focus{flex:1 1 0;min-width:0;max-width:none}
+/* its title stands after the logo, which stays in the corner */
+.v2-shell .sg-panes>.sg-pane:not(:first-child).focus>.sg-ph{padding-left:56px}
+}
+/* In a narrower window the path stays on the top line with its buttons after it: the agent keeps its name, the topic is what is cut. */
+@container roomv (min-width:480.1px) and (max-width:760px){
+.v2-shell .sg-pane:has(.x7-path) .x7-roomv.x7-roomv .v2-room.v2-room .rm-head{height:72px;margin:-16px -20px 0 0;justify-content:flex-end;align-items:center;padding:0 var(--x7-head-r,52px) 14px 0}
+.v2-shell .sg-pane:has(.x7-path) .x7-roomv.x7-roomv .x7-capslot{--x7-btns:100px}
+.v2-shell .sg-pane:has(.x7-path) .x7-roomv.x7-roomv:has(.rm-hud[data-act="pause"]) .x7-capslot{--x7-btns:160px}
+}
+/* A phone has no room for both: the buttons take the line under the path, at the right where they stand on a wide screen. */
+@container roomv (max-width:480px){
+.v2-shell .sg-pane:has(.x7-path) .x7-roomv.x7-roomv .v2-room.v2-room .rm-head{justify-content:flex-end}
+}
+/* beside the window that holds the logo, every top bar is as tall as that one, so the titles and the lines meet */
+.v2-shell .sg-panes:has(>.sg-pane.x7-notched)>.sg-pane:not([data-kind="goal"]):not([data-kind="room7"]):not([data-kind="side7"]):not([data-kind="work7"]):not([data-kind="room"]):not([data-kind="person"]) .sg-ph:not(:where(.v2-sf *)){height:56px}

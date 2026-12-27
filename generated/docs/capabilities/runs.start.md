@@ -47,6 +47,7 @@ type In = {
     recordId: string;
     fields: Array<string>;
   };
+  given?: string;
   idempotencyKey: string;
 };
 ```
@@ -73,6 +74,7 @@ type Out = {
   "name": "example",
   "input": {
     "definitionVersion": 1,
+    "given": "run_a1b2c3",
     "idempotencyKey": "idem_1",
     "keyUsed": "example",
     "kind": "automation",

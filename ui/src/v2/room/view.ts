@@ -19,6 +19,8 @@ import type { InvitedLinks } from "./invited.ts";
 import { needView } from "./needs.ts";
 import { absentView } from "./absent.ts";
 import type { Absent } from "./absent.ts";
+import { cameOverView } from "./came-over.ts";
+import type { CameOver } from "./came-over.ts";
 import { kidsView, sideView, unaskedView, unledView } from "./side.ts";
 import { goalButtons } from "./start.ts";
 import { composerView } from "./composer.ts";
@@ -26,11 +28,13 @@ import { emptyView } from "./empty.ts";
 import type { Aside } from "./aside.ts";
 import { queuedView } from "./queued.ts";
 import { waitingForLead } from "./unled.ts";
+import { oldView } from "./old-words.ts";
 import { editBox, editing, goneRow, msgBar, quoted } from "./msg-view.ts";
 import type { MsgUi } from "./msg.ts";
 import { h, textWithLinks } from "./vnode.ts";
 import { chipOf, sizeWords } from "../file-chips.ts";
 import { mdNodes } from "../md.ts";
+import { optionsIn } from "../options.ts";
 import { diagramCode } from "../md-diagram.ts";
 import { chatPanel, type ChatUi } from "./chatmenu.ts";
 import { withOlder, type Back, type Find } from "./find.ts";
@@ -128,6 +132,8 @@ export interface RoomState {
   retried?: string[];
   /** wide enough for the list beside the chat */
   side: boolean;
+  /** the chats of this project that came over from another tool (came-over.ts) */
+  cameOver?: CameOver;
   sideDone: boolean;
 }
 
@@ -176,10 +182,11 @@ export function iconButton(act: string, label: string, name: string, extra?: { c
 export type CardState = Pick<RoomState, "me" | "people" | "holds" | "checking" | "unfolded" | "picked" | "typed" | "secrets" | "links">;
 
 export const nameOf = (s: CardState, id: string): string => (id === "" ? "Someone" : id === s.me ? "You" : whoName(id, s.people.get(id)?.name));
+/** What a person is called in a line: a person by their first name. An agent's name is whole, since half of it is another name ("Ivan's Assistant"). */
 export const firstName = (s: CardState, id: string): string => {
   const n = nameOf(s, id);
   // "An agent" is not a name to cut down to "An"
-  return /^an? /i.test(n) ? n : (n.split(" ")[0] ?? "Someone");
+  return s.people.get(id)?.agent || /^an? /i.test(n) ? n : (n.split(" ")[0] ?? "Someone");
 };
 
 /** The sizes the shared faces are drawn at (ui/src/v2/faces): the nearest of 16, 20, 24, 28, 32, 44. */
@@ -245,7 +252,8 @@ export function menuView(s: RoomState): VNode {
   const filtering = s.menu.filter.trim() !== "";
   const doneOpen = s.menu.doneOpen || (filtering && g.done.length > 0);
   const main = mainOf(s.threads, s.menu.filter);
-  const none = !main && g.needs.length + g.active.length + g.done.length === 0;
+  const came = cameOverView(s, "menu");
+  const none = !main && !came.length && g.needs.length + g.active.length + g.done.length === 0;
   const sel = s.menu.sel;
   // What the input holds is what the person typed to find a thread. It goes to the screen only, never to a log.
   const filterField = { id: "rm-filter", type: "text", placeholder: "Find a thread", "aria-label": "Find a thread", autocomplete: "off", role: "combobox", "aria-expanded": "true", "aria-controls": "rm-list", ...(sel ? { "aria-activedescendant": "rm-opt-" + sel } : {}), value: s.menu.filter };
@@ -271,6 +279,7 @@ export function menuView(s: RoomState): VNode {
         ? h("button", { cls: "rm-sec fold", act: "done", attrs: { type: "button", "aria-expanded": String(doneOpen) } }, "Done", h("span", { cls: "n" }, String(g.done.length)), icon("down"))
         : null,
       doneOpen ? g.done.map((t) => threadRow(s, t)) : null,
+      came,
       none ? h("div", { cls: "rm-none" }, "No thread matches") : null,
     ),
     s.head && s.renamable === s.head.thread.id ? h("button", { cls: "rm-rename", act: "cmtitle", attrs: { type: "button" } }, "Rename this chat") : null,
@@ -317,7 +326,7 @@ function blockView(b: Block): VNode {
   }
 }
 
-export function msgView(s: RoomState, m: Message, lastMineId: string | null): VNode {
+export function msgView(s: RoomState, m: Message, lastMineId: string | null, choose = false): VNode {
   switch (m.k) {
     case "m": {
       const mine = m.by === s.me;
@@ -330,13 +339,13 @@ export function msgView(s: RoomState, m: Message, lastMineId: string | null): VN
       const mark = marks ? h("span", { cls: "rm-mark" }, marks) : null;
       if (mine) {
         const seen = m.id === lastMineId && m.seenBy && m.seenBy.length ? h("span", { cls: "seen" }, "Seen by", m.seenBy.map((i) => face(s, i, 14))) : null;
-        return h("div", { cls: "msg mine", data: { mk: m.id } }, h("div", null, to, box ?? (m.text ? h("div", { cls: "bub" }, textWithLinks(m.text)) : null), m.blocks?.map(blockView), h("div", { cls: "tm" }, bar, m.at, mark, seen), waits));
+        return h("div", { cls: "msg mine", data: { mk: m.id }, attrs: { tabindex: "-1" } }, h("div", null, to, box ?? (m.text ? h("div", { cls: "bub" }, textWithLinks(m.text)) : null), m.blocks?.map(blockView), h("div", { cls: "tm" }, bar, h("span", { cls: "rm-at" }, m.at), mark, seen), waits));
       }
       return h(
         "div",
         { cls: "msg", data: { mk: m.id, agent: m.by } },
         face(s, m.by, 32),
-        h("div", { cls: "bd" }, h("div", { cls: "hd" }, h("b", null, nameOf(s, m.by)), h("span", null, m.at), mark, m.work ? workedHead(m.id, m.work, !!s.openNotes["work:" + m.id]) : null, bar), to, m.work ? workedView(m.id, m.work, !!s.openNotes["work:" + m.id]) : null, h("div", { cls: "md" }, mdNodes(m.text, { code: diagramCode, copy: true, open: true, name: refName(s) })), m.goal ? goalButtons(s, m.goal) : null, m.blocks?.map(blockView)),
+        h("div", { cls: "bd" }, h("div", { cls: "hd" }, h("b", null, nameOf(s, m.by)), h("span", null, m.at), mark, m.work ? workedHead(m.id, m.work, !!s.openNotes["work:" + m.id]) : null, bar), to, m.work ? workedView(m.id, m.work, !!s.openNotes["work:" + m.id], (id) => firstName(s, id)) : null, h("div", { cls: "md" }, mdNodes(m.text, { code: diagramCode, copy: true, open: true, choose, name: refName(s) })), m.goal ? goalButtons(s, m.goal) : null, m.blocks?.map(blockView)),
       );
     }
     case "note": {
@@ -351,6 +360,10 @@ export function msgView(s: RoomState, m: Message, lastMineId: string | null): VN
           : null,
       );
     }
+    case "old":
+      // old answers cannot be checked, so to everyone else they are what this person wrote, under this person's name
+      if (m.by !== s.me) return msgView(s, { k: "m", id: m.id, day: m.day, at: m.at, ...(m.ts !== undefined ? { ts: m.ts } : {}), by: m.by, text: m.text }, lastMineId);
+      return oldView(m.id, m.old, !!s.openNotes[m.id]);
     case "ref":
       return h("button", { cls: "ref", act: "thread", data: { id: m.thread }, attrs: { type: "button" } }, icon("branch"), h("span", null, "Continued from " + (s.threads.find((t) => t.id === m.thread)?.name ?? "another thread") + ": "), h("em", null, m.text));
     case "fail":
@@ -359,6 +372,7 @@ export function msgView(s: RoomState, m: Message, lastMineId: string | null): VN
         return h("div", { cls: "failc", attrs: { role: "status" } }, h("span", { cls: "ft" }, "Trying again"));
       return h("div", { cls: "failc", attrs: { role: "alert" } }, h("span", { cls: "ft" }, m.text, m.why ? h("span", { cls: "fw" }, " " + m.why) : null), m.ai ? h("button", { cls: "undo", act: "ai", attrs: { type: "button" } }, "AI accounts") : null, m.turn ? h("button", { cls: "undo", act: "retry", data: { turn: m.turn }, attrs: { type: "button" } }, "Try again") : null, m.fix === s.me ? h("button", { cls: "undo", act: "license", attrs: { type: "button" } }, "Enter the code") : null, m.ask && m.ask !== s.me ? h("button", { cls: "undo", act: "askowner", data: { person: m.ask }, attrs: { type: "button" } }, "Ask " + ((m.askName ?? "").split(" ")[0] || "the owner")) : null);
     case "line":
+      if (m.post) return h("div", { cls: "ref quiet" }, h("em", null, nameOf(s, m.post.by) + " " + m.text + (m.post.back ? ". Taken back." : "")), h("button", { cls: "undo", act: "post-take", data: { id: m.post.id, on: m.post.back ? "" : "1" }, attrs: { type: "button" } }, m.post.back ? "Put back" : "Take back"));
       if (m.open) return h("button", { cls: "ref", act: "open-ref", data: { id: m.open.id, title: m.open.title ?? "" }, attrs: { type: "button" } }, icon("file"), h("em", null, m.text));
       return m.thread
         ? h("button", { cls: "ref", act: "thread", data: { id: m.thread }, attrs: { type: "button" } }, icon("branch"), h("em", null, m.text))
@@ -379,6 +393,7 @@ export function listView(s: RoomState): VNode {
   const mine = v.messages.filter((m) => m.k === "m" && m.by === s.me);
   const lastMineId = mine[mine.length - 1]?.id ?? null;
   const waits = waitingForLead(s);
+  const pick = optionsIn(v.messages, unsent(v.thread.id, s.me).length > 0)?.id;
   const out: VNode[] = [];
   let cut = -1; // where the latest fresh start stands
   for (const e of layout({ ...v, messages: settled(withOlder(s.back, v.messages), (t) => s.holds[t]?.result) })) {
@@ -386,7 +401,7 @@ export function listView(s: RoomState): VNode {
     else if (e.kind === "since") out.push(h("div", { cls: "since", data: { key: e.key } }, h("span", null, "Since you were here")));
     else {
       if (e.msg.k === "note" && e.msg.fresh) cut = out.length;
-      out.push(...(s.msg?.gone[e.msg.id] ? [goneRow(s, e.msg.id)].filter((n) => n !== null) : [msgView(s, e.msg, lastMineId)]));
+      out.push(...(s.msg?.gone[e.msg.id] ? [goneRow(s, e.msg.id)].filter((n) => n !== null) : [msgView(s, e.msg, lastMineId, e.msg.id === pick)]));
       if (e.msg.k === "m" && e.msg.replies) out.push(repliesView(s, e.msg.replies, e.msg.by === s.me));
       const kids = kidsView(s, e.msg.id);
       if (kids) out.push(kids);

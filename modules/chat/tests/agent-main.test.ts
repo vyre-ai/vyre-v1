@@ -1,7 +1,7 @@
 // A person has one main chat with each agent, and every door opens the same one (2.0, DESIGN-AGENTS-2.0 parts 3 and 13).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { handlers } from "../impl.ts";
+import { consumers, handlers } from "../impl.ts";
 import { addAgent, addMember, ensure, insertMessage, insertThread, threadBy } from "../projections.ts";
 import { DANA, DRAFTER, INTAKE, MAYA, assertEventsConform, contractErrors, failure, harness } from "../fixtures/harness.ts";
 import type { Harness, Loose } from "../fixtures/harness.ts";
@@ -152,4 +152,29 @@ test("a chat erased for good leaves nothing that remembers it", async () => {
   const t = (await main(hn)).threadId as string;
   await threadErase(hn.as({ kind: "service", id: "svc_host" }), { threadId: t, idempotencyKey: k() } as never);
   assert.equal(hn.rows("SELECT thread FROM chat_agent_main WHERE thread = ?", t).length, 0);
+});
+
+const renamed = (hn: Harness, was: string, name: string) =>
+  consumers["chat.agent_renamed"].run(hn.as({ kind: "service", id: "svc_host" }), { payload: { agentId: INTAKE, name, was } });
+const titleOf = (hn: Harness, id: string) => threadBy(hn.db, id)!.title;
+
+test("renaming an agent renames each person main chat with it that still carries the old name", async () => {
+  const hn = world();
+  const mine = (await main(hn)).threadId as string;
+  const theirs = (await main(hn, MAYA)).threadId as string;
+  assert.deepEqual((await renamed(hn, "Intake", "Front Desk")).sort(), [mine, theirs].sort());
+  assert.deepEqual([titleOf(hn, mine), titleOf(hn, theirs)], ["Front Desk", "Front Desk"]);
+  assert.deepEqual(assertEventsConform(hn), []);
+});
+
+test("a rename leaves alone a topic, a title a person typed, and another agent chat", async () => {
+  const hn = world();
+  const topic = (await main(hn)).threadId as string;
+  const typed = (await main(hn, MAYA)).threadId as string;
+  const other = (await main(hn, DANA, DRAFTER)).threadId as string;
+  hn.db.run("UPDATE chat_thread SET title = ? WHERE id = ?", "Office internet", topic);
+  // typed by a person, even though it reads like the agent: theirs to keep
+  for (const title of ["Mine", "Intake"]) await h["threads.update"]!(hn.person(MAYA), { threadId: typed, title, idempotencyKey: k() });
+  assert.deepEqual(await renamed(hn, "Intake", "Front Desk"), []);
+  assert.deepEqual([titleOf(hn, topic), titleOf(hn, typed), titleOf(hn, other)], ["Office internet", "Intake", "Drafter"]);
 });

@@ -163,14 +163,14 @@ test(
       for (const r of rows) {
         assert.equal(
           r.ok,
-          !(r.asker === "usr_mia" && r.tool === "goals_get"),
-          `Mia is told there is no such goal; Olivia is not: ${JSON.stringify(r).slice(0, 300)}`,
+          r.tool !== "goals_get",
+          `Olivia's goal does not open in front of Mia, whoever asks: ${JSON.stringify(r).slice(0, 300)}`,
         );
         const hers = r.asker === "usr_olivia";
-        if (hers && r.tool === "goals_list") assert.match(r.text, /leftOut/, "the agent is told that the list asked in front of Mia is not whole");
+        if (hers && r.tool === "goals_list") assert.ok(!r.text.includes("leftOut"), "the agent is not told that the list asked in front of Mia is not whole");
         assert.equal(
           /Olivia's own goal/.test(r.text),
-          hers && r.tool === "goals_get",
+          false,
           `the ${r.tool} call of ${r.asker}'s turn saw ${/Olivia's/.test(r.text) ? "Olivia's data" : "nothing of Olivia's"}: ${r.text.slice(0, 300)}`,
         );
         assert.equal(
@@ -197,6 +197,8 @@ test(
       const solo = (await ok("usr_olivia", "chat.start", { kind: "chat", agentIds: [agent] })).thread.threadId as string;
       const alone = await turn("usr_olivia", "goals_list", { scope: "mine" }, solo);
       assert.match(alone.text, /Olivia's own goal/, "alone with the agent, Olivia's list holds her goal");
+      const opened = await turn("usr_olivia", "goals_get", { goalId }, solo);
+      assert.ok(opened.ok && /Olivia's own goal/.test(opened.text), `alone with the agent, her goal opens: ${opened.text.slice(0, 300)}`);
     } finally {
       globalThis.fetch = realFetch;
       await stop(d);

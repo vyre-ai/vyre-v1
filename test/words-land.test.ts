@@ -14,6 +14,7 @@ const ctx = (more: Partial<ClosedCtx> = {}): ClosedCtx => ({
   everyone: () => ["usr_ann", "usr_bob", "usr_gus"],
   members: () => ["usr_ann", "usr_bob"],
   mayAll: (people, _a, r) => people.every((p) => p !== "usr_gus" || r.id === "fld_1"),
+  nothingMissing: () => true,
   readsChat: (people, r) => people.every((p) => p !== "usr_gus" || r.id === "chn_1"),
   inSeat: (seat, p) => seat.id === "grp_clients" && p === "usr_gus",
   ...more,

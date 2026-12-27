@@ -189,16 +189,19 @@ test("an agent that has read something closed is never the reason for a question
     const lunch = await open("Lunch", { topicFor: "everyone" });
     const shared = await open("Salaries", { topicFor: "people", topicPeople: [w.noah.id] });
     const say = async (body: string, to: object): Promise<string> => turn(w, await chat(w), read, ["forum_post", { place: "topic", body, ...to, ...key() }]);
-    for (const to of [{ topicId: lunch }, { topic: "Lunch" }, { topic: "Fresh", topicFor: "everyone" }]) assert.match(await say("widezebra", to), /More people would see this/, JSON.stringify(to));
-    assert.match(await say("closedzebra", { topicId: shared }), /There is no such topic/);
-    assert.match(await say("ownzebra", { topic: "Salaries" }), /"for":\s*\\*"me/, "it is told that only its person reads it");
+    const theirs = ((await ok(w.d, w.noah.token, "forum.post" as never, { place: "topic", topic: "Diary", body: "First", topicFor: "me", ...key() } as never)) as unknown as { post: { topic: { topicId: string } } }).post.topic.topicId;
+    // an agent posts wherever its person may, so it finds the topics that person is in; what it read is held to whoever reads there
+    for (const to of [{ topicId: lunch }, { topic: "Lunch" }, { topic: "Fresh", topicFor: "everyone" }, { topicId: shared }, { topic: "Salaries" }]) assert.match(await say("widezebra", to), /not open to everyone who would read this post/, JSON.stringify(to));
+    assert.match(await say("closedzebra", { topicId: theirs }), /There is no such topic/, "a topic its person can not see is not there");
+    assert.match(await say("ownzebra", { topic: "Pay" }), /"for":\s*\\*"me/, "it is told that only its person reads it");
     const feed = async (token: string): Promise<string> => JSON.stringify(await ok(w.d, token, "forum.feed" as never, {} as never));
     assert.match(await feed(w.owner.token), /ownzebra/);
     assert.doesNotMatch(await feed(w.owner.token), /widezebra|closedzebra/);
+    assert.match(await feed(w.noah.token), /First/, "Noah reads the shared topics");
     assert.doesNotMatch(await feed(w.noah.token), /zebra/);
   }));
 
-test("a post in a project waits for a yes when one who sees the project may not open what was read, and goes when all of them may", { timeout: 600_000 }, () =>
+test("a post in a project is refused when one who sees the project may not open what was read, and goes when all of them may", { timeout: 600_000 }, () =>
   world(async (w) => {
     const read: Call = ["tasks_get", { taskId: w.closed }];
     const own = async (cap: string, i: object): Promise<Made> => (await ok(w.d, w.owner.token, cap as never, i as never)) as Made;
@@ -211,10 +214,20 @@ test("a post in a project waits for a yes when one who sees the project may not 
       assert.equal((await as(w.d, w.noah.token)("projects.get", { projectId: id })).status, closed ? 404 : 200, `what Noah sees of ${title}`);
       return id;
     };
-    /** A chat open to the whole project, where the agent asks nothing. */
-    const talk = async (projectId: string, ...calls: Call[]): Promise<string> => {
-      const { threadId } = (await ok(w.d, w.owner.token, "threads.start", { kind: "chat", agentIds: [w.agent], projectId, reach: "project", ...key() })).thread;
+    /** A chat open to the whole project, where the agent asks nothing. What it read before, it read while the owner was alone in the chat: with Noah there it opens nothing closed. */
+    const talk = async (projectId: string, before: Call[], ...calls: Call[]): Promise<string> => {
+      const { threadId } = (await ok(w.d, w.owner.token, "threads.start", { kind: "chat", agentIds: [w.agent], projectId, reach: before.length > 0 ? "people" : "project", ...key() })).thread;
       await ok(w.d, w.owner.token, "threads.set_mode", { threadId, mode: "never" });
+      if (before.length > 0) {
+        assert.match(await turn(w, threadId, ...before), /310k/, "the agent read it");
+        // who may read a chat is a question for a person each time, also when a person changes it
+        const wider = await as(w.d, w.owner.token)("threads.set_reach", { threadId, reach: "project", ...key() } as never);
+        const { taskId } = (wider.data ?? {}) as { taskId?: string };
+        assert.equal(wider.status, 202, JSON.stringify(wider.data));
+        await ok(w.d, w.owner.token, "tasks.act", { taskId, action: "approve", ...key() } as never);
+        const noah = as(w.d, w.noah.token);
+        assert.equal((await noah("chat.messages.list", { threadId } as never)).status, (await noah("projects.get", { projectId })).status, "who sees the project reads the chat now");
+      }
       return turn(w, threadId, ...calls);
     };
     const feed = async (token: string, projectId: string): Promise<string> => JSON.stringify(await ok(w.d, token, "forum.feed" as never, { projectId } as never));
@@ -223,16 +236,24 @@ test("a post in a project waits for a yes when one who sees the project may not 
     const shared = await project("Shared", false);
     const root = ((await own("forum.post", { body: "A first word", place: "project", projectId: shared, ...key() })) as unknown as { post: { postId: string } }).post.postId;
     const reply = (body: string): Call => ["forum_reply", { postId: root, body, ...key() }];
-    await talk(shared, post(shared, "openpostzebra"));
-    await talk(shared, reply("openreplyzebra"));
+    await talk(shared, [], post(shared, "openpostzebra"));
+    await talk(shared, [], reply("openreplyzebra"));
     assert.match(await feed(w.noah.token, shared), /openpostzebra/, "with nothing closed read, Noah sees a post");
     assert.match(await feed(w.noah.token, shared), /openreplyzebra/, "and a reply");
-    await talk(shared, read, post(shared, "closedpostzebra"));
-    await talk(shared, read, reply("closedreplyzebra"));
-    assert.doesNotMatch(await feed(w.noah.token, shared), /closedpostzebra|closedreplyzebra/, "Noah can not open what was read, so a person is asked first");
+    await talk(shared, [read], post(shared, "closedpostzebra"));
+    await talk(shared, [read], reply("closedreplyzebra"));
+    assert.doesNotMatch(await feed(w.noah.token, shared), /closedpostzebra|closedreplyzebra/, "Noah can not open what was read, also when the agent read it before Noah could read the chat");
+    // in a chat the project reads, the closed task is not there, so there is nothing to carry into a post or a reply
+    const looked = await talk(shared, [], read);
+    assert.match(looked, /not_found/);
+    assert.doesNotMatch(looked, /310k/);
+    // in a chat with its person alone the agent reads it, and then its post does not go into the project
+    assert.match(await turn(w, await chat(w), read), /310k/, "here it does read the task");
+    assert.match(await turn(w, await chat(w), read, post(shared, "closedpostzebra")), /not open to everyone who would read this post/);
+    assert.doesNotMatch(await feed(w.noah.token, shared), /closedpostzebra|310k/, "Noah can not open what was read");
 
     const mine = await project("Mine", true);
-    await talk(mine, read, post(mine, "ownpostzebra"));
+    await talk(mine, [read], post(mine, "ownpostzebra"));
     assert.match(await feed(w.owner.token, mine), /ownpostzebra/, "everyone who sees this project may open what was read, so it goes at once");
   }));
 

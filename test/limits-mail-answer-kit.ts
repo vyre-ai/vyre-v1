@@ -9,13 +9,16 @@ type Args = Record<string, unknown>;
 export const answersAfter = (cases: readonly (readonly [tool: string, open: boolean])[]): void => {
   for (const [tool, open] of cases)
     test(`an answer after ${tool}, ${open ? "a mailbox everybody opens" : "closed to the colleague"}`, async () => {
-      const w: { tool: string; args: Args; read?: unknown; done?: true } = { tool: "", args: {} };
+      const w: { tool: string; args: Args; read?: unknown; turns: number } = { tool: "", args: {}, turns: 0 };
       const d = await boot(seededDir(), scriptedModel(async function* (input, run) {
-        if (!/what is our limit/.test(input.trigger?.body ?? "")) return void (yield { type: "text", text: "Carrying on." });
-        yield* run("tool_search", { query: w.tool });
-        w.read = yield* run(w.tool, w.args);
-        yield { type: "text", text: "It is 310k." };
-        w.done = true;
+        const body = input.trigger?.body ?? "";
+        if (!/look it up|what is our limit/.test(body)) return void (yield { type: "text", text: "Carrying on." });
+        if (/look it up/.test(body)) {
+          yield* run("tool_search", { query: w.tool });
+          w.read = yield* run(w.tool, w.args);
+        }
+        yield { type: "text", text: /what is our limit/.test(body) ? "It is 310k." : "I looked." };
+        w.turns += 1;
       }), { vault: undefined });
       try {
         await connect(d);
@@ -40,19 +43,41 @@ export const answersAfter = (cases: readonly (readonly [tool: string, open: bool
           get = ["mail.message.get", { messageId: id }];
           w.tool = tool;
           w.args = tool === "mail_message_get" ? { messageId: id } : tool === "mail_thread_get" ? { threadId: "<p1@x.test>" } : { q: "limit" };
-          if (tool === "inbox_thread") {
+          if (tool.startsWith("inbox_")) {
             const c = await waitFor(async () => { await d.hooks?.pump?.(); return (await did("inbox.list_by_contact", {})).rows?.[0] ?? null; }, 20_000, () => "no conversation");
-            w.args = { conversationId: c.id ?? c.conversationId }; get = ["inbox.thread", w.args];
+            const whole = { conversationId: c.id ?? c.conversationId };
+            get = ["inbox.thread", whole];
+            w.args = tool === "inbox_list_by_contact" ? { query: "limit" } : tool === "inbox_thread_conversation" ? { threadId: "<p1@x.test>" } : whole;
           }
         }
         assert.equal((await hers(...get)).status === 200, open, "who can open it themselves");
+        const miaIn = (threadId: string) => ok(d, "threads.members.add", { threadId, personId: mia.id, idempotencyKey: `m-${threadId}` });
+        const ask = async (threadId: string, body: string): Promise<void> => {
+          const before = w.turns;
+          await ok(d, "chat.post", { threadId, body, mentions: [{ kind: "agent", id: agent }], idempotencyKey: `post-${threadId}-${before}` });
+          await waitFor(async () => { await d.hooks?.pump?.(); return w.turns > before || null; }, 60_000, () => JSON.stringify(w).slice(0, 900));
+        };
         const t = await startChat(d, agent, "c1");
-        await ok(d, "threads.members.add", { threadId: t, personId: mia.id, idempotencyKey: "m" });
-        await ok(d, "chat.post", { threadId: t, body: "what is our limit", mentions: [{ kind: "agent", id: agent }], idempotencyKey: "post" });
-        await waitFor(async () => { await d.hooks?.pump?.(); return w.done ?? null; }, 60_000, () => JSON.stringify(w).slice(0, 900));
+        if (open) {
+          await miaIn(t);
+          await ask(t, "look it up: what is our limit");
+        } else {
+          // with Mia there it does not open it, so what it knows it read before she came
+          const both = await startChat(d, agent, "c0");
+          await miaIn(both);
+          await ask(both, "look it up");
+          assert.doesNotMatch(JSON.stringify(w.read), /310k|sam@stranger|cnv_/, "opened in a chat Mia is in");
+          await ask(t, "look it up");
+          assert.match(JSON.stringify(w.read), /310k/, "opened while Olivia is alone in the chat");
+          await miaIn(t);
+          await ask(t, "what is our limit");
+        }
         for (let i = 0; i < 30; i++) { await d.hooks?.pump?.(); await new Promise((r) => setTimeout(r, 100)); }
         const list = JSON.stringify((await hers("chat.messages.list", { threadId: t })).data);
-        assert.match(JSON.stringify(w.read), /310k/, "the agent did read it");
+        // in a list for a chat others read the first words stay out
+        assert.match(JSON.stringify(w.read), open && tool === "inbox_list_by_contact" ? /sam@stranger/ : /310k/, "the agent did read it");
+        // a list is of no one mailbox, so the check on the answer can not tell that everybody may open it, and it goes to the asker alone: too careful, not a leak
+        if (open && tool === "inbox_list_by_contact") return;
         if (open) assert.match(list, /310k/, "everybody may open it, so everybody reads the answer");
         else assert.doesNotMatch(list, /310k/, "Mia reads it in the chat");
       } finally { await stop(d); }

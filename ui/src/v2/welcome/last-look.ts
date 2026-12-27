@@ -2,7 +2,7 @@
 import type { FolderFinder, FoundFolder } from "../../../../client/src/session-import/folders.ts";
 import { esc as E } from "../esc.ts";
 import { filesOf } from "./bring-folders.ts";
-import type { FolderFile, Looked } from "./bring-folders.ts";
+import type { FolderFile, Looked, StaysBehind } from "./bring-folders.ts";
 import { skillName } from "./bring-skills.ts";
 
 const CUT = "[REDACTED]";
@@ -10,6 +10,8 @@ const CUT = "[REDACTED]";
 export interface LastLook {
   /** Nothing to show and nothing to say. */
   empty: boolean;
+  /** There are lines to press. */
+  lines: boolean;
   html(): string;
   /** One file of it, drawn anew after a press. */
   file(i: number): string;
@@ -38,7 +40,16 @@ function oneOfEach(files: readonly FolderFile[]): { files: FolderFile[]; twins: 
   return { files: files.filter((f) => !stays.has(f.item)), twins };
 }
 
-export async function lastLook(finder: { folders?: FolderFinder | undefined; now(): number }, folders: readonly FoundFolder[]): Promise<LastLook> {
+/** One sentence for what stays behind, or nothing. */
+function behindWords({ skills, inner }: StaysBehind): string {
+  const of = [
+    skills ? `${skills} ${skills === 1 ? "skill saved in a project" : "skills saved in your projects"}` : "",
+    inner ? `${inner} ${inner === 1 ? "instruction file in a folder inside" : "instruction files in folders inside"} ${!skills ? (inner === 1 ? "a project" : "your projects") : skills === 1 ? "one" : "them"}` : "",
+  ].filter(Boolean);
+  return of.length ? `${of.join(" and ")} ${skills + inner === 1 ? "stays" : "stay"} on this computer.` : "";
+}
+
+export async function lastLook(finder: { folders?: FolderFinder | undefined; now(): number }, folders: readonly FoundFolder[], behind: StaysBehind = { skills: 0, inner: 0 }): Promise<LastLook> {
   const files: (FolderFile & { place: string; open: boolean; out: Set<number> })[] = [];
   const big: string[] = [], twins: string[] = [];
   let failed = 0;
@@ -61,14 +72,17 @@ export async function lastLook(finder: { folders?: FolderFinder | undefined; now
       (f.open ? `<div class="wl-ll-t">${f.text.split("\n").map((l, n) => line(l, `${i}.${n}`, f.out.has(n))).join("")}</div>` : "");
   };
 
+  const left = behindWords(behind);
   return {
-    empty: !files.length && !failed && !big.length,
+    empty: !files.length && !failed && !big.length && !left,
+    lines: files.length > 0,
     html() {
       const says = files.length ? `Vyre ${files.some((f) => f.cut) ? "cut out the passwords it knows" : "found no passwords"}. It can miss one, so have a look.` : "";
       const stays = failed ? `<p class="hint" role="status">${failed === 1 ? "One file could not be read and stays" : `${failed} files could not be read and stay`} here.</p>` : "";
       const tooBig = big.length ? `<p class="hint" role="status">${E(big.join(", "))} ${big.length === 1 ? "is too big for a skill and stays" : "are too big for skills and stay"} here.</p>` : "";
       const same = twins.length ? `<p class="hint" role="status">${E(twins.join(", "))} ${twins.length === 1 ? "stays here: another skill has that name" : "stay here: other skills have those names"}.</p>` : "";
-      return `<div class="wl-ll-top"><p class="left">${says}</p>${stays}${tooBig}${same}</div>${files.length ? `<div class="wl-ll">${files.map((f, i) => `<div data-f="${i}">${file(f, i)}</div>`).join("")}</div>` : ""}<div class="act wl-ll-act"><button type="button" class="go" data-a="send-all">${files.length ? "Bring them" : "Bring the chats"}</button>` +
+      const kept = left ? `<p class="hint" role="status">${left}</p>` : "";
+      return `<div class="wl-ll-top"><p class="left">${says}</p>${kept}${stays}${tooBig}${same}</div>${files.length ? `<div class="wl-ll">${files.map((f, i) => `<div data-f="${i}">${file(f, i)}</div>`).join("")}</div>` : ""}<div class="act wl-ll-act"><button type="button" class="go" data-a="send-all">${files.length ? "Bring them" : "Bring the chats"}</button>` +
         `${files.length ? '<button type="button" class="lk" data-a="send-chats">Leave these here</button>' : ""}</div>`;
     },
     file: (i) => file(files[i]!, i),

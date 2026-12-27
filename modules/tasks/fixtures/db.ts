@@ -162,6 +162,7 @@ export function harness(o: HarnessOptions = {}) {
       ...(o.namedOn ? { namedOn: o.namedOn } : {}),
       ...(o.everyone ? { everyone: o.everyone } : {}),
       readsChat: () => true, // this harness has no chats of its own: `closed` says it all
+      nothingMissing: () => true,
       mayAll: (people, _action, resource) => !people.some((id) => o.closed?.(id, resource) === true),
       seal: {
         seal: (v, scope) => ({

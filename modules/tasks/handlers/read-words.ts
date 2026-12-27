@@ -144,11 +144,23 @@ export async function refuseClosedStep(ctx: TasksCtx, slots: readonly (Assignee 
       raise(ctx, "validation.precondition_failed", "An agent wrote this task after reading something that not everyone who would get it may open, so it was not made.", { reason: "not_open_to_everyone" });
 }
 
+function chatDeps(ctx: TasksCtx): Parameters<typeof closedReads>[0] | null {
+  const { call, mayAll } = ctx;
+  if (!call || !mayAll) return null;
+  return { call: call.bind(ctx), mayAll: mayAll.bind(ctx), readsChat: (who, chat) => ctx.readsChat?.(who, chat) === true, nothingMissing: (who, record, askers) => ctx.nothingMissing?.(who, record, askers) === true, everyone: () => ctx.everyone?.() ?? [] };
+}
+/** Which of these tasks may somebody who reads one of these chats not open? All of them when that is not known. */
+export async function shutInChats(ctx: TasksCtx, taskIds: readonly string[], chats: readonly string[], asker: string): Promise<ReadonlySet<string>> {
+  const d = chatDeps(ctx);
+  const tasks = [...new Set(taskIds)].map((id) => ({ type: "task", id }));
+  const shut = new Set<string>();
+  for (const threadId of tasks.length === 0 ? [] : new Set(chats)) for (const r of d === null ? tasks : await closedReads(d, tasks, { threadId, asker })) shut.add(r.id);
+  return shut;
+}
 /** Is one of these closed to somebody who reads this chat? Asked of the chat itself, the way an answer is: the kernel alone does not say whom a chat lets in. */
 async function closedInChat(ctx: TasksCtx, reads: readonly Read[], threadId: string): Promise<boolean> {
-  const { call, mayAll } = ctx;
-  if (!call || !mayAll) return reads.length > 0;
-  const d = { call: call.bind(ctx), mayAll: mayAll.bind(ctx), readsChat: (who: readonly string[], chat: Place) => ctx.readsChat?.(who, chat) === true, everyone: () => ctx.everyone?.() ?? [] };
+  const d = chatDeps(ctx);
+  if (d === null) return reads.length > 0;
   for (const r of reads) if ((await closedReads(d, [r], { threadId, asker: r.person })).length > 0) return true;
   return false;
 }
@@ -212,7 +224,7 @@ export async function wordsAlong(ctx: TasksCtx, i: { taskIds: readonly string[];
 }
 
 /** A change to a task that is there: everybody who can open it, or could after this. */
-async function refuseChange(ctx: TasksCtx, cap: string, t: Task | undefined, input: Row): Promise<void> {
+export async function refuseChange(ctx: TasksCtx, cap: string, t: Task | undefined, input: Row): Promise<void> {
   const now = readNow(ctx, t?.id);
   const places = placesIn(input);
   if (wordy(cap, input) && now.length > 0) {

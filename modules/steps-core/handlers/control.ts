@@ -1182,7 +1182,7 @@ async function runStepCore(env: StepEnv, node: StepNode, call: StepCall, notes: 
     const f = SHEET_STEPS[node.key];
     if (!f) throw stepError("validation.bad_input", `There is no spreadsheet step called ${node.key}.`, false);
     try {
-      return { output: await f({ ctx: env.ctx, run: env.run }, input, call.key) };
+      return { output: await f({ ctx: env.ctx, run: env.run, opts: withStep(env, node) }, input, call.key) };
     } catch (e) {
       const held = gateHold(e);
       if (held) return held;

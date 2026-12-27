@@ -42,6 +42,7 @@ import { createFind } from "./find.ts";
 import { factsOf, mayRename } from "../chatmenu/chatmenu.ts";
 import { chooseBrain, openAccount, openAi, readBrain } from "./brain.ts";
 import { readMine } from "./empty.ts";
+import { goOnHere, readCameOver } from "./came-over.ts";
 import { compactNow, readFull } from "./full.ts";
 import { createLive } from "./turns.ts";
 import { alsoIn, CANNOT_KEEP, deliver, forget, keep, keyFor, letGo, lostFiles, onHeld, onItsWay, pending, resend, said, takeOld, unsent } from "../outbox.ts";
@@ -64,6 +65,8 @@ export interface Room {
   ready: Promise<void>;
   /** where the mount should put the cursor after the next paint, once */
   takeFocus(): Focus;
+  /** whether the person just sent something from the box, once: the next paint brings them down to it */
+  takeSent(): boolean;
   act(name: string, data?: Record<string, string>): Promise<void>;
   /** "Copy context": the page of the chat now showing, onto the clipboard */
   copyContext(anchor: HTMLElement): Promise<void>;
@@ -91,6 +94,7 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
   let project = initial.id ?? "calls";
   let alive = true;
   let focus: Focus = null;
+  let sent = false;
   let unwatch: (() => void)[] = [];
   let leaving: Promise<unknown> = Promise.resolve();
   /** The newest message already told to the Space as read. */
@@ -190,6 +194,7 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
     absent.read(v);
   };
   /** The live line (turns.ts): the words a turn has written so far, else who is writing and what it is on. */
+  const personName = (id: string): string => (id === state.me || state.people.get(id)?.agent === false ? firstName(state, id) : "");
   const live = createLive(
     (id) => firstName(state, id),
     (l) => ((state.live = l), repaint()),
@@ -204,6 +209,7 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
         }
       }),
     (ms, fn) => ctx.later(ms, fn),
+    personName,
   );
 
   /** Vyre did not answer: nothing of another chat stays under the sentence. Said once, not at every try. */
@@ -461,6 +467,7 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
     if (state.notice === OPENING) state.notice = null;
     repaint();
     void readMine(ctx.data, state, repaint);
+    void readCameOver(ctx.data, state, repaint);
     early.run();
   };
   const ready = again.run(first).catch((e: unknown) => {
@@ -493,7 +500,17 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
 
   const aside = createAside({ ctx: () => ctx, state, key: () => globalThis.crypto.randomUUID(), repaint: () => repaint(), alive: () => alive }, POLL_MS);
 
-  async function send(text: string, rest = ""): Promise<void> {
+  /** An option the agent offered: it goes as it stands, and what is half-written or attached stays in the box. */
+  function pick(text: string): Promise<void> | void {
+    if (files.list().length) {
+      state.notice = "Send or remove your file first, then choose.";
+      return repaint();
+    }
+    talk.stop();
+    return send(text, state.draft, true);
+  }
+
+  async function send(text: string, rest = "", pressed = false, written = !pressed): Promise<void> {
     // what was heard goes with this send; nothing said after it lands in the box
     talk.stop();
     const t = text.trim();
@@ -513,7 +530,10 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
       state.notice = "A side question can't carry a file. Remove the file, or leave out /btw.";
       return repaint();
     }
-    if (here && files.list().length) return files.send(t);
+    if (here && files.list().length) {
+      sent = written;
+      return files.send(t);
+    }
     // pressed before the chat is there: the words stay in the box
     if (t && !here && (state.opening || v)) {
       state.notice = OPENING;
@@ -530,18 +550,19 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
       if (!(await aside.ask(id, asked))) box.set(id, [t, box.get(id)].filter((x) => x.trim()).join(" "));
       return repaint();
     }
-    const quote = state.msg?.quote?.thread === id ? state.msg.quote : undefined;
-    const e: Unsent = { key: keyFor(state.me, id, t), me: state.me, thread: id, text: t, at: ctx.now(), had: said(here, state.me, t), ...alsoIn(state.me, id, t), ...(quote ? { replyTo: quote.id } : {}) };
+    const quote = !pressed && state.msg?.quote?.thread === id ? state.msg.quote : undefined;
+    const e: Unsent = { key: keyFor(state.me, id, t, pressed), me: state.me, thread: id, text: t, at: ctx.now(), had: said(here, state.me, t), ...alsoIn(state.me, id, t), ...(quote ? { replyTo: quote.id } : {}) };
     // words this browser cannot keep stay in the box until the server has them
     const safe = keep(e);
     if (!safe && onItsWay(e)) return forget(e.key);
-    state.draft = safe ? rest : t;
+    state.draft = safe || pressed ? rest : t;
     state.notice = safe ? null : CANNOT_KEEP;
     state.pop = null;
     if (quote) delete state.msg!.quote;
     let ok = false;
     try {
       const going = deliver(e, post);
+      sent = written;
       repaint();
       ok = await going;
     } catch (err) {
@@ -694,6 +715,12 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
     case "invited-done":
       delete state.links?.[data["id"] ?? ""];
       return repaint();
+    case "post-take": {
+      const v = state.view;
+      if (!v) return;
+      await ctx.data.act("room.post.take", { post: data["id"], on: data["on"] === "1" });
+      return reread(v.thread.id);
+    }
     case "answer": {
       const v = state.view;
       const ask = v?.messages.find((m) => m.k === "ask" && m.id === data["id"]);
@@ -739,6 +766,8 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
     }
     case "send":
       return send(state.draft);
+    case "pick-option":
+      return pick(data["text"] ?? "");
     case "aside-keep":
       return aside.keep();
     case "aside-close":
@@ -794,6 +823,17 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
       return repaint();
     case "compact":
       return compactNow(ctx.data, state, repaint);
+    case "came-over":
+      if (state.cameOver) state.cameOver.open = !state.cameOver.open;
+      return repaint();
+    case "go-on": {
+      const still = staying();
+      const thread = await goOnHere(ctx.data, state, data["id"] ?? "");
+      if (!thread) return;
+      state.threads = await readThreads();
+      if (!still()) return repaint();
+      return state.threads.some((t) => t.id === thread) ? open(thread) : ctx.onOpen({ kind: "chat", id: thread });
+    }
     case "side-done":
       state.sideDone = !state.sideDone;
       return repaint();
@@ -887,6 +927,11 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
       const f = focus;
       focus = null;
       return f;
+    },
+    takeSent: () => {
+      const s = sent;
+      sent = false;
+      return s;
     },
     async copyContext(anchor) {
       const thread = state.head?.thread.id;
@@ -995,7 +1040,7 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
         return true;
       }
       if (!text.trim() || !state.view || !box.on(state.view.thread.id) || (state.guest && !guestMay("send", state.guest))) return false;
-      void send(text);
+      void send(text, "", false, false);
       return true;
     },
     hint: () => placeholderFor(state),
@@ -1019,6 +1064,7 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
           const to = target() ?? pickInitial(state.threads, null) ?? undefined;
           box.show(to);
           if (to) await loadThread(to);
+          void readCameOver(ctx.data, state, repaint);
         }));
       } else if (moved) {
         // the address moved inside this project: to a thread, or back to the project itself

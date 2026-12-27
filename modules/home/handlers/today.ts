@@ -136,6 +136,12 @@ async function aiAccountDone(ctx: HomeCtx): Promise<boolean> {
   const got = (await ctx.call!("providers.list", {}).catch(() => null)) as { providers?: unknown[] } | null;
   return (got?.providers?.length ?? 0) > 0;
 }
+/** A Personal Space is one person's own: there is nobody to invite. */
+async function canInvite(ctx: HomeCtx): Promise<boolean> {
+  const space = (await ctx.call!("spaces.matrix", {}).catch(() => null)) as { kind?: string } | null;
+  return space?.kind !== "personal";
+}
+
 async function secondPersonDone(ctx: HomeCtx): Promise<boolean> {
   const got = (await ctx.call!("members.list", {}).catch(() => null)) as { people?: { status: string }[] } | null;
   return (got?.people ?? []).filter((p) => p.status === "active").length >= 2;
@@ -182,8 +188,8 @@ export async function checklist(ctx: HomeCtx): Promise<unknown> {
     .map((x) => ({ key: FROM_SPACES[x.key]!, title: x.title, done: x.done }));
   items.push(
     { key: "connect_ai_account", title: "Connect an AI account", done: await aiAccountDone(ctx) },
-    { key: "invite_someone", title: "Invite someone", done: await secondPersonDone(ctx) },
   );
+  if (await canInvite(ctx)) items.push({ key: "invite_someone", title: "Invite someone", done: await secondPersonDone(ctx) });
   const seen: Partial<Record<(typeof ORDER)[number], (c: HomeCtx) => Promise<boolean>>> = { meet_assistant: metAssistant, open_first_project: hasProject };
   for (const item of items) item.done = item.done || ((await seen[item.key]?.(ctx)) ?? false);
   const license = await licenseLine(ctx);

@@ -19,6 +19,8 @@ export interface Queries {
   /** A kept automation's own steps and past runs, newest first. The board does not carry them. */
   'run.steps': { in: { id: string }; out: { steps: Step[] } };
   'run.runs': { in: { id: string }; out: { runs: PastRun[] } };
+  /** How far a test run is, and what each step it reached came to (by the step's id). */
+  'run.testSteps': { in: { runId: string }; out: TestRun };
   'run.blocked': { in: { id: string }; out: { line: string; ai: boolean } | null };
 }
 
@@ -35,8 +37,8 @@ export interface Actions {
   'run.save': { in: { id: string; patch: { sum?: string; steps?: Steps; who?: string; sleep?: string } }; out: { ok: true } };
   /** Make an agent's step exact. */
   'run.exact': { in: { id: string; step: number }; out: { ok: true } };
-  /** Test it on one real row. Nothing is sent. One line per step says what it would do. */
-  'run.test': { in: { id: string }; out: { lines: string[] } };
+  /** Test it. Nothing is sent. The sample answers with its lines; the product starts a test run, read with run.testSteps. */
+  'run.test': { in: { id: string }; out: { lines?: string[]; runId?: string } };
   /** Send a test to the address an automation calls. */
   'run.sendTest': { in: { id: string }; out: { line: string } };
   /** Retry a failed run, or an automation that stopped. */
@@ -45,6 +47,12 @@ export interface Actions {
   'run.switch': { in: { id: string; to: string }; out: { ok: true } };
   /** One of the three things a waiting block can do: raise a budget, stop, run now. */
   'run.rest': { in: { id: string; v: string }; out: { ok: true } };
+}
+
+export interface TestRun {
+  /** Still going; over and it went through; over and it stopped. */
+  state: 'running' | 'passed' | 'stopped';
+  lines: Record<string, string>;
 }
 
 export type QueryName = keyof Queries;

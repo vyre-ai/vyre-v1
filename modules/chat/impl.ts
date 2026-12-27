@@ -1,4 +1,5 @@
 // chat module entry (lane L2). The host loads the generated stubs while host/modules.json says `status: 'stub'` and this file once it says `live` (ruling 25).
+import { renameMains } from "./handlers/agent-main.ts";
 import { freshStartChat, freshStartClearChats } from "./handlers/fresh-start.ts";
 import { chatHeld } from "./handlers/holds.ts";
 import { wasOpen } from "./handlers/purge.ts";
@@ -128,6 +129,10 @@ export const consumers = {
    * An agent was deleted, or came back from Trash: it comes off the chats it was in (each gets one line), or goes back into them (the line is taken back). One consumer for both, so a delete and a restore
    * that follow each other are applied in the order they happened, not in the order two consumers happen to run.
    */
+  "chat.agent_renamed": {
+    on: ["agent.renamed"],
+    run: (ctx: ChatCtx, event: Parameters<typeof renameMains>[1]) => renameMains(ctx, event),
+  },
   "chat.agent_deleted": {
     on: ["agent.deleted", "agent.restored"],
     run: (ctx: ChatCtx, event: { name?: string; payload: { agentId?: string; name?: string } }) =>

@@ -1,5 +1,6 @@
 // The few posts that share words with a message, for an agent about to answer (design parts 6 and 27). Picked here, inside the Forum, so the answer holds only what is really given:
 // whatever reads an answer to see which words came from outside then marks the chat for those posts and no others.
+import { gone } from "./projections.ts";
 import type { ForumCtx, PostRow } from "./projections.ts";
 
 const PICKED = 3;
@@ -21,6 +22,7 @@ export function matching(ctx: ForumCtx, open: { where: string; args: readonly un
   return ctx.db.all(
     `WITH hit AS MATERIALIZED (
        SELECT f.root_id, f.post_id, q.value AS word FROM json_each(?) q CROSS JOIN forum_words f ON f.body MATCH '"' || q.value || '"'
+       WHERE f.post_id NOT IN (SELECT value FROM json_each(?))
      ),
      open AS (SELECT id, active_at FROM forum_post WHERE ${open.where}),
      thread AS (
@@ -35,6 +37,7 @@ export function matching(ctx: ForumCtx, open: { where: string; args: readonly un
      )
      SELECT p.* FROM best b JOIN forum_post p ON p.id = b.id WHERE b.place = 1 ORDER BY b.shared DESC, b.active_at DESC, b.root DESC LIMIT ?`,
     JSON.stringify(asked),
+    JSON.stringify(gone(ctx)),
     ...open.args,
     JSON.stringify(given),
     PICKED,

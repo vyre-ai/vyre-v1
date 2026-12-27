@@ -2,13 +2,14 @@
 // the words were made from is kept with the fact or page: an agent in a new chat that reads them knows it too. A person who writes or moves memory themselves is never stopped: they know what they show.
 // The same rule as for tasks (modules/tasks/handlers/read-words.ts).
 import { notePlaces, peekReads, readPlace } from "../../host/src/seams/answer-reads.ts";
-import { keepReads, keptReads, perAsker } from "../../host/src/seams/answer-kept.ts";
+import { keepHanded, keepReads, keptReads, perAsker } from "../../host/src/seams/answer-kept.ts";
 import { asGiven } from "../../host/src/seams/answer-names.ts";
 import { behindLines, closedInChat, noteSources } from "../../host/src/seams/made-from.ts";
 import { besidesItself } from "../../lib/answer-closed.ts";
 import { anyClosed, closedDetails, everyoneIn, notOpen } from "../../lib/closed-words.ts";
 import { placeOf } from "./place.ts";
-import { raise, rowsOf, str } from "./projections.ts";
+import { loadFact, raise, rowsOf, str } from "./projections.ts";
+import { wordsOf } from "./stands-in.ts";
 import type { Db, Fact, Layer, MemCtx } from "./projections.ts";
 
 export type Read = { type: string; id: string | null; person: string; others?: boolean; opened?: boolean };
@@ -86,7 +87,7 @@ export function forgetSources(db: Db, of: Kept): void {
 }
 
 /** The folder a layer is opened by; null when it can not be found. */
-async function folderOf(ctx: MemCtx, t: Target): Promise<string | null> {
+export async function folderOf(ctx: MemCtx, t: Target): Promise<string | null> {
   try {
     if (t.layer === "agent")
       return (
@@ -106,7 +107,7 @@ async function folderOf(ctx: MemCtx, t: Target): Promise<string | null> {
 }
 
 /** Everybody who can open a shared layer; null while that is not known. */
-async function whoOpens(ctx: MemCtx, t: Target): Promise<string[] | null> {
+export async function whoOpens(ctx: MemCtx, t: Target): Promise<string[] | null> {
   const all = everyoneIn(ctx);
   const mayAll = ctx.mayAll?.bind(ctx);
   if (all === null || !mayAll) return null;
@@ -172,7 +173,7 @@ const IDS = /\b(?:fct|pg)_[A-Za-z0-9]+/g;
 const FOR_TURN: ReadonlySet<string> = new Set(["memory.pointer"]);
 
 /** Who may open this fact or page, as a thing the checks know. Undefined: everybody. A person's own memory is closed to all others, but for what they put on their public profile. */
-function openedAs(db: Db, k: Kept): Omit<Read, "person"> | undefined {
+export function openedAs(db: Db, k: Kept): Omit<Read, "person"> | undefined {
   const from = k.kind === "fact" ? "SELECT * FROM memory_facts WHERE id = ?" : "SELECT * FROM memory_pages WHERE page_id = ?";
   const r = rowsOf(db, from, k.id)[0];
   if (!r) return undefined;
@@ -182,6 +183,13 @@ function openedAs(db: Db, k: Kept): Omit<Read, "person"> | undefined {
   if (live) return { type: "thread", id: live };
   if (layer === "agent") return { type: "agent", id: str(r["agent_id"]) };
   return layer === "project" ? { type: "project", id: str(r["project_id"]) } : undefined;
+}
+
+/** Did the agent say these words itself, in this very call? A fact it saves was not handed to it by memory. */
+function ownWords(ctx: MemCtx, id: string, input: string): boolean {
+  const flat = (x: string): string => x.replace(/\s+/g, " ").trim();
+  const text = flat(loadFact(ctx, id)?.text ?? "");
+  return text !== "" && flat(input).includes(text);
 }
 
 /** An agent that is given a fact, a page or a quote has read what it was made from. */
@@ -197,6 +205,9 @@ async function noteGiven(ctx: MemCtx, cap: string, input: unknown, out: unknown)
   const places = byAgent ? notePlaces(ctx) : [String(named.threadId)];
   const memory = kept.flatMap((k) => openedAs(ctx.db, k) ?? []).map(asGiven);
   for (const thread of memory.length > 0 ? places : []) keepReads({ thread, agent, asker }, memory, false);
+  const said = byAgent ? wordsOf(input) : "";
+  const handed = kept.filter((k) => k.kind === "fact" && !ownWords(ctx, k.id, said)).map((k) => k.id);
+  for (const thread of handed.length > 0 ? places : []) keepHanded({ thread, agent, asker }, handed);
   const sources = [
     ...sourcesOf(ctx.db, kept),
     ...(cap === "memory.quote" ? behindLines((out as { quotes?: Parameters<typeof behindLines>[0] }).quotes ?? []) : []),

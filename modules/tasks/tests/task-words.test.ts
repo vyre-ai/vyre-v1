@@ -6,6 +6,7 @@ import { alice, as, bob, bot, cara, newTask, support } from "../fixtures/seed.ts
 import type { Assignee } from "../projections.ts";
 import { handlers } from "../impl.ts";
 import { ASK_THEMSELVES, NO_WORDS, wordsAlong, wordsShut } from "../handlers/read-words.ts";
+import { wouldRefuse } from "../handlers/would-refuse.ts";
 import { taskShared } from "../../../host/src/gateway/task-shared.ts";
 import { noteRead, outsidePlace, takeReads } from "../../../host/src/seams/answer-reads.ts";
 
@@ -264,4 +265,31 @@ test("a step nobody read anything closed for makes its task for anyone", async (
   const w = stepWorld(true);
   const id = (await w.h.call("tasks.create", newTask({ assigned: bob, ...fromRun }), as(alice))).task.id as string;
   assert.equal(w.kept(id), 0);
+});
+
+test("asked beforehand, the answer is what the action does: no question is put to a person whose yes would be refused", async () => {
+  const words = "Walk away at 310k";
+  const slots = (to: Assignee) => ({ title: words, assigned: to });
+  const calls: Array<[string, (id: string, to: Assignee) => Record<string, unknown>]> = [
+    ["tasks.create", (_id, to) => newTask(slots(to))],
+    ["tasks.plan", (_id, to) => ({ idempotencyKey: `plan_${++n}`, parent: { title: "Close the deal" }, children: [{ key: "a", ...slots(to) }] })],
+    ["tasks.assign", (id, to) => ({ taskId: id, slot: "reviewer", to })],
+    ["tasks.followers.add", (id, to) => ({ taskId: id, follower: to.id })],
+    ["tasks.update", (id) => ({ taskId: id, summary: words })],
+  ];
+  for (const [cap, input] of calls)
+    for (const [to, hasRead] of [[bob, true], [cara, true], [bob, false]] as const) {
+      const w = world();
+      // Bob can open the task where he is the one it would go to in a change of its words
+      const id = await w.task(cap === "tasks.update" && to === bob);
+      if (hasRead) w.read();
+      const [who, i] = [w.agent(), input(id, to)];
+      const tasks = (): unknown => w.h.db.all("SELECT * FROM tasks_core ORDER BY id");
+      const before = JSON.stringify(tasks());
+      const said = await wouldRefuse(w.h.ctxFor("tasks.get", as(alice)), { cap, input: i, place: who.thread, thread: who.thread, agent: bot.id, asker: alice.id });
+      assert.equal(JSON.stringify(tasks()), before, `${cap}: asking changes nothing`);
+      const did = await w.h.call(cap, i, who).then(() => false, (e: unknown) => refused(e) || assert.fail(`${cap}: ${JSON.stringify(e)}`));
+      assert.equal(said, did, `${cap} for ${to.id}`);
+      assert.equal(did, to === bob && hasRead, `${cap} for ${to.id}`);
+    }
 });

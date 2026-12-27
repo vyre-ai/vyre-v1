@@ -18,7 +18,12 @@ function deps(o: {
   channel?: "invite" | "public";
   /** a chat open to everybody who sees project prj_1 */
   project?: boolean;
+  /** the chat an agent answers a comment on this record from; `under`: a chat it opened there */
+  commentsOn?: string;
+  under?: boolean;
   closedTo?: Record<string, string[]>;
+  /** the records each person opens with a field missing */
+  lacks?: Record<string, string[]>;
   space?: string[];
   /** the door's list of the whole company; null: it has none */
   everyone?: (() => string[]) | null;
@@ -32,6 +37,10 @@ function deps(o: {
   const d: AnswerAudienceDeps = {
     async call(cap, input, as) {
       asked.push(`${cap}:${as ?? ""}`);
+      if (cap === "threads.get" && o.under && (input as { threadId: string }).threadId !== "thr_ask")
+        return { thread: { kind: "chat", parentThreadId: "thr_ask", members: o.members.map(person) } };
+      if (cap === "threads.get" && o.commentsOn)
+        return { thread: { kind: "ask", recordId: o.commentsOn, starter: o.members[0], members: o.members.map(person) } };
       if (cap === "threads.get")
         return {
           thread: o.channel
@@ -55,6 +64,7 @@ function deps(o: {
       ? {}
       : { mayAll: (people, _a, r) => people.every((p) => !(o.closedTo?.[p] ?? []).includes(`${r.type}:${r.id}`)) }),
     readsChat: () => true,
+    nothingMissing: (people, r, askers) => people.every((p) => !(o.lacks?.[p] ?? []).includes(r.id!) || (askers.length > 0 && askers.every((a) => (o.lacks?.[a] ?? []).includes(r.id!)))),
     ...(o.everyone === null ? {} : { everyone: o.everyone ?? (() => o.space ?? o.members) }),
     postAs: async (agentId, post) => {
       if (o.postFails) throw new Error("down");
@@ -122,6 +132,45 @@ test("a public channel is read by the whole Space: everyone in it is checked, no
   const s = await screenAnswer(w.d, { threadId: "thr_e", agentId: AGENT, asker: DANA, reply });
   assert.equal(s.withheld, true);
   assert.ok(!w.asked.some((x) => x.startsWith("access.principals.list")), "a list the caller asks for holds only whom the caller may see");
+});
+
+test("an answer to a comment on a record: whoever reads it there can open that record, so a guest who can not does not hold it back", async () => {
+  const commentsOn = "rec_h", space = [DANA, MAYA, GUS];
+  const withheld = async (thread: string, reads: Array<[string, string]>, o: Partial<Parameters<typeof deps>[0]> = {}): Promise<boolean> => {
+    for (const [type, id] of reads) read(thread, type, id);
+    const w = deps({ members: [DANA], commentsOn, space, closedTo: { [GUS]: ["record:rec_h", "record:rec_other", "file:rec_h"] }, ...o });
+    return (await screenAnswer(w.d, { threadId: thread, agentId: AGENT, asker: DANA, reply })).withheld;
+  };
+  assert.equal(await withheld("thr_c1", [["record", "rec_h"]]), false, "the record itself");
+  assert.equal(await withheld("thr_c2", [["record", "rec_h"]], { under: true }), false, "from a chat the agent opened there");
+  // everything else is judged for the whole company, as before
+  assert.equal(await withheld("thr_c3", [["record", "rec_h"], ["record", "rec_other"]]), true, "another record somebody may not open");
+  assert.equal(await withheld("thr_c4", [["file", "rec_h"]]), true, "only the record, not another kind of thing with its id");
+  // the people of the chat itself read the answer there too
+  assert.equal(await withheld("thr_c5", [["record", "rec_h"]], { members: [DANA, MAYA], closedTo: { [MAYA]: ["record:rec_h"] } }), true, "somebody in the chat who may not open the record");
+  assert.equal(await withheld("thr_c6", [["record", "rec_h"]], { everyone: null }), true, "nobody can say who is in the company");
+});
+
+test("a field of the record that is hidden from somebody who reads the answer keeps it private, in a comment and in a shared chat", async () => {
+  const space = [DANA, MAYA, GUS];
+  const withheld = async (thread: string, o: Parameters<typeof deps>[0]): Promise<boolean> => {
+    read(thread, "record", "rec_h");
+    return (await screenAnswer(deps(o).d, { threadId: thread, agentId: AGENT, asker: DANA, reply })).withheld;
+  };
+  const comment = { members: [DANA], commentsOn: "rec_h", space };
+  assert.equal(await withheld("thr_h1", { ...comment, lacks: { [MAYA]: ["rec_h"] } }), true, "a comment, no guest");
+  assert.equal(await withheld("thr_h2", { ...comment, lacks: { [MAYA]: ["rec_h"] }, closedTo: { [GUS]: ["record:rec_h"] } }), true, "a comment, with a guest who can not open the record");
+  assert.equal(await withheld("thr_h3", { ...comment, lacks: { [MAYA]: ["rec_other"] } }), false, "a field of another record");
+  const chat = { members: [DANA, MAYA], space };
+  assert.equal(await withheld("thr_h4", { ...chat, lacks: { [MAYA]: ["rec_h"] } }), true, "a shared chat");
+  assert.equal(await withheld("thr_h5", { ...chat, lacks: { [GUS]: ["rec_h"] } }), false, "somebody who is not in the chat");
+  assert.equal(await withheld("thr_h6", { ...chat, lacks: { [DANA]: ["rec_h"], [MAYA]: ["rec_h"] } }), false, "the person asking does not see it either, so the agent never read it");
+  // first read for Dana, who sees the field; then Maya, who does not, asks about the same record in the same chat
+  read("thr_h7", "record", "rec_h");
+  noteRead({ thread: "thr_h7", agent: AGENT, asker: MAYA, resource: { type: "record", id: "rec_h" } });
+  const w = deps({ ...chat, lacks: { [MAYA]: ["rec_h"], [GUS]: ["rec_h"] } });
+  const s = await screenAnswer(w.d, { threadId: "thr_h7", agentId: AGENT, asker: MAYA, reply });
+  assert.deepEqual([s.body, w.posts.length], [NOT_FOR_YOU, 0], "Maya gets nothing of it, also not privately");
 });
 
 test("when nobody can say who reads the chat, it counts as closed; a company of one is not that", async () => {
