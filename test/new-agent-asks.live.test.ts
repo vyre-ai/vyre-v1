@@ -47,6 +47,27 @@ test("a new agent an agent asks for is read before it is made", async () => {
 
   await computer.act("room.answer", { thread: threadId, ask: first.id, answer: "yes" });
   assert.equal((await names()).filter((n) => n === "Bookkeeper").length, 1, "the yes makes it, once");
+  assert.deepEqual(await linesOf(threadId, home[0]!.id), ['Allowed: Create an agent, "Bookkeeper"'], "the chat says what was answered");
+});
+
+/** What the chat says about a request to the member, on a page opened now. */
+async function linesOf(thread: string, task: string): Promise<string[]> {
+  const page = createLiveProvider({ call: (cap: string, input: unknown) => r.must("member", cap, input as Record<string, unknown>) }, roomMaps, createTestClock());
+  const { messages } = (await page.get("room.thread", { thread })) as ThreadView;
+  return messages.flatMap((m) => (m.k === "line" && m.request === task ? [m.text] : []));
+}
+
+test("the chat says a request waits, and that it was denied after a no", async () => {
+  await r.act("member", "agents_create", { name: "Night clerk", role: "Sorts the mail" });
+  const ask = asksOf(await r.must("member", "tasks.needs_you", {})).find((a) => a.goes?.line === "The new agent: Night clerk");
+  const thread = ask!.readIn!.threadId!;
+  const waits = await linesOf(thread, ask!.id);
+  assert.equal(waits.length, 1);
+  assert.match(waits[0]!, /^Asked for an OK: /);
+  const page = createLiveProvider({ call: (cap: string, input: unknown) => r.must("member", cap, input as Record<string, unknown>) }, roomMaps, createTestClock());
+  const card = ((await page.get("room.thread", { thread })) as ThreadView).messages.find((m): m is Ask => m.k === "ask" && m.task === ask!.id);
+  await page.act("room.answer", { thread, ask: card!.id, answer: "no" });
+  assert.deepEqual(await linesOf(thread, ask!.id), ['Denied: Create an agent, "Night clerk"']);
 });
 
 test("a new agent for somebody else says whose it will be, and one for yourself does not", async () => {

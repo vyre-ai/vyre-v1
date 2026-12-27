@@ -40,6 +40,14 @@
 .sub:where(.v2-view,.v2-view *) .w{color:var(--ink)}
 .sub.meta:where(.v2-view,.v2-view *){margin-top:6px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px}
 .sub.meta:where(.v2-view,.v2-view *) .by{display:flex;align-items:center;gap:7px}
+.fa:where(.v2-view,.v2-view *){display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px;margin:10px 0 0;font-size:14px}
+.rnf:where(.v2-view,.v2-view *){font:inherit;color:var(--ink);background:transparent;border:1px solid var(--line2);border-radius:8px;padding:4px 8px;flex:0 1 320px;min-width:0}
+.fed:where(.v2-view,.v2-view *){display:block;box-sizing:border-box;width:100%;min-height:52vh;resize:vertical;font:inherit;line-height:1.55;color:var(--ink);background:transparent;border:1px solid var(--line2);border-radius:10px;padding:12px 14px}
+.fed-k:where(.v2-view,.v2-view *){margin:14px 0 6px;font-size:13px;color:var(--ink2)}
+.fed-theirs:where(.v2-view,.v2-view *){margin:0;max-height:40vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.55;padding:12px 14px;border-radius:10px;background:var(--side)}
+.fed-theirs.mono:where(.v2-view,.v2-view *){font-family:var(--mono);font-size:13px}
+.fed.mono:where(.v2-view,.v2-view *){font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px}
+.sc.grid:where(.v2-view,.v2-view *) .fa{margin:0;padding:0 14px 8px;font-size:13px}
 .sgc:where(.v2-view,.v2-view *){margin-left:2px}
 .ld:where(.v2-view,.v2-view *){font-size:14px;margin:2px 0 0}
 .bodyk:where(.v2-view,.v2-view *){margin-top:22px}
@@ -134,7 +142,7 @@ ins:where(.v2-view,.v2-view *){text-decoration:none;background:var(--ins);border
 
 /* code */
 .code:where(.v2-view,.v2-view *){font-family:var(--mono);font-size:13px;line-height:1.7;overflow:auto;padding:12px 0;border-radius:12px;background:var(--side)}.dark:where(.v2-view,.v2-view *) .code{background:var(--raised)}
-.cd:where(.v2-view,.v2-view *){display:grid;grid-template-columns:44px minmax(0,1fr);gap:12px;padding-right:16px;white-space:pre}
+.code:where(.v2-view,.v2-view *) .cd{display:grid;grid-template-columns:44px minmax(0,1fr);gap:12px;padding-right:16px;white-space:pre}
 .cd:where(.v2-view,.v2-view *) .ln{color:var(--ink4);text-align:right;user-select:none}.cd:where(.v2-view,.v2-view *) code{font:inherit;color:var(--ink)}.cd:where(.v2-view,.v2-view *) code.cm{color:var(--ink3)}
 .code:where(.v2-view,.v2-view *) .sg{font-family:var(--ui);margin:4px 16px 8px 56px}
 

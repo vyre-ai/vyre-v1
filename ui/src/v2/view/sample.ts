@@ -251,7 +251,7 @@ export const FILES: Record<string, ViewFile> = {
     media: { len: 38, start: 12, lines: VM },
   }),
   checkprices: mk("checkprices", {
-    name: "check-prices.js", kind: "code", size: "3 KB", place: "Billing", pid: "billing",
+    name: "check-prices.js", kind: "code", size: "3 KB", place: "Billing", pid: "billing", edit: { text: "const price = 49;\nconsole.log(price);\n", base: 3 },
     vers: V([["mira", "5 h ago", "Added the invoice footer", 1]], 5),
     sg: [{ n: 1, agent: "mira", from: "25", to: "29", why: "The check still expects Team at 25, so it would call the right pages wrong." }],
     lead: "It checks the six places that show a price.",
@@ -383,7 +383,10 @@ export const sample: SampleSet = {
       }
       return FILES["pricing"] ?? null;
     }
-    return FILES[id === "other" ? "archive" : id] ?? null;
+    // a test says somebody else saved: the file is then at their version
+    const theirs = (globalThis as { __theirs?: { text: string; base: number } }).__theirs;
+    const file = FILES[id === "other" ? "archive" : id] ?? null;
+    return theirs && file?.edit ? { ...file, edit: theirs } : file;
   },
   "file.versions": (i) => FILES[(i as { id?: string } | undefined)?.id === "other" ? "archive" : ((i as { id?: string } | undefined)?.id ?? "pricing")]?.vers ?? null,
   "canvas.page": (i) => PAGES[(i as { id?: string } | undefined)?.id ?? "calls"] ?? null,
@@ -391,6 +394,11 @@ export const sample: SampleSet = {
   "file.answer": {},
   "files.place.roots": { roots: [{ key: "personal", title: "Personal", folderId: "f_me", count: 0 }, { key: "shared", title: "Team papers", folderId: "f_team", count: 2 }] },
   "file.bytes": (i) => pictureBytes((i as { id?: string } | undefined)?.id ?? ""),
+  "file.write": (i) => {
+    const theirs = (globalThis as { __theirs?: { base: number } }).__theirs;
+    if (theirs && (i as { base: number }).base !== theirs.base) throw new DataError("The file changed since it was read.", "refused");
+    return ok;
+  },
   "file.say": { agentId: "agt_mira", name: "Mira", thread: "th_mira" },
   ...Object.fromEntries(["file.accept", "file.leave", "file.move", "file.rename", "file.restore", "file.undo", "canvas.decision", "canvas.make", "canvas.save", "canvas.start"].map((a) => [a, ok])),
 };

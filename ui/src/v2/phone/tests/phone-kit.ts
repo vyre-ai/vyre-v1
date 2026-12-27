@@ -33,14 +33,14 @@ const phoneScript = (): Promise<string> =>
   }).then((r) => r.outputFiles[0]!.text);
 
 /** A page of its own, with the Home the test hands in (the shared harness only holds the sample). */
-export async function withHome(change: (h: Home) => void, over: Record<string, unknown> = {}, view = 'home'): Promise<Page> {
+export async function withHome(change: (h: Home) => void, over: Record<string, unknown> = {}, view = 'home', id = ''): Promise<Page> {
   const css = fs.readFileSync(path.join(here, '../tokens.css'), 'utf8') + fs.readFileSync(path.join(here, 'phone.css'), 'utf8');
   own ??= await chromium.launch({ args: ['--no-sandbox', '--disable-gpu'] });
   const p = await own.newPage({ viewport: { width: 390, height: 844 } });
   p.setDefaultTimeout(5000);
   await p.setContent(`<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0}${css}</style></head><body><div id="host" style="width:390px;height:844px"></div></body></html>`);
   await p.addScriptTag({ content: await (script ??= phoneScript()) });
-  await p.evaluate(`window.__view = ${JSON.stringify(view)}`);
+  await p.evaluate(`window.__view = ${JSON.stringify(view)}; window.__id = ${JSON.stringify(id)}`);
   await p.evaluate(`(${((fn: (h: Home) => void, o: Record<string, unknown>) => {
     const x = (window as unknown as W).__X;
     const data = x.createSampleProvider({ ...(x.sample as object), ...o });
@@ -57,7 +57,16 @@ export async function withHome(change: (h: Home) => void, over: Record<string, u
         on(v);
       });
     (window as unknown as { __ev: Ev[] }).__ev = [];
-    x.mount(document.getElementById('host')!, { view: (window as unknown as { __view: string }).__view, theme: 'light', data, now: () => Date.now(), onAction: (a: Record<string, unknown>) => (window as unknown as { __ev: Ev[] }).__ev.push({ action: a }), onOpen: (o: Record<string, unknown>) => (window as unknown as { __ev: Ev[] }).__ev.push({ open: o }) });
+    // what the phone's own chooser would hand back, and every write, so a test can see and refuse them
+    const w = window as unknown as { __pick: string[]; __acts: Array<{ name: string; input: { text?: string; files?: File[] } }>; __fail?: string; __id?: string };
+    w.__acts = [];
+    const act = (data as unknown as { act: (n: string, i: unknown) => Promise<unknown> }).act.bind(data);
+    (data as unknown as { act: unknown }).act = async (n: string, i: never) => {
+      w.__acts.push({ name: n, input: i });
+      if (w.__fail) throw Object.assign(new Error('x'), { sentence: w.__fail });
+      return act(n, i);
+    };
+    x.mount(document.getElementById('host')!, { id: w.__id, pickFile: async () => (w.__pick ?? []).map((name) => new File(['abc'], name)), view: (window as unknown as { __view: string }).__view, theme: 'light', data, now: () => Date.now(), onAction: (a: Record<string, unknown>) => (window as unknown as { __ev: Ev[] }).__ev.push({ action: a }), onOpen: (o: Record<string, unknown>) => (window as unknown as { __ev: Ev[] }).__ev.push({ open: o }) });
   }).toString()})(${change.toString()}, ${JSON.stringify(over)})`);
   await p.waitForSelector(view === 'home' ? '.hm' : '.sc');
   return p;

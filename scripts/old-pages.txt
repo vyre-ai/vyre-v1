@@ -20,13 +20,12 @@ ui/src/v2/more.ts forms
 
 ui/src/v2/more.ts mail-new
 
-ui/src/v2/more.ts new-project x2
+ui/src/v2/more.ts new-project
 
 ui/src/v2/more.ts numbers
 
 ui/src/v2/more.ts people
 
-ui/src/v2/more.ts project:
 
 ui/src/v2/more.ts record-types
 

@@ -335,3 +335,14 @@ test("a job line that says what the agent does is not used as what to call it", 
   assert.equal(await s.text('[data-a="add"]'), "Add Rent helper");
   await s.close();
 });
+
+test("Back keeps the sentence: it is in the box again, also the shell's one box on a computer", async () => {
+  const s = await boot();
+  await toName(s);
+  await s.click('[data-a="again"]');
+  await s.waitFor(".nw0 h1");
+  assert.equal(await s.page.locator(".v2 .need").inputValue(), DEV);
+  const back = (await s.events()).flatMap((e) => ((e as { action?: { type: string; text?: string } }).action?.type === "unsent" ? [(e as { action: { text: string } }).action.text] : []));
+  assert.deepEqual(back, [DEV]);
+  await s.close();
+});

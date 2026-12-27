@@ -187,6 +187,7 @@ export function makeSample(): SampleSet {
 
   return {
     "goal.snap": (i: unknown) => state(idOf(i)),
+    "goal.of_project": () => ({ name: "Website", none: "yes" }),
     "goal.pieces": (i: unknown) => (idOf(i) === "draft" ? [] : pieces),
     "goal.answer": () => ({ ok: true }),
     "goal.notes": () => notes,

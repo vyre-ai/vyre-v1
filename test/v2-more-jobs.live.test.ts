@@ -85,24 +85,17 @@ test("jobs behind More: delete a chat, rename a project, export records, change 
 
     await job(t, page, "rename a project", async () => {
       const made = await s.call("projects.create", { type: "project", title: "Harbour renewal project", idempotencyKey: "p" });
-      const started = await behindMore(page, web.origin, `/v2/p/${made.projectId}`, "Archive, or add people");
-      // The project page has no Rename of its own: Share is its door to the project's record.
-      // Share shows once the page has read the person's role, so a menu opened sooner is closed and opened again.
-      const share = page.getByRole("menuitem", { name: /^Share/ });
-      await page.getByTestId("project-menu").waitFor({ timeout: 15_000 });
-      await until(async () => {
-        await page.getByTestId("project-menu").click();
-        if (await share.waitFor({ timeout: 1_000 }).then(() => true, () => false)) return true;
-        await page.keyboard.press("Escape");
-        return null;
-      }, "Share in the project menu");
-      await share.click({ timeout: 5_000 });
-      await page.getByTestId("title").click({ timeout: 8_000 });
-      const field = page.getByRole("textbox", { name: "Title" });
+      // the chat's own menu does this: no old page is opened
+      await page.goto(`${web.origin}/v2/p/${made.projectId}`);
+      await page.locator('button[data-act="cmopen"]').click({ timeout: 20_000 });
+      await page.locator('button[data-act="cmact"][data-k="renameproject"]').click({ timeout: 8_000 });
+      const field = page.locator("#rm-cmname");
+      assert.equal(await field.inputValue(), "Harbour renewal project", "the field starts with the project's name");
       await field.fill("Harbour renewal 2027", { timeout: 5_000 });
       await field.press("Enter");
       await until(async () => (JSON.stringify(await s.call("projects.get", { projectId: made.projectId })).includes("Harbour renewal 2027") ? true : null), "the project has its new name");
-      await backTo(page, started);
+      await page.getByText("Project renamed.").waitFor({ timeout: 5_000 });
+      await until(async () => (JSON.stringify(await s.call("threads.list", {})).includes('"Harbour renewal project"') ? null : true), "no chat is left with the old name");
     });
 
     await job(t, page, "export records", async () => {

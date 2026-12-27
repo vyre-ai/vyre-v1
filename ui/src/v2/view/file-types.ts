@@ -11,7 +11,7 @@ export interface FState {
   vopen: boolean;
   older: boolean;
   look: number | null;
-  popen: boolean; moveto?: { id: string; name: string }[] | null | undefined;
+  popen: boolean; /** the words being changed, and the version they began from */ editing?: string | undefined; editBase?: number | undefined; /** the new name being typed */ naming?: string | undefined; moveto?: { id: string; name: string }[] | null | undefined;
   note: string;
   /** what the person marked in the file, to go with what they type */
   marked: string;

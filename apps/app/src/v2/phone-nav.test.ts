@@ -101,3 +101,9 @@ test("the Forum line in the phone menu opens a screen", () => {
   const to = phoneTarget({ kind: "forum" });
   assert.ok(to && to !== "back", "a press on Forum goes somewhere");
 });
+
+test("Huddle on a phone opens the real call screen, the one that starts a call and has a microphone", () => {
+  assert.deepEqual(phoneTarget({ kind: "huddle", id: "thr_1", view: "huddle" }), { surface: "huddle", view: "huddle", id: "thr_1" });
+  // the sample phone has no thread of its own: it stays on the phone page
+  assert.deepEqual(phoneTarget({ kind: "huddle", id: "calls", view: "huddle" }), { surface: "phone", view: "huddle", id: "calls" });
+});

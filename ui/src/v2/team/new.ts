@@ -28,6 +28,8 @@ interface Person {
   instructions: string;
   onlyMe: boolean;
   drafted: boolean;
+  /** the sentence they were described with, for Back */
+  said: string;
   similar: Draft["similar"];
   /** one per new agent, sent again on a retry */
   key: string;
@@ -193,6 +195,14 @@ export function mountNew(box: HTMLElement, ctx: SurfaceCtx, o: { members: readon
     typeHere();
   }
 
+  /** To the sentence again, with the words still there to change. On a computer they were typed in the shell's one box, so they go back into it. */
+  function back(): void {
+    kept = x?.said ?? "";
+    go(1);
+    const own = q(".need");
+    if (kept && own && !own.offsetParent) ctx.onAction({ type: "unsent", text: kept });
+  }
+
   async function need(text: string): Promise<void> {
     const sentence = text.trim();
     if (!sentence || busy) return;
@@ -205,7 +215,7 @@ export function mountNew(box: HTMLElement, ctx: SurfaceCtx, o: { members: readon
       if (gone) return;
       // a role nobody drafted is the sentence itself, which is never a name
       const name = suggestName(`${sentence} ${d.role}`, o.members.map((m) => m.name), d.drafted ? d.role : "");
-      x = { name, role: d.role, team: d.team ?? "", colour: "", instructions: d.instructions ?? "", onlyMe: false, drafted: d.drafted, similar: d.similar, key: newKey(ctx.now()) };
+      x = { name, role: d.role, team: d.team ?? "", colour: "", instructions: d.instructions ?? "", onlyMe: false, drafted: d.drafted, similar: d.similar, said: sentence, key: newKey(ctx.now()) };
       busy = false;
       kept = "";
       go(2);
@@ -260,7 +270,7 @@ export function mountNew(box: HTMLElement, ctx: SurfaceCtx, o: { members: readon
     if (a === "idea") void need(b.dataset["t"] ?? "");
     else if (a === "retry") void need(q<HTMLInputElement>(".need")?.value || kept);
     else if (a === "conn") o.join();
-    else if (a === "again" && !busy) go(1);
+    else if (a === "again" && !busy) back();
     else if (a === "add") void add();
     else if (a === "hue" && x && !busy) {
       x.colour = b.dataset["v"] ?? "";

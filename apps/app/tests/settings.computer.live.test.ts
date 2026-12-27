@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { bootFreshSpace, claimOnEdge, edge } from "./real-app-harness.test.ts";
+import { bootFreshSpace, claimOnEdge, edge, ownAgent } from "./real-app-harness.test.ts";
 
 const PASSWORD = "correct horse battery 9";
 
@@ -31,6 +31,13 @@ test("computer: the way back reopens the part it was pressed in", { timeout: 300
     await page.getByTestId("claim-next").click();
     await page.getByTestId("claim-create").click();
     await page.getByTestId("shell").first().waitFor({ timeout: 60_000 });
+    // without an agent of their own a person gets the first page instead of Settings
+    await ownAgent(async (cap, data) => {
+      const token = await page.evaluate(() => (Object.values(JSON.parse(localStorage.getItem("vyre.session.v1")!).sessions)[0] as { token: string }).token);
+      const r = await page.request.post(`${web.origin}/v1/${cap.replaceAll(".", "/")}`, { headers: { authorization: `Bearer ${token}` }, data });
+      assert.equal(r.status(), 200, `${cap}: ${await r.text()}`);
+      return (await r.json()).data;
+    });
     const shots = process.env["VYRE_PHONE_SHOTS"];
     if (shots) fs.mkdirSync(shots, { recursive: true });
     const faults: string[] = [];

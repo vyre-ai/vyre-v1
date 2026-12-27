@@ -19,3 +19,8 @@ test("a chat nobody named is called by who is in it, and typing finds it by any 
   assert.deepEqual(all.map((c) => c.title), ["New chat", "Mira", "Price list", "Sam Ortiz", "Launch"]);
   assert.deepEqual(namedChats(chatRows(recent), { per_s: "Sam Ortiz" }, " ORT ").map((c) => c.id), ["c4"]);
 });
+
+test("a project's main chat says which project it opens, a thread or an ordinary chat does not", () => {
+  const rows = chatRows({ today: [row("c1", "marketing", 3, { kind: "channel", projectId: "prj_1" }), row("c2", "Newsletter", 2, { kind: "chat", projectId: "prj_1" }), row("c3", "general", 1, { kind: "channel" })] });
+  assert.deepEqual(namedChats(rows, {}, "").map((c) => c.mainOf), ["prj_1", undefined, undefined]);
+});

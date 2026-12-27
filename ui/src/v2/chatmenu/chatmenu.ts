@@ -18,10 +18,10 @@ export interface ChatFacts {
   /** People who could be added. */
   others: Who[];
   /** Set for a chat that belongs to a project: adding here adds to the project, so `add` is who is not in it yet, people first and then agents, and empty for someone who may not manage it. */
-  project?: { id: string; add: Who[] };
+  project?: { id: string; add: Who[]; /** Whether I manage it, so may rename and archive it. */ manage?: true; /** Its own name and record, read for someone who manages it. */ name?: string; recordId?: string };
 }
 
-export type ChatAct = 'rename' | 'add' | 'remove' | 'archive' | 'delete' | 'leave' | 'join' | 'closechannel';
+export type ChatAct = 'rename' | 'add' | 'remove' | 'archive' | 'delete' | 'leave' | 'join' | 'closechannel' | 'renameproject' | 'archiveproject';
 
 export interface MenuItem {
   k: ChatAct;
@@ -37,7 +37,7 @@ export interface Call {
 const ADD_PROJECT = 'Add people and agents';
 
 export function factsOf(row: unknown, who: { me: string; names: Record<string, string>; closed?: readonly string[] }): ChatFacts {
-  const t = (row ?? {}) as { threadId?: string; channelId?: string; kind?: string; title?: string; members?: { kind: string; id: string }[]; mayManage?: boolean; project?: { id: string; members: string[]; mayAdd: boolean } };
+  const t = (row ?? {}) as { threadId?: string; channelId?: string; kind?: string; title?: string; members?: { kind: string; id: string }[]; mayManage?: boolean; project?: { id: string; members: string[]; mayAdd: boolean; name?: string; recordId?: string } };
   const members = (t.members ?? []).filter((m) => m.kind === 'person').map((m) => m.id);
   const named = (id: string): Who => ({ id, name: whoName(id, who.names[id]) });
   const pool = Object.keys(who.names).filter((id) => id.startsWith('usr_') && id !== who.me);
@@ -54,7 +54,7 @@ export function factsOf(row: unknown, who: { me: string; names: Record<string, s
     mayManage: t.mayManage !== false,
     people: members.filter((id) => id !== who.me).map(named),
     others: listed(pool.filter((id) => !members.includes(id))),
-    ...(p ? { project: { id: p.id, add: p.mayAdd ? [...outside(pool), ...outside(agents)] : [] } } : {}),
+    ...(p ? { project: { id: p.id, add: p.mayAdd ? [...outside(pool), ...outside(agents)] : [], ...(p.mayAdd ? { manage: true as const } : {}), ...(p.recordId ? { name: p.name ?? '', recordId: p.recordId } : {}) } } : {}),
   };
 }
 
@@ -64,9 +64,14 @@ export function actsFor(f: ChatFacts): MenuItem[] {
   if (f.channelId && !f.joined) return [item('join', 'Join')];
   const add = (f.project ? f.project.add : f.others).length ? [item('add', f.project ? ADD_PROJECT : 'Add people')] : [];
   const remove = f.people.length ? [item('remove', 'Remove people')] : [];
-  if (f.channelId && !f.mayManage) return [...(f.project ? add : []), last('leave', 'Leave')];
-  if (f.channelId) return [item('rename', 'Rename'), ...add, ...remove, last('leave', 'Leave'), last('closechannel', 'Archive')];
-  return [item('rename', 'Rename'), ...add, ...remove, item('archive', 'Archive'), f.people.length ? last('leave', 'Leave chat') : last('delete', 'Delete chat')];
+  const named = f.project?.recordId ? [item('renameproject', 'Rename project')] : [];
+  const whole = f.project?.manage ? [...named, last('archiveproject', 'Archive project')] : [];
+  // beside "Archive project" the other one says which of the two it closes
+  const shut = whole.length ? 'Archive chat' : 'Archive';
+  const own = item('rename', whole.length ? 'Rename chat' : 'Rename');
+  if (f.channelId && !f.mayManage) return [...(f.project ? add : []), last('leave', 'Leave'), ...whole];
+  if (f.channelId) return [own, ...add, ...remove, last('leave', 'Leave'), last('closechannel', shut), ...whole];
+  return [own, ...add, ...remove, item('archive', shut), f.people.length ? last('leave', 'Leave chat') : last('delete', 'Delete chat'), ...whole];
 }
 
 /** Whether this person may give the chat a name: a guest never, an old shared room only when they may manage it. */
@@ -77,6 +82,7 @@ export function askFor(k: ChatAct, f: ChatFacts): { title: string; words: string
   if (k === 'delete') return { title: 'Delete this chat?', words: 'It is hidden and its agents stop. You can undo this for a while.', yes: 'Delete chat' };
   if (k === 'leave' && f.channelId) return { title: 'Leave this chat?', words: 'The others keep it. You stop getting its messages.', yes: 'Leave' };
   if (k === 'leave') return { title: 'Leave this chat?', words: 'The others keep it. You no longer see it.', yes: 'Leave chat' };
+  if (k === 'archiveproject') return { title: 'Archive this project?', words: 'It leaves your lists and can only be read. You can bring it back.', yes: 'Archive project' };
   if (k === 'closechannel') return { title: 'Archive for everyone?', words: 'It closes for everyone in it. It can be brought back.', yes: 'Archive' };
   return null;
 }
@@ -99,6 +105,10 @@ export function callFor(k: ChatAct, f: ChatFacts, value = ''): Call {
       return call('join', ch ?? {});
     case 'closechannel':
       return call('archiveChannel', ch ?? {});
+    case 'renameproject':
+      return call('renameProject', { type: 'project', recordId: f.project?.recordId, patch: { title: value } });
+    case 'archiveproject':
+      return call('archiveProject', { projectId: f.project?.id });
     default:
       return call(k, thread);
   }
@@ -123,6 +133,10 @@ export function doneFor(k: ChatAct, f: ChatFacts): { words: string; closes: bool
       return { words: 'Archived. It left your list; an @mention brings it back.', closes: true, undo: { act: 'unarchive', input: thread } };
     case 'closechannel':
       return { words: 'Archived for everyone.', closes: true, undo: { act: 'unarchiveChannel', input: ch } };
+    case 'renameproject':
+      return { words: 'Project renamed.', closes: false };
+    case 'archiveproject':
+      return { words: 'Project archived.', closes: false, undo: { act: 'unarchiveProject', input: { projectId: f.project?.id } } };
     case 'leave':
       return { words: 'You left this chat.', closes: true };
     case 'join':

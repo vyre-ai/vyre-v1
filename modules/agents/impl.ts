@@ -32,7 +32,7 @@ import type {
   SettingChangedEvent,
   TurnEvent,
 } from "./handlers/crud.ts";
-import { agentOf, nextRun, noteRoutineOutcome, routineBy } from "./projections.ts";
+import { agentBy, agentOf, askerOf, isPrivateAgent, nextRun, noteRoutineOutcome, routineBy } from "./projections.ts";
 import { afterResume, reconcileWakes } from "./routine-wake.ts";
 import { noteRun, resumeSelfPaused } from "./routine-guard.ts";
 import { tellPaused, withdrawTold } from "./routine-told.ts";
@@ -327,6 +327,11 @@ export const hostCalls = {
   /** every agent's name and chosen voice, for a huddle's room: an agent has one voice whoever asks, so this is not the caller's list */
   "agents.voices": (ctx: Ctx): { id: string; name: string; voice?: string }[] =>
     rows(ctx, `SELECT "id", "name", "voice" FROM agents_agent WHERE "deletedAt" IS NULL ORDER BY "createdAt", "id"`).map((r) => ({ id: String(r["id"]), name: String(r["name"]), ...(r["voice"] ? { voice: String(r["voice"]) } : {}) })),
+  /** Is this somebody else's own Assistant or outside agent? For what only its person may choose, asked by the chat and the engine (lib/others-own.ts). An agent that is not there is nobody's. */
+  "agents.others_own": (ctx: Ctx, i: { agentId: string }): { othersOwn: boolean } => {
+    const a = agentBy(ctx.db, i.agentId, true);
+    return { othersOwn: a !== null && isPrivateAgent(a) && a.ownerId !== askerOf(ctx) };
+  },
   /** the agents a person could hand on, each with its folder and what says whose it is; the host leaves out the ones that are theirs alone (host/src/seams/people.ts) */
   "agents.folders_of": (ctx: Ctx, i: { person: string }): HandedAgent[] =>
     rows(

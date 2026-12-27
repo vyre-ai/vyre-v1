@@ -22273,7 +22273,7 @@
       "blocks": [],
       "cap": "engine.stop",
       "deferred": false,
-      "description": "Stop one agent working in a thread (per-agent Stop)",
+      "description": "Stop one agent in a thread",
       "effects": "write",
       "inputSchema": {
         "properties": {
@@ -22283,6 +22283,9 @@
             ],
             "pattern": "^agt_[a-z0-9]+$",
             "type": "string"
+          },
+          "keepWaiting": {
+            "type": "boolean"
           },
           "threadId": {
             "examples": [

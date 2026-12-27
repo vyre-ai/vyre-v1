@@ -71,6 +71,8 @@ export function harness(o: HarnessOptions = {}) {
     "access.principals.get": (i) => ({ principal: { kind: "person", status: "active", id: (i["principal"] as { id: string }).id } }),
     // what a message ordered ends when it is deleted
     "gate.grants.ask": () => ({ ok: true }),
+    // no agent is somebody else's own unless a test says so
+    "host.hook.call.agents.others_own": () => ({ othersOwn: false }),
     // nothing is on legal hold unless a test says so
     "host.hook.call.governance.on_hold": () => ({ held: [], overridden: false }),
     ...(o.calls ?? {}),

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import type { Page } from "playwright-core";
 import fs from "node:fs";
 import path from "node:path";
-import { bootFreshSpace, claimOnEdge, edge, dismissOnboarding } from "./real-app-harness.test.ts";
+import { bootFreshSpace, claimOnEdge, edge, dismissOnboarding, ownAgent } from "./real-app-harness.test.ts";
 import { guardCrashes } from "./crash-guard.ts";
 
 const PASSWORD = "fixture password 123";
@@ -84,6 +84,7 @@ export async function projectsShellWalk(
       assert.equal(r.status(), 200, `${cap}: ${JSON.stringify(body).slice(0, 400)}`);
       return body.data;
     };
+    await ownAgent(call); // a new company has no agent until the person makes one
     const types = (await call("schema.types.list", {})).types as Array<{ key: string }>;
     const type = (types.find((x) => /project|matter/.test(x.key)) ?? types[0]!).key;
     const made = await call("projects.create", {

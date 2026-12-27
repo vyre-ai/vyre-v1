@@ -35,6 +35,25 @@ test('a chat of a project offers people and then agents who are not in it, never
   assert.ok(!actsFor(of(false)).some((a) => a.k === 'add'));
 });
 
+test('someone who manages a project can archive it from its chat, asked first and undone in one press', () => {
+  const of = (mayAdd: boolean, more: Record<string, unknown> = channel): ChatFacts => factsOf(row({ ...more, project: { id: 'prj_1', members: ['usr_me'], mayAdd } }), { me: 'usr_me', names });
+  for (const f of [of(true), of(true, {}), of(true, { ...channel, mayManage: false })]) assert.equal(actsFor(f).filter((a) => a.label === 'Archive project').length, 1);
+  for (const f of [of(true), of(true, channel)]) assert.ok(actsFor(f).some((a) => a.label === 'Archive chat') && !actsFor(f).some((a) => a.label === 'Archive'), 'the two are told apart');
+  assert.ok(!actsFor(of(false)).some((a) => a.label === 'Archive project'));
+  assert.ok(!actsFor(facts()).some((a) => a.label === 'Archive project'), 'a chat of no project');
+  assert.deepEqual(askFor('archiveproject', of(true)), { title: 'Archive this project?', words: 'It leaves your lists and can only be read. You can bring it back.', yes: 'Archive project' });
+  assert.deepEqual(callFor('archiveproject', of(true)), { act: 'archiveProject', input: { projectId: 'prj_1' } });
+  assert.deepEqual(doneFor('archiveproject', of(true)), { words: 'Project archived.', closes: false, undo: { act: 'unarchiveProject', input: { projectId: 'prj_1' } } });
+});
+
+test('someone who manages a project can rename it from its chat, told apart from renaming the chat', () => {
+  const of = (mayAdd: boolean): ChatFacts => factsOf(row({ ...channel, project: { id: 'prj_1', members: ['usr_me'], mayAdd, ...(mayAdd ? { name: 'Harbour', recordId: 'rec_1' } : {}) } }), { me: 'usr_me', names });
+  const labels = actsFor(of(true)).map((a) => a.label);
+  assert.ok(labels.includes('Rename project') && labels.includes('Rename chat') && !labels.includes('Rename'));
+  assert.ok(!actsFor(of(false)).some((a) => a.label === 'Rename project'));
+  assert.deepEqual(callFor('renameproject', of(true), 'Harbour 2027'), { act: 'renameProject', input: { type: 'project', recordId: 'rec_1', patch: { title: 'Harbour 2027' } } });
+});
+
 test('delete, leave and channel archive ask first and say what happens', () => {
   assert.deepEqual(askFor('delete', facts()), { title: 'Delete this chat?', words: 'It is hidden and its agents stop. You can undo this for a while.', yes: 'Delete chat' });
   assert.deepEqual(askFor('leave', facts(withSam)), { title: 'Leave this chat?', words: 'The others keep it. You no longer see it.', yes: 'Leave chat' });

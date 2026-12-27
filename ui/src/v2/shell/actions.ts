@@ -6,7 +6,7 @@ import { startProject } from "./first-project.ts";
 import { readStarts } from "./drafts.ts";
 import { openOld } from "../older.ts";
 import type { OlderId } from "../older.ts";
-import { newPlace } from "../more.ts";
+import { editedHere, newPlace } from "../more.ts";
 import { OLD_SECTIONS } from "./panels.ts";
 import { speaksTo, staying } from "./box.ts";
 import type { App } from "./app.ts";
@@ -59,6 +59,14 @@ export function installActions(app: App): Actions {
       const still = staying(app);
       return void app.get("shell.task", { taskId: t.id }).then((o) => void (still() && app.go(o ?? { kind: "tasks", id: t.id as string })), () => void (still() && app.lose()));
     }
+    /* a project's main chat opens in its project; who may read only the chat gets the chat */
+    if (t.kind === "chat" && t.mainOf) {
+      const { mainOf, ...alone } = t;
+      const whole: Target = { kind: "project", id: mainOf, view: t.id };
+      if (!unlisted(whole, known(app))) return app.go(whole);
+      const still = staying(app);
+      return void findProject(app, mainOf).then((found) => void (still() && app.go(found ? whole : alone)));
+    }
     if (unlisted(t, known(app))) {
       const still = staying(app);
       return void findProject(app, t.id!).then((found) => void (still() && (found ? app.go(t) : app.lose())));
@@ -71,11 +79,14 @@ export function installActions(app: App): Actions {
     const pane = [...S.stage.panes, ...S.stage.shelf].find((x) => x.key === p.key);
     if (pane && t.kind === "forum" && t.at) Object.assign(pane, { at: p.at, target: p.target });
     if (pane && t.kind === "team" && t.id && t.view) Object.assign(pane, { at: p.at, view: p.view, target: p.target });
+    const thread = p.surface === "room" && p.project && t.view ? { view: t.view } : undefined;
+    if (pane && thread) Object.assign(pane, { view: p.view, target: p.target });
     openPane(S.stage, p);
     app.renderStage();
     /* a window that was open already is shown the thing inside it that was pressed */
-    const inside = t.kind === "forum" ? t.at && { id: t.at } : t.kind === "team" && t.id && t.view && { id: t.id, view: t.view };
+    const inside = thread ?? (t.kind === "forum" ? t.at && { id: t.at } : t.kind === "team" && t.id && t.view && { id: t.id, view: t.view });
     if (was && inside) app.live.get(p.key)?.surface?.update(inside);
+    if (t.begin) app.live.get(p.key)?.surface?.begin?.(t.begin);
     /* Team chosen again while it shows a profile goes back to everyone */
     if (t.kind === "team" && !t.id) app.live.get(p.key)?.surface?.update({ id: "" });
   };
@@ -265,7 +276,7 @@ export function installActions(app: App): Actions {
   };
   /** A chat as a row of search, with when it last moved. */
   const chatHits = (q: string): Hit[] =>
-    namedChats(S.pal?.chats ?? [], S.pal?.people ?? {}, q).map((c): Hit => ({ kind: "place", id: c.id, title: c.title, sub: dayOf(c.at, app.ctx.now()), icon: "room", open: { kind: "chat", id: c.id } }));
+    namedChats(S.pal?.chats ?? [], S.pal?.people ?? {}, q).map((c): Hit => ({ kind: "place", id: c.id, title: c.title, sub: dayOf(c.at, app.ctx.now()), icon: "room", open: { kind: "chat", id: c.id, mainOf: c.mainOf } }));
   const movedRows = (list: readonly OldChat[]): Hit[] =>
     list.map((c): Hit => ({ kind: "place", id: c.id, title: c.title, sub: dayOf(c.at, app.ctx.now()), icon: "room", group: "Imported", moved: true }));
   /** The moved chats of "Chats", narrowed to the words typed. */
@@ -507,7 +518,7 @@ export function installActions(app: App): Actions {
         yes.disabled = false;
       }
     },
-    "recent-open": (b) => app.go({ kind: "chat", id: b.dataset["id"], title: b.dataset["t"] }),
+    "recent-open": (b) => app.go({ kind: "chat", id: b.dataset["id"], title: b.dataset["t"], mainOf: b.dataset["p"] }),
     "open-project": (b) => app.go({ kind: "project", id: b.dataset["id"] }),
     "open-card": (b) => app.go({ kind: "project", id: b.dataset["open"] }),
     reject: (b) => {
@@ -711,10 +722,11 @@ export function installActions(app: App): Actions {
       app.root.querySelector<HTMLElement>(".x7-more [role^=menuitem]")?.focus();
     },
     "more-job": (b) => {
+      const key = typeof S.menu === "object" && S.menu !== null && "more" in S.menu ? S.menu.more.key : undefined;
       app.closeLayers();
       const to = newPlace(b.dataset["k"] ?? "");
       if (to) app.go({ kind: to });
-      else openOld(app.ctx.older, b.dataset["k"] as OlderId);
+      else if (!editedHere(app.root, key, b.dataset["k"] ?? "")) openOld(app.ctx.older, b.dataset["k"] as OlderId);
       app.renderLayers();
     },
     shelve: (b) => {

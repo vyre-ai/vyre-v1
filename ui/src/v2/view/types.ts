@@ -87,6 +87,9 @@ export interface ViewFile {
   place: string;
   pid: string; // the project the place opens, or the folder when `folder` is set
   folder?: true;
+  readOnly?: true; // the person may open it but not rename or move it
+  /** the whole text and the version it is from, where this person may change the words here */
+  edit?: { text: string; base: number };
   vers: Version[]; // newest first
   sg: Suggestion[];
   lead?: string; // one quiet line under the head (pdf, video, audio)

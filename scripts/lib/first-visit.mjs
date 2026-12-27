@@ -22,8 +22,10 @@ export function firstVisits(dist) {
     for (const f of [...scripts, ...named])
       for (const m of fs.readFileSync(path.join(dist, f), "utf8").matchAll(/\["\/_expo\/static\/js\/web\/[^\]]+"\]/g)) {
         const list = JSON.parse(m[0]);
-        // the first of a list is the part itself, the others what it needs. A part in "pages" may be of any page, also one nobody opens here
-        if (named.includes(list[0]) && short(list[0]) !== "pages.js") for (const need of list) if (!files.includes(need)) late.add(short(need));
+        // the first of a list is the part itself, the others what it needs. A part in "pages" may be of any page, also one nobody opens here.
+        // "first" holds only what several parts share, never a part of its own: a list that begins with it is of a part somewhere else (the chat's live data begins with the rule for who answers), and that one is asked for when it is opened.
+        // test/first-visit.perf.test.ts sees in a real browser what a visit really asks for
+        if (named.includes(list[0]) && !["pages.js", "first.js"].includes(short(list[0]))) for (const need of list) if (!files.includes(need)) late.add(short(need));
       }
     return { name, files, late: [...late] };
   });

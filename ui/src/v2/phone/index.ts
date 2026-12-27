@@ -12,6 +12,7 @@ import { picksAWord } from '../keys.ts';
 import { askRename } from './chatmenu.ts';
 import type { ShellCtx } from '../shell/types.ts';
 import { makeClick } from './click.ts';
+import { createPhoneFiles } from './chat-files.ts';
 import { CANNOT_KEEP, letGo, onArrived } from '../outbox.ts';
 import { createAgain, troubleOf } from '../room/again.ts';
 import { createCards } from '../room/card.ts';
@@ -112,6 +113,8 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
       line.textContent = u.oops;
       (el.querySelector('.sc') ?? el).append(line);
     }
+    const cm = el.querySelector('.cm');
+    if (cm) attached.draw(cm);
     // above the message box; a list has none, so there the line stands at its top
     const box = u.note ? el.querySelector('.cm') : null;
     const list = u.note && !box ? el.querySelector('.tl3, .at') : null;
@@ -136,7 +139,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     if (v === 'thread' && D.thread && !lost) cards.draw((ctx.id ?? '').split(':')[1] ?? '', D.thread.messages.flatMap((m) => (m.k === 'ask' ? [m.ask] : [])), D.people?.me ?? '', D.people?.names ?? {});
     if (v === 'thread' && D.thread && !lost) askRename({ u, D, ctx: () => ctx, render }, ctx.id ?? '');
     const head = el.querySelector<HTMLElement>('.at-top, .rm-top');
-    const win = phoneWindow(v, ctx.id ?? '', D.behind);
+    const win = phoneWindow(v);
     if (head && win) putMore(head, win, ctx.older, (kind) => ctx.onOpen({ kind }));
     const s = el.querySelector('.scr, .at');
     if (s) s.scrollTop = v === 'thread' && end ? s.scrollHeight : keep;
@@ -224,7 +227,10 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     if (u.draft.trim() === e.text && here(view(), ctx.id ?? '')) (u.draft = ''), render();
   });
   /** `picked`: an option the agent offered. What is half-written stays in the box. */
+  const attached = createPhoneFiles({ ctx: () => ctx, view, place, words: () => u.draft, say: (why) => { u.note = why; }, render: () => alive && render(), failed: () => undefined, me: () => D.people.me,
+    sent: (words) => { if (u.draft.trim() === words) (u.draft = ''), keep(); } });
   const send = (picked?: string): void => {
+    if (picked === undefined && attached.send()) return;
     const text = picked ?? u.draft.trim();
     if (!text) return;
     const at = place();
@@ -266,7 +272,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
   const offAt = atList(el, (t) => (t as HTMLElement).dataset['in'] === 'draft', atNames(ctx.data));
   const said = () => ({ ctx: () => ctx, view, still: staying(), failed: (_words: string, why: string): void => { u.note = why; render(); } });
   el.addEventListener('click', () => { u.oops = ''; el.querySelector('.oops')?.remove(); }, { signal: ac.signal, capture: true });
-  el.addEventListener('click', makeClick({ el, ctx: () => watched(ctx, (why) => { u.oops = why; render(); }), D, u, undoCancel, render, view, reloadAsks, send, hit: (to) => void openHit(said(), to), newChat: (project) => void openNewChat(said(), project), staying, off: () => off(), setOff: (fn) => (off = fn) }), { signal: ac.signal });
+  el.addEventListener('click', makeClick({ el, ctx: () => watched(ctx, (why) => { u.oops = why; render(); }), D, u, undoCancel, render, view, reloadAsks, send, files: attached, hit: (to) => void openHit(said(), to), newChat: (project) => void openNewChat(said(), project), staying, off: () => off(), setOff: (fn) => (off = fn) }), { signal: ac.signal });
   el.addEventListener(
     'input',
     (e) => {
@@ -306,7 +312,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
       u.draft = t.value;
       keep();
       growField(t as unknown as HTMLTextAreaElement);
-      el.querySelector('.cm')?.classList.toggle('has', !!u.draft.trim());
+      el.querySelector('.cm')?.classList.toggle('has', !!u.draft.trim() || attached.any());
     },
     { signal: ac.signal },
   );

@@ -98,7 +98,7 @@ export function installRender(app: App): void {
     if (S.menu && typeof S.menu === "object" && "more" in S.menu) {
       const { key, x, y } = S.menu.more;
       const p = S.stage.panes.find((q) => q.key === key);
-      if (p) addHtml(sg, "beforeend", moreHtml(moreWindow(p, S.projects), app.ctx.older, x, y));
+      if (p) addHtml(sg, "beforeend", moreHtml(moreWindow(p), app.ctx.older, x, y));
     }
     if (S.menu && typeof S.menu === "object" && "add" in S.menu) addHtml(sg, "beforeend", addMenuHtml(S.menu.add.x, S.menu.add.y, S.dashboard, S.screensKept));
     if (S.menu && typeof S.menu === "object" && "unread" in S.menu) addHtml(sg, "beforeend", unreadMenuHtml(S.menu.unread.rows, S.menu.unread.x, S.menu.unread.y));

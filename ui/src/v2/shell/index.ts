@@ -14,6 +14,9 @@ import { installRender } from "./render.ts";
 import { installStage } from "./stage-dom.ts";
 import type { Ask, Checklist, Counts, Project, ShellCtx, Surface } from "./types.ts";
 
+/** How long the chat on screen gets to say that its new message was read. */
+const SEEN_MS = 1500;
+
 export function mount(el: HTMLElement, ctx: ShellCtx): Surface {
   const app = createApp(el, ctx);
   installRender(app);
@@ -57,6 +60,18 @@ export function mount(el: HTMLElement, ctx: ShellCtx): Surface {
   const heard = (): void => void app.listen();
   globalThis.addEventListener?.("vyre:listening", heard);
   void app.listen();
+  /* the chat on screen says a moment later that its new message was read: a higher number is asked again before it shows */
+  let unasked: () => void = () => undefined;
+  let counted = false;
+  const messages = (v: unknown): void => {
+    unasked();
+    const more = ((v as { count: number } | null)?.count ?? 0) > S.counts.messages;
+    if (!counted || !more) {
+      counted = true;
+      return count("messages")(v);
+    }
+    unasked = ctx.later(SEEN_MS, () => void app.get("shell.count.messages").catch(() => v).then((now) => closed || count("messages")(now))); // standard-ok: not answered, so the number that came stands
+  };
   /* the product's changes: each watched read lands in the store and redraws only what shows it */
   const count = (key: keyof Counts) => (v: unknown): void => {
     const n = (v as { count: number } | null)?.count ?? 0;
@@ -105,7 +120,8 @@ export function mount(el: HTMLElement, ctx: ShellCtx): Surface {
     }),
     ctx.data.watch("shell.count.running", undefined, count("running")),
     ctx.data.watch("shell.count.needs", undefined, count("needs")),
-    ctx.data.watch("shell.count.messages", undefined, count("messages")),
+    ctx.data.watch("shell.count.messages", undefined, messages),
+    () => unasked(),
     ctx.data.watch("shell.faces", undefined, (v) => {
       app.S.made = (v as { made?: typeof app.S.made } | null)?.made ?? app.S.made;
       app.render();

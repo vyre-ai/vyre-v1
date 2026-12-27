@@ -71,8 +71,6 @@ export interface Data {
   /** Catch-up items the server has said yes to undoing: it keeps them in the list, so the page says it. */
   undone: Set<string>;
   threads: Threads | null;
-  /** The project behind the chats on screen, "" when they hang on a goal alone. */
-  behind?: string;
   thread: Thread | null;
   /** Who is who, for the names beside messages. */
   people: People;
@@ -220,7 +218,6 @@ export async function loadScreen(v: string, env: Env): Promise<void> {
     const id = ctx.id ?? 'calls';
     const pid = id.split(':')[0] ?? '';
     const list = await chatsOf(ctx, id);
-    D.behind = String(list.input['projectId'] ?? '');
     // Home shows no card for a project with nothing in it: ask the project itself before calling it missing
     const title = await titleOf(ctx, pid, list.input, away);
     const t = titled((await ctx.data.get(list.name, list.input)) as Threads, title);
@@ -238,7 +235,6 @@ export async function loadScreen(v: string, env: Env): Promise<void> {
     // the messages alone do not say what the chat or its project is called
     const [pid = '', tid = ''] = id.split(':');
     const from = await chatsOf(ctx, pid === 'c' ? `c:${tid}` : pid);
-    D.behind = String(from.input['projectId'] ?? '');
     const list = (await ctx.data.get(from.name, from.input).catch(orNull)) as Threads | null;
     const row = list?.threads.find((r) => r.id === tid);
     const title = await titleOf(ctx, pid, from.input, away);

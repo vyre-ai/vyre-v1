@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { bootFreshSpace, claimOnEdge, edge, dismissOnboarding } from "./real-app-harness.test.ts";
+import { bootFreshSpace, claimOnEdge, edge, dismissOnboarding, ownAgent } from "./real-app-harness.test.ts";
 import { guardCrashes } from "./crash-guard.ts";
 import os from "node:os";
 import { DatabaseSync } from "node:sqlite";
@@ -144,7 +144,7 @@ test("production Console: a fresh Space is Server healthy, a real failure is not
 
     // A real failure: an agent computer exists and this host has no container runtime.
     // the computer of an agent the owner may see: a check pressed by a person counts no others
-    const agentId = (await call("agents.list")).data.agents[0].agentId as string;
+    const { agentId } = await ownAgent(post); // made only now: everything above is about a company on its first day
     const db = new DatabaseSync(path.join(space.dir, "modules.db"));
     db.exec("PRAGMA busy_timeout = 5000");
     db.prepare(

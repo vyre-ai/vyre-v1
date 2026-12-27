@@ -428,6 +428,7 @@ export interface TurnEngine {
       /** who pressed it, said in the chat on the stopped turn */ by?: StoppedBy;
       agentId?: string;
       clearQueue?: boolean;
+      /** with `agentId`: messages waiting for that agent stay queued, and it reads them next */ keepQueued?: boolean;
       /** why, in a word the chat turns into a sentence: stop (a person pressed Stop), limit, left, moved */ reason?: string;
       /** reach only the turns this person asked for (running, starting, queued and parked): a guest's Stop */
       askedBy?: string;
@@ -2708,8 +2709,9 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
         (r) => !r.cancelled && (only === undefined || r.agentId === only) && mineOnly(r.asker),
       );
       let dropped: QueueItem[] = [];
+      const itsQueue = only !== undefined && o?.keepQueued !== true;
       if (by !== undefined) {
-        if (everything || only !== undefined)
+        if (everything || itsQueue)
           for (const r of queue.list(threadId))
             if (r.state === "queued" && r.from === by && (only === undefined || r.agentId === only)) {
               queue.setState(threadId, r.qseq, "cancelled");
@@ -2718,7 +2720,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       } else
         dropped = everything
           ? queue.cancelQueued(threadId)
-          : only !== undefined
+          : itsQueue
             ? queue.cancelQueued(threadId, only)
             : [];
       // work that waits for a full account looks stopped or running to the person, never queued: every Stop ends it, and the next turn is told so

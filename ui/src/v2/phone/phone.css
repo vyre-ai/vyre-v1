@@ -290,6 +290,7 @@ html[data-vf-still] .ak-gone:is(.v2-phone *){animation:none} .at:is(.v2-phone *)
 .v2-phone .cm .stp{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--act);color:var(--act-ink);flex:none} .v2-phone .cm .stp .ic{width:20px;height:20px}
 .v2-phone .cm.working .mic,.v2-phone .cm.working.has .stp{display:none} .v2-phone .cm.working.listen .mic{display:grid}
 .v2-phone .livew{display:flex;align-items:center;gap:6px;margin-top:4px;color:var(--ink3)} .v2-phone .livew .livel{margin:0;padding:0;border:0;background:none;font:inherit;color:inherit;text-align:left;overflow-wrap:anywhere} .v2-phone .livew button.livel{min-height:44px}
+.ms-stop:is(.v2-phone *){min-width:44px;height:44px;margin:-14px 0;padding:0 8px;font-size:14px;font-weight:600;color:var(--ink2)}
 .v2-phone :is(.livew,.ms-m) .dots i{display:inline-block;width:4px;height:4px;border-radius:50%;background:currentColor;margin-right:4px;animation:ph-dot 1.1s ease-in-out infinite} .v2-phone :is(.livew,.ms-m) .dots i:nth-child(2){animation-delay:.18s} .v2-phone :is(.livew,.ms-m) .dots i:nth-child(3){animation-delay:.36s} .v2-phone .ms.live .ms-m>.dots{display:inline-flex}
 @keyframes ph-dot{0%,100%{opacity:.25}50%{opacity:1}} @media (prefers-reduced-motion:reduce){.v2-phone :is(.livew,.ms-m) .dots i{animation:none}}
 /* a question pinned over the box covers more than the box does: the chat ends above it, so the words being written can be read */
@@ -301,6 +302,7 @@ html[data-vf-still] .ak-gone:is(.v2-phone *){animation:none} .at:is(.v2-phone *)
 .v2-phone :is(button.hm-lic,button.nt,.se-h,.pca-go,.w.mm){min-height:44px} .v2-phone .se-h{align-items:center} .v2-phone .hb-b{height:44px;border-radius:22px}
 .v2-phone [data-askcard] :is(.do,.undo){height:44px;padding:0 18px;border-radius:22px;font-size:15px} .v2-phone [data-askcard] :is(.qopt,.qown){min-height:44px;font-size:16px} .v2-phone .md .nxt{--at:calc(100% - 6px);min-height:44px;padding:10px 0}
 /* the message box is the shared one (composer.css), sized for a finger */
+.v2-phone .cm .v-chips{align-items:center;padding-bottom:8px} .v2-phone .cm .v-chip{height:36px} .v2-phone .cm .v-chip button{width:32px;height:32px} .v2-phone .cm .cm-going{font-size:14px;color:var(--ink3)}
 .v2-phone .cm.v-box{z-index:6;padding:14px 8px 8px 16px}
 .v2-phone .cm.v-box .field{font-size:17px}
 .v2-phone .cm.v-box .field:focus-visible{outline:0}

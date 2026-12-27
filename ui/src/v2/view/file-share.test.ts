@@ -11,7 +11,7 @@ test("Share it opens the Share window for this file and shares it", async () => 
   const h = await openSurface(import.meta.dirname, { view: "file", id: "gdoc" });
   await h.ready();
   await h.page.locator('[data-a="place"]').click();
-  await h.page.locator('[data-a="shareask"]').click();
+  await h.page.locator('.ch [data-a="shareask"]').click();
   await h.page.waitForSelector("dialog[open]");
   assert.equal(await h.page.locator("dialog h2").textContent(), "Share Intake notes");
   await h.page.locator('dialog [data-s="everyone"]').click();

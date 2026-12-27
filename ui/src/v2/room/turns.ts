@@ -75,6 +75,16 @@ export function liveNow(t: TurnNow, nameOf: (id: string) => string, said: readon
   return { by: t.by, text, ...(t.text ? { words: t.text } : {}), ...(t.thought ? { thought: t.thought } : {}), ...(line.length ? { steps: line } : {}), ...(now ? { now } : {}) };
 }
 
+/** Everyone at work, in the order they are shown. */
+export const rowsOf = (l: LiveNow | null | undefined): LiveNow[] => (l ? [l, ...(l.also ?? [])] : []);
+/** The same rows as one value: the first, with the others beside it. */
+export function asOne(rows: readonly LiveNow[]): LiveNow | null {
+  const [first, ...also] = rows;
+  if (!first) return null;
+  const { also: _old, ...own } = first;
+  return also.length ? { ...own, also } : own;
+}
+
 /** A message of the chat as it was last read, as far as the live line needs it. */
 export interface SavedRow {
   id: string;
@@ -87,18 +97,24 @@ export interface SavedRow {
 /** A saved message that never shows (deleted, or not this person to read) stops holding the typed words after this long. */
 const HOLD_MS = 10_000;
 
-/** The turn being written (from the stream) and what the live turns read last said. `onLine` hears every change; `onEnded` hears a turn finish and reads the chat again. The words stay until the chat read holds the saved message (`saved`). */
-export function createLive(nameOf: (id: string) => string, onLine: (l: LiveNow | null) => void, onEnded: (thread: string) => Promise<unknown>, later: (ms: number, fn: () => void) => unknown, /** a person\x27s name as the line says it, "" for an agent */ person: (id: string) => string = () => "") {
+interface Held { turn: TurnNow; message: string; said: Said[] }
+
+/** The turns being written (from the stream), one row for each agent, and what the live turns read last said. `onLine` hears every change; `onEnded` hears a turn finish and reads the chat again. The words stay until the chat read holds the saved message (`saved`). */
+export function createLive(nameOf: (id: string) => string, onLine: (l: LiveNow | null) => void, onEnded: (thread: string) => Promise<unknown>, later: (ms: number, fn: () => void) => unknown, /** a person's name as the line says it, "" for an agent */ person: (id: string) => string = () => "") {
   const turns = new Map<string, TurnNow>();
-  let read: LiveNow | null = null;
-  /** a turn that just ended stays drawn until its saved message is in the chat, so nothing vanishes and nothing jumps */
-  let held: { turn: TurnNow; message: string; said: Said[] } | null = null;
+  let read: readonly LiveNow[] = [];
+  /** the turns that were there when the server last said their agent was writing */
+  let known: string[] = [];
+  /** by agent: a turn that just ended stays drawn until its saved message is in the chat, so nothing vanishes and nothing jumps */
+  const held = new Map<string, Held>();
   let rows: readonly SavedRow[] = [];
   /** the messages that were there when a turn started: only a newer one can be its answer */
   const before = new Map<string, Set<string>>();
   let shown = "";
-  /** the running turn whose words are on screen: only that one needs holding when it ends */
-  let drawn = "";
+  /** the running turns whose words are on screen: only those need holding when they end */
+  const drawn = new Set<string>();
+  /** the agents on screen: each keeps its place while others come and go */
+  let order: string[] = [];
   /** The answer is saved and on screen already, its turn not yet ended: it is not drawn a second time. */
   const twin = (id: string, t: TurnNow): boolean => {
     const had = before.get(id);
@@ -113,17 +129,30 @@ export function createLive(nameOf: (id: string) => string, onLine: (l: LiveNow |
       return who && m.text ? [{ who, text: m.text, at: m.ts as number }] : [];
     });
   };
+  /** What one agent's row says. Its ended answer keeps the place until it is saved; its next turn is drawn after that, never instead of it. */
+  const rowFor = (by: string): LiveNow | null => {
+    const over = held.get(by);
+    if (over) return liveNow(over.turn, nameOf, over.said);
+    const own = [...turns].filter(([, t]) => t.by === by);
+    const on = own.find(([id, t]) => !twin(id, t));
+    if (on) {
+      drawn.add(on[0]);
+      return liveNow(on[1], nameOf, saidIn(on[0]));
+    }
+    return own.length ? null : (read.find((r) => r.by === by) ?? null);
+  };
   /** Tells `onLine` only when what is shown is different from before. */
   const line = (): void => {
-    const running = [...turns].find(([id, t]) => !twin(id, t));
-    // an ended answer keeps its place until it is saved; the next one is drawn after that, never instead of it
-    const t = held?.turn ?? running?.[1];
-    drawn = held ? "" : (running?.[0] ?? "");
-    const l = t ? liveNow(t, nameOf, held?.said ?? saidIn(drawn)) : turns.size ? null : read;
+    drawn.clear();
+    const agents = new Set([...order, ...held.keys(), ...[...turns.values()].map((t) => t.by), ...read.map((r) => r.by)]);
+    const now = [...agents].flatMap((by) => rowFor(by) ?? []);
+    order = now.map((r) => r.by);
+    const l = asOne(now);
     if (JSON.stringify(l) === shown) return;
     shown = JSON.stringify(l);
     onLine(l);
   };
+  const unread = (by: string): void => void (read = read.filter((r) => r.by !== by));
   return {
     frame(f: unknown, thread: string): void {
       const m = f as { turnId?: unknown; messageId?: unknown } | null;
@@ -131,16 +160,22 @@ export function createLive(nameOf: (id: string) => string, onLine: (l: LiveNow |
       const was = turns.get(id);
       const r = applyTurn(turns, f);
       if (r === "ignored") return;
-      if (!was && turns.has(id)) before.set(id, new Set(rows.map((x) => x.id)));
+      const fresh = was ? undefined : turns.get(id);
+      if (fresh) {
+        before.set(id, new Set(rows.map((x) => x.id)));
+        // the server named this agent before the first piece came: it meant this turn
+        if (read.some((x) => x.by === fresh.by) && !known.some((x) => turns.get(x)?.by === fresh.by)) known.push(id);
+      }
       if (r === "ended") {
         const said = saidIn(id);
         before.delete(id);
         const message = typeof m?.messageId === "string" ? m.messageId : "";
-        const mine = id === drawn && was?.text && !rows.some((x) => x.id === message) ? { turn: was, message, said } : null;
-        if (mine) held = mine;
+        const mine = drawn.has(id) && was?.text && !rows.some((x) => x.id === message) ? { turn: was, message, said } : null;
+        if (mine) held.set(mine.turn.by, mine);
+        // what was read before this end is older than it
+        if (was) unread(was.by);
         const drop = (): void => {
-          if (!mine || held !== mine) return line();
-          held = null;
+          if (mine && held.get(mine.turn.by) === mine) held.delete(mine.turn.by);
           line();
         };
         // a turn that made no message has nothing to wait for
@@ -152,25 +187,29 @@ export function createLive(nameOf: (id: string) => string, onLine: (l: LiveNow |
     /** What the chat holds, each time it is read: the typed words give way to the saved message in the same drawing. */
     saved(now: readonly SavedRow[]): void {
       rows = now;
-      if (held && now.some((m) => m.id === held?.message)) {
-        if (read?.by === held.turn.by) read = null;
-        held = null;
+      for (const [by, h] of held) {
+        if (!now.some((m) => m.id === h.message)) continue;
+        unread(by);
+        held.delete(by);
       }
       line();
     },
-    read(v: LiveNow | null): void {
-      // the server said this agent was writing and now says nobody is: its turn is over, whether or not the end was ever heard (no live link)
-      if (!v && read) for (const [id, t] of turns) if (t.by === read.by) (turns.delete(id), before.delete(id));
-      read = v;
+    /** Everyone the server says is writing. */
+    read(now: readonly LiveNow[]): void {
+      // the server said an agent was writing and now does not: its turn is over, whether or not the end was ever heard (no live link)
+      const writes = (id: string): boolean => now.some((n) => n.by === turns.get(id)?.by);
+      for (const id of known) if (!writes(id)) (turns.delete(id), before.delete(id));
+      known = [...turns.keys()].filter(writes);
+      read = now;
       line();
     },
     reset(): void {
       turns.clear();
       before.clear();
-      rows = [];
+      held.clear();
+      drawn.clear();
+      [rows, read, order, known] = [[], [], [], []];
       shown = "null";
-      read = null;
-      held = null;
     },
     line,
   };

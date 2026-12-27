@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { bootFreshSpace, claimOnEdge, dismissOnboarding, edge } from "./real-app-harness.test.ts";
+import { bootFreshSpace, claimOnEdge, dismissOnboarding, edge, ownAgent } from "./real-app-harness.test.ts";
 
 const PASSWORD = "fixture password 123";
 
@@ -47,6 +47,12 @@ test("production Automations: missing input in words, and a step menu with only 
     );
     // two saved Vault items: Google_DWD (a company key only the server uses) and Acme (an ordinary app key)
     const auth = { authorization: `Bearer ${token}` };
+    // a new company has no agent until its owner makes one, and this page offers what the owner's own agent can do
+    await ownAgent(async (cap, data) => {
+      const r = await context.request.post(`${web.origin}/v1/${cap.replace(/\./g, "/")}`, { headers: auth, data });
+      assert.equal(r.status(), 200, `${cap}: ${await r.text()}`);
+      return ((await r.json()) as { data: unknown }).data;
+    });
     const folder = await context.request.post(`${web.origin}/v1/vault/folders/create`, {
       headers: auth,
       data: { name: "Keys", scope: "shared", idempotencyKey: "faults-folder" },

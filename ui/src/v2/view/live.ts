@@ -20,6 +20,7 @@ interface FileRow {
   kind: string;
   mime?: string;
   size: number;
+  version?: number;
   updatedAt: number;
   updatedBy: string;
 }
@@ -30,6 +31,8 @@ interface ViewerData {
   previewUrl?: string;
   sheets?: { name?: string; rows?: number }[];
   snapshot?: { editVia?: string };
+  canChange?: boolean;
+  canEdit?: boolean;
   connected?: { viewOnly?: boolean };
 }
 interface VersionRow {
@@ -43,6 +46,7 @@ interface VersionRow {
 const KIND: Record<string, FileKindName> = {
   markdown: "doc", text: "doc", document: "doc", pdf: "pdf", spreadsheet: "sheet", presentation: "pptx", image: "image", video: "video", audio: "audio", code: "code", archive: "other",
 };
+const WORDS = new Set(["markdown", "text", "code"]);
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const bytes = (n: number): string => (n < 1024 ? `${n} B` : n < 1048576 ? `${Math.round(n / 1024)} KB` : `${(n / 1048576).toFixed(1)} MB`);
@@ -96,6 +100,9 @@ export function fileOf(vd: ViewerData): ViewFile {
   }
   if (kind === "image" && vd.previewUrl) out.image = { src: vd.previewUrl, w: 0, h: 0 };
   if (f.name.endsWith(".html") && vd.text !== undefined) out.html = { srcdoc: vd.text };
+  if (vd.canChange === false) out.readOnly = true;
+  // the words as they are kept. An agent's own instructions are checked before they are saved, so they are not changed here
+  if (vd.canEdit === true && vd.text !== undefined && f.version !== undefined && WORDS.has(f.kind) && !/^(vyre\.md|agent\.md|agent\.toml)$/i.test(f.name)) out.edit = { text: vd.text, base: f.version };
   fillGoogle(out, vd);
   fillSheet(out, vd);
   // a kind with nothing here to draw it from says what it is, and is never drawn as if it had been read
@@ -141,6 +148,7 @@ export const maps: LiveMaps = {
     "file.say": sayMap,
     "file.gline": { cap: "mounts.doc_replace_text", input: (i) => { const x = i as { file: string; find: string; replace: string; key: string }; return { fileId: x.file, find: x.find, replace: x.replace, matchCase: true, idempotencyKey: x.key }; }, out: (a) => a as { replaced?: number } },
     "file.gcell": { cap: "mounts.sheet_write", input: (i) => { const x = i as { file: string; range: string; value: string; key: string }; return { fileId: x.file, range: x.range, values: [[x.value]], idempotencyKey: x.key }; }, out: ok },
+    "file.write": { cap: "files.write", input: (i) => ({ fileId: (i as { file: string }).file, content: { text: (i as { text: string }).text }, baseVersion: (i as { base: number }).base }), out: ok },
     "file.rename": { cap: "files.rename", input: (i) => ({ fileId: (i as { file: string }).file, name: (i as { name: string }).name }), out: ok },
     "file.move": { cap: "files.move", input: (i) => ({ fileId: (i as { file: string }).file, toFolderId: (i as { to: string }).to }), out: ok },
     "file.restore": { cap: "files.restore_version", input: (i) => ({ fileId: (i as { file: string }).file, versionId: String((i as { vid?: string }).vid ?? "") }), out: ok },

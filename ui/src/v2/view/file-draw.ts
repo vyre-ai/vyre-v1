@@ -1,4 +1,5 @@
 // The viewer's markup: one drawer for each kind of file, and the redraw (split from file.ts). Every value from data goes through esc().
+import { actsHtml } from "./file-name.ts";
 import { moveChoices } from "./file-move.ts";
 import { mdHtml } from "../md.ts";
 import { castName } from '../cast.ts';
@@ -73,8 +74,10 @@ export function drawFile(k: FileScope, hooks: { bindImage(): void; bindFrame(): 
     if (!first) return "Nothing waits on you here.";
     return `<span class="sgc">${o.length} suggestion${o.length > 1 ? "s" : ""} from ${w("agent", E(agentName(first.agent)), `data-id="${E(first.agent)}"`, "q")}.</span>`;
   };
+  /** the words being changed began from a version that is no longer the newest */
+  const moved = (): boolean => S.editing !== undefined && !!F.edit && F.edit.base !== S.editBase;
   const placeChoices = (): string => S.moveto !== undefined ? moveChoices(S.moveto) : `<div class="ch rise"><button class="co" data-a="placego"><span class="cl">Open ${E(F.place)}<i>Go to the ${F.folder ? "folder" : "project"} this file lives in</i></span></button>
-  <button class="co" data-a="moveask"><span class="cl">Move it somewhere else<i>Say where, and it goes there</i></span></button>
+  ${F.readOnly ? "" : `<button class="co" data-a="moveask"><span class="cl">Move it somewhere else<i>Say where, and it goes there</i></span></button>`}
   <button class="co" data-a="shareask"><span class="cl">Share it<i>Choose who can see it</i></span></button></div>`;
   /** A real sheet takes the whole window: its name is in the title bar already, and what is left to say is one quiet line. */
   const grid = F.kind === "sheet" && F.sheet?.real === true;
@@ -83,7 +86,7 @@ export function drawFile(k: FileScope, hooks: { bindImage(): void; bindFrame(): 
     // a name, a face and a date; the version, the place and what waits on you are each one press
     const by = v0 ? `<span class="by">${face(v0.who, 20)}${whoWord(v0.who)}</span><span class="tn">${E(v0.ago)}</span>` : "";
     return `<h1 class="hs"><span class="fn">${E(F.name)}</span></h1>
-  <p class="sub meta">${by}${w("vers", "Version " + (v0?.n ?? 1))}<span>in ${w("place", E(F.place))}</span>${sgCount()}${note ? `<span class="ld">${note}</span>` : ""}</p>${S.popen ? placeChoices() : ""}`;
+  <p class="sub meta">${by}${w("vers", "Version " + (v0?.n ?? 1))}<span>in ${w("place", E(F.place))}</span>${sgCount()}${note ? `<span class="ld">${note}</span>` : ""}</p>${actsHtml(S.naming, F.readOnly, S.editing !== undefined ? (moved() ? "moved" : "open") : F.edit ? "offered" : undefined)}${S.popen ? placeChoices() : ""}`;
   };
   const versions = (): string => {
     if (!S.vopen) return "";
@@ -319,13 +322,15 @@ export function drawFile(k: FileScope, hooks: { bindImage(): void; bindFrame(): 
   // what the agent changed stands where the text was, old and new, until it is kept or undone
   const now = textOf(F);
   const redline = S.work?.changed && S.look == null && (F.kind === "doc" || F.kind === "code") && now !== null;
-  const body = redline ? changes(S.work!.work.before, now, S.work!.work.agentId) : (KIND[F.kind] ?? kindOther)();
+  // the first line end after the tag is the reader's to drop, so one is given to it
+  const body = S.editing !== undefined ? `<textarea class="fed${F.kind === "code" ? " mono" : ""}" data-edit aria-label="Words of ${E(F.name)}">\n${E(S.editing)}</textarea>${moved() ? `<p class="fed-k">Somebody saved this after you started. Theirs:</p><pre class="fed-theirs${F.kind === "code" ? " mono" : ""}" data-theirs>${E(F.edit!.text)}</pre>` : ""}` : redline ? changes(S.work!.work.before, now, S.work!.work.agentId) : (KIND[F.kind] ?? kindOther)();
   const working = S.work ? workLine(S.work.work, S.work.changed, S.work.said) : "";
   const ld = lead();
   const rest = F.kind === "sheet" || F.kind === "image" ? allRows() : "";
   setMarkup(R, `<div class="sc${F.kind === "sheet" ? " fit" : ""}${grid ? " grid" : ""}"><div class="col k-${E(F.kind)}">${grid ? head(ld) : head()}${working}${ld && !grid ? `<p class="ld grey">${ld}</p>` : ""}${versions()}${lookBanner()}<div class="bodyk">${body}</div>${rest ? `<div class="sgs">${rest}</div>` : ""}<div class="pad"></div></div></div>
     <div class="cmp"><div class="cc">${S.note ? `<p class="nt grey sm rise">${E(S.note)}${S.sent ? ` ${w("chat", "Open the chat")}` : ""}</p>` : ""}</div></div>`);
   R.dataset["ready"] = "1";
+  if (S.naming !== undefined) R.querySelector<HTMLElement>("[data-rename]")?.focus({ preventScroll: true });
   const sc = R.querySelector<HTMLElement>(".sc");
   if (sc) sc.scrollTop = scTop;
   const tr = R.querySelector<HTMLElement>("[data-tr]");

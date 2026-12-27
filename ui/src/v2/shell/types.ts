@@ -103,7 +103,7 @@ export interface Hit {
   person?: Person | undefined;
   icon?: string | undefined;
   /** What opens it, when it is not a project or a chat (a file, a setting, an automation). */
-  open?: { kind: string; id: string } | undefined;
+  open?: { kind: string; id: string; mainOf?: string | undefined } | undefined;
 }
 
 export interface Project {

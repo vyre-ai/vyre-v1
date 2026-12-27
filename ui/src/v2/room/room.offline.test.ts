@@ -89,14 +89,15 @@ async function project(up = true) {
   const line = { up };
   const clock = createTestClock();
   const data = { ...sample.data, get: ((n: string, i: unknown) => (line.up ? sample.data.get(n, i as never) : Promise.reject(Object.assign(new Error("x"), { code: "network", sentence: "x" })))) as typeof sample.data.get };
-  const room = createRoom({ view: "room", id: "calls", theme: "light", data, now: clock.now, later: clock.later, onAction: () => {}, onOpen: () => {} }, () => {});
+  const actions: Array<Record<string, unknown>> = [];
+  const room = createRoom({ view: "room", id: "calls", theme: "light", data, now: clock.now, later: clock.later, onAction: (a) => void actions.push(a), onOpen: () => {} }, () => {});
   await room.ready;
   const other = room.state.threads.filter((t) => t.id !== room.state.view?.thread.id).map((t) => t.id);
   const wait = async (): Promise<void> => {
     clock.advance(POLL_MS);
     await settle();
   };
-  return { room, line, wait, other, words: () => textOf(room.tree()) };
+  return { room, line, wait, other, actions, words: () => textOf(room.tree()) };
 }
 
 test("another chat of the project pressed while the line is down opens by itself later, with the words typed for it", async () => {
@@ -157,4 +158,27 @@ test("the first read did not come through and a link leads to another chat: that
   assert.equal(c.room.state.view?.thread.id, to);
   assert.ok(c.room.state.people.size > 0 && c.room.state.threads.length > 1);
   assert.equal(c.room.state.opening, false);
+});
+
+test("a link to the chat of last time brings it back after the person went to another one inside the room", async () => {
+  const c = await project();
+  const first = c.room.state.view!.thread.id;
+  c.room.setCtx({ view: first });
+  await settle();
+  await c.room.act("thread", { id: c.other[0] as string });
+  assert.equal(c.room.state.view?.thread.id, c.other[0]);
+  c.room.setCtx({ view: first });
+  await settle();
+  assert.equal(c.room.state.view?.thread.id, first);
+});
+
+test("going to another thread of the project is said at once, with whether it is the main chat; the first draw says nothing", async () => {
+  const c = await project();
+  const first = c.room.state.view!.thread.id;
+  const went = () => c.actions.filter((a) => a["type"] === "went");
+  assert.deepEqual(went(), []);
+  await c.room.act("thread", { id: c.other[0] as string });
+  await c.room.act("thread", { id: first });
+  assert.deepEqual(went().map((a) => a["id"]), [c.other[0], first]);
+  assert.equal(went()[0]!["main"], false);
 });

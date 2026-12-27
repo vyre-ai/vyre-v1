@@ -365,6 +365,7 @@ export function createSampleFiles(
     return {
       file: strip(x),
       canEdit: false,
+      canChange: false,
       canMark: false,
       canComment: true,
       pins: 0,

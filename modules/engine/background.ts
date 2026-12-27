@@ -9,8 +9,8 @@ import type { TurnEngine } from "../../agent/src/turn-engine/engine.ts";
 import type { CliSession } from "../../agent/src/drivers/cli/session.ts";
 
 type Hold = () => Pick<CliSession, "cancel" | "background"> | null;
-/** The sessions of each chat that may hold background work, for Stop. */
-const holds = new Map<string, Set<Hold>>();
+/** The sessions of each chat that may hold background work, each with its agent, for Stop. */
+const holds = new Map<string, Map<Hold, string>>();
 
 export interface BackgroundOptions {
   db: Db;
@@ -31,7 +31,7 @@ export function helpersWake(engine: Pick<TurnEngine, "wake">): BackgroundOptions
 export function createBackground(o: BackgroundOptions) {
   return (spec: SessionSpec, session: Hold) => {
     const where = { threadId: spec.threadId, agentId: spec.agent.id, asker: spec.asker };
-    (holds.get(spec.threadId) ?? holds.set(spec.threadId, new Set()).get(spec.threadId)!).add(session);
+    (holds.get(spec.threadId) ?? holds.set(spec.threadId, new Map()).get(spec.threadId)!).set(session, spec.agent.id);
     let brought = false; // a helper or job ended well since the last wake; its text does not say whether it found anything
     return {
       task: (t: Parameters<typeof noteTask>[2]): void => {
@@ -66,12 +66,13 @@ export function createBackground(o: BackgroundOptions) {
   };
 }
 
-/** Stop the background work of one chat: the engine's process ends and takes its helpers and jobs with it. Returns how many sessions were stopped. */
-export async function stopBackground(threadId: string): Promise<number> {
+/** Stop the background work of one chat, or of one agent in it: the engine's process ends and takes its helpers and jobs with it. Returns how many sessions were stopped. */
+export async function stopBackground(threadId: string, agentId?: string): Promise<number> {
   const set = holds.get(threadId);
   if (!set) return 0;
   let n = 0;
-  for (const get of [...set]) {
+  for (const [get, whose] of [...set]) {
+    if (agentId !== undefined && whose !== agentId) continue;
     const s = get();
     if (s === null || (s.background ?? 0) === 0) {
       set.delete(get);

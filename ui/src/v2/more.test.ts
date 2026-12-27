@@ -6,8 +6,8 @@ import type { Older } from "./older.ts";
 
 const mail = { kind: "mail", surface: "mail" };
 
-test("a project window asks about its project, a chat window about its chat", () => {
-  assert.equal(jobsFor({ kind: "room7", surface: "room", id: "g1", projectId: "p9" })[0]?.id, "project:p9");
+test("a chat or project window has no More: the chat's own menu is the one menu, and nothing there opens an old page", () => {
+  assert.deepEqual(jobsFor({ kind: "room7", surface: "room", id: "g1", projectId: "p9" }), []);
   assert.deepEqual(jobsFor({ kind: "room7", surface: "room", id: "c:t4" }), [], "the chat's own menu does them");
   assert.deepEqual(jobsFor({ kind: "room7", surface: "room", id: "g1" }), [], "no project, nothing to open");
 });
@@ -27,10 +27,7 @@ test("no button where there is nothing: sample data, a window with no jobs, or n
   assert.equal(hasMore(mail, () => "computer"), true);
 });
 
-test("your tasks open in 2.0 for everybody, also where no old page opens; sample data has no such line", () => {
-  const project = { kind: "room7", surface: "room", id: "g1", projectId: "p9" };
-  assert.match(moreHtml(project, () => null, 0, 0), /data-k="go:tasks"[^>]*>See your tasks</);
+test("only a go: line is a 2.0 window", () => {
   assert.equal(newPlace("go:tasks"), "tasks");
   assert.equal(newPlace("mail-new"), null);
-  assert.equal(hasMore(project, undefined), false);
 });

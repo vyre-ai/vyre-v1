@@ -47,3 +47,10 @@ test('a side chat kept to named people adds to the chat only', async () => {
   const f = await factsFor({ ...sideChat, reach: 'people' }, 'manage');
   assert.equal(callFor('add', f, 'usr_sam').act, 'add');
 });
+
+test('a manager is offered Rename project with the name the project record has', async () => {
+  const client = { call: async (cap: string) => (cap === 'access.reach' ? { items: [{ level: 'manage' }] } : cap === 'projects.get' ? { project: { projectId: 'prj1', recordId: 'rec1', title: 'Harbour' } } : { members: [] }) } as unknown as LiveClient;
+  const f = factsOf(await chatMenuMaps.get!['chatmenu.chat']!.out!({ thread: { ...sideChat, reach: 'project' } }, {}, undefined, undefined, client), who);
+  assert.equal(f.project?.name, 'Harbour');
+  assert.ok(actsFor(f).some((a) => a.label === 'Rename project'));
+});

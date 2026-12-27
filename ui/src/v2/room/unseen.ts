@@ -45,6 +45,8 @@ const WORDS: Record<string, [plain: string, before?: string, field?: string]> = 
   vault_request: ["Needs a key", "Needs a key:", "name"],
   vault_used: ["Used a key", "Used the key", "handle"],
 };
+/** A link to a request for a yes is a request. Who it waits for is on its card. */
+const REQUEST: (typeof WORDS)[string] = ["Asked for an OK", "Asked for an OK:", "title"];
 /** The steps of an agent's work: its answer stands above them. The registry does not list them, so a test names them. */
 const STEPS = ["tool_call", "tool_result", "tool_steps"];
 /** Drawn by the chat itself, or a mark that is about the message and not a thing in it. */
@@ -75,9 +77,12 @@ export function unseenLine(b: Seen, body = ""): string | null {
   if (DRAWN.has(b.type) || inWords(b, body)) return null;
   const words = Object.hasOwn(WORDS, b.type) ? WORDS[b.type] : undefined;
   if (!words) return unknown(b.type);
-  const [plain, before, field] = words;
+  const [plain, before, field] = b.type === "link_card" && obj(b.data)["icon"] === "approval" ? REQUEST : words;
   const name = field ? obj(b.data)[field] : undefined;
   const said = typeof name === "string" && name.trim() ? `${before ?? ""} ${name.replace(/\s+/g, " ")}`.trim() : plain;
   if (said === body.replace(/\s+/g, " ").trim()) return null; // the message says it in the same words
-  return said.length > LONGEST ? said.slice(0, LONGEST - 1).trimEnd() + "\u2026" : said;
+  return clip(said);
 }
+
+/** One quiet line, never longer than a glance. */
+export const clip = (said: string): string => (said.length > LONGEST ? said.slice(0, LONGEST - 1).trimEnd() + "\u2026" : said);

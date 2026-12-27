@@ -33,6 +33,7 @@ const file = (
     holds: 0,
   },
   canEdit: true,
+  canChange: true,
   canMark: true,
   canComment: true,
   pins: 0,

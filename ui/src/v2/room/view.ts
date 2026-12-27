@@ -27,7 +27,9 @@ import { goalButtons } from "./start.ts";
 import { composerView } from "./composer.ts";
 import { emptyView } from "./empty.ts";
 import type { Aside } from "./aside.ts";
-import { queuedView } from "./queued.ts";
+import { queuedView, readers } from "./queued.ts";
+import type { Waits } from "./queued.ts";
+import { rowsOf } from "./turns.ts";
 import { waitingForLead } from "./unled.ts";
 import { oldView } from "./old-words.ts";
 import { editBox, editing, goneRow, msgBar, quoted } from "./msg-view.ts";
@@ -88,7 +90,7 @@ export interface RoomState {
   /** Read aloud: offered, and the message being read */
   read?: { can: boolean; now?: string };
   /** messages sent from here while an agent worked (queued.ts) */
-  queued?: Set<string>;
+  queued?: Map<string, Waits>;
   /** the side question on the card above the box (aside.ts) */
   aside?: Aside;
   /** Files waiting on the box, by thread, and the threads whose send is out. */
@@ -163,8 +165,8 @@ const ICONS: Record<string, string[]> = {
   check: ["M5 12l5 5 9-10"], more: ["M6 12h.01", "M12 12h.01", "M18 12h.01"],
 };
 
-const huddleSign = (): VNode =>
-  h("svg", { svg: true, cls: "i hu", attrs: { viewBox: "0 0 24 24", fill: "currentColor", "fill-rule": "evenodd", "aria-hidden": "true" } }, HUDDLE_PATHS.map((d) => h("path", { svg: true, attrs: { d } })));
+export const huddleSign = (): VNode =>
+  h("svg", { svg: true, cls: "i hu", attrs: { viewBox: "0 0 24 24", fill: "currentColor", "fill-rule": "evenodd", "aria-hidden": "true" } }, HUDDLE_PATHS.map((d) => h("path", { svg: true, attrs: { d, fill: "currentColor", stroke: "none" } })));
 
 export function icon(name: string): VNode {
   return h(
@@ -332,7 +334,7 @@ export function msgView(s: RoomState, m: Message, lastMineId: string | null, cho
     case "m": {
       const mine = m.by === s.me;
       // while it waits, the line under it has the Edit that also takes it out of the agent's queue
-      const waits = mine ? queuedView(s, m.id, firstName(s, (s.view?.live ?? s.live)?.by ?? "")) : null;
+      const waits = mine ? queuedView(s, m.id, readers(s, m).map((id) => firstName(s, id))) : null;
       const bar = msgBar(s, m, mine && !waits);
       const box = editing(s, m) ? editBox(s.msg?.edit?.why) : null;
       const to = m.replyTo ? quoted(s, m.replyTo) : null;
@@ -369,7 +371,7 @@ export function msgView(s: RoomState, m: Message, lastMineId: string | null, cho
       return h("button", { cls: "ref", act: "thread", data: { id: m.thread }, attrs: { type: "button" } }, icon("branch"), h("span", null, "Continued from " + (s.threads.find((t) => t.id === m.thread)?.name ?? "another thread") + ": "), h("em", null, m.text));
     case "fail":
       // the try that is on its way: asked for here, or (after a reload) the agent is at work again under its newest failure
-      if (m.turn && (s.retried?.includes(m.turn) || (m.by !== undefined && (s.view?.live ?? s.live)?.by === m.by && s.view?.messages.at(-1)?.id === m.id)))
+      if (m.turn && (s.retried?.includes(m.turn) || (m.by !== undefined && rowsOf(s.view?.live ?? s.live).some((r) => r.by === m.by) && s.view?.messages.at(-1)?.id === m.id)))
         return h("div", { cls: "failc", attrs: { role: "status" } }, h("span", { cls: "ft" }, "Trying again"));
       return h("div", { cls: "failc", attrs: { role: "alert" } }, h("span", { cls: "ft" }, m.text, m.why ? h("span", { cls: "fw" }, " " + m.why) : null), m.ai ? h("button", { cls: "undo", act: "ai", attrs: { type: "button" } }, "AI accounts") : null, m.turn ? h("button", { cls: "undo", act: "retry", data: { turn: m.turn }, attrs: { type: "button" } }, "Try again") : null, m.fix === s.me ? h("button", { cls: "undo", act: "license", attrs: { type: "button" } }, "Enter the code") : null, m.ask && m.ask !== s.me ? h("button", { cls: "undo", act: "askowner", data: { person: m.ask }, attrs: { type: "button" } }, "Ask " + ((m.askName ?? "").split(" ")[0] || "the owner")) : null);
     case "line":
@@ -422,15 +424,18 @@ export function listView(s: RoomState): VNode {
     if (said(v, s.me, e.text) > (e.had ?? 0)) continue;
     out.push(h("div", { cls: "msg mine", data: { mk: "unsent-" + e.key } }, h("div", null, h("div", { cls: "bub" }, textWithLinks(e.text)), h("div", { cls: "tm", attrs: { role: "status" } }, "Sending\u2026"))));
   }
-  const live = v.live ?? s.live;
-  if (live) {
+  const working = rowsOf(v.live ?? s.live);
+  for (const live of working) {
     // while there are steps the face leaves its place and walks them; with none yet it waits where faces stand
     const walks = !!live.steps?.length;
     const who = face(s, live.by, 32, "thinking");
     // the face on the line says who it is only while one agent is in the chat
     const many = new Set([...(s.threads.find((t) => t.id === v.thread.id)?.faces ?? v.thread.faces), live.by]).size > 1;
-    const named = walks ? many : !!live.words;
-    const name = named ? h("div", { cls: "hd" }, h("b", null, nameOf(s, live.by)), walks ? null : writingDots()) : null;
+    // two at work: each row says whose it is and stops only its own; the box's Stop stops them all
+    const beside = working.length > 1;
+    const named = beside || (walks ? many : !!live.words);
+    const stop = beside && !s.guest ? h("button", { cls: "rm-stop", act: "stop", data: { agent: live.by }, attrs: { type: "button", "aria-label": "Stop " + nameOf(s, live.by) } }, "Stop") : null;
+    const name = named ? h("div", { cls: "hd" }, h("b", null, nameOf(s, live.by)), walks || !live.words ? null : writingDots(), stop) : null;
     const body = liveBody(live, !!s.openNotes["live:" + live.by], { code: diagramCode, open: true, name: refName(s) }, true, walks ? { face: who, colour: COLOURS[recipe(live.by).colour]?.body ?? "currentColor" } : undefined);
     out.push(h("div", { cls: "msg live", data: { agent: live.by }, attrs: { role: "status" } }, walks ? null : who, h("div", { cls: "bd" }, name, body)));
   }

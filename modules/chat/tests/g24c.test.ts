@@ -362,7 +362,9 @@ test("recent groups the asker's threads by day with the newest first, shows no p
   );
   assert.equal(r.earlier[0].title, "intake");
   assert.equal(r.earlier[0].preview, "channel news");
+  assert.equal(r.earlier[0].previewBy, hn.ctx.principal.id, "who wrote the newest line");
   assert.equal(r.earlier[1].preview, undefined);
+  assert.equal(r.earlier[1].previewBy, undefined);
   assert.equal(r.nextUnread, null);
   hn.advance(-2 * 86_400_000 + 5000);
   assert.deepEqual((await run(hn, "chat.recent", hn.ctx, {})).today.length, 3);

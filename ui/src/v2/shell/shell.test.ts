@@ -218,3 +218,24 @@ t("See tasks opens the Tasks window, also for a person no old page opens for", (
     },
     { reads: { "test.older": [] } },
   ));
+
+const state = (h: Harness) => h.page.$$eval(".x7-state .x7-msgw", (e) => e.map((x) => x.getAttribute("aria-label")));
+const does = (h: Harness, what: string) => h.page.evaluate(`window.__shell.data.act("${what}").then(() => new Promise((r) => setTimeout(r, 30)))`);
+const passes = (h: Harness, ms: number) => h.page.evaluate(`(window.__shell.clock.advance(${ms}), new Promise((r) => setTimeout(r, 30)))`);
+const MAIL = { "shell.count.messages": { count: 0 }, "test.push test.arrives": { "shell.count.messages": { count: 2 } }, "test.answer test.arrives": {}, "test.after test.seen": { "shell.count.messages": { count: 0 } }, "test.answer test.seen": {} };
+
+t("a message in the chat you are looking at is never counted as new at the top", () =>
+  withShell(async (h) => {
+    await does(h, "test.arrives");
+    assert.deepEqual(await state(h), [], "the chat on screen has not said yet that it was read");
+    await does(h, "test.seen");
+    await passes(h, 2000);
+    assert.deepEqual(await state(h), []);
+  }, { reads: { ...MAIL } }));
+
+t("a message in another chat is counted a moment later", () =>
+  withShell(async (h) => {
+    await does(h, "test.arrives");
+    await passes(h, 2000);
+    assert.deepEqual(await state(h), ["2 new messages"]);
+  }, { reads: { ...MAIL } }));

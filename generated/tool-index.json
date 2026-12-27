@@ -3237,7 +3237,7 @@
     {
       "deferred": false,
       "name": "engine_stop",
-      "summary": "Stop one agent working in a thread (per-agent Stop)",
+      "summary": "Stop one agent in a thread",
       "toolset": "chats"
     },
     {

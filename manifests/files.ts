@@ -857,6 +857,7 @@ export default defineManifest({
             }),
           ),
           canEdit: t.bool(),
+          canChange: t.bool(),
           canMark: t.bool(),
           canComment: t.bool(),
           pins: t.int({ minimum: 0 }),

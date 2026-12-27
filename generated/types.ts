@@ -16342,6 +16342,7 @@ export type EngineStepTurnOut = {
 export type EngineStopIn = {
   threadId: string;
   agentId?: string;
+  keepWaiting?: boolean;
 };
 export type EngineStopOut = {
   stopped: number;
@@ -18790,6 +18791,7 @@ export type FilesViewerDataOut = {
     };
   };
   canEdit: boolean;
+  canChange: boolean;
   canMark: boolean;
   canComment: boolean;
   pins: number;

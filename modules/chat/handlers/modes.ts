@@ -2,6 +2,7 @@
 import { accountPick } from "../../../lib/account-pick.ts";
 import { CHAT_MODES, agentsOf, agentsReplyInThreads, askerOf, codeOfMode, levelFrom, raise } from "../projections.ts";
 import type { ChatCtx, ChatMode, ThreadRec } from "../projections.ts";
+import { isOthersOwn } from "../../../lib/others-own.ts";
 import { isOwnPress } from "../../../lib/trust.ts";
 import { load, out, touch } from "./load.ts";
 import { mayWorkWithoutAsking } from "./never.ts";
@@ -66,6 +67,7 @@ const HANDLE = /^#[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)?$/;
 /**
  * Pick the model, provider, effort or account an agent answers with. scope "chat" (default) changes this chat only: it is stored on the agent's row in the thread, which the engine reads before every
  * turn and the account resolver reads as the chat's account. scope "agent" also makes the model and account the agent's own default (agents.update, so the person must be allowed to edit the agent).
+ * Somebody else's own Assistant or outside agent is theirs to set, not a colleague's: for them it does not exist.
  * A null clears a field back to the agent's default; an absent field is left alone.
  */
 export async function configureAgent(
@@ -87,6 +89,7 @@ export async function configureAgent(
     raise(ctx, "validation.bad_input", "That is not an agent.", { agentId: input.agentId });
   if (!agentsOf(ctx.db, t.id).some((a) => a.agentId === input.agentId))
     raise(ctx, "validation.not_found", "That agent is not in this chat.");
+  if (await isOthersOwn(ctx, input.agentId)) raise(ctx, "validation.not_found", "That agent does not exist.", { agentId: input.agentId });
   const text = (k: "model" | "provider" | "accountRef"): string | null | undefined => {
     const v = input[k];
     if (v === undefined || v === null) return v;

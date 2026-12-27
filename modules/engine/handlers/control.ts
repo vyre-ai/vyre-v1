@@ -9,6 +9,7 @@ import { probePick } from "./extra/models.ts";
 import { ensureExtra } from "./extra/schema.ts";
 import type { TurnEngine } from "../../../agent/src/turn-engine/engine.ts";
 import type { EngineAgent, StoppedBy, ThreadKind } from "../../../agent/src/turn-engine/types.ts";
+import { isOthersOwn } from "../../../lib/others-own.ts";
 import { isHostService, isSystemCall } from "../../../lib/trust.ts";
 import { activeSubNodes } from "../sub-nodes.ts";
 import { holdOff, holdOn } from "../spend-hold.ts";
@@ -276,7 +277,7 @@ function stopReach(
 async function stopWith(
   ctx: EngineCtx,
   threadId: string,
-  o: { agentId?: string; all: boolean; reason?: "update"; anyAgent?: boolean },
+  o: { agentId?: string; all: boolean; reason?: "update"; anyAgent?: boolean; keepWaiting?: boolean },
 ): Promise<{ stopped: number }> {
   const engine = await open(ctx, threadId);
   const own = ctx.principal.kind === "agent" && ctx.actingFor === undefined ? await ownsHelper(ctx, threadId) : false;
@@ -286,6 +287,7 @@ async function stopWith(
     ...reach,
     ...(o.reason ? {} : { by: stopperOf(ctx) }), // an app stopping its turns for an update is the system's
     clearQueue: o.all && ownOnly === undefined, // Stop all from an agent with no person behind it stops that agent only
+    ...(o.keepWaiting ? { keepQueued: true } : {}),
     ...(o.reason ? { reason: o.reason } : {}),
   });
   const by = actorOf(ctx);
@@ -295,14 +297,14 @@ async function stopWith(
     ctx.emit("turn.cancelled", threadId, { turnId: c.turnId, threadId, agentId: c.agentId, by, ...why });
   for (const c of r.released)
     ctx.emit("turn.cancelled", threadId, { turnId: c.turnId, threadId, agentId: c.agentId, by, ...why });
-  // helpers and jobs the engine left running in the background after its turn are stopped with the rest (a guest's Stop reaches only turns they asked for, never the chat's background work)
-  const background = reach.askedBy === undefined && o.reason === undefined ? await stopBackground(threadId) : 0;
+  // helpers and jobs the engine left running in the background after its turn are stopped with the rest, only that agent's when one was named (a guest's Stop reaches only turns they asked for, never the chat's background work)
+  const background = reach.askedBy === undefined && o.reason === undefined ? await stopBackground(threadId, reach.agentId) : 0;
   return { stopped: r.stopped.length + r.released.length + r.dropped.length + (r.starting ?? 0) + background }; // a turn marked while starting counts: it will not run
 }
 
-/** Stop one agent working in a thread (its running turn, its queued turns and its parked turns). Without an agent, the turn that is running. */
-export const stop = (ctx: EngineCtx, input: { threadId: string; agentId?: string }): Promise<{ stopped: number }> =>
-  stopWith(ctx, input.threadId, { ...(input.agentId === undefined ? {} : { agentId: input.agentId }), all: false });
+/** Stop one agent working in a thread (its running turn, its parked turns, and its queued turns unless `keepWaiting`). Without an agent, the turn that is running. */
+export const stop = (ctx: EngineCtx, input: { threadId: string; agentId?: string; keepWaiting?: boolean }): Promise<{ stopped: number }> =>
+  stopWith(ctx, input.threadId, { ...(input.agentId === undefined ? {} : { agentId: input.agentId }), ...(input.keepWaiting ? { keepWaiting: true } : {}), all: false });
 
 /** Stop whatever runs in a thread whose agents are not named by the caller (a helper's own thread): the person rule decides whose turns it reaches. */
 export const stopRunning = (ctx: EngineCtx, input: { threadId: string }): Promise<{ stopped: number }> =>
@@ -365,6 +367,11 @@ function providerFor(model: string): string | undefined {
   return undefined;
 }
 
+/** What an agent answers with is for its own person when it is somebody's Assistant or outside agent. Asked here too and not only by the chat: the engine keeps its own copy of the pick. */
+async function refuseOthersOwn(ctx: EngineCtx, agentId: string): Promise<void> {
+  if (await isOthersOwn(ctx, agentId)) raise(ctx, "validation.not_found", "That agent does not exist.", { agentId });
+}
+
 export async function setModel(
   ctx: EngineCtx,
   input: {
@@ -377,6 +384,7 @@ export async function setModel(
   },
 ): Promise<{ model: string; provider: string; effort?: "low" | "medium" | "high" | "max"; accountRef?: string }> {
   const engine = await open(ctx, input.threadId);
+  await refuseOthersOwn(ctx, input.agentId);
   const agent = engine.agents(input.threadId).find((a) => a.id === input.agentId);
   if (!agent) raise(ctx, "validation.not_found", "That agent is not in this conversation.", { agentId: input.agentId });
   const saved = stateOf(ctx, input.threadId, input.agentId);
@@ -489,6 +497,7 @@ export async function switchEngine(
     raise(ctx, "validation.precondition_failed", "Name the agent to switch; nobody leads this conversation.", {
       threadId: input.threadId,
     });
+  await refuseOthersOwn(ctx, agentId);
   const agent = agents.find((a) => a.id === agentId);
   if (!agent) raise(ctx, "validation.not_found", "That agent is not in this conversation.", { agentId });
   const paused = rows(ctx, "SELECT paused FROM engine_spend_state WHERE id = ?", "space")[0];

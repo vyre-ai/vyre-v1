@@ -13,6 +13,9 @@ import { fill, toggleWall } from "./stage.ts";
 /** After this long without the person at the computer, Away turns on by itself (L58). */
 export const IDLE_AWAY_MS = 15 * 60 * 1000;
 
+/** Presses that mean the box on Home only when they are made inside it. */
+const OF_THE_BOX = new Set(["send", "plus", "drop-file"]);
+
 export function attach(app: App, a: Actions): () => void {
   const { S, root, field, ctx } = app;
   const onClick = (e: Event): void => {
@@ -25,7 +28,10 @@ export function attach(app: App, a: Actions): () => void {
     }
     const b = t.closest<HTMLElement>("[data-act]");
     if (!b || !root.contains(b)) return;
-    const f = a.table[b.dataset["act"] ?? ""];
+    const act = b.dataset["act"] ?? "";
+    /* a chat or a board has buttons of its own under these names: a press there is theirs alone */
+    if (OF_THE_BOX.has(act) && !app.dock.contains(b)) return;
+    const f = a.table[act];
     if (!f) return;
     f(b);
     e.stopPropagation();

@@ -218,6 +218,8 @@ async function viewerData(ctx: Ctx, input: unknown): Promise<Obj> {
     out.connected = connected;
   }
   out.canEdit = allowed(ctx, "edit", fileId, "files.write") && !native && there?.viewOnly !== true;
+  // renaming and moving: a Google-native file takes both, though its words are only edited at the provider
+  out.canChange = allowed(ctx, "edit", fileId) && there?.viewOnly !== true;
   out.canMark = allowed(ctx, "edit", fileId) && MARKABLE_KINDS.has(kind);
   out.canComment = allowed(ctx, "use", fileId);
   out.pins = many(ctx, "SELECT * FROM files_comment WHERE file_id = ?", fileId).filter(

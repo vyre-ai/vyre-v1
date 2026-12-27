@@ -8,7 +8,7 @@ import { edge } from "../apps/app/tests/real-app-harness.test.ts";
 import { boot, seededDir } from "./memory-live-kit.ts";
 import { join, ok, standIn } from "./member-key-kit.ts";
 import { browserOrSkip } from "./support/mail-browser.ts";
-import { bootFreshSpace, claimOnEdge } from "../apps/app/tests/real-app-harness.test.ts";
+import { bootFreshSpace, claimOnEdge, ownAgent } from "../apps/app/tests/real-app-harness.test.ts";
 import { APP, DESKTOP_SHELL, PASSWORD as OWNER_PASSWORD, claimOwner, servePackaged, shoot } from "./getting-in-kit.test.ts";
 
 const ISSUER = "https://accounts.google.com";
@@ -52,7 +52,8 @@ test("the 2.0 sign-in page: company sign-in gets a member in, and forgot passwor
     await ok(d, d.token, "members.sso.set", {
       provider: { key: "google", title: "Google", issuer: ISSUER, clientId: CLIENT, clientSecretHandle: "#Sso_Secret", enabled: true, domainHint: "firm.test" },
     });
-    await join(d, "rhoda", EMAIL);
+    const rhoda = await join(d, "rhoda", EMAIL);
+    await ownAgent((cap, input) => ok(d, rhoda.token, cap, input)); // without one the first page opens instead of the shell
 
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: "block" });
     const page = await ctx.newPage();
@@ -133,6 +134,12 @@ test("the desktop app: sign in on the 2.0 page, sign out, and back to the list o
     const owner = await ctx.newPage();
     await claimOwner(owner, claimOnEdge(space.claim!, web.origin), "Ilian Ibarra", "ilian");
     await owner.waitForFunction(() => !!localStorage.getItem("vyre.session.v1"), null, { timeout: 30_000 });
+    await ownAgent(async (cap, data) => {
+      const token = await owner.evaluate(() => (Object.values(JSON.parse(localStorage.getItem("vyre.session.v1")!).sessions)[0] as { token: string }).token);
+      const r = await owner.request.post(`${web.origin}/v1/${cap.replaceAll(".", "/")}`, { headers: { authorization: `Bearer ${token}` }, data });
+      assert.equal(r.status(), 200, `${cap}: ${await r.text()}`);
+      return (await r.json()).data;
+    }); // without one the first page opens instead of the shell
     const app = await ctx.newPage();
     const errors: string[] = [];
     app.on("pageerror", (e) => errors.push(e.message));

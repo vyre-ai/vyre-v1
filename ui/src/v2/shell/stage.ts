@@ -53,6 +53,10 @@ export interface Target {
   at?: string | undefined;
   /** A name to show when the thing is not a project (a chat with a person or an agent). */
   title?: string | undefined;
+  /** A sentence to begin in its message box, once ("goal"). */
+  begin?: string | undefined;
+  /** The project a chat is the main chat of: the project opens, on that chat. */
+  mainOf?: string | undefined;
 }
 const TOOLS: Record<string, { title: string; icon: string; col: Col; surface?: string }> = {
   huddle: { title: "Huddle", icon: "huddle", col: "read" },
@@ -126,7 +130,7 @@ export function paneFor(t: Target, projects: Project[]): Pane | null {
 }
 
 /** What "More" needs to know of a window. */
-export const moreWindow = (p: Pane, projects: Project[]): MoreWindow => ({ kind: p.kind, surface: p.surface, id: p.id, projectId: projects.find((x) => x.id === p.project)?.projectId });
+export const moreWindow = (p: Pane): MoreWindow => ({ kind: p.kind, surface: p.surface, id: p.id });
 
 const isRoom = (p: Pane): boolean => p.conv;
 const find = (list: Pane[], key: string): number => list.findIndex((p) => p.key === key);

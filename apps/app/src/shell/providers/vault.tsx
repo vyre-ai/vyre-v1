@@ -5,6 +5,7 @@ import { reach } from "../reach/reach.ts";
 import type { Viewer } from "../reach/reach.ts";
 import { useViewer } from "../reach/viewer.ts";
 import { useMemo } from "react";
+import { NO_AGENT_ID } from "../../../../../lib/agent-kind.ts";
 import type { ReactElement } from "react";
 import VaultLayout, { VaultLoading } from "../../places/vault/layout/index.tsx";
 import type { VaultBrowsers, VaultData, VaultRoute } from "../../places/vault/layout/index.tsx";
@@ -103,7 +104,7 @@ export function vaultData(
   const actors = door("actors", "console.outside-actors");
   return {
     screens: rt.screens,
-    assistantId: rt.assistant.id,
+    ...(rt.assistant.id === NO_AGENT_ID ? {} : { assistantId: rt.assistant.id }),
     call: withKeys(rt.call),
     connection: rt.connection,
     principals: rt.principals,

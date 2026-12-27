@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { bootFreshSpace, claimOnEdge, dismissOnboarding, edge } from "./real-app-harness.test.ts";
+import { bootFreshSpace, claimOnEdge, dismissOnboarding, edge, ownAgent } from "./real-app-harness.test.ts";
 
 const PASSWORD = "fixture password 123";
 const SHOTS = process.env["SHOTS"];
@@ -49,6 +49,8 @@ test("production Automations: the first page and list with real content, on a de
       assert.equal(r.status(), 200, `${cap}: ${await r.text()}`);
       return r.json();
     };
+    // a new company has no agent until its owner makes one, and this page offers what the owner's own agent can do
+    await ownAgent(async (cap, data) => (await api(cap, data)).data);
     const who = JSON.stringify(await api("identity.whoami", {})).match(/usr_[a-z0-9]+/)?.[0]!;
     const idOf = (o: any): string => (o.automation ?? o.data?.automation ?? o.data ?? o).id;
     const folderId = (await api("vault.folders.create", { name: "Keys", scope: "shared" })).data.folder.id as string;

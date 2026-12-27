@@ -37,6 +37,8 @@ export interface ChatMenu {
 
 const words = (e: unknown): string => (e as { sentence?: string }).sentence ?? (e instanceof Error ? e.message : String(e));
 
+const naming = (k: ChatUi["step"]): k is "rename" | "renameproject" => k === "rename" || k === "renameproject";
+
 export function createChatMenu(d: ChatMenuDeps): ChatMenu {
   const { state, repaint } = d;
 
@@ -74,6 +76,11 @@ export function createChatMenu(d: ChatMenuDeps): ChatMenu {
     repaint();
     try {
       await send(callFor(k, facts, value));
+      // a chat that carries the project's own name keeps carrying it, or Home goes on showing the old one
+      if (k === "renameproject" && facts.name === facts.project?.name) {
+        await send(callFor("rename", facts, value));
+        m.facts = { ...facts, name: value };
+      }
       m.done = doneFor(k, facts);
       m.step = "done";
       if (!m.done.closes) await d.reload();
@@ -131,7 +138,7 @@ export function createChatMenu(d: ChatMenuDeps): ChatMenu {
   };
 
   const save = (m: ChatUi): void => {
-    if (m.step === "rename" && m.text.trim()) void run(m, "rename", m.text.trim());
+    if (naming(m.step) && m.text.trim()) void run(m, m.step, m.text.trim());
   };
 
   return {
@@ -173,10 +180,10 @@ export function createChatMenu(d: ChatMenuDeps): ChatMenu {
       } else if (name === "cmact" && m.facts) {
         const k = data["k"] as ChatAct;
         m.err = "";
-        if (k !== "rename" && !askFor(k, m.facts) && !pickFor(k, m.facts)) void run(m, k);
+        if (!naming(k) && !askFor(k, m.facts) && !pickFor(k, m.facts)) void run(m, k);
         else {
           m.step = k;
-          m.text = m.facts.name;
+          m.text = k === "renameproject" ? (m.facts.project?.name ?? "") : m.facts.name;
           repaint();
         }
       }
@@ -194,7 +201,7 @@ export function createChatMenu(d: ChatMenuDeps): ChatMenu {
         if (m.title) m.text = m.facts?.name ?? "";
         close();
       } else if (key === "Enter" && m.title && m.step === "") close();
-      else if (key === "Enter" && m.step === "rename") save(m);
+      else if (key === "Enter" && naming(m.step)) save(m);
       else return false;
       return true;
     },
@@ -213,9 +220,9 @@ function body(m: ChatUi): { title: string; kids: (VNode | null)[] } {
     const input = h("input", { cls: "rm-cmname", attrs: { id: "rm-cmname", type: "text", value: m.text, autocomplete: "off", "aria-label": "Name" } });
     return { title: "", kids: [input, ...actsFor(f).filter((a) => a.k !== "rename").map((a) => button("cmact", a.label, a.danger ? "opt cm-bad" : "opt", { k: a.k }))] };
   }
-  if (k === "rename") {
+  if (k && naming(k)) {
     const input = h("input", { cls: "rm-cmname", attrs: { id: "rm-cmname", type: "text", value: m.text, autocomplete: "off", "aria-label": "Name" } });
-    return { title: "Rename", kids: [input, button("cmsave", "Save", "opt cm-go")] };
+    return { title: k === "rename" ? "Rename" : "Rename project", kids: [input, button("cmsave", "Save", "opt cm-go")] };
   }
   const pick = k ? pickFor(k, f) : null;
   if (pick) return { title: pick.title, kids: [h("p", { cls: "hint" }, pick.words), ...pick.list.map((p) => button("cmwho", p.name, "opt", { id: p.id }))] };

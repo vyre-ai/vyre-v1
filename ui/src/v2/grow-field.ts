@@ -3,5 +3,6 @@ export function growField(f: HTMLTextAreaElement): void {
   if (!f.style) return;
   f.style.height = "auto";
   const most = Math.max(120, Math.round((f.ownerDocument.defaultView?.innerHeight ?? 600) / 3));
-  f.style.height = Math.min(most, f.scrollHeight) + "px";
+  /* a box nobody can see measures nothing, and keeping that would leave no box at all when it is shown again */
+  if (f.scrollHeight) f.style.height = Math.min(most, f.scrollHeight) + "px";
 }

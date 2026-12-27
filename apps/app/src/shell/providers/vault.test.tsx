@@ -6,6 +6,7 @@ import { PlaceHashProvider } from "../hash/context.tsx";
 import { ShellRuntimeProvider } from "./runtime.tsx";
 import { sampleRuntime } from "./misc-test-runtime.tsx";
 import VaultPlace, { vaultData, vaultRoute } from "./vault.tsx";
+import { NO_AGENT_ID } from "../../../../../lib/agent-kind.ts";
 import {
   loadVaultPolicy,
   policyDirty,
@@ -261,4 +262,11 @@ test("a Member's Vault has no way into Connect your company; an admin's has; a P
   assert.equal(typeof vaultData(rt, undefined, admin).nav.openCompany, "function");
   const personal = { ...rt, space: { ...rt.space, kind: "personal" as const } };
   assert.equal(typeof vaultData(personal, undefined, member).nav.openCompany, "function");
+});
+
+test("a person with no agent: the Vault is told so, never given the stand-in as if it were an agent to check a connection with", () => {
+  const rt = sampleRuntime({});
+  const own = (id: string) => vaultData({ ...rt, assistant: { ...rt.assistant, id } }).assistantId;
+  assert.equal(own(NO_AGENT_ID), undefined);
+  assert.equal(own("agt_mine"), "agt_mine");
 });

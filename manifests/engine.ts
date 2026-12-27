@@ -611,8 +611,9 @@ export default defineManifest({
       idem: "natural",
       risk: "low",
     }),
-    write("engine.stop", "Stop one agent working in a thread (per-agent Stop)", {
-      in: { ...threadT, agentId: t.opt(id.agent) },
+    write("engine.stop", "Stop one agent in a thread", {
+      // keepWaiting: messages waiting for the named agent stay, and it reads them next (the Stop beside an agent in the chat); without it they are dropped with its turn
+      in: { ...threadT, agentId: t.opt(id.agent), keepWaiting: t.opt(t.bool()) },
       out: { stopped: t.int() },
       on: ["thread", "/threadId"],
       level: "use",

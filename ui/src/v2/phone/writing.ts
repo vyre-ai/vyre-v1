@@ -4,7 +4,7 @@ import { esc } from '../esc.ts';
 import { morph } from '../morph.ts';
 import { atEnd } from '../room/atend.ts';
 import { guestMay } from '../room/guest.ts';
-import { createLive } from '../room/turns.ts';
+import { createLive, rowsOf } from '../room/turns.ts';
 import { materialize } from '../room/vnode.ts';
 import { POLL_MS } from '../room/watches.ts';
 import { liveBody, writingDots } from '../room/work.ts';
@@ -42,7 +42,8 @@ export function createWriting(el: HTMLElement, host: WritingHost): Writing {
   let at = '';
   let drawn = '';
   let line: LiveNow | null = null;
-  let steps = false;
+  /** the agents whose steps are open */
+  const steps = new Set<string>();
   /** Stop is not offered until it is known who asks: a guest may not stop. */
   let may = false;
   let off: (() => void)[] = [];
@@ -54,10 +55,21 @@ export function createWriting(el: HTMLElement, host: WritingHost): Writing {
     host.working(by);
   };
 
-  const rowOf = (l: LiveNow): HTMLElement => {
+  const stopFor = (by: string): HTMLElement => {
+    const b = doc.createElement('button');
+    b.type = 'button';
+    b.className = 'ms-stop';
+    b.dataset['a'] = 'stop';
+    b.dataset['agent'] = by;
+    b.setAttribute('aria-label', 'Stop ' + nameIn(by));
+    b.textContent = 'Stop';
+    return b;
+  };
+
+  const rowOf = (l: LiveNow, beside: boolean): HTMLElement => {
     const row = doc.createElement('div');
     row.className = 'ms live';
-    row.dataset['key'] = 'live';
+    row.dataset['key'] = 'live:' + l.by;
     row.dataset['by'] = l.by;
     row.setAttribute('role', 'status');
     const head = doc.createElement('div');
@@ -67,27 +79,34 @@ export function createWriting(el: HTMLElement, host: WritingHost): Writing {
     // the face on the line says who it is only while one agent is in the chat
     const many = new Set([...(host.shown()?.thread.who.filter(isAgent) ?? []), l.by]).size > 1;
     const face22 = walks ? '' : who(l.by, 22, 'thinking', host.people());
-    head.innerHTML = face22 + ((walks ? many : l.words) ? `<b>${esc(nameIn(l.by))}</b>` : ''); // standard-ok: the face is the app's own drawing and the name goes through esc()
+    head.innerHTML = face22 + (beside || (walks ? many : l.words) ? `<b>${esc(nameIn(l.by))}</b>` : ''); // standard-ok: the face is the app's own drawing and the name goes through esc()
     const body = doc.createElement('div');
     body.className = 'ms-t';
     if (l.words && !walks) head.append(materialize(doc, writingDots()));
+    // two at work: each stops only its own; the Stop beside the message box stops them all
+    if (beside && may) head.append(stopFor(l.by));
     const colour = COLOURS[recipe(l.by).colour]?.body ?? 'currentColor';
     const walker = walks ? { face: { tag: 'span', cls: 'wface', children: [] }, colour } : undefined;
-    body.append(...liveBody(l, steps, { name: named(host.people()) }, true, walker).flatMap((n) => (n ? [materialize(doc, n)] : [])));
+    body.append(...liveBody(l, steps.has(l.by), { name: named(host.people()) }, true, walker).flatMap((n) => (n ? [materialize(doc, n)] : [])));
     const face = body.querySelector('.wface');
     if (face) face.innerHTML = who(l.by, 32, 'thinking', host.people()); // standard-ok: the app's own face drawing
     row.append(...(walks && !head.firstChild ? [body] : [head, body]));
     return row;
   };
 
-  /** Puts the reply being written and the Stop button into `root`: the page, or markup about to be put on it. */
+  /** Puts the replies being written and the Stop button into `root`: the page, or markup about to be put on it. */
   const paint = (root: ParentNode): void => {
     const chat = root.querySelector('.thr .chat');
-    const old = chat?.querySelector(':scope > .ms.live');
-    const now = line ? rowOf(line) : null;
-    if (old && now) morph(old, now);
-    else if (now) chat?.append(now);
-    else old?.remove();
+    const old = new Map(Array.from(chat?.querySelectorAll<HTMLElement>(':scope > .ms.live') ?? [], (row) => [row.dataset['by'], row]));
+    const all = rowsOf(line);
+    for (const l of all) {
+      const now = rowOf(l, all.length > 1);
+      const was = old.get(l.by);
+      if (was) morph(was, now);
+      else chat?.append(now);
+      old.delete(l.by);
+    }
+    for (const row of old.values()) row.remove();
     const box = root.querySelector('.cm');
     if (!box) return;
     const on = !!line && may;
@@ -136,7 +155,8 @@ export function createWriting(el: HTMLElement, host: WritingHost): Writing {
     if (thread === at) return;
     for (const o of off.splice(0)) o();
     live.reset();
-    [at, line, steps, may] = [thread, null, false, false];
+    [at, line, may] = [thread, null, false];
+    steps.clear();
     tell('');
     if (!thread) return;
     const ctx = host.ctx();
@@ -145,9 +165,9 @@ export function createWriting(el: HTMLElement, host: WritingHost): Writing {
     let looked = false;
     const read = (v: unknown): void => {
       if (!here()) return;
-      const t = Array.isArray(v) ? (v[0] as { by: string; text: string } | undefined) : undefined;
-      writing = !!t;
-      live.read(t ? { by: t.by, text: nameIn(t.by) + ' is writing' + (t.text ? ': ' + t.text : '') } : null);
+      const all = Array.isArray(v) ? (v as { by: string; text: string }[]) : [];
+      writing = all.length > 0;
+      live.read(all.map((t) => ({ by: t.by, text: nameIn(t.by) + ' is writing' + (t.text ? ': ' + t.text : '') })));
     };
     const stream = ctx.data.stream('session.turns', { thread }, { frame: (f) => here() && live.frame(f, thread), state: () => undefined });
     let cancel = (): void => undefined;
@@ -184,11 +204,12 @@ export function createWriting(el: HTMLElement, host: WritingHost): Writing {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-a="stop"], .ms.live [data-act="note"]');
     if (!b || !at) return;
     if (b.dataset['a'] !== 'stop') {
-      steps = !steps;
+      const by = b.closest<HTMLElement>('.ms.live')?.dataset['by'] ?? '';
+      if (!steps.delete(by)) steps.add(by);
       return repaint();
     }
     // a refusal is said on the screen, as for every other press on the phone
-    void host.ctx().data.act('room.stop', { thread: at }).catch((err: unknown) => host.refused((err as { sentence?: string }).sentence ?? NOT_DONE));
+    void host.ctx().data.act('room.stop', { thread: at, ...(b.dataset['agent'] ? { agent: b.dataset['agent'] } : {}) }).catch((err: unknown) => host.refused((err as { sentence?: string }).sentence ?? NOT_DONE));
   };
   el.addEventListener('click', press);
 

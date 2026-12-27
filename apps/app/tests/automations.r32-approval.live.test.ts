@@ -100,17 +100,13 @@ test("r32 approvals: a card on the first page and in the run, Allow and Deny", a
     assert.match(text, /Deny: It goes on with your no: Post in/);
     assert.equal(/\b(tsk|run|usr|aut)_[a-z0-9]{6,}/.test(text), false, "no id on the card");
 
-    // Deny asks why, and nothing goes without it
+    // Deny offers a place to say why, and goes through when it is left empty
     const deny = page
       .locator('[data-testid^="ap-deny-"]:not([data-testid^="ap-deny-says"]):not([data-testid^="ap-deny-go"])')
       .first();
     await deny.click();
     await page.locator('[data-testid^="ap-reason-"]').first().waitFor({ timeout: 10_000 });
-    await page.locator('[data-testid^="ap-deny-go-"]').first().click();
-    await page.locator('[data-testid^="ap-note-"]').first().waitFor({ timeout: 10_000 });
-    assert.match(await page.locator('[data-testid^="ap-note-"]').first().innerText(), /Say why/);
     await shot("6-deny-asks-why-d");
-    await page.locator('[data-testid^="ap-reason-"]').first().fill("Not this month");
     await page.locator('[data-testid^="ap-deny-go-"]').first().click();
     await page.waitForFunction(() => document.querySelectorAll('[data-testid^="ap-card-"]').length === 2, null, {
       timeout: 15_000,

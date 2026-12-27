@@ -102,7 +102,7 @@ export type Message =
   /** the words of a chat from another tool, where it goes on in Vyre */
   | (Item & { k: "old"; by: string; text: string; old: OldWords })
   /** a quiet line: a handover, subagents, or "Moved here from ..." (it opens the other thread when it names one) */
-  | (Item & { k: "line"; text: string; thread?: string; /** what an agent opened beside the chat: pressing the line opens it */ open?: { kind: string; id: string; title?: string }; /** the person it was opened for */ for?: string; /** what an agent posted for others: the line names it and has Take back */ post?: { id: string; by: string; back: boolean } })
+  | (Item & { k: "line"; text: string; /** the request for a yes it is about */ request?: string; thread?: string; /** what an agent opened beside the chat: pressing the line opens it */ open?: { kind: string; id: string; title?: string }; /** the person it was opened for */ for?: string; /** what an agent posted for others: the line names it and has Take back */ post?: { id: string; by: string; back: boolean } })
   /** a turn that ended without a reply: what happened in plain words, why, and the turn to try again when it can be */
   | (Item & { k: "fail"; by?: string; text: string; why?: string; turn?: string; fix?: string; ask?: string; askName?: string; ai?: true });
 
@@ -116,6 +116,8 @@ export interface LiveNow {
   thought?: string;
   /** where it is on its steps: the one running, else the last one */
   now?: string;
+  /** the other agents at work in this chat at the same time */
+  also?: LiveNow[];
 }
 
 /** One helper or teammate still at it; `chat` when it has a chat of its own to open. */
@@ -156,6 +158,10 @@ export interface ThreadView {
 
 export interface Composer {
   lead: string;
+  /** whose model and account these are: the lead, or who answers when nobody leads */
+  agent?: string;
+  /** the lead the menu was read for: with another one, `agent` is no longer true */
+  agentFor?: string;
   /** the colleague the box writes to, in a chat between two people */
   to?: string;
   models: { id: string; name: string; provider?: string; isDefault?: boolean }[];
@@ -166,7 +172,7 @@ export interface Composer {
 }
 
 /** The two lists of the composer for one chat and the agent written to. */
-export type Brain = Pick<Composer, "models" | "accounts" | "model" | "account">;
+export type Brain = Pick<Composer, "agent" | "models" | "accounts" | "model" | "account">;
 
 export interface Queries {
   /** whether the project runs or is paused (pause.ts); null where there is nothing to pause */
@@ -198,6 +204,8 @@ export interface Queries {
   /** the one page of this chat, to paste elsewhere */
   "room.brief": { in: { thread: string }; out: string };
   "room.full": { in: { thread: string; agent: string }; out: { pct: number } | null };
+  /** who answers this person here, as the AI menu needs it: "" when nobody who is here does */
+  "room.answering": { in: { thread: string; agent: string }; out: string };
   "room.brain": { in: { thread: string; agent: string }; out: Brain | null };
   "room.ai.models": { in: { thread: string; account: string }; out: Composer["models"] };
   /** how much of an account's limit is used, when its provider says */
@@ -239,7 +247,8 @@ export interface Actions {
   "room.aside.keep": { in: { aside: string; key: string }; out: { ok: boolean } };
   "room.aside.close": { in: { aside: string }; out: { ok: boolean } };
   "room.unsay": { in: { thread: string; message: string }; out: { ok: boolean } };
-  "room.stop": { in: { thread: string }; out: { ok: boolean } };
+  /** `agent`: only that one stops, and the others go on */
+  "room.stop": { in: { thread: string; agent?: string }; out: { ok: boolean } };
   /** get the chat's agent ready while the person is still typing */
   "room.warm": { in: { thread: string }; out: { ok: boolean } };
   "room.answer.question": { in: { thread: string; block: string; keys: string[]; text?: string }; out: { ok: boolean } };

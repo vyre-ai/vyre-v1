@@ -271,3 +271,18 @@ test('a finished answer on the phone says how long it worked, and opens to what 
   assert.deepEqual(s.errors(), []);
   await s.close();
 });
+
+test('two agents at work each have their own place and their own Stop', async () => {
+  const { s, frame } = await working();
+  await frame({ type: 'start', agentId: 'mira' });
+  await frame({ type: 'start', agentId: 'otto', turnId: 'tu_two' });
+  await s.page.waitForFunction(() => document.querySelectorAll('.ms.live').length === 2);
+  assert.equal(await s.count('.ms-stop'), 2);
+  await s.click('.ms.live[data-by="otto"] .ms-stop');
+  const asked = (await s.calls()).filter((c) => c.kind === 'act' && c.name === 'room.stop');
+  assert.deepEqual(asked.map((c) => (c.input as { agent?: string }).agent), ['otto']);
+  await frame({ type: 'end', agentId: 'otto', turnId: 'tu_two', messageId: null });
+  await s.page.waitForFunction(() => document.querySelectorAll('.ms.live').length === 1);
+  assert.equal(await s.count('.ms-stop'), 0, 'one at work: the Stop beside the box is enough');
+  await s.close();
+});

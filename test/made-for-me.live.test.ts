@@ -201,6 +201,8 @@ for (const by of ["hand", "Assistant"] as const)
     const made = by === "hand" ? await r.must("owner", "projects.create", input) : (await r.act("owner", "projects_create", input)).json;
     await r.d.hooks?.pump?.();
     await r.must("owner", "records.delete", { type: "project", recordId: made.recordId });
+    // its folder follows the page a moment later
+    await r.d.hooks?.pump?.();
     const before = await reaches(made);
     const out = await r.as("owner", "projects.members.set", { projectId: made.projectId, principal: BEN, role: "lead" });
     assert.notEqual(out.status, 200);

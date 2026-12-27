@@ -40,9 +40,18 @@ function where(c: Chat, people: Everyone["people"]): string {
   return people.filter((p) => c.with.includes(p.id)).slice(0, 3).map((p) => `<span title="${esc(p.name)}">${initials(p.name, 22)}</span>`).join("");
 }
 
-function chatRow(c: Chat, now: number, people: Everyone["people"]): string {
+/** Who wrote the line under a chat, so nobody else's words read as the agent's. */
+function wrote(by: string | undefined, everyone: Everyone, me: string): string {
+  if (!by) return "";
+  if (by === me) return "You: ";
+  const name = everyone.members.find((m) => m.id === by)?.name ?? everyone.people.find((p) => p.id === by)?.name.split(" ")[0];
+  return name ? `${name}: ` : "";
+}
+
+function chatRow(c: Chat, now: number, everyone: Everyone, me: string): string {
+  const { people } = everyone;
   const title = c.main ? "Main chat" : c.title;
-  const line = c.ask ?? (c.working ? "Working" : c.line);
+  const line = c.ask ?? (c.working ? "Working" : `${wrote(c.by, everyone, me)}${c.line}`);
   return `<button class="thr" data-a="chat" data-id="${esc(c.id)}" data-title="${esc(c.title)}"><span class="tx2"><b>${esc(title)}</b><span${c.ask ? ' class="am"' : ""}>${esc(line)}</span></span><span class="rd">${where(c, people)}</span><time>${esc(ago(c.at, now))}</time></button>`;
 }
 
@@ -50,7 +59,7 @@ function chatRow(c: Chat, now: number, people: Everyone["people"]): string {
 function threads(sheet: Sheet, everyone: Everyone, l: Look): string {
   const all = sheet.chats;
   if (!all.length) return `<div class="none"><p class="bt">No threads yet</p><button class="b1" data-a="talk">Talk</button></div>`;
-  const row = (c: Chat): string => chatRow(c, l.now, everyone.people);
+  const row = (c: Chat): string => chatRow(c, l.now, everyone, l.me);
   const part = (head: string, rows: string[]): string => (rows.length ? `<div class="ths">${head ? `<p class="bt">${head}</p>` : ""}${rows.join("")}</div>` : "");
   const main = all.find((c) => c.main);
   const rest = all.filter((c) => !c.main);

@@ -55,3 +55,8 @@ test("when others still see it through something else, neither line says only yo
   assert.equal(outcome(s, "Plans", "Northwind"), "You and Docs can see Plans.");
   assert.equal(outcome(read(), "Plans", "Northwind"), "Only you can see Plans now.");
 });
+
+test("something another person owns is never ticked as only yours", () => {
+  const s = readShares({ shares: [g("person", "usr_maya", "owner", "manage"), g("person", "usr_me", "direct", "view")], can: { share: false } }, "usr_me", names);
+  assert.equal(s.mode, "people");
+});

@@ -42,6 +42,8 @@ export function createMountSurface(deps: MountDeps): NonNullable<SurfaceCtx["mou
     const pending: Partial<SurfaceCtx>[] = [];
     // files handed over before the code arrived wait here: Home hands them over as the window opens
     const handed: [string, File[]][] = [];
+    // and a sentence to begin, pressed on the page before
+    const begun: string[] = [];
     const ctxFor = (r: ResolvedSurface, from: SurfaceCtx): SurfaceCtx => {
       const c: SurfaceCtx = {
         ...from,
@@ -70,6 +72,7 @@ export function createMountSurface(deps: MountDeps): NonNullable<SurfaceCtx["mou
         inner = r.module.mount(el, ctxFor(r, latest));
         for (const p of pending.splice(0)) inner.update(p);
         for (const [text, files] of handed.splice(0)) inner.say?.(text, files);
+        for (const way of begun.splice(0)) inner.begin?.(way);
       },
       () => (clear = showLoadLine(el)),
     );
@@ -99,6 +102,10 @@ export function createMountSurface(deps: MountDeps): NonNullable<SurfaceCtx["mou
         handed.push([text, files]);
         return true;
       },
+      begin(way) {
+        if (inner) inner.begin?.(way);
+        else begun.push(way);
+      },
       files: () => inner?.files?.() ?? null,
       addFiles: () => inner?.addFiles?.() ?? false,
       hint: () => inner?.hint?.() ?? "",
@@ -108,6 +115,7 @@ export function createMountSurface(deps: MountDeps): NonNullable<SurfaceCtx["mou
         clear();
         pending.length = 0;
         handed.length = 0;
+        begun.length = 0;
         const s = inner;
         inner = null;
         s?.unmount();

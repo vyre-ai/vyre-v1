@@ -7,7 +7,7 @@ import { partsIn, validZone } from "../../../../lib/zones.ts";
 import { knowFaces } from "../faces/shapes.ts";
 import type { LiveMap, LiveMaps } from "../provider/types.ts";
 import { countOf, countsDown, mineOf, planOf, stuckOf } from "./facts.ts";
-import type { Activity, ActivityRow, Board, BoardLine, Draft, GoalSnap, Now, Note, Objective, Piece, PieceState, Spend, WhoId } from "./queries.ts";
+import type { Activity, ActivityRow, Board, BoardLine, Draft, GoalSnap, Now, Note, Objective, OfProject, Piece, PieceState, Spend, WhoId } from "./queries.ts";
 
 type Who = { kind: string; id: string };
 interface TaskLine { taskId: string; key?: string; title: string; state: string; assigned?: Who; blocked: boolean; left?: boolean; threadId?: string; criteria?: { text: string; how?: string; met: boolean }[]; setBy?: Who; was?: Who }
@@ -284,6 +284,18 @@ async function moneyOf(call: Call | undefined, g: GoalsGet): Promise<SpendAnswer
   }
 }
 
+/** A project's name and its goal: one that runs before one that is over, the latest first (the server's order). Only the goals this person may open come back, so an empty list alone does not say there is none. */
+async function goalOfProject(a: unknown, projectId: string, call: Call | undefined): Promise<OfProject> {
+  const name = (a as { project?: { title?: string } } | null)?.project?.title ?? "";
+  if (!call) return { name, none: "unknown" };
+  const { goals } = (await call("goals.list", { scope: "project", projectId })) as { goals: { id: string; status: string }[] };
+  const goal = goals.find((g) => ENDED[g.status] === undefined) ?? goals[0];
+  if (goal) return { name, goal: goal.id };
+  // only who runs the project is told how many there are; for anyone else the server refuses, and the page does not claim to know
+  const all = await call("goals.count", { projectId }).then((c) => (c as { count: number }).count, () => null);
+  return { name, none: all === null ? "unknown" : all > 0 ? "hidden" : "yes" };
+}
+
 /**
  * The maps. The live provider hands each answer the app's own `call`, and with it the agents' names and the project's money are read; `own` is for a caller that runs a map without the provider.
  * A surface-level answer is built from one goals.get, so a read and the next always agree.
@@ -306,6 +318,7 @@ export function createMaps(own?: Call): LiveMaps {
           return { ...snapOf(g, asOf(g), (k) => whoName(k, d[k]), [...ids, ...Object.keys(d)], money), ...(stuck ? { stuck } : {}), mine };
         },
       },
+      "goal.of_project": { cap: "projects.get", input: (i) => ({ projectId: (i as { projectId: string }).projectId }), out: (a, i, _also, call = own) => goalOfProject(a, (i as { projectId: string }).projectId, call) },
       "goal.pieces": { ...goal, out: async (a, _i, _also, call = own) => piecesOf(a as GoalsGet, await namer(call, idsOf(a as GoalsGet), (a as GoalsGet).goal.id)) },
       "goal.board": {
         cap: "goals.board.list",

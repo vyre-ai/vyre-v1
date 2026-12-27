@@ -55,19 +55,18 @@ export function installHistory(app: App): void {
     const p = paneFor(t, known(app));
     if (!p) return app.renderStage();
     const at = S.stage.panes.findIndex((x) => x.key === p.key);
-    if (at >= 0 && p.view !== S.stage.panes[at]?.view) {
-      /* the same window at another thread */
-      const have = S.stage.panes[at] as Pane;
+    const have = [...S.stage.panes, ...S.stage.shelf].find((x) => x.key === p.key);
+    if (have && p.view !== have.view) {
+      /* the same window at another thread, also when it was set aside */
       have.view = p.view;
       have.target = p.target;
       app.live.get(have.key)?.surface?.update({ view: p.view ?? "home" });
     }
-    const had = [...S.stage.panes, ...S.stage.shelf].find((x) => x.key === p.key);
-    if (had && had.at !== p.at) {
+    if (have && have.at !== p.at) {
       /* the same window at another thing inside it */
-      had.at = p.at;
-      had.target = p.target;
-      app.live.get(had.key)?.surface?.update({ id: p.at ?? had.id ?? "", ...(p.kind === "team" ? { view: p.view ?? "home" } : {}) });
+      have.at = p.at;
+      have.target = p.target;
+      app.live.get(have.key)?.surface?.update({ id: p.at ?? have.id ?? "", ...(p.kind === "team" ? { view: p.view ?? "home" } : {}) });
     }
     // Team keeps its own place inside: choosing it again goes back to everyone
     if (at >= 0 && p.surface === "team" && !p.id && !p.at) app.live.get(p.key)?.surface?.update({ id: "" });

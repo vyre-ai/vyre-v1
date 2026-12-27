@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { bootFreshSpace, claimOnEdge, dismissOnboarding, edge } from "./real-app-harness.test.ts";
+import { bootFreshSpace, claimOnEdge, dismissOnboarding, edge, ownAgent } from "./real-app-harness.test.ts";
 
 const PASSWORD = "fixture password 123";
 const SHOTS = process.env["SHOTS"];
@@ -63,6 +63,8 @@ test("production Automations: the picker with a connected app, Connect an app, a
       assert.equal(r.status, 200, `${cap}: ${JSON.stringify(r.data)}`);
       return r.data;
     };
+    // a new company has no agent until its owner makes one, and this page offers what the owner's own agent can do
+    await ownAgent(api);
     // a second person: a Member who joins by invite
     const roles = (await api("access.roles.list", {})).roles as { id: string; name: string }[];
     const inv = await api("members.invites.create", { role: roles.find((r) => r.name === "Member")!.id });

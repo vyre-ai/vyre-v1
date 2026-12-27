@@ -1,11 +1,11 @@
 {
-  "version": "2.0.1-beta.14",
+  "version": "2.0.1-beta.15",
   "lines": [
     "This is a beta: an early version, with changes that are still being tested.",
-    "Saying hi on Home starts a new talk without the old chat name.",
-    "Chats you moved in stay in their project.",
-    "Mail that is closed to you no longer shows its first words.",
-    "Hidden fields stay hidden, also in what your agents saved.",
-    "Lists in shared channels are fast again."
+    "Edit text, notes and code files on the file page, and Undo brings the old words back.",
+    "Pressing a project on Home or in search opens the project.",
+    "On a phone, the plus now adds files to a message.",
+    "Sending in a chat no longer also sends the words waiting on Home.",
+    "Rename or archive a project from the menu of its chat."
   ]
 }

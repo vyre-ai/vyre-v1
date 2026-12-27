@@ -4,6 +4,16 @@ import type { SurfaceData } from "../surface.ts";
 import type { Brain, Composer } from "./queries.ts";
 import type { RoomState } from "./view.ts";
 
+/** The agent the menu is about: the one written to, else who answers when nobody leads. */
+const whose = (state: RoomState): string => {
+  const c = state.composer;
+  // the server was asked who answers: a lead that is somebody else's own Assistant does not
+  return (c?.agentFor === c?.lead ? c?.agent : "") || c?.lead || "";
+};
+
+/** Who leads the project comes into a thread that has no lead. The box's own "lead" can be a guess (the only agent here), so it is not what the server is asked about. */
+const projectLead = (state: RoomState): string => state.project?.lead ?? "";
+
 /** The lists for the AI button in the message box. They are not waited for: the chat is there first. */
 export async function readBrain(data: SurfaceData, state: RoomState, redraw: () => void): Promise<void> {
   const thread = state.view?.thread.id;
@@ -11,18 +21,33 @@ export async function readBrain(data: SurfaceData, state: RoomState, redraw: () 
   if (!thread || state.guest || state.composer?.to) return;
   // another chat was opened, or another agent picked, while this was on its way: its answer is not this one
   const still = (): boolean => state.view?.thread.id === thread && state.composer?.lead === agent;
-  const got = (await data.get("room.brain", { thread, agent: agent ?? "" }).catch(() => null)) as Brain | null;
-  if (!got || !still() || !state.composer) return;
-  state.composer = { ...state.composer, models: got.models, accounts: got.accounts };
+  const got = (await data.get("room.brain", { thread, agent: projectLead(state) }).catch(() => "failed" as const)) as Brain | null | "failed" | undefined;
+  // the read failed: the menu keeps what it showed, and the next message or opening asks again
+  if (got === "failed" || got === undefined || !still() || !state.composer) return;
+  if (!got) {
+    // nobody here to choose for any more: what was shown was about somebody else
+    if (state.composer.agent) state.composer = { ...state.composer, agent: "", models: [], accounts: [] };
+    return redraw();
+  }
+  state.composer = { ...state.composer, ...(got.agent ? { agent: got.agent, agentFor: agent ?? "" } : {}), models: got.models, accounts: got.accounts };
   state.model = got.model;
   state.account = got.account;
   redraw();
 }
 
+/** After a message: with no lead of their own, a person's Assistant comes into the chat with it and answers from then on. The lists are read again only when somebody else answers than the menu is about. */
+export async function brainAfterSaid(data: SurfaceData, state: RoomState, redraw: () => void): Promise<void> {
+  const c = state.composer;
+  const thread = state.view?.thread.id;
+  if (!c || !thread || state.guest || c.to || (c.lead && c.lead === projectLead(state) && c.agent === c.lead && c.models.length)) return;
+  const now = c.agent ? await data.get("room.answering", { thread, agent: projectLead(state) }).catch(() => c.agent) : undefined;
+  if (state.view?.thread.id === thread && (!c.agent || now !== c.agent)) await readBrain(data, state, redraw);
+}
+
 /** The menu opens on the account in use. How much of each account's limit is used is asked then, and not waited for. */
 export async function openAi(data: SurfaceData, state: RoomState, redraw: () => void): Promise<void> {
   const thread = state.view?.thread.id;
-  const agent = state.composer?.lead ?? "";
+  const agent = whose(state);
   state.ai = { open: state.account, lists: {}, used: {} };
   if (!thread) return;
   const menu = state.ai;
@@ -55,7 +80,7 @@ export async function openAccount(data: SurfaceData, state: RoomState, id: strin
 /** One press picks the account and the model together. It is written at once, so the next answer already uses it; what the server says afterwards is what stays on screen. */
 export async function chooseBrain(data: SurfaceData, state: RoomState, model: string, account: string, other: Composer["models"] | "failed" | undefined, redraw: () => void): Promise<void> {
   const thread = state.view?.thread.id;
-  const agent = state.composer?.lead ?? "";
+  const agent = whose(state);
   const listed = account === state.account ? state.composer?.models : other;
   const models = Array.isArray(listed) ? listed : (state.composer?.models ?? []);
   // the one left is remembered too, so going back to it is one press

@@ -8,7 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createCapCaller } from "../../../client/src/gateway/index.ts";
 import { routes } from "../../../generated/routes.ts";
-import { bootFreshSpace, claimOnEdge, edge, dismissOnboarding } from "./real-app-harness.test.ts";
+import { bootFreshSpace, claimOnEdge, edge, dismissOnboarding, ownAgent } from "./real-app-harness.test.ts";
 
 const STAGES = [
   { key: "lead", title: "Lead" },
@@ -49,6 +49,7 @@ test("the title bar says what changed and Undo undoes it: Records board, Notes, 
     );
     // deno-lint-ignore no-explicit-any
     const api = createCapCaller({ baseUrl: web.origin, token: () => stored.token, routes: async () => routes }) as any;
+    await ownAgent(api); // with nobody in the company the Chats list is one invitation and no rows
     await api("schema.apply", {
       idempotencyKey: "notices-type",
       ops: [

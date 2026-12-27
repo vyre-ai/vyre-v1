@@ -328,6 +328,7 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     },
     say: (text, files) => room.say(text, files),
     hint: () => room.hint(),
+    begin: (way) => void room.begin(way),
     rename(anchor) {
       if (!room.state.view || room.state.renamable !== room.state.view.thread.id) return;
       titleAt = anchor;

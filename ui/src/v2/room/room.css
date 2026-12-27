@@ -72,9 +72,9 @@
 .v2-room .msg .bd { flex: 1; min-width: 0; }
 /* The app gives every [role=status] its own font; in a chat it keeps the chat's, so typed words do not change font when saved. */
 .v2-room [role="status"] { font-family: inherit; }
-.v2-room .msg .hd { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink3); margin-bottom: 3px; height: 26px; }
+.v2-room .msg .hd { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink3); margin-bottom: 3px; height: 26px; white-space: nowrap; }
 .v2-room .msg .hd > .dots { display: inline-flex; }
-.v2-room .msg .hd b { color: var(--ink); font-weight: 600; font-size: 15px; }
+.v2-room .msg .hd b { color: var(--ink); font-weight: 600; font-size: 15px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .v2-room .msg p { margin: 0; font-size: 15px; line-height: 1.55; overflow-wrap: anywhere; }
 .v2-room .msg .md { font-size: 15px; line-height: 1.55; }
 .v2-room .msg .md :is(p, ul, ol, pre, blockquote) { margin: 0 0 .65em; }
@@ -95,7 +95,7 @@
 .v2-room .rm-aside .wait { color: var(--ink3); }
 .v2-room .rm-aside .prb { display: flex; gap: 8px; margin-top: 8px; }
 .v2-room .msg.mine .rm-waits { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--ink3); margin-top: 2px; }
-.v2-room .msg.mine .rm-waits button { border: 0; background: none; padding: 4px 6px; font: inherit; font-weight: 600; color: var(--ink2); cursor: pointer; }
+.v2-room .msg.mine .rm-waits button, .v2-room .msg.live .rm-stop { border: 0; background: none; padding: 4px 6px; font: inherit; font-weight: 600; color: var(--ink2); cursor: pointer; }
 .v2-room .msg.mine .tm { display: flex; align-items: center; font-size: 12px; color: var(--ink3); margin-top: 4px; }
 .v2-room .msg.mine .rm-at { opacity: 0; transition: opacity .15s ease; }
 .v2-room .msg.mine:hover .rm-at, .v2-room .msg.mine:focus-within .rm-at { opacity: 1; }

@@ -16,7 +16,7 @@ const refuse = (): void => {
 export const sample: SampleSet = {
   "share.of": (i) => ({
     shares: [{ grant: { id: "g_own", subject: { kind: "person", id: "usr_alex" }, level: "manage" }, through: "owner" }, ...(made.get(of(i)) ?? []).map((grant) => ({ grant, through: "direct" }))],
-    can: { share: true },
+    can: { share: !(globalThis as { __noShare?: boolean }).__noShare },
   }),
   "share.people": {
     principals: [

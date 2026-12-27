@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { bootFreshSpace, claimOnEdge, edge } from "./real-app-harness.test.ts";
+import { bootFreshSpace, claimOnEdge, edge, ownAgent } from "./real-app-harness.test.ts";
 
 /** The page each line promises. */
 const OWN: Readonly<Record<string, string>> = {
@@ -98,16 +98,19 @@ test("phone: no line in Settings leads nowhere", { timeout: 300_000 }, async (t)
     await owner.getByTestId("claim-create").click();
     await owner.getByTestId("shell").or(owner.getByTestId("mobile-shell")).first().waitFor({ timeout: 60_000 });
 
-    const call = (cap: string, input: unknown) =>
-      owner.evaluate(
+    const callAs = (page: Page, cap: string, input: unknown) =>
+      page.evaluate(
         async ([cap, input]) => {
           const s = JSON.parse((globalThis as unknown as { localStorage: { getItem(k: string): string } }).localStorage.getItem("vyre.session.v1"));
           const token = s.token ?? (Object.values(s.sessions ?? {})[0] as { token: string }).token;
           const r = await fetch(`/v1/${cap.replaceAll(".", "/")}`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: JSON.stringify(input) });
-          return (await r.json()).data;
+          const body = await r.json();
+          if (!r.ok) throw new Error(`${cap}: ${r.status} ${JSON.stringify(body).slice(0, 300)}`);
+          return body.data;
         },
         [cap, input] as [string, unknown],
       );
+    const call = (cap: string, input: unknown) => callAs(owner, cap, input);
     const join = async (role: string, username: string, name: string) => {
       const { roles } = await call("access.roles.list", {});
       const invite = await call("members.invites.create", { role: roles.find((r: { name: string }) => r.name === role).id, idempotencyKey: `walk-${username}` });
@@ -136,18 +139,30 @@ test("phone: no line in Settings leads nowhere", { timeout: 300_000 }, async (t)
       await page.locator("input[type=password]").first().fill(PASSWORD);
       await page.keyboard.press("Enter");
       await page.locator("input[type=password]").first().waitFor({ state: "detached", timeout: 60_000 });
+      // signed in once the browser keeps the session, which can be a moment after the form is gone
+      await page.waitForFunction(() => (globalThis as unknown as { localStorage: { getItem(k: string): string | null } }).localStorage.getItem("vyre.session.v1") !== null);
       return page;
     };
     const admin = await join("Admin", "adam", "Adam Admin");
     const member = await join("Member", "maya", "Maya Lin");
 
-    for (const [who, page] of [["owner", owner], ["admin", admin], ["member", member]] as const) {
+    // each in a browser of their own, so the three walk side by side
+    const walks = ([["owner", owner], ["admin", admin], ["member", member]] as const).map(async ([who, page]) => {
+      // without an agent of their own a person gets the first page instead of Settings
+      await ownAgent((cap, input) => callAs(page, cap, input), `Agent of ${who}`);
+      // the first page was open already and may have kept its place: this person is done with it, so it is left and its place forgotten
+      await page.goto(`${web.origin}/healthz`);
+      await page.evaluate(() => {
+        const kept = (globalThis as unknown as { localStorage: Record<string, unknown> & { removeItem(k: string): void } }).localStorage;
+        for (const k of Object.keys(kept)) if (k.startsWith("vyre.welcome.member.")) kept.removeItem(k);
+      });
       const { pressed, said } = await walk(who, page);
       const own = [...new Set(pressed)].sort();
       assert.deepEqual(own.filter((id) => id in OWN), Object.keys(OWN).sort(), `${who}: the personal lines`);
       if (who === "member") assert.doesNotMatch(said, /on a computer\./, "a member is offered nothing to change elsewhere");
       else assert.match(said, /Change this on a computer\./, `${who} is told where to do it`);
-    }
+    });
+    await Promise.all(walks);
     assert.deepEqual(faults, []);
   } finally {
     await browser.close();

@@ -1,6 +1,6 @@
 # engine.stop
 
-Stop one agent working in a thread (per-agent Stop)
+Stop one agent in a thread
 
 | | |
 |---|---|
@@ -27,6 +27,7 @@ Stop one agent working in a thread (per-agent Stop)
 type In = {
   threadId: string;
   agentId?: string;
+  keepWaiting?: boolean;
 };
 ```
 
@@ -53,6 +54,7 @@ type Out = {
   "name": "example",
   "input": {
     "agentId": "agt_a1b2c3",
+    "keepWaiting": true,
     "threadId": "thr_a1b2c3"
   },
   "output": {

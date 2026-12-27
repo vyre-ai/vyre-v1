@@ -141,6 +141,7 @@ const vdata = (
     },
     ...(text !== undefined ? { text } : {}),
     canEdit: false,
+    canChange: true,
     canMark: true,
     canComment: true,
     pins: 0,

@@ -2,6 +2,7 @@
 // All state lives inside mount; every effect goes through ctx.data.act; text from data is escaped in view.ts.
 import type { Surface, SurfaceCtx, SurfaceTarget } from "../surface.ts";
 import { keep } from "./keep.ts";
+import { noGoal } from "./none.ts";
 import type { Activity, Board, Earlier, GoalSnap, Note, Piece, WhoId } from "./queries.ts";
 import { addEarlier, joinPages } from "./timeline.ts";
 import { goalPane, newUi, planView, tile, typedDollars, typedNumber } from "./view.ts";
@@ -13,6 +14,7 @@ type View = "tile" | "goal" | "plan";
 const ALL_FOLDS = ["learned", "exact", "spent", "report", "ladder"];
 
 export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
+  if (first.id?.startsWith("prj_")) return noGoal(el, first, mount); // a project that has no goal is asked for by its own id
   let ctx = first;
   const ui: Ui = newUi();
   const data: Partial<Data> = {};

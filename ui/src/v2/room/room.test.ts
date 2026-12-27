@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { headFit, layout } from "./model.ts";
-import { askView } from "./view.ts";
+import { askView, huddleSign } from "./view.ts";
 import type { Message, ThreadView } from "./queries.ts";
 import { findAll, hasCls, textOf } from "./vnode.ts";
 import type { VNode } from "./vnode.ts";
@@ -190,6 +190,12 @@ test("a chat named like its project is marked, so its name is said once; a chat 
   const hd = room.state.head!;
   room.state.head = { ...hd, thread: { ...hd.thread, name: hd.project.name } };
   assert.match(cls(), /\bsame\b/);
+});
+
+test("the Huddle faces are filled by their own paths, so the shared icon style cannot empty them", () => {
+  const paths = huddleSign().children as VNode[];
+  assert.equal(paths.length, 2);
+  for (const p of paths) assert.deepEqual([p.attrs?.["fill"], p.attrs?.["stroke"]], ["currentColor", "none"]);
 });
 
 test("the chat's head has a Huddle button that opens the huddle of this thread", async () => {

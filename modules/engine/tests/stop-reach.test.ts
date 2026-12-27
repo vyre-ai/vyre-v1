@@ -2,6 +2,7 @@
 // agent its own turn, and another's only when the person it acts for could. Real SQLite behind ctx.db, a fake provider that holds every turn, three people each asking one agent.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createBackground } from "../background.ts";
 import { interrupt, stop, stopAll } from "../handlers/control.ts";
 import { mintEngineId, sqlMessages } from "../projections.ts";
 import { turnGet, turnRecord } from "../handlers/extra/turns.ts";
@@ -309,4 +310,66 @@ test("the app stopping every turn for an update (the host's service principal, n
   await w.runningIs([]);
   w.hold.open();
   await w.engine.idle(THREAD);
+});
+
+test("Stop on one agent leaves what another agent left running in the background; Stop all ends both", async () => {
+  const w = await world();
+  const ended: string[] = [];
+  const open = createBackground({ db: w.h.ctx.db, now: w.h.ctx.now, wake: () => undefined });
+  for (const id of [INTAKE, DOCS]) {
+    const session = { background: 1, cancel: async () => void (ended.push(id), (session.background = 0)) };
+    open({ threadId: THREAD, agent: { id }, asker: "usr_dana" } as unknown as Parameters<typeof open>[0], () => session);
+  }
+  const dana = w.as("usr_dana", false);
+  assert.equal((await stop(dana, { threadId: THREAD, agentId: INTAKE })).stopped, 2, "its turn and its background work");
+  assert.deepEqual(ended, [INTAKE]);
+  await stopAll(dana, { threadId: THREAD });
+  assert.deepEqual(ended, [INTAKE, DOCS]);
+  w.hold.open();
+  await w.engine.idle(THREAD);
+});
+
+test("an agent that stops itself for a guest leaves the background work of the others", async () => {
+  const w = await world();
+  const ended: string[] = [];
+  const open = createBackground({ db: w.h.ctx.db, now: w.h.ctx.now, wake: () => undefined });
+  const session = { background: 1, cancel: async () => void (ended.push(INTAKE), (session.background = 0)) };
+  open({ threadId: THREAD, agent: { id: INTAKE }, asker: "usr_dana" } as unknown as Parameters<typeof open>[0], () => session);
+  await stop(w.as("usr_gus", true, DOCS), { threadId: THREAD, agentId: DOCS });
+  assert.deepEqual(ended, []);
+  await stopAll(w.as("usr_dana", false), { threadId: THREAD });
+  assert.deepEqual(ended, [INTAKE]);
+  w.hold.open();
+  await w.engine.idle(THREAD);
+});
+
+/** Intake and Docs at work, and one more message that waits for Docs. */
+async function withOneWaiting(from: string) {
+  const w = await world();
+  w.engine.receive({ threadId: THREAD, author: person(from), mentions: ask(from === "usr_gus" ? BILLING : DOCS), body: "make it blue instead" });
+  const agent = from === "usr_gus" ? BILLING : DOCS;
+  const left = (): string[] => w.engine.queue(THREAD).filter((r) => r.agentId === agent).map((r) => r.state);
+  assert.deepEqual(left(), ["running", "queued"]);
+  const answered = async (): Promise<number> => {
+    w.hold.open();
+    await w.engine.idle(THREAD);
+    return w.engine.turns(THREAD).filter((t) => t.agentId === agent && t.state === "completed").length;
+  };
+  return { ...w, agent, left, answered };
+}
+
+test("the Stop beside one agent in the chat keeps the message that waits for it, and the agent answers it", async () => {
+  for (const [who, guest] of [["usr_sam", false], ["usr_gus", true]] as const) {
+    const w = await withOneWaiting(who);
+    assert.equal((await stop(w.as(who, guest), { threadId: THREAD, agentId: w.agent, keepWaiting: true })).stopped, 1, who);
+    assert.equal(w.left()[1] === "cancelled", false, who);
+    assert.equal(await w.answered(), 1, who);
+  }
+});
+
+test("a stop that does not ask to keep it ends the waiting work too: a stopped run must not start again", async () => {
+  const w = await withOneWaiting("usr_sam");
+  assert.equal((await stop(w.as("usr_sam", false), { threadId: THREAD, agentId: DOCS })).stopped, 2);
+  assert.equal(w.left()[1], "cancelled");
+  assert.equal(await w.answered(), 0);
 });

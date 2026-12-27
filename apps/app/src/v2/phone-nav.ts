@@ -67,6 +67,8 @@ export function phoneTarget(t: SurfaceTarget & { at?: string | undefined }): Pho
   if (kind === "autos") return { surface: kind, view: "", id: "" };
   if (kind === "team") return { surface: kind, view: id && t.view === "work" ? "work" : "", id };
   if (kind === "apps") return { surface: "app", view: "", id: "" };
+  // a huddle is the desktops own screen, which fits a narrow window: it starts the call and holds the microphone, the phones page can only read one
+  if (kind === "huddle" && id && id !== "calls") return { surface: "huddle", view: "huddle", id };
   // one automation is the desktop's own page of it, which fits a narrow window; the phone's screen is the list
   const view = kind === "loop" && id ? undefined : VIEWS[kind];
   if (view) return own(view, id);

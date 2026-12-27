@@ -9,7 +9,7 @@ import type { TestContext } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { bootFreshSpace, claimOnEdge, edge, dismissOnboarding } from "./real-app-harness.test.ts";
+import { bootFreshSpace, claimOnEdge, edge, dismissOnboarding, ownAgent } from "./real-app-harness.test.ts";
 
 type Pg = import("playwright-core").Page;
 interface TabRow {
@@ -60,6 +60,7 @@ export async function openWalk(t: TestContext, parts: ReadonlySet<string>, tag: 
       assert.equal(r.status(), 200, `${cap}: ${await r.text()}`);
       return (await r.json()).data;
     };
+    await ownAgent(api); // a new company has no agent until the person makes one
     const ch = (await api("channels.create", { name: "Plans", visibility: "public", memberIds: [], agentIds: [] }))
       .channel as { channelId: string; mainThreadId: string };
     await api("channels.create", { name: "Launch", visibility: "public", memberIds: [], agentIds: [] });

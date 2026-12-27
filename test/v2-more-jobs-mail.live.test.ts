@@ -4,6 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import type { Page } from "playwright-core";
 import { bootScreens, browserOrSkip, seat } from "./support/mail-browser.ts";
+import { ownAgent } from "../apps/app/tests/real-app-harness.test.ts";
 import { PASSWORD, setSignInApp, signInAs, unlockVault, until } from "./support/mail-world.ts";
 
 process.env["VYRE_DEV_LICENSE"] = "1";
@@ -51,6 +52,7 @@ test("jobs behind More: write and send a mail, read a whole thread", { timeout: 
   try {
     const w = s.world;
     await unlockVault(w);
+    await ownAgent((cap, input) => w.owner.ok(cap, input)); // without one the first page opens instead of the shell
     const tail = "The gate code is 4417.";
     const text = `The berth is free from Monday, shall I hold it? ${"The harbour office needs an answer in writing before the week is out. ".repeat(4)}${tail}`;
     w.fake.open("google", "olivia@gmail.test", [{ from: "pat@acme.test", subject: "Harbour berth", text }]);

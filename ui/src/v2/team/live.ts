@@ -57,9 +57,9 @@ export function chatsOf(answer: unknown, input?: unknown): { chats: Chat[] } {
   const chats = rows.filter((r) => r.agents.includes(id)).sort((x, y) => y.lastAt - x.lastAt);
   return {
     chats: chats.map((r) => {
-      const more = r as { people?: string[]; projectId?: string; mainWith?: string };
+      const more = r as { people?: string[]; projectId?: string; mainWith?: string; previewBy?: string };
       const others = more.people ?? [];
-      return { id: r.threadId, title: r.title, line: r.preview ?? "", at: r.lastAt, working: r.working, main: more.mainWith === id, shared: r.kind === "channel" || others.length > 0, with: others, ...(more.projectId ? { projectId: more.projectId } : {}) };
+      return { id: r.threadId, title: r.title, line: r.preview ?? "", at: r.lastAt, working: r.working, main: more.mainWith === id, shared: r.kind === "channel" || others.length > 0, with: others, ...(more.previewBy && more.previewBy !== id ? { by: more.previewBy } : {}), ...(more.projectId ? { projectId: more.projectId } : {}) };
     }),
   };
 }

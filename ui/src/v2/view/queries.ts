@@ -20,6 +20,8 @@ export type Queries = SignQueries & {
   "file.say": Q<{ file: string; name: string; text: string; marked?: string; by?: string; key: string }, { agentId: string; name: string; thread: string; seq?: number }>;
   // what the asked agent said after our message
   "file.answer": Q<{ thread: string; seq: number }, { answer?: string; failed?: true }>;
+  // new words for a file, from the version that was read
+  "file.write": Q<{ file: string; text: string; base: number }, { ok: true }>;
   "file.rename": Q<{ file: string; name: string }, { ok: true }>;
   "file.move": Q<{ file: string; to: string }, { ok: true }>;
   // a page an agent published, running

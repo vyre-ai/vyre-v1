@@ -107,7 +107,7 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
       onRoster: (h) => model.setRoster(h),
       ice: model.state.ice,
       onIce: (ice) => { model.state.ice = ice; },
-      onError: (what) => { if (what === "microphone") { model.state.note = "Vyre can not use your microphone. Allow it in your computer's settings, then leave and join again."; render(); } },
+      onError: (what) => { if (what === "microphone") { model.state.note = "Vyre can not use your microphone. Allow it in your settings, then leave and join again."; render(); } },
     });
     // the microphone question stays open as long as the person leaves it: the seat is kept meanwhile and the screen says what it waits for
     const here = media;

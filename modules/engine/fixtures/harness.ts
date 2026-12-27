@@ -118,6 +118,8 @@ export function harness(o: HarnessOptions = {}) {
       }
       // who may choose the lead is the chat's own rule, tested there
       if (cap === "host.hook.call.chat.lead_refusal") return {};
+      // whose own an agent is, is the agents module's to say, tested there and in test/assistant-model.others.live.test.ts
+      if (cap === "host.hook.call.agents.others_own") return { othersOwn: false };
       // the chat keeps the picked account on its own row; its own tests cover what it writes
       if (cap === "threads.agent.configure") return {};
       if (cap === "engine.accounts.list" && o.accounts)

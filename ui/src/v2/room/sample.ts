@@ -1,5 +1,6 @@
 // The prototype's Demo calls project and its five threads, and an in-memory provider that answers every query and action.
 // The room renders fully from this alone. No timers: every answer is immediate so tests are exact.
+import { asOne, rowsOf } from "./turns.ts";
 import { longHold, longHoldChat } from "./sample-holds.ts";
 import { headFor } from "./model.ts";
 import type { Block, Composer, AccessNeed, KeyNeed, Message, Person, RawHold, RoomHead, Thread, ThreadView } from "./queries.ts";
@@ -358,8 +359,12 @@ export function createSampleData(): SampleData {
               return { ok: false };
             case "room.stop": {
               const v = view(i["thread"]);
-              delete v.live;
-              v.thread.state = "Stopped by you";
+              const left = i["agent"] ? asOne(rowsOf(v.live).filter((r) => r.by !== i["agent"])) : null;
+              if (left) v.live = left;
+              else {
+                delete v.live;
+                v.thread.state = "Stopped by you";
+              }
               notify();
               return { ok: true };
             }

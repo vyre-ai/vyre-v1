@@ -91,6 +91,30 @@ export async function newProjectChat(ctx: SurfaceCtx, id: string): Promise<strin
 /** said with a button beside it that opens AI accounts */
 export { NO_AI };
 
+/** The id of your main chat with your Assistant; throws with the sentence to show when there is nobody to answer. */
+async function assistantChat(ctx: SurfaceCtx): Promise<string> {
+  const no = (sentence: string): Error => Object.assign(new Error(sentence), { sentence });
+  const accounts = (await ctx.data.get('phone.accounts', {})) as { count: number } | null;
+  if (accounts && accounts.count === 0) throw no(NO_AI);
+  const who = (await ctx.data.get('phone.assistant', {})) as { agentId: string } | null;
+  if (!who) throw no(NO_AGENT_LINE);
+  const main = (await ctx.data.act('phone.chatMain', { agentId: who.agentId })) as { threadId?: string } | null;
+  if (!main?.threadId) throw new Error('no thread');
+  return main.threadId;
+}
+
+/** A message with files, from a chat or from Home. Throws when it did not go. Files are never put in the kept words: they cannot be sent again by themselves. */
+export async function sendFiles(h: SendHost, message: { text: string; key: string; files: File[]; onStored(count: number): void }): Promise<void> {
+  const ctx = h.ctx();
+  if (h.view() === 'thread') {
+    await ctx.data.act('phone.say', { ...message, thread: ctx.id ?? '' });
+    return;
+  }
+  await assistantChat(ctx);
+  const said = homeSaid(await ctx.data.act('phone.homeSay', message));
+  if (here(h)) ctx.onOpen({ kind: 'thread', id: `c:${said.threadId}` });
+}
+
 /** From Home the words go to your Assistant as a new question; from a project's page they start a chat in that project. It opens once the words are in it. */
 async function startChat(h: SendHost, text: string): Promise<void> {
   const ctx = h.ctx();
@@ -108,14 +132,9 @@ async function startChat(h: SendHost, text: string): Promise<void> {
     if (here(h)) ctx.onOpen({ kind: 'thread', id: `${project}:${made}` });
     return;
   }
-  const accounts = (await ctx.data.get('phone.accounts', {})) as { count: number } | null;
-  if (accounts && accounts.count === 0) return h.failed(text, NO_AI);
-  const who = (await ctx.data.get('phone.assistant', {})) as { agentId: string } | null;
-  if (!who) return h.failed(text, NO_AGENT_LINE);
   // the chat is found first: if the answer to the words gets lost, the chat they went to is known and can tell Home when they arrive
-  const main = (await ctx.data.act('phone.chatMain', { agentId: who.agentId })) as { threadId?: string } | null;
-  if (!main?.threadId) throw new Error('no thread');
-  const sent = await say(h, `c:${main.threadId}`, text, first);
+  const main = await assistantChat(ctx);
+  const sent = await say(h, `c:${main}`, text, first);
   if (sent && here(h)) ctx.onOpen({ kind: 'thread', id: `c:${sent.thread}` });
 }
 

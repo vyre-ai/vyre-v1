@@ -406,7 +406,7 @@ export const maps: LiveMaps = {
     'phone.askLicense': { cap: 'chat.post', input: (i) => ({ threadId: (i as { thread: string }).thread, body: ASK_FOR_LICENSE, idempotencyKey: crypto.randomUUID() }), out: () => ({ ok: true }) },
     'phone.say': {
       cap: act(roomMaps, 'room.send').cap,
-      input: (i, call, client) => act(roomMaps, 'room.send').input!({ thread: str(rec(i)['thread']).split(':')[1] ?? '', text: str(rec(i)['text']), key: str(rec(i)['key']) }, call, client),
+      input: (i, call, client) => act(roomMaps, 'room.send').input!({ thread: str(rec(i)['thread']).split(':')[1] ?? '', text: str(rec(i)['text']), key: str(rec(i)['key']), files: rec(i)['files'], onStored: rec(i)['onStored'] }, call, client),
       out: () => ({ ok: true }),
     },
   },

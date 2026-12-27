@@ -42,8 +42,10 @@ export function readShares(answer: unknown, me: string, names: ReadonlyMap<strin
     others.set(s.id, names.get(s.id) ?? (s.kind === "group" ? "a group" : s.kind === "role" ? "a role" : whoName(s.id)));
   }
   const picked = direct.filter((d) => d.subject.id !== me);
+  // another person's thing is never "only you", even when the one share there is to see is your own
+  const theirs = all.some((x) => x.through === "owner" && x.grant.subject.id !== me);
   return {
-    mode: direct.some((d) => isEveryone(d.subject)) ? "everyone" : picked.length ? "people" : "only",
+    mode: direct.some((d) => isEveryone(d.subject)) ? "everyone" : picked.length || theirs ? "people" : "only",
     direct: picked,
     everyone,
     others: [...others.values()],

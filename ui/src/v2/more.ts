@@ -11,8 +11,6 @@ export interface MoreWindow {
   kind: string;
   surface: string;
   id?: string | undefined;
-  /** A project window's own project, not its goal. */
-  projectId?: string | undefined;
 }
 
 const job = (id: Job["id"], label: string): Job => ({ id, label });
@@ -27,7 +25,7 @@ const BY_KIND: Record<string, (id: string | undefined) => Job[]> = {
     job("dial", "Call a number"),
     job("calendar", "Open the calendar"),
   ],
-  file: (id) => (id ? [job(`file:${id}`, "Rename, move, share or edit")] : []),
+  file: (id) => (id ? [job(`file:${id}`, "Edit the file")] : []),
   data: () => [job("records", "Delete records or export"), job("record-types", "Add or rename columns"), job("new-project", "Start a project")],
   autos: () => AUTOMATIONS,
   run: () => AUTOMATIONS,
@@ -44,16 +42,25 @@ const BY_KIND: Record<string, (id: string | undefined) => Job[]> = {
 
 export function jobsFor(w: MoreWindow): Job[] {
   if (w.surface !== "room") return BY_KIND[w.kind]?.(w.id) ?? [];
-  // a chat window has no "More": the chat's own menu does these (chatmenu/)
-  if (w.id?.startsWith("c:")) return [];
-  if (!w.projectId) return [];
-  return [job(`project:${w.projectId}`, "Archive, or add people"), job("new-project", "Start another project"), job("go:tasks", "See your tasks")];
+  // a chat or project window has no "More": the chat's own menu is the one menu (chatmenu/)
+  return [];
 }
 
 /** The 2.0 window a line opens, or null when it still opens an old page. */
 export const newPlace = (id: string): string | null => (id.startsWith("go:") ? id.slice(3) : null);
 /** What a line does for this person. The host's `older` is absent on sample data, where no line shows. */
 const does = (id: Job["id"], older: Older | undefined): ReturnType<Older> | undefined => (newPlace(id) === null ? older?.(id as OlderId) : older && (() => {}));
+
+/** "Edit the file" on a file of words is the file page's own Edit, in the window it was pressed in. False when that page has none: the old page opens. */
+export function editedHere(root: Element, key: string | undefined, id: string): boolean {
+  if (!id.startsWith("file:")) return false;
+  const pane = Array.from(root.querySelectorAll(".sg-pane") as ArrayLike<HTMLElement>).find((p) => p.dataset["key"] === key);
+  const open = pane?.querySelector<HTMLElement>("[data-edit]");
+  const edit = pane?.querySelector<HTMLElement>("[data-a=editask]");
+  if (open) open.focus();
+  else edit?.click();
+  return Boolean(open ?? edit);
+}
 
 /** Has this person anything behind "More" in this window? */
 export const hasMore = (w: MoreWindow, older: Older | undefined): boolean =>

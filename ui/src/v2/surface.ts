@@ -51,6 +51,8 @@ export interface SurfaceTarget {
   title?: string;
   /** It takes the place of the screen that asked, so Back does not stop there again. */
   swap?: boolean;
+  /** Begin this sentence in its message box ("goal": Set a goal to ...). Nothing is sent, and it is not kept in the address. */
+  begin?: string;
 }
 
 export interface SurfaceCtx {
@@ -108,6 +110,8 @@ export interface Surface {
   /** Given by a surface that keeps files: the composer's plus adds straight into it. Called inside the person's press; false when nothing can be added where they are. */
   addFiles?(): boolean;
   hint?(): string;
+  /** Given by a chat: begin a sentence in its box for the person to finish, words already there stay ("goal", see begin.ts). */
+  begin?(way: string): void;
   /** Given by a surface whose title the host draws: open the rename panel under it. */
   rename?(anchor: () => DOMRect | null): void;
   unmount(): void;

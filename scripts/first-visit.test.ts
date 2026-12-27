@@ -111,6 +111,10 @@ test("the count names a visit with too many files, and a file the page does not 
     write("computer", `["/${file("computer")}","/${file("page-room")}"]`);
     assert.match(tooMuch(firstVisits(dir)).join("\n"), /^computer: found too late: page-room\.js/);
     write("computer");
+    // the chat's live data, named in "first", begins with a piece it shares with the way in: that is no part of a first visit
+    write("first", `["/${file("first")}","/${file("talk")}","/${file("home")}"]`);
+    assert.deepEqual(tooMuch(firstVisits(dir)), []);
+    write("first");
     page(9);
     assert.equal(tooMuch(firstVisits(dir)).length, 4);
     // an export whose files were not joined names none of them

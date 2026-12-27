@@ -173,7 +173,7 @@
 .v2-team .nw0 { max-width:720px; margin:0 auto; padding:34px 32px 60px; }
 .v2-team .nw0 .slp { display:block; margin:0 0 18px -6px; }
 .v2-team .nw0 .nf.ph { display:none; }
-@media (max-width:640px) { .v2-team .nw0 .nf.ph { display:block; } .v2-team .nw0 .qte { display:none; } }
+@media (max-width:640px) { .v2-team .nw0 .nf.ph { display:block; margin-bottom:24px; } .v2-team .nw0 .qte { display:none; } }
 .v2-team .nw0 .err { margin:14px 0 0; }
 .v2-team .nw0>.b1 { margin:12px 0 28px; }
 .v2-team .bd1 { font-size:16.5px; line-height:26px; color:var(--ink2); max-width:36em; }

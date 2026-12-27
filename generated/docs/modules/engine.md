@@ -96,7 +96,7 @@ Requires: nothing.
 - [engine.spend.resume_all](../capabilities/engine.spend.resume_all.md): Resume AI spend after a pause
 - [engine.spend.used](../capabilities/engine.spend.used.md): What a scope has really spent in the Space's month a time falls in, or since fromMs when given, keys and paid tools together (the budget door's call)
 - [engine.step_turn](../capabilities/engine.step_turn.md): Run one AI turn for an automation step: on the owner's own account (Personal) or a Space-shared key (Space), optionally as an agent, with no tools. A repeat of the same key returns the first answer.
-- [engine.stop](../capabilities/engine.stop.md): Stop one agent working in a thread (per-agent Stop)
+- [engine.stop](../capabilities/engine.stop.md): Stop one agent in a thread
 - [engine.stop_all](../capabilities/engine.stop_all.md): Stop every agent working in a thread (Stop all in the conversation header)
 - [engine.subagent.stop](../capabilities/engine.subagent.stop.md): Ask one subagent of a command-line engine to stop: its next call is refused and it ends (the node that stands for it in the run tree)
 - [engine.subscription_share.set](../capabilities/engine.subscription_share.set.md): Let the Space run work on my subscription (server runs for my chats, routines and personal automations); off kills my sandbox

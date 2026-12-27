@@ -190,15 +190,15 @@ if ("draftAt" in o2974) lf(o2974["draftAt"], p + "/draftAt", e, L11);
 
 function e175_payload(v: unknown, p: string, e: string[]): void {
 {
-const x8223 = v;
-const g8223 = typeOf(x8223);
-const b8223: string[] = []; lf(x8223, p, b8223, L0); if (b8223.length) e.push(...b8223);
-if (g8223 === "object") {
-if (g8223 === 'object') { const o8223 = x8223 as Record<string, unknown>;
-if (!("page" in o8223)) e.push(p + "/page" + ': required');
-if (!("version" in o8223)) e.push(p + "/version" + ': required');
-if ("page" in o8223) lf(o8223["page"], p + "/page", e, L1);
-if ("version" in o8223) lf(o8223["version"], p + "/version", e, L2);
+const x8224 = v;
+const g8224 = typeOf(x8224);
+const b8224: string[] = []; lf(x8224, p, b8224, L0); if (b8224.length) e.push(...b8224);
+if (g8224 === "object") {
+if (g8224 === 'object') { const o8224 = x8224 as Record<string, unknown>;
+if (!("page" in o8224)) e.push(p + "/page" + ': required');
+if (!("version" in o8224)) e.push(p + "/version" + ': required');
+if ("page" in o8224) lf(o8224["page"], p + "/page", e, L1);
+if ("version" in o8224) lf(o8224["version"], p + "/version", e, L2);
 }
 }
 }

@@ -170,3 +170,115 @@ test("the account open is the one that would pay, not the one saved for the chat
   // asking is only a question: nothing is charged and nothing waits for a yes
   assert.deepEqual(calls.find((c) => c.cap === "engine.account.resolve")?.input, { threadId: "th_1", agentId: "agt_mira", dry: true });
 });
+
+/** A project nobody leads: who is in its chat, and which of them is this person's own Assistant. */
+const unled = (agents: string[], used: unknown[], o: { theirs?: string; kind?: string; mode?: string } = {}) => (client: LiveClient): void => {
+  const call = client.call;
+  client.call = async (cap, input) => {
+    if (cap === "agents.list") return { agents: [{ agentId: "agt_own", name: "Assistant", kind: "assistant", chief: true }] };
+    // somebody else's own Assistant: the server says it is not there
+    if (cap === "agents.get" && o.theirs !== undefined && (input as { agentId: string }).agentId === o.theirs) throw Object.assign(new Error("There is no such agent."), { code: "validation.not_found" });
+    if (cap === "engine.usage.get") {
+      used.push(input);
+      return { session: { pct: 42 } };
+    }
+    const got = (await call(cap, input)) as { thread?: object; threads?: object[] };
+    const here = <T extends object>(t: T) => ({ ...t, projectId: "prj_1", kind: o.kind ?? "channel", agents: agents.map((agentId) => ({ agentId, mode: agentId === o.theirs ? (o.mode ?? "listen") : "listen" })) });
+    return got.thread ? { ...got, thread: here(got.thread) } : got.threads ? { ...got, threads: got.threads.map(here) } : got;
+  };
+};
+
+test("nobody leads: the menu is about your own Assistant, who answers you, and a pick is written for it", async () => {
+  const used: { agentId?: string }[] = [];
+  const { room, calls } = await open(undefined, unled(["agt_mira", "agt_own"], used));
+  await room.act("pop", { kind: "ai" });
+  assert.ok(used.length > 0, "how much is used is asked");
+  assert.deepEqual([...new Set(used.map((u) => u.agentId))], ["agt_own"]);
+  await room.act("choose", { kind: "ai", id: "sonnet", account: "acc_work" });
+  assert.deepEqual(sets(calls).map((c) => (c as { agentId: string }).agentId), ["agt_own"]);
+});
+
+test("one agent alone in a chat of the project answers there, so the menu is about it", async () => {
+  const used: { agentId?: string }[] = [];
+  const { room } = await open(undefined, unled(["agt_mira"], used, { kind: "chat" }));
+  await room.act("pop", { kind: "ai" });
+  assert.deepEqual([...new Set(used.map((u) => u.agentId))], ["agt_mira"]);
+});
+
+test("nobody leads and your Assistant is not in the chat yet: no menu that shows another agent's AI", async () => {
+  const { room } = await open(undefined, unled(["agt_mira", "agt_otto"], []));
+  assert.equal(button(room.tree()), undefined);
+});
+
+test("nobody leads: your first message brings your Assistant in, and the menu comes with it", async () => {
+  const here = ["agt_mira", "agt_otto"];
+  const { room } = await open(undefined, (client) => {
+    unled(here, [])(client);
+    const call = client.call;
+    client.call = (cap, input) => {
+      if (cap !== "chat.post") return call(cap, input);
+      here.push("agt_own");
+      return Promise.resolve({ message: { messageId: "m1" } });
+    };
+  });
+  assert.equal(button(room.tree()), undefined);
+  room.state.draft = "Hello";
+  await room.act("send");
+  for (let k = 0; k < 8; k++) await settle();
+  assert.match(String(button(room.tree())?.attrs?.["aria-label"]), /^Model: Sonnet/);
+});
+
+test("one agent alone that only listens in the project's main chat does not answer there: no menu about it", async () => {
+  const { room } = await open(undefined, unled(["agt_mira"], []));
+  assert.equal(button(room.tree()), undefined);
+});
+
+/** Another person's own Assistant sits in the chat; this person's own comes in with their first message, as on the server. */
+for (const [says, o] of [["listens", {}], ["leads, in an old project", { mode: "lead" }], ["is alone in a chat", { kind: "chat" }]] as const)
+  test(`two people: a colleague's own Assistant that ${says} is never in your menu, and your pick never reaches it`, async () => {
+    const here = ["agt_theirs"];
+    const { room, calls } = await open(undefined, (client) => {
+      unled(here, [], { theirs: "agt_theirs", ...o })(client);
+      const call = client.call;
+      client.call = (cap, input) => {
+        if (cap !== "chat.post") return call(cap, input);
+        here.push("agt_own");
+        return Promise.resolve({ message: { messageId: "m1" } });
+      };
+    });
+    assert.equal(button(room.tree()), undefined, "nothing to choose before your Assistant is here");
+    room.state.draft = "Hello";
+    await room.act("send");
+    for (let k = 0; k < 8; k++) await settle();
+    await room.act("pop", { kind: "ai" });
+    await room.act("choose", { kind: "ai", id: "sonnet", account: "acc_work" });
+    assert.deepEqual(sets(calls).map((c) => (c as { agentId: string }).agentId), ["agt_own"]);
+  });
+
+test("the menu was about the one agent there, then your Assistant came in and answers: after your message the menu is about it", async () => {
+  const here = ["agt_mira"];
+  const o = { kind: "chat" };
+  const { room, calls } = await open(undefined, (client) => {
+    unled(here, [], o)(client);
+    const call = client.call;
+    client.call = (cap, input) => {
+      if (cap !== "chat.post") return call(cap, input);
+      here.push("agt_own");
+      return Promise.resolve({ message: { messageId: "m1" } });
+    };
+  });
+  assert.ok(button(room.tree()), "it opens about the one agent");
+  room.state.draft = "Hello";
+  await room.act("send");
+  for (let k = 0; k < 8; k++) await settle();
+  await room.act("choose", { kind: "ai", id: "sonnet", account: "acc_work" });
+  assert.deepEqual(sets(calls).map((c) => (c as { agentId: string }).agentId), ["agt_own"]);
+});
+
+test("the way to add an AI account closes the menu behind it", async () => {
+  const { room, opened } = await open();
+  await room.act("pop", { kind: "ai" });
+  await room.act("ai", {});
+  assert.deepEqual(opened, [{ kind: "sys", id: "ai" }]);
+  assert.equal(menu(room.tree()), undefined, "the menu does not stay open over the page that opened");
+});

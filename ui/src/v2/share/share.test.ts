@@ -87,3 +87,12 @@ test("a refusal is said in the window and nothing is ticked", async () => {
   await win(s).locator("[role=alert]", { hasText: "Only the owner can share this." }).waitFor();
   assert.equal(await checked(s, "Only you"), true);
 });
+
+test("somebody who cannot change sharing is told who can see it, with nothing to tick", async () => {
+  const s = await website();
+  await s.page.evaluate(() => Object.assign(window, { __noShare: true }));
+  await share(s, "Pricing page");
+  await win(s).locator(".sub", { hasText: "Only the owner can change who sees it." }).waitFor();
+  assert.equal(await win(s).locator(".opt").count(), 0);
+  assert.deepEqual(s.errors(), []);
+});

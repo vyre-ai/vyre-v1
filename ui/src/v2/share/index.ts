@@ -71,13 +71,13 @@ export function openShare(o: {
     const alert = failed ? `<p class="bad" role="alert">${esc(failed)}</p>` : "";
     if (!shares) return head + (alert || shape("rows", 3)) + foot;
     const why = shares.canShare ? (shares.fromFolder ? "Some get in through its folder. Change that on the folder." : "") : "Only the owner can change who sees it.";
-    const list = picking || shares.mode === "people";
+    const list = shares.canShare && (picking || shares.mode === "people");
     return (
       head +
       `<p class="who" role="status">${esc(line(shares, space))}</p>` +
       (why ? `<p class="sub">${esc(why)}</p>` : "") +
       alert +
-      `<div role="radiogroup" aria-label="Who can open it">${option("only", "Only you", "Personal. It stays in your own list.")}${option("people", "People you pick", "They see it under Shared with me.")}${option("everyone", `Everyone in ${space}`, "It joins the Space list.")}</div>` +
+      (shares.canShare ? `<div role="radiogroup" aria-label="Who can open it">${option("only", "Only you", "Personal. It stays in your own list.")}${option("people", "People you pick", "They see it under Shared with me.")}${option("everyone", `Everyone in ${space}`, "It joins the Space list.")}</div>` : "") +
       (list ? `<div class="ppl">${people.length >= FIND_FROM ? `<input class="find" placeholder="Find a name" aria-label="Find a name" value="${esc(find)}">` : ""}<div class="rows">${rows()}</div></div>` : "") +
       foot
     );

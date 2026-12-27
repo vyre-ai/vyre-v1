@@ -84,7 +84,7 @@ t("with the computer beside the chat, the pill keeps the project's name and the 
   assert.ok(seen.top >= seen.capB - 1 || seen.left >= seen.capR, "no overlap");
 });
 
-t("a chat named like its project says the name once, in the pill, with the chat's buttons beside it, also next to the computer", async (s) => {
+t("a chat named like its project says the name once, in the pill, with the chat's buttons beside it where there is room, and under it next to the computer", async (s) => {
   await s.page.setViewportSize({ width: 700, height: 800 }); /* wide, the list of threads stands beside the chat and there is no picker */
   await s.click('.x7-panel[data-id="web"] .x7-pn');
   await s.waitFor(".v2-room .rm-thread.same");
@@ -105,8 +105,11 @@ t("a chat named like its project says the name once, in the pill, with the chat'
     const at = `${width}${beside ? " with the computer" : ""}: ${JSON.stringify(seen)}`;
     assert.equal(seen.again, 0, "the name is not said a second time, " + at);
     assert.ok(seen.name > 40, "the name can be read in the pill, " + at);
-    assert.ok(seen.btns.every((y) => Math.abs(y - seen.cap[1]!) < 3), "the buttons stand on the pill's line, " + at);
-    assert.ok(seen.lefts.every((l) => l >= seen.cap[0]! - 1), "none of them sits on the pill, " + at);
+    if (seen.room <= 620) assert.ok(seen.btns.every((y) => y > seen.cap[1]! + 19), "in a narrow window the buttons take the line under the pill, which leaves the name its room, " + at);
+    else {
+      assert.ok(seen.btns.every((y) => Math.abs(y - seen.cap[1]!) < 3), "the buttons stand on the pill's line, " + at);
+      assert.ok(seen.lefts.every((l) => l >= seen.cap[0]! - 1), "none of them sits on the pill, " + at);
+    }
     assert.ok(seen.right <= seen.win + 1, "and all are clear of the window's buttons, " + at);
   }
   await s.click(".v2-room .rm-thread");

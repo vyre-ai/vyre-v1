@@ -68,6 +68,8 @@ export interface Chat {
   id: string;
   title: string;
   line: string;
+  /** who wrote that line, when it was not this agent */
+  by?: string;
   at: number;
   working: boolean;
   /** the person\x27s one main chat with this agent */

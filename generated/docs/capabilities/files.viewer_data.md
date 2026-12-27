@@ -90,6 +90,7 @@ type Out = {
     };
   };
   canEdit: boolean;
+  canChange: boolean;
   canMark: boolean;
   canComment: boolean;
   pins: number;
@@ -114,6 +115,7 @@ type Out = {
     "versionId": "ver_a1b2c3"
   },
   "output": {
+    "canChange": true,
     "canComment": true,
     "canEdit": true,
     "canMark": true,

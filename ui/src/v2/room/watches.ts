@@ -11,7 +11,8 @@ export { VIEWING_MS };
 
 export interface Heard {
   frame(f: unknown): void;
-  live(t: { by: string; text: string } | undefined): void;
+  /** everyone the server says is writing */
+  live(all: { by: string; text: string }[]): void;
   view(v: unknown): void;
   crew(c: Crew | null): void;
   /** something is working here: the helpers are asked for again at each tick */
@@ -26,9 +27,9 @@ export function watchThread(ctx: SurfaceCtx, list: { name: string; input: unknow
   // somebody is shown as writing: the reply can end without this page being told, so that is asked again at each tick
   let writing = false;
   const live = (v: unknown): void => {
-    const t = Array.isArray(v) ? (v[0] as { by: string; text: string } | undefined) : undefined;
-    writing = !!t;
-    h.live(t);
+    const all = Array.isArray(v) ? (v as { by: string; text: string }[]) : [];
+    writing = all.length > 0;
+    h.live(all);
   };
   const crew = (c: unknown): void => {
     if (ok()) h.crew((c ?? null) as Crew | null);

@@ -115,6 +115,7 @@ window.vyreShell = {
             log.push(`say ${name}: ${text}${files?.length ? ` [${files.map((f) => f.name).join(", ")}]` : ""}`);
             return name === "mail" || name === "forum" || (name === "room" && !!files?.length);
           },
+          ...(name === "room" ? { begin: (way: string) => void log.push(`begin room: ${way}`) } : {}),
           ...(name === "data" && (c.id ?? "").includes("~") ? { hint: () => "Write to Mira" } : {}),
           ...(name === "forum" ? { files: () => "Everyone who works here can open this. Guests cannot.", hint: () => box.querySelector("[data-words]")?.textContent ?? "Post to everyone" } : {}),
           unmount: () => void log.push("unmount " + name),

@@ -4,15 +4,9 @@ import type { MoreWindow } from '../more.ts';
 import { openOld } from '../older.ts';
 import type { Older, OlderId } from '../older.ts';
 
-/** The window a phone screen stands for, or null when it has nothing behind "More". */
-export function phoneWindow(view: string, id: string, projectId = ''): MoreWindow | null {
-  if (view === 'mail' || view === 'running') return { kind: view, surface: view };
-  if (view !== 'thread' && view !== 'threads') return null;
-  const [project = '', thread = ''] = id.split(':');
-  if (project === 'c') return thread ? { kind: 'room', surface: 'room', id } : null;
-  // the window can stand on a goal: the old page only knows the project behind it
-  const real = projectId || (project.startsWith('gol_') ? '' : project);
-  return real ? { kind: 'room', surface: 'room', projectId: real } : null;
+/** The window a phone screen stands for, or null when it has nothing behind "More". A chat has its own menu, so only Mail and Running do. */
+export function phoneWindow(view: string): MoreWindow | null {
+  return view === 'mail' || view === 'running' ? { kind: view, surface: view } : null;
 }
 
 /** Puts the button, and the menu it opens, into `bar`. Nothing when this person can open nothing behind it on a phone. */

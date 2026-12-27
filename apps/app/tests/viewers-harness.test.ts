@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { makeDocx, makePdf, makePptx, reportPages, unzip } from "./viewer-fixtures.ts";
-import { bootFreshSpace, claimOnEdge, edge, dismissOnboarding } from "./real-app-harness.test.ts";
+import { bootFreshSpace, claimOnEdge, edge, dismissOnboarding, ownAgent } from "./real-app-harness.test.ts";
 
 const PASSWORD = "fixture password 123";
 
@@ -65,6 +65,7 @@ export async function session(
     assert.equal(r.status(), 200, `${cap}: ${JSON.stringify(body)}`);
     return body.data;
   };
+  await ownAgent(call); // a new company has no agent until the person makes one, and with nobody in it the Chats list is one invitation and no rows
   const root = JSON.stringify(await call("files.tree", {})).match(/"(fld_[a-z0-9]+)"/)![1]!;
   const folderId = (await call("files.folder.create", { parentId: root, name: "Viewers", idempotencyKey: "vw" })).folder
     .folderId as string;

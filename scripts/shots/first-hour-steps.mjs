@@ -17,6 +17,9 @@ export async function claim(S, name, username) {
   await page.getByTestId("claim-create").click();
   await S.dismissOnboarding(page);
   await page.getByTestId("shell").waitFor({ timeout: 30000 });
+  // a new company has no agent until the person makes one, the way the first page does it
+  const made = await S.api("agents.create", { name: "Assistant", role: "Chief of Staff", sharing: "me" });
+  await S.api("agents.set_chief", { agentId: made.agent.agentId });
 }
 
 export const connectModel = async (S, team) => {

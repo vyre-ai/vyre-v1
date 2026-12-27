@@ -349,7 +349,10 @@ export async function recent(ctx: ChatCtx, input: { filter?: "all" | "unread" | 
       if (mains.get(one) === t.id) row["mainWith"] = one;
     }
     // A sealed thread holds ciphertext: no preview of it.
-    if (last && last.body.trim() !== "" && encOf(ctx.db, t) === 0) row["preview"] = last.body.trim().slice(0, PREVIEW);
+    if (last && last.body.trim() !== "" && encOf(ctx.db, t) === 0) {
+      row["preview"] = last.body.trim().slice(0, PREVIEW);
+      row["previewBy"] = last.author;
+    }
     rows.push({ lastAt, row, archived: mine.has(t.id) });
   }
   rows.sort((a, b) => b.lastAt - a.lastAt);

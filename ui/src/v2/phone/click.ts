@@ -29,6 +29,8 @@ export interface Host {
   reloadAsks(): Promise<void>;
   /** Sends the box, or the option of a reply that was pressed. */
   send(picked?: string): void;
+  /** The files waiting on the message box: chosen with the plus, taken off one at a time. */
+  files: { pick(): Promise<void>; drop(i: number): void };
   /** A search result that has to be looked up before it opens. */
   hit(to: { kind?: unknown; id?: unknown }): void;
   /** A new chat in a project: it opens, or the screen says why not. */
@@ -171,10 +173,11 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
         case 'send':
           send();
           break;
-        // a chat on a phone takes no files yet: the press says so, and where it can be done
         case 'plus':
-          u.note = 'A chat on a phone takes no files yet. Add them on a computer.';
-          render();
+          void h.files.pick();
+          break;
+        case 'dropfile':
+          h.files.drop(Number(b.dataset['k']));
           break;
         case 'thread':
         case 'thread-note':

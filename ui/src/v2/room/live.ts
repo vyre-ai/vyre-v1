@@ -18,13 +18,14 @@ import { needActs, needKey } from "./needs-live.ts";
 import { unseenLine } from "./unseen.ts";
 import { named, nameless, openedOf, withNames } from "./openline.ts";
 import { withReplies } from "./replies.ts";
+import { requestIn, withAnswers } from "./answered.ts";
 import { ownAsk, rememberScope } from "./own-ask.ts";
 import { placed, posted } from "./posted.ts";
 import { storeOnce } from "../chat-upload.ts";
 import { sizeWords as size } from "../file-chips.ts";
 import type { CapMap } from "../../../../generated/types.ts";
 import type { LiveCall, LiveClient, LiveMap, LiveMaps } from "../provider/types.ts";
-import { aiModels, aiUsed, brain, brainSet } from "./brain-maps.ts";
+import { aiModels, aiUsed, answering, brain, brainSet } from "./brain-maps.ts";
 import { compact, full } from "./full-maps.ts";
 import { afterOf, messageMaps } from "./msg-maps.ts";
 import { oldWords } from "./old-words.ts";
@@ -110,9 +111,10 @@ export function messagesOf(r: Row): Message[] {
     }
     if (b.type !== "turn_status") {
       const line = unseenLine(b.type === "tab_opened" ? { type: b.type, data: named(obj(b.data)) } : b, r.body);
+      const request = requestIn(b);
       // a line of Vyre's own already says it in its words; the same thing twice in one message is said once
       const written = r.kind !== "agent" && r.kind !== "text" && r.body.trim() !== "";
-      if (line && !written && !out.some((m) => m.k === "line" && m.text === line)) out.push({ k: "line", id: r.messageId + ":" + b.id, day: "", at: "", ts: r.createdAt, text: line, ...(b.type === "tab_opened" ? openedOf(obj(b.data)) : {}) });
+      if (line && !written && !out.some((m) => m.k === "line" && m.text === line && m.request === request)) out.push({ k: "line", id: r.messageId + ":" + b.id, day: "", at: "", ts: r.createdAt, text: line, ...(request ? { request } : {}), ...(b.type === "tab_opened" ? openedOf(obj(b.data)) : {}) });
       continue;
     }
     const base = { id: r.messageId + ":" + b.id, day: "", at: "", ts: r.createdAt };
@@ -241,7 +243,7 @@ const threadOut: NonNullable<LiveMap["out"]> = (raw, i, _also, call, client) => 
   // an "Opened" line that came without the file's name reads it
   const full = client && messages.some(nameless) ? Promise.resolve(filed ?? messages).then((m) => withNames(client, m)) : filed;
   if (!call) return full ? full.then((m) => ({ ...view, messages: m })) : view;
-  return Promise.resolve(full ?? messages).then((m) => withReplies(call, view.thread.id, m)).then((m) => ({ ...view, messages: m }));
+  return Promise.resolve(full ?? messages).then((m) => withAnswers(call, client, m)).then((m) => withReplies(call, view.thread.id, m)).then((m) => ({ ...view, messages: m }));
 };
 
 const thread: LiveMap = {
@@ -433,7 +435,7 @@ const aside: LiveMap = {
 };
 
 export const maps: LiveMaps = {
-  get: { ...chatMenuMaps.get, ...absentMaps.get, ...messageMaps.get, "room.pause": pause, "room.brain": brain, "room.ai.models": aiModels, "room.ai.used": aiUsed, "room.full": full, "room.brief": brief, "room.level": level, "room.row": own, "room.assistant": { cap: "agents.list", input: () => ({ section: "personal", limit: 100 }), out: assistantOf }, "room.talk": talk, "room.speaks": speaks, "room.goal": goal, "room.record": record, "room.channel": channel, "room.team": team, "room.old_chats": { cap: "sessions.list", input: (i) => ({ projectId: str(obj(i)["projectId"]), limit: 100 }), out: (a, i, _also, call) => oldChats(a, call, { projectId: str(obj(i)["projectId"]) }) }, "room.filecount": fileCount, "room.project.threads": projectThreads, "room.threads": threads, "room.thread": thread, "room.older": older, "room.live": live, "room.crew": crew, "room.aside": aside, "room.hold": hold, "room.need.key": needKey, "room.need.access": needAccess, "room.hold.text": holdText, "room.hold.key": holdKey, "room.hold.bind": holdBind },
+  get: { ...chatMenuMaps.get, ...absentMaps.get, ...messageMaps.get, "room.pause": pause, "room.brain": brain, "room.answering": answering, "room.ai.models": aiModels, "room.ai.used": aiUsed, "room.full": full, "room.brief": brief, "room.level": level, "room.row": own, "room.assistant": { cap: "agents.list", input: () => ({ section: "personal", limit: 100 }), out: assistantOf }, "room.talk": talk, "room.speaks": speaks, "room.goal": goal, "room.record": record, "room.channel": channel, "room.team": team, "room.old_chats": { cap: "sessions.list", input: (i) => ({ projectId: str(obj(i)["projectId"]), limit: 100 }), out: (a, i, _also, call) => oldChats(a, call, { projectId: str(obj(i)["projectId"]) }) }, "room.filecount": fileCount, "room.project.threads": projectThreads, "room.threads": threads, "room.thread": thread, "room.older": older, "room.live": live, "room.crew": crew, "room.aside": aside, "room.hold": hold, "room.need.key": needKey, "room.need.access": needAccess, "room.hold.text": holdText, "room.hold.key": holdKey, "room.hold.bind": holdBind },
   act: {
     ...chatMenuMaps.act,
     ...absentMaps.act,
@@ -471,7 +473,7 @@ export const maps: LiveMaps = {
     "room.unsay": { cap: "chat.delete_message", input: (i) => ({ threadId: str(obj(i)["thread"]), messageId: str(obj(i)["message"]) }), out: () => ({ ok: true }) },
     "room.retry": { cap: "engine.turn.retry", input: (i) => ({ turnId: str(obj(i)["turn"]) }), out: () => ({ ok: true }) },
     "room.warm": { cap: "engine.warm", input: (i) => ({ threadId: str(obj(i)["thread"]) }), out: (raw) => ({ ok: (raw as CapMap["engine.warm"]["out"]).warm }) },
-    "room.stop": { cap: "engine.stop", input: (i) => ({ threadId: str(obj(i)["thread"]) }), out: () => ({ ok: true }) },
+    "room.stop": { cap: "engine.stop", input: (i) => ({ threadId: str(obj(i)["thread"]), ...(obj(i)["agent"] ? { agentId: str(obj(i)["agent"]), keepWaiting: true } : {}) }), out: () => ({ ok: true }) },
     "room.thread.new": {
       // threads.start and not chat.start: chat.start does not know projectId, and the chat would land outside the project
       cap: "threads.start",

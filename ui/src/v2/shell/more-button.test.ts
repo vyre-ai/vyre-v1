@@ -6,6 +6,30 @@ import { t, texts, withShell } from "./tests/shell-kit.ts";
 
 const mail = { "test.older": ["calendar"] };
 
+// the harness has no file page, so the window is given the page's own Edit button
+t("Edit the file under More presses the file page's own Edit in that window; without one it opens the old page", () =>
+  withShell(async (h) => {
+    await h.page.click('.x7-panel[data-id="calls"] .x7-pn');
+    await h.page.evaluate(() => window.__shell.ctxOf["room"]?.onOpen({ kind: "file", id: "checkprices" }));
+    const older = async () => (await h.page.evaluate(() => window.__shell.log)).filter((l) => l.startsWith("older "));
+    const press = async () => {
+      await h.page.click(".sg-pane[data-kind=file] .x7-mb");
+      await h.page.click(".x7-more [role=menuitem]");
+    };
+    await press();
+    assert.deepEqual(await older(), ["older file:checkprices"]);
+    await h.page.evaluate(() => {
+      const b = document.createElement("button");
+      b.dataset["a"] = "editask";
+      b.textContent = "Edit";
+      b.onclick = () => (b.textContent = "pressed");
+      document.querySelector(".sg-pane[data-kind=file]")?.append(b);
+    });
+    await press();
+    assert.deepEqual(await texts(h, ".sg-pane[data-kind=file] [data-a=editask]"), ["pressed"]);
+    assert.equal((await older()).length, 1);
+  }, { reads: mail }));
+
 t("a window with old jobs has More next to Minimise; a press on a line opens that job's page", () =>
   withShell(async (h) => {
     await h.page.click('.x7-panel[data-id="calls"] .x7-pn');

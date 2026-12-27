@@ -46,7 +46,8 @@ test("one message to a chat with a leader and a watcher ends after a few turns, 
       await okAs(d, NOAH, "chat.post", { threadId, body });
       await settled();
       assert.ok(turns - before >= 2, `both agents answered ${body}: ${turns - before}`);
-      assert.ok(turns - before <= 12, `${turns - before} turns for one message ${hostLog(d).slice(-600)}`);
+      // 8 hops is about 11 turns when the two answer in turn; answers that cross add some (48 runs with uneven speeds: 11 to 18). Without the stop it is about 90.
+      assert.ok(turns - before <= 24, `${turns - before} turns for one message ${hostLog(d).slice(-600)}`);
     }
     const messages = (await okAs(d, MIA, "chat.messages.list", { threadId, limit: 100 })).messages as { blocks?: { type: string; data?: { text?: string } }[] }[];
     const said = messages.flatMap((m) => m.blocks ?? []).filter((b) => b.data?.text?.startsWith("The agents stopped"));

@@ -9,7 +9,7 @@ import { DatabaseSync } from "node:sqlite";
 import { createCapCaller } from "../../../client/src/gateway/index.ts";
 import { routes } from "../../../generated/routes.ts";
 import { FAILURE_WORDS, lower } from "../../../lib/words/failure.ts";
-import { bootFreshSpace, claimOnEdge, daemonLogRows, edge, dismissOnboarding } from "./real-app-harness.test.ts";
+import { bootFreshSpace, claimOnEdge, daemonLogRows, edge, dismissOnboarding, ownAgent } from "./real-app-harness.test.ts";
 import { guardCrashes } from "./crash-guard.ts";
 import { failureEvidence } from "./support/failure-evidence.ts";
 
@@ -89,7 +89,7 @@ test("a goal's, a task's and a record's pane opens on Details; Activity is the s
     const api = createCapCaller({ baseUrl: web.origin, token: () => token, routes: async () => routes });
     const call = (cap: string, input: Record<string, unknown>): Promise<any> => api(cap as never, input as never); // eslint-disable-line @typescript-eslint/no-explicit-any
     const owner = ((await call("spaces.get", {})) as any).space.owner as string; // eslint-disable-line @typescript-eslint/no-explicit-any
-    const lead = ((await call("agents.list", {})) as any).agents[0].agentId as string; // eslint-disable-line @typescript-eslint/no-explicit-any
+    const lead = (await ownAgent(call)).agentId; // a new company has no agent until the person makes one
 
     // ---- a goal with a start, three check-ins (one held for a usage limit), a change of deadline and a finish
     const made = (await call("goals.create", {

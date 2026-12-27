@@ -70,6 +70,17 @@ export function nameChat(app: App, p: Pane, a: Record<string, unknown>): void {
   app.renderStage();
 }
 
+/** Somebody went to another chat inside a project's window (onAction type "went"): the address names it. The main chat is the project itself, and an address that already names it stays. */
+function wentTo(app: App, p: Pane, a: Record<string, unknown>): void {
+  const mine = [...app.S.stage.panes, ...app.S.stage.shelf].find((x) => x.key === p.key);
+  const id = String(a["id"] ?? "");
+  if (!mine || mine.target.kind !== "project" || !id || mine.view === id) return;
+  const { view: _was, ...home } = mine.target;
+  mine.view = a["main"] ? undefined : id;
+  mine.target = mine.view ? { ...home, view: mine.view } : home;
+  app.syncNav();
+}
+
 /** The room says which agent its chat is with (onAction type "with"; no name: none). The window's top names them before the topic. */
 export function withChat(app: App, p: Pane, a: Record<string, unknown>): void {
   const mine = [...app.S.stage.panes, ...app.S.stage.shelf].find((x) => x.key === p.key);
@@ -126,6 +137,7 @@ export function installStage(app: App): void {
       if (a.type === "failed") return noticeFor(app, p, a);
       if (a.type === "sent") return dropNotice(app, p.key, String(a["what"] ?? ""));
       if (a.type === "thread") return nameChat(app, p, a);
+      if (a.type === "went") return wentTo(app, p, a);
       if (a.type === "with") return withChat(app, p, a);
       if (a.type === "renamable") return renamableChat(app, p, String(a["id"] ?? ""));
       if (a.type === "title") return nameWindow(app, p.key, String(a["title"] ?? ""));
@@ -206,7 +218,7 @@ export function installStage(app: App): void {
       a.dataset["key"] = p.key;
       const g = st.grow[p.key];
       a.style.flexGrow = g ? String(g) : "";
-      swapHtml(a.querySelector(".sg-ph") as HTMLElement, headHtml(p, { i, stage: st, project: projectOf(p.project), more: hasMore(moreWindow(p, S.projects), app.ctx.older) }));
+      swapHtml(a.querySelector(".sg-ph") as HTMLElement, headHtml(p, { i, stage: st, project: projectOf(p.project), more: hasMore(moreWindow(p), app.ctx.older) }));
       drawNotice(app, p.key, a);
       if (p.conv) {
         const proj = projectOf(p.project);

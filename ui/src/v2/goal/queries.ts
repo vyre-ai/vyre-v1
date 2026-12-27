@@ -270,7 +270,15 @@ export interface Activity {
 }
 export type Earlier = Pick<Activity, "rows" | "more">;
 
+/** A project asked for its goal. Without one, `none` says what the reader may know: "yes" there is none, "hidden" there is one they may not open, "unknown" the server does not tell them. */
+export interface OfProject {
+  name: string;
+  goal?: string;
+  none?: "yes" | "hidden" | "unknown";
+}
+
 export interface Queries {
+  "goal.of_project": { in: { projectId: string }; out: OfProject };
   "goal.snap": { in: { id: string }; out: GoalSnap };
   "goal.pieces": { in: { id: string }; out: Piece[] };
   "goal.notes": { in: { id: string }; out: Record<WhoId, Note[]> };

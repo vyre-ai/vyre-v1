@@ -14,7 +14,7 @@ import { fakePlatform } from "../host/src/platform/index.ts";
 import { loadConfig } from "../host/src/daemon/config.ts";
 import { CODE_ROOT, startDaemon } from "../host/src/daemon/daemon.ts";
 import { standIn } from "./memory-live-kit.ts";
-import { claimOnEdge, dismissOnboarding, edge } from "../apps/app/tests/real-app-harness.test.ts";
+import { claimOnEdge, dismissOnboarding, edge, ownAgent } from "../apps/app/tests/real-app-harness.test.ts";
 
 const PASSWORD = "fixture password 123";
 const SHOTS = process.env["VYRE_WALK_SHOTS"] ?? "shots-evidence/personal-walk";
@@ -164,6 +164,12 @@ test("a fresh Personal Space: the first hour works end to end in the real app", 
         () => JSON.parse(localStorage.getItem("vyre.session.v1")!).sessions[location.origin].token as string,
       );
       assert.equal((await api("spaces.get")).data.space.kind, "personal");
+      // a new Space has no agent until the person makes one, the way the welcome does it
+      await ownAgent(async (cap, data) => {
+        const r = await api(cap, data);
+        assert.equal(r.status, 200, `${cap} ${JSON.stringify(r.data).slice(0, 200)}`);
+        return r.data;
+      });
     });
 
     await step("add an AI subscription and get a reply in a new chat", async () => {
