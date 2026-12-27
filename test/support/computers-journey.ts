@@ -295,6 +295,8 @@ export function computersJourney(kind: "team" | "personal"): void {
         "Try again is not offered: another try cannot help",
       );
       assert.doesNotMatch(state, /Ask an admin/, "the owner may add one, so is not told to ask");
+      // the terminal part says loading for a moment while it finds out that nothing can run; it may not stay
+      await me.page.getByTestId("terminal-loading").first().waitFor({ state: "detached", timeout: 2000 });
       for (const id of [
         "browser-picture",
         "browser-take",

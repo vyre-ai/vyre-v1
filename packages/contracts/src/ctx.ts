@@ -55,6 +55,8 @@ export interface StepRef {
   chosen?: { agentId?: string; person?: string; threadId?: string };
   /** an agent typed in what this step holds, and no person has said yes to it: an address it puts on a record is that agent's choice */
   wrote?: { agentId?: string; person?: string; threadId?: string };
+  /** the agent that wrote this step, also after a person said yes to it: only for whose words a message holds. The Gate never gets it (gate-hook.ts) */
+  typedBy?: string;
   /** what the agents behind this step had read when they chose its words. For the server alone: the Gate, the log and a card never get it (gate-hook.ts) */
   read?: readonly StepRead[];
   /** the same for every try of this step: what reaches several people one by one skips who has it already. Only for the call the step makes itself (Ctx.once) */
@@ -150,6 +152,8 @@ export interface Ctx {
   actingFor?: string;
   /** The agent that filled in or wrote the automation step this call comes from. The pipeline sets it from the step itself; no caller can. */
   byAgent?: string;
+  /** The agent that wrote that step, also after a person said yes to it, when byAgent is no longer set: whose words these are, never a reason to allow or refuse. Set by the pipeline; no caller can. */
+  typedBy?: string;
   /** What the agents behind that step had read when they chose its words, and no person has said yes to since. Set by the pipeline from the step itself; no caller can. */
   stepRead?: readonly StepRead[];
   /** Set on the call an automation's step makes itself, and on that call when it runs after a yes: the same for every try of the step (StepRef.once). The calls it makes in turn do not get it, and no caller can set it. */

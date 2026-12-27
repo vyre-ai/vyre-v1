@@ -31,6 +31,7 @@ const hit = t.obj({
   recordType: t.opt(t.str({ description: "For a record hit: the record type it belongs to" })),
   snippet: t.opt(t.str()),
   path: t.opt(t.str()),
+  messageId: t.opt(t.str({ description: "For a chat hit: the message that was found" })),
   link: t.str({ description: "Source link that opens through the place", examples: ["vyre://record/rec_a1b2c3"] }),
   label: t.opt(label),
   score: t.num(),

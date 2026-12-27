@@ -10,6 +10,8 @@ export interface PastRun {
   status: string;
   summary?: string;
   waitReason?: string;
+  /** The agent still at work on it, when the product says it waits for an OK and nothing is asked of a person yet. */
+  withAgent?: string;
 }
 
 /** One step of one run, as the step log holds it (the last try of it). */
@@ -22,6 +24,7 @@ export interface RunStep {
 export interface RunDetail {
   status: string;
   waitReason?: string;
+  withAgent?: string;
   summary?: string;
   test: boolean;
   /** The run read something this person may not see: reasons are left out. */

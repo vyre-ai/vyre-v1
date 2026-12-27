@@ -101,11 +101,13 @@ export interface Hit {
   group?: "Imported" | undefined;
   /** A moved chat nobody has gone on with: picking it goes on with it. */
   moved?: true | undefined;
+  /** The talk before the one of now, a small line under its chat. */
+  before?: true | undefined;
   agent?: Agent | undefined;
   person?: Person | undefined;
   icon?: string | undefined;
   /** What opens it, when it is not a project or a chat (a file, a setting, an automation). */
-  open?: { kind: string; id: string; at?: string | undefined; mainOf?: string | undefined } | undefined;
+  open?: { kind: string; id: string; at?: string | undefined; /** the words that found `at` */ find?: string | undefined; mainOf?: string | undefined } | undefined;
 }
 
 export interface Project {

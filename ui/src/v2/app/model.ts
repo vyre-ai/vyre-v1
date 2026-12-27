@@ -28,7 +28,7 @@ const I = { check: P('<path d="M3.5 8.4l2.9 2.9 6-6.6"/>'), chevD: P('<path d="M
   table: P('<rect x="2.5" y="3" width="11" height="10" rx="1.5"/><path d="M2.5 6.5h11M6.5 6.5V13"/>'), bolt: P('<path d="M9 2L4.5 9H8l-1 5 4.5-7H8z"/>'),
   apps: P('<rect x="2.8" y="2.8" width="4.2" height="4.2" rx="1.2"/><rect x="9" y="2.8" width="4.2" height="4.2" rx="1.2"/><rect x="2.8" y="9" width="4.2" height="4.2" rx="1.2"/><rect x="9" y="9" width="4.2" height="4.2" rx="1.2"/>'),
   book: P('<path d="M3.5 3.5h6.5a2 2 0 012 2v7.5H5.5a2 2 0 01-2-2z"/><path d="M6 6.5h3.5"/>') };
-const face = (k: string, s = 22, state = "idle"): string => `<span class="vf" data-agent="${esc(k)}" data-size="${s}" data-state="${esc(state)}" style="--s:${s}px">${faceSvg(k, s, normState(state))}</span>`;
+const face = (k: string, s = 22, state = "idle"): string => `<span class="vf v2-faces" data-agent="${esc(k)}" data-size="${s}" data-state="${esc(state)}" style="--s:${s}px">${faceSvg(k, s, normState(state))}</span>`;
 const U = (t: string): string => `<span class="u">${esc(t)}</span>`;
 const seg = (x: Seg[]): string => x.map((p) => (typeof p === "string" ? esc(p) : `<b>${esc(p.b)}</b>`)).join("");
 const numWord = (n: number): string => ["No", "One", "Two", "Three", "Four", "Five", "Six"][n] ?? String(n);

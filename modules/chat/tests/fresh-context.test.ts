@@ -219,13 +219,36 @@ test("a new talk from Home does not carry the old name; it is named from its own
   assert.match(String(titleOf(w.hn, threadId)), /autumn dinner/);
 });
 
-test("a name a person typed stays over a new talk", async () => {
+test("a name a person typed goes with its talk too, and is still found above it", async () => {
   const w = world();
   const { threadId } = await w.say("Fix Claude Code on my computer");
   w.hn.ctx.db.run("UPDATE chat_thread SET title = ? WHERE id = ?", "My own name", threadId);
   markRenamed(w.hn.person(DANA), threadId);
   w.answer(threadId, "done");
+  await h["chat.post"]!(w.hn.person(DANA), { threadId, body: "thanks", idempotencyKey: "thanks" });
+  assert.equal(titleOf(w.hn, threadId), "My own name", "it stays as long as its talk goes on");
+  w.answer(threadId, "gladly");
   await w.say("hi");
+  assert.equal(titleOf(w.hn, threadId), "Mira", "only the agent, as a chat with no topic yet");
+  const lines = w.hn.rows("SELECT body FROM chat_message WHERE thread = ? AND kind = 'system'", threadId);
+  assert.deepEqual(lines.map((l) => l["body"]), ["Fresh context. Above: My own name"]);
+  w.answer(threadId, "hello");
+  assert.equal((await name(w, threadId)).made, false, "a greeting names nothing");
+  assert.equal(titleOf(w.hn, threadId), "Mira");
+  await w.say("Plan the autumn dinner for the whole team", w.hn.person(DANA), "more");
+  assert.equal((await name(w, threadId)).made, true, "the old typed name does not stop the new talk from getting one");
+  assert.match(String(titleOf(w.hn, threadId)), /autumn dinner/);
+});
+
+test("a name typed during the talk of now is not replaced by a made one", async () => {
+  const w = world();
+  const { threadId } = await w.say("Fix Claude Code on my computer");
+  w.answer(threadId, "done");
+  await w.say("Plan the autumn dinner for the whole team");
+  w.hn.ctx.db.run("UPDATE chat_thread SET title = ? WHERE id = ?", "My own name", threadId);
+  markRenamed(w.hn.person(DANA), threadId);
+  w.answer(threadId, "sure");
+  assert.equal((await name(w, threadId)).made, false);
   assert.equal(titleOf(w.hn, threadId), "My own name");
 });
 

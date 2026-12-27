@@ -29,6 +29,7 @@ import type { Assignee, Task, TaskState, TasksCtx } from "../projections.ts";
 import { afterReview, checkMaker, checkMove, commitMove, create, dependenciesAdd, label, submitTarget } from "./state.ts";
 import { postLine, syncThread } from "./thread.ts";
 import { reportToForum } from "./report.ts";
+import { refuseHandover, whoMayTake } from "./read-words.ts";
 
 type In = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -353,7 +354,9 @@ export async function review(ctx: TasksCtx, input: In): Promise<unknown> {
     t.reviewLoops >= policy.reviewLoopLimit &&
     holds(ctx, t, "reviewer", whoOn(ctx, t, "act"))
   ) {
-    const person = fallbackPerson(t);
+    const inSlots = [t.reviewer, t.approver].flatMap((a) => (a?.kind === "person" ? [a.id] : []));
+    const person = await whoMayTake(ctx, t, [t.createdBy, t.createdFor, t.responsible, t.workingNotes[NOTE.owner], ...inSlots]);
+    await refuseHandover(ctx, t, person ?? fallbackPerson(t));
     if (!person)
       raise(
         ctx,

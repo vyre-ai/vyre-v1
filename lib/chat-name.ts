@@ -147,6 +147,9 @@ const DANGLING: ReadonlySet<string> = new Set([
   "then",
 ]);
 
+/** The longest name made for a chat, in letters: one endless word must not become the name. */
+const MAX_LETTERS = 80;
+
 /** A model's answer made into a title: one line, quotes and endings off, 2 to 5 words, first letter up. Null when nothing usable is left. */
 export function tidyTitle(raw: string): string | null {
   const line =
@@ -164,7 +167,7 @@ export function tidyTitle(raw: string): string | null {
   // a title cut at five words must not end on a word that wants another ("create a", "note for"): drop those, and when fewer than two words are left there is no title yet
   while (w.length > 0 && DANGLING.has(w[w.length - 1]!.toLowerCase())) w.pop();
   if (w.length < 2) return null;
-  const s = w.join(" ");
+  const s = [...w.join(" ")].slice(0, MAX_LETTERS).join("").trimEnd();
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 

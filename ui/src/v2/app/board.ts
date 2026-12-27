@@ -15,7 +15,7 @@ const P = (d: string, w = 1.6): string => `<svg class="ic" viewBox="0 0 16 16" f
 const I = { check: P('<path d="M3.5 8.4l2.9 2.9 6-6.6"/>'), chevR: P('<path d="M6.5 4.5L10 8l-3.5 3.5"/>'), chevL: P('<path d="M9.5 4.5L6 8l3.5 3.5"/>'), chevU: P('<path d="M4.5 9.5L8 6l3.5 3.5"/>'), chevD: P('<path d="M4.5 6.5L8 10l3.5-3.5"/>'),
   filter: P('<path d="M2.5 4h11M4.5 8h7M6.5 12h3"/>'), x: P('<path d="M4 4l8 8M12 4l-8 8"/>'), back: P('<path d="M6.5 4.5L10 8l-3.5 3.5"/>'), send: P('<path d="M8 12.5V3.5M4.5 7L8 3.5 11.5 7"/>'),
   arrow: '<svg class="ic" viewBox="0 0 16 8" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" aria-hidden="true"><path d="M1 4h13M11 1l3 3-3 3"/></svg>' };
-const face = (k: string, s = 22): string => `<span class="vf" data-agent="${esc(k)}" data-size="${s}" data-state="idle" style="--s:${s}px">${faceSvg(k, s, "idle")}</span>`;
+const face = (k: string, s = 22): string => `<span class="vf v2-faces" data-agent="${esc(k)}" data-size="${s}" data-state="idle" style="--s:${s}px">${faceSvg(k, s, "idle")}</span>`;
 
 export const age = (m: number | null): string => (m == null ? "Not yet" : m < 2 ? "Now" : m < 60 ? m + " min" : m < 1440 ? Math.round(m / 60) + " h" : m < 2880 ? "Yesterday" : Math.floor(m / 1440) + " d");
 const ago = (m: number | null): string => (m == null ? "Not yet" : m < 2 ? "Just now" : m < 60 ? m + " min ago" : m < 1440 ? Math.round(m / 60) + " h ago" : m < 2880 ? "Yesterday" : Math.round(m / 1440) + " d ago");

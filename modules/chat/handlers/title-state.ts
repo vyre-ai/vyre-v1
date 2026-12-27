@@ -16,7 +16,7 @@ export function ensureTitleState(db: Db): void {
   ready.add(db);
 }
 
-/** A person renamed the chat: this title is theirs for good. */
+/** A person renamed the chat: no made name replaces it. In a main chat it lasts until the next talk begins (dropName). */
 export function markRenamed(ctx: ChatCtx, threadId: string): void {
   ensureTitleState(ctx.db);
   ctx.db.run(
@@ -26,10 +26,9 @@ export function markRenamed(ctx: ChatCtx, threadId: string): void {
   );
 }
 
-/** A new talk has no topic yet: the chat is named for its agent alone again, until chat.title_make names it from what is said below the line. A name a person typed stays. Answers the name that was taken off, null when there was none. */
+/** A new talk has no topic yet: the chat is named for its agent alone again, until chat.title_make names it from what is said below the line. A name a person typed goes too: it named the talk above. Answers the name that was taken off, null when there was none. */
 export function dropName(ctx: ChatCtx, threadId: string, agentName: string): string | null {
   ensureTitleState(ctx.db);
-  if (ctx.db.all('SELECT 1 FROM "chat_title_state" WHERE "thread" = ? AND "source" = ?', threadId, "user").length > 0) return null;
   const old = String((ctx.db.all("SELECT title FROM chat_thread WHERE id = ?", threadId)[0] as { title: string | null } | undefined)?.title ?? "").trim();
   touch(ctx, threadId, "title = ?", agentName.slice(0, MAX_TITLE));
   ctx.db.run(

@@ -694,3 +694,9 @@ test("a fact the server did not send is absent from the card, never zero or made
   const card = projectOf({ id: "g2", title: "Launch", status: "active", progress: { tasks: 0, tasksDone: 0 } });
   for (const k of ["from", "to", "readings", "start", "target", "down", "stops", "days", "unit"] as const) assert.equal(card[k], undefined, k);
 });
+
+test("a chat found by a message opens at that message, with the words typed", async () => {
+  const { hitsOf } = await import("./live.ts");
+  const out = hitsOf({ hits: [{ kind: "chat", id: "thr_1", title: "Plan", messageId: "msg_7", link: "vyre://thread/thr_1", score: 1 }] }, { q: "clinic logo" });
+  assert.deepEqual(out[0]?.open, { kind: "chat", id: "thr_1", at: "msg_7", find: "clinic logo" });
+});

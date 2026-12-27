@@ -19,7 +19,7 @@ interface Faces {
 }
 const faces = (): Faces => (globalThis as unknown as { VyFaces?: Faces }).VyFaces ?? {};
 const face = (k: string, s: number, state: string): string =>
-  `<span class="vf" data-agent="${E(k)}" data-size="${s}" data-state="${E(state)}" style="--s:${s}px">${AGENTS.includes(k) ? faceSvg(k, s, normState(state)) : ''}</span>`;
+  `<span class="vf v2-faces" data-agent="${E(k)}" data-size="${s}" data-state="${E(state)}" style="--s:${s}px">${AGENTS.includes(k) ? faceSvg(k, s, normState(state)) : ''}</span>`;
 const scan = (el: HTMLElement): void => faces().scan?.(el);
 
 const VIEWS = ['made', 'assemble', 'parts'];

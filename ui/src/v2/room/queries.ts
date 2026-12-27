@@ -106,6 +106,8 @@ export type Message =
   | (Item & { k: "job"; by?: string; job: string; name: string; body: string; status?: "on" | "off" | "draft" | "paused" })
   /** the words of a chat from another tool, where it goes on in Vyre */
   | (Item & { k: "old"; by: string; text: string; old: OldWords })
+  /** the job an automation gave an agent: `text` is the whole brief and `goal` the job itself (./job-brief.ts) */
+  | (Item & { k: "brief"; by: string; text: string; goal: string })
   /** a quiet line: a handover, subagents, or "Moved here from ..." (it opens the other thread when it names one) */
   | (Item & { k: "line"; text: string; /** the request for a yes it is about */ request?: string; thread?: string; /** what an agent opened beside the chat: pressing the line opens it */ open?: { kind: string; id: string; title?: string }; /** the person it was opened for */ for?: string; /** what an agent posted for others: the line names it and has Take back */ post?: { id: string; by: string; back: boolean } })
   /** a turn that ended without a reply: what happened in plain words, why, and the turn to try again when it can be */

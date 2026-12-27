@@ -24,7 +24,7 @@ import { oldWorkPresses, continueOld } from "./old-work-do.ts";
 import { personOf } from "./util.ts";
 import { NO_AGENT_LINE } from "../../../../lib/agent-kind.ts";
 import { dayOf } from "./old-work.ts";
-import { namedChats, type OldChat } from "./chat-list.ts";
+import { chatLines, namedChats, type OldChat } from "./chat-list.ts";
 import { openReportProblem } from "../../States/report-event.ts";
 
 const PLACES: Array<[string, string, string]> = [["mail", "Mail", "envelope"], ["files", "Files", "folder"], ["library", "Library", "lib"], ["settings", "Settings", "gear"]];
@@ -84,7 +84,7 @@ export function installActions(app: App): Actions {
     openPane(S.stage, p);
     app.renderStage();
     /* a window that was open already is shown the thing inside it that was pressed */
-    const inside = thread ?? (t.kind === "forum" ? t.at && { id: t.at } : t.kind === "team" && t.id && t.view && { id: t.id, view: t.view });
+    const inside = thread ?? (p.spot ? { spot: p.spot } : t.kind === "forum" ? t.at && { id: t.at } : t.kind === "team" && t.id && t.view && { id: t.id, view: t.view });
     if (was && inside) app.live.get(p.key)?.surface?.update(inside);
     if (t.begin) app.live.get(p.key)?.surface?.begin?.(t.begin);
     /* Team chosen again while it shows a profile goes back to everyone */
@@ -277,6 +277,9 @@ export function installActions(app: App): Actions {
   /** A chat as a row of search, with when it last moved. */
   const chatHits = (q: string): Hit[] =>
     namedChats(S.pal?.chats ?? [], S.pal?.people ?? {}, q).map((c): Hit => ({ kind: "place", id: c.id, title: c.title, sub: dayOf(c.at, app.ctx.now()), icon: "room", open: { kind: "chat", id: c.id, mainOf: c.mainOf } }));
+  /** Every line of "Chats": the chats, and under an agent's chat the talk before the one of now. */
+  const lineHits = (q: string): Hit[] =>
+    chatLines(S.pal?.chats ?? [], S.pal?.people ?? {}, q).map((c): Hit => ({ kind: "place", id: c.id, title: c.title, sub: dayOf(c.at, app.ctx.now()), icon: "room", ...(c.from ? { before: true } : {}), open: { kind: "chat", id: c.id, mainOf: c.mainOf, at: c.from } }));
   const movedRows = (list: readonly OldChat[]): Hit[] =>
     list.map((c): Hit => ({ kind: "place", id: c.id, title: c.title, sub: dayOf(c.at, app.ctx.now()), icon: "room", group: "Imported", moved: true }));
   /** The moved chats of "Chats", narrowed to the words typed. */
@@ -292,7 +295,7 @@ export function installActions(app: App): Actions {
   };
   /** Search through the product when it can, else over the projects and the places the shell knows. */
   const searchHits = async (q: string): Promise<Hit[]> => {
-    if (S.pal?.only) return [...chatHits(q), ...oldHits(q)];
+    if (S.pal?.only) return [...lineHits(q), ...oldHits(q)];
     const latest = q.trim() ? [] : chatHits("").slice(0, LATEST);
     /* a search of the moved chats that fails hides those rows only; only a Personal space has any */
     const [got, moved] = await Promise.all([app.get("shell.search", { q }), q.trim() ? app.get("shell.search_old", { q }).catch(() => null) : null]);

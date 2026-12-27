@@ -356,9 +356,11 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
           const a = D.asks?.asks.find((x) => x.id === id);
           const choice = u.ask.pick[id] ?? Math.max(0, (a?.ch ?? []).findIndex((c) => c[2]));
           const no = choice === a?.no;
+          const pick = a?.keys?.[u.ask.pick[id] ?? -1];
+          if (a?.keys && !pick) break;
           h.ctx().onAction({ type: no ? 'reject' : 'approve', id, choice });
           u.ask.sent = id;
-          answer(h.ctx().data.act(a?.kind === 'work' && !a.only ? 'phone.decide' : 'phone.approve', { id, choice, kind: a?.kind, ...(a?.only ? { key: a.only.key } : {}), no, ...(no ? { note: u.ask.notes[id] ?? '' } : {}) }), (r) => {
+          answer(h.ctx().data.act(a?.kind === 'work' && !a.only ? 'phone.decide' : 'phone.approve', { id, choice, kind: a?.kind, ...(a?.only ? { key: a.only.key } : {}), ...(pick ? { key: 'answer', pick } : {}), no, ...(no ? { note: u.ask.notes[id] ?? '' } : {}) }), (r) => {
             u.ask.done = (r as { done: string }).done;
             u.ask.ev = u.ask.more = u.ask.how = false;
             u.ask.notes[id] = '';
@@ -369,7 +371,9 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
           const a = D.asks?.asks.find((x) => x.id === id);
           if (!a?.later || u.ask.hold) break;
           u.ask.sent = id;
-          answer(h.ctx().data.act('phone.reject', { id, kind: a.kind, ...(a.kind === 'unblock' ? { note: a.later } : {}) }), () => {
+          // a question is put off with its own word; a warning is refused
+          const put = a.keys || a.kind === 'answer' ? h.ctx().data.act('phone.approve', { id, kind: a.kind, key: 'dismiss', note: a.later }) : h.ctx().data.act('phone.reject', { id, kind: a.kind, ...(a.kind === 'unblock' ? { note: a.later } : {}) });
+          answer(put, () => {
             u.ask.done = 'Done.';
           });
           break;

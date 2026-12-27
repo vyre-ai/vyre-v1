@@ -72,7 +72,7 @@ const SLEEP0 = `If ${homeWords().this} was sleeping: {run once on waking|run onc
 export { who0, SLEEP0 };
 
 export const face = (k: string, s = 22, state = 'idle'): string =>
-  `<span class="vf" data-agent="${E(k)}" data-size="${s}" data-state="${E(state)}" style="--s:${s}px">${AGENTS.includes(k) || knownAgent(k) ? faceSvg(k, s, normState(state)) : ''}</span>`;
+  `<span class="vf v2-faces" data-agent="${E(k)}" data-size="${s}" data-state="${E(state)}" style="--s:${s}px">${AGENTS.includes(k) || knownAgent(k) ? faceSvg(k, s, normState(state)) : ''}</span>`;
 
 const loopById = (S: State, id: string): Loop | undefined => S.b.loops.find((l) => l.id === id);
 export const proj = (S: State, id: string): Project =>
@@ -280,6 +280,7 @@ export const viewLoop = (S: State, id: string): string => {
     : failedNow
       ? `<div class="rn-fnote"><p class="am">Stopped at step 2 today at 09:00. Instantly said too many calls at once, and ${castName("mira")} tried twice. Nothing was sent twice.</p><div class="rn-acts"><button class="rn-btn pri" data-a="pretry" data-id="${E(l.id)}">Retry</button><button class="rn-btn" data-a="agent" data-k="${E(l.a)}">Ask ${E(agName(l.a))}</button></div></div>`
       : '';
+  const now = l.kept && !pz ? `<div class="rn-acts"><button class="rn-btn" data-a="runnow" data-id="${E(l.id)}"${S.running[l.id] ? ' disabled' : ''}>${I.run}${S.running[l.id] ? 'Starting' : 'Run now'}</button></div>` : '';
   const sent = S.board.out[l.id];
   const addrBlock = l.addr
     ? `<div class="rn-fact2"><span>Address</span><span class="rn-addr">${E(l.addr)}</span>${ib('copy', S.copied === l.id ? I.check : I.copyi, S.copied === l.id ? 'Copied' : 'Copy', l.id)}${l.out ? `<button class="rn-btn" data-a="sendtest" data-id="${E(l.id)}">Send test</button>` : ''}</div>${l.out && sent ? `<div class="rn-okl">${I.check}<span>${E(sent)}</span></div>` : ''}`
@@ -290,7 +291,7 @@ export const viewLoop = (S: State, id: string): string => {
       <p class="rn-ls">${sentence(S, sumText(l), l.id + ':s')}</p>
       ${l.ev ? '' : `<p class="rn-ls2">${sentence(S, S.page.sleep[l.id] ?? SLEEP0, l.id + ':z')}</p>`}
       ${l.failed ? `<p class="rn-ln1"><span class="am">Stopped last time:</span> ${E(l.failed)}.</p>` : ''}
-      ${keptBy(l)}${numbers(l) ? `<p class="rn-ln1">${E(numbers(l))}</p>` : ''}${spendLine(S, l)}${pacedLine(S)}${S.board.fail === 'slept' && l.missed ? '<p class="rn-ln1 rn-miss">3 runs missed while this Mac slept; ran once at 08:12.</p>' : ''}${S.board.fail === 'cause' && l.cause ? `<p class="rn-ln1 rn-miss">Stopped at 02:10 because Instantly renamed a field. ${CastName("rook")} fixed it at 02:31 and this ran again.</p>` : ''}${will}${notice}${S.board.note ? `<p class="rn-ln1" role="status">${E(S.board.note)}${connectButton(S)}</p>` : ''}</div>
+      ${keptBy(l)}${numbers(l) ? `<p class="rn-ln1">${E(numbers(l))}</p>` : ''}${spendLine(S, l)}${pacedLine(S)}${S.board.fail === 'slept' && l.missed ? '<p class="rn-ln1 rn-miss">3 runs missed while this Mac slept; ran once at 08:12.</p>' : ''}${S.board.fail === 'cause' && l.cause ? `<p class="rn-ln1 rn-miss">Stopped at 02:10 because Instantly renamed a field. ${CastName("rook")} fixed it at 02:31 and this ran again.</p>` : ''}${will}${notice}${S.board.note ? `<p class="rn-ln1" role="status">${E(S.board.note)}${connectButton(S)}</p>` : ''}${now}</div>
     <div class="rn-tabs" role="tablist"><button class="rn-tab${tab === 'steps' ? ' on' : ''}" role="tab" aria-selected="${tab === 'steps'}" data-a="ptab" data-id="${E(l.id)}" data-v="steps">Steps</button><button class="rn-tab${tab === 'runs' ? ' on' : ''}" role="tab" aria-selected="${tab === 'runs'}" data-a="ptab" data-id="${E(l.id)}" data-v="runs">Runs</button>
       <span class="rn-sa">${tab === 'steps' ? (ts ? ib('testx', I.xi, 'Close', l.id) : ib('test', I.play, 'Test', l.id)) : ib('ledger', I.list, 'Activity')}${l.kept ? '' : ib('who', I.people, 'Shared with', l.id)}${ib('pause', pz ? I.run : I.pause, pz ? 'Resume' : 'Pause', l.id)}</span></div>
     ${S.page.whoOpen[l.id] ? `<p class="rn-who2">${sentence(S, who, l.id + ':w')}</p>` : ''}

@@ -70,6 +70,9 @@ function readFor(db: Db, taskId: string): Read[] {
   return rows.map((r) => ({ type: r.type, id: r.id === "" ? null : r.id, person: r.person, ...unseenFrom(r.person, r.unseen) }));
 }
 
+/** The same for several tasks, for the server: a finished automation asks before it shows its answer (host/src/seams/automation-answer.ts). */
+export const madeFrom = (db: Db, taskIds: readonly string[]): Read[] => taskIds.flatMap((id) => readFor(db, id));
+
 /** Keep with the task what its words were made from. Returns how to take that back, for a change that did not happen. Fields that count as read since then stay so: another change may rest on them. */
 export function keepRead(ctx: TasksCtx, taskId: string): () => void {
   // the task an app from outside asked for, made by its person's yes: the call is the person's and has no chat, the words are still the app's
@@ -100,6 +103,15 @@ function whoOpens(ctx: TasksCtx, at: readonly Place[], t?: Task): string[] | nul
   const all = everyoneIn(ctx);
   if (all === null || !ctx.mayAll) return null;
   return all.filter((p) => (t !== undefined && personOn(t, p)) || at.some((x) => canOpen(ctx, p, x)));
+}
+/** The words of these stay on the task and in its own chat: no question, reminder or new part carries them to anybody else. */
+const STAYS_ON_IT: ReadonlySet<string> = new Set(["tasks.submit", "tasks.review"]);
+/** The person the agent on this task belongs to, when that is all they have to do with it and they can not open it, as with a job a member gave a colleague's agent. Undefined while nobody is found who can: then it is not known. */
+function ownerOutside(ctx: TasksCtx, t: Task): string | undefined {
+  const { responsible: owner, ...rest } = t;
+  if (owner === undefined || personOn(rest, owner)) return undefined;
+  const opens = whoOpens(ctx, [{ type: "task", id: t.id }]);
+  return opens !== null && opens.length > 0 && !opens.includes(owner) ? owner : undefined;
 }
 /** The people a slot stands for; null when nobody can say. An agent asks for itself when it opens the task. */
 function peopleOf(ctx: TasksCtx, to: Assignee): readonly string[] | null {
@@ -209,6 +221,20 @@ export async function refuseHandover(ctx: TasksCtx, t: Task, to: Assignee | null
   if (reads.length > 0 && (await closedTo(ctx, reads, peopleOf(ctx, to)))) await refuse(ctx, "who would get this task, so it stays where it is", reads);
 }
 
+/**
+ * Who takes a place on this task that has to move, whoever moves it: the first of `ids` who can open the task already, then the first who may open all its words were made from. Those it was read for come last.
+ * Undefined when there is nobody: a place on a task opens it, so it is never given to somebody those words are closed to.
+ */
+export async function whoMayTake(ctx: TasksCtx, t: Task, ids: readonly unknown[], gone?: string): Promise<Assignee | undefined> {
+  const reads = readFor(ctx.db, t.id).map((r) => ({ ...r, opened: true })); // those it was read for are asked about too: it may be closed to them since
+  const active = everyoneIn(ctx);
+  const people = [...new Set([...ids, ...reads.map((r) => r.person)])].filter((id): id is string => text(id) && id.startsWith("usr_") && id !== gone && (active === null || active.includes(id)));
+  const opens = people.find((id) => canOpen(ctx, id, { type: "task", id: t.id }));
+  if (opens !== undefined) return { kind: "person", id: opens };
+  for (const id of people) if (!(await closedTo(ctx, reads, [id]))) return { kind: "person", id };
+  return undefined;
+}
+
 /** The same for sharing it, or the place it is in, asked by the door for the agent that shares. `to`: null when it is not known who gets it. `place`: where what the agent has read is kept, when it shares the task itself. `chat`: the words go to whoever reads this chat. `company`: to every member, and to the guests who may read where they `land`, or only to `readers` where the place knows them. `reads`: what the words were made from, when it was kept elsewhere. */
 export async function wordsShut(
   ctx: TasksCtx,
@@ -248,9 +274,15 @@ export async function wordsAlong(ctx: TasksCtx, i: { taskIds: readonly string[];
 export async function refuseChange(ctx: TasksCtx, cap: string, t: Task | undefined, input: Row): Promise<void> {
   const now = readNow(ctx, t?.id);
   const places = placesIn(input);
-  if (wordy(cap, input) && now.length > 0) {
-    const readers = t === undefined ? null : whoOpens(ctx, [{ type: "task", id: t.id }], t);
+  if (wordy(cap, input)) {
+    const outside = t === undefined ? undefined : ownerOutside(ctx, t);
+    const readers = t === undefined ? null : (whoOpens(ctx, [{ type: "task", id: t.id }], t)?.filter((p) => p !== outside) ?? null);
     if (await closedTo(ctx, now, readers)) await refuse(ctx, "who can open this task, so nothing was changed on it", now);
+    // a question, a title in a reminder: these can still reach the owner, also with words that were handed in from another chat
+    if (t !== undefined && outside !== undefined && !STAYS_ON_IT.has(cap)) {
+      const all = [...readFor(ctx.db, t.id), ...now];
+      if (await closedTo(ctx, all, [outside])) await refuse(ctx, "who may be told about this task, so nothing was changed on it", all);
+    }
   }
   if (t === undefined || places.length === 0) return;
   const all = [...readFor(ctx.db, t.id), ...now];

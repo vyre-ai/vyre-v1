@@ -165,3 +165,18 @@ test("a web step a person wrote opens its address as before", async () => {
   assert.equal(await h.applies(get, page, seed({ wrote: undefined, chosen: undefined })), null);
   assert.deepEqual(taken, []);
 });
+
+test("the Gate is never told who typed the words: a person said yes to them, and that yes stands", async () => {
+  const seen: unknown[] = [];
+  const h = createGateHook({
+    call: (name, i) => (seen.push(i), Promise.resolve(name === "gate.effective_rule" ? { hold: false, adminRule: false } : { granted: true })),
+    unseal: () => new Uint8Array(),
+    now: () => 0,
+    hold: () => null,
+    threads: (id) => [id],
+    mode: () => undefined,
+  });
+  assert.equal(await h.applies(mail, to, seed({ chosen: undefined, typedBy: "agt_a" })), null);
+  assert.ok(seen.some((i) => (i as { step?: unknown }).step !== undefined), "the Gate was asked about the step");
+  assert.doesNotMatch(JSON.stringify(seen), /typedBy|agt_a/);
+});

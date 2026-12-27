@@ -84,7 +84,7 @@ import type {
 import { isOutside, outsideFace, outsideName } from "./outside.ts";
 import { dropAsksOf } from "../routine-handed.ts";
 import { followLeft, leaveBehind } from "../left-behind.ts";
-import { LESSONS_HEADING, cleanTeam, faceFor, unlikeAnyOther } from "./team.ts";
+import { LESSONS_HEADING, cleanTeam, faceFor, sentFace, unlikeAnyOther } from "./team.ts";
 import { isAdmin } from "./connections.ts";
 import { readTemplate, templateVersion } from "./routines.ts";
 import { TODAY, followed, renewed } from "../starter-page.ts";
@@ -514,7 +514,7 @@ async function makeOne(ctx: AgentsCtx, input: CreateInput, kind: AgentKind, runt
     ...(input.threadId !== undefined ? { threadId: input.threadId } : {}),
     ...(ctx.principal.kind === "agent" ? { madeBy: ctx.principal.id } : {}),
     // the Assistant keeps its one fixed mark; anyone else gets a face no other agent has, in their team colour
-    face: input.face?.trim() || (kind === "assistant" ? slug(name) : faceFor(ctx.db, name, team)),
+    face: kind === "assistant" ? input.face?.trim() || slug(name) : input.face?.trim() ? sentFace(ctx.db, name, input.face.trim()) : faceFor(ctx.db, name, team),
     ...(team !== undefined ? { team } : {}),
     ownerId: owner,
     ...(kind === "assistant" ? { chiefAt: now } : {}),

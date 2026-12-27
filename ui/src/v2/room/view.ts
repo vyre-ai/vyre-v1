@@ -35,6 +35,7 @@ import type { Waits } from "./queued.ts";
 import { rowsOf } from "./turns.ts";
 import { waitingForLead } from "./unled.ts";
 import { oldView } from "./old-words.ts";
+import { briefView } from "./job-brief.ts";
 import { editBox, editing, goneRow, msgBar, quoted } from "./msg-view.ts";
 import type { MsgUi } from "./msg.ts";
 import { h, textWithLinks } from "./vnode.ts";
@@ -44,6 +45,7 @@ import { optionsIn } from "../options.ts";
 import { diagramCode } from "../md-diagram.ts";
 import { chatPanel, type ChatUi } from "./chatmenu.ts";
 import { withOlder, type Back, type Find } from "./find.ts";
+import type { Spot } from "./spot.ts";
 import type { VNode } from "./vnode.ts";
 import { liveBody, workedHead, workedView, writingDots } from "./work.ts";
 import { crewView } from "./crew.ts";
@@ -51,6 +53,8 @@ import { crewView } from "./crew.ts";
 export interface RoomState {
   chat: ChatUi | null;
   find?: Find | null;
+  /** the message a search result opened the chat at, while it is marked */
+  spot?: Spot | null;
   /** older messages read for finding, kept after the bar is closed */
   back?: Back | null;
   /** The chat whose title may be pressed to rename it. */
@@ -370,6 +374,8 @@ export function msgView(s: RoomState, m: Message, lastMineId: string | null, cho
       // old answers cannot be checked, so to everyone else they are what this person wrote, under this person's name
       if (m.by !== s.me) return msgView(s, { k: "m", id: m.id, day: m.day, at: m.at, ...(m.ts !== undefined ? { ts: m.ts } : {}), by: m.by, text: m.text }, lastMineId);
       return oldView(m.id, m.old, !!s.openNotes[m.id]);
+    case "brief":
+      return briefView(m, h("span", { cls: "jic" }, icon("hold")), !!s.openNotes[m.id]);
     case "job":
       return jobView(m, m.by ? face(s, m.by, 28, m.status === "on" ? "" : "needs") : h("span", { cls: "jic" }, icon("hold")));
     case "ref":
@@ -381,7 +387,7 @@ export function msgView(s: RoomState, m: Message, lastMineId: string | null, cho
       return h("div", { cls: "failc", attrs: { role: "alert" } }, h("span", { cls: "ft" }, m.text, m.why ? h("span", { cls: "fw" }, " " + m.why) : null), m.ai ? h("button", { cls: "undo", act: "ai", attrs: { type: "button" } }, "AI accounts") : null, m.turn ? h("button", { cls: "undo", act: "retry", data: { turn: m.turn }, attrs: { type: "button" } }, "Try again") : null, m.fix === s.me ? h("button", { cls: "undo", act: "license", attrs: { type: "button" } }, "Enter the code") : null, m.ask && m.ask !== s.me ? h("button", { cls: "undo", act: "askowner", data: { person: m.ask }, attrs: { type: "button" } }, "Ask " + ((m.askName ?? "").split(" ")[0] || "the owner")) : null);
     case "line":
       if (m.post) return h("div", { cls: "ref quiet" }, h("em", null, nameOf(s, m.post.by) + " " + m.text + (m.post.back ? ". Taken back." : "")), h("button", { cls: "undo", act: "post-take", data: { id: m.post.id, on: m.post.back ? "" : "1" }, attrs: { type: "button" } }, m.post.back ? "Put back" : "Take back"));
-      if (m.open) return h("button", { cls: "ref", act: "open-ref", data: { id: m.open.id, title: m.open.title ?? "" }, attrs: { type: "button" } }, icon("file"), h("em", null, m.text));
+      if (m.open) return h("button", { cls: "ref", act: "open-ref", data: { id: m.open.id, title: m.open.title ?? "" }, attrs: { type: "button" } }, icon(m.open.kind === "task" ? "check" : "file"), h("em", null, m.text));
       return m.thread
         ? h("button", { cls: "ref", act: "thread", data: { id: m.thread }, attrs: { type: "button" } }, icon("branch"), h("em", null, m.text))
         : h("div", { cls: "ref quiet" }, h("em", null, m.text));
@@ -392,7 +398,7 @@ export function msgView(s: RoomState, m: Message, lastMineId: string | null, cho
 
 function repliesView(s: RoomState, r: Replies, mine: boolean): VNode {
   const names = r.by.map((id) => (id === s.me ? "you" : nameOf(s, id)));
-  return h("button", { cls: "rm-replies" + (mine ? " mine" : ""), act: "thread", data: { id: r.thread }, attrs: { type: "button" } }, repliesLine(r.count, names));
+  return h("button", { cls: "rm-replies" + (mine ? " mine" : "") + (r.waits ? " ask" : ""), act: "thread", data: { id: r.thread }, attrs: { type: "button" } }, repliesLine(r, names));
 }
 
 export function listView(s: RoomState): VNode {

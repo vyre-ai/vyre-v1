@@ -69,7 +69,7 @@ test("an example leads to one page, and Enter on the name adds the agent and ope
   await s.fill(".nm2", "ada");
   assert.equal(await s.text('[data-a="add"]'), "Add ada".replace("ada", "Ada"));
   assert.match(await s.text("h1"), /^Ada, Developer\.$/);
-  assert.notEqual(await s.page.evaluate<string>("document.querySelector('.v2 .big').innerHTML"), face);
+  assert.equal(await s.page.evaluate<string>("document.querySelector('.v2 .big').innerHTML"), face, "the face stays while the name is typed");
   assert.equal(await s.page.evaluate<boolean>("window.__field === document.querySelector('.v2 .nm2')"), true, "the field being typed in is not redrawn");
   await s.press(".nm2", "Enter");
   await made1(s);
@@ -289,12 +289,14 @@ test("the page shows every colour, and the picked one is the face that is made",
   await s.close();
 });
 
-test("a colour nobody picked is left to the server", async () => {
+test("the face that was shown is the face that is made, also when no colour was picked", async () => {
   const s = await boot();
   await toName(s);
+  const worn = await s.page.locator(".pks.co button[aria-pressed=\"true\"]").getAttribute("data-v");
+  await s.fill(".nm2", "Bartholomew");
   await s.press(".nm2", "Enter");
   await s.page.waitForFunction(() => (window as unknown as { __v2: { provider: { calls(): { name: string }[] } } }).__v2.provider.calls().some((c) => c.name === "team.create"));
-  assert.equal((await creates(s))[0]!["face"], undefined);
+  assert.match(String((await creates(s))[0]!["face"]), new RegExp(`^f\\.[a-z]+\\.${worn}\\.[a-z]+$`));
   await s.close();
 });
 

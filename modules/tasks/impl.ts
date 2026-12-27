@@ -3,7 +3,7 @@ import type { EraseCtx, EraseIn, Footprint } from "../../lib/erase-agent.ts";
 // Tasks module (lane L6). The host loads these handlers once the manifest status is live (ARCH 12.4).
 import { wouldRefuse } from "./handlers/would-refuse.ts";
 import type { Wanted } from "./handlers/would-refuse.ts";
-import { wordsAlong, wordsShut } from "./handlers/read-words.ts";
+import { madeFrom, wordsAlong, wordsShut } from "./handlers/read-words.ts";
 import { handlers } from "./handlers/index.ts";
 
 export { handlers };
@@ -90,6 +90,8 @@ export const hostCalls = {
   },
   /** Would an agent that shares this task show somebody words made from what they may not open? The door asks (host/src/gateway/task-shared.ts). */
   "tasks.words_shut": (ctx: TasksCtx, i: Parameters<typeof wordsShut>[1]): ReturnType<typeof wordsShut> => wordsShut(ctx, i),
+  /** What the words of these tasks, and of those under them, were made from. */
+  "tasks.words_from": (ctx: TasksCtx, i: { taskIds: readonly string[] }): ReturnType<typeof madeFrom> => madeFrom(ctx.db, i.taskIds),
   /** Would the action refuse this change by itself, for what its agent read? Asked before a person is asked for a yes. */
   "tasks.would_refuse": (ctx: TasksCtx, i: Wanted): Promise<boolean> => wouldRefuse(ctx, i),
   "tasks.words_along": (ctx: TasksCtx, i: Parameters<typeof wordsAlong>[1]): ReturnType<typeof wordsAlong> => wordsAlong(ctx, i),

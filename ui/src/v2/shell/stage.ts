@@ -30,6 +30,8 @@ export interface Pane {
   withAgent?: { id: string; name: string } | undefined;
   /** The one thing open inside the window (a post in the Forum): it has its own place, and the window stays the same. */
   at?: string | undefined;
+  /** A chat: the message to show and mark, when it was opened at one. */
+  spot?: { at: string; q: string } | undefined;
   /** What opens it again (history uses this when the window was closed). */
   target: Target;
 }
@@ -51,6 +53,8 @@ export interface Target {
   id?: string | undefined;
   view?: string | undefined;
   at?: string | undefined;
+  /** The words that found `at`, in a chat: they are marked. */
+  find?: string | undefined;
   /** A name to show when the thing is not a project (a chat with a person or an agent). */
   title?: string | undefined;
   /** A sentence to begin in its message box, once ("goal"). */
@@ -102,7 +106,7 @@ export function paneFor(t: Target, projects: Project[]): Pane | null {
   }
   if (t.kind === "chat") {
     if (!t.id) return null;
-    return { key: "room.c:" + t.id, kind: "room7", surface: "room", id: "c:" + t.id, title: t.title || "Chat", icon: "room", col: "conv", conv: true, target: { kind: "chat", id: t.id, title: t.title } };
+    return { key: "room.c:" + t.id, kind: "room7", surface: "room", id: "c:" + t.id, title: t.title || "Chat", icon: "room", col: "conv", conv: true, ...(t.at ? { spot: { at: t.at, q: t.find ?? "" } } : {}), target: { kind: "chat", id: t.id, title: t.title } };
   }
   const tool = TOOLS[t.kind];
   const p = t.id ? projects.find((x) => x.id === t.id) : undefined;

@@ -44,6 +44,7 @@ async function session(d: Daemon, agentId: string, key: string) {
     hook: async (tool: string): Promise<string | null> =>
       (await rpc("vyre/hook", { event: "PreToolUse", payload: { tool_name: tool, tool_input: {} } })).result.block,
     listed: async (): Promise<string[]> => ((await rpc("tools/list", {})).result.tools as Json[]).map((t) => t.name),
+    described: async (): Promise<Map<string, string>> => new Map(((await rpc("tools/list", {})).result.tools as Json[]).map((t) => [t.name, t.description])),
     tool: async (name: string, args: Json = {}): Promise<Json> => (await rpc("tools/call", { name, arguments: args })).result,
   };
 }
@@ -64,8 +65,11 @@ test("a forbidden tool is not listed and not run, also by a script, and a change
     const set = await call(d, "agents.update", { agentId: id, patch: { toolsDenied: ["run_script", "records"] }, idempotencyKey: "deny-1" });
     assert.equal(set.status, 200, JSON.stringify(set.data));
 
-    const names = await s.listed();
-    assert.ok(!names.includes("run_script") && !names.includes("records_query"), names.join(" "));
+    // the open chat was given these names, so it keeps them (agent/src/mcp/told-names.ts), marked as closed; a new chat never gets them
+    const told = await s.described();
+    for (const name of ["run_script", "records_query"]) assert.match(told.get(name) ?? "", /^Not available to you/, name);
+    const fresh = await (await session(d, id, "barred-fresh")).listed();
+    assert.ok(!fresh.includes("run_script") && !fresh.includes("records_query"), fresh.join(" "));
     assert.ok(refused(await s.tool("run_script", SCRIPT)), "scripts are barred");
     assert.ok(refused(await s.tool("records_query")), "records are barred");
     assert.ok(refused(await s.tool("use_tool", { name: "records_query", arguments: {} })), "also through use_tool");

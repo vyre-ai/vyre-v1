@@ -18,7 +18,10 @@ export function personFor(ctx: ChatCtx, t: ThreadRec): string | undefined {
   return undefined;
 }
 
-const ANSWER_ONLY = [{ key: "answer", label: "Answer", note: "required" }];
+const ANSWER_OR_LATER = [
+  { key: "answer", label: "Answer", note: "required" },
+  { key: "dismiss", label: "Not now", note: "optional" },
+];
 
 export interface Ask {
   kind: "answer" | "approve";
@@ -31,7 +34,7 @@ export interface Ask {
 
 /**
  * Open the task of a question or plan, before the card is written so the card can name it. A failure leaves a card that still works in its chat: the question is asked either way, and the reason goes to the log.
- * An Answer takes words or a pick, never a bare press, so it offers only Answer. A plan keeps the Approve task's own actions.
+ * An Answer takes words or a pick, never a bare press; Not now only takes it off the list. A plan keeps the Approve task's own actions.
  */
 export async function openAsk(ctx: ChatCtx, t: ThreadRec, a: Ask): Promise<string | undefined> {
   return openAskFor(ctx, t, personFor(ctx, t), a);
@@ -58,7 +61,7 @@ export async function openAskFor(
       source: { kind: "chat", id: t.id },
       blocks: [{ type: a.block.type, v: 1, data: a.block.data }],
       notes: { "chat.block": a.blockId, ...(a.planId !== undefined ? { "chat.plan": a.planId } : {}) },
-      ...(a.kind === "answer" ? { actions: ANSWER_ONLY } : {}),
+      ...(a.kind === "answer" ? { actions: ANSWER_OR_LATER } : {}),
       idempotencyKey: key,
     })) as { task?: { id?: string } };
     return made.task?.id;

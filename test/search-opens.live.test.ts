@@ -60,7 +60,10 @@ test("what Search finds opens itself, on the computer and on the phone", { timeo
     await ownAgent(async <T>(cap: string, input: Record<string, unknown>) => (await call(cap, input)) as T);
 
     const channel = (await make("channels.create", { name: "Harborline", visibility: "public" }))["channel"]!;
-    await make("chat.post", { threadId: channel["mainThreadId"], body: "The words of the channel" });
+    const said = (await make("chat.post", { threadId: channel["mainThreadId"], body: "The words of the channel" }))["message"]!;
+    // what was said in a channel is found with its message, so the channel opens there
+    const hits = (await call("search.query", { q: "words of the channel" }))["hits"] as unknown as { kind: string; id: string; messageId?: string }[];
+    assert.deepEqual(hits.filter((h) => h.id === channel["mainThreadId"]).map((h) => [h.kind, h.messageId]), [["chat", said["messageId"]]]);
     const agent = (await make("agents.create", { name: "Marlowe" }))["agent"]!;
     await make("agents.create", { name: "Halyard" });
     await make("projects.create", { type: "project", title: "Quayside" });

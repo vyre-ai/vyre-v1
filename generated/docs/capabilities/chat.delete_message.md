@@ -19,7 +19,7 @@ Delete a message you wrote (kept in the audit trail)
 | HTTP | POST /v1/chat/delete_message |
 | MCP tool | chat_delete_message (chats) |
 | CLI | none |
-| Emits | message.deleted |
+| Emits | message.deleted, message.edited |
 
 ## Input
 

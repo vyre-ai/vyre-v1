@@ -73,3 +73,9 @@ test("every table step tells the door which agent wrote it, and says nothing of 
       assert.deepEqual([step?.automationId, step?.wrote], ["aut_1", wrote], key);
     }
 });
+
+test("who typed the words goes along to the post, beside the marks for what the step may do", async () => {
+  const step = await posted({ typedBy: "agt_1" }, "Good morning");
+  assert.deepEqual([step["typedBy"], step["wrote"], step["chosen"]], ["agt_1", undefined, undefined]);
+  assert.equal((await posted({}, "Good morning"))["typedBy"], undefined);
+});

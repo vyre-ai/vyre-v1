@@ -14,11 +14,11 @@ import type { PastRun } from './queries.ts';
 import type { Board, HistRow, Loop, Step } from './types.ts';
 import { fixedOne, loopById, viewLoop } from './views.ts';
 import { viewBoard, viewProject } from './board.ts';
-import { Nn, nameAgents } from './words.ts';
+import { Nn, agName, nameAgents } from './words.ts';
 
 /** One past run as the line the page draws: when, what came of it, and whether it went wrong. */
 const pastLine = (r: PastRun, now: number): HistRow => {
-  const said = r.summary ?? (r.status === 'succeeded' ? 'Ran' : r.status === 'failed' ? 'Did not finish' : r.status === 'stopped' ? 'Stopped' : r.status === 'waiting' ? (r.waitReason === 'approval' ? 'Waits for your OK' : 'Waiting') : 'Running now');
+  const said = r.withAgent ? `${agName(r.withAgent)} is working on it` : r.summary ?? (r.status === 'succeeded' ? 'Ran' : r.status === 'failed' ? 'Did not finish' : r.status === 'stopped' ? 'Stopped' : r.status === 'waiting' ? (r.waitReason === 'approval' ? 'Waits for your OK' : 'Waiting') : 'Running now');
   return r.status === 'failed' ? [when(r.at, now), said, 'bad'] : [when(r.at, now), said];
 };
 
@@ -113,6 +113,29 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
       const d = details.get(l.id);
       return d && l.steps ? { ...l, steps: { ...l.steps, list: d.steps }, hist: d.hist, runIds: d.runIds } : l;
     });
+  /* the open page's runs stay true: one that starts, ends or gets a question shows without a reload */
+  let following = '';
+  let unfollow: () => void = () => undefined;
+  const leave = (): void => {
+    unfollow();
+    unfollow = () => undefined;
+    following = '';
+  };
+  const follow = (id: string): void => {
+    if (following === id) return;
+    leave();
+    following = id;
+    unfollow = ctx.data.watch('run.runs', { id }, (v) => {
+      const d = details.get(id);
+      const runs = (v as { runs: PastRun[] } | null)?.runs;
+      if (!alive || !d || !runs) return;
+      const next = { steps: d.steps, hist: runs.map((x) => pastLine(x, ctx.now())), runIds: runs.map((x) => x.id) };
+      if (JSON.stringify(next) === JSON.stringify(d)) return;
+      details.set(id, next);
+      S.b = { ...S.b, loops: withDetail(S.b.loops) };
+      R();
+    });
+  };
   const detailOf = async (): Promise<void> => {
     const l = onOne() ? loopById(S, ctx.id ?? '') : undefined;
     if (!l?.kept) return;
@@ -132,6 +155,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
       details.set(l.id, { steps: s.steps, hist: r.runs.map((x) => pastLine(x, now)), runIds: r.runs.map((x) => x.id) });
       S.b = { ...S.b, loops: withDetail(S.b.loops) };
       R();
+      follow(l.id);
     } catch {
       S.board.note = 'Its steps and past runs could not be read.';
       R();
@@ -195,6 +219,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
       ctx = { ...ctx, ...next };
       if (before !== `${ctx.view}:${ctx.id ?? ''}`) {
         S.board.note = '';
+        leave();
         one.stop();
         delete S.one;
         delete S.edit;
@@ -218,6 +243,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
       alive = false;
       ac.abort();
       off();
+      leave();
       a.stopTests();
       one.stop();
       el.innerHTML = '';

@@ -65,6 +65,12 @@ export function createAttach(app: App): Attach {
     return { where: "", surface: { files: () => "Your Assistant gets these." } as Partial<Surface> as Surface };
   };
   const send = followSend(app, () => files);
+  // a window that takes no files gets no plus: the button would only say no
+  const plus = (): void => {
+    const b = app.dock.querySelector<HTMLElement>('[data-act="plus"]');
+    const to = front().surface;
+    if (b) b.hidden = !to?.addFiles && to?.files?.() == null;
+  };
   const draw = (): void => {
     send();
     app.dock.querySelector(".x7-tray")?.remove();
@@ -123,6 +129,7 @@ export function createAttach(app: App): Attach {
     },
     sync() {
       keepWords(app);
+      plus();
       if (stillThere && !stillThere()) {
         stillThere = null;
         if (app.sg.querySelector(".x7-askn")?.textContent?.includes(NO_FILES)) clearAskNotice(app);

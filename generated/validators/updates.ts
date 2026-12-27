@@ -5,15 +5,15 @@ import type { Check } from './core.ts';
 
 function d_s_c0084dac30(v: unknown, p: string, e: string[]): void {
 {
-const x997 = v;
-const g997 = typeOf(x997);
-const b997: string[] = []; lf(x997, p, b997, L0); if (b997.length) e.push(...b997);
-if (g997 === "object") {
-if (g997 === 'object') { const o997 = x997 as Record<string, unknown>;
-if (!("from" in o997)) e.push(p + "/from" + ': required');
-if (!("to" in o997)) e.push(p + "/to" + ': required');
-if ("from" in o997) lf(o997["from"], p + "/from", e, L436);
-if ("to" in o997) lf(o997["to"], p + "/to", e, L436);
+const x996 = v;
+const g996 = typeOf(x996);
+const b996: string[] = []; lf(x996, p, b996, L0); if (b996.length) e.push(...b996);
+if (g996 === "object") {
+if (g996 === 'object') { const o996 = x996 as Record<string, unknown>;
+if (!("from" in o996)) e.push(p + "/from" + ': required');
+if (!("to" in o996)) e.push(p + "/to" + ': required');
+if ("from" in o996) lf(o996["from"], p + "/from", e, L436);
+if ("to" in o996) lf(o996["to"], p + "/to", e, L436);
 }
 }
 }
@@ -262,17 +262,17 @@ if ("lastResult" in o7853) lf(o7853["lastResult"], p + "/lastResult", e, L1182);
 }
 }
 
-function e767_payload(v: unknown, p: string, e: string[]): void {
+function e768_payload(v: unknown, p: string, e: string[]): void {
 {
-const x8771 = v;
-const g8771 = typeOf(x8771);
-const b8771: string[] = []; lf(x8771, p, b8771, L0); if (b8771.length) e.push(...b8771);
-if (g8771 === "object") {
-if (g8771 === 'object') { const o8771 = x8771 as Record<string, unknown>;
-if (!("to" in o8771)) e.push(p + "/to" + ': required');
-if (!("reason" in o8771)) e.push(p + "/reason" + ': required');
-if ("to" in o8771) lf(o8771["to"], p + "/to", e, L436);
-if ("reason" in o8771) lf(o8771["reason"], p + "/reason", e, L1);
+const x8772 = v;
+const g8772 = typeOf(x8772);
+const b8772: string[] = []; lf(x8772, p, b8772, L0); if (b8772.length) e.push(...b8772);
+if (g8772 === "object") {
+if (g8772 === 'object') { const o8772 = x8772 as Record<string, unknown>;
+if (!("to" in o8772)) e.push(p + "/to" + ': required');
+if (!("reason" in o8772)) e.push(p + "/reason" + ': required');
+if ("to" in o8772) lf(o8772["to"], p + "/to", e, L436);
+if ("reason" in o8772) lf(o8772["reason"], p + "/reason", e, L1);
 }
 }
 }
@@ -291,7 +291,7 @@ export const validators: Record<string, { in: Check; out: Check }> = {
 
 export const eventValidators: Record<string, Check> = {
   "update.completed": d_s_c0084dac30,
-  "update.failed": e767_payload,
+  "update.failed": e768_payload,
   "update.rolled_back": d_s_c0084dac30,
   "update.started": d_s_c0084dac30,
 };

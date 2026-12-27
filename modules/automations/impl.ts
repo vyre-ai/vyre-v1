@@ -60,6 +60,7 @@ import {
   syncPolicy,
 } from "./projections.ts";
 import { agentChoices } from "./authors.ts";
+import { typedBy } from "./typed-by.ts";
 import type { AutoCtx, ChosenBy, RunScope } from "./projections.ts";
 
 /**
@@ -245,6 +246,7 @@ export const hostCalls = {
           byPerson: p.byPerson,
           ...(p.unkept ? { unkept: true } : {}),
           wrote: agentChoices(ctx.db, p.link, p.definition).steps,
+          typedBy: typedBy(ctx.db, p.link, p.definition),
           ...(p.reads ? { reads: p.reads } : {}),
           checked: isChecked(ctx.db, p.link.automationId, p.link.version),
         }

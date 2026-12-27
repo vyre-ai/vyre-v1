@@ -1,3 +1,4 @@
+import type { ToldNames } from "./told-names.ts";
 // The MCP server for outside agents (Claude Code, Cursor and any MCP client) and for CLI engine sessions (ARCH 6.6, 6.7; spec 2.2, 4.12, "native"). One server, two kinds of caller; only the token differs.
 // Everything the server needs from outside is a port here, so the same code runs against the real invoke pipeline and against fakes in tests.
 import type { Invoke } from "../../../host/src/invoke.ts";
@@ -38,6 +39,8 @@ export interface McpCaller {
 }
 
 export interface McpServerDeps {
+  /** The tool names each chat was given, kept over restarts (told-names.ts). Without it they are kept in memory. */
+  toldNames?: ToldNames;
   /** The generated tool list joined with the registry (tools/catalog.ts). */
   catalog: Catalog;
   /** The frozen default listed set (about 60 names). Every other tool is found with tool_search. */

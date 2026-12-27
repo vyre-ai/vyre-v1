@@ -35,6 +35,8 @@ export interface ChatCtx {
   actingFor?: string | undefined;
   /** the agent that filled in the automation step this call comes from: set by the pipeline, never by a caller */
   byAgent?: string | undefined;
+  /** the agent that wrote that step, also after a person said yes to it: set by the pipeline, never by a caller */
+  typedBy?: string | undefined;
   /** what the agents behind that step had read when they chose its words: set by the pipeline, never by a caller */
   stepRead?: readonly { person: string; reads: readonly { type: string; id: string | null; fields?: readonly string[]; unseen?: Readonly<Record<string, readonly string[]>> }[] }[] | undefined;
   /** the engine's post of a turn a key of the Space paid for */

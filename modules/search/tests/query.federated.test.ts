@@ -109,7 +109,7 @@ test("a type filter without notes, a later page, a record-type filter or a faili
   );
 });
 
-test("F52: a private chat is found through chat.search as the asker, once per chat, and a public thread is left to the index", async () => {
+test("a chat, a channel and an ask pane are found through chat.search as the asker, once per chat", async () => {
   const { FEDERATED } = await import("../handlers/query.ts");
   const chat = FEDERATED.find((p) => p.cap === "chat.search")!;
   const hit = (threadId: string, kind: string, snippet: string) => ({
@@ -133,6 +133,7 @@ test("F52: a private chat is found through chat.search as the asker, once per ch
     out.map((h) => [h.id, h.title, h.link]),
     [
       ["thr_1", "T thr_1", "vyre://thread/thr_1"],
+      ["thr_2", "T thr_2", "vyre://thread/thr_2"],
       ["thr_3", "T thr_3", "vyre://thread/thr_3"],
     ],
   );
@@ -173,6 +174,49 @@ test("the search box finds a private chat by its words: it does not have every m
   );
   assert.deepEqual(
     h.calls("chat.search").map((c) => c.input),
-    [{ q: "newsletter", limit: 5, mode: "keyword" }],
+    [{ q: "newsletter", limit: 30, mode: "keyword" }],
   );
+});
+
+test("a private chat hit says which message was found", async () => {
+  const h = harness({ respond: { "chat.search": () => ({ hits: [{ threadId: "thr_1", messageId: "msg_7", snippet: "the newsletter", at: 5, thread: { kind: "chat", title: "Mail plan" } }, { threadId: "thr_1", messageId: "msg_3", snippet: "newsletter", at: 4, thread: { kind: "chat", title: "Mail plan" } }] }) } });
+  const out = await query(h.ctx, { q: "newsletter" });
+  assert.deepEqual(out.hits.map((x) => x.messageId), ["msg_7"]);
+});
+
+test("words said in a channel open at their message: the line the index has says which, and words the index does not hold are found too", async () => {
+  const said = (threadId: string, messageId: string) => ({ threadId, messageId, snippet: "the harbor lease", at: 5, thread: { kind: "channel", title: `T ${threadId}` } });
+  const h = harness({ respond: { "chat.search": () => ({ hits: [said("thr_old", "msg_2"), said("thr_new", "msg_9")] }), "chat.messages.list": () => ({ messages: [] }) } });
+  seed(h, { id: "thr_new", title: "Harbor talk", body: "the harbor lease", kind: "chat" });
+  const out = await query(h.ctx, { q: "harbor" });
+  assert.deepEqual(
+    out.hits.map((x) => [x.id, x.messageId]),
+    [["thr_new", "msg_9"], ["thr_old", "msg_2"]],
+  );
+});
+
+test("a line the index found, in a chat the asker reads but never joined, is asked for its own message, as the asker", async () => {
+  const search = (input: Record<string, unknown>) => ({ hits: input["threadId"] === "thr_open" ? [{ threadId: "thr_open", messageId: "msg_4", snippet: "harbor", at: 1, thread: { kind: "channel", title: "Open" } }] : [] });
+  const h = harness({ respond: { "chat.search": search, "chat.messages.list": () => ({ messages: [] }) } });
+  seed(h, { id: "thr_open", title: "Open", body: "the harbor lease", kind: "chat" });
+  const out = await query(h.ctx, { q: "harbor" });
+  assert.deepEqual(out.hits.map((x) => [x.id, x.messageId]), [["thr_open", "msg_4"]]);
+  assert.deepEqual(
+    h.calls("chat.search").map((c) => c.input),
+    [{ q: "harbor", limit: 30, mode: "keyword" }, { q: "harbor", threadId: "thr_open", limit: 1, mode: "keyword" }],
+  );
+});
+
+test("typing a chat\x27s name opens it at its end, not at an old message that holds those letters", async () => {
+  const h = harness({ respond: { "chat.search": () => ({ hits: [{ threadId: "thr_ops", messageId: "msg_1", snippet: "it stops here", at: 1, thread: { kind: "channel", title: "Ops" } }] }), "chat.messages.list": () => ({ messages: [] }) } });
+  seed(h, { id: "thr_ops", title: "Ops", body: "ops notes", kind: "chat" });
+  const out = await query(h.ctx, { q: " ops " });
+  assert.deepEqual(out.hits.map((x) => [x.id, x.messageId]), [["thr_ops", undefined]]);
+});
+
+test("only a channel has a name of its own: replies and chats named after their first words still open at the words", async () => {
+  const hit = (threadId: string, kind: string) => ({ threadId, messageId: "msg_1", snippet: "Walrus permit", at: 1, thread: { kind, title: "Walrus permit" } });
+  const h = harness({ respond: { "chat.search": () => ({ hits: [hit("thr_replies", "thread"), hit("thr_agent", "chat")] }) } });
+  const out = await query(h.ctx, { q: "walrus permit" });
+  assert.deepEqual(out.hits.map((x) => [x.id, x.messageId]), [["thr_replies", "msg_1"], ["thr_agent", "msg_1"]]);
 });

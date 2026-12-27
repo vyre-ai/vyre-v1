@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { harness, codeOf, reasonOf } from "../fixtures/db.ts";
 import { alice, as, bob, bot, cara, newTask, support } from "../fixtures/seed.ts";
 import type { Assignee } from "../projections.ts";
-import { handlers } from "../impl.ts";
+import { handlers, hostCalls } from "../impl.ts";
 import { ASK_THEMSELVES, NO_WORDS, wordsAlong, wordsShut } from "../handlers/read-words.ts";
 import { wouldRefuse } from "../handlers/would-refuse.ts";
 import { taskShared } from "../../../host/src/gateway/task-shared.ts";
@@ -131,6 +131,18 @@ test("a new task remembers what it was made from", async () => {
 });
 
 const own = (w: World, more: object = {}, who = w.agent()) => w.h.call("tasks.create", newTask({ assigned: alice, ...more }), who);
+
+test("what a task was made from can be asked, with what the tasks under it were made from", async () => {
+  const w = world();
+  const over = await w.task(false);
+  const under = (await w.h.call("tasks.create", newTask({ assigned: bot, parentTaskId: over }), as(alice))).task.id as string;
+  w.alsoShut.add(under);
+  const from = () => hostCalls["tasks.words_from"](w.h.ctxFor("tasks.get", as(alice)), { taskIds: [over] });
+  assert.deepEqual(from(), []);
+  w.read();
+  await note(w, under);
+  assert.deepEqual(from().map((r) => [r.type, r.id, r.person]), [["record", "rec_h", alice.id]]);
+});
 
 test("a task made after something closed was read stays with its chat, whatever source the agent names", async () => {
   const w = world();

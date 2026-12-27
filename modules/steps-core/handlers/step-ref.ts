@@ -26,6 +26,7 @@ export const stepRef = (env: StepEnv, node: StepNode, yesOf?: string) => {
         ...(filledByRun(node.key, node.input) ? { filled: true } : {}),
         ...(chosen ? { chosen: who(chosen) } : {}),
         ...(env.run.wrote ? { wrote: who(env.run.wrote) } : {}),
+        ...(env.run.typedBy ? { typedBy: env.run.typedBy } : {}),
         // there, also when empty: an agent had a hand in this Run, so the door notes what the step is shown (host/src/invoke.ts)
         ...(read.length > 0 || env.run.read ? { read } : {}),
       }

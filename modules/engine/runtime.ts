@@ -323,9 +323,15 @@ export function setEngineHost(h: EngineHostSeam | null): void {
     };
   }
   closeOpener = null;
+  // A server that starts after another one stopped does not ask the stopped one where a job belongs. While one is stopping the question stays, so an act still under way is held, never let through.
+  if (h !== null && host === null) bindBeforeAct(null);
   if (h === null) {
     if (host !== null) setEngineStopping(true, host.ours);
-  } else setEngineStopping(false);
+  } else {
+    setEngineStopping(false);
+    // Where a job belongs is still asked while the server stops: its turns run on for some seconds, and with nobody to ask every act is let go. So it is the next start that forgets the closed engine.
+    if (host === null) bindBeforeAct(null);
+  }
   host = h;
   building = null;
   bindRelay(h?.nodes ?? null);

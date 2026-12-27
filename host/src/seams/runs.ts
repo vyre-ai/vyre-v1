@@ -55,6 +55,8 @@ interface Plan {
   definition: { nodes: GNode[]; start?: string[] };
   /** the steps whose typed-in values an agent chose, each with that agent */
   wrote?: Record<string, NonNullable<PlanLink["chosenBy"]>>;
+  /** the steps an agent wrote, also after a person's yes: only for whose words a message holds */
+  typedBy?: Record<string, string>;
   /** this version was saved after the save check existed */
   checked?: boolean;
   /** a person wrote every step and no agent started the Run */
@@ -574,6 +576,7 @@ export function createRunsHost(d: {
             ...(typeof p.link.depth === "number" ? { depth: p.link.depth } : {}),
             ...(p.link.chosenBy ? { chosenBy: p.link.chosenBy } : {}),
             ...(wrote ? { wrote } : {}),
+            ...(p.typedBy?.[node.id] ? { typedBy: p.typedBy[node.id] } : {}),
             ...(read ? { read } : {}),
             ...(p.definition.ai && (p.definition.ai.keyId || p.definition.ai.backupKeyId)
               ? { ai: p.definition.ai }

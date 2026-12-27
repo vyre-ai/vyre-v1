@@ -2657,6 +2657,7 @@ export function createInvoke(deps: InvokeDeps): Invoke {
       principal: seed.principal,
       ...(seed.actingFor ? { actingFor: seed.actingFor } : {}),
       ...(byAgent !== undefined ? { byAgent } : {}),
+      ...(seed.step?.typedBy !== undefined ? { typedBy: seed.step.typedBy } : {}),
       ...(seed.step?.read?.length ? { stepRead: seed.step.read } : {}),
       trace,
       ...(seed.once !== undefined ? { once: seed.once } : {}),

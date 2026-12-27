@@ -22,7 +22,7 @@
     "automations.draft.propose@1": "53baa1d749219db78ad84889afa29da09068fd97da23d797546959f1f4161b51",
     "automations.draft.save@1": "ba2669d9d9a23ec776e02e248e37d18351c4ee9059a3e357d347f6e88dc9fc61",
     "automations.draft_connector@1": "f6b2bc438ddb4f6b00b08e9a40c6db7eae5ef000a6efe1f72578b4eff3b3253a",
-    "automations.fire@1": "660bdd8590f4800bfc9dd8c13d8dc0c52b20e1ad75e30a68165b20ec55e8e780",
+    "automations.fire@1": "4988e08c338be7e3c908ec66bcc641ce090b5f9cc090723139ee50b46b23dba1",
     "automations.followers.add@1": "75be240d07c6ef2b183dfdc61d9b9a33aad5cb8d85f87ebe0691dab9f2d372e1",
     "automations.followers.remove@1": "d8df8764e0b11403c36fa1708c0f6e1af86dfaa50f4c1f3aac9e6e3f8607175f",
     "automations.get@1": "5e859e50d22c13e05b516d08959de418a45441d195b56115e4b0e1e56a12cb0a",
@@ -92,6 +92,7 @@
   },
   "events": {
     "automation.alerts_changed": "5ae588103dd686cb136d1644c2672fbbc16d035339224eae02fb79c0d8a8d496",
+    "automation.answered": "8cdbcf55adca42fdfaa6bbc0309f35dd2a041d462bf429a0653ebb3b48eda45e",
     "automation.copied": "37839c25e47478f88679ebaec26d2ffbaddd4ef19b8ac5893c3fe586ae9ef0a6",
     "automation.created": "73b74458cdf67375783eeaace3b99a458b3d7171e36922f453fecdf3a336efea",
     "automation.deleted": "79bd0a2a8399799cb30a8c4cc1023840d7c5da30a6dd79f05db8cefc6ac68c4f",

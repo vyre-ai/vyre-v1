@@ -1,7 +1,6 @@
 // An app from outside, such as Claude Code, on the Forum of a booted Space: before it has a job it reads what the person who connected it may read, never a post only for one person, and it can
 // answer in the chat's project once it took a job there. It never posts wider than that.
 import assert from "node:assert/strict";
-import { bindBeforeAct } from "../agent/src/tools/home-gate.ts";
 import { expectStatus } from "../golden/steps/02-space.ts";
 import { Client, signIn, withOutsideSpace } from "./support/outside-client.ts";
 
@@ -71,7 +70,6 @@ withOutsideSpace(
     };
     await onlyItsChat("in its job");
     await s.restart();
-    bindBeforeAct(null); // a real restart is a new process: the closed engine of the old one is not asked where a job belongs
     c.url = `${s.d.url}/mcp`;
     // the test Vyre comes back on another port; the app still calls the address it signed in at, the only one its sign-in counts for
     c.extra = { host: new URL(mcp).host };

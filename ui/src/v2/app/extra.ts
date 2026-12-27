@@ -11,7 +11,7 @@ const P = (d: string): string => `<svg class="ic" viewBox="0 0 16 16" fill="none
 const CHECK = P('<path d="M3.5 8.4l2.9 2.9 6-6.6"/>');
 const LOCK = P('<rect x="3.5" y="7" width="9" height="6.5" rx="1.6"/><path d="M5.5 7V5.2a2.5 2.5 0 015 0V7"/>');
 const SPIN = '<span class="spin" style="width:13px;height:13px"></span>';
-const face = (k: string, s = 18, state = "idle"): string => `<span class="vf" data-agent="${esc(k)}" data-size="${s}" data-state="${esc(state)}" style="--s:${s}px">${faceSvg(k, s, state === "working" ? "working" : "idle")}</span>`;
+const face = (k: string, s = 18, state = "idle"): string => `<span class="vf v2-faces" data-agent="${esc(k)}" data-size="${s}" data-state="${esc(state)}" style="--s:${s}px">${faceSvg(k, s, state === "working" ? "working" : "idle")}</span>`;
 
 const PLANS: Record<string, number> = { Starter: 9, Team: 29, Business: 59 };
 const DCOLS: [DealCol, string][] = [["demo", "Demo done"], ["proposal", "Proposal"], ["closing", "Closing"], ["won", "Won"]];

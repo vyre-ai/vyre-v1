@@ -171,6 +171,7 @@ export function installStage(app: App): void {
     if (!surface) setHtml(mountEl, `<p class="x7-scre x7-quiet">${esc(p.surface)}</p>`);
     /* mounted on the whole of it first, so that Back inside the window has somewhere to go */
     if (p.at) surface?.update({ id: p.at, ...(p.view === "work" ? { view: p.view } : {}) });
+    if (p.spot) surface?.update({ spot: p.spot });
     const l: Live = { pane: p, article, mount: mountEl, surface };
     app.live.set(p.key, l);
     followWords(app, l);

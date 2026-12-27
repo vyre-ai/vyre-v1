@@ -132,6 +132,10 @@ export const FAILURE_WORDS: Readonly<Record<string, Why>> = {
     "Ask the agent to compact the goal chat.",
   ),
   "validation.not_found": W("other", "Something it works on is not there any more."),
+  "run.hand_in_refused": W(
+    "other",
+    "The agent used something that not everyone who can open its work may see. Let them open it, or leave it out of the job.",
+  ),
   agent_paused: W("other", "This agent is paused, so it did not answer.", "Resume the agent from its page."),
   agent_owner_left: W(
     "other",

@@ -95,9 +95,10 @@ Requires: chat, files, forms, github, journeys, mail, meetings, records, runs, t
 - [automations.why_not](../capabilities/automations.why_not.md): Why Automations did not run for a record, and what stopped each
 - [automations.would_run](../capabilities/automations.would_run.md): How often it would have started last week
 
-## Events (24)
+## Events (25)
 
 - [automation.alerts_changed](../events/automation.alerts_changed.md): Error alerts and the escalation chain changed
+- [automation.answered](../events/automation.answered.md): A run of an automation that is on ended well and its last step was an AI: its answer goes into a chat. The words are not in here, they stay with the run
 - [automation.copied](../events/automation.copied.md): A Space Automation was copied to a Personal Automation
 - [automation.created](../events/automation.created.md): An Automation was created (Personal)
 - [automation.deleted](../events/automation.deleted.md): An Automation moved to Trash

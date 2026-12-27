@@ -1,6 +1,7 @@
 // The room's queries and actions mapped to what the product answers today (threads.*, chat.*, engine.*), for the shared live provider (ui/src/v2/provider).
 // In 1.0 a thread is a chat and a project is the scope those chats carry. A name with no mapping is "not available yet" (GAPS.md): the provider answers null or refuses, and the room says so.
 // Times stay as milliseconds here; the room writes "Today" and "9:41 AM" from them with the host's clock and the Space's time zone, so nothing here reads a clock.
+import { jobOf } from "../../../../lib/job-brief.ts";
 import { homeSayMap } from "../home-say.ts";
 import { isFreshLine } from "../fresh.ts";
 import { invitedOf } from "./invited.ts";
@@ -16,6 +17,7 @@ import { accessActs, needAccess } from "./access-live.ts";
 import { needMessage, newestNeeds } from "./needs.ts";
 import { needActs, needKey } from "./needs-live.ts";
 import { unseenLine } from "./unseen.ts";
+import { SHUT, filesOf, madeLine, madeOf } from "./made.ts";
 import { named, nameless, openedOf, withNames } from "./openline.ts";
 import { withReplies } from "./replies.ts";
 import { jobActs, withJobs } from "./job-live.ts";
@@ -68,6 +70,9 @@ export function messageOf(r: Row): Message {
   // a line about a thread opens it; someone who may not read that thread gets the words alone (the server says which, in the card's reach)
   const about = (r.blocks ?? []).map((b) => (b.type === "link_card" ? obj(b.data) : {})).find((d) => obj(d["target"])["type"] === "thread");
   if (about) return { k: "line", ...base, text: r.body, ...(about["reach"] === "none" ? {} : { thread: str(obj(about["target"])["id"]) }) };
+  // Vyre's own line about a file or a task opens it
+  const thing = (r.blocks ?? []).map(madeOf).find((m) => m !== null);
+  if (thing) return { k: "line", ...base, ...madeLine(thing, r.body) };
   // a side question that was kept: the question and its answer are for everyone, under the one who kept it
   const kept = (r.blocks ?? []).map((b) => (b.type === "link_card" ? obj(b.data) : {})).find((d) => d["lead"] === "Aside" && str(d["body"]) !== "");
   if (kept) return { k: "m", ...base, by: r.author.id, text: `Side question: ${str(kept["title"])}\n\n${str(kept["body"])}` };
@@ -104,8 +109,9 @@ export function messagesOf(r: Row): Message[] {
   // only the message a chat begins with: anyone can type these words later on
   const old = r.kind === "text" && r.threadSeq === 1 && r.author.kind === "person" ? oldWords(r.body) : undefined;
   if (old) return [{ k: "old", id: r.messageId, day: "", at: "", ts: r.createdAt, by: r.author.id, text: r.body, old }];
+  if (r.kind === "text" && r.author.kind === "person" && (r.blocks ?? []).some((b) => b.type === "job_brief")) return [{ k: "brief", id: r.messageId, day: "", at: "", ts: r.createdAt, by: r.author.id, text: r.body, goal: jobOf(r.blocks ?? []) }];
   // a message of files alone has no words and is still a message
-  const out: Message[] = r.body.trim() === "" && !r.attachments?.length && (r.kind === "text" || r.kind === "agent") ? [] : [messageOf(r)];
+  const out: Message[] = r.body.trim() === "" && !filesOf(r).length && (r.kind === "text" || r.kind === "agent") ? [] : [messageOf(r)];
   for (const b of r.blocks ?? []) {
     if (b.type === "plan") out.push(planMessage(b, { id: r.messageId, day: "", at: "", ts: r.createdAt }, r.author.id));
     if (b.type === "question") out.push(questionMessage(b, { id: r.messageId, day: "", at: "", ts: r.createdAt }, r.author.id));
@@ -113,6 +119,13 @@ export function messagesOf(r: Row): Message[] {
     const need = needMessage(b, at, r.author.id) ?? accessMessage(b, at, r.author.id);
     if (need) {
       out.push(need);
+      continue;
+    }
+    const made = madeOf(b);
+    if (made) {
+      const words = r.kind === "text" || r.kind === "agent";
+      // a file under somebody's words is its card (withFiles); Vyre's own line has said it above
+      if (!(words ? made.kind === "file" : r.body.trim() !== "")) out.push({ k: "line", id: r.messageId + ":" + b.id, day: "", at: "", ts: r.createdAt, ...madeLine(made) });
       continue;
     }
     if (b.type !== "turn_status") {
@@ -222,7 +235,8 @@ async function withFiles(client: LiveClient, rows: Row[], messages: Message[]): 
       return { kind: "file", name: "File", meta: "" };
     }
   };
-  const files = new Map(await Promise.all(rows.filter((r) => r.attachments?.length).map(async (r) => [r.messageId, await Promise.all(r.attachments.map(card))] as const)));
+  const one = (f: { id: string; shut: boolean }): Block | Promise<Block> => (f.shut ? { kind: "file", name: SHUT.file, meta: "" } : card(f.id));
+  const files = new Map(await Promise.all(rows.filter((r) => filesOf(r).length).map(async (r) => [r.messageId, await Promise.all(filesOf(r).map(one))] as const)));
   return messages.map((m) => (m.k === "m" && files.has(m.id) ? { ...m, blocks: [...(m.blocks ?? []), ...(files.get(m.id) ?? [])] } : m));
 }
 
@@ -245,7 +259,7 @@ const threadOut: NonNullable<LiveMap["out"]> = (raw, i, _also, call, client) => 
   const messages = shown(rows);
   // the thread's own row (name, faces) is filled in by the room from the thread list
   const view: ThreadView = { thread: { id: str(obj(i)["thread"]), name: "", status: "active", state: "", faces: [], moved: "" }, messages, ...(out.hasMore && rows[0] ? { older: rows[0].threadSeq } : {}) };
-  const filed = client && rows.some((r) => r.attachments?.length) ? withFiles(client, rows, messages) : null;
+  const filed = client && rows.some((r) => filesOf(r).length) ? withFiles(client, rows, messages) : null;
   // an "Opened" line that came without the file's name reads it
   const full = client && messages.some(nameless) ? Promise.resolve(filed ?? messages).then((m) => withNames(client, m)) : filed;
   if (!call) return full ? full.then((m) => ({ ...view, messages: m })) : view;

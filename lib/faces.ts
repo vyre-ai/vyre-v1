@@ -43,11 +43,15 @@ export function recipeOf(seed: string): Recipe {
 
 const same = (a: Recipe, b: Recipe): boolean => a.shape === b.shape && a.colour === b.colour && a.feature === b.feature;
 
-/** The face for a new agent: made from its name, in `colour` when its team has one, and unlike every face in `taken`. Once all of a colour are used, the next colour is used. */
+/** The face for a new agent: made from its name, in `colour` when its team has one (else a colour fewest wear), and unlike every face in `taken`. Once all of a colour are used, the next colour is used. */
 export function newFace(name: string, taken: readonly string[], colour?: string): Recipe {
   const seen = taken.map(recipeOf);
   const h = hashOf(name.trim().toLowerCase());
-  const want = colour !== undefined && COLOUR_NAMES.includes(colour) ? colour : MADE_COLOURS[(h >>> 3) % MADE_COLOURS.length]!;
+  const from = (h >>> 3) % MADE_COLOURS.length;
+  const wearers = (c: string): number => seen.filter((s) => s.colour === c).length;
+  // the name's own colour first, then the others in order; the sort keeps that order among colours worn equally often
+  const fewest = [...MADE_COLOURS.slice(from), ...MADE_COLOURS.slice(0, from)].sort((a, b) => wearers(a) - wearers(b))[0]!;
+  const want = colour !== undefined && COLOUR_NAMES.includes(colour) ? colour : fewest;
   const colours = [want, ...MADE_COLOURS.filter((c) => c !== want)];
   const pairs = SHAPE_NAMES.length * FEATURE_NAMES.length;
   for (const c of colours)

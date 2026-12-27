@@ -8,6 +8,8 @@
 import { orderedBy } from "./home-order.ts";
 import { FOR_AGENT } from "./post.ts";
 import { theirMain } from "./agent-main.ts";
+import { earlierTalk } from "./earlier-talk.ts";
+import { followWords } from "./fresh-context.ts";
 import { heldAmong, onHold } from "../../../packages/contracts/src/legal-hold.ts";
 import { refuseClosedWords } from "./card-check.ts";
 import { threadHoldItem } from "./holds.ts";
@@ -179,6 +181,7 @@ export async function edit(ctx: ChatCtx, input: { threadId: string; messageId: s
     now,
     m.id,
   );
+  followWords(ctx, m, input.body);
   ctx.emit("message.edited", t.id, { messageId: m.id, threadId: t.id });
   return { message: messageOut(messageBy(ctx.db, m.id)!, enc, askerOf(ctx)) };
 }
@@ -187,7 +190,7 @@ export async function deleteMessage(ctx: ChatCtx, input: { threadId: string; mes
   const t = openThread(ctx, input.threadId);
   // A repeat finds the row already marked and answers the same.
   const row = (
-    ctx.db.all("SELECT thread, author, deleted_at, createdAt FROM chat_message WHERE id = ?", input.messageId) as Row[]
+    ctx.db.all("SELECT thread, author, body, deleted_at, createdAt FROM chat_message WHERE id = ?", input.messageId) as Row[]
   )[0];
   // a message from before the caller's reading floor is not found, not "yours to delete": the answer must not tell that it is there
   if (!row || String(row["thread"]) !== t.id || Number(row["createdAt"] ?? 0) < readFloor(ctx, t))
@@ -207,6 +210,7 @@ export async function deleteMessage(ctx: ChatCtx, input: { threadId: string; mes
     input.messageId,
   );
   forgetMentions(ctx, { message: input.messageId });
+  followWords(ctx, { id: input.messageId, thread: t.id, body: String(row["body"]) }, null);
   ctx.emit("message.deleted", t.id, { messageId: input.messageId, threadId: t.id });
   // memory (rule 9): what it derived from this message goes with it. A memory that cannot be reached now is not a reason to keep the message from being deleted; the failure is logged.
   if (ctx.call) {
@@ -307,6 +311,7 @@ export async function recent(ctx: ChatCtx, input: { filter?: "all" | "unread" | 
   const whole = seesSpace(ctx);
   const shut = closedSeats(ctx, asker);
   const mains = new Map<string, string | null>();
+  const lines: Array<{ row: Record<string, unknown>; kind: string; body: string; blocks?: unknown }> = [];
   for (const r of threads) {
     if (shut.has(String(r["id"]))) continue;
     const t = threadBy(ctx.db, String(r["id"]));
@@ -347,15 +352,21 @@ export async function recent(ctx: ChatCtx, input: { filter?: "all" | "unread" | 
     const one = t.kind === "chat" && agents.length === 1 && people.every((p) => p === asker) ? agents[0]! : undefined;
     if (one) {
       if (!mains.has(one)) mains.set(one, theirMain(ctx, asker, one));
-      if (mains.get(one) === t.id) row["mainWith"] = one;
+      if (mains.get(one) === t.id) {
+        row["mainWith"] = one;
+        const before = earlierTalk(ctx, t.id, readFloor(ctx, t)); // a sealed chat is never a main one, so its names never come here
+        if (before && before.title !== row["title"]) row["before"] = before;
+      }
     }
     // A sealed thread holds ciphertext: no preview of it.
     if (last && last.body.trim() !== "" && encOf(ctx.db, t) === 0) {
-      row["preview"] = last.body.trim().slice(0, PREVIEW);
+      lines.push({ row, kind: last.kind, body: last.body, blocks: last.blocks });
       row["previewBy"] = last.author;
     }
     rows.push({ lastAt, row, archived: mine.has(t.id) });
   }
+  // the newest line can name a task or a file the asker may not open: one check for the whole list
+  for (const l of await attachReach(ctx, lines)) l.row["preview"] = l.body.trim().slice(0, PREVIEW);
   rows.sort((a, b) => b.lastAt - a.lastAt);
   const today = Math.floor(ctx.now() / DAY) * DAY;
   const out = {

@@ -83,13 +83,22 @@ t("a chosen file can be taken out, and does not follow to another post", () =>
     assert.deepEqual(await chips(h), [], "who can open it may differ on another post");
   }));
 
-t("where files cannot go, the plus says so instead of doing nothing", () =>
+t("where files cannot go, the box has no plus, and a file pasted there is refused in words", () =>
   withShell(async (h) => {
+    const plus = () => h.page.isVisible('[data-act="plus"]');
+    assert.equal(await plus(), true, "Home takes files");
     await h.page.click('.x7-wall [data-act="open-tool"][data-k="team"]');
-    await h.page.click('[data-act="plus"]');
+    await h.page.waitForSelector('[data-act="plus"]', { state: "hidden" });
+    await h.page.$eval(".x7-field", (field) => {
+      const data = new DataTransfer();
+      data.items.add(new File(["x"], "plan.txt"));
+      field.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+    });
     assert.match((await h.page.textContent(".x7-askn")) ?? "", /Files can't be added here/);
     await h.page.click(".sg-ph [data-act=\"close\"]");
     await h.page.waitForSelector(".x7-askn", { state: "detached" });
+    await h.page.waitForSelector('[data-act="plus"]');
+    assert.equal(await plus(), true, "back on Home the plus is there again");
   }));
 
 const words = (h: Harness) => h.page.getAttribute(".x7-field", "placeholder");

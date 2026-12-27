@@ -3,6 +3,7 @@
 // session ids (forgetSessions); and it follows the chat: an edited message reads as edited, a deleted one is gone, and a summary that held one is not used again.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { ENGINE_LISTED } from "../../../agent/src/mcp/server.ts";
 import { BLOB_OVER, appendRows, forgetSessions, loadRows, logStore, resumeId, saveResumeId } from "../cli-sessions.ts";
 import { harness, NOW, openRaw } from "../fixtures/harness.ts";
 import type { Db } from "../projections.ts";
@@ -297,3 +298,30 @@ test("a person's message equal to the agent's chat_post body changes nothing: on
   assert.deepEqual([forged.notes, forged.logs.rebuilt.untrusted], [["rebuilt"], 1], "an agent message the log never said is not trusted, whatever a person typed");
 });
 
+
+// Claude keeps what it was told about Vyre's tools inside its own copy of a chat. A chat begun with another tool list is told on resume that the missing ones "are no longer available (their MCP
+// server disconnected)", and the agent then says its connection dropped (tried with Claude Code 2.1.316, 27 Dec 2026). So such a copy is not gone on from: the chat starts a new one from Vyre's rows.
+test("a Claude chat begun before the tool list changed starts fresh once, and is then gone on from again", () => {
+  const h = harness();
+  const claude = { ...key, driver: "claude_code" };
+  const codex = { ...key, driver: "codex" };
+  // the table as it was, with the chats of an earlier version in it
+  h.db.run("DROP TABLE IF EXISTS engine_cli_sessions");
+  h.db.run("CREATE TABLE engine_cli_sessions (thread_id TEXT NOT NULL, agent_id TEXT NOT NULL, person TEXT NOT NULL DEFAULT '', driver TEXT NOT NULL, session_id TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (thread_id, agent_id, driver))");
+  for (const [driver, id] of [["claude_code", "sess_old"], ["codex", "sess_codex"]])
+    h.db.run("INSERT INTO engine_cli_sessions (thread_id, agent_id, driver, session_id, at) VALUES (?, ?, ?, ?, ?)", key.threadId, key.agentId, driver!, id!, NOW);
+  assert.equal(resumeId(h.db, claude), null, "the old copy is not gone on from");
+  assert.equal(resumeId(h.db, codex), "sess_codex", "other engines go on as before");
+  saveResumeId(h.db, claude, "sess_new", NOW);
+  assert.equal(resumeId(h.db, claude), "sess_new", "a chat begun now is gone on from");
+});
+
+test("no tool leaves the list a Claude chat was begun with unless old chats are started fresh", () => {
+  const since = [
+    "tool_search", "load_skill", "ask_question", "tasks_list", "tasks_create", "tasks_my_work", "tasks_needs_you", "schema_describe", "schema_apply", "records_query", "records_create",
+    "memory_search", "memory_remember", "calendar_list_events", "files_tree", "files_create", "files_folder_create", "files_list", "files_read", "files_write", "tasks_get", "tasks_update",
+    "projects_list", "mail_message_search", "mail_message_get", "run_script", "artifact_publish", "search_query", "vault_connect", "message_person", "people_status", "task_submit", "task_ask",
+    "models_for_helpers", "helper_note",
+  ];
+  assert.deepEqual(since.filter((name) => !ENGINE_LISTED.includes(name)), [], "a name left the list: raise CLAUDE_SHAPE in cli-sessions.ts, then take the name out here");
+});

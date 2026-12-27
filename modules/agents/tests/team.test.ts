@@ -1,5 +1,6 @@
 // Who an agent is in the team: no two faces alike, one colour per team, what it was taught can be taken back, and a new one is drafted from a sentence without making anything.
 import test from "node:test";
+import { MADE_COLOURS, faceSeed, newFace } from "../../../lib/faces.ts";
 import assert from "node:assert/strict";
 import { handlers } from "../impl.ts";
 import { codeOf, contractErrors, harness, MAYA } from "../fixtures/harness.ts";
@@ -134,4 +135,21 @@ test("the AI is asked what the agent does, and an answer with no job in it leave
   assert.equal(d.drafted, false);
   assert.match(asked.system, /what this teammate does/);
   assert.doesNotMatch(asked.system, /when to use/);
+});
+
+test("a new agent without a team gets a colour nobody wears yet, while there is one", () => {
+  const taken: string[] = [];
+  for (const name of ["Clara", "Penny", "Scout", "Ada", "Milo", "June", "Otto", "Vera", "Hugo", "Lina", "Nils", "Pia"]) taken.push(faceSeed(newFace(name, taken)));
+  assert.equal(new Set(taken.map((f) => recipeOf(f).colour)).size, MADE_COLOURS.length);
+});
+
+test("a face that another agent already wears is not given twice, also when the page sends it", async () => {
+  const hn = harness();
+  const first = await make(hn, "Ada");
+  // the same face again: an agent this person can not see, or a second open tab
+  const second = await make(hn, "Bo", { face: first.face });
+  assert.notEqual(look(second.face), look(first.face));
+  assert.equal(recipeOf(second.face).colour, recipeOf(first.face).colour);
+  const free = faceSeed(newFace("Cy", [first.face, second.face]));
+  assert.equal((await make(hn, "Cy", { face: free })).face, free, "a free face is kept as sent");
 });

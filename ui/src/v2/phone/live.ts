@@ -50,6 +50,7 @@ const shellProjects = get(shellMaps, 'shell.projects');
 const shellAsks = get(shellMaps, 'shell.asks');
 const roomThreads = get(roomMaps, 'room.threads');
 const roomThread = get(roomMaps, 'room.thread');
+const roomOlder = get(roomMaps, 'room.older');
 const roomBrief = get(roomMaps, 'room.brief');
 
 export const cardOf = (p: Project): Card => ({ ...(p.traj ? { series: p.traj } : {}), ...(p.ask ? { ask: { id: p.ask.id, q: p.ask.text } } : {}), ...(moneyOf(p) ? { spend: moneyOf(p) } : {}), id: p.id, ...(p.projectId ? { projectId: p.projectId } : {}), n: p.title, ...(p.word ? { word: true, num: p.word } : { num: p.num }), of: p.of, st: p.trend, now: p.line, ...(p.draft ? { draft: true } : {}), ...(p.missed ? { missed: true } : {}), ...(counted(p) ? { facts: p, word: false, st: state(p) } : {}) });
@@ -96,7 +97,17 @@ const askOf = (a: Ask, kind?: string): AskFull => ({
   done: 'Done.',
   // as on a computer (asksOf): a request that must be read whole is opened, never answered here
   ...(a.opens ? { ch: [], reply: 'none' as const, open: { kind: a.opens.kind as 'chat' | 'loop', id: a.opens.id }, ...(a.no ? { later: a.no.label } : {}) } : {}),
-  ...(a.readIn && (a.readIn.threadId || a.kind !== 'answer') ? { ch: [], reply: 'none' as const, open: a.readIn.threadId ? { kind: 'chat' as const, id: a.readIn.threadId } : { kind: 'project' as const, id: a.project } } : {}),
+  ...(a.readIn && (a.readIn.threadId || a.kind !== 'answer') ? { ch: [], reply: 'none' as const, open: a.readIn.threadId ? { kind: 'chat' as const, id: a.readIn.threadId } : { kind: 'project' as const, id: a.project }, ...(a.no && a.kind !== 'work' ? { later: a.no.label } : {}) } : {}),
+  // an agent's question with its own answers is answered here, as on a computer; its chat stays one press away
+  ...(a.choices
+    ? {
+        ch: a.choices.map((c): [string, string] => [c.label, c.detail ?? '']),
+        keys: a.choices.map((c) => c.key),
+        reply: 'none' as const,
+        ...(a.readIn?.threadId ? { open: { kind: 'chat' as const, id: a.readIn.threadId } } : {}),
+        ...(a.no ? { later: a.no.label } : {}),
+      }
+    : {}),
 });
 
 const rowOf = (t: RoomThread): ThreadRow => ({ id: t.id, n: t.name, who: t.faces, ...(t.people ? { people: t.people } : {}), line: t.state, at: t.moved, st: t.status === 'done' ? 'done' : t.status === 'needs' ? 'needsYou' : 'active', q: t.question ?? '', asks: [], live: null, only: null });
@@ -113,6 +124,7 @@ export const msgOf = (m: Message): Msg => {
   if (m.k === 'note') return m.fresh ? { k: 'fresh', name: nameAbove(m.text) } : { k: 'note', t: m.text };
   if (m.k === 'ask') return { k: 'ask', ask: m };
   if (m.k === 'job') return { k: 'job', job: m };
+  if (m.k === 'brief') return { k: 'brief', brief: m };
   if (m.k === 'old') return { k: 'old', id: m.id, by: m.by, t: m.text, old: m.old };
   return { k: 'note', t: m.k === 'ref' ? m.text : '' };
 };
@@ -257,6 +269,14 @@ export const maps: LiveMaps = {
       input: (i: unknown) => roomBrief.input!({ thread: str(rec(i)['id']).split(':')[1] ?? '' }),
       out: roomBrief.out!,
     },
+    'phone.older': {
+      cap: roomOlder.cap,
+      ...(roomOlder.input ? { input: roomOlder.input } : {}),
+      out: async (raw, i, also, call, client) => {
+        const r = (await through(roomOlder, raw, i, also, call, client)) as { messages: Message[]; before: number | null };
+        return { messages: r.messages.map(msgOf), before: r.before };
+      },
+    },
     'phone.thread': {
       cap: roomThread.cap,
       gone: SHUT_VIEW,
@@ -264,7 +284,7 @@ export const maps: LiveMaps = {
       out: async (raw, i, also, call, client): Promise<Thread> => {
         const [pid = '', tid = ''] = str(rec(i)['id']).split(':');
         const v = await through(roomThread, raw, { thread: tid }, also, call, client) as ThreadView;
-        return { project: { id: pid, n: pid }, thread: { ...rowOf(v.thread), id: tid }, messages: v.messages.map(msgOf) };
+        return { project: { id: pid, n: pid }, thread: { ...rowOf(v.thread), id: tid }, messages: v.messages.map(msgOf), ...(v.older !== undefined ? { older: v.older } : {}) };
       },
     },
     // a project's own chats, asked for by project: the newest 100, not the Space's newest 40 filtered
@@ -389,7 +409,9 @@ export const maps: LiveMaps = {
       input: (i) => {
         const k = answersOf(str(rec(i)['kind']));
         const own = str(rec(i)['key']);
-        return { taskId: str(rec(i)['id']), ...(rec(i)['no'] === true ? noOf(i) : { action: own || k.yes }) };
+        const pick = str(rec(i)['pick']);
+        const note = own === 'dismiss' ? str(rec(i)['note']) : '';
+        return { taskId: str(rec(i)['id']), ...(rec(i)['no'] === true ? noOf(i) : { action: own || k.yes }), ...(pick ? { answer: { keys: [pick] } } : {}), ...(note ? { note } : {}) };
       },
       out: () => ({ ok: true, done: 'Done.' }),
     },

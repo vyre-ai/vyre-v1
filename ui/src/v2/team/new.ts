@@ -25,6 +25,8 @@ interface Person {
   team: string;
   /** the colour a person picked; "" leaves it to the team or the name */
   colour: string;
+  /** the name the face was drawn from when the page opened, so typing another name does not change the face */
+  seed: string;
   instructions: string;
   onlyMe: boolean;
   drafted: boolean;
@@ -47,15 +49,16 @@ export const sentenceOf = (e: unknown): string => {
 };
 const newKey = (now: number): string => `agent.${now.toString(36)}.${Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("")}`;
 
-/** The face the server will give: made from the name, in the team colour (modules/agents/handlers/team.ts faceFor). */
+/** The face the new agent is made with: in the team colour, or one nobody wears yet (as modules/agents/handlers/team.ts faceFor picks it). */
 function faceOf(x: Person, members: readonly Member[]): string {
   let colour: string | undefined = x.colour || undefined;
   if (!colour && x.team) {
     const mate = members.find((m) => m.team !== undefined && teamKey(m.team) === teamKey(x.team));
     const worn = new Set(members.filter((m) => m.team !== undefined).map((m) => recipeOf(m.face).colour));
-    colour = mate ? recipeOf(mate.face).colour : HUES.find((h) => !worn.has(h));
+    const taken = new Set(members.map((m) => recipeOf(m.face).colour));
+    colour = mate ? recipeOf(mate.face).colour : (HUES.find((h) => !taken.has(h)) ?? HUES.find((h) => !worn.has(h)));
   }
-  return faceSeed(newFace(nameFor(x), members.map((m) => m.face), colour));
+  return faceSeed(newFace(x.seed, members.map((m) => m.face), colour));
 }
 
 export function mountNew(box: HTMLElement, ctx: SurfaceCtx, o: { members: readonly Member[]; made(id: string, name: string): void; join(): void }): Child {
@@ -215,7 +218,8 @@ export function mountNew(box: HTMLElement, ctx: SurfaceCtx, o: { members: readon
       if (gone) return;
       // a role nobody drafted is the sentence itself, which is never a name
       const name = suggestName(`${sentence} ${d.role}`, o.members.map((m) => m.name), d.drafted ? d.role : "");
-      x = { name, role: d.role, team: d.team ?? "", colour: "", instructions: d.instructions ?? "", onlyMe: false, drafted: d.drafted, similar: d.similar, said: sentence, key: newKey(ctx.now()) };
+      x = { seed: "", name, role: d.role, team: d.team ?? "", colour: "", instructions: d.instructions ?? "", onlyMe: false, drafted: d.drafted, similar: d.similar, said: sentence, key: newKey(ctx.now()) };
+      x.seed = nameFor(x);
       busy = false;
       kept = "";
       go(2);
@@ -241,7 +245,7 @@ export function mountNew(box: HTMLElement, ctx: SurfaceCtx, o: { members: readon
     error = "";
     failed = false;
     draw();
-    const input: NewAgent = { name: p.name, role: p.role, ...(p.colour ? { face: faceOf(p, o.members) } : {}), ...(p.team ? { team: p.team } : {}), ...(p.instructions ? { instructions: p.instructions } : {}), ...(p.onlyMe ? { onlyMe: true } : {}), key: p.key };
+    const input: NewAgent = { name: p.name, role: p.role, face: faceOf(p, o.members), ...(p.team ? { team: p.team } : {}), ...(p.instructions ? { instructions: p.instructions } : {}), ...(p.onlyMe ? { onlyMe: true } : {}), key: p.key };
     try {
       const made = (await ctx.data.act("team.create", input)) as { id: string };
       if (!gone) o.made(made.id, input.name);

@@ -54,3 +54,7 @@ test("a model that cannot run has its own sentence, and is retried like before",
   assert.equal(why.fix, "Choose another model.");
   assert.equal(why.cause, "other");
 });
+
+test("a refused hand-in tells the person what to change", () => {
+  assert.equal(failureClause("run.hand_in_refused"), "the agent used something that not everyone who can open its work may see. Let them open it, or leave it out of the job");
+});

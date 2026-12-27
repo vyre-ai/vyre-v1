@@ -93,6 +93,7 @@ test("the step makes a work task for its agent, with the brief as its first note
   assert.equal(calls(h, "threads.set_mode")[0]!.input.mode, "auto");
   assert.equal(calls(h, "chat.post")[0]!.input.threadId, "thr_w1");
   assert.equal(calls(h, "chat.post")[0]!.input.body, notes.brief, "the brief is the first thing in the task's thread");
+  assert.deepEqual(calls(h, "chat.post")[0]!.input.blocks, [{ type: "job_brief", v: 1, data: { goal: "Draft the engagement letter for Dana.\nKeep it to one page." } }], "marked as a job, not as typed words");
 });
 
 test("the assigned seat of the step wins over the agent, and a step with neither is refused", async () => {

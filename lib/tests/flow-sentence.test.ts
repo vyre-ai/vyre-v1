@@ -147,3 +147,10 @@ test("a step title is shortened in linear time, whatever hostile text it holds, 
   assert.equal(withoutTrailingParen("(only)"), "");
   assert.equal(trimEndChars("Send it.:;", ".:;"), "Send it");
 });
+
+test("a step title that starts with the agent's name keeps the name's capital", () => {
+  assert.equal(
+    flowSentence({ triggers: [{ key: "button" }], nodes: [{ id: "s", key: "ai", title: "Scout lists the hearings", input: { agentId: "Scout" } }] }),
+    "When someone presses its button, Scout lists the hearings.",
+  );
+});

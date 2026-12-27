@@ -84,7 +84,7 @@ test("another person's own agent does not get the turn by an answer", async () =
 
 test("what an agent posts, or fills in for a person, names nobody by itself", async () => {
   const { hn, id, draft } = await room();
-  for (const ctx of [hn.agent(INTAKE), { ...hn.ctx, byAgent: INTAKE } as Harness["ctx"]]) {
+  for (const ctx of [hn.agent(INTAKE), { ...hn.ctx, byAgent: INTAKE } as Harness["ctx"], { ...hn.ctx, typedBy: INTAKE } as Harness["ctx"]]) {
     await h["chat.post"]!(ctx, { threadId: id, body: "Agreed", replyTo: draft.id, idempotencyKey: k() });
     assert.deepEqual(told(hn).mentions, []);
   }

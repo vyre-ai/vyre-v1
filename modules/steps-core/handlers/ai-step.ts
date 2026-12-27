@@ -361,7 +361,9 @@ async function taskStep(env: StepEnv, node: StepNode, cfg: Rec, call: StepCall, 
       await soft(() =>
         env.ctx.call!("threads.set_mode", { threadId, mode: "auto", idempotencyKey: `${call.key}:mode` }),
       );
-      await soft(() => env.ctx.call!("chat.post", { threadId, body: brief, idempotencyKey: `${call.key}:brief` }));
+      // marked as a job, so the chat shows it as one and not as something the person typed
+      const blocks = [{ type: "job_brief", v: 1, data: { goal } }];
+      await soft(() => env.ctx.call!("chat.post", { threadId, body: brief, blocks, idempotencyKey: `${call.key}:brief` }));
     }
     return waiting;
   }

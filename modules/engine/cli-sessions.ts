@@ -24,6 +24,11 @@ function ensure(db: Db): void {
   db.run(
     "CREATE TABLE IF NOT EXISTS engine_cli_sessions (thread_id TEXT NOT NULL, agent_id TEXT NOT NULL, person TEXT NOT NULL DEFAULT '', driver TEXT NOT NULL, session_id TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (thread_id, agent_id, driver))",
   );
+  try {
+    db.all("SELECT shape FROM engine_cli_sessions WHERE thread_id = ?", "probe");
+  } catch {
+    db.run("ALTER TABLE engine_cli_sessions ADD COLUMN shape INTEGER NOT NULL DEFAULT 0");
+  }
   db.run(
     "CREATE TABLE IF NOT EXISTS engine_compact_keep (thread_id TEXT PRIMARY KEY, keep TEXT NOT NULL, by_principal TEXT NOT NULL, at INTEGER NOT NULL)",
   );
@@ -93,17 +98,24 @@ export interface SessionKey {
 export const keepsSession = (k: { threadId: string; tools?: "none" }): boolean =>
   k.tools !== "none" && !k.threadId.startsWith("oneshot_");
 
+/**
+ * Raised when Vyre's tools are shown to Claude in another way, or a name leaves the list (agent/src/mcp/server.ts ENGINE_LISTED). Claude's copy of a chat remembers the tools it was told of and, resumed,
+ * says the missing ones are gone because their server disconnected, which the agent then tells the person. A chat begun with another number starts a new copy from Vyre's rows instead.
+ */
+const CLAUDE_SHAPE = 1;
+
 export function resumeId(db: Db, k: SessionKey): string | null {
   ensure(db);
   const r = (
     db.all(
-      "SELECT session_id FROM engine_cli_sessions WHERE thread_id = ? AND agent_id = ? AND driver = ?",
+      "SELECT session_id, shape FROM engine_cli_sessions WHERE thread_id = ? AND agent_id = ? AND driver = ?",
       k.threadId,
       k.agentId,
       k.driver,
-    ) as Array<{ session_id: string }>
+    ) as Array<{ session_id: string; shape: number }>
   )[0];
-  return r ? r.session_id : null;
+  if (!r || (k.driver === "claude_code" && Number(r.shape) !== CLAUDE_SHAPE)) return null;
+  return r.session_id;
 }
 
 /** Every session of one engine that some chat would still go on in. */
@@ -128,12 +140,13 @@ export function saveResumeId(db: Db, k: SessionKey, sessionId: string | null, no
     return;
   }
   db.run(
-    "INSERT OR REPLACE INTO engine_cli_sessions (thread_id, agent_id, driver, session_id, at) VALUES (?, ?, ?, ?, ?)",
+    "INSERT OR REPLACE INTO engine_cli_sessions (thread_id, agent_id, driver, session_id, at, shape) VALUES (?, ?, ?, ?, ?, ?)",
     k.threadId,
     k.agentId,
     k.driver,
     sessionId.slice(0, 200),
     now,
+    CLAUDE_SHAPE,
   );
 }
 

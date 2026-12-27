@@ -793,3 +793,63 @@ test("a Space AI step that names an agent with a model, on a Space-shared key, s
     await w.stop();
   }
 });
+
+/** The owner's own key switched on for the Space, nothing saved in "Used for", and a personal job with one AI step as an agent with this model. */
+async function sharedKeyJob(w: Awaited<ReturnType<typeof world>>, tag: string, model: string) {
+  const added = await ok(w.d, "providers.add", {
+    idempotencyKey: `ai-switched-${tag}`,
+    providerKey: "openai",
+    connection: "api_key",
+    apiKey: KEY,
+    scope: "mine",
+  });
+  const providerId = String(added.provider.id);
+  await ok(w.d, "providers.set_space_use", { providerId, allow: true });
+  const agentId = await writer(w.d, tag, model);
+  const made = await ok(w.d, "automations.create", {
+    idempotencyKey: `ai-switched-job-${tag}`,
+    name: `Daily ${tag}`,
+    definition: { triggers: [{ key: "manual" }], nodes: [{ id: "ask", key: "ai", input: { agentId, prompt: "Hi" } }] },
+  });
+  const id = String(made.automation.id);
+  await ok(w.d, "automations.set_enabled", { automationId: id, enabled: true });
+  return { id, providerId };
+}
+
+for (const model of ["gpt-4o-mini", "openai/gpt-4o-mini"])
+  test(`a personal job runs on its owner's key switched on for the Space, with the agent's picked model ${model}, without saving Used for`, async () => {
+    const w = await world();
+    try {
+      await unlock(w.d);
+      const { id, providerId } = await sharedKeyJob(w, `picked-${model.length}`, model);
+      const row = ((await ok(w.d, "providers.list", {})).providers as Array<{ id: string; scope: string; usesSet?: boolean; models?: string[] }>).find((p) => p.id === providerId)!;
+      assert.deepEqual([row.scope, row.usesSet, row.models], ["shared", false, undefined], "shared, and nothing saved for it");
+      w.v.script.push({ text: "Good morning." });
+      const run = await ok(w.d, "automations.run", { automationId: id, idempotencyKey: `ai-switched-run-${model.length}` });
+      await finished(w.d, String(run.runId), "succeeded");
+      assert.equal(outputOf(w.d, String(run.runId), "ask").text, "Good morning.");
+      assert.equal(w.v.auth.at(-1), `Bearer ${KEY}`, "the shared key paid");
+      assert.equal((JSON.parse(w.v.requests.at(-1)!) as { model?: string }).model, "gpt-4o-mini", "on the picked model");
+    } finally {
+      await w.stop();
+    }
+  });
+
+test("a job never runs on a shared key whose Used for leaves automations out, also with a picked model", async () => {
+  const w = await world();
+  try {
+    await unlock(w.d);
+    const { id, providerId } = await sharedKeyJob(w, "not-for-jobs", "gpt-4o-mini");
+    await ok(w.d, "providers.uses.set", { providerId, uses: { teamChats: { who: "everyone" } } });
+    const asked = w.v.requests.length;
+    const run = await ok(w.d, "automations.run", { automationId: id, idempotencyKey: "ai-not-for-jobs-run" });
+    await until("the run to stop for the key", 15_000, async () => {
+      const s = (await ok(w.d, "runs.get", { runId: String(run.runId) })).run as { status: string };
+      assert.notEqual(s.status, "succeeded");
+      return s.status === "waiting" || s.status === "failed" ? true : undefined;
+    });
+    assert.equal(w.v.requests.length, asked, "the provider was asked nothing");
+  } finally {
+    await w.stop();
+  }
+});

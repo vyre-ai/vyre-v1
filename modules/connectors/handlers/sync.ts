@@ -259,7 +259,16 @@ CREATE TABLE IF NOT EXISTS cn_sync_requests (run_id TEXT PRIMARY KEY, sync_types
 const NO_SUCH_CONNECTION = "There is no such connection.";
 /** A type that was never pulled is asked again soon this many times (about 25 minutes) before it waits like any failing type. */
 const FIRST_PULL_QUICK_TRIES = 6;
+/** A connection made by a call that is still running is not known to access until that call ends: a pass that was refused for that alone is run again in a moment, for this long at most. */
+const NOT_KNOWN_YET_MS = 60_000;
+const NOT_KNOWN_AGAIN_MS = 2_000;
+const connectorUnknown = (e: unknown): boolean => {
+  const err = (e as { error?: { code?: string; details?: { thing?: string } } }).error;
+  return err?.code === "permission.not_found" && err.details?.thing === "connector";
+};
 const ready = new WeakSet<object>();
+const askedAt = (tx: Tx, runId: string): number =>
+  tx.get<{ at: number }>("SELECT at FROM cn_sync_requests WHERE run_id = ?", runId)?.at ?? 0;
 export function ensureSyncTables(tx: Tx): void {
   if (ready.has(tx)) return;
   ensureTables(tx);
@@ -1291,6 +1300,11 @@ export function createSyncHandlers(deps: SyncDeps): SyncHandlers {
           if (out.more) more = true;
           else if (!out.dryRun) await planPoll(ctx, r, owedAt(r));
         } catch (e) {
+          if (ctx.schedule && connectorUnknown(e) && nowOf(deps) - askedAt(tx, input.runId) < NOT_KNOWN_YET_MS) {
+            // the request and the running mark are kept: it is the same run, a moment later
+            await ctx.schedule(nowOf(deps) + NOT_KNOWN_AGAIN_MS, "connectors.sync_run", { runId: input.runId });
+            return { ok: true, summary: "The new connection is not ready yet: trying again." };
+          }
           // a failed pass always leaves a next poll (the saved place of a first pull is kept, so it carries on from there), waiting longer after each failure in a row, up to once an hour
           retry.push({ r, at: failedAt(r) });
           const err = (e as { error?: { code?: string; message?: string } }).error;

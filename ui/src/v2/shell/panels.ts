@@ -122,7 +122,7 @@ export interface PaletteOpts { only?: boolean | undefined; failed?: boolean | un
 export function paletteHtml(o: PaletteOpts): string {
   const pic = (h: Hit): string => (h.agent ? faceHtml(h.agent, 24) : h.person ? personHtml(h.person, 24) : `<span class="pi">${ic(h.icon ?? "proj")}</span>`);
   const rows = o.hits
-    .map((h, i) => `${h.group && h.group !== o.hits[i - 1]?.group ? `<h5 role="presentation">${h.group}</h5>` : ""}<button class="pal-r${i === o.sel ? " on" : ""}" data-act="pal-go" data-i="${i}" role="option" aria-selected="${i === o.sel}">${pic(h)}<b>${esc(h.title)}</b><span class="dim">${esc(h.sub)}</span>${i === o.sel ? "<kbd>Return</kbd>" : ""}</button>`)
+    .map((h, i) => `${h.group && h.group !== o.hits[i - 1]?.group ? `<h5 role="presentation">${h.group}</h5>` : ""}<button class="pal-r${h.before ? " bef" : ""}${i === o.sel ? " on" : ""}" data-act="pal-go" data-i="${i}" role="option" aria-selected="${i === o.sel}">${h.before ? "" : pic(h)}<b>${esc(h.title)}</b><span class="dim">${esc(h.sub)}</span>${i === o.sel ? "<kbd>Return</kbd>" : ""}</button>`)
     .join("");
   const none = !o.only || o.hits.length ? "" : `<p class="pal-none dim">${o.failed ? "Your chats could not be read. Close this and try again." : o.q.trim() ? "No chat is called that." : "No chats yet."}</p>`;
   const lost = o.only && o.oldFailed ? `<p class="pal-none dim">Imported chats could not be read.</p>` : "";

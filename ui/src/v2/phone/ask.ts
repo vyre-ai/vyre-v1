@@ -68,7 +68,8 @@ export function viewAsk(d: Asks, u: AskUi): string {
   // the box says which question it belongs to: it can be on screen before u.id has caught up
   const box = `data-in="note" data-id="${E(a.id)}"${u.hold && u.sent === a.id ? ' readonly' : ''}`;
   const pos = d.total - list.length + 1;
-  const pk = u.pick[a.id] ?? Math.max(0, a.ch.findIndex((c) => c[2]));
+  // an agent's own answers start with none picked: nothing says which it would take
+  const pk = u.pick[a.id] ?? (a.keys ? -1 : Math.max(0, a.ch.findIndex((c) => c[2])));
   const ev = a.ev
     ? `<button class="ak-ev${u.ev ? ' on' : ''}" data-a="ui" data-f="ev" aria-expanded="${u.ev}"><span><b>${E(a.evT)}</b><small>${E(a.evS)}</small></span>${I.chev}</button>${u.ev ? `<div class="ak-mail">${E(a.ev)}</div>` : ''}`
     : a.evS
@@ -79,6 +80,8 @@ export function viewAsk(d: Asks, u: AskUi): string {
   const why = no ? `<div class="ak-say"><input ${box} type="text" placeholder="Why not? (optional)" value="${E(note)}" autocomplete="off" aria-label="Why not?"></div>` : '';
   const bar = a.missed
     ? missedBar(a.id, a.missed, u, off)
+    : a.keys
+    ? `<button class="ak-go" data-a="approve" data-id="${E(a.id)}"${u.hold || pk < 0 ? ' disabled' : ''}>Answer</button>${a.later ? `<button class="ak-else" data-a="later" data-id="${E(a.id)}"${off}>${E(a.later)}</button>` : ''}${a.open ? `<button class="ak-else" data-a="askread" data-id="${E(a.id)}">Open the chat</button>` : ''}`
     : a.start
     ? `<button class="ak-go" data-a="approve" data-id="${E(a.id)}"${off}>Start</button>`
     : a.open

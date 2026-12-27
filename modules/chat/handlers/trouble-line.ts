@@ -28,7 +28,7 @@ const may = (ctx: ChatCtx, people: readonly string[], type: "agent" | "automatio
   ctx.mayAll?.(people, { perm: null, level: "view" }, { type, id }) === true;
 
 /** The agent who answers for it, else the owner's Assistant: there is always one to say it, and never one the owner cannot open. */
-async function keeper(ctx: ChatCtx, t: About): Promise<{ id: string; name: string } | null> {
+export async function keeper(ctx: ChatCtx, t: About): Promise<{ id: string; name: string } | null> {
   let id = t.agentId !== undefined && may(ctx, [t.ownerId], "agent", t.agentId) ? t.agentId : undefined;
   id ??= ((await ctx.call!("agents.assistant_of", { personId: t.ownerId })) as { agentId?: string } | null)?.agentId;
   if (id === undefined) return null;

@@ -224,7 +224,11 @@ function doOf(n: SentenceNode, names: SentenceNames): string {
   const title = (n.title ?? "").trim();
   if (title !== "" && !idLike(title)) {
     const short = trimEndChars(withoutTrailingParen(title), ".:;");
-    return lower(short.length > 64 ? `${short.slice(0, 61).trimEnd()}…` : short);
+    const said = short.length > 64 ? `${short.slice(0, 61).trimEnd()}…` : short;
+    // a title that starts with the name of the agent who does the step keeps that name as it is written
+    const agent = n.input?.["agentId"];
+    const name = typeof agent === "string" ? (names.thing?.(agent) ?? agent) : "";
+    return name !== "" && said.toLowerCase().startsWith(name.toLowerCase()) ? cap(said) : lower(said);
   }
   const i = n.input ?? {};
   switch (n.key) {

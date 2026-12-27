@@ -31,7 +31,7 @@ const aiKeys = {
   timeoutMinutes: t.opt(t.int({ minimum: 1 })),
   nudgeMinutes: t.opt(t.int({ minimum: 1 })),
   escalateTo: t.opt(assignee),
-  mode: t.opt(t.enm("answer", "task")),
+  mode: t.opt({ ...t.enm("answer", "task"), description: "answer (when absent): writes a text from the prompt alone, without tools. task: gives the agent the work, with its tools, such as reading mail or files" }),
   doneMeans: t.opt(t.arr(t.str({ minLength: 1 }), { maxItems: 20 })),
   skills: t.opt(t.arr(t.str({ minLength: 1 }), { maxItems: 5 })),
 };
@@ -185,7 +185,7 @@ export default defineManifest({
       effects: "outward",
       gateAct: "post",
       idempotency: "key",
-      in: { channelId: t.opt(id.channel), threadId: t.opt(id.thread), text: tpl("Message") },
+      in: { channelId: t.opt(id.channel), threadId: t.opt(id.thread), text: tpl("Message. It is only posted: no agent works on it or answers it. For work an agent should do, use the ai step with mode task, or a routine of that agent") },
       out: { messageId: id.message },
     }),
     // ai

@@ -1,8 +1,10 @@
 // Who holds a task when the person or agent holding it is gone (hole 10). A task never points at someone who cannot act: what a removed person held moves to whoever made the task, else the owner of the
-// Space; what a deleted agent held moves to the person responsible for it; and a request a deleted agent raised ends, because nobody is waiting on the answer. One line of history says why. At least once:
+// Space; what a deleted agent held moves to the person responsible for it; neither to somebody who may not open what is in it; and a request a deleted agent raised ends, because nobody is waiting on the answer. One line of history says why. At least once:
 // a second delivery finds nothing to move.
 import { allTasks, isRequest, sameAssignee, touchAndTell } from "../projections.ts";
 import type { Assignee, Slot, Task, TasksCtx } from "../projections.ts";
+import { NOTE } from "./baton.ts";
+import { whoMayTake } from "./read-words.ts";
 import { syncThread } from "./thread.ts";
 
 const OPEN = "c.state NOT IN ('done', 'canceled')";
@@ -16,11 +18,11 @@ export async function spaceOwner(ctx: TasksCtx): Promise<string | undefined> {
   }
 }
 
-/** The first person who can take it: someone responsible, whoever made the task, the Space's owner. Never the one who left. */
-function heirOf(t: Task, gone: Assignee, owner: string | undefined): Assignee | null {
-  for (const id of [t.responsible, t.createdBy, owner])
-    if (id?.startsWith("usr_") && !sameAssignee({ kind: "person", id }, gone)) return { kind: "person", id };
-  return null;
+/** Who can take it: someone responsible, whoever made the task or had it made, the Space's owner. Never the one who left, and never somebody its words are closed to (whoMayTake). */
+async function heirOf(ctx: TasksCtx, t: Task, gone: Assignee, owner: string | undefined): Promise<Assignee | undefined> {
+  const heir = await whoMayTake(ctx, t, [t.responsible, t.createdBy, t.createdFor, t.workingNotes[NOTE.owner], owner], gone.id);
+  if (heir === undefined) ctx.log?.warn("tasks: nobody may take the place of somebody who is gone, so it was not passed on", { taskId: t.id });
+  return heir;
 }
 
 async function moveSlots(ctx: TasksCtx, t: Task, gone: Assignee, heir: Assignee, note: string): Promise<boolean> {
@@ -67,7 +69,7 @@ export async function onPersonLeft(ctx: TasksCtx, event: { payload: { personId?:
   const owner = await spaceOwner(ctx);
   const moved: string[] = [];
   for (const t of held) {
-    const heir = heirOf(t, gone, owner);
+    const heir = await heirOf(ctx, t, gone, owner);
     if (heir && (await moveSlots(ctx, t, gone, heir, "The person holding this left the Space."))) moved.push(t.id);
   }
   return moved;
@@ -98,7 +100,7 @@ export async function onAgentDeleted(ctx: TasksCtx, event: { payload: { agentId?
       touched.push(t.id);
       continue;
     }
-    const heir = SLOTS.some((s) => sameAssignee(t[s], gone)) ? heirOf(t, gone, owner) : null;
+    const heir = SLOTS.some((s) => sameAssignee(t[s], gone)) ? await heirOf(ctx, t, gone, owner) : undefined;
     if (heir && (await moveSlots(ctx, t, gone, heir, "The agent holding this was deleted."))) touched.push(t.id);
   }
   return touched;

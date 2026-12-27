@@ -16,7 +16,8 @@ import type { EngineCtx } from "./projections.ts";
 import { AI_PAUSED, SPEND_LIMIT, failureWhy } from "../../lib/words/failure.ts";
 import { providerOfDriver } from "./runtime.ts";
 import { PROVIDER_DEFAULT_DRIVERS, PROVIDER_DEFAULT_WORDS, providerDefaultBlocked } from "./handlers/extra/config.ts";
-import { defaultModelFor } from "./first-model.ts";
+import { defaultModelFor, listedName } from "./first-model.ts";
+import { savedTested } from "./live-models.ts";
 import { fitModel } from "./space-key-turns.ts";
 import { ownKey } from "../../lib/own-key.ts";
 
@@ -159,6 +160,21 @@ async function agentContext(ctx: EngineCtx, agentId: string): Promise<{ agent: A
   return { agent: a, header };
 }
 
+/**
+ * The same row, with the agent's model in its list when the shared key serves it. A key only switched on for the Space has no list in the Vault, so the one this engine saved is read, as a chat does;
+ * with none anywhere, a key of the model's own maker is taken to serve it. "openai/gpt-4o" is "gpt-4o" on an OpenAI key. What the key may pay for is not touched here: the resolver still asks that.
+ */
+function servingRow(ctx: EngineCtx, row: AccountRow, model: string): AccountRow {
+  if (row.mine) return row;
+  const list = row.models?.length ? row.models : savedTested(ctx.db as never, row.ref);
+  const maker = providerOfModel(model);
+  const serves =
+    list.length > 0
+      ? list.includes(listedName(model, [{ provider: row.provider, models: list }]))
+      : maker !== undefined && sameProviderFamily(row.provider, maker);
+  return serves ? { ...row, models: [...list, model] } : row;
+}
+
 /** The account that pays, by the same rules as a chat (agent/src/accounts/resolve.ts), narrowed for a Space automation to the keys the Space shares. */
 async function accountFor(
   ctx: EngineCtx,
@@ -189,7 +205,7 @@ async function accountFor(
       const r = f.accountRef ? rows.find((x) => x.ref === canonical(loaded, f.accountRef!)) : undefined;
       if (r?.mine && (provider === undefined || sameProviderFamily(r.provider, provider))) named.push(r.ref);
     }
-  const res = resolveAccount({
+  const pay = (accounts: AccountRow[]) => resolveAccount({
     starter: asker,
     // an automation's step: its key, then the Space AI accounts kept for automations, then the person's own (a sign-in only with "Let the Space run work on my subscription" on)
     trigger: "task",
@@ -207,9 +223,13 @@ async function accountFor(
       ? { useChecked: [keyRef, backupRef].filter((x): x is string => x !== undefined) }
       : {}),
     policy: policy.allowedAccounts,
-    accounts: usable,
+    accounts,
     onServer: true,
   });
+  let res = pay(usable);
+  // only when nothing could pay: a job that runs today keeps the account it runs on
+  const model = agent?.model;
+  if (!res.allowed && model) res = pay(usable.map((r) => servingRow(ctx, r, model)));
   const row = res.accountRef ? usable.find((r) => r.ref === res.accountRef) : undefined;
   if (!res.allowed || !row || !res.payer) {
     const pinWhy = res.pin?.why;
@@ -295,16 +315,14 @@ export async function stepTurn(ctx: EngineCtx, input: StepTurnIn): Promise<StepT
     }
   }
   // on the Space AI key the step runs on a model the key unlocks: the agent's when the key serves it, else the first one
-  let stepModel =
-    paid.row.spaceKey === true
-      ? fitModel(
-          withAgent?.agent.model,
-          await (ctx.call("providers.space_key.get", {}) as Promise<{ models?: string[] }>).then(
-            (r) => r.models ?? [],
-            () => [] as string[],
-          ),
-        )
-      : withAgent?.agent.model;
+  let stepModel = withAgent?.agent.model;
+  if (paid.row.spaceKey === true) {
+    const served = await (ctx.call("providers.space_key.get", {}) as Promise<{ models?: string[] }>).then(
+      (r) => r.models ?? [],
+      () => [] as string[],
+    );
+    stepModel = fitModel(stepModel && listedName(stepModel, [{ provider: paid.row.provider, models: served }]), served);
+  }
   // no model named, on a provider that runs its own default (OpenRouter): the Space policy is checked first, before anything is sent (one rule with chat: config.ts providerDefaultBlocked)
   if (!stepModel && PROVIDER_DEFAULT_DRIVERS.has(paid.row.driver)) {
     const limits = (await ctx.call("engine.policy.get", {})) as PolicyOut;

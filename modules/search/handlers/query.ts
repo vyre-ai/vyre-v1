@@ -28,6 +28,8 @@ export interface Hit {
   recordType?: string;
   snippet?: string;
   path?: string;
+  /** For a chat hit: the message that was found, so the chat opens there. */
+  messageId?: string;
   link: string;
   label?: (typeof LABELS)[number];
   score: number;
@@ -48,10 +50,16 @@ export interface Federated {
 }
 type AgentHit = { agentId?: string; name?: unknown; role?: unknown; updatedAt?: unknown };
 type FolderHit = { folderId?: string; name?: unknown; path?: unknown; updatedAt?: unknown };
-type ChatHit = { threadId?: string; snippet?: unknown; at?: unknown; thread?: { kind?: string; title?: unknown } };
+type ChatHit = { threadId?: string; messageId?: unknown; snippet?: unknown; at?: unknown; thread?: { kind?: string; title?: unknown } };
 type PostHit = { postId?: unknown; body?: unknown; more?: unknown; createdAt?: unknown; latest?: { body?: unknown; more?: unknown }[] };
 type NoteHit = { noteId?: unknown; title?: unknown; snippet?: unknown; updatedAt?: unknown };
 type TitledHit = { id?: string; projectId?: string; title?: unknown; summary?: unknown; outcome?: unknown; updatedAt?: unknown };
+/** The message a found chat opens at. Somebody who types a channel's name wants the channel, not an old message that holds those letters. Only a channel has a name of its own: other chats are named after their first words. */
+function messageFor(h: ChatHit, q: string): string | undefined {
+  const bare = (s: string): string => s.trim().replace(/^#/, "").toLowerCase();
+  if (h.thread?.kind === "channel" && typeof h.thread.title === "string" && bare(h.thread.title) === bare(q)) return undefined;
+  return typeof h.messageId === "string" ? h.messageId : undefined;
+}
 /** Every typed word is in the title or the summary, as the agents provider matches. */
 function namedIn(x: TitledHit, q: string): boolean {
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
@@ -176,17 +184,16 @@ export const FEDERATED: readonly Federated[] = [
         })),
   },
   {
-    // a private chat's words are never in the shared index (the service may not open it); its person finds them here, answered by chat.search as the asker, so exactly the people who can open it can find it
+    // Said words, in any chat or channel, answered by chat.search as the asker, so exactly the people who can open one can find it. A private chat is in no index, and the index holds a channel without its message ids and not all of its words.
     kind: "chat",
     cap: "chat.search",
     // by the words: comparing by meaning scores up to 200 messages and takes seconds, and this runs on every letter typed
-    input: (q) => ({ q, limit: FEDERATED_LIMIT, mode: "keyword" }),
-    hits: (out) => {
+    // more messages than lines: one busy chat must not take every place
+    input: (q) => ({ q, limit: CHAT_MESSAGES, mode: "keyword" }),
+    hits: (out, q) => {
       const seen = new Set<string>();
       const list: Omit<Hit, "score">[] = [];
-      for (const h of ((out as { hits?: ChatHit[] } | null)?.hits ?? []).filter(
-        (x) => (x.thread?.kind === "chat" || x.thread?.kind === "ask") && typeof x.threadId === "string",
-      )) {
+      for (const h of ((out as { hits?: ChatHit[] } | null)?.hits ?? []).filter((x) => typeof x.threadId === "string")) {
         if (seen.has(h.threadId!)) continue;
         seen.add(h.threadId!);
         list.push({
@@ -195,6 +202,7 @@ export const FEDERATED: readonly Federated[] = [
           title: typeof h.thread?.title === "string" && h.thread.title ? h.thread.title : "Chat",
           ...(typeof h.snippet === "string" && h.snippet ? { snippet: h.snippet } : {}),
           link: `vyre://thread/${h.threadId}`,
+          ...(messageFor(h, q) !== undefined ? { messageId: messageFor(h, q)! } : {}),
           ...(typeof h.at === "number" ? { updatedAt: h.at } : {}),
         });
       }
@@ -210,24 +218,43 @@ export const FEDERATED: readonly Federated[] = [
   },
 ];
 const FEDERATED_LIMIT = 5;
+/** How many found messages chat.search is asked for. */
+const CHAT_MESSAGES = 30;
 
-async function federated(ctx: SearchCtx, input: QueryInput, have: ReadonlySet<string>): Promise<Hit[]> {
+async function federated(ctx: SearchCtx, input: QueryInput, have: ReadonlyMap<string, Hit>): Promise<Hit[]> {
   if (input.cursor !== undefined && input.cursor !== "0") return [];
   if (input.recordType || input.folderId || !input.q.trim()) return [];
   const out: Hit[] = [];
   for (const p of FEDERATED) {
     if (input.types && input.types.length > 0 && !input.types.includes(p.kind)) continue;
     try {
-      const got = p
-        .hits(await ctx.call(p.cap, p.input ? p.input(input.q) : { q: input.q, limit: FEDERATED_LIMIT }), input.q, ctx)
-        .filter((h) => !have.has(`${h.kind}:${h.id}`))
-        .slice(0, FEDERATED_LIMIT);
+      const found = p.hits(await ctx.call(p.cap, p.input ? p.input(input.q) : { q: input.q, limit: FEDERATED_LIMIT }), input.q, ctx);
+      // the line the index already has stays, and learns which message was found
+      for (const h of found) {
+        const line = have.get(`${h.kind}:${h.id}`);
+        if (line && h.messageId !== undefined) line.messageId = h.messageId;
+      }
+      const got = found.filter((h) => !have.has(`${h.kind}:${h.id}`)).slice(0, FEDERATED_LIMIT);
       got.forEach((h, i) => out.push({ ...h, score: 1 / (RRF + i) }));
     } catch {
       ctx.log.warn("search provider did not answer", { cap: p.cap });
     }
   }
+  await placeLines(ctx, input.q, [...have.values()]);
   return out;
+}
+
+/** chat.search looks in the chats the asker joined. A line the index found elsewhere (an open channel, replies under a message) asks that one chat which message it was; chat.search refuses a chat the asker may not open. */
+async function placeLines(ctx: SearchCtx, q: string, lines: readonly Hit[]): Promise<void> {
+  for (const line of lines.filter((h) => h.kind === "chat" && h.messageId === undefined).slice(0, FEDERATED_LIMIT)) {
+    try {
+      const got = (await ctx.call("chat.search", { q, threadId: line.id, limit: 1, mode: "keyword" })) as { hits?: ChatHit[] } | null;
+      const found = got?.hits?.[0] ? messageFor(got.hits[0], q) : undefined;
+      if (found !== undefined) line.messageId = found;
+    } catch {
+      ctx.log.warn("search could not place a line at its message", { threadId: line.id });
+    }
+  }
 }
 
 /** A query whose longest word has this many characters or fewer is type-ahead: newest first, an early-stopped index scan. */
@@ -619,7 +646,7 @@ export async function query(
     hits.push(hitOf(d, e.score, words));
   }
   const shown = hits.slice(offset, offset + limit);
-  const page = [...shown, ...(await federated(ctx, input, new Set(shown.map((h) => `${h.kind}:${h.id}`))))];
+  const page = [...shown, ...(await federated(ctx, input, new Map(shown.map((h) => [`${h.kind}:${h.id}`, h]))))];
   return {
     hits: page,
     tookMs: Math.max(0, Math.round(performance.now() - t0)),

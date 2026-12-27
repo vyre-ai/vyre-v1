@@ -107,7 +107,7 @@ test("two requests with the same name keep a line each", async () => {
 });
 
 test("any other link is still a link", async () => {
-  const link = { type: "link_card", data: { icon: "file", lead: "File", title: "Prices", target: { type: "file", id: "f_1" } } };
+  const link = { type: "link_card", data: { icon: "record", lead: "Record", title: "Prices", target: { type: "record", id: "rec_prices01" } } };
   assert.deepEqual((await open({ blocks: [link] })).lines(), ["Link: Prices"]);
 });
 

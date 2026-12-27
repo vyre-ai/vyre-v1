@@ -1,5 +1,6 @@
 // Where a talk starts in a person's main chat with their Assistant (#adk4agpw). Words said from Home begin something new: a line goes in above them, the older talk stays readable, and the agent starts clean
 // below the line. The line is an ordinary system message; the engine asks `chat.talk` for the messages a talk goes from and to, and never reads the line itself.
+import { firstRequest, titleFromRequest } from "../../../lib/chat-name.ts";
 import { isHostOwnService } from "../../../lib/trust.ts";
 import { ensure, insertMessage, lastMessages, messageBy, raise, threadBy } from "../projections.ts";
 import { dropName } from "./title-state.ts";
@@ -29,6 +30,39 @@ export async function atWork(ctx: ChatCtx, threadId: string): Promise<boolean> {
   }
 }
 
+/** A name for the talk of now from its own first request, for a talk that has none: it was not made yet, or its words are gone. Null when it holds no request. */
+function nameFromWords(ctx: ChatCtx, threadId: string): string | null {
+  const said = ctx.db.all(`SELECT body FROM chat_message WHERE thread = ? AND threadSeq > ? AND ${BY_PERSON} AND deleted_at IS NULL ORDER BY threadSeq LIMIT 20`, threadId, lineAt(ctx, threadId)) as Array<{ body: string }>;
+  const request = firstRequest(said.map((m) => ({ person: true, body: m.body })));
+  return request === null ? null : titleFromRequest(request);
+}
+
+/** Whether a name repeats words of the talk of now that were deleted or edited since: those must not stay on the screen as a name. */
+function fromGoneWords(ctx: ChatCtx, threadId: string, name: string): boolean {
+  const line = lineAt(ctx, threadId);
+  const gone = ctx.db.all(
+    `SELECT body FROM chat_message WHERE thread = ? AND threadSeq > ? AND ${BY_PERSON} AND deleted_at IS NOT NULL
+     UNION ALL SELECT p.body FROM chat_message_past p JOIN chat_message m ON m.id = p.message WHERE m.thread = ? AND m.threadSeq > ?`,
+    threadId, line, threadId, line,
+  ) as Array<{ body: string }>;
+  return gone.some((m) => titleFromRequest(m.body) === name);
+}
+
+/** A message was deleted (`now` is null) or edited: when the line under its talk was named from its old words, the name goes or follows the new ones, at once in open chats too. */
+export function followWords(ctx: ChatCtx, m: { id: string; thread: string; body: string }, now: string | null): void {
+  const old = titleFromRequest(m.body);
+  if (old === null) return;
+  const line = ctx.db.all(
+    "SELECT id, body FROM chat_message WHERE thread = ? AND threadSeq > (SELECT threadSeq FROM chat_message WHERE id = ?) AND kind = 'system' AND (body = ? OR substr(body, 1, ?) = ?) AND author LIKE 'usr_%' ORDER BY threadSeq LIMIT 1",
+    m.thread, m.id, LINE, NAMED.length, NAMED,
+  )[0] as { id: string; body: string } | undefined;
+  if (line?.body !== `${NAMED}${old}`) return;
+  const name = now === null ? null : titleFromRequest(now);
+  if (name === old) return;
+  ctx.db.run("UPDATE chat_message SET body = ?, version = version + 1, updated_at = ? WHERE id = ?", name === null ? LINE : `${NAMED}${name}`, ctx.now(), line.id);
+  ctx.emit("message.edited", m.thread, { messageId: line.id, threadId: m.thread });
+}
+
 /** Puts the line under what was said, when there is something to leave behind. Call inside together(), after atWork() said no. */
 export function startFresh(ctx: ChatCtx, threadId: string, person: string, agentName: string): void {
   const said = lastMessages(ctx.db, threadId, 50)
@@ -37,7 +71,8 @@ export function startFresh(ctx: ChatCtx, threadId: string, person: string, agent
   // an empty chat, or a line that is still waiting for its first words
   if (!said || said.kind === "system") return;
   if (said.author === person && ctx.now() - said.createdAt < SAME_BREATH_MS) return;
-  const before = dropName(ctx, threadId, agentName);
+  const had = dropName(ctx, threadId, agentName);
+  const before = had !== null && !fromGoneWords(ctx, threadId, had) ? had : nameFromWords(ctx, threadId);
   insertMessage(ctx, threadId, { author: person, kind: "system", body: before === null ? LINE : `${NAMED}${before}` });
 }
 

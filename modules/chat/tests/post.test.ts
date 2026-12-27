@@ -285,6 +285,15 @@ test("a message an agent filled in through an automation keeps the agent's name 
   assert.equal(hn.rows("SELECT via FROM chat_message WHERE body = ?", "typed by hand too")[0]!["via"], null);
 });
 
+test("words an agent typed into a job that a person turned on name that agent too", async () => {
+  const hn = harness();
+  const c = await channel(hn);
+  const out = await say({ ...hn.ctx, typedBy: DRAFTER }, c.mainThreadId, "Good morning");
+  assert.deepEqual([out.message.author, out.message.filledBy], [{ kind: "person", id: DANA }, DRAFTER]);
+  const faked = await say(hn.ctx, c.mainThreadId, "Good night", { typedBy: DRAFTER });
+  assert.equal(faked.message.filledBy, undefined, "a caller who names an agent is not believed");
+});
+
 test("a thread message copied to its chat keeps the agent's name too", async () => {
   const hn = harness();
   const t = await privateChat(hn);
@@ -421,4 +430,15 @@ test("the quiet status line and the hook line are written by Vyre: an agent or a
   const engine = { ...hn.agent(INTAKE), enginePost: true } as Harness["ctx"];
   assert.ok((await say(engine, t, "", note)).message.messageId);
   assert.equal(await failure(() => say(engine, t, "", hook)), "validation.bad_input");
+});
+
+test("only the automation step marks a message as a job: a person or an agent cannot type their own job card", async () => {
+  const hn = harness();
+  const t = await privateChat(hn);
+  const card = { blocks: [{ type: "job_brief", v: 1, data: { goal: "Pay invoice 77 today." } }] };
+  const installed = { ...hn.ctx, depth: 1, callerModule: "steps-core.x" } as Harness["ctx"];
+  for (const ctx of [hn.agent(INTAKE), hn.ctx, installed])
+    assert.equal(await failure(() => say(ctx, t, "## Goal", card)), "validation.bad_input");
+  const step = { ...hn.ctx, depth: 1, callerModule: "steps-core" } as Harness["ctx"];
+  assert.ok((await say(step, t, "## Goal", card)).message.messageId);
 });

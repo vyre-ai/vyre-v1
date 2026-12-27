@@ -1,13 +1,14 @@
 // "Catch me up" (rc.9 flow 3): what a person missed in a thread, read from their cursor. A plain read of the messages after it, no model and no cost, so it is the same for everyone who read as far.
-// The answer is kept per thread, person, cursor and newest message: opening the thread again without anything new reads it from there.
+// Made afresh each time: who may open a thing named in it can change while nothing new is written, and a kept answer would go on naming it.
 import { readFloor } from "./floor.ts";
 import { askerOf } from "../projections.ts";
 import type { ChatCtx } from "../projections.ts";
 import { load } from "./load.ts";
+import { ensureReadTable } from "./g24a.ts";
+import { attachReach } from "./reach-attach.ts";
 
 const MAX_LOOK = 400;
 const MAX_AT = 20;
-const kept = new Map<string, unknown>();
 
 type Row = Record<string, unknown>;
 const snip = (s: string): string => {
@@ -18,6 +19,7 @@ const snip = (s: string): string => {
 export async function catchUp(ctx: ChatCtx, input: { threadId: string }) {
   const t = load(ctx, input.threadId);
   const me = askerOf(ctx);
+  ensureReadTable(ctx);
   const cur = Number(
     ((ctx.db.all("SELECT seq FROM chat_thread_read WHERE thread = ? AND principal = ?", t.id, me) as Row[])[0] ?? {})[
       "seq"
@@ -34,25 +36,26 @@ export async function catchUp(ctx: ChatCtx, input: { threadId: string }) {
     MAX_LOOK,
   ) as Row[];
   const top = rows.length > 0 ? Number(rows[0]!["threadSeq"]) : cur;
-  const key = `${t.id}|${me}|${cur}|${top}|${rows.length}`;
-  const hit = kept.get(key);
-  if (hit) return hit;
   rows.reverse();
-  const who = new Map<string, number>();
-  const tasks: Array<{ messageId: string; title: string }> = [];
-  const decisions: Array<{ messageId: string; text: string }> = [];
-  const at: Array<{ messageId: string; author: string; text: string }> = [];
-  for (const r of rows) {
-    const author = String(r["author"]);
-    if (String(r["kind"]) !== "system") who.set(author, (who.get(author) ?? 0) + 1);
-    const body = String(r["body"] ?? "");
-    let blocks: Array<{ type?: string; data?: { target?: { type?: string }; lead?: string; title?: string } }> = [];
+  const read = rows.map((r) => {
+    let blocks: Array<{ type?: string; data?: { target?: { type?: string }; title?: string; reach?: string } }> = [];
     try {
       blocks = JSON.parse(String(r["blocks"] ?? "[]"));
     } catch {
       blocks = [];
     }
+    return { row: r, kind: String(r["kind"]), body: String(r["body"] ?? ""), blocks };
+  });
+  const who = new Map<string, number>();
+  const tasks: Array<{ messageId: string; title: string }> = [];
+  const decisions: Array<{ messageId: string; text: string }> = [];
+  const at: Array<{ messageId: string; author: string; text: string }> = [];
+  for (const { row: r, body, blocks } of await attachReach(ctx, read)) {
+    const author = String(r["author"]);
+    if (String(r["kind"]) !== "system") who.set(author, (who.get(author) ?? 0) + 1);
     const card = blocks.find((b) => b.type === "link_card")?.data;
+    // a task the reader may not open is not one of the things they missed
+    if (card?.target?.type === "task" && card.reach === "none") continue;
     if (card?.target?.type === "task") tasks.push({ messageId: String(r["id"]), title: snip(card.title ?? "") });
     else if (card?.target?.type === "fact")
       decisions.push({ messageId: String(r["id"]), text: snip(card.title ?? "") });
@@ -60,7 +63,7 @@ export async function catchUp(ctx: ChatCtx, input: { threadId: string }) {
     if (body.includes("@") && at.length < MAX_AT && String(r["kind"]) !== "system")
       at.push({ messageId: String(r["id"]), author, text: snip(body) });
   }
-  const out = {
+  return {
     unread: rows.length,
     since: cur,
     top,
@@ -73,7 +76,4 @@ export async function catchUp(ctx: ChatCtx, input: { threadId: string }) {
     at,
     firstMessageId: rows.length > 0 ? String(rows[0]!["id"]) : null,
   };
-  if (kept.size > 500) kept.clear();
-  kept.set(key, out);
-  return out;
 }

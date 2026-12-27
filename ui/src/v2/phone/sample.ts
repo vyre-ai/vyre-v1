@@ -316,7 +316,7 @@ export const sample: SampleSet = {
   'phone.chats': () => {
     const DAY = 86_400_000, now = Date.UTC(2026, 11, 17, 9);
     return [
-      { id: 'ch_launch', title: 'Launch plan', at: now, agents: ['mira'], people: [] },
+      { id: 'ch_launch', title: 'Launch plan', at: now, agents: ['mira'], people: [], before: { title: 'Repairing the printer', messageId: 'msg_printer', at: now - DAY } },
       { id: 'ch_sam', title: 'New chat', at: now - DAY, agents: [], people: ['per_s'] },
       { id: 'ch_price', title: 'Price list', at: now - 2 * DAY, agents: ['otto'], people: [] },
     ];

@@ -1407,7 +1407,7 @@ export default defineManifest({
       out: { deleted: t.bool() },
       on: ["thread", "/threadId"],
       level: "use",
-      emits: ["message.deleted"],
+      emits: ["message.deleted", "message.edited"],
       tool: "chats",
       offline: "queue",
       audit: "sensitive",

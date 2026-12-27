@@ -127,7 +127,10 @@ for (const wide of [true, false])
       await make("threads.update", { threadId, title: TYPED });
       const hey = await home("hey", "Hello again.");
       assert.ok(!hey.includes(TYPED), "the AI is not told a typed name in a new talk");
-      assert.equal(await name(), TYPED, "a name a person typed stays");
+      assert.equal(await name(), AGENT, "a typed name goes with its talk too");
+      for (const end = Date.now() + 10_000; !(await box()).endsWith(AGENT); await page.waitForTimeout(100)) assert.ok(Date.now() < end, `the box says the whole name of the agent: ${await box()}`);
+      await page.locator(".fr-old .fr-name", { hasText: TYPED }).waitFor();
+      assert.equal(await page.getByText(TYPED, { exact: true }).filter({ visible: true }).count(), 1, "the typed name stands only above its own talk");
       assert.deepEqual(broke, [], "no page errors");
     } finally {
       globalThis.fetch = real;

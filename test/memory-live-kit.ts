@@ -50,7 +50,8 @@ export const standIn: OpenSession = async () => {
       const said = String(input.trigger?.body ?? "");
       // an agent woken for a task has its order in the task part of what it is told, not in a message
       const told = `${said}\n${input.context?.sections.find((x) => x.id === "task")?.text ?? ""}`;
-      const body = [...onOrder].find(([order]) => told.includes(order))?.[1] ?? said;
+      // THIS_TASK in an order is the task the agent was woken for: its id is only known then
+      const body = ([...onOrder].find(([order]) => told.includes(order))?.[1] ?? said).replaceAll("THIS_TASK", /\btsk_[A-Za-z0-9]+/.exec(told)?.[0] ?? "THIS_TASK");
       const m = /TOOL (\w+) (\{.*\})/.exec(body);
       if (!m && body.startsWith("Tasks:")) {
         // an upkeep request: answer like a model would, with one pattern fact drawn from the first fact listed, and report the tokens

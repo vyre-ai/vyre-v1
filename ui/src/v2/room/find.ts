@@ -70,15 +70,16 @@ export function createFind(d: FindDeps) {
     });
   }
 
-  async function readAll(find: Find, from: number): Promise<void> {
+  /** Reads the chat from before `from` towards its start, until it is dropped or there is enough. */
+  async function readBack(thread: string, from: number, dropped: () => boolean, enough: () => boolean = () => false): Promise<void> {
     let before: number | null = from;
-    while (before !== null) {
-      const got = (await d.data().get("room.older", { thread: find.thread, before })) as { messages: Message[]; before: number | null };
+    while (before !== null && !enough()) {
+      const got = (await d.data().get("room.older", { thread, before })) as { messages: Message[]; before: number | null };
       // closed, or another chat by now
-      if (state.find !== find) return;
+      if (dropped()) return;
       const older = state.back?.older ?? [];
       const have = new Set(older.map((m) => m.id));
-      state.back = { thread: find.thread, older: [...got.messages.filter((m) => !have.has(m.id)), ...older] };
+      state.back = { thread, older: [...got.messages.filter((m) => !have.has(m.id)), ...older] };
       before = got.before;
       repaint();
     }
@@ -86,6 +87,14 @@ export function createFind(d: FindDeps) {
 
   return {
     refresh,
+    /** Reads back until the chat holds the message; false when it has none such. */
+    async reach(id: string, dropped: () => boolean): Promise<boolean> {
+      const v = state.view;
+      if (!v) return false;
+      const held = (): boolean => withOlder(state.back, state.view?.messages ?? []).some((m) => "id" in m && m.id === id);
+      if (v.older !== undefined) await readBack(v.thread.id, v.older, () => dropped() || state.view?.thread.id !== v.thread.id, held);
+      return held();
+    },
     async open(): Promise<void> {
       const v = state.view;
       if (!v || state.find) return;
@@ -94,7 +103,7 @@ export function createFind(d: FindDeps) {
       repaint();
       if (v.older === undefined) return;
       try {
-        await readAll(find, v.older);
+        await readBack(find.thread, v.older, () => state.find !== find);
       } catch {
         // said on the bar: what is loaded can still be searched
         find.failed = true;

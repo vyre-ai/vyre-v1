@@ -149,19 +149,19 @@ if ("portalId" in o4495) lf(o4495["portalId"], p + "/portalId", e, L1);
 }
 }
 
-function e302_payload(v: unknown, p: string, e: string[]): void {
+function e303_payload(v: unknown, p: string, e: string[]): void {
 {
-const x8343 = v;
-const g8343 = typeOf(x8343);
-const b8343: string[] = []; lf(x8343, p, b8343, L0); if (b8343.length) e.push(...b8343);
-if (g8343 === "object") {
-if (g8343 === 'object') { const o8343 = x8343 as Record<string, unknown>;
-if (!("objectType" in o8343)) e.push(p + "/objectType" + ': required');
-if (!("objectId" in o8343)) e.push(p + "/objectId" + ': required');
-if (!("providerEventId" in o8343)) e.push(p + "/providerEventId" + ': required');
-if ("objectType" in o8343) lf(o8343["objectType"], p + "/objectType", e, L1);
-if ("objectId" in o8343) lf(o8343["objectId"], p + "/objectId", e, L1);
-if ("providerEventId" in o8343) lf(o8343["providerEventId"], p + "/providerEventId", e, L1);
+const x8344 = v;
+const g8344 = typeOf(x8344);
+const b8344: string[] = []; lf(x8344, p, b8344, L0); if (b8344.length) e.push(...b8344);
+if (g8344 === "object") {
+if (g8344 === 'object') { const o8344 = x8344 as Record<string, unknown>;
+if (!("objectType" in o8344)) e.push(p + "/objectType" + ': required');
+if (!("objectId" in o8344)) e.push(p + "/objectId" + ': required');
+if (!("providerEventId" in o8344)) e.push(p + "/providerEventId" + ': required');
+if ("objectType" in o8344) lf(o8344["objectType"], p + "/objectType", e, L1);
+if ("objectId" in o8344) lf(o8344["objectId"], p + "/objectId", e, L1);
+if ("providerEventId" in o8344) lf(o8344["providerEventId"], p + "/providerEventId", e, L1);
 }
 }
 }
@@ -175,7 +175,7 @@ export const validators: Record<string, { in: Check; out: Check }> = {
 };
 
 export const eventValidators: Record<string, Check> = {
-  "hubspot.webhook_received": e302_payload,
+  "hubspot.webhook_received": e303_payload,
 };
 
 export const validateInput = (cap: string, v: number, input: unknown): string[] => checkIn(validators, 'in', cap, v, input);

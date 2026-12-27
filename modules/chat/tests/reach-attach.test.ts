@@ -70,3 +70,23 @@ test("a call that fails leaves the cards as they were", async () => {
   const out = await attachReach(ctx, [m]);
   assert.deepEqual(out[0], m);
 });
+
+test("a reader who may not open a thing is not sent its name, on the card or in the line under it", async () => {
+  const ctx = ctxOf({ "file:fil_1": "view" }, []);
+  const named = (id: string, title: string): object => ({ ...card({ type: "file", id }), data: { icon: "file", lead: "File", title, target: { type: "file", id } } });
+  const line = (id: string, title: string): { kind: string; body: string; blocks: unknown[] } => ({ ...msg(named(id, title)), kind: "system", body: `File added: ${title}` });
+  const [shut, open] = await attachReach(ctx, [line("fil_2", "layoffs.md"), line("fil_1", "plan.md")]);
+  assert.doesNotMatch(JSON.stringify(shut), /layoffs/);
+  const data = (shut!.blocks[0] as { data: Record<string, unknown> }).data;
+  assert.equal(data["reach"], "none");
+  assert.equal(data["lead"], "File");
+  assert.ok(data["title"], "a card with no title is not drawn at all");
+  assert.match(JSON.stringify(open), /File added: plan\.md.*"title":"plan\.md"|"title":"plan\.md".*File added: plan\.md/);
+});
+
+test("words a person shared into a chat stay, though the chat they came from is shut to the reader", async () => {
+  const shared = { ...card({ type: "thread", id: "thr_gone" }), data: { icon: "thread", lead: "Shared", title: "Ship on Friday", target: { type: "thread", id: "thr_gone" } } };
+  const [out] = await attachReach(ctxOf({}, []), [{ ...msg(shared), kind: "system", body: "Shared: Ship on Friday" }]);
+  assert.match(JSON.stringify(out), /"title":"Ship on Friday"/);
+  assert.equal(out!.body, "Shared: Ship on Friday");
+});

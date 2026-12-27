@@ -1,5 +1,6 @@
 // One past run of a kept automation, opened under its row: each step, what became of it, what it was given and what it answered, and running it again or stopping it.
-import { E, I, P, fieldWords } from './words.ts';
+import { E, I, P, agName, fieldWords } from './words.ts';
+import { isRawId, rawIdsIn, withoutRawIds } from '../../../../lib/id-shapes.ts';
 import { refused } from '../settings/refused.ts';
 import type { Host } from './host.ts';
 import type { RunDetail, RunStep, StepIo } from './queries.ts';
@@ -30,16 +31,23 @@ export function stepSaid(s: RunStep | undefined, running: boolean): { text: stri
 }
 
 const CUT = 400;
+const empty = (v: unknown): boolean => v === '' || v === null || v === undefined || (typeof v === 'object' && Object.keys(v as object).length === 0);
 const shown = (v: unknown): string => {
   const s = typeof v === 'string' ? v : v === null || v === undefined ? 'nothing' : typeof v === 'boolean' ? (v ? 'yes' : 'no') : typeof v === 'number' ? String(v) : JSON.stringify(v);
-  return s.length > CUT ? s.slice(0, CUT) + '…' : s;
+  const plain = rawIdsIn(s).length ? withoutRawIds(s) : s; // a person is told who or what, never the code
+  return plain.length > CUT ? plain.slice(0, CUT) + '…' : plain;
 };
 
 /** A step's input or answer as label and value lines. The labels are the field names said as words. */
 export function valueLines(v: unknown): Array<[string, string]> {
-  if (v === undefined || v === null) return [];
+  if (empty(v)) return [];
   if (typeof v !== 'object' || Array.isArray(v)) return [['', shown(v)]];
-  return Object.entries(v as Record<string, unknown>).map(([k, x]): [string, string] => [fieldWords(k), shown(x)]);
+  return Object.entries(v as Record<string, unknown>).flatMap(([k, x]): Array<[string, string]> => {
+    // how an AI step is run (one answer, or a task): the engine's word, of no use to a person
+    if (empty(x) || (k === 'mode' && (x === 'task' || x === 'answer'))) return [];
+    if (typeof x !== 'string' || !isRawId(x)) return [[fieldWords(k), shown(x)]];
+    return x.startsWith('agt_') ? [['agent', agName(x)]] : [];
+  });
 }
 
 const lines = (label: string, v: unknown): string => {
@@ -73,7 +81,7 @@ export function oneRunHtml(o: OneRun, steps: readonly Step[]): string {
   const running = LIVE.has(d.status);
   const rows = inOrder(steps, d.steps)
     .map((x, i) => {
-      const said = stepSaid(x.row, running);
+      const said = d.withAgent && x.row?.state === 'waiting' ? { text: `${agName(d.withAgent)} is working on it.`, bad: false } : stepSaid(x.row, running);
       const open = o.open === x.id;
       const inner = `<span class="rn-sn">${i + 1}</span><span class="rn-rst"><span>${E(x.title)}</span><span class="${said.bad ? 'am' : ''}">${E(said.text)}</span></span>`;
       return x.row
@@ -84,7 +92,7 @@ export function oneRunHtml(o: OneRun, steps: readonly Step[]): string {
   const test = d.test ? '<p class="rn-ln1">This was a test. Nothing was sent or changed.</p>' : '';
   const why = d.status !== 'succeeded' && !d.steps.some((s) => s.state === 'failed') && d.summary ? `<p class="rn-ln1">${E(d.summary)}</p>` : '';
   const closed = d.closed ? '<p class="rn-ln1">This run read something you may not see, so its reasons are not shown.</p>' : '';
-  const approval = d.status === 'waiting' && d.waitReason === 'approval' ? '<p class="rn-ln1">It waits for an OK. Answer it in Needs you.</p>' : '';
+  const approval = d.status === 'waiting' && d.waitReason === 'approval' && !d.withAgent ? '<p class="rn-ln1">It waits for an OK. Answer it in Needs you.</p>' : '';
   const acts = d.test
     ? ''
     : running

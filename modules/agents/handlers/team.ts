@@ -31,13 +31,24 @@ function teamColour(rows: readonly FaceRow[], team: string): string | undefined 
   const mate = rows.find((r) => r.team !== null && teamKey(r.team) === teamKey(team));
   if (mate) return recipeOf(mate.face).colour;
   const worn = new Set(rows.filter((r) => r.team !== null).map((r) => recipeOf(r.face).colour));
-  return COLOUR_NAMES.find((c) => c !== "cocoa" && !worn.has(c));
+  const taken = new Set(rows.map((r) => recipeOf(r.face).colour));
+  const made = COLOUR_NAMES.filter((c) => c !== "cocoa");
+  return made.find((c) => !taken.has(c)) ?? made.find((c) => !worn.has(c));
 }
 
 /** The stored face of a new agent: made from the name, in the team colour, unlike every other agent in the company. */
 export function faceFor(db: Db, name: string, team: string | undefined): string {
   const rows = living(db);
   return faceSeed(newFace(name, rows.map((r) => r.face), team === undefined ? undefined : teamColour(rows, team)));
+}
+
+/** The face a person was shown, kept when nobody wears it. A page only knows the agents it can see and may be old, so a worn one is swapped for another in the same colour. */
+export function sentFace(db: Db, name: string, sent: string): string {
+  ensure(db);
+  const rows = living(db);
+  const shown = recipeOf(sent);
+  const worn = rows.some((r) => faceSeed(recipeOf(r.face)) === faceSeed(shown));
+  return worn ? faceSeed(newFace(name, rows.map((r) => r.face), shown.colour)) : sent;
 }
 
 /** A seed from `next` whose face no other agent has; `next` gives a new seed each time it is asked. */

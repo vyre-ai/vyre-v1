@@ -4,6 +4,8 @@ import type { SurfaceCtx } from "../surface.ts";
 import { createAsks } from "./asks.ts";
 import type { Message, Person } from "./queries.ts";
 import { atEnd } from "./atend.ts";
+import { briefView } from "./job-brief.ts";
+import type { BriefMessage } from "./job-brief.ts";
 import { jobView, pressJob } from "./job.ts";
 import type { JobMessage, JobPress } from "./job.ts";
 import { copyCode } from "./copy.ts";
@@ -15,8 +17,8 @@ import { h, materialize } from "./vnode.ts";
 import type { Draw, Own } from "./vnode.ts";
 
 export type AskMessage = Extract<Message, { k: "ask" }>;
-/** What has a place of its own on the phone: a request, or a job made in the chat. */
-export type CardMessage = AskMessage | JobMessage;
+/** What has a place of its own on the phone: a request, a job made in the chat, or the job an automation gave. */
+export type CardMessage = AskMessage | JobMessage | BriefMessage;
 
 export interface Cards {
   /** Fills the places on the screen now; call it after each redraw. */
@@ -30,6 +32,7 @@ export function createCards(root: HTMLElement, ctx: () => SurfaceCtx): Cards {
   let shown: CardMessage[] = [];
   let thread = "";
   let alive = true;
+  const open = new Set<string>();
   const faces = (el: HTMLElement, d: Exclude<Draw, Own>): void => {
     if (d.kind === "face") drawFace(el, d.id, d.size, { ...(d.name ? { name: d.name } : {}), ...(d.state ? { state: d.state } : {}) });
     else drawStack(el, d.ids, d.size, d.names ? { names: d.names } : {});
@@ -40,6 +43,10 @@ export function createCards(root: HTMLElement, ctx: () => SurfaceCtx): Cards {
     const end = chat ? atEnd(chat) : false;
     for (const slot of Array.from(root.querySelectorAll<HTMLElement>("[data-askcard]"))) {
       const ask = shown.find((a) => a.id === slot.dataset["askcard"]);
+      if (ask?.k === "brief") {
+        slot.replaceChildren(materialize(root.ownerDocument, briefView(ask, h("span", { cls: "jic" }, icon("hold")), open.has(ask.id)), faces));
+        continue;
+      }
       if (ask?.k === "job") {
         const lead = ask.by ? faceOf(state, ask.by, 28, ask.status === "on" ? "" : "needs") : h("span", { cls: "jic" }, icon("hold"));
         slot.replaceChildren(materialize(root.ownerDocument, jobView(ask, lead), faces), ...(notices.has(ask.id) ? [materialize(root.ownerDocument, h("div", { cls: "rm-notice", attrs: { role: "status" } }, notices.get(ask.id)!), faces)] : []));
@@ -79,6 +86,10 @@ export function createCards(root: HTMLElement, ctx: () => SurfaceCtx): Cards {
     const ask = shown.find((a) => a.id === id);
     if (!b || !ask || !asks) return;
     const act = b.dataset["act"] ?? "";
+    if (ask.k === "brief") {
+      if (!open.delete(ask.id)) open.add(ask.id);
+      return fill(true);
+    }
     if (ask.k === "job") {
       notices.delete(ask.id);
       return void pressJob(ctx(), ask, act as JobPress).then(

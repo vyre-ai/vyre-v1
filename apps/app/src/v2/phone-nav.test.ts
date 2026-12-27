@@ -107,3 +107,7 @@ test("Huddle on a phone opens the real call screen, the one that starts a call a
   // the sample phone has no thread of its own: it stays on the phone page
   assert.deepEqual(phoneTarget({ kind: "huddle", id: "calls", view: "huddle" }), { surface: "phone", view: "huddle", id: "calls" });
 });
+
+test('a task pressed in a chat opens the tasks page at that task, as it does on a wide screen', () => {
+  assert.deepEqual(phoneTarget({ kind: 'task', id: 'tsk_1' }), { surface: 'tasks', view: '', id: 'tsk_1' });
+});

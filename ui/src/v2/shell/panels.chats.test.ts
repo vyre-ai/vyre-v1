@@ -1,5 +1,6 @@
 // "Chats" on Home and the latest chats in search, in a real browser on the sample provider.
 import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
 import test from "node:test";
 import { oldChats } from "./chat-list.ts";
 import { acts, t, texts, withShell } from "./tests/panels.ts";
@@ -90,3 +91,28 @@ t("search: what is called what was typed comes first, and a long grey line does 
     assert.deepEqual(await texts(h, ".pal-r:not(.ask) b"), ["Price of paint", "Old notes"]);
     assert.ok(await h.page.$$eval(".pal-r:not(.ask)", (rows) => rows.every((r) => (r.querySelector("b") as HTMLElement).offsetWidth > 40 && r.scrollWidth <= r.clientWidth)), "every row keeps its name and stays inside its box");
   }, { reads: { "shell.search": [{ kind: "place", id: "x1", title: "Old notes", sub: "The agent doing it stopped 107 minutes ago without passing the task on. ".repeat(3), icon: "check", open: { kind: "tasks" } }], "shell.search_old": [IMPORTED[1]] } }));
+
+const NOW = Date.UTC(2026, 11, 17, 9);
+const TALKS = [
+  { id: "ch_mira", title: "Autumn dinner", at: NOW, agents: ["mira"], people: [], before: { title: "Repairing the printer", messageId: "msg_1", at: NOW - 86_400_000 } },
+  { id: "ch_price", title: "Price list", at: NOW - 2 * 86_400_000, agents: ["otto"], people: [] },
+];
+const SHOTS = process.env["VYRE_SHOTS"];
+for (const [theme, width] of [["light", 1440], ["dark", 1000]] as const)
+  t(`Chats: the talk before this one is a small line under its chat, found by its own name and opened with Return, ${theme} at ${width}`, () =>
+    withShell(async (h) => {
+      await h.page.keyboard.press("Control+k");
+      assert.deepEqual((await texts(h, ".pal-r b")).slice(0, 2), ["Autumn dinner", "Price list"], "the plain search shows chats only");
+      await h.page.keyboard.press("Escape");
+      await open(h);
+      assert.deepEqual(await texts(h, ".pal-r b"), ["Autumn dinner", "Before: Repairing the printer", "Price list"]);
+      assert.equal(await h.page.$$eval(".pal-r b", (e) => new Set(e.map((x) => Math.round(x.getBoundingClientRect().left))).size), 1, "the names stand under each other");
+      if (SHOTS) {
+        mkdirSync(SHOTS, { recursive: true });
+        await h.page.screenshot({ path: `${SHOTS}/before-${width}-${theme}.png` });
+      }
+      await h.page.keyboard.type("printer");
+      assert.deepEqual(await texts(h, ".pal-r b"), ["Before: Repairing the printer"]);
+      await h.page.keyboard.press("Enter");
+      await h.page.waitForSelector('.sg-pane[data-key="room.c:ch_mira"]');
+    }, { theme, width, height: 900, reads: { "shell.chats": TALKS } }));

@@ -3,6 +3,7 @@ import type { Replies } from '../room/replies.ts';
 import type { Worked } from '../room/queries.ts';
 import type { AskMessage } from '../room/card.ts';
 import type { JobMessage } from '../room/job.ts';
+import type { BriefMessage } from '../room/job-brief.ts';
 import type { OldWords } from '../room/old-words.ts';
 import type { Made } from '../begin.ts';
 
@@ -127,6 +128,8 @@ export type Msg =
   /** A request the chat waits on: the card is the chat's own (room/card.ts). */
   | { k: 'ask'; ask: AskMessage }
   | { k: 'job'; job: JobMessage }
+  /** The job an automation gave an agent: the card is the chat's own (room/job-brief.ts). */
+  | { k: 'brief'; brief: BriefMessage }
   | { k: 'fail'; by?: string; t: string; why?: string; turn?: string; ai?: true; fix?: string; ask?: string; askName?: string }
   | { k: 'pass'; from: string; to: string; why: string }
   | { k: 'subs'; by: string; n: number; t: string; m: string };
@@ -135,6 +138,8 @@ export interface Thread {
   project: { id: string; n: string };
   thread: ThreadRow;
   messages: Msg[];
+  /** there is more before these: where to read back from (phone.older) */
+  older?: number | undefined;
   /** Your message that called an agent who is not in this chat (../room/absent.ts). */
   absent?: Absent | null;
   /** The goals of this chat that are still a draft (../start.ts). */
@@ -175,6 +180,8 @@ export interface AskFull {
   ev?: string;
   more: string[];
   reach: { self?: string; asked?: Array<{ who: string; t: string }>; wait?: string; cost?: string; rule?: string };
+  /** An agent's own answers to its question, one key for each row of `ch`: none is picked for the person, and the picked one is the answer. */
+  keys?: string[];
   /** [name, what it does, suggested]: the suggested choice is picked at first. */
   ch: Array<[string, string, (0 | 1)?]>;
   done: string;
@@ -312,7 +319,9 @@ export interface Found {
   t: string;
   /** What kind of thing, in the person's words: Project, File, Table, App, Keys and logins, Automation. */
   r: string;
-  open: { kind: string; id?: string };
+  open: { kind: string; id?: string; at?: string };
+  /** The talk before the one of now, a small line under its chat. */
+  before?: true;
 }
 export interface FindResult {
   q: string;

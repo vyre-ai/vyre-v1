@@ -7,6 +7,7 @@ import { wasOpen } from "./handlers/purge.ts";
 import { tryAll, tryRun } from "../../lib/erase-agent.ts";
 import { onAutomationTrouble, onTimeMissed } from "./handlers/trouble-line.ts";
 import type { TimeMissed, Trouble } from "./handlers/trouble-line.ts";
+import { answerHome, answerPost } from "./handlers/answer-line.ts";
 import { joinProject } from "./handlers/project-main.ts";
 import type { ProjectCreated } from "./handlers/project-main.ts";
 import { onDiscussionMessage } from "./handlers/round.ts";
@@ -259,6 +260,9 @@ export const hostCalls = {
     const t = threadBy(ctx.db, i.type === "channel" ? (channelBy(ctx.db, i.id)?.mainThread ?? "") : i.id);
     return t !== null && canSpeak(ctx, t);
   },
+  /** The answer of a finished automation: where it goes, then the words (host/src/seams/automation-answer.ts). */
+  "chat.answer_home": (ctx: ChatCtx, i: Parameters<typeof answerHome>[1]) => answerHome(ctx, i),
+  "chat.answer_post": (ctx: ChatCtx, i: Parameters<typeof answerPost>[1]) => answerPost(ctx, i),
   /** Who is still in a private chat when somebody goes: the host asks, for the agents that chat made (handlers/next-in.ts). */
   "chat.next_in": (ctx: ChatCtx, i: Parameters<typeof nextIn>[1]) => (ensure(ctx.db), nextIn(ctx, i)),
   /** Who takes over what somebody made in a chat they are now out of (host/src/seams/made-in-chat.ts). */

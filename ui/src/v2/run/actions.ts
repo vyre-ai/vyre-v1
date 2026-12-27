@@ -4,6 +4,7 @@ import type { TestRun } from './queries.ts';
 import type { Loop } from './types.ts';
 import { loopById, readsLine } from './views.ts';
 import { refused } from '../settings/refused.ts';
+import { said } from './one-run.ts';
 import type { Host } from './host.ts';
 import type { Actions } from './host.ts';
 
@@ -101,12 +102,12 @@ export function makeActions(h: Host): Actions {
     try {
       const r = (await act('run.runNow', { id })) as { hist: [string, string] };
       const l = loopById(S, id);
-      if (l && r?.hist) {
-        l.hist.unshift(r.hist);
-        l.last = r.hist[1];
-      }
-    } catch {
-      lost('It did not start. Nothing was changed.');
+      /* a kept one's runs are the product's: its own page turns to them and reads the new one */
+      if (l?.kept) S.page.tab[id] = 'runs';
+      else if (l && r?.hist) l.hist.unshift(r.hist);
+      if (l && r?.hist) l.last = r.hist[1];
+    } catch (e) {
+      lost(said(e, 'It did not start.'));
     }
     if (S) S.running[id] = false;
     R();

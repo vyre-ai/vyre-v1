@@ -31,7 +31,7 @@ import { messageAsMe } from "./floor.ts";
 import { callKey } from "../call-key.ts";
 import { isGoAhead } from "../../../lib/asked.ts";
 import { PICKED, isOffered } from "../../../lib/choices.ts";
-import { HOST_SERVICE, isHostService, isTenantService, isTrustedService } from "../../../lib/trust.ts";
+import { HOST_SERVICE, isForwarded, isHostService, isTenantService, isTrustedService } from "../../../lib/trust.ts";
 import { asPerson, canSpeak, carriesAnswer, mayAskInChat, peopleIn, rootOf, seesSpace } from "./may-read.ts";
 import { markHomeOrder } from "./home-order.ts";
 import { homeResult } from "./home-result.ts";
@@ -125,6 +125,9 @@ function cleanBlocks(ctx: ChatCtx, raw: PostInput["blocks"]): Array<Record<strin
         "That card is written by Vyre itself. Use message_person to write to a teammate for your person.",
         { type: b.type },
       );
+    // the job card says what the job is, so only the automation step that wrote the brief may mark a message as one (by module id: an installed app may pick the name "steps-core.x")
+    if (b.type === "job_brief" && !(!isForwarded(ctx) && (ctx.depth ?? 0) > 0 && ctx.callerModule === "steps-core"))
+      raise(ctx, "validation.bad_input", "That card is written by Vyre itself.", { type: b.type });
     if (b.type === FOR_AGENT && !isHostService(ctx.principal))
       raise(ctx, "validation.bad_input", "That line is written by Vyre itself.", { type: b.type });
     if (ENGINE_ONLY.has(b.type) && !ctx.enginePost)
@@ -500,7 +503,8 @@ export async function post(ctx: ChatCtx, input: PostInput) {
   }
 
   // an agent filled this in through an automation: the message says so, because its author line names somebody else
-  const filled = author.kind !== "agent" && ctx.byAgent !== undefined ? { filledBy: ctx.byAgent } : {};
+  const words = ctx.byAgent ?? ctx.typedBy;
+  const filled = author.kind !== "agent" && words !== undefined ? { filledBy: words } : {};
 
   // a project chat nobody leads: the message goes to the writer's own Assistant instead of nowhere. What an agent put into an automation asks nobody.
   if (!outsider && !("filledBy" in filled)) {

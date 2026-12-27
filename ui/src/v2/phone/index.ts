@@ -29,13 +29,15 @@ import { caretAfter, greets, redrawGate, writeInBox } from './typing.ts';
 import { startInBox } from '../begin.ts';
 import { atEnd } from '../room/atend.ts';
 import { createWriting } from './writing.ts';
+import { createPhoneSpot } from './spot.ts';
 import { SHUT } from '../provider/shut.ts';
 import { skillList } from '../skill-list.ts';
+import { cardsOf } from './threads.ts';
 
 export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
   /** How many times something was opened from here: a page that opens over this screen leaves its address as it was. */
   let opens = 0;
-  let ctx: SurfaceCtx = { ...ctx0, onOpen: (t) => (opens++, ctx0.onOpen(t)) };
+  let ctx: SurfaceCtx = { ...ctx0, onOpen: (t) => (opens++, spot.from(t), ctx0.onOpen(t)) };
   const ac = new AbortController();
   let alive = true;
   let off: () => void = () => undefined;
@@ -57,6 +59,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     if (!child) into.innerHTML = `<p class="wempty">${esc('Browser')}</p>`;
   };
 
+  const spot = createPhoneSpot({ el, ctx: () => ctx, render: () => render() });
   const cards = createCards(el, () => ctx);
   const gate = redrawGate(() => render());
   const greet = greets();
@@ -71,13 +74,15 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     else render();
   } });
   const files = fileLines({ get ctx() { return ctx; }, renderWall: () => render() });
+  const askShown = (e: Element | null): string => e?.closest('.ak')?.querySelector('.ak-bar [data-id]')?.getAttribute('data-id') ?? '';
   const render = (): void => {
     if (!alive || gate.wait()) return;
     const v = view();
     if (v === 'work') return writing.leave(), mountWork();
     D.asks = withJoins(D.asks, joins.asks());
     if (v === 'home') D.fileLine = files.read();
-    const body = lost ? viewLost(v, lost) : bodyOf(v, D, u, () => ctx.now());
+    const chat = v === 'thread' && D.thread && !lost ? spot.whole(D.thread) : null;
+    const body = lost ? viewLost(v, lost) : bodyOf(v, chat ? { ...D, thread: chat } : D, u, () => ctx.now());
     if (!body) return;
     el.classList.add('v2', 'v2-phone', 'v2-faces');
     el.dataset['theme'] = ctx.theme;
@@ -85,8 +90,10 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     const said = lost && `${place()} ${lost}`;
     if (said && said === lostSaid) return;
     lostSaid = said;
-    const before = el.querySelector('.scr, .at');
+    const before = el.querySelector('.scr, .at, .ak-body');
     const keep = before?.scrollTop ?? 0;
+    // which question the ask showed, so the next one starts at its top
+    const asked = askShown(before);
     // a chat stays at its end when a message arrives; one that was not on the screen opens there
     const end = !before?.classList.contains('thr') || atEnd(before);
     // a redraw while the person types (a message arriving) must not take the cursor away
@@ -140,13 +147,14 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
       else list!.prepend(line);
     }
     // before the scroll is set: a card adds height at the end of the chat
-    if (v === 'thread' && D.thread && !lost) cards.draw((ctx.id ?? '').split(':')[1] ?? '', D.thread.messages.flatMap((m): Parameters<typeof cards.draw>[1][number][] => (m.k === 'ask' ? [m.ask] : m.k === 'job' ? [m.job] : [])), D.people?.me ?? '', D.people?.names ?? {});
+    if (chat) cards.draw((ctx.id ?? '').split(':')[1] ?? '', cardsOf(chat.messages), D.people?.me ?? '', D.people?.names ?? {});
     if (v === 'thread' && D.thread && !lost) askRename({ u, D, ctx: () => ctx, render }, ctx.id ?? '');
     const head = el.querySelector<HTMLElement>('.at-top, .rm-top');
     const win = phoneWindow(v);
     if (head && win) putMore(head, win, ctx.older, (kind) => ctx.onOpen({ kind }));
-    const s = el.querySelector('.scr, .at');
-    if (s) s.scrollTop = v === 'thread' && end ? s.scrollHeight : keep;
+    const s = el.querySelector('.scr, .at, .ak-body');
+    if (s) s.scrollTop = v === 'thread' && end ? s.scrollHeight : askShown(s) === asked ? keep : 0;
+    spot.drawn(chat?.thread.id ?? '');
     const vf = (globalThis as unknown as { VyFaces?: { scan?: (e: HTMLElement) => void } }).VyFaces;
     vf?.scan?.(el);
   };

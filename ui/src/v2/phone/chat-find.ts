@@ -1,6 +1,6 @@
 // The phone's search with the person's chats in it: all of them from "Chats", else the latest few before anything is typed.
 import type { SurfaceCtx } from '../surface.ts';
-import { namedChats, type ChatRow, type OldChat } from '../shell/chat-list.ts';
+import { chatLines, namedChats, type ChatLine, type ChatRow, type OldChat } from '../shell/chat-list.ts';
 import { dayOf } from '../shell/old-work.ts';
 import type { FindResult, Found } from './types.ts';
 
@@ -19,7 +19,8 @@ export async function readChats(data: SurfaceCtx['data'], only: boolean): Promis
 }
 
 export async function findPage(data: SurfaceCtx['data'], chats: Chats, q: string, only: boolean, now: number): Promise<FindResult> {
-  const items = (n: number): Found[] => namedChats(chats.rows, chats.people, only ? q : '').slice(0, n).map((c) => ({ t: c.title, r: dayOf(c.at, now), open: { kind: 'chat', id: c.id } }));
+  const lines: ChatLine[] = only ? chatLines(chats.rows, chats.people, q) : namedChats(chats.rows, chats.people, '');
+  const items = (n: number): Found[] => lines.slice(0, n).map((c) => ({ t: c.title, r: dayOf(c.at, now), ...(c.from ? { before: true } : {}), open: { kind: 'chat', id: c.id, ...(c.from ? { at: c.from } : {}) } }));
   const group = (n: number): FindResult['groups'] => (items(n).length ? [{ kind: 'Chats', items: items(n) }] : []);
   if (only) {
     const n = q.trim().toLowerCase();

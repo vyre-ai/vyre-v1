@@ -122,6 +122,7 @@ const STATUS_WORDS: Record<
     cause: "It may have been deleted or moved. Say what to use instead, and send that.",
     retryable: false, // it would look for the same thing again
   },
+  "run.hand_in_refused": { message: say("run.hand_in_refused"), retryable: false }, // it would read the same thing again
   "engine.key_held": {
     message: say("engine.key_held"),
     cause: "A person's yes comes first. Approve it in Needs you, and this answer goes on by itself.",

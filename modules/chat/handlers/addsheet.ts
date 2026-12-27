@@ -35,7 +35,7 @@ import { madeByMe, mayGovernChannel, mustChooseLead, mustSetUnasked, rootOf, sta
 import { followHome, grantsOf, homesOf, revokeGrants, shareOwnedWithReaders, sourceOf, trashOwned } from "./owned.ts";
 import type { Granted } from "./owned.ts";
 import { attachCards } from "./record-cards.ts";
-import { hideShutNames } from "./reach-attach.ts";
+import { attachReach } from "./reach-attach.ts";
 
 type Row = Record<string, unknown>;
 export type SetMode = "lead" | "listen" | "quiet";
@@ -459,7 +459,7 @@ export async function historyPage(ctx: ChatCtx, input: { threadId: string; befor
   return {
     messages: await attachCards(
       ctx,
-      hideShutNames(ctx, page.map((m) => messageOut(m, enc, askerOf(ctx)))),
+      await attachReach(ctx, page.map((m) => messageOut(m, enc, askerOf(ctx)))),
     ),
     hasMore,
     ...(hasMore && first ? { next: first.seq } : {}),

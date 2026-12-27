@@ -10,10 +10,10 @@ import type { Host } from "./click.ts";
 import { maps } from "./live.ts";
 import type { Asks, Threads } from "./types.ts";
 
-async function world(kind: string) {
+async function world(kind: string, extra: Record<string, unknown> = {}) {
   const calls: Array<{ cap: string; input: Record<string, unknown> }> = [];
   const answers: Record<string, unknown> = {
-    "tasks.needs_you": { items: [{ task: { id: "tsk_1", title: "Send version 3?", kind } }], total: 1 },
+    "tasks.needs_you": { items: [{ task: { id: "tsk_1", title: "Send version 3?", kind, ...extra } }], total: 1 },
     "tasks.act": {},
     "tasks.decide": {},
     "goals.get": { goal: { projectId: "prj_1", leadAgentId: "agt_a" } },
@@ -151,3 +151,43 @@ test("the box whose words are on their way takes no more, and the next question'
   assert.match(next, /data-in="note" data-id="b"/);
   assert.doesNotMatch(next, / readonly/);
 });
+
+/* a question an agent asked with its own answers: the computer shows them to press, so the phone does too */
+const QUESTION = {
+  threadId: "th_1",
+  actions: [{ key: "answer" }, { key: "dismiss" }],
+  blocks: [{ type: "question", data: { mode: "single", options: [{ key: "a", label: "Monday", detail: "Before the call" }, { key: "b", label: "Friday" }] } }],
+};
+
+test("a question with choices shows them, picks none, and Answer waits for a pick", async () => {
+  const w = await world("answer", QUESTION);
+  const html = w.html();
+  assert.match(html, /Monday[\s\S]*Before the call[\s\S]*Friday/);
+  assert.doesNotMatch(html, /aria-pressed="true"/);
+  assert.match(html, /class="ak-go"[^>]* disabled[^>]*>Answer</);
+  await w.press("approve");
+  assert.deepEqual(w.sent(), []);
+});
+
+test("pressing a choice and then Answer sends that choice", async () => {
+  const w = await world("answer", QUESTION);
+  await w.press("pick", { i: "1" });
+  assert.doesNotMatch(w.html(), /class="ak-go"[^>]* disabled/);
+  await w.press("approve");
+  assert.deepEqual(w.sent().map((c) => [c.cap, c.input]), [["tasks.act", { taskId: "tsk_1", action: "answer", answer: { keys: ["b"] } }]]);
+});
+
+test("a question with choices can still be put off, or opened in its chat to answer in words", async () => {
+  const w = await world("answer", QUESTION);
+  assert.match(w.html(), /data-a="askread"[^>]*>Open the chat</);
+  await w.press("later");
+  assert.deepEqual(w.sent().map((c) => c.input), [{ taskId: "tsk_1", action: "dismiss", note: "Not now" }]);
+});
+
+for (const mode of ["multi", "free"])
+  test(`a ${mode} question is opened in its chat, and can still be put off from the phone`, async () => {
+    const w = await world("answer", { ...QUESTION, blocks: [{ type: "question", data: { mode, ...(mode === "multi" ? { options: [{ key: "a", label: "Monday" }] } : {}) } }] });
+    assert.match(w.html(), /data-a="askread"[^>]*>Open</);
+    await w.press("later");
+    assert.deepEqual(w.sent().map((c) => c.input), [{ taskId: "tsk_1", action: "dismiss", note: "Not now" }]);
+  });

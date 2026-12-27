@@ -14,7 +14,7 @@ import { MAX_TITLE, ensureTitleState } from "./title-state.ts";
 const asTitle = (name: string): string => name.trim().slice(0, MAX_TITLE);
 
 /** Whether a chat is between this person and this agent alone and about nothing else. A sealed one does not count: it takes no plain text, and a line of Vyre's own would stand in it unsealed. */
-function onlyTheirs(db: Db, t: ThreadRec, person: string, agentId: string): boolean {
+export function onlyTheirs(db: Db, t: ThreadRec, person: string, agentId: string): boolean {
   if (t.kind !== "chat" || !t.listed) return false;
   if ([t.channelId, t.scopeType, t.recordId, t.projectId, t.parentThreadId, t.foldedInto].some((x) => x !== undefined)) return false;
   const people = membersOf(db, t.id);
@@ -96,7 +96,7 @@ export function mainWith(ctx: ChatCtx, person: string, agentId: string, agentNam
   });
 }
 
-/** A main chat is titled with the agent name until it has a topic, so a rename reaches it. A topic, and a title somebody typed, stay. */
+/** A main chat is titled with the agent name until it has a topic, so a rename reaches it. A topic, and a title somebody typed for the talk of now, stay. */
 export function renameMains(ctx: ChatCtx, event: { payload: { agentId?: string; name?: string; was?: string } }): string[] {
   const { agentId, name, was } = event.payload;
   if (!agentId || !name || !was) return [];

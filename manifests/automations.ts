@@ -492,6 +492,20 @@ export default defineManifest({
       subject: ["automation", "/automationId"],
       retention: "run_logs",
     }),
+    ev("automation.answered", "A run of an automation that is on ended well and its last step was an AI: its answer goes into a chat. The words are not in here, they stay with the run", {
+      p: {
+        automationId: id.automation,
+        runId: id.run,
+        step: t.str(),
+        ownerId: id.user,
+        shared: t.bool(),
+        trigger: t.str(),
+        agentId: t.opt(id.agent),
+        madeIn: t.opt(id.thread),
+      },
+      subject: ["automation", "/automationId"],
+      retention: "run_logs",
+    }),
     ev("automation.time_missed", "A planned time of an automation that is on passed without a run, and its owner was not told yet", {
       p: {
         automationId: id.automation,
@@ -1238,7 +1252,7 @@ export default defineManifest({
         out: { runId: t.opt(id.run), dropped: t.opt(t.str()) },
         on: ["automation", "/automationId"],
         level: "use",
-        emits: ["automation.run_started", "automation.trigger_dropped", "automation.trouble", "automation.time_missed"],
+        emits: ["automation.run_started", "automation.trigger_dropped", "automation.trouble", "automation.answered", "automation.time_missed"],
         run: { kind: "automation", stoppable: true },
         idem: "key",
       },

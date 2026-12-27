@@ -54,6 +54,8 @@ export function phoneTarget(t: SurfaceTarget & { at?: string | undefined }): Pho
   if ((kind === "agent" || kind === "person") && id) return own("talk", `${kind}:${id}`);
   // Add a goal: a project on the phone is a list with no message box, so its main chat is found, and the sentence is begun there
   if (kind === "project" && id && t.begin === "goal") return own("talk", `project:${id}`);
+  // a task has no window of its own (shell/actions.ts): the tasks page shows it
+  if (kind === "task" && id) return { surface: "tasks", view: "", id };
   if (kind === "file") return { surface: "view", view: "", id };
   if (kind === "table") return { surface: "data", view: "", id };
   if (kind === "app" || kind === "vault" || kind === "ledger") return { surface: kind, view: "", id };

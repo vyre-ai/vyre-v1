@@ -42,6 +42,7 @@ import { forGuest, guestMay } from "./guest.ts";
 import type { GuestLevel } from "./guest.ts";
 import { createChatMenu } from "./chatmenu.ts";
 import { createFind } from "./find.ts";
+import { createSpot } from "./spot.ts";
 import { factsOf, mayRename } from "../chatmenu/chatmenu.ts";
 import { brainAfterSaid, chooseBrain, openAccount, openAi, readBrain } from "./brain.ts";
 import { readMine } from "./empty.ts";
@@ -61,6 +62,8 @@ const NO_GUEST_FILES = "Guests can't send files.";
 export type Focus = "filter" | "field" | "thread" | "edit" | "menu" | "find" | "picker" | null;
 
 export interface Room {
+  /** Show this message and mark the words that found it (a search result). */
+  spot(found: { at: string; q: string }): void;
   /** what "/" offers in the box */
   actions(): SlashAction[];
   state: RoomState;
@@ -185,6 +188,7 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
   const goals = createGoals(ctx, state, project, () => repaint(), () => alive);
   const absent = createAbsent(ctx, state, () => repaint(), () => alive);
   const find = createFind({ state, data: () => ctx.data, later: (ms, fn) => ctx.later(ms, fn), repaint: () => repaint() });
+  const spot = createSpot({ state, reach: (id, dropped) => find.reach(id, dropped), later: (ms, fn) => ctx.later(ms, fn), repaint: () => repaint() });
   /* what an agent opened "here" while this chat was on screen */
   const opened = createOpened(() => ctx.now(), (t) => ctx.onOpen(t));
   const setView = (v: ThreadView | null): void => {
@@ -241,6 +245,7 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
     state.live = null;
     if (state.find?.thread !== id) state.find = null;
     if (state.back?.thread !== id) state.back = null;
+    spot.leave(id);
     state.crew = null;
     live.reset();
     for (const u of unwatch) u();
@@ -285,6 +290,7 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
     state.full = null;
     void readFull(ctx.data, state, repaint);
     markSeen();
+    spot.read();
     const renamed = followName(ctx, state, id);
     unwatch.push(
       ...watchThread(ctx, listQuery(), id, () => alive && my === gen, {
@@ -489,6 +495,7 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
     }
     state.opening = false;
     if (state.notice === OPENING) state.notice = null;
+    spot.read();
     repaint();
     void readMine(ctx.data, state, repaint);
     void readCameOver(ctx.data, state, repaint);
@@ -1083,6 +1090,7 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
       return true;
     },
     hint: () => placeholderFor(state),
+    spot: ({ at, q }) => spot.want(at, q),
     async begin(way) {
       await room.ready;
       if (!alive || state.guest || !state.view) return;

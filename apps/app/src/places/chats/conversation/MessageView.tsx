@@ -67,6 +67,8 @@ import { ChecklistCard, isChecklist } from "./checklist.tsx";
 import { HookLineRow, HookSteps } from "./hookline.tsx";
 import { NoteOfferCard, isNoteOffer } from "./noteoffer.tsx";
 import { InstallCard, isInstallPlan } from "../install/InstallCard.tsx";
+import { JobCard, isJobBrief } from "./job-card.tsx";
+import { jobOf } from "../../../../../../lib/job-brief.ts";
 import { QuoteCard, WebPageCard, isQuote, isWebPage } from "./webpage.tsx";
 import { ChromeStepCard, HeldSendCard, isChromeHeld, isChromeStep } from "./chrome-cards.tsx";
 import type { ChromeCardActions } from "./chrome-cards.tsx";
@@ -454,6 +456,9 @@ export const MessageView = memo(function MessageView(props: MessageViewProps): R
       </View>
     );
   }
+  // a job an automation gave an agent is posted in the name of who it runs for, who never typed it: it is drawn as the job, not as their words
+  if (item.message.blocks.some(isJobBrief))
+    return <JobCard id={item.message.messageId} body={item.message.body} goal={jobOf(item.message.blocks)} time={item.time} />;
   return item.kind === "me" ? <Mine {...props} item={item} /> : <Theirs {...props} item={item} />;
 }, sameRow);
 

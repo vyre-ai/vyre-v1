@@ -10,6 +10,8 @@ import { safeContent } from "../tools/model-error.ts";
 import { WAITS_FOR_YES } from "../../../lib/asked-elsewhere.ts";
 import { PROBE_MESSAGE, probeIn } from "../../../lib/probe.ts";
 import { createToolSession } from "../tools/call.ts";
+import { keepNames, memoryToldNames } from "./told-names.ts";
+import type { ToolView } from "./told-names.ts";
 import { fullSchema } from "../tools/share.ts";
 import { decideLocal, dialFor } from "../tools/local.ts";
 import { localFacts } from "../tools/local-facts.ts";
@@ -142,7 +144,7 @@ const SETUP_NOTE =
 /** Listed for an outside agent from the start, so it can get work and answer without a search. */
 const OUTSIDE_PRELOAD: readonly string[] = ["agents_next"];
 /** All a CLI engine is shown: what the exam rounds used most (26 Dec 2026), plus making a file, reaching a teammate, and the two a helper hands in or asks with. Everything else it may use is one tool_search away. A shorter list costs less on every message and is picked from better. */
-const ENGINE_LISTED: readonly string[] = [
+export const ENGINE_LISTED: readonly string[] = [
   "tool_search", "load_skill", "ask_question",
   "tasks_list", "tasks_create", "tasks_my_work", "tasks_needs_you",
   "schema_describe", "schema_apply", "records_query", "records_create",
@@ -246,6 +248,7 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
   const byToken = new Map<string, Session>();
   /** The tools each chat has found, across the sessions of its engine process: a process started again keeps them. */
   const foundByChat = new Map<string, Set<string>>();
+  const toldStore = deps.toldNames ?? memoryToldNames();
   const bySession = new Map<string, Session>();
   const jobLines = createJobLines(deps.jobWaitMs);
 
@@ -401,10 +404,18 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
     const out = [...set.listed, ...set.searchable.filter((t) => loaded.has(t.name))];
     return out.filter((t) => allowed(s, t));
   }
-  const toolViews = (s: Session): unknown[] => [
-    ...listTools(s).map(toolView),
-    ...(s.caller.kind === "outside" || !s.ctx.thread.planMode ? [USE_TOOL_VIEW] : []),
-  ];
+  /** A CLI engine's chat keeps every name it was given (told-names.ts). An outside client reads its list anew, so it gets the list as it stands. */
+  function kept(s: Session, views: ToolView[]): ToolView[] {
+    if (s.caller.kind !== "driver") return views;
+    const key = `${s.ctx.thread.threadId}|${s.caller.principal.id}|${s.caller.provider ?? "cli"}`;
+    return keepNames(toldStore, key, views, (name) => {
+      const set = s.tools.toolsFor(s.ctx);
+      const t = [...set.listed, ...set.searchable].find((x) => x.name === name);
+      return t ? toolView(t) : undefined;
+    });
+  }
+  const toolViews = (s: Session): unknown[] =>
+    kept(s, [...listTools(s).map(toolView), ...(s.caller.kind === "outside" || !s.ctx.thread.planMode ? [USE_TOOL_VIEW] : [])]);
   /** The list for a client with no handshake: the same for every request of this caller, in name order, so the client and the model's prompt cache can keep it. What tool_search found is called with use_tool. */
   function stableToolViews(s: Session): unknown[] {
     const set = s.tools.toolsFor(s.ctx);
@@ -412,7 +423,7 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
       .filter((t) => allowed(s, t))
       .map(toolView);
     if (s.caller.kind === "outside" || !s.ctx.thread.planMode) tools.push(USE_TOOL_VIEW);
-    return tools.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    return kept(s, tools).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
   }
 
   /** The text a model reads. The same data also travels as structuredContent unless it had to be cut: a cut answer is never sent twice. */

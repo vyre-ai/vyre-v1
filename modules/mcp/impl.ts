@@ -15,6 +15,7 @@ import {
 import { ABOUT_VYRE_TOOLS } from "../../lib/about-vyre.ts";
 import { agentRefusedNeedsYou } from "../../lib/needs-you.ts";
 import { createMcpServer } from "../../agent/src/mcp/server.ts";
+import { toldNames } from "./told.ts";
 import { modePair } from "../../agent/src/tools/local.ts";
 import { recordWork, sessionWorkKey } from "../../agent/src/tools/work-cards.ts";
 import type { McpCaller, McpServer, McpServerDeps } from "../../agent/src/mcp/types.ts";
@@ -383,6 +384,7 @@ export function createMcpRuntime(o: RuntimeOptions): McpRuntimeServer {
     defaults: g.defaults,
     invoke: o.invoke,
     now,
+    toldNames: toldNames(o.db),
     // a routine's agent that is refused for something it can never do tells the person it works for, once, in Needs you
     ...(o.system
       ? {

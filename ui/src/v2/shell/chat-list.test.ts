@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chatRows, namedChats } from "./chat-list.ts";
+import { chatLines, chatRows, namedChats } from "./chat-list.ts";
 import { knowFaces } from "../faces/shapes.ts";
 
 const row = (threadId: string, title: string, lastAt: number, more: Record<string, unknown> = {}) => ({ threadId, title, lastAt, agents: [], unread: 0, ...more });
@@ -23,4 +23,14 @@ test("a chat nobody named is called by who is in it, and typing finds it by any 
 test("a project's main chat says which project it opens, a thread or an ordinary chat does not", () => {
   const rows = chatRows({ today: [row("c1", "marketing", 3, { kind: "channel", projectId: "prj_1" }), row("c2", "Newsletter", 2, { kind: "chat", projectId: "prj_1" }), row("c3", "general", 1, { kind: "channel" })] });
   assert.deepEqual(namedChats(rows, {}, "").map((c) => c.mainOf), ["prj_1", undefined, undefined]);
+});
+
+test("the talk before this one stands under its chat, opens where it began, and is found by its own name", () => {
+  const rows = chatRows({ today: [row("c1", "Autumn dinner", 9, { before: { title: "Repairing the printer", messageId: "msg_1", at: 4 } }), row("c2", "Launch", 8)] });
+  const lines = (q: string) => chatLines(rows, {}, q).map((c) => [c.id, c.title, c.from]);
+  const before = ["c1", "Before: Repairing the printer", "msg_1"];
+  assert.deepEqual(lines(""), [["c1", "Autumn dinner", undefined], before, ["c2", "Launch", undefined]]);
+  assert.deepEqual(lines(" PRINT "), [before]);
+  assert.deepEqual(lines("dinner"), [["c1", "Autumn dinner", undefined]]);
+  assert.deepEqual(namedChats(rows, {}, "").map((c) => c.title), ["Autumn dinner", "Launch"], "Home's few rows stay chats only");
 });

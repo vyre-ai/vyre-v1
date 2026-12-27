@@ -41,6 +41,7 @@ type Out = {
     recordType?: string;
     snippet?: string;
     path?: string;
+    messageId?: string;
     link: string;
     label?: "public" | "internal" | "confidential" | "restricted";
     score: number;
@@ -71,6 +72,7 @@ type Out = {
       "kind": "person",
       "label": "public",
       "link": "vyre://record/rec_a1b2c3",
+      "messageId": "example",
       "path": "example",
       "recordType": "example",
       "score": 1,

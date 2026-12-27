@@ -36,3 +36,12 @@ test("pressing a moved chat goes on with it and opens it as a chat", async () =>
   assert.deepEqual(acts, [["phone.oldContinue", { conversationId: "isc_1", spaceId: "spc_1", agentId: "agt_1" }]]);
   assert.deepEqual(opened, [{ kind: "chat", id: "th_new" }]);
 });
+
+test("the talk before this one is a small line under its chat in Chats, and not in the plain search", async () => {
+  const d = data({ "phone.chats": [{ ...ROWS[0], before: { title: "Repairing the printer", messageId: "msg_1", at: 1 } }], "phone.find": { q: "", groups: [] } });
+  const chats = await readChats(d, true);
+  const page = await findPage(d, chats, "", true, 3);
+  assert.deepEqual(page.groups[0]!.items.map((i) => [i.t, i.open]), [["Launch plan", { kind: "chat", id: "ch_1" }], ["Before: Repairing the printer", { kind: "chat", id: "ch_1", at: "msg_1" }]]);
+  assert.match(viewFind(page, "", "Northwind"), /class="row2 fr bef"[^>]*><span class="r2t"><b>Before: Repairing the printer/);
+  assert.deepEqual((await findPage(d, chats, "", false, 3)).groups.map((g) => g.items.map((i) => i.t)), [["Launch plan"]]);
+});

@@ -4,6 +4,7 @@ import type { CapMap } from '../../../../generated/types.ts';
 import type { LiveMaps } from '../provider/types.ts';
 import { stepWords, plainKindTitle } from '../../../../lib/words/steps.ts';
 import { fieldsOf } from './step-edit.ts';
+import { withWorker } from './working.ts';
 import type { PastRun, StepForm, RunDetail, StepIo, TestRun } from './queries.ts';
 import type { Board, Loop, Project, Step } from './types.ts';
 
@@ -116,10 +117,12 @@ export const maps: LiveMaps = {
     'run.runs': {
       cap: 'runs.list',
       input: (i) => ({ scope: 'subject', subject: { type: 'automation', id: (i as { id: string }).id }, limit: 5 }),
-      out: (raw) => ({
-        runs: [...(raw as CapMap['runs.list']['out']).runs]
-          .sort((a, b) => b.startedAt - a.startedAt)
-          .map((x): PastRun => ({ id: x.id, at: x.startedAt, status: x.status, ...(x.summary ? { summary: x.summary } : {}), ...(x.waitReason ? { waitReason: x.waitReason } : {}) })),
+      out: async (raw, _input, _also, call) => ({
+        runs: await Promise.all(
+          [...(raw as CapMap['runs.list']['out']).runs]
+            .sort((a, b) => b.startedAt - a.startedAt)
+            .map((x) => withWorker<PastRun>({ id: x.id, at: x.startedAt, status: x.status, ...(x.summary ? { summary: x.summary } : {}), ...(x.waitReason ? { waitReason: x.waitReason } : {}) }, x.id, call)),
+        ),
       }),
     },
     'run.testSteps': {
@@ -145,7 +148,7 @@ export const maps: LiveMaps = {
       cap: 'runs.steps',
       input: (i) => ({ runId: (i as { runId: string }).runId, limit: 500 }),
       also: { cap: 'runs.get', input: (i) => ({ runId: (i as { runId: string }).runId }) },
-      out: (raw, _input, also) => oneRun(raw as CapMap['runs.steps']['out'], (also as CapMap['runs.get']['out']).run),
+      out: (raw, input, also, call) => withWorker(oneRun(raw as CapMap['runs.steps']['out'], (also as CapMap['runs.get']['out']).run), (input as { runId: string }).runId, call),
     },
     'run.io': {
       cap: 'runs.step_io',

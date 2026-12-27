@@ -281,7 +281,8 @@ const readable = (s: string): string =>
     .replace(/\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d+)?)?Z/g, (t) => dateIn(Date.parse(t), deviceZone(), 0));
 
 /** search.query hits to the shell's: a person and an agent get their face, a chat opens as a chat, the rest open the place they live in. */
-export function hitsOf(answer: unknown): Hit[] {
+export function hitsOf(answer: unknown, input?: unknown): Hit[] {
+  const typed = str(rec(input).q).trim();
   const all = list(rec(answer).hits).map(rec);
   const tasks = new Set(all.filter((h) => h.kind === "task").map((h) => `vyre://task/${str(h.id)}`));
   // a task's own chat is the task: beside it, it would be the same line twice
@@ -293,7 +294,7 @@ export function hitsOf(answer: unknown): Hit[] {
     if (kind === "goal") return { kind: "project", id, title, sub: "Project", icon: "proj" };
     if (kind === "project") return { kind: "place", id, title, sub: "Project", icon: "proj", open: { kind: "project", id } };
     if (kind === "agent") return { kind: "agent", id, title, sub: "Agent", agent: { id, name: title } };
-    if (kind === "chat") return { kind: "place", id, title, sub: "Chat", icon: "room", open: { kind: "chat", id } };
+    if (kind === "chat") return { kind: "place", id, title, sub: "Chat", icon: "room", open: { kind: "chat", id, ...(str(h.messageId) ? { at: str(h.messageId), find: typed } : {}) } };
     // a post opens on the Forum, at that post
     if (kind === "post") return { kind: "place", id, title, sub: readable(str(h.snippet)) || "Forum post", icon: ICON.post!, open: { kind: "forum", id: "", at: id } };
     const words = readable(str(h.snippet));
@@ -331,9 +332,9 @@ const READ: Record<string, (id: string, call: LiveCall) => Promise<Open | null>>
 export const openOf = async (kind: string, id: string, call: LiveCall): Promise<Open | null> => (await READ[kind]?.(id, call)) ?? null;
 
 /** The hits, each with what it opens. One this person may not open is left out; when the Space cannot be reached the search fails, so nothing goes missing in silence. */
-export async function foundOf(answer: unknown, _input: unknown, _also: unknown, call?: LiveCall): Promise<Hit[]> {
+export async function foundOf(answer: unknown, input: unknown, _also: unknown, call?: LiveCall): Promise<Hit[]> {
   const opened = await Promise.all(
-    hitsOf(answer).map(async (h): Promise<Hit | null> => {
+    hitsOf(answer, input).map(async (h): Promise<Hit | null> => {
       const read = h.open && READ[h.open.kind];
       if (!read || !call) return h;
       try {

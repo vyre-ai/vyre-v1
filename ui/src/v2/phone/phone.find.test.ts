@@ -72,7 +72,7 @@ test('Chats lists every chat, newest first; typing narrows; a press opens the ch
   const p = s.page as unknown as Page;
   assert.equal(await p.locator('.at-top .cap').innerText(), 'Chats');
   assert.equal(await p.locator('input[data-in=find]').getAttribute('placeholder'), 'Search chats');
-  assert.deepEqual(await p.locator('.row2.fr b').allInnerTexts(), ['Launch plan', 'Sam Ortiz', 'Price list']);
+  assert.deepEqual(await p.locator('.row2.fr b').allInnerTexts(), ['Launch plan', 'Before: Repairing the printer', 'Sam Ortiz', 'Price list']);
   await p.locator('input[data-in=find]').fill('zzzz');
   await p.waitForSelector('.dim');
   assert.equal(await p.locator('.dim').innerText(), 'No chat is called that.');
@@ -81,6 +81,20 @@ test('Chats lists every chat, newest first; typing narrows; a press opens the ch
   assert.deepEqual(await opened(p), [{ kind: 'chat', id: 'ch_price' }]);
   await p.close();
 });
+
+for (const theme of ['light', 'dark'] as const)
+  test(`the talk before this one is a small line under its chat, found by its own name and opened where it began, in ${theme}`, async () => {
+    const p = await boot(['chats'], theme, theme === 'dark' ? 420 : 390);
+    const shots = process.env['VYRE_SHOTS'];
+    if (shots) await p.screenshot({ path: `${shots}/before-phone-${theme}.png` });
+    const line = p.locator('.row2.bef');
+    assert.ok((await line.boundingBox())!.height >= 44, 'a finger can press it');
+    await p.locator('input[data-in=find]').fill('printer');
+    await p.waitForFunction(() => document.querySelectorAll('.row2.fr').length === 1);
+    await line.click();
+    assert.deepEqual(await opened(p), [{ kind: 'chat', id: 'ch_launch', at: 'msg_printer' }]);
+    await p.close();
+  });
 
 test("the words of the search field sit level with its icon, inside the box", async () => {
   for (const start of [["chats"], []]) {

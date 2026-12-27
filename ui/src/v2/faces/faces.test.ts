@@ -1,6 +1,7 @@
 // Faces: a picture of every face at every size, light and dark, and the behaviour of the three pieces (face, stack, working dot).
 // The pictures go to $FACES_SHOTS (default: the system temp folder, v2-faces/) so they can be looked at; the checks read the real DOM in headless Chromium.
 import test from "node:test";
+import { face as runFace } from "../run/views.ts";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -188,4 +189,16 @@ test("the working dot is named, takes the agent's colour, and a picture of the s
   assert.equal(d.plainOwn, "");
   const png = await page.screenshot({ path: join(shots, "faces-stack-dot.png"), clip: { x: 0, y: 0, width: 300, height: 80 } });
   assert.ok(png.length > 500);
+});
+
+test("a face on an automation page is coloured", async () => {
+  const fill = await page.evaluate((html) => {
+    const box = document.createElement("div");
+    box.innerHTML = html;
+    document.body.append(box);
+    const seen = getComputedStyle(box.querySelector(".b")!).fill;
+    box.remove();
+    return seen;
+  }, runFace("otto", 18));
+  assert.notEqual(fill, "rgb(0, 0, 0)", "the body is black: no colour rule reached it");
 });

@@ -1,4 +1,4 @@
-// chat.catch_up: what a person missed since their cursor, as a plain read: who wrote, tasks and decisions that landed, messages with an @; kept until something new arrives.
+// chat.catch_up: what a person missed since their cursor, as a plain read: who wrote, tasks and decisions that landed, messages with an @; the same answer while nothing changed.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { handlers } from "../impl.ts";

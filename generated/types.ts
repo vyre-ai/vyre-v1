@@ -42348,6 +42348,7 @@ export type SearchQueryOut = {
       recordType?: string;
       snippet?: string;
       path?: string;
+      messageId?: string;
       link: string;
       label?: "public" | "internal" | "confidential" | "restricted";
       score: number;
@@ -42369,6 +42370,7 @@ export type SearchRecentListOut = {
       recordType?: string;
       snippet?: string;
       path?: string;
+      messageId?: string;
       link: string;
       label?: "public" | "internal" | "confidential" | "restricted";
       score: number;
@@ -42395,6 +42397,7 @@ export type SearchRelatedOut = {
       recordType?: string;
       snippet?: string;
       path?: string;
+      messageId?: string;
       link: string;
       label?: "public" | "internal" | "confidential" | "restricted";
       score: number;
@@ -42413,6 +42416,7 @@ export type SearchResolveOut = {
     recordType?: string;
     snippet?: string;
     path?: string;
+    messageId?: string;
     link: string;
     label?: "public" | "internal" | "confidential" | "restricted";
     score: number;
@@ -59714,6 +59718,16 @@ export type AuditVerifiedPayload = {
 export type AutomationAlertsChangedPayload = {
   automationId: string;
 };
+export type AutomationAnsweredPayload = {
+  automationId: string;
+  runId: string;
+  step: string;
+  ownerId: string;
+  shared: boolean;
+  trigger: string;
+  agentId?: string;
+  madeIn?: string;
+};
 export type AutomationCopiedPayload = {
   automationId: string;
   fromId: string;
@@ -64083,6 +64097,7 @@ export interface EventMap {
   "audit.exported": AuditExportedPayload;
   "audit.verified": AuditVerifiedPayload;
   "automation.alerts_changed": AutomationAlertsChangedPayload;
+  "automation.answered": AutomationAnsweredPayload;
   "automation.copied": AutomationCopiedPayload;
   "automation.created": AutomationCreatedPayload;
   "automation.deleted": AutomationDeletedPayload;

@@ -282,7 +282,8 @@ export async function act(ctx: TasksCtx, input: In): Promise<unknown> {
     }
   }
   // a question or a plan is decided in its chat, one way wherever the press came from: the block closes, the card follows, and the agent that asked is woken
-  if (asked) result.answered = await decideInChat(ctx, t, asked, key, input.answer, note);
+  // "Not now" is not a decision: it leaves the person's list, the question stays open in its chat and the agent hears nothing
+  if (asked && key !== "dismiss") result.answered = await decideInChat(ctx, t, asked, key, input.answer, note);
   if (input.answer !== undefined && (t.kind === "answer" || t.kind === "unblock")) {
     t.workingNotes = { ...t.workingNotes, answer: JSON.stringify(input.answer), ...answeredBy(ctx) };
     result.answer = input.answer;

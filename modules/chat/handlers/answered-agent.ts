@@ -10,7 +10,7 @@ export async function mentionOfAnswered(
   said: { text: string; mentions: readonly RouteMention[]; replyTo: MessageRec | null },
 ): Promise<RouteMention | undefined> {
   // only a person's own message: what an agent wrote or filled in for them picks nobody
-  if (ctx.principal.kind !== "person" || ctx.byAgent !== undefined || said.replyTo === null) return undefined;
+  if (ctx.principal.kind !== "person" || (ctx.byAgent ?? ctx.typedBy) !== undefined || said.replyTo === null) return undefined;
   const here = agentsOf(ctx.db, thread.id).map((a) => ({ id: a.agentId, mode: a.mode, quiet: a.quiet === true }));
   const id = answeredAgent(here, { text: said.text, mentions: said.mentions, answers: said.replyTo.author });
   // another person's own agent can not answer this writer: the message goes where it would have gone

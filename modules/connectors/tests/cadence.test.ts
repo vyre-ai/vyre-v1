@@ -24,11 +24,13 @@ const MIN = 60_000;
 async function setup() {
   const w = world();
   w.k.tx.exec(SOURCES_SQL);
-  const state: { fail?: string } = {};
+  const state: { fail?: string; unknown?: boolean } = {};
   const passes: { type: string; at: number }[] = [];
   w.k.deps.engine = {
     run: async (_c, b, o): Promise<RunReport> => {
       passes.push({ type: b.type, at: w.k.clock.t });
+      if (state.unknown)
+        throw { error: { code: "permission.not_found", message: "There is no connector called crm ledger that you can see.", details: { thing: "connector" } } };
       if (state.fail) throw { error: { code: "provider.unavailable", message: state.fail } };
       w.k.tx.run(
         "INSERT INTO sy_state (sync_type, last_run_at) VALUES (?, ?) ON CONFLICT(sync_type) DO UPDATE SET last_run_at = excluded.last_run_at",
@@ -219,6 +221,31 @@ test("a first pull that never worked is tried again within seconds, not after th
   }
   assert.deepEqual(gaps.slice(0, 6), [30, 60, 120, 240, 480, 600], "soon, doubling, to ten minutes");
   assert.deepEqual(gaps.slice(6), [3600, 3600], "an app that stays down is then asked as rarely as any other");
+});
+
+test("a first pull that runs before the new connection is known is run again in two seconds, not counted as a failure; after a minute it fails like any other", async () => {
+  const w = await setup();
+  dropChains(w);
+  w.k.tx.run("DELETE FROM cn_sync_guard");
+  w.state.unknown = true;
+  await w.k.hs["connectors.sync_now"](w.ctx, { type: "org", idempotencyKey: "early" } as never);
+  const run = w.k.tx.get<{ run_id: string }>("SELECT run_id FROM cn_sync_requests ORDER BY rowid DESC")!.run_id;
+  w.scheduled.length = 0;
+  await w.finish(run);
+  assert.deepEqual(w.scheduled, [{ at: w.k.clock.t + 2000, cap: "connectors.sync_run", input: { runId: run } }]);
+  assert.equal(w.k.tx.all("SELECT * FROM cn_sync_guard WHERE failures > 0").length, 0, "not a failure");
+  assert.equal(w.k.tx.all("SELECT * FROM cn_sync_requests WHERE run_id = ?", run).length, 1, "the same run goes on");
+  // known by the next try: the list is read
+  w.state.unknown = false;
+  w.k.clock.t += 2000;
+  assert.equal((await w.finish(run)).ok, true);
+  assert.equal(w.k.tx.all("SELECT * FROM cn_sync_requests WHERE run_id = ?", run).length, 0);
+  // still unknown after a minute: it is not tried for ever
+  w.state.unknown = true;
+  await w.k.hs["connectors.sync_now"](w.ctx, { type: "org", idempotencyKey: "gone" } as never);
+  const late = w.k.tx.get<{ run_id: string }>("SELECT run_id FROM cn_sync_requests ORDER BY rowid DESC")!.run_id;
+  w.k.clock.t += 61_000;
+  assert.equal((await w.finish(late)).ok, false);
 });
 
 test("nothing starts for a paused type or a paused, pending or broken connection", async () => {

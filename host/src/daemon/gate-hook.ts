@@ -294,7 +294,7 @@ async function appliesWhen(
 export { KEY_HOST_CAPS, carriesHandle, exposesKeys, keySendOf, siteKeyPairs, sourceKeyHost };
 
 /** The step as the Gate keeps it and a card shows it: without what an agent had read, which can name private things. */
-const stepForGate = ({ read: _read, ...step }: NonNullable<CtxSeed["step"]>): NonNullable<CtxSeed["step"]> => step;
+const stepForGate = ({ read: _read, typedBy: _typedBy, ...step }: NonNullable<CtxSeed["step"]>): NonNullable<CtxSeed["step"]> => step;
 type ChosenBy = NonNullable<NonNullable<CtxSeed["step"]>["chosen"]>;
 interface Claims {
   v?: unknown;

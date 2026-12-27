@@ -7,6 +7,7 @@ import { STEP_AGENT, setMinuteForTests, stepTurn } from "../step-turn.ts";
 import type { StepTurnIn } from "../step-turn.ts";
 import { bindStepOpen } from "../projections.ts";
 import { capsSet, pauseAll, usageQuery } from "../handlers/spend.ts";
+import { saveTested } from "../live-models.ts";
 import { scriptedProvider } from "../../../agent/src/turn-engine/scripted-session.ts";
 import type { DriverEvent } from "../../../agent/src/turn-engine/types.ts";
 
@@ -568,4 +569,37 @@ test("a repeat key is the sender's own: another person with the same key gets th
   assert.equal(provider.sends(), 2, "the model was asked for them");
   assert.deepEqual(await stepTurn(eli, input), own);
   assert.equal(provider.sends(), 2, "their own repeat asks nothing");
+});
+
+const ALL = { teamChats: { who: "everyone" }, automations: true, goals: true, agentWork: { which: "all" } };
+const GPT = { agent: { model: "gpt-4o-mini" } };
+const openai = (over: Partial<Prov> = {}): Prov => team({ providerKey: "openai", engine: "openai", spaceMayUse: true, uses: ALL, ...over });
+
+test("a shared key with no list serves its own maker's model only, and only when it may pay for automations", async () => {
+  const good = scene({ ...GPT, providers: [openai()] });
+  assert.equal((await run(good.h, { agentId: "agt_intake" })).keyUsed, "#Team_Key");
+  assert.equal(good.provider.specs[0]!.agent.model, "gpt-4o-mini");
+  for (const p of [
+    openai({ uses: { teamChats: { who: "everyone" } } }),
+    openai({ uses: {}, spaceMayUse: false }),
+    openai({ capped: true }),
+    team({ uses: ALL, spaceMayUse: true }), // Anthropic
+  ]) {
+    const { h, provider } = scene({ ...GPT, providers: [p] });
+    assert.equal(codeOf(await run(h, { agentId: "agt_intake" }).catch((e: unknown) => e)), "provider.auth_failed");
+    assert.equal(provider.specs.length, 0, "nothing was opened");
+  }
+});
+
+test("a list this engine saved for a shared key is believed: a model that is not on it does not run there", async () => {
+  const { h, provider } = scene({ ...GPT, providers: [openai()] });
+  saveTested(h.ctx.db as never, "#Team_Key", "openai", h.ctx.now(), ["gpt-4o"]);
+  assert.equal(codeOf(await run(h, { agentId: "agt_intake" }).catch((e: unknown) => e)), "provider.auth_failed");
+  assert.equal(provider.specs.length, 0);
+});
+
+test("a job that can run on its owner's own key stays on it when a shared key has no list", async () => {
+  const own = key({ providerKey: "openai", engine: "openai", handle: "#Own" });
+  const { h } = scene({ ...GPT, providers: [openai(), own] });
+  assert.equal((await run(h, { agentId: "agt_intake" })).keyUsed, "#Own");
 });

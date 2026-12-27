@@ -98,6 +98,8 @@
 .v2-shell .pal-none:not(:where(.v2-sf *)){padding:10px 12px;font-size:14px}
 .v2-shell .pal-r:not(:where(.v2-sf *)){display:flex;align-items:center;gap:12px;width:100%;height:44px;padding:0 12px;border-radius:10px;font-size:14px;text-align:left}
 .v2-shell .pal-r .dim:not(:where(.v2-sf *)){font-size:13px;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.v2-shell .pal-r.bef:not(:where(.v2-sf *)){height:32px;padding-left:48px}
+.v2-shell .pal-r.bef b:not(:where(.v2-sf *)){font-size:13px;font-weight:400;color:var(--ink3)}
 .v2-shell .pal-r kbd:not(:where(.v2-sf *)){margin-left:auto}
 .v2-shell .pal-r.on:not(:where(.v2-sf *)),.v2-shell .pal-r:hover:not(:where(.v2-sf *)){background:var(--sel)}
 .v2-shell .pal-r .pi:not(:where(.v2-sf *)){flex-shrink:0;width:24px;height:24px;border-radius:7px;display:grid;place-items:center;background:var(--hover);color:var(--ink2)}

@@ -450,6 +450,8 @@ import { fromStored, toNew } from "./commit.ts";
 import { createOwedEvents } from "./owed-events.ts";
 import { announcementSeed, announcementSpec, replayAnnouncements } from "./record-announce.ts";
 import { collectHooks, createHookRunner, SYSTEM_PRINCIPAL } from "./consumers.ts";
+import { automationAnswer } from "../seams/automation-answer.ts";
+import type { AnswerDeps } from "../seams/automation-answer.ts";
 import { madeInChat } from "../seams/made-in-chat.ts";
 import { bindStateKinds } from "../seams/state.ts";
 import { createRecordsVaultHost } from "../seams/records-vault.ts";
@@ -3044,6 +3046,20 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           }),
         warn: (msg, attrs) => sink.log({ space: space ?? "-", level: 40, msg, place: "projects", attrs }),
       });
+      const answerDeps: AnswerDeps = {
+        call: (name, input) => hookRunner.call(name, input),
+        asPerson: async (cap, input, person) => {
+          const r = await invokeRef(cap, input, { space: spaceId, principal: { kind: "person", id: person }, origin: "hook" });
+          if (r.status !== "ok") throw new Error(`${cap} did not answer`);
+          return r.output;
+        },
+        chain: (id) => threadChain(id),
+        mark: async (threads, source) => {
+          if (loaded.serving.get("gate") !== "live") return;
+          const r = await invokeRef("gate.taint.mark", { threads, source }, { space: spaceId, principal: { ...SYSTEM_PRINCIPAL }, preAuth: true, origin: "gate" });
+          if (r.status !== "ok") throw new Error("the mark was not saved");
+        },
+      };
       const hookRunner = createHookRunner({
         space,
         chatOfEvent: eventChats.of,
@@ -3058,7 +3074,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
             ]
           : [
               ...[...loaded.moduleExports].map(([id, ns]) => collectHooks(id, ns)),
-              { module: "chat", periodic: [], consumers: [madeInChat({ call: (n, i, as) => hookRunner.call(n, i, as), access: () => access.snap, refresh: () => syncAccess(true) })] },
+              { module: "chat", periodic: [], consumers: [madeInChat({ call: (n, i, as) => hookRunner.call(n, i, as), access: () => access.snap, refresh: () => syncAccess(true) }), automationAnswer(answerDeps)] },
             ],
         log: { read: (q) => log!.read(q), currentHead: () => log!.currentHead() },
         // a guest is a person with no View on the Space (kernel/src/authorize/snapshot.ts); a consumer reads that from the event, it never asks

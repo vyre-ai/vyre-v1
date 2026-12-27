@@ -14,6 +14,8 @@ export interface StepAuthor {
   person: boolean;
   /** the chat it was written in had read text from outside; absent when that is not known, which is never the same as no */
   outside?: boolean;
+  /** an agent wrote it after agents were told that a posted message starts no work (typed-by.ts). Absent on what was written before that: such a line may be how its work gets done. Never shown. */
+  told?: true;
   /** whom an agent worked for and the chat it wrote the step in. The chat can be private, so this never leaves the server: every read answers with shownAuthors. */
   from?: Omit<ChosenBy, "agentId">;
   /** a person turned the Automation on, or saved it, with this step as it stands: they could read what is typed into it, but not what it works out while it runs */
@@ -110,10 +112,10 @@ export function onThePage(db: Db, id: string, version: number): Written[] {
   return [...versionWritten(db, id, version), ...beside("automations_drafts"), ...proposals];
 }
 
-/** Every earlier version, the newest first, and the steps of an agent that only ever stood in a draft. */
-export const olderOf = (db: Db, id: string): Written[] =>
+/** Every version, the newest first unless asked otherwise, and the steps of an agent that only ever stood in a draft. */
+export const olderOf = (db: Db, id: string, first: "newest" | "oldest" = "newest"): Written[] =>
   (
-    db.all("SELECT definition, authors, by_who FROM automations_versions WHERE automation_id = ? ORDER BY n DESC", id) as Raw[]
+    db.all(`SELECT definition, authors, by_who FROM automations_versions WHERE automation_id = ? ORDER BY n ${first === "oldest" ? "ASC" : "DESC"}`, id) as Raw[]
   )
     .map((r) => read(r))
     .flatMap(withGone);
@@ -149,11 +151,11 @@ export function keepGone(db: Db, id: string, next?: Definition): void {
  * `older` is what stood there earlier (olderOf); it is read only when something is not on the page.
  */
 export const writersOf = (ctx: AutoCtx, def: Definition, before: readonly Written[], older?: () => readonly Written[]): StepAuthor[] =>
-  writersBy({ by: ctx.principal.id, person: isPersonPress(ctx), ...writtenFrom(ctx) }, def, before, older);
+  writersBy({ by: ctx.principal.id, person: isPersonPress(ctx), ...(isPersonPress(ctx) ? {} : { told: true as const }), ...writtenFrom(ctx) }, def, before, older);
 
 /** The same for a caller known only by what was kept of them (unkept.ts). */
 export function writersBy(
-  writer: Pick<StepAuthor, "by" | "person" | "from">,
+  writer: Pick<StepAuthor, "by" | "person" | "told" | "from">,
   def: Definition,
   before: readonly Written[],
   older: () => readonly Written[] = () => [],
@@ -165,7 +167,7 @@ export function writersBy(
   const caller = (): Omit<StepAuthor, "stepId"> => {
     if (mark) return mark;
     const known = writer.from && withReads(writer.from, readBefore([...before, ...(past ??= older())]));
-    return (mark = { by: writer.by, person: press, ...(known ? { from: known } : {}) });
+    return (mark = { by: writer.by, person: press, ...(writer.told ? { told: true as const } : {}), ...(known ? { from: known } : {}) });
   };
   for (const n of def.nodes) {
     const had = withStep(before, n);
@@ -337,6 +339,8 @@ const FROM_THE_START = new Set(["trigger", "input", "journey"]);
 
 const namesIn = (n: Node): string[] => readsIn(n).map((r) => r.root);
 
+const poolOf = (db: Db, link: RunLink): Written[] => (link.draftDefinition ? onThePage : versionWritten)(db, link.automationId, link.version);
+
 /**
  * The steps of a Run whose values an agent chose, and no person has said yes to:
  * - the steps it wrote. A person's press says yes to what they could read in a step; one that works its value out while it runs stays the agent's, as it does for the Gate's standing yes (targetIsComputed);
@@ -347,8 +351,7 @@ const namesIn = (n: Node): string[] => readsIn(n).map((r) => r.root);
  * `any` is that agent for what the Run sets off: another Automation it starts, or a record it changes.
  */
 export function agentChoices(db: Db, link: RunLink, def: Definition): { steps: Record<string, ChosenBy>; any?: ChosenBy } {
-  const id = link.automationId;
-  const pool = link.draftDefinition ? onThePage(db, id, link.version) : versionWritten(db, id, link.version);
+  const pool = poolOf(db, link);
   /** The agent behind one part of the definition; `pressed` when a person said yes to it since. */
   const behind = (had: Written | undefined, w: StepAuthor | undefined, n?: Node): { by: ChosenBy; pressed: boolean } | undefined => {
     if (w) return isAgents(w) ? { by: byOf(w, n), pressed: w.pressed === true } : undefined;

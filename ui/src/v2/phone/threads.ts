@@ -15,6 +15,7 @@ import { composer, face } from './home.ts';
 import { colleagueOf } from '../room/model.ts';
 import { workedFor } from '../room/work.ts';
 import { oldChat } from './old.ts';
+import type { CardMessage } from '../room/card.ts';
 import { I } from './icons.ts';
 import type { Worked } from '../room/queries.ts';
 import type { Msg, Thread, ThreadRow, Threads } from './types.ts';
@@ -92,6 +93,9 @@ const filesHtml = (files: { name: string; meta: string; id?: string; src?: strin
     return seen ? `<button class="ms-open" ${press}>${seen}</button>` : `<button class="ms-file" ${press}>${named}</button>`;
   }).join('');
 
+/** The messages of this chat that have a card of the room's own to draw into their place. */
+export const cardsOf = (messages: Msg[]): CardMessage[] => messages.flatMap((m): CardMessage[] => (m.k === 'ask' ? [m.ask] : m.k === 'job' ? [m.job] : m.k === 'brief' ? [m.brief] : []));
+
 /** "Worked 41 sec" over a finished answer, which opens to its steps. A phone has no pointing at a message, so it is always there. */
 function workedHtml(w: Worked, key: string, open: Record<string, boolean>): string {
   const on = !!open[key];
@@ -108,6 +112,8 @@ function message(m: Msg, open: Record<string, boolean>, i: number, p: People, dr
       return `<div class="sn-l"><span>${E(m.t)}</span></div>`;
     case 'job':
       return `<div data-askcard="${E(m.job.id)}"></div>`;
+    case 'brief':
+      return `<div data-askcard="${E(m.brief.id)}"></div>`;
     case 'ask':
       return m.ask.answered ? `<div class="nt">${E(m.ask.question + ' ' + (m.ask.answered === 'yes' ? m.ask.yes : m.ask.no))}</div>` : `<div data-askcard="${E(m.ask.id)}"></div>`;
     case 'note':
@@ -130,9 +136,10 @@ function message(m: Msg, open: Record<string, boolean>, i: number, p: People, dr
     case 'subs':
       return `<div class="ps sb">${who(m.by, 18, 'awake', p)}<span>${E(nameOf(m.by, p))} started ${m.n} subagents ${E(m.t)}</span><span class="sbd">${'<i></i>'.repeat(m.n)}</span>${m.m ? `<span class="tm">${E(m.m)}</span>` : ''}</div>`;
     case 'm': {
-      const under = m.replies ? `<button class="ms-re" data-a="thread-note" data-id="${E(m.replies.thread)}">${E(repliesLine(m.replies.count, m.replies.by.map((k) => (k === p.me ? 'you' : nameOf(k, p)))))}</button>` : '';
-      if (m.by === 'jordan' || (p.me && m.by === p.me)) return `<div class="ms me">${filesHtml(m.files)}${m.t ? `<div class="ms-t">${E(m.t)}</div>` : ''}<div class="ms-m">${E(m.at)}</div>${under}</div>${absent && absent.message === m.id ? absentLine(absent, p) : ''}`;
-      return `<div class="ms" data-k="${E(m.by)}"><div class="ms-m">${who(m.by, 22, 'awake', p)}<b>${E(nameOf(m.by, p))}</b><span>${E(m.at)}</span>${m.sentFor ? `<span>${E(sentForLine(m.sentFor, p.me, (k) => nameOf(k, p)))}</span>` : ''}</div>${m.work ? workedHtml(m.work, 'w' + (m.id ?? i), open) : ''}<div class="ms-t md">${mdHtml(m.t, { name: named(p), open: true, choose })}</div>${filesHtml(m.files)}${m.goal ? `<div class="ms-go">${startLine(drafts[m.goal] || null, m.goal)}<button class="hb-b" data-a="goal" data-id="${E(m.goal)}">Open goal</button></div>` : ''}${under}</div>`;
+      const under = m.replies ? `<button class="ms-re${m.replies.waits ? ' ask' : ''}" data-a="thread-note" data-id="${E(m.replies.thread)}">${E(repliesLine(m.replies, m.replies.by.map((k) => (k === p.me ? 'you' : nameOf(k, p)))))}</button>` : '';
+      const mk = m.id ? ` data-mk="${E(m.id)}"` : '';
+      if (m.by === 'jordan' || (p.me && m.by === p.me)) return `<div class="ms me"${mk}>${filesHtml(m.files)}${m.t ? `<div class="ms-t">${E(m.t)}</div>` : ''}<div class="ms-m">${E(m.at)}</div>${under}</div>${absent && absent.message === m.id ? absentLine(absent, p) : ''}`;
+      return `<div class="ms" data-k="${E(m.by)}"${mk}><div class="ms-m">${who(m.by, 22, 'awake', p)}<b>${E(nameOf(m.by, p))}</b><span>${E(m.at)}</span>${m.sentFor ? `<span>${E(sentForLine(m.sentFor, p.me, (k) => nameOf(k, p)))}</span>` : ''}</div>${m.work ? workedHtml(m.work, 'w' + (m.id ?? i), open) : ''}<div class="ms-t md">${mdHtml(m.t, { name: named(p), open: true, choose })}</div>${filesHtml(m.files)}${m.goal ? `<div class="ms-go">${startLine(drafts[m.goal] || null, m.goal)}<button class="hb-b" data-a="goal" data-id="${E(m.goal)}">Open goal</button></div>` : ''}${under}</div>`;
     }
   }
 }

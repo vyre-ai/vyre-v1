@@ -60,6 +60,23 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     if (at.top < box.top + 8 || at.bottom > box.bottom - 8) sc.scrollTop += at.top - box.top - box.height / 2;
   };
 
+  let shownSpot: object | null = null;
+  /** Marks the message the chat was opened at, and brings it into view once: from then on the reader is left where they are. */
+  const lightSpot = (): void => {
+    const s = room.state.spot;
+    const sc = root.querySelector<HTMLElement>("#rm-scroll");
+    const message = s?.ready && sc ? sc.querySelector<HTMLElement>(`.msg[data-mk="${CSS.escape(s.at)}"]`) : null;
+    if (!s || !sc || !message) return marks.unspot();
+    const range = marks.spot(message, s.q);
+    if (shownSpot === s) return;
+    shownSpot = s;
+    follow = false;
+    const at = (range ?? message).getBoundingClientRect();
+    const box = sc.getBoundingClientRect();
+    sc.scrollTop += at.top - box.top - box.height / 3;
+    lastTop = sc.scrollTop;
+  };
+
   /** Where the title is that was pressed, when it is not the room's own (a window's pill). */
   let titleAt: (() => DOMRect | null) | null = null;
   /** True while the room is redrawn: a field taken out by a redraw has not been left. */
@@ -176,6 +193,7 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     // arrow up can edit a message that is scrolled away
     if (want === "edit") edit?.scrollIntoView({ block: "nearest" });
     lightFound();
+    lightSpot();
   };
 
   /** The panel a title opened hangs under that title, not at the far right of the head. */
@@ -330,6 +348,7 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     update(next) {
       if (next.theme) root.dataset["theme"] = next.theme;
       room.setCtx(next);
+      if (next.spot) room.spot(next.spot);
     },
     say: (text, files) => room.say(text, files),
     hint: () => room.hint(),
@@ -343,6 +362,7 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
       ro?.disconnect();
       away.abort();
       marks.clear();
+      marks.unspot();
       offAt();
       offFiles();
       room.destroy();

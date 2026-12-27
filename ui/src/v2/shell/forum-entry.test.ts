@@ -37,3 +37,10 @@ test("Home has a Files tab, after the Forum tab", () => {
   const html = wallHtml({ projects, screens: [{ name: "Work", items: [] }], screen: 0, openAsk: null });
   assert.match(html, /data-k="forum">Forum<\/button><button data-act="open-tool" data-k="files">Files<\/button>/);
 });
+
+test("a chat opened at a message is told which one, and the words that found it", () => {
+  const pane = paneFor({ kind: "chat", id: "thr_1", title: "Plan", at: "msg_7", find: "clinic" }, projects);
+  assert.deepEqual(pane?.spot, { at: "msg_7", q: "clinic" });
+  assert.equal(pane?.at, undefined, "not a thing inside the window: the chat itself");
+  assert.equal(paneFor({ kind: "chat", id: "thr_1", title: "Plan" }, projects)?.spot, undefined);
+});

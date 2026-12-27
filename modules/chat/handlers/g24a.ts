@@ -25,6 +25,7 @@ import { refuseUnseenAgents } from "../projections.ts";
 import type { ChatCtx, Mode, ThreadKind, ThreadRec } from "../projections.ts";
 import { isHostService } from "../../../lib/trust.ts";
 import { givenTo } from "./given.ts";
+import { attachReach } from "./reach-attach.ts";
 import { canSpeak, channelManageDenied, isPrivateRoot, mayGovernChannel, leadRefusal, mayLetSelfIn, mustChooseLead, rootOf } from "./may-read.ts";
 import { floorOfPerson, readFloor } from "./floor.ts";
 import { mentions } from "./pace.ts";
@@ -217,15 +218,32 @@ export async function list(ctx: ChatCtx, input: ListInput) {
   }
   const page = seen.slice(from, from + limit);
   const more = from + limit < seen.length;
+  const lines: NewestLine[] = [];
+  const shown = page.map((t) => listRow(ctx, t, asker, lines));
+  // the newest line can name a task or a file the asker may not open: one check for the whole page
+  for (const l of await attachReach(ctx, lines)) {
+    const line = l.body
+      .split("\n")
+      .map((x) => x.trim())
+      .find((x) => x !== "");
+    if (line) l.row["preview"] = line.length > 140 ? `${line.slice(0, 139)}…` : line;
+  }
   return {
-    threads: page.map((t) => listRow(ctx, t, asker)),
+    threads: shown,
     total: seen.length,
     ...(more ? { next: page[page.length - 1]!.id } : {}),
   };
 }
 
+interface NewestLine {
+  row: Record<string, unknown>;
+  kind: string;
+  body: string;
+  blocks: unknown;
+}
+
 /** One row of threads.list: the thread, and for an inline thread what the asker sees of it (what is new, who wrote, where it hangs, the newest line). */
-function listRow(ctx: ChatCtx, t: ThreadRec, asker: string): Record<string, unknown> {
+function listRow(ctx: ChatCtx, t: ThreadRec, asker: string, lines: NewestLine[]): Record<string, unknown> {
   const row = threadOut(ctx.db, t);
   if (t.kind !== "thread") return row;
   const inIt = isMember(ctx.db, t.id, asker);
@@ -243,17 +261,19 @@ function listRow(ctx: ChatCtx, t: ThreadRec, asker: string): Record<string, unkn
   if (encOf(ctx.db, t) === 0) {
     const last = (
       ctx.db.all(
-        'SELECT body FROM chat_message WHERE "thread" = ? AND deleted_at IS NULL ORDER BY threadSeq DESC LIMIT 1',
+        'SELECT kind, body, blocks FROM chat_message WHERE "thread" = ? AND deleted_at IS NULL ORDER BY threadSeq DESC LIMIT 1',
         t.id,
       ) as Row[]
     )[0];
-    const line = last
-      ? String(last["body"] ?? "")
-          .split("\n")
-          .map((x) => x.trim())
-          .find((x) => x !== "")
-      : undefined;
-    if (line) row["preview"] = line.length > 140 ? `${line.slice(0, 139)}…` : line;
+    if (last) {
+      let blocks: unknown = [];
+      try {
+        blocks = JSON.parse(String(last["blocks"] ?? "[]"));
+      } catch {
+        blocks = [];
+      }
+      lines.push({ row, kind: String(last["kind"]), body: String(last["body"] ?? ""), blocks });
+    }
   }
   return row;
 }

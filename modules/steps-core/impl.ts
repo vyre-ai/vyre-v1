@@ -82,6 +82,7 @@ export const hostCalls = {
         depth?: number;
         chosenBy?: { agentId?: string; person?: string; threadId?: string; reads?: { type: string; id: string | null; person: string }[] };
         wrote?: { agentId?: string; person?: string; threadId?: string; reads?: { type: string; id: string | null; person: string }[] };
+        typedBy?: string;
         read?: { type: string; id: string | null; person: string }[];
         ai?: { keyId?: string; backupKeyId?: string };
       };

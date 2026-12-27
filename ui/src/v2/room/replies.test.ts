@@ -9,13 +9,15 @@ import { maps as phoneMaps } from "../phone/live.ts";
 import { viewThread } from "../phone/threads.ts";
 import type { Thread } from "../phone/types.ts";
 import { maps } from "./live.ts";
+import { viewSig } from "./model.ts";
+import type { ThreadView } from "./queries.ts";
 import { createRoom } from "./room.ts";
 import { textOf } from "./vnode.ts";
 import { settle } from "./test-boot.ts";
 
 const NOW = 1797498000000;
 
-function fake(o: { repliers?: string[]; count?: number; refused?: boolean } = {}): LiveClient {
+function fake(o: { repliers?: string[]; count?: number; refused?: boolean; waits?: () => object[] } = {}): LiveClient {
   const chat = { threadId: "th_1", kind: "chat", title: "Launch", agents: [], members: [{ kind: "person", id: "usr_me" }], createdAt: NOW - 3_600_000, scopeType: "project", scopeId: "calls", listed: true, planMode: false };
   const child = { threadId: "th_r", kind: "thread", parentThreadId: "th_1", parentMessageId: "m1", agents: [], createdAt: NOW - 1000, replyCount: o.count ?? 1, repliers: (o.repliers ?? ["usr_cla"]).map((id) => ({ kind: "person", id })), listed: false, planMode: false };
   const messages = [
@@ -32,6 +34,7 @@ function fake(o: { repliers?: string[]; count?: number; refused?: boolean } = {}
         return o.refused ? Promise.reject(new Error("not for a guest")) : Promise.resolve({ threads: [child] });
       }
       if (cap === "chat.messages.list") return Promise.resolve({ messages, hasMore: false });
+      if (cap === "tasks.needs_you" && !(input as { askedIn?: string }).askedIn && o.waits) return Promise.resolve({ items: o.waits(), total: o.waits().length });
       if (cap === "engine.live_turns") return Promise.resolve({ turns: [] });
       return Promise.reject(new Error("unexpected " + cap));
     },
@@ -75,4 +78,35 @@ test("when the answers can not be read, the chat still opens", async () => {
   const { room } = await open(fake({ refused: true }));
   assert.match(textOf(room.tree()), /Morning all/);
   assert.doesNotMatch(textOf(room.tree()), /reply from/);
+});
+
+const question = { task: { id: "tsk_1", kind: "answer", source: { kind: "chat", id: "th_r" } }, reason: "ready", yourTurn: true };
+const heldAct = { task: { id: "tsk_2", kind: "approve", source: { kind: "gate", id: "hold_1" }, askThreadId: "th_r" }, reason: "ready", yourTurn: true };
+
+test("answers that wait for this person say so in the place of the count, on computer and on phone, and still open", async () => {
+  for (const item of [question, heldAct]) {
+    const client = fake({ count: 3, waits: () => [item] });
+    const { room, opened } = await open(client);
+    assert.match(textOf(room.tree()), /Waits for you/);
+    assert.doesNotMatch(textOf(room.tree()), /3 replies/);
+    await room.act("thread", { id: "th_r" });
+    assert.deepEqual(opened, [{ kind: "chat", id: "th_r" }]);
+    const thread = (await createLiveProvider(client, phoneMaps, createTestClock(NOW)).get("phone.thread", { id: "calls:th_1" })) as Thread;
+    assert.match(viewThread(thread, {}, "", { me: "usr_me", names: {} }), /class="ms-re ask" data-a="thread-note" data-id="th_r">Waits for you</);
+  }
+});
+
+test("what waits elsewhere, for somebody else, or was handled already leaves the count", async () => {
+  const elsewhere = { ...question, task: { ...question.task, source: { kind: "chat", id: "th_other" } } };
+  const { yourTurn: _, ...notMine } = question;
+  for (const item of [elsewhere, notMine, { ...question, handledBy: "usr_ben" }]) {
+    const { room } = await open(fake({ count: 3, waits: () => [item] }));
+    assert.match(textOf(room.tree()), /3 replies from Clara/);
+    assert.doesNotMatch(textOf(room.tree()), /Waits for you/);
+  }
+});
+
+test("a chat whose thread was answered looks different, so it is drawn again", () => {
+  const view = (waits: boolean) => ({ thread: {}, messages: [{ k: "m", id: "m1", text: "a", replies: { thread: "th_r", count: 3, by: [], ...(waits ? { waits: true } : {}) } }] }) as unknown as ThreadView;
+  assert.notEqual(viewSig(view(true)), viewSig(view(false)));
 });

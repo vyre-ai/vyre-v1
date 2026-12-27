@@ -23,7 +23,8 @@ test("seed words: 13 words round trip for any seed, and the words are all in the
 });
 
 test("seed words: typing is forgiving, and one wrong word, a swap, a missing or an extra word is caught", async () => {
-  const seed = newSeed(c);
+  // A fixed seed: the check word is 11 bits, so about one random seed in 2,000 lets a mistake through.
+  const seed = Uint8Array.from({ length: SEED_BYTES }, (_, i) => i * 17);
   const words = await seedToWords(seed, c);
   assert.deepEqual(
     await wordsToSeed("  " + words.map((w) => w.toUpperCase()).join(",  "), c),
@@ -49,8 +50,8 @@ test("seed words: typing is forgiving, and one wrong word, a swap, a missing or 
   );
   const swapped = [...words];
   [swapped[0], swapped[1]] = [swapped[1], swapped[0]];
-  if (swapped[0] !== words[0])
-    await assert.rejects(wordsToSeed(swapped, c), (e) => /** @type {any} */ (e).code === "bad_checksum");
+  assert.notEqual(swapped[0], words[0], "the swap changes the code");
+  await assert.rejects(wordsToSeed(swapped, c), (e) => /** @type {any} */ (e).code === "bad_checksum");
   await assert.rejects(wordsToSeed(words.slice(0, 12), c), (e) => /** @type {any} */ (e).code === "word_count");
   await assert.rejects(wordsToSeed([...words, "abandon"], c), (e) => /** @type {any} */ (e).code === "word_count");
   await assert.rejects(

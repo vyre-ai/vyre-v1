@@ -282,7 +282,7 @@ test("agent rules and plan mode narrow a CLI session's list and its calls", asyn
   const r = rig({
     callers: {
       rules: driver({ rules: { deny: ["chat_post", "terminal"] } }),
-      plan: driver({ sessionId: "ses_plan", planMode: true }),
+      plan: driver({ sessionId: "ses_plan", threadId: "thr_plan", planMode: true }),
     },
   });
   const names = new Set((await r.list("rules")).map((t) => t.name));
@@ -306,9 +306,9 @@ test("agent rules and plan mode narrow a CLI session's list and its calls", asyn
 test("a session opened in Plan by chat mode (mode, not the older planMode flag) offers and runs nothing that changes or sends; Auto and Ask first keep the full list", async () => {
   const r = rig({
     callers: {
-      plan: driver({ sessionId: "ses_p", mode: "plan" }),
-      auto: driver({ sessionId: "ses_a", mode: "auto" }),
-      ask: driver({ sessionId: "ses_k", mode: "ask" }),
+      plan: driver({ sessionId: "ses_p", threadId: "thr_p", mode: "plan" }),
+      auto: driver({ sessionId: "ses_a", threadId: "thr_a", mode: "auto" }),
+      ask: driver({ sessionId: "ses_k", threadId: "thr_k", mode: "ask" }),
     },
   });
   for (const t of await r.list("plan"))

@@ -47,6 +47,8 @@ export interface SurfaceTarget {
   view?: string;
   /** one thing inside it: a post in the Forum */
   at?: string | undefined;
+  /** the words that found `at` */
+  find?: string | undefined;
   /** a name to show when a thing is opened by name (a chat with an agent) */
   title?: string;
   /** It takes the place of the screen that asked, so Back does not stop there again. */
@@ -60,6 +62,8 @@ export interface SurfaceCtx {
   view: string;
   /** of what */
   id?: string;
+  /** one message to show and mark, with the words that found it (a search result) */
+  spot?: { at: string; q: string };
   theme: "light" | "dark";
   /** Words waiting in the message box when the surface opens: the goal typed during setup. */
   draft?: string | undefined;
