@@ -121,7 +121,7 @@ export type Msg =
   /** The words of a chat from another tool, where it goes on in Vyre; `t` is all of it, as written. */
   | { k: 'old'; id: string; by: string; t: string; old: OldWords }
   | { k: 'settled'; by: string; t: string; m: string; body: string[] }
-  | { k: 'fresh' }
+  | { k: 'fresh'; name?: string }
   | { k: 'note'; t: string; to?: string; id?: string; open?: { kind: string; id: string; title?: string }; for?: string; ts?: number }
   /** A request the chat waits on: the card is the chat's own (room/card.ts). */
   | { k: 'ask'; ask: AskMessage }

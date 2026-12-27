@@ -121,6 +121,8 @@ export interface StepEnv {
     chosenBy?: { agentId?: string; person?: string; threadId?: string; reads?: { type: string; id: string | null; person: string }[] };
     /** the agent that typed in what this step holds, when no person has said yes to it */
     wrote?: { agentId?: string; person?: string; threadId?: string; reads?: { type: string; id: string | null; person: string }[] };
+    /** the files and records this Run read, and who it read them as */
+    read?: { type: string; id: string | null; person: string; fields?: string[] }[];
     /** The automation's own AI account: the key and backup an AI step uses when it chooses none. */ ai?: {
       keyId?: string;
       backupKeyId?: string;

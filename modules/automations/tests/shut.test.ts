@@ -1,13 +1,14 @@
 // Somebody who may not open what an agent had read for the words in an Automation does not get to read those words: not by opening it, and not from a list. They can still stop it.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { forgetRead } from "../../../host/src/seams/answer-kept.ts";
+import { forgetRead, keepReadsIn } from "../../../host/src/seams/answer-kept.ts";
 import { clearReads, noteRead, peekReads } from "../../../host/src/seams/answer-reads.ts";
 import { registry } from "../../../generated/registry.ts";
 import { handlers } from "../impl.ts";
 import { getAutomation } from "../projections.ts";
 import { noteMissed } from "../schedule/missed.ts";
 import { STILL_OPEN } from "../shut.ts";
+import { withReads } from "../authors.ts";
 import { harness, reasonOf } from "../fixtures/db.ts";
 import { admin, alice, bob, engine, goodDefinition } from "../fixtures/seed.ts";
 import { type H, made, nodesOf, on, save, scout } from "../fixtures/agent-wrote.ts";
@@ -180,4 +181,72 @@ test("the line that explains a proposal is closed with the proposal, and the res
   assert.equal(theirs.proposal, undefined);
   quiet(theirs);
   assert.equal((await h.call("automations.get", { automationId: id }, alice)).proposal?.summary, "Pays 310k");
+});
+
+/** A record whose field "pay" can be hidden from people. Asked the way the server asks: did the agent know a field that this person does not see? */
+function payHidden(t: { after(f: () => void): void }) {
+  const from = new Set<string>();
+  const hides = (p: string): string[] => (from.has(p) ? ["pay"] : []);
+  keepReadsIn(null, null, { unseenBy: hides, seesAll: () => true });
+  t.after(() => keepReadsIn(null));
+  const nothingMissing = (people: readonly string[], r: { type: string; id: string | null; unseen?: Readonly<Record<string, readonly string[]>> }, askers: readonly string[]): boolean =>
+    askers.some((a) => (r.unseen?.[a] ?? hides(a)).includes("pay")) || !people.some((p) => from.has(p));
+  return { from, nothingMissing };
+}
+
+const pay = { type: "record", id: "rec_pay" };
+/** An agent makes one from the record for Alice, each time in a new chat. Whoever is in `hidden` does not see the field then. */
+async function fromRecord(t: T, times: readonly (readonly string[])[]) {
+  const { from, nothingMissing } = payHidden(t);
+  const h = harness({ authorize: () => true, nothingMissing });
+  t.after(() => { for (const who of [alice.id, bob.id]) for (const thr of ["thr_1", "thr_bob"]) { clearReads(thr, "agt_scout", who); forgetRead(thr, "agt_scout", pay); } });
+  const make = async (hidden: readonly string[]): Promise<string> => {
+    from.clear();
+    for (const p of hidden) from.add(p);
+    clearReads("thr_1", "agt_scout", alice.id);
+    forgetRead("thr_1", "agt_scout", pay);
+    noteRead({ thread: "thr_1", agent: "agt_scout", asker: alice.id, resource: pay });
+    const id = await made(h, scout, { ...nodesOf(changed), name: "Pay 310k" }, null);
+    await h.call("automations.promote", { automationId: id, confirm: true }, alice);
+    return id;
+  };
+  const ids: string[] = [];
+  for (const hidden of times) ids.push(await make(hidden));
+  for (const p of [alice.id, bob.id]) from.add(p);
+  return { h, ids, from };
+}
+
+test("a field that Alice and Bob both lose later is still one the agent knew when it made the Automation", async (t) => {
+  const { h, ids } = await fromRecord(t, [[]]);
+  await shutFor(h.call("automations.get", { automationId: ids[0]! }, bob));
+});
+
+test("a field Alice did not see when the agent read it closes nothing, and the agent that opens it for Bob knows that too", async (t) => {
+  const { h, ids } = await fromRecord(t, [[alice.id]]);
+  await h.call("automations.get", { automationId: ids[0]! }, forBob);
+  assert.deepEqual(peekReads("thr_bob", "agt_scout", bob.id).filter((r) => r.type === "record").map((r) => r.unseen), [{ [bob.id]: ["pay"] }]);
+});
+
+test("the agent that opens it for Bob, who sees the field, does not count it as read: Alice did not see it", async (t) => {
+  const { h, ids, from } = await fromRecord(t, [[alice.id]]);
+  from.delete(bob.id);
+  await h.call("automations.get", { automationId: ids[0]! }, forBob);
+  assert.deepEqual(peekReads("thr_bob", "agt_scout", bob.id).filter((r) => r.type === "record").map((r) => r.unseen), [{ [bob.id]: ["pay"] }]);
+});
+
+test("a list with two made from one record, read with the field and without it, hides only the first", async (t) => {
+  for (const times of [[[], [alice.id]], [[alice.id], []]]) {
+    const { h, ids } = await fromRecord(t, times);
+    const names = (await h.call("automations.list", {}, bob)).automations.map((a: { id: string; name: string }) => [a.id, a.name]);
+    for (const [i, hidden] of times.entries()) assert.equal(Object.fromEntries(names)[ids[i]!], hidden.length > 0 ? "Pay 310k" : "Name hidden");
+  }
+});
+
+test("words from two reads for one person: only a field they did not see either time was never read", () => {
+  const read = (unseen?: string[]) => ({ agentId: "agt_scout", person: alice.id, threadId: "thr_1", reads: [{ ...pay, person: alice.id, ...(unseen ? { unseen: { [alice.id]: unseen } } : {}) }] });
+  const left = (...all: (string[] | undefined)[]) => withReads({ ...read(), reads: [] } as never, all.map(read) as never).reads?.map((r) => r.unseen?.[alice.id]);
+  assert.deepEqual(left(["pay", "notes"], ["pay"]), [["pay"]]);
+  assert.deepEqual(left(["pay"], []), [[]]);
+  assert.deepEqual(left(["pay"], undefined), [[]], "not known the second time");
+  assert.deepEqual(left(undefined, ["pay"]), [[]], "nor the first");
 });

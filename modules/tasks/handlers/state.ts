@@ -721,6 +721,8 @@ export async function create(ctx: TasksCtx, asked: In): Promise<unknown> {
         k !== ASKED_NOTE &&
         k !== REQUEST_NOTE &&
         (!k.startsWith("chat.") || ctx.callerModule === "chat") &&
+        // whose job a task was made for decides who may open it: only the two places that give jobs say it
+        (!k.startsWith("job.") || ctx.callerModule === "chat" || ctx.callerModule === "engine") &&
         (!k.startsWith("goal.") || mayWriteGoalNote(ctx)) &&
         (!k.startsWith("engine.checkpoint.") || isHostOwnService(ctx.principal)) &&
         typeof v === "string" &&
@@ -735,13 +737,13 @@ export async function create(ctx: TasksCtx, asked: In): Promise<unknown> {
   // an agent's task records the person the agent was acting for when it made it, from the session and never from the input: the turns this task wakes act for that person (lead 12 Nov)
   if (ctx.principal.kind === "agent" && isPersonId(ctx.actingFor))
     t.workingNotes = { ...t.workingNotes, [BATON_ACTING_FOR]: ctx.actingFor };
+  // a chat or run that one of our own modules names closes the task already, and what the Gate holds stays the Gate's; what an agent names does not count, also when it is made by the yes on the agent's card
+  const placed = t.source?.kind === "gate" || (ctx.callerModule !== undefined && ctx.yesToWords === undefined && (t.source?.kind === "chat" || t.source?.kind === "run"));
   // a request that came from a chat lives in that chat: its feed is the conversation that asked, never a second thread beside it
-  if (isRequest(kind) && t.source?.kind === "chat") t.threadId = t.source.id;
+  if (isRequest(kind) && t.source?.kind === "chat") t.threadId = stayIn !== null && !placed ? stayIn : t.source.id;
   else if (ctx.call) await ensureThread(ctx, t, ctx.thread);
   if (t.threadId === undefined && ctx.thread) t.threadId = ctx.thread;
   if (resp !== undefined) t.responsible = resp;
-  // a chat or run that one of our own modules names closes the task already, and what the Gate holds stays the Gate's; what an agent names does not count
-  const placed = t.source?.kind === "gate" || (ctx.callerModule !== undefined && (t.source?.kind === "chat" || t.source?.kind === "run"));
   if (stayIn !== null && !placed) {
     // the card of a request closes when the request is decided, so it still says which one it is
     if (ctx.callerModule !== undefined && t.source?.kind === "manual" && t.source.id) t.workingNotes = { ...t.workingNotes, [REQUEST_NOTE]: t.source.id };
@@ -1558,7 +1560,7 @@ export async function notesSet(ctx: TasksCtx, input: In): Promise<unknown> {
   if (isFailureNote(key)) raise(ctx, "validation.field_locked", "Only the run engine marks that.", { field: key });
   if (holdsTheAnswer(t.kind, key)) raise(ctx, "validation.field_locked", ANSWER_LOCKED, { field: key });
   if (key === ASKED_NOTE) raise(ctx, "validation.field_locked", ASKED_LOCKED, { field: key });
-  if (key === REQUEST_NOTE) raise(ctx, "validation.field_locked", "That is set when the task is made, and never changed.", { field: key });
+  if (key === REQUEST_NOTE || key.startsWith("job.")) raise(ctx, "validation.field_locked", "That is set when the task is made, and never changed.", { field: key });
   const value = String(input.value ?? "");
   // the person an agent's turns on this task act for: only that person names themselves (or the server does); an agent or an Automation never names anyone (lead 12 Nov)
   if (key === BATON_OWNER && !mayNameBatonOwner(ctx, value))
@@ -1635,7 +1637,7 @@ export async function heldRevise(ctx: TasksCtx, input: In): Promise<unknown> {
 export async function notesDelete(ctx: TasksCtx, input: In): Promise<unknown> {
   const t = getTask(ctx, input.taskId);
   const key = String(input.key ?? "");
-  if (key in RESERVED_NOTES || key.startsWith("gate.") || key === REQUEST_NOTE)
+  if (key in RESERVED_NOTES || key.startsWith("gate.") || key === REQUEST_NOTE || key.startsWith("job."))
     raise(ctx, "validation.field_locked", "That value is never removed.", { field: key });
   if (key.startsWith("chat."))
     raise(ctx, "validation.field_locked", "That note belongs to the chat the question was asked in.", { field: key });

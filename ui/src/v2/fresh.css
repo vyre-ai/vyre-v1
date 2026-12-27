@@ -2,6 +2,8 @@
 :is(.v2-room, .v2-phone) .fr-old > * { opacity: .36; filter: saturate(.25); transition: opacity .3s, filter .3s; }
 :is(.v2-room, .v2-phone) .fr-old > :is(:hover, :active, :focus-within, [data-askcard]) { opacity: 1; filter: none; }
 :is(.v2-room, .v2-phone) .fr-gap { height: 24px; }
+/* what the older talk was called: quiet, but readable above the faded words */
+:is(.v2-room, .v2-phone) .fr-old > .fr-name { opacity: 1; filter: none; text-align: center; font-size: 13px; font-weight: 600; color: var(--ink2); margin: 8px 0; overflow-wrap: anywhere; }
 /* the new talk sits high, with the older one just above it */
 .v2-room .fr-now { min-height: calc(100dvh - 400px); }
 .v2-phone .fr-now { min-height: calc(100dvh - 380px); }

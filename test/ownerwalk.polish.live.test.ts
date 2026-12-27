@@ -5,6 +5,7 @@
 //   4 Cmd-K finds Settings and its pages by name, and the Console for the owner.
 //   5 New project (Cmd-K) opens Projects with its new row started.
 //   6 The agent's Computer pane draws Browser right under its label: no tall gap, no card over the next label.
+import { ownAgent } from "../apps/app/tests/real-app-harness.test.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { bootWalk, composer, connectAi } from "./ownerwalk-kit.test.ts";
@@ -20,6 +21,7 @@ test("owner walk fixes: one Settings tab, Add a Space alone, the composer's word
       .filter((x) => x !== "" && x !== "×");
   try {
     await connectAi(w);
+    await ownAgent(async (cap, input) => (await w.api(cap, input)).data);
     const dex = (
       await w.api("agents.create", {
         name: "Dex",

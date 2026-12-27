@@ -17,6 +17,7 @@ import { agentsOf, askerOf, membersOf, raise, threadBy } from "../projections.ts
 import type { ChatCtx, Db } from "../projections.ts";
 import { ensureTitleState } from "./title-state.ts";
 import { canSpeak } from "./may-read.ts";
+import { isLine, lineAt } from "./fresh-context.ts";
 import { touch } from "./load.ts";
 
 export type Why = "renamed" | "not_a_chat" | "direct" | "small_talk" | "done" | "has_title";
@@ -46,9 +47,14 @@ const stateOf = (db: Db, thread: string): { source: string; thin: boolean; remad
 
 async function linesOf(ctx: ChatCtx, threadId: string): Promise<Line[]> {
   const out = (await ctx.call?.("chat.messages.list", { threadId, limit: 40 })) as
-    | { messages?: Array<{ author?: { kind?: string }; body?: string }> }
+    | { messages?: Array<{ author?: { kind?: string }; kind?: string; body?: string; blocks?: Array<{ type?: string }> }> }
     | undefined;
-  return (out?.messages ?? []).map((m) => ({ person: m.author?.kind === "person", body: String(m.body ?? "") }));
+  const all = out?.messages ?? [];
+  // only the talk of now: what stands above the newest line belongs to an older one
+  const from = all.map((m) => m.kind === "system" && isLine(String(m.body))).lastIndexOf(true) + 1;
+  // the line of a job given from here is not somebody's request, and its words are not for a title everyone in the chat reads
+  const said = all.slice(from).filter((m) => !m.blocks?.some((b) => b.type === "helper" || b.type === "crew_result"));
+  return said.map((m) => ({ person: m.author?.kind === "person" && m.kind !== "system", body: String(m.body ?? "") }));
 }
 
 /** 2 to 5 words from the cheapest model the account offers; null when there is no model, no account, or the answer is not a title. */
@@ -110,9 +116,12 @@ export async function titleMake(
   if (state?.source === "user") return { made: false, why: "renamed" };
   // a title set by some other route before this rule existed is someone's: leave it
   if (!state && hasRealTitle(t.title)) return { made: false, why: "has_title" };
-  if (state && !(state.thin && !state.remade)) return { made: false, why: "done" };
+  // "talk": a new talk began and has no name yet, so it is named as if for the first time
+  const named = state?.source === "auto" ? state : null;
+  if (named && !(named.thin && !named.remade)) return { made: false, why: "done" };
+  const line = lineAt(ctx, t.id);
   const lines = await linesOf(ctx, t.id);
-  const request = state
+  const request = named
     ? (lines.filter((l) => l.person && !isSmallTalk(l.body) && !isThin(l.body))[0]?.body ?? null)
     : firstRequest(lines);
   if (request === null) return { made: false, why: "small_talk" };
@@ -121,12 +130,14 @@ export async function titleMake(
   // the title might have been changed by a person while the model answered
   const now = stateOf(ctx.db, t.id);
   if (now?.source === "user") return { made: false, why: "renamed" };
+  // a new talk began meanwhile: this name is the older talk's
+  if (lineAt(ctx, t.id) !== line) return { made: false, why: "done" };
   touch(ctx, t.id, "title = ?", title);
   ctx.db.run(
     'INSERT INTO "chat_title_state" ("thread", "source", "thin", "remade", "at") VALUES (?, \'auto\', ?, ?, ?) ON CONFLICT("thread") DO UPDATE SET "source" = \'auto\', "thin" = excluded."thin", "remade" = excluded."remade", "at" = excluded."at"',
     t.id,
-    state ? 0 : isThin(request) ? 1 : 0,
-    state ? 1 : 0,
+    named ? 0 : isThin(request) ? 1 : 0,
+    named ? 1 : 0,
     ctx.now(),
   );
   ctx.emit("thread.updated", t.id, { threadId: t.id, fields: ["title"] });

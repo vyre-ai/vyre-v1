@@ -5,6 +5,7 @@ import { threadLine } from "../../../lib/thread-line.ts";
 import type { LineAsk, LineEntries, LineTurn } from "../../../lib/thread-line.ts";
 import { askerOf, ensure, messageBy, raise, threadBy, threadOut } from "../projections.ts";
 import type { ChatCtx, ThreadRec } from "../projections.ts";
+import { callCode } from "./call-code.ts";
 import { nameOf } from "./notify.ts";
 import { canSpeak } from "./may-read.ts";
 
@@ -149,6 +150,18 @@ async function stepEntries(ctx: ChatCtx, t: ThreadRec, e: LineEntries, now: numb
   }
 }
 
+/** The project's folder, asked as the caller. None when they may not see the project or it can not be read: the list then has the project's own threads only. */
+async function folderOfProject(ctx: ChatCtx, projectId: string): Promise<string | null> {
+  if (!ctx.call) return null;
+  try {
+    const out = (await ctx.call("projects.get", { projectId })) as { project?: { folderId?: string } } | null;
+    return out?.project?.folderId || null;
+  } catch (e) {
+    ctx.log.warn("a project's folder could not be read, so its list has only its own threads", { projectId, code: callCode(e) });
+    return null;
+  }
+}
+
 export async function listWithState(ctx: ChatCtx, input: ListStateInput) {
   ensure(ctx.db);
   const limit = input.limit ?? DEFAULT_LIMIT;
@@ -160,8 +173,9 @@ export async function listWithState(ctx: ChatCtx, input: ListStateInput) {
   const where = ["t.deleted_at IS NULL", "t.foldedInto IS NULL", "t.listed = 1"];
   const args: unknown[] = [];
   if (input.projectId !== undefined) {
-    where.push("t.projectId = ?");
-    args.push(input.projectId);
+    // a private chat filed under a project (projects.file_chat: by hand, or a moved chat somebody went on with) carries only its folder. Who may read it is asked below, row by row, as for every thread
+    where.push("(t.projectId = ? OR (t.projectId IS NULL AND t.kind = 'chat' AND (t.scopeType IS NULL OR t.scopeType = 'imported_session') AND t.folderId = ?))");
+    args.push(input.projectId, await folderOfProject(ctx, input.projectId));
   }
   if (input.parentThreadId !== undefined) {
     where.push("t.parentThreadId = ?");

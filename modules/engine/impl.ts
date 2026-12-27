@@ -67,6 +67,7 @@ import type { EngineCtx } from "./projections.ts";
 import { installOnConnect } from "./engine-setup.ts";
 import { chatOfHold, heldNote, queueHeldNote } from "./held-notes.ts";
 import { BRIDGE_PREFIX } from "./handlers/bridge.ts";
+import { repairOldMateRoles } from "./old-mate-roles.ts";
 
 // Every engine capability first makes sure the runtime exists on a daemon that wired the engine seam (the first call builds it; a daemon without the seam leaves it unbound).
 export const handlers: Record<string, Handler> = Object.fromEntries(
@@ -100,6 +101,12 @@ setImmediate(() => {
 const lostSeen = new Map<string, number>();
 
 export const periodic = {
+  /** After a start: a teammate made before roles stopped copying the job's words loses them (old-mate-roles.ts). */
+  "engine.old_mate_roles": {
+    everyMs: 60_000,
+    immediate: true,
+    run: (ctx: EngineCtx): Promise<string[]> => repairOldMateRoles(ctx),
+  },
   /** A round of its own: what it tells is sent when it returns (lost-turns.ts), so nothing slower that can fail may run after the closing in the same round. */
   "engine.lost_turns": {
     everyMs: 5_000,

@@ -91,6 +91,17 @@ export const hostCalls = {
   "files.whole_for_agents": (ctx: unknown, i: { fileIds: string[] }) => wholeForAgents(ctx as never, i.fileIds),
   /** Whether a file is in the Trash: the blob route asks before it hands a picture of one to somebody who can not edit it. */
   "files.in_trash": (ctx: unknown, i: { fileId: string }) => ({ trashed: inTrash(ctx as never, i.fileId) }),
+  /** Every file and folder that lies in a folder, also those the host may not open (a closed project): only the job that puts double project folders right asks (host/src/daemon/consumers.ts). `above` is every folder it lies in. A read that fails is an error, never an empty folder. */
+  "files.lies_in": (ctx: HostCallCtx, i: { folderId: string }) => ({
+    files: ctx.db.all(`SELECT "id", "name" FROM files_file WHERE "folder_id" = ? AND "deleted_at" IS NULL ORDER BY "id"`, i.folderId),
+    folders: ctx.db.all(`SELECT "id", "name" FROM files_folder WHERE "parent_id" = ? AND "deleted_at" IS NULL ORDER BY "id"`, i.folderId),
+    above: (
+      ctx.db.all(
+        `WITH RECURSIVE up(id) AS (SELECT "parent_id" FROM files_folder WHERE "id" = ? UNION SELECT f."parent_id" FROM files_folder f JOIN up ON f."id" = up.id) SELECT id FROM up WHERE id IS NOT NULL`,
+        i.folderId,
+      ) as { id: string }[]
+    ).map((x) => x.id),
+  }),
   /** The bytes for an upload slot from files.upload_url (the blob route's PUT): sealed into the blob store like any upload. */
   "files.put_upload": (ctx: unknown, i: { blobId: string; token: string; base64: string }) =>
     putUploadedBytes(ctx as never, i.blobId, i.token, Buffer.from(i.base64, "base64")),

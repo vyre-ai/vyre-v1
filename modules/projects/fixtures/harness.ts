@@ -291,6 +291,9 @@ export function fakeWorld(clock: { t: number }) {
         return { channel: c };
       }),
     "host.hook.call.chat.was_open": (i) => ({ open: wasOpen.has(i.input.channelId) }),
+    "host.hook.call.sites.uses_folders": () => ({ uses: false }),
+    "host.hook.call.mounts.uses_folders": () => ({ uses: false }),
+    "host.hook.call.git.uses_folders": () => ({ uses: false }),
     "channels.get": (i) => ({ channel: channels.get(i.channelId) ?? fail("validation.not_found", "no such channel") }),
     "channels.update": (i) => {
       freeName(i.name, i.channelId);

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { harness } from "../fixtures/db.ts";
 import { alice, engine, newRun } from "../fixtures/seed.ts";
 import { drive } from "../handlers/engine.ts";
-import { noteFile } from "../handlers/step-records.ts";
+import { noteFile, noteLooked, whatItRead } from "../handlers/step-records.ts";
 
 const ROW = { id: "rec_1", type: "contact", fields: { name: "SECRET-ROW", email: "a@b.test" } };
 
@@ -296,4 +296,60 @@ test("what a Run waits for is not told once it read a file: it may have been cho
     assert.equal(waits.length, 1);
     assert.equal(waits[0]!.payload["on"], read ? undefined : "4471 is right");
   }
+});
+
+test("a record a run read counts with the fields it read, and with all of them when only the record is known", async () => {
+  const t = table(false, false);
+  const id = await t.start();
+  await t.h.engineRun(engine, async (ctx) => {
+    noteLooked(ctx, { runId: id, things: [{ type: "record", id: "rec_dana" }, { type: "record", id: "rec_seen" }] });
+    ctx.db.run("INSERT INTO runs_record_reads (run_id, type, record_id, fields) VALUES (?, 'contact', 'rec_dana', ?)", id, JSON.stringify(["phone"]));
+    assert.deepEqual(whatItRead(ctx, id).filter((r) => r.type === "record"), [{ type: "record", id: "rec_dana", fields: ["phone"] }, { type: "record", id: "rec_seen", fields: ["*"] }]);
+    return drive(ctx, id, [{ id: "n1", effects: "read" }], async () => ({ output: { count: 2 } }));
+  });
+});
+
+test("what a run was only shown counts for its words, also in the run it sets off, and close neither run", async () => {
+  const t = table(false, false);
+  const first = await t.start();
+  await t.h.engineRun(engine, async (ctx) => noteLooked(ctx, { runId: first, things: [{ type: "file", id: "fil_debts" }, { type: "calendar", id: "cld_own" }, { type: "*", id: null }] }));
+  const second = (await t.h.call("runs.start", newRun(), { ...engine, run: first })).runId as string;
+  for (const id of [first, second]) {
+    await t.h.engineRun(engine, async (ctx) => {
+      assert.deepEqual(whatItRead(ctx, id), [{ type: "*", id: null }, { type: "calendar", id: "cld_own" }, { type: "file", id: "fil_debts" }]);
+      return drive(ctx, id, [{ id: "n1", effects: "read" }], async () => ({ output: { count: 2 } }));
+    });
+    assert.match(JSON.stringify(await t.h.call("runs.step_io", { runId: id, step: "n1" }, alice)), /count/);
+  }
+});
+
+test("a run that starts another one hears how it went, so what the other one read counts for its words too", async () => {
+  const t = table(false, false);
+  const [first, stranger] = [await t.start(), await t.start()];
+  const setOff = async (by: string): Promise<string> => (await t.h.call("runs.start", newRun(), { ...engine, run: by })).runId as string;
+  const read = async (id: string): Promise<unknown> => {
+    let got: unknown;
+    await t.h.engineRun(engine, async (ctx) => void (got = whatItRead(ctx, id)));
+    return got;
+  };
+  const second = await setOff(first);
+  const third = await setOff(second);
+  // noted after the start, as in a run that waited
+  await t.h.engineRun(engine, async (ctx) => noteLooked(ctx, { runId: third, things: [{ type: "file", id: "fil_debts" }] }));
+  const file = [{ type: "file", id: "fil_debts" }];
+  assert.deepEqual(await read(first), file, "through the one in between");
+  assert.deepEqual(await read(await setOff(first)), file, "a run it starts after that takes it along");
+  assert.deepEqual(await read(stranger), [], "a run that has nothing to do with it does not");
+  assert.deepEqual(await t.h.call("runs.erase", { runId: third, idempotencyKey: "gone" }, engine), { erased: true });
+  assert.deepEqual(await read(second), [{ type: "*", id: null }], "what an erased run read is not known, so it counts as closed");
+});
+
+test("two runs that read parts of one record count for both parts", async () => {
+  const t = table(false, false);
+  const first = await t.start();
+  const second = (await t.h.call("runs.start", newRun(), { ...engine, run: first })).runId as string;
+  await t.h.engineRun(engine, async (ctx) => {
+    for (const [id, field] of [[first, "phone"], [second, "email"]] as const) ctx.db.run("INSERT INTO runs_record_reads (run_id, type, record_id, fields) VALUES (?, 'contact', 'rec_dana', ?)", id, JSON.stringify([field]));
+    assert.deepEqual(whatItRead(ctx, first), [{ type: "record", id: "rec_dana", fields: ["phone", "email"] }]);
+  });
 });

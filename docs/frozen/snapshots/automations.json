@@ -31,7 +31,7 @@
     "automations.groups.list@1": "21e855e269f7492e8634c89ed953462c6142774fbfb50de02e891d79ba826514",
     "automations.groups.rename@1": "309a1c3f77613ed005baf23c010076a8f648cda715f84853fde58ef5ee35a679",
     "automations.home@1": "5b9d54104671aa8c6acb9414b40e230b781a036bf47b5116b37bc9f3276c3cf8",
-    "automations.http_read@1": "e891200f046da8f820a313cd64ca52d04c8f0988291586e0f78496e1f3ddd258",
+    "automations.http_read@1": "ac5cff1c1baafc729bb9231488404dee53e09620b1931134481dbc38cb3d0a61",
     "automations.http_send@1": "f83c6ccf89ccbf38a832d5adf35b0e368727d25a832b4b5c3583034ab5815d02",
     "automations.key_hosts.allow@1": "38500fa488be2fcc2d7a304b242a48f3c5637ec1c78f2bbef8e7473fcad4e7dd",
     "automations.key_hosts.list@1": "0a6f52e613c2aa815104c2d76e9fa5f5fc47afb572ac1e393b2c3f23fd2ccd72",

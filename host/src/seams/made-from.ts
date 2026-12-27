@@ -2,11 +2,12 @@
 // checked against them. One rule for every place that hands out such words.
 import { besidesItself, closedReads } from "../../../lib/answer-closed.ts";
 import type { ClosedDeps } from "../../../lib/answer-closed.ts";
-import { behindQuote, perAsker } from "./answer-kept.ts";
+import { behindQuote, givenTo, perAsker } from "./answer-kept.ts";
+import type { Unseen } from "./answer-kept.ts";
 import { noteReads } from "./answer-reads.ts";
 
-/** `person`: whom it was read for. `opened`: they could open it then. */
-export type Source = { type: string; id: string | null; person: string; opened?: boolean };
+/** `person`: whom it was read for. `opened`: they could open it then. `unseen`: the fields they did not see then. */
+export type Source = { type: string; id: string | null; person: string; opened?: boolean; unseen?: Unseen };
 export type Asks = Partial<Pick<ClosedDeps, "mayAll" | "readsChat" | "nothingMissing" | "everyone">> & {
   call?(cap: string, input: unknown): Promise<unknown>;
 };
@@ -40,13 +41,13 @@ export async function noteSources(
   to: { agent: string; asker: string; places: readonly string[] },
   given: readonly Source[],
 ): Promise<void> {
-  const sources = [...new Map(given.map((r) => [JSON.stringify([r.type, r.id, r.person, r.opened === true]), r])).values()];
+  const sources = [...new Map(given.map((r) => [JSON.stringify([r.type, r.id, r.person, r.opened === true, r.unseen]), r])).values()];
   if (sources.length === 0) return;
   for (const thread of to.places) {
     const into = { thread, agent: to.agent, asker: to.asker };
     // what everybody in the chat may open does not hold back the words while they are written
     const closed = new Set(await closedInChat(ctx, sources, thread));
-    const things = (shut: boolean) => sources.filter((r) => closed.has(r) === shut).map(({ type, id, person, opened }) => ({ type, id, ...(opened && person === to.asker ? { opened } : {}) }));
+    const things = (shut: boolean) => sources.filter((r) => closed.has(r) === shut).map((r) => givenTo(to.asker, r));
     noteReads(into, things(true));
     noteReads(into, things(false), true);
   }

@@ -104,6 +104,7 @@ const PLACES: Record<string, [count: number, why: string]> = {
   "modules/memory/handlers/graph.ts": [1, "memory.graph_export, asked"],
   "modules/mounts/handlers/engine.ts": [3, "what is in the folder's own source outside, in that folder"],
   "modules/projects/handlers/folders.ts": [1, "files.move as the caller; one that would ask is refused"],
+  "modules/projects/handlers/second-folders.ts": [1, "from a project's second folder into its own, by the server at the start; not when that one is shared with somebody who can not open the project, or a web page or a connected cloud folder uses either"],
   "modules/records/handlers/merge.ts": [1, "an export of records, in the caller's own Exports folder"],
   "modules/telephony/handlers/ingest.ts": [1, "a call recording the server brings in, in the Calls folder"],
   "modules/zoom/handlers/api.ts": [1, "zoom.recordings.download, asked"],

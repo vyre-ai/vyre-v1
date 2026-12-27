@@ -6,6 +6,7 @@ HTTP 403. Retryable: no.
 
 ## Raised by
 
+- automations.http_read
 - automations.http_send
 - automations.read_docs
 - automations.read_link

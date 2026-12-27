@@ -1,5 +1,6 @@
 // @tsx
 // Lane r32-nav, item 2 (desktop, 1440, dark). A file link in a chat message opens in a new tab on Cmd-click (Ctrl-click on Windows) and on a middle click, and beside the chat on a plain click, as the open rule says.
+import { ownAgent } from "./real-app-harness.test.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { bootNav } from "./r32-nav-kit.test.ts";
@@ -20,7 +21,7 @@ test("links: a file link in a chat opens as a tab on Cmd-click and on a middle c
   }
   const { page, api, say, shot } = k;
   try {
-    const assistant = (await api("agents.list", {})).agents[0] as { agentId: string };
+    const assistant = await ownAgent(api);
     const root = JSON.stringify(await api("files.tree", {})).match(/"(fld_[a-z0-9]+)"/)![1]!;
     const folder = (await api("files.folder.create", { parentId: root, name: "Contracts" })).folder.folderId as string;
     const one = JSON.stringify(

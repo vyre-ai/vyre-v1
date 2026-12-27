@@ -195,15 +195,15 @@ test("the artifact host answers an outsider, a member and the owner by the site'
     assert.doesNotMatch((await ask(d.url, where, { cookie }, host)).body, /SECRET-BODY/, "the share has run out");
     assert.doesNotMatch(await through("noah"), / BODY/, "nor with a new session");
     ahead = 0;
-    // an agent asks to put it on the web: while the question waits for its owner a stranger gets nothing. The owner does it: the same stranger gets in
+    // an agent that tries to put it on the web is refused, and a stranger still gets nothing. The owner does it: the same stranger gets in
     // (a private site the agent has no reach on is refused to it at once, so this starts from one the Space may open)
     assert.equal((await call("olivia", "/v1/sites/update", { siteId: id, access: "space" })).status, 200);
     const door = await atOwn("");
     assert.notEqual(door, 204, "a stranger is refused a Space site at its own address");
     for (const access of ["public", "password"]) {
       const wish = await call("agent", "/v1/sites/update", { siteId: id, access });
-      assert.equal(wish.status, 202, JSON.stringify(wish.json));
-      assert.equal(await atOwn(""), door, `an agent asked for ${access}, and a stranger is still refused`);
+      assert.equal(wish.status, 403, JSON.stringify(wish.json));
+      assert.equal(await atOwn(""), door, `an agent tried ${access}, and a stranger is still refused`);
       assert.equal((await call("olivia", "/v1/sites/get", { siteId: id })).json.data.site.access, "space");
     }
     const opened = await call("olivia", "/v1/sites/update", { siteId: id, access: "public" });

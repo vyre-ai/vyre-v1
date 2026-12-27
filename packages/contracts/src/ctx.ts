@@ -60,10 +60,15 @@ export interface StepRef {
   /** the same for every try of this step: what reaches several people one by one skips who has it already. Only for the call the step makes itself (Ctx.once) */
   once?: string;
 }
-/** What an agent had read in a chat, working for this person, when it filled in or wrote a step. */
+/** What an agent had read in a chat, working for this person, when it filled in or wrote a step. `fields`: the fields of a record that were read, "*" for all of them. `unseen`: the fields this person did not see then. */
 export interface StepRead {
   person: string;
-  reads: readonly { type: string; id: string | null }[];
+  reads: readonly { type: string; id: string | null; fields?: readonly string[]; unseen?: Readonly<Record<string, readonly string[]>> }[];
+}
+/** A record and the fields of it that were read. `fieldsOnly`: somebody who may not open the record at all is no question here. */
+export interface FieldsRef extends ResourceRef {
+  fields?: readonly string[];
+  fieldsOnly?: boolean;
 }
 /**
  * asCaller: this call forwards a capability someone else chose (a stored schedule, a template's step), so it runs with that caller's own standing, not as this module's code: the called
@@ -180,12 +185,12 @@ export interface Ctx {
    * May every one of these people do this on this resource? Their own grants, checked one by one, never the caller's. What goes into a chat other people read is held to what every one of them may
    * open (lib/audience.ts). Answers yes or no only. Present on a booted daemon; a hand-built test ctx may omit it.
    */
-  mayAll?(people: readonly string[], action: { perm: string | null; level: Level }, resource: ResourceRef): boolean;
+  mayAll?(people: readonly string[], action: { perm: string | null; level: Level }, resource: FieldsRef): boolean;
   /** May this agent do this while working for this person? Both on their own grants, as when the agent asks itself. Present on a booted daemon; a hand-built test ctx may omit it. */
   agentMay?(agentId: string, person: string, action: { perm: string | null; level: Level }, resource: ResourceRef): boolean;
   /** May every one of these people read this chat now? A chat answers this itself: an open channel gives nobody a grant of their own. */
   readsChat?(people: readonly string[], chat: ResourceRef): boolean;
-  /** Does nobody of these people open this record with a field missing that one of `askers` sees (host/src/daemon/whole-record.ts)? Absent: no record counts as whole. */
+  /** Does nobody of these people open this record with a field missing that one of `askers` sees (host/src/daemon/record-access.ts)? Absent: no record counts as whole. */
   nothingMissing?(people: readonly string[], record: ResourceRef, askers: readonly string[]): boolean;
   /** Was this chat always this person's alone, with agents? Nobody else ever a member or an author there, or in a chat it came from. Present on a booted daemon; a hand-built test ctx may omit it. */
   aloneIn?(person: string, threadId: string): boolean;
@@ -221,6 +226,10 @@ export interface Ctx {
   /** The calls that began and never said how they ended (their repeat key is started), and freeing one a person has checked. Offered to the Gate module's keys capabilities only. */
   /** The person who pressed yes on a held call that now runs (the releaser), never the caller it runs as. Set only on the Gate's resume path; absent on any other call. A handler that must refuse an agent without a person's approval reads it. */
   approvedBy?: string;
+  /** The person who allowed this call on a card that warned it may carry words not everyone can open. */
+  yesToWords?: string;
+  /** With `yesToWords`: the agent that wrote them, whose reading in this chat the new task is still checked against. */
+  wordsBy?: string | undefined;
   /** An agent Forum post or reply the door has checked: it may be read by more people than saw where it was written (modules/forum mayWriteTo). */
   postsWide?: boolean;
   /** A read made as another caller, served to the gate module only: what a held call points at is read as whoever asked. */

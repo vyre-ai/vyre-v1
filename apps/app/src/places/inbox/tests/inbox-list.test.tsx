@@ -352,6 +352,7 @@ test("times: a clock time today, Yesterday, the weekday this week, then the date
   assert.equal(listTime(now - 3 * 24 * 60 * min, now, 0), "Tue");
   assert.equal(listTime(now - 9 * 24 * 60 * min, now, 0), "Oct 15");
   assert.equal(listTime(now - 25 * min, now, -480), "2:15 AM", "the person's own day");
+  assert.equal(listTime(0, now, 0), "", "a conversation with nothing the person may open shows no time, not 1970");
 });
 
 test("the line's menu opens, marks read or unread, follows, stars and matches", () => {

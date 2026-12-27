@@ -1,6 +1,7 @@
 // Opening an Automation is reading the words in it. An agent may have written them from something this reader may not open, and it may have been shared later or by anybody. So it is asked here, when
 // somebody opens it, whoever brought them to it. They can still stop it and throw it away, and get none of its words. A yes from the person it was read for opens it for everybody (authors.ts).
 import { notePlaces, noteReads } from "../../host/src/seams/answer-reads.ts";
+import { givenTo } from "../../host/src/seams/answer-kept.ts";
 import { anyClosed, everyoneIn } from "../../lib/closed-words.ts";
 import { isTenantService, isTrustedService } from "../../lib/trust.ts";
 import { heldReads, onThePage, versionWritten } from "./authors.ts";
@@ -42,14 +43,14 @@ function readersOf(ctx: AutoCtx): readonly string[] | null | "server" {
   return [ctx.principal.kind === "person" ? ctx.principal.id : (ctx.actingFor ?? ctx.principal.id)];
 }
 
-/** One question for each thing, however many Automations hold it. */
+/** One question for each thing, however many Automations hold it. The same record read with other fields hidden is another question. */
 function judge(ctx: AutoCtx): (held: Held) => Promise<boolean> {
   const who = readersOf(ctx);
   const asked = new Map<string, Promise<boolean>>();
   return async (held) => {
     if (who === "server") return false;
     for (const r of held) {
-      const at = JSON.stringify([r.type, r.id, r.person]);
+      const at = JSON.stringify([r.type, r.id, r.person, r.unseen?.[r.person]]);
       const closed = asked.get(at) ?? anyClosed(ctx, [r], who, r.person);
       asked.set(at, closed);
       if (await closed) return true;
@@ -58,10 +59,11 @@ function judge(ctx: AutoCtx): (held: Held) => Promise<boolean> {
   };
 }
 
-/** An agent that got the words carries along what they were made from. */
+/** An agent that got the words carries along what they were made from, and which fields those can hold. */
 function carry(ctx: AutoCtx, held: Held): void {
-  if (ctx.principal.kind !== "agent" || ctx.actingFor === undefined) return;
-  for (const thread of notePlaces(ctx)) noteReads({ thread, agent: ctx.principal.id, asker: ctx.actingFor }, held.map(({ type, id }) => ({ type, id })));
+  const { principal, actingFor: asker } = ctx;
+  if (principal.kind !== "agent" || asker === undefined) return;
+  for (const thread of notePlaces(ctx)) noteReads({ thread, agent: principal.id, asker }, held.map((r) => givenTo(asker, r)));
 }
 
 /** Which of these the caller may not open. For a list: it leaves them out, or shows them without their words. */

@@ -4,7 +4,8 @@
 // Two places: the turn's own notes, per chat, agent and asker, taken when its answer is checked; and what the agent has read in this chat at all (modules.db, so a restart keeps it). The agent still has
 // those words in the chat it works from, so a later answer, post or task rests on them too, whoever asked for it. A new chat starts with nothing.
 
-import { allKept, forgetRead, handOn, keepReads, shutNow } from "./answer-kept.ts";
+import { allKept, forgetRead, handOn, keepReads, shutNow, unseenBoth } from "./answer-kept.ts";
+import type { Unseen } from "./answer-kept.ts";
 import { asName, isGiven, isName, nameless } from "./answer-names.ts";
 
 export { linkReads, startsWith } from "./answer-kept.ts";
@@ -13,11 +14,12 @@ export interface ReadResource {
   type: string;
   id: string | null;
 }
-/** A read as the checks see it. `others`: it was read for another person than the one asking now, so the asker must be checked like everyone else. `opened`: the asker could open it when it was read, so they are checked too: it can be closed to them since. `askers`: everybody it was read for in this chat, when that is somebody else too: the agent knows what any of them saw. */
+/** A read as the checks see it. `others`: it was read for another person than the one asking now, so the asker must be checked like everyone else. `opened`: the asker could open it when it was read, so they are checked too: it can be closed to them since. `askers`: everybody it was read for in this chat, when that is somebody else too: the agent knows what any of them saw. `unseen`: the fields of a record that each of them did not see when it was read. */
 export interface HeldRead extends ReadResource {
   others?: boolean;
   opened?: boolean;
   askers?: readonly string[];
+  unseen?: Unseen;
 }
 /** An agent from outside works in no chat, so what it reads is kept for itself and its person. The MCP door names the place (CtxSeed.readIn). */
 export const outsidePlace = (person: string): string => `outside:${person}`;
@@ -55,7 +57,7 @@ const keyOf = (thread: string, agent: string, asker: string): string => `${threa
 export const noteRead = (n: ReadNote, cleared = false): void => noteReads(n, [n.resource], cleared);
 
 /** Many at once: what one list or search gave. */
-export function noteReads(n: Omit<ReadNote, "resource">, reads: readonly (ReadResource & { opened?: boolean })[], cleared = false): void {
+export function noteReads(n: Omit<ReadNote, "resource">, reads: readonly (ReadResource & { opened?: boolean; unseen?: Unseen })[], cleared = false): void {
   if (reads.length === 0) return;
   const k = keyOf(n.thread, n.agent, n.asker);
   let m = notes.get(k);
@@ -98,6 +100,7 @@ function allOf(thread: string, agent: string, asker: string): Array<HeldRead & {
       ...(others ? { others: true } : {}),
       ...(r.opened[asker] === 1 ? { opened: true } : {}),
       ...(r.askers.some((a) => a !== asker) ? { askers: [...new Set([...r.askers, ...(have ? [asker] : [])])] } : {}),
+      ...(r.unseen ? { unseen: r.unseen } : {}),
     });
   }
   return [...out.values()];
@@ -116,6 +119,7 @@ const bare = (r: HeldRead & { cleared: boolean }): HeldRead => ({
   ...(r.others ? { others: true } : {}),
   ...(r.opened ? { opened: true } : {}),
   ...(r.askers ? { askers: r.askers } : {}),
+  ...(r.unseen ? { unseen: r.unseen } : {}),
 });
 
 // A list or a search of this turn was cut down for the people in the chat (seams/answer-names.ts): the person who asked is told, privately, when the answer is posted.
@@ -163,6 +167,18 @@ export const peekReads = (thread: string, agent: string, asker: string): HeldRea
 export function peekShown(thread: string, agent: string, asker: string): HeldRead[] {
   return withNames(readsOf(thread, agent, asker)).map(bare);
 }
+/** One thing noted in two ways, such as read and seen by its name: whom it was read for, and which fields each of them never saw, either time. */
+function bothNotes(asker: string, a: HeldRead, b: HeldRead | undefined): Pick<HeldRead, "askers" | "unseen"> {
+  if (!b) return a;
+  const [forA, forB] = [a.askers ?? [asker], b.askers ?? [asker]];
+  const askers = [...new Set([...forA, ...forB])];
+  const unseen = askers.flatMap((p) => {
+    const [x, y] = [a.unseen?.[p], b.unseen?.[p]];
+    const left = forA.includes(p) && forB.includes(p) ? unseenBoth(x, y) : (x ?? y);
+    return left ? [[p, left] as const] : [];
+  });
+  return { ...(askers.some((p) => p !== asker) ? { askers } : {}), ...(unseen.length > 0 ? { unseen: Object.fromEntries(unseen) } : {}) };
+}
 /** All that words written now may come from, for words that are to go to everyone: what the agent read, the names it saw, and the memory it was handed. Its own profile is no secret; its own memory is. */
 export function restsOn(thread: string, agent: string, asker: string): HeldRead[] {
   const out = new Map<string, HeldRead>();
@@ -172,8 +188,8 @@ export function restsOn(thread: string, agent: string, asker: string): HeldRead[
     const at = `${own.type}:${own.id ?? ""}`;
     // noted in more than one way: checked for the asker too when one of them was for somebody else
     const others = r.others === true || out.get(at)?.others === true;
-    const askers = [...new Set([...(out.get(at)?.askers ?? []), ...(r.askers ?? [])])];
-    out.set(at, { type: own.type, id: own.id, ...(others ? { others: true } : {}), ...(askers.length > 0 ? { askers } : {}) });
+    const { askers, unseen } = bothNotes(asker, r, out.get(at));
+    out.set(at, { type: own.type, id: own.id, ...(others ? { others: true } : {}), ...(askers ? { askers } : {}), ...(unseen ? { unseen } : {}) });
   }
   return [...out.values()];
 }

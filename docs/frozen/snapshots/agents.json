@@ -38,6 +38,7 @@
     "agents.restore@1": "bbdb82e678b25f1989f99492dec3eda862d487812b35a3f69584fdf8f1afaeb1",
     "agents.restore_version@1": "0d94bc86c08801a7ce2a73677f49c170e82a5ccde15a13ad6e4d3d6e2f22dc8c",
     "agents.resume@1": "df99ab15e3ce45915c75d5360ace5e1e40d2e314d769a33958c76300949fccea",
+    "agents.role_line.replace@1": "0f36ff4c39f18a4e3f899db97ddee1867861a9a2332919d5c6471a4dec13db84",
     "agents.role_line.set@1": "73e0a2af95fe3d431251f1745e47d846473c7336c73bd1016df43a1f5c70f41e",
     "agents.routine.delegate@1": "5f50c68335f9fe22ea579f5e92c6b121b4c7dd382fb15154a34f186c909d9e82",
     "agents.routine.delete@1": "08eb8315e03762cffe8f3ce29a37fe0dfcd07cdf9fc5d61d15fac5319399710b",

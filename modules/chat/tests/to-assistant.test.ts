@@ -147,7 +147,7 @@ test("the words go in through chat.post and the chat through threads.main, so th
 // ---- a typed yes and the card that waits in the chat ----
 
 /** Dana's main chat, with calls as the host makes them: what an action asks for is one step deeper than what the person asked. `pressed` counts the card's approvals. */
-async function withCard(o: { card?: "before" | "after"; lostPlace?: boolean } = {}) {
+async function withCard(o: { idle?: boolean; named?: string | null } = {}) {
   let pressed = 0;
   const held = {
     id: "tsk_held",
@@ -159,12 +159,15 @@ async function withCard(o: { card?: "before" | "after"; lostPlace?: boolean } = 
     "threads.get": (i) => h["threads.get"]!(hn.ctx, i),
     "tasks.get": () => ({ task: held }),
     "tasks.working_notes.set": () => ({}),
+    // an agent that is not at work: words from Home start a talk of their own
+    ...(o.idle ? { "engine.turns.list": () => ({ turns: [] }) } : {}),
     "tasks.act": () => {
       pressed++;
       return {};
     },
   });
   const threadId = (await say(hn, "hello", "first")).threadId as string;
+  if (o.named) hn.ctx.db.run("UPDATE chat_thread SET title = ? WHERE id = ?", o.named, threadId);
   const putCard = () =>
     insertMessage(hn.ctx, threadId, {
       author: INTAKE,
@@ -180,49 +183,51 @@ async function withCard(o: { card?: "before" | "after"; lostPlace?: boolean } = 
         },
       ],
     });
-  if (o.card !== "after") putCard();
+  putCard();
   const at = (depth: number, origin: string): Harness["ctx"] =>
     ({
       ...hn.person(DANA),
       depth,
       origin,
-      call: async (cap: string, input: unknown) => {
-        const out = (await hn.ctx.call!.call(at(depth + 1, origin), cap, input)) as Loose;
-        if (cap === "chat.post" && o.card === "after") putCard();
-        return cap === "chat.post" && o.lostPlace ? { message: { ...out.message, messageId: "msg_nowhere" } } : out;
-      },
+      call: (cap: string, input: unknown) => hn.ctx.call!.call(at(depth + 1, origin), cap, input),
     }) as unknown as Harness["ctx"];
-  const yes = (key = "yes", depth = 0, origin = "user") =>
-    h["chat.to_assistant"]!(at(depth, origin), { body: "yes, send it", idempotencyKey: key });
-  return { yes, pressed: () => pressed };
+  const yes = (key = "yes", origin = "user", more: Loose = {}) =>
+    h["chat.to_assistant"]!(at(0, origin), { body: "yes, send it", idempotencyKey: key, ...more });
+  const inChat = () => h["chat.post"]!(at(0, "user"), { threadId, body: "yes, send it", idempotencyKey: "in-chat" });
+  return { yes, inChat, putCard, pressed: () => pressed };
 }
 
-test("a yes the person typed presses the card that waits, once: the same call repeated does not press again", async () => {
-  const w = await withCard();
-  await w.yes();
-  assert.equal(w.pressed(), 1);
-  await w.yes();
-  assert.equal(w.pressed(), 1, "the same yes sent again by the app");
+test("a yes on Home presses no card, also when Home carries on the talk the card is in: Home does not show the card", async () => {
+  // the agent is still at work, so there is no line and the card is in the talk that goes on
+  for (const [what, origin, more] of [
+    ["a plain yes", "user", {}],
+    ["a yes with a file", "user", { attachments: ["fil_1"] }],
+    ["typed while the device was away", "sync", {}],
+  ] as const) {
+    const w = await withCard();
+    await w.yes(what, origin, more);
+    assert.equal(w.pressed(), 0, what);
+  }
 });
 
-test("a yes that did not come straight from the person presses nothing", async () => {
-  const w = await withCard();
-  for (const origin of ["agent", "automation", "system"]) await w.yes(origin, 0, origin);
-  assert.equal(w.pressed(), 0, "not typed by the person");
-  await w.yes("deeper", 1);
-  assert.equal(w.pressed(), 0, "asked by another action");
-  await w.yes("phone", 0, "sync");
-  assert.equal(w.pressed(), 1, "typed while the device was away");
+test("a yes on Home presses no card of the older talk, which Home does not show; nor does the next yes in the new talk", async () => {
+  // a talk that had a name keeps it on the line above the new one
+  for (const named of [null, "Repairing the printer"]) {
+    const w = await withCard({ idle: true, named });
+    await w.yes();
+    assert.equal(w.pressed(), 0, "the yes opens a new talk");
+    await w.inChat();
+    assert.equal(w.pressed(), 0, "the card stands above the line");
+  }
 });
 
-test("a card that came after the yes is not what it answered", async () => {
-  const w = await withCard({ card: "after" });
-  await w.yes();
-  assert.equal(w.pressed(), 0);
-});
-
-test("a yes whose place in the chat is not known presses nothing", async () => {
-  const w = await withCard({ lostPlace: true });
-  await w.yes();
-  assert.equal(w.pressed(), 0);
+test("a card of the talk that is open is still pressed by a yes in the chat, with and without a line above it", async () => {
+  const never = await withCard({ idle: true });
+  await never.inChat();
+  assert.equal(never.pressed(), 1, "a chat that was never cut");
+  const cut = await withCard({ idle: true });
+  await cut.yes();
+  cut.putCard();
+  await cut.inChat();
+  assert.equal(cut.pressed(), 1, "the card came in the new talk");
 });

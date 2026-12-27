@@ -71,7 +71,7 @@ test("an rc.26 Inbox is brought forward: counts and flags carry over, and starti
   assert.ok(ran.some((r) => r.module === "inbox" && r.file === "0005_inbox_state.sql"));
   assert.ok(ran.some((r) => r.module === "state" && r.file === "0001_state.sql"));
   assert.ok(
-    !ran.some((r) => r.module === "inbox" && r.file !== "0005_inbox_state.sql"),
+    !ran.some((r) => r.module === "inbox" && r.file !== "0005_inbox_state.sql" && r.file !== "0006_inbox_item_also.sql"),
     "the rc.26 migrations are not run again",
   );
 

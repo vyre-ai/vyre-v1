@@ -8,6 +8,7 @@
 //   threads.invite_guest         a guest of this chat only, by email.
 //
 // Mode keeps its two values for everything that reads a thread (lead, listen). Listening is `listen` with quiet true: the row says it, the engine never routes to a quiet agent but for a poke.
+import { callCode } from "./call-code.ts";
 import { refuseClosedWords } from "./card-check.ts";
 import { broughtBack } from "./channel-agent-out.ts";
 import {
@@ -42,10 +43,6 @@ const MAX_AGENTS = 20;
 const MAX_TOPICS = 200;
 const MAX_NOTE = 500;
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
-const callCode = (e: unknown): string =>
-  (e as { error?: { code?: string }; code?: string } | null)?.error?.code ??
-  (e as { code?: string } | null)?.code ??
-  "";
 
 const demoteLead = (ctx: ChatCtx, thread: string, except: string): void => {
   ctx.db.run(

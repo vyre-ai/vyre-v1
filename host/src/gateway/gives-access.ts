@@ -46,6 +46,14 @@ export function liveForOthers(cap: string, input: unknown, others: (siteId: stri
   return (access !== undefined && access !== "private") || others(siteId);
 }
 
+/** Does it change who may open a site that is there? `now`: who may open it today. The sites module refuses that to every agent, with a yes too, so asking first would be a question whose yes does nothing. */
+export function changesWhoOpens(cap: string, input: unknown, now: (siteId: string) => string | undefined): boolean {
+  const { siteId, access } = rec(input);
+  if (cap !== "sites.update" || typeof siteId !== "string" || typeof access !== "string") return false;
+  const today = now(siteId);
+  return today !== undefined && access !== today;
+}
+
 /** The act such a question is asked under. Neither offers "Always allow", because that would change nothing. */
 export const liveAct = (cap: string): string => (cap === "sites.promote" ? "site_promote" : "deploy");
 

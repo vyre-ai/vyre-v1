@@ -53,3 +53,24 @@ for (const [width, theme] of [[1440, "light"], [1440, "dark"], [420, "light"], [
     }
   });
 }
+
+test("a long agent name is shown whole at the top of a chat when there is room", async () => {
+  const s = await openSurface("shell", { now: "2026-12-17T09:00:00Z", size: { width: 1440, height: 800 }, theme: "light" });
+  try {
+    await s.click("[data-act=\"search\"]");
+    await s.page.fill(".x7-palq", "Otto");
+    await s.page.waitForFunction((() => document.querySelectorAll(".pal-r:not(.ask)").length === 1) as () => unknown);
+    await s.page.press(".x7-palq", "Enter");
+    await s.waitFor(".x7-path [data-act=\"crumb-agent\"]");
+    const cut = await s.page.evaluate<boolean>((() => {
+      const a = document.querySelector(".x7-path [data-act=\"crumb-agent\"]") as HTMLElement;
+      (a.querySelector("bdi") as HTMLElement).textContent = "Olivia\u0027s Assistant";
+      return a.scrollWidth > a.clientWidth;
+    }) as () => boolean);
+    assert.equal(cut, false, "the name is cut with the whole top line free");
+    if (process.env.PICS) await (s.page as unknown as Keys).screenshot({ path: process.env.PICS + "/long-name.png" });
+    assert.deepEqual(s.errors(), []);
+  } finally {
+    await s.close();
+  }
+});

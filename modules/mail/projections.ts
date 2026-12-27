@@ -179,7 +179,7 @@ export function logRead(ctx: MailCtx, mailboxId: string, actor: string, action: 
 // ---- schema
 
 const ready = new WeakSet<object>();
-const migrationSql = ["0001_mail_core.sql", "0005_mail_copy.sql"]
+const migrationSql = ["0001_mail_core.sql", "0005_mail_copy.sql", "0017_mail_link_boxes.sql"]
   .map((f) => readFileSync(fileURLToPath(new URL(`./migrations/${f}`, import.meta.url)), "utf8"))
   .join("\n");
 
@@ -212,6 +212,7 @@ export function ensure(ctx: Pick<MailCtx, "db">): void {
   try {
     ctx.db.all(`SELECT "messageId" FROM mail_link WHERE "messageId" = ?`, "probe");
     ctx.db.all(`SELECT "messageId" FROM mail_copy WHERE "messageId" = ?`, "probe");
+    ctx.db.all(`SELECT "messageId" FROM mail_link_box WHERE "messageId" = ?`, "probe");
   } catch {
     for (const statement of statements(migrationSql)) ctx.db.run(statement);
   }

@@ -74,6 +74,8 @@ export interface HarnessOptions {
   authorize?: Authorize;
   /** a thing the door closes to this person; without it everybody may open everything, except an automation, which authorize answers for */
   closed?: (who: string, resource: { type: string; id: string | null }) => boolean;
+  /** does everybody see all of a record that the agent knows of it (AutoCtx.nothingMissing)? The default says yes */
+  nothingMissing?: NonNullable<AutoCtx["nothingMissing"]>;
   /** everybody in the company; a function that throws while that is not known */
   everyone?: () => readonly string[];
   calls?: Record<string, Callee>;
@@ -230,7 +232,7 @@ export function harness(o: HarnessOptions = {}) {
       },
       authorize: (action, resource) => ({ effect: authorize(who, action, resource) ? "allow" : "deny" }),
       readsChat: () => true, // this harness has no chats of its own: `closed` says it all
-      nothingMissing: () => true,
+      nothingMissing: o.nothingMissing ?? (() => true),
       mayAll: (people, action, resource) =>
         people.every((id) => !o.closed?.(id, resource) && (resource.type !== "automation" || authorize({ id }, action, resource))),
       everyone: o.everyone ?? (() => ["usr_alice", "usr_bob", "usr_admin"]),

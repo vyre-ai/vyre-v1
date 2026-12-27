@@ -2,6 +2,7 @@
 // Approving goes through tasks.act, which mints a sealed approval token bound to this task, this hold, its decision id and payload hash, the approver and the device, valid 10 minutes.
 // gate.release opens that token with ctx.seal, checks every claim against the hold, then re-invokes the parked call as its original caller with the token (the host lets exactly this payload through).
 // Held -> sending is one guarded UPDATE, so two taps send once. A failed send goes back to held with its error: the person approved it and may try again.
+import { moreReaders, taskReaders } from "./task-readers.ts";
 import { nameTaken } from "./name-taken.ts";
 import { actOf, cut, getHold, holdsWhere, raise, saveHold, sha, withAbout } from "../projections.ts";
 import type { Assignee, GateCtx, Hold } from "../projections.ts";
@@ -337,6 +338,12 @@ export async function release(ctx: GateCtx, input: In): Promise<unknown> {
     ctx.db.run("UPDATE gate_holds SET error = ? WHERE id = ? AND state = 'held'", words, h.id);
     raise(ctx, "validation.precondition_failed", words, { reason: "gone" });
   }
+
+  // a task shared, linked or filed since the card was made has readers the yes was not told about
+  const told = h.rule as { readers?: string[]; openers?: string[] };
+  const readNow = !told.readers ? undefined : await taskReaders(ctx, h.capName, h.input, h.threadId, h.approver.id).catch(() => raise(ctx, "internal.unavailable", "Who can read this task could not be checked just now, so nothing was done. Try your yes again in a moment.", { service: "readers" }));
+  if (told.readers && moreReaders(told, readNow))
+    raise(ctx, "validation.precondition_failed", "More people can read this task than when you were asked. Say no, and ask for it again.", { reason: "readers_changed" });
 
   // held -> sending, once
   const at = ctx.now();

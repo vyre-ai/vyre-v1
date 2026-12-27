@@ -42,6 +42,7 @@ export const handlers: Handlers<HandlerCtx> = {
   "agents.restore": async (ctx) => { throw new VyreErr(notImplemented("agents.restore", ctx.trace)); },
   "agents.restore_version": async (ctx) => { throw new VyreErr(notImplemented("agents.restore_version", ctx.trace)); },
   "agents.resume": async (ctx) => { throw new VyreErr(notImplemented("agents.resume", ctx.trace)); },
+  "agents.role_line.replace": async (ctx) => { throw new VyreErr(notImplemented("agents.role_line.replace", ctx.trace)); },
   "agents.role_line.set": async (ctx) => { throw new VyreErr(notImplemented("agents.role_line.set", ctx.trace)); },
   "agents.routine.delegate": async (ctx) => { throw new VyreErr(notImplemented("agents.routine.delegate", ctx.trace)); },
   "agents.routine.delete": async (ctx) => { throw new VyreErr(notImplemented("agents.routine.delete", ctx.trace)); },

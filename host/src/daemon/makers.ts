@@ -1,13 +1,29 @@
 // Which agent made which, for the access check: a helper is held to its makers (kernel/src/authorize/makers.ts). Read from the agent records the agents module keeps.
 type Db = { run(sql: string, ...args: unknown[]): unknown; all(sql: string, ...args: unknown[]): unknown[] };
 
-/** Which agent made this one, or undefined for one a person made (or a database with no agents yet). */
-export function makerOf(db: Db, agentId: string): string | undefined {
+/** The agent's own row, or undefined when there is none (or no agents yet). */
+function rowOf(db: Db, agentId: string): { madeBy?: unknown } | undefined {
   if (db.all("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'agents_agent'").length === 0) return undefined;
-  const row = db.all("SELECT madeBy FROM agents_agent WHERE id = ?", agentId)[0] as { madeBy?: unknown } | undefined;
-  return typeof row?.madeBy === "string" && row.madeBy !== "" ? row.madeBy : undefined;
+  return db.all("SELECT madeBy FROM agents_agent WHERE id = ?", agentId)[0] as { madeBy?: unknown } | undefined;
 }
 
+/**
+ * Which agent made this one, or undefined for one a person made (or a database with no agents yet). It is asked for every row of a list, so the answer is kept until the server's next turn.
+ * That can only be too strict: a maker is written when the agent is made and later only taken away, and an agent that is not there is never kept.
+ */
+export function makerReader(db: () => Db | undefined): (agentId: string) => string | undefined {
+  const kept = new Map<string, string | undefined>();
+  return (agentId) => {
+    if (kept.has(agentId)) return kept.get(agentId);
+    const from = db();
+    const row = from && rowOf(from, agentId);
+    if (!row) return undefined;
+    const maker = typeof row.madeBy === "string" && row.madeBy !== "" ? row.madeBy : undefined;
+    if (kept.size === 0) setImmediate(() => kept.clear());
+    kept.set(agentId, maker);
+    return maker;
+  };
+}
 
 /**
  * Once per Space: helpers made before Vyre wrote down who made them get it from their birth event, whose actor is whoever made them. Once only, so a helper a person has since taken over stays theirs.

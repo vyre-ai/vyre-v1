@@ -1,10 +1,9 @@
 // @reads /modules/chat/call-key.ts
 // "Say this to my Assistant" as one question (DESIGN-FAST-CHAT-2026-12-25.md, A2). The app used to ask four in a row before a sentence typed on Home was saved, and far from the server each one is a wait.
 // What is said from Home starts a talk of its own (fresh-context.ts). For the rest it decides nothing itself: the main chat comes from threads.main and the words go through chat.post, so both are judged at the door exactly as when the app asked for them one by one.
-import { askerOf, ensure, messageBy, raise, together } from "../projections.ts";
+import { askerOf, ensure, raise, together } from "../projections.ts";
 import type { ChatCtx } from "../projections.ts";
 import { callKey } from "../call-key.ts";
-import { approveInChat } from "./agent-dm.ts";
 import { atWork, startFresh } from "./fresh-context.ts";
 
 interface Input {
@@ -59,7 +58,7 @@ export async function toAssistant(ctx: ChatCtx, input: Input) {
     to = together(ctx, () => {
       const made = once.made();
       if (made) return made;
-      if (!busy) startFresh(ctx, chosen.threadId, person);
+      if (!busy) startFresh(ctx, chosen.threadId, person, chosen.name);
       once.keep(chosen);
       return chosen;
     });
@@ -71,12 +70,7 @@ export async function toAssistant(ctx: ChatCtx, input: Input) {
     ...(input.mentions === undefined ? {} : { mentions: input.mentions }),
     ...(input.idempotencyKey === undefined ? {} : { idempotencyKey: input.idempotencyKey }),
   };
-  const again = callKey<{ messageId: string }>(ctx, "chat.post", words).made() !== undefined;
+  // a "yes" said here presses no card in the chat (chat.post presses one only for words typed there): Home does not show the card, so the person cannot see what they would say yes to
   const { message } = (await ctx.call("chat.post", words)) as Posted;
-  // a typed "send it" presses the card that waits in this chat. chat.post does that only for words that come straight from the person, and here it was asked by this call, which did
-  // only cards from before these words count, so words whose place in the chat is not known press nothing
-  const said = messageBy(ctx.db, message.messageId);
-  if (said && !again && ctx.depth === 0 && (ctx.origin === "user" || ctx.origin === "sync"))
-    await approveInChat(ctx, to.threadId, input.body, { seq: said.seq });
   return { sent: true, ...to, message };
 }

@@ -2221,6 +2221,16 @@ export type AgentsResumeOut = {
     chatOf?: string;
   };
 };
+export type AgentsRoleLineReplaceIn = {
+  agentId: string;
+  was?: string;
+  next?: string;
+};
+export type AgentsRoleLineReplaceOut = {
+  role: string;
+  madeAt: number;
+  first?: string;
+};
 export type AgentsRoleLineSetIn = {
   agentId: string;
   description: string;
@@ -26930,6 +26940,7 @@ export type InboxThreadIn = {
   conversationId?: string;
   contactId?: string;
   before?: number;
+  idsOnly?: boolean;
   cursor?: string;
   limit?: number;
 };
@@ -56956,6 +56967,7 @@ export interface CapMap {
   "agents.restore": { in: AgentsRestoreIn; out: AgentsRestoreOut };
   "agents.restore_version": { in: AgentsRestoreVersionIn; out: AgentsRestoreVersionOut };
   "agents.resume": { in: AgentsResumeIn; out: AgentsResumeOut };
+  "agents.role_line.replace": { in: AgentsRoleLineReplaceIn; out: AgentsRoleLineReplaceOut };
   "agents.role_line.set": { in: AgentsRoleLineSetIn; out: AgentsRoleLineSetOut };
   "agents.routine.delegate": { in: AgentsRoutineDelegateIn; out: AgentsRoutineDelegateOut };
   "agents.routine.delete": { in: AgentsRoutineDeleteIn; out: AgentsRoutineDeleteOut };

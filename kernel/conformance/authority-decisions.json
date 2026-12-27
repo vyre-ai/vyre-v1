@@ -354,6 +354,7 @@
     "contacts.address.set_primary"
   ],
   "none": {
+    "agents.role_line.replace": "The server only (the handler refuses everybody else): takes the words of a job off a teammate an earlier version made, by putting the plain role line in their place",
     "mcp.script.run": "A script changes nothing by itself: each call inside it is judged by the door as a single call is, under the same agent and person.",
     "numbers.suggest": "Suggests what a number means (numbers.suggest): nothing is in force until numbers.approve",
     "tv.code": "Host only (tv.code): makes a code for a TV to show; it lets nobody in until an admin types it",

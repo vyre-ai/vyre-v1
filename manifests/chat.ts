@@ -563,7 +563,7 @@ export default defineManifest({
           message: t.opt(messageRow),
         },
         perm: "chats.private",
-        emits: ["thread.started", "agent.engaged"],
+        emits: ["thread.started", "agent.engaged", "thread.updated"],
         dedupes: true,
         agent: false,
         rate: { n: 120, perSeconds: 60, scope: "principal" },

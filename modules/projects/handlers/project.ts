@@ -4,6 +4,7 @@
 // DECISION: the Overview's recent decisions and linked records come from modules this one does not call yet; both lists are empty until those modules offer a read, never made up.
 // DECISION: a read-only link is a token the host serves at /share/project/<token>; it lives in projects_share until it expires or is revoked.
 import { chatNameOf, folderNameOf, nameTaken } from "./names.ts";
+import { makingNew } from "./making.ts";
 import {
   isoOf,
   msOf,
@@ -564,7 +565,12 @@ async function folderIsClosed(ctx: ProjectsCtx, folderId: string): Promise<boole
   return audience === "added";
 }
 
-export async function makeProject(ctx: ProjectsCtx, o: Plan): Promise<Made> {
+/** While it is at work on a new record, nobody else makes a folder for that record (making.ts). For a record that exists, whoever adopts it says so. */
+export function makeProject(ctx: ProjectsCtx, o: Plan): Promise<Made> {
+  return o.existing ? build(ctx, o) : makingNew(ctx.space, (named) => build(ctx, o, named));
+}
+
+async function build(ctx: ProjectsCtx, o: Plan, named?: (recordId: string) => void): Promise<Made> {
   const now = ctx.now();
   const projectId = newId("prj", now);
   const maker = me(ctx);
@@ -601,6 +607,7 @@ export async function makeProject(ctx: ProjectsCtx, o: Plan): Promise<Made> {
     recordId = rec.record?.id;
   }
   if (!recordId) raise(ctx, "internal.unexpected", "The project record was not created.");
+  named?.(recordId);
 
   let folderId = o.channel?.folderId ?? o.existing?.folderId;
   if (!folderId) {

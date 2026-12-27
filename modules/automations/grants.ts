@@ -18,12 +18,12 @@ const CAPS = new Map(
   (registry.capabilities as unknown as { name: string; gate?: { act?: string } }[]).map((c) => [c.name, c] as const),
 );
 
-/** The Gate act of a step, when it has an outward one. An HTTP step that only reads and a mail step that only drafts have none. */
-function actOf(n: Node): string | undefined {
+/** The Gate act of a step, when it has an outward one. A mail step that only drafts has none, and neither has an HTTP step of a person that only reads: the Gate asks about an agent's (automations.agents_web_read). */
+function actOf(n: Node, person: boolean): string | undefined {
   if (n.key === "code") return Array.isArray(n.input?.["hosts"]) && n.input["hosts"].length > 0 ? "send" : undefined; // the sandbox opens to the hosts a code step names
   const s = STEPS.get(n.key);
   if (!s || s.effects !== "outward" || !s.cap) return undefined;
-  if (n.key === "http_request" && /^(GET|HEAD)$/i.test(String(n.input?.["method"] ?? "GET"))) return undefined;
+  if (person && n.key === "http_request" && /^(GET|HEAD)$/i.test(String(n.input?.["method"] ?? "GET"))) return undefined;
   if (n.key === "send_email" && n.input?.["draftOnly"] === true) return undefined;
   const act = CAPS.get(s.cap)?.gate?.act;
   return act && act !== "none" ? act : undefined;
@@ -58,7 +58,7 @@ export function outwardSteps(def: Definition, before: Definition | undefined, wr
   const was = new Map((before?.nodes ?? []).map((n) => [n.id, n] as const));
   const out: StepGrant[] = [];
   for (const n of def.nodes) {
-    const act = actOf(n);
+    const act = actOf(n, wrote(n.id));
     if (act !== undefined)
       out.push({
         stepId: n.id,

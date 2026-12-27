@@ -8,6 +8,7 @@
 // Parallel and Loop are coordinators. Each lane and each iteration is its own child Run. Inner nodes are not on the parent plan.
 import { registry } from "../../../generated/registry.ts";
 import { sha256Hex } from "../../../kernel/src/log/hash.ts";
+import { namedAtStart } from "./run-looked.ts";
 import { idsIn } from "./text-source.ts";
 import { stableJson } from "../../../lib/stuck-rule.ts";
 import { definitionHash } from "../../../lib/grants.ts";
@@ -333,6 +334,8 @@ function childSlice(by: Map<string, GNode>, scope: Scope): GNode[] {
 
 export function createRunsHost(d: {
   call: HostCall;
+  /** The type of a thing access knows, by its id: what started a Run is noted as something it read. */
+  typeOf?: (id: string) => string | undefined;
   max?: number;
   /** See DRIVE_DEADLINE_MS. */
   deadlineMs?: number;
@@ -532,6 +535,13 @@ export function createRunsHost(d: {
       if (reads && (typeof list !== "string" || !reads.lists.includes(list)))
         hostError("permission.no_grant", LIST_UNNAMED);
       const wrote = p.wrote?.[node.id];
+      // an agent's words may hold what this Run read, so that goes along: the chat it is posted in asks who may open it (modules/steps-core/handlers/step-ref.ts)
+      const readAs = p.reads?.person ?? p.link.principal.id;
+      // also for a step a person wrote, when an agent wrote another one: a rule before it may have chosen that it runs at all
+      const byAgent = p.link.chosenBy !== undefined || Object.keys(p.wrote ?? {}).length > 0;
+      const started = byAgent && d.typeOf ? namedAtStart(p.link.payload, d.typeOf) : [];
+      if (started.length > 0) await d.call("runs.note_looked", { runId: run.id, things: started });
+      const read = byAgent ? ((await d.call("runs.what_it_read", { runId: run.id })) as { type: string; id: string | null; fields?: string[] }[]).map((r) => ({ ...r, person: readAs })) : undefined;
       const answer = (await d.call(
         "steps-core.run_step",
         {
@@ -550,6 +560,7 @@ export function createRunsHost(d: {
             ...(typeof p.link.depth === "number" ? { depth: p.link.depth } : {}),
             ...(p.link.chosenBy ? { chosenBy: p.link.chosenBy } : {}),
             ...(wrote ? { wrote } : {}),
+            ...(read ? { read } : {}),
             ...(p.definition.ai && (p.definition.ai.keyId || p.definition.ai.backupKeyId)
               ? { ai: p.definition.ai }
               : {}),

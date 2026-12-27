@@ -33,7 +33,9 @@ import {
 } from "../projections.ts";
 import type { Channel, ConversationRow, InboxCtx, Json, Row } from "../projections.ts";
 import { candidatesFor } from "./match.ts";
-import { openOnly, readSeam, stateOfMany, subjectOf, thingOf, withUnread } from "../state.ts";
+import { openOnly, openUnread, readSeam, stateOfMany, subjectOf, thingOf, withUnread } from "../state.ts";
+import { isForwarded } from "../../../lib/trust.ts";
+import { mayOpen, openBoxes, openItemsOf, seenRow } from "../open.ts";
 
 type Reason = "owner" | "project" | "follow" | "shared_inbox";
 const DEFAULT_LIMIT = 50;
@@ -104,7 +106,8 @@ export async function mustSee(ctx: InboxCtx, conv: Row): Promise<void> {
   const verdict = ctx.authorize({ perm: null, level: "view" }, { type: "conversation", id: str(conv, "id") });
   // a conversation from a private mailbox belongs to its owner whatever the Space's role grants say (they name every conversation as the Space's): only the reasons open it
   const own = privateIds(ctx).has(str(conv, "id"));
-  if (verdict.effect === "allow" && !own) return;
+  const boxed = jsonList(conv["mailboxIds"]).length + jsonList(conv["numberIds"]).length > 0;
+  if (verdict.effect === "allow" && !own && (!boxed || (await reasonsOf(ctx, reachOf(ctx), conv)).length > 0)) return;
   if (
     (verdict.effect === "allow" || verdict.reason === "not_found") &&
     (await reasonsOf(ctx, reachOf(ctx), conv)).length > 0
@@ -130,9 +133,10 @@ async function mine(ctx: InboxCtx, where: string, args: unknown[]): Promise<{ ro
   for (const row of all) {
     if (!canSee(ctx, reach, "conversation", str(row, "id"))) continue;
     const reasons = await reasonsOf(ctx, reach, row);
-    if (reasons.length) out.push({ row, reasons });
+    if (reasons.length) out.push({ row: seenRow(ctx, row), reasons });
   }
-  return out;
+  // newest first by what the caller may open, not by what arrived
+  return out.sort((a, b) => num(b.row, "lastMessageAt") - num(a.row, "lastMessageAt") || str(a.row, "id").localeCompare(str(b.row, "id")));
 }
 
 // ---- filters
@@ -173,7 +177,8 @@ function conversationIdsWith(ctx: InboxCtx, filter: Filter): Set<string> | null 
     items
       .filter(
         (i) =>
-          (!filter.mailboxId || str(i, "mailboxId") === filter.mailboxId) &&
+          mayOpen(ctx, i) &&
+          (!filter.mailboxId || openBoxes(ctx, i).includes(filter.mailboxId)) &&
           (!filter.numberId || str(i, "numberId") === filter.numberId),
       )
       .map((i) => str(i, "conversationId")),
@@ -252,13 +257,14 @@ export async function threadConversation(
   const items = rowsOf(ctx.db.all(`SELECT * FROM inbox_item WHERE "threadId" = ? ORDER BY "at" DESC`, input.threadId));
   for (const item of items) {
     const conv = convs.get(str(item, "conversationId"));
-    if (!conv) continue;
+    if (!conv || !mayOpen(ctx, item)) continue;
     const out: { conversationId?: string; contactId?: string; subject?: string } = {
       conversationId: str(item, "conversationId"),
     };
     const contactId = strOrNull(conv, "contactId");
     if (contactId) out.contactId = contactId;
-    const subject = [...items]
+    const subject = items
+      .filter((i) => mayOpen(ctx, i))
       .reverse()
       .map((i) => str(i, "subject"))
       .find((s) => s !== "");
@@ -298,9 +304,9 @@ export async function listByThread(
   for (const channel of channels) {
     for (const item of rowsOf(ctx.db.all(`SELECT * FROM inbox_item WHERE kind = ?`, channel))) {
       const conv = convs.get(str(item, "conversationId"));
-      if (!conv) continue;
+      if (!conv || !mayOpen(ctx, item)) continue;
       if (input.needsMatch !== undefined && (num(conv, "needsMatch") === 1) !== input.needsMatch) continue;
-      if (input.mailboxId && str(item, "mailboxId") !== input.mailboxId) continue;
+      if (input.mailboxId && !openBoxes(ctx, item).includes(input.mailboxId)) continue;
       if (input.numberId && str(item, "numberId") !== input.numberId) continue;
       const key = str(item, "threadId");
       groups.set(key, [...(groups.get(key) ?? []), item]);
@@ -327,7 +333,7 @@ export async function listByThread(
       ).length,
     };
     if (subject) row.subject = subject;
-    const mailboxId = strOrNull(latest, "mailboxId");
+    const mailboxId = openBoxes(ctx, latest)[0];
     if (mailboxId) row.mailboxId = mailboxId;
     const contactId = strOrNull(convs.get(str(latest, "conversationId")) ?? null, "contactId");
     if (contactId) row.contactId = contactId;
@@ -372,7 +378,7 @@ const order = (a: { at: number; id: string }, b: { at: number; id: string }): nu
 
 export async function thread(
   ctx: InboxCtx,
-  input: { conversationId?: string; contactId?: string; before?: number; cursor?: string; limit?: number },
+  input: { conversationId?: string; contactId?: string; before?: number; cursor?: string; limit?: number; idsOnly?: boolean },
 ): Promise<{ conversation: ConversationRow; items: TimelineItem[]; next?: string; total?: number }> {
   ensure(ctx);
   if (!input.conversationId && !input.contactId) bad(ctx, "Name a conversation or a contact.");
@@ -397,7 +403,14 @@ export async function thread(
   // inbox it arrived in); one they know and deny stays closed. Without this a person could see a line in the list and not open it.
   await mustSee(ctx, conv);
 
-  const all: TimelineItem[] = itemsOf(ctx, conv).map(timelineOf);
+  // idsOnly is for erasing a person, which has to find every item they are in: each with its id and time and no words, closed or not
+  const all: TimelineItem[] =
+    input.idsOnly === true && ctx.callerModule === "governance" && (ctx.depth ?? 0) > 0 && !isForwarded(ctx)
+      ? itemsOf(ctx, conv).map((i) => {
+          const { title: _title, preview: _preview, ...bare } = timelineOf(i);
+          return bare;
+        })
+      : openItemsOf(ctx, conv).map(timelineOf);
   const contactId = strOrNull(conv, "contactId");
   if (contactId) {
     try {
@@ -523,12 +536,12 @@ export async function counts(ctx: InboxCtx): Promise<{
   for (const { row } of found) {
     // the caller's own badge: what they have not read, in what they have not marked done
     const mine = states.get(str(row, "id"));
-    if (!mine || mine.done !== null || mine.unread === 0) continue;
+    if (!mine || mine.done !== null || openUnread(ctx, str(row, "id"), mine) === 0) continue;
     // the badges count conversations waiting on the person, not messages: a row that says "By contact 3" means three people to answer
     // (owner's Inbox, 16 Nov 2026: a freshly connected mailbox read "551" beside both rows and meant nothing)
     total += 1;
     const through = new Set<string>();
-    for (const item of itemsOf(ctx, row, `direction = ? AND arrival > ?`, "in", mine.readUpto)) {
+    for (const item of openItemsOf(ctx, row, `direction = ? AND arrival > ?`, "in", mine.readUpto)) {
       const mailboxId = strOrNull(item, "mailboxId");
       const numberId = strOrNull(item, "numberId");
       if (mailboxId && !through.has(`m:${mailboxId}`)) (through.add(`m:${mailboxId}`), bump("mailbox", mailboxId));
@@ -614,8 +627,9 @@ export async function sendOptions(
     : first(
         ctx.db.all(`SELECT * FROM inbox_conversation WHERE "contactId" = ? AND deleted_at IS NULL`, input.contactId),
       );
+  if (input.conversationId && conv) await mustSee(ctx, conv);
   const contactId = input.contactId ?? strOrNull(conv, "contactId");
-  const items = conv ? rowsOf(ctx.db.all(`SELECT * FROM inbox_item WHERE "conversationId" = ?`, str(conv, "id"))) : [];
+  const items = (conv ? rowsOf(ctx.db.all(`SELECT * FROM inbox_item WHERE "conversationId" = ?`, str(conv, "id"))) : []).filter((i) => mayOpen(ctx, i)).map((i): Row => ({ ...i, mailboxId: openBoxes(ctx, i)[0] ?? null }));
 
   const addresses = new Set<string>(items.map((i) => str(i, "address")));
   if (conv) addresses.add(str(conv, "address"));
@@ -786,7 +800,7 @@ export async function threads(
   const readUpto = readSeam(ctx).stateOf(subjectOf(ctx), [thingOf(str(conv, "id"))])[0]?.readUpto ?? 0;
 
   const latest = new Map<string, number>();
-  for (const item of itemsOf(ctx, conv, "kind = ?", "email")) {
+  for (const item of openItemsOf(ctx, conv, "kind = ?", "email")) {
     const t = strOrNull(item, "threadId");
     if (t) latest.set(t, Math.max(latest.get(t) ?? 0, num(item, "at")));
   }

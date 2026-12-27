@@ -951,6 +951,8 @@ async function bindHelperTask(
 ): Promise<void> {
   if (!ctx.call) return;
   try {
+    // a task made for a job says the job's words, so it is the giver's, like the job's own chat (host/src/gateway/task-home.ts)
+    const giver = threadBy(ctx.db, h.helperThreadId)?.starter;
     const taskId =
       h.taskId ??
       (
@@ -958,7 +960,7 @@ async function bindHelperTask(
           title: h.title,
           assigned: { kind: "agent", id: h.agentId },
           source: { kind: "chat", id: h.parentThreadId },
-          notes: { brief: h.instruction, "worker.kind": "helper" },
+          notes: { brief: h.instruction, "worker.kind": "helper", ...(giver?.startsWith("usr_") ? { "job.giver": giver } : {}) },
           idempotencyKey: `helper-task:${h.helperThreadId}`,
         })) as { task?: { id?: string } }
       ).task?.id;
@@ -1129,11 +1131,17 @@ export async function helperStart(
       w,
       w,
     ) as Array<{ id: string }>;
-    if (!rows[0])
+    // a title is the job's own words: one the caller may not read is no title to them, so a right guess is answered like a wrong one. An id names the job without saying anything about it.
+    const found = rows.find((r) => {
+      if (r.id === w) return true;
+      const h = threadBy(ctx.db, r.id);
+      return h !== null && canSpeak(ctx, h);
+    });
+    if (!found)
       raise(ctx, "validation.bad_input", `This chat has no helper called "${w.slice(0, 60)}" to wait for.`, {
         reason: "no_such_helper",
       });
-    if (!waitsFor.includes(rows[0]!.id)) waitsFor.push(rows[0]!.id);
+    if (!waitsFor.includes(found!.id)) waitsFor.push(found!.id);
   }
   // a retry names the helper of this chat it starts again: the helpers that waited for it and failed with it go back to waiting
   if (input.retryOf !== undefined) {
@@ -1210,7 +1218,8 @@ export async function helperStart(
     const line = insertMessage(ctx, parent.id, {
       author: ctx.principal.id,
       kind: authorKind(ctx),
-      body: `Started a helper: ${title}`,
+      body: "Started a helper.",
+      ...(asker.startsWith("usr_") ? { askedBy: asker } : {}),
       depth,
       blocks: [
         {
@@ -1219,6 +1228,7 @@ export async function helperStart(
           id: blockId,
           data: {
             title,
+            words: `Started a helper: ${title}`,
             agentId,
             ...(input.model !== undefined ? { model: input.model } : {}),
             ...(chosen ? { pick: chosen.pick } : {}),
@@ -1677,7 +1687,8 @@ export async function helpersList(ctx: ChatCtx, input: { threadId: string }) {
       : undefined;
     helpers.push({
       threadId: h.id,
-      title: h.title ?? "Helper",
+      // the title is the job's own words: it is for whoever may open the job's chat
+      title: canSpeak(ctx, h) ? (h.title ?? "Helper") : "Helper",
       status,
       agentId: lead.agentId,
       ...(lead.model !== undefined ? { model: lead.model } : {}),

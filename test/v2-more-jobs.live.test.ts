@@ -5,6 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import type { Page } from "playwright-core";
 import { session } from "../apps/app/tests/viewers-harness.test.ts";
+import { ownAgent } from "../apps/app/tests/real-app-harness.test.ts";
 import { until } from "./support/mail-world.ts";
 
 process.env["VYRE_DEV_LICENSE"] = "1";
@@ -52,54 +53,19 @@ test("jobs behind More: delete a chat, rename a project, export records, change 
   if (!s) return;
   const { page, web } = s;
   try {
-    let agentId = "";
-    for (let i = 0; i < 100 && !agentId; i++) {
-      const a = (await s.call("agents.list", {})).agents[0];
-      agentId = a?.id ?? a?.agentId ?? "";
-      if (!agentId) await page.waitForTimeout(100);
-    }
+    const { agentId } = await ownAgent(s.call);
 
-    // a chat on its own, and a channel there is to join: one made and then left
+    // channels are gone: the chat's own menu has its other lines, and none that makes or joins one
     const solo = async (key: string): Promise<string> => (await s.call("chat.start", { kind: "chat", agentIds: [agentId], title: "Solo chat", idempotencyKey: key })).thread.threadId;
-    const open = (await s.call("channels.create", { name: "harbour-news", visibility: "public", idempotencyKey: "news" })).channel;
-    await s.call("channels.leave", { channelId: open.channelId });
-    const named = async (name: string): Promise<{ mainThreadId: string; visibility: string; members: unknown[] } | undefined> => (await s.call("channels.list", {})).channels.find((c: { name: string }) => c.name === name);
-
     for (const [wide, width, height] of [["computer", 1440, 900], ["phone", 420, 800]] as const) {
       const phone = wide === "phone";
-      const menu = phone ? 'button[data-a="chatmenu"]' : 'button[data-act="cmopen"]';
-      const press = (a: string): string => (phone ? `button[data-a="${a}"]` : `button[data-act="${a}"]`);
-      const field = phone ? 'input[data-in="cmname"]' : "#rm-cmname";
-      await job(t, page, `make a channel from the chat menu on the ${wide}`, async () => {
+      await job(t, page, `the chat menu offers no channel on the ${wide}`, async () => {
         await page.setViewportSize({ width, height });
         await page.goto(`${web.origin}/v2/c/${await solo(`mk-${wide}`)}`);
-        await page.locator(menu).click({ timeout: 20_000 });
-        await page.locator(press("cmjoin")).click({ timeout: 5_000 });
-        await page.locator(press("cmnew")).click({ timeout: 10_000 });
-        await page.locator(field).pressSequentially(`Rivera ${wide}`);
-        await page.locator(`${press("cmvis")}[data-k="invite"]`).click({ timeout: 5_000 });
-        for (const colorScheme of ["light", "dark"] as const) {
-          await page.emulateMedia({ colorScheme });
-          await page.screenshot({ path: `${SHOTS}/channel-new-${wide}-${colorScheme}.png` });
-        }
-        await page.locator(press("cmcreate")).click({ timeout: 5_000 });
-        const made = await until(async () => (await named(`rivera-${wide}`)) ?? null, "the channel is made");
-        assert.equal(made.visibility, "invite");
-        await page.waitForURL((u: URL) => u.pathname.includes(made.mainThreadId), { timeout: 10_000 });
-        await page.getByText(`rivera-${wide}`, { exact: true }).first().waitFor({ timeout: 10_000 });
-        await page.screenshot({ path: `${SHOTS}/channel-made-${wide}.png` });
-      });
-      await job(t, page, `join a channel from the chat menu on the ${wide}`, async () => {
-        await page.goto(`${web.origin}/v2/c/${await solo(`jn-${wide}`)}`);
-        await page.locator(menu).click({ timeout: 20_000 });
-        await page.locator(press("cmjoin")).click({ timeout: 5_000 });
-        const line = page.locator(`${press("cmchan")}[data-id="${open.channelId}"]`);
-        await line.waitFor({ timeout: 10_000 });
-        await page.screenshot({ path: `${SHOTS}/channel-list-${wide}.png` });
-        await line.click();
-        await page.waitForURL((u: URL) => u.pathname.includes(open.mainThreadId), { timeout: 10_000 });
-        assert.ok((await named("harbour-news"))!.members.length > 0, "joined");
-        await s.call("channels.leave", { channelId: open.channelId });
+        await page.locator(phone ? 'button[data-a="chatmenu"]' : 'button[data-act="cmopen"]').click({ timeout: 20_000 });
+        await page.getByRole("button", { name: "Delete chat" }).waitFor({ timeout: 5_000 });
+        const lines = await page.getByRole("button").allInnerTexts();
+        assert.deepEqual(lines.filter((l: string) => /channel/i.test(l)), [], "no line about a channel");
       });
     }
     await page.setViewportSize({ width: 1440, height: 900 });

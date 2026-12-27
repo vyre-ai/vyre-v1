@@ -42,6 +42,7 @@ export async function messageErase(ctx: MailCtx, input: { messageId: string; ide
   if (rfc) ctx.db.run(`DELETE FROM mail_rfc WHERE "rfcMessageId" = ?`, rfc);
   ctx.db.run(`DELETE FROM mail_body WHERE "messageId" = ?`, id);
   ctx.db.run(`DELETE FROM mail_link WHERE "messageId" = ?`, id);
+  ctx.db.run(`DELETE FROM mail_link_box WHERE "messageId" = ?`, id);
   try {
     ctx.db.run(`DELETE FROM mail_idem WHERE "refId" = ?`, id);
   } catch (e) {

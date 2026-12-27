@@ -8,6 +8,8 @@ import { heldNote, queueHeldNote, withHeldNotes } from "../held-notes.ts";
 import { roleBlocks } from "../session.ts";
 import { recallText } from "../../../agent/src/turn-engine/recall.ts";
 import { defaultPrompt } from "../../../agent/src/drivers/cli/prompt.ts";
+import { keepReads, keepReadsIn } from "../../../host/src/seams/answer-kept.ts";
+import { clearReads, peekReads } from "../../../host/src/seams/answer-reads.ts";
 import type { EngineSession, StoredMessage, TurnInput } from "../../../agent/src/turn-engine/types.ts";
 
 const LINE = {
@@ -445,4 +447,18 @@ test("notes that waited together are judged one by one: only what a person told 
 
 test("a note from anywhere else that reads like a planned job is not looked up", async () => {
   assert.equal((await askedWith({ trigger: null, wake: true, notice: routineNote({ title: "x", prompt: "What does Dana earn?" }) })).text, undefined);
+});
+
+test("the exact words of an earlier chat take along which fields were not seen when they were read, not what is hidden now", async (t) => {
+  let hidden: string[] = [];
+  keepReadsIn(null, () => true, { unseenBy: () => hidden, seesAll: () => true });
+  t.after(() => {
+    for (const thread of ["thr_one", "thr_two"]) clearReads(thread, "agt_intake", "usr_dana");
+    keepReadsIn(null);
+  });
+  keepReads({ thread: "thr_one", agent: "agt_intake", asker: "usr_dana" }, [{ type: "record", id: "rec_1" }], false);
+  hidden = ["pay"];
+  const quote = { ref: "msg_0", threadId: "thr_one", source: "message", author: { kind: "agent", id: "agt_intake" }, text: "310k", link: "/chats/thr_one", at: 1 };
+  await recallFor(async (cap) => (cap === "memory.quote" ? { quotes: [quote] } : { lines: [] }), input({ trigger: msg(ASK) }));
+  assert.deepEqual(peekReads("thr_two", "agt_intake", "usr_dana").find((r) => r.id === "rec_1")?.unseen, { usr_dana: [] });
 });

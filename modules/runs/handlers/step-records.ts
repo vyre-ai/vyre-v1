@@ -49,9 +49,18 @@ export function noteFile(ctx: Pick<RunsCtx, "db">, input: { runId: string; fileI
   for (const id of input.fileIds) ctx.db.run("INSERT OR IGNORE INTO runs_file_reads (run_id, file_id) VALUES (?, ?)", input.runId, id);
 }
 
+type Shown = { type: string; id: string | null; fields?: string[] };
+
+/** The host tells what a step was shown (host/src/seams/run-looked.ts). */
+export function noteLooked(ctx: Pick<RunsCtx, "db">, input: { runId: string; things: Shown[] }): void {
+  if (!findRun(ctx.db, input.runId)) return;
+  for (const r of input.things) ctx.db.run("INSERT OR IGNORE INTO runs_looked (run_id, item_type, item_id) VALUES (?, ?, ?)", input.runId, r.type, r.id ?? "");
+}
+
 /** What a Run hands on (a retry its results, a step the Run it sets off, a test the start of an older one) stays as closed as the files and records it was read from: a word on its own names neither, and the older Run may be erased first. */
 export function carryReads(ctx: RunsCtx, from: string, to: string): void {
   noteFile(ctx, { runId: to, fileIds: filesOf(ctx, from) });
+  noteLooked(ctx, { runId: to, things: whatItRead(ctx, from) });
   for (const [type, records] of recordsOf(ctx, from))
     for (const [id, fields] of records) {
       const all = new Set([...fields, ...(handed(ctx, to, type, id) ?? [])]); // one start may be handed values by two older Runs
@@ -67,6 +76,48 @@ function handed(ctx: RunsCtx, runId: string, type: string, recordId: string): st
 function filesOf(ctx: RunsCtx, runId: string): string[] {
   const rows = family(ctx, runId).flatMap((id) => ctx.db.all("SELECT file_id FROM runs_file_reads WHERE run_id = ?", id) as { file_id: string }[]);
   return [...new Set(rows.map((r) => r.file_id))];
+}
+
+/** Only for what its words may hold: a name in a list closes neither the Run nor its AI steps, so this is not part of filesOf. */
+function lookedAt(ctx: RunsCtx, runId: string): Shown[] {
+  const rows = family(ctx, runId).flatMap((id) => ctx.db.all("SELECT item_type, item_id FROM runs_looked WHERE run_id = ?", id) as { item_type: string; item_id: string }[]);
+  return once(rows.map((r) => ({ type: r.item_type, id: r.item_id === "" ? null : r.item_id })));
+}
+
+const once = (things: Shown[]): Shown[] => [...new Map(things.map((r) => [`${r.type}:${r.id ?? ""}`, r])).values()];
+
+/** What one Run read, with the Runs it belongs to. A record comes with the fields that were read; not known which, it is all of them. */
+const readBy = (ctx: RunsCtx, runId: string): Shown[] =>
+  once([
+    ...filesOf(ctx, runId).map((id) => ({ type: "file", id })),
+    ...lookedAt(ctx, runId).map((r) => (r.type === "record" && r.id !== null ? { ...r, fields: ["*"] } : r)),
+    // last, so the fields it names stand instead of all of them
+    ...[...recordsOf(ctx, runId).values()].flatMap((records) => [...records].map(([id, fields]) => ({ type: "record", id, fields: [...fields] }))),
+  ]);
+
+/** Every file and record a Run read, and everything its steps were shown. A step that starts another automation hears how that went, so what the other Run read counts too, also when it reads it later. An erased Run can not say any more, and counts as closed. */
+export function whatItRead(ctx: RunsCtx, runId: string): Shown[] {
+  const all = new Map<string, Shown>();
+  const runs = new Set([runId]);
+  // the set grows while it is walked
+  for (const from of runs)
+    for (const r of readBy(ctx, from)) {
+      if (r.type === "run" && r.id !== null && findRun(ctx.db, r.id)) {
+        runs.add(r.id);
+        continue;
+      }
+      const thing = r.type === "run" ? { type: "*", id: null } : r;
+      const key = `${thing.type}:${thing.id ?? ""}`;
+      const had = all.get(key)?.fields ?? [];
+      all.set(key, thing.fields ? { ...thing, fields: [...new Set([...had, ...thing.fields])] } : thing);
+    }
+  return [...all.values()];
+}
+
+/** A Run set off another one: the new one takes along what was read before, and the first one counts what the new one reads. */
+export function linkRuns(ctx: RunsCtx, from: string, to: string): void {
+  carryReads(ctx, from, to);
+  noteLooked(ctx, { runId: from, things: [{ type: "run", id: to }] });
 }
 
 const isNo = (e: unknown): boolean => {

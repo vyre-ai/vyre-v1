@@ -61,6 +61,7 @@ async function under(ctx: WiderCtx, as: ForumCtx, input: PostInput): Promise<Wid
   const topic = parent.topic_id ? (ctx.db.all("SELECT audience FROM forum_topic WHERE id = ?", parent.topic_id)[0] as { audience: string } | undefined) : undefined;
   if (topic?.audience === "me") return null;
   const readers = parent.project_id !== null ? inProject(ctx, parent.project_id) : topic?.audience === "people" ? peopleIn(ctx, parent.topic_id!) : null;
+  if (input.files?.length) raise(ctx, "validation.bad_input", "Only a person adds files to a post. Reply without them.");
   const written = words(ctx, input);
   await keepPrivate(as, personOf(as), { long: [written.body, written.more ?? ""], short: input.choices ?? [] });
   return { input: { ...input, ...written, ...(written.more === null ? { more: undefined } : {}) }, readers };

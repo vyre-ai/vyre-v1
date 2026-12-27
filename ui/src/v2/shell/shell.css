@@ -937,9 +937,13 @@
 /* The top of a chat: after the logo, the agent and the topic as a path, with nothing drawn around them. */
 .v2-shell .x7-path{display:flex;align-items:center;gap:8px;min-width:0;max-width:100%;pointer-events:auto;font-size:14px;white-space:nowrap}
 .v2-shell .x7-path .x7-sep{color:var(--ink3);flex:none}
-.v2-shell .x7-path .x7-crumb{flex:0 0 auto;max-width:14ch;overflow:hidden;text-overflow:ellipsis;height:32px;padding:0 4px;border-radius:8px;color:var(--ink3);cursor:pointer}
+/* an agent's name is whole while there is room; only beside a topic in a narrow window is it cut short, so the topic keeps a place */
+.v2-shell .x7-path .x7-crumb{flex:0 0 auto;max-width:32ch;overflow:hidden;text-overflow:ellipsis;height:32px;padding:0 4px;border-radius:8px;color:var(--ink3);cursor:pointer}
 .v2-shell .x7-path .x7-crumb:hover{color:var(--ink);background:var(--hover)}
 .v2-shell .x7-path .x7-cap{position:static;transform:none;flex:0 1 auto;min-width:0;max-width:none;height:32px;padding:0 4px;gap:0;border-radius:8px;background:none;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;color:var(--ink)}
+@container roomv (max-width:620px){
+.v2-shell .x7-path .x7-crumb:not(:last-child){max-width:14ch}
+}
 /* In a chat the buttons of the window stay out of the way until the mouse comes near the top; touch always shows them. */
 @media (hover:hover){
 .v2-shell .sg-pane:has(.x7-path) :is(.sg-ph .ib,.v2-room .rm-head .rm-copy,.v2-room .rm-head [data-act="cmopen"]){opacity:0;transition:opacity .15s ease}

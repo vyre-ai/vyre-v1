@@ -25,7 +25,7 @@ export async function insideOf(ctx: GateCtx, kind: string, id: string, out: Obj)
 }
 
 /** A record is read by type and id, and a held call carries only the id: the first type that has it. */
-export async function recordOf(ctx: GateCtx, recordId: string): Promise<{ name: string; facts: unknown } | null> {
+export async function recordOf(ctx: GateCtx, recordId: string): Promise<{ name: string; type: string; facts: unknown } | null> {
   const types = rows(obj(await ctx.call?.("schema.types.list", {}))["types"]);
   for (const t of types) {
     let record: Obj;
@@ -36,7 +36,7 @@ export async function recordOf(ctx: GateCtx, recordId: string): Promise<{ name: 
     }
     if (typeof record["version"] !== "number") continue;
     const fields = obj(record["fields"]);
-    return { name: text(fields["name"]) || text(fields["title"]), facts: [record["type"] ?? null, record["version"], record["deletedAt"] ?? null] };
+    return { name: text(fields["name"]) || text(fields["title"]), type: String(t["key"]), facts: [record["type"] ?? null, record["version"], record["deletedAt"] ?? null] };
   }
   return null;
 }

@@ -208,6 +208,7 @@ export async function ingest(ctx: MailCtx, input: IngestIn): Promise<IngestOut> 
     noteCopy(ctx, known, mailboxId, parsed);
     notePull(ctx, box, parsed);
     const link = await settleLink(ctx, known, parsed, box);
+    await tellOtherBoxes(ctx, known);
     return result(known, true, link);
   }
 
@@ -532,6 +533,7 @@ async function settleLink(ctx: MailCtx, messageId: string, p: Parsed, box: Row):
     answer.conversationId ?? null,
     answer.taskId ?? null,
   );
+  noteTold(ctx, messageId, str(box, "id"));
   if (answer.contactId) {
     ctx.db.run(
       `UPDATE mail_message SET "contactId" = ?, updated_at = ? WHERE id = ?`,
@@ -541,6 +543,46 @@ async function settleLink(ctx: MailCtx, messageId: string, p: Parsed, box: Row):
     );
   }
   return answer;
+}
+
+const noteTold = (ctx: MailCtx, messageId: string, mailboxId: string): void => {
+  ctx.db.run(`INSERT OR IGNORE INTO mail_link_box ("messageId", "mailboxId") VALUES (?, ?)`, messageId, mailboxId);
+};
+
+/** The Inbox hears of every other mailbox the same mail landed in, so whoever may view that one may open it. A private or paused one waits. */
+async function tellOtherBoxes(ctx: MailCtx, messageId: string): Promise<void> {
+  const row = first(ctx.db.all(`SELECT "inboxIds", "direction", "sentAt", "fromAddress" FROM mail_message WHERE id = ?`, messageId));
+  if (!row || !readLink(ctx, messageId)) return;
+  const told = (ctx.db.all(`SELECT "mailboxId" FROM mail_link_box WHERE "messageId" = ?`, messageId) as Row[]).map((r) => str(r, "mailboxId"));
+  for (const mailboxId of jsonStrings(str(row, "inboxIds"))) {
+    if (told.includes(mailboxId)) continue;
+    const box = loadMailbox(ctx, mailboxId);
+    if (!box || filingBlocked(box) || str(box, "privacy") === "private") continue;
+    try {
+      const answer = parseLink(await ctx.call("inbox.link_message", {
+        channel: "email",
+        ref: { kind: "mail_message", id: messageId },
+        address: str(row, "fromAddress"),
+        direction: str(row, "direction"),
+        at: num(row, "sentAt"),
+        mailboxId,
+      }));
+      // mail that had only reached a private mailbox moves to the team's conversation
+      ctx.db.run(`UPDATE mail_link SET linked = ?, "contactId" = ?, "conversationId" = ? WHERE "messageId" = ?`, answer.linked, answer.contactId ?? null, answer.conversationId ?? null, messageId);
+    } catch (e) {
+      ctx.log.warn("mail.ingest second mailbox failed", { messageId, error: e instanceof Error ? e.name : "unknown" });
+      continue;
+    }
+    noteTold(ctx, messageId, mailboxId);
+  }
+}
+
+/** Mail that reached two mailboxes before the Inbox was told of the second, or while the call to it failed. */
+export async function tellBoxes(ctx: MailCtx): Promise<void> {
+  ensure(ctx);
+  // a list of two or more ids holds a comma
+  const rows = ctx.db.all(`SELECT id FROM mail_message WHERE "inboxIds" LIKE ? AND deleted_at IS NULL`, "%,%") as Row[];
+  for (const r of rows) await tellOtherBoxes(ctx, str(r, "id"));
 }
 
 function parseLink(v: unknown): Link {

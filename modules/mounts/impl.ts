@@ -17,6 +17,17 @@ export const hostSeams: SeamSetters = {
  * that file's Agent access and redactions (host/src/seams/agent-read.ts). An item no mount holds answers nothing.
  */
 export const hostCalls = {
+  /** Is one of these folders connected to a place outside (Drive, Dropbox, a device)? What is put in such a folder is sent there. Only the job that puts double project folders right asks (host/src/daemon/consumers.ts). */
+  "mounts.uses_folders": (ctx: { db: { all(sql: string, ...a: unknown[]): unknown[] } }, i: { folderIds: string[] }): { uses: boolean } => {
+    const ids = JSON.stringify(i.folderIds);
+    const found = ctx.db.all(
+      `SELECT m."id" FROM mounts_mount m WHERE m."deleted_at" IS NULL AND (m."folder_id" IN (SELECT value FROM json_each(?))
+         OR EXISTS (SELECT 1 FROM mounts_item x WHERE x."mount_id" = m."id" AND x."deleted" = 0 AND x."folder_id" IN (SELECT value FROM json_each(?)))) LIMIT 1`,
+      ids,
+      ids,
+    );
+    return { uses: found.length > 0 };
+  },
   "mounts.item_for_remote": (
     ctx: { db: { all(sql: string, ...a: unknown[]): unknown[] } },
     i: { remoteId?: unknown },

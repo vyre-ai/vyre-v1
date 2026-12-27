@@ -1,6 +1,7 @@
 // Automations projections (spec 2.12, ARCH 7.7). The definition row, its versions, Groups, the webhook secret, what a promoted Automation holds, the Runs it started,
 // and the Space policy behind the three automations.* settings.
 // Durable tables: migrations/0001_automations.sql. Every statement names only automations_* tables (ctx.db refuses anything else, ARCH B2).
+import type { Unseen } from "../../host/src/seams/answer-kept.ts";
 import { agentStanding } from "../../lib/agent-asker.ts";
 import { fail } from "../../host/src/routes/errors.ts";
 import { mintUuid } from "../../lib/ids.ts";
@@ -560,7 +561,7 @@ export interface ChosenBy {
   person?: string | undefined;
   threadId?: string | undefined;
   /** what it had read in that chat by then. It can name private things, so it never leaves the server */
-  reads?: { type: string; id: string | null; person: string }[] | undefined;
+  reads?: { type: string; id: string | null; person: string; unseen?: Unseen }[] | undefined;
 }
 function scopeOf(v: unknown): RunScope | undefined {
   const s = json<RunScope | undefined>(v, undefined);

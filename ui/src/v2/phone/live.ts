@@ -1,5 +1,6 @@
 // The live map of the phone. The phone is a layout over the same data as the desktop, so each name takes the desktop's map for the same data (its capability and its input) and only
 // reshapes the answer. Running is the run surface's own map. A name with no map answers nothing on a live Space and is listed in GAPS.md; nothing here invents data.
+import { nameAbove } from '../fresh.ts';
 import { homeSayMap } from '../home-say.ts';
 import { chatMenuMaps } from '../chatmenu/live.ts';
 import { ASK_FOR_LICENSE } from '../../../../lib/words/license-ask.ts';
@@ -105,7 +106,7 @@ export const msgOf = (m: Message): Msg => {
   if (m.k === 'm') return { ...filesOf(m), k: 'm', id: m.id, by: m.by, at: '', t: m.text, ...(m.work ? { work: m.work } : {}), ...(m.goal ? { goal: m.goal } : {}), ...(m.calls?.length ? { calls: m.calls } : {}), ...(m.replies ? { replies: m.replies } : {}) };
   if (m.k === 'fail') return { k: 'fail', t: m.text, ...(m.by ? { by: m.by } : {}), ...(m.why ? { why: m.why } : {}), ...(m.ai ? { ai: true as const } : {}), ...(m.fix ? { fix: m.fix } : {}), ...(m.turn ? { turn: m.turn } : {}), ...(m.ask ? { ask: m.ask, askName: m.askName ?? '' } : {}) };
   if (m.k === 'line') return { k: 'note', t: m.text, id: m.id, ...(m.thread ? { to: m.thread } : {}), ...(m.open ? { open: m.open } : {}), ...(m.for ? { for: m.for } : {}), ...(m.ts ? { ts: m.ts } : {}) };
-  if (m.k === 'note') return m.fresh ? { k: 'fresh' } : { k: 'note', t: m.text };
+  if (m.k === 'note') return m.fresh ? { k: 'fresh', name: nameAbove(m.text) } : { k: 'note', t: m.text };
   if (m.k === 'ask') return { k: 'ask', ask: m };
   if (m.k === 'old') return { k: 'old', id: m.id, by: m.by, t: m.text, old: m.old };
   return { k: 'note', t: m.k === 'ref' ? m.text : '' };

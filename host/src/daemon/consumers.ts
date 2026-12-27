@@ -71,6 +71,10 @@ export const MODULE_PATH_CALL: Readonly<Record<string, readonly string[]>> = {
   "tasks.chats_gone": ["host.hook.periodic.agents.erase_job"],
   "access.strays": ["host.hook.periodic.projects.folder_backfill"],
   "access.tie_back": ["host.hook.periodic.projects.folder_backfill"],
+  "files.lies_in": ["host.hook.periodic.projects.folder_backfill"],
+  "sites.uses_folders": ["host.hook.periodic.projects.folder_backfill"],
+  "mounts.uses_folders": ["host.hook.periodic.projects.folder_backfill"],
+  "git.uses_folders": ["host.hook.periodic.projects.folder_backfill"],
   // the names on a held card, chosen again for whoever it is passed on to
   "gate.card_for": ["tasks.assign", "tasks.delegate", "tasks.escalate"],
   "terminal.workspace_revoke": ["projects.members.remove", "projects.teammates.remove"],

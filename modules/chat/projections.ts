@@ -2,11 +2,14 @@
 // Durable rows of the chat module (threads, members, agents, messages, channels, waiting blocks, plans), the one place that hands out per-thread sequence numbers,
 // and the row-to-contract mappers the handlers share. Every statement names a chat_* table, which is all ctx.db lets a module touch. The migration file is the one source of the schema.
 // Private chats and Ask panes are enc=2 rows (spec 2.5, ARCH 5): the device encrypts, the server stores what it is given, so `enc` is derived from the thread kind and never stored.
+import { namedForAJob, unquoteCopies } from "./job-names-old.ts";
+import { jobCardFor } from "../../lib/job-card.ts";
 import { pickedBy } from "../../lib/account-pick.ts";
 import { chainMode, codeOfMode, levelChain, modeOfCode } from "../../lib/chat-mode.ts";
 import type { ChatMode } from "../../lib/chat-mode.ts";
 import { readFileSync } from "node:fs";
 import { fail } from "../../host/src/routes/errors.ts";
+import { rawDbOf } from "../../host/src/ctx/db.ts";
 import { mintId as mint } from "../../lib/ids.ts";
 import { stepClass, stepWords } from "../../lib/plain-words.ts";
 import { savedSteps, type TurnStep } from "../../lib/turn-steps.ts";
@@ -33,7 +36,7 @@ export interface ChatCtx {
   /** the agent that filled in the automation step this call comes from: set by the pipeline, never by a caller */
   byAgent?: string | undefined;
   /** what the agents behind that step had read when they chose its words: set by the pipeline, never by a caller */
-  stepRead?: readonly { person: string; reads: readonly { type: string; id: string | null }[] }[] | undefined;
+  stepRead?: readonly { person: string; reads: readonly { type: string; id: string | null; fields?: readonly string[]; unseen?: Readonly<Record<string, readonly string[]>> }[] }[] | undefined;
   /** the engine's post of a turn a key of the Space paid for */
   sharedKey?: boolean | undefined;
   /** the engine's own post of an agent's turn: set by the host's engine seam, never by a caller */
@@ -409,7 +412,102 @@ export function ensure(db: Db): void {
   } catch {
     for (const stmt of WAS_OPEN_SCHEMA) db.run(stmt);
   }
+  // once for each daemon database, not for each handle: every call brings a new handle, and this reads every message
+  const under = rawDbOf(db) ?? db;
+  if (!cardsRepaired.has(under)) {
+    repairOldJobCards(db);
+    cardsRepaired.add(under);
+  }
   ready.add(db);
+}
+
+const cardsRepaired = new WeakSet<object>();
+
+/** The rows a query gives, or none when its table has not been made yet. */
+function rowsOrNone(db: Db, sql: string, ...args: unknown[]): Row[] {
+  try {
+    return db.all(sql, ...args) as Row[];
+  } catch (e) {
+    if (/no such table/.test(String(e))) return [];
+    throw e;
+  }
+}
+
+/** The line everybody reads for an old card: the same words a card saved today carries. */
+function plainCardLine(type: string, data: Record<string, unknown>, words: string): string {
+  if (type === "crew_result") return data["state"] === "failed" ? "A teammate's job failed." : "A teammate's job is done.";
+  if (data["status"] === "done") return "A helper's job is done.";
+  if (data["status"] !== "failed") return "Started a helper.";
+  return /^Helper ".*" was stopped when the server restarted/s.test(words) ? "A helper was stopped when the server restarted." : "A helper's job failed.";
+}
+
+/** Who asked for an old card's job, only where it is certain: the person who started the helper's chat, when that chat belongs to the chat the card is in (or the one it was copied from). */
+function askerOfOldCard(db: Db, message: Row, type: string, data: Record<string, unknown>): string | null {
+  const jobThread = String(data["helperThreadId"] ?? data["threadId"] ?? "");
+  const job = rowsOrNone(db, "SELECT parentThreadId, starter FROM chat_thread WHERE id = ? AND kind = 'helper'", jobThread)[0];
+  const starter = String(job?.["starter"] ?? "");
+  if (!job || !starter.startsWith("usr_")) return null;
+  const homes = new Set<string>([String(message["thread"])]);
+  if (message["movedFrom"]) homes.add(String(message["movedFrom"]));
+  for (const home of homes) // a Set visits what is added while it is walked: a copy of a copy
+    for (const f of rowsOrNone(db, "SELECT source FROM chat_fork WHERE thread = ?", home)) homes.add(String(f["source"]));
+  if (!homes.has(String(job["parentThreadId"]))) return null;
+  // a teammate's chat takes messages from people, so its card may answer someone else's later job
+  if (type === "crew_result" && db.all("SELECT 1 AS x FROM chat_message WHERE thread = ? AND author LIKE 'usr!_%' ESCAPE '!' AND author <> ?", jobThread, starter).length > 0)
+    return null;
+  return starter;
+}
+
+const isOldCard = (r: Row): boolean =>
+  parseJson<Array<{ type: string; data?: Record<string, unknown> }>>(r["blocks"], []).some((b) => (b.type === "helper" || b.type === "crew_result") && typeof b.data?.["words"] !== "string");
+
+/**
+ * Cards saved before a job's words moved into data.words hold them in the body, which everybody in the chat reads and search reads directly. Rewritten in place to the shape of today: a plain body,
+ * the old body in data.words for the person who asked. A card with data.words is left alone, so this may run again. Deleted messages too: they can be brought back.
+ */
+function repairOldJobCards(db: Db): void {
+  const rows = db.all(
+    `SELECT id, thread, movedFrom, body, blocks, via, askedBy FROM chat_message WHERE blocks LIKE '%"type":"helper"%' OR blocks LIKE '%"type":"crew_result"%'`,
+  ) as Row[];
+  const touched = new Set<string>();
+  const old = rows.filter((r) => isOldCard(r));
+  const held = new Set(old.map((r) => String(r["thread"])));
+  // a card that was moved on was posted, and may have named, where it started
+  for (const r of old) if (r["movedFrom"]) held.add(String(r["movedFrom"]));
+  const renamed = namedForAJob(db, rowsOrNone, held, new Set(old.map((r) => String(r["id"]))));
+  for (const r of rows) {
+    const blocks = parseJson<Array<{ type: string; data?: Record<string, unknown> }>>(r["blocks"], []);
+    const old = blocks.filter((b) => (b.type === "helper" || b.type === "crew_result") && typeof b.data?.["words"] !== "string");
+    const first = old[0];
+    if (!first) continue;
+    const words = String(r["body"] ?? "");
+    let askedBy = (r["askedBy"] as string | null) ?? null;
+    if (askedBy === null && !parseJson<{ paidBy?: string } | null>(r["via"], null)?.paidBy) askedBy = askerOfOldCard(db, r, first.type, first.data ?? {});
+    for (const b of old) b.data = { ...(b.data ?? {}), words };
+    db.run(
+      "UPDATE chat_message SET body = ?, blocks = ?, askedBy = ?, version = version + 1 WHERE id = ?",
+      plainCardLine(first.type, first.data ?? {}, words),
+      JSON.stringify(blocks),
+      askedBy,
+      r["id"],
+    );
+    touched.add(String(r["thread"]));
+  }
+  for (const copy of unquoteCopies(db, rowsOrNone, held, renamed)) touched.add(copy);
+  for (const thread of renamed) {
+    db.run("UPDATE chat_thread SET title = NULL, version = version + 1 WHERE id = ?", thread);
+    if (rowsOrNone(db, 'SELECT 1 AS x FROM "chat_title_state" WHERE "thread" = ?', thread).length > 0) db.run('DELETE FROM "chat_title_state" WHERE "thread" = ?', thread);
+  }
+  // chapter titles and summaries the machine wrote may quote the old words: they are made again from the plain lines. A person's own title stays.
+  for (const thread of touched) {
+    for (const sql of ["DELETE FROM chat_chapter WHERE thread = ? AND writer <> 'person'", "DELETE FROM chat_chapter_edge WHERE thread = ?"]) {
+      try {
+        db.run(sql, thread);
+      } catch (e) {
+        if (!/no such table/.test(String(e))) throw e;
+      }
+    }
+  }
 }
 
 // ---- limits ----------------------------------------------------------------------------------------------------------------------------------------
@@ -986,14 +1084,16 @@ function stepList(m: MessageRec, viewer?: string): { steps?: TurnStep[] } {
 }
 
 export function messageOut(m: MessageRec, enc: number, viewer?: string): Record<string, unknown> {
+  const mine = viewer === undefined || (m.askedBy ?? m.paidBy) === viewer;
+  const card = jobCardFor(m.body, m.blocks, mine);
   return {
     messageId: m.id,
     threadId: m.thread,
     threadSeq: m.seq,
     author: refOf(m.author),
     kind: m.kind,
-    body: m.body,
-    blocks: viewer === undefined ? m.blocks : stepsFor(m.blocks, (m.askedBy ?? m.paidBy) === viewer),
+    body: card.body,
+    blocks: viewer === undefined ? card.blocks : stepsFor(card.blocks, mine),
     ...stepList(m, viewer),
     ...(m.replyTo !== undefined ? { replyTo: m.replyTo } : {}),
     ...(m.via !== undefined ? { via: m.via } : {}),

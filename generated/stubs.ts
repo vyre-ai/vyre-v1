@@ -168,6 +168,7 @@ export function stubs(ctx: CallCtx) {
       restore_version: call("agents.restore_version"),
       resume: call("agents.resume"),
       role_line: {
+        replace: call("agents.role_line.replace"),
         set: call("agents.role_line.set"),
       },
       routine: {

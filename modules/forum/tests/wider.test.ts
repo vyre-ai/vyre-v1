@@ -85,3 +85,9 @@ test("only the line the person just asked with is left out: not the newest line 
   await assert.rejects(ask(w, { place: "everyone", body: other }), /in private/);
   await ask(w, { place: "everyone", body: asked });
 });
+
+test("a reply takes no file from an agent, by its own rule", async () => {
+  const w = world();
+  const parent = (await w.call("forum.post", { place: "everyone", body: "Question" }, ANNA)).post.postId as string;
+  assert.equal(await failed(ask(w, { postId: parent, files: [{ name: "a", data: "aGk=" }] })), "validation.bad_input");
+});

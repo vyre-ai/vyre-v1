@@ -30,4 +30,4 @@ HTTP 404. Retryable: no.
 - agents.restore
 - agents.restore_version
 - agents.resume
-- agents.role_line.set
+- agents.role_line.replace

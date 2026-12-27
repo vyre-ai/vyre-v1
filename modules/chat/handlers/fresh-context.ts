@@ -2,10 +2,14 @@
 // below the line. The line is an ordinary system message; the engine asks `chat.talk` for the messages a talk goes from and to, and never reads the line itself.
 import { isHostOwnService } from "../../../lib/trust.ts";
 import { ensure, insertMessage, lastMessages, messageBy, raise, threadBy } from "../projections.ts";
+import { dropName } from "./title-state.ts";
 import type { ChatCtx } from "../projections.ts";
 
 /** Written by the server only: a person's own words are never of kind "system", whatever they say. */
-const LINE = "Fresh context";
+export const LINE = "Fresh context";
+/** A line that also keeps the name the chat had above it, so the older talk can still be found by it. */
+export const NAMED = `${LINE}. Above: `;
+export const isLine = (body: string): boolean => body === LINE || body.startsWith(NAMED);
 const BY_PERSON = `kind = 'text' AND author LIKE 'usr_%'`;
 /** Words this soon after words nobody answered yet are one thought in two messages. */
 const SAME_BREATH_MS = 60_000;
@@ -26,15 +30,38 @@ export async function atWork(ctx: ChatCtx, threadId: string): Promise<boolean> {
 }
 
 /** Puts the line under what was said, when there is something to leave behind. Call inside together(), after atWork() said no. */
-export function startFresh(ctx: ChatCtx, threadId: string, person: string): void {
+export function startFresh(ctx: ChatCtx, threadId: string, person: string, agentName: string): void {
   const said = lastMessages(ctx.db, threadId, 50)
     .reverse()
-    .find((m) => (m.kind !== "system" && m.kind !== "quiet") || (m.kind === "system" && m.body === LINE));
+    .find((m) => (m.kind !== "system" && m.kind !== "quiet") || (m.kind === "system" && isLine(m.body)));
   // an empty chat, or a line that is still waiting for its first words
   if (!said || said.kind === "system") return;
   if (said.author === person && ctx.now() - said.createdAt < SAME_BREATH_MS) return;
-  insertMessage(ctx, threadId, { author: person, kind: "system", body: LINE });
+  const before = dropName(ctx, threadId, agentName);
+  insertMessage(ctx, threadId, { author: person, kind: "system", body: before === null ? LINE : `${NAMED}${before}` });
 }
+
+/** Where the newest line stands in a chat, 0 when it has none. */
+export function lineAt(ctx: ChatCtx, threadId: string): number {
+  const rows = ctx.db.all("SELECT MAX(threadSeq) AS seq FROM chat_message WHERE thread = ? AND kind = 'system' AND (body = ? OR body LIKE ?) AND author LIKE 'usr_%'", threadId, LINE, `${NAMED}%`);
+  return Number((rows[0] as { seq: number | null }).seq ?? 0);
+}
+
+/** The place of the first words of every talk that has a line above it, oldest first. */
+function startsIn(ctx: ChatCtx, input: { threadId: string }): number[] {
+  const lines = ctx.db.all(
+    `SELECT l.threadSeq AS seq, (SELECT MIN(m.threadSeq) FROM chat_message m WHERE m.thread = l.thread AND m.threadSeq > l.threadSeq AND m.kind = 'text' AND m.author LIKE 'usr_%') AS opens
+     FROM chat_message l WHERE l.thread = ? AND l.kind = 'system' AND (l.body = ? OR l.body LIKE ?) AND l.author LIKE 'usr_%' ORDER BY l.threadSeq`,
+    input.threadId,
+    LINE,
+    `${NAMED}%`,
+  ) as Array<{ seq: number; opens: number | null }>;
+  return lines.flatMap((l) => (l.opens === null ? [] : [Number(l.opens)]));
+}
+
+/** Where the talk that holds this place in the chat begins; 0 when no line stands above it. */
+export const talkFrom = (ctx: ChatCtx, threadId: string, at: number): number =>
+  startsIn(ctx, { threadId }).filter((s) => s <= at).pop() ?? 0;
 
 /**
  * The talk a message belongs to, or the talk of now: `first` is the first message of a person in it, `until` the first one of the next talk. Without a line above there is no `first`: the chat was never cut there.
@@ -48,13 +75,7 @@ export function talk(ctx: ChatCtx, input: { threadId: string; messageId?: string
     ctx.db.all(`SELECT id, threadSeq FROM chat_message WHERE thread = ? AND ${sql} LIMIT 1`, input.threadId, ...args)[0] as
       | Record<string, unknown>
       | undefined;
-  const lines = ctx.db.all(
-    `SELECT l.threadSeq AS seq, (SELECT MIN(m.threadSeq) FROM chat_message m WHERE m.thread = l.thread AND m.threadSeq > l.threadSeq AND m.kind = 'text' AND m.author LIKE 'usr_%') AS opens
-     FROM chat_message l WHERE l.thread = ? AND l.kind = 'system' AND l.body = ? AND l.author LIKE 'usr_%' ORDER BY l.threadSeq`,
-    input.threadId,
-    LINE,
-  ) as Array<{ seq: number; opens: number | null }>;
-  const starts = lines.flatMap((l) => (l.opens === null ? [] : [Number(l.opens)]));
+  const starts = startsIn(ctx, input);
   const m = input.messageId === undefined ? null : messageBy(ctx.db, input.messageId);
   const at = m && m.thread === input.threadId ? m.seq : Number.MAX_SAFE_INTEGER;
   const start = starts.filter((s) => s <= at).pop();

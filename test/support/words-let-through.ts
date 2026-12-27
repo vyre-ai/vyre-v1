@@ -2,7 +2,7 @@
 // A new action goes here only if its words reach nobody new, or the Gate holds it. Else it goes on CHECKED, or gets its own check and a line in ANSWERED.
 const BY_MODULE: Record<string, string> = {
   access: "actors.create actors.redeem actors.update exceptions.set grants.update groups.create groups.update policies.reset policies.set propose_change requests.decline roles.apply roles.create roles.update tv_lists unshare",
-  agents: "draft fresh_start.run instruction.remove outside.connect outside.enqueue pause routine.fire suggestion.propose team.set routine.save",
+  agents: "draft fresh_start.run instruction.remove outside.connect outside.enqueue pause routine.fire suggestion.propose team.set role_line.replace routine.save",
   audit: "append",
   automations: "code_reach connector_card fire followers.remove http_send key_hosts.allow key_hosts.remove packages.export retry step_ask test watches.report watches.save",
   backup: "config_set",

@@ -8,17 +8,22 @@ import { handlers } from "../impl.ts";
 import { ASK_THEMSELVES, NO_WORDS, wordsAlong, wordsShut } from "../handlers/read-words.ts";
 import { wouldRefuse } from "../handlers/would-refuse.ts";
 import { taskShared } from "../../../host/src/gateway/task-shared.ts";
+import { keepReadsIn } from "../../../host/src/seams/answer-kept.ts";
 import { noteRead, outsidePlace, takeReads } from "../../../host/src/seams/answer-reads.ts";
 
 let n = 0;
 /** Bob may not open the record rec_h. `alsoShut` are tasks he can not open either. */
-function world(o: { everyone?: () => readonly string[] } = {}) {
+function world(o: { everyone?: () => readonly string[]; alone?: boolean; nothingMissing?: (people: readonly string[], r: { type: string; id: string | null; unseen?: Readonly<Record<string, readonly string[]>> }, askers: readonly string[]) => boolean } = {}) {
   const alsoShut = new Set<string>();
+  /** closed to one named person */
+  const alsoShutTo = new Map<string, string>();
   /** the people in the chat with the agent */
   const inChat = new Set<string>([alice.id]);
   const h = harness({
-    closed: (who, r) => who === bob.id && (r.id === "rec_h" || alsoShut.has(r.id ?? "")),
+    closed: (who, r) => alsoShutTo.get(r.id ?? "") === who || (who === bob.id && (r.id === "rec_h" || alsoShut.has(r.id ?? ""))),
     everyone: o.everyone ?? (() => [alice.id, bob.id, cara.id]),
+    ...(o.alone ? { aloneIn: () => true } : {}),
+    ...(o.nothingMissing ? { nothingMissing: o.nothingMissing } : {}),
   });
   h.callee("chat.start", (i: { scopeId: string }) => ({ thread: { threadId: `thr_${i.scopeId.slice(4)}` } }));
   for (const c of ["threads.members.add", "threads.members.remove", "threads.add_agent", "threads.remove_agent"]) h.callee(c, () => ({}));
@@ -38,7 +43,7 @@ function world(o: { everyone?: () => readonly string[] } = {}) {
     return id;
   };
   const kept = (id: string) => h.db.all("SELECT resource_id FROM tasks_read WHERE task_id = ?", id).length;
-  return { h, agent, read, task, kept, alsoShut, inChat };
+  return { h, agent, read, task, kept, alsoShut, alsoShutTo, inChat };
 }
 type World = ReturnType<typeof world>;
 const refused = (e: unknown): boolean => codeOf(e) === "validation.precondition_failed" && reasonOf(e) === "not_open_to_everyone";
@@ -228,6 +233,59 @@ test("an agent from outside works in no chat, and what it read goes along with i
   takeReads(place, bot.id, alice.id);
 });
 
+// ---- an agent in a chat: one card for the person it works for ----
+const hers = (e: unknown): boolean => refused(e) && /"mayAsk":true/.test(JSON.stringify(e));
+const notHers = (e: unknown): boolean => refused(e) && !/mayAsk/.test(JSON.stringify(e));
+const forBob = (w: World, more: object = {}, who: object = {}) => w.h.call("tasks.create", newTask({ title: "Repaint the meeting room", assigned: bob, ...more }), { ...w.agent(), ...who } as never);
+
+test("in a chat where its person is alone, a task for a colleague is refused in a way that person can allow", async () => {
+  const w = world({ alone: true });
+  w.read();
+  await assert.rejects(forBob(w), hers);
+});
+
+test("no card is offered in a chat with others, for a task filed somewhere, or for one given to a role", async () => {
+  const group = world();
+  group.read();
+  await assert.rejects(forBob(group), notHers);
+  const w = world({ alone: true });
+  w.read();
+  await assert.rejects(forBob(w, { recordId: "rec_open" }), notHers);
+  await assert.rejects(forBob(w, { assigned: support }), notHers);
+});
+
+test("her yes makes that task; nobody else\u0027s does, and not once she may no longer open what was read", async () => {
+  const w = world({ alone: true });
+  w.read();
+  await assert.rejects(forBob(w, {}, { yesToWords: bob.id }), refused);
+  const made = await forBob(w, {}, { yesToWords: alice.id });
+  assert.equal(w.kept(made.task.id as string), 1, "the task remembers what it was made from");
+  await assert.rejects(forBob(w, { title: "Paint it again" }), hers, "the yes was for one task");
+  const shut = world({ alone: true });
+  noteRead({ thread: `thr_words${n}`, agent: bot.id, asker: alice.id, resource: { type: "record", id: "rec_x", opened: true } as never });
+  shut.alsoShutTo.set("rec_x", alice.id);
+  await assert.rejects(forBob(shut, {}, { yesToWords: alice.id }), refused);
+});
+
+// The call a yes runs is made as the person, with no `actingFor`: who wrote the words and in which chat come along with the yes.
+const pressed = (w: World) => w.h.call("tasks.create", newTask({ title: "Repaint the meeting room", assigned: bob }), { ...as(alice), thread: w.agent().thread, yesToWords: alice.id, wordsBy: bot.id } as never);
+
+test("the task her yes makes stays with that chat and remembers what it was made from", async () => {
+  const w = world({ alone: true });
+  w.read();
+  const made = await pressed(w);
+  assert.deepEqual(made.task.source, { kind: "chat", id: w.agent().thread });
+  assert.equal(w.kept(made.task.id as string), 1);
+});
+
+test("her yes makes nothing once she may no longer open what the words came from, or when that is no longer known", async () => {
+  const shut = world({ alone: true });
+  noteRead({ thread: shut.agent().thread!, agent: bot.id, asker: alice.id, resource: { type: "record", id: "rec_x", opened: true } as never });
+  shut.alsoShutTo.set("rec_x", alice.id);
+  await assert.rejects(pressed(shut), refused);
+  await assert.rejects(pressed(world({ alone: true })), refused);
+});
+
 // ---- a step of an automation, with words an agent wrote ----
 const byStep = { ...as(alice), stepRead: [{ person: alice.id, reads: [{ type: "record", id: "rec_h" }] }] };
 const fromRun = { source: { kind: "run", id: "run_1" } };
@@ -292,4 +350,41 @@ test("asked beforehand, the answer is what the action does: no question is put t
       assert.equal(said, did, `${cap} for ${to.id}`);
       assert.equal(did, to === bob && hasRead, `${cap} for ${to.id}`);
     }
+});
+
+/** A record whose field "pay" can be hidden from people. Asked the way the server asks: did the agent know a field that this person does not see? */
+function payHidden(t: { after(f: () => void): void }) {
+  const from = new Set<string>();
+  const hides = (p: string): string[] => (from.has(p) ? ["pay"] : []);
+  keepReadsIn(null, null, { unseenBy: hides, seesAll: () => true });
+  t.after(() => keepReadsIn(null));
+  const nothingMissing = (people: readonly string[], r: { type: string; id: string | null; unseen?: Readonly<Record<string, readonly string[]>> }, askers: readonly string[]): boolean =>
+    askers.some((a) => (r.unseen?.[a] ?? hides(a)).includes("pay")) || !people.some((p) => from.has(p));
+  return { from, nothingMissing };
+}
+
+test("a field that Alice and Bob both lose later is still one the agent knew when it wrote on the task", async (t) => {
+  for (const [when, then, words, chats] of [
+    ["both saw it", [], "closed", "one chat"],
+    ["Alice did not see it", [alice.id], "open", "one chat"],
+    ["Alice saw it one of the two times", [alice.id, null], "closed", "one chat"],
+    // the second chat knows nothing of the first: only the task still does
+    ["Alice saw it the first time, in another chat", [null, alice.id], "closed", "two chats"],
+    ["Alice saw it neither time, in two chats", [alice.id, alice.id], "open", "two chats"],
+  ] as const) {
+    const { from, nothingMissing } = payHidden(t);
+    const w = world({ nothingMissing });
+    const id = await w.task(false);
+    for (const [i, hidden] of (then.length === 0 ? [null] : then).entries()) {
+      const thread = `${w.agent().thread}${chats === "two chats" ? `_${i}` : ""}`;
+      from.clear();
+      if (hidden) from.add(hidden);
+      noteRead({ thread, agent: bot.id, asker: alice.id, resource: { type: "record", id: "rec_pay" } });
+      await note(w, id, thread);
+    }
+    for (const p of [alice.id, bob.id]) from.add(p);
+    const handed = give(w, id, bob, w.agent("thr_new"));
+    if (words === "open") await handed;
+    else await assert.rejects(handed, refused, when);
+  }
 });

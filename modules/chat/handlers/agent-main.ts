@@ -9,9 +9,8 @@ import type { ChatCtx, Db, ThreadRec } from "../projections.ts";
 import { archivedIds } from "./archive-state.ts";
 import { touch } from "./load.ts";
 import { ensurePrivate, sealedBy } from "./private.ts";
-import { ensureTitleState } from "./title-state.ts";
+import { MAX_TITLE, ensureTitleState } from "./title-state.ts";
 
-const MAX_TITLE = 80;
 const asTitle = (name: string): string => name.trim().slice(0, MAX_TITLE);
 
 /** Whether a chat is between this person and this agent alone and about nothing else. A sealed one does not count: it takes no plain text, and a line of Vyre's own would stand in it unsealed. */
@@ -65,6 +64,9 @@ function make(ctx: ChatCtx, person: string, agentId: string, agentName: string |
   const t = insertThread(ctx, { kind: "chat", title: asTitle(agentName ?? "") || undefined, starter: person, listed: true });
   addMember(ctx, t.id, person, "owner");
   addAgent(ctx, t.id, { agentId, mode: "lead", addedBy: person });
+  // the agent's name stands in until there is a topic: nobody chose it, so chat.title_make may still name the chat
+  ensureTitleState(ctx.db);
+  ctx.db.run('INSERT INTO "chat_title_state" ("thread", "source", "thin", "remade", "at") VALUES (?, ?, 0, 0, ?)', t.id, "talk", ctx.now());
   ctx.emit("thread.started", t.id, { threadId: t.id, kind: t.kind, starter: person });
   ctx.emit("agent.engaged", t.id, { threadId: t.id, agentId, mode: "lead", by: person });
   return t;

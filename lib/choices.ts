@@ -28,7 +28,7 @@ export const canPress = (option: string): boolean => {
 };
 
 /** The same sentence, however it is dressed up: capitals, spaces, list marks and end marks aside. */
-const bare = (line: string): string =>
+export const bare = (line: string): string =>
   plainChoice(line.normalize("NFKC"))
     .replace(/^[>\s]*(?:(?:[-*+]|\d{1,2}[.)])\s+)*/, "")
     .replace(/[\s.!?,;:]+$/, "")

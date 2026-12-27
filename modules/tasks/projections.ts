@@ -145,13 +145,16 @@ export interface TasksCtx {
   /** the module that owns callerCap, from the host's own registry: an app a Space installs can name its capability like another's, it cannot take the module's id */
   callerModule?: string;
   /** what the agents behind the automation step that makes this call had read, and no person has said yes to since (the pipeline sets it) */
-  stepRead?: readonly { person: string; reads: readonly { type: string; id: string | null }[] }[];
+  stepRead?: readonly { person: string; reads: readonly { type: string; id: string | null; fields?: readonly string[]; unseen?: Readonly<Record<string, readonly string[]>> }[] }[];
   trace: { traceId: string };
   device?: string;
   run?: string;
   thread?: string;
   /** where what an agent from outside has read is kept: it works in no chat (seams/answer-reads.ts readPlace) */
   readIn?: string;
+  /** the person who allowed this call on a card that warned of closed words, and the agent that wrote them */
+  yesToWords?: string | undefined;
+  wordsBy?: string | undefined;
   /** why the engine started the turn an agent's call is made in (message, wake, resume, interrupt, handoff); absent when unknown */
   turn?: { kind: string };
   now(): number;

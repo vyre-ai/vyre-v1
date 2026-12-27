@@ -170,7 +170,7 @@ export async function eraseFind(ctx: GovCtx, input: { subject: unknown }) {
     let before: number | undefined;
     for (let pages = 0; pages < 20; pages++) {
       const t = await finder(
-        () => ctx.call("inbox.thread", { contactId: r.id, limit: 200, ...(before !== undefined ? { before } : {}) }),
+        () => ctx.call("inbox.thread", { contactId: r.id, limit: 200, idsOnly: true, ...(before !== undefined ? { before } : {}) }),
         { items: [] },
       ); // a contact nobody has written to yet has no thread
       const rows = list(t["items"]).map(obj);

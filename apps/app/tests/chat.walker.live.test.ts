@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { bootFreshSpace, claimOnEdge, edge, dismissOnboarding } from "./real-app-harness.test.ts";
+import { bootFreshSpace, claimOnEdge, edge, dismissOnboarding, ownAgent } from "./real-app-harness.test.ts";
 import { vendor } from "../../../fixtures/model-vendor.ts";
 import { rawIdsIn } from "../../../lib/id-shapes.ts";
 
@@ -73,10 +73,12 @@ test("chat walker findings: send follows, the Worked line, the plan card in orde
       scope: "mine",
     });
     await api("providers.set_space_use", { idempotencyKey: "cw-use", providerId: provider.provider.id, allow: true });
-    const assistant = (await api("agents.list", {})).agents[0] as { agentId: string };
+    const assistant = await ownAgent(api);
     await api("agents.update", { agentId: assistant.agentId, patch: { model: "gpt-4o-mini" }, idempotencyKey: "cw-m" });
-    const go = async (id: string): Promise<void> => {
+    // words: something said in that chat. The address changes without a new load, so until they show the page is still on the chat before, and so is its composer
+    const go = async (id: string, words: string): Promise<void> => {
       await page.goto(`${web.origin}/chat#screen=chats.conversation&threadId=${id}`, { waitUntil: "load" });
+      await page.getByTestId("conversation-feed").getByText(words).first().waitFor({ timeout: 30_000 });
       await page.getByTestId("composer-field").first().waitFor({ timeout: 30_000 });
     };
     const feed = (): Promise<{ top: number; max: number; jump: number }> =>
@@ -100,7 +102,7 @@ test("chat walker findings: send follows, the Worked line, the plan card in orde
         body: `Earlier note ${i + 1}: the intake form for batch ${1000 + i} came back and the total reads two thousand five hundred.`,
         idempotencyKey: `cw-n-${i}`,
       });
-    await go(long);
+    await go(long, "Earlier note 24");
     await page.waitForTimeout(2000);
     // as a person's wheel does: the pointer over the feed, a long pull upward, then a moment for the feed to settle
     await page.mouse.move(700, 450);
@@ -130,7 +132,7 @@ test("chat walker findings: send follows, the Worked line, the plan card in orde
         first: "Who is around today?",
       })
     ).thread.threadId as string;
-    await go(work);
+    await go(work, "Who is around today?");
     // the quiet line under the reply, not the island above the composer (its test id starts the same way)
     const line = page.locator('[data-testid^="work-msg_"]').first();
     await line.waitFor({ timeout: 30_000 });
@@ -162,7 +164,7 @@ test("chat walker findings: send follows, the Worked line, the plan card in orde
       },
       { text: "Waiting for your answer." },
     );
-    await go(plan);
+    await go(plan, "Hello there, I need a hand.");
     await field.fill("Make a plan for the quarterly notes");
     await field.press("Enter");
     const card = page.locator('[data-testid^="blk-plan-"][data-testid$="-title"]').first();
@@ -193,7 +195,7 @@ test("chat walker findings: send follows, the Worked line, the plan card in orde
     await shot("05-task-view");
 
     // 4: React and Reply are on an agent's message
-    await go(work);
+    await go(work, "Who is around today?");
     await page.locator('[data-testid^="body-msg_"]').last().hover();
     await page.waitForTimeout(400);
     const acts = (await page.evaluate(

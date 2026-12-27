@@ -9,7 +9,7 @@ export const HOST_TABLES = `
 CREATE TABLE IF NOT EXISTS host_migration (module TEXT NOT NULL, file TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (module, file));
 
 CREATE TABLE IF NOT EXISTS host_agent_read (
-  thread TEXT NOT NULL, agent TEXT NOT NULL, resource_type TEXT NOT NULL, resource_id TEXT NOT NULL, asker TEXT NOT NULL, cleared INTEGER NOT NULL, opened INTEGER NOT NULL DEFAULT 0,
+  thread TEXT NOT NULL, agent TEXT NOT NULL, resource_type TEXT NOT NULL, resource_id TEXT NOT NULL, asker TEXT NOT NULL, cleared INTEGER NOT NULL, opened INTEGER NOT NULL DEFAULT 0, unseen TEXT,
   PRIMARY KEY (thread, agent, resource_type, resource_id, asker)
 );
 
@@ -48,6 +48,7 @@ export function migrate(db: HostDb, codeRoot: string, now: () => number): { modu
   db.exec(HOST_TABLES);
   // a server from before this column has the table without it
   if (!db.all("SELECT 1 AS x FROM pragma_table_info('host_agent_read') WHERE name = 'opened'").length) db.exec("ALTER TABLE host_agent_read ADD COLUMN opened INTEGER NOT NULL DEFAULT 0");
+  if (!db.all("SELECT 1 AS x FROM pragma_table_info('host_agent_read') WHERE name = 'unseen'").length) db.exec("ALTER TABLE host_agent_read ADD COLUMN unseen TEXT");
   db.exec("CREATE INDEX IF NOT EXISTS host_agent_read_what ON host_agent_read(resource_id)");
   const ran: { module: string; file: string }[] = [];
   const modulesDir = path.join(codeRoot, "modules");

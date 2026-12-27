@@ -24,6 +24,8 @@ export const LONG = new Set([
   "test/agent-dm.team.live.test.ts",
   "test/agent-first-save.cli.live.test.ts",
   "test/agent-handed-on.killed.live.test.ts",
+  // 81 s alone on the build box, stopped at 120 s there twice while the box was busy (27 Dec 2026)
+  "test/agent-tool-limits.live.test.ts",
   "test/artifact-host.own-address.live.test.ts",
   "test/bigspace.live.test.ts",
   "test/channel-to-project.between.live.test.ts",

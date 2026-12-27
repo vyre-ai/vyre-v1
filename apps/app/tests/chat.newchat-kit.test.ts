@@ -13,7 +13,7 @@ import http from "node:http";
 import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { bootFreshSpace, claimOnEdge, edge, dismissOnboarding } from "./real-app-harness.test.ts";
+import { bootFreshSpace, claimOnEdge, edge, dismissOnboarding, ownAgent } from "./real-app-harness.test.ts";
 import { guardCrashes } from "./crash-guard.ts";
 import { vendor } from "../../../fixtures/model-vendor.ts";
 
@@ -244,7 +244,7 @@ export async function walk(
       providerId: provider.provider.id,
       allow: true,
     });
-    const assistant = (await api("agents.list", {})).agents[0] as { agentId: string };
+    const assistant = await ownAgent(api);
     await api("agents.update", {
       agentId: assistant.agentId,
       patch: { model: "gpt-4o-mini" },
@@ -642,7 +642,7 @@ export async function runOpenCase(
   const firsts: number[] = [];
   let table: { cap: string; startMs: number; headersMs: number | null }[] = [];
   await walk(label, latency, startDelay, async ({ page, web, api, v }) => {
-    const assistant = (await api("agents.list", {})).agents[0] as { agentId: string };
+    const assistant = await ownAgent(api);
     for (let i = 1; i <= RUNS; i++) {
       const word = `Open chat number ${i} ${Math.random().toString(36).slice(2, 8)}`;
       const tag = `w${Math.random().toString(36).slice(2, 8)}`;
@@ -771,7 +771,7 @@ export async function runPathProbe(
   const out = process.env["VYRE_NEWCHAT_OUT"] ?? "/tmp/vyre-newchat";
   const rows: PathRow[] = [];
   await walk(label, latency, startDelay, async ({ page, web, api, v }) => {
-    const assistant = (await api("agents.list", {})).agents[0] as { agentId: string };
+    const assistant = await ownAgent(api);
     v.script.push({ text: "Heyy! The Lisbon review plan is in this chat [1]." });
     const made = await api("chat.start", {
       kind: "chat",
@@ -952,7 +952,7 @@ export function defineLoop(label: "loopback" | "relay") {
         return;
       }
       await walk(`loop-${label}`, latency, startDelay, async ({ page, web, v, guard, shots, api }) => {
-        const assistant = (await api("agents.list", {})).agents[0] as { agentId: string };
+        const assistant = await ownAgent(api);
         await cannedAsk(page, latency > 0 ? 2000 : 800);
         await page.goto(`${web.origin}/chat`, { waitUntil: "load" });
         await page.getByTestId("shell").waitFor({ timeout: 30_000 });
@@ -1075,7 +1075,7 @@ export function definePlusLink() {
         return;
       }
       await walk("plus-link", 0, 0, async ({ page, web, relay, api, v, guard }) => {
-        const assistant = (await api("agents.list", {})).agents[0] as { agentId: string };
+        const assistant = await ownAgent(api);
         v.script.push({ text: "Linked chat reply." });
         const made = await api("chat.start", {
           kind: "chat",

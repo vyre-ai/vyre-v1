@@ -6,7 +6,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { bootFreshSpace, claimOnEdge, edge, dismissOnboarding } from "./real-app-harness.test.ts";
+import { bootFreshSpace, claimOnEdge, edge, dismissOnboarding, ownAgent } from "./real-app-harness.test.ts";
 
 test("tabs: Back and a returned-to tab restore the scroll of the page and the list, and the pane on its tab", async (t) => {
   const dist = process.env["VYRE_APP_DIST"];
@@ -53,6 +53,7 @@ test("tabs: Back and a returned-to tab restore the scroll of the page and the li
       assert.equal(r.status(), 200, `${cap}: ${await r.text()}`);
       return (await r.json()).data;
     };
+    await ownAgent(api); // the other row in the list
     const plans = (await api("channels.create", { name: "Plans", visibility: "public", memberIds: [], agentIds: [] }))
       .channel as { channelId: string; mainThreadId: string };
     for (let i = 1; i <= 70; i++)

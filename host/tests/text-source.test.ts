@@ -355,4 +355,6 @@ test("a key an earlier version already labelled does not mark the chat whose tur
   }
   await s.read(cap("vault.use"), { item }, { itemId: item }, agent("thr_new00002"));
   assert.equal(w.marked("thr_new00002"), true, "an agent asking for it itself is still marked");
+  await s.read(cap("vault.use"), { item, purpose: "the agent's own words" }, { itemId: item }, take("thr_new00003"));
+  assert.equal(w.marked("thr_new00003"), true, "the exception covers only a plain use of a key, never another call");
 });

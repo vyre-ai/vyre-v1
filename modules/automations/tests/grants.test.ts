@@ -39,6 +39,7 @@ test("the outward steps, each with its act and what it names", () => {
 
 test("a read and a draft are not outward; a code step that names hosts is", () => {
   assert.deepEqual(outwardSteps(def(http("GET")), undefined, me), []);
+  assert.deepEqual(outwardSteps(def(http("GET")), undefined, () => false)[0]!.targets, ["api.acme.test"], "an agent's step that opens an address needs a yes too");
   assert.deepEqual(outwardSteps(def({ ...mail, input: { ...mail.input, draftOnly: true } }), undefined, me), []);
   assert.deepEqual(outwardSteps(def(code([])), undefined, me), []);
   assert.deepEqual(outwardSteps(def(code(["api.acme.test"])), undefined, me)[0], {
@@ -179,7 +180,7 @@ test("an agent's press gives nothing, and a Personal Automation has no service t
 
 test("a person's mail step that takes its address from an agent's step gets no lasting yes for any address", async () => {
   const asked: { steps: { stepId: string; person: boolean }[] }[] = [];
-  const h = harness({ calls: { "gate.grants.set": (input: never) => (asked.push(input), { grants: [] }) } });
+  const h = harness({ calls: { "gate.grants.set": (input: unknown) => (asked.push(input as never), { grants: [] }) } });
   const scout = { id: "agt_scout", kind: "agent", actingFor: alice.id, thread: "thr_1" } as never;
   const look = node("look", "records.find", { type: "contact", limit: 1 });
   const mailTo = (id: string, to: string): unknown => node(id, "send_email", { mailboxId: "mbx_one", to: [to], subject: "Hi", body: "Hi" });
@@ -239,7 +240,7 @@ test("an Automation that is off gets no channel, and a save gives only the chann
   await shareSenders(off.ctx, live(before, "off"), "save", def());
   assert.deepEqual([off.given[0]!.give, off.given[0]!.keep], [[], []]);
   const other = chats();
-  await shareSenders(other.ctx, live(def(say("a", { channelId: "chn_open" }), node("n"))), "save", before);
+  await shareSenders(other.ctx, live(def(say("a", { channelId: "chn_open" }), node("n", "records.find"))), "save", before);
   assert.deepEqual([other.given[0]!.give, other.given[0]!.keep.map((c) => c.id)], [[], ["chn_open"]]);
 });
 

@@ -22,9 +22,11 @@ import type { Hlc } from "../../lib/hlc.ts";
 import { mintId } from "../../lib/ids.ts";
 import { ARCHIVED_LINE, ARCHIVED_REASON } from "../../lib/archived-line.ts";
 import type { ArchivedGuard } from "./daemon/archived-guard.ts";
-import { taskShared } from "./gateway/task-shared.ts";
+import { heldChange, taskShared } from "./gateway/task-shared.ts";
+import { GONE_SINCE, lostSight } from "./gateway/yes-still.ts";
 import { mayBeAsked, plainPost } from "./gateway/chat-words.ts";
 import { carried } from "./gateway/carried-words.ts";
+import { STEP_SHUT, stepWordsShut } from "./gateway/step-words.ts";
 import { goalLand, wordsLand } from "./gateway/words-land.ts";
 import type { GoalHeld } from "./gateway/words-land.ts";
 import type { WordsLand } from "../../lib/closed-words.ts";
@@ -37,7 +39,8 @@ import type { SavedAutomation } from "./gateway/automation-words.ts";
 import { ANSWERED, CHECKED, GUEST_ANSWERED } from "./gateway/words-answered.ts";
 import { handsOn } from "./gateway/handed-on.ts";
 import type { HandedOn } from "./gateway/handed-on.ts";
-import { accessGate, letIn, liveAct, liveForOthers, putsLive } from "./gateway/gives-access.ts";
+import { ONLY_ITS_OWNER_OPENS } from "../../lib/site-live-words.ts";
+import { accessGate, changesWhoOpens, letIn, liveAct, liveForOthers, putsLive } from "./gateway/gives-access.ts";
 import type { TaskShared, WordsVerdict } from "./gateway/task-shared.ts";
 import type { PageFilesGuard } from "./daemon/page-files-guard.ts";
 import { asksForItself, asksOwnSetting } from "./daemon/own-settings.ts";
@@ -57,14 +60,14 @@ import { isMarkedNoEffect, NoEffect, noEffect } from "../../kernel/src/idempoten
 export { NoEffect };
 import type { OwedCall, OwedEvents } from "./daemon/owed-events.ts";
 import { handOnToNamed, NOTES_ITSELF, ONLY_FINE, notePlaces, noteReads, noteLeftOut, takeFallback } from "./seams/answer-reads.ts";
-import { counted, givenTo, withoutClosed } from "./seams/answer-names.ts";
+import { counted, givenTo, noneFound, withoutClosed } from "./seams/answer-names.ts";
 import { MOST_ROWS, openPages, PAGED } from "./seams/open-pages.ts";
 import { stableJson } from "../../lib/stuck-rule.ts";
-import { LOOKS_UP_MAIL, lookedUp, mailForAll } from "./seams/shared-mail.ts";
+import { LISTS_THREADS, LOOKS_UP_MAIL, NEWEST, hitUnseen, lookedUp, mailForAll, threadsForAll } from "./seams/shared-mail.ts";
 import { COUNT_PAGE, NOT_IN_THIS_CHAT, OWN_REPORTS, REPORT_REFUSED, asksFor, contentIn, countLeft, holdsContent, isWholeMail, namedIn, opensContent, refusalStands, reportOf, tellsOf, wholeMail } from "./seams/shared-open.ts";
 import type { Decision as KernelDecision, Req as AuthReq, ResourceRef, ResourceRow } from "../../kernel/src/authorize/index.ts";
 import type { EventEnvelope } from "../../packages/contracts/src/envelope.ts";
-import type { CallOpts, Ctx, Decision, EmitOpts, Logger, StepRef } from "../../packages/contracts/src/ctx.ts";
+import type { CallOpts, Ctx, Decision, EmitOpts, FieldsRef, Logger, StepRead, StepRef } from "../../packages/contracts/src/ctx.ts";
 import type { CapabilityDef, CapName, ErrorCode, EventName, TraceContext } from "../../packages/contracts/src/types.ts";
 import type { AgentGate, OpenedBy } from "./seams/agent-read.ts";
 import type { TextSource, TextWrite } from "./seams/text-source.ts";
@@ -223,6 +226,10 @@ export interface CtxSeed {
   readIn?: string | undefined;
   /** This call waits for the person because it shows words from something not everybody who gets them may open: the card says so. */
   closedWords?: boolean | undefined;
+  /** The person who allowed this held call on a card that warned it may carry words not everyone can open. */
+  yesToWords?: string | undefined;
+  /** With `yesToWords`, for a new task: the agent that wrote the words (modules/tasks/handlers/read-words.ts). */
+  wordsBy?: string | undefined;
   /** The question about this call must say that its words come from something not everyone may open. */
   carriesClosed?: boolean | undefined;
   /** The facts from memory that brought that question, as it names them. */
@@ -287,7 +294,7 @@ const askAboutWords = (seed: CtxSeed): CtxSeed => ({ ...seed, askPerson: "always
 const KEEPS_WORDS = /^(tasks|automations|templates|chat|threads|channels|forum|projects|records|journeys|skills)\./;
 /** Was an agent from outside refused for such words, and are they its person's to give (lib/closed-words.ts closedDetails)? */
 const asksAboutWords = (cap: string, seed: CtxSeed, details: unknown): boolean =>
-  seed.principal.kind === "agent" && (seed.readIn !== undefined || cap.startsWith("memory.")) && seed.approval === undefined && seed.closedWords !== true &&
+  seed.principal.kind === "agent" && (seed.readIn !== undefined || cap.startsWith("memory.") || (cap === "tasks.create" && seed.chatMode !== "never" && (details as { taskOffer?: unknown } | undefined)?.taskOffer === true)) && seed.approval === undefined && seed.closedWords !== true &&
   (details as { reason?: unknown; mayAsk?: unknown } | undefined)?.reason === "not_open_to_everyone" && (details as { mayAsk?: unknown }).mayAsk === true;
 /** An agent that may not hand in for what it read never can: whatever waits for that hand-in is ended. */
 const refusedHandIn = (cap: string, input: unknown, seed: CtxSeed, details: unknown): string | undefined => {
@@ -298,7 +305,7 @@ const refusedHandIn = (cap: string, input: unknown, seed: CtxSeed, details: unkn
 /** A refusal from a call inside another one. The outer call may have saved something by then, and a yes would run it from the start again: so this one is a plain refusal, and nobody is asked. */
 function refusedInside(e: unknown): unknown {
   const error = (e as { error?: { details?: Record<string, unknown> } } | null)?.error;
-  if (error?.details?.["mayAsk"] !== undefined) error.details = { ...error.details, mayAsk: undefined };
+  if (error?.details?.["mayAsk"] !== undefined) error.details = { ...error.details, mayAsk: undefined, taskOffer: undefined };
   return e;
 }
 /** An agent sent a request again and got back the "waiting for a person" kept from the first time. When that question was answered or taken back since, nobody can answer it any more: the agent hears so and goes on. What the call gave back is not repeated here, for some of it is for the person only. */
@@ -391,6 +398,7 @@ export interface GateHook {
     thread?: string | undefined;
     askedBy?: string | undefined;
     once?: string | undefined;
+    closedWords?: boolean | undefined;
   } | null>;
   /** How the question with this task ended: "approved", or "closed" for a no, a timeout or a drop. Undefined while it is open, or when there is none. */
   answered?(taskId: string): "approved" | "closed" | undefined;
@@ -435,6 +443,8 @@ export interface InvokeDeps {
   agentOwner?: (agentId: string) => string | undefined;
   /** Is something the agent read where it works closed now to the person it works for? Then nothing it writes for them is saved, whatever the action: its answers are held back the same way. */
   shutToAsker?: (seed: CtxSeed) => Promise<boolean>;
+  /** May somebody who can open the place these words land in not open what a step's Run read for `person`? (gateway/step-words.ts) */
+  stepReadsShut?: (seed: CtxSeed, ask: { person: string; reads: readonly (FieldsRef | StepRead["reads"][number])[]; land: WordsLand | null }) => Promise<boolean>;
   /** `factsOnly`: the action checks by itself what was read, so only the facts from memory are asked about. `inChat`: whoever reads that chat gets the words. `checkedIn`: the action itself refuses, also after a yes, what somebody who reads that chat may not open. `checkedBy`: the same for an action on a task or in memory, by its name. `from`: what goes along with them. */
   carriedWordsShut?: (seed: CtxSeed, ask: { closed: boolean; guest: boolean; chat: string; into?: string; factsOnly?: boolean; inChat?: string; checkedIn?: string; checkedBy?: string; from?: HandedOn; land: WordsLand | null; seen?: readonly string[]; post?: { cap: string; input: unknown; readers?: readonly string[] | null }; input?: unknown; counted?: (keys: readonly string[], words: readonly string[]) => void }) => Promise<WordsVerdict>;
   /** An agent's Forum post that others would read: the post as it will be written, who reads it, and the question for its person. Null: it needs no yes. It throws what the person's own post would be refused with. */
@@ -473,6 +483,10 @@ export interface InvokeDeps {
   agentGate?: AgentGate;
   /** Notes the file a Run is about to open (seams/run-reads.ts). Absent in a hand-built pipeline. */
   runReads?(runId: string, cap: string, input: unknown): Promise<void>;
+  /** Notes what a step of a Run was shown, also when a person made it: an agent's Run may have started it and hears how it went (seams/run-looked.ts). It throws when that could not be noted: then the step gets no answer. */
+  runShown?(runId: string, cap: string, about: ResourceRef | null, answer: unknown): Promise<void>;
+  /** Notes the files and folders a changing step of a Run tells about, before it runs (seams/run-looked.ts). It throws when that could not be noted: then nothing is changed. */
+  runTouches?(runId: string, cap: string, input: unknown): Promise<void>;
   /** Where text came from (kernel law 6, seams/text-source.ts): labels what is written after outside words, and marks the chat of an agent that reads it. Absent in a hand-built pipeline. */
   textSource?: TextSource;
   /** The type of a thing access knows, by its id: what a search or a list showed an agent is noted like what it opened (seams/answer-found.ts). Absent in a hand-built pipeline. */
@@ -515,10 +529,12 @@ export interface InvokeDeps {
   namedOn?(taskId: string, id: string): boolean;
   /** May this person read this chat or channel, by the chat's own rule (daemon/chat-door.ts)? */
   readsChat?(person: string, chat: { type: string; id: string | null }): boolean;
-  /** Does nobody of these people open this record with a field missing (daemon/whole-record.ts)? Without it no record counts as whole. */
+  /** Does nobody of these people open this record with a field missing (daemon/record-access.ts)? Without it no record counts as whole. */
   nothingMissing?(people: readonly string[], record: { type: string; id: string | null }, askers: readonly string[]): boolean;
   /** May this person open this mail message or Inbox conversation, by its mailboxes (seams/mail-closed.ts)? Without it both are closed. */
   mailOpen?(person: string, r: { type: string; id: string | null }): boolean;
+  /** May this person see these fields of this record (daemon/record-access.ts)? Without it a read that names fields is closed. */
+  opensFields?(person: string, id: string, fields: readonly string[], fieldsOnly?: boolean): boolean;
   /** Was this chat always this person's alone, with agents (daemon/chat-door.ts)? */
   aloneIn?(person: string, threadId: string): boolean;
   /** Every active person, from the same snapshot. Throws while it is out of date. */
@@ -1289,6 +1305,14 @@ export function createInvoke(deps: InvokeDeps): Invoke {
         if (row) await deps.audit?.({ ...row, class: "deny", reason: "not_found" });
         throw notHere(none);
       }
+      // a change to a task that waits runs as the person, past the tasks module's own check: so the words are looked at before any question about it is made
+      const change = seed.principal.kind === "agent" && seed.closedWords !== true && seed.approval === undefined ? heldChange(c.name, input) : null;
+      const shown = change === null ? "open" : ((await deps.taskWordsShut?.(change, seed)) ?? "open");
+      if (shown === "ask" && mayBeAsked(c.name) && depth === 0 && seed.actingFor?.startsWith("usr_")) return stepsFour(c, input, askAboutWords(seed), trace, depth, true, began, hid);
+      if (shown !== "open") {
+        if (row) await deps.audit?.({ ...row, class: "deny", reason: "not_open_to_everyone" });
+        throw fail("validation.precondition_failed", traceId, { message: notOpen("who could read this, so it was not saved"), details: { cap: c.name, reason: "not_open_to_everyone" } });
+      }
       if (seed.chatMode !== "never") return park(...(await answerable([c, input, { ...seed, trace }, traceId, decisionId, act, row, runAs], resource)));
       await deps.audit?.({
         class: "deny",
@@ -1587,6 +1611,16 @@ export function createInvoke(deps: InvokeDeps): Invoke {
           });
         }
       };
+      if (d.effect !== "deny" && (await stepWordsShut(deps, c, input, seed, resource))) {
+        await deps.audit?.(audit("deny", "not_open_to_everyone"));
+        throw fail("validation.precondition_failed", traceId, { message: STEP_SHUT, details: { cap: c.name, reason: "not_open_to_everyone" } });
+      }
+      // Who may open a site is never an agent's to change, with a yes or without: it hears so here, before a card is made. Where the yes makes the call run as the person (asks), the question stays.
+      // One that may not see the site (deny) gets the ordinary refusal below, so nobody learns here that it exists.
+      if (seed.principal.kind === "agent" && !asks && d.effect !== "deny" && changesWhoOpens(c.name, input, (id) => deps.siteAccess?.(id))) {
+        await deps.audit?.(audit("deny", "person_only"));
+        throw fail("permission.no_grant", traceId, { message: ONLY_ITS_OWNER_OPENS, details: { field: "access" } });
+      }
       // After reading something closed, an action that carries words to other readers (gateway/words-answered.ts, CHECKED) waits for the person's yes. A yes holds for this action on these ids, in this chat.
       // Only what the agent chose: the engine's own calls in its name (reading the model key) carry no words of its own. A yes is noted when the held call runs, one level down.
       const chosen = seed.principal.kind === "agent" && seed.origin !== "engine" && (depth === 0 || approved);
@@ -1919,6 +1953,7 @@ export function createInvoke(deps: InvokeDeps): Invoke {
 
     // the files a Run reads are noted first, so its results stay as closed as they are (seams/run-reads.ts); not noted is not read
     if (seed.run !== undefined) await deps.runReads?.(seed.run, c.name, input);
+    if (seed.run !== undefined && seed.callerModule === "steps-core" && c.effects === "write") await deps.runTouches?.(seed.run, c.name, input);
     // the read gate, before: an agent may not copy, move or send a file out of its Redacted or Not available folder (Redaction for AI)
     if (deps.agentGate) {
       const refused = await deps.agentGate.before(c.name, c.effects, input, seed, openedBy(seed, depth, approved));
@@ -2089,6 +2124,7 @@ export function createInvoke(deps: InvokeDeps): Invoke {
     let answer = finishOutput ? await finishOutput() : output;
     answer = await handBack(c, input, answer, seed, traceId, { top: depth === 0 || approved, opened: openedBy(seed, depth, approved), startedAt });
     if (noteGiven) answer = await noteGiven(answer);
+    if (seed.run !== undefined && seed.callerModule === "steps-core" && c.effects === "read") await deps.runShown?.(seed.run, c.name, resource, answer);
     // words an agent put somewhere else take what it had read along (seams/answer-reads.ts)
     const wrote = seed.principal.kind === "agent" ? seed.principal.id : seed.forAgent;
     const from = readPlace(seed);
@@ -2256,18 +2292,19 @@ export function createInvoke(deps: InvokeDeps): Invoke {
         shared = true;
         const left = (cap: string, answer: unknown, asks: boolean) => leftIn(thread, agent, asker, cap, answer, asks);
         // mail first: the other check drops the number of a list that goes on, and a search that finds only closed mail must still say none
-        const mail = await mailForAll(here, async (id) => (await deps.namedThere?.(asker, thread, id)) === "open");
-        if (mail?.answer === null && c.name !== LOOKS_UP_MAIL) {
+        const mail = await mailLeft(c, seed, depth, input, here, thread, agent, asker);
+        if (mail === null) {
           noteLeftOut(thread, agent, asker);
           throw notInThisChat(c, traceId);
         }
-        if (mail) here = mail.answer === null ? {} : counted(here as Record<string, unknown>, mail.answer as Record<string, unknown>, asksFor(input));
+        here = mail.answer;
         const less = c.name === "records.counts" ? await countedFor(seed, depth, traceId, input, (rows) => left("records.query", rows, false)) : await left(c.name, here, asksFor(input));
         if (less !== null) here = less.answer;
-        const [lessHere, lessMail] = [less?.cut === true, mail?.cut === true];
+        const [lessHere, lessMail] = [less?.cut === true, mail.cut];
         cut ||= lessHere || lessMail;
         if (lessHere || lessMail) noteLeftOut(thread, agent, asker);
       }
+      if (cut && asksFor(input)) here = noneFound(shown, here);
       if (shared && c.name === LOOKS_UP_MAIL) here = lookedUp(here);
       if (shared && isWholeMail(c.name)) {
         here = wholeMail(c.name, here, cut);
@@ -2285,13 +2322,40 @@ export function createInvoke(deps: InvokeDeps): Invoke {
     return withoutClosed(cap, answer, deps.typeOf!, (things) => deps.closedThere!(asker, thread, things.filter(others)), holdsContent, asks);
   }
 
+  /** The same for the mail in an answer: only what everybody who reads this chat may open (seams/shared-mail.ts). Null: the answer is one conversation, and that is closed to somebody. */
+  async function mailLeft(c: CapabilityDef, seed: CtxSeed, depth: number, input: unknown, answer: unknown, thread: string, agent: string, asker: string): Promise<{ answer: unknown; cut: boolean } | null> {
+    const closedMail = async (cap: string, asked: Record<string, unknown>): Promise<boolean> => {
+      try {
+        const r = await invoke(cap, asked, { ...seed, depth: depth + 1, callerCap: c.name, v: undefined });
+        return r.status !== "ok" || wholeMail(cap, r.output, (await leftIn(thread, agent, asker, cap, r.output, false))?.cut === true) === null;
+      } catch {
+        return true; // refused or not there: never open
+      }
+    };
+    const asks = asksFor(input);
+    const less = (before: unknown, after: unknown): unknown => counted(before as Record<string, unknown>, after as Record<string, unknown>, asks);
+    const mail = await mailForAll(
+      answer,
+      async (id) => (await deps.namedThere?.(asker, thread, id)) === "open",
+      (row) => (hitUnseen(input, row) ? closedMail("inbox.thread", { conversationId: row["id"], limit: NEWEST }) : Promise.resolve(false)),
+    );
+    if (c.name === LOOKS_UP_MAIL && mail) {
+      const shut = mail.answer === null || (await closedMail("mail.thread.get", { threadId: (input as { threadId?: unknown }).threadId }));
+      return shut ? { answer: {}, cut: true } : { answer: less(answer, mail.answer), cut: mail.cut };
+    }
+    if (mail?.answer === null) return null;
+    const here = mail ? less(answer, mail.answer) : answer;
+    const threads = c.name === LISTS_THREADS ? await threadsForAll(here, (threadId) => closedMail("mail.thread.get", { threadId })) : undefined;
+    return threads?.cut ? { answer: less(here, threads.answer), cut: true } : { answer: here, cut: mail?.cut === true };
+  }
+
   const pagesOf = openPages({ now, word: () => `next_${hex(16)}` });
-  /** A page of records for a chat that others read, filled with rows everybody there may open (seams/open-pages.ts). Undefined: nobody else reads it, and it is read as always.
+  /** A page of records, or of a list of mail, for a chat that others read, filled with rows everybody there may open (seams/open-pages.ts). Undefined: nobody else reads it, and it is read as always.
    *  The pages it is made of are calls inside this one, so what is done once for a call an agent makes is done here: the look at what it names, the marks on what it brought in, the note of what was read. */
   async function openRows(c: CapabilityDef, input: unknown, seed: CtxSeed, depth: number, trace: TraceContext, startedAt: number): Promise<unknown> {
-    const usual = Object.hasOwn(PAGED, c.name) ? PAGED[c.name] : undefined;
-    const reader = usual === undefined || seed.ownLook !== undefined ? undefined : readerOf(c, seed, depth);
-    if (usual === undefined || reader === undefined || !deps.closedThere || !deps.readByOthers || !deps.typeOf) return undefined;
+    const list = Object.hasOwn(PAGED, c.name) ? PAGED[c.name] : undefined;
+    const reader = list === undefined || seed.ownLook !== undefined ? undefined : readerOf(c, seed, depth);
+    if (list === undefined || reader === undefined || !deps.closedThere || !deps.readByOthers || !deps.typeOf) return undefined;
     const { agent, asker, places } = reader;
     const shared: string[] = [];
     for (const thread of places) if (await deps.readByOthers({ ...seed, actingFor: asker }, thread)) shared.push(thread);
@@ -2306,8 +2370,9 @@ export function createInvoke(deps: InvokeDeps): Invoke {
     const { cursor, offset, limit, idempotencyKey: _key, ...asked } = input as { cursor?: string; offset?: number; limit?: number; idempotencyKey?: string };
     const cut = new Set<string>();
     const got = await pagesOf({
+      list,
       about: stableJson([agent, asker, seed.space, c.name, asked, limit ?? null, offset ?? null]),
-      limit: Math.max(1, Math.min(Math.trunc(limit ?? usual), MOST_ROWS)),
+      limit: Math.max(1, Math.min(Math.trunc(limit ?? list.usual), MOST_ROWS)),
       offset: Math.max(0, Math.trunc(offset ?? 0)),
       cursor,
       page: async (size, from) => {
@@ -2318,9 +2383,11 @@ export function createInvoke(deps: InvokeDeps): Invoke {
       left: async (rows) => {
         let here = rows;
         for (const thread of shared) {
-          const less = await leftIn(thread, agent, asker, c.name, here, false);
-          if (less?.cut) cut.add(thread);
-          here = less?.answer ?? here;
+          const mail = await mailLeft(c, seed, depth, input, here, thread, agent, asker);
+          if (mail === null) throw notInThisChat(c, traceId);
+          const less = await leftIn(thread, agent, asker, c.name, mail.answer, false);
+          if (mail.cut || less?.cut) cut.add(thread);
+          here = less?.answer ?? mail.answer;
         }
         return here;
       },
@@ -2358,7 +2425,8 @@ export function createInvoke(deps: InvokeDeps): Invoke {
   }
 
   /** May this person open it, on their own grants? For mail the mailbox decides too. Every check here on who reads an agent's words asks this, so none can forget the mailbox. */
-  function mayOpen(p: string, action: Parameters<typeof deps.authorize>[0]["action"], resource: { type: string; id: string | null }): boolean {
+  function mayOpen(p: string, action: Parameters<typeof deps.authorize>[0]["action"], resource: FieldsRef): boolean {
+    if (resource.fields) return resource.id !== null && deps.opensFields?.(p, resource.id, resource.fields, resource.fieldsOnly) === true;
     return deps.authorize({ principal: p, action, resource, now: now() }).effect === "allow" && (!isMail(resource) || deps.mailOpen?.(p, resource) === true);
   }
 
@@ -2658,6 +2726,8 @@ export function createInvoke(deps: InvokeDeps): Invoke {
               message: "That approval cannot resume this call.",
               details: { cap: name },
             });
+          if (original.closedWords === true && (await lostSight(deps.taskWordsShut, seed.space, original)))
+            throw fail("permission.no_grant", trace.traceId, { message: GONE_SINCE, details: { cap: name, reason: "not_open_to_everyone" } });
           base = {
             ...seed,
             principal: original.principal,
@@ -2666,6 +2736,8 @@ export function createInvoke(deps: InvokeDeps): Invoke {
             thread: original.thread,
             readIn: undefined,
             closedWords: undefined,
+            yesToWords: original.closedWords === true && seed.principal.kind === "person" ? seed.principal.id : undefined,
+            wordsBy: original.closedWords === true && (name as string).startsWith("tasks.") ? original.askedBy : undefined,
             askedBy: original.askedBy,
             once: original.once,
             approvedBy: seed.principal.kind === "person" ? seed.principal.id : undefined,
@@ -2797,6 +2869,8 @@ export function createInvoke(deps: InvokeDeps): Invoke {
       seal: svc.seal ?? { seal: unavailable("seal"), unseal: unavailable("seal") },
       ...(svc.blobs ? { blobs: svc.blobs } : {}),
       ...(seed.approvedBy ? { approvedBy: seed.approvedBy } : {}),
+      ...(seed.yesToWords ? { yesToWords: seed.yesToWords } : {}),
+      ...(seed.wordsBy ? { wordsBy: seed.wordsBy } : {}),
       ...(seed.postsWide ? { postsWide: true } : {}),
       ...(svc.keys && (c.name === "gate.keys.list" || c.name === "gate.keys.release") ? { keys: svc.keys } : {}),
       ...(svc.readAs ? { readAs: svc.readAs } : {}),

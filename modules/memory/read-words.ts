@@ -2,7 +2,8 @@
 // the words were made from is kept with the fact or page: an agent in a new chat that reads them knows it too. A person who writes or moves memory themselves is never stopped: they know what they show.
 // The same rule as for tasks (modules/tasks/handlers/read-words.ts).
 import { notePlaces, peekReads, readPlace } from "../../host/src/seams/answer-reads.ts";
-import { keepHanded, keepReads, keptReads, perAsker } from "../../host/src/seams/answer-kept.ts";
+import { keepHanded, keepReads, keptReads, perAsker, unseenFrom, unseenKept } from "../../host/src/seams/answer-kept.ts";
+import type { Unseen } from "../../host/src/seams/answer-kept.ts";
 import { asGiven } from "../../host/src/seams/answer-names.ts";
 import { behindLines, closedInChat, noteSources } from "../../host/src/seams/made-from.ts";
 import { besidesItself } from "../../lib/answer-closed.ts";
@@ -12,7 +13,7 @@ import { loadFact, raise, rowsOf, str } from "./projections.ts";
 import { wordsOf } from "./stands-in.ts";
 import type { Db, Fact, Layer, MemCtx } from "./projections.ts";
 
-export type Read = { type: string; id: string | null; person: string; others?: boolean; opened?: boolean };
+export type Read = { type: string; id: string | null; fields?: readonly string[]; person: string; others?: boolean; opened?: boolean; unseen?: Unseen };
 export type Kept = { kind: "fact" | "page"; id: string };
 /** Who will read the words: a layer, or the chat they are kept for. `owner`: the person of a person layer. */
 export interface Target {
@@ -33,7 +34,7 @@ function asking(ctx: MemCtx): { agent: string; asker: string; place: string } | 
 }
 
 const readByStep = (ctx: MemCtx): Read[] =>
-  (ctx.stepRead ?? []).flatMap(({ person, reads }) => reads.map((r) => ({ type: r.type, id: r.id, person })));
+  (ctx.stepRead ?? []).flatMap(({ person, reads }) => reads.map((r) => ({ ...r, person })));
 
 /** What the agent has read in this chat, or for the step of an automation that makes this call. */
 export function readNow(ctx: MemCtx): Read[] {
@@ -57,11 +58,12 @@ export function sourcesOf(db: Db, of: readonly Kept[]): Read[] {
   for (const k of of)
     for (const r of rowsOf(
       db,
-      "SELECT resource_type, resource_id, person FROM memory_read WHERE kind = ? AND id = ?",
+      "SELECT resource_type, resource_id, person, unseen FROM memory_read WHERE kind = ? AND id = ?",
       k.kind,
       k.id,
     )) {
-      const read: Read = { type: str(r["resource_type"]), id: str(r["resource_id"]) || null, person: str(r["person"]) };
+      const person = str(r["person"]);
+      const read: Read = { type: str(r["resource_type"]), id: str(r["resource_id"]) || null, person, ...unseenFrom(person, r["unseen"] as string | null) };
       out.set(JSON.stringify(read), read);
     }
   return [...out.values()];
@@ -71,15 +73,15 @@ export function sourcesOf(db: Db, of: readonly Kept[]): Read[] {
 export function keepSources(ctx: MemCtx, to: Kept, from: readonly Kept[] = [], reads: readonly Read[] = []): void {
   const a = asking(ctx);
   const own = a === null ? [] : readIn(a.place, a.agent);
-  for (const r of [...own, ...readByStep(ctx), ...sourcesOf(ctx.db, from), ...reads])
+  for (const r of [...own, ...readByStep(ctx), ...sourcesOf(ctx.db, from), ...reads]) {
+    const at = [to.kind, to.id, r.type, r.id ?? "", r.person];
+    const had = rowsOf(ctx.db, "SELECT unseen FROM memory_read WHERE kind = ? AND id = ? AND resource_type = ? AND resource_id = ? AND person = ?", ...at)[0];
     ctx.db.run(
-      "INSERT OR IGNORE INTO memory_read (kind, id, resource_type, resource_id, person) VALUES (?, ?, ?, ?, ?)",
-      to.kind,
-      to.id,
-      r.type,
-      r.id ?? "",
-      r.person,
+      "INSERT INTO memory_read (kind, id, resource_type, resource_id, person, unseen) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (kind, id, resource_type, resource_id, person) DO UPDATE SET unseen = excluded.unseen",
+      ...at,
+      unseenKept(r, r.person, had?.["unseen"] as string | null | undefined),
     );
+  }
 }
 
 export function forgetSources(db: Db, of: Kept): void {

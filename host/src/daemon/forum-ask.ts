@@ -25,5 +25,5 @@ function people(ids: readonly string[], person: string, nameOf: (id: string) => 
 export function forumAsk(w: WiderPost, person: string, nameOf: (id: string) => string): string {
   const who = w.readers === null ? "everyone who works here" : people(w.readers, person, nameOf, w.topic ? Infinity : MOST);
   const at = w.topic ? `in the ${w.topic.isNew ? "new " : ""}Forum topic ${quoted(w.topic.name)}` : w.project !== undefined ? `in the Forum of the project ${quoted(w.project)}` : "in the Forum";
-  return `Post this ${at}, for ${who}`;
+  return `Post this ${w.input["postId"] === undefined ? "" : "reply "}${at}, for ${who}`;
 }

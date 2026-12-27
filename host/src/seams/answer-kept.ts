@@ -10,26 +10,38 @@ export interface KeptRead {
   askers: string[];
   /** Which of them could open it themselves when it was read (1): such a thing is asked about again before each answer, for it can be closed to them later. 2: it was thrown away while they still could. */
   opened: Record<string, Opened>;
+  /** Of a record: the fields each of them did not see when it was read. Somebody who is not in it: not known. */
+  unseen?: Unseen;
 }
+export type Unseen = Readonly<Record<string, readonly string[]>>;
 export type Opened = 0 | 1 | 2;
 type Thing = { type: string; id: string | null };
 /** May this person open it now, by themselves? */
 export type Opens = (person: string, r: Thing) => boolean;
+/** What the server knows of the fields of a record. */
+export interface Fields {
+  /** The fields this person does not see now. Null: it can not be told. */
+  unseenBy(person: string, id: string): readonly string[] | null;
+  /** Do they see all of it that the agent may know? */
+  seesAll(person: string, r: Thing & { askers?: readonly string[]; unseen?: Unseen }): boolean;
+}
 /** past this a chat read too much to list: one marker makes every check treat it as unknown, which never shares */
 const MAX_PER_CHAT = 1_000;
 const MAX_MEMORY_CHATS = 2_000;
 
 type Note = { thread: string; agent: string; asker: string; resource: { type: string; id: string | null } };
-type Row = { type: string; id: string; asker: string; cleared: number; opened?: Opened };
+type Row = { type: string; id: string; asker: string; cleared: number; opened?: Opened; unseen?: string | null };
 
 let db: RawDb | null = null;
 let opens: Opens | null = null;
+let fields: Fields | null = null;
 const memory = new Map<string, Map<string, Row>>();
 
 /** The server hands over modules.db at boot (and takes it back when it stops). */
-export function keepReadsIn(to: RawDb | null, who: Opens | null = null): void {
+export function keepReadsIn(to: RawDb | null, who: Opens | null = null, what: Fields | null = null): void {
   db = to;
   opens = who;
+  fields = what;
   memory.clear();
 }
 
@@ -46,14 +58,34 @@ function opensNow(person: string, r: Thing): boolean | null {
 /** To be asked about again later? Not known counts as yes. */
 const marked = (asker: string, r: Thing): Opened => (opens !== null && asker !== "" && !isHanded(r) && !NOT_ASKED.has(nameless(r).type) && opensNow(asker, r) !== false ? 1 : 0);
 
-/** Is one of these closed to this person now? Not known counts as closed. */
-export const shutNow = (person: string, reads: readonly (Thing & { others?: boolean; opened?: boolean })[]): boolean =>
-  reads.some((r) => (r.others === true || r.opened === true) && (nameless(r).type === "skill" || opensNow(person, r) !== true));
+/** The fields of a record this person does not see at this moment, to be kept with the read: a field hidden from them later is one the agent still knows. Not known now: none, so all of it counts as read. */
+function unseenNow(person: string, r: Thing): readonly string[] | null {
+  const own = nameless(r);
+  if (fields === null || person === "" || own.type !== "record" || own.id === null) return null;
+  try {
+    return fields.unseenBy(person, own.id) ?? [];
+  } catch {
+    return []; // access is being read again: not known
+  }
+}
+function seesAllNow(person: string, r: Thing & { askers?: readonly string[]; unseen?: Unseen }): boolean {
+  const own = nameless(r);
+  if (fields === null || own.type !== "record") return true;
+  try {
+    return fields.seesAll(person, { ...r, ...own });
+  } catch {
+    return false;
+  }
+}
+
+/** Is one of these closed to this person now, or a field of it that the agent knows? Not known counts as closed. */
+export const shutNow = (person: string, reads: readonly (Thing & { others?: boolean; opened?: boolean; askers?: readonly string[]; unseen?: Unseen })[]): boolean =>
+  reads.some((r) => (r.others === true || r.opened === true) && (nameless(r).type === "skill" || opensNow(person, r) !== true || !seesAllNow(person, r)));
 
 const rowsOf = (thread: string, agent: string): Row[] =>
   db
     ? (db.all(
-        "SELECT resource_type AS type, resource_id AS id, asker, cleared, opened FROM host_agent_read WHERE thread = ? AND agent = ?",
+        "SELECT resource_type AS type, resource_id AS id, asker, cleared, opened, unseen FROM host_agent_read WHERE thread = ? AND agent = ?",
         thread,
         agent,
       ) as Row[])
@@ -62,10 +94,32 @@ const rowsOf = (thread: string, agent: string): Row[] =>
 /** Two notes of one read: still to be asked about when either says so. */
 const both = (a: Opened, b: Opened): Opened => (a === 1 || b === 1 ? 1 : a === 2 || b === 2 ? 2 : 0);
 
+/** Two notes of one read: only a field unseen both times was never read. Known only once: the other time may have shown any of them, so none. */
+export const unseenBoth = (a: readonly string[] | undefined, b: readonly string[] | undefined): readonly string[] | undefined => (a && b ? a.filter((f) => b.includes(f)) : a || b ? [] : undefined);
+const list = (kept: string | null | undefined): string[] | undefined => (kept ? (JSON.parse(kept) as string[]) : undefined);
+/** The same for lists as a table keeps them. `had`: what it kept already; undefined: this was not read before. */
+const neverSeen = (now: string | null | undefined, had: string | null | undefined): string | null => {
+  const left = had === undefined ? list(now) : unseenBoth(list(now), list(had));
+  return left ? JSON.stringify(left) : null;
+};
+/** What a table keeps of the fields this person did not see, beside words made from a read. A field that was read by its name is no longer one of them. */
+export function unseenKept(r: { fields?: readonly string[]; unseen?: Unseen }, person: string, had: string | null | undefined): string | null {
+  const [now, named] = [r.unseen?.[person], r.fields];
+  if (named?.includes("*")) return "[]";
+  // only these fields were read: beside what was kept, that says nothing of the others
+  const left = neverSeen(now ? JSON.stringify(now) : named && had, had);
+  return left === null || !named ? left : JSON.stringify(list(left)!.filter((f) => !named.includes(f)));
+}
+/** And read back. Nothing kept: not known. */
+export const unseenFrom = (person: string, kept: string | null | undefined): { unseen?: Unseen } => (kept ? { unseen: { [person]: list(kept)! } } : {});
+
 function put(thread: string, agent: string, row: Row): void {
   if (db) {
+    const had = row.unseen
+      ? (db.all("SELECT unseen FROM host_agent_read WHERE thread = ? AND agent = ? AND resource_type = ? AND resource_id = ? AND asker = ?", thread, agent, row.type, row.id, row.asker) as Array<{ unseen: string | null }>)[0]
+      : undefined;
     db.run(
-      "INSERT INTO host_agent_read (thread, agent, resource_type, resource_id, asker, cleared, opened) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (thread, agent, resource_type, resource_id, asker) DO UPDATE SET cleared = MIN(cleared, excluded.cleared), opened = CASE WHEN opened = 1 OR excluded.opened = 1 THEN 1 ELSE MAX(opened, excluded.opened) END",
+      "INSERT INTO host_agent_read (thread, agent, resource_type, resource_id, asker, cleared, opened, unseen) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (thread, agent, resource_type, resource_id, asker) DO UPDATE SET cleared = MIN(cleared, excluded.cleared), opened = CASE WHEN opened = 1 OR excluded.opened = 1 THEN 1 ELSE MAX(opened, excluded.opened) END, unseen = CASE WHEN excluded.unseen IS NULL AND unseen IS NOT NULL THEN '[]' ELSE excluded.unseen END",
       thread,
       agent,
       row.type,
@@ -73,6 +127,7 @@ function put(thread: string, agent: string, row: Row): void {
       row.asker,
       row.cleared,
       row.opened ?? 0,
+      neverSeen(row.unseen, had?.unseen),
     );
     return;
   }
@@ -84,11 +139,11 @@ function put(thread: string, agent: string, row: Row): void {
     memory.set(k, m);
   }
   const at = `${row.type} ${row.id} ${row.asker}`;
-  m.set(at, { ...row, cleared: Math.min(row.cleared, m.get(at)?.cleared ?? 1), opened: both(row.opened ?? 0, m.get(at)?.opened ?? 0) });
+  m.set(at, { ...row, cleared: Math.min(row.cleared, m.get(at)?.cleared ?? 1), opened: both(row.opened ?? 0, m.get(at)?.opened ?? 0), unseen: neverSeen(row.unseen, m.get(at)?.unseen) });
 }
 
-/** Keep reads. Answers the ones the chat did not hold before, as `type:id`. `opened`: the person could open it when it was read first, somewhere else. */
-export function keepReads(n: Omit<Note, "resource">, reads: readonly (Note["resource"] & { opened?: boolean })[], cleared: boolean): Set<string> {
+/** Keep reads. Answers the ones the chat did not hold before, as `type:id`. `opened`, `unseen`: as it was when it was read first, somewhere else. */
+export function keepReads(n: Omit<Note, "resource">, reads: readonly (Note["resource"] & { opened?: boolean; unseen?: Unseen })[], cleared: boolean): Set<string> {
   const rows = rowsOf(n.thread, n.agent);
   const had = new Set(rows.map((r) => `${r.type}:${r.id}`));
   const fresh = new Set<string>();
@@ -109,7 +164,8 @@ export function keepReads(n: Omit<Note, "resource">, reads: readonly (Note["reso
       room[sort] -= 1;
       fresh.add(at);
     }
-    put(n.thread, n.agent, { type: r.type, id: r.id ?? "", asker: n.asker, cleared: cleared ? 1 : 0, opened: r.opened === true ? 1 : marked(n.asker, r) });
+    const unseen = r.unseen?.[n.asker] ?? unseenNow(n.asker, r);
+    put(n.thread, n.agent, { type: r.type, id: r.id ?? "", asker: n.asker, cleared: cleared ? 1 : 0, opened: r.opened === true ? 1 : marked(n.asker, r), unseen: unseen && JSON.stringify(unseen) });
   }
   return fresh;
 }
@@ -155,7 +211,7 @@ export function linkReads(a: string, b: string): void {
 /** Words were put somewhere else: that place now holds what their writer had read, for whoever works there. One way only, as it stands now. */
 export function handOn(from: string, agent: string, to: string, except?: ReadonlySet<string>): void {
   if (from === to) return;
-  for (const r of everyKept(from, agent).filter((x) => !except?.has(`${x.type}:${x.id ?? ""}`))) for (const asker of r.askers) put(to, "", { type: r.type, id: r.id ?? "", asker, cleared: 0, opened: r.opened[asker] ?? 0 });
+  for (const r of everyKept(from, agent).filter((x) => !except?.has(`${x.type}:${x.id ?? ""}`))) for (const asker of r.askers) put(to, "", { type: r.type, id: r.id ?? "", asker, cleared: 0, opened: r.opened[asker] ?? 0, unseen: r.unseen?.[asker] ? JSON.stringify(r.unseen[asker]) : null });
 }
 
 /** A chat that starts with words of another one (a copy, or one carried on from a message) holds all that agents had read there. What is read in it later stays its own. */
@@ -173,12 +229,19 @@ function kinOf(thread: string): string[] {
 
 const allRowsOf = (thread: string): Row[] =>
   db
-    ? (db.all("SELECT resource_type AS type, resource_id AS id, asker, cleared, opened FROM host_agent_read WHERE thread = ?", thread) as Row[])
+    ? (db.all("SELECT resource_type AS type, resource_id AS id, asker, cleared, opened, unseen FROM host_agent_read WHERE thread = ?", thread) as Row[])
     : [...memory].flatMap(([k, m]) => (k.startsWith(`${thread} `) ? [...m.values()] : []));
 
 /** A thing kept, once for each person it was read for. */
-export const perAsker = (r: KeptRead): Array<Thing & { person: string; opened?: boolean }> =>
-  r.askers.map((person) => ({ type: r.type, id: r.id, person, ...(r.opened[person] === 1 ? { opened: true } : {}) }));
+export const perAsker = (r: KeptRead): Array<Thing & { person: string; opened?: boolean; unseen?: Unseen }> =>
+  r.askers.map((person) => ({ type: r.type, id: r.id, person, ...(r.opened[person] === 1 ? { opened: true } : {}), ...(r.unseen?.[person] ? { unseen: { [person]: r.unseen[person] } } : {}) }));
+
+/** The same thing, now given to `asker` in words: the agent knows of it what the person it was read for saw. Not known what somebody else saw: all of it. */
+export function givenTo(asker: string, r: ReturnType<typeof perAsker>[number]): Thing & { opened?: boolean; unseen?: Unseen } {
+  const own = r.person === asker;
+  const unseen = nameless(r).type === "record" ? (r.unseen?.[r.person] ?? (own ? undefined : [])) : undefined;
+  return { type: r.type, id: r.id, ...(own && r.opened ? { opened: true } : {}), ...(unseen ? { unseen: { [asker]: unseen } } : {}) };
+}
 
 function rowsAbout(id: string): Array<{ row: Row; set: (to: Opened) => void }> {
   if (db) {
@@ -214,10 +277,14 @@ function everyKept(thread: string, agent: string): KeptRead[] {
     if (r.type === KIN) continue;
     const at = `${r.type} ${r.id}`;
     const have = out.get(at);
-    if (!have) out.set(at, { type: r.type, id: r.id === "" ? null : r.id, cleared: r.cleared === 1, askers: [r.asker], opened: { [r.asker]: r.opened ?? 0 } });
+    const kept = have?.unseen?.[r.asker];
+    const unseen = neverSeen(r.unseen, have?.askers.includes(r.asker) ? (kept ? JSON.stringify(kept) : null) : undefined);
+    const known = unseen === null ? {} : { unseen: { ...have?.unseen, [r.asker]: JSON.parse(unseen) as string[] } };
+    if (!have) out.set(at, { type: r.type, id: r.id === "" ? null : r.id, cleared: r.cleared === 1, askers: [r.asker], opened: { [r.asker]: r.opened ?? 0 }, ...known });
     else {
       have.cleared = have.cleared && r.cleared === 1;
       have.askers.push(r.asker);
+      Object.assign(have, known);
       have.opened[r.asker] = both(have.opened[r.asker] ?? 0, r.opened ?? 0);
     }
   }

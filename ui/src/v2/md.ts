@@ -4,7 +4,7 @@
 import { highlight } from "../stream/highlight.ts";
 import { createIncrementalMarkdown } from "../stream/markdown.ts";
 import type { Block, Inline } from "../stream/markdown.ts";
-import { MOST_PRESSED, canPress, plainChoice } from "../../../lib/choices.ts";
+import { MOST_PRESSED, canPress, bare, plainChoice } from "../../../lib/choices.ts";
 import { esc, safeHref, stripBidi } from "./esc.ts";
 import { h, materialize } from "./room/vnode.ts";
 import type { VNode } from "./room/vnode.ts";
@@ -116,10 +116,13 @@ function block(b: Block, o: MdOptions): VNode {
     case "img": return h("p", null, link(b.src, [stripBidi(b.alt) || "Picture"]));
     case "fn": return h("p", { cls: "fn" }, h("sup", null, stripBidi(b.id)), " ", inline(b.inline, o));
     case "hr": return h("hr", null);
-    case "choices":
-      if (o.choose && b.options.length <= MOST_PRESSED && b.options.every(canPress))
-        return h("div", { cls: "nxts", attrs: { role: "group", "aria-label": "Options" } }, b.options.map(plainChoice).map((t) => h("button", { cls: "nxt", act: "pick-option", data: { text: t }, attrs: { type: "button" } }, t)));
-      return h("ul", null, b.options.map((t) => h("li", null, plainChoice(t))));
+    case "choices": {
+      const shown = b.options.map(plainChoice);
+      const differ = new Set(shown.map(bare)).size === shown.length; // two people of one name read the same, and a press could mean either
+      if (o.choose && b.options.length <= MOST_PRESSED && b.options.every(canPress) && differ)
+        return h("div", { cls: "nxts", attrs: { role: "group", "aria-label": "Options" } }, shown.map((t) => h("button", { cls: "nxt", act: "pick-option", data: { text: t }, attrs: { type: "button" } }, t)));
+      return h("ul", null, shown.map((t) => h("li", null, t)));
+    }
     case "math": return code("", b.text, o);
     case "mermaid": return o.code?.("mermaid", b.text, b.closed) ?? code("mermaid", b.text, o);
     case "chart": return o.code?.("chart", b.text, b.closed) ?? code("chart", b.text, o);

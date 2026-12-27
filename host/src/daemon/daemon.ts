@@ -6,7 +6,7 @@ import { strangersElsewhere } from "../gateway/chat-words.ts";
 import { insidePass } from "./pass-context.ts";
 import { outsideChats } from "../../../lib/text-from.ts";
 import { alsoShown, foldersOver, pagesShowing, showsOutside } from "../../../lib/page-files.ts";
-import { fillMakers, makerOf } from "./makers.ts";
+import { fillMakers, makerReader } from "./makers.ts";
 import { sitesAsHost } from "../seams/sites-as-host.ts";
 import { WORK_WITHOUT_ASKING, chainMode, levelChain } from "../../../lib/chat-mode.ts";
 import type { ModeRow } from "../../../lib/chat-mode.ts";
@@ -443,7 +443,6 @@ import type { OwnPlaceAgent } from "../gateway/principals.ts";
 import { liveGrants, pendingHomeChanges } from "../gateway/agent-homes.ts";
 import { letInByName, namedChanges } from "../gateway/task-named.ts";
 import { aloneInOf, chatDoor, readsChatOf } from "./chat-door.ts";
-import { nothingMissing as missingNothing } from "./whole-record.ts";
 import { closedBoxes, isMail, mailOpen as mailOpenIn } from "../seams/mail-closed.ts";
 import type { LetsIn } from "./chat-door.ts";
 import { fromStored, toNew } from "./commit.ts";
@@ -460,6 +459,8 @@ import { createViewAs } from "./view-as.ts";
 import { createRecordAccess } from "./record-access.ts";
 import { createAgentGate } from "../seams/agent-read.ts";
 import { createRunReads } from "../seams/run-reads.ts";
+import { shownTo, touchedBy } from "../seams/run-looked.ts";
+import type { FieldsRef } from "../../../packages/contracts/src/ctx.ts";
 import { privateFiling } from "../seams/private-filing.ts";
 import { createArchivedGuard } from "./archived-guard.ts";
 import { createProjectAbove } from "./project-above.ts";
@@ -498,6 +499,7 @@ import { coerceQuery } from "./query.ts";
 import type { PropSchema } from "./query.ts";
 import { openDb, readLogMeta } from "./sqlite.ts";
 import { handedIn, keepReadsIn } from "../seams/answer-kept.ts";
+import type { Unseen } from "../seams/answer-kept.ts";
 import { openInviteHashes } from "./invite-hashes.ts";
 import { bindSpacePorts, unbindSpacePorts } from "./module-ports.ts";
 import type { HostDb } from "./sqlite.ts";
@@ -2036,9 +2038,9 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   let prepareSinceIndexes: () => Promise<void> = async () => {};
   let searchScrub: Promise<void> = Promise.resolve();
   let startupWork: () => Promise<void> = async () => {};
-  // a helper is held to its makers: access asks the agent record who made it, at each question
+  // a helper is held to its makers: access asks the agent record who made it (makers.ts keeps the answer for a moment)
   const access = createAccess(
-    (agentId) => (db ? makerOf(db, agentId) : undefined),
+    makerReader(() => db ?? undefined),
     (automationId) => (db ? automationOwnerOf(db, automationId) : undefined),
   );
   // Declared with access, not further down: the gate asks for it while the Space is still starting (a webhook left pending by a crash is sent then).
@@ -2300,14 +2302,6 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   const mailOpen = (person: string, r: { type: string; id: string | null }): boolean =>
     !staleFor(person) &&
     mailOpenIn(db!, (p, box) => authorize(access.snap, { principal: p, action: { perm: null, level: "view" }, resource: box, now: now() }).effect === "allow", person, r);
-  /** Does nobody of these people open this record with a field missing (whole-record.ts)? A check that can not run says no. */
-  const nothingMissing = (people: readonly string[], record: { type: string; id: string | null }, askers: readonly string[]): boolean => {
-    try {
-      return connectorTables !== null && ![...people, ...askers].some(staleFor) && missingNothing({ db: connectorTables, snap: access.snap, now: now() }, people, record.id, askers);
-    } catch {
-      return false;
-    }
-  };
   let chatAlone: ((person: string, threadId: string) => boolean) | null = null;
   const aloneIn = (person: string, threadId: string): boolean => chatAlone?.(person, threadId) === true;
   /** Every active person, for a check that must hold for all of them. A list that is out of date can miss somebody, so it is no answer. */
@@ -2321,8 +2315,21 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   const members = (): string[] =>
     everyone().filter((p) => access.snap.info(p)?.guest === false && authorize(access.snap, { principal: p, action: { perm: null, level: "view" }, resource: { type: "space", id: space }, now: now() }).effect === "allow");
   /** May this person open it, on their own grants? For mail the mailbox decides too. */
-  const mayOpen = (p: string, action: Parameters<typeof authorize>[1]["action"], resource: Parameters<typeof authorize>[1]["resource"]): boolean =>
-    authorize(access.snap, { principal: p, action, resource, now: now() }).effect === "allow" && (!isMail(resource) || mailOpen(p, resource));
+  let opensFields: ReturnType<typeof createRecordAccess>["opensFields"] = () => false;
+  let missesNothing: ReturnType<typeof createRecordAccess>["nothingMissing"] = () => false;
+  let unseenBy: ReturnType<typeof createRecordAccess>["unseenBy"] = () => null;
+  /** Does nobody of these people open this record with a field missing (record-access.ts)? A check that can not run says no. */
+  const nothingMissing = (people: readonly string[], record: { type: string; id: string | null; unseen?: Unseen }, askers: readonly string[]): boolean => {
+    try {
+      return record.id !== null && ![...people, ...askers].some(staleFor) && missesNothing(people, record.id, askers, record.unseen);
+    } catch {
+      return false;
+    }
+  };
+  const mayOpen = (p: string, action: Parameters<typeof authorize>[1]["action"], resource: FieldsRef): boolean =>
+    resource.fields
+      ? resource.id !== null && opensFields(p, resource.id, resource.fields, resource.fieldsOnly)
+      : authorize(access.snap, { principal: p, action, resource, now: now() }).effect === "allow" && (!isMail(resource) || mailOpen(p, resource));
   const saveReach: MoveReach = {
     everyone,
     members,
@@ -2451,6 +2458,9 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       keepReadsIn(db, (p, r) => {
         if (staleFor(p)) throw new Error("access is being read again");
         return mayOpen(p, { perm: null, level: "view" }, r) && ((r.type !== "thread" && r.type !== "channel") || readsChat(p, r));
+      }, {
+        unseenBy: (p, id) => (staleFor(p) ? null : unseenBy(p, id)),
+        seesAll: (p, r) => nothingMissing([p], r, r.askers ?? [p]),
       });
       closers.push(() => keepReadsIn(null));
       const owed = createOwedEvents({
@@ -3094,6 +3104,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       };
       const runsHost = createRunsHost({
         call: (n, i, as) => hookRunner.call(n, i, as),
+        typeOf: (id) => access.snap.resource(id)?.type,
         log: (msg, attrs) => sink.log({ space: spaceId, level: 40, msg, place: "runs", attrs }),
       });
       closers.push(() => runsHost.settle(5_000));
@@ -3999,7 +4010,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                 holdState: (taskId) => (db?.all("SELECT state FROM gate_holds WHERE task_id = ?", taskId)[0] as { state: string } | undefined)?.state,
                 hold: (id) => {
                   const r = db?.all(
-                    "SELECT state, principal_kind, principal_id, acting_for, run_id, thread_id, payload_hash, json_extract(asked_by, '$.id') AS asked_by, json_extract(step, '$.once') AS once FROM gate_holds WHERE id = ?",
+                    "SELECT state, principal_kind, principal_id, acting_for, run_id, thread_id, payload_hash, json_extract(asked_by, '$.id') AS asked_by, json_extract(step, '$.once') AS once, json_extract(rule, '$.closedWords') AS closed_words FROM gate_holds WHERE id = ?",
                     id,
                   )[0] as
                     | {
@@ -4011,6 +4022,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                         thread_id: string | null;
                         asked_by: string | null;
                         once: string | null;
+                        closed_words: number | null;
                         payload_hash: string;
                       }
                     | undefined;
@@ -4021,6 +4033,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                         principalId: r.principal_id,
                         askedBy: r.asked_by ?? undefined,
                         once: r.once ?? undefined,
+                        closedWords: r.closed_words === 1,
                         actingFor: r.acting_for ?? undefined,
                         run: r.run_id ?? undefined,
                         thread: r.thread_id ?? undefined,
@@ -4160,6 +4173,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         members,
         readsChat,
         mailOpen,
+        opensFields: (...a) => opensFields(...a),
         nothingMissing,
         aloneIn,
         membership: (principal, actingFor) =>
@@ -4226,6 +4240,11 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           (await hookRunner.call("runs.shut_to_me", { runId }, behindCall(who))) === true,
         // the read gate (Redaction for AI): every call an agent is behind hands back the redacted rendition of a file, or a refusal
         runReads: createRunReads((n, i) => hookRunner.call(n, i)),
+        runTouches: async (runId, cap, input) => {
+          const things = touchedBy(cap, input, (id) => access.snap.resource(id)?.type);
+          if (things.length > 0) await hookRunner.call("runs.note_looked", { runId, things });
+        },
+        runShown: async (runId, cap, about, answer) => void (await hookRunner.call("runs.note_looked", { runId, things: shownTo(cap, about, answer, (id) => access.snap.resource(id)?.type) })),
         agentGate: createAgentGate({
           call: (n, i) => hookRunner.call(n, i),
           filing: privateFiling(opensTask),
@@ -4288,6 +4307,11 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           // the quick look first: it also counts what the exact rule lets through (a team agent's own browser), never less
           if (place === undefined || asker === undefined || !shutTo(place, agent, asker)) return false;
           return (await hookRunner.call("tasks.words_shut", { taskIds: [], to: [{ kind: "person", id: asker }], place, agent, asker, seen: [`agent:${agent}`] }, behindCall(seed))) !== "open";
+        },
+        stepReadsShut: async (seed, { person, reads, land }) => {
+          const under = Object.fromEntries([...(land?.places ?? []), ...reads].flatMap((p) => (p.id === null || !(p.type === "file" || p.type === "folder") ? [] : [[p.id, foldersOver(db!, p.id)]])));
+          const agent = seed.step?.chosen?.agentId ?? seed.step?.wrote?.agentId ?? "";
+          return (await hookRunner.call("tasks.words_shut", { taskIds: [], to: [], company: true, land: withPages(land, (id) => pagesShowing(db!, id)), under, agent, asker: person, reads }, { principal: { kind: "person", id: person } })) !== "open";
         },
         carriedWordsShut: async (seed, ask) => {
           const { id: agent } = seed.principal;
@@ -5889,6 +5913,9 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         fresh: () => !accessStale,
         rows: { all: (sql, ...a) => spaceStore.open().tx.all(sql, ...a) },
       });
+      opensFields = eventRecordAccess.opensFields;
+      missesNothing = eventRecordAccess.nothingMissing;
+      unseenBy = eventRecordAccess.unseenBy;
       dispatchSystem = system;
       // The connectors that ship with the server (Google, Microsoft, Stripe, HubSpot...) are resources in the access projection so that a connection can be made under one: connections.create
       // authorizes against its connector, and without this every built-in connector answered "not found" to everyone. A connector someone writes becomes a resource when it is created

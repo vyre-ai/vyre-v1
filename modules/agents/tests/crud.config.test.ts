@@ -3,6 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { handlers, consumers } from "../impl.ts";
+import { HOST_SERVICE } from "../../../lib/trust.ts";
 import { parseToml } from "../projections.ts";
 import { DANA, assertEventsConform, contractErrors, failure, harness } from "../fixtures/harness.ts";
 import type { Harness } from "../fixtures/harness.ts";
@@ -280,6 +281,29 @@ test("a role line that is already the role line saves nothing; it is one line of
   const cleared = await call(hn, "agents.role_line.set", { agentId: id, description: "" });
   assert.equal(cleared.agent.role, undefined);
   assert.equal((parseToml(hn.world.text(toml.fileId)).value as any).description, undefined);
+});
+
+test("the job line on AGENT.md follows the role, by either way of changing it", async () => {
+  const { hn, id, md } = await setup();
+  const page = (): string => hn.world.text(md.fileId);
+  assert.match(page(), /form arrives/);
+  await call(hn, "agents.role_line.set", { agentId: id, description: "Use me for new matters." });
+  assert.match(page(), /new matters/);
+  assert.doesNotMatch(page(), /form arrives/);
+  await call(hn, "agents.update", { agentId: id, patch: { role: "Use me for old files." } });
+  assert.match(page(), /old files/);
+  assert.doesNotMatch(page(), /new matters/);
+});
+
+test("the server is told the role an agent was made with, also after somebody typed another", async () => {
+  const { hn, id } = await setup();
+  const server = { ...hn.ctx, principal: { kind: "service" as const, id: HOST_SERVICE } };
+  const read = () => h["agents.role_line.replace"]!(server, { agentId: id }) as Promise<{ role: string; first?: string }>;
+  const made = await read();
+  assert.equal(made.first, made.role);
+  await call(hn, "agents.role_line.set", { agentId: id, description: "Use me for old files." });
+  const after = await read();
+  assert.deepEqual([after.role, after.first], ["Use me for old files.", made.role]);
 });
 
 // ---- a broken agent.toml keeps the last good one running ----------------------------------------------------------------------------------

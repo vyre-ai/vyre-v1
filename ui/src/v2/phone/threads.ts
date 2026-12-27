@@ -128,9 +128,20 @@ function message(m: Msg, open: Record<string, boolean>, i: number, p: People, dr
   }
 }
 
-/** The messages, and after them the words still on their way. Below the latest fresh start is the new talk; what stands above it is faded. */
-const talk = (all: string[], cut: number, going: string): string =>
-  cut < 0 ? all.join('') + going : `<div class="fr-old">${all.slice(0, cut).join('')}</div>${all[cut]}<div class="fr-now">${all.slice(cut + 1).join('')}${going}</div>`;
+/** The messages, and after them the words still on their way. Below the latest fresh start is the new talk; what stands above it is faded, each older talk under the name it went by. */
+function talk(all: string[], messages: Thread['messages'], going: string): string {
+  const parts: string[] = [];
+  let cut = -1;
+  let from = 0;
+  messages.forEach((m, i) => {
+    if (m.k !== 'fresh') return void parts.push(all[i]!);
+    if (m.name) parts.splice(from, 0, `<div class="fr-name">${E(m.name)}</div>`);
+    cut = parts.length;
+    parts.push(all[i]!);
+    from = parts.length;
+  });
+  return cut < 0 ? parts.join('') + going : `<div class="fr-old">${parts.slice(0, cut).join('')}</div>${parts[cut]}<div class="fr-now">${parts.slice(cut + 1).join('')}${going}</div>`;
+}
 
 /** A chat with not one word in it says who gets the first one, where that is certain, so nobody writes into the dark (the computer: ../room/empty.ts). */
 function untouched(t: Thread, p: People, still: boolean): string {
@@ -161,7 +172,7 @@ export function viewThread(t: Thread, open: Record<string, boolean>, draft: stri
   // a line that also says what Start allows can be long: it stands in the chat, so it covers no message
   const long = !!d && !!d.start && d.start.length > 0;
   const line = d ? `<div class="gdl${long ? ' in' : ''}" role="status"><span>${DRAFT_LINE}${d.start && long ? ` ${E(startAllows(d.start))}` : ''}</span>${d.start ? startButton(d.id) : ''}</div>` : '';
-  return `<div class="sc"><div class="edge"></div><div class="at pg thr"><div class="chat${d && !long ? ' has-dr' : ''}">${talk(t.messages.map((m, i) => message(m, shown, i, p, t.drafts ?? {}, t.absent, m === pick)), t.messages.map((m) => m.k).lastIndexOf('fresh'), going)}${t.messages.length || going || a ? '' : untouched(t, p, !!d)}${long ? line : ''}<div data-asklinks></div></div></div>${top(t.thread.n || (to ? nameOf(to, p) : 'Chat'), t.project.n, `<button class="rbtn vg vg-btn" data-a="copyctx" aria-label="Copy context" title="Copy context">${COPY_ICON}</button><button class="rbtn vg vg-btn" data-a="chatmenu" aria-label="Chat options" title="Chat options">${I.more}</button>`, renames)}${pinned}${long ? '' : line}${composer(box, draft)}</div>`;
+  return `<div class="sc"><div class="edge"></div><div class="at pg thr"><div class="chat${d && !long ? ' has-dr' : ''}">${talk(t.messages.map((m, i) => message(m, shown, i, p, t.drafts ?? {}, t.absent, m === pick)), t.messages, going)}${t.messages.length || going || a ? '' : untouched(t, p, !!d)}${long ? line : ''}<div data-asklinks></div></div></div>${top(t.thread.n || (to ? nameOf(to, p) : 'Chat'), t.project.n, `<button class="rbtn vg vg-btn" data-a="copyctx" aria-label="Copy context" title="Copy context">${COPY_ICON}</button><button class="rbtn vg vg-btn" data-a="chatmenu" aria-label="Chat options" title="Chat options">${I.more}</button>`, renames)}${pinned}${long ? '' : line}${composer(box, draft)}</div>`;
 }
 
 /** A chat read again carries codes for names and no members: keep what the screen already says. */

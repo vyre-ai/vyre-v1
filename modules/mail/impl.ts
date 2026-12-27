@@ -22,7 +22,7 @@ import {
 import { messageHeld } from "./handlers/purge.ts";
 import { extraHandlers } from "./handlers/extra/index.ts";
 import { ingestWatched, syncWatched } from "./handlers/extra/inbound.ts";
-import { setDefaultImapSession } from "./handlers/ingest.ts";
+import { setDefaultImapSession, tellBoxes } from "./handlers/ingest.ts";
 import {
   liveSmtp,
   setDefaultSmtp,
@@ -117,6 +117,10 @@ export const periodic = {
   "mail.cleanup_retry": {
     everyMs: 5 * 60_000,
     run: (ctx: MailCtx) => retryCleanups(ctx),
+  },
+  "mail.tell_mailboxes": {
+    everyMs: 5 * 60_000,
+    run: (ctx: MailCtx) => tellBoxes(ctx),
   },
 };
 export const projections = { inline, consumers: consumersAll };

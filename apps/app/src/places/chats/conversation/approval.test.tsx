@@ -334,6 +334,40 @@ test("a press that comes too late hears it was decided, and the card shows the d
   assert.doesNotMatch(textOf(root), /Failed/);
 });
 
+test("the card of a reply shows which post it answers, as the person reads it, and offers no Always allow", async () => {
+  const reply = {
+    task: {
+      id: "tsk_ask",
+      kind: "approve",
+      title: "Mia asks",
+      state: "awaiting_approval",
+      actions: [{ key: "approve", label: "Approve" }, { key: "reject", label: "Send back", note: "required" }],
+      blocks: [
+        { type: "pairs", v: 1, data: { pairs: [], act: "approve", cap: "forum.reply", input: { postId: "pst_1", body: "Yes, Friday." }, ask: { what: "Post this reply in the Forum, for everyone who works here", by: "Mia" } } },
+        { type: "table", v: 1, data: { columns: ["Input", "Value"], rows: [["Post", "Yes, Friday."]] } },
+      ],
+    },
+  };
+  const calls: { cap: string; input: unknown }[] = [];
+  const d = {
+    call: async (cap: string, input: unknown) => {
+      calls.push({ cap, input });
+      if (cap === "tasks.get") return reply;
+      if (cap === "forum.get") return { post: { by: { kind: "person", id: "usr_ana" }, body: "Can the report\nmove?\u202e " + "x".repeat(400) } };
+      if (cap === "access.principals.get") return { principal: { name: "Ana" } };
+      return {};
+    },
+    nav: { openBeside: () => undefined },
+  } as never;
+  const root = await mount(createRoot, <ApprovalCard taskId="tsk_ask" agent="Mia" agentId="agt_1" data={d} />);
+  await flush();
+  const said = textOf(root);
+  assert.ok(said.includes("Ana: Can the report move?\\u202e "), said);
+  assert.ok(!said.includes("x".repeat(300)), "the answered post is cut short: it is not what goes out");
+  assert.doesNotMatch(said, /Always allow/);
+  assert.deepEqual(calls.find((c) => c.cap === "forum.get")?.input, { postId: "pst_1" });
+});
+
 test("an outside agent asking its person (docs/ask-the-person.md): who asks, what happens, that it runs as you, and every input; no Always allow", async () => {
   const provider = {
     key: "google",
@@ -1246,4 +1280,39 @@ test("a change of tables: the names people see, one row for each change, and the
   const done = await mount(createRoot, <ApprovalCard taskId="tsk_1" agent="Intake" agentId="agt_1" data={from("done")} />);
   await flush();
   assert.match(textOf(find(done, "approval-done-tsk_1")), /Allowed · delete Junk from Payroll/);
+});
+
+test("a card for a new Forum post offers no Always allow, and a reply to a post that will not open says so and names nobody", async () => {
+  for (const [cap, input, author] of [
+    ["forum.post", { body: "Lunch is at one." }, "Ana"],
+    ["forum.reply", { postId: "pst_gone", body: "Yes." }, "Ana"],
+    ["forum.reply", { postId: "pst_1", body: "Yes." }, "A\u202ena"],
+  ] as const) {
+    const held = {
+      task: {
+        id: "tsk_f",
+        kind: "approve",
+        title: "Mia asks",
+        state: "awaiting_approval",
+        actions: [{ key: "approve", label: "Approve" }, { key: "reject", label: "Send back", note: "required" }],
+        blocks: [{ type: "pairs", v: 1, data: { pairs: [], act: "approve", cap, input, ask: { what: "Post this in the Forum", by: "Mia" } } }],
+      },
+    };
+    const d = {
+      call: async (name: string, given: { postId?: string }) => {
+        if (name === "tasks.get") return held;
+        if (name === "forum.get" && given.postId === "pst_gone") throw new Error("not_found");
+        if (name === "forum.get") return { post: { by: { kind: "person", id: "usr_ana" }, body: "Can it move?" } };
+        if (name === "access.principals.get") return { principal: { name: author } };
+        return {};
+      },
+      nav: { openBeside: () => undefined },
+    } as never;
+    const root = await mount(createRoot, <ApprovalCard taskId="tsk_f" agent="Mia" agentId="agt_1" data={d} />);
+    await flush();
+    const said = textOf(root);
+    assert.doesNotMatch(said, /Always allow/, cap);
+    if ("postId" in input && input.postId === "pst_gone") assert.ok(said.includes("A post that could not be opened here"), said);
+    if (author !== "Ana") assert.ok(said.includes("A\\u202ena: Can it move?"), said);
+  }
 });

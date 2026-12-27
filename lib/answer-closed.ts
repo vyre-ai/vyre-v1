@@ -6,13 +6,17 @@ import type { Audience } from "./audience.ts";
 export interface Thing {
   type: string;
   id: string | null;
+  /** of a record: the fields that were read, "*" for all. Whoever may not see one of them may not have the words. */
+  fields?: readonly string[];
+  /** the words go back into this very record: only its fields are asked about, not who may open it */
+  fieldsOnly?: boolean;
 }
 export interface ClosedDeps {
   /** Call a capability as a person. */
   call(cap: string, input: unknown, as?: string): Promise<unknown>;
   /** May every one of these people do this on this resource (each on their own grants)? */
   mayAll?(people: readonly string[], action: { perm: string | null; level: "view" | "use" | "edit" | "manage" }, resource: Thing): boolean;
-  /** Does nobody of these people open this record with a field missing that one of `askers` sees, or any field when there are none (host/src/daemon/whole-record.ts)? Whether they open it is not asked here: mayAll does that. */
+  /** Does nobody of these people open this record with a field missing that one of `askers` sees, or any field when there are none (host/src/daemon/record-access.ts)? Whether they open it is not asked here: mayAll does that. */
   nothingMissing?(people: readonly string[], record: Thing, askers: readonly string[]): boolean;
   /** May every one of these people read this chat or channel, by the chat's own rule? A closed channel has its own list, and mayAll does not know it. */
   readsChat?(people: readonly string[], chat: Thing): boolean;
@@ -80,11 +84,11 @@ const CHATS: ReadonlySet<string> = new Set(["thread", "channel"]);
 const opensIt = (d: ClosedDeps, people: readonly string[], r: Thing): boolean =>
   r.type !== "skill" && d.mayAll?.(people, { perm: null, level: "view" }, r) === true && (!CHATS.has(r.type) || d.readsChat?.(people, r) === true);
 
-/** `others`: it was read for somebody else. `opened`: the person asking could open it when it was read for them. In both cases they are asked about like everybody else: it may be closed to them now. `askers`: everybody it was read for, when that is somebody else too. */
-export type Held = Thing & { others?: boolean; opened?: boolean; askers?: readonly string[] };
-/** Do they all see what the agent saw of this record? A field hidden from somebody closes it, unless nobody it was read for sees that field either. */
+/** `others`: it was read for somebody else. `opened`: the person asking could open it when it was read for them. In both cases they are asked about like everybody else: it may be closed to them now. `askers`: everybody it was read for, when that is somebody else too. `unseen`: the fields each of them did not see when it was read; nothingMissing counts every other field as known to the agent. */
+export type Held = Thing & { others?: boolean; opened?: boolean; askers?: readonly string[]; unseen?: Readonly<Record<string, readonly string[]>> };
+/** Do they all see what the agent saw of this record? A field hidden from somebody closes it, unless nobody it was read for sees that field either. When it is known which fields were read, only those are asked about. */
 const seeAll = (d: ClosedDeps, people: readonly string[], r: Held, asker: string): boolean =>
-  r.type !== "record" || d.nothingMissing?.(people, r, r.askers ?? (r.others === true ? [] : [asker])) === true;
+  r.type !== "record" || (r.fields ? d.mayAll?.(people, { perm: null, level: "view" }, { ...r, fieldsOnly: true }) === true : d.nothingMissing?.(people, r, r.askers ?? (r.others === true ? [] : [asker])) === true);
 const askerToo = (r: Held): boolean => r.others === true || r.opened === true || r.askers !== undefined;
 
 /** The ones that are closed to the person asking now. Then not even a private answer may carry them. */

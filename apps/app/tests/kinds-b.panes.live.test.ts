@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import type { Page } from "playwright-core";
-import { bootFreshSpace, edge } from "./real-app-harness.test.ts";
+import { bootFreshSpace, edge, ownAgent } from "./real-app-harness.test.ts";
 import { guardCrashes } from "./crash-guard.ts";
 import { clippedText } from "./clip-kit.test.ts";
 import { claimOwner, joinMaya } from "./kinds-b-kit.test.ts";
@@ -35,7 +35,7 @@ test("kinds-b: pane subject per chat kind, no cut text, one panel at 760", async
     const guard = guardCrashes(page);
     const { mayaId } = await joinMaya(browser, web.origin, call);
     // the four kinds of chat
-    const assistant = (await call("agents.list", {})).agents[0] as { agentId: string };
+    const assistant = await ownAgent(call);
     const dex = (
       await call("agents.create", { name: "Dex", role: "You help the team plan launches.", idempotencyKey: "kb-dex" })
     ).agent as { agentId: string };

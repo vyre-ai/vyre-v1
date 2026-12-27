@@ -15,6 +15,8 @@ import { holdSentence, holdShort, holdTitle } from "../../../lib/hold-words.ts";
 import { PLACE_CAPS } from "../../../lib/hold-places.ts";
 import { placeOf } from "./hold-places.ts";
 import { holdRows } from "./hold-rows.ts";
+import { nameOf, readerNames } from "./reader-names.ts";
+import { fewNames, givenTo, taskReaders, type TaskReaders } from "./task-readers.ts";
 import { zoneOf } from "./zone-of.ts";
 import { visibleText } from "../../../lib/visible-text.ts";
 import { seatOf } from "../../../lib/whose-list.ts";
@@ -136,30 +138,8 @@ async function calledNames(ctx: GateCtx, input: unknown): Promise<string[]> {
   return Promise.all(mentions.map(async (m) => visibleText(await nameOf(ctx, m, m.id), 80) + (m.kind === "agent" ? " (agent)" : "")));
 }
 
-/** A principal's name as people know it, for the card and the answers. Falls back to "An agent", or what the caller names. */
-async function nameOf(ctx: GateCtx, p: PrincipalRef, fallback = "An agent"): Promise<string> {
-  try {
-    const r = (await ctx.call?.("access.principals.get", { principal: { kind: p.kind, id: p.id } })) as {
-      principal?: { name?: unknown };
-    } | null;
-    const name = r?.principal?.name;
-    if (typeof name === "string" && name.trim()) return cut(name.trim(), 60);
-  } catch {
-    /* the card still says an agent asked */
-  }
-  return fallback;
-}
 
-async function readerNames(ctx: GateCtx, readers: readonly { kind: string; id: string }[]): Promise<string[]> {
-  const out = new Set<string>();
-  for (const r of readers) {
-    if (r.kind === "link") out.add("anyone with the link");
-    else if (r.kind === "group" && r.id === "grp_everyone") out.add("everyone in the Space");
-    else if (r.kind === "person" || r.kind === "agent") out.add(await nameOf(ctx, { kind: r.kind, id: r.id }, r.kind === "person" ? "a teammate" : "an agent"));
-    else out.add(r.kind === "role" ? "people with a role" : "a group");
-  }
-  return [...out];
-}
+
 
 /** The chat a routine posts in or listens to. Only a channel everyone may find is named: an invite-only name, or one that cannot be read, stays out of the question. */
 async function routineChatOf(ctx: GateCtx, input: unknown): Promise<string | undefined> {
@@ -431,6 +411,10 @@ export async function park(ctx: GateCtx, input: In): Promise<unknown> {
   const alone = async (cap: string, of: unknown): Promise<boolean> => asker !== undefined && theirsAlone(ctx, cap, of, asker).catch(() => true);
   const theirs = a.personOnly || ask !== undefined || input.closedWords === true || (await alone(input.capName, input.input)) || (later !== undefined && (await alone(later.cap, later.input)));
   const rule = theirs ? { ...effective, approvers: "asker", peopleOnly: true, onTimeout: "drop" as const, personOnly: true } : effective;
+  // kept with the hold, so the call a yes runs knows its card warned of this (host/src/invoke.ts yesToWords)
+  // the names too: a yes is for these readers, and is not carried out for more (approve.ts)
+  const readers = input.closedWords === true ? await taskReaders(ctx, input.capName, input.input, input.threadId, asker).catch(() => ({ names: ["people we could not check just now"] })) : undefined;
+  const kept = input.closedWords === true ? { ...rule, closedWords: true, ...(readers ? { readers: readers.names, ...(readers.openers ? { openers: readers.openers } : {}) } : {}) } : rule;
   const approver = ask ? { kind: "person" as const, id: principal.id } : approverFor(rule.approvers, asker);
   if (input.capName === "agents.delete_for_good" && approver.kind === "person") await refuseUselessErase(ctx, input.input, approver.id);
   if (principal.kind === "agent" && !ask && approver.kind === "person") await refuseTakenName(ctx, input.capName, input.input, approver.id);
@@ -519,7 +503,7 @@ export async function park(ctx: GateCtx, input: In): Promise<unknown> {
     state: "held",
     summary,
     approver,
-    rule,
+    rule: kept,
     createdAt: now,
     expiresAt,
     backstopAt,
@@ -558,7 +542,7 @@ export async function park(ctx: GateCtx, input: In): Promise<unknown> {
         assigned: approver,
         blocks: withAbout(
           plain
-            ? askBlocks({ act: a.key, what: plain.what, agentName, capName: input.capName, input: input.input, calls: isWords(input.capName) ? await calledNames(ctx, input.input) : undefined })
+            ? askBlocks({ act: a.key, what: plain.what, agentName, capName: input.capName, input: input.input, calls: isWords(input.capName) ? await calledNames(ctx, input.input) : undefined, ...(input.closedWords === true ? { unused: input.capName === "tasks.create" && input.threadId !== undefined ? ["source"] : [], readers: readers && fewNames(readers.names), names: await givenTo(ctx, input.input) } : {}) })
             : cardBlocks(a, input.capName, input.input, undefined, id, names, false, input.step ? unnamedReceiver(input.input, input.capName, input.step.filled === true) : undefined),
           stands.about,
           input.closedWords === true ? closedNote(input.closedFacts) : input.changed === true ? CHANGED_LATER : undefined,

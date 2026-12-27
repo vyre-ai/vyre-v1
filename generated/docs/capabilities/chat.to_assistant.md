@@ -19,7 +19,7 @@ Say something to my own Assistant in our main chat, in one go: finds the Assista
 | HTTP | POST /v1/chat/to_assistant |
 | MCP tool | none |
 | CLI | none |
-| Emits | thread.started, agent.engaged |
+| Emits | thread.started, agent.engaged, thread.updated |
 
 ## Input
 

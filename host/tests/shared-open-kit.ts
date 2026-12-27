@@ -23,6 +23,10 @@ export function chat(shared = true, more: Partial<InvokeDeps> = {}) {
     s.putResource({ id, type, parent_id: null, label: 0, owner_id: null, holds: 0 });
     for (const who of ["usr_dana", "agt_x"]) s.putGrant({ id: `g_${who}_${id}`, subject_kind: "actor", subject_id: who, resource_type: type, resource_id: id, level: "view" });
   }
+  for (const [id, who] of [["eml_dana", ["usr_dana", "agt_x"]], ["eml_open", ["usr_dana", "agt_x", "usr_gus"]]] as const) {
+    s.putResource({ id, type: "mail_message", parent_id: null, label: 0, owner_id: null, holds: 0 });
+    for (const w of who) s.putGrant({ id: `g_${w}_${id}`, subject_kind: "actor", subject_id: w, resource_type: "mail_message", resource_id: id, level: "view" });
+  }
   // a task its person may not open, though the agent may
   s.putResource({ id: "tsk_shut", type: "task", parent_id: null, label: 0, owner_id: null, holds: 0 });
   s.putGrant({ id: "g_x_shut", subject_kind: "actor", subject_id: "agt_x", resource_type: "task", resource_id: "tsk_shut", level: "view" });
@@ -36,8 +40,11 @@ export function chat(shared = true, more: Partial<InvokeDeps> = {}) {
       cap("tasks.history", { type: "task", id: "/taskId" }),
       cap("goals.get", { type: "space" }),
       cap("events.list", { type: "space" }),
-      ...["inbox.thread", "inbox.threads", "inbox.list_by_contact", "inbox.needs_match", "inbox.thread_conversation"].map((name) => cap(name, { type: "space" })),
+      ...["inbox.thread", "inbox.threads", "inbox.list_by_contact", "inbox.unmatched", "inbox.needs_match", "inbox.thread_conversation", "inbox.match_suggestions"].map((name) => cap(name, { type: "space" })),
       cap("mail.thread.get", { type: "space" }),
+      cap("mail.delivery_state", { type: "space" }),
+      cap("inbox.list_by_thread", { type: "space" }),
+      cap("email_builder.get", { type: "space" }),
       cap("forum.feed", { type: "space" }),
       cap("tasks.by_key", { type: "space" }),
       cap("notes.list", { type: "space" }),

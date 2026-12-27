@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { registry } from "../generated/registry.ts";
-import { accessGate, letIn, liveAct, liveForOthers, PUTS_LIVE, putsLive, TAKES_AWAY } from "../host/src/gateway/gives-access.ts";
+import { accessGate, changesWhoOpens, letIn, liveAct, liveForOthers, PUTS_LIVE, putsLive, TAKES_AWAY } from "../host/src/gateway/gives-access.ts";
 import type { CapabilityDef } from "../packages/contracts/src/types.ts";
 
 const all = registry.capabilities as unknown as readonly CapabilityDef[];
@@ -79,4 +79,15 @@ test("putting a site live counts as open to others unless it is known that nobod
   assert.equal(live("files.create", {}, true), false);
   // the card offers "Always allow" only for a question under "approve"
   for (const cap of PUTS_LIVE) assert.notEqual(liveAct(cap), "approve");
+});
+
+test("only a real change of who may open a site counts as one", () => {
+  const to = (cap: string, i: object, now?: string) => changesWhoOpens(cap, { siteId: "sit_a", ...i }, () => now);
+  for (const access of ["space", "password", "public"]) assert.equal(to("sites.update", { access }, "private"), true, access);
+  assert.equal(to("sites.update", { access: "private" }, "public"), true, "closing it too");
+  assert.equal(to("sites.update", { access: "public", folderId: "fld_a" }, "space"), true, "with something else beside it");
+  assert.equal(to("sites.update", { access: "space", folderId: "fld_a" }, "space"), false, "the same as today");
+  assert.equal(to("sites.update", { folderId: "fld_a" }, "space"), false, "not named");
+  assert.equal(to("sites.update", { access: "public" }), false, "a site that is not there");
+  for (const cap of PUTS_LIVE) if (cap !== "sites.update") assert.equal(to(cap, { access: "public" }, "private"), false, cap);
 });

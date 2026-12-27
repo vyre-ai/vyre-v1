@@ -57,7 +57,7 @@ export interface MemCtx {
   /** where what an agent from outside has read is kept: it works in no chat (seams/answer-reads.ts readPlace) */
   readIn?: string;
   /** what the agents behind the automation step that makes this call had read, and no person has said yes to since (the pipeline sets it) */
-  stepRead?: readonly { person: string; reads: readonly { type: string; id: string | null }[] }[];
+  stepRead?: readonly { person: string; reads: readonly { type: string; id: string | null; fields?: readonly string[]; unseen?: Readonly<Record<string, readonly string[]>> }[] }[];
   seal: { seal(v: Uint8Array, scope: string): Sealed; unseal(s: Sealed): Uint8Array };
   log: { warn(msg: string, attrs?: Record<string, unknown>): void };
 }
@@ -133,6 +133,7 @@ const LATER_COLUMNS: Array<[string, string]> = [
   ["memory_pages", '"blurb" TEXT'],
   ["memory_mentions", '"message_id" TEXT'],
   ["memory_page_links", `"target" TEXT NOT NULL DEFAULT ''`],
+  ["memory_read", '"unseen" TEXT'], // the fields of a record that person did not see when it was read; empty: not known
 ];
 const FACT_INDEXES = ["CREATE INDEX IF NOT EXISTS memory_facts_trash ON memory_facts (trashed_at, archived_at)"];
 

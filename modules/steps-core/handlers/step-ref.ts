@@ -11,8 +11,9 @@ const STEPS = new Map(registry.steps.map((s) => [s.key, s] as const));
 export const stepRef = (env: StepEnv, node: StepNode, yesOf?: string) => {
   const chosen = env.run.chosenBy && filledIn(node) ? env.run.chosenBy : undefined;
   // what each agent behind the step had read goes beside them, not in them: the Gate keeps who they are and never what they read. A yes of the person an agent works for covers what it read for them.
-  const all = [chosen, env.run.wrote].flatMap((by) => by?.reads ?? []).filter((r) => r.person !== yesOf);
-  const read = [...new Set(all.map((r) => r.person))].map((person) => ({ person, reads: all.filter((r) => r.person === person).map(({ type, id }) => ({ type, id })) }));
+  // What the Run read goes along whatever the words are: a fixed word behind a rule still answers a question about a closed file. The host leaves it out when a person wrote every step: they decided that themselves.
+  const all = [...[chosen, env.run.wrote].flatMap((by) => by?.reads ?? []), ...(env.run.read ?? [])].filter((r) => r.person !== yesOf);
+  const read = [...new Set(all.map((r) => r.person))].map((person) => ({ person, reads: all.filter((r) => r.person === person).map(({ person: _person, ...r }) => r) }));
   const who = ({ reads: _reads, ...by }: NonNullable<StepEnv["run"]["chosenBy"]>) => by;
   return env.run.automation && env.run.defHash
     ? {
@@ -25,7 +26,8 @@ export const stepRef = (env: StepEnv, node: StepNode, yesOf?: string) => {
         ...(filledByRun(node.key, node.input) ? { filled: true } : {}),
         ...(chosen ? { chosen: who(chosen) } : {}),
         ...(env.run.wrote ? { wrote: who(env.run.wrote) } : {}),
-        ...(read.length > 0 ? { read } : {}),
+        // there, also when empty: an agent had a hand in this Run, so the door notes what the step is shown (host/src/invoke.ts)
+        ...(read.length > 0 || env.run.read ? { read } : {}),
       }
     : undefined;
 };

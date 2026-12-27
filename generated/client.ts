@@ -168,6 +168,7 @@ export function createClient(transport: Transport) {
       restore_version: call("agents.restore_version", 1),
       resume: call("agents.resume", 1),
       role_line: {
+        replace: call("agents.role_line.replace", 1),
         set: call("agents.role_line.set", 1),
       },
       routine: {

@@ -25,6 +25,9 @@ export const engineOnly = <I, O>(run: Run<I, O>): Run<I, O> =>
     isEngineCall(ctx) ? run(ctx, input) : raise(ctx, "permission.no_grant", "Only the server does this.", { reason: "server_only" }),
   );
 
+/** May this caller read the words of a job: what a teammate or helper was told, is doing and found? Its chat says (modules/chat/handlers/may-read.ts mayEnterJob). */
+export const readsJob = async (ctx: EngineCtx, jobThreadId: string): Promise<boolean> => isServer(ctx) || (await isInChat(ctx, jobThreadId, "view"));
+
 /** For the people in the chat: "view" to read what an agent does there, "use" to change it. For anybody else the chat does not exist. */
 export const inTheChat = <I extends { threadId: string }, O>(level: "view" | "use", run: Run<I, O>): Asked<I, O> =>
   marked(async (ctx: EngineCtx, input: I): Promise<Awaited<O>> =>
@@ -57,12 +60,12 @@ export const choosesLead = <I extends { threadId: string; agentId: string; mode:
   return marked(async (ctx: EngineCtx, input: I): Promise<Awaited<O>> => (isSystemCall(ctx) || isServer(ctx) ? await run(ctx, input) : await direct(ctx, input)));
 };
 
-/** For the calls that name a teammate's job: the job belongs to the chat it was started from. Whoever is not in that chat hears what they hear about a job that does not exist. */
+/** For the calls that name a teammate's job: the job belongs to the chat it was started from and to whoever may open its own chat. Anybody else hears what they hear about a job that does not exist. */
 export const inTheJobsChat = <I extends { jobId: string }, O>(run: Run<I, O>): Asked<I, O> =>
   marked(async (ctx: EngineCtx, input: I): Promise<Awaited<O>> => {
     ensure(ctx.db);
-    const job = ctx.db.all("SELECT lead_thread_id FROM engine_crew_job WHERE job_id = ?", input.jobId)[0] as { lead_thread_id?: unknown } | undefined;
-    return job && (isServer(ctx) || (await isInChat(ctx, String(job.lead_thread_id), "use")))
+    const job = ctx.db.all("SELECT lead_thread_id, thread_id FROM engine_crew_job WHERE job_id = ?", input.jobId)[0] as { lead_thread_id?: unknown; thread_id?: unknown } | undefined;
+    return job && (isServer(ctx) || ((await isInChat(ctx, String(job.lead_thread_id), "use")) && (await isInChat(ctx, String(job.thread_id), "use"))))
       ? await run(ctx, input)
       : raise(ctx, "validation.not_found", "There is no such teammate job.");
   });

@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { openDb } from "../src/daemon/sqlite.ts";
 import { migrate } from "../src/daemon/hosttables.ts";
-import { handOn, keepReads, keepReadsIn, keptReads, leaving, putBack, shutNow } from "../src/seams/answer-kept.ts";
+import { givenTo, handOn, keepReads, keepReadsIn, keptReads, leaving, linkReads, perAsker, putBack, shutNow, unseenKept } from "../src/seams/answer-kept.ts";
 import type { Opened } from "../src/seams/answer-kept.ts";
 
 const MIA = "usr_mia";
@@ -67,6 +67,65 @@ for (const [name, make] of Object.entries(places)) {
       assert.equal(markOf("thr_3", "agt_other"), 1);
     }));
 
+  test(`${name}: the fields hidden from the person are kept as they were when it was read`, () => {
+    let hidden: string[] | null = ["pay", "notes"];
+    keepReadsIn(make(), () => true, { unseenBy: () => hidden, seesAll: () => true });
+    const kept = (thread = note.thread, agent = note.agent) => keptReads(thread, agent)[0]?.unseen?.[MIA];
+    try {
+      keepReads(note, [deal], false);
+      assert.deepEqual(kept(), ["pay", "notes"]);
+      hidden = ["pay", "name"];
+      keepReads(note, [deal], false);
+      assert.deepEqual(kept(), ["pay"], "read again: only what was hidden both times was never read");
+      hidden = null;
+      keepReads(note, [deal], false);
+      assert.deepEqual(kept(), [], "not known this time: it may have shown any of them");
+      hidden = ["pay"];
+      keepReads({ ...note, thread: "thr_5" }, [deal], false);
+      handOn("thr_5", note.agent, "thr_3");
+      assert.deepEqual(kept("thr_3", "agt_other"), ["pay"], "words put in another chat take it along");
+      hidden = null;
+      keepReads({ ...note, thread: "thr_4" }, [deal], false);
+      assert.deepEqual(kept("thr_4"), [], "never known: all of it counts as read");
+      hidden = ["pay"];
+      keepReads({ ...note, thread: "thr_4" }, [deal], false);
+      assert.deepEqual(kept("thr_4"), [], "and a later read does not change that");
+      hidden = ["pay"];
+      const db = make();
+      if (db) {
+        // a row from before this was kept says nothing of the fields
+        keepReadsIn(db, () => true);
+        keepReads({ ...note, thread: "thr_old" }, [deal], false);
+        keepReadsIn(db, () => true, { unseenBy: () => hidden, seesAll: () => true });
+        keepReads({ ...note, agent: "", thread: "thr_new" }, [deal], false);
+        assert.deepEqual(kept("thr_new", ""), ["pay"]);
+        handOn("thr_old", note.agent, "thr_new");
+        assert.deepEqual(kept("thr_new", ""), [], "words from such a row: any field can be in them");
+      }
+    } finally {
+      keepReadsIn(null);
+    }
+  });
+
+  test(`${name}: read in two linked chats for the same person, only a field hidden both times was never read`, () => {
+    let hidden: string[] = [];
+    keepReadsIn(make(), () => true, { unseenBy: () => hidden, seesAll: () => true });
+    try {
+      keepReads(note, [deal], false);
+      hidden = ["pay", "notes"];
+      keepReads({ ...note, thread: "thr_helper" }, [deal], false);
+      hidden = ["pay"];
+      keepReads({ ...note, thread: "thr_second" }, [deal], false);
+      const seenIn = (thread: string) => keptReads(thread, note.agent).map((r) => r.unseen);
+      linkReads("thr_helper", "thr_second");
+      for (const thread of ["thr_helper", "thr_second"]) assert.deepEqual(seenIn(thread), [{ [MIA]: ["pay"] }], thread);
+      linkReads(note.thread, "thr_helper");
+      for (const thread of [note.thread, "thr_helper", "thr_second"]) assert.deepEqual(seenIn(thread), [{ [MIA]: [] }], `${thread}: one of them read all of it`);
+    } finally {
+      keepReadsIn(null);
+    }
+  });
+
   test(`${name}: access that can not be asked counts as marked and as closed`, () => {
     keepReadsIn(make(), () => {
       throw new Error("access is being read again");
@@ -82,6 +141,38 @@ for (const [name, make] of Object.entries(places)) {
     }
   });
 }
+
+test("a record that still opens is closed to the person once a field the agent knows is hidden from them", () => {
+  let sees = true;
+  keepReadsIn(null, () => true, { unseenBy: () => [], seesAll: () => sees });
+  try {
+    assert.equal(shutNow(MIA, [{ ...deal, opened: true }]), false);
+    sees = false;
+    assert.equal(shutNow(MIA, [{ ...deal, opened: true }]), true);
+    assert.equal(shutNow(MIA, [{ type: "file", id: "fil_1", opened: true }]), false, "only a record has fields");
+  } finally {
+    keepReadsIn(null);
+  }
+});
+
+test("words made from what somebody else read: the agent knows what that person saw, not what the one it tells sees", () => {
+  const read = (unseen?: Record<string, string[]>) => perAsker({ ...deal, cleared: false, askers: [MIA], opened: { [MIA]: 1 }, ...(unseen ? { unseen } : {}) })[0]!;
+  assert.deepEqual(givenTo("usr_noah", read({ [MIA]: ["pay"] })), { ...deal, unseen: { usr_noah: ["pay"] } });
+  assert.deepEqual(givenTo("usr_noah", read()), { ...deal, unseen: { usr_noah: [] } }, "not known: all of it");
+  assert.deepEqual(givenTo(MIA, read()), { ...deal, opened: true });
+  assert.deepEqual(givenTo(MIA, read({ [MIA]: ["pay"] })), { ...deal, opened: true, unseen: { [MIA]: ["pay"] } });
+});
+
+test("beside saved words: what an earlier read may have shown stays read, and so does a field read by its name", () => {
+  const kept = (r: { fields?: string[]; unseen?: string[] }, had?: string | null) => unseenKept({ ...(r.fields ? { fields: r.fields } : {}), ...(r.unseen ? { unseen: { [MIA]: r.unseen } } : {}) }, MIA, had);
+  assert.equal(kept({ unseen: ["pay", "notes"] }), '["pay","notes"]', "read for the first time");
+  assert.equal(kept({ unseen: ["pay", "notes"] }, '["pay"]'), '["pay"]');
+  assert.equal(kept({ unseen: ["pay"] }, null), "[]", "saved before this was kept");
+  assert.equal(kept({}, '["pay"]'), "[]", "not known this time");
+  assert.equal(kept({}, null), null, "not a record");
+  assert.equal(kept({ fields: ["pay"] }, '["pay","notes"]'), '["notes"]');
+  assert.equal(kept({ fields: ["*"] }, '["pay"]'), "[]");
+});
 
 test("a server from before this keeps what its agents had read, and starts twice", () => {
   const db = fresh();

@@ -2,7 +2,7 @@ import { authorize, providerMax, type AccessSnapshot, type Req } from "../../../
 import type { Store, StoredRecord } from "../../../kernel/src/store/types.ts";
 import type { CtxSeed } from "../invoke.ts";
 import { fail } from "../routes/errors.ts";
-import { recordSensitivity } from "./record-sensitivity.ts";
+import { labelsOf, recordSensitivity } from "./record-sensitivity.ts";
 import { canonical } from "../../../lib/canonical.ts";
 import { mayReadComputed as sharedMayRead } from "../../../lib/computed-fields.ts";
 import type { Filter, Sort } from "../../../kernel/src/store/types.ts";
@@ -325,6 +325,43 @@ export function createRecordAccess(ports: {
       return mayView(seed, id);
     });
   }
+  /**
+   * Which fields of one record a person sees on their own grants, for a check that cannot wait: all their names, and a test on one. "closed": they may not open it. Null: it cannot be told.
+   * `read`: what was read of the record, kept for the next person asked about; with it a record in the Trash is judged too.
+   */
+  function seenBy(
+    person: string,
+    id: string,
+    read?: { data: Map<string, Record<string, unknown> | null>; side: Map<string, Side[]> },
+  ): { names: string[]; sees(name: string): boolean } | "closed" | null {
+    if (!ports.fresh()) return null;
+    const resource = ports.snapshot().resource(id);
+    const def = resource && ports.store().typesSnapshot?.().find((t) => inType(ports.snapshot(), resource, t.name));
+    if (!def) return null;
+    const seed = { principal: { id: person }, labels: labelsOf(def) } as unknown as ReadSeed;
+    if (read) {
+      dataMemo.set(seed, read.data);
+      sideMemo.set(seed, read.side);
+    }
+    const data = dataOf(seed, def.name, id, read !== undefined);
+    if (!data) return null;
+    const gate = gateOf(seed, { id, type: def.name, data } as unknown as StoredRecord);
+    if (!gate) return "closed";
+    const computed = new Map(sideOf(seed, def.name, id).map((c) => [c.field, c]));
+    return {
+      names: [...new Set([...def.fields.map((f) => f.name), ...computed.keys()])],
+      sees: (name) => {
+        if (["id", "version", "created_at", "updated_at"].includes(name)) return true;
+        const c = computed.get(name);
+        return gate(name) && (!c || mayReadComputed(seed, def.name, id, c, 0));
+      },
+    };
+  }
+  /** The fields of a record this person opens and does not see: none when they may not open it, null when it cannot be told. */
+  function unseenBy(person: string, id: string, read?: Parameters<typeof seenBy>[2]): string[] | null {
+    const seen = seenBy(person, id, read);
+    return seen === null ? null : seen === "closed" ? [] : seen.names.filter((name) => !seen.sees(name));
+  }
   /** The rule for which fields of a record a reader sees: not hidden by the grant, labelled, and within the label ceiling of the grant, the reader's provider and the type. Null when the reader may not see the record. */
   function gateOf(seed: ReadSeed, row: StoredRecord): ((key: string) => boolean) | null {
     const result = decision(seed, row);
@@ -504,12 +541,12 @@ export function createRecordAccess(ports: {
       return [];
     }
   };
-  const dataOf = (seed: ReadSeed, type: string, id: string): Record<string, unknown> | null => {
+  const dataOf = (seed: ReadSeed, type: string, id: string, inTrash = false): Record<string, unknown> | null => {
     if (!ports.rows || !SAFE_TYPE.test(type)) return null;
     const memo = dataMemo.get(seed) ?? dataMemo.set(seed, new Map()).get(seed)!;
     if (memo.has(`${type}/${id}`)) return memo.get(`${type}/${id}`) ?? null;
     try {
-      const r = ports.rows.all(`SELECT data FROM rt_${type} WHERE id = ? AND deleted_at IS NULL`, id)[0] as
+      const r = ports.rows.all(`SELECT data FROM rt_${type} WHERE id = ?${inTrash ? "" : " AND deleted_at IS NULL"}`, id)[0] as
         | { data: string }
         | undefined;
       const data = r ? (JSON.parse(r.data) as Record<string, unknown>) : null;
@@ -633,6 +670,7 @@ export function createRecordAccess(ports: {
     };
   }
   return {
+    unseenBy: (person: string, id: string): string[] | null => unseenBy(person, id),
     /**
      * Which fields of one record a reader may see, as a test on a field name (the rule `records.get` applies, kept in one place: gateOf). Null when the reader may not see the record, or it is gone. For the readers
      * that show what a record's events carried (the event log, a run, a notification): the values a grant hides are not in what they show.
@@ -668,6 +706,29 @@ export function createRecordAccess(ports: {
         labels: known,
       } as unknown as ReadSeed;
       return gateOf(seed, row);
+    },
+    /**
+     * May this person see these fields of one record, on their own grants: the rule of `records.get`, for a check that cannot wait. "*" is every field. `fieldsOnly`: somebody who may not open the record at all is
+     * no question here (words that go back into it reach only those who may). What cannot be told says no.
+     */
+    opensFields(person: string, id: string, fields: readonly string[], fieldsOnly = false): boolean {
+      const seen = seenBy(person, id);
+      if (seen === null) return false;
+      if (seen === "closed") return fieldsOnly;
+      return (fields.includes("*") ? seen.names : fields).every(seen.sees);
+    },
+    /**
+     * Does nobody of these people open this record with a field missing that one of `askers` sees? With no askers every field counts. Whoever can not open it at all is no reason to say no: that is the other
+     * question. What cannot be told says no. A record in the Trash is judged like any other.
+     * `then`: the fields an asker did not see when it was read. One that is hidden from them only since is a field the agent knows.
+     */
+    nothingMissing(people: readonly string[], id: string, askers: readonly string[], then: Readonly<Record<string, readonly string[]>> = {}): boolean {
+      const read = { data: new Map(), side: new Map() };
+      const missing = (person: string): string[] | null => unseenBy(person, id, read);
+      const unseen = askers.map((asker) => missing(asker)?.filter((name) => then[asker]?.includes(name) !== false) ?? null);
+      if (unseen.includes(null)) return false;
+      const known = (name: string): boolean => unseen.length === 0 || unseen.some((names) => !names!.includes(name));
+      return people.every((person) => missing(person)?.some(known) === false);
     },
     async collection(
       cap: string,

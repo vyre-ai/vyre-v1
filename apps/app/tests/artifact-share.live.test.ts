@@ -9,7 +9,7 @@ import http from "node:http";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { claimOnEdge, dismissOnboarding, edge, startDaemon, stopper } from "./real-app-harness.test.ts";
+import { claimOnEdge, dismissOnboarding, edge, ownAgent, startDaemon, stopper } from "./real-app-harness.test.ts";
 import { guardCrashes } from "./crash-guard.ts";
 
 type Mode = "up" | "relay404" | "dropped";
@@ -103,6 +103,12 @@ test("artifact tab: Share with a person shows it at once, the header line follow
     const token = await page.evaluate(
       () => JSON.parse(localStorage.getItem("vyre.session.v1")!).sessions[location.origin].token as string,
     );
+    // somebody to share with
+    await ownAgent(async (cap, data) => {
+      const r = await context.request.post(`${origin}/v1/${cap.replaceAll(".", "/")}`, { headers: { authorization: `Bearer ${token}` }, data });
+      assert.equal(r.status(), 200, `${cap}: ${await r.text()}`);
+      return (await r.json()).data;
+    });
     const made = await context.request.post(`${origin}/v1/sites/artifact_publish`, {
       headers: { authorization: `Bearer ${token}` },
       data: {

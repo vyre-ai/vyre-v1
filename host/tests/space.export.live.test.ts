@@ -291,7 +291,8 @@ test("HTTP shared Space archive contains canonical current records, retained fil
     );
     const candidates = (await call("threads.list", { kind: ["thread", "helper"] })).threads;
     assert.ok(candidates.some((row: any) => row.threadId === privateChild.id));
-    assert.ok(candidates.some((row: any) => row.threadId === privateHelper.id));
+    // a job somebody else gave is not even listed to the Owner (modules/chat/handlers/may-read.ts mayEnterJob)
+    assert.ok(!candidates.some((row: { threadId: string }) => row.threadId === privateHelper.id));
     const canonicalMessage = (await call("chat.messages.list", { threadId: publicChannel.mainThreadId })).messages[0];
     const run = await call("backup.export_start", { idempotencyKey: "full-content-export" }),
       ready = await call("backup.export_status", { runId: run.runId });

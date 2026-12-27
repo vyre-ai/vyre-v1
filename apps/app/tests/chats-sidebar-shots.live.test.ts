@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { bootFreshSpace, claimOnEdge, edge, dismissOnboarding } from "./real-app-harness.test.ts";
+import { bootFreshSpace, claimOnEdge, edge, dismissOnboarding, ownAgent } from "./real-app-harness.test.ts";
 import { guardCrashes } from "./crash-guard.ts";
 
 /** The app follows the system scheme (skin "system"), so the picture asks the browser for each. */
@@ -129,7 +129,7 @@ test("chats sidebar pictures and click-through", async (t) => {
         assert.equal(r.status(), 200, `${cap}: ${JSON.stringify(body).slice(0, 300)}`);
         return body.data;
       };
-      const agentId = ((await call("agents.list", {})).agents as { agentId: string }[])[0]!.agentId;
+      const agentId = (await ownAgent(call)).agentId;
       const chats: string[] = [];
       // a realistic mix: most chats are quiet; only one has a message (this Space has no AI account, so it ends in a failed run and carries the red mark), the rest were never written in
       const titles = [

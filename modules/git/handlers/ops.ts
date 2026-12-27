@@ -236,6 +236,11 @@ function isRepo(r: Repo): boolean {
   return fs.existsSync(path.join(r.dir, ".git"));
 }
 
+/** Is one of these folders a code repository? What is moved out of it counts as deleted there, and what is moved in is sent out with the next push. Only the job that puts double project folders right asks (host/src/daemon/consumers.ts). */
+export function usesFolders(ctx: unknown, i: { folderIds: string[] }): { uses: boolean } {
+  return { uses: i.folderIds.some((id) => isRepo(repoOf(ctx, id))) };
+}
+
 function needRepo(ctx: Ctx, r: Repo): void {
   if (!isRepo(r))
     fail(ctx, "validation.precondition_failed", "This folder is not a git repository yet. Start history first.");

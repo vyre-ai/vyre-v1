@@ -137,6 +137,10 @@ const NOT_HELD: [RegExp, string][] = [
     /^dashboard\.publish$/,
     "makes a page layout, names and places only, the company's Dashboard; it sends nothing and gives nobody a number or access, and the handler refuses everyone but the own press of a person who manages the Space (modules/dashboard/tests/dashboard.test.ts)",
   ],
+  [
+    /^agents\.role_line\.replace$/,
+    "server only: puts the plain role line on a teammate an earlier version made; a role is what an agent does, not where anything goes",
+  ],
 ];
 const notHeldWhy = (name: string): string | undefined => NOT_HELD.find(([re]) => re.test(name))?.[1];
 const SWEEP =

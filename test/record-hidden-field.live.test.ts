@@ -30,16 +30,18 @@ test("a field hidden from somebody who reads along stays out of a comment and of
     const noah = await join(d, O, "Member", "noah", "Noah");
     const N = as(d, noah.token);
     const agent: string = (await call("agents.create", { name: "Hand", role: "Helps", sharing: "everyone" })).agent.agentId;
-    const type = "deal_x";
-    const field = (key: string): object => ({ key, type: "text", title: key });
-    await call("schema.apply", { ops: [{ op: "type.create", type, def: { title: "Deal", plural: "Deals", icon: "table", titleField: "name", fields: [field("name"), field("inside")] } }] });
-    const share = (id: string, subject: object, level: string, hidden = false): Promise<Any> =>
-      call("access.share", { resource: { type: "record", id }, subject, level, ...(hidden ? { conditions: { hiddenFields: ["inside"] } } : {}) });
-    const deal = async (word: string, hidden: boolean): Promise<string> => {
+    const field = (key: string, more: object = {}): object => ({ key, type: "text", title: key, ...more });
+    const kind = (type: string, inside: object = {}): Promise<Any> =>
+      call("schema.apply", { ops: [{ op: "type.create", type, def: { title: "Deal", plural: "Deals", icon: "table", titleField: "name", fields: [field("name"), field("inside", inside)] } }] });
+    await kind("deal_x");
+    await kind("deal_y", { label: "restricted" });
+    const share = (id: string, subject: object, level: string, conditions?: object): Promise<Any> =>
+      call("access.share", { resource: { type: "record", id }, subject, level, ...(conditions ? { conditions } : {}) });
+    const deal = async (word: string, hidden: boolean, type = "deal_x"): Promise<string> => {
       const id: string = (await call("records.create", { type, fields: { name: "Deal", inside: word } })).record.id;
       await call("access.audience_set", { resource: { type: "record", id }, audience: "added" });
       await share(id, { kind: "agent", id: agent }, "manage");
-      await share(id, { kind: "person", id: noah.id }, "edit", hidden);
+      await share(id, { kind: "person", id: noah.id }, "edit", !hidden ? undefined : type === "deal_x" ? { hiddenFields: ["inside"] } : { labelCeiling: "internal" }); // the field of the other kind is marked above that
       const seen = await N("records.get", { type, recordId: id });
       assert.deepEqual([seen.status, JSON.stringify(seen.data).includes(word)], [200, !hidden], "Noah opens the record, and sees the field or not");
       return id;
@@ -47,7 +49,7 @@ test("a field hidden from somebody who reads along stays out of a comment and of
     const waiting = async (): Promise<number> => ((await call("tasks.list", { scope: "all", kinds: ["approve"], limit: 100 })).tasks as Any[]).filter((t) => t.state === "awaiting_approval").length;
 
     // the agent reads the record and puts the word under the comment: over when it has answered, or waits for a yes
-    const comment = async (recordId: string, word: string): Promise<string> => {
+    const comment = async (recordId: string, word: string, type = "deal_x"): Promise<string> => {
       const id = String(++n), before = await waiting();
       const order = { calls: [] as Call[], says: "Done." };
       orders.set(id, order);
@@ -62,11 +64,12 @@ test("a field hidden from somebody who reads along stays out of a comment and of
     };
     assert.ok((await comment(await deal("zqopen", false), "zqopen")).includes("zqopen"), "nothing hidden: the comment is there");
     assert.ok(!(await comment(await deal("zqhidden", true), "zqhidden")).includes("zqhidden"), "the hidden field is not in the comment");
+    assert.ok(!(await comment(await deal("zqmarked", true, "deal_y"), "zqmarked", "deal_y")).includes("zqmarked"), "nor a field marked more secret than he may see");
     const twice = await deal("zqtwice", true);
     const group: string = (await call("access.groups.create", { name: "Sales" })).group.id;
     await call("access.groups.add_member", { groupId: group, member: { kind: "person", id: noah.id } });
     await share(twice, { kind: "group", id: group }, "view");
-    assert.ok(JSON.stringify((await N("records.get", { type, recordId: twice })).data).includes("zqtwice"), "the second share shows Noah the field");
+    assert.ok(JSON.stringify((await N("records.get", { type: "deal_x", recordId: twice })).data).includes("zqtwice"), "the second share shows Noah the field");
     assert.ok((await comment(twice, "zqtwice")).includes("zqtwice"), "so the comment is there");
 
     // the same in a channel Noah is in: what the agent says there, as he reads it
@@ -77,7 +80,7 @@ test("a field hidden from somebody who reads along stays out of a comment and of
     };
     const said = async (threadId: string, recordId: string, word: string, by = O, reads = true): Promise<string> => {
       const id = String(++n), before = new Set((await heard(threadId)).map((m) => m.messageId));
-      orders.set(id, { calls: reads ? [["records_get", { type, recordId }]] : [], says: `It says ${word}.`, ...(by === O && reads ? { word } : {}) });
+      orders.set(id, { calls: reads ? [["records_get", { type: "deal_x", recordId }]] : [], says: `It says ${word}.`, ...(by === O && reads ? { word } : {}) });
       const sent = await by("chat.post", { threadId, body: `@Hand Order ${id} please`, mentions: [{ kind: "agent", id: agent }], idempotencyKey: `hp-${id}` });
       assert.equal(sent.status, 200, JSON.stringify(sent.data));
       return pumped(d, `the answer to order ${id}`, async () => {
@@ -94,9 +97,18 @@ test("a field hidden from somebody who reads along stays out of a comment and of
     // read for him alone, it was never in what the agent read: he gets his answer
     assert.ok((await said(both, hides, "all fine", N)).includes("all fine"), "his own question about it is answered");
 
+    // read for him while he saw the field, and then it is hidden from him: the agent still knows it
+    const lost = await deal("zqlost", false), his1 = (await channel([noah.id])).mainThreadId;
+    assert.ok((await said(his1, lost, "zqlost", N)).includes("zqlost"), "he sees it, so he gets it");
+    await share(lost, { kind: "person", id: noah.id }, "edit", { hiddenFields: ["inside"] });
+    assert.ok(!JSON.stringify((await N("records.get", { type: "deal_x", recordId: lost })).data).includes("zqlost"), "now it is hidden from him");
+    const main = (await N("threads.list", { parentThreadId: his1 })).data.threads?.[0]?.threadId ?? his1;
+    const after = await said(main, lost, "zqlost", N, false);
+    assert.ok(!after.includes("zqlost"), `not from what it read before: ${after}`);
+
     // the agent reads it while the owner is alone there, and then he comes in
     const late = await channel([]);
-    orders.set("0", { calls: [["records_get", { type, recordId: hides }]], says: "It says zqsecret.", word: "zqsecret" });
+    orders.set("0", { calls: [["records_get", { type: "deal_x", recordId: hides }]], says: "It says zqsecret.", word: "zqsecret" });
     const first = (await call("chat.post", { threadId: late.mainThreadId, body: "@Hand Order 0 please", mentions: [{ kind: "agent", id: agent }] }), await pumped(d, "the first answer", async () => {
       const t = ((await call("threads.list", { parentThreadId: late.mainThreadId })).threads as Any[])[0]?.threadId as string | undefined;
       const said = t ? ((await call("chat.messages.list", { threadId: t })).messages as Any[]).find((m) => m.author?.id === agent && m.body)?.body : undefined;

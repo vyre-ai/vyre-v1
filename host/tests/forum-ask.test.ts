@@ -12,6 +12,10 @@ test("the question says where the post goes, then who will read it", () => {
   assert.equal(forumAsk({ input: {}, readers: ["usr_me"], project: "Roof" }, "usr_me", name), 'Post this in the Forum of the project "Roof", for only you so far');
 });
 
+test("a reply says it is a reply", () => {
+  assert.equal(forumAsk({ input: { postId: "pst_1" }, readers: null }, "usr_me", name), "Post this reply in the Forum, for everyone who works here");
+});
+
 test("many readers of a project are counted, and people chosen for a topic are all named", () => {
   const many = Array.from({ length: 15 }, (_, i) => `usr_${i}`);
   assert.match(forumAsk({ input: {}, readers: [...many, "usr_me"], project: "Roof" }, "usr_me", name), /"Roof", for you and 15 others: .*, 3 more$/);

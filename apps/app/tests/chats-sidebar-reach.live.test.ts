@@ -2,7 +2,7 @@
 // chat, past the first page, is reached by pressing "more" and opens. Real app on the export, real daemon, as a person presses.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { bootFreshSpace, claimOnEdge, edge, dismissOnboarding } from "./real-app-harness.test.ts";
+import { bootFreshSpace, claimOnEdge, edge, dismissOnboarding, ownAgent } from "./real-app-harness.test.ts";
 import { guardCrashes } from "./crash-guard.ts";
 
 const PASSWORD = "fixture password 123";
@@ -32,11 +32,18 @@ test("an archived chat, and a chat past the first page, can be found and opened 
     executablePath: process.env["CHROME_BIN"] || chromium.executablePath(),
     args: ["--no-sandbox"],
   });
+  // closed at the end of each round, and after a failure too: a space left running keeps the file from ending and hides the reason
+  const closing: (() => unknown)[] = [];
+  const closeAll = async (): Promise<void> => {
+    while (closing.length) await closing.pop()!();
+  };
   try {
     for (const kind of [undefined, "personal"] as const) {
       const tag = kind ?? "team";
       const space = await bootFreshSpace(kind);
+      closing.push(() => space.stop());
       const web = await edge(dist, space.url);
+      closing.push(() => web.close?.());
       const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
       const page = await ctx.newPage();
       const guard = guardCrashes(page);
@@ -55,7 +62,7 @@ test("an archived chat, and a chat past the first page, can be found and opened 
         assert.equal(r.status(), 200, `${cap}: ${JSON.stringify(body).slice(0, 300)}`);
         return body.data;
       };
-      const agentId = ((await call("agents.list", {})).agents as { agentId: string }[])[0]!.agentId;
+      const agentId = (await ownAgent(call)).agentId;
 
       // 1. an archived chat: gone from Everything, found under Archived, and it opens
       const keep = await call("chat.start", { kind: "chat", agentIds: [agentId], title: "Kept chat" });
@@ -95,11 +102,6 @@ test("an archived chat, and a chat past the first page, can be found and opened 
         const oldest = page.getByText("Bulk 00");
         assert.equal(await oldest.count(), 0, "the oldest of 55 is past the first page");
         await page.getByTestId("more-chats").click();
-        for (let i = 0; i < 5 && (await oldest.count()) === 0; i++) {
-          await page.waitForTimeout(500);
-          const more = page.getByTestId("more-chats");
-          if ((await more.count()) > 0 && (await oldest.count()) === 0) await more.click().catch(() => undefined);
-        }
         // the list draws only the rows in view: scroll down until the oldest is drawn
         const list = page.getByTestId("sidebar-list");
         await list.hover();
@@ -108,16 +110,22 @@ test("an archived chat, and a chat past the first page, can be found and opened 
           await page.waitForTimeout(300);
         }
         await oldest.first().waitFor({ timeout: 15_000 });
+        // something new in another chat reads the list again: the older chats he opened stay
+        const again = page.waitForResponse((r) => r.url().endsWith("/v1/chats/sidebar") && !(r.request().postData() ?? "").includes("\"more\""), { timeout: 15_000 });
+        await call("chat.post", { threadId: ids[30]!, body: "something new" });
+        await again;
+        await page.waitForTimeout(1500);
+        assert.equal(await page.getByTestId("more-chats").count(), 0, "the older chats stay open after a live update");
         await oldest.first().click();
         await page.getByTestId("conversation").waitFor({ timeout: 15_000 });
         assert.match((await page.getByTestId("conversation").getAttribute("aria-label")) ?? "", /Bulk 00/);
         await guard.check("team chat past the first page opens");
       }
       await ctx.close();
-      await web.close?.();
-      await space.stop();
+      await closeAll();
     }
   } finally {
     await browser.close();
+    await closeAll();
   }
 });

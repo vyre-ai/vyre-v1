@@ -153,6 +153,31 @@ test("the agent is told that older talk stands above, and is given neither its s
   assert.match(cut.sections.find((s) => s.id === "identity")!.text, /older talk.*chat_history_page/);
 });
 
+test("a new talk is not told the name the chat got from the older one, nor given the skill that name asks for", async () => {
+  const message = { id: "msg_b", threadId: T, threadSeq: 4, author: { kind: "person", id: "usr_olivia" }, mentions: [], depth: 0, body: "hi" } as StoredMessage;
+  const call = async (cap: string): Promise<unknown> => {
+    if (cap === "agents.get") return { agent: { agentId: A, name: "Ada" } };
+    if (cap === "threads.get")
+      return { thread: { kind: "chat", title: "Connect our company", members: [{ kind: "person", id: "usr_olivia" }], agents: [] } };
+    throw new Error("no " + cap);
+  };
+  const skill = { name: "connect-company", description: "d", tier: "vyre", body: "Ask for the domain first" };
+  const skills = {
+    index: async () => [skill],
+    load: async (name: string) => (name === skill.name ? skill : null),
+  } as unknown as NonNullable<Parameters<typeof createContextBuilder>[0]["skills"]>;
+  const input: TurnInput = {
+    threadId: T, turnId: "trn_1", agent: { id: A, mode: "lead" }, history: [message], listeners: [], asker: "usr_olivia", trigger: message,
+  };
+  const builder = createContextBuilder({ call, now: () => NOW, skills });
+  const whole = JSON.stringify((await builder.build(input)).sections);
+  assert.match(whole, /Connect our company/, "never cut: the chat is called by its name");
+  assert.match(whole, /Ask for the domain first/);
+  const cut = await builder.build({ ...input, fromSeq: 4 });
+  assert.doesNotMatch(JSON.stringify(cut.sections), /Connect our company|Ask for the domain first/);
+  assert.match(cut.sections.find((s) => s.id === "here")!.text, /This is a chat/, "it still knows where it is");
+});
+
 test("the server restarts between the first yes and the second: the second still goes on in the talk the work began in", async () => {
   const { db } = harness();
   let cards = 0;

@@ -11,7 +11,7 @@ Make a GET or HEAD request to a public https address for an HTTP request step. A
 | Grant level | view |
 | Risk | low |
 | Resource | space |
-| Gate | none |
+| Gate | send when automations.agents_web_read(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |
@@ -55,6 +55,7 @@ type Out = {
 
 - internal.unexpected
 - permission.above_clearance
+- permission.needs_approval
 - permission.no_grant
 - provider.network
 - validation.bad_input

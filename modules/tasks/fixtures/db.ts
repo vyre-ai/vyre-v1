@@ -28,6 +28,7 @@ const cursorSql = readFileSync(new URL("../migrations/0011_cursor_putback.sql", 
 const proofSql2 = readFileSync(new URL("../migrations/0012_look_proof.sql", import.meta.url), "utf8");
 const workersSql = readFileSync(new URL("../migrations/0013_workers.sql", import.meta.url), "utf8");
 const readSql = readFileSync(new URL("../migrations/0014_read.sql", import.meta.url), "utf8");
+const unseenSql = readFileSync(new URL("../migrations/0015_read_unseen.sql", import.meta.url), "utf8");
 export const TRACE = "0123456789abcdef0123456789abcdef";
 
 export interface Ev {
@@ -65,10 +66,14 @@ export interface HarnessOptions {
   authorize?: Authorize;
   /** a task the door knows and closes to this person, as one in a closed project is */
   closed?: (who: string, resource: { type: string; id: string | null }) => boolean;
+  /** does everybody see all of a record that the agent knows of it (TasksCtx.nothingMissing)? The default says yes */
+  nothingMissing?: NonNullable<TasksCtx["nothingMissing"]>;
   /** let into the task by name */
   namedOn?: (taskId: string, id: string) => boolean;
   /** every active person of the company; left out, nobody can say */
   everyone?: () => readonly string[];
+  /** was this chat always this person\u0027s alone */
+  aloneIn?: (person: string, threadId: string) => boolean;
   /** capabilities a handler may call, by name */
   calls?: Record<string, Callee>;
 }
@@ -95,6 +100,7 @@ export function harness(o: HarnessOptions = {}) {
   sqlite.exec(proofSql2);
   sqlite.exec(workersSql);
   sqlite.exec(readSql);
+  sqlite.exec(unseenSql);
   const raw: Db = {
     all: (sql, ...args) => sqlite.prepare(sql).all(...(args.map(norm) as never[])),
     run: (sql, ...args) => ({ changes: Number(sqlite.prepare(sql).run(...(args.map(norm) as never[])).changes) }),
@@ -115,6 +121,8 @@ export function harness(o: HarnessOptions = {}) {
       principal: { kind: who.kind ?? "person", id: who.id },
       ...(who.actingFor ? { actingFor: who.actingFor } : {}),
       ...(approvedOf(who) !== undefined ? { approvedBy: approvedOf(who)! } : {}),
+      ...((who as { yesToWords?: string }).yesToWords !== undefined ? { yesToWords: (who as { yesToWords?: string }).yesToWords! } : {}),
+      ...((who as { wordsBy?: string }).wordsBy !== undefined ? { wordsBy: (who as { wordsBy?: string }).wordsBy! } : {}),
       // the capability that made a nested call (the pipeline sets it): a Run's step, a gate capability
       ...((who as { callerCap?: string }).callerCap ? { callerCap: (who as { callerCap?: string }).callerCap } : {}),
       ...((who as { callerModule?: string }).callerModule ? { callerModule: (who as { callerModule?: string }).callerModule } : {}),
@@ -161,8 +169,9 @@ export function harness(o: HarnessOptions = {}) {
       inSeat: (seat, id) => authorize({ id }, { perm: null, level: "use" }, { type: "task", id: seat.id }),
       ...(o.namedOn ? { namedOn: o.namedOn } : {}),
       ...(o.everyone ? { everyone: o.everyone } : {}),
+      ...(o.aloneIn ? { aloneIn: o.aloneIn } : {}),
       readsChat: () => true, // this harness has no chats of its own: `closed` says it all
-      nothingMissing: () => true,
+      nothingMissing: o.nothingMissing ?? (() => true),
       mayAll: (people, _action, resource) => !people.some((id) => o.closed?.(id, resource) === true),
       seal: {
         seal: (v, scope) => ({

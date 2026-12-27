@@ -1,7 +1,8 @@
 // An automation an agent starts may do no more than the agent itself: what the agent filled in goes out by the rule of its own chat, not on the standing yes of whoever wrote the automation.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createGateHook } from "../src/daemon/gate-hook.ts";
+import { createGateHook, moduleWhens } from "../src/daemon/gate-hook.ts";
+import { registry } from "../../generated/registry.ts";
 import type { CapabilityDef } from "../../packages/contracts/src/types.ts";
 
 const cap = (name: string, act: string): CapabilityDef => ({ name, v: 1, gate: { act } }) as unknown as CapabilityDef;
@@ -96,4 +97,71 @@ test("the Gate is never told what the agent had read: not when it looks for a ye
   const steps = told.filter(([, i]) => (i as { step?: unknown }).step).map(([name]) => name);
   assert.deepEqual([...new Set(steps)].sort(), ["gate.grants.take", "gate.park"]);
   assert.ok(!JSON.stringify(told).includes("tsk_closed"));
+});
+
+const agentOnly = { principal: { kind: "agent", id: "agt_a" }, actingFor: "usr_noah", thread: "thr_job" };
+/** Sharing asks when an agent does it and not when a person or a service does. */
+function sharing(broken = false) {
+  const asked: { principal: { kind: string; id: string }; actingFor?: string; thread?: string; step?: unknown }[] = [];
+  const h = createGateHook({
+    call: (name: string, i: unknown) => Promise.resolve(name === "gate.effective_rule" ? { hold: (i as { principal: { kind: string } }).principal.kind === "agent" } : { granted: false }),
+    unseal: () => new Uint8Array(),
+    now: () => 0,
+    hold: () => null,
+    mode: () => "auto",
+    evaluators: { "files.shares": async (_i: unknown, s: never) => (asked.push(s), broken ? Promise.reject(new Error("down")) : true) },
+  } as never);
+  return { h, asked };
+}
+const share = { name: "files.share", v: 1, gate: { act: "authority", scope: "access", when: "files.shares(input)" } } as unknown as CapabilityDef;
+const toMia = { fileId: "fil_shut", subject: { kind: "person", id: "usr_mia" }, level: "view" };
+
+test("a step an agent wrote or filled in that gives access asks what the agent itself would be asked", async () => {
+  for (const by of [{ wrote: chosen, chosen: undefined }, { wrote: undefined, chosen }]) {
+    const { h, asked } = sharing();
+    assert.deepEqual(await h.applies(share, toMia, seed({ ...by })), { act: "authority" });
+    assert.ok(asked.some((s) => s.principal.id === agentOnly.principal.id && s.actingFor === agentOnly.actingFor && s.thread === agentOnly.thread && s.step === undefined), "judged as the agent, in its chat");
+  }
+});
+
+test("a step a person wrote that gives access goes on as before, and so does one that gives none", async () => {
+  assert.equal(await sharing().h.applies(share, toMia, seed({ wrote: undefined, chosen: undefined })), null);
+  const hide = { ...share, name: "access.unshare" } as CapabilityDef;
+  assert.equal(await sharing().h.applies(hide, toMia, seed({ wrote: chosen, chosen: undefined })), null);
+});
+
+test("when it can not be checked, the step asks", async () => {
+  assert.deepEqual(await sharing(true).h.applies(share, toMia, seed({ wrote: chosen, chosen: undefined })), { act: "authority" });
+});
+
+/** The web step that only reads, with the real condition. */
+function webRead(granted: boolean) {
+  const taken: unknown[] = [];
+  const h = createGateHook({
+    call: (name: string, i: unknown) => (name === "gate.grants.take" && taken.push(i), Promise.resolve(name === "gate.effective_rule" ? { hold: false } : { granted })),
+    unseal: () => new Uint8Array(),
+    now: () => 0,
+    hold: () => null,
+    evaluators: moduleWhens(new Map(), () => null, async () => null),
+  } as never);
+  return { h, taken };
+}
+const get = registry.capabilities.find((c) => c.name === "automations.http_read") as unknown as CapabilityDef;
+const page = { method: "GET", url: "https://api.acme.test/yes" };
+
+test("a web step an agent wrote or filled in waits before it opens an address, also a fixed one", async () => {
+  for (const by of [{ wrote: chosen, chosen: undefined }, { wrote: undefined, chosen }])
+    assert.deepEqual(await webRead(false).h.applies(get, page, seed({ ...by })), { act: "send" });
+});
+
+test("the yes a person gave with Turn on is looked for by the host the step names", async () => {
+  const { h, taken } = webRead(true);
+  assert.equal(await h.applies(get, page, seed({ wrote: chosen, chosen: undefined })), null);
+  assert.deepEqual((taken[0] as { targets: unknown }).targets, ["api.acme.test"]);
+});
+
+test("a web step a person wrote opens its address as before", async () => {
+  const { h, taken } = webRead(false);
+  assert.equal(await h.applies(get, page, seed({ wrote: undefined, chosen: undefined })), null);
+  assert.deepEqual(taken, []);
 });

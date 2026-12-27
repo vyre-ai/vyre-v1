@@ -9,6 +9,7 @@ import type { ReactElement } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { CARD_INSET, Card, CardActions, CardDeny, CardDone, CardHead } from "../../../../../../ui/src/Card/index.tsx";
 import type { CapMap } from "../../../../../../generated/types.ts";
+import { answeredPost } from "./answered.ts";
 import type { ConversationData } from "./data.tsx";
 import { Glyph } from "./parts.tsx";
 import { collect } from "./model.ts";
@@ -166,6 +167,8 @@ export function ApprovalCard({
   const [task, setTask] = useState<Task | null | undefined>(undefined);
   const [subject, setSubject] = useState<string | undefined>(undefined);
   const [theirTz, setTheirTz] = useState<string | undefined>(undefined);
+  /** For a held reply: the post it answers. */
+  const [answered, setAnswered] = useState<string | null>(null);
   /** For an edit of a file that exists: what is taken out and put in, instead of the new text alone. */
   const [diff, setDiff] = useState<{ lines: DiffLine[]; more: number } | null>(null);
   const [denying, setDenying] = useState(false);
@@ -246,6 +249,7 @@ export function ApprovalCard({
             () => undefined,
           )
         : undefined;
+      const parent = h.cap === "forum.reply" && typeof h.input["postId"] === "string" ? await answeredPost(data, h.input["postId"]) : null;
       let d: { lines: DiffLine[]; more: number } | null = null;
       const next = (h.input["content"] as { text?: unknown } | undefined)?.text;
       if (h.cap === "files.write" && typeof next === "string" && typeof h.input["fileId"] === "string") {
@@ -286,6 +290,7 @@ export function ApprovalCard({
         if (pend === "failed") setLine(PENDING_LINE);
         if (pend === "denied") setLine(DENIED_LINE);
         setSubject(s);
+        setAnswered(parent);
         setDiff(d);
         setTheirTz(tz);
         setKeyRead(k);
@@ -509,7 +514,8 @@ export function ApprovalCard({
       ? { itemId: keyRead.itemId, host: keyRead.host }
       : null;
   // a rule made from a plan's card would cover the step itself, now and ever after: not offered
-  const allowable = !held.later && (held.act === "approve" || keyApprove !== null);
+  // nothing is ever always allowed for words on the Forum: each one is asked (guard, 27 Dec)
+  const allowable = held.cap !== "forum.post" && held.cap !== "forum.reply" && !held.later && (held.act === "approve" || keyApprove !== null);
   const ended = outcome ?? outcomeOf(task.state);
   if (ended) {
     return (
@@ -652,9 +658,10 @@ export function ApprovalCard({
     );
   // an outside agent asking its person: what happens, that it runs as them, and every input
   // the sentence above says it is a preview copy: the raw flag is not also listed as a row
-  const rows = (
-    held.plain ? plainRows(held) : held.what ? askRows(task.blocks) : (held.rows ?? excerptLines(held.input, held.cap))
-  ).filter((r) => !(held.note && r.label === "Plain ok"));
+  const rows = [
+    ...(answered === null ? [] : [{ label: "Answering", text: answered }]),
+    ...(held.plain ? plainRows(held) : held.what ? askRows(task.blocks) : (held.rows ?? excerptLines(held.input, held.cap))),
+  ].filter((r) => !(held.note && r.label === "Plain ok"));
   // a key's test read names the key the server resolved, with its name, and the host: "Scout wants to send #Notely (Notely API key) to api.notely.com"
   const both = (xs: readonly string[]): string =>
     xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}` : (xs[0] ?? "");

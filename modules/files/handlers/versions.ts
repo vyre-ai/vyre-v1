@@ -9,6 +9,7 @@ import { ERROR_CODES, VyreErr } from "../../../packages/contracts/src/errors.ts"
 import type { Ctx } from "../../../packages/contracts/src/ctx.ts";
 import type { ErrorCode, NextStep, VyreError } from "../../../packages/contracts/src/types.ts";
 import { openableFile, treeHandlers } from "./tree.ts";
+import { hiddenVersions } from "./agent-home-move.ts";
 
 type Row = Record<string, unknown>;
 
@@ -380,9 +381,11 @@ async function filesDiff(ctx: Ctx, input: unknown): Promise<DiffOut> {
   if (mode !== undefined && !["unified", "split", "words", "paragraph"].includes(mode))
     fail(ctx, "validation.bad_input", "The input is not valid.", { field: "mode" });
 
-  const versions = (ctx.db.all("SELECT * FROM files_file_version WHERE file_id = ?", fileId) as Row[]).sort(
+  const all = (ctx.db.all("SELECT * FROM files_file_version WHERE file_id = ?", fileId) as Row[]).sort(
     (a, b) => num(b.n) - num(a.n),
   );
+  const hidden = await hiddenVersions(ctx, file as never);
+  const versions = all.filter((x) => !hidden(x.n));
   const byId = (id: string): Row => {
     const v = versions.find((x) => String(x.id) === id);
     if (!v) return fail(ctx, "validation.not_found", "That version is not on this file.", { versionId: id });

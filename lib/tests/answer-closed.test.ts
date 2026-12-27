@@ -103,3 +103,16 @@ test("words kept for the person alone are held to what is closed to them now, an
   }
   assert.equal(await theirsToGive(alone([]), [{ ...MAIL, others: true }], OLIVIA), false, "it was read for somebody else");
 });
+
+test("when it is known which fields were read, only those are asked about", async () => {
+  const asked: unknown[] = [];
+  const deps = (sees: boolean): ClosedDeps => ({
+    call: async () => ({}),
+    mayAll: (_who, _action, r) => (r.fieldsOnly === true ? (asked.push(r.fields), sees) : true),
+    nothingMissing: () => assert.fail("the whole record is not asked about"),
+  });
+  const pay = { type: "record", id: "rec_deal", fields: ["pay"] };
+  assert.equal(await closedFor(deps(false), pay, ["usr_noah"], OLIVIA), true);
+  assert.equal(await closedFor(deps(true), pay, ["usr_noah"], OLIVIA), false);
+  assert.deepEqual(asked, [["pay"], ["pay"]]);
+});

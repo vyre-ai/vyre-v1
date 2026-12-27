@@ -11,8 +11,10 @@ import { UNIT_MS, loopYield } from "../../../lib/loop-budget.ts";
 import { tieStrays } from "./stray-folders.ts";
 import { call, codeOf, ensure, followProject, followRecord, kindOfPrincipal, moveOfRecord, projectByRecord, tolerant } from "../projections.ts";
 import type { ProjectsCtx } from "../projections.ts";
+import { ifNobodyElse } from "./making.ts";
 import { folderNameOf } from "./names.ts";
 import { makeProject, projectsRoot } from "./project.ts";
+import { joinSecondFolders } from "./second-folders.ts";
 import type { Role } from "../projections.ts";
 import type { Made } from "./project.ts";
 
@@ -111,8 +113,12 @@ async function folderOfRecord(ctx: ProjectsCtx, recordId: string, named: string 
   return undefined;
 }
 
-/** Make Projects/<name> for a record whose folder field is empty and write its id into the field. A record that already has a folder is left alone. Returns the folder id, or undefined when none was made. */
-export async function ensureFolder(
+/** Make Projects/<name> for a record whose folder field is empty and write its id into the field. A record that already has a folder is left alone, and so is one whose project is being made this moment: that makes the folder. Returns the folder id, or undefined when none was made. */
+export function ensureFolder(ctx: ProjectsCtx, type: string, recordId: string, by?: string): Promise<string | undefined> {
+  return ifNobodyElse(ctx.space, recordId, () => makeFolder(ctx, type, recordId, by));
+}
+
+async function makeFolder(
   ctx: ProjectsCtx,
   type: string,
   recordId: string,
@@ -176,9 +182,13 @@ type SharesOut = {
  * Adopt a project record that has no project behind it (made by the old Records New, an import, an agent): it becomes a real project with its folder (the one it has, or a new one under
  * Projects) and its one channel, and its people become roles: the record's Lead leads, who could edit it is a Member, who could only read it is a Guest. The grants the folder got from
  * ensureFolder's mirror are dropped, for the roles now say who may open it. Not a capability: no input of projects.create changes, so nothing is regenerated. Idempotent: a record that already
- * has a project is left alone, and a retry reuses the channel and folder through the keys built from the record id.
+ * has a project is left alone, and a retry reuses the channel and folder through the keys built from the record id. One that somebody else is at work on is left to them.
  */
-export async function adoptRecord(ctx: ProjectsCtx, type: string, recordId: string): Promise<Made | undefined> {
+export function adoptRecord(ctx: ProjectsCtx, type: string, recordId: string): Promise<Made | undefined> {
+  return ifNobodyElse(ctx.space, recordId, () => adopt(ctx, type, recordId));
+}
+
+async function adopt(ctx: ProjectsCtx, type: string, recordId: string): Promise<Made | undefined> {
   ensure(ctx.db);
   if (projectByRecord(ctx.db, recordId)) return undefined;
   if (moveOfRecord(ctx.db, recordId)) return undefined; // a channel is becoming this project, and it is finished there (from-channel.ts)
@@ -694,6 +704,7 @@ export async function backfill(realCtx: ProjectsCtx): Promise<number> {
   await followRecords(ctx);
   await followProjects(ctx);
   await tieStrays(ctx);
+  await joinSecondFolders(ctx);
   const described = await tolerant<{ types?: Array<{ name?: string; key?: string; template?: string }> }>(
     ctx,
     "schema.describe",

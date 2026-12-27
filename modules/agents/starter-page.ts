@@ -1,6 +1,6 @@
 // Which AGENT.md is still the one Vyre wrote, whatever version of Vyre wrote it, and what that page becomes today. Used by the boot upgrade (handlers/crud.ts).
 import { sha256Hex } from "../../kernel/src/log/hash.ts";
-import { AGENT_MD_DEFAULT, ASSISTANT_AGENT_MD, LEARNED_HEADING } from "../../lib/agent-md.ts";
+import { AGENT_MD_DEFAULT, ASSISTANT_AGENT_MD, LEARNED_HEADING, jobLine } from "../../lib/agent-md.ts";
 
 const JOB = "## Your job";
 const ENTRY = /^- \d{4}-\d{2}-\d{2}: /;
@@ -54,4 +54,13 @@ export function renewed(text: string, name: string): string | undefined {
   page[0] = own;
   if (job !== undefined) page[page.indexOf(JOB) + 1] = job;
   return `${page.join("\n")}${learned.map((l) => `${l}\n`).join("")}`;
+}
+
+/** The page with its job line following a changed role. Undefined when the line is not the one Vyre wrote from the role before: somebody's own words stay. */
+export function followed(text: string, before: string | undefined, after: string | undefined): string | undefined {
+  const rows = text.split("\n");
+  const at = rows.indexOf(JOB) + 1;
+  if (at === 0 || rows[at] !== jobLine(before) || jobLine(before) === jobLine(after)) return undefined;
+  rows[at] = jobLine(after);
+  return rows.join("\n");
 }

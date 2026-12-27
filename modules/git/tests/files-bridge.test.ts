@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import type { Ctx } from "../../../packages/contracts/src/ctx.ts";
-import { handlers } from "../impl.ts";
+import { handlers, hostCalls } from "../impl.ts";
 import { world } from "../fixtures/world.ts";
 
 const F = "fld_alpha";
@@ -180,5 +180,15 @@ test("when Files does not answer, the git operation still works on the working c
     w.write(F, "solo.txt", "s");
     const made = await op(w.ctx, "git.commit", { folderId: F, message: "Solo" });
     assert.equal(made["files"], 1);
+  });
+});
+
+test("a folder is known as a repository once git was started in it, and only that folder", async () => {
+  await with_(async (_ctx, w) => {
+    const uses = (...folderIds: string[]): boolean => hostCalls["git.uses_folders"](w.ctx, { folderIds }).uses;
+    assert.equal(uses(F), false);
+    await op(w.ctx, "git.init", { folderId: F });
+    assert.equal(uses("fld_other", F), true);
+    assert.equal(uses("fld_other"), false);
   });
 });

@@ -88,3 +88,20 @@ test("a pass lapses after ten minutes: the retry then asks the Gate again", asyn
   assert.equal(late.kind, "value");
   assert.equal(calls.filter((c) => c === "providers.space_key.use").length, 2, "the lapsed pass let nothing through: the Gate was asked");
 });
+
+test("only the turn's own account key is said to be a key take: a tool's fill of the same handle is not", async () => {
+  const takes: unknown[] = [];
+  const host = createEngineSessionHost({
+    invoke: (async (cap: string, _input: unknown, opts: { keyTake?: boolean }) => {
+      takes.push([cap, opts.keyTake === true]);
+      return { status: "ok", output: { itemId: "vit_1" } };
+    }) as never,
+    vault: { secret: async () => "sk-test", signRs256: async () => "" } as never,
+    space: "spc_test",
+    now: () => 1_000,
+  });
+  await host.source.lookup("#space_key.api_key", who);
+  const { account: _account, ...toolWho } = who;
+  await host.source.lookup("#space_key.api_key", toolWho);
+  assert.deepEqual(takes, [["vault.use", true], ["vault.use", false]]);
+});

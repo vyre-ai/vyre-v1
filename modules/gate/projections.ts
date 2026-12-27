@@ -3,6 +3,7 @@
 // Durable tables: migrations/0001_gate_holds.sql. Every statement names only gate_* tables (ctx.db refuses anything else, ARCH B2).
 // The act kinds below mirror manifests/gate.ts gateActs (frozen, ruling 9); the contract test of this module compares them.
 import { forumPostRows } from "../../lib/forum-post-rows.ts";
+import { visibleText, visibleWords } from "../../lib/visible-text.ts";
 import { placeShort, type HoldPlace } from "../../lib/hold-places.ts";
 import { agentStanding } from "../../lib/agent-asker.ts";
 import { holdShort, holdTitle, visibleAddress } from "../../lib/hold-words.ts";
@@ -836,12 +837,13 @@ export const isWords = (cap: string): boolean => cap === "forum.post" || cap ===
 const shown = (v: unknown): string => (typeof v === "string" ? v : v === undefined ? "" : JSON.stringify(v));
 
 /** Every leaf of an input as one row, a nested field named by its path ("provider clientId"), so a person reads each value on its own line. Lists stay as JSON. */
-function flatRows(input: Record<string, unknown>, at = ""): [string, string][] {
+function flatRows(input: Record<string, unknown>, at = "", most = 400): [string, string][] {
   const out: [string, string][] = [];
   for (const [k, v] of Object.entries(input)) {
-    const name = at ? `${at} ${k}` : k;
+    const name = at ? `${at} ${visibleText(k, k.length)}` : visibleText(k, k.length);
     if (isObj(v) && Object.keys(v).length > 0) out.push(...flatRows(v, name));
-    else out.push([name, cut(shown(v), 400)]);
+    // whole: the card in the chat folds a long one and offers Allow only once it is opened
+    else out.push([name, visibleWords(shown(v))]);
   }
   return out;
 }
@@ -856,6 +858,11 @@ export function askBlocks(o: {
   agentName: string;
   capName: string;
   input: unknown;
+  readers?: string[] | undefined;
+  /** ids among the inputs that the table shows by name */
+  names?: Readonly<Record<string, string>>;
+  /** inputs the yes does not use, so no row shows them: a task made in a chat stays with that chat whatever its agent named */
+  unused?: readonly string[];
   calls?: readonly string[] | undefined;
 }): { type: string; v: number; data: unknown }[] {
   const rows: [string, string][] = [
@@ -863,13 +870,15 @@ export function askBlocks(o: {
     ["Asked by", o.agentName],
     ["Runs as", "You, once, exactly as shown"],
     ["Tool", o.capName],
+    ...(o.readers ? [["Who can read it", o.readers.join(", ")] as [string, string]] : []),
   ];
-  // a post or a reply is shown to its last word: what a person does not see they can not say yes to
+  // every value is shown to its last word: what a person does not see they can not say yes to
   const inputs: [string, string][] = isObj(o.input) && isWords(o.capName)
     ? forumPostRows(o.input, o.calls).map((r) => [r.label, r.text])
     : isObj(o.input)
-    ? flatRows(o.input).filter(([k]) => k !== "idempotencyKey")
-    : [["input", cut(shown(o.input), 400)]];
+    ? flatRows(o.input).filter(([k]) => k !== "idempotencyKey" && !o.unused?.includes(k.split(" ")[0]!))
+    : [["input", visibleWords(shown(o.input))]];
+  const named = inputs.map(([k, v]): [string, string] => [k, o.names && Object.hasOwn(o.names, v) ? o.names[v]! : v]);
   // the first block also carries { act, cap, input } like every hold's preview, so the chat's approval card reads it the same way, plus `ask` for its own first line
   return [
     {
@@ -877,7 +886,7 @@ export function askBlocks(o: {
       v: 1,
       data: { pairs: rows, act: o.act, cap: o.capName, input: o.input, ask: { what: o.what, by: o.agentName } },
     },
-    { type: "table", v: 1, data: { columns: ["Input", "Value"], rows: inputs } },
+    { type: "table", v: 1, data: { columns: ["Input", "Value"], rows: named } },
   ];
 }
 

@@ -145,6 +145,17 @@ export function start(ctx: AgentsCtx, a: AgentRec, by: string): void {
   ctx.emit("agent.erasing", a.id, { agentId: a.id, name: a.name, by });
 }
 
+/** A task says the words of whoever gave the job: one the caller may not open is listed without them, so it is still counted. */
+async function asTheCallerReads(ctx: AgentsCtx, named: NonNullable<Footprint["named"]>): Promise<NonNullable<Footprint["named"]>> {
+  return Promise.all(
+    named.map(async (n) => {
+      if (n.kind !== "task") return n;
+      const read = await tolerant<{ task?: unknown }>(ctx, "tasks.get", { taskId: n.id }, {});
+      return read.task === undefined ? { ...n, title: "A task you cannot open" } : n;
+    }),
+  );
+}
+
 /** What deleting this agent for good would remove and what would need someone, as real counts from the stores themselves (each module answers its own, without changing anything). */
 export async function deletePreview(ctx: AgentsCtx, input: { agentId: string }) {
   ensure(ctx.db);
@@ -200,7 +211,7 @@ export async function deletePreview(ctx: AgentsCtx, input: { agentId: string }) 
       ctx,
       [...folderPeople].filter((p) => p !== (ctx.actingFor ?? ctx.principal.id)),
     ),
-    named: out.named.map((n) => ({ ...n, link: `/${LINK[n.kind]}/${n.id}` })),
+    named: (await asTheCallerReads(ctx, out.named)).map((n) => ({ ...n, link: `/${LINK[n.kind]}/${n.id}` })),
     backups:
       days === undefined
         ? "Backups made before today still hold a copy until they are rotated out."

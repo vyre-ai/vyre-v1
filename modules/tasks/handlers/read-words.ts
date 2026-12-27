@@ -1,9 +1,12 @@
 // The words of a task reach everybody who can open it, and an agent may have written them from something one of them may not open (guard, ways out 1, 2 and 9). So every change an agent makes is asked
 // about here first, in one place for all of them; only the actions named below, which carry no words, go through. What the words were made from is kept with the task: an agent in a new chat
 // knows nothing of it, and could give the task to somebody else. A person who passes a task on themselves is never stopped: they know what they show.
-import { hasReads, peekReads, readPlace } from "../../../host/src/seams/answer-reads.ts";
-import { keptReads, perAsker } from "../../../host/src/seams/answer-kept.ts";
+import { hasReads, outsidePlace, peekReads, readPlace } from "../../../host/src/seams/answer-reads.ts";
+import { keptReads, perAsker, unseenFrom, unseenKept } from "../../../host/src/seams/answer-kept.ts";
+import type { Unseen } from "../../../host/src/seams/answer-kept.ts";
+import { NO_WORDS } from "../../../host/src/gateway/task-shared.ts";
 import type { TaskAlong, WordsVerdict } from "../../../host/src/gateway/task-shared.ts";
+export { NO_WORDS };
 import { besidesItself, closedReads } from "../../../lib/answer-closed.ts";
 import { anyClosed, closedDetails, everyoneIn, membersIn, notOpen, openersOf, readersAt } from "../../../lib/closed-words.ts";
 import type { WordsLand } from "../../../lib/closed-words.ts";
@@ -14,16 +17,9 @@ import { titleFor } from "../request-words.ts";
 
 type Row = Record<string, unknown>;
 type Handler = (ctx: TasksCtx, input: never) => Promise<unknown>;
-type Read = { type: string; id: string | null; person: string; others?: boolean; opened?: boolean };
+type Read = { type: string; id: string | null; fields?: readonly string[]; person: string; others?: boolean; opened?: boolean; unseen?: Unseen };
 type Place = { type: "record" | "task" | "run"; id: string };
 
-/** Actions that put no words on a task and give it to nobody: reading, taking, putting away, taking something off it. A new action is asked about until it is named here. */
-export const NO_WORDS: ReadonlySet<string> = new Set([
-  "tasks.by_key", "tasks.changes", "tasks.clock", "tasks.count_needs_you", "tasks.digest", "tasks.get", "tasks.history", "tasks.index", "tasks.list", "tasks.my_work", "tasks.needs_you", "tasks.rev",
-  "tasks.still_needed",
-  "tasks.agent_on_it", "tasks.delete", "tasks.release", "tasks.restore", "tasks.snooze", "tasks.still_answer", "tasks.take", "tasks.unarchive",
-  "tasks.dependencies.add", "tasks.dependencies.remove", "tasks.followers.remove", "tasks.links.remove", "tasks.working_notes.delete",
-]);
 /** They ask for themselves, because only they know who gets the new tasks. */
 export const ASK_THEMSELVES: ReadonlySet<string> = new Set(["tasks.create", "tasks.plan"]);
 /** What an input holds beside words: which task, which step, when. Anything else counts as words. */
@@ -44,17 +40,19 @@ function placesIn(input: Row): Place[] {
 }
 
 /** `place`: where what this agent has read is kept, its chat or, for one from outside, its own place. */
-type Asking = { asker: string; place: string };
+type Asking = { asker: string; place: string; agent: string; pressed?: boolean };
 function asking(ctx: TasksCtx): Asking | null {
   const place = readPlace(ctx);
-  return ctx.principal.kind === "agent" && ctx.actingFor !== undefined && place !== undefined ? { asker: ctx.actingFor, place } : null;
+  if (ctx.principal.kind === "agent") return ctx.actingFor !== undefined && place !== undefined ? { asker: ctx.actingFor, place, agent: ctx.principal.id } : null;
+  // the call a yes runs is made as the person: the words are still the agent's, from the same chat
+  return ctx.yesToWords !== undefined && ctx.wordsBy !== undefined && ctx.thread !== undefined ? { asker: ctx.yesToWords, place: ctx.thread, agent: ctx.wordsBy, pressed: true } : null;
 }
 
 /** What the agent has read in this chat. Not the task itself: whoever can open it has its words, and what those were made from is kept with it. */
 function readNow(ctx: TasksCtx, taskId?: string): Read[] {
   const a = asking(ctx);
   if (a === null) return [];
-  return peekReads(a.place, ctx.principal.id, a.asker)
+  return peekReads(a.place, a.agent, a.asker)
     .filter((r) => !(r.type === "task" && r.id === taskId))
     .map((r) => ({ ...r, person: a.asker }));
 }
@@ -66,22 +64,28 @@ const readByStep = (ctx: TasksCtx): Read[] => (ctx.stepRead ?? []).flatMap(({ pe
 function readFor(db: Db, taskId: string): Read[] {
   const rows = db.all(
     `WITH RECURSIVE under(id) AS (SELECT ? UNION SELECT m.id FROM tasks_meta m JOIN under u ON m.parent_task = u.id)
-     SELECT DISTINCT r.resource_type AS type, r.resource_id AS id, r.person AS person FROM tasks_read r JOIN under u ON r.task_id = u.id`,
+     SELECT DISTINCT r.resource_type AS type, r.resource_id AS id, r.person AS person, r.unseen AS unseen FROM tasks_read r JOIN under u ON r.task_id = u.id`,
     taskId,
-  ) as { type: string; id: string; person: string }[];
-  return rows.map((r) => ({ type: r.type, id: r.id === "" ? null : r.id, person: r.person }));
+  ) as { type: string; id: string; person: string; unseen: string | null }[];
+  return rows.map((r) => ({ type: r.type, id: r.id === "" ? null : r.id, person: r.person, ...unseenFrom(r.person, r.unseen) }));
 }
 
-/** Keep with the task what its words were made from. Returns how to take that back, for a change that did not happen. */
+/** Keep with the task what its words were made from. Returns how to take that back, for a change that did not happen. Fields that count as read since then stay so: another change may rest on them. */
 export function keepRead(ctx: TasksCtx, taskId: string): () => void {
-  const a = asking(ctx);
-  const chat = a === null ? [] : keptReads(a.place, ctx.principal.id);
+  // the task an app from outside asked for, made by its person's yes: the call is the person's and has no chat, the words are still the app's
+  const outside = ctx.yesToWords !== undefined && ctx.wordsBy !== undefined ? { place: outsidePlace(ctx.yesToWords), agent: ctx.wordsBy } : null;
+  const chat = [asking(ctx), outside].flatMap((a) => (a === null ? [] : keptReads(a.place, a.agent)));
   const added: [string, string, string][] = [];
   for (const r of [...chat, ...readByStep(ctx).map((x) => ({ ...x, askers: [x.person] }))]) {
     if (r.type === "task" && r.id === taskId) continue;
     for (const person of r.askers) {
       const row: [string, string, string] = [r.type, r.id ?? "", person];
-      if (Number(ctx.db.run("INSERT OR IGNORE INTO tasks_read (task_id, resource_type, resource_id, person) VALUES (?, ?, ?, ?)", taskId, ...row).changes) > 0) added.push(row);
+      const had = (ctx.db.all("SELECT unseen FROM tasks_read WHERE task_id = ? AND resource_type = ? AND resource_id = ? AND person = ?", taskId, ...row) as { unseen: string | null }[])[0];
+      ctx.db.run(
+        "INSERT INTO tasks_read (task_id, resource_type, resource_id, person, unseen) VALUES (?, ?, ?, ?, ?) ON CONFLICT (task_id, resource_type, resource_id, person) DO UPDATE SET unseen = excluded.unseen",
+        taskId, ...row, unseenKept(r, person, had?.unseen),
+      );
+      if (had === undefined) added.push(row);
     }
   }
   return () => {
@@ -118,15 +122,32 @@ async function theirsToGive(ctx: TasksCtx, reads: readonly Read[], asker: string
 const refuse = async (ctx: TasksCtx, what: string, reads: readonly Read[]): Promise<never> =>
   raise(ctx, "validation.precondition_failed", notOpen(what), closedDetails(await theirsToGive(ctx, reads, ctx.actingFor)));
 
+/** May the person be asked about this new task? An agent from outside always asks its person. An agent in a chat asks only where the card shows the words to nobody else and says all who will read the task:
+ *  the chat was always theirs alone, and the task is filed nowhere and given to people or agents by name. */
+function offerable(ctx: TasksCtx, asker: string, slots: readonly (Assignee | undefined)[], input: Row): boolean {
+  if (ctx.readIn !== undefined) return true;
+  if (ctx.thread === undefined || ctx.aloneIn?.(asker, ctx.thread) !== true) return false;
+  return placesIn(input).length === 0 && slots.every((s) => s === undefined || s.kind === "person" || s.kind === "agent");
+}
+
 /** A new task: whom it is for, and who can open the place it is filed in. */
 export async function refuseClosedTask(ctx: TasksCtx, slots: readonly (Assignee | undefined)[], input: Row = {}): Promise<void> {
   const a = asking(ctx);
   const reads = readNow(ctx);
-  if (a === null || reads.length === 0) return;
+  if (a === null) return;
+  // the card warned of these words: what they were made from must still be known when the yes is pressed
+  if (a.pressed === true && reads.length === 0) raise(ctx, "validation.precondition_failed", "Vyre can no longer tell what these words were made from, so the task was not made.", { reason: "not_open_to_everyone" });
+  if (reads.length === 0) return;
   const people = slots.flatMap((s) => (s?.kind === "person" ? [s.id] : []));
   const unnamed = slots.some((s) => s !== undefined && s.kind !== "person" && s.kind !== "agent");
-  if ((unnamed && hasReads(a.place, ctx.principal.id, a.asker)) || (await closedTo(ctx, reads, people)) || (await closedTo(ctx, reads, whoOpens(ctx, placesIn(input)))))
-    await refuse(ctx, "this task is for, so it can not be made", reads);
+  if ((unnamed && hasReads(a.place, a.agent, a.asker)) || (await closedTo(ctx, reads, people)) || (await closedTo(ctx, reads, whoOpens(ctx, placesIn(input)))))
+  {
+    const mayAsk = offerable(ctx, a.asker, slots, input) && (await theirsToGive(ctx, reads, a.asker));
+    // the person allowed exactly this task on its card (host/src/invoke.ts); looked at again now, for they may no longer open all of it
+    if (mayAsk && ctx.yesToWords === a.asker) return;
+    // `taskOffer` says the question may be about the task itself: another check on the way (the card in a chat) must never open it for a chat agent (host/src/invoke.ts)
+    raise(ctx, "validation.precondition_failed", notOpen("this task is for, so it can not be made"), { ...closedDetails(mayAsk), ...(mayAsk ? { taskOffer: true } : {}) });
+  }
 }
 
 /** A step of an automation makes a task as a person or as the company, with words an agent may have put in a formula that nobody could read. So it is held to what that agent had read, as a chat message of a step is. */
@@ -172,7 +193,7 @@ async function closedInChat(ctx: TasksCtx, reads: readonly Read[], threadId: str
 export async function chatToStayIn(ctx: TasksCtx, input: Row = {}): Promise<string | null> {
   const a = asking(ctx);
   if (a === null) return null;
-  const reads: Read[] = keptReads(a.place, ctx.principal.id).flatMap(perAsker);
+  const reads: Read[] = keptReads(a.place, a.agent).flatMap(perAsker);
   if (!(await closedTo(ctx, reads, membersIn(ctx)))) return null;
   const filed = placesIn(input).some((p) => p.type === "record");
   // no chat to stay with: filed in a place it is as open as that place (refuseClosedTask), filed nowhere it would be open to everybody
@@ -218,7 +239,7 @@ export async function wordsAlong(ctx: TasksCtx, i: { taskIds: readonly string[];
     for (const who of people) closed ||= await closedTo(ctx, reads, who);
     if (!closed) continue;
     const t = findTask(ctx.db, id);
-    along.push({ id, title: t !== undefined && visibleTo(ctx, t) ? titleFor(ctx, t) : null, from: reads.map((r) => `${r.type}/${r.id ?? ""}/${r.person}`).sort() });
+    along.push({ id, title: t !== undefined && visibleTo(ctx, t) ? titleFor(ctx, t) : null, from: [...new Set(reads.map((r) => `${r.type}/${r.id ?? ""}/${r.person}`))].sort() });
   }
   return along.sort((a, b) => (a.id < b.id ? -1 : 1));
 }
@@ -239,8 +260,12 @@ export async function refuseChange(ctx: TasksCtx, cap: string, t: Task | undefin
 /** The one check in front of every action on a task. */
 export function wordsAsked<T extends Record<string, Handler>>(all: T): T {
   const front = (cap: string, run: Handler): Handler => async (ctx, given) => {
-    if (ctx.principal.kind !== "agent") return run(ctx, given);
     const input = given as Row;
+    // a yes to an agent's words runs as the person: what they were made from is kept with the task all the same
+    if (ctx.principal.kind !== "agent") {
+      const theirs = ctx.wordsBy !== undefined && text(input.taskId) && wordy(cap, input) ? keepRead(ctx, input.taskId) : () => undefined;
+      return run(ctx, given).catch((e: unknown) => { theirs(); throw e; });
+    }
     const t = text(input.taskId) ? findTask(ctx.db, input.taskId) : undefined;
     await refuseChange(ctx, cap, t, input);
     // kept first, so a server that stops in between never holds words nobody knows the source of

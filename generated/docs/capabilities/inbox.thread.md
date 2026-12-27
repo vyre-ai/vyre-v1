@@ -28,6 +28,7 @@ type In = {
   conversationId?: string;
   contactId?: string;
   before?: number;
+  idsOnly?: boolean;
   cursor?: string;
   limit?: number;
 };
@@ -90,6 +91,7 @@ type Out = {
     "contactId": "rec_a1b2c3",
     "conversationId": "cnv_a1b2c3",
     "cursor": "example",
+    "idsOnly": true,
     "limit": 1
   },
   "output": {

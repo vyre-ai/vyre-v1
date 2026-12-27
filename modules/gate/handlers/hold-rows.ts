@@ -46,7 +46,7 @@ interface Say {
 
 const KIND_OF: Readonly<Record<string, string>> = { usr: "person", agt: "agent", grp: "group", rol: "role", aut: "automation" };
 
-const readAsOne = async (ctx: GateCtx, person: string, cap: string, input: Obj): Promise<Obj> => {
+export const readAsOne = async (ctx: GateCtx, person: string, cap: string, input: Obj): Promise<Obj> => {
   try {
     return obj(await ctx.readAs?.({ principal: { kind: "person", id: person } }, cap, input));
   } catch {
@@ -55,11 +55,11 @@ const readAsOne = async (ctx: GateCtx, person: string, cap: string, input: Obj):
 };
 
 /** Everybody who is active in the Space, as this person may read the list. */
-async function peopleAs(ctx: GateCtx, person: string): Promise<Obj[]> {
+async function peopleAs(ctx: GateCtx, person: string, read = readAsOne): Promise<Obj[]> {
   const out: Obj[] = [];
   let cursor: unknown;
   do {
-    const page = await readAsOne(ctx, person, "access.principals.list", { kind: "person", status: "active", limit: 500, ...(cursor ? { cursor } : {}) });
+    const page = await read(ctx, person, "access.principals.list", { kind: "person", status: "active", limit: 500, ...(cursor ? { cursor } : {}) });
     out.push(...list(page["principals"]).map(obj));
     cursor = page["next"];
   } while (typeof cursor === "string" && cursor !== "");
@@ -68,10 +68,16 @@ async function peopleAs(ctx: GateCtx, person: string): Promise<Obj[]> {
 
 type Seat = Parameters<NonNullable<GateCtx["inSeat"]>>[0];
 /** An owner of the Space. A member may read who the people are, and not who a type is open to, so that is asked as the owner. */
-const ownerFor = async (ctx: GateCtx, asker: string): Promise<string | undefined> => {
-  const people = (await peopleAs(ctx, asker)).flatMap((p) => (typeof p["id"] === "string" ? [p["id"]] : []));
+const ownerFor = async (ctx: GateCtx, asker: string, read = readAsOne): Promise<string | undefined> => {
+  const people = (await peopleAs(ctx, asker, read)).flatMap((p) => (typeof p["id"] === "string" ? [p["id"]] : []));
   return people.find((id) => ctx.inSeat?.({ kind: "role", id: "rol_owner" }, id) === true);
 };
+
+/** The ids of everybody active in the Space, asked as an owner: a guest is told only of the people they talk with. */
+export async function allPeople(ctx: GateCtx, asker: string, read = readAsOne): Promise<string[]> {
+  const owner = await ownerFor(ctx, asker, read);
+  return (await peopleAs(ctx, owner ?? asker, read)).flatMap((p) => (typeof p["id"] === "string" ? [p["id"]] : []));
+}
 
 /** Everybody who can answer for a role now, by the rule the door itself uses (lib/seat.ts): the owner counts as an admin, and stands in for a role nobody has. */
 async function answersFor(ctx: GateCtx, asker: string, seat: Seat): Promise<string[]> {

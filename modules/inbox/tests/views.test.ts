@@ -213,10 +213,12 @@ test("a contact you follow reaches you through any inbox, and the kernel can sti
   const { h, c1, c2, c3, c4 } = await world();
   await followSet(h.ctx, { contactId: DANA.id, follow: true, alertOnReplies: true });
   const out = await listByContact(h.ctx, {});
-  assert.deepEqual(ids(out.rows), [c1, c4, c3, c2]);
-  assert.equal(out.rows[1]!.followed, true);
+  // following brings the conversation, never the words or time of a call on a number closed to the person: it sorts last, empty
+  assert.deepEqual(ids(out.rows), [c1, c3, c2, c4]);
+  const dana = out.rows[3]!;
+  assert.deepEqual([dana.followed, dana.lastPreview, dana.lastMessageAt, dana.unreadCount], [true, "", 0, 0]);
   h.denied.add(`conversation:${c2}`);
-  assert.deepEqual(ids((await listByContact(h.ctx, {})).rows), [c1, c4, c3]);
+  assert.deepEqual(ids((await listByContact(h.ctx, {})).rows), [c1, c3, c4]);
 });
 
 test("the filters narrow by channel, inbox, number, Needs a match and text, and the header words follow", async () => {
@@ -238,7 +240,9 @@ test("the filters narrow by channel, inbox, number, Needs a match and text, and 
 test("Calls only: the calls filter lists the conversations that have a call, and By thread has no call threads", async () => {
   const { h, c4 } = await world();
   await followSet(h.ctx, { contactId: DANA.id, follow: true });
-  const out = await listByContact(h.ctx, { channel: "call" });
+  assert.deepEqual((await listByContact({ ...h.ctx }, { channel: "call" })).rows, [], "a call on a number closed to the person is not found");
+  h.denied.delete("number:num_hidden");
+  const out = await listByContact({ ...h.ctx }, { channel: "call" });
   assert.deepEqual(ids(out.rows), [c4]);
   assert.equal(out.showing, "Showing Calls");
   const threads = await listByThread(h.ctx, { channel: "call" });

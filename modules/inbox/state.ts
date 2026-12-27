@@ -6,7 +6,8 @@ import { StateRefusal, stateSeamOf } from "../../host/src/seams/state.ts";
 import type { StateEnv, StateKind, StateStore, ThingState } from "../../host/src/seams/state.ts";
 import { peopleOf, stateEnvOf } from "../../host/src/seams/state-env.ts";
 import type { RawDb } from "../../host/src/ctx/db.ts";
-import { codeOf, first, jsonList, num, rowsOf, str, strOrNull } from "./projections.ts";
+import { mayOpen, partlyClosed } from "./open.ts";
+import { codeOf, first, getConversation, itemsOf, jsonList, num, rowsOf, str, strOrNull } from "./projections.ts";
 import type { ConversationRow, InboxCtx, Row } from "./projections.ts";
 
 export const CONVERSATION = "conversation";
@@ -210,7 +211,17 @@ export async function noteErased(ctx: InboxCtx, id: string, gone: boolean): Prom
 /** A conversation row as the caller reads it: its unread count is theirs (their place in it), not a count the whole Space shares. `states`: the caller's state on many conversations, read once for a page. */
 export function withUnread(ctx: InboxCtx, out: ConversationRow, states?: Map<string, ThingState>): ConversationRow {
   const mine = states?.get(out.id) ?? readSeam(ctx).stateOf(subjectOf(ctx), [thingOf(out.id)])[0];
-  return { ...out, unreadCount: mine?.unread ?? 0 };
+  return { ...out, unreadCount: openUnread(ctx, out.id, mine) };
+}
+
+/** The caller's unread count without what is closed to them. A mark they set by hand stays. */
+export function openUnread(ctx: InboxCtx, id: string, mine: ThingState | undefined): number {
+  const unread = mine?.unread ?? 0;
+  if (!mine || unread === 0) return unread;
+  const conv = getConversation(ctx, id);
+  if (!conv || !partlyClosed(ctx, conv)) return unread;
+  const hidden = itemsOf(ctx, conv, "direction = ? AND arrival > ?", "in", mine.readUpto).filter((i) => !mayOpen(ctx, i));
+  return Math.max(0, unread - hidden.length);
 }
 
 /** The conversations the caller has not marked done, and the caller's state on all of them. A list of Open shows only these; Done is a list of its own (state.list). */

@@ -35,6 +35,8 @@ export interface TaskPlaces {
   madeFrom(taskId: string): { type: "thread" | "run"; id: string } | null;
   /** the person who holds this card of a request for access, or null when the task is no such card */
   askedOf?(taskId: string): string | null;
+  /** the person who gave the job this task says the words of (made for a job or helper, or made by an agent inside one), or null */
+  jobOf?(taskId: string): string | null;
   /** who a request for a yes is from, or null when the task is no such request */
   askingOf?(taskId: string): Asking | null;
   /** every agent a task was ever given to, for the look at a start: a task from before it lived under its agent has nothing else that says a private agent had it */
@@ -162,7 +164,8 @@ export function runHome(places: TaskPlaces, find: Find, runId: string): string |
 export function taskMove(places: TaskPlaces, find: Find, id: string): ResourceRow | null {
   const cur = find(id);
   let home: string | null = null;
-  const asked = cur?.type === "task" ? (places.askedOf?.(id) ?? null) : null;
+  // the card of a request for access is its holder's; the task of a job is its giver's, as the job's own chat is
+  const asked = cur?.type === "task" ? (places.askedOf?.(id) ?? places.jobOf?.(id) ?? null) : null;
   if (cur && asked !== null)
     return cur.parent_id === null && cur.owner_id === asked ? null : { ...cur, parent_id: null, owner_id: asked };
   // nobody owns a request for a yes: the server made it in the name of the Space's owner, and it is read by grants alone
@@ -211,6 +214,9 @@ const ASKS_ACCESS = "source_kind = 'manual' AND source_id LIKE 'arq~_%' ESCAPE '
 /** a held act (modules/gate), or something an agent or a person wants remembered for more people (modules/memory) */
 const ASKS_YES = "(source_kind = 'gate' OR (source_kind = 'manual' AND source_id LIKE 'prm~_%' ESCAPE '~')) AND source_id IS NOT NULL";
 const RUN_ABOUT = "json_extract(subject, '$.type')";
+/** working notes of a task, read as `m` */
+const JOB_GIVER = `json_extract(m.working_notes, '$."job.giver"')`;
+const A_JOB = `json_extract(m.working_notes, '$."worker.kind"') IN ('helper', 'crew')`;
 
 /** The answers, read from the tables. A table that is not there yet (a module that never ran here) holds nothing. */
 export function taskPlacesOf(db: Pick<HostDb, "all">, openAgent: (agentId: string) => boolean): TaskPlaces {
@@ -243,6 +249,28 @@ export function taskPlacesOf(db: Pick<HostDb, "all">, openAgent: (agentId: strin
         | { person?: string | null }
         | undefined;
       return r?.person ?? null;
+    },
+    jobOf(taskId) {
+      if (!has("tasks_meta") || !has("tasks_core")) return null;
+      const person = (v: unknown): string | null => (typeof v === "string" && v.startsWith("usr_") ? v : null);
+      const t = db.all(
+        `SELECT ${JOB_GIVER} AS giver, ${A_JOB} AS job, m.source_kind AS kind, m.source_id AS source, c.title AS title, c.worker_thread AS worker, c.created_by AS by
+          FROM tasks_meta m JOIN tasks_core c ON c.id = m.id WHERE m.id = ?`,
+        taskId,
+      )[0] as { giver: string | null; job: number | null; kind: string | null; source: string | null; title: string; worker: string | null; by: string | null } | undefined;
+      if (t === undefined) return null;
+      if (person(t.giver) !== null) return t.giver;
+      if (!has("chat_thread") || t.kind !== "chat") return null;
+      const chat = (id: string | null) =>
+        db.all("SELECT kind, starter, parentThreadId, title FROM chat_thread WHERE id = ?", id)[0] as
+          | { kind: string; starter: string | null; parentThreadId: string | null; title: string | null }
+          | undefined;
+      // made by an agent inside a job's chat: it can say anything the job read
+      const from = chat(t.source);
+      if (from?.kind === "helper" && t.by?.startsWith("agt_")) return person(from.starter);
+      // made for a job before the task said whose it is: its worker is a job of that chat and carries the same title
+      const work = t.job ? chat(t.worker) : undefined;
+      return work?.kind === "helper" && work.parentThreadId === t.source && work.title === t.title ? person(work.starter) : null;
     },
     askingOf(taskId) {
       if (!has("tasks_meta")) return null;

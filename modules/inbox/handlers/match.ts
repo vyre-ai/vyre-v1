@@ -6,6 +6,7 @@
 // stays undoable: Undo gives the history back to the sender. Nothing is ever deleted, only folded (the sender's row is hidden) and restored.
 // DECISION: a match remembers the sender's address on the record (contacts.address.add) unless the caller says rememberAddress false; Undo takes it back off again.
 // DECISION: the Needs you task is assigned to the person route_owner names, else to the admin role; closing it when the sender is matched is the task module's job.
+import { leaving } from "../../../host/src/seams/answer-kept.ts";
 import {
   conversationsShowing,
   holderOf,
@@ -18,6 +19,7 @@ import {
   followOf,
   getConversation,
   isId,
+  jsonList,
   privateIds,
   kindOfAddress,
   list,
@@ -36,20 +38,11 @@ import {
   toJson,
   codeOf,
 } from "../projections.ts";
+import { boxesOf } from "../open.ts";
 import { isForwarded, isHostOwnService } from "../../../lib/trust.ts";
 import { fail } from "../../../host/src/routes/errors.ts";
 import type { Channel, ConversationRow, InboxCtx, Json, RecordLite, Row } from "../projections.ts";
-import {
-  maxPos,
-  nextArrival,
-  noteItem,
-  noteMerge,
-  noteSplit,
-  readSeam,
-  subjectOf,
-  thingOf,
-  withUnread,
-} from "../state.ts";
+import { maxPos, nextArrival, noteItem, noteMerge, noteSplit, readSeam, subjectOf, thingOf, withUnread, noteErased } from "../state.ts";
 
 const REF_KIND: Record<Channel, string> = { email: "mail_message", sms: "sms", call: "call" };
 const CHUNK = 400;
@@ -139,7 +132,7 @@ export function refresh(ctx: InboxCtx, id: string): void {
   const items = itemsOf(ctx, conv).sort((a, b) => num(b, "at") - num(a, "at"));
   const latest = items[0];
   if (!latest) return;
-  const mailboxIds = items.map((i) => strOrNull(i, "mailboxId")).filter((v): v is string => v !== null);
+  const mailboxIds = items.flatMap(boxesOf);
   const numberIds = items.map((i) => strOrNull(i, "numberId")).filter((v): v is string => v !== null);
   ctx.db.run(
     `UPDATE inbox_conversation SET "lastMessageAt" = ?, "lastChannel" = ?, "lastPreview" = ?, "unreadCount" = ?, "mailboxIds" = ?, "numberIds" = ?, version = ?, updated_at = ? WHERE id = ?`,
@@ -473,9 +466,41 @@ function onlyWhatReceives(ctx: InboxCtx): void {
     throw fail("permission.no_grant", ctx.trace.traceId, { message: "A message arrives by itself. Nobody can type one in." });
 }
 
+/** The same mail reached a private mailbox first and a shared one now: it moves to where the team sees it, and stays openable by the private mailbox it was in. The held item stays until the new one is written. */
+function leavePrivate(ctx: InboxCtx, input: LinkIn, itemId: string): ReturnType<typeof linkMessage> {
+  const held = first(ctx.db.all(`SELECT * FROM inbox_item WHERE id = ?`, itemId)) as Row;
+  return linkMessage(
+    ctx,
+    { ...input, address: str(held, "address"), preview: str(held, "preview"), threadId: str(held, "threadId"), subject: str(held, "subject"), participants: jsonList(held["participants"]) },
+    held,
+  );
+}
+
+/** A private conversation whose item moved away: gone when it holds nothing else. */
+async function leftPrivate(ctx: InboxCtx, id: string): Promise<void> {
+  if (itemIdsOf(ctx, id).length) {
+    refresh(ctx, id);
+    await noteErased(ctx, id, false);
+    return;
+  }
+  leaving([id]);
+  ctx.db.run(`DELETE FROM inbox_private WHERE "conversationId" = ?`, id);
+  ctx.db.run(`DELETE FROM inbox_conversation WHERE id = ?`, id);
+  await noteErased(ctx, id, true);
+}
+
+/** The same mail landed in another mailbox too: whoever may view that one may open it. */
+function noteAlsoIn(ctx: InboxCtx, itemId: string, conversationId: string, mailboxId: string): void {
+  const item = first(ctx.db.all(`SELECT "mailboxId", "alsoIn" FROM inbox_item WHERE id = ?`, itemId)) as Row;
+  if (boxesOf(item).includes(mailboxId)) return;
+  ctx.db.run(`UPDATE inbox_item SET "alsoIn" = ? WHERE id = ?`, toJson([...jsonList(item["alsoIn"]), mailboxId]), itemId);
+  refresh(ctx, conversationId);
+}
+
 export async function linkMessage(
   ctx: InboxCtx,
   input: LinkIn,
+  moving?: Row,
 ): Promise<{ conversationId: string; contactId?: string; linked: "sure" | "unsure" | "none"; taskId?: string }> {
   onlyWhatReceives(ctx);
   ensure(ctx);
@@ -489,8 +514,12 @@ export async function linkMessage(
 
   const itemId = `${input.ref.kind}:${input.ref.id}`;
   const seen = first(ctx.db.all(`SELECT "conversationId" FROM inbox_item WHERE id = ?`, itemId));
-  if (seen) {
+  if (seen && !moving) {
     const id = str(seen, "conversationId"); // linked before: natural idempotency; a Needs you task that failed to raise is raised now
+    if (input.channel === "email" && input.private !== true && input.mailboxId) {
+      if (privateIds(ctx).has(id)) return leavePrivate(ctx, input, itemId);
+      noteAlsoIn(ctx, itemId, id, input.mailboxId);
+    }
     return answer(ctx, getConversation(ctx, id) as Row, await ensureTask(ctx, id));
   }
 
@@ -591,25 +620,39 @@ export async function linkMessage(
   const priorOut =
     first(ctx.db.all(`SELECT id FROM inbox_item WHERE "conversationId" = ? AND direction = ?`, id, "out")) !== null;
   const arrival = nextArrival(ctx);
-  ctx.db.run(
-    `INSERT INTO inbox_item (id, "conversationId", kind, "refId", address, direction, at, "mailboxId", "numberId", "threadId", subject, preview, participants, unread, arrival)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    itemId,
-    id,
-    input.channel,
-    input.ref.id,
-    address,
-    input.direction,
-    input.at,
-    input.mailboxId ?? null,
-    input.numberId ?? null,
-    facts.threadId,
-    facts.subject,
-    input.preview ?? facts.subject,
-    JSON.stringify(facts.participants),
-    input.direction === "in" ? 1 : 0,
-    arrival,
-  );
+  const put = (): void => {
+    if (moving) ctx.db.run(`DELETE FROM inbox_item WHERE id = ?`, itemId);
+    ctx.db.run(
+      `INSERT INTO inbox_item (id, "conversationId", kind, "refId", address, direction, at, "mailboxId", "numberId", "threadId", subject, preview, participants, unread, arrival, "alsoIn")
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      itemId,
+      id,
+      input.channel,
+      input.ref.id,
+      address,
+      input.direction,
+      input.at,
+      input.mailboxId ?? null,
+      input.numberId ?? null,
+      facts.threadId,
+      facts.subject,
+      input.preview ?? facts.subject,
+      JSON.stringify(facts.participants),
+      input.direction === "in" ? 1 : 0,
+      arrival,
+      toJson(moving ? [str(moving, "mailboxId")] : []),
+    );
+  };
+  // one write: a mail on the move is never in neither place
+  try {
+    if (ctx.db.batch) ctx.db.batch(put);
+    else put();
+  } catch (e) {
+    // nor does it leave a conversation that only shows its words
+    if (moving && created) ctx.db.run(`DELETE FROM inbox_conversation WHERE id = ?`, id);
+    throw e;
+  }
+  if (moving) await leftPrivate(ctx, str(moving, "conversationId"));
 
   if (ruleMatched) {
     const folded = await attach(ctx, conv as Row, ruleMatched, "rule");
@@ -775,7 +818,7 @@ async function raiseTask(ctx: InboxCtx, conv: Row): Promise<string> {
       kind: "work",
       assigned: owner ? { kind: "person", id: owner } : { kind: "role", id: "admin" },
       why: "A sender wrote to you and could not be matched to a contact or company with certainty.",
-      summary: str(conv, "lastPreview") || who,
+      summary: str(conv, "address") || who, // never their words: who is asked may not open the inbox it arrived in
       idempotencyKey: `inbox-match-${str(conv, "id")}`,
       source: { kind: "manual", id: str(conv, "id") },
     }),

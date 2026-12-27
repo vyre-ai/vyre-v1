@@ -3,6 +3,7 @@
 // telephony and meetings. mail.ingest, telephony and meetings call inbox.link_message for every stored item.
 import type { Handler } from "../../host/src/invoke.ts";
 import { backfill, finished } from "./backfill.ts";
+import { scrubMatchCards } from "./cards.ts";
 import * as h from "./handlers/index.ts";
 import { seamFor, stateKinds } from "./state.ts";
 import type { InboxCtx } from "./projections.ts";
@@ -60,6 +61,12 @@ export const periodic = {
       const done = await nameOldConversations(ctx);
       if (done.named > 0) ctx.log.info("inbox: conversations named from their mail", { ...done });
     },
+  },
+  // old match cards carried the sender's words: taken off once
+  "inbox.match_cards": {
+    everyMs: 24 * 60 * 60_000,
+    immediate: true,
+    run: (ctx: InboxCtx): Promise<void> => scrubMatchCards(ctx),
   },
   "inbox.state_backfill": {
     everyMs: 24 * 60 * 60_000,

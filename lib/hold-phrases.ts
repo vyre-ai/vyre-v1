@@ -218,6 +218,7 @@ export const HOLD_PHRASES: Readonly<Record<string, string>> = {
   "automations.code_reach": "run a code step that reaches outside sites",
   "automations.step_ask": "post a chat message",
   "automations.delete": "delete an automation",
+  "automations.http_read": "open an outside address",
   "automations.http_send": "send a request to an outside address",
   "automations.read_docs": "read an outside documentation page",
   "automations.read_link": "open a web page",

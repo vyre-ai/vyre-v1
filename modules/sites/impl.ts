@@ -177,5 +177,13 @@ export function siteFacts(
   };
 }
 /** /hooks/sites: GitHub's webhook for a site, checked with the site's own secret (handlers/hook.ts). */
-export const hostCalls = { "sites.accept_webhook": acceptWebhook };
+export const hostCalls = {
+  "sites.accept_webhook": acceptWebhook,
+  /** Does a site show, or get built from, one of these folders? What is put in such a folder can be opened by whoever can open the site. Only the job that puts double project folders right asks (host/src/daemon/consumers.ts). */
+  "sites.uses_folders": (ctx: Reader, i: { folderIds: string[] }): { uses: boolean } => ({
+    uses: (ctx.db.all("SELECT target_folder, source FROM sites_site WHERE deleted_at IS NULL") as { target_folder: unknown; source: unknown }[]).some((s) =>
+      [s.target_folder, parseSource(s.source)?.folderId].some((id) => typeof id === "string" && i.folderIds.includes(id)),
+    ),
+  }),
+};
 export const hostSeams = { configureRoutes, configureDomainEdge };

@@ -279,6 +279,7 @@ export function dayOf(at: number, offsetMin: number): number {
 
 /** Today: the clock time. Yesterday: the word. This week: the weekday. Older: month and day. */
 export function listTime(at: number, now: number, offsetMin: number): string {
+  if (at <= 0) return ""; // nothing here the person may open, so there is no time to show
   const age = dayOf(now, offsetMin) - dayOf(at, offsetMin);
   const local = new Date(at + offsetMin * 60_000);
   if (age <= 0) {

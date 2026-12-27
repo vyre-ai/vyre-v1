@@ -5,7 +5,7 @@
 // Agent and UI writes both commit a version here. Changeset staging on Approve is a later packet.
 
 import { ARTIFACT_FOLDER } from "../../../lib/artifact-folder.ts";
-import { keepsInAgentFolder } from "./agent-home-move.ts";
+import { keepsInAgentFolder, hiddenVersions, keepsOldPages } from "./agent-home-move.ts";
 import { isPolicyFile, isSettingsWriter } from "../../../lib/policy-files.ts";
 import { ERROR_CODES, VyreErr, vyreErrorOf } from "../../../packages/contracts/src/errors.ts";
 import type { Ctx, Sealed } from "../../../packages/contracts/src/ctx.ts";
@@ -1680,6 +1680,7 @@ async function filesRead(
     const version = one(ctx, "SELECT * FROM files_file_version WHERE id = ?", versionId);
     if (!version || String(version.file_id) !== String(file.id))
       fail(ctx, "validation.not_found", "That version is not on this file.", { versionId });
+    await keepsOldPages(ctx, file as never, version.n);
     blobId = String(version.blob);
     n = num(version.n);
   }
@@ -2796,7 +2797,10 @@ async function filesVersions(
   ensureReady(ctx);
   const o = rec(ctx, input);
   const file = openableFile(ctx, reqStr(ctx, o, "fileId"));
-  return { versions: versionsOf(ctx, String(file.id)).map(versionOut) };
+  const all = versionsOf(ctx, String(file.id));
+  const hidden = await hiddenVersions(ctx, file as never);
+  const rows = all.filter((v) => !hidden(v.n));
+  return { versions: rows.map(versionOut) };
 }
 
 async function filesRestoreVersion(ctx: Ctx, input: unknown): Promise<{ file: FileOut; versionId: string }> {
@@ -2808,6 +2812,7 @@ async function filesRestoreVersion(ctx: Ctx, input: unknown): Promise<{ file: Fi
   if (!version || String(version.file_id) !== String(file.id))
     fail(ctx, "validation.not_found", "That version is not on this file.", { versionId });
   await guardAgentSettings(ctx, file);
+  await keepsOldPages(ctx, file as never, version.n);
   const n = num(liveFile(ctx, String(file.id)).version) + 1; // read again after the await: a write may have landed
   const blobId = String(version.blob);
   const now = ctx.now();

@@ -47,3 +47,15 @@ export function taskShared(cap: string, input: unknown): TaskShared | null {
   const one = input["person"] ?? input["personId"];
   return { type, id, to: text(one) ? [person(one)] : null };
 }
+
+/** Actions that put no words on a task and give it to nobody: reading, taking, putting away, taking something off it. A new action is asked about until it is named here. */
+export const NO_WORDS: ReadonlySet<string> = new Set([
+  "tasks.by_key", "tasks.changes", "tasks.clock", "tasks.count_needs_you", "tasks.digest", "tasks.get", "tasks.history", "tasks.index", "tasks.list", "tasks.my_work", "tasks.needs_you", "tasks.rev",
+  "tasks.still_needed",
+  "tasks.agent_on_it", "tasks.delete", "tasks.release", "tasks.restore", "tasks.snooze", "tasks.still_answer", "tasks.take", "tasks.unarchive",
+  "tasks.dependencies.add", "tasks.dependencies.remove", "tasks.followers.remove", "tasks.links.remove", "tasks.working_notes.delete",
+]);
+/** A change to a task that waits for a yes runs as the person who says it, so the tasks module never looks at the words itself. It is asked about here, before the question is made; a move may open the task to anybody. */
+export function heldChange(cap: string, input: unknown): TaskShared | null {
+  return cap.startsWith("tasks.") && !NO_WORDS.has(cap) && isRow(input) && text(input["taskId"]) ? { type: "task", id: input["taskId"], to: null } : null;
+}

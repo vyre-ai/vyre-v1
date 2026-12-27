@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { bootFreshSpace, claimOnEdge, edge, dismissOnboarding } from "./real-app-harness.test.ts";
+import { bootFreshSpace, claimOnEdge, edge, dismissOnboarding, ownAgent } from "./real-app-harness.test.ts";
 import { openConsole, openConsolePage } from "./console-nav.ts";
 import { guardCrashes } from "./crash-guard.ts";
 
@@ -133,8 +133,7 @@ test("f-kinds-a pictures", async (t) => {
     }).catch((e: Error) => fs.writeFileSync(path.join(out, "automation-tidy-refused.txt"), e.message));
     for (const nm of ["launch-week", "launch-plan", "launch-retro", "launch-party"])
       await call("channels.create", { name: nm, visibility: "public" });
-    const agents = (await call("agents.list", {})).agents as { id: string; name: string }[];
-    const agent = { id: (agents[0] as unknown as { agentId: string }).agentId };
+    const agent = { id: (await ownAgent(call)).agentId };
     const own = await call("tasks.create", {
       title: "Book the launch venue",
       assigned: { kind: "agent", id: agent.id },

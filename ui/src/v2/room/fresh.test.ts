@@ -46,3 +46,17 @@ test("on the phone the same", () => {
   assert.match(now!, />Hi</);
   assert.doesNotMatch(html, /Fresh context/);
 });
+
+test("the older talk stands under the name it had, computer and phone, without the line's own words", async () => {
+  const named = [row("a", "text", "the old talk"), row("f", "system", "Fresh context. Above: Repairing the printer", "system"), row("b", "text", "Hi")].flatMap(messagesOf).map((m) => ({ ...m, day: "Today" }) as Message);
+  const { room } = await boot();
+  room.state.view = { ...room.state.view!, messages: named, since: undefined } as never;
+  const tree = listView(room.state);
+  const old = textOf(findAll(tree, (v) => hasCls(v, "fr-old"))[0] as VNode);
+  assert.match(old, /Repairing the printer.*the old talk/);
+  assert.doesNotMatch(textOf(tree), /Fresh context|Above:/);
+  const thread = { id: "t", n: "Mila", who: [], st: "active" };
+  const html = viewThread({ project: { id: "c", n: "" }, thread, messages: named.map(msgOf) } as never, {}, "");
+  assert.match(html, /class="fr-old">.*class="fr-name">Repairing the printer<.*the old talk.*class="fr-gap"/s);
+  assert.doesNotMatch(html, /Fresh context|Above:/);
+});

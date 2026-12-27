@@ -16,8 +16,7 @@ import type { Read } from "../../host/src/seams/answer-names.ts";
 import { intoChat } from "./into-chat.ts";
 import type { ChatCall } from "./into-chat.ts";
 import { answeredMessages } from "./answered-message.ts";
-import { INSTRUCTIONS_PAGE } from "../../lib/project-instructions.ts";
-import { ownInstructions, projectInstructions } from "./project-page.ts";
+import { instructionsPage, ownInstructions, projectInstructions } from "./project-page.ts";
 import { TASK_CLOSED, closedFor, goalClosed, placeOfGoal, wordless } from "./closed-here.ts";
 import type { ClosedHere } from "./closed-here.ts";
 
@@ -831,7 +830,9 @@ function turnBuilder(d: ContextDeps, cache: ReadCache, chat: string, lookUp: Cal
         read<Obj>("computers.list", { limit: 50 }, asker),
       ]);
     const agent = (agentOut?.["agent"] as Obj | undefined) ?? undefined;
-    const th = (thread?.["thread"] as Obj | undefined) ?? undefined;
+    const chat = (thread?.["thread"] as Obj | undefined) ?? undefined;
+    // a new talk in this chat is not told the chat's name: it is from an older talk above the line, and the skills below are picked by it too
+    const th = chat && input.fromSeq !== undefined ? { ...chat, title: undefined } : chat;
     const turn = { thread: input.threadId, agent: agentId, asker };
     const { sections, add } = firstWords(turn);
 
@@ -1031,7 +1032,7 @@ function turnBuilder(d: ContextDeps, cache: ReadCache, chat: string, lookUp: Cal
       "yours",
       true,
       "unknown",
-      ownInstructions(await read("memory.page.get", { title: INSTRUCTIONS_PAGE, layer: "person", threadId: input.threadId }, asker)),
+      ownInstructions(await instructionsPage(read, { layer: "person" }, input.threadId, asker)),
     );
     const ofProject = ownProject ?? over?.id;
     if (ofProject)
@@ -1040,7 +1041,7 @@ function turnBuilder(d: ContextDeps, cache: ReadCache, chat: string, lookUp: Cal
         true,
         [{ type: "project", id: ofProject }],
         projectInstructions(
-          await read("memory.page.get", { title: INSTRUCTIONS_PAGE, layer: "project", projectId: ofProject, threadId: input.threadId }, asker),
+          await instructionsPage(read, { layer: "project", projectId: ofProject }, input.threadId, asker),
         ),
       );
     const answered = await answeredMessages(

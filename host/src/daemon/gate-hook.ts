@@ -60,6 +60,7 @@ import { alsoShown, withInside, type AlsoShown } from "../../../lib/page-files.t
 import { hideRefusal } from "./hide-refusal.ts";
 import type { MayWithAgent } from "./routine-refusal.ts";
 import { recordsNamed, taskAbove } from "../gateway/task-opens.ts";
+import { accessGate } from "../gateway/gives-access.ts";
 import { filingTarget } from "../../../lib/filing-asked.ts";
 import type { CapabilityDef, JsonSchema } from "../../../packages/contracts/src/types.ts";
 import type { Ctx, ScopedDb } from "../../../packages/contracts/src/ctx.ts";
@@ -150,6 +151,8 @@ export interface GateHookDeps {
     thread?: string | undefined;
     askedBy?: string | undefined;
     once?: string | undefined;
+    /** its card warned that it may carry words not everyone can open */
+    closedWords?: boolean | undefined;
     payloadHash: string;
   } | null;
 }
@@ -590,6 +593,23 @@ export function createGateHook(d: GateHookDeps): GateHook {
     async applies(cap, input, seed) {
       const declared = cap.gate?.act;
       if (!declared || declared === "none") return null;
+      // a step that gives access and that an agent wrote or filled in asks what that agent would be asked in its own chat: it does not pass on the name of the Automation's owner
+      if (seed.step && accessGate(cap))
+        for (const who of [seed.step.wrote, seed.step.chosen]) {
+          if (who?.agentId === undefined) continue;
+          const asAgent: CtxSeed = {
+            ...seed,
+            principal: { kind: "agent", id: who.agentId },
+            actingFor: who.person,
+            thread: who.threadId,
+            chatMode: who.threadId && who.person ? d.mode?.(who.threadId, who.person) : undefined,
+            callerModule: undefined,
+            setupGrant: undefined,
+            step: undefined,
+          };
+          const held = await this.applies(cap, input, asAgent);
+          if (held) return held;
+        }
       // A step of an automation is the automation's act, not a person's, even when the Run runs as its owner: a condition that lets a person's own act through does not let a step through, and an outward
       // act needs a grant. Only a person's press makes one, so an automation an agent made or edited stops here (chat design, hole 1).
       const asked = seed.step ? { principal: { kind: "service" as const, id: seed.step.automationId } } : seed;
@@ -768,7 +788,7 @@ export function createGateHook(d: GateHookDeps): GateHook {
         };
       else if (a.seed.actingFor) input["actingFor"] = a.seed.actingFor;
       if (a.seed.origin === "sites-push") input["origin"] = a.seed.origin;
-      if (a.seed.carriesClosed === true) input["closedWords"] = true;
+      if (a.seed.carriesClosed === true || a.seed.closedWords === true) input["closedWords"] = true;
       if (a.seed.closedFacts?.length) input["closedFacts"] = a.seed.closedFacts.slice(0, 5).map((x) => (x.length > 200 ? `${x.slice(0, 199)}\u2026` : x));
       // it carried a yes and is held all the same: what was read has changed, and the new card says so
       if (a.seed.laterYes !== undefined) input["changed"] = true;
@@ -807,7 +827,7 @@ export function createGateHook(d: GateHookDeps): GateHook {
       const principal = { kind: row.principalKind as "person" | "agent" | "actor" | "service", id: row.principalId };
       // the stored call must still be the one that was approved: caller, actingFor and input all feed the hash the Gate stored at park
       if (payloadHash(a.cap, a.input, { principal, actingFor: row.actingFor }) !== row.payloadHash) return null;
-      return { principal, actingFor: row.actingFor, run: row.run, thread: row.thread, askedBy: row.askedBy, once: row.once };
+      return { principal, actingFor: row.actingFor, run: row.run, thread: row.thread, askedBy: row.askedBy, once: row.once, ...(row.closedWords ? { closedWords: true } : {}) };
     },
     answered(taskId) {
       const state = d.holdState?.(taskId);
@@ -1265,6 +1285,11 @@ export function moduleWhens(
     if (hold && input && typeof input === "object")
       (input as { vaultItemId?: unknown }).vaultItemId = `${ref.id}${ref.field ? `.${ref.field}` : ""}`;
     return hold;
+  };
+  // the web step of an automation that only reads: whose step it is decides, not whom the Run acts as. One no agent had a hand in goes on without a question
+  out["automations.agents_web_read"] = (_input, seed) => {
+    const step = (seed as { step?: CtxSeed["step"] }).step;
+    return step?.wrote !== undefined || step?.chosen !== undefined;
   };
   // Binding a Vault key to a connector (connections.create, connections.set_secret) sends that key to the connector's domains from then on. An agent's binding waits for a person unless every one of
   // those domains is approved for every key it binds; anything this cannot read (the connector, a domain, a key) holds. A person's own binding is theirs, and records the domains for the key.

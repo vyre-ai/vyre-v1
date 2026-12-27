@@ -80,7 +80,8 @@ test("agent-optout is exactly the automation plumbing and the provider check, an
     "access.make_owner",
     "access.provider_check",
     "access.reach_grant",
-    "agents.line", // only the server asks who a helper spends for
+    "agents.line",
+      "agents.role_line.replace", // only the server asks who a helper spends for
     "automations.http_read",
     "automations.http_send",
     "automations.watches.check",

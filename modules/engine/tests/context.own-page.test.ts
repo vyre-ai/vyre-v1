@@ -39,3 +39,18 @@ test("a page that may not be opened in this chat, and an empty one, leave nothin
   assert.equal(await told(undefined), undefined);
   assert.equal(await told({ page: { pageId: "pag_1", title: "Instructions" }, notes: "  " }), undefined);
 });
+
+test("a person or a project with no Instructions page is nothing written: the page is not asked for, so nothing is refused", async () => {
+  const asked: string[] = [];
+  const call = async (cap: string): Promise<unknown> => {
+    asked.push(cap);
+    if (cap === "agents.get") return { agent: { agentId: "agt_a", name: "Ada" } };
+    if (cap === "threads.get") return { thread: { kind: "chat", scopeType: "project", scopeId: "prj_1", members: [{ kind: "person", id: "usr_olivia" }], agents: [] } };
+    if (cap === "memory.page.list") return { pages: [{ title: "Notes on instructions" }], total: 1 };
+    throw new Error("no " + cap);
+  };
+  const ctx = await createContextBuilder({ call, now: () => 1 }).build(input);
+  assert.equal(ctx.sections.find((s) => s.id === "yours" || s.id === "project"), undefined);
+  assert.equal(asked.filter((c) => c === "memory.page.list").length, 2);
+  assert.equal(asked.includes("memory.page.get"), false);
+});

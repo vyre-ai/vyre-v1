@@ -101,7 +101,7 @@ test("an agent that repeats a person's run does not change a shared page; the pe
     }, 20_000);
     const end = await status(String(again));
     got[how] = `${end["run"].status}, ${onPage() - before} new`;
-    if (how.startsWith("agent")) assert.match(JSON.stringify(end), /page|share/i, how);
+    if (how.startsWith("agent")) assert.match(JSON.stringify(end), /not everyone who could read this may open/, how); // what it copies is closed to a reader of the page
   }
   assert.deepEqual(got, {
     "agent, run again": "failed, 0 new",

@@ -2,6 +2,7 @@
 //   chat.fork    a new private chat that holds a copy of one chat up to a message, with the same agents and a line that links back
 //   chat.search  the words and the meaning of messages across every chat and channel the asker is in, each hit naming its message
 // Both read only what the asker may read. A sealed chat is not the server's to read: fork refuses it, search leaves it out and says how many.
+import { NAMED } from "./fresh-context.ts";
 import { messageAsMe, readFloor } from "./floor.ts";
 import {
   agentsOf,
@@ -166,6 +167,8 @@ export async function fork(ctx: ChatCtx, input: { threadId: string; messageId?: 
   const ids = new Map<string, string>();
   for (const m of rows) ids.set(m.id, mintId("msg", ctx.now()));
   for (const m of rows) {
+    // who asked stays on the copy, so their job cards still read in full to them and to nobody else; who paid is not copied
+    const asker = m.askedBy ?? m.paidBy;
     insertMessage(ctx, t.id, {
       id: ids.get(m.id)!,
       author: m.author,
@@ -177,6 +180,7 @@ export async function fork(ctx: ChatCtx, input: { threadId: string; messageId?: 
       ...(m.via ? { via: m.via } : {}),
       depth: m.depth,
       attachments: m.attachments,
+      ...(asker?.startsWith("usr_") ? { askedBy: asker } : {}),
     });
   }
   ctx.emit("thread.started", t.id, { threadId: t.id, kind: t.kind, starter: asker });
@@ -279,10 +283,12 @@ export async function search(
   if (mode !== "meaning" && readable.length > 0) {
     // every word must appear (a phrase of words in any order); when that finds little, any word counts and the share of words found is the score
     const run = (joiner: "AND" | "OR"): Row[] => {
-      const marks = words.map(() => `LOWER(m.body) LIKE ? ESCAPE '\\'`).join(` ${joiner} `);
+      // of a line between two talks only the older talk's name is words to find
+      const said = `LOWER(CASE WHEN m.kind = 'system' THEN SUBSTR(m.body, ${NAMED.length + 1}) ELSE m.body END)`;
+      const marks = words.map(() => `${said} LIKE ? ESCAPE '\\'`).join(` ${joiner} `);
       const chunk = readable.slice(0, 500);
       return ctx.db.all(
-        `SELECT m.* FROM chat_message m WHERE m.deleted_at IS NULL AND m.kind IN ('text', 'agent') AND m.thread IN (${chunk.map(() => "?").join(",")}) AND (${marks}) ORDER BY m.createdAt DESC LIMIT ?`,
+        `SELECT m.* FROM chat_message m WHERE m.deleted_at IS NULL AND (m.kind IN ('text', 'agent') OR (m.kind = 'system' AND m.author LIKE 'usr_%' AND m.body LIKE '${NAMED}%')) AND m.thread IN (${chunk.map(() => "?").join(",")}) AND (${marks}) ORDER BY m.createdAt DESC LIMIT ?`,
         ...chunk,
         ...words.map((w) => `%${esc(w)}%`),
         SCAN,
@@ -293,7 +299,7 @@ export async function search(
       rows = [...rows, ...run("OR").filter((r) => !rows.some((x) => x["id"] === r["id"]))];
     for (const r of rows) {
       const m = messageOf(r);
-      const lower = m.body.toLowerCase();
+      const lower = (r["kind"] === "system" ? m.body.slice(NAMED.length) : m.body).toLowerCase();
       const hit = words.filter((w) => lower.includes(w)).length;
       const exact = lower.includes(query.toLowerCase()) ? 0.25 : 0;
       take(m).keyword = Math.min(1, (hit / words.length) * 0.75 + exact);
@@ -404,7 +410,7 @@ export async function search(
     threadId: f.m.thread,
     threadSeq: f.m.seq,
     author: refOf(f.m.author),
-    snippet: snippetOf(f.m.body, words),
+    snippet: snippetOf(f.m.kind === "system" ? f.m.body.slice(NAMED.length) : f.m.body, words),
     at: f.m.createdAt,
     score: Math.round(Math.min(1, f.score) * 1000) / 1000,
     found: f.keyword > 0 && f.meaning > 0 ? "both" : f.meaning > 0 ? "meaning" : "keyword",

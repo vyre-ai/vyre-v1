@@ -2,7 +2,7 @@
 // A person's own layer is only ever read for that person (the call acts for the asker). A memory that is slow, off or failing never holds a turn up: the turn runs without the lines.
 import { asksForWords, wordsToRecall } from "../../lib/recall-intent.ts";
 import { noteReads } from "../../host/src/seams/answer-reads.ts";
-import { behindQuote, perAsker } from "../../host/src/seams/answer-kept.ts";
+import { behindQuote, givenTo, perAsker } from "../../host/src/seams/answer-kept.ts";
 import type { TeamKnows } from "./team-knows.ts";
 import { CLI_DRIVERS } from "./node-turns.ts";
 import { instructionIn } from "./handlers/routine-run.ts";
@@ -30,7 +30,7 @@ interface QuoteRow {
 function noteQuoted(input: TurnInput, quotes: readonly QuoteRow[]): void {
   const into = { thread: input.threadId, agent: input.agent.id, asker: input.asker };
   noteReads(into, quotes.map((q) => ({ type: "thread", id: q.threadId })), true);
-  noteReads(into, quotes.flatMap(behindQuote).flatMap(perAsker).map(({ type, id, person, opened }) => ({ type, id, ...(opened && person === input.asker ? { opened } : {}) })));
+  noteReads(into, quotes.flatMap(behindQuote).flatMap(perAsker).map((r) => givenTo(input.asker, r)));
 }
 
 /**

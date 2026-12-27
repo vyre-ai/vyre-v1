@@ -244,6 +244,16 @@ export async function dismissOnboarding(page: Pg, o: { wait?: number } = {}): Pr
   return true;
 }
 
+/**
+ * The person's own agent, made the way the welcome makes it: private, and marked as their Chief of Staff. A new company starts without one, and a walk that finishes the welcome later has to make it.
+ * Named Assistant, the word these walks look for. Pass the walk's own call, signed in as that person.
+ */
+export async function ownAgent(call: (cap: string, input: Record<string, unknown>) => Promise<unknown>): Promise<{ agentId: string; name: string }> {
+  const { agent: made } = (await call("agents.create", { name: "Assistant", role: "Chief of Staff", sharing: "me", idempotencyKey: "own-agent" })) as { agent: { agentId: string; name: string } };
+  await call("agents.set_chief", { agentId: made.agentId, idempotencyKey: "own-agent-chief" });
+  return made;
+}
+
 export function claimOnEdge(link: string, origin: string): string {
   const u = new URL(link);
   // nothing is added to the link: edge() already asks for the old screens, and a claim or invite link is read as it was written

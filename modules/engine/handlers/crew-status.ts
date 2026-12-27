@@ -7,6 +7,7 @@ import { ensure } from "../projections.ts";
 import type { EngineCtx } from "../projections.ts";
 import { helpersStatus } from "./helpers.ts";
 import { jobOut } from "./crew.ts";
+import { readsJob } from "./in-the-chat.ts";
 import { liveTurns } from "./bridge.ts";
 import { agentDisplay } from "../agent-names.ts";
 import { listOwn } from "../own-subagents.ts";
@@ -123,18 +124,19 @@ export async function crewStatus(ctx: EngineCtx, input: { threadId: string }) {
           ).turns.find((t) => t.step)?.step
         : undefined;
     const end = j.endedAt;
+    const reads = await readsJob(ctx, j.threadId);
     const name = (await agentDisplay((cap, i) => ctx.call(cap, i), j.agentId)).name;
     members.push({
       kind: "teammate",
       id: j.threadId,
       jobId: j.jobId,
       parentThreadId: input.threadId,
-      title: j.title,
+      title: reads ? j.title : "Helper",
       name,
       agentId: j.agentId,
       state: JOB_STATE[j.state] ?? "working",
-      ...(live ? { step: live } : {}),
-      ...(typeof j.result?.["text"] === "string" && String(j.result["text"]).trim() !== ""
+      ...(reads && live ? { step: live } : {}),
+      ...(reads && typeof j.result?.["text"] === "string" && String(j.result["text"]).trim() !== ""
         ? { found: oneLine(String(j.result["text"])) }
         : {}),
       startedAt: j.startedAt,
@@ -143,9 +145,9 @@ export async function crewStatus(ctx: EngineCtx, input: { threadId: string }) {
       ...(last && String(last["model"]) !== "unknown" ? { model: String(last["model"]) } : {}),
       ...(acct ? { accountLabel: acct.name ?? acct.title ?? ref } : {}),
       branch: j.branch,
-      files,
-      added: files.reduce((n, f) => n + f.added, 0),
-      deleted: files.reduce((n, f) => n + f.deleted, 0),
+      files: reads ? files : [],
+      added: reads ? files.reduce((n, f) => n + f.added, 0) : 0,
+      deleted: reads ? files.reduce((n, f) => n + f.deleted, 0) : 0,
       merged: j.state === "merged",
       tokensIn: turns.reduce((n, t) => n + num(t["tokens_in"]), 0),
       tokensOut: turns.reduce((n, t) => n + num(t["tokens_out"]), 0),
@@ -193,7 +195,7 @@ export async function crewStatus(ctx: EngineCtx, input: { threadId: string }) {
   for (const m of members) {
     if (m.kind === "subagent") continue;
     const t = testsOf(ctx.db, m.id);
-    if (t) m.tests = t;
+    if (t && (await readsJob(ctx, m.id))) m.tests = t;
   }
   // the node behind each member, for the tile to read its step, need, stuck and dependencies; a member with no node yet (or none this person may read) has none
   try {

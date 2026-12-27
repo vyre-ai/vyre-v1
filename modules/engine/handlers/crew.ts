@@ -1,5 +1,6 @@
 // The crew (DESIGN-crew.md, steps 1 and 2): a project's repository on this computer, and teammate jobs. A job is a teammate agent working in its own copy of that repository, on its own branch, in its own thread
 // under the lead's chat. Nothing new is made for it: the thread is a helper thread, the teammate is a project teammate, the work folder is the engine's per-thread folder with a clone in it (../crew-git.ts).
+import { readsJob } from "./in-the-chat.ts";
 import { engineHost } from "../runtime.ts";
 import {
   GitError,
@@ -178,11 +179,13 @@ async function taskOfJob(
     return input.taskId;
   }
   try {
+    // a task made for a job says the job's words, so it is the giver's, like the job's own chat (host/src/gateway/task-home.ts)
+    const giver = ctx.actingFor ?? ctx.principal.id;
     const made = (await ctx.call("tasks.create", {
       title: input.title,
       assigned: { kind: "agent", id: input.teammateId },
       source: { kind: "chat", id: input.threadId },
-      notes: { brief: input.brief, "worker.kind": "crew" },
+      notes: { brief: input.brief, "worker.kind": "crew", ...(giver.startsWith("usr_") ? { "job.giver": giver } : {}) },
       idempotencyKey: `crew-task:${input.threadId}:${input.teammateId}:${n}`,
     })) as { task?: { id?: string } };
     return made.task?.id;
@@ -335,16 +338,19 @@ async function projectOfChat(ctx: EngineCtx, threadId: string): Promise<string |
   }
 }
 
+/** A teammate's role is read by whoever sees the agent, so it says nothing of the job it was made for. */
+export const MATE_ROLE = "Takes on jobs given to it in a chat.";
+
 /**
  * A teammate nobody made first: an agent that belongs to this chat (or to the chat's project, when it is in one) and not to the Agents page. It is the asker's, so it holds what the asker holds.
  * Names come from a short list; a name already taken in the Space gets the end of the chat's id.
  */
 async function makeMate(
   ctx: EngineCtx,
-  o: { threadId: string; projectId?: string; name?: string; brief: string; taken: number },
+  o: { threadId: string; projectId?: string; name?: string; taken: number },
 ): Promise<{ agentId: string; name: string }> {
   const base = shortName(o.name ?? "", 40) || MATE_NAMES[o.taken % MATE_NAMES.length]!;
-  const role = o.brief.replace(/\s+/g, " ").slice(0, 200);
+  const role = MATE_ROLE;
   for (const name of [base, `${base} ${o.threadId.slice(-4)}`]) {
     try {
       if (o.projectId) {
@@ -409,11 +415,11 @@ export async function start(
     )?.["n"] ?? 0,
   );
   if (input.teammateId === undefined)
+    // (no brief: see makeMate)
     mate = await makeMate(ctx, {
       threadId: input.threadId,
       ...(projectId ? { projectId } : {}),
       ...(input.name ? { name: input.name } : {}),
-      brief: input.brief.trim(),
       taken: count,
     });
   else if (projectId) {
@@ -515,7 +521,16 @@ export async function list(ctx: EngineCtx, input: { threadId: string }) {
     "SELECT * FROM engine_crew_wait WHERE lead_thread_id = ? AND state = 'pending' ORDER BY started_at DESC, rowid DESC",
     input.threadId,
   ) as Row[];
-  return { jobs: rows.map((r) => jobOut(r, names.get(str(r["agent_id"])))), waits: waits.map(waitOut) };
+  const jobs: CrewJob[] = [];
+  for (const r of rows) {
+    const job = jobOut(r, names.get(str(r["agent_id"])));
+    if (await readsJob(ctx, job.threadId)) jobs.push(job);
+    else {
+      const { result: _words, ...rest } = job;
+      jobs.push({ ...rest, title: "Helper" });
+    }
+  }
+  return { jobs, waits: waits.map(waitOut) };
 }
 
 export function waitOut(r: Row) {

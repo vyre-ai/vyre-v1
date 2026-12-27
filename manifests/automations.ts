@@ -1441,7 +1441,9 @@ export default defineManifest({
         in: { method: t.enm("GET", "HEAD"), ...httpIn },
         out: httpOut,
         level: "view",
-        errors: ["provider.network", "validation.precondition_failed", "validation.too_large", "permission.no_grant"],
+        // an address can carry out what the Run read: a step an agent wrote or filled in waits for a person like a send, and a person's Turn on is the yes for the host it names
+        gate: { act: "send", when: "automations.agents_web_read(input)" },
+        errors: ["permission.needs_approval", "provider.network", "validation.precondition_failed", "validation.too_large", "permission.no_grant"],
         agent: false,
       },
     ),

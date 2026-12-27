@@ -17,6 +17,7 @@ import { callOf, personBy } from "./people-names.ts";
 import type { Call } from "./people-names.ts";
 import { readFileSync } from "node:fs";
 import { isGoAhead } from "../../../lib/asked.ts";
+import { talkFrom } from "./fresh-context.ts";
 import { handleOf, personMeant } from "../../../lib/person-handle.ts";
 import { chatAudience, othersRead } from "../../../lib/audience.ts";
 import type { Audience } from "../../../lib/audience.ts";
@@ -1061,11 +1062,12 @@ interface Card {
   author: string;
 }
 
-/** The approval cards of the chat that were there when the line was typed, newest first. */
-function cardsIn(db: Db, threadId: string, before: number): Card[] {
+/** The approval cards of the talk that were there when the line was typed, newest first. */
+function cardsIn(db: Db, threadId: string, from: number, before: number): Card[] {
   const found = db.all(
-    "SELECT blocks, threadSeq, author FROM chat_message WHERE thread = ? AND deleted_at IS NULL AND threadSeq < ? AND blocks LIKE ? ORDER BY threadSeq DESC LIMIT 200",
+    "SELECT blocks, threadSeq, author FROM chat_message WHERE thread = ? AND deleted_at IS NULL AND threadSeq >= ? AND threadSeq < ? AND blocks LIKE ? ORDER BY threadSeq DESC LIMIT 200",
     threadId,
+    from,
     before,
     "%link_card%",
   ) as Row[];
@@ -1100,7 +1102,7 @@ function movedOn(db: Db, threadId: string, card: Card, before: number, person: s
 
 /**
  * The person answered a "Send this to <name>?" card in words. Their own typed message in the chat the card is in presses it only when the whole line is nothing but a yes (isGoAhead) and one card waits
- * for them there, in a chat of the person and their agents only: the held message goes, the card shows it was sent and approved in chat, and the agent's parked turn carries on. Anything else leaves the card waiting. Only a person's own typed words,
+ * for them there, in the talk the words belong to (Home does not show an older one, fresh-context.ts), in a chat of the person and their agents only: the held message goes, the card shows it was sent and approved in chat, and the agent's parked turn carries on. Anything else leaves the card waiting. Only a person's own typed words,
  * from their own signed-in device, count; the press is theirs (tasks.act as them), so nothing is approved that they could not approve with a tap. `said` is the message itself: where it stands, and
  * whether something came with it (a file, a quoted message).
  */
@@ -1120,7 +1122,7 @@ export async function approveInChat(
   const before = said.seq ?? Number.MAX_SAFE_INTEGER;
   const waiting: Array<Card & { cap: string | undefined }> = [];
   const seen = new Set<string>();
-  for (const card of cardsIn(ctx.db, threadId, before)) {
+  for (const card of cardsIn(ctx.db, threadId, talkFrom(ctx, threadId, before), before)) {
     if (seen.has(card.taskId)) continue;
     seen.add(card.taskId);
     try {

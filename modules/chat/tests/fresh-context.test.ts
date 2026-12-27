@@ -2,6 +2,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { handlers } from "../impl.ts";
+import { startFresh } from "../handlers/fresh-context.ts";
+import { titleMake } from "../handlers/title.ts";
+import { markRenamed } from "../handlers/title-state.ts";
 import { insertMessage } from "../projections.ts";
 import { DANA, DRAFTER, INTAKE, MAYA, contractErrors, failure, harness } from "../fixtures/harness.ts";
 import type { Harness, Loose } from "../fixtures/harness.ts";
@@ -10,9 +13,9 @@ const h = handlers as unknown as Record<string, (ctx: Harness["ctx"], input: Loo
 const MIN = 60_000;
 type Turn = { state: string };
 
-function world(o: { turns?: () => Turn[] } = {}) {
+function world(o: { turns?: () => Turn[]; titling?: () => void } = {}) {
   const hn = harness({
-    real: ["chat.post", "threads.main"],
+    real: ["chat.post", "threads.main", "chat.messages.list"],
     calls: {
       "agents.assistant_of": () => ({ agentId: INTAKE }),
       "agents.get": () => ({ agent: { id: INTAKE, name: "Mira" } }),
@@ -21,6 +24,8 @@ function world(o: { turns?: () => Turn[] } = {}) {
         turns: (o.turns?.() ?? []).filter((t) => !Array.isArray(i["state"]) || i["state"].includes(t.state)),
       }),
       "files.resolve": () => ({ file: null }),
+      "engine.models.list": () => ({ models: [{ provider: "openrouter", model: "google/gemini-flash-lite", allowed: true, pricing: { prompt: "0.0000001", completion: "0.0000004" } }] }),
+      "engine.complete": () => (o.titling?.(), { text: "Autumn dinner plan" }),
     },
   });
   let n = 0;
@@ -193,4 +198,69 @@ test("only the server asks where a talk starts", async () => {
   const { threadId } = await w.say("one");
   for (const ctx of [w.hn.person(DANA), w.hn.person(MAYA), w.hn.agent(INTAKE, DANA)])
     assert.equal(await failure(() => h["chat.talk"]!(ctx, { threadId })), "permission.no_grant");
+});
+
+const titleOf = (hn: Harness, id: string): unknown => hn.rows("SELECT title FROM chat_thread WHERE id = ?", id)[0]?.["title"];
+const name = (w: ReturnType<typeof world>, threadId: string) => titleMake(w.hn.person(DANA), { threadId });
+
+test("a new talk from Home does not carry the old name; it is named from its own first request", async () => {
+  const w = world();
+  const { threadId } = await w.say("Fix Claude Code on my computer");
+  w.hn.ctx.db.run("UPDATE chat_thread SET title = ? WHERE id = ?", "Fixing Claude Code", threadId);
+  w.answer(threadId, "done");
+  await w.say("hi");
+  assert.equal(titleOf(w.hn, threadId), "Mira", "only the agent, as a chat with no topic yet");
+  assert.equal(w.hn.named("thread.updated").length > 0, true, "an open window is told");
+  w.answer(threadId, "hello");
+  assert.equal((await name(w, threadId)).made, false, "a greeting names nothing, and the older talk is not asked");
+  assert.equal(titleOf(w.hn, threadId), "Mira");
+  await w.say("Plan the autumn dinner for the whole team", w.hn.person(DANA), "more");
+  assert.equal((await name(w, threadId)).made, true);
+  assert.match(String(titleOf(w.hn, threadId)), /autumn dinner/);
+});
+
+test("a name a person typed stays over a new talk", async () => {
+  const w = world();
+  const { threadId } = await w.say("Fix Claude Code on my computer");
+  w.hn.ctx.db.run("UPDATE chat_thread SET title = ? WHERE id = ?", "My own name", threadId);
+  markRenamed(w.hn.person(DANA), threadId);
+  w.answer(threadId, "done");
+  await w.say("hi");
+  assert.equal(titleOf(w.hn, threadId), "My own name");
+});
+
+test("a name still being made for the older talk does not land on the new one", async () => {
+  let cut = (): void => {};
+  const w = world({ titling: () => cut() });
+  const { threadId } = await w.say("Plan the autumn dinner for the whole team");
+  w.hn.ctx.db.run("UPDATE chat_thread SET title = '' WHERE id = ?", threadId);
+  w.answer(threadId, "sure");
+  cut = () => startFresh(w.hn.person(DANA), threadId, DANA, "Mira");
+  const account = { ref: "#Dana_OpenRouter", driver: "openrouter" };
+  assert.equal((await titleMake(w.hn.person(DANA), { threadId, account })).made, false);
+  assert.equal(titleOf(w.hn, threadId), "Mira");
+});
+
+test("the older talk's name stays on the line between them, and search finds it there", async () => {
+  const w = world();
+  const { threadId } = await w.say("Fix it on my computer");
+  w.hn.ctx.db.run("UPDATE chat_thread SET title = ? WHERE id = ?", "Repairing the printer", threadId);
+  w.answer(threadId, "done");
+  await w.say("hi");
+  const line = w.hn.rows("SELECT id, body FROM chat_message WHERE thread = ? AND kind = 'system'", threadId);
+  assert.deepEqual(line.map((l) => l["body"]), ["Fresh context. Above: Repairing the printer"]);
+  const find = async (q: string) => ((await h["chat.search"]!(w.hn.person(DANA), { q, mode: "keyword" })) as { hits: Array<{ messageId: string }> }).hits.map((x) => x.messageId);
+  assert.deepEqual(await find("printer"), [line[0]!["id"]]);
+  const shown = (await h["chat.search"]!(w.hn.person(DANA), { q: "printer", mode: "keyword" })) as { hits: Array<{ snippet: string }> };
+  assert.equal(shown.hits[0]!.snippet, "Repairing the printer", "the person reads the name, not the line's own words");
+  assert.deepEqual(await find("context above"), [], "the line's own words are not words to find");
+});
+
+test("the first request in a brand new main chat names it", async () => {
+  const w = world();
+  const { threadId } = await w.say("Plan the autumn dinner for the whole team");
+  assert.equal(titleOf(w.hn, threadId), "Mira");
+  w.answer(threadId, "sure");
+  assert.equal((await name(w, threadId)).made, true);
+  assert.match(String(titleOf(w.hn, threadId)), /autumn dinner/);
 });

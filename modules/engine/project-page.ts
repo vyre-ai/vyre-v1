@@ -11,6 +11,19 @@ interface PageRead {
   notes?: unknown;
 }
 
+/** memory.page.get refuses a page that is not there, and that refusal stands in the server's log on every turn. So the list is asked first: no page of that name is nothing written. A list that did not answer, or that goes on, leaves it to the get. */
+export async function instructionsPage(
+  read: <T>(cap: string, input: unknown, as: string) => Promise<T | undefined>,
+  where: { layer: "person" } | { layer: "project"; projectId: string },
+  threadId: string,
+  asker: string,
+): Promise<PageRead | undefined> {
+  const found = await read<{ pages?: { title?: unknown }[]; next?: unknown }>("memory.page.list", { ...where, q: INSTRUCTIONS_PAGE }, asker);
+  const named = (title: unknown): boolean => String(title).trim().toLowerCase() === INSTRUCTIONS_PAGE.toLowerCase();
+  if (found?.pages && found.next === undefined && !found.pages.some((p) => named(p.title))) return undefined;
+  return read<PageRead>("memory.page.get", { title: INSTRUCTIONS_PAGE, ...where, threadId }, asker);
+}
+
 /** The code is made from the words, so the section stays the same from turn to turn (a resumed session is not sent it again) and still nobody can write their own page's code into it. */
 const codeOf = (words: string): string => sha256Hex(words).slice(0, 16);
 

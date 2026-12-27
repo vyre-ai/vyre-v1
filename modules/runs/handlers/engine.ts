@@ -6,7 +6,7 @@
 // DECISION: a `wait` Run that times out finishes as succeeded with a summary that starts "Timed out", so the waking thread reads it; any other Run whose wait times out fails and lands in Needs you.
 // DECISION: the Run thread (kind `run`) is minted here as thread_id; the chat module renders it from the Run and its step log.
 // DECISION: step cap lives in the engine (opts.maxSteps, default 500); runs.record_step has no cap field and only refuses a runaway log (HARD_STEP_ROWS).
-import { carryReads, hiddenFromAgent, hideQuotes, mayReadWhatItRead, mustSeeWhatItRead, openToAi, readSomething, unquoted } from "./step-records.ts";
+import { carryReads, hiddenFromAgent, hideQuotes, linkRuns, mayReadWhatItRead, mustSeeWhatItRead, openToAi, readSomething, unquoted } from "./step-records.ts";
 import { eventFor, eventNames, matches } from "../event-waits.ts";
 import { homeOf, needChats, shutTo, shutToMe } from "../private-work.ts";
 import { isBranch } from "./alerts.ts";
@@ -208,7 +208,7 @@ export async function start(ctx: RunsCtx, input: In): Promise<unknown> {
         JSON.stringify(read.fields),
       );
     if (key) ctx.db.run("INSERT OR REPLACE INTO runs_idem (idem_key, run_id) VALUES (?, ?)", key, run.id);
-    if (ctx.run) carryReads(ctx, ctx.run, run.id);
+    if (ctx.run) linkRuns(ctx, ctx.run, run.id);
     if (input.given && (isSystemCall(ctx) || isTrustedService(ctx.principal))) carryReads(ctx, input.given, run.id);
     return run.id;
   };

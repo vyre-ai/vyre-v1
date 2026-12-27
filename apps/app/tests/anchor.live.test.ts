@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { bootFreshSpace, claimOnEdge, edge, dismissOnboarding } from "./real-app-harness.test.ts";
+import { bootFreshSpace, claimOnEdge, edge, dismissOnboarding, ownAgent } from "./real-app-harness.test.ts";
 import { guardCrashes } from "./crash-guard.ts";
 
 const PASSWORD = "fixture password 123";
@@ -54,6 +54,7 @@ test("a message's time card draws under the time, in a scrolled chat", async (t)
       assert.equal(r.status(), 200, `${cap}: ${JSON.stringify(body).slice(0, 300)}`);
       return body.data;
     };
+    await ownAgent(call); // somebody to mention: the @ menu is empty for a person alone
     const ch = await call("channels.create", { name: "anchor-room", visibility: "public" });
     const thread = (ch.channel?.mainThreadId ?? ch.mainThreadId) as string;
     let last = "";

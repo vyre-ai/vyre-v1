@@ -37,6 +37,8 @@ export interface HarnessOptions {
   readOnly?: string[];
   /** Resources other people may not view, by person, as "type:id" (ctx.mayAll: may every person in a chat open this?). */
   denyFor?: Record<string, string[]>;
+  /** Does everybody see all of a record that the agent knows of it (ctx.nothingMissing)? */
+  nothingMissing?: NonNullable<MemCtx["nothingMissing"]>;
   /** Answers for capabilities the handlers call; an unlisted capability throws. */
   respond?: Record<string, Responder>;
   /** Space settings by key. */
@@ -140,6 +142,7 @@ export function harness(o: HarnessOptions = {}) {
         (p) => !(o.denyFor?.[p] ?? []).includes(key) && !(action.level !== "view" && readOnly.has(key)),
       );
     },
+    ...(o.nothingMissing ? { nothingMissing: o.nothingMissing } : {}),
     seal: SEAL,
     log: { warn() {} },
   };

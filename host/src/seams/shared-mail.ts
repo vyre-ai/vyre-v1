@@ -14,14 +14,27 @@ export interface MailLeft {
   answer: unknown;
   cut: boolean;
 }
-/** Undefined: no mail conversation in it. `opens`: may everybody in the chat open this one? A throw is passed on, so nothing is shown. */
-export async function mailForAll(answer: unknown, opens: (conversationId: string) => Promise<boolean>): Promise<MailLeft | undefined> {
-  const found = new Set<string>();
+/** How many of the newest lines of a conversation are looked at to know whose words its newest ones are. */
+export const NEWEST = 50;
+/** Was this conversation found by words the chat does not get to see? The newest words are left out there, and with them why it was found: that would say a guess was right. */
+export function hitUnseen(input: unknown, row: Line): boolean {
+  const asked = isLine(input) ? input["query"] : undefined;
+  if (typeof asked !== "string" || asked.trim() === "" || !isConversation(row["id"])) return false;
+  const q = asked.trim().toLowerCase();
+  return !["displayName", "address"].some((k) => typeof row[k] === "string" && row[k].toLowerCase().includes(q));
+}
+/** Undefined: no mail conversation in it. `opens`: may everybody in the chat open this one? `tells`: does it being found tell of a closed mail? A throw is passed on, so nothing is shown. */
+export async function mailForAll(
+  answer: unknown,
+  opens: (conversationId: string) => Promise<boolean>,
+  tells: (row: Line) => Promise<boolean>,
+): Promise<MailLeft | undefined> {
+  const found = new Map<string, Line>();
   const look = (v: unknown): void => {
     if (Array.isArray(v)) return v.forEach(look);
     if (!isLine(v)) return;
     const id = ofLine(v);
-    if (id !== undefined) found.add(id);
+    if (id !== undefined && (!found.has(id) || v["id"] === id)) found.set(id, v);
     Object.values(v).forEach(look);
   };
   look(answer);
@@ -29,7 +42,7 @@ export async function mailForAll(answer: unknown, opens: (conversationId: string
   const all = [...found];
   const shut = new Set<string>();
   for (let at = 0; at < all.length; at += AT_ONCE)
-    await Promise.all(all.slice(at, at + AT_ONCE).map(async (id) => (await opens(id)) || shut.add(id)));
+    await Promise.all(all.slice(at, at + AT_ONCE).map(async ([id, row]) => ((await opens(id)) && !(await tells(row))) || shut.add(id)));
   const closed = (v: unknown): boolean => isLine(v) && shut.has(ofLine(v) ?? "");
   if (closed(answer)) return { answer: null, cut: true };
   const less = (v: unknown): unknown => {
@@ -47,4 +60,17 @@ export function lookedUp(answer: unknown): unknown {
   if (!isLine(answer)) return {};
   const { subject: _subject, ...rest } = answer;
   return rest;
+}
+/** The list of email threads. A subject, the people and a found word can be of one closed mail, so a thread stays only when all its mail is open to everybody in the chat. Text messages go by their conversation. */
+export const LISTS_THREADS = "inbox.list_by_thread";
+export async function threadsForAll(answer: unknown, closed: (threadId: string) => Promise<boolean>): Promise<{ answer: unknown; cut: boolean }> {
+  if (!isLine(answer) || !Array.isArray(answer["threads"])) return { answer, cut: false };
+  const rows = answer["threads"] as unknown[];
+  const kept: unknown[] = [];
+  for (let at = 0; at < rows.length; at += AT_ONCE) {
+    const some = rows.slice(at, at + AT_ONCE);
+    const shut = await Promise.all(some.map(async (r) => isLine(r) && r["channel"] !== "sms" && (typeof r["threadId"] !== "string" || (await closed(r["threadId"])))));
+    kept.push(...some.filter((_, i) => !shut[i]));
+  }
+  return { answer: { ...answer, threads: kept }, cut: kept.length < rows.length };
 }

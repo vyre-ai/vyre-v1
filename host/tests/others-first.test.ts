@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { ownChat } from "../src/seams/own-chat.ts";
 import { countLeft } from "../src/seams/shared-open.ts";
-import { openPages } from "../src/seams/open-pages.ts";
+import { openPages, PAGED } from "../src/seams/open-pages.ts";
 
 /** how often somebody else got a turn while this ran */
 async function turnsDuring(work: () => Promise<unknown>): Promise<number> {
@@ -38,7 +38,7 @@ test("others get a turn between the parts of a count", async () => {
 
 test("others get a turn between the parts a page of open rows is filled from", async () => {
   const pages = openPages({ now: () => 1, word: () => "next_1" });
-  const turns = await turnsDuring(() => pages({ about: "a", limit: 50, offset: 0, page: (_size, cursor) => page(cursor), left: all }));
+  const turns = await turnsDuring(() => pages({ list: PAGED["records.query"]!, about: "a", limit: 50, offset: 0, page: (_size, cursor) => page(cursor), left: all }));
   assert.ok(turns >= 8, `${turns} turns`);
 });
 

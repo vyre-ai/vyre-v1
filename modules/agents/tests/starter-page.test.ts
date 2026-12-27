@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { handlers } from "../impl.ts";
 import { upgradeStarterAgentMd } from "../handlers/crud.ts";
 import { AGENT_MD_DEFAULT, ASSISTANT_AGENT_MD } from "../projections.ts";
-import { EARLIER, pagePrint, renewed } from "../starter-page.ts";
+import { EARLIER, followed, pagePrint, renewed } from "../starter-page.ts";
 import { harness } from "../fixtures/harness.ts";
 import type { Harness } from "../fixtures/harness.ts";
 
@@ -72,4 +72,11 @@ test("a title somebody chose stays, also one that ends in Assistant; only the as
   assert.equal(top(renewed(titled(AGENT, "Legal Assistant"), "Ann")), "# Legal Assistant");
   assert.equal(top(renewed(titled(ASSISTANT, "Boss Assistant"), "Dana’s Assistant")), "# Boss Assistant");
   assert.equal(top(renewed(titled(ASSISTANT, "Dana Assistant"), "Dana’s Assistant")), "# Dana’s Assistant");
+});
+
+test("the job line follows a changed role, and a line somebody wrote stays", () => {
+  const page = AGENT_MD_DEFAULT("Ember", "count the invoices, then list every one");
+  const next = followed(page, "count the invoices, then list every one", "Takes on jobs given to it in a chat.");
+  assert.equal(next, AGENT_MD_DEFAULT("Ember", "Takes on jobs given to it in a chat."));
+  assert.equal(followed(page.replace("count the invoices", "count the chairs"), "count the invoices, then list every one", "Other."), undefined);
 });

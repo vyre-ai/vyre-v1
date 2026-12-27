@@ -522,8 +522,8 @@ export function createResourceRegistrar(deps: RegistrarDeps): ResourceRegistrar 
             ? (deps.agentHome?.(a.principal.id) ?? null)
             : null;
         const agentsOwn = home !== null && insideOf(deps, container, home);
-        // the card of a request for access is its holder's alone (task-home.ts)
-        const asked = s.type === "task" ? (deps.places?.askedOf?.(id) ?? null) : null;
+        // the card of a request for access is its holder's alone, and the task of a job its giver's (task-home.ts)
+        const asked = s.type === "task" ? (deps.places?.askedOf?.(id) ?? deps.places?.jobOf?.(id) ?? null) : null;
         // and a request for a yes is for those it is about
         const asksYes = s.type === "task" && (deps.places?.askingOf?.(id) ?? null) !== null;
         const homeBorn = s.type === "folder" && deps.personal !== true && makesAgentHome(a);

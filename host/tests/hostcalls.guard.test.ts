@@ -356,3 +356,8 @@ test("only the fresh start may ask for the new chats of projects, and tell tasks
   for (const call of ["projects.new_chats", "tasks.chats_gone"])
     assert.deepEqual(MODULE_PATH_CALL[call], ["host.hook.periodic.agents.erase_job"], call);
 });
+
+test("what lies in a folder, also what the caller may not open, is told only to the job that puts project folders right", () => {
+  for (const call of ["files.lies_in", "sites.uses_folders", "mounts.uses_folders", "git.uses_folders"])
+    assert.deepEqual(MODULE_PATH_CALL[call], ["host.hook.periodic.projects.folder_backfill"], call);
+});

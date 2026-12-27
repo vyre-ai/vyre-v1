@@ -135,6 +135,38 @@ test("threads of other projects, helpers and folded tombstones are not in the pr
   assert.deepEqual(Object.keys(await lines(hn)), ["Mine"]);
 });
 
+test("a private chat put in the project's folder is listed for the person in it, and for nobody else", async () => {
+  const folderId = "fld_alpha";
+  const hn = harness({
+    calls: {
+      "projects.get": (i) => {
+        if (i["projectId"] !== PRJ) throw new Error("no such project");
+        return { project: { projectId: PRJ, folderId } };
+      },
+    },
+  });
+  ensure(hn.db);
+  const chat = (title: string, more: Loose = {}) => {
+    const t = insertThread(hn.ctx, { kind: "chat", title, starter: DANA, listed: true, folderId, ...more });
+    addMember(hn.ctx, t.id, DANA, "owner");
+  };
+  thread(hn, { title: "Of the project", members: [LEO] });
+  chat("Filed by hand");
+  chat("Went on with", { scopeType: "imported_session", scopeId: "ses_1" });
+  chat("In another folder", { folderId: "fld_beta" });
+  chat("Moved to another project", { projectId: "prj_beta", reach: "people" });
+  chat("About a task", { scopeType: "task", scopeId: "tsk_1" });
+  const titles = async (ctx: Harness["ctx"], projectId = PRJ) => {
+    const out = await h["threads.list_with_state"]!(ctx, { projectId, withLine: false });
+    assert.equal(out.total, out.threads.length);
+    return out.threads.map((r: Loose) => r.title).sort();
+  };
+  assert.deepEqual(await titles(hn.ctx), ["Filed by hand", "Of the project", "Went on with"]);
+  assert.deepEqual(await titles(hn.person(LEO)), ["Of the project"], "somebody else on the project does not see it, and it is not counted");
+  assert.deepEqual(await titles(hn.agent(INTAKE, LEO)), ["Of the project"]);
+  assert.deepEqual(await titles(hn.ctx, "prj_beta"), ["Moved to another project"], "a project that can not be read still lists its own");
+});
+
 test("withLine false leaves the lines out and asks the engine nothing; a page is cut and continued", async () => {
   const hn = world();
   for (const n of ["a", "b", "c"]) thread(hn, { title: n });

@@ -401,7 +401,7 @@ test("a helper told to wait for others of its chat: they are named by title or t
     dependsOn: ["Numbers", a.helper["threadId"] as string],
   });
   const line = hn.raw.all(
-    "SELECT blocks FROM chat_message WHERE thread = ? AND body LIKE 'Started a helper: Docs%'",
+    "SELECT blocks FROM chat_message WHERE thread = ? AND blocks LIKE '%Started a helper: Docs%'",
     threadId,
   ) as Array<{ blocks: string }>;
   const block = (JSON.parse(line[0]!.blocks) as Array<{ type: string; data: { dependsOn?: string[] } }>).find(
@@ -456,7 +456,7 @@ test("a retry names the helper of this chat it starts again; another thread is r
     retryOf: a.helper["threadId"] as string,
   });
   const line = hn.raw.all(
-    "SELECT blocks FROM chat_message WHERE thread = ? AND body LIKE 'Started a helper: Numbers%' ORDER BY rowid DESC",
+    "SELECT blocks FROM chat_message WHERE thread = ? AND blocks LIKE '%Started a helper: Numbers%' ORDER BY rowid DESC",
     threadId,
   ) as Array<{ blocks: string }>;
   const block = (JSON.parse(line[0]!.blocks) as Array<{ type: string; data: { retryOf?: string } }>).find(

@@ -101,12 +101,16 @@ function saidIn(input: unknown, depth = 2): string[] {
 export const namedIn = (input: unknown): string[] => [...new Set(saidIn(input))].filter((v) => kindOf(v) !== undefined);
 /** The things with an owner the door knows that a call names, whether or not the action says it opens them. */
 export function contentIn(input: unknown, typeOf: (id: string) => string | undefined): { type: string; id: string }[] {
-  return [...new Set(saidIn(input))].flatMap((id) => {
+  // the design of an email (emailId) has an id of the same look and is no mail: so a mail goes by the name of its field
+  const mail = (input as { messageId?: unknown } | null | undefined)?.messageId;
+  const sent = typeof mail === "string" && /^eml_[a-z0-9]+$/.test(mail) ? [{ type: "mail_message", id: mail }] : [];
+  const rest = [...new Set(saidIn(input))].flatMap((id) => {
     const at = /^([a-z]{3})_[a-z0-9]+$/.exec(id)?.[1];
     if (at === undefined || !Object.hasOwn(CONTENT_ID, at)) return [];
     const type = typeOf(id) ?? CONTENT_ID[at]!;
     return CONTENT.has(type) ? [{ type, id }] : [];
   });
+  return [...sent, ...rest];
 }
 
 export interface NamedDeps {

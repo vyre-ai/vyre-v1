@@ -3,7 +3,7 @@
 import { canonical } from "../../lib/canonical.ts";
 import { isHostService, isPersonPress } from "../../lib/trust.ts";
 import { peekReads, readPlace } from "../../host/src/seams/answer-reads.ts";
-import { keptReads } from "../../host/src/seams/answer-kept.ts";
+import { keptReads, unseenBoth } from "../../host/src/seams/answer-kept.ts";
 import { fedBy, madeFrom, piecesOf, readsIn, worksOut } from "./pieces.ts";
 import type { AutoCtx, ChosenBy, Db, Definition, Node, RunLink } from "./projections.ts";
 
@@ -254,7 +254,7 @@ export const answeredBy = (w: StepAuthor | undefined, n: Node): ChosenBy | undef
 export const readBefore = (pool: readonly Written[]): ChosenBy[] => pool.flatMap((w) => (w.authors ?? []).flatMap((x) => [chosenBy(x), ...(x.answer ? [chosenBy(x.answer)] : [])]));
 const sawIt = (w: StepAuthor): Set<string> => new Set([...(w.seen ?? []), ...(w.person ? [w.by] : [])]);
 /** What agents had read for the words standing here, and nobody it was read for has said yes to. */
-export const heldReads = (pool: readonly Written[]): { type: string; id: string | null; person: string }[] =>
+export const heldReads = (pool: readonly Written[]): NonNullable<ChosenBy["reads"]> =>
   pool.flatMap((w) =>
     (w.authors ?? []).flatMap((x) => (x.gone ? [] : [...(x.from?.reads ?? []), ...(x.answer?.from?.reads ?? [])].filter((r) => !sawIt(x).has(r.person)))),
   );
@@ -277,7 +277,9 @@ export function readSoFar(ctx: AutoCtx): ChosenBy["reads"] {
   // what it read for somebody else in this chat stays that person's: a yes from the one it works for now does not let it out
   const readFor = (r: { type: string; id: string | null; others?: boolean }): string[] =>
     r.others ? (kept.find((k) => k.type === r.type && k.id === r.id)?.askers ?? [person]) : [person];
-  const reads = peekReads(place, ctx.principal.id, person).flatMap((r) => readFor(r).map((p) => ({ type: r.type, id: r.id, person: p })));
+  const reads = peekReads(place, ctx.principal.id, person).flatMap((r) =>
+    readFor(r).map((p) => ({ type: r.type, id: r.id, person: p, ...(r.unseen?.[p] ? { unseen: { [p]: r.unseen[p] } } : {}) })),
+  );
   return reads.length > 0 ? reads : undefined;
 }
 
@@ -290,9 +292,15 @@ function seenIn(n: Node, { reads, ...by }: ChosenBy, saw: ReadonlySet<string>): 
   return left?.length ? { ...by, reads: left } : by;
 }
 
-/** `by`, with what all of these had read: words can come from any of them. */
+/** `by`, with what all of these had read: words can come from any of them. Of a thing read twice for one person, only a field they did not see either time stays one the agent never read. */
 export function withReads(by: ChosenBy, from: Iterable<ChosenBy | undefined>): ChosenBy {
-  const all = new Map([by, ...from].flatMap((x) => x?.reads ?? []).map((r) => [JSON.stringify([r.person, r.type, r.id]), r]));
+  const all = new Map<string, NonNullable<ChosenBy["reads"]>[number]>();
+  for (const r of [by, ...from].flatMap((x) => x?.reads ?? [])) {
+    const at = JSON.stringify([r.person, r.type, r.id]);
+    const [now, had] = [r.unseen?.[r.person], all.get(at)];
+    const unseen = had ? unseenBoth(now, had.unseen?.[r.person]) : now;
+    all.set(at, { type: r.type, id: r.id, person: r.person, ...(unseen ? { unseen: { [r.person]: unseen } } : {}) });
+  }
   return all.size > 0 ? { ...by, reads: [...all.values()] } : by;
 }
 

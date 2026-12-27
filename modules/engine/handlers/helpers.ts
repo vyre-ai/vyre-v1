@@ -3,6 +3,7 @@
 import { oneLine } from "../../../lib/plain-words.ts";
 import { ensure } from "../projections.ts";
 import type { EngineCtx } from "../projections.ts";
+import { readsJob } from "./in-the-chat.ts";
 import { liveTurns } from "./bridge.ts";
 import { stopRunning } from "./control.ts";
 import { stopBackground } from "../background.ts";
@@ -175,19 +176,21 @@ export async function helpersStatus(ctx: EngineCtx, input: { threadId: string })
         : typeof pick["fellBackFrom"] === "string"
           ? (pick["fellBackFrom"] as string)
           : undefined;
+    // whoever may not open the job's chat sees that it was given, to whom and how it goes, and none of its words
+    const reads = await readsJob(ctx, h.threadId);
     out.push({
       ...(typeof pick["provider"] === "string" ? { provider: pick["provider"] as string } : {}),
       ...(typeof pick["accountLabel"] === "string" ? { accountLabel: pick["accountLabel"] as string } : {}),
       ...(model ? { model } : {}),
-      ...(typeof pick["why"] === "string" ? { why: pick["why"] as string } : {}),
+      ...(reads && typeof pick["why"] === "string" ? { why: pick["why"] as string } : {}),
       ...(fellBackFrom ? { fellBackFrom } : {}),
       threadId: h.threadId,
       title: h.title,
       agentId: h.agentId,
       state,
-      ...(holdTaskId ? { holdTaskId } : {}),
-      ...(step ? { step } : {}),
-      ...(found ? { found } : {}),
+      ...(reads && holdTaskId ? { holdTaskId } : {}),
+      ...(reads && step ? { step } : {}),
+      ...(reads && found ? { found } : {}),
       startedAt,
       ...(endedAt !== undefined ? { endedAt } : {}),
       elapsedMs: Math.max(0, (endedAt ?? now) - startedAt),

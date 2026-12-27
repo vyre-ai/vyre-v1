@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { bootFreshSpace, claimOnEdge, edge, dismissOnboarding } from "./real-app-harness.test.ts";
+import { bootFreshSpace, claimOnEdge, edge, dismissOnboarding, ownAgent } from "./real-app-harness.test.ts";
 import { guardCrashes } from "./crash-guard.ts";
 import { vendor } from "../../../fixtures/model-vendor.ts";
 import { setArmDelay } from "../../../ui/src/InlineConfirm/index.tsx";
@@ -85,7 +85,7 @@ export async function agentDeleteWalk(
       providerId: provider.provider.id,
       allow: true,
     });
-    const assistant = (await api("agents.list", {})).agents[0] as { agentId: string };
+    const assistant = await ownAgent(api);
     await api("agents.update", {
       agentId: assistant.agentId,
       patch: { model: "gpt-4o-mini" },

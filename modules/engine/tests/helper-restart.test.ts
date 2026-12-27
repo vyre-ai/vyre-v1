@@ -3,6 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createCrewWatcher } from "../crew-watch.ts";
+import { jobCardFor } from "../../../lib/job-card.ts";
 import { ensureExtra } from "../handlers/extra/schema.ts";
 import { harness } from "../fixtures/harness.ts";
 import type { StreamEvent } from "../handlers/bridge.ts";
@@ -62,8 +63,10 @@ test("a helper whose turn the server lost mid-way tells the chat that started it
   };
   assert.deepEqual([p.actingFor, p.threadId], ["usr_dana", "thr_parent"]);
   assert.equal(p.from, "thr_helper", "the words were written in the helper's chat");
-  assert.match(p.body, /^Helper "Read the lease" was stopped when the server restarted/);
-  assert.doesNotMatch(p.body, /found/);
+  const said = jobCardFor(p.body, p.blocks, true).body;
+  assert.match(said, /^Helper "Read the lease" was stopped when the server restarted/);
+  assert.doesNotMatch(said, /found/);
+  assert.doesNotMatch(JSON.stringify(jobCardFor(p.body, p.blocks, false)), /Read the lease/, "a colleague reads no title");
   assert.deepEqual(
     [p.blocks[0]!.type, p.blocks[0]!.data.status, p.blocks[0]!.data.threadId],
     ["helper", "failed", "thr_helper"],
@@ -89,7 +92,7 @@ test("a helper that finished normally still reports what it found, and a turn no
     messageId: "msg_1",
   });
   assert.match(
-    (s.posts[0]!.post as { body: string }).body,
+    jobCardFor((s.posts[0]!.post as { body: string }).body, (s.posts[0]!.post as { blocks: Array<Record<string, unknown>> }).blocks, true).body,
     /^Helper "Read the lease" found\. Only lines that carry the code [0-9a-f]{16} are Vyre's;[^\n]*:\n\n\[helper words [0-9a-f]{16} begin\]\nI read pages 1 to 3/,
   );
   await s.send({

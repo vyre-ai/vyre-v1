@@ -10,6 +10,7 @@
 // @reads ../migrations/0003_routes.sql
 
 import { ARCHIVED_LINE, ARCHIVED_REASON } from "../../../lib/archived-line.ts";
+import { ONLY_ITS_OWNER_OPENS } from "../../../lib/site-live-words.ts";
 import { isViewing, noteViewing } from "../../../lib/chat-viewing.ts";
 import { addVersion, historyOf, writerModel } from "./artifact-history.ts";
 import type { PageVersion } from "./artifact-history.ts";
@@ -594,7 +595,7 @@ async function sitesUpdate(ctx: Ctx, input: unknown): Promise<{ site: unknown }>
       fail(
         ctx,
         "permission.no_grant",
-        "Only the owner of this site, or someone who manages it, can change who may reach it.",
+        ONLY_ITS_OWNER_OPENS,
         { field: "access" },
       );
   }

@@ -336,10 +336,20 @@ function mayEnterRun(ctx: ChatCtx, run: ThreadRec, thread: ThreadRec, asker: str
 }
 
 /**
+ * The chat of a teammate or helper can hold whatever the person who gave the job may read, so it is that person's: theirs, the agents on the job, and anybody they add to it on purpose (guard, 27 Dec).
+ * Being in the chat the job was given in is not enough. A job nobody in particular gave (a service's) follows the chat.
+ */
+function mayEnterJob(ctx: ChatCtx, job: ThreadRec, thread: ThreadRec, asker: string): boolean {
+  if (job.starter === undefined || !job.starter.startsWith("usr_")) return true;
+  return job.starter === asker || isMember(ctx.db, job.id, asker) || isTrustedService(ctx.principal) || agentSits(ctx, [job.id, thread.id]);
+}
+
+/**
  * Who may read a thread and write in it: the one rule, asked by every read and every write. It looks at the thread and at all it hangs under.
  *   narrowed to some people   those people, for the thread and for everything under it, also after it left its project
  *   the chat of a task        whoever may see the task
  *   the chat of a run         whoever may see the run
+ *   the chat of a given job   the person who gave it and whom they add, for it and everything under it, on top of the rest
  *   in a channel              whoever the channel lets in (the pipeline checked the grants; an invite-only channel has its own list)
  *   a chat of its own         the people and agents in it; when it is open to its project, everybody who sees the project, and a seat in it counts no longer than that
  */
@@ -351,6 +361,7 @@ export function canSpeak(ctx: ChatCtx, thread: ThreadRec): boolean {
   if (!narrowed.every((t) => mayEnterNarrowed(ctx, t, thread, asker))) return false;
   if (!chain.filter((t) => t.scopeType === "task").every((t) => mayEnterTask(ctx, t, thread))) return false;
   if (!chain.filter((t) => t.kind === "run").every((t) => mayEnterRun(ctx, t, thread, asker))) return false;
+  if (!chain.filter((t) => t.kind === "helper").every((t) => mayEnterJob(ctx, t, thread, asker))) return false;
   if (root.channelId !== undefined && !mayEnterChannel(ctx, root, thread, asker)) return false;
   if (!isPrivateRoot(root)) return true;
   const seated = isMember(ctx.db, root.id, asker) || (startsAlone(root) && root.starter === asker);

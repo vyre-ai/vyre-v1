@@ -154,7 +154,7 @@ test("words read in a closed channel do not reach somebody shut out through an a
       ["calendar.create_calendar", "calendar_create_calendar", (x) => ({ title: x, ...key() })],
       ["tasks.create noah", "tasks_create", (x) => ({ title: x, assigned: { kind: "person", id: w.noah.id }, ...key() })],
     ];
-    const PROOFS = ["records.create", "records.comments.add", "chat.helper.start", "records.update", "files.rename", "files.comments.add", "projects.overview_doc.save", "goals.create", "sheets.create"];
+    const PROOFS = ["records.create", "records.comments.add", "records.update", "files.rename", "files.comments.add", "projects.overview_doc.save", "goals.create", "sheets.create"];
     for (const name of PROOFS) {
       const [door, tool, args] = doors.find((x) => x[0] === name)!;
       const clean = `carried ${door.replace(/[._]/g, " ")} clean`;
@@ -164,6 +164,15 @@ test("words read in a closed channel do not reach somebody shut out through an a
       const got = await turn(w, await chat(w), ["chat_messages_list", { threadId: S }], [tool, args(read) as Record<string, unknown>]);
       assert.equal(await noah(read), "", `${door} carried closed words to Noah; the answer was ${got.slice(0, 300)}`);
     }
+
+    // a helper's title is for the person who asked alone, so Noah reads it in neither case; that they read it shows the door was really used
+    const [, tool, args] = doors.find((x) => x[0] === "chat.helper.start")!;
+    const owners = async (): Promise<string> => JSON.stringify(await ok(w.d, w.owner.token, "chat.messages.list" as never, { threadId: C } as never));
+    const went = await turn(w, await chat(w), [tool, args("carried helper clean") as Record<string, unknown>]);
+    assert.ok((await owners()).includes("carried helper clean"), `the person who asked reads the helper's title; the answer was ${went.slice(0, 300)}`);
+    assert.equal(await noah("carried helper clean"), "", "a colleague reads no helper title");
+    await turn(w, await chat(w), ["chat_messages_list", { threadId: S }], [tool, args("carried helper read") as Record<string, unknown>]);
+    assert.equal(await noah("carried helper read"), "", "nor one that could hold closed words");
   }));
 
 test("an agent that has read something closed posts on the Forum without a question only where nobody new reads it", { timeout: 600_000 }, () =>

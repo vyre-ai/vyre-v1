@@ -6,7 +6,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { bootFreshSpace, claimOnEdge, edge, dismissOnboarding } from "./real-app-harness.test.ts";
+import { bootFreshSpace, claimOnEdge, edge, dismissOnboarding, ownAgent } from "./real-app-harness.test.ts";
 import { guardCrashes } from "./crash-guard.ts";
 
 type Pg = import("playwright-core").Page;
@@ -56,7 +56,7 @@ test("navigation walk: every opened thing has a way back on screen, by keyboard 
       assert.equal(r.status(), 200, `${cap}: ${await r.text()}`);
       return (await r.json()).data;
     };
-    const assistant = (await api("agents.list", {})).agents[0] as { agentId: string };
+    const assistant = await ownAgent(api);
     const tree = await api("files.tree", {});
     const root = JSON.stringify(tree).match(/"(fld_[a-z0-9]+)"/)![1]!;
     const folder = (await api("files.folder.create", { parentId: root, name: "Contracts", idempotencyKey: "n-f" }))

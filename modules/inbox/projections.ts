@@ -4,12 +4,15 @@
 // Note: scripts/boundaries.ts reads any word `import` directly followed by a quote as an import statement; none is written here.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { seenRow } from "./open.ts";
 import { HostError, fail } from "../../host/src/routes/errors.ts";
 import { mintUuid } from "../../lib/ids.ts";
 
 export interface InboxDb {
   all(sql: string, ...args: unknown[]): unknown[];
   run(sql: string, ...args: unknown[]): { changes: number };
+  /** the host store runs these writes as one; a test store may have none */
+  batch?<T>(fn: () => T): T;
 }
 
 /** The part of the host Ctx (packages/contracts/src/ctx.ts) the inbox handlers use; the host Ctx satisfies it. */
@@ -127,7 +130,7 @@ export const kindOfAddress = (a: string): "email" | "phone" | "handle" =>
 // ---- schema
 
 const ready = new WeakSet<object>();
-const migrationSql = ["0001_inbox.sql", "0002_inbox_private.sql", "0004_inbox_party.sql", "0005_inbox_state.sql"]
+const migrationSql = ["0001_inbox.sql", "0002_inbox_private.sql", "0004_inbox_party.sql", "0005_inbox_state.sql", "0006_inbox_item_also.sql"]
   .map((f) => readFileSync(fileURLToPath(new URL(`./migrations/${f}`, import.meta.url)), "utf8"))
   .join("\n");
 
@@ -165,7 +168,7 @@ export function ensure(ctx: Pick<InboxCtx, "db">): void {
   ready.add(ctx.db);
 }
 
-// ---- the conversation row
+// ---- the conversation row, as the caller may have it (open.ts)
 
 export interface ConversationRow {
   id: string;
@@ -224,7 +227,8 @@ export function followOf(
     : { followed: false, alertOnReplies: false };
 }
 
-export function toConversation(ctx: Pick<InboxCtx, "db" | "principal">, row: Row): ConversationRow {
+export function toConversation(ctx: Pick<InboxCtx, "db" | "principal" | "authorize">, stored: Row): ConversationRow {
+  const row = seenRow(ctx, stored);
   const ch = str(row, "lastChannel");
   const out: ConversationRow = {
     id: str(row, "id"),

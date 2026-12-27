@@ -7,6 +7,7 @@
 // check access to the comment's file themselves.
 // @reads ../migrations/0004_viewer.sql
 
+import { keepsOldPages } from "./agent-home-move.ts";
 import { workbookInPlace, writeCsv } from "./sheets.ts";
 import type { Ctx } from "../../../packages/contracts/src/ctx.ts";
 import {
@@ -126,7 +127,8 @@ async function viewerData(ctx: Ctx, input: unknown): Promise<Obj> {
   const fileId = reqStr(ctx, o, "fileId");
   const versionId = optStr(ctx, o, "versionId");
   liveFileRow(ctx, fileId);
-  versionOf(ctx, fileId, versionId);
+  if (versionOf(ctx, fileId, versionId) !== null)
+    await keepsOldPages(ctx, liveFileRow(ctx, fileId) as never, one(ctx, "SELECT * FROM files_file_version WHERE id = ?", versionId)?.n);
   let file = ((await ctx.call("files.get", { fileId })) as { file: Obj }).file;
   // Opening a file of a connected folder asks the provider what it holds now (mounts.open), so the viewer shows the current content: a live placeholder is fetched the first time,
   // a Google-native file is exported. Opening never makes a file; the provider stays the source. A file Vyre holds itself answers "not mounted" at once. A placeholder that could not be

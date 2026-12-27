@@ -1,4 +1,5 @@
 // Helper for the r32-nav row-menu walks (not a walk): every place's rows have Open in New Tab in their right-click menu, and the keyboard reaches the menu (Shift+F10, the Menu key). Two walks share it so each stays short.
+import { ownAgent } from "./real-app-harness.test.ts";
 import type { TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { bootNav } from "./r32-nav-kit.test.ts";
@@ -28,7 +29,7 @@ export async function rowMenuWalk(t: TestContext, places: readonly string[], tag
   }
   const { page, api, say, shot } = k;
   try {
-    const assistant = (await api("agents.list", {})).agents[0] as { agentId: string };
+    const assistant = await ownAgent(api);
     const root = JSON.stringify(await api("files.tree", {})).match(/"(fld_[a-z0-9]+)"/)![1]!;
     const folder = (await api("files.folder.create", { parentId: root, name: "Contracts" })).folder.folderId as string;
     const made = await api("files.create", {

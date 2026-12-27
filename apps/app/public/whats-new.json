@@ -1,11 +1,11 @@
 {
-  "version": "2.0.1-beta.13",
+  "version": "2.0.1-beta.14",
   "lines": [
     "This is a beta: an early version, with changes that are still being tested.",
-    "Bring your Claude chats and projects. You see how many have arrived, and which did not come.",
-    "Old chats look like normal chats, and search finds them.",
-    "The chat has a new look in the colour of your agent, with next steps to press under an answer.",
-    "Agents are given your project's instructions.",
-    "Vyre asks before an agent writes a private fact's words or numbers where somebody who may not read it would see them."
+    "Saying hi on Home starts a new talk without the old chat name.",
+    "Chats you moved in stay in their project.",
+    "Mail that is closed to you no longer shows its first words.",
+    "Hidden fields stay hidden, also in what your agents saved.",
+    "Lists in shared channels are fast again."
   ]
 }

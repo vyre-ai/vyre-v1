@@ -320,6 +320,16 @@ export default defineManifest({
       label: "check",
       agent: false,
     }),
+    write("agents.role_line.replace", "The server only: an agent's role line, replaced when it still is what the server expects", {
+      in: { agentId: t.str(), was: t.opt(t.str()), next: t.opt(t.str()) },
+      out: { role: t.str(), madeAt: t.int(), first: t.opt(t.str()) },
+      on: ["agent", "/agentId"],
+      emits: ["agent.config_changed"],
+      idem: "natural",
+      risk: "low",
+      agent: false,
+      errors: ["validation.not_found", "permission.no_grant"],
+    }),
     read("agents.exists", "Whether an id is an agent the whole company holds, yes or no, for a screen that may see none of them", {
       level: "member",
       in: { agentId: t.str() },

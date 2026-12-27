@@ -12,7 +12,7 @@ export interface NoteCtx extends ClosedCtx {
   thread?: string;
   readIn?: string;
   /** What an agent had read for the step of an automation that makes this call, for each person it was read for. */
-  stepRead?: readonly { person: string; reads: readonly { type: string; id: string | null }[] }[];
+  stepRead?: readonly { person: string; reads: readonly { type: string; id: string | null; fields?: readonly string[]; unseen?: Readonly<Record<string, readonly string[]>> }[] }[];
 }
 /** What was read for one person. `home`: the chat the agent worked in. */
 interface NoteFrom {

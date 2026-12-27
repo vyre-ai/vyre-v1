@@ -122,7 +122,7 @@ export function createCrewWatcher(o: {
       actingFor: asker,
       threadId: th.parentThreadId,
       from: e.threadId,
-      body,
+      body: state === "lost" ? "A helper was stopped when the server restarted." : state === "failed" ? "A helper's job failed." : "A helper's job is done.",
       mentions: [],
       clientId: `msg_hlp${e.turnId.replace(/^trn_/, "")}`.replace(/[^a-z0-9_]/g, ""),
       blocks: [
@@ -136,6 +136,7 @@ export function createCrewWatcher(o: {
             status: state === "done" ? "done" : "failed",
             agentId: e.agentId,
             path: [],
+            words: body,
           },
         },
       ],
@@ -208,15 +209,12 @@ export function createCrewWatcher(o: {
       actingFor: asker,
       threadId: str(job["lead_thread_id"]),
       from: thread,
-      body: cardBody({
-        name,
-        title: str(job["title"]),
-        state,
-        branch: str(job["branch"]),
-        ...(summary ? { summary } : {}),
-        text,
-      }),
-      blocks: [{ type: "crew_result", v: 1, data }],
+      body: state === "done" ? "A teammate's job is done." : "A teammate's job failed.",
+      blocks: [{
+        type: "crew_result",
+        v: 1,
+        data: { ...data, words: cardBody({ name, title: str(job["title"]), state, branch: str(job["branch"]), ...(summary ? { summary } : {}), text }) },
+      }],
       mentions: lead ? [{ kind: "agent", id: lead }] : [],
       clientId: `msg_crw${str(job["job_id"]).replace(/^crw_/, "")}${turnId.replace(/^trn_/, "")}`.replace(
         /[^a-z0-9_]/g,

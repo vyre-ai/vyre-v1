@@ -36558,6 +36558,9 @@
           "cursor": {
             "type": "string"
           },
+          "idsOnly": {
+            "type": "boolean"
+          },
           "limit": {
             "maximum": 500,
             "minimum": 1,

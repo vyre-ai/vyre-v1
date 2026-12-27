@@ -42,7 +42,7 @@ const KINDS: readonly (readonly [RegExp, Kind])[] = [
   [/^(esign|documenso|docusign|dropbox_sign)\./, { says: words("message expiresInDays provider plainOk recordId"), whole: words("places") }],
   [/^(google\.(sheets|docs|drive)|ms\.(workbook|drive)|dropbox\.files|mounts)\./, { says: words("as name range sheet valueInputOption"), whole: words("values") }],
   [/^github\./, { says: words("labels number") }],
-  [/^automations\.http_send$/, WEB],
+  [/^automations\.http_(read|send)$/, WEB],
   [/^automations\.code_reach$/, { says: words("code language timeoutMs"), whole: words("handed") }],
   [/^(connectors\.run|engine\.mcp\.call)$/, { says: words("key action dryRun connector tool agentId"), app: true }],
 ];

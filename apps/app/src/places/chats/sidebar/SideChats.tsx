@@ -197,9 +197,15 @@ export function SideChats({
     }
     return o;
   }, [first, pages]);
-  useEffect(() => setPages({}), [filter, first]);
+  // which read of the rest is the newest, for each section: an older answer that comes late is left out
+  const asked = useRef<Partial<Record<(typeof SECTIONS_PAGED)[number], number>>>({});
+  useEffect(() => {
+    for (const k of SECTIONS_PAGED) asked.current[k] = (asked.current[k] ?? 0) + 1;
+    setPages({});
+  }, [filter]);
   const loadRest = (s: (typeof SECTIONS_PAGED)[number]): void => {
-    if (!first || first[s].next === undefined) return;
+    const mine = (asked.current[s] = (asked.current[s] ?? 0) + 1);
+    if (!first || first[s].next === undefined) return setPages((p) => ({ ...p, [s]: [] }));
     void (async () => {
       let after: string | undefined = first[s].next;
       const got: SideRow[] = [];
@@ -211,9 +217,14 @@ export function SideChats({
         got.push(...r[s].rows);
         after = r[s].next;
       }
-      setPages((p) => ({ ...p, [s]: got }));
+      if (asked.current[s] === mine) setPages((p) => ({ ...p, [s]: got }));
     })().catch(() => say("Could not load the rest. Try again."));
   };
+  // a live update brings a new first page: what he opened with "N more" stays on screen and is read again
+  useEffect(() => {
+    for (const s of SECTIONS_PAGED) if (more.has(s)) loadRest(s);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [first]);
   const names = useMemo(() => (out ? namesOf(out) : new Map<string, string>()), [out]);
   const agentName = useCallback((id: string) => nameOr(names.get(id), "Someone"), [names]);
   const seq = useRef(0);

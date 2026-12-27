@@ -68,6 +68,23 @@ test("putting a site live for others asks every time", { timeout: 400_000 }, asy
     }
   });
 
+  await t.test("changing who may open it is refused at once and nobody is asked; the same access beside another change still asks", async () => {
+    const s = await site("space", true);
+    const now = async (): Promise<{ access: string; source: { folderId: string } }> => (await ok("sites.get", { siteId: s.id }))["site"];
+    const before = await now();
+    const chat = await start();
+    for (const more of [{ access: "public" }, { access: "private" }, { access: "public", source: { folderId: s.other } }]) await go(chat, tool("sites_update", { siteId: s.id, ...more }));
+    // also after it read something closed, which has a question of its own
+    await go(chat, tool("tasks_get", { taskId: words }));
+    await go(chat, tool("sites_update", { siteId: s.id, access: "public" }));
+    assert.deepEqual(asked(chat), [], "its yes would do nothing");
+    assert.deepEqual([(await now()).access, (await now()).source.folderId], [before.access, before.source.folderId], "nothing changed");
+    const other = await start();
+    await go(other, tool("sites_update", { siteId: s.id, access: "space", source: { folderId: s.other } }));
+    assert.deepEqual(asked(other), ["sites.update"]);
+    assert.equal((await now()).source.folderId, before.source.folderId, "and waits");
+  });
+
   await t.test("a private site asks only once somebody else can open it", async () => {
     const s = await site("private", false);
     const chat = await start();

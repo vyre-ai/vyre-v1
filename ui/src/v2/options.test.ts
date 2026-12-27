@@ -97,3 +97,18 @@ test("a phone draws the same buttons under the newest reply only", () => {
   assert.match(on([{ by: "agt_mila", t: OFFER }]), /data-act="pick-option"/);
   assert.doesNotMatch(on([{ by: "agt_mila", t: OFFER }, { by: "usr_a", t: "No" }]), /data-act="pick-option"/);
 });
+
+test("options that read the same are only read, so nobody presses the wrong one", () => {
+  const draw = (...lines: string[]): string => mdHtml(`\`\`\`choices\n${lines.join("\n")}\n\`\`\`\n`, { choose: true });
+  for (const [a, b] of [
+    ["Send it to [[Dana|usr_1]]", "Send it to [[Dana|usr_2]]"],
+    ["Send it to **Dana**", "send it to dana"],
+    ["Ask Dana.", "Ask Dana"],
+    ["Ask Ren\u00e9", "Ask Rene\u0301"],
+  ] as const) {
+    const drawn = draw(a, b);
+    assert.doesNotMatch(drawn, /<button/);
+    assert.equal(drawn.split("<li>").length - 1, 2, "both are still there to read");
+  }
+  assert.equal(draw("Send it to [[Dana|usr_1]]", "Send it to [[Noah|usr_2]]").split("<button").length - 1, 2);
+});

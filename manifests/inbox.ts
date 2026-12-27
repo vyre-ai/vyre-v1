@@ -300,7 +300,14 @@ const manifest = defineManifest({
       },
     }),
     read("inbox.thread", "The whole history of one contact: emails, texts, calls, meetings and record chips", {
-      in: { conversationId: t.opt(cnvId), contactId: t.opt(id.record), before: t.opt(t.ts()), ...pageIn },
+      in: {
+        conversationId: t.opt(cnvId),
+        contactId: t.opt(id.record),
+        before: t.opt(t.ts()),
+        // every item with its id and time and no words, closed ones too: erasing a person has to find them all
+        idsOnly: t.opt(t.bool()),
+        ...pageIn,
+      },
       out: { conversation: conversationRow, items: t.arr(timelineItem), ...pageOut },
       tool: "inbox",
       label: "check",

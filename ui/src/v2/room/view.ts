@@ -1,6 +1,7 @@
 // The room as trees. Same DOM classes as the prototype (head, msg, note, askc, comp), scoped under .v2-room by room.css.
 import { HUDDLE_PATHS } from "../faces/huddle.ts";
 import { said, unsent } from "../outbox.ts";
+import { nameAbove } from "../fresh.ts";
 import { firstWords } from "./first.ts";
 import type { PauseState } from "../pause.ts";
 import type { Drafts } from "../start.ts";
@@ -396,11 +397,18 @@ export function listView(s: RoomState): VNode {
   const pick = optionsIn(v.messages, unsent(v.thread.id, s.me).length > 0)?.id;
   const out: VNode[] = [];
   let cut = -1; // where the latest fresh start stands
+  let from = 0; // where the talk that is being listed starts
   for (const e of layout({ ...v, messages: settled(withOlder(s.back, v.messages), (t) => s.holds[t]?.result) })) {
     if (e.kind === "day") out.push(h("div", { cls: "day", data: { key: e.key } }, e.label));
     else if (e.kind === "since") out.push(h("div", { cls: "since", data: { key: e.key } }, h("span", null, "Since you were here")));
     else {
-      if (e.msg.k === "note" && e.msg.fresh) cut = out.length;
+      const line = e.msg.k === "note" && e.msg.fresh ? e.msg : null;
+      if (line) {
+        const above = nameAbove(line.text);
+        if (above) out.splice(from, 0, h("div", { cls: "fr-name", data: { key: "name:" + line.id } }, above));
+        cut = out.length;
+        from = cut + 1;
+      }
       out.push(...(s.msg?.gone[e.msg.id] ? [goneRow(s, e.msg.id)].filter((n) => n !== null) : [msgView(s, e.msg, lastMineId, e.msg.id === pick)]));
       if (e.msg.k === "m" && e.msg.replies) out.push(repliesView(s, e.msg.replies, e.msg.by === s.me));
       const kids = kidsView(s, e.msg.id);

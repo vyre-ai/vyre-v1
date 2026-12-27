@@ -87,7 +87,7 @@ import { followLeft, leaveBehind } from "../left-behind.ts";
 import { LESSONS_HEADING, cleanTeam, faceFor, unlikeAnyOther } from "./team.ts";
 import { isAdmin } from "./connections.ts";
 import { readTemplate, templateVersion } from "./routines.ts";
-import { TODAY, renewed } from "../starter-page.ts";
+import { TODAY, followed, renewed } from "../starter-page.ts";
 import { isHostService } from "../../../lib/trust.ts";
 import { OWNER_LEFT } from "../../../lib/agent-home.ts";
 import { vyreErrorOf } from "../../../packages/contracts/src/errors.ts";
@@ -646,6 +646,7 @@ export async function update(ctx: AgentsCtx, input: { agentId: string; patch: Re
       // an agent the asker cannot see is not named
       raise(ctx, "validation.bad_input", `${canSee(ctx, holder) ? holder.name : "Another agent"} already has that voice. Pick another one.`, { reason: "voice_taken" });
   }
+  await pageFollowsRole(ctx, a, res.config.description);
   const fileFields = res.fields.filter((f) => f !== "face" && f !== "voice");
   let versionId: string | undefined;
   if (fileFields.length > 0 && text !== a.tomlText) {
@@ -667,6 +668,42 @@ export async function update(ctx: AgentsCtx, input: { agentId: string; patch: Re
   return { agent: agentOut(agentBy(ctx.db, a.id)!, now) };
 }
 
+/**
+ * The server only: the role line of an agent, and replacing it when it still is `was`. Used to take a job's words off a teammate an earlier version made, also when its person has left.
+ */
+export async function roleLineReplace(ctx: AgentsCtx, input: { agentId: string; was?: string; next?: string }) {
+  ensure(ctx.db);
+  if (!isHostService(ctx.principal)) raise(ctx, "permission.no_grant", "Only the server does this.", { reason: "server_only" });
+  const a = agentBy(ctx.db, input.agentId, true);
+  if (!a) raise(ctx, "validation.not_found", "That agent does not exist.");
+  const role = a.config.description ?? "";
+  if (input.was === undefined || input.next === undefined || role !== input.was) return { role, madeAt: a.createdAt, first: await firstRole(ctx, a) };
+  const res = applyPatch(parseToml(a.tomlText).value, a.config, { role: input.next });
+  if (!res.ok) raise(ctx, res.code, res.message);
+  const text = tomlFor(res.doc);
+  await pageFollowsRole(ctx, a, res.config.description);
+  const versionId = a.tomlFileId === undefined ? undefined : (await saveRenamedToml(ctx, a, text, "Changed the role line")).versionId;
+  storeConfig(ctx.db, a.id, { name: a.name, text, config: res.config, versionId, at: ctx.now() });
+  ctx.emit("agent.config_changed", a.id, { agentId: a.id, fields: ["role"], by: "service" });
+  return { role: res.config.description ?? "", madeAt: a.createdAt };
+}
+
+/** The role the agent was made with, from the first version of agent.toml. Undefined when that version is gone. */
+async function firstRole(ctx: AgentsCtx, a: AgentRec): Promise<string | undefined> {
+  if (a.tomlFileId === undefined) return undefined;
+  const first = (await versionsOf(ctx, a.tomlFileId)).find((v) => v.n === 1);
+  if (!first) return undefined;
+  const { description } = parseToml(await textOf(ctx, a.tomlFileId, first.versionId)).value as { description?: unknown };
+  return typeof description === "string" ? description.trim() : undefined;
+}
+
+/** AGENT.md says the role too. Saved before the record, so a page that can not be saved leaves the change to be made again. */
+async function pageFollowsRole(ctx: AgentsCtx, a: AgentRec, after: string | undefined): Promise<void> {
+  if (a.agentMdFileId === undefined || (after ?? "") === (a.config.description ?? "")) return;
+  const next = followed(await textOf(ctx, a.agentMdFileId), a.config.description, after);
+  if (next !== undefined) await saveFile(ctx, a.agentMdFileId, next, "Changed the role line");
+}
+
 export async function roleLineSet(ctx: AgentsCtx, input: { agentId: string; description: string }) {
   const a = visible(ctx, input.agentId);
   // Without Edit the role line is read-only (a lock on hover in the UI): the call is refused here the same way.
@@ -683,6 +720,7 @@ export async function roleLineSet(ctx: AgentsCtx, input: { agentId: string; desc
   const res = applyPatch(parseToml(a.tomlText).value, a.config, { role: text });
   if (!res.ok) raise(ctx, res.code, res.message);
   const toml = tomlFor(res.doc);
+  await pageFollowsRole(ctx, a, res.config.description);
   const saved = await saveToml(ctx, a, toml, "Changed the role line");
   storeConfig(ctx.db, a.id, {
     name: a.name,

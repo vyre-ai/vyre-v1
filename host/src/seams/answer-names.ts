@@ -161,6 +161,14 @@ export function counted(before: Line, after: Line, asks: boolean): Line {
   );
 }
 
+/** After more than one check on the same answer: the first can have dropped the number of a list that goes on, and the next then left nothing. For a call that looks for something that is the answer of a guess that finds nothing. */
+export function noneFound(before: unknown, after: unknown): unknown {
+  if (!isLine(before) || !isLine(after) || linesIn(before) === 0 || linesIn(after) > 0) return after;
+  return Object.fromEntries(
+    Object.entries(before).flatMap(([k, v]) => (COUNTS.has(k) && typeof v === "number" ? [[k, 0]] : k in after && !PAGES.has(k) ? [[k, after[k]]] : [])),
+  );
+}
+
 /** An answer with no row of its own above: each line of it that is a closed thing goes, however deep it stands. `holds`: the kinds that are kept from a chat; a tool of the agent is not one. */
 async function anyListWithout(
   answer: Line,

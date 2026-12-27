@@ -4,7 +4,7 @@ import { freshStartMoveFiles, freshStartPreview } from "./fresh-start.ts";
 import { freshStartRun } from "./fresh-start-run.ts";
 import { deleteForGood, deletePreview, erasedList, trashList } from "./erase.ts";
 import {
-  assistantOf, line,
+  assistantOf, line, roleLineReplace,
   exists,
   shareClass,
   configGet,
@@ -202,6 +202,7 @@ export const handlers = {
   "agents.assistant_of": assistantOf,
   "agents.exists": exists,
   "agents.line": line,
+  "agents.role_line.replace": roleLineReplace,
   "agents.share_class": shareClass,
   "agents.status": status,
   "agents.summary": summary,

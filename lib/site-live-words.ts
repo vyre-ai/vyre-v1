@@ -2,6 +2,9 @@
 import { envHandles, keySendOf } from "./key-target.ts";
 import { visibleText } from "./visible-text.ts";
 
+/** Said to anybody who may not change who can open a site: by the door to an agent, by the sites module to everybody else. */
+export const ONLY_ITS_OWNER_OPENS = "Only the owner of this site, or someone who manages it, can change who may reach it.";
+
 /** What the card may know of the site, read as the Space: names, never values. */
 export interface SiteNames {
   name: string;

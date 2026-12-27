@@ -11,7 +11,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { bindImapSession, connect, ingest, setDefaultImapSession, syncNow } from "../handlers/ingest.ts";
+import { bindImapSession, connect, ingest, setDefaultImapSession, syncNow, tellBoxes } from "../handlers/ingest.ts";
 import type { IngestIn } from "../handlers/ingest.ts";
 import { codeOf, contractErrors, harness, IMAP, letter, NOW, seedMailbox } from "../fixtures/harness.ts";
 import type { Harness } from "../fixtures/harness.ts";
@@ -85,6 +85,17 @@ test("the same provider id is one record, linked once, announced once", async ()
   assert.deepEqual(contractErrors("mail.ingest", "out", second), []);
 });
 
+test("a private mailbox's copy is not told to the Inbox", async () => {
+  const h = harness({ contacts: LEE });
+  const maya = await mailbox(h, "maya@vyre.test");
+  const sam = await mailbox(h, "sam@vyre.test", "private");
+  const input = letter("pat@acme.test", "<priv@acme.test>", "gmail-hist-9", { mailboxId: maya });
+  await ingest(h.ctx, input);
+  await ingest(h.ctx, { ...input, providerId: "gmail-hist-10", mailboxId: sam });
+  await tellBoxes(h.ctx);
+  assert.equal(h.calls("inbox.link_message").length, 1);
+});
+
 test("the same message in two inboxes is one record with both inboxes", async () => {
   const h = harness({ contacts: LEE });
   const maya = await mailbox(h, "maya@vyre.test");
@@ -109,11 +120,18 @@ test("the same message in two inboxes is one record with both inboxes", async ()
   assert.equal(h.rows(`SELECT "providerId" FROM mail_seen`).length, 2);
   const inboxes = JSON.parse(String(h.rows(`SELECT "inboxIds" FROM mail_message`)[0]?.inboxIds)) as string[];
   assert.deepEqual([...inboxes].sort(), [maya, sam].sort());
-  assert.equal(h.calls("inbox.link_message").length, 1);
+  // the Inbox hears of the second mailbox too, so whoever may view it may open the mail
+  assert.deepEqual(h.calls("inbox.link_message").map((c) => (c.input as { mailboxId: string }).mailboxId), [maya, sam]);
   assert.equal(h.named("mail.received").length, 1);
   // a redelivery of the second copy changes nothing
   const three = await ingest(h.ctx, { ...base, source: b.source, providerId: b.providerId, mailboxId: sam });
   assert.equal(three.messageId, one.messageId);
+  await tellBoxes(h.ctx);
+  assert.equal(h.calls("inbox.link_message").length, 2, "each mailbox is told once");
+  // mail that reached both before the Inbox was told of the second
+  h.ctx.db.run(`DELETE FROM mail_link_box WHERE "messageId" = ?`, one.messageId);
+  await tellBoxes(h.ctx);
+  assert.deepEqual(h.calls("inbox.link_message").slice(2).map((c) => (c.input as { mailboxId: string }).mailboxId), [maya, sam]);
   assert.equal(h.rows(`SELECT "providerId" FROM mail_seen`).length, 2);
 });
 
