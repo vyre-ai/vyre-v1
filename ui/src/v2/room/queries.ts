@@ -220,6 +220,9 @@ export interface Queries {
   "room.ai.used": { in: { thread: string; agent: string; account: string }; out: { pct: number; resetsAt?: number } | null };
   "room.composer": { in: { project: string }; out: Composer };
   "room.people": { in: { project: string }; out: Person[] };
+  /** one agent's row and this person's role in the Space, for the offer of a shorter name (../shorter.ts) */
+  "room.agent": { in: { id: string }; out: unknown };
+  "room.role": { in: Record<string, never>; out: string };
   "room.last": { in: { project: string }; out: string | null };
   /** the chats and channels a message can be passed on to */
   "room.forward_to": { in: Record<string, never>; out: { id: string; name: string }[] | null };
@@ -295,6 +298,7 @@ export interface Actions {
   /** one sentence of one message as sound */
   "room.read_aloud": { in: { threadId: string; messageId: string; seq: number; part: number }; out: { part: number; parts: number; audio: string; cut: boolean } };
   "room.seen": { in: { thread: string }; out: { ok: boolean } };
+  "room.rename": { in: { id: string; name: string }; out: { ok: true } };
   "room.viewing": { in: { thread: string }; out: { ok: boolean } };
   "room.retry": { in: { thread: string; turn: string }; out: { ok: boolean } };
 }

@@ -1,11 +1,11 @@
 {
-  "version": "2.0.1-beta.17",
+  "version": "2.0.1-beta.18",
   "lines": [
     "This is a beta: an early version, with changes that are still being tested.",
-    "Older chats go on where they were. The agent no longer says it lost its connection.",
-    "When an automation ends with an answer, your agent brings it to you.",
-    "A search result opens the chat at the words you searched for.",
-    "On a phone, answer the question of an agent by pressing one of its answers.",
-    "A file an agent makes opens from the chat."
+    "In a company, Home on the Mac app says once where your own old chats are: in Personal, on this computer.",
+    "On a phone, Home shows how many messages are new, and a chat with something new is bold.",
+    "An old agent with a long name can take a shorter one with one press, in its chat.",
+    "A card for an agent that stopped has a button that opens its chat.",
+    "After reading something from outside, your agent asks with a card. A plain Yes is not enough."
   ]
 }

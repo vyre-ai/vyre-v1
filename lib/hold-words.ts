@@ -8,6 +8,7 @@ import { HANDLE } from "./vault-use/handles.ts";
 import { isSkillFile, skillBringsServers } from "./policy-files.ts";
 import { GONE_PHRASES, HOLD_PHRASES } from "./hold-phrases.ts";
 import { routineWants } from "./hold-routine.ts";
+import { ownShort } from "./hold-own-words.ts";
 import { placeShort, type HoldPlace } from "./hold-places.ts";
 import type { CardRow } from "./hold-rows.ts";
 import { validZone, zoneName } from "./zones.ts";
@@ -393,6 +394,8 @@ export interface HoldNames {
   holder?: string;
   /** The outside app a connector action is held for, read as the Space: the connector's title, the action and the hosts it declares (never a value). */
   connector?: { title: string; action: string; hosts: string[] };
+  /** The goal or automation a change is about, by its stored name. */
+  own?: string;
   /** The agent that would be deleted for good, by name. */
   erase?: string;
   /** The other agent whose routine this is, when the one asking saves it for someone else. */
@@ -453,6 +456,8 @@ const OFF_LIST: Readonly<Record<string, string>> = {
 export function holdShort(cap: string, input: unknown, n: HoldNames = {}): string {
   const moved = n.place ? placeShort(cap, input, n.place) : null;
   if (moved) return moved;
+  const own = ownShort(cap, obj(input), n.own, n.zone);
+  if (own) return own;
   if (cap === "import.commit" && n.import) {
     const { adds, changes, one, many, file, starts } = n.import;
     const some = (k: number): string => `${k.toLocaleString("en-US")} ${k === 1 ? one : many}`;

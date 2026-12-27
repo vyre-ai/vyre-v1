@@ -108,6 +108,22 @@ test("somebody who arrives is not text: starting a company or signing in labels 
   assert.equal(w.marked("thr_reads01"), true, "a stranger's words in somebody's profile");
 });
 
+test("news that only names a person leaves no label on them: a notice about a stranger's task that closed; any other news still does", async () => {
+  const w = world(),
+    s = w.open(),
+    owner = id("usr", 1);
+  w.mark("thr_mail01");
+  const told = (type: string) => ({ type, entity: owner, payload: { person: owner } }) as never;
+  const reads = async (thread: string) => (await s.read(get, { id: owner }, {}, agent(thread)), w.marked(thread));
+  for (const [i, type] of ["notification.seen", "notification.capped", "away.cleared", "channel.member_added", "channel.member_removed"].entries()) {
+    await s.begin(cap("chat.post", { emits: [type] }), {}, agent("thr_mail01"))!.wrote([told(type)], {});
+    assert.equal(await reads(`thr_clean${i}`), false, type);
+  }
+  // both at once: the harmless news covers for nothing beside it
+  await s.begin(cap("chat.post", { emits: ["notification.seen", "member.removed"] }), {}, agent("thr_mail01"))!.wrote([told("notification.seen"), told("member.removed")], {});
+  assert.equal(await reads("thr_other01"), true, "news nobody looked at keeps labelling");
+});
+
 test("a company that already carries the wrong label loses it once, and keeps every other", async () => {
   const w = world(),
     s = w.open(),
@@ -118,6 +134,21 @@ test("a company that already carries the wrong label loses it once, and keeps ev
   for (const [i, [thing, outside]] of ([[owner, false], [told, true], [note, true]] as const).entries()) {
     await s.read(get, { id: thing }, {}, agent(`thr_o0000${i}`));
     assert.equal(w.marked(`thr_o0000${i}`), outside, thing);
+  }
+});
+
+test("a label a closed task's notice left on a person is taken off once; one an agent wrote, or that no notice explains, stays", async () => {
+  const w = world(),
+    s = w.open(),
+    [told, wrote, early, late, note] = [id("usr", 1), id("usr", 2), id("usr", 3), id("usr", 4), id("rec", 1)];
+  w.sql(`CREATE TABLE notifications_items (person TEXT, seen_at INTEGER);
+    INSERT INTO notifications_items VALUES ('${told}', 5000), ('${wrote}', 5000), ('${early}', 5000), ('${late}', 5000), ('${note}', 5000);
+    INSERT INTO gate_text_source (id, source, thread_id, at) VALUES ('${told}', 'inbox.needs_match', NULL, 5003), ('${wrote}', 'mail.message.get', 'thr_mail01', 5003),
+      ('${early}', 'inbox.needs_match', NULL, 4999), ('${late}', 'inbox.needs_match', NULL, 6001), ('${note}', 'inbox.needs_match', NULL, 5003)`);
+  w.sql(fs.readFileSync(new URL("../../modules/notifications/migrations/0009_people_are_not_text.sql", import.meta.url), "utf8"));
+  for (const [i, [thing, outside]] of ([[told, false], [wrote, true], [early, true], [late, true], [note, true]] as const).entries()) {
+    await s.read(get, { id: thing }, {}, agent(`thr_o0000${i}`));
+    assert.equal(w.marked(`thr_o0000${i}`), outside, `${i}`);
   }
 });
 

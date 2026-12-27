@@ -951,7 +951,8 @@ export function moduleWhens(
     return callerCap === "goals.resume" && callerModule === "goals" ? approvedBy : undefined;
   };
   out["gate.goal_gives"] = (input, seed) => heldCaller(seed) && seed.setupGrant !== true && goalGives(db(), input, restartYes(seed));
-  out["gate.goal_restarts"] = (input, seed) => heldCaller(seed) && seed.setupGrant !== true && restartGives(db(), input, seed.actingFor);
+  out["gate.goal_restarts"] = async (input, seed) =>
+    heldCaller(seed) && seed.setupGrant !== true && (restartGives(db(), input, seed.actingFor) || (await out["gate.after_outside"]!(input, seed)));
   Object.assign(out, authorityWhens(call, (seed) => heldCaller(seed) && seed.setupGrant !== true, upFrom, callAs, opensTask, mayWithAgent, (folderId) => {
     const at = db();
     if (!at) throw new Error("The pages on this folder could not be read.");

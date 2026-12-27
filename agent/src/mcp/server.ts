@@ -411,7 +411,10 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
     return keepNames(toldStore, key, views, (name) => {
       const set = s.tools.toolsFor(s.ctx);
       const t = [...set.listed, ...set.searchable].find((x) => x.name === name);
-      return t ? toolView(t) : undefined;
+      if (!t) return undefined;
+      // shown with its real definition, so it is ready to call: what the chat had found is only in memory
+      s.tools.preload(s.ctx.thread.threadId, [name]);
+      return toolView(t);
     });
   }
   const toolViews = (s: Session): unknown[] =>

@@ -275,6 +275,8 @@ export function authorityWhens(call: Call, held: (seed: Seed) => boolean, upFrom
 
   // A goal is the agent's own work; its budget is how much it may spend.
   out["goals.sets_budget"] = (input, seed) => held(seed) && rec(input).budget !== undefined;
+  // Any other change of it waits once the chat has read a stranger's words.
+  out["goals.update_asks"] = async (input, seed) => held(seed) && (rec(input).budget !== undefined || (await readOutside(seed)));
 
   // Saving a guidance file (AGENT.md, agent.toml, a routine prompt) is held unless it sits in the saving agent's own folder.
   out["files.save_other"] = async (input, seed) => {

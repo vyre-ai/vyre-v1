@@ -53,4 +53,19 @@ test("an agent that read company words renames a goal: it asks only when a guest
     const clean = await turn(w, await chat(w), ["goals_update", { goalId, title: "Clean" }]);
     assert.equal(await title(goalId), "Clean", `${what}, nothing read: ${clean.slice(0, 400)}`);
   }
+
+  // a step an agent starts is announced to nobody, and its title is shown on the goal: a stranger's words can come in with it
+  await ok(w.d, guest.token, "chat.post", { threadId: partners.mainThreadId, body: "strangerwords", ...key() });
+  const markedBy = async (goalId: string): Promise<boolean> => {
+    const reader = await chat(w);
+    assert.match(await turn(w, reader, ["goals_get", { goalId }]), /"goal"/, "the premise: the goal was opened");
+    return w.d.db!.all("SELECT 1 FROM gate_taint WHERE thread_id = ?", reader).length > 0;
+  };
+  const step = async (goalId: string, ...before: Call[]): Promise<void> =>
+    assert.match(await turn(w, await chat(w), ...before, ["goals_step", { goalId, stepId: "s1", title: "strangerwords" }]), /started/, "the premise: the step was started");
+  const [own, strangers] = [await goal({}), await goal({})];
+  await step(own);
+  assert.equal(await markedBy(own), false, "a step in the agent's own words");
+  await step(strangers, ["chat_messages_list", { threadId: partners.mainThreadId }]);
+  assert.equal(await markedBy(strangers), true, "a step by an agent that had read a stranger's words");
 }));

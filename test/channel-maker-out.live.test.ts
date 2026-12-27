@@ -355,7 +355,9 @@ test("somebody taken out of a closed channel stays out", { timeout: 120_000 }, a
     /** The owner of the company, still outside, brings nobody into a chat that somebody inside has. */
     const ownerStaysOut = async (p: Room & { projectId: string }): Promise<void> => {
       assert.notEqual((await add(OWNER, p, ADAM)).status, 200);
-      assert.equal((await role(OWNER, p, ADAM)).status, 403);
+      assert.equal((await role(OWNER, p, ADAM, "lead")).status, 403);
+      // refused too, with other words when Adam is the only lead: a project always keeps one
+      assert.notEqual((await role(OWNER, p, ADAM)).status, 200);
       for (const who of [OWNER, ADAM]) assert.equal(await reads(who, p), false, `${who} reads it`);
     };
     await t.test("a Lead taken off a project leaves its closed chat to the new Lead, who is in it", async () => {
@@ -404,7 +406,9 @@ test("somebody taken out of a closed channel stays out", { timeout: 120_000 }, a
       assert.ok(!on.some((m) => m.principal === MIA));
       assert.equal(await reads(ADAM, led), false);
       assert.equal(await reads(NOAH, led), true);
-      assert.equal((await role(ADAM, led, ADAM)).status, 403, "nor by adding themselves afterwards");
+      assert.equal((await role(ADAM, led, ADAM, "lead")).status, 403, "nor by adding themselves afterwards");
+      assert.equal((await role(ADAM, led, ADAM)).status, 422, "nor as a member: nobody else leads the project");
+      assert.equal(await reads(ADAM, led), false);
       assert.equal(await reads(MIA, led), false);
       await ok(NOAH, "channels.update", { channelId: led.channelId, topic: "Goes on" });
       await ownerStaysOut(led);

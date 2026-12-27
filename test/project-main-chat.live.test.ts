@@ -219,7 +219,7 @@ test("a thread open to the whole project opens for everybody in it, and for nobo
   }
 });
 
-test("in a project nobody leads, a message naming nobody is answered by the writer's own Assistant, and without one nothing is made up", async () => {
+test("in a project no agent leads, a message naming nobody is answered by the writer's own Assistant, and without one nothing is made up", async () => {
   const w = await world();
   const d = w.d;
   try {
@@ -231,10 +231,13 @@ test("in a project nobody leads, a message naming nobody is answered by the writ
           | string
           | null,
     );
+    // a project always has a lead: the agent goes only once a person leads it
+    await assert.rejects(ok(d, "projects.members.remove", { projectId, principal: gone.id }), /last_lead/);
+    await ok(d, "projects.members.set", { projectId, principal: "usr_olivia", role: "lead" });
     await ok(d, "projects.members.remove", { projectId, principal: gone.id });
     const agents = async () =>
       (await ok(d, "threads.get", { threadId: main })).thread.agents as Array<{ agentId: string; mode: string }>;
-    assert.deepEqual(await agents(), [], "nobody leads it now");
+    assert.deepEqual(await agents(), [], "no agent leads it now");
     const turnsOf = (agentId: string) =>
       d.db!.all("SELECT turn_id FROM engine_turns WHERE agent_id = ?", agentId).length;
     const seen = () =>

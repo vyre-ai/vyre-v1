@@ -21,6 +21,8 @@ export interface SendArgs {
 export interface Queries {
   /** Home: the top line's counts and one card per project. */
   'phone.home': { in: { away?: boolean }; out: Home };
+  /** How many messages are new to the person: the computer's own count. Null where there is none to read. */
+  'phone.unread': { in: Record<string, never>; out: { count: number } | null };
   /** The license line of Home, or null when there is nothing to say. */
   'phone.license': { in: Record<string, never>; out: LicenseLine | null };
   /** The agents somebody made, for Home before there is a project. */
@@ -80,6 +82,9 @@ export interface Actions {
   /** Said in the composer on Home: start something, or ask anyone. */
   'phone.homeSay': { in: HomeSayIn; out: HomeSaid };
   'phone.skills': { in: { agentId: string }; out: SlashAction[] };
+  'phone.agentRow': { in: { id: string }; out: unknown };
+  'phone.role': { in: Record<string, never>; out: string };
+  'phone.rename': { in: { id: string; name: string }; out: { ok: true } };
   'phone.answering': { in: { thread: string; agent: string }; out: string };
   'phone.say': { in: { text: string; thread?: string }; out: { ok: true } };
   /** Approve an ask with a choice (the suggested one unless the person picked another). */

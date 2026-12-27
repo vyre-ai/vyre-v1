@@ -1,4 +1,5 @@
 // A project as its list of threads, and one thread. Pure functions of the data; every value from data goes through esc().
+import type { ShortName } from '../shorter.ts';
 import { sentForLine } from '../room/sent-for.ts';
 import { absentWords } from '../room/absent.ts';
 import type { Absent } from '../room/absent.ts';
@@ -59,8 +60,12 @@ const stack = (ks: string[], s: number, p: People): string => `<span class="stk"
 const row2 = (o: { cls?: string; a: string; d?: string; lead?: string; n: string; l?: string; am?: string; r?: string; chev?: boolean; count?: boolean }): string =>
   `<button class="row2${o.cls ? ' ' + o.cls : ''}" data-a="${o.a}" ${o.d ?? ''}>${o.lead ? `<span class="r2l">${o.lead}</span>` : ''}<span class="r2t"><b>${E(o.n)}</b>${o.l ? `<span>${E(o.l)}</span>` : ''}${o.am ? `<em>${E(o.am)}</em>` : ''}</span>${o.r ? `<span class="r2r">${E(o.r)}</span>` : ''}${o.chev ? I.chev : ''}</button>`;
 
-export const top = (title: string, small: string, right: string, renames = false): string =>
-  `<div class="at-top"><button class="rbtn vg vg-btn" data-a="back" aria-label="Back" title="Back">${I.back}</button><${renames ? `button class="cap vg vg-cap cap-rename" data-a="retitle" title="Rename" aria-label="Rename ${E(title)}"` : 'span class="cap vg vg-cap"'}>${small ? `<small>${E(small)}</small>` : ''}<span class="cap-t">${E(title)}</span></${renames ? 'button' : 'span'}>${right}</div>`;
+/** The bar at the top. The name is a button when there is something to press: a project's name opens its goal, a chat's name renames it. */
+export const top = (title: string, small: string, right: string, press: { goal?: string; renames?: boolean } = {}): string => {
+  const act = press.goal ? ` cap-go" data-a="goal" data-id="${E(press.goal)}" title="Open the goal"` : press.renames ? ` cap-rename" data-a="retitle" title="Rename" aria-label="Rename ${E(title)}"` : '"';
+  const tag = press.goal || press.renames ? 'button' : 'span';
+  return `<div class="at-top"><button class="rbtn vg vg-btn" data-a="back" aria-label="Back" title="Back">${I.back}</button><${tag} class="cap vg vg-cap${act}>${small ? `<small>${E(small)}</small>` : ''}<span class="cap-t">${E(title)}</span>${press.goal ? I.chev : ''}</${tag}>${right}</div>`;
+};
 
 export function viewThreads(t: Threads, doneOpen: boolean, asks: (row: ThreadRow) => string, p: People = NOBODY): string {
   const need = t.threads.filter((x) => x.st === 'needsYou');
@@ -71,7 +76,7 @@ export function viewThreads(t: Threads, doneOpen: boolean, asks: (row: ThreadRow
   const dn = done.length
     ? `<button class="row2 th dn" data-a="done" aria-expanded="${doneOpen}"><span class="r2t"><b>Done</b></span><span class="r2r">${done.length}</span>${I.chev}</button>${doneOpen ? done.map(row).join('') : ''}`
     : '';
-  return `<div class="sc"><div class="edge"></div><div class="at pg"><div class="tl3">${t.missing ? '<p class="wempty">This project was not found.</p>' : ''}${need.map(row).join('')}${act.map(row).join('')}${dn}${t.more ? '<p class="wempty">Only the newest chats are listed here.</p>' : ''}</div></div>${top(t.project.n, '', t.missing ? '' : `<button class="rbtn vg vg-btn" data-a="newthread" data-id="${E(t.project.id)}" aria-label="New thread" title="New thread">${I.plus}</button>`)}</div>`;
+  return `<div class="sc"><div class="edge"></div><div class="at pg"><div class="tl3">${t.missing ? '<p class="wempty">This project was not found.</p>' : ''}${need.map(row).join('')}${act.map(row).join('')}${dn}${t.more ? '<p class="wempty">Only the newest chats are listed here.</p>' : ''}</div></div>${top(t.project.n, '', t.missing ? '' : `<button class="rbtn vg vg-btn" data-a="newthread" data-id="${E(t.project.id)}" aria-label="New thread" title="New thread">${I.plus}</button>`, t.missing || !t.goal ? {} : { goal: t.goal })}</div>`;
 }
 
 /** Start of a goal that is still a draft. */
@@ -169,7 +174,10 @@ function untouched(t: Thread, p: People, still: boolean): string {
   return `<p class="wempty">${E(line)}No messages yet. Start with the box below.</p>`;
 }
 
-export function viewThread(t: Thread, open: Record<string, boolean>, draft: string, p: People = NOBODY, renames = false): string {
+/** What stands on the writing box sits in one dock with it. */
+const dock = (above: string, box: string): string => (above ? `<div class="cm-dock">${above}${box}</div>` : box);
+
+export function viewThread(t: Thread, open: Record<string, boolean>, draft: string, p: People = NOBODY, renames = false, short: ShortName | null = null): string {
   const agent = t.thread.who.find((k) => (AG[k] || k.startsWith('agt_')) && !p.closed?.includes(k));
   // the agent is at work again under its newest failure (after a reload, or a long try): that card says so, as the computer's does
   const last = t.messages.at(-1);
@@ -188,7 +196,7 @@ export function viewThread(t: Thread, open: Record<string, boolean>, draft: stri
   // a line that also says what Start allows can be long: it stands in the chat, so it covers no message
   const long = !!d && !!d.start && d.start.length > 0;
   const line = d ? `<div class="gdl${long ? ' in' : ''}" role="status"><span>${DRAFT_LINE}${d.start && long ? ` ${E(startAllows(d.start))}` : ''}</span>${d.start ? startButton(d.id) : ''}</div>` : '';
-  return `<div class="sc"><div class="edge"></div><div class="at pg thr"><div class="chat${d && !long ? ' has-dr' : ''}">${talk(t.messages.map((m, i) => message(m, shown, i, p, t.drafts ?? {}, t.absent, m === pick)), t.messages, going)}${t.messages.length || going || a ? '' : untouched(t, p, !!d)}${long ? line : ''}<div data-asklinks></div></div></div>${top(t.thread.n || (to ? nameOf(to, p) : 'Chat'), t.project.n, `<button class="rbtn vg vg-btn" data-a="copyctx" aria-label="Copy context" title="Copy context">${COPY_ICON}</button><button class="rbtn vg vg-btn" data-a="chatmenu" aria-label="Chat options" title="Chat options">${I.more}</button><button class="rbtn vg vg-btn" data-a="huddle" data-id="${E(t.thread.id)}" aria-label="Huddle" title="Huddle">${I.huddle}</button>`, renames)}${pinned}${line && !long ? `<div class="cm-dock">${line}${composer(box, draft)}</div>` : composer(box, draft)}</div>`;
+  return `<div class="sc"><div class="edge"></div><div class="at pg thr"><div class="chat${short || (d && !long) ? ' has-dr' : ''}">${talk(t.messages.map((m, i) => message(m, shown, i, p, t.drafts ?? {}, t.absent, m === pick)), t.messages, going)}${t.messages.length || going || a ? '' : untouched(t, p, !!d)}${long ? line : ''}<div data-asklinks></div></div></div>${top(t.thread.n || (to ? nameOf(to, p) : 'Chat'), t.project.n, `<button class="rbtn vg vg-btn" data-a="copyctx" aria-label="Copy context" title="Copy context">${COPY_ICON}</button><button class="rbtn vg vg-btn" data-a="chatmenu" aria-label="Chat options" title="Chat options">${I.more}</button><button class="rbtn vg vg-btn" data-a="huddle" data-id="${E(t.thread.id)}" aria-label="Huddle" title="Huddle">${I.huddle}</button>`, { renames })}${pinned}${dock((short ? `<button class="sh-name" data-a="shorter">Rename to ${E(short.to)}</button>` : '') + (line && !long ? line : ''), composer(box, draft))}</div>`;
 }
 
 /** A chat read again carries codes for names and no members: keep what the screen already says. */

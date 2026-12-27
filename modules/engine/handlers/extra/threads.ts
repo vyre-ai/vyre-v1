@@ -92,11 +92,24 @@ export function queuePeek(ctx: EngineCtx, input: { threadId: string }): { messag
   return { messages: r.map((x) => str(x["message_id"])) };
 }
 
+/** This message is that person's own: typed, or an answer they pressed. */
+const answered = (ctx: EngineCtx, id: string | undefined, person: string): boolean =>
+  id !== undefined &&
+  rows(
+    ctx,
+    `SELECT 1 AS x FROM engine_messages WHERE id = ? AND thread_id = ? AND author_kind = 'person' AND author_id = ?
+     AND (id IN (SELECT message_id FROM engine_typed_message) OR id IN (SELECT message_id FROM engine_pressed_message))`,
+    id,
+    ctx.thread,
+    person,
+  ).length > 0;
+
 /**
  * Who asked for the turn that is making this call (engine.turn.asked_by): the running turn of the calling agent in the calling chat, read from the queue and the message mirror the turn engine writes.
  * System use only: a module's own nested call, never a call from outside, and the answer never depends on anything the agent sent. `askedBy` is set only when the turn is not a routine and a person's own
  * message started it (kind message or interrupt, authored by that person) or was added while it ran (steering, consumed after it began). An agent's message, a Job line, a wake, a hand-off and a
  * watcher's turn never count. No running turn for this agent in this chat answers "none": nobody asked.
+ * `answeredBy`: nobody asked, but the turn is a person's own answer (an option they pressed). It is never their order; it only says that a question may be put in front of that person.
  */
 export function turnAskedBy(
   ctx: EngineCtx,
@@ -105,6 +118,7 @@ export function turnAskedBy(
   kind: "message" | "interrupt" | "wake" | "handoff" | "none";
   routine: boolean;
   askedBy?: { person: string; messageIds: string[]; at: number };
+  answeredBy?: string;
 } {
   ensure(ctx.db);
   ensureExtra(ctx.db);
@@ -161,9 +175,11 @@ export function turnAskedBy(
   }
   // the message that started the turn must itself be a person's: a turn an agent's message started is not asked for, whoever speaks for whom
   const first = ids[0] ? mine.find((m) => m.id === ids[0]) : undefined;
-  if (!first || person === undefined || str(run["from_principal"]) !== person) return { kind, routine };
   // one that the person did not type themselves is read in this turn too: then the turn as a whole is not what they asked for
-  if (together.some((id) => !mine.some((m) => m.id === id))) return { kind, routine };
+  if (!first || person === undefined || str(run["from_principal"]) !== person || together.some((id) => !mine.some((m) => m.id === id))) {
+    const by = str(run["from_principal"]);
+    return { kind, routine, ...([ids[0], ...together].every((id) => answered(ctx, id, by)) ? { answeredBy: by } : {}) };
+  }
   return {
     kind,
     routine,

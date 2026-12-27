@@ -87,7 +87,7 @@ import { followLeft, leaveBehind } from "../left-behind.ts";
 import { LESSONS_HEADING, cleanTeam, faceFor, sentFace, unlikeAnyOther } from "./team.ts";
 import { isAdmin } from "./connections.ts";
 import { readTemplate, templateVersion } from "./routines.ts";
-import { TODAY, followed, renewed } from "../starter-page.ts";
+import { TODAY, followed, renewed, retitled } from "../starter-page.ts";
 import { isHostService } from "../../../lib/trust.ts";
 import { OWNER_LEFT } from "../../../lib/agent-home.ts";
 import { vyreErrorOf } from "../../../packages/contracts/src/errors.ts";
@@ -646,7 +646,7 @@ export async function update(ctx: AgentsCtx, input: { agentId: string; patch: Re
       // an agent the asker cannot see is not named
       raise(ctx, "validation.bad_input", `${canSee(ctx, holder) ? holder.name : "Another agent"} already has that voice. Pick another one.`, { reason: "voice_taken" });
   }
-  await pageFollowsRole(ctx, a, res.config.description);
+  await pageFollows(ctx, a, res.config.description, newName);
   const fileFields = res.fields.filter((f) => f !== "face" && f !== "voice");
   let versionId: string | undefined;
   if (fileFields.length > 0 && text !== a.tomlText) {
@@ -681,7 +681,7 @@ export async function roleLineReplace(ctx: AgentsCtx, input: { agentId: string; 
   const res = applyPatch(parseToml(a.tomlText).value, a.config, { role: input.next });
   if (!res.ok) raise(ctx, res.code, res.message);
   const text = tomlFor(res.doc);
-  await pageFollowsRole(ctx, a, res.config.description);
+  await pageFollows(ctx, a, res.config.description);
   const versionId = a.tomlFileId === undefined ? undefined : (await saveRenamedToml(ctx, a, text, "Changed the role line")).versionId;
   storeConfig(ctx.db, a.id, { name: a.name, text, config: res.config, versionId, at: ctx.now() });
   ctx.emit("agent.config_changed", a.id, { agentId: a.id, fields: ["role"], by: "service" });
@@ -697,11 +697,15 @@ async function firstRole(ctx: AgentsCtx, a: AgentRec): Promise<string | undefine
   return typeof description === "string" ? description.trim() : undefined;
 }
 
-/** AGENT.md says the role too. Saved before the record, so a page that can not be saved leaves the change to be made again. */
-async function pageFollowsRole(ctx: AgentsCtx, a: AgentRec, after: string | undefined): Promise<void> {
-  if (a.agentMdFileId === undefined || (after ?? "") === (a.config.description ?? "")) return;
-  const next = followed(await textOf(ctx, a.agentMdFileId), a.config.description, after);
-  if (next !== undefined) await saveFile(ctx, a.agentMdFileId, next, "Changed the role line");
+/** AGENT.md says the name and the role too, and the agent reads it before every answer. Saved before the record, so a page that can not be saved leaves the change to be made again. */
+async function pageFollows(ctx: AgentsCtx, a: AgentRec, role: string | undefined, name = a.name): Promise<void> {
+  if (a.agentMdFileId === undefined || ((role ?? "") === (a.config.description ?? "") && name === a.name)) return;
+  const was = await textOf(ctx, a.agentMdFileId);
+  // the old nine-line starter is left as it is: the upgrade replaces it, name and all, only while it has its one version
+  const titled = isAgentMdV1(was) ? undefined : retitled(was, a.name, name);
+  const roled = followed(titled ?? was, a.config.description, role);
+  const next = roled ?? titled;
+  if (next !== undefined) await saveFile(ctx, a.agentMdFileId, next, titled === undefined ? "Changed the role line" : "Followed the new name");
 }
 
 export async function roleLineSet(ctx: AgentsCtx, input: { agentId: string; description: string }) {
@@ -720,7 +724,7 @@ export async function roleLineSet(ctx: AgentsCtx, input: { agentId: string; desc
   const res = applyPatch(parseToml(a.tomlText).value, a.config, { role: text });
   if (!res.ok) raise(ctx, res.code, res.message);
   const toml = tomlFor(res.doc);
-  await pageFollowsRole(ctx, a, res.config.description);
+  await pageFollows(ctx, a, res.config.description);
   const saved = await saveToml(ctx, a, toml, "Changed the role line");
   storeConfig(ctx.db, a.id, {
     name: a.name,

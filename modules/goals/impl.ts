@@ -9,6 +9,8 @@ import { agentErased } from "./projections.ts";
 import type { GoalsCtx } from "./projections.ts";
 
 export { handlers };
+/** Asked before a card is made (host/src/askable.ts): a call its owner's yes could not carry out is refused at once. */
+export { askChecks } from "./handlers/ask-checks.ts";
 export const hostSeams = { setGoalsHost };
 export { briefText, paceOf } from "./handlers/caps.ts";
 

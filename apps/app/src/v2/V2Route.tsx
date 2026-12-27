@@ -59,6 +59,7 @@ function RoutedShell(props: {
   onAddSpace: (() => void) | undefined;
   onAddPhone: (() => void) | undefined;
   onSwitchSpace: ((id: string) => void) | undefined;
+  onOldChatsTold: (() => void) | undefined;
   start: string[] | undefined;
 }): ReactElement {
   const [place, setPlace] = useState(props.first);
@@ -77,13 +78,14 @@ function RoutedShell(props: {
     if (a.type === "signout") return props.onSignOut?.();
     if (a.type === "add-phone") return props.onAddPhone?.();
     if (a.type === "space-add") return props.onAddSpace?.();
+    if (a.type === "old-chats-told") return props.onOldChatsTold?.();
     if (openSpace(a, goHere, props.onSwitchSpace)) return;
     if (a.type !== "history" || typeof a.place !== "string") return;
     const g = globalThis as Loc;
     const path = placePath(a.place);
     if (g.location && g.location.pathname !== path) g.history?.pushState({}, "", `${path}${g.location.search}`);
     setPlace(a.place);
-  }, [props.onSignOut, props.onAddSpace, props.onSwitchSpace, props.onAddPhone]);
+  }, [props.onSignOut, props.onAddSpace, props.onSwitchSpace, props.onAddPhone, props.onOldChatsTold]);
   return createElement(V2Surface, {
     name: "shell",
     registry: props.reg,
@@ -103,7 +105,8 @@ export function V2Route({
   onAddSpace,
   onSwitchSpace,
   onAddPhone,
-}: { registry?: Registry; onReady?: () => void; onSignOut?: () => void; onAddSpace?: () => void; onSwitchSpace?: (id: string) => void; onAddPhone?: () => void } = {}): ReactElement {
+  onOldChatsTold,
+}: { registry?: Registry; onReady?: () => void; onSignOut?: () => void; onAddSpace?: () => void; onSwitchSpace?: (id: string) => void; onAddPhone?: () => void; onOldChatsTold?: () => void } = {}): ReactElement {
   const hostAction = hostActions(onSignOut, onAddSpace, onSwitchSpace, onAddPhone);
   const phone = useIsPhone();
   const loc = (globalThis as { location?: { pathname: string; search: string } }).location ?? {
@@ -122,6 +125,7 @@ export function V2Route({
       onAddSpace,
       onSwitchSpace,
       onAddPhone,
+      onOldChatsTold,
       first: route.place ?? "",
       start: route.start,
     }) });

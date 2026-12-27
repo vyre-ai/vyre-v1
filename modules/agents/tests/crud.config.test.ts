@@ -910,3 +910,13 @@ test("through the watcher, a synced file's own words never reach the event or th
   assert.ok(!/SECRET|Team_Anthropic|sk-ant/.test(msg), msg);
   assert.ok(msg.startsWith("New settings arrived for Intake, review them"), msg);
 });
+
+test("renaming an agent renames the heading of its AGENT.md too, and leaves a heading somebody wrote", async () => {
+  const { hn, id, md } = await setup();
+  await call(hn, "agents.update", { agentId: id, patch: { name: "Bookkeeper" } });
+  assert.equal(hn.world.text(md.fileId).split("\n")[0], "# Bookkeeper");
+
+  hn.world.edit(md.fileId, hn.world.text(md.fileId).replace("# Bookkeeper", "# Our night desk"));
+  await call(hn, "agents.update", { agentId: id, patch: { name: "Nova" } });
+  assert.equal(hn.world.text(md.fileId).split("\n")[0], "# Our night desk");
+});

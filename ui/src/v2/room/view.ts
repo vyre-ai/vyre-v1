@@ -34,6 +34,7 @@ import { queuedView, readers } from "./queued.ts";
 import type { Waits } from "./queued.ts";
 import { rowsOf } from "./turns.ts";
 import { waitingForLead } from "./unled.ts";
+import type { ShortName } from "../shorter.ts";
 import { oldView } from "./old-words.ts";
 import { briefView } from "./job-brief.ts";
 import { editBox, editing, goneRow, msgBar, quoted } from "./msg-view.ts";
@@ -74,6 +75,8 @@ export interface RoomState {
   /** The first reads are not back yet: the frame, the list and the message box are drawn, and nothing is called empty. */
   opening?: boolean;
   fit: HeadFit;
+  /** an agent of this chat still named by its description, and the name one press gives it */
+  shorter?: ShortName | null;
   compName: boolean;
   menu: { open: boolean; filter: string; sel: string | null; doneOpen: boolean };
   pop: null | "ai" | "lead" | "first-lead";

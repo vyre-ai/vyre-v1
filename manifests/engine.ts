@@ -1118,6 +1118,7 @@ export default defineManifest({
           kind: t.enm("message", "interrupt", "wake", "handoff", "none"),
           routine: t.bool(),
           askedBy: t.opt(t.obj({ person: id.user, messageIds: t.arr(id.message), at: t.ts() })),
+          answeredBy: t.opt(id.user),
         },
         perm: null,
         level: "view",

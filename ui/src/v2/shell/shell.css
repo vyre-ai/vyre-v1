@@ -969,3 +969,5 @@
 /* the row of tiles clips what hangs out of it: it keeps room for the shadow of a tile under the mouse, and takes no more space */
 .v2-shell .x7-wall .x7-screens{margin-top:-12px;margin-bottom:-24px}
 .v2-shell .x7-wall .x7-screen{padding-top:16px;padding-bottom:32px}
+.v2-shell .x7-steps{margin:8px 0 0;font-size:13.5px;line-height:1.55;color:var(--ink2);white-space:pre-line;overflow-wrap:anywhere}
+.v2-shell .x7-steps.f{margin-left:46px}

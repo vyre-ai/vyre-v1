@@ -1137,3 +1137,61 @@ test("an agent given a project role joins the project's channel too (Lead answer
   await run(h, "projects.members.remove", { projectId: p.projectId, principal: BOT });
   assert.ok(!h.world.channelPeople.get(p.channelId)?.has(BOT), "and out of it when it leaves");
 });
+
+test("the only lead can not be taken off, and nothing is taken away before the no; with somebody else leading they can", async () => {
+  const h = harness();
+  const p = await mkProject(h);
+  await run(h, "projects.members.set", { projectId: p.projectId, principal: MAYA, role: "member" });
+  h.clear();
+  const grants = h.world.grants.length;
+  const err = await run(h, "projects.members.remove", { projectId: p.projectId, principal: DANA }).then(() => null, (e: unknown) => e);
+  assert.equal(codeOf(err), "validation.precondition_failed");
+  assert.match(String((err as Error).message), /Choose who leads this project first\. Then they can be taken off\./);
+  assert.equal(h.world.grants.length, grants);
+  assert.equal(h.emitted.length, 0);
+  await run(h, "projects.members.set", { projectId: p.projectId, principal: MAYA, role: "lead" });
+  assert.deepEqual(await run(h, "projects.members.remove", { projectId: p.projectId, principal: DANA }), { removed: true });
+});
+
+test("an agent in the Trash does not count as somebody who leads: the last person stays the lead, an agent that is there lets them go", async () => {
+  const h = harness();
+  const p = await mkProject(h);
+  await run(h, "projects.members.set", { projectId: p.projectId, principal: BOT, role: "lead" });
+  h.world.trashed.push(BOT);
+  for (const ask of [
+    () => run(h, "projects.members.set", { projectId: p.projectId, principal: DANA, role: "member" }),
+    () => run(h, "projects.members.remove", { projectId: p.projectId, principal: DANA }),
+  ])
+    assert.equal(codeOf(await ask().then(() => null, (e: unknown) => e)), "validation.precondition_failed");
+  h.world.trashed.splice(0);
+  await run(h, "projects.members.set", { projectId: p.projectId, principal: DANA, role: "member" });
+  assert.equal((await run(h, "projects.members.list", { projectId: p.projectId })).members.find((m: { principal: string }) => m.principal === DANA).role, "member");
+});
+
+test("a group that was deleted does not count as somebody who leads; one that is there does, also when nobody is in it", async () => {
+  const h = harness();
+  const p = await mkProject(h);
+  await run(h, "projects.members.set", { projectId: p.projectId, principal: "grp_crew", role: "lead" });
+  h.world.unknown.add("grp_crew");
+  for (const ask of [
+    () => run(h, "projects.members.set", { projectId: p.projectId, principal: DANA, role: "member" }),
+    () => run(h, "projects.members.remove", { projectId: p.projectId, principal: DANA }),
+  ])
+    assert.equal(codeOf(await ask().then(() => null, (e: unknown) => e)), "validation.precondition_failed");
+  h.world.unknown.delete("grp_crew");
+  assert.deepEqual(await run(h, "projects.members.remove", { projectId: p.projectId, principal: DANA }), { removed: true });
+});
+
+test("a person Vyre no longer knows does not count as somebody who leads: the last one stays the lead", async () => {
+  const h = harness();
+  const p = await mkProject(h);
+  await run(h, "projects.members.set", { projectId: p.projectId, principal: MAYA, role: "lead" });
+  h.world.unknown.add(MAYA);
+  for (const ask of [
+    () => run(h, "projects.members.set", { projectId: p.projectId, principal: DANA, role: "member" }),
+    () => run(h, "projects.members.remove", { projectId: p.projectId, principal: DANA }),
+  ])
+    assert.equal(codeOf(await ask().then(() => null, (e: unknown) => e)), "validation.precondition_failed");
+  h.world.unknown.delete(MAYA);
+  assert.deepEqual(await run(h, "projects.members.remove", { projectId: p.projectId, principal: DANA }), { removed: true });
+});

@@ -103,6 +103,9 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
         case 'asks':
           h.ctx().onOpen({ kind: 'asks' });
           break;
+        case 'chats':
+          h.ctx().onOpen({ kind: 'chats' });
+          break;
         case 'mail':
           h.ctx().onOpen({ kind: 'mail' });
           break;
@@ -263,6 +266,28 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
           render();
           break;
         }
+        case 'shorter': {
+          const to = u.shorter;
+          if (!to) break;
+          u.shorter = null; // at once: a second press does not rename twice
+          render();
+          const { data } = h.ctx();
+          const at = h.ctx().id ?? '';
+          void data
+            .act('phone.rename', { id: to.id, name: to.to })
+            .then(async () => {
+              D.people = { ...D.people, names: { ...D.people.names, [to.id]: to.to } };
+              const t = await data.get('phone.thread', { id: at });
+              if (h.ctx().id === at) D.thread = keepNames(t as Thread, D.thread);
+              render();
+            })
+            .catch((err: unknown) => {
+              u.shorter = to;
+              u.oops = (err as { sentence?: string }).sentence ?? 'That did not work. Try again.';
+              render();
+            });
+          break;
+        }
         case 'copyctx': {
           const c = h.ctx();
           void copyContext({ anchor: b, copy: c.copy, later: (ms, fn) => c.later(ms, fn), page: async () => String((await c.data.get('phone.brief', { id: c.id ?? '' })) ?? '') });
@@ -376,6 +401,11 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
           answer(put, () => {
             u.ask.done = 'Done.';
           });
+          break;
+        }
+        case 'asksee': {
+          const chat = D.asks?.asks.find((x) => x.id === id)?.see;
+          if (chat) h.ctx().onOpen({ kind: 'chat', id: chat });
           break;
         }
         case 'askread': {

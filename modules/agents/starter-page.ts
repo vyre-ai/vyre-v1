@@ -64,3 +64,9 @@ export function followed(text: string, before: string | undefined, after: string
   rows[at] = jobLine(after);
   return rows.join("\n");
 }
+
+/** The page with its heading following a new name. Undefined when the heading is not the old name: somebody's own words stay. */
+export function retitled(text: string, before: string, after: string): string | undefined {
+  const [title, ...rows] = text.split("\n");
+  return before === after || title !== `# ${before}` ? undefined : [`# ${after}`, ...rows].join("\n");
+}

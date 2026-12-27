@@ -443,6 +443,8 @@ export default defineManifest({
       "goals.confirm",
       "Start a drafted goal: the owner presses Start, or their agent does in a turn their own message began. An agent start grants no permission. The standing permissions it names hold from this press",
       {
+        // the owner is asked for a yes once the chat has read a stranger's words: the order may be theirs and not the owner's (modules/goals/handlers/ask-checks.ts says who may be asked)
+        gate: { act: "authority", scope: "agents", when: "gate.after_outside(input)" },
         in: {
           ...target,
           permissions: t.opt(
@@ -566,7 +568,7 @@ export default defineManifest({
       "goals.update",
       "Change a goal: title, finish line, deadline, lead, owner, drafted plan, budget, check-in rhythm, quiet hours, helpers, links or standing permissions (the owner, or their agent in a turn their own message began; logged)",
       {
-        gate: { act: "authority", scope: "money", when: "goals.sets_budget(input)" },
+        gate: { act: "authority", scope: "money", when: "goals.update_asks(input)" },
         in: {
           ...target,
           title: t.opt(t.str({ minLength: 1, maxLength: 140 })),
@@ -605,6 +607,7 @@ export default defineManifest({
       "goals.pause",
       "Pause a goal: no wake-ups and none of its tasks wake their agents until it is resumed (the owner, or an agent in a turn the owner's own message began)",
       {
+        gate: { act: "authority", scope: "agents", when: "gate.after_outside(input)" },
         in: { ...target, reason: t.opt(t.str()) },
         out: { goal: goalRow },
         level: "member",
@@ -628,6 +631,7 @@ export default defineManifest({
       "goals.stop",
       "Stop a goal for good: its open tasks are withdrawn and its permissions end (the owner, or an agent in a turn the owner's own message began)",
       {
+        gate: { act: "authority", scope: "agents", when: "gate.after_outside(input)" },
         in: { ...target, reason: t.opt(t.str()), onlyMissed: t.opt(t.bool()) },
         out: { goal: goalRow },
         level: "member",
@@ -648,6 +652,7 @@ export default defineManifest({
       "goals.extend",
       "Move the deadline of a goal; a missed goal starts again (the owner, or an agent acting for the owner in a turn the owner's own message began)",
       {
+        gate: { act: "authority", scope: "agents", when: "gate.after_outside(input)" },
         in: { ...target, deadline: t.ts() },
         out: { goal: goalRow },
         level: "member",

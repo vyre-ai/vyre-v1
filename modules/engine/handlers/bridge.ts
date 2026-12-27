@@ -1717,20 +1717,14 @@ export function createBridge(o: BridgeOptions): Bridge {
     const authorId = str(a.id) || got.message.author.id;
     const note = await pointers(reader(ctx, readAs, threadId), got.message);
     let grantArgs: Record<string, unknown> | undefined;
-    // kept for engine.turn.asked_by: a turn is asked by a person only through a message they typed (the same flag the Gate reads below), never a poke or a line posted in their name
-    if (a.kind === "person" && p["typed"] === true)
-      ctx.db.run(
-        "INSERT OR IGNORE INTO engine_typed_message (message_id, thread_id, at) VALUES (?, ?, ?)",
-        messageId,
-        threadId,
-        ctx.now(),
-      );
-    // bounded: a typed row is only ever read for a turn that is running or queued now, so rows older than a week are dropped, at most 200 at a time with each new one
-    if (a.kind === "person" && p["typed"] === true)
-      ctx.db.run(
-        "DELETE FROM engine_typed_message WHERE message_id IN (SELECT message_id FROM engine_typed_message WHERE at < ? LIMIT 200)",
-        ctx.now() - TYPED_KEEP_MS,
-      );
+    // kept for engine.turn.asked_by: a turn is asked by a person only through a message they typed (the same flag the Gate reads below), never a poke or a line posted in their name. An answer they
+    // pressed is kept apart: it is theirs, but not their words, so it only lets a question reach them
+    const kept = a.kind !== "person" ? undefined : p["typed"] === true ? "engine_typed_message" : p["pressed"] === true ? "engine_pressed_message" : undefined;
+    if (kept) {
+      ctx.db.run(`INSERT OR IGNORE INTO ${kept} (message_id, thread_id, at) VALUES (?, ?, ?)`, messageId, threadId, ctx.now());
+      // bounded: a row is only ever read for a turn that is running or queued now, so rows older than a week are dropped, at most 200 at a time with each new one
+      ctx.db.run(`DELETE FROM ${kept} WHERE message_id IN (SELECT message_id FROM ${kept} WHERE at < ? LIMIT 200)`, ctx.now() - TYPED_KEEP_MS);
+    }
     // a job typed on Home, now in its own thread: its words were read on Home already, and what they asked for goes along. Read again they would be a second order
     const from = p["jobOf"] as { threadId: string; messageId: string } | undefined;
     if (from) {

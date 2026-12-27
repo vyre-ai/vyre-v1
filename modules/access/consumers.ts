@@ -15,7 +15,7 @@ import { rawDbOf } from "../../host/src/ctx/db.ts";
 import { keptByItsPerson, ownerRowAfterHandover } from "./handlers/share.ts";
 import { freshStartAccess } from "./handlers/fresh-start.ts";
 import { strays, tieBack } from "./handlers/strays.ts";
-import { takenOut } from "./taken-out.ts";
+import { projectTakenOut, takenOut } from "./taken-out.ts";
 import {
   AccessStore,
   CURSOR_KEY,
@@ -1151,6 +1151,7 @@ export const hostCalls = {
   },
   /** Somebody is taken out of a channel: see taken-out.ts. */
   "access.taken_out": takenOut,
+  "access.project_taken_out": projectTakenOut,
   /** Ruling 88: a resource changes owner (an agent's folder follows its owner). The previous owner keeps nothing on it: their direct grants on the resource go too. Answers whether anything moved. */
   "access.transfer_ownership": (
     ctx: Ctx,

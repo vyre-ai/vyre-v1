@@ -821,8 +821,19 @@ async function mayOpen(ctx: TasksCtx, threadId: string): Promise<boolean> {
 /** The chat a held act was asked in, so Open leads to its card: handed out only to someone who may open that chat. */
 async function withAsk<T extends object>(ctx: TasksCtx, t: Task, shown: T): Promise<T & { askThreadId?: string }> {
   const threadId = t.workingNotes[ASKED_IN];
-  return threadId && (await mayOpen(ctx, threadId)) ? { ...shown, askThreadId: threadId } : shown;
+  const card = await withStoppedChat(ctx, t, shown);
+  return threadId && (await mayOpen(ctx, threadId)) ? { ...card, askThreadId: threadId } : card;
 }
+
+/** A "stopped" card made before it noted its chat: it names the chat its task was worked in, to someone who may open that one. */
+async function withStoppedChat<T extends object>(ctx: TasksCtx, t: Task, shown: T): Promise<T> {
+  if (t.kind !== "unblock" || !t.parentTaskId || t.workingNotes["thread"] || !STOPPED_WORDS.test(t.summary ?? "")) return shown;
+  const parent = namedTask(ctx, t.parentTaskId);
+  const chat = parent ? (parent.workerThread ?? parent.threadId) : undefined;
+  if (!chat || !(await mayOpen(ctx, chat))) return shown;
+  return { ...shown, workingNotes: { ...(shown as { workingNotes?: Record<string, string> }).workingNotes, thread: chat } };
+}
+const STOPPED_WORDS = /without passing the task on|could not work on it/;
 
 export async function list(ctx: TasksCtx, input: In): Promise<unknown> {
   const f: ListFilter = {

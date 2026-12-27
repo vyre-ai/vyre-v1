@@ -31,7 +31,7 @@ import { agentMayChange } from "./g24a.ts";
 import { load, out } from "./load.ts";
 import { readFloor } from "./floor.ts";
 import { deliver } from "./post.ts";
-import { madeByMe, mayGovernChannel, mustChooseLead, mustSetUnasked, rootOf, startsAlone } from "./may-read.ts";
+import { madeByMe, managesAbove, mayGovernChannel, mustChooseLead, mustSetUnasked, rootOf, startsAlone } from "./may-read.ts";
 import { followHome, grantsOf, homesOf, revokeGrants, shareOwnedWithReaders, sourceOf, trashOwned } from "./owned.ts";
 import type { Granted } from "./owned.ts";
 import { attachCards } from "./record-cards.ts";
@@ -92,7 +92,7 @@ async function mayAdjust(ctx: ChatCtx, t: ThreadRec, agentId: string): Promise<v
         me,
       ) as Row[]
     )[0]?.["role"];
-    if (String(role) === "owner") return;
+    if (String(role) === "owner" || managesAbove(ctx, t)) return;
     const host = ctx as ChatCtx & {
       authorize?: (
         action: { perm: string | null; level: string },

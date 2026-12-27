@@ -1,4 +1,5 @@
 import type { FileLine } from '../shell/types.ts';
+import type { ShortName } from '../shorter.ts';
 import { createOpened, keepViewing } from '../room/opened.ts';
 import { ifShut, isShut, refusesMe, SHUT_PROJECT } from '../provider/shut.ts';
 import { esc } from '../esc.ts';
@@ -11,6 +12,7 @@ import type { AskUi } from './ask.ts';
 import { viewDoor } from './door.ts';
 import { viewFind } from './find.ts';
 import { findPage, readChats, type Chats } from './chat-find.ts';
+import { keepSeen } from './seen.ts';
 import { viewHuddle, viewRing } from './huddle.ts';
 import type { HuddleUi } from './huddle.ts';
 import { viewHome, withAsks } from './home.ts';
@@ -31,6 +33,7 @@ import type { SettingsUi } from './settings.ts';
 import { keepNames, person, viewThread, viewThreads } from './threads.ts';
 import type { People } from './threads.ts';
 import { findAbsent } from '../room/absent.ts';
+import { followName } from './renamed.ts';
 import type { PauseState } from '../pause.ts';
 import { goalsIn, noteDraft, readDrafts } from '../start.ts';
 import { readStarts, withStarts } from './starts.ts';
@@ -44,13 +47,13 @@ const orNull = (e: unknown): null => {
 };
 
 /** Which read lists this project's chats: by its project where it has one, else the chats that carry this id. */
-async function chatsOf(ctx: SurfaceCtx, id: string): Promise<{ name: string; input: Record<string, unknown> }> {
+async function chatsOf(ctx: SurfaceCtx, id: string): Promise<{ name: string; input: Record<string, unknown>; goal: string }> {
   const goal = id.startsWith('c:') || id.startsWith('prj_') ? null : ((await ctx.data.get('phone.goal', { id }).catch(orNull)) as { projectId?: string } | null);
   // a project with no goal is named by its own id, and its chats are asked for the same way
   const projectId = goal?.projectId ?? (id.startsWith('prj_') ? id : '');
   return projectId
-    ? { name: 'phone.projectThreads', input: { id, projectId, tzOffsetMin: offsetMinAt(ctx.now(), deviceZone()) } }
-    : { name: 'phone.threads', input: { id } };
+    ? { name: 'phone.projectThreads', input: { id, projectId, tzOffsetMin: offsetMinAt(ctx.now(), deviceZone()) }, goal: goal ? id : '' }
+    : { name: 'phone.threads', input: { id }, goal: goal ? id : '' };
 }
 
 export const VIEWS = ['threads', 'thread', 'ask', 'lock', 'account', 'settings', 'mail', 'find', 'running', 'skills', 'work', 'huddle', 'ring', 'usage', 'door', 'project', 'spent', 'talk'];
@@ -84,6 +87,8 @@ export interface Data {
   mail: Mail | null;
   find: FindResult | null;
   chats: Chats;
+  /** New chat messages, the computer's own count; null until read. */
+  unread: number | null;
   running: RunBoard | null;
   knows: Knows | null;
   huddle: Huddle | null;
@@ -95,7 +100,7 @@ export interface Data {
   spent: Spent | null;
   board: Board3 | null;
 }
-export const emptyData = (): Data => ({ me: '', space: '', home: null, fileLine: null, away: null, catchup: null, undone: new Set(), threads: null, thread: null, people: { me: '', names: {} }, asks: null, lock: null, account: null, settings: null, mail: null, find: null, chats: { rows: [], people: {} }, running: null, knows: null, huddle: null, ring: null, usage: null, door: null, project: null, plan: null, spent: null, board: null });
+export const emptyData = (): Data => ({ me: '', space: '', home: null, fileLine: null, away: null, catchup: null, undone: new Set(), threads: null, thread: null, people: { me: '', names: {} }, asks: null, lock: null, account: null, settings: null, mail: null, find: null, chats: { rows: [], people: {} }, running: null, knows: null, huddle: null, ring: null, usage: null, door: null, project: null, plan: null, spent: null, board: null, unread: null });
 
 /** What the person has open, per screen. */
 export interface Ui {
@@ -111,6 +116,8 @@ export interface Ui {
   draft: string;
   /** The chat whose title may be pressed to rename it (its "project:thread"). */
   renamable?: string;
+  /** an agent of the open chat still named by its description, and the name one press gives it */
+  shorter?: (ShortName & { thread: string }) | null;
   /** The chat that was last asked whether it may be renamed. */
   asked?: string;
   /** The chat's own menu, while it is open. */
@@ -135,7 +142,7 @@ const askLine = (r: ThreadRow): string => (r.urgent ? 'Urgent ' : '') + (r.q || 
 
 export function bodyOf(v: string, D: Data, u: Ui, clock: () => number = () => 0): string {
   const gone = !!D.away?.away;
-  const home = D.home ? viewHome(withAsks({ ...D.home, space: D.home.space || D.space, ...(gone ? { awaySince: D.away?.since ?? '' } : {}), ...(gone && D.catchup ? { catchup: { ...D.catchup, done: D.catchup.done.map((d) => ({ ...d, undone: d.undone || D.undone.has(d.id) })) } } : {}), ...(D.made?.length ? { made: D.made } : {}), ...(D.license ? { license: D.license } : {}), ...(D.fileLine ? { file: D.fileLine } : {}) }, withStarts(D.asks, D.starts)), u.draft, D.me ? `<span class="vf" data-size="34" style="--s:34px">${esc(D.me.charAt(0).toUpperCase())}</span>` : person('jordan', 34), u.meOpen, u.navOpen, clock) : '';
+  const home = D.home ? viewHome(withAsks({ ...D.home, space: D.home.space || D.space, ...(gone ? { awaySince: D.away?.since ?? '' } : {}), ...(gone && D.catchup ? { catchup: { ...D.catchup, done: D.catchup.done.map((d) => ({ ...d, undone: d.undone || D.undone.has(d.id) })) } } : {}), ...(D.made?.length ? { made: D.made } : {}), ...(D.license ? { license: D.license } : {}), ...(D.fileLine ? { file: D.fileLine } : {}), ...(D.unread !== null ? { messages: D.unread, chats: true as const } : {}) }, withStarts(D.asks, D.starts)), u.draft, D.me ? `<span class="vf" data-size="34" style="--s:34px">${esc(D.me.charAt(0).toUpperCase())}</span>` : person('jordan', 34), u.meOpen, u.navOpen, clock) : '';
   if (v === 'spent') return D.spent ? viewSpent(D.spent) : '';
   if (v === 'talk') return viewTalk(u.note);
   if (v === 'project') return D.project && D.plan && D.board ? viewProject(D.project, D.plan, D.board, u.project) : '';
@@ -149,10 +156,10 @@ export function bodyOf(v: string, D: Data, u: Ui, clock: () => number = () => 0)
   if (v === 'mail') return D.mail ? viewMail(D.mail, u.mail) : '';
   if (v === 'settings') return D.settings ? viewSettings(D.settings, u.settings) : '';
   if (v === 'account') return D.home && D.account ? home + viewAccount(D.away?.away && D.away.since ? { ...D.account, awaySince: D.away.since } : D.account) : '';
-  if (v === 'ask') return D.asks ? viewAsk(withStarts(D.asks, D.starts)!, u.ask) : '';
+  if (v === 'ask') return D.asks ? viewAsk(withStarts(D.asks, D.starts)!, u.ask, clock) : '';
   if (v === 'lock') return D.lock ? viewLock(D.lock, u.lockOpen) : '';
   if (v === 'threads') return D.threads ? viewThreads(D.threads, u.doneOpen, askLine, D.people) : '';
-  if (v === 'thread') return D.thread ? viewThread(D.thread, u.open, u.draft, D.people, u.renamable === D.thread.project.id + ':' + D.thread.thread.id) + viewChatMenu(u.menu, D.thread.project.id + ':' + D.thread.thread.id) : '';
+  if (v === 'thread') return D.thread ? viewThread(D.thread, u.open, u.draft, D.people, u.renamable === D.thread.project.id + ':' + D.thread.thread.id, u.shorter?.thread === D.thread.thread.id ? u.shorter : null) + viewChatMenu(u.menu, D.thread.project.id + ':' + D.thread.thread.id) : '';
   return home;
 }
 
@@ -175,6 +182,8 @@ const nameIn = (x: unknown): string => {
 };
 
 const madeOf = (x: unknown): NonNullable<Data['made']> => (x as { made?: Data['made'] } | null)?.made ?? [];
+
+const countOf = (x: unknown): number | null => (x as { count?: number } | null)?.count ?? null;
 
 const peopleOf = (me: string, all: unknown): People => {
   const rows = (Array.isArray(all) ? all : []) as { id: string; name: string; private?: boolean; hidden?: boolean }[];
@@ -224,7 +233,8 @@ export async function loadScreen(v: string, env: Env): Promise<void> {
     const list = await chatsOf(ctx, id);
     // Home shows no card for a project with nothing in it: ask the project itself before calling it missing
     const title = await titleOf(ctx, pid, list.input, away);
-    const t = titled((await ctx.data.get(list.name, list.input)) as Threads, title);
+    const shown = (x: Threads): Threads => ({ ...titled(x, title), ...(list.goal ? { goal: list.goal } : {}) });
+    const t = shown((await ctx.data.get(list.name, list.input)) as Threads);
     D.threads = t;
     if (t.straightTo && !u.straightDone && !tokens.includes('list')) {
       u.straightDone = true;
@@ -241,7 +251,7 @@ export async function loadScreen(v: string, env: Env): Promise<void> {
       }
     };
     watch(list.name, list.input, (x) => {
-      D.threads = titled(x as Threads, title);
+      D.threads = shown(x as Threads);
       env.render();
       void lost();
     });
@@ -254,10 +264,11 @@ export async function loadScreen(v: string, env: Env): Promise<void> {
     const list = (await ctx.data.get(from.name, from.input).catch(orNull)) as Threads | null;
     const row = list?.threads.find((r) => r.id === tid);
     const title = await titleOf(ctx, pid, from.input, away);
-    const name = (x: Thread): Thread => {
+    /* shown: what the screen calls this chat now, which a rename has changed since the list was read */
+    const name = (x: Thread, shown?: string): Thread => {
       if (x.thread.n && x.project.n !== x.project.id) return x;
       const project = x.project.n === x.project.id ? title || (pid === 'c' ? '' : 'Project') : x.project.n;
-      return { ...x, project: { ...x.project, n: project }, thread: { ...x.thread, n: x.thread.n || row?.n || '', who: x.thread.who.length ? x.thread.who : (row?.who ?? []), ...(row?.people ? { people: row.people } : {}) } };
+      return { ...x, project: { ...x.project, n: project }, thread: { ...x.thread, n: x.thread.n || shown || row?.n || '', who: x.thread.who.length ? x.thread.who : (row?.who ?? []), ...(row?.people ? { people: row.people } : {}) } };
     };
     D.thread = name((await ctx.data.get('phone.thread', { id })) as Thread);
     // the chat is on screen: say so, and open what an agent opens "here" from now on (as the computer's chat does)
@@ -268,7 +279,8 @@ export async function loadScreen(v: string, env: Env): Promise<void> {
       });
     }), (ms, fn) => ctx.later(ms, fn)));
     const opened = createOpened(() => ctx.now(), (t) => ctx.onOpen(t));
-    const openNew = (t: Thread): void => opened({ thread: { id: tid }, messages: t.messages }, D.people.me);
+    const seen = keepSeen(ctx.data, tid);
+    const openNew = (t: Thread): void => (seen(t.messages), opened({ thread: { id: tid }, messages: t.messages }, D.people.me));
     openNew(D.thread);
     const goals = new Set<string>();
     const follow = async (t: Thread): Promise<void> => {
@@ -294,9 +306,10 @@ export async function loadScreen(v: string, env: Env): Promise<void> {
       env.render();
     };
     void lineFor(D.thread);
+    watch(from.name, from.input, followName(D, tid, row?.n, env.render));
     watch('phone.thread', { id }, (x) => {
       if (isShut(x)) return env.shut();
-      const t = keepNames(name(x as Thread), D.thread);
+      const t = keepNames(name(x as Thread, D.thread?.thread.n), D.thread);
       D.thread = { ...t, ...(D.thread?.absent ? { absent: D.thread.absent } : {}) };
       env.render();
       openNew(t);
@@ -372,6 +385,14 @@ export async function loadScreen(v: string, env: Env): Promise<void> {
     const only = ctx.id === 'chats' || tokens.includes('chats');
     D.chats = await readChats(ctx.data, only);
     D.find = await findPage(ctx.data, D.chats, u.q, only, ctx.now());
+    // an answer that comes while Chats is open is marked there
+    if (only) watch('phone.chats', {}, (x) => {
+      D.chats = { ...D.chats, rows: (x ?? []) as Chats['rows'] };
+      void findPage(ctx.data, D.chats, u.q, only, ctx.now()).then((r) => {
+        D.find = r;
+        env.render();
+      });
+    });
   } else if (v === 'mail') {
     if (ctx.id === 'texts' || tokens.includes('texts')) u.mail.channel = 'texts';
     const channel = u.mail.channel;
@@ -447,6 +468,10 @@ export async function loadScreen(v: string, env: Env): Promise<void> {
       D.made = madeOf(x);
       env.render();
     });
+    watch('phone.unread', {}, (x) => {
+      D.unread = countOf(x);
+      env.render();
+    });
     watch('phone.catchup', {}, (x) => {
       D.catchup = x as CatchUp | null;
       env.render();
@@ -474,7 +499,8 @@ async function loadHome(ctx: SurfaceCtx, away: { away: boolean }, D: Data, env: 
   D.asks = asks as Asks;
   D.starts = await readStarts(ctx.data, D.home);
   env.render();
-  const [a, c, l, m] = await Promise.allSettled([ctx.data.get('phone.away', away), ctx.data.get('phone.catchup', {}), ctx.data.get('phone.license', {}), ctx.data.get('phone.made', {})]);
+  const [a, c, l, m, n] = await Promise.allSettled([ctx.data.get('phone.away', away), ctx.data.get('phone.catchup', {}), ctx.data.get('phone.license', {}), ctx.data.get('phone.made', {}), ctx.data.get('phone.unread', {})]);
+  if (n.status === 'fulfilled') D.unread = countOf(n.value);
   if (m.status === 'fulfilled') D.made = madeOf(m.value);
   if (l.status === 'fulfilled') D.license = l.value as LicenseLine | null;
   if (a.status === 'fulfilled') D.away = a.value as Away;

@@ -71,3 +71,21 @@ test("reassign gives each project the new lead and removes the old one, as the c
   );
   assert.equal(calls.length, 2);
 });
+
+test("a project is without a lead when every one who leads it is an agent or a group that is gone; one person, one agent or group that is there, or nobody yet, and it is not", async () => {
+  const seats = [
+    ["prj_gone", "agt_gone"], ["prj_both", "agt_gone"], ["prj_both", "agt_here"], ["prj_person", "agt_gone"], ["prj_person", "usr_a"], ["prj_here", "agt_here"],
+    ["prj_no_group", "grp_gone"], ["prj_group", "grp_here"], ["prj_mixed", "agt_gone"], ["prj_mixed", "grp_gone"], ["prj_half", "agt_gone"], ["prj_half", "grp_here"], ["prj_person_group", "grp_gone"], ["prj_person_group", "usr_a"],
+  ];
+  const asked: unknown[] = [];
+  const ctx = {
+    db: { all: () => seats.map(([projectId, principal]) => ({ projectId, principal })) },
+    call: async (cap: string, i: { input?: { ids: string[] }; groupId?: string }) => {
+      asked.push([cap, i.input?.ids ?? i.groupId]);
+      if (i.groupId === "grp_gone") throw Object.assign(new Error("gone"), { error: { code: "validation.not_found", message: "no such group" } });
+      return { gone: ["agt_gone"] };
+    },
+  } as unknown as Ctx;
+  assert.deepEqual(await hostCalls["projects.leaderless"](ctx), { projects: ["prj_gone", "prj_no_group", "prj_mixed"] });
+  assert.deepEqual(asked, [["host.hook.call.agents.gone", ["agt_gone", "agt_here"]], ["access.groups.get", "grp_gone"], ["access.groups.get", "grp_here"]], "each is asked for once");
+});

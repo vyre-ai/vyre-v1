@@ -18,6 +18,7 @@ import { num, personOf, rec, str, type Rec } from "./util.ts";
 import { dateIn, deviceZone } from "../../../../lib/zones.ts";
 import { measureOf, unitOf } from "./measure.ts";
 import { tileFacts } from "./tile-facts.ts";
+import { stoppedOf } from "./stopped.ts";
 import { isKeyAsk } from "../../../../lib/key-command.ts";
 import { forumPostRows } from "../../../../lib/forum-post-rows.ts";
 import { visibleWords } from "../../../../lib/visible-text.ts";
@@ -241,11 +242,15 @@ function askOf(t: Rec): Ask {
     return { ...base, ...saidOf(t), action: "Open", ...read, ...(choices ? { choices } : {}), ...no };
   }
   // a plan is named by its title, and its steps stand under it, one a line
-  if (rec(list(t.blocks)[0]).type === "plan" && str(t.title)) return { ...base, text: str(t.title), ...(str(t.summary) ? { detail: str(t.summary) } : {}), action: "Approve" };
+  if (rec(list(t.blocks)[0]).type === "plan" && str(t.title)) return { ...base, text: str(t.title), ...(str(t.summary) ? { detail: str(t.summary), steps: true } : {}), action: "Approve" };
   const own = isKeyAsk(t) ? undefined : answersOf(t);
   /* a key request, a post for the Forum, a new agent, and an email whose words may differ from an older card (it has a digest), are read whole before a yes */
   /* a request with its own answers is named by its title (who is stuck); the reason stands under it */
-  if (own && str(t.title)) return { ...base, text: str(t.title), ...(str(t.why) || str(t.summary) ? { detail: str(t.why) || str(t.summary) } : {}), action: own.yes.label, ...own };
+  if (own && str(t.title)) {
+    const { detail, ...stopped } = stoppedOf(t);
+    const why = detail ?? (str(t.why) || str(t.summary));
+    return { ...base, text: str(t.title), ...(why ? { detail: why } : {}), action: own.yes.label, ...own, ...stopped };
+  }
   // what is read first has no yes here, so what a yes would do is said where the yes is
   const why = rec(t.source).kind === "gate" && str(t.why) !== PLAIN_RULE && !readsFirst(t) ? str(t.why) : "";
   return { ...base, ...saidOf(t), ...(why ? { detail: why } : {}), ...(isKeyAsk(t) || readsFirst(t) || str(t.digest) ? { action: "Open", ...read } : { action: "Approve" }) };

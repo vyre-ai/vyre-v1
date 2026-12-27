@@ -16437,6 +16437,7 @@ export type EngineTurnAskedByOut = {
     messageIds: Array<string>;
     at: number;
   };
+  answeredBy?: string;
 };
 export type EngineTurnEnqueueIn = {
   threadId: string;

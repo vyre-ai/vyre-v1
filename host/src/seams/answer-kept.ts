@@ -232,6 +232,14 @@ const allRowsOf = (thread: string): Row[] =>
     ? (db.all("SELECT resource_type AS type, resource_id AS id, asker, cleared, opened, unseen FROM host_agent_read WHERE thread = ?", thread) as Row[])
     : [...memory].flatMap(([k, m]) => (k.startsWith(`${thread} `) ? [...m.values()] : []));
 
+/** How the store asks whether somebody can open a thing. While access is read again the answer is not known, and that is said: a plain no would let what they could open pass as never theirs. */
+export const asksAccess =
+  (stale: (person: string) => boolean, may: (person: string, r: Thing) => boolean) =>
+  (person: string, r: Thing): boolean => {
+    if (stale(person)) throw new Error("access is being read again");
+    return may(person, r);
+  };
+
 /** A thing kept, once for each person it was read for. */
 export const perAsker = (r: KeptRead): Array<Thing & { person: string; opened?: boolean; unseen?: Unseen }> =>
   r.askers.map((person) => ({ type: r.type, id: r.id, person, ...(r.opened[person] === 1 ? { opened: true } : {}), ...(r.unseen?.[person] ? { unseen: { [person]: r.unseen[person] } } : {}) }));

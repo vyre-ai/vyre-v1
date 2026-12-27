@@ -42,6 +42,8 @@ export interface Caller {
   actingFor?: string;
   origin?: string;
   depth?: number;
+  /** the chat the call is made in */
+  thread?: string;
   callerCap?: string;
   approvedBy?: string;
 }
@@ -96,6 +98,10 @@ export function world(
     memory: [] as Obj[],
     events: [] as Array<{ name: string; payload: Obj; key?: string }>,
     turn: { kind: "none", routine: false } as Obj,
+    /** the chats that read a stranger's words */
+    outside: new Set<string>(),
+    /** the chat a chat was opened from */
+    above: new Map<string, string>(),
     calls: [] as Array<{ cap: string; input: Obj; by: string }>,
     members: [] as Array<{ threadId: string; id: string }>,
   };
@@ -106,6 +112,7 @@ export function world(
   const fake: Record<string, (i: Obj, who: Caller) => unknown> = {
     // the server answers for the calling agent's running turn; a test sets state.turn to the turn it wants (the engine's own tests prove the answer)
     "engine.turn.asked_by": () => state.turn,
+    "gate.text.outside": (i) => ({ outside: (i.ids as string[]).filter((id) => state.outside.has(id)) }),
     "vault.item.get": (i) => {
       const kind = state.itemKinds[String(i.itemId)];
       if (!kind) throw new Error("not found");
@@ -118,7 +125,7 @@ export function world(
       state.posts.push({ threadId: i.threadId, body: i.body, blocks: i.blocks, by: who.id });
       return { message: { messageId: next("msg") } };
     },
-    "threads.get": (i) => ({ thread: { threadId: i.threadId } }),
+    "threads.get": (i) => ({ thread: { threadId: i.threadId, ...(state.above.has(i.threadId) ? { parentThreadId: state.above.get(i.threadId) } : {}) } }),
     "threads.members.add": (i) => {
       if (o.failMembers) throw new Error(o.failMembers);
       state.members.push({ threadId: i.threadId, id: i.personId });
@@ -317,6 +324,7 @@ export function world(
       origin: who.origin ?? (who.kind === "service" ? "host" : "user"),
       depth: who.depth ?? 0,
       ...(who.callerCap ? { callerCap: who.callerCap } : {}),
+      ...(who.thread ? { thread: who.thread } : {}),
       ...(who.approvedBy ? { approvedBy: who.approvedBy } : {}),
       trace: { traceId: "0123456789abcdef0123456789abcdef" },
       now: () => state.now,

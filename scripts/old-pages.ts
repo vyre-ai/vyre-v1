@@ -55,6 +55,13 @@ export function asksIn(file: string, text: string, ids: ReadonlySet<string>): Ma
     for (const m of names) found.set(m.index, `/${m[1]}?old`);
     if (names.length === 0) for (const m of code.matchAll(/\?old\b/g)) found.set(m.index, "?old");
   }
+  // a ready-made list of old pages: when more than one window uses it, each use is counted
+  for (const list of code.matchAll(/\b(?:const|let)\s+(\w+)\s*(?::[^=;]*)?=\s*(\[[^;]*)/g)) {
+    const from = list.index + list[0].length - list[2]!.length;
+    if (![...found.keys()].some((at) => at >= from && at < from + list[2]!.length)) continue;
+    const uses = [...code.matchAll(new RegExp(`(?<!["'\`])\\b${list[1]}\\b`, "g"))].filter((use) => use.index < list.index || use.index >= from);
+    if (uses.length > 1) for (const use of uses) found.set(use.index, `list:${list[1]}`);
+  }
   for (const id of found.values()) asks.set(`${file} ${id}`, (asks.get(`${file} ${id}`) ?? 0) + 1);
   return asks;
 }

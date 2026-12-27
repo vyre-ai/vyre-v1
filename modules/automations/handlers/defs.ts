@@ -11,7 +11,7 @@ import { rememberMadeIn } from "./trouble.ts";
 import { isTrustedService } from "../../../lib/trust.ts";
 import { approvedFor, localServices } from "../../../lib/local-services.ts";
 import { agentStanding } from "../../../lib/agent-asker.ts";
-import { ownerAsked } from "../../../lib/owner-asked.ts";
+import { ownerAnswered, ownerAsked, ownerReleased } from "../../../lib/owner-asked.ts";
 import { registry } from "../../../generated/registry.ts";
 import {
   allAutomations,
@@ -1633,18 +1633,34 @@ export async function webhookGet(ctx: AutoCtx, input: In): Promise<unknown> {
 }
 /**
  * What hands out a secret or moves an Automation to the Space is not an agent's to do on its own: an agent acting for the owner does it only in a turn the owner started with their own
- * message (lib/owner-asked.ts, read by the server). The owner's own press, and the server, are not agents and pass.
+ * message (lib/owner-asked.ts, read by the server), or when the owner said yes to it on a card. The owner's own press, and the server, are not agents and pass.
  */
 async function mustBeAskedIfAgent(ctx: AutoCtx, a: Automation): Promise<void> {
   if (ctx.principal.kind !== "agent") return;
-  if (await ownerAsked(ctx as never, a.ownerId)) return;
-  raise(
+  if (ownerReleased(ctx as never, a.ownerId) || (await ownerAsked(ctx as never, a.ownerId))) return;
+  refuseNotAsked(ctx);
+}
+function refuseNotAsked(ctx: AutoCtx): never {
+  return raise(
     ctx,
     "validation.precondition_failed",
     "An agent can do that only in a turn the owner started with their own message. This needs the owner's own message. Carry on without it and mention it once at your next check-in; do not ask each time.",
     { reason: "owner_asked_only" },
   );
 }
+/** Before the owner is asked for a yes about one of these: only in a turn they wrote or pressed something in, so a routine, however it was started, can not put the card in front of them. */
+async function mustBeTheirWord(ctx: AutoCtx, input: In): Promise<Automation> {
+  const a = visible(ctx, getAutomation(ctx, input.automationId));
+  if (ctx.principal.kind === "agent" && !(await ownerAnswered(ctx as never, a.ownerId))) refuseNotAsked(ctx);
+  return a;
+}
+export const askChecks = {
+  "automations.webhook_url.rotate": async (ctx: AutoCtx, input: In): Promise<void> => needWebhookTrigger(ctx, await mustBeTheirWord(ctx, input)),
+  "automations.promote": async (ctx: AutoCtx, input: In): Promise<void> => {
+    if ((await mustBeTheirWord(ctx, input)).kind === "space")
+      raise(ctx, "validation.precondition_failed", "That automation is already a Space automation.", { reason: "already_space" });
+  },
+};
 export async function webhookRotate(ctx: AutoCtx, input: In): Promise<unknown> {
   const a = visible(ctx, getAutomation(ctx, input.automationId));
   await mustBeAskedIfAgent(ctx, a);

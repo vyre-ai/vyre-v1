@@ -22,7 +22,9 @@ test("a stopped agent is told to the chat's lead first, and to a person only aft
   s.h.advance(2 * MIN);
   assert.deepEqual(await s.sweep(), ["tsk_t1"]);
   assert.equal(people(s).length, 1);
-  assert.match(String(people(s)[0]!.input.summary), /stopped 62 minutes ago/);
+  // the words carry no count of minutes, which is wrong by the time somebody reads them: the card says when, from the note
+  assert.doesNotMatch(String(people(s)[0]!.input.summary), /\d+ minutes/);
+  assert.deepEqual(people(s)[0]!.input.notes, { thread: "thr_t1", "baton.stopped_at": String(s.h.ctx.now() - 62 * MIN) });
   s.h.advance(60 * MIN);
   await s.sweep();
   assert.equal(told(s).length, 1, "the lead is told once");

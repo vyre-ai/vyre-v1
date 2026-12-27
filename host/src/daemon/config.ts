@@ -236,7 +236,9 @@ export interface DaemonInfo {
  */
 const OPENED_BY = "opened by vyre 2";
 export function leaveWord(p: DaemonPaths, pid: number = process.pid): void {
-  fs.writeFileSync(p.pid, `${pid}\n${OPENED_BY}\n`);
+  const word = `${pid}\n${OPENED_BY}\n`;
+  if (fs.existsSync(p.pid) && fs.readFileSync(p.pid, "utf8") === word) return; // writing over a file can wait for the disk, and a start comes here three times
+  fs.writeFileSync(p.pid, word);
 }
 export function hasWord(p: DaemonPaths): boolean {
   try {

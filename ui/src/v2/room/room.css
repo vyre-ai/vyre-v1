@@ -308,6 +308,9 @@
 .v2-room .rm-unled { display: flex; flex-direction: column; align-items: flex-end; margin: -14px 0 22px; }
 .v2-room .rm-unled .ql { min-height: 28px; padding: 0 2px; font-size: 13px; color: var(--ink3); text-align: right; }
 .v2-room .rm-unled .ql:hover, .v2-room .rm-unled .ql[aria-expanded="true"] { color: var(--ink); }
+.v2-room .rm-shorter { display: flex; justify-content: flex-end; }
+.v2-room .rm-shorter .ql { min-height: 28px; padding: 0 2px; font-size: 13px; color: var(--ink2); }
+.v2-room .rm-shorter .ql:hover { color: var(--ink); }
 .v2-room .rm-absent { flex-direction: row; justify-content: flex-end; align-items: center; gap: 8px; font-size: 13px; color: var(--ink3); }
 .v2-room .rm-absent .ql { color: var(--ink); font-weight: 600; }
 .v2-room .rm-pop.here { position: static; margin-top: 6px; max-width: 100%; max-height: 260px; overflow-y: auto; }

@@ -1,6 +1,7 @@
 // The phone: the whole app in one column. This slice draws Home (the top line, one card per project with the question that waits, the composer). Further screens arrive as views of this same surface.
 
 
+import { readShorter } from '../shorter.ts';
 import { growField } from '../grow-field.ts';
 import { findPage } from './chat-find.ts';
 import { fileLines } from '../shell/file-line.ts';
@@ -75,6 +76,19 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
   } });
   const files = fileLines({ get ctx() { return ctx; }, renderWall: () => render() });
   const askShown = (e: Element | null): string => e?.closest('.ak')?.querySelector('.ak-bar [data-id]')?.getAttribute('data-id') ?? '';
+  /** the chat already looked at for an agent to be offered a shorter name */
+  let shortFor = '';
+  const offerShorter = (v: string): void => {
+    const t = v === 'thread' ? D.thread : null;
+    if (!t || t.thread.id === shortFor || !Object.keys(D.people.names).length) return;
+    const at = (shortFor = t.thread.id);
+    const known = Object.entries(D.people.names).map(([id, name]) => ({ id, name, agent: id.startsWith('agt_'), closed: !!D.people.closed?.includes(id) }));
+    void readShorter({ agent: (id) => ctx.data.get('phone.agentRow', { id }), role: () => ctx.data.get('phone.role', {}) }, known, t.thread.who, D.people.me).then((found) => {
+      if (!alive || shortFor !== at) return;
+      u.shorter = found ? { ...found, thread: at } : null;
+      if (found) render();
+    });
+  };
   const render = (): void => {
     if (!alive || gate.wait()) return;
     const v = view();
@@ -155,6 +169,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     const s = el.querySelector('.scr, .at, .ak-body');
     if (s) s.scrollTop = v === 'thread' && end ? s.scrollHeight : askShown(s) === asked ? keep : 0;
     spot.drawn(chat?.thread.id ?? '');
+    offerShorter(v);
     const vf = (globalThis as unknown as { VyFaces?: { scan?: (e: HTMLElement) => void } }).VyFaces;
     vf?.scan?.(el);
   };

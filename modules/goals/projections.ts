@@ -7,7 +7,7 @@ import { cronAt, instantOfWall, nextCron, zoneNamed } from "../../lib/clock.ts";
 import { isHostService, isOwnPress, isTrustedService } from "../../lib/trust.ts";
 import { whoToken } from "../../lib/words/time.ts";
 import { offsetMinAt, partsIn } from "../../lib/zones.ts";
-import { ownerAsked, type AskedBy } from "../../lib/owner-asked.ts";
+import { ownerAsked, ownerReleased, type AskedBy } from "../../lib/owner-asked.ts";
 
 export type Status = "draft" | "planning" | "active" | "waiting" | "stuck" | "paused" | "done" | "missed" | "stopped";
 export type Ended = "done" | "missed" | "stopped";
@@ -501,16 +501,20 @@ export const rememberAsked = (ctx: object, asked: AskedBy | undefined): void => 
 };
 /**
  * The owner's controls: Pause, Resume, Stop, Edit, Extend. The owner, a Space admin, the server, or an agent acting for the owner in a turn the owner started with their own message
- * (lib/owner-asked.ts, read by the server). Answers the asking message when that is why it was allowed, so the change can be logged with it. Saying a goal is done stays the owner's press.
+ * (lib/owner-asked.ts, read by the server), or after the owner's yes on the card that asked for exactly this. Answers the asking message when that is why it was allowed, so the change can be logged with it. Saying a goal is done stays the owner's press.
  */
 export async function mustControl(ctx: GoalsCtx, g: Goal): Promise<AskedBy | undefined> {
   askedTurn.delete(ctx);
-  if (isOwner(ctx, g) || isSystem(ctx) || isAdmin(ctx)) return undefined;
+  if (isOwner(ctx, g) || isSystem(ctx) || isAdmin(ctx) || ownerReleased(ctx, g.owner)) return undefined;
   const asked = await ownerAsked(ctx, g.owner);
   if (asked) {
     askedTurn.set(ctx, asked);
     return asked;
   }
+  refuseNotOwner(ctx);
+}
+/** What an agent hears that the owner did not ask. */
+export function refuseNotOwner(ctx: GoalsCtx): never {
   raise(
     ctx,
     "validation.precondition_failed",

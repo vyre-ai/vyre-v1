@@ -166,6 +166,14 @@ function leadIsNotTheirs(ctx: ChatCtx, t: ThreadRec): boolean {
   return typeof authorize === "function" && authorize({ perm: null, level: "manage" }, over).effect !== "allow";
 }
 
+/** Does the caller manage the channel or the project this thread belongs to? Asked there and not on the thread, which takes that on only a moment after it starts. */
+export function managesAbove(ctx: ChatCtx, t: ThreadRec): boolean {
+  const over = governs(ctx, t);
+  const { authorize } = ctx as ChatCtx & { authorize?: (action: { perm: null; level: string }, resource: { type: string; id: string }) => { effect?: string } };
+  if (over === undefined || typeof authorize !== "function") return false;
+  return over.type === "channel" ? mayGovernChannel(ctx, over.id) : authorize({ perm: null, level: "manage" }, over).effect === "allow";
+}
+
 const whoChooses = (t: ThreadRec): string =>
   t.kind === "channel" ? "Only somebody who manages this chat" : "Only whoever started this thread, or somebody who manages the chat it belongs to,";
 

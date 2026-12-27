@@ -26,7 +26,8 @@ async function open(o: { manages?: boolean; here?: string[]; unknown?: boolean; 
     }
     return null;
   };
-  const act = async (name: string, input: unknown): Promise<unknown> => (writes.push({ name, input }), here.push('agt_clara'), {});
+  // marking the open chat as read adds nobody: it is not one of the writes this file is about
+  const act = async (name: string, input: unknown): Promise<unknown> => (name === 'room.seen' ? {} : (writes.push({ name, input }), here.push('agt_clara'), {}));
   const data = { get, act, watch: () => () => {} };
   const D = emptyData();
   const ctx = { id: 'c:th1', data, now: () => 0 };

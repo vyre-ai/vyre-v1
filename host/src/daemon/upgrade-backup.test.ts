@@ -15,11 +15,11 @@ const folder = (files: Record<string, string> = {}): string => {
 };
 const old = (): string => folder({ "modules.db": "m".repeat(1000), "modules.db-wal": "w".repeat(50), "events.db": "e".repeat(500), "seal.key": "k", "blob.bin": "not a database" });
 
-test("a folder with no Space in it needs no copy, and one that is already current needs none", () => {
+test("a folder with no Space in it needs no copy, and one that is already current needs none", async () => {
   const fresh = folder();
   assert.deepEqual(backupBeforeUpgrade(fresh, T0), { from: 0, to: DATA_FORMAT, made: false, why: "a new data folder, nothing to keep" });
   const current = old();
-  markDataFormat(current, T0);
+  await markDataFormat(current, T0);
   assert.equal(backupBeforeUpgrade(current, T0).made, false);
 });
 
@@ -80,11 +80,11 @@ test("the copy gets its good name only when all of it is on the disk itself, and
   assert.deepEqual(order.slice(at + 1), ["backups", ""]);
 });
 
-test("the mark moves forward after a clean start and never backwards", () => {
+test("the mark moves forward after a clean start and never backwards", async () => {
   const root = old();
-  markDataFormat(root, T0);
+  await markDataFormat(root, T0);
   assert.equal(readDataFormat(root), DATA_FORMAT);
-  markDataFormat(root, T0 + 1, 1);
+  await markDataFormat(root, T0 + 1, 1);
   assert.equal(readDataFormat(root), DATA_FORMAT);
 });
 
@@ -111,10 +111,10 @@ const realFolder = (): string => {
   return root;
 };
 
-test("a rollback without the restore: an older release wrote to the folder after this one stopped, so the next upgrade copies it afresh", () => {
+test("a rollback without the restore: an older release wrote to the folder after this one stopped, so the next upgrade copies it afresh", async () => {
   const root = realFolder();
   const first = backupBeforeUpgrade(root, T0);
-  markDataFormat(root, T0);
+  await markDataFormat(root, T0);
   markCleanStop(root, T0 + 1);
   assert.equal(readDataFormat(root), DATA_FORMAT, "nobody wrote since: still format 2");
   assert.equal(backupBeforeUpgrade(root, T0 + 2).made, false);
@@ -126,10 +126,10 @@ test("a rollback without the restore: an older release wrote to the folder after
   assert.equal(listPreUpgradeCopies(root).length, 2);
 });
 
-test("a log that grew while this release was running, or that it did not stop cleanly, is never taken for a rollback", () => {
+test("a log that grew while this release was running, or that it did not stop cleanly, is never taken for a rollback", async () => {
   const root = realFolder();
   backupBeforeUpgrade(root, T0);
-  markDataFormat(root, T0);
+  await markDataFormat(root, T0);
   withHead(root, 99);
   assert.equal(readDataFormat(root), DATA_FORMAT);
 });
@@ -163,7 +163,7 @@ test("a copy goes after 30 days, and sooner when someone was erased after it was
 test("when an erase starts every copy is removed at once, and a folder with none is left alone", async () => {
   const root = old();
   backupBeforeUpgrade(root, T0);
-  markDataFormat(root, T0);
+  await markDataFormat(root, T0);
   assert.equal(listPreUpgradeCopies(root).length, 1);
   assert.equal((await removeAllPreUpgradeCopies(root)).length, 1);
   assert.equal(listPreUpgradeCopies(root).length, 0);
@@ -182,7 +182,7 @@ test("the 30 days count from the stamp in the folder's name, not from when the f
   assert.equal(prunePreUpgradeCopies(root, T0 + 31 * 86_400_000, 0).length, 1, "31 days after the stamp it goes though the folder was touched today");
 });
 
-test("RESTORE.txt tells the person to delete the copy folder after restoring from it, so no second copy of the data and keys stays", () => {
+test("RESTORE.txt tells the person to delete the copy folder after restoring from it, so no second copy of the data and keys stays", async () => {
   const root = old();
   const r = backupBeforeUpgrade(root, T0);
   const text = fs.readFileSync(path.join(r.dir!, "RESTORE.txt"), "utf8");
@@ -199,11 +199,11 @@ const olderWorked = (root: string, head: number, end: "stopped" | "killed" = "st
   else fs.rmSync(path.join(root, "vyred.pid"), { force: true });
 };
 // one start of a server, as daemon.ts does it: the copy, the mark that it is open, what it writes to the log, and how it ends
-const start = (root: string, at: number, head: number, end: "clean" | "failed" | "killed" | "up"): ReturnType<typeof backupBeforeUpgrade> => {
+const start = async (root: string, at: number, head: number, end: "clean" | "failed" | "killed" | "up"): Promise<ReturnType<typeof backupBeforeUpgrade>> => {
   const r = backupBeforeUpgrade(root, at);
   markOpening(root, at);
   withHead(root, head);
-  if (end === "clean" || end === "up") markDataFormat(root, at);
+  if (end === "clean" || end === "up") await markDataFormat(root, at);
   if (end === "up") writeInfo(pathsFor(root), { pid: 1, url: "", port: 1, roles: ["space"], space: null, version: "2", startedAt: at });
   if (end === "clean" || end === "failed") {
     markCleanStop(root, at);
@@ -212,82 +212,82 @@ const start = (root: string, at: number, head: number, end: "clean" | "failed" |
   return r;
 };
 
-test("a start that writes to the log and then fails is not taken for an older release: no try makes a copy (Larkin, 26 Dec 2026)", () => {
+test("a start that writes to the log and then fails is not taken for an older release: no try makes a copy (Larkin, 26 Dec 2026)", async () => {
   const root = realFolder();
-  start(root, T0, 20, "clean");
+  await start(root, T0, 20, "clean");
   for (let n = 1; n <= 4; n++) {
-    const r = start(root, T0 + n * 3600_000, 20 + n, "failed");
+    const r = await start(root, T0 + n * 3600_000, 20 + n, "failed");
     assert.equal(r.from, DATA_FORMAT, `try ${n}`);
     assert.equal(r.made, false, `try ${n}`);
   }
   assert.equal(listPreUpgradeCopies(root).length, 1, "only the copy of the upgrade itself");
 });
 
-test("after a start that was cut off, what an older release wrote is copied, once for all the tries that follow, and it is no upgrade", () => {
+test("after a start that was cut off, what an older release wrote is copied, once for all the tries that follow, and it is no upgrade", async () => {
   const root = realFolder();
-  start(root, T0, 20, "clean");
-  assert.equal(start(root, T0 + 3600_000, 20, "killed").made, false);
+  await start(root, T0, 20, "clean");
+  assert.equal((await start(root, T0 + 3600_000, 20, "killed")).made, false);
   olderWorked(root, 30);
-  const kept = start(root, T0 + 2 * 3600_000, 31, "killed");
+  const kept = await start(root, T0 + 2 * 3600_000, 31, "killed");
   assert.equal(kept.made, true);
   assert.equal(kept.from, DATA_FORMAT, "the 30 days of an upgrade do not start again");
   const copy = new DatabaseSync(path.join(kept.dir!, "events.db"), { readOnly: true });
   assert.equal(Number((copy.prepare("SELECT value FROM log_meta WHERE key = 'head_seq'").get() as { value: string }).value), 30);
   copy.close();
-  for (const [n, end] of (["killed", "failed", "killed", "killed"] as const).entries()) assert.equal(start(root, T0 + (3 + n) * 3600_000, 32 + n, end).made, false, `try ${n + 1} after it, ${end}`);
+  for (const [n, end] of (["killed", "failed", "killed", "killed"] as const).entries()) assert.equal((await start(root, T0 + (3 + n) * 3600_000, 32 + n, end)).made, false, `try ${n + 1} after it, ${end}`);
   assert.equal(listPreUpgradeCopies(root).length, 2);
-  start(root, T0 + 9 * 3600_000, 40, "clean");
-  for (let n = 1; n <= 2; n++) assert.equal(start(root, T0 + (9 + n) * 3600_000, 40 + n, "clean").made, false, "after a good start nothing is in doubt");
-  start(root, T0 + 12 * 3600_000, 43, "killed");
-  assert.equal(start(root, T0 + 13 * 3600_000, 44, "killed").made, false, "it wrote to the log itself");
+  await start(root, T0 + 9 * 3600_000, 40, "clean");
+  for (let n = 1; n <= 2; n++) assert.equal((await start(root, T0 + (9 + n) * 3600_000, 40 + n, "clean")).made, false, "after a good start nothing is in doubt");
+  await start(root, T0 + 12 * 3600_000, 43, "killed");
+  assert.equal((await start(root, T0 + 13 * 3600_000, 44, "killed")).made, false, "it wrote to the log itself");
   olderWorked(root, 50, "killed");
-  assert.equal(start(root, T0 + 14 * 3600_000, 51, "clean").made, true, "a later cut start, and the older release after it");
+  assert.equal((await start(root, T0 + 14 * 3600_000, 51, "clean")).made, true, "a later cut start, and the older release after it");
 });
 
-test("each time people work in an older release between two starts that were cut off, that work gets a copy of its own", () => {
+test("each time people work in an older release between two starts that were cut off, that work gets a copy of its own", async () => {
   const root = realFolder();
-  start(root, T0, 20, "clean");
-  start(root, T0 + 3600_000, 20, "killed");
+  await start(root, T0, 20, "clean");
+  await start(root, T0 + 3600_000, 20, "killed");
   for (const [n, end] of (["stopped", "killed", "stopped"] as const).entries()) {
     olderWorked(root, 30 + 10 * n, end);
-    assert.equal(start(root, T0 + (2 + 2 * n) * 3600_000, 31 + 10 * n, "killed").made, true, `round ${n + 1}, the older release ${end}`);
-    assert.equal(start(root, T0 + (3 + 2 * n) * 3600_000, 32 + 10 * n, "killed").made, false, `round ${n + 1}, the next try`);
+    assert.equal((await start(root, T0 + (2 + 2 * n) * 3600_000, 31 + 10 * n, "killed")).made, true, `round ${n + 1}, the older release ${end}`);
+    assert.equal((await start(root, T0 + (3 + 2 * n) * 3600_000, 32 + 10 * n, "killed")).made, false, `round ${n + 1}, the next try`);
   }
 });
 
-test("after a rollback: an upgrade that was cut off, work in the older release, the upgrade again: the copy holds that work", () => {
+test("after a rollback: an upgrade that was cut off, work in the older release, the upgrade again: the copy holds that work", async () => {
   const root = realFolder();
-  start(root, T0, 11, "clean");
+  await start(root, T0, 11, "clean");
   olderWorked(root, 12);
-  assert.equal(start(root, T0 + 3600_000, 13, "killed").made, true);
-  assert.equal(start(root, T0 + 2 * 3600_000, 14, "killed").made, false);
+  assert.equal((await start(root, T0 + 3600_000, 13, "killed")).made, true);
+  assert.equal((await start(root, T0 + 2 * 3600_000, 14, "killed")).made, false);
   olderWorked(root, 30);
-  assert.equal(start(root, T0 + 3 * 3600_000, 31, "killed").made, true);
+  assert.equal((await start(root, T0 + 3 * 3600_000, 31, "killed")).made, true);
 });
 
-test("a first upgrade that fails night after night, with the older release running by day, keeps one copy and not one for each night", () => {
+test("a first upgrade that fails night after night, with the older release running by day, keeps one copy and not one for each night", async () => {
   const root = realFolder();
-  assert.equal(start(root, T0, 11, "failed").made, true);
+  assert.equal((await start(root, T0, 11, "failed")).made, true);
   for (let n = 1; n <= 4; n++) {
     olderWorked(root, 10 * (n + 1));
-    assert.equal(start(root, T0 + n * 86_400_000, 10 * (n + 1) + 1, n % 2 ? "killed" : "failed").made, false, `night ${n + 1}`);
+    assert.equal((await start(root, T0 + n * 86_400_000, 10 * (n + 1) + 1, n % 2 ? "killed" : "failed")).made, false, `night ${n + 1}`);
   }
   assert.equal(listPreUpgradeCopies(root).length, 1);
 });
 
-test("the power goes while the server is up, and people go back to the older release: their work is copied at the next start, once", () => {
+test("the power goes while the server is up, and people go back to the older release: their work is copied at the next start, once", async () => {
   for (const end of ["stopped", "killed"] as const) {
     const root = realFolder();
-    start(root, T0, 20, "clean");
-    start(root, T0 + 3600_000, 20, "up");
+    await start(root, T0, 20, "clean");
+    await start(root, T0 + 3600_000, 20, "up");
     withHead(root, 50);
-    assert.equal(start(root, T0 + 2 * 3600_000, 50, "up").made, false, "only the power went");
+    assert.equal((await start(root, T0 + 2 * 3600_000, 50, "up")).made, false, "only the power went");
     olderWorked(root, 60, end);
-    const r = start(root, T0 + 3 * 3600_000, 61, "killed");
+    const r = await start(root, T0 + 3 * 3600_000, 61, "killed");
     assert.equal(r.made, true, end);
     assert.equal(r.from, DATA_FORMAT, "the 30 days of an upgrade do not start again");
     assert.match(fs.readFileSync(path.join(r.dir!, "RESTORE.txt"), "utf8"), /before a newer release opened it again/, "the note does not say it was the first time");
-    assert.equal(start(root, T0 + 4 * 3600_000, 62, "up").made, false, "once");
+    assert.equal((await start(root, T0 + 4 * 3600_000, 62, "up")).made, false, "once");
     assert.equal("copy" in JSON.parse(fs.readFileSync(path.join(root, "data-format"), "utf8")), false, "it came up: the copy is not of an unfinished upgrade any more");
   }
 });
@@ -299,21 +299,21 @@ test("a folder a beta before this one left has no word in it: that alone makes n
   assert.equal(backupBeforeUpgrade(root, T0 + 1).made, false);
 });
 
-test("a good start ends the doubt of the one that was cut off, also when nothing was written", () => {
+test("a good start ends the doubt of the one that was cut off, also when nothing was written", async () => {
   const root = realFolder();
-  start(root, T0, 20, "clean");
-  start(root, T0 + 1, 20, "killed");
+  await start(root, T0, 20, "clean");
+  await start(root, T0 + 1, 20, "killed");
   backupBeforeUpgrade(root, T0 + 2);
   markOpening(root, T0 + 2);
-  markDataFormat(root, T0 + 2);
+  await markDataFormat(root, T0 + 2);
   withHead(root, 50); // it runs, people work, and the power goes
   assert.equal(backupBeforeUpgrade(root, T0 + 3).made, false);
 });
 
-test("no room for a copy that is wanted only because a start was cut off: the server starts all the same and says so", (t) => {
+test("no room for a copy that is wanted only because a start was cut off: the server starts all the same and says so", async (t) => {
   const root = realFolder();
-  start(root, T0, 20, "clean");
-  start(root, T0 + 3600_000, 21, "killed");
+  await start(root, T0, 20, "clean");
+  await start(root, T0 + 3600_000, 21, "killed");
   olderWorked(root, 30);
   const full = t.mock.method(fs, "statfsSync", () => ({ bavail: 1, bsize: 1 }));
   const r = backupBeforeUpgrade(root, T0 + 2 * 3600_000);
@@ -326,85 +326,85 @@ test("no room for a copy that is wanted only because a start was cut off: the se
   assert.equal(listPreUpgradeCopies(root).length, 1);
 });
 
-test("people restore an older backup in the older release and work there, so the log is shorter than this release left it: that work is copied, once", () => {
+test("people restore an older backup in the older release and work there, so the log is shorter than this release left it: that work is copied, once", async () => {
   for (const end of ["clean", "killed"] as const) {
     const root = realFolder();
-    start(root, T0, 20, "clean");
-    start(root, T0 + 3600_000, 40, "clean");
-    if (end === "killed") start(root, T0 + 2 * 3600_000, 40, "killed");
+    await start(root, T0, 20, "clean");
+    await start(root, T0 + 3600_000, 40, "clean");
+    if (end === "killed") await start(root, T0 + 2 * 3600_000, 40, "killed");
     olderWorked(root, 15);
-    const r = start(root, T0 + 3 * 3600_000, 16, "killed");
+    const r = await start(root, T0 + 3 * 3600_000, 16, "killed");
     assert.equal(r.made, true, end);
     assert.equal(r.from, DATA_FORMAT, "the 30 days of an upgrade do not start again");
-    for (let n = 1; n <= 3; n++) assert.equal(start(root, T0 + (3 + n) * 3600_000, 16 + n, n === 2 ? "failed" : "clean").made, false, `${end}, start ${n} after it`);
+    for (let n = 1; n <= 3; n++) assert.equal((await start(root, T0 + (3 + n) * 3600_000, 16 + n, n === 2 ? "failed" : "clean")).made, false, `${end}, start ${n} after it`);
   }
 });
 
-test("the older release was opened and nothing was written there: no copy", () => {
+test("the older release was opened and nothing was written there: no copy", async () => {
   const root = realFolder();
-  start(root, T0, 20, "clean");
+  await start(root, T0, 20, "clean");
   olderWorked(root, 20);
-  assert.equal(start(root, T0 + 3600_000, 20, "killed").made, false);
+  assert.equal((await start(root, T0 + 3600_000, 20, "killed")).made, false);
   olderWorked(root, 20);
-  assert.equal(start(root, T0 + 2 * 3600_000, 20, "clean").made, false);
+  assert.equal((await start(root, T0 + 2 * 3600_000, 20, "clean")).made, false);
 });
 
-test("no room for the copy, and that start fails by itself: the doubt stays, and the copy is made once there is room", (t) => {
+test("no room for the copy, and that start fails by itself: the doubt stays, and the copy is made once there is room", async (t) => {
   for (const before of ["killed", "up"] as const) {
     const root = realFolder();
-    start(root, T0, 20, "clean");
-    start(root, T0 + 3600_000, 20, before);
+    await start(root, T0, 20, "clean");
+    await start(root, T0 + 3600_000, 20, before);
     olderWorked(root, 30);
     const full = t.mock.method(fs, "statfsSync", () => ({ bavail: 1, bsize: 1 }));
-    for (let n = 2; n <= 3; n++) assert.equal(start(root, T0 + n * 3600_000, 30, "failed").skipped, true, `${before}, try ${n}`);
+    for (let n = 2; n <= 3; n++) assert.equal((await start(root, T0 + n * 3600_000, 30, "failed")).skipped, true, `${before}, try ${n}`);
     full.mock.restore();
-    assert.equal(start(root, T0 + 4 * 3600_000, 30, "failed").made, true, before);
-    assert.equal(start(root, T0 + 5 * 3600_000, 31, "clean").made, false, "once");
+    assert.equal((await start(root, T0 + 4 * 3600_000, 30, "failed")).made, true, before);
+    assert.equal((await start(root, T0 + 5 * 3600_000, 31, "clean")).made, false, "once");
   }
 });
 
-test("a beta before this one was cut off: the first good start leaves the word, so work in the older release after it is copied", () => {
+test("a beta before this one was cut off: the first good start leaves the word, so work in the older release after it is copied", async () => {
   const root = realFolder();
   fs.writeFileSync(path.join(root, "data-format"), JSON.stringify({ format: DATA_FORMAT, at: T0 }));
   fs.writeFileSync(path.join(root, "vyred.pid"), "4242\n");
-  assert.equal(start(root, T0 + 1, 20, "up").made, false);
+  assert.equal((await start(root, T0 + 1, 20, "up")).made, false);
   olderWorked(root, 30);
-  assert.equal(start(root, T0 + 3600_000, 31, "up").made, true);
+  assert.equal((await start(root, T0 + 3600_000, 31, "up")).made, true);
 });
 
-test("after a rollback the new upgrade makes one copy, and every failed try after it uses that one", () => {
+test("after a rollback the new upgrade makes one copy, and every failed try after it uses that one", async () => {
   for (const end of ["failed", "killed"] as const) {
     const root = realFolder();
-    start(root, T0, 20, "clean");
+    await start(root, T0, 20, "clean");
     withHead(root, 30); // the older release wrote
-    const first = start(root, T0 + 3600_000, 31, end);
+    const first = await start(root, T0 + 3600_000, 31, end);
     assert.equal(first.made, true);
     for (let n = 2; n <= 4; n++) {
-      const r = start(root, T0 + n * 3600_000, 30 + n, end);
+      const r = await start(root, T0 + n * 3600_000, 30 + n, end);
       assert.equal(r.from, 1, "still an upgrade that has not finished");
       assert.equal(r.made, false, `${end}, try ${n}`);
       assert.equal(r.dir, first.dir);
     }
     assert.equal(listPreUpgradeCopies(root).length, 2);
-    start(root, T0 + 9 * 3600_000, 40, "clean");
+    await start(root, T0 + 9 * 3600_000, 40, "clean");
     assert.equal(readDataFormat(root), DATA_FORMAT);
   }
 });
 
-test("an older release that writes after a failed start is still seen, and its work gets a copy of its own", () => {
+test("an older release that writes after a failed start is still seen, and its work gets a copy of its own", async () => {
   const root = realFolder();
-  start(root, T0, 20, "clean");
-  start(root, T0 + 3600_000, 21, "failed");
+  await start(root, T0, 20, "clean");
+  await start(root, T0 + 3600_000, 21, "failed");
   withHead(root, 30);
-  const again = start(root, T0 + 2 * 3600_000, 31, "failed");
+  const again = await start(root, T0 + 2 * 3600_000, 31, "failed");
   assert.equal(again.made, true);
   withHead(root, 40); // back to the older release once more, after the upgrade failed
-  assert.equal(start(root, T0 + 3 * 3600_000, 41, "failed").made, true);
+  assert.equal((await start(root, T0 + 3 * 3600_000, 41, "failed")).made, true);
 });
 
-test("a log that can not be read at the stop leaves no length behind that the next start would take for a rollback", () => {
+test("a log that can not be read at the stop leaves no length behind that the next start would take for a rollback", async () => {
   const root = realFolder();
-  start(root, T0, 20, "clean");
+  await start(root, T0, 20, "clean");
   markOpening(root, T0 + 1);
   fs.renameSync(path.join(root, "events.db"), path.join(root, "aside"));
   fs.writeFileSync(path.join(root, "events.db"), "not a database");

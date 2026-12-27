@@ -185,6 +185,7 @@ export const sample: SampleSet = {
     return { threadId: id, title: Object.values(T.list).flat().find((t) => t.id === id)?.n ?? '', members: [] };
   },
   'phone.retry': () => ({ ok: true }),
+  'phone.goal': () => ({}),
   'phone.goalStart': () => ({ ok: true }),
   'phone.goalExtend': () => undefined,
   'phone.goalClose': () => undefined,
@@ -196,6 +197,8 @@ export const sample: SampleSet = {
     void input;
     return { ...home, cards };
   },
+  // the sample Home counts mail, which its own card holds
+  'phone.unread': () => null,
   'phone.away': (input): Away => ((awayOn || !!(input as { away?: boolean } | undefined)?.away) ? { away: true, since: '14:20' } : { away: false }),
   'phone.catchup': (): CatchUpT | null => (catchRead ? null : catchup()),
   'phone.clearAway': (_i, h) => {

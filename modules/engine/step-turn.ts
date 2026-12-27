@@ -84,7 +84,12 @@ const PERSON_CAUSES: ReadonlySet<string> = new Set([
   "engine.signin_missing",
   "engine.signin_unopenable",
 ]);
+/** The Vault refused the key when the request was about to go out: said as that, since the provider was never asked. */
+const KEY_REFUSED = "permission.no_grant";
+const KEY_REFUSED_WORDS =
+  "This step is not allowed to use its AI key. Ask the person who manages the key to share it again, or choose another key.";
 const personWords = (code: string): string | undefined => {
+  if (code === KEY_REFUSED) return KEY_REFUSED_WORDS;
   if (!PERSON_CAUSES.has(code)) return undefined;
   const w = failureWhy(code);
   return `${w.what} ${w.fix}`;
@@ -96,6 +101,7 @@ const codeOfDriver = (code: string): { code: string; retryable: boolean } => {
     code === "auth.expired" ||
     code === "engine.no_account" ||
     code === "engine.account_unsupported" ||
+    code === KEY_REFUSED ||
     PERSON_CAUSES.has(code)
   )
     return { code: "provider.auth_failed", retryable: false };

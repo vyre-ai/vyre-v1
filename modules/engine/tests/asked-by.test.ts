@@ -252,3 +252,49 @@ test("a database from rc.26 (every engine table, no typed-message table) is brou
   assert.doesNotThrow(() => ensure(again));
   assert.deepEqual(h.rows("SELECT message_id FROM engine_typed_message"), [], "the table is back");
 });
+
+/** An answer the person pressed: theirs, but not their own words. */
+const press = (h: ReturnType<typeof harness>, id: string, seq: number, who = PERSON): void => {
+  say(h, id, seq, "person", who, 1000, false);
+  h.ctx.db.run("INSERT INTO engine_pressed_message (message_id, thread_id, at) VALUES (?, ?, ?)", id, T, 1000);
+};
+
+test("a pressed answer is nobody's order, and names who answered", () => {
+  const h = harness();
+  press(h, "msg_p", 1);
+  run(h, { kind: "message", messageId: "msg_p", from: PERSON });
+  const out = H["engine.turn.asked_by"](agentCtx(h), {});
+  assert.deepEqual(out, { kind: "message", routine: false, answeredBy: PERSON });
+  assert.deepEqual(contractErrors("engine.turn.asked_by", "out", out), []);
+});
+
+test("nobody answered when the line was posted in their name, somebody else sent it, or it is a routine or a wake", () => {
+  const cases: Array<(h: ReturnType<typeof harness>) => void> = [
+    (h) => (say(h, "msg_p", 1, "person", PERSON, 1000, false), run(h, { kind: "message", messageId: "msg_p", from: PERSON })),
+    (h) => (press(h, "msg_p", 1, OTHER), run(h, { kind: "message", messageId: "msg_p", from: PERSON })),
+    (h) => (say(h, "msg_p", 1, "agent", "agt_else"), run(h, { kind: "message", messageId: "msg_p", from: PERSON })),
+    (h) => (press(h, "msg_p", 1), run(h, { kind: "message", messageId: "msg_p", from: PERSON, routine: true })),
+    (h) => (press(h, "msg_p", 1), run(h, { kind: "wake", messageId: "msg_p", from: PERSON })),
+  ];
+  for (const [i, make] of cases.entries()) {
+    const h = harness();
+    make(h);
+    const out = H["engine.turn.asked_by"](agentCtx(h), {}) as { askedBy?: unknown; answeredBy?: unknown };
+    assert.equal(out.askedBy, undefined, `${i}`);
+    assert.equal(out.answeredBy, undefined, `${i}`);
+  }
+});
+
+test("a pressed answer read together with somebody else's message answers for nobody", () => {
+  for (const [who, answered] of [[OTHER, undefined], [PERSON, PERSON]] as const) {
+    const h = harness();
+    say(h, "msg_w", 1, "person", who);
+    press(h, "msg_p", 2);
+    const line = (messageId: string, from: string): number =>
+      H["engine.turn.enqueue"](h.server, { threadId: T, agentId: A, kind: "message", messageId, from }).qseq;
+    const waited = line("msg_w", who);
+    const q = run(h, { kind: "message", messageId: "msg_p", from: PERSON });
+    h.ctx.db.run("UPDATE engine_thread_queue SET state = 'consumed', folded_into = ? WHERE qseq = ?", q, waited);
+    assert.equal((H["engine.turn.asked_by"](agentCtx(h), {}) as { answeredBy?: string }).answeredBy, answered);
+  }
+});

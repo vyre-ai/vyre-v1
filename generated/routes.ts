@@ -18289,7 +18289,7 @@ const routes3: Route[] = [
     "risk": "medium",
     "offline": null,
     "teamOnly": false,
-    "gate": null
+    "gate": "authority"
   },
   {
     "method": "POST",
@@ -18379,7 +18379,7 @@ const routes3: Route[] = [
     "risk": "medium",
     "offline": null,
     "teamOnly": false,
-    "gate": null
+    "gate": "authority"
   },
   {
     "method": "POST",
@@ -18541,7 +18541,7 @@ const routes3: Route[] = [
     "risk": "medium",
     "offline": null,
     "teamOnly": false,
-    "gate": null
+    "gate": "authority"
   },
   {
     "method": "POST",
@@ -18739,7 +18739,7 @@ const routes3: Route[] = [
     "risk": "medium",
     "offline": null,
     "teamOnly": false,
-    "gate": null
+    "gate": "authority"
   },
   {
     "method": "POST",

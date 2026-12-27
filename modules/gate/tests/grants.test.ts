@@ -1102,3 +1102,34 @@ test("a pressed option orders nothing, makes no link known and leaves the outsid
   await says(h, "msg_2", "Email lee@acme.test the offer");
   assert.equal(await granted(take(h, ["lee@acme.test"])), true);
 });
+
+test("a change of mind in the thread below ends the order given in the chat above, typed or pressed", async () => {
+  const thread = ["thr_reply", "thr_chat"];
+  const dana = ["dana@fox.test"];
+  for (const no of ["Do not send it to Dana", "Keep it in the drafts"])
+    for (const how of ["typed", "pressed"] as const) {
+      const h = harness();
+      // the engine asks in the channel, and again in the reply thread the agent answers in
+      for (const t of ["thr_chat", "thr_reply"]) await says(h, "msg_1", "Send the list to dana@fox.test", t);
+      h.advance(1000);
+      if (how === "typed") await says(h, "msg_2", no, "thr_reply");
+      else await presses(h, "msg_2", no, { threadId: "thr_reply" });
+      assert.equal(await granted(take(h, dana, thread)), false, `${no}, ${how}`);
+      assert.equal(await granted(take(h, dana, ["thr_job", ...thread])), false, `${no}, ${how}: nor from a helper's chat under it`);
+      await says(h, "msg_3", "Send the list to dana@fox.test", "thr_reply");
+      assert.equal(await granted(take(h, dana, thread)), true, `${no}, ${how}: ordered again`);
+    }
+});
+
+test("an order above stands when the thread below only says thanks, somebody else speaks there, or the next message above starts other work", async () => {
+  const thread = ["thr_reply", "thr_chat"];
+  const dana = ["dana@fox.test"];
+  for (const next of [["Thanks", "thr_reply", alice], ["Do not send it", "thr_reply", bob], ["What is the weather?", "thr_chat", alice]] as const) {
+    const h = harness();
+    for (const t of ["thr_chat", "thr_reply"]) await says(h, "msg_1", "Send the list to dana@fox.test", t);
+    h.advance(1000);
+    // since: the agent answered in the thread, so it has said nothing in the chat above after the order
+    await h.call("gate.grants.ask", { threadId: next[1], messageId: "msg_2", asked: askedIn(next[0]), ends: endsIn(next[0]), since: 0 }, next[2] as never);
+    assert.equal(await granted(take(h, dana, thread)), true, next[0]);
+  }
+});

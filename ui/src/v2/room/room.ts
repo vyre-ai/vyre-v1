@@ -48,6 +48,7 @@ import { brainAfterSaid, chooseBrain, openAccount, openAi, readBrain } from "./b
 import { readMine } from "./empty.ts";
 import { goOnHere, readCameOver } from "./came-over.ts";
 import { compactNow, readFull } from "./full.ts";
+import { readShorter } from "../shorter.ts";
 import { createLive, rowsOf } from "./turns.ts";
 import { alsoIn, CANNOT_KEEP, deliver, forget, keep, keyFor, letGo, lostFiles, onHeld, onItsWay, pending, resend, said, takeOld, unsent } from "../outbox.ts";
 import type { Unsent } from "../outbox.ts";
@@ -240,6 +241,20 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
     void ctx.data.act("room.seen", { thread: v.thread.id }).catch(() => null);
   }
 
+  /** Whether an agent of the open chat should be offered a shorter name. */
+  async function readShort(id: string): Promise<void> {
+    const c = state.composer;
+    const found = await readShorter(
+      { agent: (a) => ctx.data.get("room.agent", { id: a }), role: () => ctx.data.get("room.role", {}) },
+      [...state.people.values()],
+      [...(state.view?.thread.faces ?? []), c?.lead ?? "", c?.agent ?? ""],
+      state.me,
+    );
+    if (state.view?.thread.id !== id) return;
+    state.shorter = found;
+    if (found) repaint();
+  }
+
   async function loadThread(id: string): Promise<void> {
     const my = ++gen;
     state.live = null;
@@ -289,6 +304,8 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
     void readBrain(ctx.data, state, repaint);
     state.full = null;
     void readFull(ctx.data, state, repaint);
+    state.shorter = null;
+    void readShort(id);
     markSeen();
     spot.read();
     const renamed = followName(ctx, state, id);
@@ -867,6 +884,21 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
       state.picker = { find: state.picker?.find ?? "", all: true };
       focus = "picker";
       return repaint();
+    case "shorter": {
+      const to = state.shorter;
+      if (!to) return;
+      state.shorter = null; // at once: a second press does not rename twice
+      repaint();
+      try {
+        await ctx.data.act("room.rename", { id: to.id, name: to.to });
+      } catch (e) {
+        state.shorter = to;
+        repaint();
+        throw e;
+      }
+      state.people = (await readPeople(ctx.data, project)).people;
+      return repaint();
+    }
     case "compact":
       return compactNow(ctx.data, state, repaint);
     case "came-over":

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { harness, codeOf, reasonOf, fixtureMayUse } from "../fixtures/db.ts";
 import type { Harness } from "../fixtures/db.ts";
 import { alice, bob, create, goodDefinition, node, NOW, MINUTE } from "../fixtures/seed.ts";
-import { webhookSecretMatches } from "../impl.ts";
+import { askChecks, handlers, webhookSecretMatches } from "../impl.ts";
 
 const names = (h: Harness): string[] => h.events.map((e) => e.name);
 async function refused(p: Promise<unknown>, code: string, reason?: string): Promise<void> {
@@ -491,4 +491,30 @@ test("an agent rotates the webhook URL or promotes an Automation only in a turn 
   turn = { kind: "none", routine: false };
   assert.ok((await h.call("automations.webhook_url.rotate", { automationId: hook, confirm: true }, alice)).url);
   await h.call("automations.update", { automationId: hook, name: "Renamed by the agent" }, agent);
+});
+
+test("the owner is asked for a yes only when they wrote or pressed something in this turn, and their yes does it", async () => {
+  let turn: Record<string, unknown> = { kind: "none", routine: false };
+  const h = harness({ calls: { "engine.turn.asked_by": () => turn, "access.share": () => ({}) } });
+  const hook = await mk(h, { definition: { triggers: [{ key: "webhook" }], nodes: [] } });
+  const mine = await mk(h, { name: "To promote" });
+  const plain = await mk(h, { name: "No webhook" });
+  const agent = { id: "agt_dex", kind: "agent" as const, actingFor: alice.id };
+  const check = async (cap: keyof typeof askChecks, automationId: string, over: object = {}): Promise<unknown> =>
+    askChecks[cap]({ ...h.ctxFor(cap, agent as never), ...over } as never, { automationId, confirm: true } as never);
+  const both = [["automations.webhook_url.rotate", hook], ["automations.promote", mine]] as const;
+  // a routine by its time or by Run now, a wake-up, a hand-off, somebody else's press
+  for (const t of [{ kind: "none", routine: false }, { kind: "wake", routine: false }, { kind: "message", routine: true }, { kind: "message", routine: false, answeredBy: bob.id }]) {
+    turn = t;
+    for (const [cap, id] of both) await refused(check(cap, id), "validation.precondition_failed", "owner_asked_only");
+  }
+  turn = { kind: "message", routine: false, answeredBy: alice.id };
+  for (const [cap, id] of both) await check(cap, id);
+  await refused(check("automations.webhook_url.rotate", plain), "validation.precondition_failed", "no_webhook_trigger");
+  // a pressed answer lets the question come; it is not the order itself
+  await refused(h.call("automations.promote", { automationId: mine, confirm: true }, agent), "validation.precondition_failed", "owner_asked_only");
+  const run = async (yes: object): Promise<unknown> => handlers["automations.promote"]!({ ...h.ctxFor("automations.promote", agent as never), ...yes } as never, { automationId: mine, confirm: true } as never);
+  await refused(run({ callerCap: "gate.release", approvedBy: bob.id }), "validation.precondition_failed", "owner_asked_only");
+  await run({ callerCap: "gate.release", approvedBy: alice.id });
+  assert.equal((await get(h, mine)).kind, "space");
 });

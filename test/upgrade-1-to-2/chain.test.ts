@@ -6,6 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { lostTools } from "./chats.ts";
 
 const HERE = import.meta.dirname;
 const CHAIN = fileURLToPath(new URL("./chain.ts", import.meta.url));
@@ -40,7 +41,7 @@ test("the check is green only when every version starts, the last one twice, and
   fs.writeFileSync(path.join(saved, "WITNESS.json"), JSON.stringify({ spaceId: "spc_x", people: { owner: person, priya: person } }));
   const company = path.join(dir, "company.tar.gz");
   execFileSync("tar", ["-C", saved, "-czf", company, "WITNESS.json", "data"]);
-  const chain = (...versions: string[]): number | null => spawnSync(process.execPath, [CHAIN, company, ...versions], { encoding: "utf8" }).status;
+  const chain = (...versions: string[]): number | null => spawnSync(process.execPath, [CHAIN, company, ...versions, "--no-chats"], { encoding: "utf8" }).status;
 
   assert.equal(chain(good, good, good), 0, "all start");
   assert.equal(chain(good, never), 1, "the new version does not start");
@@ -49,6 +50,16 @@ test("the check is green only when every version starts, the last one twice, and
   assert.equal(chain(good, `try:${never}`, never), 1, "and the new version may not");
   assert.equal(chain(good, again), 1, "the new version starts once and not a second time");
   assert.equal(chain(good, closed), 1, "the new version starts, and the request no longer opens");
+});
+
+test("a chat that goes on must keep every tool its AI was told of", () => {
+  const start = (session: string, names: string[], resume: string | null = null) => ({ resume, session, names });
+  assert.deepEqual(lostTools([start("a", ["x", "y"]), start("a", ["x", "y", "z"], "a"), start("b", ["x"])]), [], "more tools, and a new session with fewer, are fine");
+  assert.match(lostTools([start("a", ["x", "y"]), start("a", ["x"], "a")]).join(), /lost 1 of its tools: y/);
+  assert.match(lostTools([start("a", ["x", "y"]), start("b", ["x"], "a")]).join(), /lost 1 of its tools: y/, "also when it goes on under a new session name");
+  assert.match(lostTools([start("a", ["x", "y"]), start("a", ["x", "y"], "a"), start("a", ["y"], "a")]).join(), /lost 1 of its tools: x/, "not only at the first time");
+  assert.equal(lostTools([start("a", ["ERROR no answer"])]).length, 1, "a list that could not be read is no proof");
+  assert.equal(lostTools([start("a", [])]).length, 1, "and neither is an empty one");
 });
 
 test("without the saved companies there is no green", () => {

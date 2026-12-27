@@ -196,7 +196,9 @@ export function installActions(app: App): Actions {
       // the Spaces saved on this device join the list: the Space answers only for itself
       const listed = new Set(S.spaces.map((s) => s.id));
       S.spaces = [...S.spaces, ...(saved ?? []).filter((s) => !s.active && !listed.has(s.id)).map((s) => ({ ...s, here: true }))];
+      S.chatsIn = S.spaces.find((s) => s.chats)?.id ?? S.chatsIn;
       app.renderTop();
+      if (S.chatsIn) app.renderWall(); // the line on Home that says where the old chats are
     });
     const away = soft(app.get("shell.away.state"), null);
     /* what the wall itself shows */
@@ -271,6 +273,8 @@ export function installActions(app: App): Actions {
     app.closeLayers();
     S.openAsk = null;
     S.old = noOldWork();
+    S.chatsIn = "";
+    S.chatsTold = false;
     S.screen = 0;
     await app.load();
   };
@@ -522,6 +526,7 @@ export function installActions(app: App): Actions {
       }
     },
     "recent-open": (b) => app.go({ kind: "chat", id: b.dataset["id"], title: b.dataset["t"], mainOf: b.dataset["p"] }),
+    "see-chat": (b) => app.go({ kind: "chat", id: b.dataset["id"] }),
     "open-project": (b) => app.go({ kind: "project", id: b.dataset["id"] }),
     "open-card": (b) => app.go({ kind: "project", id: b.dataset["open"] }),
     reject: (b) => {

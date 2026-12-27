@@ -11,7 +11,7 @@ Start a drafted goal: the owner presses Start, or their agent does in a turn the
 | Grant level | member |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (agents) when gate.after_outside(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |

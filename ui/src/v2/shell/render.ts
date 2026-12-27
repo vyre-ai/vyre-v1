@@ -10,6 +10,7 @@ import { lookNow } from "../look.ts";
 import { accountHtml, addMenuHtml, historyHtml, navHtml, paletteHtml, trayHtml, unreadMenuHtml } from "./panels.ts";
 import { roomPane } from "./stage.ts";
 import { topHtml, wallHtml } from "./view.ts";
+import { chatsSeen } from "./old-work.ts";
 import { windowsHtml } from "./window-menu.ts";
 import { recentHtml } from "./recent.ts";
 import type { TopState } from "./view.ts";
@@ -58,8 +59,9 @@ export function installRender(app: App): void {
     const typing = [".x7-newname", ".x7-olddone"].find((c) => at?.matches(c));
     const day = !!at?.matches(".x7-mday") && flIn.contains(at); // a day has no place in the words
     const [from, to] = typing && at ? [at.selectionStart, at.selectionEnd] : [null, null];
-    setHtml(flIn, wallHtml({ projects: S.projects, screens: S.screens, screen: S.screen, openAsk: S.openAsk, checklist: S.checklist, checklistOpen: S.checklistOpen, naming: S.naming, lost: S.lost, fileLine: files.read(), made: S.made, old: S.old, missed: S.missed, now: app.ctx.now(), dashboard: S.dashboard, tasks: app.ctx.older !== undefined, needs: S.read.projects && S.read.needs ? S.counts.needs : null, down: S.read.failed ? (navigator.onLine === false ? "offline" : "failed") : null }));
+    setHtml(flIn, wallHtml({ projects: S.projects, screens: S.screens, screen: S.screen, openAsk: S.openAsk, checklist: S.checklist, checklistOpen: S.checklistOpen, naming: S.naming, lost: S.lost, fileLine: files.read(), made: S.made, old: S.old, chatsIn: S.chatsIn, missed: S.missed, now: app.ctx.now(), dashboard: S.dashboard, tasks: app.ctx.older !== undefined, needs: S.read.projects && S.read.needs ? S.counts.needs : null, down: S.read.failed ? (navigator.onLine === false ? "offline" : "failed") : null }));
     paintTiles(flIn, S.projects);
+    chatsSeen(app);
     const next = flIn.querySelector<HTMLElement>(".x7-screens");
     if (next) next.scrollLeft = left;
     const field = typing ? flIn.querySelector<HTMLInputElement | HTMLTextAreaElement>(typing) : null;

@@ -1,6 +1,7 @@
 // Work found in the person's old chats, on Home. An outline until the person makes it a project: nothing starts by itself.
-// Pure markup: the offer at the top, one card for each piece, and the page a card opens. Every value from data goes through esc().
+// Markup, but for the last function: the offer at the top, one card for each piece, and the page a card opens. Every value from data goes through esc().
 import { dayWord, deviceZone } from "../../../../lib/zones.ts";
+import type { App } from "./app.ts";
 import type { MadeProject } from "./first-project.ts";
 import { esc, ic } from "./util.ts";
 
@@ -102,4 +103,17 @@ export function oldPageHtml(w: OldWork, s: OldState, now: number): string {
     + `<dl>${row("Done when", `<textarea class="x7-olddone" aria-label="Done when" rows="1" maxlength="2000" placeholder="Say what finished looks like">${esc(s.done[id] ?? w.done ?? "")}</textarea>`)}${w.next ? row("Next", esc(w.next)) : ""}</dl>`
     + `<button class="x7-oldgo" data-act="old-make"${off}>Make it a project</button>${failed(s)}`
     + `<h2>From these chats</h2><ul>${w.chats.map(chat).join("")}</ul></section>`;
+}
+
+/** In a company: where the person's own old chats are. Said once. */
+export const oldChatsHtml = (spaceId: string): string =>
+  `<section class="x7-first" data-oldchats aria-label="Your old chats"><p class="x7-firsth"><span>Your old chats are yours alone. You find them in Personal, on this computer.</span> <button class="x7-next" data-act="space" data-id="${esc(spaceId)}">Open Personal</button></p></section>`;
+
+/** Said once: the app remembers it when Home is on the screen, not while a window covers it. */
+export function chatsSeen(app: App): void {
+  const { S } = app;
+  const covered = S.stage.panes.length > 0 && !S.stage.wallOver;
+  if (S.chatsTold || covered || !app.flIn.querySelector("[data-oldchats]")) return;
+  S.chatsTold = true;
+  app.ctx.onAction({ type: "old-chats-told" });
 }

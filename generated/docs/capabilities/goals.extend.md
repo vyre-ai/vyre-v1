@@ -11,7 +11,7 @@ Move the deadline of a goal; a missed goal starts again (the owner, or an agent 
 | Grant level | member |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (agents) when gate.after_outside(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |

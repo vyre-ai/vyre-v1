@@ -1,9 +1,9 @@
 // Who is tried again when the host may not share a project's folder or channel: the person who pressed, never an agent.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { saidYes, seatRule, takesOver, triesAsPerson } from "./project-chat-people.ts";
+import { rolePerson, saidYes, seatRule, takesOver, triesAsPerson } from "./project-chat-people.ts";
 
-const refused = { cap: "projects.members.set", name: "access.share", byPerson: true, code: "permission.no_grant" };
+const refused = { cap: "projects.members.set", name: "access.share", person: "usr_ada", code: "permission.no_grant" };
 
 test("a person whose project the host may not share is tried again with their own right", () => {
   assert.equal(triesAsPerson(refused), true);
@@ -11,15 +11,31 @@ test("a person whose project the host may not share is tried again with their ow
   assert.equal(triesAsPerson({ ...refused, code: "validation.not_found" }), true, "a page only its owner can open");
 });
 
-test("an agent is never tried again, whatever the refusal", () => {
-  assert.equal(triesAsPerson({ ...refused, byPerson: false }), false);
-  assert.equal(triesAsPerson({ ...refused, byPerson: false, code: "validation.not_found" }), false);
-  assert.equal(triesAsPerson({ ...refused, byPerson: false, code: "permission.not_contained" }), false);
+test("an agent nobody said yes to is never tried again, whatever the refusal", () => {
+  const person = rolePerson({ principal: { kind: "agent", id: "agt_a" } });
+  assert.equal(person, undefined);
+  for (const code of ["permission.no_grant", "validation.not_found", "permission.not_contained"]) assert.equal(triesAsPerson({ ...refused, person, code }), false, code);
 });
 
-test("nothing but giving a role is tried again, and only after a refusal of access", () => {
+test("the person is the one who pressed, or who said yes on the card, and nobody else", () => {
+  assert.equal(rolePerson({ principal: { kind: "person", id: "usr_ada" } }), "usr_ada");
+  assert.equal(rolePerson({ principal: { kind: "person", id: "usr_ada" }, approvedBy: "usr_bo" }), "usr_ada");
+  const card = { principal: { kind: "agent", id: "agt_a" }, actingFor: "usr_bo", approvedBy: "usr_bo", callerCap: "gate.release" };
+  assert.equal(rolePerson(card), "usr_bo");
+  assert.equal(rolePerson({ ...card, approvedBy: "agt_b" }), undefined);
+  assert.equal(rolePerson({ ...card, approvedBy: "usr_ada" }), undefined, "somebody it does not work for");
+  assert.equal(rolePerson({ ...card, callerCap: "projects.create" }), undefined, "a yes for something bigger");
+});
+
+test("nothing but giving or ending a role is tried again, and only after a refusal of access", () => {
+  assert.equal(triesAsPerson({ ...refused, name: "access.unshare" }), true, "the right an agent holds as the maker");
+  for (const cap of ["projects.members.remove", "projects.teammates.remove"]) {
+    assert.equal(triesAsPerson({ ...refused, cap, name: "access.unshare" }), true, cap);
+    assert.equal(triesAsPerson({ ...refused, cap }), false, `${cap} gives nothing`);
+  }
   assert.equal(triesAsPerson({ ...refused, cap: "projects.create" }), false);
-  assert.equal(triesAsPerson({ ...refused, name: "access.unshare" }), false);
+  assert.equal(triesAsPerson({ ...refused, cap: "projects.create", name: "access.unshare" }), false);
+  assert.equal(triesAsPerson({ ...refused, name: "channels.agents.add" }), false);
   assert.equal(triesAsPerson({ ...refused, code: "validation.bad_input" }), false);
   assert.equal(triesAsPerson({ ...refused, code: undefined }), false);
 });

@@ -1,5 +1,6 @@
 // A company with a past, started on one version after another, each on the data the one before it left. Every version must come up, and so must the last one a second time.
-//   node test/upgrade-1-to-2/chain.ts <company .tar.gz made by 1.0> <1.0 checkout> <later checkout>... [--keep]
+//   node test/upgrade-1-to-2/chain.ts <company .tar.gz made by 1.0> <1.0 checkout> <later checkout>... [--keep] [--no-chats]
+// In every release two people also talk with an agent, and the newest version must go on with those chats (chats.ts). --no-chats leaves that out: only chain.test.ts does, whose servers are stand-ins.
 // Why more than two versions: a start repairs old data, and the next version may undo what that repair wrote. Beta 6 did not start at a customer for that reason (26 Dec 2026), and a new company never shows it.
 // "try:<checkout>" is a release that is known not to start on such a company: it gets its try, and the next version must take over from whatever it left.
 // On 1.0 a member first asks for somebody's yes, because the saved companies hold no such request. The company is unpacked in a folder of its own, and the saved file is never touched.
@@ -7,24 +8,29 @@ import { spawn, execFileSync } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as wait } from "node:timers/promises";
+import { OldChats, aiStarts, lostTools, standIn } from "./chats.ts";
 
 type Json = Record<string, any>; // standard-ok: JSON of unknown shape, read by a test tool
-const args = process.argv.slice(2).filter((a) => a !== "--keep");
+const args = process.argv.slice(2).filter((a) => a !== "--keep" && a !== "--no-chats");
 const keep = process.argv.includes("--keep");
+const withChats = !process.argv.includes("--no-chats");
 const [company, ...versions] = args;
 if (!company || versions.length < 2) {
   console.error("usage: node test/upgrade-1-to-2/chain.ts <company .tar.gz> <1.0 checkout> <later checkout>... [--keep]");
   process.exit(2);
 }
 const START_MS = 10 * 60_000;
-const work = fs.mkdtempSync(path.join(os.tmpdir(), "vyre-chain-"));
+const SETTLE_MS = 20 * 60_000;
+// not in /tmp: the sandbox an agent runs in lays an empty /tmp over it, and the AI program inside the company's data would be gone
+const work = fs.mkdtempSync(path.join("/var/tmp", "vyre-chain-"));
 const data = path.join(work, "data");
 execFileSync("tar", ["-C", work, "-xzf", company]);
 const witness = JSON.parse(fs.readFileSync(path.join(work, "WITNESS.json"), "utf8")) as Json;
+// nothing else is on the PATH, so a real Claude Code on this machine is never started
+const PATH = `${path.dirname(process.execPath)}:/usr/bin:/bin`;
 
 /** The folder's name: before-tag.sh names each checkout after its release. */
 const nameOf = (dir: string): string => path.basename(dir);
@@ -39,7 +45,7 @@ async function start(dir: string, log: string): Promise<Server> {
   const child = spawn(
     process.execPath,
     ["host/src/daemon/main.ts", "--role", "space", "--data-dir", data, "--space", String(witness["spaceId"]), "--space-kind", "team", "--space-name", "Fixture", "--host", "127.0.0.1", "--port", "0"],
-    { cwd: dir, stdio: ["ignore", out, out], env: { ...process.env, VYRE_DEV_LICENSE: "1" } },
+    { cwd: dir, stdio: ["ignore", out, out], env: { ...process.env, VYRE_DEV_LICENSE: "1", PATH } },
   );
   fs.closeSync(out);
   running = child;
@@ -89,6 +95,28 @@ async function askForYes(base: string): Promise<string> {
   if (!/^tsk_/.test(String(taskId))) throw new Error("no request for a yes was made, so this run would prove nothing");
   return String(taskId);
 }
+/**
+ * Waits until every background job of the server has read all that happened before now. The largest saved company was packed in the middle of its work, with some 150,000 changes still to read,
+ * and a server lets agents wait until that is done. A company that ran for months has no such pile, so 1.0 clears it before anything is measured.
+ */
+async function settled(): Promise<number> {
+  const from = performance.now();
+  const one = (file: string, sql: string): number => {
+    const db = new DatabaseSync(path.join(data, file), { readOnly: true });
+    try {
+      return Number((db.prepare(sql).get() as { n: number }).n);
+    } finally {
+      db.close();
+    }
+  };
+  const head = one("events.db", "SELECT max(seq) AS n FROM events");
+  for (;;) {
+    const behind = one("modules.db", `SELECT count(*) AS n FROM host_hook_cursor WHERE seq < ${head}`);
+    if (behind === 0) return performance.now() - from;
+    if (performance.now() - from > SETTLE_MS) throw new Error(`${behind} background jobs had not read everything after ${SETTLE_MS / 60_000} minutes`);
+    await wait(1000);
+  }
+}
 /** How many rights the starts so far gave and took away on requests. Read with the server stopped. */
 function repairs(): string {
   const db = new DatabaseSync(path.join(data, "events.db"), { readOnly: true });
@@ -103,6 +131,15 @@ function repairs(): string {
 const row = [...versions, versions.at(-1)!];
 let red = false;
 let request = "";
+const chats = new OldChats(witness, call);
+/** The chats of this start: made on a release, gone on with on the newest version. */
+async function talk(base: string, i: number, name: string): Promise<string[]> {
+  if (!withChats) return [];
+  chats.longest = 0;
+  if (i < versions.length - 1) await chats.begin(base, name);
+  else return chats.goOn(base, i === versions.length - 1 ? "at once" : "a second time");
+  return [];
+}
 try {
   for (const [i, word] of row.entries()) {
     const mayFail = word.startsWith("try:");
@@ -110,12 +147,17 @@ try {
     const name = `${i + 1}. ${nameOf(dir)}${i === row.length - 1 ? ", a second time" : ""}`;
     const t0 = performance.now();
     try {
+      if (withChats) standIn(data, dir);
       const s = await start(dir, path.join(work, `server-${i + 1}.log`));
       const took = ((performance.now() - t0) / 1000).toFixed(1);
       if (i === 0) request = await askForYes(s.base);
       if (i > 0) for (const who of ["owner", "priya"]) await call(s.base, await signIn(s.base, who), "tasks.get", { taskId: request });
+      if (i === 0 && withChats) console.log(`     1.0 read what was left over in the saved company in ${((await settled()) / 1000).toFixed(1)} s`);
+      const faults = await talk(s.base, i, nameOf(dir));
       await s.stop();
-      console.log(`ok   ${name}: up after ${took} s; rights on tasks written by starts so far: ${repairs()}`);
+      if (withChats && i >= versions.length - 1) faults.push(...new Set(lostTools(aiStarts(data))));
+      if (faults.length > 0) throw new Error(`the chats of before:\n  ${faults.join("\n  ")}`);
+      console.log(`ok   ${name}: up after ${took} s${withChats ? `; longest wait for an answer ${(chats.longest / 1000).toFixed(1)} s` : ""}; rights on tasks written by starts so far: ${repairs()}`);
     } catch (e) {
       if (mayFail && i < versions.length - 1) {
         running?.kill("SIGKILL");
@@ -132,5 +174,5 @@ try {
   if (keep) console.log(`kept: ${work}`);
   else fs.rmSync(work, { recursive: true, force: true });
 }
-console.log(red ? "RED: this version does not start on a company with a past" : "All started, and the request made on the first version still opens for the one who asked and the owner");
+console.log(red ? "RED: this version does not start on a company with a past, or does not go on with its chats" : `All started, and the request made on the first version still opens for the one who asked and the owner${withChats ? `. The ${chats.made.length} chats of before go on` : ""}`);
 process.exit(red ? 1 : 0);

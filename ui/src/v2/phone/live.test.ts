@@ -297,3 +297,31 @@ test('Home on the phone: the card has the computer\'s curve, question and money,
   assert.ok(page.includes('class="pc-tr"'));
   assert.ok(page.includes('class="pca"'));
 });
+
+test("Home on the phone counts new messages as the computer does, the count opens Chats, and Mail stays in the list", async () => {
+  const w = world({ "spaces.switcher": () => ({ unread: 3 }) });
+  const D = emptyData();
+  D.home = (await w.p.get("phone.home", {})) as Home;
+  D.unread = ((await w.p.get("phone.unread", {})) as { count: number }).count;
+  const html = bodyOf("home", D, { meOpen: true, draft: "" } as Ui);
+  assert.match(html, /data-a="chats" aria-label="3 new messages"[^>]*>[^]*?<b>3<\/b>/);
+  assert.match(html, /data-to="mail"/);
+});
+
+test("Chats on the phone knows which chats have something new, in their messages or their replies", async () => {
+  const row = (threadId: string, more: object) => ({ threadId, title: threadId, lastAt: 1, agents: [], people: [], ...more });
+  const w = world({ "chat.recent": () => ({ today: [row("a", { unread: 2 }), row("b", { unread: 0, repliesUnread: 1 }), row("c", { unread: 0 })] }) });
+  const rows = (await w.p.get("phone.chats", {})) as Array<{ id: string; unread?: boolean }>;
+  assert.deepEqual(rows.map((r) => [r.id, !!r.unread]), [["a", true], ["b", true], ["c", false]]);
+});
+
+test('a stopped agent on the phone: its chat one press away beside Done, continue, and when it stopped in words', async () => {
+  const w = world({ 'tasks.needs_you': () => ({ items: [{ task: { id: 't1', kind: 'unblock', title: 'An agent stopped', createdBy: 'svc_engine', createdAt: 0, summary: 'The agent doing it stopped without passing the task on.', workingNotes: { thread: 'thr_7', 'baton.stopped_at': '0' } } }] }) });
+  const d = (await w.p.get('phone.asks')) as Asks;
+  const u = open();
+  const html = viewAsk(d, u, () => 25 * 3_600_000);
+  assert.match(html, /data-a="asksee" data-id="t1"[^>]*>Open the chat</);
+  assert.match(html, /Done, continue/);
+  assert.match(html, /Stopped yesterday/);
+  assert.equal(d.asks[0]!.see, 'thr_7');
+});

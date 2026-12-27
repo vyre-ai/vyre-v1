@@ -152,6 +152,39 @@ test("team chats for some groups: Rob in Sales reaches it, Maya does not; the en
   done(h);
 });
 
+test("a key that is only switched on pays for the Space's own work, and for no person who cannot Use it; taken back, it pays for nothing", async () => {
+  const { h } = space();
+  const row = await credits(h);
+  const handle = String(row.handle);
+  const asked = async (kind: "person" | "service", id: string): Promise<string> => {
+    h.actAs(kind, id);
+    const got = await sk.use(h.ctx, { handle }).then((r) => String((r as Json).itemId), () => "refused");
+    h.actAs("person", ADMIN);
+    return got;
+  };
+  // nobody saved what it is used for: the list says it pays for everything, so a company job that was given it can run on it
+  assert.equal(await asked("service", "svc_nightly"), row.itemId);
+  assert.equal(await asked("person", MAYA), "refused", "a member without Use on it is not let in by that");
+  // the same job where an agent does the step: the agent asks, for the job
+  h.actAs("agent", "agt_scout");
+  h.ctx.actingFor = "svc_nightly";
+  assert.equal(((await sk.use(h.ctx, { handle })) as Json).itemId, row.itemId);
+  h.ctx.actingFor = MAYA;
+  assert.equal(await refusedWith(sk.use(h.ctx, { handle })), "validation.not_found", "an agent acting for that member neither");
+  delete h.ctx.actingFor;
+  h.actAs("person", ADMIN);
+  // what an admin saves wins over the switch
+  await p.usesSet(h.ctx, { providerId: String(row.id), uses: {} });
+  assert.equal(await asked("service", "svc_nightly"), "refused", "saved as used for nothing");
+  h.ctx.db.run(`DELETE FROM vault_provider_uses WHERE "providerId" = ?`, String(row.id));
+  // the switch alone, then the sharing alone: each one is enough to stop it
+  h.ctx.db.run(`UPDATE vault_provider SET "spaceMayUse" = ? WHERE "id" = ?`, 0, String(row.id));
+  assert.equal(await asked("service", "svc_nightly"), "refused", "switched off");
+  h.ctx.db.run(`UPDATE vault_provider SET "spaceMayUse" = ?, "scope" = ? WHERE "id" = ?`, 1, "mine", String(row.id));
+  assert.equal(await asked("service", "svc_nightly"), "refused", "its owner's alone again");
+  done(h);
+});
+
 test("bad uses, a Mine key and a cap that is not a whole number of cents are refused in plain words; a cap left out is kept, null removes it", async () => {
   const { h } = space();
   const row = await credits(h);

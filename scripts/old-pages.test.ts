@@ -35,6 +35,8 @@ test("every way a screen asks is seen", () => {
   assert.deepEqual(see('[["tasks", "Tasks", "The list."]].map(([at]) => `<a href="/${at}?old">`)'), ["/tasks?old"]);
   assert.deepEqual(see('location.assign("/console#screen=x")'), ["/console"]);
   assert.deepEqual(see('const A = [job("tasks", "A")]; const B = [...A, job("tasks", "B")];'), ["tasks x2"]);
+  assert.deepEqual(see('const A = [job("tasks", "A")]; const by = { run: () => A, loop: () => A };'), ["tasks", "list:A x2"], "a window that borrows a whole list is a press too");
+  assert.deepEqual(see('const A = ["x"]; const by = { run: () => A };'), []);
   assert.deepEqual(see('openOld(o, pick(older("tasks")))'), ["tasks"], "one press inside two calls is one press");
   assert.deepEqual(see('export const T: Readonly<Record<string, OlderId>> = { tasks: "tasks", mail: "mail-new" };'), ["tasks", "mail-new"]);
   assert.deepEqual(see('const TO: OlderId = "tasks"; export const go = (o: Older) => openOld(o, TO);'), ["tasks"]);

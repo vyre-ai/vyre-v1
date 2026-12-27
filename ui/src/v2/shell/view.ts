@@ -8,7 +8,7 @@ import type { MissedState } from "./missed.ts";
 import { blockingHtml, checklistHtml, fileLineHtml, headlineHtml } from "./home.ts";
 import { beginHtml, type Made } from "../begin.ts";
 import { namingHtml } from "./first-project.ts";
-import { oldCardsHtml, oldLeftHtml, oldOfferHtml, oldPageHtml, openWork } from "./old-work.ts";
+import { oldCardsHtml, oldChatsHtml, oldLeftHtml, oldOfferHtml, oldPageHtml, openWork } from "./old-work.ts";
 import type { OldState } from "./old-work.ts";
 import { esc, faceHtml, ic, personHtml } from "./util.ts";
 
@@ -67,6 +67,8 @@ export interface WallState {
   made?: readonly Omit<Made, "face">[];
   /** Work found in the person's old chats, and the time its days are counted from. */
   old?: OldState; now?: number;
+  /** The Space on this computer that holds the person's old chats, while a company's Home says so. */
+  chatsIn?: string;
   /** The answer being given to a goal that missed its date. */
   missed?: MissedState;
   /** This person may open the task list. */
@@ -119,12 +121,15 @@ export function wallHtml(w: WallState): string {
       /* no project yet, and we know it: the one beginning stands where the headline and the first steps would */
       const begin = k === 0 && !w.down && w.needs != null && !w.projects.length;
       const cards = ours + (k === 0 && old ? oldCardsHtml(old, now, begin) : "");
+      // under what the person has to do, never at the foot of an empty Home: the last talks stand over it there
+      const chats = w.chatsIn && !w.down ? oldChatsHtml(w.chatsIn) : "";
       const lead = k !== 0 ? "" : (w.lost ? `<p class="x7-scre" role="status">${esc(w.lost)}</p>` : "")
         + (w.needs != null && (!begin || w.needs > 0) ? headlineHtml({ needs: w.needs, projects: w.projects }) : "")
         + (w.fileLine ? fileLineHtml(w.fileLine) : "")
         + (!old ? "" : begin && !w.needs ? oldOfferHtml(old) : oldLeftHtml(old))
         + (w.naming ? namingHtml(w.naming) : "")
-        + (begin ? blockingHtml(w.checklist ?? null) + (w.naming || old ? "" : beginHtml("data-act", (w.made ?? []).map((a) => ({ ...a, face: faceHtml({ id: a.id, name: a.name }, 32) })), w.checklist?.items.some((i) => i.key === "connect_ai_account" && !i.done) ?? false)) : w.projects.some(underWay) ? blockingHtml(w.checklist ?? null) : checklistHtml(opened(w.checklist ?? null, w.projects.length > 0), w.checklistOpen ?? false));
+        + (begin ? blockingHtml(w.checklist ?? null) + chats + (w.naming || old ? "" : beginHtml("data-act", (w.made ?? []).map((a) => ({ ...a, face: faceHtml({ id: a.id, name: a.name }, 32) })), w.checklist?.items.some((i) => i.key === "connect_ai_account" && !i.done) ?? false)) : w.projects.some(underWay) ? blockingHtml(w.checklist ?? null) : checklistHtml(opened(w.checklist ?? null, w.projects.length > 0), w.checklistOpen ?? false))
+        + (begin ? "" : chats);
       return `<div class="x7-screen" data-s="${k}">${lead}<div class="x7-wgrid">${cards}</div>${cards || begin ? "" : none}</div>`;
     })
     .join("");

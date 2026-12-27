@@ -18,6 +18,8 @@ const AFTER = new Map([
   ["settings", "0002_text_window.sql"],
   ["inbox", "0003_campaign_removed.sql"],
   ["telephony", "0002_campaign_removed.sql"],
+  // newer than this change, and it writes into a table of gate's 0006, which an old Space does not have yet
+  ["goals", "0010_goal_labels.sql"],
 ]);
 
 /** A code root holding every migration from before this change, as a Space that booted then ran them. */

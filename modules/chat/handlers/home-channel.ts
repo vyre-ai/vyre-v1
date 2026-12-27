@@ -18,12 +18,21 @@ export function homeChannel(ctx: Pick<ChatCtx, "db">): { channel: ChannelRec; le
 /** How long an empty first channel is left alone, so one somebody makes today is not taken from under them. */
 const SETTLED_MS = 86_400_000;
 
-/** Put the first channel away when nobody ever wrote in it. Archived, never erased: an admin can bring it back. One with a message in it, even a deleted one, is left for the move to projects. */
+/** The first channels nobody ever wrote in: Vyre made them, not a person. One with a message in it, even a deleted one, is not among them. */
+const UNUSED_FIRST = `FROM chat_channel c WHERE c.nameKey IN (?, ?) AND c.recordId IS NULL
+  AND NOT EXISTS (SELECT 1 FROM chat_thread t JOIN chat_message m ON m.thread = t.id WHERE t.id = c.mainThread OR t.channelId = c.id)`;
+
+/** The main chats of those channels, for the lists of chats: an empty one is not listed, and comes back with its first message. */
+export function unusedFirstThreads(ctx: Pick<ChatCtx, "db">): Set<string> {
+  const rows = ctx.db.all(`SELECT c.mainThread AS thread ${UNUSED_FIRST}`, HOME_CHANNEL, LEGACY_HOME) as { thread: string }[];
+  return new Set(rows.map((r) => r.thread));
+}
+
+/** Put such a channel away. Archived, never erased: an admin can bring it back. The others are left for the move to projects. */
 export function putAwayEmptyHome(ctx: ChatCtx): number {
   ensure(ctx.db);
   const empty = ctx.db.all(
-    `SELECT id FROM chat_channel c WHERE c.nameKey IN (?, ?) AND c.archived = 0 AND c.recordId IS NULL AND c.createdAt < ?
-       AND NOT EXISTS (SELECT 1 FROM chat_thread t JOIN chat_message m ON m.thread = t.id WHERE t.id = c.mainThread OR t.channelId = c.id)`,
+    `SELECT c.id AS id ${UNUSED_FIRST} AND c.archived = 0 AND c.createdAt < ?`,
     HOME_CHANNEL,
     LEGACY_HOME,
     ctx.now() - SETTLED_MS,

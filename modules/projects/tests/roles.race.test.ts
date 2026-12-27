@@ -272,3 +272,35 @@ test("an agent asked for a project with others in it makes it without them and s
   assert.equal(own.note, undefined);
   assert.ok(p.world.grants.some((g) => g.subject.id === MAYA) && p.world.grants.some((g) => g.subject.id === LEO));
 });
+
+test("an agent that names somebody who was removed is refused before anything is made, not told they can be added later", async () => {
+  const h = harness({ principal: { kind: "agent", id: BOT }, actingFor: DANA });
+  const real = h.world.handlers["access.principals.get"]!;
+  h.world.handlers["access.principals.get"] = (i, o) =>
+    i.principal.id === LEO ? { principal: { id: LEO, kind: "person", name: "Leo", status: "removed" } } : real(i, o);
+  await assert.rejects(
+    run(h, "projects.create", { type: "project", title: "Gone", members: [{ principal: LEO, role: "member" }], idempotencyKey: key() }),
+    (e: { error?: { code?: string } }) => e.error?.code === "validation.bad_input",
+  );
+  assert.ok(!h.world.calls.some((c) => c.cap === "channels.create" || c.cap === "records.create"), "nothing is made");
+});
+
+for (const change of ["add", "remove"] as const)
+  test(`the project gets a new chat while somebody waits to be ${change === "add" ? "added" : "removed"}: it happens on the new chat`, async () => {
+    const h = harness();
+    const made = await run(h, "projects.create", { type: "project", title: "Moved", idempotencyKey: key() });
+    if (change === "remove") await run(h, "projects.members.set", { projectId: made.projectId, principal: LEO, role: "member" });
+    const hold = holdProjectShare(h, made.projectId);
+    const late = grantOnProject(h.ctx, made.projectId);
+    await hold.held;
+    const changed =
+      change === "add"
+        ? run(h, "projects.members.set", { projectId: made.projectId, principal: LEO, role: "member" })
+        : run(h, "projects.members.remove", { projectId: made.projectId, principal: LEO });
+    await tick(); // the change has read the project, and waits behind the consumer
+    h.world.channelPeople.set("chn_new", new Set(change === "remove" ? [DANA, LEO] : [DANA]));
+    h.db.run("UPDATE projects_project SET channelId = 'chn_new' WHERE projectId = ?", made.projectId);
+    hold.release();
+    await Promise.all([late, changed]);
+    assert.equal(h.world.channelPeople.get("chn_new")!.has(LEO), change === "add");
+  });

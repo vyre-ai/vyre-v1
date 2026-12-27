@@ -853,3 +853,36 @@ test("a job never runs on a shared key whose Used for leaves automations out, al
     await w.stop();
   }
 });
+
+test("a company job runs on a key that is only switched on for the Space, without saving Used for; taken back, it pays nothing", async () => {
+  const w = await world();
+  try {
+    await unlock(w.d);
+    const { id, providerId } = await sharedKeyJob(w, "company", "gpt-4o-mini");
+    const row = async () => ((await ok(w.d, "providers.list", {})).providers as Array<{ id: string; itemId: string; usesSet?: boolean }>).find((p) => p.id === providerId)!;
+    const { itemId, usesSet } = await row();
+    assert.equal(usesSet, false, "nothing saved for it");
+    // the step ran on its owner's account and named no key: moving the job to the Space asks for a shared one
+    await ok(w.d, "automations.promote", { automationId: id, confirm: true, replaceKeys: [{ stepId: "ask", keyId: providerId }] });
+    const subject = { kind: "service", id: `svc_${id.slice(4)}` };
+    await ok(w.d, "access.share", { idempotencyKey: "ai-company-space", resource: { type: "space", id: "spc_core" }, subject, level: "view" });
+    await ok(w.d, "access.share", { idempotencyKey: "ai-company-key", resource: { type: "vault_item", id: itemId }, subject, level: "use" });
+    await ok(w.d, "automations.set_enabled", { automationId: id, enabled: true });
+    w.v.script.push({ text: "Good morning, team." });
+    const run = await ok(w.d, "automations.run", { automationId: id, idempotencyKey: "ai-company-run" });
+    await finished(w.d, String(run.runId), "succeeded");
+    assert.equal(outputOf(w.d, String(run.runId), "ask").text, "Good morning, team.");
+    assert.equal(w.v.auth.at(-1), `Bearer ${KEY}`, "the shared key paid");
+    await ok(w.d, "providers.set_space_use", { providerId, allow: false });
+    const asked = w.v.requests.length;
+    const again = await ok(w.d, "automations.run", { automationId: id, idempotencyKey: "ai-company-run-2" });
+    await until("the run to stop for the key", 15_000, async () => {
+      const s = (await ok(w.d, "runs.get", { runId: String(again.runId) })).run as { status: string };
+      assert.notEqual(s.status, "succeeded");
+      return s.status === "waiting" || s.status === "failed" ? true : undefined;
+    });
+    assert.equal(w.v.requests.length, asked, "the provider was asked nothing");
+  } finally {
+    await w.stop();
+  }
+});

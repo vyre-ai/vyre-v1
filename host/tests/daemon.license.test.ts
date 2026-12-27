@@ -25,14 +25,14 @@ const workCap = {
 type Send = NonNullable<NonNullable<Parameters<typeof startDaemon>[0]["license"]>["send"]>;
 
 /** A seeded data folder. The real daemon can be started on it, stopped, and started again. */
-function seeded(): string {
+async function seeded(): Promise<string> {
   const core = bootCore();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vyre-daemon-license-"));
   core.store.db.exec("PRAGMA wal_checkpoint(TRUNCATE); PRAGMA journal_mode = DELETE");
   fs.copyFileSync(core.file, path.join(dir, "events.db"));
   core.close();
   // a folder with a Space and no mark reads as one that Vyre 1 left, which has 30 days without a code
-  markDataFormat(dir, Date.now());
+  await markDataFormat(dir, Date.now());
   return dir;
 }
 
@@ -76,7 +76,7 @@ async function boot(dir: string, now: () => number, send: Send): Promise<{ daemo
 }
 
 test("a Space with no license reads and activates; with one it works; when it lapses work stops and reads stay", async () => {
-  const dir = seeded();
+  const dir = await seeded();
   let clock = 1_760_000_000_000;
   const { daemon, call } = await boot(dir, () => clock, async () => Promise.reject(new Error("offline")));
   let n = 0;
@@ -123,7 +123,7 @@ test("a Space with no license reads and activates; with one it works; when it la
 });
 
 test("a Space that is started again two days later renews at once, not after an hour of running", { timeout: 60_000 }, async () => {
-  const dir = seeded();
+  const dir = await seeded();
   let clock = 1_760_000_000_000;
   let renewed = (): void => {};
   const asked = new Promise<void>((done) => (renewed = done));

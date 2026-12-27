@@ -24,6 +24,8 @@ export const HOLD_WHENS: ReadonlySet<string> = new Set([
   // free only when it carries what the goal owner gave over to the goal and its own chats, read from what is stored (test/goal-gives.test.ts)
   "gate.goal_gives(input)",
   "gate.goal_restarts(input)",
+  "gate.after_outside(input)",
+  "goals.update_asks(input)",
   "access.share_gives(input)",
   "changesets.agent_or_push(input)",
 ]);

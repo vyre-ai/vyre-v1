@@ -1,4 +1,6 @@
 // The ask: one decision at a time, with what it would do, the choices, and why it reached the person. Pure functions of the data; every value from data goes through esc().
+import { stoppedSaid } from '../shell/stopped.ts';
+import { deviceZone } from '../../../../lib/zones.ts';
 import { esc } from '../esc.ts';
 import { CLOSE_SAYS } from '../missed.ts';
 import type { MissedStep } from '../missed.ts';
@@ -52,7 +54,7 @@ function missedBar(id: string, goal: string, u: AskUi, off: string): string {
   return `<div class="ak-say"><input data-in="mday" type="date" required min="${E(m.min)}" value="${E(m.day)}" aria-label="New date"${off}></div>${b('ak-go', 'msave', 'Save')}${b('ak-else', 'mback', 'Cancel')}`;
 }
 
-export function viewAsk(d: Asks, u: AskUi): string {
+export function viewAsk(d: Asks, u: AskUi, clock: () => number = () => 0): string {
   const list = d.asks;
   const top = (count: string): string => `<div class="ak-top"><button class="rbtn" data-a="back" aria-label="Close" title="Close">${I.back}</button><span class="ak-cnt">${E(count)}</span><span class="rbtn"></span></div>`;
   if (!list.length)
@@ -73,7 +75,7 @@ export function viewAsk(d: Asks, u: AskUi): string {
   const ev = a.ev
     ? `<button class="ak-ev${u.ev ? ' on' : ''}" data-a="ui" data-f="ev" aria-expanded="${u.ev}"><span><b>${E(a.evT)}</b><small>${E(a.evS)}</small></span>${I.chev}</button>${u.ev ? `<div class="ak-mail">${E(a.ev)}</div>` : ''}`
     : a.evS
-      ? `<div class="ak-ev" style="min-height:0;padding:14px 16px"><span><b>${E(a.evS)}</b></span></div>`
+      ? `<div class="ak-ev" style="min-height:0;padding:14px 16px"><span><b${a.steps ? ' style="white-space:pre-line"' : ""}>${E(a.evS)}</b></span></div>`
       : '';
   const words = `<div class="ak-say"><input ${box} type="text" placeholder="Say it in your words" value="${E(note)}" autocomplete="off" aria-label="Say it in your words"><button class="snd" data-a="saysend" data-id="${E(a.id)}"${off} aria-label="Send" title="Send">${I.send}</button></div>`;
   const no = pk === a.no;
@@ -97,6 +99,7 @@ export function viewAsk(d: Asks, u: AskUi): string {
     <div class="ak-body">${a.by ? `<div class="ak-by" data-k="${E(a.by)}">${face(a.by, 28, 'needs')}<span><b>${E(a.byName ?? nameOf(a.by))}</b>${a.jobN ? `, ${E(a.jobN)}` : ''}</span></div>` : a.start || a.missed ? `<div class="ak-by"><span><b>${E(a.jobN)}</b></span></div>` : ''}
       <h2 class="ak-q">${a.urgent ? '<em class="urg">Urgent</em> ' : ''}${E(a.q)}</h2>
       ${a.urgent ? `<div class="ak-cost">${E(a.urgent.charAt(0).toUpperCase() + a.urgent.slice(1))}</div>` : ''}
+      ${a.stoppedAt === undefined ? '' : `<div class="ak-cost">${E(stoppedSaid(a.stoppedAt, clock(), deviceZone()))}</div>`}
       ${u.err ? `<div class="ak-cost" role="alert">${E(u.err)}</div>` : ''}
       ${a.plan ? `<ol class="ak-plan">${a.plan.map((t) => `<li>${E(t)}</li>`).join('')}</ol>` : ''}
       ${a.allows ? `<p class="ak-allows">${E(a.allows)}</p>` : ''}
@@ -105,5 +108,5 @@ export function viewAsk(d: Asks, u: AskUi): string {
       ${a.more.length || Object.keys(a.reach).length ? `<div class="ak-ln"><span></span><span class="r">${a.more.length ? `<button data-a="ui" data-f="more" class="${u.more ? 'on' : ''}" aria-expanded="${u.more}">More</button>` : ''}${Object.keys(a.reach).length ? `<button data-a="ui" data-f="how" class="${u.how ? 'on' : ''}" aria-expanded="${u.how}">Why am I seeing this</button>` : ''}</span></div>` : ''}
       ${u.more ? `<ul class="ak-more">${a.more.map((t) => `<li>${E(t)}</li>`).join('')}</ul>` : ''}
       ${u.how ? reach(a) : ''}
-    </div><div class="ak-bar">${bar}</div></div></div>`;
+    </div><div class="ak-bar">${bar}${a.see && !a.open ? `<button class="ak-else" data-a="asksee" data-id="${E(a.id)}">Open the chat</button>` : ''}</div></div></div>`;
 }

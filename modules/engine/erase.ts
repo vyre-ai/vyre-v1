@@ -192,6 +192,7 @@ export const NO_CONTENT: Readonly<Record<string, string>> = {
   engine_turn_where: "where a turn ran",
   engine_turns: "a turn's row: ids, times, token counts and the error code",
   engine_typed_message: "ids",
+  engine_pressed_message: "ids",
   engine_unblock: "ids",
   engine_wait_wakes: "ids of waits whose agent was started",
   engine_usage: "numbers, a model name, and the project and the tool or key a turn was spent through",

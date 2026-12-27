@@ -5,7 +5,8 @@ import { DatabaseSync } from "node:sqlite";
 import { createMcpServer } from "../../../agent/src/mcp/index.ts";
 import type { McpCaller, McpServerDeps } from "../../../agent/src/mcp/index.ts";
 import { fakeInvoke, loadGenerated } from "../../../agent/src/tools/harness.ts";
-import { toldNames } from "../told.ts";
+import { consumers } from "../impl.ts";
+import { forgetChat, toldNames } from "../told.ts";
 import type { Db } from "../projections.ts";
 
 const g = loadGenerated();
@@ -38,6 +39,7 @@ function server(store: Db, caller: McpCaller, rules: () => McpCaller["rules"] = 
     JSON.parse((await s.handle({ method: "POST", headers: { authorization: "Bearer t" }, body: JSON.stringify({ jsonrpc: "2.0", id: ++n, method, ...(params ? { params } : {}) }) })).body) as Answer;
   return {
     list: async () => new Map<string, string>((await rpc("tools/list")).result!.tools!.map((t) => [t.name, t.description])),
+    said: async (name: string) => JSON.stringify(await rpc("tools/call", { name, arguments: {} })),
     refused: async (name: string, args: unknown = {}) => { const r = await rpc("tools/call", { name, arguments: args }); return r.error !== undefined || r.result?.isError === true; },
   };
 }
@@ -52,8 +54,11 @@ test("a tool found by searching is still listed, as itself, after a restart", as
   const grown = await a.list();
   const found = [...grown.keys()].filter((n) => !before.has(n));
   assert.ok(found.length > 0, "the search added tools");
-  const after = await server(store, driver()).list();
+  const b = server(store, driver());
+  const after = await b.list();
   for (const n of grown.keys()) assert.equal(after.get(n), grown.get(n), n);
+  // shown as ready, so a first call is not told to search again
+  for (const n of found) assert.doesNotMatch(await b.said(n), /not_loaded|tool_search first/, n);
 });
 
 test("a tool an owner takes away keeps its name, says it is not available, and is still refused", async () => {
@@ -61,11 +66,13 @@ test("a tool an owner takes away keeps its name, says it is not available, and i
   let deny: string[] = [];
   const s = server(store, driver(), () => (deny.length ? { deny } : {}));
   const before = await s.list();
-  assert.ok(before.has("files_write") && !off(before.get("files_write")));
-  deny = ["files_write"];
+  assert.ok(before.has("records_query") && !off(before.get("records_query")));
+  // it works while allowed, so the refusal below is the taking away and nothing else
+  assert.equal(await s.refused("records_query", { type: "company" }), false);
+  deny = ["records_query"];
   const after = await server(store, driver(), () => ({ deny })).list();
-  assert.ok(off(after.get("files_write")), "still named, and says so");
-  assert.equal(await server(store, driver(), () => ({ deny })).refused("files_write", { path: "a.txt", text: "x" }), true);
+  assert.ok(off(after.get("records_query")), "still named, and says so");
+  assert.equal(await server(store, driver(), () => ({ deny })).refused("records_query", { type: "company" }), true);
 });
 
 test("switching to Plan and back takes no name away", async () => {
@@ -90,4 +97,29 @@ test("a name that left the product stays as a stub in its own chat only, and cal
   assert.ok(off((await s.list()).get("gone_tool")));
   assert.equal(await s.refused("gone_tool"), true);
   assert.equal((await server(store, driver({ threadId: "thr_2" })).list()).has("gone_tool"), false);
+});
+
+test("an erased chat keeps no tool names, and the others keep theirs", () => {
+  const store = db();
+  const told = toldNames(store);
+  for (const key of ["thr_1|agt_intake|cli", "thr_1|agt_books|codex", "thr_10|agt_intake|cli"]) told.add(key, ["files_write"]);
+  consumers["mcp.thread_erased"].run({ db: store } as never, { payload: { threadId: "thr_1" } });
+  assert.deepEqual(told.get("thr_1|agt_intake|cli"), []);
+  assert.deepEqual(told.get("thr_1|agt_books|codex"), []);
+  assert.deepEqual(told.get("thr_10|agt_intake|cli"), ["files_write"]);
+});
+
+test("a chat that was erased gets no names back, even from an assistant still connected to it", async () => {
+  const store = db();
+  const open = server(store, driver());
+  const other = server(store, driver({ threadId: "thr_2" }));
+  await open.list();
+  await other.list();
+  const rows = (thread: string) => store.all("SELECT name FROM mcp_told_names WHERE chat_key LIKE ?", `${thread}|%`).length;
+  assert.ok(rows("thr_1") > 0 && rows("thr_2") > 0, "both chats have names");
+  forgetChat(store, "thr_1");
+  const still = await open.list();
+  assert.ok(still.size > 0, "the connected assistant still gets its list");
+  assert.equal(rows("thr_1"), 0, "nothing is written back for the erased chat");
+  assert.ok(rows("thr_2") > 0, "another chat keeps its names");
 });

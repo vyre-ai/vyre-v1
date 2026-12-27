@@ -9,7 +9,7 @@ const agent = { principal: { kind: "agent", id: "agt_a" }, actingFor: "usr_dana"
 const yes = { ...agent, callerCap: "goals.resume", callerModule: "goals", approvedBy: "usr_dana" };
 
 /** gol_a: usr_dana allowed it to send to anyone. gol_none: nothing. Both are paused unless said. */
-function world(status = "paused", owner = "usr_dana") {
+function world(status = "paused", owner = "usr_dana", outside: string[] = []) {
   const db = new DatabaseSync(":memory:");
   db.exec(`CREATE TABLE gate_grants (kind TEXT, person TEXT, subject_id TEXT, act TEXT, target TEXT);
     CREATE TABLE goals_goal (id TEXT, owner TEXT, status TEXT);
@@ -19,7 +19,7 @@ function world(status = "paused", owner = "usr_dana") {
     INSERT INTO goals_thread VALUES ('thr_a', 'gol_a'), ('thr_none', 'gol_none');`);
   db.prepare("INSERT INTO goals_goal VALUES ('gol_a', ?, ?)").run(owner, status);
   const read = { all: (sql: string, ...args: string[]) => db.prepare(sql).all(...args) } as never;
-  const whens = moduleWhens(new Map(), () => read, async () => null);
+  const whens = moduleWhens(new Map(), () => read, async (cap) => (cap === "gate.text.outside" ? { outside } : null));
   return {
     read,
     restart: (goalId: unknown = "gol_a", seed: object = agent) => whens["gate.goal_restarts"]!({ goalId }, seed as never),
@@ -27,13 +27,20 @@ function world(status = "paused", owner = "usr_dana") {
   };
 }
 
-test("an agent that starts its owner's paused goal again asks when permissions come back with it", () => {
-  assert.equal(world().restart(), true);
-  assert.equal(world().restart("gol_none"), false, "nothing was allowed, so nothing comes back");
-  assert.equal(world("active").restart(), false, "the goals module says no by itself, no card for that");
-  assert.equal(world("paused", "usr_leo").restart(), false, "somebody else's goal");
-  assert.equal(world().restart("gol_a", { principal: { kind: "person", id: "usr_dana" } }), false, "a person's own press never waits");
-  assert.equal(world().restart(undefined), true, "what can not be read asks");
+test("an agent that starts its owner's paused goal again asks when permissions come back with it", async () => {
+  assert.equal(await world().restart(), true);
+  assert.equal(await world().restart("gol_none"), false, "nothing was allowed, so nothing comes back");
+  assert.equal(await world("active").restart(), false, "the goals module says no by itself, no card for that");
+  assert.equal(await world("paused", "usr_leo").restart(), false, "somebody else's goal");
+  assert.equal(await world().restart("gol_a", { principal: { kind: "person", id: "usr_dana" } }), false, "a person's own press never waits");
+  assert.equal(await world().restart(undefined), true, "what can not be read asks");
+});
+
+test("after a stranger's words the owner is asked even when nothing comes back with it", async () => {
+  const inChat = { ...agent, thread: "thr_none" };
+  assert.equal(await world("paused", "usr_dana", ["thr_none"]).restart("gol_none", inChat), true);
+  assert.equal(await world().restart("gol_none", inChat), false, "nobody else's words were read");
+  assert.equal(await world("paused", "usr_dana", ["thr_none"]).restart("gol_none", { principal: { kind: "person", id: "usr_dana" }, thread: "thr_none" }), false, "a person's own press never waits");
 });
 
 test("the owner's yes to the start is not asked for a second time", () => {

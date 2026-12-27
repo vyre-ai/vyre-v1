@@ -1857,6 +1857,7 @@ test("a pressed option reaches the Gate as one: it asks for nothing, ends what w
   await s.say("Send it to eve@acme.test, not to Lee", [], "msg_pressed", { pressed: true });
   assert.deepEqual(s.asks.map((a) => [a.messageId, a.asked, a.links, a.pressed]), [["msg_pressed", [], undefined, true]]);
   assert.equal(s.h.rows("SELECT message_id FROM engine_typed_message").length, 0);
+  assert.deepEqual(s.h.rows("SELECT message_id FROM engine_pressed_message").map((r) => r["message_id"]), ["msg_pressed"], "kept apart, as their answer");
 });
 
 test("Vyre's line about an answer goes with the answer: under it, and nowhere when the answer was held back", async () => {

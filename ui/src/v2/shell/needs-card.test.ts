@@ -117,3 +117,32 @@ test("the number over the list is the rows in it: your own late work counts, wha
   assert.equal(needsOf(200, 273), 273, "a list that is cut off says how many there are");
   assert.equal(needsOf(0, 3), 3, "a list that could not be read hides nothing");
 });
+
+const DAY = 24 * 60 * MIN;
+const stopped = (more: Record<string, unknown>) => ({ task: { id: "s1", kind: "unblock", title: "An agent stopped on \"Send the invoices\"", createdBy: "svc_engine", createdAt: 10 * DAY, ...more } });
+const tray = (item: unknown, now: number) => trayHtml({ asks: asksOf({ items: [item] }), projects: [], dark: false, away: false, now });
+
+test("a card for a stopped agent has its chat one press away, and says when it stopped as people say it", () => {
+  const html = tray(stopped({ summary: "The agent doing it stopped without passing the task on.", workingNotes: { thread: "thr_7", "baton.stopped_at": String(10 * DAY) } }), 11 * DAY);
+  assert.match(html, /data-act="see-chat" data-id="thr_7"[^>]*>Open the chat</);
+  assert.match(html, />Done, continue</);
+  assert.ok(html.includes("Stopped yesterday"), html);
+  assert.doesNotMatch(html, /Waiting/);
+});
+
+test("a card made before, with a count of minutes in its words, says the day instead", () => {
+  const old = stopped({ summary: "The agent doing it stopped 735 minutes ago without passing the task on. Read the chat to see why, then press \"Done, continue\" to start it again.", workingNotes: { thread: "thr_7" } });
+  const html = tray(old, 10 * DAY + 60_000);
+  assert.doesNotMatch(html, /735|minutes ago|Read the chat/);
+  assert.ok(html.includes("stopped without passing the task on. Open the chat to see why"), html);
+  assert.ok(html.includes("Stopped yesterday"), html);
+});
+
+test("a plan shows each step on its own line, and who waits and how long below them", () => {
+  knowFaces([{ agentId: "agt_mira", name: "Mira" }]);
+  const blocks = [{ type: "plan", v: 1, data: {} }];
+  const asks = asksOf({ items: [q("t1", { kind: "approve", title: "Close the year", summary: "1. Collect all invoices\n2. Match the bank", blocks })] });
+  const html = trayHtml({ asks, projects: [], dark: false, away: false, now: 140 * MIN });
+  assert.match(html, /<p class="x7-steps f">1\. Collect all invoices\n2\. Match the bank<\/p><span class="cost n f"><i><\/i>Mira, 40 min<\/span>/);
+  assert.doesNotMatch(html, /Blocking/);
+});

@@ -5,6 +5,7 @@
 //   chat.recent / chat.composer.suggest                      the sidebar and the @ # / tables, built from chat rows only
 //   chat.open_tab                                            an agent opens a side tab for the person it acts for and leaves a line
 // Private chats and Ask panes (enc=2) hold what the device gave the server: edit stores the new text as given, reads return it as stored, and Recent shows no preview of it.
+import { unusedFirstThreads } from "./home-channel.ts";
 import { orderedBy } from "./home-order.ts";
 import { FOR_AGENT } from "./post.ts";
 import { theirMain } from "./agent-main.ts";
@@ -312,8 +313,9 @@ export async function recent(ctx: ChatCtx, input: { filter?: "all" | "unread" | 
   const shut = closedSeats(ctx, asker);
   const mains = new Map<string, string | null>();
   const lines: Array<{ row: Record<string, unknown>; kind: string; body: string; blocks?: unknown }> = [];
+  const unused = unusedFirstThreads(ctx);
   for (const r of threads) {
-    if (shut.has(String(r["id"]))) continue;
+    if (shut.has(String(r["id"])) || unused.has(String(r["id"]))) continue;
     const t = threadBy(ctx.db, String(r["id"]));
     if (!t) continue;
     // someone with no standing in the Space (a guest) lists a chat only while the access that let them in lasts

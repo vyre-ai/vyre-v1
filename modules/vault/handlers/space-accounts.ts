@@ -244,12 +244,14 @@ export function setUses(ctx: VaultCtx, p: Row, input: { uses: unknown; capCents?
  */
 export async function useSpaceAccount(ctx: VaultCtx, want: string): Promise<{ handle: string; itemId: string } | null> {
   ensureUses(ctx);
-  for (const r of rowsOf(ctx.db.all(`SELECT * FROM vault_provider_uses`))) {
-    const p = first(ctx.db.all(`SELECT * FROM vault_provider WHERE "id" = ?`, str(r, "providerId")));
-    if (!p || !live(p) || str(p, "scope") !== "shared") continue;
+  for (const p of rowsOf(ctx.db.all(`SELECT * FROM vault_provider WHERE "scope" = ?`, "shared"))) {
+    if (!live(p)) continue;
     const item = first(ctx.db.all(`SELECT * FROM vault_meta WHERE "id" = ?`, str(p, "itemId")));
     if (!item || !live(item) || str(item, "handle").replace(/^#/, "").toLowerCase() !== want) continue;
-    const uses = parseJson<SpaceUses>(r["uses"], {});
+    const kept = keptFor(ctx, p);
+    // nobody saved its uses: only the Space's own work (a company job asks as a service, never as a person) runs on it here; a person needs Use on it in the Vault
+    if (!kept || (!kept.set && !me(ctx).startsWith("svc_"))) continue;
+    const uses = kept.uses;
     const who = uses.teamChats?.who;
     const reach =
       uses.automations === true ||

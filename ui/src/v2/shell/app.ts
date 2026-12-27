@@ -65,6 +65,10 @@ export interface ShellState {
   naming: Naming | null;
   /** Work found in the person's old chats. */
   old: OldState;
+  /** The Space that holds the person's old chats, from the moment Home says so until the app is opened again. */
+  chatsIn: string;
+  /** The app was told that the person has seen that line. */
+  chatsTold: boolean;
   /** the last talks, shown above the box on Home */
   recent: Recent;
   /** One line on Home when what was asked for could not be opened. */
@@ -202,6 +206,8 @@ export function createApp(el: HTMLElement, ctx: ShellCtx): App {
     checklistOpen: false,
     naming: null,
     old: noOldWork(),
+    chatsIn: "",
+    chatsTold: false,
     recent: { chats: [], people: {} },
     lost: "",
     read: { projects: false, needs: false, failed: false },

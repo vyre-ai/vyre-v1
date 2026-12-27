@@ -45,3 +45,13 @@ test("the talk before this one is a small line under its chat in Chats, and not 
   assert.match(viewFind(page, "", "Northwind"), /class="row2 fr bef"[^>]*><span class="r2t"><b>Before: Repairing the printer/);
   assert.deepEqual((await findPage(d, chats, "", false, 3)).groups.map((g) => g.items.map((i) => i.t)), [["Launch plan"]]);
 });
+
+test("a chat with something new is marked in Chats, a read one is not", async () => {
+  const d = data({ "phone.chats": [{ ...ROWS[0], unread: true }, { ...ROWS[0], id: "ch_2", title: "Price list" }], "phone.old_chats": [] });
+  const page = await findPage(d, await readChats(d, true), "", true, 3);
+  assert.deepEqual(page.groups[0]!.items.map((i) => [i.t, i.unread ?? false]), [["Launch plan", true], ["Price list", false]]);
+  const html = viewFind(page, "", "Northwind");
+  assert.match(html, /class="row2 fr ch un"[^>]*><span class="r2t"><b>Launch plan[^]*?aria-label="New"/);
+  assert.match(html, /class="row2 fr ch"[^>]*><span class="r2t"><b>Price list/);
+  assert.equal(html.match(/aria-label="New"/g)?.length, 1);
+});

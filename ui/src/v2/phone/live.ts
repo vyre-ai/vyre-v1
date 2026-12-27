@@ -84,6 +84,9 @@ const askOf = (a: Ask, kind?: string): AskFull => ({
   jobN: '',
   q: a.text,
   evS: a.detail ?? '',
+  ...(a.see ? { see: a.see } : {}),
+  ...(a.stoppedAt === undefined ? {} : { stoppedAt: a.stoppedAt }),
+  ...(a.steps ? { steps: true as const } : {}),
   // what a yes would send or make, on one line that opens, as on a computer
   ...(a.goes ? { evT: a.goes.line, ev: [a.goes.to && `To ${a.goes.to}`, a.goes.subject, a.goes.body].filter(Boolean).join('\n\n') } : {}),
   more: [],
@@ -227,6 +230,8 @@ export const maps: LiveMaps = {
       out: async (raw, i, also): Promise<Home> => ({ space: '', needs: 0, asksApart: true, messages: 0, cards: ((await through(shellProjects, raw, i, also)) as Project[]).map(cardOf), placeholder: 'Ask or start anything' }),
     },
     'phone.made': get(shellMaps, 'shell.faces'),
+    // new messages: the same read as the number at the top of the computer
+    'phone.unread': get(shellMaps, 'shell.count.messages'),
     // the line about a file an agent was asked about, asked under the computer's name so both Homes use one reader
     'shell.file_work': get(shellMaps, 'shell.file_work'),
     // the license line of Home: the same steps and words as the computer's (home.checklist)
@@ -375,8 +380,11 @@ export const maps: LiveMaps = {
     'phone.assistant': get(shellMaps, 'shell.assistant'),
     'phone.skills': skillsMap,
     'phone.answering': answering,
+    'phone.agentRow': { cap: 'agents.get', input: (i) => ({ agentId: (i as { id: string }).id }), out: (a) => (a as { agent: unknown }).agent },
+    'phone.role': { cap: 'spaces.switcher', input: () => ({}), out: (a) => (a as { role: string }).role },
   },
   act: {
+    'phone.rename': { cap: 'agents.update', input: (i) => ({ agentId: (i as { id: string }).id, patch: { name: (i as { name: string }).name } }), out: () => ({ ok: true }) },
     ...chatMenuMaps.act,
     'phone.assign': { ...act(goalMaps, 'goal.assign'), input: (i) => act(goalMaps, 'goal.assign').input!({ id: str(rec(i)['id']), piece: str(rec(i)['piece']), to: str(rec(i)['to']) }) },
     'phone.boardAdd': { ...act(goalMaps, 'goal.board.add'), input: (i) => act(goalMaps, 'goal.board.add').input!({ id: str(rec(i)['id']), kind: str(rec(i)['kind']), text: str(rec(i)['text']) }) },
@@ -401,6 +409,7 @@ export const maps: LiveMaps = {
     ...jobActs,
     'room.stop': act(roomMaps, 'room.stop'),
     'room.viewing': act(roomMaps, 'room.viewing'),
+    'room.seen': act(roomMaps, 'room.seen'),
     'room.plan.approve': roomMaps.act!['room.plan.approve']!,
     'room.plan.reject': roomMaps.act!['room.plan.reject']!,
     // a held act or request is answered with tasks.act

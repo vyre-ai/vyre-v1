@@ -29,7 +29,7 @@ export const hostSeams = {
   setKeyChangeableBy,
   setPublicBase,
 };
-export { accessDiff, canView, structuralIssues, validateDefinition, webhookSecretMatches } from "./handlers/defs.ts";
+export { accessDiff, askChecks, canView, structuralIssues, validateDefinition, webhookSecretMatches } from "./handlers/defs.ts";
 import { acceptHook, adoptRun, consumeEvent, loadRunPlan, setOffBy, startRun } from "./handlers/triggers.ts";
 import { causedBy } from "../../lib/run-origin.ts";
 export {

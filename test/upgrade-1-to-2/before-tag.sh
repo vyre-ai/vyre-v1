@@ -1,5 +1,5 @@
 #!/bin/sh
-# Before a tag: does the new version start on companies with a past? cut-beta.ts runs it, and red means no beta.
+# Before a tag: does the new version start on companies with a past, and go on with their chats? cut-beta.ts runs it, and red means no beta.
 #   before-tag.sh <commit of the new version> <folder with the saved 1.0 companies> <folder for checkouts of the released versions>     (run it in a checkout with node_modules)
 # Two pasts, each on the normal and on the largest saved company, side by side: a server that took every release, and one that went from 1.0 to the last good release only (chain.ts says why the middle matters).
 # The released versions are checked out once and used again. They run with the packages of this checkout.

@@ -15,7 +15,7 @@ import {
 import { ABOUT_VYRE_TOOLS } from "../../lib/about-vyre.ts";
 import { agentRefusedNeedsYou } from "../../lib/needs-you.ts";
 import { createMcpServer } from "../../agent/src/mcp/server.ts";
-import { toldNames } from "./told.ts";
+import { forgetChat, toldNames } from "./told.ts";
 import { modePair } from "../../agent/src/tools/local.ts";
 import { recordWork, sessionWorkKey } from "../../agent/src/tools/work-cards.ts";
 import type { McpCaller, McpServer, McpServerDeps } from "../../agent/src/mcp/types.ts";
@@ -633,6 +633,13 @@ export const consumers = {
   "mcp.agent_gone": {
     on: ["agent.deleted"],
     run: (ctx: McpCtx, event: { payload: { agentId?: unknown } }): string[] => onAgentDeleted(ctx, event),
+  },
+  /** A chat erased for good: the tool names kept for its engine go with it. */
+  "mcp.thread_erased": {
+    on: ["thread.erased"],
+    run: (ctx: McpCtx, event: { payload: { threadId?: unknown } }): void => {
+      if (typeof event.payload.threadId === "string") forgetChat(ctx.db, event.payload.threadId);
+    },
   },
   /** Something changed that a connected app may be watching: the open streams are told, each only after a read made as that app passes. Never throws, never waits for the event to commit. */
   "mcp.watch": {

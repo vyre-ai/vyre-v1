@@ -46,3 +46,10 @@ test("the Spaces this device is signed in to go to the surface by name, the one 
   const data = createLiveProvider({ session: s, call: () => Promise.reject(new Error("not asked")) }, {}, createTestClock());
   assert.deepEqual(await data.get("session.spaces"), [{ id: "spc_1", name: "Northwind", active: true }, { id: "spc_2", name: "Acme Legal", active: false }, { id: "https://old.example", name: "Old Firm", active: false, signIn: true }]);
 });
+
+test("the Space with the person's old chats is marked for the surface, and no other", async () => {
+  const rows = [{ spaceId: "spc_2", name: "Acme Legal", state: "in" }, { spaceId: "spc_own", name: "Personal", state: "in" }] as unknown as SpaceRow[];
+  const s = sessionOf({ me: { id: "usr_adam" }, space: { id: "spc_1", name: "Northwind" }, principals: {} } as unknown as Parameters<typeof sessionOf>[0], () => rows, (l) => l[1] ?? null);
+  const data = createLiveProvider({ session: s, call: () => Promise.reject(new Error("not asked")) }, {}, createTestClock());
+  assert.deepEqual(await data.get("session.spaces"), [{ id: "spc_1", name: "Northwind", active: true }, { id: "spc_2", name: "Acme Legal", active: false }, { id: "spc_own", name: "Personal", active: false, chats: true }]);
+});

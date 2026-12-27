@@ -18,6 +18,10 @@ ui/src/v2/more.ts file:
 
 ui/src/v2/more.ts forms
 
+ui/src/v2/more.ts list:AUTOMATIONS x4
+
+ui/src/v2/more.ts list:SETTINGS x4
+
 ui/src/v2/more.ts mail-new
 
 

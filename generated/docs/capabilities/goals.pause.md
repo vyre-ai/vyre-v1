@@ -11,7 +11,7 @@ Pause a goal: no wake-ups and none of its tasks wake their agents until it is re
 | Grant level | member |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | authority (agents) when gate.after_outside(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |

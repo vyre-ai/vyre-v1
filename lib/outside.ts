@@ -92,6 +92,18 @@ export const bringsOutside = (cap: string, effects: string): boolean => OUTSIDE_
  * Not chat.own_thread: it copies one message the person typed, which has a label of its own if it needs one, and the main chat above the job counts for the job. */
 export const CHAT_COPIES: ReadonlySet<string> = new Set(["chat.aside", "chat.aside_keep", "chat.fork", "chat.open_as_chat", "threads.continue_from"]);
 
+/** The answers that name a goal's own chat, and nothing said in it. What somebody wrote on the goal is labelled on the goal. */
+const NAMES_ITS_CHAT: ReadonlySet<string> = new Set(["goals.get", "goals.list", "goals.update"]);
+export function withoutGoalChat(cap: string, output: unknown): unknown {
+  if (!NAMES_ITS_CHAT.has(cap) || output === null || typeof output !== "object") return output;
+  const bare = (g: unknown): unknown => (g !== null && typeof g === "object" ? { ...g, threadId: undefined } : g);
+  const o = output as { goal?: unknown; goals?: unknown };
+  return { ...o, goal: bare(o.goal), goals: Array.isArray(o.goals) ? o.goals.map(bare) : o.goals };
+}
+/** A goal that is opened looks whether its chats open for the reader, and keeps only that yes or no. The module is the host's word: an app can take the name, not the module. */
+export const onlyLooksIfOpen = (cap: string, by: { callerCap?: string | undefined; callerModule?: string | undefined }): boolean =>
+  cap === "threads.get" && by.callerCap === "goals.get" && by.callerModule === "goals";
+
 /**
  * A command line engine has tools of its own that never pass the Gate. One of them counts as bringing in outside words unless it is on this list
  * of tools that cannot: a shell of another name, a plugin's tool and a tool nobody here has heard of all count. Vyre's own calls pass the Gate.

@@ -380,7 +380,8 @@ import {
   matchProvenAddress,
   ssoProvidersIn,
 } from "../seams/people.ts";
-import { saidYes, seatRule, takesOver, triesAsPerson } from "../seams/project-chat-people.ts";
+import { leadGone } from "../seams/lead-gone.ts";
+import { rolePerson, seatRule, takesOver, triesAsPerson } from "../seams/project-chat-people.ts";
 import type { Seat } from "../seams/project-chat-people.ts";
 import { createRecoveryCommit } from "../seams/recovery.ts";
 import { LEAVER_CAPS, callForLeaver } from "../seams/leaver.ts";
@@ -501,7 +502,7 @@ import type { ChromeBridge } from "../bridge/chrome.ts";
 import { coerceQuery } from "./query.ts";
 import type { PropSchema } from "./query.ts";
 import { openDb, readLogMeta } from "./sqlite.ts";
-import { handedIn, keepReadsIn } from "../seams/answer-kept.ts";
+import { asksAccess, handedIn, keepReadsIn } from "../seams/answer-kept.ts";
 import type { Unseen } from "../seams/answer-kept.ts";
 import { openInviteHashes } from "./invite-hashes.ts";
 import { bindSpacePorts, unbindSpacePorts } from "./module-ports.ts";
@@ -1122,7 +1123,11 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   let claim: { url: string; expiresAt: number } | null = null;
   // Assigned once the daemon object exists. The local route acknowledges before
   // shutdown so its caller never races the HTTP response with server.close().
-  let requestStop: () => void = () => {};
+  // a stop asked for while the start still goes on is kept until the start is through
+  let stopAsked = false;
+  let requestStop: () => void = () => {
+    stopAsked = true;
+  };
   let peerAccess: PeerAccessPort | null = null;
   // set once the peer service exists (a Personal Space on several computers): does this computer hold the scheduled-work lease now
   let scheduledHere: () => boolean = () => true;
@@ -2458,10 +2463,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       bootMark("before migrations");
       migrate(db, codeRoot, now);
       bootMark("migrations");
-      keepReadsIn(db, (p, r) => {
-        if (staleFor(p)) throw new Error("access is being read again");
-        return mayOpen(p, { perm: null, level: "view" }, r) && ((r.type !== "thread" && r.type !== "channel") || readsChat(p, r));
-      }, {
+      keepReadsIn(db, asksAccess(staleFor, (p, r) => mayOpen(p, { perm: null, level: "view" }, r) && ((r.type !== "thread" && r.type !== "channel") || readsChat(p, r))), {
         unseenBy: (p, id) => (staleFor(p) ? null : unseenBy(p, id)),
         seesAll: (p, r) => nothingMissing([p], r, r.askers ?? [p]),
       });
@@ -3074,6 +3076,17 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
             ]
           : [
               ...[...loaded.moduleExports].map(([id, ns]) => collectHooks(id, ns)),
+              leadGone({
+                call: (n, i, as) => hookRunner.call(n, i, as),
+                access: () => access.snap,
+                spaceOwner: () => access.owner() ?? null,
+                asPerson: async (cap, input, person) => {
+                  const r = await invoke(cap, input, { space: space!, principal: { kind: "person", id: person }, origin: "seam" });
+                  if (r.status !== "ok") throw new Error(`${cap} was held for approval`);
+                  return r.output;
+                },
+                warn: (msg, attrs) => sink.log({ space: space!, level: 40, msg, place: "projects", attrs }),
+              }),
               { module: "chat", periodic: [], consumers: [madeInChat({ call: (n, i, as) => hookRunner.call(n, i, as), access: () => access.snap, refresh: () => syncAccess(true) }), automationAnswer(answerDeps)] },
             ],
         log: { read: (q) => log!.read(q), currentHead: () => log!.currentHead() },
@@ -4757,9 +4770,9 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                           if (way === "caller") return pass(name, callInput, opts);
                           return system(name, callInput, ctx.trace).catch((e: unknown) => {
                             const code = (e as { error?: { code?: string } } | null)?.error?.code;
-                            const yes = saidYes(ctx);
-                            if (!triesAsPerson({ cap, name, byPerson: ctx.principal.kind === "person" || yes !== null, code })) throw e;
-                            return yes === null ? pass(name, callInput, opts) : asWhoSaidYes(yes, name, callInput);
+                            const person = rolePerson(ctx);
+                            if (person === undefined || !triesAsPerson({ cap, name, person, code })) throw e;
+                            return ctx.principal.kind === "person" ? pass(name, callInput, opts) : asWhoSaidYes(person, name, callInput);
                           });
                         }
                         const out = await pass(name, callInput, opts).catch((e: unknown) => {
@@ -10008,7 +10021,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     if (hasSpace && db && spaceCall) {
       const stepDb = db;
       const call = spaceCall;
-      markDataFormat(paths.root, now());
+      await markDataFormat(paths.root, now());
       // the copy made before the upgrade goes after 30 days, and sooner if someone was erased since it was made (the copy still holds them); checked now and every six hours
       const pruneCopies = async (): Promise<void> => {
         // an erase counts when it ran (governance.erase.list), whether or not it left a tombstone: a record erased into the trash leaves none, and the copy still holds it
@@ -10189,6 +10202,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   requestStop = () => {
     void stop();
   };
+  if (stopAsked) setImmediate(requestStop);
 
   return {
     url: `http://${cfg.host}:${boundPort}`,

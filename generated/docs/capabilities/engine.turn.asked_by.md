@@ -38,6 +38,7 @@ type Out = {
     messageIds: Array<string>;
     at: number;
   };
+  answeredBy?: string;
 };
 ```
 
@@ -56,6 +57,7 @@ type Out = {
   "name": "example",
   "input": {},
   "output": {
+    "answeredBy": "usr_a1b2c3",
     "askedBy": {
       "at": 1760000000000,
       "messageIds": [

@@ -19,6 +19,7 @@ import { V2Route } from "./V2Route.tsx";
 import { usePageTheme } from "./V2Surface.tsx";
 import { mountComing } from "../../../../ui/src/v2/coming.ts";
 import { forgetBack } from "./older.ts";
+import { keepTold } from "./old-chats.ts";
 import { goOnBringing } from "../../../../ui/src/v2/welcome/bring.ts";
 import { oldChats } from "./door/old-chats.ts";
 import { takeClaimLook } from "./door/claim-theme.ts";
@@ -86,7 +87,7 @@ export function V2Host({ runtime, onSignOut, onAddSpace, onSwitchSpace }: { runt
         // every surface below can ask for a voice key (huddle, chat); the sheet opens over it
         <TalkHost rt={runtime} early={false}>
           <FindRoute onReady={lift}>
-            <V2Route onReady={lift} {...(onSignOut ? { onSignOut } : {})} {...(onAddSpace ? { onAddSpace } : {})} {...(onSwitchSpace ? { onSwitchSpace } : {})} onAddPhone={() => setAddingPhone(true)} />
+            <V2Route onReady={lift} {...(onSignOut ? { onSignOut } : {})} {...(onAddSpace ? { onAddSpace } : {})} {...(onSwitchSpace ? { onSwitchSpace } : {})} onAddPhone={() => setAddingPhone(true)} onOldChatsTold={() => keepTold(runtime, browserStore())} />
           </FindRoute>
           <NewLook show={upgraded} />
           {addingPhone ? (

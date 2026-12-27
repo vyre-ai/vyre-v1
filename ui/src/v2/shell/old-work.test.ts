@@ -168,3 +168,36 @@ t("Continue opens that old chat as a live one with the Assistant", {}, async (h)
   assert.equal(go.conversationId, "isc_b");
   assert.ok(go.spaceId && go.agentId);
 });
+
+const company = { "shell.old_work": { work: [] }, "session.spaces": [{ id: "northwind", name: "Northwind", active: true }, { id: "spc_own", name: "Personal", active: false, chats: true }] };
+const told = (h: Harness) => h.page.evaluate(() => window.__shell.actions.filter((a) => a["type"] === "old-chats-told").length);
+
+t("a company's Home says once where the person's own old chats are, and leads there", { reads: company }, async (h) => {
+  const line = h.page.locator("[data-oldchats]");
+  assert.equal((await line.locator("span").textContent())?.trim(), "Your old chats are yours alone. You find them in Personal, on this computer.");
+  assert.equal(await told(h), 1);
+  await line.getByRole("button", { name: "Open Personal" }).click();
+  assert.deepEqual(await h.page.evaluate(() => window.__shell.actions.filter((a) => a["type"] === "open-space")), [{ type: "open-space", id: "spc_own", here: true }]);
+  assert.equal(await told(h), 1, "drawing Home again does not say it again");
+});
+
+t("without the mark Home says nothing about old chats", { reads: { ...company, "session.spaces": [{ id: "spc_own", name: "Personal", active: false }] } }, async (h) => {
+  assert.equal(await h.page.locator("[data-oldchats]").count(), 0);
+  assert.equal(await told(h), 0);
+});
+
+t("while something covers Home the line does not count as seen; back on Home it does", { reads: company, place: "w/forum" }, async (h) => {
+  await h.page.waitForFunction(() => window.__shell.log.includes("mount forum"));
+  await h.page.waitForSelector("[data-oldchats]", { state: "attached" });
+  assert.equal(await told(h), 0);
+  await h.page.evaluate(() => window.__shell.surface.update({ place: "" } as never));
+  await h.page.waitForFunction(() => window.__shell.actions.some((a) => a["type"] === "old-chats-told"));
+  assert.equal(await told(h), 1);
+});
+
+t("on an empty Home nothing stands over the line, also with talks above the box", { width: 420, height: 900, counts: { needs: 0 }, reads: { ...company, "shell.projects": [], "shell.screens": null, "shell.asks": [] } }, async (h) => {
+  const go = h.page.locator("[data-oldchats] button");
+  await go.waitFor();
+  await h.page.waitForSelector(".v2-begin");
+  assert.equal(await go.evaluate((b) => { const r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }), true);
+});

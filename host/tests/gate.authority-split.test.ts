@@ -815,3 +815,13 @@ test("the Dashboard draft: a person's own press passes, an agent's change does n
   assert.equal(await own({}, person), false);
   assert.equal(await own({}, agent), true);
 });
+
+test("a change of a goal waits for a person after a stranger's words, and a budget always does", async () => {
+  const asks = async (input: object, seed: object): Promise<unknown> => whens["goals.update_asks"]!(input, seed as never);
+  const inChat = (thread: string, by: object = agent as object): object => ({ ...by, thread });
+  assert.equal(await asks({ title: "New" }, inChat("thr_clean")), false);
+  assert.equal(await asks({ title: "New" }, inChat("thr_read")), true);
+  assert.equal(await asks({ title: "New" }, inChat("thr_under")), true, "the chat above it read them");
+  assert.equal(await asks({ budget: { usdMicros: 1 } }, inChat("thr_clean")), true);
+  assert.equal(await asks({ title: "New" }, inChat("thr_read", person as object)), false, "a person's own press never waits");
+});

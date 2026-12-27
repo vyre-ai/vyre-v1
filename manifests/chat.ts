@@ -2934,7 +2934,7 @@ export default defineManifest({
         main: t.opt(t.bool()),
         // the person's words in the thread of their job: the words on Home they are
         jobOf: t.opt(t.obj({ threadId: id.thread, messageId: id.message })),
-        // an option an agent offered, pressed by a person: it orders nothing and ends the orders before it
+        // an option an agent offered, pressed by a person, or an answer after outside words: it orders nothing and ends the orders before it
         pressed: t.opt(t.bool()),
         poke: t.opt(t.obj({ agentId: id.agent, by: id.user, outside: t.opt(t.bool()) })),
       },

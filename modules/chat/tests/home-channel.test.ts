@@ -45,3 +45,25 @@ test("a join from an older release finishes and makes no channel; a person canno
   assert.equal(h.rows("SELECT id FROM chat_channel").length, 1, "only the one that was there");
   await assert.rejects(handlers["channels.home_join"]({ ...h.person(LEO), depth: 0 }, { personId: LEO } as never), "a direct call is refused");
 });
+
+const listed = async (h: H): Promise<string[]> => {
+  const r = (await handlers["chat.recent"](h.ctx, {} as never)) as unknown as Record<"starred" | "today" | "yesterday" | "earlier" | "archived", { title: string }[]>;
+  return [r.starred, r.today, r.yesterday, r.earlier, r.archived].flat().map((c) => c.title).sort();
+};
+
+test("an empty first channel is not in the list of chats, and comes back with its first message", async () => {
+  const h = harness({});
+  const ch = await make(h, "vyre");
+  await make(h, "margins");
+  assert.deepEqual(await listed(h), ["margins"], "a channel somebody made by hand stays, the unused first one does not");
+  await handlers["chat.post"](h.ctx, { threadId: ch.mainThreadId, body: "hello" } as never);
+  assert.deepEqual(await listed(h), ["margins", "vyre"]);
+});
+
+test("a first channel that was already put away stays out of the list", async () => {
+  const h = harness({});
+  await make(h, "general");
+  age(h);
+  assert.equal(putAwayEmptyHome(h.ctx), 1);
+  assert.deepEqual(await listed(h), []);
+});

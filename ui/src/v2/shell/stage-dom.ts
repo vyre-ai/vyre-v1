@@ -7,6 +7,7 @@ import { backToFiles, roomPane } from "./stage.ts";
 import type { Pane } from "./stage.ts";
 import type { SurfaceCtx } from "./types.ts";
 import { esc, ic } from "./util.ts";
+import { chatsSeen } from "./old-work.ts";
 import { hasMore } from "../more.ts";
 import { moreWindow } from "./stage.ts";
 import { capHtml, chatCapHtml, headHtml } from "./windows.ts";
@@ -268,5 +269,6 @@ export function installStage(app: App): void {
     app.renderTop();
     app.renderLayers();
     app.notch.fit();
+    chatsSeen(app);
   };
 }

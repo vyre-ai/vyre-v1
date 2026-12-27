@@ -11,7 +11,7 @@ import { pointer } from "../routes/resource.ts";
 import { mintId } from "../../../lib/ids.ts";
 import { alwaysOutside, fromOutside, madeAt, outsideChats } from "../../../lib/text-from.ts";
 import { holding, writtenBehind } from "../../../lib/page-files.ts";
-import { ARRIVALS, CHAT_COPIES, onlyUses } from "../../../lib/outside.ts";
+import { ARRIVALS, CHAT_COPIES, onlyLooksIfOpen, onlyUses, withoutGoalChat } from "../../../lib/outside.ts";
 import { GUEST_CAPS } from "../../../kernel/src/authorize/guest-caps.ts";
 
 type Announced = Pick<EventEnvelope, "type" | "entity" | "entityId" | "payload">;
@@ -66,6 +66,8 @@ const COPIES_FILE = new Set(["files.copy", "sites.artifact_publish"]);
 
 /** A Forum event is addressed to the people who may hear it (a project post to its project), not to what was written: that is the post, which the answer and the payload name. */
 const ADDRESSED_ONLY = /^forum\./;
+/** News that only names the person it is for: ids, counts and fixed choices, nobody's words. Any other news about a person labels them. A closed task of a stranger's once labelled the owner, and every chat that looked them up asked. */
+const ONLY_NAMES = new Set(["notification.seen", "notification.capped", "away.cleared", "channel.member_added", "channel.member_removed"]);
 /** An id written into a line of words, as the lines of a person's profile carry their fact ("[fct_...] Likes tea"). */
 const WRITTEN = /\[([a-z][a-z0-9]{1,11}_[0-9a-z][0-9a-z_-]{3,95})\]/g;
 
@@ -179,7 +181,7 @@ export function createTextSource(d: TextSourceDeps): TextSource {
         async wrote(events, output) {
           const only = arrival === undefined ? events : events.filter((e) => !e.entityId?.startsWith("rec_") || RECORD_NEWS.test(e.type) || (madeAt(e.entityId) ?? at) >= at);
           const all = new Set(
-            only.flatMap((e) => ADDRESSED_ONLY.test(e.type) ? [] : [...[e.entity, e.entityId].filter((i): i is string => i !== undefined && ID.test(i)), ...idAt(d.subject(e.type), e.payload)]),
+            only.flatMap((e) => ADDRESSED_ONLY.test(e.type) ? [] : [...[e.entity, e.entityId].filter((i): i is string => i !== undefined && ID.test(i)), ...idAt(d.subject(e.type), e.payload)].filter((i) => !(ONLY_NAMES.has(e.type) && i.startsWith("usr_")))),
           );
           for (const e of events) for (const i of idAt(named(e.type), e.payload)) if (!WHO.test(i)) all.add(i);
           // anything new it names was made by it, or beside it (a message speaks for its blocks)
@@ -189,6 +191,8 @@ export function createTextSource(d: TextSourceDeps): TextSource {
             for (const i of about) all.add(i);
             for (const i of idsIn(output)) if (!WHO.test(i) && !(onlyGiven && (madeAt(i) ?? -1) < at)) all.add(i);
           }
+          // an agent's write that could have announced itself and did not, as a step it starts on a goal: what it wrote on holds its words all the same
+          else if (chat !== null && events.length === 0) for (const i of about) if (!i.startsWith("thr_")) all.add(i);
           // who arrives, or who is told of it, is not what came in: the owner of a new company is nobody yet when they start it
           if (arrival !== undefined) for (const i of all) if (i.startsWith("usr_")) all.delete(i);
           // a folder the stranger's words only came through keeps its own name; one made now is named by them
@@ -229,11 +233,11 @@ export function createTextSource(d: TextSourceDeps): TextSource {
       const source = kept.length ? fromOutside(d.db, [...idsIn(input)].filter((i) => !WHO.test(i) && !PLACE.test(i) && !i.startsWith("thr_"))).values().next().value : undefined;
       if (source) for (const i of kept) d.db.run(`INSERT OR IGNORE INTO gate_text_source (id, source, thread_id, at) VALUES (?, ?, ?, ?)`, i, source, null, d.now());
       const chat = seed.into ?? (seed.principal.kind === "agent" ? seed.thread : undefined);
-      if (!chat || (seed.keyTake && onlyUses(cap.name, input))) return;
+      if (!chat || (seed.keyTake && onlyUses(cap.name, input)) || onlyLooksIfOpen(cap.name, seed)) return;
       const own = d.threads(chat);
       if (showsGuestName(input, output)) return d.mark(own, `text:${cap.name}`);
       const ids = idsIn(input);
-      for (const i of idsIn(output)) if (!WHO.test(i)) ids.add(i);
+      for (const i of idsIn(withoutGoalChat(cap.name, output))) if (!WHO.test(i)) ids.add(i);
       if (ids.size === 0) return;
       // an answer that shows a stranger's mail or chat; not the answer to sending one
       const kinds = cap.effects === "read" && [...idsIn(output)].some(alwaysOutside);

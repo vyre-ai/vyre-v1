@@ -322,6 +322,18 @@ test("a step whose person cannot be reached by the Vault says so in the words a 
   }
 });
 
+test("a step whose key the Vault refuses says that, does not blame the provider, and is not tried again", async () => {
+  const { h } = scene({ script: [{ type: "error", code: "permission.no_grant", message: "You cannot use #Dana here." }] });
+  await assert.rejects(run(h), (e) => {
+    assert.equal(codeOf(e), "provider.auth_failed");
+    assert.equal(
+      String((e as { message?: unknown }).message ?? ""),
+      "This step is not allowed to use its AI key. Ask the person who manages the key to share it again, or choose another key.",
+    );
+    return true;
+  });
+});
+
 test("a tool request is refused: the step gives the model none", async () => {
   const { h, provider } = scene({
     script: [{ type: "tool_call", id: "c1", name: "mail.send", input: {} }, { type: "done" }],

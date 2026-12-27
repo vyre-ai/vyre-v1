@@ -907,11 +907,18 @@ export function typedBy(db: Db, person: string): { threadId: string; text: strin
  * there reaches the next turn and the next act. The door reads the same rows by the same rule (lib/chat-mode.ts).
  */
 export function inheritedMode(db: Db, t: ThreadRec, person?: string): { mode: ChatMode; neverBy?: string } {
-  const chain = levelChain(t.id, (id) => {
+  return chainMode(chainOf(db, t), person);
+}
+const chainOf = (db: Db, t: ThreadRec) =>
+  levelChain(t.id, (id) => {
     const r = id === t.id ? t : threadBy(db, id);
-    return r ? { modePlan: codeOfMode(r.mode), neverBy: r.neverBy, above: [r.parentThreadId, levelFrom(db, id)] } : undefined;
+    return r ? { id, modePlan: codeOfMode(r.mode), neverBy: r.neverBy, above: [r.parentThreadId, levelFrom(db, id)] } : undefined;
   });
-  return chainMode(chain, person);
+/** A chat and every chat its work came from, the same ones the door looks at. Undefined when one of them cannot be found. */
+export function chatsAbove(db: Db, t: ThreadRec): string[] | undefined {
+  const chain = chainOf(db, t);
+  const ids = chain.flatMap((r) => (r ? [r.id] : []));
+  return ids.length === chain.length ? ids : undefined;
 }
 
 /** Do agents reply in the thread under the asking message? The person's own choice, else on for a channel (a project's main chat is its channel) and off for every other chat: groups, direct chats, your Assistant, personal chats, a chat about a record, task chats, Asks, threads, helpers. */

@@ -314,8 +314,8 @@ test("boot upgrade: a file a person edited is left alone, even when the edit put
 test("boot upgrade: an assistant still called by the old name waits for its rename, then gets the possessive title", async () => {
   const hn = harness();
   const [dana] = await oldAssistant(hn.person(DANA), born(DANA, "Dana Reyes"));
-  await h["agents.update"]!(hn.person(DANA), { agentId: dana!, patch: { name: "Dana Assistant" } });
   makeOld(hn, dana!, "Dana Assistant", "assistant");
+  await h["agents.update"]!(hn.person(DANA), { agentId: dana!, patch: { name: "Dana Assistant" } });
   assert.deepEqual(await upgradeStarterAgentMd(hn.ctx), [], "the old name first becomes the possessive one");
   assert.equal(hn.world.files.get(mdOf(hn, dana!))!.versions.length, 1);
   assert.deepEqual(await periodic["agents.assistant_names"].run(hn.ctx), [dana]);

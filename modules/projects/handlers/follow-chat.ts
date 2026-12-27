@@ -27,7 +27,7 @@ export async function followChat(ctx: ProjectsCtx, event: ChatEvent): Promise<vo
   if (event.name === "channel.member_removed") {
     if (typeof personId !== "string" || personId === by) return;
     // back in the chat, or given a role again since: that is newer than this
-    await removeIfMember(ctx, p, personId, (m) => m.role !== "lead" && m.since <= event.at && now()?.members.includes(personId) !== true);
+    await removeIfMember(ctx, p, personId, (m) => m.role !== "lead" && m.since <= event.at && now()?.members.includes(personId) !== true, typeof by === "string" ? by : undefined);
     return;
   }
   if (!Array.isArray(fields) || !fields.includes("visibility") || !moveOfRecord(ctx.db, p.recordId)) return;

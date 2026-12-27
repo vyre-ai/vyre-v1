@@ -149,6 +149,7 @@ export function composerView(s: RoomState): VNode {
     compactingLine(s),
     crewView(s),
     asideView(s),
+    s.shorter ? h("div", { cls: "rm-shorter" }, h("button", { cls: "ql", act: "shorter", data: { id: s.shorter.id, name: s.shorter.to }, attrs: { type: "button" } }, "Rename to " + s.shorter.to)) : null,
     box(s),
   );
 }

@@ -19,9 +19,14 @@
 .v2-phone .at.thr{padding-bottom:184px}
 /* a long name stays on one line and ends in dots */
 .v2-phone .at-top .cap{min-width:0;padding:0 16px;grid-template-columns:minmax(0,1fr);align-content:center;text-align:center} .v2-phone .cap-t,.v2-phone .cap small{width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* the name that opens the goal: the arrow stays when a long name is cut */
+.v2-phone .at-top .cap.cap-go{margin-right:0;display:flex;align-items:center;justify-content:center;gap:4px} .v2-phone .cap-go .cap-t{width:auto;min-width:0} .v2-phone .cap-go .ic{flex:none;width:14px;height:14px;color:var(--ink3)}
 .v2-phone .ms-go{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px} .v2-phone .ms-go .hb-b,.v2-phone .gdl .hb-b{height:44px;border-radius:22px;padding:0 18px}
 /* the draft line stands on the message box, so it moves up with it: the box grows with the words and files in it */
 .v2-phone .cm-dock{position:absolute;left:12px;right:12px;bottom:32px;z-index:6;display:flex;flex-direction:column;gap:8px}
+.v2-phone .sh-name{align-self:flex-end;min-height:44px;padding:0 16px;border:0;border-radius:999px;background:var(--main);color:var(--ink);font:inherit;font-size:13.5px}
+.v2-phone .pca.pin:has(+ .cm-dock > .sh-name){bottom:198px}
+.v2-phone .at.thr:has(~ .cm-dock > .sh-name):has(~ .pca.pin){padding-bottom:290px}
 .v2-phone .gdl{display:flex;align-items:center;gap:12px;min-height:44px;padding:8px 8px 8px 16px;border-radius:26px;font-size:15px;background:var(--vg-fill);box-shadow:var(--vg-shadow);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px)} .v2-phone .gdl>span{flex:1;min-width:0;overflow-wrap:anywhere} .v2-phone .ms-go .go-al{flex:1 1 100%;font-size:14px;color:var(--ink2);overflow-wrap:anywhere} .v2-phone .pca-start small{display:block;margin-top:4px;font-size:14px;font-weight:400;color:var(--ink2);overflow-wrap:anywhere} .v2-phone .ak-allows{margin:18px 0 0;font-size:16px;color:var(--ink);overflow-wrap:anywhere} .v2-phone .gdl.in{position:static;margin:0 0 14px} .v2-phone .chat.has-dr{padding-bottom:72px}
 .v2-phone .cap small{display:block;font-size:12px;font-weight:500;color:var(--ink3);line-height:1.1}
 .v2-phone .at{overflow-y:auto;-webkit-overflow-scrolling:touch}
@@ -323,3 +328,5 @@ html[data-vf-still] .ak-gone:is(.v2-phone *){animation:none} .at:is(.v2-phone *)
 /* the line an agent walks: what is pressed is a thumb high, and the face has no foot under it, so it needs no room to stand on the line */
 .work .workl:is(.v2-phone *),.run .livel:is(.v2-phone *){min-height:44px} .run .rail .walker:is(.v2-phone *){margin-bottom:0}
 .ms-old:is(.v2-phone *){display:flex;flex-direction:column;gap:12px} .ms-old:is(.v2-phone *)>.hb-b{align-self:center;height:44px;border-radius:22px} .ms-old:is(.v2-phone *) .ms-t{overflow-wrap:anywhere} .ms-old:is(.v2-phone *) .ms-t:not(.md){white-space:pre-wrap}
+/* Chats: a chat with something new is bold with a dot; a read one is in the normal weight */
+.row2.ch:is(.v2-phone *) .r2t b{font-weight:400} .row2.ch.un:is(.v2-phone *) .r2t b{font-weight:700} .fr-new:is(.v2-phone *){flex:none;width:8px;height:8px;border-radius:50%;background:var(--ink)}

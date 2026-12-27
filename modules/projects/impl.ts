@@ -5,7 +5,7 @@ import type { Handler } from "../../host/src/invoke.ts";
 import { handlers as table } from "./handlers/index.ts";
 import { followChat } from "./handlers/follow-chat.ts";
 import type { ChatEvent } from "./handlers/follow-chat.ts";
-import { grantOnProject } from "./handlers/project.ts";
+import { grantOnProject, leaderless } from "./handlers/project.ts";
 import { backfill, onFolderUnfollowed, onProjectDeleted, onRecordEvent, sweepNeeded } from "./handlers/folders.ts";
 import { finishBegun, moveChannels } from "./handlers/move-channels.ts";
 import { takeOver } from "./handlers/from-channel.ts";
@@ -120,6 +120,8 @@ const leads = (ctx: Ctx, person: string): { projectId: string }[] => {
 export const hostCalls = {
   /** The chats of a fresh start went: each project that had one of them gets its new one now. */
   "projects.new_chats": (ctx: Ctx, i: { ids: string[] }) => newChats(ctx as never, i),
+  /** The projects only an agent leads that is gone: the host gives each back to whoever owns it (host/src/seams/lead-gone.ts). */
+  "projects.leaderless": (ctx: Ctx) => leaderless(ctx as never),
   "projects.erase_agent": (ctx: EraseCtx, i: EraseIn): Footprint => {
     const named: NonNullable<Footprint["named"]> = tryAll(
       ctx.db,

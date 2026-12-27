@@ -47,6 +47,7 @@ import { mentionOfAnswered } from "./answered-agent.ts";
 import { reopenThread } from "./done.ts";
 import { isMainChat } from "./agent-main.ts";
 import { namedInReach } from "./named-agents.ts";
+import { answersOutsideWords } from "./only-answers.ts";
 
 export interface Mention {
   kind: "person" | "agent";
@@ -166,6 +167,7 @@ export function inertCard(data: unknown): unknown {
  *            an ANSWER the person gave on a question or plan card an agent asked (this function).
  *   never    a post made by an MCP client or any tool acting with the person's identity (origin is not user or sync); an edit of an old message (the flag is written once, when the message is first received);
  *            an option an agent offered to press in a reply (pressedOption): those words are the agent's;
+ *            a plain Yes or a card answer in a chat that outside words ever came into (only-answers.ts): it answers the agent, and the usual card still comes;
  *            an attachment with no words (it has no words to ask with: nothing in the Gate's request reader matches); anything an agent, an Automation, a module or the server wrote.
  * A card answer is posted inside the answering call (depth 1), so it is not typed by the depth rule. It counts only when the post is the one the answering handler writes: the person is its author, the call
  * began at their own press (origin user or sync), the idempotency key names a card of this chat, and that card is answered, by this same person. An agent, an outside agent, a call that names a card nobody
@@ -230,7 +232,7 @@ export function deliver(
     answered?: boolean;
     /** No agent was in the chat when this was sent: one added later leaves it alone, however late the message is delivered. */
     nobodyHere?: boolean;
-    /** An option an agent offered, pressed: the agent's words, so never the person's own order. It still ends the orders before it. */
+    /** An option an agent offered, or an answer after outside words: the agent's words, so never the person's own order. It still ends the orders before it. */
     pressed?: boolean;
     /** A line the system leaves in a person's name (a connect card's answer): never the person's typed words, whatever the call's origin. */
     quiet?: boolean;
@@ -513,6 +515,9 @@ export async function post(ctx: ChatCtx, input: PostInput) {
     if (stand) mentions.push(stand);
   }
 
+  const answered = answeredCard(ctx, thread, author, input.idempotencyKey);
+  const agentsWords = author.kind === "person" && (pressedOption(ctx, thread, body, input.idempotencyKey) || (await answersOutsideWords(ctx, thread, body, answered)));
+
   const posted = together(ctx, () => {
     const already = once.made();
     if (already) return { made: already, again: true };
@@ -544,8 +549,8 @@ export async function post(ctx: ChatCtx, input: PostInput) {
       { kind: author.kind, id: author.id },
       {
         job,
-        answered: answeredCard(ctx, thread, author, input.idempotencyKey),
-        pressed: author.kind === "person" && pressedOption(ctx, thread, body, input.idempotencyKey),
+        answered,
+        pressed: agentsWords,
         nobodyHere: agentsOf(ctx.db, thread.id).length === 0 && agentsOf(ctx.db, rootOf(ctx, thread).id).length === 0,
       },
     );

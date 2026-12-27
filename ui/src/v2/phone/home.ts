@@ -88,7 +88,7 @@ const needWords = (n: number): string => (n === 1 ? '1 thing needs you' : `${n} 
 
 const waits = (c: Card): number => (c.ask ? (c.ask.urgent ? 2 : 1) : 0);
 
-/** The short list under your picture. Mail is in it while no unread mail puts its own count on the top line. */
+/** The short list under your picture. Mail is in it unless unread mail already has its own count on the top line. */
 const meList = (mail: boolean): string => {
   const row = (to: string, t: string): string => `<button role="menuitem" data-a="me-go" data-to="${to}">${t}</button>`;
   return `<button class="hm-mx" data-a="me" aria-label="Close" tabindex="-1"></button><div class="hm-mm" role="menu" aria-label="You">${row('newproject', 'New project')}${row('team', 'Your agents')}${row('members', 'Team')}${mail ? row('mail', 'Mail') : ''}${row('settings', 'Settings')}${row('spaces', 'Account')}${row('report', 'Report a problem')}<span class="hm-lk" role="group" aria-label="Colours">${lookSigns()}</span></div>`;
@@ -113,7 +113,7 @@ export function viewHome(h: Home, draft: string, person: string, menu = false, n
       + row('settings', 'Settings')
       + `</div>`;
   };
-  return `<div class="sc"><div class="hm"><div class="hm-h"><div class="hm-n"><button class="nwb" data-a="space" aria-haspopup="menu" aria-expanded="${navOpen}"><b>${E(h.space || 'Home')}</b></button>${navOpen ? navList() : ''}<span class="hm-s">${count(I.inbox, h.needs, 'asks', h.needs === 1 ? 'needs you' : 'need you', true)}${count(I.mail, h.messages, 'mail', h.messages === 1 ? 'message' : 'messages', false)}</span></div><button class="hm-se" data-a="search" aria-label="Search" title="Search">${I.search}</button><button class="hm-me" data-a="me" aria-label="You" title="You" aria-haspopup="menu" aria-expanded="${menu}">${person}</button>${menu ? meList(!h.messages) : ''}</div>
+  return `<div class="sc"><div class="hm"><div class="hm-h"><div class="hm-n"><button class="nwb" data-a="space" aria-haspopup="menu" aria-expanded="${navOpen}"><b>${E(h.space || 'Home')}</b></button>${navOpen ? navList() : ''}<span class="hm-s">${count(I.inbox, h.needs, 'asks', h.needs === 1 ? 'needs you' : 'need you', true)}${count(I.mail, h.messages, h.chats ? 'chats' : 'mail', h.chats ? (h.messages === 1 ? 'new message' : 'new messages') : h.messages === 1 ? 'message' : 'messages', false)}</span></div><button class="hm-se" data-a="search" aria-label="Search" title="Search">${I.search}</button><button class="hm-me" data-a="me" aria-label="You" title="You" aria-haspopup="menu" aria-expanded="${menu}">${person}</button>${menu ? meList(!!h.chats || !h.messages) : ''}</div>
     ${h.awaySince !== undefined ? `<p class="hm-aw">${h.awaySince ? 'Away since ' + E(h.awaySince) : 'Away'}</p>` : ''}
     ${h.file ? `<button class="hm-lic" data-a="file-line" data-id="${E(h.file.file)}">${E(fileSays(h.file))}</button>` : ''}
     ${h.license ? (h.license.press ? `<button class="hm-lic" ${h.license.to ? `data-a="me-go" data-to="${h.license.to}"` : 'data-a="settings"'}>${E(h.license.text)}</button>` : `<p class="hm-lic">${E(h.license.text)}</p>`) : ''}

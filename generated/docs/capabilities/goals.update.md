@@ -11,7 +11,7 @@ Change a goal: title, finish line, deadline, lead, owner, drafted plan, budget, 
 | Grant level | member |
 | Risk | medium |
 | Resource | space |
-| Gate | authority (money) when goals.sets_budget(input) |
+| Gate | authority (money) when goals.update_asks(input) |
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |

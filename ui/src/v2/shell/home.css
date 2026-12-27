@@ -145,3 +145,5 @@
 /* In an agent's chat the fade under the head starts in the agent's colour: a fade in the plain page colour lay as a white strip over the top of the window. */
 .v2-shell .x7-roomv:has(.v2-room.tinted)::before{content:none}
 .v2-shell .x7-roomv .v2-room.tinted .rm-head::before{content:"";position:absolute;inset:0 0 0 -20px;z-index:-1;pointer-events:none;background:linear-gradient(color-mix(in srgb, var(--c) 15%, var(--main)) 30%, transparent)}
+.v2-shell .x7-steps{margin:8px 0 0;font-size:13.5px;line-height:1.55;color:var(--ink2);white-space:pre-line;overflow-wrap:anywhere}
+.v2-shell .x7-steps.f{margin-left:46px}

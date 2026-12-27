@@ -284,7 +284,7 @@ test("boot fails closed when a reconciliation event id belongs to different data
   ]);
   try {
     // this release stopped well here before; every failed try writes a little and must not copy the whole Space for it (Larkin, 26 Dec 2026: 3.8 GB for each try, until the disk was full)
-    markDataFormat(dir, Date.now());
+    await markDataFormat(dir, Date.now());
     markCleanStop(dir, Date.now());
     const head = Number(readLogMeta(path.join(dir, "events.db"), "head_seq"));
     for (let n = 0; n < 3; n++) await assert.rejects(() => boot(dir), /reconciliation event ID collision/);

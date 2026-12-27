@@ -52,20 +52,30 @@ export function seatRule(d: {
 }
 
 /**
- * The host writes only where the project's own grant already is. A project somebody's Assistant made has none on its folder and channel, because its person owns both. That person then gives the role with
- * their own right, and access checks them like any share. Never an agent by itself: what it may not share stays refused, until that person says yes to this very request (saidYes). A page only its owner can open answers the host as if it were not there: it is tried again too, and
- * somebody who can not open it gets that same answer.
+ * The host writes only where the project's own grant already is, and takes back only what the project gave. A project somebody's agent made has no grant on its folder and channel, because its person owns both,
+ * and the agent holds a right of its own there as the maker. A person then gives or ends the role with their own right, and access checks them like any share. Which person: the one who pressed, or the one who said
+ * yes to exactly this change on its card (26 Dec 2026: "lead this yourself" was refused after the person's yes). Never an agent nobody said yes to: what it may not share stays refused. A page only its owner can
+ * open answers the host as if it were not there: it is tried again too, and somebody who can not open it gets that same answer.
  */
-export function triesAsPerson(d: { cap: string; name: string; byPerson: boolean; code: string | undefined }): boolean {
-  if (!d.byPerson || d.cap !== "projects.members.set" || d.name !== "access.share") return false;
+export function triesAsPerson(d: { cap: string; name: string; person: string | undefined; code: string | undefined }): boolean {
+  if (d.person === undefined || !RETRIED.get(d.name)?.has(d.cap)) return false;
   return d.code === "permission.no_grant" || d.code === "permission.not_contained" || d.code === "validation.not_found";
 }
+const RETRIED: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+  ["access.share", new Set(["projects.members.set"])],
+  ["access.unshare", new Set(["projects.members.set", "projects.members.remove", "projects.teammates.remove"])],
+]);
+
+type Asked = { principal: { kind: string; id: string }; actingFor?: string | undefined; approvedBy?: string | undefined; callerCap?: string | undefined };
+
+/** The person a role change is made by: whoever pressed, or whoever said yes to exactly this on the card. Undefined for an agent nobody answered. */
+export const rolePerson = (ctx: Asked): string | undefined => (ctx.principal.kind === "person" ? ctx.principal.id : (saidYes(ctx) ?? undefined));
 
 /**
  * The person whose yes on the card is this call: an agent asked, and the one it works for pressed Allow. The rest of the call may then use that person's own right, as if they had added the member by hand. Nobody for
  * somebody else's yes, and nobody for a call made inside another one that was approved: that yes was for something else.
  */
-export function saidYes(ctx: { principal: { kind: string }; actingFor?: string | undefined; approvedBy?: string | undefined; callerCap?: string | undefined }): string | null {
+export function saidYes(ctx: Omit<Asked, "principal"> & { principal: { kind: string } }): string | null {
   const person = ctx.actingFor;
   if (ctx.principal.kind !== "agent" || ctx.callerCap !== "gate.release" || !person?.startsWith("usr_")) return null;
   return ctx.approvedBy === person ? person : null;

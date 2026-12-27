@@ -347,6 +347,11 @@ export const hostCalls = {
     // whose it is, only for the server's own work (modules/chat/handlers/others-picks.ts)
     return { othersOwn: own && a.ownerId !== askerOf(ctx), ...(own && isHostService(ctx.principal) ? { owner: a.ownerId } : {}) };
   },
+  /** which of these agents nobody can reach now: in the Trash, or erased. For who leads a project (modules/projects/handlers/project.ts) */
+  "agents.gone": (ctx: Ctx, i: { ids: string[] }): { gone: string[] } => {
+    const here = new Set(rows(ctx, `SELECT "id" FROM agents_agent WHERE "deletedAt" IS NULL AND "id" IN (SELECT value FROM json_each(?))`, JSON.stringify(i.ids)).map((r) => String(r["id"])));
+    return { gone: i.ids.filter((id) => !here.has(id)) };
+  },
   /** the agents a person could hand on, each with its folder and what says whose it is; the host leaves out the ones that are theirs alone (host/src/seams/people.ts) */
   "agents.folders_of": (ctx: Ctx, i: { person: string }): HandedAgent[] =>
     rows(

@@ -50,7 +50,7 @@ import {
 } from "../projections.ts";
 import { isTrustedService } from "../../../lib/trust.ts";
 import { together } from "../../../lib/together.ts";
-import { ownerAsked } from "../../../lib/owner-asked.ts";
+import { ownerAsked, ownerReleased } from "../../../lib/owner-asked.ts";
 import { goalTerms, sameTerms } from "../../../lib/goal-terms.ts";
 import { cannotUse } from "../../../lib/may-use.ts";
 import type { Finish, Goal, GoalsCtx, Permission, Retro, Who } from "../projections.ts";
@@ -727,7 +727,7 @@ async function ownerName(ctx: GoalsCtx, g: Goal): Promise<string> {
   )?.principal?.name;
   return typeof n === "string" && n !== "" ? n : "The owner";
 }
-async function checkAskedFields(ctx: GoalsCtx, g: Goal, input: In): Promise<void> {
+export async function checkAskedFields(ctx: GoalsCtx, g: Goal, input: In): Promise<void> {
   const refuse = async (what: string): Promise<never> =>
     raise(
       ctx,
@@ -770,7 +770,8 @@ async function checkAskedFields(ctx: GoalsCtx, g: Goal, input: In): Promise<void
 export async function update(ctx: GoalsCtx, input: In) {
   const g = visible(ctx, input.goalId);
   const asked = await mustControl(ctx, g);
-  if (asked) await checkAskedFields(ctx, g, input);
+  // a yes on the card reaches as far as the owner's own message does, and no further
+  if (asked || ownerReleased(ctx, g.owner)) await checkAskedFields(ctx, g, input);
   mustUseNamed(ctx, input, g);
   // a caller that read the goal at updatedAt N is refused when it has changed since (F50); nothing is checked without it
   if (input.expectedUpdatedAt !== undefined && input.expectedUpdatedAt !== g.updatedAt)

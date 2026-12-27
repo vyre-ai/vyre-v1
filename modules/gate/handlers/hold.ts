@@ -2,6 +2,7 @@
 // the hold lists, and the two things the module does on its own: recover() after a crash and rejectAllOf() when a person leaves.
 // gate.park is called by the invoke pipeline with the payload hash it computed; the Gate stores it with the decision id, writes both onto the task as reserved working notes
 // (tasks.working_notes.set decision_id and payload_hash, once each) and sets two timers: gate.expire at the timeout and one approval.backstop notification at the backstop hour.
+import { ownNameOf } from "./hold-own.ts";
 import { NAMES_ITS_SITE } from "../../../lib/site-live-words.ts";
 import { theirsAlone } from "./theirs.ts";
 import { standsFor } from "../stands.ts";
@@ -160,6 +161,8 @@ async function routineChatOf(ctx: GateCtx, input: unknown): Promise<string | und
 /** The names the hold's sentence needs, read as the Space: the person a message goes to (by id or by the handle the agent was given) and the file a share names. A name that cannot be read leaves a plain word. */
 export async function holdNamesOf(ctx: GateCtx, cap: string, input: unknown, asked?: string): Promise<HoldNames> {
   const out: HoldNames = {};
+  const own = await ownNameOf(ctx, cap, input);
+  if (own) out.own = own;
   // a person's own setting: its title, and the value now where it is one others may read (a time zone); a value that is not one short line is not shown
   if (cap === "settings.set" && asked) {
     const i = (input ?? {}) as { key?: unknown; value?: unknown };

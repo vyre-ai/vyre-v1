@@ -333,3 +333,22 @@ test("an address that says which part to open at still gets the normal window, w
     undo();
   }
 });
+
+test("when Home has said where the old chats are, the app is told, so that it can remember", async () => {
+  const undo = installDom();
+  try {
+    let say: ((a: { type: string }) => void) | undefined;
+    const reg = createRegistry();
+    reg.add("shell", "Shell", { load: async () => ({ mount: (_el, ctx): Surface => { say = ctx.onAction as typeof say; return { update() {}, unmount() {} }; } }) });
+    at("/v2");
+    let told = 0;
+    const r = createRoot();
+    await act(async () => r.render(<V2Route registry={reg} onOldChatsTold={() => void told++} />));
+    await flush();
+    assert.ok(say, "the shell is mounted");
+    say({ type: "old-chats-told" });
+    assert.equal(told, 1);
+  } finally {
+    undo();
+  }
+});

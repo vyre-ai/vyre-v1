@@ -35,6 +35,8 @@ export interface Ask {
   project: string;
   text: string;
   detail?: string | undefined;
+  /** The detail is a plan: one step a line, and drawn that way. */
+  steps?: boolean | undefined;
   action: string;
   waited?: string | undefined;
   /** Since when it has waited (ms), so a card can say how long against the app's clock. */
@@ -61,6 +63,9 @@ export interface Ask {
   readIn?: { threadId?: string | undefined } | undefined;
   /** The chat it was asked in, when the server names one. */
   chat?: string | undefined;
+  /** A stopped agent's card: the chat it was working in, and when it stopped (ms). */
+  see?: string | undefined;
+  stoppedAt?: number | undefined;
   /** A goal that waits for its Start: its id. The one button starts it, and there is nothing to refuse. */
   start?: string | undefined;
   /** What its Start allows, as short as a card needs it; the whole line is `detail`. */
@@ -89,6 +94,8 @@ export interface SpaceRef {
   here?: boolean | undefined;
   /** Its sign-in ran out: a press leads to signing in. */
   signIn?: boolean | undefined;
+  /** The person's old chats are in this one, and this Home has yet to say so. */
+  chats?: boolean | undefined;
 }
 
 /** One line in search: an agent, a person, a project, or a place in the app. */

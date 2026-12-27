@@ -5,6 +5,7 @@
 // DECISION: a read-only link is a token the host serves at /share/project/<token>; it lives in projects_share until it expires or is revoked.
 import { chatNameOf, folderNameOf, nameTaken } from "./names.ts";
 import { makingNew } from "./making.ts";
+import { endManaging } from "./taken-out.ts";
 import {
   isoOf,
   msOf,
@@ -188,6 +189,58 @@ async function tasksOrNone(ctx: ProjectsCtx, p: Project): Promise<TaskView[]> {
 /** The project as it stands now. Read it in the queue: while a call waited there, the project may have got a new chat, and the role belongs on that one. */
 const asItIs = (ctx: ProjectsCtx, p: Project): Project => projectBy(ctx.db, p.projectId) ?? p;
 
+/**
+ * A project always has somebody who leads it: the last one steps down, or is taken off, only after another one is in (examiner, 26 Dec 2026: an agent asked for both at once, the first was refused, and nobody led).
+ * An agent in the Trash and a person who is suspended keep their role, because they can come back, but they lead nothing now. A group that was deleted leads nothing either; one that is there counts, also when nobody is in it.
+ */
+async function keepALead(ctx: ProjectsCtx, p: Project, leaving: string, then: string): Promise<void> {
+  const others = membersOf(ctx.db, p.projectId).filter((m) => m.role === "lead" && m.principal !== leaving);
+  for (const m of others) if (m.kind === "person" && (await isActive(ctx, m.principal))) return;
+  const agents = others.filter((m) => m.kind === "agent").map((m) => m.principal);
+  if (agents.length > 0) {
+    const gone = await agentsGone(ctx, agents);
+    if (agents.some((id) => !gone.has(id))) return;
+  }
+  for (const m of others) if (m.kind === "group" && (await groupIsThere(ctx, m.principal))) return;
+  raise(ctx, "validation.precondition_failed", `Choose who leads this project first. ${then}`, { reason: "last_lead" });
+}
+/** Is this person here and not suspended? */
+async function isActive(ctx: ProjectsCtx, id: string): Promise<boolean> {
+  try {
+    const got = await call<{ principal?: { status?: string } }>(ctx, "access.principals.get", { principal: { kind: "person", id } });
+    return got.principal?.status === "active";
+  } catch (e) {
+    if (codeOf(e) === "validation.not_found") return false;
+    throw e;
+  }
+}
+/** Is this group still there? A deleted one keeps its row here. */
+async function groupIsThere(ctx: ProjectsCtx, id: string): Promise<boolean> {
+  try {
+    await call(ctx, "access.groups.get", { groupId: id });
+    return true;
+  } catch (e) {
+    if (codeOf(e) === "validation.not_found") return false;
+    throw e;
+  }
+}
+/** Which of these agents are in the Trash or erased. */
+async function agentsGone(ctx: ProjectsCtx, ids: string[]): Promise<Set<string>> {
+  return new Set((await call<{ gone: string[] }>(ctx, "host.hook.call.agents.gone", { input: { ids } })).gone);
+}
+/** The projects where every one who leads is an agent or a group that is gone. One that nobody leads yet is still being made. */
+export async function leaderless(ctx: ProjectsCtx): Promise<{ projects: string[] }> {
+  const leads = new Map<string, string[]>();
+  for (const m of ctx.db.all(`SELECT "projectId", "principal" FROM projects_member WHERE "role" = 'lead' ORDER BY "projectId", "principal"`) as Array<{ projectId: string; principal: string }>)
+    leads.set(m.projectId, [...(leads.get(m.projectId) ?? []), m.principal]);
+  const noPerson = [...leads].filter(([, who]) => who.every((id) => /^(agt|grp)_/.test(id)));
+  const ids = [...new Set(noPerson.flatMap(([, who]) => who))];
+  const agents = ids.filter((id) => id.startsWith("agt_"));
+  const gone = agents.length > 0 ? await agentsGone(ctx, agents) : new Set<string>();
+  for (const id of ids) if (id.startsWith("grp_") && !(await groupIsThere(ctx, id))) gone.add(id);
+  return { projects: noPerson.filter(([, who]) => who.every((id) => gone.has(id))).map(([projectId]) => projectId) };
+}
+
 /** Give a principal a role: the previous grants of that source go, the new ones are written on the project, its folder and its channel. */
 export function applyRole(
   ctx: ProjectsCtx,
@@ -212,6 +265,7 @@ async function applyRoleNow(
   const kind = kindOfPrincipal(principal);
   if (!kind) raise(ctx, "validation.bad_input", "A person, an agent or a group holds a project role.", { principal });
   const before = memberOf(ctx.db, p.projectId, principal);
+  if (before?.role === "lead" && role !== "lead") await keepALead(ctx, p, principal, "Then this role can change.");
   const member: Member = { principal, role, kind, since: before?.since ?? ctx.now() };
   const matrix = await tolerant<{ kind?: string }>(ctx, "spaces.matrix", {}, {});
   const ownPersonal = matrix.kind === "personal" && principal === me(ctx);
@@ -398,8 +452,10 @@ export async function membersSet(ctx: ProjectsCtx, input: In): Promise<unknown> 
 }
 
 /** Take a principal off a project: its grants of this project go, the lead field is cleared if it was the lead, and the project says so. */
-async function removeMemberNow(ctx: ProjectsCtx, p: Project, asked: Member): Promise<void> {
+async function removeMemberNow(ctx: ProjectsCtx, p: Project, asked: Member, by?: string): Promise<void> {
   const m = memberOf(ctx.db, p.projectId, asked.principal) ?? asked; // the role as it stands now, in the queue (a change may have run while this waited)
+  if (m.role === "lead") await keepALead(ctx, p, m.principal, "Then they can be taken off.");
+  await endManaging(ctx, p, m.principal, by);
   for (const r of resourcesOf(ctx, p))
     await call(ctx, "access.unshare", { resource: r, subject: subjectOf(m), source: sourceTag(p.projectId) });
   // out of the project's channel too, and plainly: a refusal fails the remove (the role stays, so a retry finishes it), never "removed" while they are still in. A channel that is gone is no refusal.
@@ -453,11 +509,17 @@ export function removeIfMember(
   p: Project,
   principal: string,
   only?: (m: Member) => boolean,
+  /** who takes them off it, when it is not the caller */
+  by?: string,
 ): Promise<boolean> {
   return oneAtATime(ctx, p.projectId, async () => {
     const m = memberOf(ctx.db, p.projectId, principal);
-    if (!m || (only && !only(m))) return false;
-    await removeMemberNow(ctx, asItIs(ctx, p), m);
+    if (!m || (only && !only(m))) {
+      // who made it and left it by themselves may still manage it: this ends that
+      if (!m && !only) await endManaging(ctx, asItIs(ctx, p), principal, by);
+      return false;
+    }
+    await removeMemberNow(ctx, asItIs(ctx, p), m, by);
     return true;
   });
 }

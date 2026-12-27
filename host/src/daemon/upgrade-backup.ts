@@ -76,13 +76,29 @@ export function readDataFormat(root: string): number {
   return fs.existsSync(path.join(root, "modules.db")) || fs.existsSync(path.join(root, "events.db")) ? 1 : 0;
 }
 
-/** Written after a clean start (it drops the clean head: this release is running). Never goes backwards on its own. */
-export function markDataFormat(root: string, now: number, format: number = DATA_FORMAT): void {
+/**
+ * Written after a clean start (it drops the clean head: this release is running). Never goes backwards on its own. The server already answers people here, so the wait for the disk is not on the main thread:
+ * on the first start of a new version it held everybody up for close to a second (27 Dec 2026). Until the disk has it the old mark stays. A mark that changed meanwhile (a stop) is newer and is left alone.
+ */
+export async function markDataFormat(root: string, now: number, format: number = DATA_FORMAT): Promise<void> {
   leaveWord(pathsFor(root)); // before the mark says it is there
   const have = readDataFormat(root);
   const m = readMarker(root);
   if (have >= format && m && typeof m.cleanHead !== "number" && typeof m.opening !== "number" && typeof m.copy !== "string" && m.word === true) return;
-  writeMarker(root, { format: Math.max(have, format), at: now, word: true });
+  const next = path.join(root, `${MARKER}.started`); // not the name writeMarker uses: a stop may write its own mark during the wait
+  try {
+    const file = await fs.promises.open(next, "w", 0o600);
+    try {
+      await file.writeFile(JSON.stringify({ format: Math.max(have, format), at: now, word: true }));
+      await file.sync();
+    } finally {
+      await file.close();
+    }
+    // the look and the rename are one step: nothing else runs between them
+    if (JSON.stringify(readMarker(root)) === JSON.stringify(m)) fs.renameSync(next, path.join(root, MARKER));
+  } finally {
+    fs.rmSync(next, { force: true });
+  }
 }
 
 /**

@@ -3,6 +3,7 @@ import { clockIn, dayWord, deviceZone } from "../../../../lib/zones.ts";
 import type { Older, OlderId } from "../older.ts";
 import { missedHtml } from "./missed.ts";
 import type { MissedState } from "./missed.ts";
+import { stoppedSaid } from "./stopped.ts";
 import type { Agent, Ask, CatchUp, Hit, Person, Project, SpaceRef } from "./types.ts";
 import { ago } from "../forum/render.ts";
 import { knownName } from "../faces/shapes.ts";
@@ -87,7 +88,11 @@ export function trayHtml(o: TrayOpts): string {
       const waited = a.waited ?? (a.since !== undefined && o.now !== undefined ? waitedFor(a.since, o.now) : "");
       // past its time, when it was due says more than how long it has sat
       const late = a.due !== undefined && o.now !== undefined && a.due < o.now ? wasDue(a.due, o.now) : "";
-      const long = late ? late : ag && waited ? `Blocking ${esc(ag.name)}, ${esc(waited)}` : waited ? `Waiting ${esc(waited)}` : "";
+      const stopped = a.stoppedAt !== undefined && o.now !== undefined ? stoppedSaid(a.stoppedAt, o.now, deviceZone()) : "";
+      /* a plan's steps stand on their own lines, so who waits is said below them, with no word in front that would read as one more step */
+      const steps = a.steps && extra ? `<p class="x7-steps${face ? " f" : ""}">${esc(extra)}</p>` : "";
+      const under = steps ? "" : extra;
+      const long = late ? late : stopped ? stopped : ag && waited ? `${steps ? "" : "Blocking "}${esc(ag.name)}, ${esc(waited)}` : waited ? `Waiting ${esc(waited)}` : "";
       const wait = [a.urgent ? "Urgent" : "", long].filter(Boolean).join(" &middot; ");
       const g = a.goes;
       const goes = g ? `<details class="x7-goes" data-act="peek"><summary>${esc(g.line)}</summary><div>${g.to ? `<p class="dim">To ${esc(g.to)}</p>` : ""}${g.subject ? `<p><b>${esc(g.subject)}</b></p>` : ""}<p class="x7-goes-b">${esc(g.body)}</p></div></details>` : "";
@@ -96,7 +101,7 @@ export function trayHtml(o: TrayOpts): string {
       const picks = a.choices ? `<div class="x7-picks" role="radiogroup" aria-label="Choices">${a.choices.map((c) => `<button class="btn q line" role="radio" aria-checked="${c.key === picked}" data-act="pick" data-ask="${esc(a.id)}" data-pick="${esc(c.key)}"><b>${esc(c.label)}</b>${c.detail ? `<span class="dim">${esc(c.detail)}</span>` : ""}</button>`).join("")}</div>` : "";
       const yes = a.choices ? `data-pick="${esc(picked ?? "")}"${picked ? "" : " disabled"}` : "";
       const main = `<button class="btn wkp big2" data-act="approve" data-ask="${esc(a.id)}" ${yes}>${esc(a.choices ? "Answer" : a.action)}</button>`;
-      return `<div class="dcard n" data-id="${esc(a.id)}"${p ? ` data-act="open-card" data-open="${esc(p.id)}"` : ""}><div class="dc-h">${face}<div class="dc-t"><b>${esc(a.text)}</b>${showWhere && p ? `<button class="dc-j" data-act="open-project" data-id="${esc(p.id)}">${where}${CHEV}</button>` : ""}</div>${o.asks.length > 1 ? `<span class="dn-pos">${i + 1} of ${o.asks.length}</span>` : ""}</div>${extra || wait ? `<span class="cost n${face ? " f" : ""}"><i></i>${[extra ? esc(extra) : "", wait].filter(Boolean).join(" ")}</span>` : ""}${goes}${picks}${a.missed ? missedHtml("tray", a.missed, o.missed, o.now ?? 0) : `<div class="nacts">${main}${a.link || a.start || (a.yes && !a.no) || (a.kind === "work" && a.readIn) ? "" : `<button class="btn q line big2" data-act="reject" data-ask="${esc(a.id)}">${esc(a.no?.label ?? "Not now")}</button>`}</div>`}</div>`;
+      return `<div class="dcard n" data-id="${esc(a.id)}"${p ? ` data-act="open-card" data-open="${esc(p.id)}"` : ""}><div class="dc-h">${face}<div class="dc-t"><b>${esc(a.text)}</b>${showWhere && p ? `<button class="dc-j" data-act="open-project" data-id="${esc(p.id)}">${where}${CHEV}</button>` : ""}</div>${o.asks.length > 1 ? `<span class="dn-pos">${i + 1} of ${o.asks.length}</span>` : ""}</div>${steps}${under || wait ? `<span class="cost n${face ? " f" : ""}"><i></i>${[under ? esc(under) : "", wait].filter(Boolean).join(" ")}</span>` : ""}${goes}${picks}${a.missed ? missedHtml("tray", a.missed, o.missed, o.now ?? 0) : `<div class="nacts">${main}${a.link || a.start || (a.yes && !a.no) || (a.kind === "work" && a.readIn) ? "" : `<button class="btn q line big2" data-act="reject" data-ask="${esc(a.id)}">${esc(a.no?.label ?? "Not now")}</button>`}${a.see ? `<button class="btn q line big2" data-act="see-chat" data-id="${esc(a.see)}">Open the chat</button>` : ""}</div>`}</div>`;
     })
     .join("");
   const row = (t: { id: string; text: string; project?: string | undefined }, undo: boolean): string => {

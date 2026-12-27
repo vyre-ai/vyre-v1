@@ -193,6 +193,23 @@ function wentOut(ctx: GateCtx, person: string, rows: readonly NamedRow[], act = 
   return fresh.map((r) => r.id);
 }
 
+type TurnRow = { row: number; id: string; target: string; thread_id: string };
+/**
+ * An order given in a chat, answered with a change of mind in the reply thread or helper chat below it: for the work down there the order is over. Not the other way round: a next message in a channel starts
+ * other work, and leaves what runs in the threads below it alone. `threads` is the chat of the act first, then each one above it.
+ */
+function notEndedBelow(ctx: GateCtx, turn: { person: string; threads: string[] }, rows: TurnRow[]): TurnRow[] {
+  if (rows.length === 0) return rows;
+  const ends = ctx.db.all(
+    `SELECT rowid AS row, thread_id FROM gate_grants WHERE kind = 'ended' AND target = 'all' AND person = ? AND expires_at > ? AND thread_id IN (${turn.threads.map(() => "?").join(", ")})`,
+    turn.person,
+    ctx.now(),
+    ...turn.threads,
+  ) as unknown as { row: number; thread_id: string }[];
+  const height = (id: string): number => turn.threads.indexOf(id);
+  return rows.filter((r) => !ends.some((e) => r.row < e.row && height(e.thread_id) < height(r.thread_id)));
+}
+
 function turnSpent(
   ctx: GateCtx,
   act: string,
@@ -204,13 +221,14 @@ function turnSpent(
   if (t.marked) return [];
   const taint = t.any ? [1] : [];
   const others = notItsOrders(ctx, turn.threads);
-  const rows = (ctx.db.all(
-    `SELECT id, target, thread_id FROM gate_grants WHERE kind = 'turn' AND person = ? AND act = ? AND used_at IS NULL AND expires_at > ? AND thread_id IN (${marks}) ORDER BY created_at ASC, id ASC`,
+  const live = (ctx.db.all(
+    `SELECT rowid AS row, id, target, thread_id FROM gate_grants WHERE kind = 'turn' AND person = ? AND act = ? AND used_at IS NULL AND expires_at > ? AND thread_id IN (${marks}) ORDER BY created_at ASC, id ASC`,
     turn.person,
     act,
     ctx.now(),
     ...turn.threads,
-  ) as unknown as { id: string; target: string; thread_id: string }[]).filter((r) => !others.has(r.thread_id));
+  ) as unknown as TurnRow[]).filter((r) => !others.has(r.thread_id));
+  const rows = notEndedBelow(ctx, turn, live);
   // giving access: only the very thing the person named, never a request that named nothing, and never in a chat that read a stranger's words
   const exact = act === "authority";
   if (exact && (t.any || targets.length === 0)) return [];

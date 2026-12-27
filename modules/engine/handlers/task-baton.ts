@@ -1105,13 +1105,13 @@ async function tellLead(host: BatonHost, t: BatonTask, row: BatonRow, now: numbe
 }
 
 /** What the Needs you item says: when the agent's last turn failed for a cause Vyre has words for, that cause and what to do; else that it stopped. */
-function stoppedWords(taskId: string, role: string, minutes: number): string {
+function stoppedWords(taskId: string, role: string): string {
   const code = lastFailure.get(taskId);
   const why = code ? failureWhy(code) : undefined;
   const who = role === "assigned" ? "The agent doing it" : `The ${role}`;
   if (why && why.cause !== "other")
     return `${who} could not work on it: ${why.what[0]!.toLowerCase()}${why.what.slice(1)}${why.fix ? ` ${why.fix} Then press` : " Press"} "Done, continue" to start it again.`;
-  return `The ${role === "assigned" ? "agent doing it" : role} stopped ${minutes} minutes ago without passing the task on. Read the chat to see why, then press "Done, continue" to start it again.`;
+  return `The ${role === "assigned" ? "agent doing it" : role} stopped without passing the task on. Open the chat to see why, then press "Done, continue" to start it again.`;
 }
 
 /** A person task in Needs you for work an agent stopped on. Its answer wakes the agent again, through the same path as any finished question. */
@@ -1147,7 +1147,9 @@ async function escalate(
     await host.call("tasks.create", {
       kind: "unblock",
       title: `An agent stopped on "${task.title}"`,
-      summary: stoppedWords(task.id, role, minutes),
+      summary: stoppedWords(task.id, role),
+      // the card opens this chat and says when it stopped, against the reader's own day
+      notes: { ...(row.threadId ? { thread: row.threadId } : {}), "baton.stopped_at": String(row.turnEndedAt ?? clockOf(host)) },
       assigned: to,
       parentTaskId: task.id,
       ...(task.recordId ? { recordId: task.recordId } : {}),

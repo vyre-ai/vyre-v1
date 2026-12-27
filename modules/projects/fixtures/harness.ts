@@ -291,6 +291,7 @@ export function fakeWorld(clock: { t: number }) {
         return { channel: c };
       }),
     "host.hook.call.chat.was_open": (i) => ({ open: wasOpen.has(i.input.channelId) }),
+    "host.hook.call.access.project_taken_out": (i) => (i.input.line[0] === undefined ? {} : { heir: i.input.line[0] }),
     "host.hook.call.sites.uses_folders": () => ({ uses: false }),
     "host.hook.call.mounts.uses_folders": () => ({ uses: false }),
     "host.hook.call.git.uses_folders": () => ({ uses: false }),
@@ -362,6 +363,8 @@ export function fakeWorld(clock: { t: number }) {
           ? { agentId: BOT, name: "Helper", status: "awake" }
           : fail("validation.not_found", "no such agent")),
     }),
+    // as the real one: an agent in the Trash, or erased, is gone
+    "host.hook.call.agents.gone": (i) => ({ gone: (i.input.ids as string[]).filter((id) => trashed.includes(id)) }),
     "agents.delete": (i) => {
       trashed.push(i.agentId);
       agents.delete(i.agentId);

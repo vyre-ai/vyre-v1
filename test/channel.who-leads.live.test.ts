@@ -148,7 +148,7 @@ test("somebody who is taken out, or leaves, takes their own agents along, and no
 
   await okAs(d, MIA, "projects.members.remove", { projectId, principal: NOAH });
   await pump();
-  assert.deepEqual(await modes(main), { [shared]: "listen", [chosen]: "lead" }, "Noah's own agent went, the ones Mia owns or chose stay");
+  assert.deepEqual(await modes(main), { [shared]: "listen", [chosen]: "listen" }, "Noah's own agent went, the ones Mia owns or chose stay, and his no longer leads");
   assert.deepEqual(await modes(side), {}, "also from the thread under it");
 
   const ch = (await okAs(d, MIA, "channels.create", { name: "open-talk", visibility: "public" })).channel;
@@ -157,6 +157,91 @@ test("somebody who is taken out, or leaves, takes their own agents along, and no
   await okAs(d, NOAH, "channels.leave", { channelId: ch.channelId });
   await pump();
   assert.deepEqual(await modes(ch.mainThreadId), {}, "leaving by themselves is the same");
+});
+
+test("an agent whose owner is taken out waits to be named, also in the threads, and the chat says so once", async () => {
+  const pump = async (): Promise<void> => {
+    for (let i = 0; i < 6; i++) await d.hooks?.pump?.();
+  };
+  const his = await agent(NOAH, "Harbor");
+  const hers = await agent(MIA, "Lantern");
+  await okAs(d, NOAH, "access.share", { resource: { type: "agent", id: his }, subject: { kind: "person", id: MIA }, level: "use" });
+  const lines = async (threadId: string): Promise<string[]> =>
+    (await okAs(d, MIA, "chat.messages.list", { threadId })).messages.map((m: { body: string }) => m.body).filter((b: string) => b.includes("only when somebody names it"));
+
+  const a = await project("Handed over", his);
+  const side = await threadOf(MIA, a.projectId, { agentIds: [his] });
+  assert.deepEqual([await modes(a.main), await modes(side)], [{ [his]: "lead" }, { [his]: "lead" }]);
+  await okAs(d, MIA, "projects.members.remove", { projectId: a.projectId, principal: NOAH });
+  await pump();
+  assert.deepEqual([await modes(a.main), await modes(side)], [{ [his]: "listen" }, {}], "alone in the side chat it would answer everybody, so there it goes");
+  const inSide = (await okAs(d, MIA, "chat.messages.list", { threadId: side })).messages.map((m: { body: string }) => m.body) as string[];
+  assert.equal(inSide.filter((b) => /is no longer here, so Harbor left this chat too\.$/.test(b)).length, 1);
+  assert.equal((await lines(a.main)).length, 1);
+  assert.match((await lines(a.main))[0]!, /^Noah.* is no longer here, so Harbor answers only when somebody names it\.$/);
+  await okAs(d, MIA, "threads.agent_settings.set", { threadId: a.main, agentId: his, mode: "lead" });
+  assert.deepEqual(await modes(a.main), { [his]: "lead" }, "a manager may choose it again");
+
+  const b = await project("Speaks on topics", hers);
+  await okAs(d, MIA, "threads.add_agent", { threadId: b.main, agentId: his });
+  await okAs(d, MIA, "threads.agent_settings.set", { threadId: b.main, agentId: his, when: "topics", topics: "boats" });
+  await okAs(d, MIA, "projects.members.remove", { projectId: b.projectId, principal: NOAH });
+  await pump();
+  assert.equal((await agentRow(b.main, his))["when"], undefined, "it no longer speaks up on its topics");
+  assert.deepEqual(await modes(b.main), { [hers]: "lead", [his]: "listen" }, "the agent of somebody who stays goes on leading");
+});
+
+test("an owner who is suspended, taken out of the project and then let back into the company: their agent no longer leads there", async () => {
+  const settle = async (): Promise<void> => {
+    for (let i = 0; i < 6; i++) await d.hooks?.pump?.();
+  };
+  const his = await agent(NOAH, "Buoy");
+  await okAs(d, NOAH, "access.share", { resource: { type: "agent", id: his }, subject: { kind: "person", id: MIA }, level: "use" });
+  const { projectId, main } = await project("Suspended owner", his);
+  await okAs(d, "usr_olivia", "members.suspend", { personId: NOAH });
+  try {
+    await settle();
+    assert.deepEqual(await modes(main), { [his]: "lead" }, "being suspended takes nobody out of a project");
+    await okAs(d, MIA, "projects.members.remove", { projectId, principal: NOAH });
+    await settle();
+  } finally {
+    await okAs(d, "usr_olivia", "members.reactivate", { personId: NOAH });
+  }
+  await settle();
+  assert.deepEqual(await modes(main), { [his]: "listen" });
+});
+
+test("in a side chat for chosen people an agent stays with its owner as long as they can open that chat", async () => {
+  const his = await agent(NOAH, "Anchor");
+  await okAs(d, NOAH, "access.share", { resource: { type: "agent", id: his }, subject: { kind: "person", id: MIA }, level: "use" });
+  /** A narrowed chat that carries on from a message of a chat of the project, with Noah in it and his agent leading. */
+  const narrowed = async (from: string): Promise<string> => {
+    const { message } = await okAs(d, MIA, "chat.post", { threadId: from, body: "carry on" });
+    const side = (await okAs(d, MIA, "threads.continue_from", { threadId: from, messageId: message.id ?? message.messageId, title: "Side", reach: "people" })).thread.threadId as string;
+    await okAs(d, MIA, "threads.members.add", { threadId: side, personId: NOAH });
+    await okAs(d, MIA, "threads.add_agent", { threadId: side, agentId: his, mode: "lead" });
+    return side;
+  };
+  const settle = async (): Promise<void> => {
+    for (let i = 0; i < 6; i++) await d.hooks?.pump?.();
+  };
+  const reads = async (threadId: string): Promise<boolean> => (await attempt(NOAH, "threads.get", { threadId })).status === 200;
+
+  for (const closed of [true, false]) {
+    const p = await project(closed ? "Closed above" : "Open above");
+    const under = await narrowed(await threadOf(MIA, p.projectId));
+    const beside = await threadOf(MIA, p.projectId, { reach: "people", people: [NOAH] });
+    await okAs(d, MIA, "threads.add_agent", { threadId: beside, agentId: his, mode: "lead" });
+    if (closed) {
+      const { project: page } = await okAs(d, MIA, "projects.get", { projectId: p.projectId });
+      await okAs(d, MIA, "access.audience_set", { resource: { type: "record", id: page.recordId }, audience: "added" });
+      await settle();
+    }
+    await okAs(d, MIA, "projects.members.remove", { projectId: p.projectId, principal: NOAH });
+    await settle();
+    assert.deepEqual([await reads(under), await reads(beside)], [!closed, true]);
+    assert.deepEqual([await modes(under), await modes(beside)], [closed ? {} : { [his]: "lead" }, { [his]: "lead" }], closed ? "closed" : "open");
+  }
 });
 
 test("in a chat that is no channel, the people in it choose the lead as before", async () => {

@@ -68,6 +68,8 @@ export interface Home {
   asksApart?: true;
   /** Messages waiting (mail, texts); nothing at zero. */
   messages: number;
+  /** The count is of new chat messages: pressing it opens Chats, and Mail stays in the short list. */
+  chats?: true;
   /** The newest file an agent was asked about, while there is something to say about it. */
   file?: FileLine;
   /** What Home says about the license: with a press for whoever can enter the code. */
@@ -114,6 +116,8 @@ export interface Threads {
   straightTo?: string;
   /** There is no such project here. */
   missing?: true;
+  /** Its goal, when it has one: the name at the top opens it. */
+  goal?: string;
 }
 
 export type Msg =
@@ -151,10 +155,15 @@ export interface Thread {
 /** One thing waiting for the person, in full: what it is, what it would do, the choices, and why it reached them. */
 export interface AskFull {
   id: string;
+  /** A stopped agent's card: the chat it was working in, and when it stopped (ms). */
+  see?: string;
+  stoppedAt?: number;
   /** What Start also allows, as a sentence. */
   allows?: string;
   /** What Start will begin, step by step. */
   plan?: string[];
+  /** evS is a plan, one step a line. */
+  steps?: true;
   /** The name of `by`, when the faces do not know it. */
   byName?: string;
   /** The task kind: "work" is a hand-in (phone.decide); the others are held acts and requests (phone.approve). */
@@ -316,6 +325,8 @@ export interface Mail {
 
 /** One thing found by Find anything, and where it opens. */
 export interface Found {
+  /** A chat with something not read. */
+  unread?: boolean;
   t: string;
   /** What kind of thing, in the person's words: Project, File, Table, App, Keys and logins, Automation. */
   r: string;
