@@ -79,6 +79,11 @@ test("hop limit is configurable and a person message is never limited", () => {
   assert.deepEqual(route(thread, say({ depth: 99 })).responders, ["intake"]);
 });
 
+test("a line an automation posted for an agent stops at the limit, though a person is its author", () => {
+  assert.deepEqual(route(thread, say({ depth: DEFAULT_AGENT_HOPS - 1, forAgent: true })).responders, ["intake"]);
+  assert.equal(route(thread, say({ depth: DEFAULT_AGENT_HOPS, forAgent: true })).reason, "hop_limit");
+});
+
 test("an agent never answers its own message", () => {
   assert.deepEqual(
     route(thread, say({ author: agent("intake"), mentions: [agent("intake")], depth: 0 })).responders,

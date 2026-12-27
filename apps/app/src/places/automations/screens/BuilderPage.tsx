@@ -634,6 +634,11 @@ function Body({
       setNote(e instanceof Error ? e.message : "That did not work. Try again.");
     }
   };
+  // a saved change started on an older version can never go live: the server refuses it for everyone
+  const overtaken = a.status === "on" && draft !== null && !saving && rev.current !== null && base.current !== null && base.current !== a.version;
+  useEffect(() => {
+    if (overtaken) setConflict(true);
+  }, [overtaken]);
   // drop this screen's copy only: after a conflict the server's draft may be someone else's and stays
   const dropLocal = (): void => {
     rev.current = null;
@@ -643,6 +648,14 @@ function Body({
     undo.current = [];
     setConflict(false);
     setConfirmTheirs(false);
+  };
+  // an overtaken change is removed on the server too, or it comes back on every reload. A newer one, made on the live version, stays
+  const dropMine = (): void => {
+    if (overtaken && serverDraft?.baseVersion !== a.version)
+      void data
+        .call("automations.draft.discard", { automationId: a.id })
+        .catch(() => setNote("The old change was not removed. It will show again after a reload."));
+    dropLocal();
   };
   // the Assistant's proposal: Accept writes it as the person's own (an on Automation keeps it as their draft until Make live); Discard throws it away
   const acceptProposal = async (): Promise<void> => {
@@ -687,7 +700,7 @@ function Body({
     try {
       await data.call("automations.create", { name: `${a.name} (my edits)`, definition: draft, copyOf: a.id });
       flash("Your edits are kept as a copy in your Automations");
-      dropLocal();
+      dropMine();
     } catch (e) {
       flash(e instanceof Error ? e.message : "No copy was made. Your edits are still here.");
     }
@@ -1197,12 +1210,14 @@ function Body({
       {conflict ? (
         <View style={s.conflict} testID="save-conflict" accessibilityRole="alert">
           <Text style={look.body}>
-            Someone else changed this while you were editing. Nothing of theirs was overwritten.
+            {overtaken
+              ? "This Automation was changed after your edits, so they can no longer go live. Nothing was overwritten."
+              : "Someone else changed this while you were editing. Nothing of theirs was overwritten."}
           </Text>
           {confirmTheirs ? (
             <View style={s.conflictRow}>
               <Text style={look.quiet}>Seeing theirs discards your changes.</Text>
-              <Pressable testID="conflict-discard" accessibilityRole="button" onPress={dropLocal}>
+              <Pressable testID="conflict-discard" accessibilityRole="button" onPress={dropMine}>
                 <Text style={look.btnText}>Discard mine</Text>
               </Pressable>
             </View>

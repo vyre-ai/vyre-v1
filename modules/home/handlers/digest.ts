@@ -26,6 +26,7 @@ import {
 } from "../projections.ts";
 import type { Digest, DigestItem, HomeCtx, ItemKind } from "../projections.ts";
 import { undoBoundToRun } from "./undo.ts";
+import { ownKey } from "../../../lib/own-key.ts";
 
 type In = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -35,12 +36,12 @@ export async function digest(ctx: HomeCtx): Promise<unknown> {
 }
 
 export async function writeDigest(ctx: HomeCtx, input: In): Promise<unknown> {
-  const key = input.idempotencyKey as string | undefined;
+  if (!mayActFor(ctx, input.person)) raise(ctx, "permission.not_found", "That digest is not yours to write.");
+  const key = input.idempotencyKey === undefined ? undefined : ownKey(ctx, String(input.idempotencyKey));
   if (key) {
     const have = idemFind(ctx.db, key);
     if (have && findDigest(ctx.db, have)) return { digestId: have };
   }
-  if (!mayActFor(ctx, input.person)) raise(ctx, "permission.not_found", "That digest is not yours to write.");
   if (input.periodEnd < input.periodStart)
     raise(ctx, "validation.bad_input", "The period ends before it starts.", { reason: "bad_period" });
   const headline = (input.headline as string[]).slice(0, MAX_HEADLINE);

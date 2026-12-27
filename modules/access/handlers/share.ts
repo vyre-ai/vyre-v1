@@ -2280,7 +2280,8 @@ function hiddenAgent(ctx: ShareCtx, store: AccessStore, agentId: string): boolea
 export async function sharesOf(ctx: ShareCtx, input: { resource: ResourceRef }) {
   const store = storeOf(ctx);
   const res = resourceOf(ctx, store, input.resource);
-  if (!(res.type === "record" && adoptsPages(ctx)) && !folderOfAdoptedPage(ctx, store, res)) must(ctx, store, res, "view", "listing shares");
+  const limits = limitsProject(ctx, store, res);
+  if (!limits && !(res.type === "record" && adoptsPages(ctx)) && !folderOfAdoptedPage(ctx, store, res)) must(ctx, store, res, "view", "listing shares");
   const snap = store.snapshot();
   const chain = snap.chain(res.id) ?? [];
   const ids = new Set(chain.map((c) => c.id));
@@ -2349,7 +2350,7 @@ export async function sharesOf(ctx: ShareCtx, input: { resource: ResourceRef }) 
       continue;
     shares.push({ grant: grantView(g), through });
   }
-  const mine = callerLevel(ctx, store, res) ?? undefined;
+  const mine = limits ? "manage" : (callerLevel(ctx, store, res) ?? undefined);
   const agentsCanCall = res.type === "agent" ? res.row?.["agentsCanCall"] !== false : undefined;
   if (!RECORDS.has(res.type)) {
     // a Files folder that follows its record says which one (the real signal, read from the access store that audience_set follows writes; files.folder.get's parent is the Files tree's own)
@@ -2382,7 +2383,7 @@ export async function sharesOf(ctx: ShareCtx, input: { resource: ResourceRef }) 
     ...(mine ? { mine } : {}),
     audience,
     exporters: exportersOf(store, res),
-    can: rightsOf(ctx, store, res),
+    can: { ...rightsOf(ctx, store, res), ...(limits ? { manage: true } : {}) },
   };
   if (res.type === "record_type") out.outside = res.row?.["outside"] === true;
   // a record follows its type until it is cut off from it
@@ -2403,6 +2404,16 @@ export type Exporters = "admins" | "viewers" | "chosen";
 /** Grants an audience choice made for itself: the admins who keep a type that is only for people added, or the person who made a record only theirs. */
 const AUDIENCE_SOURCE = "audience";
 const KEEPERS = ["rol_owner", "rol_admin"] as const;
+
+/**
+ * A Space Owner or Admin sees who a project is open to and limits it, also while the project is open to the Space. A built-in role's Manage is on the snapshot the server decides with and not on the
+ * store's own, which callerLevel reads, so it is asked for here and nowhere else: a person pressing for themselves, on the record a project follows (only the host makes a project follow one).
+ */
+function limitsProject(ctx: ShareCtx, store: AccessStore, res: ResourceRec): boolean {
+  if (ctx.principal.kind !== "person" || actingId(ctx) !== undefined || res.type !== "record") return false;
+  if (![...store.resources.values()].some((r) => r.type === "project" && r.parentId === res.id)) return false;
+  return atLeast(res.type, levelFor(store, ctx.principal.id, res, ctx.now(), undefined, decisionSnapshot(store)), "manage");
+}
 
 export interface Rights {
   manage: boolean;
@@ -2556,8 +2567,13 @@ export async function audienceSet(
   if (
     !(folder && isHostService(ctx.principal) && hostMayCloseFolder(store, res)) &&
     !(opts?.hostNarrow === true && res.type === "folder")
-  )
-    must(ctx, store, res, "manage", "changing who it is open to");
+  ) {
+    const limits = (input.audience === "added" || input.audience === "space") && limitsProject(ctx, store, res);
+    if (!limits) must(ctx, store, res, "manage", "changing who it is open to");
+    // Only people added keeps the Owners and Admins (KEEPERS): somebody who manages through another role would shut themselves out of it
+    else if (input.audience === "added" && callerLevel(ctx, store, res) === null && !store.rolesOf(ctx.principal.id).some((r) => (KEEPERS as readonly string[]).includes(r)))
+      raise(trace, "permission.no_grant", "Only an Owner or an Admin can limit this. With your role you would lose it yourself.");
+  }
   if (input.audience !== undefined && notTheirsToShare(ctx, store, res))
     raise(trace, "permission.no_grant", ONLY_ITS_PERSON);
   // a person's own press on a folder's audience (not an agent's, a service's or another capability's call on their behalf) is a choice the host's self-heal never undoes: recorded before anything else, so asking

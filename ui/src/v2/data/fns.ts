@@ -10,6 +10,14 @@ export type ColumnAsk = { k: string } | { msg: string } | null;
 export type Ref2 = { kind: string; id: string };
 
 export interface Fns {
+  exportButton(): string;
+  jobLine(s: TState): string;
+  pickedButtons(id: string, s: TState): string;
+  columnItems(id: string, s: TState, key: string): Array<{ key: string; label: string }>;
+  askLine(s: TState): string;
+  columnMenu(id: string, s: TState, what: string, key: string): Promise<void>;
+  columnPress(o: Opts, id: string, s: TState, a: string): void;
+  jobPress(o: Opts, id: string, s: TState, a: string): void;
   // part A: filters, columns, table pieces
   chgLine(i: number): string;
   changesHtml(i: number): string;

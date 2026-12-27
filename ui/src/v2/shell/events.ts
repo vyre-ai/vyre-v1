@@ -9,6 +9,7 @@ import type { App } from "./app.ts";
 import { idOfWork, openWork } from "./old-work.ts";
 import { closeOldWork } from "./old-work-do.ts";
 import { fill, toggleWall } from "./stage.ts";
+import { skillList } from "../skill-list.ts";
 
 /** After this long without the person at the computer, Away turns on by itself (L58). */
 export const IDLE_AWAY_MS = 15 * 60 * 1000;
@@ -241,7 +242,11 @@ export function attach(app: App, a: Actions): () => void {
   const activity = ["pointermove", "keydown", "pointerdown"];
   for (const ev of activity) document.addEventListener(ev, active, { passive: true });
   active();
-  const offAt = atList(root, (el) => el === field, atNames(ctx.data));
+  const offAt = atList(root, (el) => el === field, atNames(ctx.data), skillList({
+    key: () => "",
+    agent: async () => ((await ctx.data.get("shell.assistant")) as { agentId: string } | null)?.agentId ?? "",
+    read: (agentId) => ctx.data.get("shell.skills", { agentId }),
+  }));
   const offFiles = filesIn(root, (chosen) => app.attach.add(chosen), { over: () => app.attach.over(), say: (s) => notice(app, s) });
   return () => {
     offFiles();

@@ -1,5 +1,6 @@
 // agents module entry (lane L2). The host loads the generated stubs while host/modules.json says `status: 'stub'` and this file once it says `live` (ruling 25).
 // Also here: what the module reads from the event log. `consumers` lists, by name, the events each one reads and what it does with one; the host runs them after commit, at least once, so each is safe to repeat.
+import { isHostService } from "../../lib/trust.ts";
 import { tryAll, tryRun } from "../../lib/erase-agent.ts";
 import { onTrashed, runErase, sweepExpired } from "./handlers/erase.ts";
 import { freshStartPass } from "./handlers/fresh-start-run.ts";
@@ -25,6 +26,7 @@ import {
 import { onMessageReceived, removeRoutine } from "./handlers/routines.ts";
 import { makeItems, onAskPressed, passedOn, setRunning, stopEveryLost, want } from "./routine-handed.ts";
 import { followLeft, onLeftPressed } from "./left-behind.ts";
+import { settleWorking } from "./working-count.ts";
 import { memoryGuideConsumers } from "./memory-guide.ts";
 import type {
   FileVersionEvent,
@@ -52,8 +54,19 @@ async function resumed(ctx: AgentsCtx, ids: string[]): Promise<string[]> {
 
 export const handlers: Record<string, Handler> = table as unknown as Record<string, Handler>;
 
-/** The boot check: right after start, then every 15 seconds, each agent's AGENT.md and agent.toml are in its folder; a missing one is put back from the agent record (P-L5_30). */
+/** How each agent that counts too many open turns looked last time, per Space. */
+const workingSeen = new Map<string, Map<string, string>>();
+
 export const periodic = {
+  "agents.working_count": {
+    everyMs: 15_000,
+    run: (ctx: AgentsCtx): Promise<string[]> => {
+      const seen = workingSeen.get(ctx.space) ?? new Map<string, string>();
+      workingSeen.set(ctx.space, seen);
+      return settleWorking(ctx, seen);
+    },
+  },
+  /** The boot check: right after start, then every 15 seconds, each agent's AGENT.md and agent.toml are in its folder; a missing one is put back from the agent record (P-L5_30). */
   "agents.agent_files": {
     everyMs: 15_000,
     immediate: true,
@@ -328,9 +341,11 @@ export const hostCalls = {
   "agents.voices": (ctx: Ctx): { id: string; name: string; voice?: string }[] =>
     rows(ctx, `SELECT "id", "name", "voice" FROM agents_agent WHERE "deletedAt" IS NULL ORDER BY "createdAt", "id"`).map((r) => ({ id: String(r["id"]), name: String(r["name"]), ...(r["voice"] ? { voice: String(r["voice"]) } : {}) })),
   /** Is this somebody else's own Assistant or outside agent? For what only its person may choose, asked by the chat and the engine (lib/others-own.ts). An agent that is not there is nobody's. */
-  "agents.others_own": (ctx: Ctx, i: { agentId: string }): { othersOwn: boolean } => {
+  "agents.others_own": (ctx: Ctx, i: { agentId: string }): { othersOwn: boolean; owner?: string } => {
     const a = agentBy(ctx.db, i.agentId, true);
-    return { othersOwn: a !== null && isPrivateAgent(a) && a.ownerId !== askerOf(ctx) };
+    const own = a !== null && isPrivateAgent(a);
+    // whose it is, only for the server's own work (modules/chat/handlers/others-picks.ts)
+    return { othersOwn: own && a.ownerId !== askerOf(ctx), ...(own && isHostService(ctx.principal) ? { owner: a.ownerId } : {}) };
   },
   /** the agents a person could hand on, each with its folder and what says whose it is; the host leaves out the ones that are theirs alone (host/src/seams/people.ts) */
   "agents.folders_of": (ctx: Ctx, i: { person: string }): HandedAgent[] =>

@@ -60010,7 +60010,7 @@
       "blocks": [],
       "cap": "search.query",
       "deferred": false,
-      "description": "Search all the caller may see: people, agents, chats, inbox, records, files, folders, automations, apps, settings, memory, notes, goals, projects",
+      "description": "Search everything the caller may see, Forum posts too",
       "effects": "read",
       "inputSchema": {
         "properties": {
@@ -60065,7 +60065,8 @@
                 "channel",
                 "note",
                 "goal",
-                "project"
+                "project",
+                "post"
               ],
               "type": "string"
             },
@@ -60113,7 +60114,8 @@
                 "channel",
                 "note",
                 "goal",
-                "project"
+                "project",
+                "post"
               ],
               "type": "string"
             },
@@ -60155,7 +60157,8 @@
               "channel",
               "note",
               "goal",
-              "project"
+              "project",
+              "post"
             ],
             "type": "string"
           }
@@ -60199,7 +60202,8 @@
               "channel",
               "note",
               "goal",
-              "project"
+              "project",
+              "post"
             ],
             "type": "string"
           },
@@ -60248,7 +60252,8 @@
               "channel",
               "note",
               "goal",
-              "project"
+              "project",
+              "post"
             ],
             "type": "string"
           }

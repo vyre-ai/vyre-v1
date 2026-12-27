@@ -9,7 +9,7 @@ const thread = (by: string, text: string): Thread =>
   ({
     project: { id: "c", n: "" },
     thread: { id: "t1", n: "Chat", who: [], people: [] },
-    messages: [msgOf({ k: "m", id: "m1", by, text, blocks: [{ kind: "file", name: "plan <1>.pdf", meta: "12 KB" }, { kind: "file", name: "shot.png", meta: "3 KB", src: "data:image/png;base64,AAAA" }] } as never)],
+    messages: [msgOf({ k: "m", id: "m1", by, text, blocks: [{ kind: "file", id: "fil_1", name: "plan <1>.pdf", meta: "12 KB" }, { kind: "file", id: "fil_2", name: "shot.png", meta: "3 KB", src: "data:image/png;base64,AAAA" }] } as never)],
   }) as never;
 
 for (const [whose, by] of [["my own", "jordan"], ["an agent's", "agt_1"]] as const) {
@@ -24,4 +24,10 @@ test("a message of files alone has no empty bubble", () => {
   const html = viewThread(thread("jordan", ""), {}, "");
   assert.doesNotMatch(html, /class="ms-t"/);
   assert.match(html, /ms-pic/);
+});
+
+test("each sent file is a button that opens that file", () => {
+  const html = viewThread(thread("jordan", "see these"), {}, "");
+  assert.match(html, /<button class="ms-file" data-a="msgfile" data-id="fil_1"[^>]*><b>plan/);
+  assert.match(html, /<button class="ms-open" data-a="msgfile" data-id="fil_2"[^>]*><img/);
 });

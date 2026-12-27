@@ -1,13 +1,14 @@
 // A thread for some people that carries on in a new thread, with those people in it.
 //   continueSeated   threads.continue_from as the product calls it: made first, its people let in after, the line in the chat last
 //   replyThread      the thread a reply to a message goes to: the first finished one the asker may write in
-import { addMember, askerOf, ensure, membersOf, raise, threadBy, threadOut } from "../projections.ts";
+import { addMember, askerOf, ensure, lastMessage, membersOf, raise, threadBy, threadOut } from "../projections.ts";
 import type { ChatCtx, ThreadRec } from "../projections.ts";
 import { beingMade, continueFrom, leaveContinued } from "./continue.ts";
 import type { ContinueInput } from "./continue.ts";
 import { canSpeak } from "./may-read.ts";
 import { dropFamily } from "./purge.ts";
 import { syncDoor } from "./reach-door.ts";
+import { stillHere } from "./still-here.ts";
 
 /** The call this file makes for itself: the pipeline names the calling capability and the module that owns it, so nobody outside chat can pass for it. */
 const madeHere = (ctx: ChatCtx): boolean =>
@@ -23,20 +24,23 @@ export function replyThread(ctx: ChatCtx, messageId: string): ThreadRec | undefi
   return undefined;
 }
 
-/** Those who are still active. Somebody suspended or gone stays in the old thread and must not stop the others; the door lets no such person in. Any other answer than "gone" stops the call. */
-async function stillHere(ctx: ChatCtx, people: readonly string[]): Promise<string[]> {
-  const asked = await Promise.all(
-    people.map(async (id) => {
-      try {
-        const r = (await ctx.call!("access.principals.get", { principal: { kind: "person", id } })) as { principal?: { status?: string } };
-        return (r.principal?.status ?? "active") === "active";
-      } catch (e) {
-        if ((e as { error?: { code?: string } } | null)?.error?.code === "validation.not_found") return false;
-        throw e;
-      }
-    }),
-  );
-  return people.filter((_, i) => asked[i]);
+/** Lets people into a thread chat made a moment ago. If the door refuses, the thread is taken away again: a refused call leaves no thread behind. One that somebody wrote in already stays, with the people it had. */
+export async function seatOrTakeBack(ctx: ChatCtx, id: string, people: readonly string[]): Promise<void> {
+  const had = membersOf(ctx.db, id);
+  try {
+    for (const p of people) addMember(ctx, id, p);
+    await syncDoor(ctx, id);
+  } catch (e) {
+    if (lastMessage(ctx.db, id) !== null) {
+      for (const p of people)
+        if (!had.includes(p)) ctx.db.run("UPDATE chat_thread_member SET deleted_at = ?, updated_at = ? WHERE thread = ? AND principal = ? AND deleted_at IS NULL", ctx.now(), ctx.now(), id, p);
+      throw e;
+    }
+    // a call that fails keeps its rows and drops what it announced, so this is marked to be told all the same: the door and search forget the thread too
+    const told = { ...ctx, emit: ((n, s, p) => ctx.emit(n, s, p, { afterFailure: true })) as ChatCtx["emit"] };
+    await dropFamily(told, { threadId: id });
+    throw e;
+  }
 }
 
 /**
@@ -63,15 +67,7 @@ export async function continueSeated(ctx: ChatCtx, input: ContinueInput & { idem
   if (threadBy(ctx.db, id) === null) id = await make(globalThis.crypto.randomUUID());
   beingMade.add(id);
   try {
-    try {
-      for (const p of active) addMember(ctx, id, p);
-      await syncDoor(ctx, id);
-    } catch (e) {
-      // a call that fails keeps its rows and drops what it announced, so this is marked to be told all the same: the door and search forget the thread too
-      const told = { ...ctx, emit: ((n, s, p) => ctx.emit(n, s, p, { afterFailure: true })) as ChatCtx["emit"] };
-      await dropFamily(told, { threadId: id });
-      throw e;
-    }
+    await seatOrTakeBack(ctx, id, active);
     // from here to the line nothing waits, so two replies can not both find that they are the first
     const first = how.reply ? replyThread(ctx, input.messageId) : undefined;
     if (first !== undefined) {

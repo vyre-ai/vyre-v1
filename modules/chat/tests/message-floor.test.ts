@@ -125,6 +125,8 @@ const ALLOW_CALL: Record<string, string> = {
     "the retry of the caller's own post under the same key: the same message comes back to the same person",
   "fresh-context.ts: messageBy(ctx.db, input.messageId":
     "chat.talk answers the host's own service only (fresh-context.test.ts), so there is no person to floor by; it gives back message ids of that one thread, never words",
+  "own-thread.ts: messageBy(ctx.db, input.messageId":
+    "chat.own_thread answers the host's own service only (own-thread.test.ts), and only for a message written down as a job on Home; its words go into a thread of the person who wrote them",
   "round.ts: messageBy(ctx.db, p.messageId":
     "the discussion-outcome subscriber (message.received): the message is the agent's own, named by the event payload and checked kind agent, not an id a person sent; the subscriber has no person to floor by",
 };

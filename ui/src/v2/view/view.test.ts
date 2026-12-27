@@ -190,7 +190,7 @@ test("a frame address must be https, without sign-in, and not this computer or a
 });
 
 /* ---------- the canvas ---------- */
-const pageOf = (h: Harness) => h.page.locator(".b");
+const pageOf = (h: Harness) => h.page.locator("section.b");
 const say = (h: Harness, t: string) => h.page.evaluate((x) => (window as unknown as { __surface: { say(t: string): boolean } }).__surface.say(x), t);
 
 test("canvas: the calls page draws seven blocks that keep the kit's rules", async () => {

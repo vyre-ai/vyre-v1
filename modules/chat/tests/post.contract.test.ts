@@ -32,7 +32,7 @@ const OURS = [
 ];
 
 test("the handler table is exactly the 62 frozen chat capabilities (P-L2_LIVE), and the eight of P-L2_10 are among them", () => {
-  assert.equal(mine.length, 141); // 141: 140 below, plus chat.talk (the engine asks where a talk starts). 140: 139 below, plus chat.messages.private_typed (the Forum asks what the writer typed in private, to compare a post with it). 139: 138 below, plus chat.to_assistant (a sentence typed on Home goes to the person's own Assistant in one question). 138: 137 below, plus threads.given_to (the chats of a project a person was given by name). 137: 136 below, plus chat.rule_line (the line saying which AI rule stopped a reply). 136: 135 below, plus chat.waiting_line (the server says a message is waiting). 135: 133 below, plus threads.main (2.0: a person's one main chat with an agent) and chat.transcript.brief (the one page of a chat). Before that: 133: 124 below, plus nine of the threads-data lane: threads.start and threads.continue_from (T2: a thread in a project, and carrying on from a message), threads.assign_project (T3: the system backfill of projects), threads.list_with_state (T4: the threads of a project with a line each), threads.fold, threads.promote and threads.settle_replies (T6: what becomes of a reply chain), threads.read_summary (T7) and threads.set_reach (T8). 124: 123 below, plus chat.connect_line (b-connect2: the quiet line a connect card leaves for the agent that asked, written as the agent and not as the person). Before that: 123, 122 below, plus chat.rewind (chat-agents: go back in a private chat with an agent), plus chat.chapters and chat.chapters_write (chat-chapters: a chat's chapters and the person's own). Before that: 120, 119 below, plus chat.round.discuss and chat.round.decide (chat-agents: let the agents that answered talk it over; go with one agent's answer). Before that: 118, 117 below, plus chats.sidebar (b-side: the sidebar in one answer). Before that: 116, plus chats.presence; 116 below, plus chats.presence (b-side: the sidebar's dots and rings, composed from devices.presence and engine.now). Before that: 115, plus threads.open_state (f-stalehold: whether a chat exists and is closed, for the system's clean-up jobs). Before that:  62 plus chat.reply_details (l-turninfo: what a reply cost and where it came from), plus threads.follow (l-threads: follow, mute or leave a thread), plus the three of l-agentdm (chat.people_status, chat.message_person, chat.agent_dm.mute), the two of l-team1 (channels.home, channels.home_join), the two chat-mode capabilities (threads.set_mode, threads.agent.configure) and the erase and purge capabilities of P-CC_39, the five per-person list verbs of rc.8 (threads.archive, unarchive, delete, restore, leave), chat.screen.get, chat.history.search (memory exact recall), chat.fork and chat.search, and the five of rc.9 (chat.make_task, chat.remember, chat.share, chat.catch_up, chat.flow_card) and chat.aside, chat.aside_keep (rc.9 /btw), and the two of l-learn2 (chat.note_offer.make, chat.note_offer.answer: "Save as a note?") plus chat.title_make (l-learn2: names a chat after its first real request), plus the seven of l-addsheet (threads.agent_settings.set, threads.agent.create, threads.poke, chat.history.page, threads.outside_agent.add, threads.outside_agent.remove, threads.invite_guest) Plus chat.read_floor (l-addsheet: where a newcomer's reading of a chat starts)., plus chat.question.withdraw (l-learn2: an agent takes back a question), plus chat.helper.steer (ask a running helper) and the three helper notes of l-crews (chat.helper.note, chat.helper.note_seen, chat.helper.notes), plus chat.helper.restart (Change model), plus threads.mark_unread_from and threads.move (l-menus: Mark Unread From Here, Move to Project), plus chat.noted (l-memory: the quiet "Noted" line with Undo), plus chat.hook_line (l-hooks: the quiet line when a hook is added, changed or removed), plus threads.set_agent_replies (l-threadreplies: where the agents of a chat reply), plus chat.pace_of (l-share2: a teammate's usual reply time on their profile), plus chat.hook_resolve (l-hooks: a stop line answered for everyone) and chat.crew_line (l-crews: the quiet "Merged" line, built from the merge record)
+  assert.equal(mine.length, 142); // 142: 141 below, plus chat.own_thread (a job typed on Home gets its thread). 141: 140 below, plus chat.talk (the engine asks where a talk starts). 140: 139 below, plus chat.messages.private_typed (the Forum asks what the writer typed in private, to compare a post with it). 139: 138 below, plus chat.to_assistant (a sentence typed on Home goes to the person's own Assistant in one question). 138: 137 below, plus threads.given_to (the chats of a project a person was given by name). 137: 136 below, plus chat.rule_line (the line saying which AI rule stopped a reply). 136: 135 below, plus chat.waiting_line (the server says a message is waiting). 135: 133 below, plus threads.main (2.0: a person's one main chat with an agent) and chat.transcript.brief (the one page of a chat). Before that: 133: 124 below, plus nine of the threads-data lane: threads.start and threads.continue_from (T2: a thread in a project, and carrying on from a message), threads.assign_project (T3: the system backfill of projects), threads.list_with_state (T4: the threads of a project with a line each), threads.fold, threads.promote and threads.settle_replies (T6: what becomes of a reply chain), threads.read_summary (T7) and threads.set_reach (T8). 124: 123 below, plus chat.connect_line (b-connect2: the quiet line a connect card leaves for the agent that asked, written as the agent and not as the person). Before that: 123, 122 below, plus chat.rewind (chat-agents: go back in a private chat with an agent), plus chat.chapters and chat.chapters_write (chat-chapters: a chat's chapters and the person's own). Before that: 120, 119 below, plus chat.round.discuss and chat.round.decide (chat-agents: let the agents that answered talk it over; go with one agent's answer). Before that: 118, 117 below, plus chats.sidebar (b-side: the sidebar in one answer). Before that: 116, plus chats.presence; 116 below, plus chats.presence (b-side: the sidebar's dots and rings, composed from devices.presence and engine.now). Before that: 115, plus threads.open_state (f-stalehold: whether a chat exists and is closed, for the system's clean-up jobs). Before that:  62 plus chat.reply_details (l-turninfo: what a reply cost and where it came from), plus threads.follow (l-threads: follow, mute or leave a thread), plus the three of l-agentdm (chat.people_status, chat.message_person, chat.agent_dm.mute), the two of l-team1 (channels.home, channels.home_join), the two chat-mode capabilities (threads.set_mode, threads.agent.configure) and the erase and purge capabilities of P-CC_39, the five per-person list verbs of rc.8 (threads.archive, unarchive, delete, restore, leave), chat.screen.get, chat.history.search (memory exact recall), chat.fork and chat.search, and the five of rc.9 (chat.make_task, chat.remember, chat.share, chat.catch_up, chat.flow_card) and chat.aside, chat.aside_keep (rc.9 /btw), and the two of l-learn2 (chat.note_offer.make, chat.note_offer.answer: "Save as a note?") plus chat.title_make (l-learn2: names a chat after its first real request), plus the seven of l-addsheet (threads.agent_settings.set, threads.agent.create, threads.poke, chat.history.page, threads.outside_agent.add, threads.outside_agent.remove, threads.invite_guest) Plus chat.read_floor (l-addsheet: where a newcomer's reading of a chat starts)., plus chat.question.withdraw (l-learn2: an agent takes back a question), plus chat.helper.steer (ask a running helper) and the three helper notes of l-crews (chat.helper.note, chat.helper.note_seen, chat.helper.notes), plus chat.helper.restart (Change model), plus threads.mark_unread_from and threads.move (l-menus: Mark Unread From Here, Move to Project), plus chat.noted (l-memory: the quiet "Noted" line with Undo), plus chat.hook_line (l-hooks: the quiet line when a hook is added, changed or removed), plus threads.set_agent_replies (l-threadreplies: where the agents of a chat reply), plus chat.pace_of (l-share2: a teammate's usual reply time on their profile), plus chat.hook_resolve (l-hooks: a stop line answered for everyone) and chat.crew_line (l-crews: the quiet "Merged" line, built from the merge record)
   assert.deepEqual(Object.keys(h).sort(), mine.map((c) => c.name).sort());
   for (const name of OURS)
     assert.ok(
@@ -329,4 +329,102 @@ test("the answer that reaches the limit says once that the agents now wait for a
   const last = await say(hn.agent(REVIEWER), "c");
   assert.deepEqual(notes(last), ["The agents stopped after 2 answers in a row. They go on when you write."]);
   assert.deepEqual(notes(await say(hn.agent(REVIEWER), "and")), [], "said once");
+});
+
+test("two agents whose answers cross are counted by their turns, and one that carries on alone is not", async () => {
+  const hn = harness({ calls: { "settings.get": () => ({ row: { value: 3 } }) } });
+  const c = await channelOf(hn);
+  const say = async (who: Harness["ctx"], body: string, turn: string) =>
+    (await h["chat.post"]!(who, { threadId: c.mainThreadId, body, idempotencyKey: `brg-${key()}-trn_${turn}` })).message;
+  const begin = () => h["chat.post"]!(hn.ctx, { threadId: c.mainThreadId, body: "go", idempotencyKey: key() });
+  await begin();
+  await say(hn.agent(INTAKE), "a", "t1");
+  for (const turn of ["t2", "t3", "t4", "t5", "t6"]) assert.equal((await say(hn.agent(DRAFTER), turn, turn)).depth, 1, "handed over once, then alone");
+  await begin();
+  assert.equal((await say(hn.agent(INTAKE), "a", "u1")).depth, 0);
+  assert.equal((await say(hn.agent(DRAFTER), "b", "u2")).depth, 1);
+  assert.equal((await say(hn.agent(DRAFTER), "the rest of b", "u2")).depth, 1, "one turn, one answer");
+  assert.equal((await say(hn.agent(INTAKE), "c", "u3")).depth, 2);
+  assert.equal((await say(hn.agent(INTAKE), "d", "u4")).depth, 3, "a new turn counts once they have gone back and forth");
+  assert.equal((await say(hn.agent(INTAKE), "e", "u5")).depth, 3, "coming back is never refused: after an approval its answer still arrives");
+  await assert.rejects(say(hn.agent(DRAFTER), "f", "u6"), /handed this back and forth 3 times/);
+});
+
+test("a message marked as a routine never starts the count anew: an agent can put that mark on its own words", async () => {
+  const hn = harness({ calls: { "settings.get": () => ({ row: { value: 2 } }) } });
+  const c = await channelOf(hn);
+  const say = async (who: Harness["ctx"], body: string, more: object = {}) =>
+    (await h["chat.post"]!(who, { threadId: c.mainThreadId, body, idempotencyKey: key(), ...more })).message;
+  await say(hn.ctx, "go");
+  await say(hn.agent(INTAKE), "a");
+  await say(hn.agent(DRAFTER), "b");
+  assert.equal((await say(hn.agent(INTAKE), "c")).depth, 2);
+  const marked = { via: { routineOwner: (hn.ctx.principal as { id: string }).id } };
+  await assert.rejects(say(hn.agent(REVIEWER), "the daily report", marked), /handed this back and forth 2 times/);
+});
+
+test("a line an automation posts for an agent counts like an agent's answer, one the clock posts does not", async () => {
+  const hn = harness({ calls: { "settings.get": () => ({ row: { value: 3 } }) } });
+  const c = await channelOf(hn);
+  const line = async (who: Harness["ctx"], idempotencyKey: string) => (await h["chat.post"]!(who, { threadId: c.mainThreadId, body: "report", idempotencyKey })).message;
+  await line(hn.ctx, key());
+  assert.equal((await line(hn.ctx, `${key()}:by-agent`)).depth, 1);
+  assert.equal((await line(hn.agent(INTAKE), key())).depth, 2, "the answer to it is one further");
+  const last = await line(hn.ctx, `${key()}:by-agent`);
+  assert.equal(last.depth, 3);
+  assert.match(JSON.stringify(last.blocks), /The agents stopped after 3 answers in a row/);
+  assert.doesNotMatch(JSON.stringify((await line(hn.ctx, `${key()}:by-agent`)).blocks), /stopped/, "said once");
+  assert.equal((await line(hn.ctx, key())).depth, 0, "the clock, or a person, starts the count anew");
+});
+
+type Line = (who: Harness["ctx"], threadId: string, idempotencyKey: string) => Promise<{ depth: number; blocks: unknown }>;
+const line: Line = async (who, threadId, idempotencyKey) => (await h["chat.post"]!(who, { threadId, body: "report", idempotencyKey })).message;
+const limited = (value: number) => harness({ calls: { "settings.get": () => ({ row: { value } }) } });
+
+test("the lines of one job count once, and the answer of the agent that ran it lands", async () => {
+  const hn = limited(3);
+  const t = (await channelOf(hn)).mainThreadId as string;
+  await line(hn.ctx, t, key());
+  for (let i = 0; i < 10; i++) assert.equal((await line(hn.ctx, t, `${key()}:by-agent:${t}`)).depth, 1);
+  assert.equal((await line(hn.agent(INTAKE), t, "brg-a-trn_done")).depth, 2);
+});
+
+test("an answer after a job line at the limit is kept, not refused", async () => {
+  const hn = limited(2);
+  const t = (await channelOf(hn)).mainThreadId as string;
+  await line(hn.ctx, t, key());
+  await line(hn.ctx, t, `${key()}:by-agent`);
+  await line(hn.agent(INTAKE), t, "brg-a-trn_one");
+  assert.equal((await line(hn.ctx, t, `${key()}:by-agent`)).depth, 2);
+  assert.equal((await line(hn.agent(INTAKE), t, "brg-b-trn_two")).depth, 2);
+});
+
+test("a chat with only people is never told that agents stopped", async () => {
+  const hn = limited(2);
+  const c = (await h["channels.create"]!(hn.ctx, { name: "people", visibility: "public", memberIds: [MAYA], agentIds: [], idempotencyKey: "kp" })).channel;
+  for (let i = 0; i < 6; i++) {
+    const m = await line(hn.ctx, c.mainThreadId, `${key()}:by-agent`);
+    assert.equal(m.depth, 0);
+    assert.doesNotMatch(JSON.stringify(m.blocks), /stopped/);
+  }
+});
+
+test("a job that writes into another chat counts from the chat the agent acted in, so each day starts where the last one did", async () => {
+  const hn = limited(4);
+  const there = (await channelOf(hn)).mainThreadId as string;
+  const from = await chatOf(hn);
+  for (let day = 0; day < 8; day++) {
+    await line(hn.ctx, from, key());
+    assert.equal((await line(hn.ctx, there, `${key()}:by-agent:${from}`)).depth, 1, `day ${day}`);
+    assert.equal((await line(hn.agent(INTAKE), there, `brg-${key()}-trn_d${day}`)).depth, 2, `day ${day}`);
+  }
+});
+
+test("an agent that posts alone, turn after turn, is never stopped", async () => {
+  const hn = harness({ calls: { "settings.get": () => ({ row: { value: 2 } }) } });
+  const c = await channelOf(hn);
+  for (let i = 0; i < 6; i++) {
+    const out = await h["chat.post"]!(hn.agent(INTAKE), { threadId: c.mainThreadId, body: `day ${i}`, idempotencyKey: `brg-${key()}-trn_${i}` });
+    assert.equal(out.message.depth, 0);
+  }
 });

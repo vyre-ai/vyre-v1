@@ -170,3 +170,24 @@ test("Off: between the save answering and the saved version arriving, the page d
   assert.equal(saves, 1);
   assert.equal(textOf(root), edited, "the removed step did not come back");
 });
+
+test('a saved change that was overtaken says so when the page opens, and throwing it away really removes it', async () => {
+  installDom();
+  const s = createSampleAutomations(northwind);
+  const started = stored(s, 'aut_digest').version;
+  await s.data.call('automations.draft.save', { automationId: 'aut_digest', definition: OTHER, expectedVersion: started });
+  await s.data.call('automations.update', { automationId: 'aut_digest', definition: stored(s, 'aut_digest').definition, expectedVersion: started });
+  const root = await mount(
+    createRoot,
+    <AutomationsDataProvider value={s.data}>
+      <BuilderPage automationId='aut_digest' />
+    </AutomationsDataProvider>,
+  );
+  await flush();
+  assert.match(textOf(find(root, 'save-conflict')), /changed after your edits, so they can no longer go live/);
+  await press(find(root, 'conflict-theirs'));
+  await press(find(root, 'conflict-discard'));
+  await flush();
+  assert.equal(find(root, 'save-conflict'), null);
+  assert.equal(s.calls.filter((c) => c.cap === 'automations.draft.discard').length, 1, 'the stuck change is removed on the server too');
+});

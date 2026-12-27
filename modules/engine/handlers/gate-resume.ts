@@ -1,9 +1,10 @@
 // A chat turn parked at the Gate (turn.waiting { task }) goes on once the person answers: approved, with what the call answered (the Gate keeps it on the hold), or turned down. Without this the
 // turn would wait for ever, because the approval runs the held call but nothing told the engine. A host that does not hold the thread leaves it to the host that does (resume returns null).
 import { boundEngine } from "../projections.ts";
-import { noteParked } from "../projections.ts";
+import { noteParked, sqlWaits } from "../projections.ts";
 import type { EngineCtx } from "../projections.ts";
 import { engineHost, openFor } from "../runtime.ts";
+import { ANSWERED, NO_WAKE } from "../../../agent/src/turn-engine/engine.ts";
 import { noteScriptAnswer } from "../script-host.ts";
 
 interface GateEvent {
@@ -33,7 +34,8 @@ export const gateResumeConsumers = {
       try {
         engine = boundEngine(ctx);
       } catch {
-        return { skipped: "engine_not_running" };
+        // this event comes once: the answer is written on the wait, and the clean-up round (lost-turns.ts) ends its turn
+        return { released: sqlWaits(ctx.db).resolve(event.payload.blockId, ANSWERED, NO_WAKE) };
       }
       return { released: engine.release(event.payload.blockId) };
     },

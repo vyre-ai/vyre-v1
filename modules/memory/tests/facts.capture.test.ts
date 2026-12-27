@@ -241,3 +241,9 @@ test("a map of a big agent stays under 200 lines", async () => {
   assert.ok(Number(map["lines"]) <= 200, `map had ${map["lines"]} lines`);
   assert.equal(String(map["body"]).split("\n").length, Number(map["lines"]));
 });
+
+test("a chat that is over leaves nothing from words an agent put into an automation", async () => {
+  const lines = [{ messageId: "msg_1", author: person("usr_dana"), body: SPEECH, filledBy: "agt_intake" }];
+  const h = harness({ principal: { kind: "service", id: "svc_engine" }, respond: chat("chat", {}, lines) });
+  assert.deepEqual(await capture(h.ctx, { threadId: "thr_one", reason: "closed" }), { proposed: 0, merged: 0 });
+});

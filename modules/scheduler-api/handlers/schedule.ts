@@ -52,6 +52,7 @@ import {
 } from "../projections.ts";
 import type { IfMissed, MissedRow, SchedCtx, Schedule, When } from "../projections.ts";
 import { isTrustedService } from "../../../lib/trust.ts";
+import { ownKey } from "../../../lib/own-key.ts";
 
 type In = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -102,10 +103,12 @@ function plainCallOnly(ctx: SchedCtx, s: Schedule): void {
     raise(ctx, "permission.no_grant", "A routine runs from its schedule, or from Run now on the routine.");
 }
 export async function schedule(ctx: SchedCtx, input: In): Promise<unknown> {
-  const key = input.idempotencyKey as string | undefined;
   if (!CAP.test(input.cap))
     raise(ctx, "validation.bad_input", "That is not a capability name.", { reason: "bad_cap", cap: input.cap });
   const kind = (input.kind as Schedule["kind"] | undefined) ?? "call";
+  // a routine has one clock whoever edits it, and only the server's own doors make it: its key is the routine's. Every other schedule's key is the sender's.
+  const sent = input.idempotencyKey as string | undefined;
+  const key = sent === undefined || kind !== "call" ? sent : ownKey(ctx, sent);
   // a wake of another kind names only the capability its kind has in the fixed table, and only the host or the agents module's own doors make one
   if (kind !== "call") {
     if (WAKE_CAP[kind] !== input.cap)

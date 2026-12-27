@@ -48,3 +48,12 @@ export function greets(): (t: { messages: ReadonlyArray<{ k: string }> } | null)
     return !t.messages.some((m) => m.k === "m");
   };
 }
+
+/** Puts words in the message box for the person to go on with: the cursor stands behind them. */
+export function writeInBox(el: HTMLElement, u: { draft: string }, words: string, render: () => void): void {
+  u.draft = words;
+  render();
+  const box = el.querySelector<HTMLTextAreaElement>('textarea[data-in=draft]');
+  box?.focus();
+  box?.setSelectionRange(words.length, words.length);
+}

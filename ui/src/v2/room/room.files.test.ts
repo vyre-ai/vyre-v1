@@ -82,6 +82,7 @@ test("when it does not get through, the words and the file stay, it says so, and
 test("on the product the file is stored first, then posted, and the message shows it by name; pressing it opens it", async () => {
   const calls: { cap: string; input: Record<string, unknown> }[] = [];
   const answers: Record<string, unknown> = {
+    "threads.get": { thread: {} },
     "files.tree": { roots: [{ key: "personal", folderId: "fld_p" }] },
     "files.list": { folders: [{ name: "Chat uploads", folderId: "fld_c" }] },
     "files.create": { file: { fileId: "fil_1" } },
@@ -92,9 +93,9 @@ test("on the product the file is stored first, then posted, and the message show
   const client: LiveClient = { call: async (cap, input) => (calls.push({ cap, input: input as never }), answers[cap]) };
   const data = createLiveProvider(client, maps, createTestClock(2));
   await data.act("room.send", { thread: "th_1", text: "", key: "k1", files: [file("plan.txt")] });
-  assert.deepEqual(calls.map((c) => c.cap), ["files.tree", "files.list", "files.create", "chat.post"]);
-  assert.equal(calls[2]?.input["folderId"], "fld_c");
-  assert.deepEqual(calls[3]?.input["attachments"], ["fil_1"]);
+  assert.deepEqual(calls.map((c) => c.cap), ["threads.get", "files.tree", "files.list", "files.create", "chat.post"]);
+  assert.equal(calls[3]?.input["folderId"], "fld_c");
+  assert.deepEqual(calls[4]?.input["attachments"], ["fil_1"]);
   const view = (await data.get("room.thread", { thread: "th_1" })) as ThreadView;
   const m = view.messages[0];
   assert.ok(m && m.k === "m", "a message of files alone is still a message");
@@ -170,6 +171,7 @@ function store(taken: string[], failOnce: string) {
   const made: string[] = [];
   let fail = true;
   const call = async (cap: string, input: unknown): Promise<unknown> => {
+    if (cap === "threads.get") return { thread: {} };
     if (cap === "files.tree") return { roots: [{ key: "personal", folderId: "root" }] };
     if (cap === "files.list") return { folders: [{ name: "Chat uploads", folderId: "up" }] };
     const i = input as { name: string; idempotencyKey: string };

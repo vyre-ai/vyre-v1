@@ -11,7 +11,8 @@ export interface HopMessage {
 
 /** Is the chat waiting on a person because the agents used their turns? */
 export function parkedAtLimit(last: HopMessage | undefined, limit: number, working: boolean): boolean {
-  return !working && last !== undefined && last.author.kind === "agent" && (last.depth ?? 0) >= limit;
+  // a person's own message is at 0, so whatever stands at the limit was written by an agent, or for one by an automation
+  return !working && last !== undefined && (last.depth ?? 0) >= limit;
 }
 
 /** The card's one line. */

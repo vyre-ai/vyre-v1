@@ -8,6 +8,7 @@
 import { createFinish } from "./finish.ts";
 import type { CheckDone } from "./finish.ts";
 import { HELLO, HELLO_NOTE } from "./hello.ts";
+import { aboutAgain, ACT_LATER, ACT_MOVED, ACT_STOPPED, HOME, HOME_OPENING, isHome, jobOf, leftForThread, MOVED_NOTE, OWN_THREAD, stoppedOpening, withoutMoved } from "./home-turn.ts";
 import { invalidateReads } from "../tools/reads-epoch.ts";
 import { ASKED_ELSEWHERE_CODE } from "../../../lib/asked-elsewhere.ts";
 import { plainToolWords } from "../../../lib/plain-words.ts";
@@ -185,6 +186,8 @@ export interface EngineOptions {
     agentId: string;
     messageId?: string;
   }) => Promise<{ first?: string; until?: string }>;
+  /** The thread of a job typed on Home, asked before the agent's first real act for it: opened now or before (`thread`), not wanted (`here`: it goes on in the main chat), or the words are gone. */
+  ownThread?: (q: { threadId: string; messageId: string; stay?: boolean }) => Promise<{ where: "thread" | "here" | "gone" }>;
   /** A turn reached its ceiling and is parked as paused (engine/loop.ts CHECKPOINT_CODE): raise the one question to the person whose answer lets it go on. Never fails the turn. */
   onCheckpoint?: (turn: Readonly<TurnRow>) => Promise<void> | void;
   /** The engine of a turn reported a limit window of the paying account (percent used and reset time). Keep the latest per account; it must never fail the turn. */
@@ -307,6 +310,8 @@ interface Running {
   /** a pause was asked for: the turn stops at its next safe point (after the tool call it is on) and keeps its place */ pausing?: string;
   /** the turn runs on an engine that runs its own tools (a command-line engine) */ cli?: boolean;
   /** a turn that can only talk (a new agent's hello): nothing is read into it, so what is said meanwhile gets a turn that has its tools */ talkOnly?: boolean;
+  /** the turn is for these words typed on Home and has only talked and read so far (home-turn.ts): nothing else is read into it */ home?: { messageId: string };
+  /** the question where the job belongs, while it is out: calls made side by side wait for the one answer */ asking?: Promise<string | null>;
 }
 /** What stops work only for a while: it stays in the queue and goes on by itself. */
 const WAITED_FOR: ReadonlySet<string> = new Set([...PLAN_FULL, GOAL_BUDGET, GOAL_BUDGET_BUSY, AI_PAUSED]);
@@ -322,6 +327,7 @@ const SYSTEM_WHY: ReadonlySet<string> = new Set([
   "moved",
   "paused",
   "stuck",
+  OWN_THREAD,
 ]);
 /** What an agent hears whose request is on a card another turn waits on already. It says nothing of which chat or who. */
 const ASKED_ELSEWHERE: ToolRunResult = {
@@ -354,6 +360,8 @@ interface ThreadState {
   reach?: string;
   /** The same, for an agent with no person behind it: only this agent's own turn. */
   reachAgent?: string;
+  /** While a waiting message is sent now: the agents it still waits for. It goes to them, and only their turns are cut. */
+  waitsFor?: ReadonlySet<string>;
   /** Turns taken off the queue that are not running yet (admit and the account are being read), one per agent. A Stop pressed now marks that agent's (`stop`), answers at once, and the turn ends
    *  cancelled the moment it starts, instead of the Stop missing it. The mark belongs to this one turn: the next turn has a starting of its own. */
   starting: Map<string, Starting>;
@@ -409,6 +417,8 @@ export interface TurnEngine {
   receive(msg: IncomingMessage, opts?: { interrupt?: boolean }): ReceiveResult;
   /** Wake the agents for a message that was kept with `hold`: it is routed now as it would have been when it arrived. Null when it is not held (or already woken). */
   wakeHeld(threadId: string, messageId: string): ReceiveResult | null;
+  /** Asked before an agent acts here (tools/home-gate.ts): null lets it go, text is why it is not done. */
+  beforeAct(threadId: string, agentId: string): Promise<string | null>;
   /** A background wait fired for an agent: queue a wake on the starter's account. */
   /** `routine`: the turn is a routine's (its reply is labelled "on a routine <person> set"); `from`: the person it runs for (default the thread's starter). */
   /** `answers` is the task of a held call this wake continues: the turn it starts carries the cause of the turn that held the call (the same as resume()). */
@@ -448,7 +458,7 @@ export interface TurnEngine {
     reason?: string,
     by?: StoppedBy,
   ): Promise<"queued" | "starting" | "running" | null>;
-  /** "Stop and send" for a message that is already stored: cancel the running turn and queue the responders first. Without a message it only cancels. */
+  /** "Stop and send" for a message that is already stored: cancel the running turn and queue the responders first. One that waits in the queue cuts only the agents it waits for. Without a message it only cancels. */
   interrupt(
     threadId: string,
     messageId?: string,
@@ -478,7 +488,8 @@ export interface TurnEngine {
   /** Who a wake on this thread runs for (and whose account pays) when the thread was opened for someone else: a task thread is worked for the person who asked for the task. */
   setStarter(threadId: string, starter: string): void;
   /** Change the model, engine or paying account an agent runs on in this thread, from its next turn. */
-  setAgent(threadId: string, agentId: string, patch: { model?: string; accountRef?: string }): void;
+  /** A model or account of null is taken out: the agent has none of its own here. */
+  setAgent(threadId: string, agentId: string, patch: { model?: string | null; accountRef?: string | null }): void;
   /** Replace how and when an agent answers in this thread (Listening, When, topics, hours, style): a field left out is cleared. Used before a message is routed, so a change made in the chat is the engine's from the next message. */
   setSettings(
     threadId: string,
@@ -536,6 +547,10 @@ export interface TurnEngine {
   /** The open chat reads its messages again from the store (a fold moved some into it, or out of it). A chat that is not open is nothing. */
   reloadMessages(threadId: string): void;
 }
+
+/** A question was answered. The answer itself is a message, and that is the one wake, so the wait ends without a wake of its own. */
+export const ANSWERED = { approved: true, result: { ok: true, content: { answered: true } } };
+export const NO_WAKE = -1;
 
 export function createTurnEngine(opts: EngineOptions): TurnEngine {
   const queue = opts.queue ?? createMemoryQueue();
@@ -718,7 +733,8 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
     },
   ): QueueItem {
     const mine = st.running.get(row.agentId);
-    const steer = row.kind === "message" && mine !== undefined && mine.asker === row.from && !mine.talkOnly;
+    const about = row.about ?? (row.messageId === null ? undefined : aboutAgain(queue.list(st.thread.id), row.messageId, row.agentId));
+    const steer = row.kind === "message" && mine !== undefined && mine.asker === row.from && !mine.talkOnly && !mine.home && !isHome(about);
     const item = queue.enqueue({
       threadId: st.thread.id,
       kind: row.kind,
@@ -730,7 +746,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       routine: row.routine,
       steer,
       ...(row.ownClock ? { ownClock: true } : {}),
-      ...(row.about ? { about: row.about } : {}),
+      ...(about ? { about } : {}),
       ...(row.ask ? { ask: row.ask } : {}),
     });
     enqueuedHr.set(`${item.threadId}:${item.qseq}`, hr());
@@ -768,6 +784,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       asker?: string | undefined;
       poke?: { agentId: string; by: string } | undefined;
       minutes?: number | undefined;
+      about?: string | undefined;
     }
   >();
 
@@ -782,12 +799,13 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
         asker: m.asker,
         poke: m.poke,
         minutes: m.minutes,
+        about: m.about,
       });
       return { responders: [], reason: "no_lead", qseqs: [], messageId: kept.id };
     }
     return lineUp(st, () => {
       also?.();
-      return dispatch(st, store(st, m), interrupt, m.replyToPerson, m.job, m.asker, m.poke, m.minutes);
+      return dispatch(st, store(st, m), interrupt, m.replyToPerson, m.job, m.asker, m.poke, m.minutes, m.about);
     });
   }
 
@@ -845,6 +863,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
     asker?: string,
     poke?: { agentId: string; by: string },
     minutes?: number,
+    about?: string,
   ): ReceiveResult {
     const r = route(
       {
@@ -859,6 +878,8 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
         depth: msg.depth,
         replyToPerson,
         job: job !== undefined,
+        // chat gives a person's own message 0: a higher count marks a line an automation posted for an agent
+        forAgent: msg.author.kind === "person" && (msg.depth ?? 0) > 0,
         text: msg.body,
         ...(poke ? { poke: poke.agentId } : {}),
         ...(minutes === undefined ? {} : { minutes }),
@@ -879,14 +900,15 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       msg.author.kind === "person" &&
       !interrupt &&
       job === undefined &&
+      !isHome(about) &&
       responders.length > 0 &&
       responders.every((a) => {
         const x = st.running.get(a);
-        return x !== undefined && !x.cancelled && !x.talkOnly && x.asker === msg.author.id;
+        return x !== undefined && !x.cancelled && !x.talkOnly && !x.home && x.asker === msg.author.id;
       });
     // a round where a person spoke to all the agents, or tagged more than one: each answers alone, and no answer sets off another agent (the lead posts no summary) unless it @mentions one or the person asks again
-    if (steering) {
-      /* the round that is running keeps its own rule */
+    if (steering || st.waitsFor) {
+      /* the round that is running, or that this waiting message set when it came, keeps its own rule */
     } else if (msg.author.kind === "person") {
       if (r.reason === "all" || (r.reason === "mention" && responders.length > 1))
         askedAll.set(st.thread.id, new Set(responders));
@@ -935,7 +957,8 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       }
     }
     let routine = false;
-    if (r.reason === "hop_limit")
+    // a line a job posted is parked without a word here: chat wrote why, on the line that used up the last round
+    if (r.reason === "hop_limit" && msg.author.kind === "agent")
       emit({
         type: "turn.waiting",
         threadId: st.thread.id,
@@ -951,6 +974,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       responders = st.thread.agents.filter((a) => a.watching === true && a.id !== msg.author.id).map((a) => a.id);
       routine = responders.length > 0;
     }
+    if (st.waitsFor) responders = [...st.waitsFor];
     const kind = interrupt ? "interrupt" : "message";
     // the person writes again: what waits for them at a full account is tried with it, not hours later
     if (msg.author.kind === "person") releaseRows(st.thread.id, { agentIds: responders, from });
@@ -964,23 +988,25 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
           messageId: msg.id,
           agentId,
           asker: msg.author.id,
+          ...(job !== undefined ? { job } : {}),
           body: msg.body,
         });
     responders = responders.filter((id) => !outside.has(id));
     const qseqs = responders.map(
       (agentId) =>
-        enqueue(st, { kind, agentId, from, messageId: msg.id, priority: interrupt ? PRIORITY_INTERRUPT : 0, routine })
+        enqueue(st, { kind, agentId, from, messageId: msg.id, priority: interrupt ? PRIORITY_INTERRUPT : 0, routine, ...(about && responders.length === 1 ? { about } : {}) })
           .qseq,
     );
     if (poke) for (const q of qseqs) pokeRows.add(`${st.thread.id}:${q}`);
-    // "Stop and send" stops what runs in the chat now, every agent's turn, and runs the new message first
+    // "Stop and send" stops what runs in the chat now, every agent's turn, and runs the new message first. A message that already waited stops only the agents it waits for
     const presser: StoppedBy | undefined =
       msg.author.kind === "person" ? { id: msg.author.id, kind: "person" } : undefined;
     if (interrupt)
       for (const run of [...st.running.values()])
         if (
           (st.reach === undefined || run.asker === st.reach) &&
-          (st.reachAgent === undefined || run.agentId === st.reachAgent)
+          (st.reachAgent === undefined || run.agentId === st.reachAgent) &&
+          (st.waitsFor === undefined || st.waitsFor.has(run.agentId))
         )
           void cancelRunning(st, run, "interrupt", presser);
     return { responders, reason: r.reason, qseqs, messageId: msg.id, ...(chain && qseqs.length > 0 ? { chain } : {}) };
@@ -1013,6 +1039,20 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
         .map((m) => m.author.id),
     );
     askedAll.set(st.thread.id, new Set(r.responders.filter((a) => !answered.has(a))));
+  }
+
+  /** Questions answered before their turn had parked on them: it parks and ends in the same step. */
+  const answeredEarly = new Set<string>();
+  const KEEP_EARLY = 200;
+
+  /** What a parked turn waited for came: it is over, with the usage it had. Its record, and with it the agent's Working sign, closes on this. */
+  function endParked(turnId: string): void {
+    const was = turnRows.find((t) => t.id === turnId);
+    if (!was || was.state !== "waiting") return;
+    was.state = "completed";
+    was.endedAt = now();
+    invalidateReads(was.id); // a wake may rebuild the model's view: nothing read before the hold is pointed at
+    emit({ type: "turn.resumed", threadId: was.threadId, turnId: was.id, agentId: was.agentId });
   }
 
   /** A turn parked on a held call is over: its wait goes, and everyone who follows the turn hears that it was stopped (its record, its routine run, and with takeCard the card it waited on). */
@@ -1099,6 +1139,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
         (row.state === "cancelled" || row.state === "stopping") &&
         row.stopReason !== undefined &&
         row.stopReason !== "closing" &&
+        row.stopReason !== OWN_THREAD &&
         row.stopReason !== "lease";
       if (row.state === "done" || stopped) last = row;
     }
@@ -1185,6 +1226,56 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
     }
   }
 
+  function againFromHome(threadId: string, row: QueueItem): void {
+    const was = opts.lostTurn?.(row);
+    if (was !== undefined && opts.toolSafety) toolLog.drop(was);
+    queue.setState(threadId, row.qseq, "queued");
+  }
+
+  /** Asked before an agent acts. Null lets it go; text says why it is not done. Only a turn for words typed on Home waits here, and only for its first act. */
+  async function beforeAct(threadId: string, agentId: string): Promise<string | null> {
+    const st = threads.get(threadId);
+    if (!st || !opts.ownThread) return null;
+    const run = st.running.get(agentId);
+    if (!run) return leftForThread(queue.list(threadId), agentId) ? ACT_MOVED : null;
+    if (!run.home) return null;
+    if (run.cancelled) return run.why === OWN_THREAD ? ACT_MOVED : ACT_STOPPED;
+    run.asking ??= whereItBelongs(st, run, run.home.messageId).finally(() => {
+      delete run.asking;
+    });
+    return run.asking;
+  }
+
+  async function whereItBelongs(st: ThreadState, run: Running, messageId: string): Promise<string | null> {
+    const id = st.thread.id;
+    // on record before the chat is asked: a server that stops from here on asks again, and is given the same thread
+    queue.about(id, run.qseq, HOME_OPENING);
+    let where: "thread" | "here" | "gone";
+    try {
+      ({ where } = await opts.ownThread!({ threadId: id, messageId }));
+    } catch (e) {
+      opts.log?.("the thread of a job typed on Home could not be opened", { threadId: id, error: e instanceof Error ? e.message : String(e) });
+      if (run.cancelled) return ACT_STOPPED;
+      // the work goes on in the main chat, and the chat keeps that; had the thread opened after all, it says so, and nothing is done twice
+      try {
+        ({ where } = await opts.ownThread!({ threadId: id, messageId, stay: true }));
+      } catch (again) {
+        opts.log?.("a job typed on Home could not be kept in the main chat", { threadId: id, error: again instanceof Error ? again.message : String(again) });
+        return run.cancelled ? ACT_STOPPED : ACT_LATER;
+      }
+    }
+    // stopped while it was asked: that stands, and a job whose thread did open sees it there (stoppedOpening)
+    if (run.cancelled) return ACT_STOPPED;
+    if (where !== "here") {
+      void cancelRunning(st, run, OWN_THREAD);
+      return ACT_MOVED;
+    }
+    // from here on it is a turn like any other: what it does may not be done twice
+    queue.about(id, run.qseq, null);
+    delete run.home;
+    return null;
+  }
+
   /**
    * The chat is still ours. When another server had it meanwhile, everything that runs here lost it for good, also when that server has given it back since: it did this work, and what is still
    * written here would be a second answer.
@@ -1265,6 +1356,22 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
             });
           continue;
         }
+        const job = jobOf(next.about);
+        const ended = job && stoppedOpening(queue.list(job.threadId), job.messageId, next.agentId);
+        if (ended) {
+          // the person pressed Stop on Home while this thread was being opened: that Stop meant this job
+          queue.setState(id, next.qseq, "cancelled", ended);
+          emit({
+            type: "turn.cancelled",
+            threadId: id,
+            turnId: `lost:${id}:${next.qseq}`,
+            agentId: next.agentId,
+            reason: ended,
+            asker: next.from.startsWith("usr_") ? next.from : st.thread.starter,
+            qseq: next.qseq,
+          });
+          continue;
+        }
         const item = takeWaiting(st, next);
         if (!item) break;
         launch(st, item);
@@ -1295,7 +1402,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
   function waitingWith(st: ThreadState, next: QueueItem): QueueItem[] {
     const id = st.thread.id;
     const messageOf = (r: QueueItem): StoredMessage | null =>
-      r.kind !== "message" || pokeRows.has(`${id}:${r.qseq}`) || resumes.has(rowKey(id, r.qseq)) || goesOn(r)
+      r.kind !== "message" || pokeRows.has(`${id}:${r.qseq}`) || resumes.has(rowKey(id, r.qseq)) || goesOn(r) || isHome(r.about)
         ? null
         : findMessage(st, r.messageId);
     const group = [next];
@@ -1434,6 +1541,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
           body: n.body,
         });
     }
+    if (run.home) return;
     for (const row of queue.steerable(st.thread.id, run.agentId)) {
       if (notDue(row) || goesOn(row)) continue;
       const msg = findMessage(st, row.messageId);
@@ -1551,13 +1659,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
     }
     // the wake continues a parked turn: that turn is over now, with the usage it had at the hold (the wake is its own row with its own)
     if (wait) {
-      const was = turnRows.find((t) => t.id === wait.turnId);
-      if (was && was.state === "waiting") {
-        was.state = "completed";
-        was.endedAt = now();
-        invalidateReads(was.id); // a wake may rebuild the model's view: nothing read before the hold is pointed at
-        emit({ type: "turn.resumed", threadId: st.thread.id, turnId: was.id, agentId: was.agentId });
-      }
+      endParked(wait.turnId);
     }
     // a thread opened with no model on this agent (boot recovery opens from the chat's record, which names none when the chat runs on the agent's own): the turn runs on the model the resolver
     // chose for it, never on an empty one (release gate, 12 Nov 2026: every turn after a restart mid tool call went out with model "")
@@ -1622,6 +1724,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       // an engine that runs its own tools cannot be held between calls from here: a limit holds its next call at the hook instead
       cli: CLI_DRIVERS.has(account?.driver ?? ""),
       ...(item.about === HELLO ? { talkOnly: true } : {}),
+      ...(isHome(item.about) && item.messageId !== null ? { home: { messageId: item.messageId } } : {}),
     };
     st.running.set(item.agentId, run);
     // a Stop that came while this turn was starting: it ends cancelled before anything runs (the session opens and is cancelled at once; the reply loop breaks on its first event)
@@ -1756,6 +1859,11 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
     };
     try {
       if (run.cancelled) stoppedEarly();
+      // a server stopped while the job's thread was being opened: where it belongs is settled before anything is said here
+      if (item.about === HOME_OPENING && (await beforeAct(st.thread.id, item.agentId)) !== null) {
+        if (run.cancelled) stoppedEarly();
+        throw Object.assign(new Error("the thread of this job could not be opened"), { code: "engine_error" });
+      }
       if (refused) throw Object.assign(new Error(refused.message), { code: refused.code });
       if (!agent) throw Object.assign(new Error("agent is not in this thread"), { code: "unknown_agent" });
       if (account === null && resolveFailed)
@@ -1860,8 +1968,11 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
         // a routine's own run hears of it too, and leaves it for the answer to a person
         if (untold.length > 0 && item.routine !== true) toldOf.set(turn.id, untoldKey(st.thread.id, item.agentId));
         const generation = opts.generationOf?.(st.thread.id, item.agentId);
-        const upTo = st.messages.filter((m) => m.threadSeq <= seen && inTalk(m) && !isHidden(st, m));
+        // the jobs typed after this one wait for turns of their own, so they are not read here
+        const upToSeq = run.home && trigger ? Math.min(seen, trigger.threadSeq) : seen;
+        const upTo = st.messages.filter((m) => m.threadSeq <= upToSeq && inTalk(m) && !isHidden(st, m));
         const recent = upTo.slice(-(pokeRows.has(`${st.thread.id}:${item.qseq}`) ? POKE_WINDOW : historyWindow));
+        const read = withoutMoved(recent, queue.list(st.thread.id), item.agentId);
         const input = {
           threadId: st.thread.id,
           turnId: turn.id,
@@ -1870,7 +1981,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
           trigger,
           ...(waiting.length > 0 ? { waiting } : {}),
           asker,
-          history: stoppedTurn ? closedHistory(recent, item.agentId, stoppedTurn.askId) : recent,
+          history: stoppedTurn ? closedHistory(read.history, item.agentId, stoppedTurn.askId) : read.history,
           ...(item.kind === "wake" ? { wake: true } : {}),
           ...(generation !== undefined ? { generation } : {}),
           ...(talk.from === undefined ? {} : { fromSeq: talk.from }),
@@ -1885,6 +1996,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
             const inRound = item.kind === "message" && askedAll.get(st.thread.id)?.has(item.agentId) === true;
             const notes = [
               ...(item.about === HELLO ? [HELLO_NOTE] : []),
+              ...(read.moved ? [MOVED_NOTE] : []),
               ...(stopped ? [stopNote(stopped.why, stopped.ask)] : []),
               ...(inRound ? [ROUND_NOTE] : []),
               ...(untold.length > 0 ? [untoldNote(untold)] : []),
@@ -2339,6 +2451,10 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
         ...(parked.held.runId === undefined ? {} : { runId: parked.held.runId }),
         ...(parked.name ? { tool: parked.name } : {}),
       });
+      // the question was answered while the turn was still parking: nothing will come for it again
+      const { taskId } = parked.held;
+      if (answeredEarly.delete(taskId)) waits.resolve(taskId, ANSWERED, NO_WAKE);
+      if (waits.get(taskId)?.wakeQseq === NO_WAKE) endParked(turn.id);
       return;
     }
     // The server is stopping and closed the session under the turn. Its stream just ends, or ends in an error the closing caused; neither is an answer, and what was said so far is not the whole of it.
@@ -2406,7 +2522,9 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
     const onlyWaited = (): boolean =>
       turn.state === "failed" && WAITED_FOR.has(turn.error?.code ?? "") && queue.list(st.thread.id).find((r) => r.qseq === item.qseq)?.touched !== true;
     if (turn.state === "cancelled")
-      queue.setState(st.thread.id, item.qseq, run.why === "paused" ? "paused" : "cancelled");
+      queue.setState(st.thread.id, item.qseq, run.why === "paused" ? "paused" : "cancelled", run.why === OWN_THREAD ? OWN_THREAD : undefined);
+    // it did nothing here: no later turn is told that something may have been done
+    if (run.why === OWN_THREAD && opts.toolSafety) toolLog.drop(turn.id);
     else if (turn.waits !== undefined) {
       const until = turn.waits;
       const busy = turn.error?.code === GOAL_BUDGET_BUSY;
@@ -2649,6 +2767,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
         nudge: null,
       });
     },
+    beforeAct,
     receive: (msg, o) => ingest(need(msg.threadId), msg, o?.interrupt === true),
     wakeHeld(threadId, messageId) {
       const a = heldArgs.get(messageId);
@@ -2657,7 +2776,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       const st = need(threadId);
       const msg = findMessage(st, messageId);
       return msg
-        ? lineUp(st, () => dispatch(st, msg, false, a.replyToPerson, a.job, a.asker, a.poke, a.minutes))
+        ? lineUp(st, () => dispatch(st, msg, false, a.replyToPerson, a.job, a.asker, a.poke, a.minutes, a.about))
         : null;
     },
     wake(threadId, agentId, o) {
@@ -2794,7 +2913,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
     },
     async interrupt(threadId, messageId, by, askedBy, onlyAgent) {
       const st = need(threadId);
-      const live = [...st.running.values()].filter(
+      let live = [...st.running.values()].filter(
         (r) =>
           !r.cancelled &&
           (askedBy === undefined || r.asker === askedBy) &&
@@ -2807,7 +2926,29 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       }
       const msg = findMessage(st, messageId);
       if (!msg || msg.threadId !== threadId) throw new RangeError(`no message ${messageId} in thread ${threadId}`);
+      const rows = queue.list(threadId);
+      const its = rows.filter((r) => r.messageId === messageId);
+      // a message folded into another row is where that row is
+      const where = (r: QueueItem): QueueItem["state"] =>
+        (r.state === "consumed" ? rows.find((x) => x.qseq === r.into)?.state : undefined) ?? r.state;
+      const agentsAt = (state: QueueItem["state"]): Set<string> =>
+        new Set(its.filter((r) => where(r) === state).map((r) => r.agentId));
+      let waitsFor = agentsAt("queued");
+      // taken back unread (Edit): the newest row of an agent is cancelled with no reason. A row a Stop ended has one
+      const takenBack = its.some(
+        (r) =>
+          r.state === "cancelled" &&
+          r.stopReason === undefined &&
+          !its.some((x) => x.agentId === r.agentId && x.qseq > r.qseq),
+      );
+      // a message that was stopped before it was answered goes to its own agents again
+      if (waitsFor.size === 0 && !takenBack && its.every((r) => where(r) === "cancelled"))
+        waitsFor = agentsAt("cancelled");
+      // taken back, or pressed too late: an agent is about to read it, reads it, or has answered, so there is nobody to cut and nothing to send again
+      if (its.length > 0 && waitsFor.size === 0) return { cancelled: [], queued: false, qseqs: [] };
+      if (waitsFor.size > 0) live = live.filter((r) => waitsFor.has(r.agentId));
       dropRows(threadId, messageId); // a message that is already waiting in the queue goes first, not twice
+      if (waitsFor.size > 0) st.waitsFor = waitsFor;
       if (askedBy !== undefined) st.reach = askedBy;
       if (onlyAgent !== undefined) st.reachAgent = onlyAgent;
       let r: ReceiveResult;
@@ -2816,6 +2957,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       } finally {
         delete st.reach;
         delete st.reachAgent;
+        delete st.waitsFor;
       }
       if (by) for (const x of live) x.by = by; // the app knows a guest from a member; the engine only knows a person
       return {
@@ -2859,8 +3001,14 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
     },
     release(blockId) {
       const w = waits.get(blockId);
-      if (!w || w.resolution) return false;
-      return waits.resolve(blockId, { approved: true, result: { ok: true, content: { answered: true } } }, -1);
+      if (!w) {
+        answeredEarly.add(blockId);
+        if (answeredEarly.size > KEEP_EARLY) for (const oldest of answeredEarly) { answeredEarly.delete(oldest); break; }
+        return false;
+      }
+      if (!waits.resolve(blockId, ANSWERED, NO_WAKE)) return false;
+      endParked(w.turnId);
+      return true;
     },
     pendingWakeCauses: () => pendingCause.size,
     waiting: (threadId) =>
@@ -2896,15 +3044,13 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
     setAgent(threadId, agentId, patch) {
       const st = need(threadId);
       if (!st.thread.agents.some((a) => a.id === agentId)) throw new RangeError(`no agent ${agentId} in this thread`);
-      st.thread.agents = st.thread.agents.map((a) =>
-        a.id === agentId
-          ? {
-              ...a,
-              ...(patch.model === undefined ? {} : { model: patch.model }),
-              ...(patch.accountRef === undefined ? {} : { accountRef: patch.accountRef }),
-            }
-          : a,
-      );
+      st.thread.agents = st.thread.agents.map((a) => {
+        if (a.id !== agentId) return a;
+        const { accountRef: oldRef, model: oldModel, ...rest } = a;
+        const accountRef = patch.accountRef === undefined ? oldRef : (patch.accountRef ?? undefined);
+        const model = patch.model === undefined ? oldModel : (patch.model ?? undefined);
+        return { ...rest, ...(model === undefined ? {} : { model }), ...(accountRef === undefined ? {} : { accountRef }) };
+      });
     },
     setSettings(threadId, agentId, x) {
       const st = need(threadId);
@@ -2980,6 +3126,11 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       // An answer and the end of its row are saved in one step, so a row that still runs has no answer. A later message of the agent is not one: it may be its answer to the message before, or a word
       // on the way.
       for (const row of dead) {
+        // for words typed on Home nothing was done yet, whatever was read: it runs again, and nobody need hear of it
+        if (isHome(row.about)) {
+          againFromHome(threadId, row);
+          continue;
+        }
         // Nothing left the model yet: the turn is safe to run again and a person need not hear about it. A wake may carry an answer that was used up when it started, so it cannot run again by itself; a
         // routine's wake never carries one, and its instruction is kept until its row is over (modules/engine/held-notes.ts).
         if (row.touched !== true && (row.kind !== "wake" || row.routine === true)) {
@@ -3028,6 +3179,11 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       for (const row of queue.list(threadId).filter((r) => r.state === "paused")) {
         if (o?.agentId !== undefined && row.agentId !== o.agentId) continue;
         if (o?.qseq !== undefined && row.qseq !== o.qseq) continue;
+        if (isHome(row.about)) {
+          againFromHome(threadId, row);
+          resumed += 1;
+          continue;
+        }
         const turnId = opts.lostTurn?.(row) ?? `lost:${threadId}:${row.qseq}`;
         const plan = opts.toolSafety ? planResume(toolLog.list(turnId)) : undefined;
         if (plan?.resumable || (opts.toolSafety && toolLog.list(turnId).length === 0 && row.touched !== true)) {

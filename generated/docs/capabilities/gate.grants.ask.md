@@ -37,6 +37,9 @@ type In = {
   changes?: Array<string>;
   ends?: "none" | "sent" | "all";
   takeBack?: boolean;
+  callsOff?: "jobs" | "here";
+  waiting?: Array<string>;
+  movedFrom?: string;
   pressed?: boolean;
   since?: number;
 };
@@ -69,6 +72,7 @@ type Out = {
         "target": "example"
       }
     ],
+    "callsOff": "jobs",
     "changes": [
       "example"
     ],
@@ -77,6 +81,7 @@ type Out = {
       "example"
     ],
     "messageId": "msg_a1b2c3",
+    "movedFrom": "thr_a1b2c3",
     "named": [
       "example"
     ],
@@ -86,7 +91,10 @@ type Out = {
       "example"
     ],
     "takeBack": true,
-    "threadId": "thr_a1b2c3"
+    "threadId": "thr_a1b2c3",
+    "waiting": [
+      "msg_a1b2c3"
+    ]
   },
   "output": {
     "ok": true

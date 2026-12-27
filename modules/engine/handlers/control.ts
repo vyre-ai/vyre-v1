@@ -14,10 +14,11 @@ import { isHostService, isSystemCall } from "../../../lib/trust.ts";
 import { activeSubNodes } from "../sub-nodes.ts";
 import { holdOff, holdOn } from "../spend-hold.ts";
 import { noteHandoff } from "../context.ts";
+import { messageArrival } from "../message-arrival.ts";
 import { engineThreadOf } from "../thread-open.ts";
 import type { ThreadGet } from "../thread-open.ts";
 import { modelName } from "../model-fallback.ts";
-import { actorOf, boundEngine, ensure, mintId, raise } from "../projections.ts";
+import { actorOf, boundEngine, engineIfBound, ensure, mintId, raise } from "../projections.ts";
 import type { EngineCtx } from "../projections.ts";
 
 type Row = Record<string, unknown>;
@@ -103,6 +104,34 @@ function saveState(ctx: EngineCtx, threadId: string, agentId: string, patch: Par
   return next;
 }
 
+/** What is kept here about an agent's model and account, chat by chat. Only for the server's own work. */
+export function picksOf(ctx: EngineCtx, i: { agentId: string }): { picks: { threadId: string; model: string | null; accountRef: string | null }[] } {
+  if (!isHostService(ctx.principal)) raise(ctx, "permission.no_grant", "Only the server does this.", { reason: "host_only" });
+  ensure(ctx.db);
+  return { picks: rows(ctx, "SELECT thread_id AS threadId, model, account_ref AS accountRef FROM engine_agent_state WHERE agent_id = ?", i.agentId) as { threadId: string; model: string | null; accountRef: string | null }[] };
+}
+
+/** These accounts and models were picked here by somebody who may not: the kept copy goes, and that of an open chat. Only for the server's own work, and only what is named. */
+export function forgetPicks(ctx: EngineCtx, i: { threadId: string; agentId: string; accounts: string[]; models: string[] }): { ok: true } {
+  if (!isHostService(ctx.principal)) raise(ctx, "permission.no_grant", "Only the server does this.", { reason: "host_only" });
+  ensure(ctx.db);
+  for (const ref of i.accounts) ctx.db.run("UPDATE engine_agent_state SET account_ref = NULL WHERE thread_id = ? AND agent_id = ? AND account_ref = ?", i.threadId, i.agentId, ref);
+  for (const model of i.models)
+    ctx.db.run("UPDATE engine_agent_state SET model = NULL, provider = NULL, effort = NULL, engine = NULL WHERE thread_id = ? AND agent_id = ? AND model = ?", i.threadId, i.agentId, model);
+  const engine = engineIfBound();
+  try {
+    const open = engine?.agents(i.threadId).find((a) => a.id === i.agentId);
+    if (open)
+      engine!.setAgent(i.threadId, i.agentId, {
+        ...(open.accountRef !== undefined && i.accounts.includes(open.accountRef) ? { accountRef: null } : {}),
+        ...(open.model !== undefined && i.models.includes(open.model) ? { model: null } : {}),
+      });
+  } catch (e) {
+    if (!(e instanceof RangeError)) throw e; // not open here: it opens from what is kept
+  }
+  return { ok: true };
+}
+
 /** Who leads this chat was picked in the chat: what was kept here about it no longer counts. Models and accounts stay. */
 export function forgetModes(ctx: EngineCtx, threadId: string): void {
   ensure(ctx.db);
@@ -167,6 +196,7 @@ export async function dropQueued(
   input: { threadId: string; messageId: string },
 ): Promise<{ dropped: boolean }> {
   const engine = await open(ctx, input.threadId);
+  await messageArrival(ctx, input.threadId, input.messageId);
   const n = engine.dropQueued(input.threadId, input.messageId);
   // an answer that got lost on the way back is asked again: "already out" must not read as "already read"
   return { dropped: n > 0 || engine.droppedUnread(input.threadId, input.messageId) };
@@ -179,6 +209,7 @@ export async function interrupt(
   input: { threadId: string; messageId?: string },
 ): Promise<{ queued: boolean }> {
   const engine = await open(ctx, input.threadId);
+  if (input.messageId !== undefined) await messageArrival(ctx, input.threadId, input.messageId);
   let r;
   try {
     const reach = stopReach(ctx, undefined, true);

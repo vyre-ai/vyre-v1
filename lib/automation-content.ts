@@ -256,5 +256,7 @@ export const NOT_CARRYING: Readonly<Record<string, string>> = {
   "threads.start": "starts a thread for the person it acts for; a task or a project it names already exists, and the mark is carried by what makes them",
   "threads.continue_from": "carries on from a message of a thread the caller may already speak in, in the same project",
   "chat.to_assistant": "a person writes to their own Assistant from the screen; agents are refused, and nothing of an automation goes into it",
+  "chat.own_thread":
+    "only Vyre asks it, for words a person typed on Home; the thread hangs under that main chat, so a mark there counts for it too",
   "threads.main": "a person opens their own main chat with an agent from the screen; agents are refused, and nothing of an automation goes into it",
 };

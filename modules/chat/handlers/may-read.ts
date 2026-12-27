@@ -238,7 +238,7 @@ export function chainOf(ctx: Pick<ChatCtx, "db">, t: ThreadRec): ThreadRec[] {
 }
 
 /** An agent that sits in one of these threads and acts for nobody; asked by a person, the person's own place decides (lib/agent-asker.ts). */
-const agentSits = (ctx: ChatCtx, ids: string[]): boolean =>
+export const agentSits = (ctx: ChatCtx, ids: string[]): boolean =>
   ctx.principal.kind === "agent" &&
   agentStanding(ctx, () => false) &&
   ids.some((id) => agentsOf(ctx.db, id).some((a) => a.agentId === ctx.principal.id));

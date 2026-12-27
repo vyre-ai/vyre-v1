@@ -88,7 +88,8 @@ export const onlyUses = (cap: string, input: unknown): boolean => {
 
 export const bringsOutside = (cap: string, effects: string): boolean => OUTSIDE_CALLS.has(cap) || (effects === "read" && OUTSIDE_READS.has(cap));
 
-/** The calls that make a chat, or words in a chat, out of another chat: what is made carries what was said there. Any other write that names a chat is saying where, not what from (kernel/conformance/source-sorted.json). */
+/** The calls that make a chat, or words in a chat, out of another chat: what is made carries what was said there. Any other write that names a chat is saying where, not what from (kernel/conformance/source-sorted.json).
+ * Not chat.own_thread: it copies one message the person typed, which has a label of its own if it needs one, and the main chat above the job counts for the job. */
 export const CHAT_COPIES: ReadonlySet<string> = new Set(["chat.aside", "chat.aside_keep", "chat.fork", "chat.open_as_chat", "threads.continue_from"]);
 
 /**

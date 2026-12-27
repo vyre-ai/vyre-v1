@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { harness, codeOf, reasonOf } from "../fixtures/db.ts";
 import type { Harness } from "../fixtures/db.ts";
-import { alice, HOUR, NOW, newJourney, stage, task, threeStages } from "../fixtures/seed.ts";
+import { alice, bob, HOUR, NOW, newJourney, stage, task, threeStages } from "../fixtures/seed.ts";
 
 const names = (h: Harness): string[] => h.events.map((e) => e.name);
 async function refused(p: Promise<unknown>, code: string, reason?: string): Promise<void> {
@@ -780,3 +780,16 @@ test("journeys.tasks lists a record's tasks with todo, in review, blocked and do
 });
 
 // Run on the final commit of this packet, after merging main, so the CI log lists this file as ok.
+
+test("a repeat key is the sender's own: a second person with the same key starts their own record, never gets the first one's", async () => {
+  const h = harness();
+  const j = await mk(h);
+  const go = (subjectRecordId: string, who: typeof alice): Promise<{ recordId: string }> =>
+    h.call("journeys.start", { journeyId: j.id, subjectRecordId, idempotencyKey: "same" }, who);
+  const one = await go("rec_s1", alice);
+  const two = await go("rec_s2", bob);
+  assert.notEqual(two.recordId, one.recordId);
+  assert.equal(h.only("records.create").length, 2, "their record was really made");
+  assert.deepEqual(await go("rec_s2", bob), two);
+  assert.equal(h.only("records.create").length, 2, "their own repeat makes nothing");
+});

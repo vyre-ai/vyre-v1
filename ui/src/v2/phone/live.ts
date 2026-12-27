@@ -1,13 +1,16 @@
 // The live map of the phone. The phone is a layout over the same data as the desktop, so each name takes the desktop's map for the same data (its capability and its input) and only
 // reshapes the answer. Running is the run surface's own map. A name with no map answers nothing on a live Space and is listed in GAPS.md; nothing here invents data.
+import { SHUT_VIEW } from '../provider/shut.ts';
 import { nameAbove } from '../fresh.ts';
 import { homeSayMap } from '../home-say.ts';
 import { chatMenuMaps } from '../chatmenu/live.ts';
+import { answering } from '../room/brain-maps.ts';
 import { ASK_FOR_LICENSE } from '../../../../lib/words/license-ask.ts';
 import { whoName } from "../../../../lib/who.ts";
 import type { CapMap } from '../../../../generated/types.ts';
 import type { LiveMap, LiveMaps, LiveCall, LiveClient } from '../provider/types.ts';
 import { absentMaps } from '../room/absent-live.ts';
+import { jobActs } from '../room/job-live.ts';
 import { maps as roomMaps, messageOf, threadOf } from '../room/live.ts';
 import type { Message, Thread as RoomThread, ThreadView } from '../room/queries.ts';
 import { maps as shellMaps } from '../shell/live.ts';
@@ -25,6 +28,7 @@ import type { MailOverview, Need as MNeed, TextsOverview } from '../mail/queries
 import { maps as huddleMaps } from '../huddle/live.ts';
 import type { Call } from '../huddle/queries.ts';
 import type { AskFull, Asks, Away, Board3, CatchUp, FindResult, BoardItem, Card, Home, LicenseLine, Huddle, Mail, MailNeed, Msg, Piece, ProjectState, Spent, Thread, ThreadRow, Threads, Usage } from './types.ts';
+import { skillsMap } from "../skill-list.ts";
 
 type Rec = Record<string, unknown>;
 const rec = (v: unknown): Rec => (v && typeof v === 'object' ? (v as Rec) : {});
@@ -97,17 +101,18 @@ const askOf = (a: Ask, kind?: string): AskFull => ({
 
 const rowOf = (t: RoomThread): ThreadRow => ({ id: t.id, n: t.name, who: t.faces, ...(t.people ? { people: t.people } : {}), line: t.state, at: t.moved, st: t.status === 'done' ? 'done' : t.status === 'needs' ? 'needsYou' : 'active', q: t.question ?? '', asks: [], live: null, only: null });
 
-const filesOf = (m: Message): { files?: { name: string; meta: string; src?: string }[] } => {
-  const files = m.k === 'm' ? (m.blocks ?? []).flatMap((b) => (b.kind === 'file' ? [{ name: b.name, meta: b.meta, ...(b.src ? { src: b.src } : {}) }] : [])) : [];
+const filesOf = (m: Message): { files?: { name: string; meta: string; id?: string; src?: string }[] } => {
+  const files = m.k === 'm' ? (m.blocks ?? []).flatMap((b) => (b.kind === 'file' ? [{ name: b.name, meta: b.meta, ...(b.id ? { id: b.id } : {}), ...(b.src ? { src: b.src } : {}) }] : [])) : [];
   return files.length ? { files } : {};
 };
 
 export const msgOf = (m: Message): Msg => {
-  if (m.k === 'm') return { ...filesOf(m), k: 'm', id: m.id, by: m.by, at: '', t: m.text, ...(m.work ? { work: m.work } : {}), ...(m.goal ? { goal: m.goal } : {}), ...(m.calls?.length ? { calls: m.calls } : {}), ...(m.replies ? { replies: m.replies } : {}) };
+  if (m.k === 'm') return { ...filesOf(m), k: 'm', id: m.id, by: m.by, ...(m.sentFor ? { sentFor: m.sentFor } : {}), at: '', t: m.text, ...(m.work ? { work: m.work } : {}), ...(m.goal ? { goal: m.goal } : {}), ...(m.calls?.length ? { calls: m.calls } : {}), ...(m.replies ? { replies: m.replies } : {}) };
   if (m.k === 'fail') return { k: 'fail', t: m.text, ...(m.by ? { by: m.by } : {}), ...(m.why ? { why: m.why } : {}), ...(m.ai ? { ai: true as const } : {}), ...(m.fix ? { fix: m.fix } : {}), ...(m.turn ? { turn: m.turn } : {}), ...(m.ask ? { ask: m.ask, askName: m.askName ?? '' } : {}) };
   if (m.k === 'line') return { k: 'note', t: m.text, id: m.id, ...(m.thread ? { to: m.thread } : {}), ...(m.open ? { open: m.open } : {}), ...(m.for ? { for: m.for } : {}), ...(m.ts ? { ts: m.ts } : {}) };
   if (m.k === 'note') return m.fresh ? { k: 'fresh', name: nameAbove(m.text) } : { k: 'note', t: m.text };
   if (m.k === 'ask') return { k: 'ask', ask: m };
+  if (m.k === 'job') return { k: 'job', job: m };
   if (m.k === 'old') return { k: 'old', id: m.id, by: m.by, t: m.text, old: m.old };
   return { k: 'note', t: m.k === 'ref' ? m.text : '' };
 };
@@ -254,6 +259,7 @@ export const maps: LiveMaps = {
     },
     'phone.thread': {
       cap: roomThread.cap,
+      gone: SHUT_VIEW,
       ...(roomThread.input ? { input: (i: unknown) => roomThread.input!({ thread: str(rec(i)['id']).split(':')[1] ?? '' }) } : {}),
       out: async (raw, i, also, call, client): Promise<Thread> => {
         const [pid = '', tid = ''] = str(rec(i)['id']).split(':');
@@ -347,6 +353,8 @@ export const maps: LiveMaps = {
     },
     'phone.accounts': get(shellMaps, 'shell.accounts'),
     'phone.assistant': get(shellMaps, 'shell.assistant'),
+    'phone.skills': skillsMap,
+    'phone.answering': answering,
   },
   act: {
     ...chatMenuMaps.act,
@@ -370,6 +378,7 @@ export const maps: LiveMaps = {
     'room.access.give': act(roomMaps, 'room.access.give'),
     'room.access.no': act(roomMaps, 'room.access.no'),
     'room.turnon': roomMaps.act!['room.turnon']!,
+    ...jobActs,
     'room.stop': act(roomMaps, 'room.stop'),
     'room.viewing': act(roomMaps, 'room.viewing'),
     'room.plan.approve': roomMaps.act!['room.plan.approve']!,

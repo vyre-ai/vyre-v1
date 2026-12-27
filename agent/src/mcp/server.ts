@@ -4,6 +4,7 @@
 //   tools/call  one capability invoke, as the agent acting for the person; outside.ts narrows an outside agent first, then the same ToolSession the API drivers use refuses
 //               what was never offered, and the invoke pipeline intersects access, applies the Gate and writes the audit row
 // Nothing here decides access. A tool being listed grants nothing.
+import { heldAct, isBuiltinAct } from "../tools/home-gate.ts";
 import { safeContent } from "../tools/model-error.ts";
 
 import { WAITS_FOR_YES } from "../../../lib/asked-elsewhere.ts";
@@ -1002,6 +1003,11 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
         // a call made inside one of the engine's own subagents names it (agent_id): if it was asked to stop, this call is its stop; what it was told meanwhile rides back as notes
         const inside =
           typeof body["agent_id"] === "string" && body["agent_id"] !== "" ? (body["agent_id"] as string) : undefined;
+        // Vyre's own tools ask this themselves (tools/call.ts)
+        if (event === "tool.before" && !tool?.startsWith("mcp__vyre__") && isBuiltinAct(tool)) {
+          const held = await heldAct(s.ctx.thread.threadId, s.ctx.agentId);
+          if (held !== null) return ok(id, { block: held, notes: [] });
+        }
         let told: string[] = [];
         if (event === "tool.before" && subagentGateHolder.gate) {
           try {

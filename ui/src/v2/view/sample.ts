@@ -2,6 +2,7 @@
 // Prices: Starter $9, Team $29 (was $25), Business $59 (was $49).
 import { GOOGLE_FILES } from "./sample-google.ts";
 import { PICTURE_FILES, pictureBytes } from "./sample-picture.ts";
+import { rosterBytes, rosterFile } from "./sample-sheet.ts";
 import { DataError } from "../provider/types.ts";
 import type { SampleSet } from "../provider/types.ts";
 import { signSample } from "../sign/sample.ts";
@@ -385,6 +386,7 @@ export const sample: SampleSet = {
     }
     // a test says somebody else saved: the file is then at their version
     const theirs = (globalThis as { __theirs?: { text: string; base: number } }).__theirs;
+    if (id === "roster") return theirs ? rosterFile(theirs.text, theirs.base) : rosterFile();
     const file = FILES[id === "other" ? "archive" : id] ?? null;
     return theirs && file?.edit ? { ...file, edit: theirs } : file;
   },
@@ -393,7 +395,7 @@ export const sample: SampleSet = {
   "canvas.kit": () => KIT,
   "file.answer": {},
   "files.place.roots": { roots: [{ key: "personal", title: "Personal", folderId: "f_me", count: 0 }, { key: "shared", title: "Team papers", folderId: "f_team", count: 2 }] },
-  "file.bytes": (i) => pictureBytes((i as { id?: string } | undefined)?.id ?? ""),
+  "file.bytes": (i) => ((i as { id?: string } | undefined)?.id === "roster" ? rosterBytes() : pictureBytes((i as { id?: string } | undefined)?.id ?? "")),
   "file.write": (i) => {
     const theirs = (globalThis as { __theirs?: { base: number } }).__theirs;
     if (theirs && (i as { base: number }).base !== theirs.base) throw new DataError("The file changed since it was read.", "refused");

@@ -122,7 +122,7 @@ export async function resumeAgent(
 export async function stopPerson(ctx: EngineCtx, engine: TurnEngine | null, person: string): Promise<string[]> {
   const hit = [...workOf(ctx, "from_principal = ?", person), ...parkedOf(ctx, "asker = ?", person)];
   for (const h of hit) await stopAgentIn(ctx, engine, h.threadId, h.agentId);
-  // said in the log, with who and where: the person is gone, so there is nobody in the chat to tell, and a dropped turn must never be silent
+  // said in the log, with who and where. The others in the chat read a line for a turn that was running (bridge.ts ASKER_GONE)
   if (hit.length > 0)
     ctx.log.warn("a queued turn was not run: the person who asked for it can no longer use this Space", {
       person,

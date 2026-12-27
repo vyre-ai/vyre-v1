@@ -1,6 +1,6 @@
 // The plus on the one composer: files chosen for the surface in front, shown above the bar with who will be able to open them, until they are sent or taken out.
 import { growField } from "../grow-field.ts";
-import { keepWords, placeNow, speaksTo } from "./box.ts";
+import { keepWords, placeNow, speaksTo, staying } from "./box.ts";
 import type { App } from "./app.ts";
 import type { Surface } from "../surface.ts";
 import { notice, clearAskNotice } from "./ask.ts";
@@ -73,6 +73,12 @@ export function createAttach(app: App): Attach {
     const box = app.dock.querySelector(".sg-comp");
     if (box) addHtml(box, "afterbegin", `<div class="x7-tray">${fileChipsHtml(files.map(chipOf), "data-act", "drop-file")}${who ? `<p>${esc(who)}</p>` : ""}</div>`);
   };
+  // the refusal is about the screen it was said on: it leaves when that screen does
+  let stillThere: (() => boolean) | null = null;
+  const refuse = (): void => {
+    stillThere = staying(app);
+    notice(app, NO_FILES);
+  };
   const clear = (): void => {
     letGo(files);
     files = [];
@@ -91,7 +97,7 @@ export function createAttach(app: App): Attach {
       // a surface with its own box (the Forum's) takes its own files
       if (to.surface?.addFiles) return false;
       clearAskNotice(app);
-      if (to.surface?.files?.() == null) return notice(app, NO_FILES), false;
+      if (to.surface?.files?.() == null) return refuse(), false;
       chosenAt = to.where;
       files = [...files, ...chosen];
       draw();
@@ -102,7 +108,7 @@ export function createAttach(app: App): Attach {
       clearAskNotice(app);
       const to = front();
       if (to.surface?.addFiles?.()) return;
-      if (to.surface?.files?.() == null || !app.ctx.pickFile) return notice(app, NO_FILES);
+      if (to.surface?.files?.() == null || !app.ctx.pickFile) return refuse();
       const chosen = await app.ctx.pickFile({ multiple: true }).catch(() => null);
       if (!chosen || front().where !== to.where) return;
       chosenAt = to.where;
@@ -117,6 +123,10 @@ export function createAttach(app: App): Attach {
     },
     sync() {
       keepWords(app);
+      if (stillThere && !stillThere()) {
+        stillThere = null;
+        if (app.sg.querySelector(".x7-askn")?.textContent?.includes(NO_FILES)) clearAskNotice(app);
+      }
       if (files.length && front().where !== chosenAt) clear();
     },
   };

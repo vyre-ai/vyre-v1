@@ -1,5 +1,6 @@
 import type { FileLine } from '../shell/types.ts';
 import { createOpened, keepViewing } from '../room/opened.ts';
+import { ifShut, isShut, refusesMe, SHUT_PROJECT } from '../provider/shut.ts';
 import { esc } from '../esc.ts';
 // What each screen of the phone reads, and how its data becomes markup. The state of what is open lives in the surface; the data lives here in one object.
 import { deviceZone, offsetMinAt } from '../../../../lib/zones.ts';
@@ -163,6 +164,9 @@ export interface Env {
   render(): void;
   /** Hand over how to stop watching what this screen watches. */
   setOff(fn: () => void): void;
+  /** the open chat is not this person's to read any more */
+  /** The screen in view is not this person's to read any more: the chat's sentence unless another is given. */
+  shut(why?: string): void;
 }
 
 const nameIn = (x: unknown): string => {
@@ -226,10 +230,22 @@ export async function loadScreen(v: string, env: Env): Promise<void> {
       u.straightDone = true;
       ctx.onOpen({ kind: 'thread', id: `${t.project.id}:${t.straightTo}` });
     }
+    // somebody taken off the project gets an empty list, not a refusal. A project open to the whole company still reads for them, so its main chat is asked too
+    const lost = async (): Promise<void> => {
+      if (list.name !== 'phone.projectThreads' || D.threads?.threads.length || D.threads?.missing) return;
+      try {
+        const record = (await ctx.data.get('phone.record', { projectId: list.input['projectId'] })) as { channelId?: string } | null;
+        if (record?.channelId) await ctx.data.get('phone.channel', { channelId: record.channelId });
+      } catch (e) {
+        if (refusesMe(e) && env.ctx().id === id) env.shut(SHUT_PROJECT);
+      }
+    };
     watch(list.name, list.input, (x) => {
       D.threads = titled(x as Threads, title);
       env.render();
+      void lost();
     });
+    void lost();
   } else if (v === 'thread') {
     const id = ctx.id ?? 'calls:v3';
     // the messages alone do not say what the chat or its project is called
@@ -246,7 +262,11 @@ export async function loadScreen(v: string, env: Env): Promise<void> {
     D.thread = name((await ctx.data.get('phone.thread', { id })) as Thread);
     // the chat is on screen: say so, and open what an agent opens "here" from now on (as the computer's chat does)
     // only a host with a clock can keep saying it, and one said once would soon be wrong
-    if (ctx.later) env.setOff(keepViewing(() => ctx.data.act('room.viewing', { thread: tid }), (ms, fn) => ctx.later(ms, fn)));
+    if (ctx.later) env.setOff(keepViewing(() => ctx.data.act('room.viewing', { thread: tid }).catch((e: unknown) => {
+      ifShut(e, () => ctx.data.get('phone.thread', { id }), () => {
+        if (env.ctx().id === id) env.shut();
+      });
+    }), (ms, fn) => ctx.later(ms, fn)));
     const opened = createOpened(() => ctx.now(), (t) => ctx.onOpen(t));
     const openNew = (t: Thread): void => opened({ thread: { id: tid }, messages: t.messages }, D.people.me);
     openNew(D.thread);
@@ -275,6 +295,7 @@ export async function loadScreen(v: string, env: Env): Promise<void> {
     };
     void lineFor(D.thread);
     watch('phone.thread', { id }, (x) => {
+      if (isShut(x)) return env.shut();
       const t = keepNames(name(x as Thread), D.thread);
       D.thread = { ...t, ...(D.thread?.absent ? { absent: D.thread.absent } : {}) };
       env.render();

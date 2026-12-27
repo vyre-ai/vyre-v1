@@ -19,6 +19,7 @@ import type { ImportCtx, In, RowError, Session } from "../projections.ts";
 import type { FieldInfo } from "../mapping.ts";
 import { buildRows, classify, compileAll, tokenFor } from "./preview.ts";
 import { fieldsOf } from "./parse.ts";
+import { ownKey } from "../../../lib/own-key.ts";
 
 export const BATCH = 500;
 const MAX_BYTES = 64_000_000;
@@ -103,7 +104,8 @@ async function finish(
 
 export async function commit(ctx: ImportCtx, input: In): Promise<unknown> {
   ensure(ctx.db);
-  const again = keyed<{ runId: string; importId: string }>(ctx.db, input.idempotencyKey, "import.commit");
+  const own = input.idempotencyKey === undefined ? undefined : ownKey(ctx, String(input.idempotencyKey));
+  const again = keyed<{ runId: string; importId: string }>(ctx.db, own, "import.commit");
   if (again) return again;
   const s: Session = staged(ctx, input.importId, "validation.precondition_failed");
   if (s.state !== "staged")
@@ -256,7 +258,7 @@ export async function commit(ctx: ImportCtx, input: In): Promise<unknown> {
     saveSession(ctx.db, s);
     await finish(ctx, runId, "failed", `Stopped after ${created + updated} rows: ${message}`, message);
     ctx.emit("import.failed", `entity/${s.importId}`, { importId: s.importId, runId, type: plan.type, error: message });
-    remember(ctx.db, input.idempotencyKey, "import.commit", result);
+    remember(ctx.db, own, "import.commit", result);
     return result;
   }
   writing.delete(s.importId);
@@ -292,6 +294,6 @@ export async function commit(ctx: ImportCtx, input: In): Promise<unknown> {
       }),
     );
   }
-  remember(ctx.db, input.idempotencyKey, "import.commit", result);
+  remember(ctx.db, own, "import.commit", result);
   return result;
 }

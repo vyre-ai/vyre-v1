@@ -284,6 +284,14 @@ test("Find: a goal is a project the shell can open, and a project record opens a
   assert.deepEqual(out[1]?.open, { kind: "project", id: "pr1" });
 });
 
+test("Find: a Forum post opens on the Forum at that post", async () => {
+  const w = world({
+    "search.query": () => ({ hits: [{ kind: "post", id: "pst_a", title: "Price list is changed", snippet: "read it before Friday", link: "vyre://post/pst_a", score: 1 }] }),
+  });
+  const out = (await w.p.get("shell.search", { q: "friday" })) as Hit[];
+  assert.deepEqual([out[0]?.sub, out[0]?.icon, out[0]?.open], ["read it before Friday", "forum", { kind: "forum", id: "", at: "pst_a" }]);
+});
+
 test("Find: a channel, a task, a record and an automation open themselves, not the place they are kept in", async () => {
   const gone = Object.assign(new Error("not yours"), { code: "permission.not_found" });
   const w = world({

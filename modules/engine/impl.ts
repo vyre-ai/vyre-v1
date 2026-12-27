@@ -16,10 +16,11 @@ import type { EraseCtx, EraseIn, Footprint } from "../../lib/erase-agent.ts";
 import { erase as erasePoints, sweep as sweepPoints } from "./checkpoints.ts";
 import { forgetPlacement } from "./placement-cache.ts";
 import { forgetProvider } from "./model-health.ts";
-import { closeLostTurns } from "./lost-turns.ts";
+import { closeLostTurns, openTurns } from "./lost-turns.ts";
 import { createTurnEngine } from "../../agent/src/turn-engine/engine.ts";
 import type { EngineOptions, TurnEngine } from "../../agent/src/turn-engine/engine.ts";
 import { handlers as table } from "./handlers/index.ts";
+import { forgetPicks, picksOf } from "./handlers/control.ts";
 import {
   wasParked,
   bindEngine,
@@ -37,6 +38,7 @@ import { stopCardConsumers } from "./stop-cards.ts";
 import { gateResumeConsumers } from "./handlers/gate-resume.ts";
 import { sweepWaits } from "./crew-waits.ts";
 import { sweepHandoffs } from "./handoffs.ts";
+import { recoverClaimed } from "./left-claims.ts";
 import { wakeForPost } from "./forum-wake.ts";
 import type { Told } from "./forum-wake.ts";
 import { joinQuiet, notePosted } from "./quiet-join.ts";
@@ -120,6 +122,7 @@ export const periodic = {
       const engine = await ensureRuntime(ctx);
       if (!engine) return;
       await recoverStale(ctx, engine);
+      await recoverClaimed(ctx, engine);
       await wakeHeld(ctx, engine, ctx.now());
     },
   },
@@ -965,6 +968,11 @@ const ENGINE_BY_THREAD = [
   "engine_forum_wakes",
 ] as const;
 export const hostCalls = {
+  /** How many turns of each agent are open, for its Working sign (modules/agents/working-count.ts). */
+  "engine.open_turns": openTurns,
+  /** For the chat's clean-up of what a colleague picked for somebody else's own agent (modules/chat/handlers/others-picks.ts): what is kept here, and taking the named picks out. */
+  "engine.picks_of": picksOf,
+  "engine.forget_picks": forgetPicks,
   "engine.erase_agent": eraseTables(
     [
       ["engine_thread_queue", "agent_id"],

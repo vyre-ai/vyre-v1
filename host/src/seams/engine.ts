@@ -26,7 +26,11 @@ export interface EngineAgentPost {
   blocks: Array<{ type: string; v: number; data: unknown }>;
   mentions: unknown[];
   clientId: string;
+  /** the engine turn this post belongs to: it goes into the post key, so one turn that posts twice counts once */
+  turn?: string;
   via?: { routineOwner: string };
+  /** the turn ended with this post, and how */
+  ends?: { as: "done" | "failed"; last?: string };
 }
 
 /** Plain ports for the session opener (agent/src/drivers/open): a Vault lookup that returns a secret for a handle, a loopback MCP token, and the scrub-miss report. */
@@ -258,7 +262,7 @@ export function createEngineHost(d: EngineHostDeps): EngineHostSeam {
     sharedKey?: boolean,
     into?: string,
     from?: string,
-    enginePost?: boolean,
+    enginePost?: boolean | EngineAgentPost["ends"],
   ): Promise<unknown> => {
     const r = await d.invoke(cap, input, {
       space: d.space,
@@ -278,16 +282,16 @@ export function createEngineHost(d: EngineHostDeps): EngineHostSeam {
     run(cap, input, as ? { kind: "person", id: as } : { ...SYSTEM }, undefined, undefined, into);
   // chat.post is a keyed write: the bridge's own message id is the key, so a replay of the same reply is one post
   // An agent has no standing of its own in a Space: it speaks for the person whose turn it is, so what it may post is what that person may (the kernel answers agent_needs_actor otherwise).
-  const postAs: EngineHostSeam["postAs"] = (agentId, { actingFor, sharedKey, from, ...post }) =>
+  const postAs: EngineHostSeam["postAs"] = (agentId, { actingFor, sharedKey, from, turn, ends, ...post }) =>
     run(
       "chat.post",
-      { ...post, idempotencyKey: `brg-${post.clientId}` },
+      { ...post, idempotencyKey: `brg-${post.clientId}${turn ? `-${turn}` : ""}` },
       { kind: "agent", id: agentId },
       actingFor,
       sharedKey,
       undefined,
       from ?? post.threadId,
-      true,
+      ends ?? true,
     );
   // Who may watch a turn: whoever can read the thread (the same threads.get a person's own screen makes). The answer is kept a minute, so a stream of deltas asks once.
   const seen = new Map<string, { at: number; ok: Promise<boolean> }>();

@@ -437,3 +437,18 @@ test("a Run that did not take its end is ended by the next check, as the import 
   assert.equal(h.rows("SELECT runId FROM import_unfinished").length, 0, "taken once");
   assert.deepEqual(await interrupted(h.ctx), []);
 });
+
+test("a repeat key is the sender's own: a second person with the same key gets their own import written, never the first one's answer", async () => {
+  const h = harness();
+  const eli = { ...h.ctx, principal: { kind: "person" as const, id: "usr_eli" } };
+  const first = await ready(h);
+  const one = await run(h, "import.commit", { ...first, idempotencyKey: "same" });
+  const importId = (await run(h, "import.parse_csv", { text: people(2) }, eli)).importId;
+  const { previewToken } = await run(h, "import.preview", { importId, type: "contact", mapping: MAP2 }, eli);
+  const two = await run(h, "import.commit", { importId, previewToken, idempotencyKey: "same" }, eli);
+  assert.equal(two.importId, importId);
+  assert.notEqual(two.runId, one.runId);
+  assert.equal(h.only("records.bulk_upsert").length, 2, "their rows were really written");
+  assert.deepEqual(await run(h, "import.commit", { importId, previewToken, idempotencyKey: "same" }, eli), two);
+  assert.equal(h.only("records.bulk_upsert").length, 2, "their own repeat writes nothing");
+});

@@ -5,7 +5,7 @@ import type { Brain, Composer } from "./queries.ts";
 import type { RoomState } from "./view.ts";
 
 /** The agent the menu is about: the one written to, else who answers when nobody leads. */
-const whose = (state: RoomState): string => {
+export const whose = (state: RoomState): string => {
   const c = state.composer;
   // the server was asked who answers: a lead that is somebody else's own Assistant does not
   return (c?.agentFor === c?.lead ? c?.agent : "") || c?.lead || "";

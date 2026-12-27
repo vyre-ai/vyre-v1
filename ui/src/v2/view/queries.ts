@@ -21,7 +21,7 @@ export type Queries = SignQueries & {
   // what the asked agent said after our message
   "file.answer": Q<{ thread: string; seq: number }, { answer?: string; failed?: true }>;
   // new words for a file, from the version that was read
-  "file.write": Q<{ file: string; text: string; base: number }, { ok: true }>;
+  "file.write": Q<{ file: string; text?: string; content?: { base64: string } | { blobId: string }; base: number }, { ok: true }>;
   "file.rename": Q<{ file: string; name: string }, { ok: true }>;
   "file.move": Q<{ file: string; to: string }, { ok: true }>;
   // a page an agent published, running

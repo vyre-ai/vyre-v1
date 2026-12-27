@@ -4,6 +4,8 @@ import { makePartsIcons } from "./parts-icons.ts";
 import { makePartsPages } from "./parts-pages.ts";
 import { olderLine, openOld, type OlderId } from "../older.ts";
 import { makePeople } from "./people.ts";
+import { makeRoles } from "./roles.ts";
+import { makeTeams } from "./teams.ts";
 import type { Dyn } from "./dyn.ts";
 import { cleanDeep, esc as E } from "./esc.ts";
 import { BAD_LICENSE_CODE, LICENSE_SHAPE } from "../license-code.ts";
@@ -168,7 +170,7 @@ function render(el: Dyn, opts: Dyn) {
     sent('permissions', 'Approvals', SAMPLE ? `Ask before ${asksS}. Check in ${w(dialP, 'permissions')}.` : `${w('What agents ask first', 'permissions')}.`),
     sent('members', 'Team', (!SAMPLE && !nCount ? `${w('Nobody to show yet', 'members')}.` : `${w(nCount === 1 ? '1 person' : nCount + ' people', 'members')}${SAMPLE ? `, ${w('4 agents', 'members')}` : ''}. ${peopleS}.${S.invN ? ` ${S.invN} invited.` : ''}${plus('members', 'Add a person')}`) + (SAMPLE ? '' : ' <button class="vs-w" data-a="team">Your agents</button>.')),
     sent('general', 'General', `${SAMPLE ? `${w(S.vals['ge-zone'], 'general')}, week starts ${w(S.vals['ge-week'], 'general')}` : w(LICENSE && LICENSE.state === 'free' ? 'Name' : 'Name and license', 'general')}.${LICENSE && LICENSE.state !== 'free' && !(LICENSE.state === 'grace' && !LICENSE.customer) ? ` License ${w(({ active: 'active', grace: 'in grace', lapsed: 'lapsed', none: 'not set up', dev: 'for development' } as Dyn)[LICENSE.state] ?? LICENSE.state, 'general')}.` : ''}`),
-    `<p class="vs-s"><b class="vs-nm">Ready-made</b><span class="vs-st">${pw('Add agents, forms and tables for your kind of work', 'kits')}.</span><span class="vs-pc"></span></p>`,
+    `<p class="vs-s"><b class="vs-nm">Ready-made</b><span class="vs-st">${pw('Add agents, forms and tables', 'kits')} for your kind of work.</span><span class="vs-pc"></span></p>`,
     sent('audit', 'Audit log', `${w('Open the record', 'audit')}.`),
   ].join('');
   const you = [
@@ -233,8 +235,10 @@ function waitOwn() {
 /** Everything the person does is told to the shell (onAction, as in the prototype) and then done through the data door: act('settings.<type>'). */
 function emit(opts: Dyn, a: Dyn) { if (opts.onAction) opts.onAction(a); ctx.data.act('settings.' + a.type, a).catch(failed); }
 const people = makePeople({ ask, act: (a: string, i: unknown) => ctx.data.act(a, i), redraw: () => { if (!gone && cur) render(cur.el, cur.opts); }, menuOpen: (k: string) => S.menu === k, closeMenu: () => { S.menu = null; }, copied: (k: string) => S.copied === k,
-  tell: (a: Dyn) => { if (opts.onAction) opts.onAction(a); }, nonce: idem, space: () => SPACE, L: (t: string, cls?: string) => L(t, cls), pw: (...x: Dyn[]) => pw(x[0], x[1], x[2], x[3]), btn: (...x: Dyn[]) => btn(x[0], x[1], x[2], x[3]), inp: (...x: Dyn[]) => inp(x[0], x[1], x[2]), fmtAt, PEOPLE });
-const { pServers, addBody, setupBlock, exportBlock, pStorage, addTBody, INTLINE, FIRST, undoW, ordered, toolsBlock, githubBlock, keysBlock, pIntegrations, policyBlock, GRIP, addAcct, moveFirst, ntPanel, pAI, rmBlock, teamsBlock, pMembers, pPerms, pShort, interpret, PAGES } = makePartsPages({ people, oldLine, lacks, AGENTS: (D as Dyn).AGENTS, AIREAD: (D as Dyn).AIREAD, SPACE, LICENSE, ME, MEID, TOOLS, clock, fmtAt, LONG_PROJECTS, AG, AGROLE, AIPROV, DEF, DIAL, I, INTEG, L, MCPS, MENUS, NAME, NT_RULES, ORDER, P, PART, PARTNAME, PEOPLE, POL, PROVIDERS, REPOS, RMDATA, ROLES, ROLEVAL, S, SAMPLE, SETUP_LINES, SIZES, VAULT_KEYS, btn, cancelW, face, inp, joinAnd, list, meter, mword, on, pw, setAwayFromSettings, svr, ticks });
+  tell: (a: Dyn) => { if (opts.onAction) opts.onAction(a); }, reload: () => { void roles.load(); void teams.load(); }, nonce: idem, space: () => SPACE, L: (t: string, cls?: string) => L(t, cls), pw: (...x: Dyn[]) => pw(x[0], x[1], x[2], x[3]), btn: (...x: Dyn[]) => btn(x[0], x[1], x[2], x[3]), inp: (...x: Dyn[]) => inp(x[0], x[1], x[2]), fmtAt, PEOPLE });
+const roles = makeRoles({ ask, act: (a: string, i: unknown) => ctx.data.act(a, i), redraw: () => { if (!gone && cur) render(cur.el, cur.opts); }, nonce: idem, L: (t: string, cls?: string) => L(t, cls), pw: (...x: Dyn[]) => pw(x[0], x[1], x[2], x[3]), btn: (...x: Dyn[]) => btn(x[0], x[1], x[2], x[3]), inp: (...x: Dyn[]) => inp(x[0], x[1], x[2]) });
+const teams = makeTeams({ ask, act: (a: string, i: unknown) => ctx.data.act(a, i), redraw: () => { if (!gone && cur) render(cur.el, cur.opts); }, nonce: idem, L: (t: string, cls?: string) => L(t, cls), pw: (...x: Dyn[]) => pw(x[0], x[1], x[2], x[3]), btn: (...x: Dyn[]) => btn(x[0], x[1], x[2], x[3]), inp: (...x: Dyn[]) => inp(x[0], x[1], x[2]) });
+const { pServers, addBody, setupBlock, exportBlock, pStorage, addTBody, INTLINE, FIRST, undoW, ordered, toolsBlock, githubBlock, keysBlock, pIntegrations, policyBlock, GRIP, addAcct, moveFirst, ntPanel, pAI, rmBlock, teamsBlock, pMembers, pPerms, pShort, interpret, PAGES } = makePartsPages({ people, roles, teams, oldLine, lacks, AGENTS: (D as Dyn).AGENTS, AIREAD: (D as Dyn).AIREAD, SPACE, LICENSE, ME, MEID, TOOLS, clock, fmtAt, LONG_PROJECTS, AG, AGROLE, AIPROV, DEF, DIAL, I, INTEG, L, MCPS, MENUS, NAME, NT_RULES, ORDER, P, PART, PARTNAME, PEOPLE, POL, PROVIDERS, REPOS, RMDATA, ROLES, ROLEVAL, S, SAMPLE, SETUP_LINES, SIZES, VAULT_KEYS, btn, cancelW, face, inp, joinAnd, list, meter, mword, on, pw, setAwayFromSettings, svr, ticks });
 const { reveal, ICONS, iconize } = makePartsIcons({ P });
 const lastKey = { v: '' };
 {
@@ -301,6 +305,8 @@ const lastKey = { v: '' };
     const a = b.dataset.a, id = b.dataset.id, o = O();
     if (a.startsWith('x-')) { X(a.slice(2), b, o); return; }
     if (a === 'tm-license') { S.x.lic.open = true; setPart('general'); return; }
+    if (a.startsWith('rl-')) { roles.press(a.slice(3), String(id ?? '')); return; }
+    if (a.startsWith('tg-')) { teams.press(a.slice(3), String(id ?? '')); return; }
     if (a.startsWith('tm-')) { people.press(a.slice(3), String(id ?? ''), String(b.dataset.v ?? '')); return; }
     if (a === 'part') { S.focus = null; const p = b.dataset.part, f = b.dataset.focus; if (S.part === p && (!f || S.open[f])) { setPart(null); } else { if (f) S.open[f] = true; if (S.part === p) R(); else setPart(p); } }
     else if (a === 'plus') { const p = b.dataset.part; if (p === 'notifications') { S.nt.hint = true; } else if (p === 'ai') { S.ai.add = true; S.ai.prov = null; } else if (p === 'servers') S.addS = true; else if (p === 'storage') { S.addT = true; S.storeDone = null; } else if (p === 'integrations') S.integAdd = true; else if (p === 'members') S.inv = true; if (S.part === p) R(); else setPart(p); }
@@ -405,7 +411,7 @@ const lastKey = { v: '' };
     const k = e.target.dataset && e.target.dataset.in; if (!k) return;
     const v = e.target.value;
     if (k === 'q') { S.q = v; S.say = false; const m = el.querySelector('.vg-fieldwrap'); const pos = e.target.selectionStart; R(); const i = el.querySelector('[data-in=q]'); if (i) { i.focus(); i.setSelectionRange(pos, pos); } }
-    else if (k === 'tmmail') people.input(k, v); else if (k === 'aikey') S.ai.key = v; else if (k === 'aiaddr') S.ai.addr = v;
+    else if (k === 'tmmail') people.input(k, v); else if (k === 'rlname') roles.input(k, v); else if (k === 'tgname') teams.input(k, v); else if (k === 'aikey') S.ai.key = v; else if (k === 'aiaddr') S.ai.addr = v;
     else if (k === 'liccode') S.x.lic.code = v; else if (k === 'keyname') S.x.keyName = v; else if (k === 'teamname') S.x.teamName = v; else if (k === 'rentaddr') S.rent.addr = v; else if (k === 'bname') S.bucket.name = v; else if (k === 'netf') S.netf = v;
     else if (k === 'integq') { S.integQ = v; const h = el.querySelector('[data-hint]'); if (h) { const q = v.trim(); h.textContent = !q ? 'Vyre finds it, asks for what it needs, and tests it.' : /^sk-|^[a-z0-9_-]{24,}$/i.test(q) ? 'This looks like a key. Vyre will work out whose it is and what it is for.' : `Vyre will look for ${q} and connect it.`; } }
   });

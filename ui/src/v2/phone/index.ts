@@ -25,9 +25,12 @@ import type { Ui } from './screens.ts';
 import { goneLine, viewLost, whatOf } from './lost.ts';
 import { listenForJoins, withJoins } from './joins.ts';
 import type { Asks, FindResult } from './types.ts';
-import { caretAfter, greets, redrawGate } from './typing.ts';
+import { caretAfter, greets, redrawGate, writeInBox } from './typing.ts';
+import { startInBox } from '../begin.ts';
 import { atEnd } from '../room/atend.ts';
 import { createWriting } from './writing.ts';
+import { SHUT } from '../provider/shut.ts';
+import { skillList } from '../skill-list.ts';
 
 export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
   /** How many times something was opened from here: a page that opens over this screen leaves its address as it was. */
@@ -60,7 +63,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
   const joins = listenForJoins(() => ctx, () => render());
   /** True while the screen is redrawn: a field taken out by a redraw has not been left. */
   let painting = false;
-  const writing = createWriting(el, { ctx: () => ctx, people: () => D.people, shown: () => D.thread, show: (t) => { D.thread = t; render(); }, refused: (why) => { u.oops = why; render(); }, working: (by) => {
+  const writing = createWriting(el, { ctx: () => ctx, people: () => D.people, shown: () => D.thread, show: (t) => { D.thread = t; render(); }, refused: (why) => { u.oops = why; render(); }, shut: () => shut(), working: (by) => {
     for (const k of Object.keys(u.open)) if (k.startsWith('atwork:')) delete u.open[k];
     if (by) u.open['atwork:' + by] = true;
     // heard while the screen is being drawn: draw it again once that drawing is done
@@ -132,11 +135,12 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
         line.classList.add('no-ai');
         line.append(' ', set);
       }
-      if (box) box.before(line);
+      // inside the box (or what holds it and the draft line), so it stays above the words and files however tall they are
+      if (box) (box.closest('.cm-dock') ?? box).append(line);
       else list!.prepend(line);
     }
     // before the scroll is set: a card adds height at the end of the chat
-    if (v === 'thread' && D.thread && !lost) cards.draw((ctx.id ?? '').split(':')[1] ?? '', D.thread.messages.flatMap((m) => (m.k === 'ask' ? [m.ask] : [])), D.people?.me ?? '', D.people?.names ?? {});
+    if (v === 'thread' && D.thread && !lost) cards.draw((ctx.id ?? '').split(':')[1] ?? '', D.thread.messages.flatMap((m): Parameters<typeof cards.draw>[1][number][] => (m.k === 'ask' ? [m.ask] : m.k === 'job' ? [m.job] : [])), D.people?.me ?? '', D.people?.names ?? {});
     if (v === 'thread' && D.thread && !lost) askRename({ u, D, ctx: () => ctx, render }, ctx.id ?? '');
     const head = el.querySelector<HTMLElement>('.at-top, .rm-top');
     const win = phoneWindow(v);
@@ -155,14 +159,26 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     lost = why;
     render();
   };
+  /** The open chat is not this person's to read any more: its words leave the screen, and nothing more is asked about it. */
+  const shut = (why = SHUT): void => {
+    off();
+    off = () => {};
+    showLost(why);
+  };
   const again = createAgain((ms, fn) => ctx.later(ms, fn), (why) => alive && showLost(why), () => whatOf(view()));
+  /** The chat a goal is to be begun in, from the press until its box is there. */
+  let goalIn = '';
+  /** When this page was asked for. A new try after a lost answer keeps it, so it stays the same request. */
+  let askedAt = 0;
   const read = async (): Promise<void> => {
     if (view() === 'work') return render();
     const at = place();
     const still = (): boolean => alive && place() === at;
     if (view() === 'talk') {
       render();
-      return openTalk({ ctx: () => ctx, still, failed: (why) => { u.note = why; render(); } });
+      const goal = ctx.id?.startsWith('project:');
+      const to: SurfaceCtx = { ...ctx, now: () => askedAt, onOpen: (t) => ((goalIn = goal ? `thread:${t.id}` : ''), ctx.onOpen(t)) };
+      return openTalk({ ctx: () => to, still, failed: (why) => { lost = ''; u.note = why; render(); } });
     }
     // an answer that comes after the person went on belongs to the screen they left: it is dropped, and moves them nowhere
     const mineOnly = new Proxy(D, { set: (d, k, x) => !still() || Reflect.set(d, k, x) });
@@ -173,7 +189,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
       off = () => { prev(); fn(); };
     };
     try {
-      await loadScreen(view(), { ctx: () => from, tokens, D: mineOnly, u, render, setOff });
+      await loadScreen(view(), { ctx: () => from, tokens, D: mineOnly, u, render, setOff, shut: (why) => void (still() && shut(why)) });
     } catch (e) {
       if (!still()) return;
       if (troubleOf(e) !== null) throw e;
@@ -184,6 +200,9 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     const old = catchUp({ ctx: () => ctx, view, failed: () => undefined, ...mine });
     if (old && !u.draft) u.draft = old;
     render();
+    // a chat this person may only read has no box to begin in
+    if (goalIn === at && el.querySelector('textarea[data-in=draft]')) writeInBox(el, u, startInBox('goal', u.draft), render);
+    goalIn = '';
     pumpHuddle();
     if (!el.firstElementChild) {
       el.classList.add('v2', 'v2-phone', 'v2-faces');
@@ -192,6 +211,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
   };
   const load = (): Promise<void> => {
     lost = '';
+    if (view() === 'talk') askedAt = ctx.now();
     return again.run(read);
   };
 
@@ -269,7 +289,16 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
   };
 
   el.classList.add('v2', 'v2-phone', 'v2-faces');
-  const offAt = atList(el, (t) => (t as HTMLElement).dataset['in'] === 'draft', atNames(ctx.data));
+  // in a chat, the skills of who answers there; everywhere else, of your own Assistant, who gets what you type on Home
+  const skills = skillList({
+    key: () => `${view()}:${ctx.id ?? ''}`,
+    agent: async () => {
+      if (view() === 'thread') return String((await ctx.data.get('phone.answering', { thread: D.thread?.thread.id ?? '', agent: '' })) ?? '');
+      return ((await ctx.data.get('phone.assistant', {})) as { agentId: string } | null)?.agentId ?? '';
+    },
+    read: (agentId) => ctx.data.get('phone.skills', { agentId }),
+  });
+  const offAt = atList(el, (t) => (t as HTMLElement).dataset['in'] === 'draft', atNames(ctx.data), skills);
   const said = () => ({ ctx: () => ctx, view, still: staying(), failed: (_words: string, why: string): void => { u.note = why; render(); } });
   el.addEventListener('click', () => { u.oops = ''; el.querySelector('.oops')?.remove(); }, { signal: ac.signal, capture: true });
   el.addEventListener('click', makeClick({ el, ctx: () => watched(ctx, (why) => { u.oops = why; render(); }), D, u, undoCancel, render, view, reloadAsks, send, files: attached, hit: (to) => void openHit(said(), to), newChat: (project) => void openNewChat(said(), project), staying, off: () => off(), setOff: (fn) => (off = fn) }), { signal: ac.signal });
@@ -374,6 +403,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
       }
       if (before !== place()) {
         gate.drop();
+        if (goalIn !== place()) goalIn = '';
         drafts.set(before, u.draft);
         u.draft = drafts.get(place()) ?? '';
         u.note = '';

@@ -16,6 +16,8 @@ import { morph } from "../morph.ts";
 import { holdFold } from "./fold.ts";
 import { fitMenu, focusMenu, menuPress } from "./ai-menu.ts";
 import type { Draw, Own } from "./vnode.ts";
+import { skillList } from "../skill-list.ts";
+import { whose } from "./brain.ts";
 
 export type { Surface, SurfaceCtx } from "../surface.ts";
 
@@ -263,7 +265,10 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     }
   });
   // after the room's own input listener: that one redraws the box on the first letter, and a list drawn before it would close with the old box
-  const offAt = atList(root, (el) => el.id === "rm-field", atNames(ctx.data), () => room.actions());
+  // the skills of whoever answers here: the one written to, else who answers when nobody is named. A guest and a chat with nobody to answer get none.
+  const answerer = (): string => (room.state.guest || !room.state.view ? "" : room.state.composer?.to || whose(room.state));
+  const skills = skillList({ key: () => `${room.state.view?.thread.id ?? ""}:${answerer()}`, agent: async () => answerer(), read: (agentId) => ctx.data.get("room.skills", { agentId }) });
+  const offAt = atList(root, (el) => el.id === "rm-field", atNames(ctx.data), (changed) => [...room.actions(), ...skills(changed)]);
   root.addEventListener("keydown", (e) => {
     const t = e.target instanceof HTMLElement ? e.target : null;
     // Enter in a question's own-answer box sends it

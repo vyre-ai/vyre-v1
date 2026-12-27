@@ -17,6 +17,8 @@ import { installB } from "./part-b.ts";
 import { installC } from "./part-c.ts";
 import { installD } from "./part-d.ts";
 import { installGrid } from "./grid.ts";
+import { installColumnJobs } from "./column-jobs.ts";
+import { installJobs } from "./jobs.ts";
 import { mountRow } from "./row-view.ts";
 
 /** A row's page is named "list~row" (or "db~database~place~key~table"): the address alone brings the same row back. */
@@ -45,6 +47,8 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): DataSurface {
   installC(Z);
   installD(Z);
   installGrid(Z);
+  installJobs(Z);
+  installColumnJobs(Z);
   const { render, visW, wire, loadTable, applyTokens, agentEdit, ST, LIVE } = Z.f;
   /* ---------- mount ---------- */
   const o: Opts = {

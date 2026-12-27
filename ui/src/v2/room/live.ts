@@ -18,6 +18,7 @@ import { needActs, needKey } from "./needs-live.ts";
 import { unseenLine } from "./unseen.ts";
 import { named, nameless, openedOf, withNames } from "./openline.ts";
 import { withReplies } from "./replies.ts";
+import { jobActs, withJobs } from "./job-live.ts";
 import { requestIn, withAnswers } from "./answered.ts";
 import { ownAsk, rememberScope } from "./own-ask.ts";
 import { placed, posted } from "./posted.ts";
@@ -35,6 +36,8 @@ import { statusView, wordsFor } from "../../../../apps/app/src/places/chats/conv
 import { workOf } from "../../stream/work.ts";
 import { savedLines, withWritten } from "./saved-steps.ts";
 import type { Block, Message, Thread, ThreadView, Worked } from "./queries.ts";
+import { skillsMap } from "../skill-list.ts";
+import { SHUT_VIEW } from "../provider/shut.ts";
 
 type Row = CapMap["chat.messages.list"]["out"]["messages"][number];
 type ThreadRow = CapMap["threads.list"]["out"]["threads"][number];
@@ -57,8 +60,11 @@ export function messageOf(r: Row): Message {
     const goal = (r.blocks ?? []).map((b) => (b.type === "goal" ? obj(b.data) : {})).find((d) => d["kind"] === "draft");
     const calls = (r.mentions ?? []).filter((m) => m.kind === "agent").map((m) => m.id);
     const work = workedOf(r);
-    return { k: "m", ...base, ...(work ? { work } : {}), by: r.author.id, text: r.body, seq: r.threadSeq, ...afterOf(r), ...(calls.length ? { calls } : {}), ...(goal ? { goal: str(goal["goalId"]) } : {}), ...(taken ? { taken } : {}) };
+    return { k: "m", ...base, ...(work ? { work } : {}), by: r.filledBy ?? r.author.id, ...(r.filledBy ? { sentFor: r.author.id } : {}), text: r.body, seq: r.threadSeq, ...afterOf(r), ...(calls.length ? { calls } : {}), ...(goal ? { goal: str(goal["goalId"]) } : {}), ...(taken ? { taken } : {}) };
   }
+  // a job an agent made here is a card with its own buttons
+  const made = (r.blocks ?? []).map((b) => (b.type === "link_card" ? obj(b.data) : {})).find((d) => obj(d["target"])["type"] === "automation");
+  if (made) return { k: "job", ...base, ...(r.author.kind === "agent" ? { by: r.author.id } : {}), job: str(obj(made["target"])["id"]), name: str(made["title"]), body: str(made["body"]) };
   // a line about a thread opens it; someone who may not read that thread gets the words alone (the server says which, in the card's reach)
   const about = (r.blocks ?? []).map((b) => (b.type === "link_card" ? obj(b.data) : {})).find((d) => obj(d["target"])["type"] === "thread");
   if (about) return { k: "line", ...base, text: r.body, ...(about["reach"] === "none" ? {} : { thread: str(obj(about["target"])["id"]) }) };
@@ -243,12 +249,13 @@ const threadOut: NonNullable<LiveMap["out"]> = (raw, i, _also, call, client) => 
   // an "Opened" line that came without the file's name reads it
   const full = client && messages.some(nameless) ? Promise.resolve(filed ?? messages).then((m) => withNames(client, m)) : filed;
   if (!call) return full ? full.then((m) => ({ ...view, messages: m })) : view;
-  return Promise.resolve(full ?? messages).then((m) => withAnswers(call, client, m)).then((m) => withReplies(call, view.thread.id, m)).then((m) => ({ ...view, messages: m }));
+  return Promise.resolve(full ?? messages).then((m) => withJobs(call, m)).then((m) => withAnswers(call, client, m)).then((m) => withReplies(call, view.thread.id, m)).then((m) => ({ ...view, messages: m }));
 };
 
 const thread: LiveMap = {
   cap: "chat.messages.list",
   input: (i) => ({ threadId: str(obj(i)["thread"]), limit: 80 }),
+  gone: SHUT_VIEW,
   out: (raw, i, also, call, client) => {
     const view = threadOut(raw, i, also, call, client);
     if (!call) return view;
@@ -435,11 +442,12 @@ const aside: LiveMap = {
 };
 
 export const maps: LiveMaps = {
-  get: { ...chatMenuMaps.get, ...absentMaps.get, ...messageMaps.get, "room.pause": pause, "room.brain": brain, "room.answering": answering, "room.ai.models": aiModels, "room.ai.used": aiUsed, "room.full": full, "room.brief": brief, "room.level": level, "room.row": own, "room.assistant": { cap: "agents.list", input: () => ({ section: "personal", limit: 100 }), out: assistantOf }, "room.talk": talk, "room.speaks": speaks, "room.goal": goal, "room.record": record, "room.channel": channel, "room.team": team, "room.old_chats": { cap: "sessions.list", input: (i) => ({ projectId: str(obj(i)["projectId"]), limit: 100 }), out: (a, i, _also, call) => oldChats(a, call, { projectId: str(obj(i)["projectId"]) }) }, "room.filecount": fileCount, "room.project.threads": projectThreads, "room.threads": threads, "room.thread": thread, "room.older": older, "room.live": live, "room.crew": crew, "room.aside": aside, "room.hold": hold, "room.need.key": needKey, "room.need.access": needAccess, "room.hold.text": holdText, "room.hold.key": holdKey, "room.hold.bind": holdBind },
+  get: { ...chatMenuMaps.get, ...absentMaps.get, ...messageMaps.get, "room.pause": pause, "room.brain": brain, "room.answering": answering, "room.ai.models": aiModels, "room.ai.used": aiUsed, "room.full": full, "room.brief": brief, "room.level": level, "room.row": own, "room.assistant": { cap: "agents.list", input: () => ({ section: "personal", limit: 100 }), out: assistantOf }, "room.talk": talk, "room.skills": skillsMap, "room.speaks": speaks, "room.goal": goal, "room.record": record, "room.channel": channel, "room.team": team, "room.old_chats": { cap: "sessions.list", input: (i) => ({ projectId: str(obj(i)["projectId"]), limit: 100 }), out: (a, i, _also, call) => oldChats(a, call, { projectId: str(obj(i)["projectId"]) }) }, "room.filecount": fileCount, "room.project.threads": projectThreads, "room.threads": threads, "room.thread": thread, "room.older": older, "room.live": live, "room.crew": crew, "room.aside": aside, "room.hold": hold, "room.need.key": needKey, "room.need.access": needAccess, "room.hold.text": holdText, "room.hold.key": holdKey, "room.hold.bind": holdBind },
   act: {
     ...chatMenuMaps.act,
     ...absentMaps.act,
     ...messageMaps.act,
+    ...jobActs,
     "room.brain.set": brainSet,
     "room.compact": compact,
     "room.old_chat.continue": goOnMap,
@@ -456,7 +464,7 @@ export const maps: LiveMaps = {
         const post = { threadId: str(obj(i)["thread"]), body: str(obj(i)["text"]), idempotencyKey: str(obj(i)["key"]) || key(), ...(str(obj(i)["replyTo"]) ? { replyTo: str(obj(i)["replyTo"]) } : {}), ...called(str(obj(i)["text"]), client) };
         const files = (obj(i)["files"] ?? []) as File[];
         if (!files.length || !client) return post;
-        const attachments = await storeOnce(client, files, post.idempotencyKey, obj(i)["onStored"] as ((n: number) => void) | undefined);
+        const attachments = await storeOnce(client, files, post.idempotencyKey, obj(i)["onStored"] as ((n: number) => void) | undefined, post.threadId);
         return { ...post, attachments };
       },
       out: (raw) => {

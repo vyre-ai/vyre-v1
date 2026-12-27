@@ -19,7 +19,7 @@ const base64 = (b: Uint8Array): string => {
   return btoa(s);
 };
 
-async function content(data: SurfaceData, put: PutBlob | undefined, bytes: Uint8Array, mime: string): Promise<{ base64: string } | { blobId: string }> {
+export async function content(data: SurfaceData, put: PutBlob | undefined, bytes: Uint8Array, mime: string): Promise<{ base64: string } | { blobId: string }> {
   if (bytes.length <= INLINE) return { base64: base64(bytes) };
   if (!put) throw new Error("This file is too large to add here.");
   const slot = (await data.act("files.place.uploadUrl", { size: bytes.length, mime })) as { url: string; blobId: string };

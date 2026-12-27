@@ -11,6 +11,7 @@ import { duplicate, ensureAll, idemRef, liveMailbox, pageOf, parsePage } from ".
 import type { PageIn } from "./extra/common.ts";
 import { mailboxCreate, mailboxDisconnect } from "./extra/mailboxes.ts";
 import { routeSet } from "./extra/routes.ts";
+import { ownKey } from "../../../lib/own-key.ts";
 
 const PRIVATE_TITLE = "A private inbox";
 const seen = (ctx: MailCtx, id: string): boolean => can(ctx, "view", { type: "mailbox", id });
@@ -203,7 +204,7 @@ export async function addressAdd(ctx: MailCtx, input: AddressAddIn): Promise<{ a
         );
         ctx.db.run(
           `DELETE FROM mail_idem WHERE "idemKey" = ? AND kind = ?`,
-          `${input.idempotencyKey}:mailbox`,
+          ownKey(ctx, `${input.idempotencyKey}:mailbox`),
           "mbxcreate",
         );
       }

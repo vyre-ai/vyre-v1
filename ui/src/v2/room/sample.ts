@@ -217,6 +217,8 @@ export function createSampleData(): SampleData {
       case "room.talk":
       case "room.speaks":
         return false;
+      case "room.skills":
+        return [{ name: "/handover", hint: "Write down where a job stands so someone else can take it", insert: "/handover ", group: "Skills" }, { name: "/letters", hint: "Short letters in our own voice", insert: "/letters ", group: "Skills" }, { name: "/weekly-review", hint: "What moved this week, what is stuck, what is next", insert: "/weekly-review ", group: "Skills" }];
       case "room.people":
         return copy(PEOPLE);
       case "room.last":
@@ -444,7 +446,7 @@ export function createSampleData(): SampleData {
   return sample;
 }
 
-const QUERY_NAMES = ["room.crew", "room.forward_to", "chatmenu.chat", "room.goal", "room.record", "room.channel", "room.team", "room.old_chats", "room.filecount", "room.project.threads", "room.hold", "room.need.key", "room.need.access", "room.hold.key", "room.hold.bind", "room.hold.text", "room.live", "room.pause", "room.head", "room.threads", "room.thread", "room.brief", "room.brain", "room.ai.models", "room.ai.used", "room.full", "room.composer", "room.people", "room.last"];
+const QUERY_NAMES = ["room.crew", "room.forward_to", "chatmenu.chat", "room.goal", "room.record", "room.channel", "room.team", "room.old_chats", "room.filecount", "room.project.threads", "room.hold", "room.need.key", "room.need.access", "room.hold.key", "room.hold.bind", "room.hold.text", "room.live", "room.pause", "room.head", "room.threads", "room.thread", "room.brief", "room.brain", "room.ai.models", "room.ai.used", "room.full", "room.composer", "room.people", "room.last", "room.skills"];
 const ACTION_NAMES = ["room.message.heart", "room.message.edit", "room.message.delete", "room.message.pin", "room.message.unpin", "room.message.task", "room.message.forward", "room.lead", "room.key.give", "room.key.no", "room.access.give", "room.access.no", "room.brain.set", "room.compact", "room.old_chat.continue", "room.send", "room.home.say", "room.talk.session", "room.talk.end", "room.read_aloud", "room.aside.ask", "room.aside.keep", "room.aside.close", "room.now", "room.unqueue", "room.unsay", "room.stop", "room.warm", "room.crew.stop", "room.answer", "room.thread.new", "room.thread.fork", "room.thread.continue", "room.seen", "room.viewing", "room.retry", "room.pause", "room.resume", "room.goal.start", "chatmenu.rename"];
 
 /** The same answers as a SampleSet, for the shared harness and provider (ui/src/v2/provider). One state per page load. */

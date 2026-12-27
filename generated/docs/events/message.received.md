@@ -39,6 +39,12 @@ type Payload = {
   job?: boolean;
   copy?: boolean;
   typed?: boolean;
+  home?: boolean;
+  main?: boolean;
+  jobOf?: {
+    threadId: string;
+    messageId: string;
+  };
   pressed?: boolean;
   poke?: {
     agentId: string;

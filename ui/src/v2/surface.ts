@@ -90,6 +90,8 @@ export interface SurfaceCtx {
   askAgent?: ((text: string) => void) | undefined;
   /** Host-owned: open a screen of the app as it was, for what 2.0 does not do yet. Absent where there is none (sample data). */
   older?: import("./older.ts").Older | undefined;
+  /** Host-owned: does this person have this right? Only to leave out what they would be refused; the server still decides. Absent: nothing is left out. */
+  may?: ((perm: string) => boolean) | undefined;
   /** Host-owned: send bytes to a one-time upload address the Space handed out, with the person's sign-in. Absent where there is no Space. */
   putBlob?: ((path: string, bytes: Uint8Array) => Promise<void>) | undefined;
   /** Host-owned: what only the app can do on the way in (the account, what was saved). Only the first pages read it. */

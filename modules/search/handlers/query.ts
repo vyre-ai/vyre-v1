@@ -49,6 +49,7 @@ export interface Federated {
 type AgentHit = { agentId?: string; name?: unknown; role?: unknown; updatedAt?: unknown };
 type FolderHit = { folderId?: string; name?: unknown; path?: unknown; updatedAt?: unknown };
 type ChatHit = { threadId?: string; snippet?: unknown; at?: unknown; thread?: { kind?: string; title?: unknown } };
+type PostHit = { postId?: unknown; body?: unknown; more?: unknown; createdAt?: unknown; latest?: { body?: unknown; more?: unknown }[] };
 type NoteHit = { noteId?: unknown; title?: unknown; snippet?: unknown; updatedAt?: unknown };
 type TitledHit = { id?: string; projectId?: string; title?: unknown; summary?: unknown; outcome?: unknown; updatedAt?: unknown };
 /** Every typed word is in the title or the summary, as the agents provider matches. */
@@ -57,6 +58,34 @@ function namedIn(x: TitledHit, q: string): boolean {
   const hay = `${typeof x.title === "string" ? x.title : ""} ${typeof x.summary === "string" ? x.summary : ""}`.toLowerCase();
   return words.length > 0 && words.every((w) => hay.includes(w));
 }
+/** A post has no title: its first line stands for it, and the words around what was typed say why it was found (in the post, or in one of its latest answers). */
+function postHit(p: PostHit, q: string): Omit<Hit, "score"> {
+  const texts = [p, ...(p.latest ?? [])].flatMap((x) => [x.body, x.more]).filter((t): t is string => typeof t === "string" && t.trim() !== "");
+  const first = (typeof p.body === "string" ? p.body : "").trim().split("\n")[0]!;
+  // short enough that "Forum post" still reads beside it, and cut between words
+  const cut = first.slice(0, POST_TITLE + 1).replace(/\s+\S*$/, "");
+  const title = first.length > POST_TITLE ? `${(cut || first).slice(0, POST_TITLE)}…` : first || "Forum post";
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  let snippet = "";
+  for (const t of texts) {
+    const flat = t.replace(/\s+/g, " ").trim();
+    const at = words.map((w) => flat.toLowerCase().indexOf(w)).find((i) => i >= 0);
+    if (at === undefined) continue;
+    // from the start of a word, so the line does not begin with half of one
+    const from = at > 40 ? flat.indexOf(" ", at - 40) + 1 : 0;
+    snippet = `${from > 0 ? "…" : ""}${flat.slice(from, from + 120)}${from + 120 < flat.length ? "…" : ""}`;
+    break;
+  }
+  return {
+    kind: "post",
+    id: p.postId as string,
+    title,
+    ...(snippet && snippet !== title ? { snippet } : {}),
+    link: `vyre://post/${p.postId as string}`,
+    ...(typeof p.createdAt === "number" ? { updatedAt: p.createdAt } : {}),
+  };
+}
+const POST_TITLE = 48;
 export const FEDERATED: readonly Federated[] = [
   {
     kind: "note",
@@ -171,6 +200,13 @@ export const FEDERATED: readonly Federated[] = [
       }
       return list;
     },
+  },
+  {
+    // Forum posts are never in the shared index: forum.feed answers as the asker, so a post for one person, one project or some people is found by exactly those who may read it
+    kind: "post",
+    cap: "forum.feed",
+    input: (q) => ({ q: q.slice(0, 200), limit: FEDERATED_LIMIT }),
+    hits: (out, q) => ((out as { posts?: PostHit[] } | null)?.posts ?? []).filter((p) => typeof p.postId === "string").map((p) => postHit(p, q)),
   },
 ];
 const FEDERATED_LIMIT = 5;

@@ -28,6 +28,7 @@ import type { SpaceStoreSeam } from "../../host/src/daemon/store.ts";
 import {
   createQueryHandlers,
   createRecordsHandlers,
+  repeatKeys,
   mapError,
   RecordsError,
   toRow,
@@ -763,8 +764,9 @@ export function openRecords(
     return { record, applied, lost };
   }
 
-  const writes = createRecordsHandlers({ store, meta: metaOf });
-  const queries = createQueryHandlers({ tx: host.tx, now: o.clock ?? Date.now });
+  const now = o.clock ?? Date.now;
+  const writes = createRecordsHandlers({ store, meta: metaOf, repeats: repeatKeys(host.tx, now) });
+  const queries = createQueryHandlers({ tx: host.tx, now });
   const reads: ReadHandlers = {
     async "records.get"(ctx, input) {
       try {

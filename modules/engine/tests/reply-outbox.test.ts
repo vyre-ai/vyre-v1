@@ -4,13 +4,13 @@ import { fail } from "../../../host/src/routes/errors.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createBridge } from "../handlers/bridge.ts";
-import type { AgentPost } from "../handlers/bridge.ts";
+import type { AgentPost, BridgeOptions } from "../handlers/bridge.ts";
 import { sqlReplyOutbox } from "../reply-outbox.ts";
 import { eraseChatTables, eraseMessageRows } from "../erase.ts";
 import { harness } from "../fixtures/harness.ts";
 import type { Harness } from "../fixtures/harness.ts";
 import { scriptedProvider } from "../../../agent/src/turn-engine/scripted-session.ts";
-import type { DriverEvent, EngineEvent } from "../../../agent/src/turn-engine/types.ts";
+import type { DriverEvent, EngineEvent, EngineSession, OpenSession } from "../../../agent/src/turn-engine/types.ts";
 
 const T = "thr_estate";
 const AGENT = "agt_intake";
@@ -23,16 +23,19 @@ function world(
   script: readonly DriverEvent[],
   postAs: (p: AgentPost) => Promise<void>,
   pause?: (ms: number) => Promise<void>,
+  more: Partial<BridgeOptions> = {},
+  session?: OpenSession,
 ) {
   const h = harness();
   const bridge = createBridge({
     postAs: (_a, p) => postAs(p),
     outbox: sqlReplyOutbox(h.db, () => h.clock.t),
     ...(pause ? { pause } : {}),
+    ...more,
   });
   const steps = { open: 0, log: [] as string[] };
   const engine = h.runtime({
-    openSession: bridge.tap(scriptedProvider({ script }).openSession),
+    openSession: bridge.tap(session ?? scriptedProvider({ script }).openSession),
     schedule: () => () => {},
     atomic: (fn) => {
       steps.open++;
@@ -58,7 +61,7 @@ function world(
     });
     await engine.idle(T);
   };
-  return { h, bridge, seen, steps, say, stop };
+  return { h, engine, bridge, seen, steps, say, stop };
 }
 /** What the next start does: a new bridge on the same database. */
 async function restart(h: Harness): Promise<AgentPost[]> {
@@ -202,4 +205,90 @@ test("an erased chat and a deleted message take their waiting answer with them",
   await b.say();
   eraseMessageRows(b.h.db, String(b.h.rows("SELECT message_id FROM engine_reply_outbox")[0]!["message_id"]));
   assert.equal(left(b.h), 0);
+});
+
+const shut = (): Error => fail("validation.not_found", "trace_x");
+/** The chat refuses every post for the one who asked. `reads`: what the access check says about them. */
+async function refusedFor(reads: boolean, error: () => Error, line: () => Promise<void> = async () => {}) {
+  const lines: string[] = [];
+  const w = world(words, () => Promise.reject(error()), undefined, {
+    mayRead: (threadId, person) => {
+      assert.deepEqual([threadId, person], [T, "usr_dana"]);
+      return reads;
+    },
+    ruleLine: async (_t, body) => {
+      await line();
+      lines.push(body);
+    },
+  });
+  await w.say();
+  await w.bridge.flush();
+  return { w, lines };
+}
+
+test("the one who asked was taken out of the chat: Vyre says so without the answer's words, and the answer never comes later", async () => {
+  const { w, lines } = await refusedFor(false, shut);
+  assert.deepEqual(lines, ["The answer is not shown here, because the person who asked can no longer open this chat."]);
+  assert.equal(left(w.h), 0);
+  assert.deepEqual(await restart(w.h), [], "also when they are let in again and the server starts");
+});
+
+test("a post refused for another reason gets no such line, and the answer stays saved", async () => {
+  // they can still read the chat; and a check that could not run is no proof that they can not
+  for (const [reads, error] of [[true, shut], [false, () => fail("internal.unavailable", "trace_x")]] as const) {
+    const { w, lines } = await refusedFor(reads, error);
+    assert.deepEqual(lines, []);
+    assert.equal(left(w.h), 1);
+    assert.equal((await restart(w.h)).length, 1);
+  }
+});
+
+test("when the line can not be written either, the answer stays saved", async () => {
+  const { w } = await refusedFor(false, shut, () => Promise.reject(new Error("the chat is busy")));
+  assert.equal(left(w.h), 1);
+});
+
+/** The agent is stopped in the middle of its answer, and nothing it posts is let in. */
+async function stoppedFor(mayRead: () => boolean) {
+  const lines: string[] = [];
+  let go = (): void => {};
+  const stopped = new Promise<void>((r) => (go = r));
+  const w = world([], () => Promise.reject(shut()), undefined, { mayRead, ruleLine: async (_t, body) => void lines.push(body) }, async () =>
+    ({
+      warm: true,
+      async *send(): AsyncGenerator<DriverEvent> {
+        yield { type: "text", text: "The safe " };
+        await stopped;
+      },
+      sendToolResult() {},
+      inject() {},
+      cancel: async () => go(),
+      async close() {},
+    }) as EngineSession);
+  const turn = w.say();
+  while (!w.seen.some((e) => e.type === "turn.started")) await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
+  await w.engine.stop(T, { agentId: AGENT, reason: "left" });
+  await turn;
+  await w.bridge.flush();
+  return lines;
+}
+
+test("work that was stopped because the one who asked left: the chat reads the same line once", async () => {
+  assert.deepEqual(await stoppedFor(() => false), ["The answer is not shown here, because the person who asked can no longer open this chat."]);
+  assert.deepEqual(await stoppedFor(() => true), [], "they are still in it: something else went wrong");
+});
+
+test("who may open the chat is not known at that moment: nothing is claimed, and the answer stays saved", async () => {
+  const lines: string[] = [];
+  const w = world(words, () => Promise.reject(shut()), undefined, {
+    mayRead: () => {
+      throw fail("internal.unavailable", "trace_x");
+    },
+    ruleLine: async (_t, body) => void lines.push(body),
+  });
+  await w.say();
+  await w.bridge.flush();
+  assert.deepEqual(lines, []);
+  assert.equal(left(w.h), 1);
 });

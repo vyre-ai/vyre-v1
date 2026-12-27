@@ -44,6 +44,7 @@ import { signinPeople } from "./g24d.ts";
 import { mustSeePlace, projectFor } from "./link.ts";
 import { leaveChannelLine, leaveContinued, sourceMessage } from "./continue.ts";
 import { continueSeated, replyThread } from "./continue-seated.ts";
+import { notHere, refuseGone } from "./still-here.ts";
 
 type Row = Record<string, unknown>;
 const MAX_AGENTS = 20;
@@ -77,7 +78,7 @@ function emitAgentsEngaged(
   for (const a of agents) ctx.emit("agent.engaged", threadId, { threadId, agentId: a.agentId, mode: a.mode, by });
 }
 
-function emitStarted(ctx: ChatCtx, t: ThreadRec): void {
+export function emitStarted(ctx: ChatCtx, t: ThreadRec): void {
   ctx.emit("thread.started", t.id, {
     threadId: t.id,
     kind: t.kind,
@@ -181,6 +182,7 @@ export async function startSeated(ctx: ChatCtx, input: StartInput) {
   const before = once.made();
   if (before) return startedBefore(ctx, before.threadId);
   const people = peopleToSeat(ctx, input.people, (await projectFor(ctx, input.projectId)).people);
+  refuseGone(ctx, await notHere(ctx, people));
   const { people: _people, first, idempotencyKey, ...rest } = input;
   const made = (await ctx.call("threads.start", {
     ...rest,
@@ -228,6 +230,8 @@ export async function start(ctx: ChatCtx, raw: StartInput, cap: "chat.start" | "
     if (!personId.startsWith("usr_")) raise(ctx, "validation.bad_input", "That is not a person.", { id: personId });
     if (personId === asker) raise(ctx, "validation.bad_input", "You cannot start a chat with yourself.");
   }
+  // asked here, before the chats that exist are looked up: from there to the new chat nothing waits, so two calls at once never make two
+  const gone = await notHere(ctx, [...(personId === undefined ? [] : [personId]), ...people].filter((p) => p !== asker));
   if ((input.scopeType === undefined) !== (input.scopeId === undefined))
     raise(ctx, "validation.bad_input", "Name the object with both scopeType and scopeId.");
   const isRun = input.scopeType === "run";
@@ -314,6 +318,9 @@ export async function start(ctx: ChatCtx, raw: StartInput, cap: "chat.start" | "
       return answer({ threadId: dm.id });
     }
   }
+
+  // a chat that exists still opens, so what was said can be read; a new one is not made
+  refuseGone(ctx, gone);
 
   const agentsForum = input.scopeType === "forum" && personId === undefined && people.every((p) => p === asker);
 
@@ -434,6 +441,7 @@ export async function makeChannel(ctx: ChatCtx, input: { threadId: string; perso
   const asker = askerOf(ctx);
   if (!input.personId.startsWith("usr_") || input.personId === asker)
     raise(ctx, "validation.bad_input", "Pick another person for the channel.");
+  refuseGone(ctx, await notHere(ctx, [input.personId]));
   if (privateFork(ctx.db, src.id))
     raise(
       ctx,
@@ -532,6 +540,8 @@ export async function channelsCreate(
   const memberIds = uniqueIds(ctx, input.memberIds, "usr_", "a person");
   const agentIds = uniqueIds(ctx, input.agentIds, "agt_", "an agent");
   await refuseUnseenAgents(ctx, agentIds);
+  // a projects chat holds whoever the project holds: who may be on it is the projects own rule
+  if (ctx.callerModule !== "projects") refuseGone(ctx, await notHere(ctx, memberIds.filter((p) => p !== askerOf(ctx))));
   const topic = input.topic?.trim() || undefined;
   if (topic !== undefined && topic.length > 250)
     raise(ctx, "validation.bad_input", "A topic can be at most 250 characters.");

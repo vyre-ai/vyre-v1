@@ -77,3 +77,13 @@ test('delete and archive can be undone, and close the chat', () => {
   assert.equal(doneFor('leave', facts(withSam)).words, 'You left this chat.');
   assert.equal(doneFor('rename', facts()).closes, false);
 });
+
+test('taking somebody out of a project the whole company can open says they still can, with the button that limits it', () => {
+  const of = (project: Record<string, unknown>, more: Record<string, unknown> = channel): ChatFacts => factsOf(row({ ...more, project: { id: 'prj_1', members: ['usr_me', 'usr_sam'], mayAdd: true, name: 'Harbour', recordId: 'rec_1', ...project } }), { me: 'usr_me', names });
+  const done = doneFor('remove', of({ open: true }), 'usr_sam');
+  assert.equal(done.words, 'Removed. They can still open the project, but not its chat.');
+  assert.deepEqual(done.then, { label: 'Limit to added people', words: 'Only added people can open it now.', call: { act: 'limitProject', input: { resource: { type: 'record', id: 'rec_1' }, audience: 'added' } } });
+  // nothing to say when it is closed already, when a side chat is left (they stay on the project), when the Lead is taken out (they stay on it), or in a chat of no project
+  for (const d of [doneFor('remove', of({}), 'usr_sam'), doneFor('remove', of({ open: true }, withSam), 'usr_sam'), doneFor('remove', of({ open: true, lead: 'usr_sam' }), 'usr_sam'), doneFor('remove', facts(channel), 'usr_sam')])
+    assert.deepEqual(d, { words: 'Removed.', closes: false });
+});

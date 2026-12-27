@@ -3,9 +3,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { continueFrom } from "../handlers/continue.ts";
 import type { ContinueInput } from "../handlers/continue.ts";
-import { continueSeated } from "../handlers/continue-seated.ts";
+import { handoff } from "../handlers/g24d.ts";
+import { continueSeated, seatOrTakeBack } from "../handlers/continue-seated.ts";
 import { thread } from "../handlers/thread.ts";
-import { addMember, ensure, insertMessage, insertThread, membersOf } from "../projections.ts";
+import { addAgent, addMember, ensure, insertMessage, insertThread, membersOf } from "../projections.ts";
 import type { ChatCtx } from "../projections.ts";
 import { DANA, LEO, MAYA, harness } from "../fixtures/harness.ts";
 
@@ -111,4 +112,49 @@ test("carrying on in a new thread on purpose always makes a new one", async () =
   const a = await continueSeated(w.ctx, w.input);
   const b = await continueSeated(w.ctx, w.input);
   assert.notEqual(a.thread["threadId"], b.thread["threadId"]);
+});
+
+test("a thread somebody wrote in is never taken away, also when its people cannot be let in", async () => {
+  const w = world(() => {
+    throw new Error("the door is shut");
+  });
+  const half = insertThread(w.hn.ctx, { kind: "thread", title: "Review", starter: DANA, listed: true, projectId: "prj_alpha", reach: "people", parentThreadId: w.input.threadId });
+  addMember(w.hn.ctx, half.id, DANA, "owner");
+  insertMessage(w.hn.ctx, half.id, { author: DANA, kind: "text", body: "Do not lose this" });
+  await assert.rejects(() => seatOrTakeBack(w.ctx, half.id, [MAYA]), /the door is shut/);
+  assert.equal(w.hn.rows("SELECT id FROM chat_message WHERE body = ?", "Do not lose this").length, 1);
+  assert.deepEqual(membersOf(w.hn.db, half.id), [DANA], "and nobody is in it whom the door did not let in");
+});
+
+test("work handed on again after a stop half way: who was suspended since is taken out, who was added stays, and what was written is kept", async () => {
+  let maya = "active";
+  let shut = true;
+  const hn = harness({
+    calls: {
+      "settings.get": () => ({ row: { value: 20 } }),
+      "access.reach_grant": () => {
+        if (shut) throw new Error("the server went away");
+        return { given: 1, taken: 0 };
+      },
+      "access.principals.get": (i) => ({ principal: { kind: "person", status: (i["principal"] as { id: string }).id === MAYA ? maya : "active" } }),
+    },
+  });
+  ensure(hn.db);
+  const from = insertThread(hn.ctx, { kind: "chat", starter: DANA, listed: true, projectId: "prj_alpha", reach: "people" });
+  addMember(hn.ctx, from.id, DANA, "owner");
+  addMember(hn.ctx, from.id, MAYA);
+  addAgent(hn.ctx, from.id, { agentId: "agt_one", mode: "lead", addedBy: DANA });
+  const job = { threadId: from.id, toAgentId: "agt_two", note: "Review", idempotencyKey: "k1" };
+  const inner = { ...hn.ctx, callerModule: "chat", callerCap: "chat.handoff" } as ChatCtx;
+  const half = String((await handoff(inner, { ...job, idempotencyKey: "k1:thread" })).thread["threadId"]);
+  // the first try let Maya in; then Leo was added there, and Dana wrote
+  addMember(hn.ctx, half, MAYA);
+  addMember(hn.ctx, half, LEO);
+  insertMessage(hn.ctx, half, { author: DANA, kind: "text", body: "Do not lose this" });
+  maya = "suspended";
+  shut = false;
+  const { thread: t } = await handoff(hn.ctx, job);
+  assert.equal(t["threadId"], half);
+  assert.deepEqual(membersOf(hn.db, half).filter((p) => p.startsWith("usr_")).sort(), [DANA, LEO].sort());
+  assert.deepEqual(hn.rows("SELECT body FROM chat_message WHERE thread = ? ORDER BY threadSeq", half).map((m) => (m as { body: string }).body), ["Do not lose this", "Review"]);
 });

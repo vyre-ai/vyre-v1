@@ -88,6 +88,8 @@ t("where files cannot go, the plus says so instead of doing nothing", () =>
     await h.page.click('.x7-wall [data-act="open-tool"][data-k="team"]');
     await h.page.click('[data-act="plus"]');
     assert.match((await h.page.textContent(".x7-askn")) ?? "", /Files can't be added here/);
+    await h.page.click(".sg-ph [data-act=\"close\"]");
+    await h.page.waitForSelector(".x7-askn", { state: "detached" });
   }));
 
 const words = (h: Harness) => h.page.getAttribute(".x7-field", "placeholder");
@@ -170,6 +172,13 @@ t("beside a chat a row's page is told to show its own box", () =>
     await go(h, "p/calls");
     await h.page.evaluate(() => window.__shell.ctxOf["room"]?.onOpen({ kind: "data", id: "leads~rec_1" }));
     await h.page.waitForFunction(() => window.__shell.log.includes("update data ownBox=true"));
+  }));
+
+t("beside a chat Team is told to show its own box", () =>
+  withShell(async (h) => {
+    await go(h, "p/calls");
+    await h.page.evaluate(() => window.__shell.ctxOf["room"]?.onOpen({ kind: "team" }));
+    await h.page.waitForFunction(() => window.__shell.log.includes("update team ownBox=true"));
   }));
 
 t("the notice and its Try again go away once what failed has gone through", () =>

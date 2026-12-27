@@ -31,7 +31,7 @@ export function readers(s: RoomState, m: Said): string[] {
 export function queuedView(s: RoomState, id: string, who: readonly string[]): VNode | null {
   if (s.guest || !waiting(s).some((m) => m.id === id)) return null;
   const press = (act: string, label: string, title: string): VNode => h("button", { cls: "undo", act, data: { id }, attrs: { type: "button", title } }, label);
-  return h("div", { cls: "rm-waits", attrs: { role: "status" } }, h("span", null, who.join(" and ") + (who.length > 1 ? " read this next" : " reads this next")), press("queued-now", "Now", "Stop what is running and send this now"), press("queued-edit", "Edit", "Take it back and change it"));
+  return h("div", { cls: "rm-waits", attrs: { role: "status" } }, h("span", null, who.join(" and ") + (who.length > 1 ? " read this next" : " reads this next")), press("queued-now", "Now", "Stop who this waits for, and send it now"), press("queued-edit", "Edit", "Take it back and change it"));
 }
 
 export interface QueuedDeps {

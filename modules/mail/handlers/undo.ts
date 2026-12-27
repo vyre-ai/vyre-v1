@@ -4,11 +4,11 @@
 import { fail } from "../../../host/src/routes/errors.ts";
 import { first, isId, missing, num, str, strOrNull } from "../projections.ts";
 import { recordSentBy, recordTrail } from "./extra/delivery.ts";
-import type { SendCtx } from "./send.ts";
+import type { SendCtx, SendOut } from "./send.ts";
 
 const QUEUED = "queued-keys";
 
-/** What Undo needs to know about a waiting message: the key of the press that queued it and of the scheduled call that will come for it. */
+/** What Undo needs to know about a waiting message: the key of the press that queued it (the sender's own) and of the scheduled call that will come for it. */
 export function keepForUndo(ctx: Pick<SendCtx, "db">, messageId: string, pressKey: string, dueKey: string): void {
   ctx.db.run(`DELETE FROM mail_idem WHERE "idemKey" = ? AND kind = ?`, messageId, QUEUED);
   ctx.db.run(
@@ -31,6 +31,14 @@ function takeBack(ctx: Pick<SendCtx, "db">, messageId: string, keys: [string, st
     ctx.db.run(`DELETE FROM mail_idem WHERE "idemKey" = ? AND kind = ?`, key, "send");
     ctx.db.run(`INSERT INTO mail_idem ("idemKey", kind, "refId") VALUES (?, ?, ?)`, key, "send", answer);
   }
+}
+
+/** The scheduled call for a message that was taken back. The server makes that call, not the sender, so its answer is kept under the plain key and counts only for the message it was left for. */
+export function undoneBeforeDue(ctx: Pick<SendCtx, "db">, input: { idempotencyKey: string; draftId?: string }): SendOut | null {
+  if (input.draftId === undefined || !input.idempotencyKey.endsWith(":due")) return null;
+  const kept = first(ctx.db.all(`SELECT "refId" FROM mail_idem WHERE "idemKey" = ? AND kind = ?`, input.idempotencyKey, "send"));
+  const out = kept ? (JSON.parse(str(kept, "refId")) as SendOut) : null;
+  return out?.messageId === input.draftId && out.status === "suppressed" ? out : null;
 }
 
 const refuse = (ctx: Pick<SendCtx, "trace">, message: string): never => {

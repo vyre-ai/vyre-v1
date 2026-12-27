@@ -556,6 +556,9 @@ export function installActions(app: App): Actions {
       app.closeLayers();
       app.renderLayers();
       S.naming ??= { name: "", busy: false, error: "" };
+      /* asked for from inside a window too: the box is on Home, so Home comes forward */
+      toggleWall(S.stage, true);
+      app.renderStage();
       goScreen(0, false);
       app.renderWall();
       app.root.querySelector<HTMLInputElement>(".x7-newname")?.focus();
@@ -725,7 +728,10 @@ export function installActions(app: App): Actions {
       const key = typeof S.menu === "object" && S.menu !== null && "more" in S.menu ? S.menu.more.key : undefined;
       app.closeLayers();
       const to = newPlace(b.dataset["k"] ?? "");
-      if (to) app.go({ kind: to });
+      /* "Start a project" is the name box on Home, not a window */
+      if (to === "add-project") return table["add-project"]!(b);
+      const [kind, view] = to?.split(":") ?? [];
+      if (kind) app.go({ kind, view });
       else if (!editedHere(app.root, key, b.dataset["k"] ?? "")) openOld(app.ctx.older, b.dataset["k"] as OlderId);
       app.renderLayers();
     },

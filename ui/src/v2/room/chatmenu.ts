@@ -81,7 +81,7 @@ export function createChatMenu(d: ChatMenuDeps): ChatMenu {
         await send(callFor("rename", facts, value));
         m.facts = { ...facts, name: value };
       }
-      m.done = doneFor(k, facts);
+      m.done = doneFor(k, facts, value);
       m.step = "done";
       if (!m.done.closes) await d.reload();
     } catch (e) {
@@ -137,6 +137,21 @@ export function createChatMenu(d: ChatMenuDeps): ChatMenu {
     repaint();
   };
 
+  const also = async (m: ChatUi): Promise<void> => {
+    const then = m.done?.then;
+    if (m.busy || !then) return;
+    m.busy = true;
+    m.err = "";
+    try {
+      await send(then.call);
+      m.done = { words: then.words, closes: false };
+    } catch (e) {
+      m.err = words(e);
+    }
+    m.busy = false;
+    repaint();
+  };
+
   const save = (m: ChatUi): void => {
     if (naming(m.step) && m.text.trim()) void run(m, m.step, m.text.trim());
   };
@@ -167,6 +182,7 @@ export function createChatMenu(d: ChatMenuDeps): ChatMenu {
       const step = m.step === "done" ? "" : m.step;
       if (name === "cmx") close();
       else if (name === "cmundo") void undo(m);
+      else if (name === "cmthen") void also(m);
       else if (name === "cmyes" && step) void run(m, step);
       else if (name === "cmwho" && step) void run(m, step, data["id"] ?? "");
       else if (name === "cmsave") save(m);
@@ -214,7 +230,7 @@ function body(m: ChatUi): { title: string; kids: (VNode | null)[] } {
   const f = m.facts;
   if (!f) return { title: "Chat", kids: [m.err ? null : outline(3)] };
   if (m.step === "done" && m.done)
-    return { title: f.name || "Chat", kids: [h("p", { cls: "hint", attrs: { role: "status" } }, m.done.words), m.done.undo ? button("cmundo", "Undo") : null, button("cmx", "Done", "opt cm-go")] };
+    return { title: f.name || "Chat", kids: [h("p", { cls: "hint", attrs: { role: "status" } }, m.done.words), m.done.undo ? button("cmundo", "Undo") : null, m.done.then ? button("cmthen", m.done.then.label) : null, button("cmx", "Done", "opt cm-go")] };
   const k = m.step === "" || m.step === "done" ? null : m.step;
   if (m.title && !k) {
     const input = h("input", { cls: "rm-cmname", attrs: { id: "rm-cmname", type: "text", value: m.text, autocomplete: "off", "aria-label": "Name" } });

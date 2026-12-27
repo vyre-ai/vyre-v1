@@ -86,11 +86,11 @@ export function followWords(app: App, l: Live): void {
   new MutationObserver(() => boxWords(app)).observe(l.mount, { childList: true, subtree: true });
 }
 
-/** Beside a conversation the one box is hidden, so the Forum is told to show its own. */
+/** Beside a conversation the one box is hidden, so a window that takes typed words there is told to show its own. */
 export function tellOwnBox(app: App): void {
   const ownBox = !!roomPane(app.S.stage);
   for (const l of app.live.values()) {
-    if (!writes(l.pane) || (l.ownBox ?? false) === ownBox) continue;
+    if (!named(l.pane) || (l.ownBox ?? false) === ownBox) continue;
     l.ownBox = ownBox;
     l.surface?.update({ ownBox });
   }

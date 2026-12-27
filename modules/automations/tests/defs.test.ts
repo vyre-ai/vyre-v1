@@ -1073,3 +1073,17 @@ test("an agent that changes what starts a person's automation, or the way throug
   await save(again, row, alice);
   assert.equal(await byPerson(again), false, "a step the agent brought in stays the agent's when a person puts it back");
 });
+
+test('a key or password pasted in the middle of a sentence is refused, and words about passwords are not', async () => {
+  const h = harness();
+  const say = (note: string) => ({
+    triggers: trig,
+    nodes: [node('a', 'records.update', { type: 'contact', recordId: 'rec_abc', patch: { note } })],
+  });
+  // put together here so no key-shaped text sits in the file
+  const tail = 'a1B2c3D4'.repeat(5);
+  for (const note of ['use sk-ant-api03-' + tail + ' for this', 'ghp_' + tail, 'The password is ' + 'Tr0ub4dor&3'])
+    await refused(h.call('automations.create', create({ definition: say(note) }), alice), 'validation.bad_input', 'secret');
+  for (const note of ['Your password is attached.', 'Reset your password: {{trigger.input.link}}', 'password: {{steps.a.out.id}}', 'Reset your password: https://app.example.com/reset/2026', 'Forgot your password: www.example.com/reset2026'])
+    assert.ok((await validate(h, say(note))).issues.every((i) => !/cannot hold a secret/.test(i.message)), note);
+});

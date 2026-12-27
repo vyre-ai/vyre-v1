@@ -346,3 +346,21 @@ test("Back keeps the sentence: it is in the box again, also the shell's one box 
   assert.deepEqual(back, [DEV]);
   await s.close();
 });
+
+test("beside a chat, where the one box is hidden, a computer can describe them on the page", async () => {
+  const s = await boot();
+  await s.page.evaluate("window.__v2.surface.update({ ownBox: true }); 0");
+  assert.equal(await shown(s, ".nw0 .need"), true);
+  await s.page.evaluate(`(() => { const e = document.querySelector(".nw0 .need"); e.value = "a developer for the dev team"; e.dispatchEvent(new Event("input", { bubbles: true })); e.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); })()`);
+  await s.waitFor(".nm2");
+  assert.ok((await s.calls()).some((c) => c.name === "team.draft" && JSON.stringify(c.input).includes("a developer for the dev team")));
+  assert.deepEqual(s.errors(), []);
+  await s.close();
+});
+
+test("the box on the page goes again when the chat beside it is closed", async () => {
+  const s = await boot();
+  await s.page.evaluate("window.__v2.surface.update({ ownBox: true }); window.__v2.surface.update({ ownBox: false }); 0");
+  assert.equal(await shown(s, ".nw0 .need"), false);
+  await s.close();
+});

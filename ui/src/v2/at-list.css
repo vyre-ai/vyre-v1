@@ -3,3 +3,8 @@
 .v2-at [role="option"] { display: flex; gap: 12px; justify-content: space-between; padding: 7px 10px; border-radius: 10px; cursor: pointer; }
 .v2-at [role="option"][aria-selected="true"] { background: var(--sel); }
 .v2-at [role="option"] span + span { color: var(--ink3); }
+.v2-at.wide { padding: 4px; max-width: none; max-height: min(360px, 46vh); overflow-y: auto; overscroll-behavior: contain; box-sizing: border-box; }
+.v2-at.wide [role="option"] { justify-content: flex-start; align-items: baseline; min-height: 34px; box-sizing: border-box; }
+.v2-at.wide [role="option"] span:first-child { white-space: nowrap; font-weight: 500; }
+.v2-at.wide [role="option"] span + span { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-13); }
+.v2-at [role="presentation"] { padding: 8px 10px 4px; color: var(--ink3); font-size: var(--fs-12); font-weight: 600; }

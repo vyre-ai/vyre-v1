@@ -1857,6 +1857,7 @@ export interface CaptureMessage {
   body: string;
   enc?: unknown;
   /** system and quiet lines (a Noted line, a card) are the product talking, never something a person said */ kind?: string;
+  /** The agent that wrote it, when an automation posted it in a person's name: not something that person said. */ filledBy?: string;
 }
 export interface Candidate {
   person: string;
@@ -1979,6 +1980,7 @@ export async function capture(
   const unread = page.messages.filter(
     (m) =>
       !outside.has(m.messageId) &&
+      m.filledBy === undefined &&
       m.kind !== "system" &&
       m.kind !== "quiet" &&
       !IMPORTED_PREAMBLE.test(String((m as { body?: unknown }).body ?? "")) &&

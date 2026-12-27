@@ -285,7 +285,7 @@ button.rn-smk.ag:hover:is(.v2-run *){background:var(--hover)}
 .rn-lrb:is(.v2-run *) .rn-rt{width:auto;color:var(--ink3);font-size:13.5px}
 .rn-rw:is(.v2-run *){font-size:13.5px;white-space:nowrap}
 .rn-lrb:is(.v2-run *) .rn-chev{align-self:center}
-.rn-lrun.open:is(.v2-run *) .rn-chev{transform:rotate(90deg)}
+.rn-lrun.open:is(.v2-run *)>.rn-lrb .rn-chev{transform:rotate(90deg)}
 .rn-rd:is(.v2-run *){padding:2px 2px 16px;animation:rnfade .18s ease both}
 .rn-rs:is(.v2-run *){display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:10px;padding:7px 0;font-size:14px}
 .rn-rs:is(.v2-run *) .rn-sn{padding-left:2px}
@@ -387,5 +387,22 @@ button.rn-smk.ag:hover:is(.v2-run *){background:var(--hover)}
   .rn-lr.rn-kept:is(.v2-run *){grid-template-columns:18px minmax(0,1fr)}
   .rn-lm:is(.v2-run *) .rn-kind{text-align:left}
   /* the board names its own area for this arrow, which here would add a column */
-  .rn-lrb:is(.v2-run *) .rn-chev{grid-area:auto}
+  .rn-lrb:is(.v2-run *) .rn-chev,.rn-rs:is(.v2-run *) .rn-chev{grid-area:auto}
 }
+button.rn-rs:is(.v2-run *){width:100%;text-align:left;border-radius:8px}
+button.rn-rs:hover:is(.v2-run *){background:var(--hover)}
+.rn-rs:is(.v2-run *) .rn-chev{align-self:center}
+.rn-rs[aria-expanded=true]:is(.v2-run *) .rn-chev{transform:rotate(90deg)}
+.rn-io:is(.v2-run *){display:flex;flex-direction:column;gap:3px;margin:0 0 8px 32px;font-size:13.5px;color:var(--ink2);overflow-wrap:anywhere;white-space:pre-wrap}
+.rn-io:is(.v2-run *) b{font-weight:600}
+.rn-iok:is(.v2-run *){color:var(--ink3);font-size:12.5px;padding-top:6px}
+.rn-rd:is(.v2-run *) .rn-acts{flex-wrap:wrap}
+button.rn-lr.rn-kept:is(.v2-run *){width:100%;text-align:left;border-radius:8px}
+button.rn-lr.rn-kept:hover:is(.v2-run *){background:var(--hover)}
+.rn-se:is(.v2-run *){display:flex;flex-direction:column;gap:10px;margin:4px 0 12px 32px;max-width:560px}
+.rn-sef:is(.v2-run *){display:flex;flex-direction:column;gap:4px;font-size:13.5px;color:var(--ink2)}
+.rn-sef:is(.v2-run *) .rn-inp{font:inherit;font-size:14.5px;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:8px;padding:7px 10px;width:100%;box-sizing:border-box;resize:vertical}
+.rn-sefix:is(.v2-run *){overflow-wrap:anywhere}
+.rn-se:is(.v2-run *) .rn-acts{padding-top:0}
+.rn-draft:is(.v2-run *){display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0 0 10px;font-size:14px}
+.rn-draft:is(.v2-run *) .rn-acts{padding-top:0}

@@ -74,3 +74,9 @@ test("a flow with no steps says so, and an unknown trigger or step is named by i
     "Then odd",
   ]);
 });
+
+test("a job on a schedule says when, in words", () => {
+  const on = (cron: string) => describeFlow({ triggers: [{ key: "schedule", config: { cron } }], nodes: [] })[0];
+  assert.equal(on("3 10 * * *"), "Every day at 10:03 am");
+  assert.equal(on("0 8 * * 1"), "Every Monday at 8 am");
+});

@@ -1,5 +1,5 @@
 {
-  "code": 7443,
+  "code": 7444,
   "measuredOn": "2026-12-26",
   "history": [
     { "code": 6307, "reason": "baseline measured on v2 at 08de8e6709, before the kernel gains the door" },
@@ -57,6 +57,7 @@
     { "code": 7427, "reason": "an agent kept private to one person, such as their Chief of Staff, reaches their own things, so only that person or the agent changes what is in its folder, whatever a grant says (authorize/index.ts, snapshot.ts setPrivate)" },
     { "code": 7435, "reason": "a company automation posts in a channel only while the person it belongs to now is neither suspended nor a guest; the service keeps its first owner, so the host is asked whose it is today (authorize/index.ts ownerWorksHere, snapshot.ts automationOwnerOf)" },
     { "code": 7436, "reason": "one line in the guest table: a guest never asks where a talk starts in a chat (chat.talk), only the engine does" },
-    { "code": 7443, "reason": "without a license a person may still finish, dismiss or cancel a task and pause an automation: which of these a call is stands in what was asked, not in its name (license/rule.ts onlyEnds)" }
+    { "code": 7443, "reason": "without a license a person may still finish, dismiss or cancel a task and pause an automation: which of these a call is stands in what was asked, not in its name (license/rule.ts onlyEnds)" },
+    { "code": 7444, "reason": "a thread for a job typed on Home (chat.own_thread) is asked by the engine only: one line in the guest table says a guest never may" }
   ]
 }

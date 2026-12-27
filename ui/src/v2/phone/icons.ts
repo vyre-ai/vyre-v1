@@ -1,8 +1,11 @@
 // The phone's icons: 20 by 20, one stroke, drawn from the prototype.
+import { HUDDLE_PATHS } from '../faces/huddle.ts';
+
 const P = (d: string, w = 1.7): string =>
   `<svg class="ic" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 
 export const I = {
+  huddle: `<svg class="ic" viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd" aria-hidden="true">${HUDDLE_PATHS.map((d) => `<path d="${d}"/>`).join("")}</svg>`,
   more: '<svg class="ic" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>',
   back: P('<path d="M12 4.5L6.5 10l5.5 5.5"/>'),
   chev: P('<path d="M7.5 4.5L13 10l-5.5 5.5"/>'),

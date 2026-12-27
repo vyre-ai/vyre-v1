@@ -2,6 +2,7 @@
 // a runtime that is not told of every change (a reply that has arrived must show without a reload). One that is told looks once more after opening, for what came while the page was still
 // connecting, and then only after the helpers while something works and after a reply shown as being written. Returns what to call to stop listening.
 import { VIEWING_MS, keepViewing } from "./opened.ts";
+import { ifShut, isShut } from "../provider/shut.ts";
 import type { SurfaceCtx } from "../surface.ts";
 import type { Crew } from "./queries.ts";
 
@@ -20,6 +21,8 @@ export interface Heard {
   threads(v: unknown[]): void;
   /** a guest is never told who is helping: the server refuses it, so it is not asked */
   guest: boolean;
+  /** the server no longer lets this person read the chat */
+  shut(): void;
 }
 
 export function watchThread(ctx: SurfaceCtx, list: { name: string; input: unknown }, id: string, ok: () => boolean, h: Heard): (() => void)[] {
@@ -39,12 +42,16 @@ export function watchThread(ctx: SurfaceCtx, list: { name: string; input: unknow
   let stopped = false;
   let cancel = (): void => undefined;
   let looked = false;
+  const refused = (e: unknown): void =>
+    ifShut(e, () => ctx.data.get("room.thread", { thread: id }), () => {
+      if (!stopped && ok()) h.shut();
+    });
   const tick = (): void => {
     cancel = ctx.later(POLL_MS, () => {
       if (stopped || !ok()) return;
       if (looked && ctx.data.follows) {
         if (h.busy()) void readCrew();
-        if (writing) void ctx.data.get("room.live", { thread: id }).then((l) => !stopped && ok() && l && live(l), () => undefined);
+        if (writing) void ctx.data.get("room.live", { thread: id }).then((l) => !stopped && ok() && l && live(l), refused);
         tick();
         return;
       }
@@ -59,12 +66,12 @@ export function watchThread(ctx: SurfaceCtx, list: { name: string; input: unknow
     });
   };
   tick();
-  const still = h.guest ? (): void => undefined : keepViewing(async () => { if (ok()) await ctx.data.act("room.viewing", { thread: id }); }, (ms, fn) => ctx.later(ms, fn));
+  const still = h.guest ? (): void => undefined : keepViewing(async () => { if (ok()) await ctx.data.act("room.viewing", { thread: id }).catch(refused); }, (ms, fn) => ctx.later(ms, fn));
   return [
     () => stream.close(),
     ctx.data.watch("room.live", { thread: id }, (v) => ok() && live(v)),
     ...(h.guest ? [] : [ctx.data.watch("room.crew", { thread: id }, crew)]),
-    ctx.data.watch("room.thread", { thread: id }, (v) => ok() && h.view(v)),
+    ctx.data.watch("room.thread", { thread: id }, (v) => ok() && (isShut(v) ? h.shut() : h.view(v))),
     ctx.data.watch(list.name, list.input, (v) => ok() && Array.isArray(v) && h.threads(v)),
     () => {
       stopped = true;

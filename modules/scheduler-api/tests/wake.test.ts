@@ -1181,6 +1181,12 @@ test("a routine has one wake: a second for the same routine is refused, whoever 
     (await h.call("scheduler.schedule", wake({ ...own, idempotencyKey: "k1" }), host)).scheduleId,
     first.scheduleId,
   );
+  assert.equal(
+    (await h.call("scheduler.schedule", wake({ ...own, idempotencyKey: "k1" }), alice, undefined, "agents.routine.save"))
+      .scheduleId,
+    first.scheduleId,
+    "the clock's key belongs to the routine, whoever saves it",
+  );
   assert.ok(
     (await h.call("scheduler.schedule", wake({ owner: { kind: "agent_routine", id: "rtn_two" } }), host)).scheduleId,
     "another routine is another wake",

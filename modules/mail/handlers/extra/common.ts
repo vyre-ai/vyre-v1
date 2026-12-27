@@ -16,6 +16,7 @@ import {
 } from "../../projections.ts";
 import { ensureCleanup, noteRemovedDuplicate, oweProviderRouteDelete } from "../cleanup.ts";
 import type { MailCtx, Party, Row } from "../../projections.ts";
+import { ownKey } from "../../../../lib/own-key.ts";
 
 const EXTRA_SQL = `
 -- The provider's own id for an inbound route (Mailgun route id). Resend routes need none: MX on the domain does the work.
@@ -186,13 +187,13 @@ export function preconditionFailed(ctx: MailCtx, message: string): never {
 export function idemRef(ctx: MailCtx, key: unknown, kind: string): string | null {
   if (typeof key !== "string" || key.length === 0) bad(ctx, "Idempotency key is required.");
   return strOrNull(
-    first(ctx.db.all(`SELECT "refId" FROM mail_idem WHERE "idemKey" = ? AND kind = ?`, key, kind)),
+    first(ctx.db.all(`SELECT "refId" FROM mail_idem WHERE "idemKey" = ? AND kind = ?`, ownKey(ctx, key), kind)),
     "refId",
   );
 }
 
 export function rememberIdem(ctx: MailCtx, key: string, kind: string, refId: string): void {
-  ctx.db.run(`INSERT OR IGNORE INTO mail_idem ("idemKey", kind, "refId") VALUES (?, ?, ?)`, key, kind, refId);
+  ctx.db.run(`INSERT OR IGNORE INTO mail_idem ("idemKey", kind, "refId") VALUES (?, ?, ?)`, ownKey(ctx, key), kind, refId);
 }
 
 // ---- message rows

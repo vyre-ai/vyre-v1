@@ -1,6 +1,7 @@
 // The turn context builder (CHAT-DESIGN "The turn"): before each turn it asks the capabilities that know, as the person who is asking, and puts the answers in one ordered context
 // (agent/src/turn-engine/context.ts). Every read runs as the asker, so a thing the asker may not see never reaches the agent through here. Every read is also optional: a capability that is
 // slow, off or refuses leaves its section out and the turn goes on. Nothing in the context is a secret value; the Vault appears by item name only.
+import { AUTOMATION } from "./filled-by.ts";
 import { meantToDo } from "../../agent/src/tools/old-names.ts";
 import { frameCode, labelFrame, nameTag } from "../../lib/helper-result.ts";
 import { readFileSync, readdirSync, existsSync } from "node:fs";
@@ -595,6 +596,7 @@ function turnBuilder(d: ContextDeps, cache: ReadCache, chat: string, lookUp: Cal
         });
       }
     }
+    map[AUTOMATION] = "An automation"; // words an agent put into an automation, posted in a person's name
     map["svc_host"] = "Vyre"; // the server's own lines in a thread (a nudge, an escalation) read as Vyre
     return map;
   }
@@ -1250,10 +1252,10 @@ function turnBuilder(d: ContextDeps, cache: ReadCache, chat: string, lookUp: Cal
         (m): RoomMessage => ({
           messageId: str(m["messageId"]) ?? "",
           threadSeq: Number(m["threadSeq"] ?? 0),
-          author: {
-            kind: String((m["author"] as Obj | undefined)?.["kind"] ?? ""),
-            id: str((m["author"] as Obj | undefined)?.["id"]) ?? "",
-          },
+          author:
+            str(m["filledBy"]) === undefined
+              ? { kind: String((m["author"] as Obj | undefined)?.["kind"] ?? ""), id: str((m["author"] as Obj | undefined)?.["id"]) ?? "" }
+              : { kind: "agent", id: AUTOMATION },
           kind: str(m["kind"]) ?? "text",
           body: str(m["body"]) ?? "",
           createdAt: Number(m["createdAt"] ?? 0),
@@ -1275,7 +1277,7 @@ function turnBuilder(d: ContextDeps, cache: ReadCache, chat: string, lookUp: Cal
         isThread: inRoom ? false : isThread,
         zone: zoneName,
         nameOf: who,
-        isAgent: (id) => id.startsWith("agt_") || agentIds.has(id),
+        isAgent: (id) => id.startsWith("agt_") || id === AUTOMATION || agentIds.has(id),
       });
       const stored = d.digests?.get(roomId, agentId);
       const digestText = stored && stored.upToSeq > 0 ? stored : undefined;

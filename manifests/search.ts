@@ -22,6 +22,7 @@ const kind = t.enm(
   "note",
   "goal",
   "project",
+  "post",
 );
 const hit = t.obj({
   kind,
@@ -64,7 +65,7 @@ export default defineManifest({
   capabilities: [
     read(
       "search.query",
-      "Search all the caller may see: people, agents, chats, inbox, records, files, folders, automations, apps, settings, memory, notes, goals, projects",
+      "Search everything the caller may see, Forum posts too",
       {
         in: {
           q: t.str(),

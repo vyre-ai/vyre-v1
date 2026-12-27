@@ -1,5 +1,6 @@
 // The reply being written in the open chat of the phone, and the Stop button beside the message box. What is heard and what is said of it are the computer chat's own (room/turns.ts,
 // room/work.ts). The chat on screen is redrawn by changing only what changed, so a button held while words arrive still does its job.
+import { ifShut } from '../provider/shut.ts';
 import { esc } from '../esc.ts';
 import { morph } from '../morph.ts';
 import { atEnd } from '../room/atend.ts';
@@ -25,6 +26,8 @@ export interface WritingHost {
   shown(): Thread | null;
   show(t: Thread): void;
   refused(why: string): void;
+  /** the server no longer lets this person read the chat */
+  shut(): void;
   /** Which agent is writing in the chat on screen, "" for none: told only when it changes. */
   working(by: string): void;
 }
@@ -184,7 +187,14 @@ export function createWriting(el: HTMLElement, host: WritingHost): Writing {
             if (v) read(v);
             tick();
           },
-          () => here() && tick(),
+          (e: unknown) => {
+            if (!here()) return;
+            const was = host.shown();
+            if (was) ifShut(e, () => ctx.data.get('phone.thread', { id: `${was.project.id}:${thread}` }), () => {
+              if (here()) host.shut();
+            });
+            tick();
+          },
         );
       });
     };

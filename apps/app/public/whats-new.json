@@ -1,11 +1,11 @@
 {
-  "version": "2.0.1-beta.15",
+  "version": "2.0.1-beta.16",
   "lines": [
     "This is a beta: an early version, with changes that are still being tested.",
-    "Edit text, notes and code files on the file page, and Undo brings the old words back.",
-    "Pressing a project on Home or in search opens the project.",
-    "On a phone, the plus now adds files to a message.",
-    "Sending in a chat no longer also sends the words waiting on Home.",
-    "Rename or archive a project from the menu of its chat."
+    "Type / in a message box to see your skills.",
+    "A job typed on Home now gets a chat thread of its own.",
+    "Change the cells of an Excel or CSV file on its page.",
+    "Export a table from Data to a CSV file.",
+    "Read and change what each role on your Team may do."
   ]
 }

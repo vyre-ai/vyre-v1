@@ -85,6 +85,8 @@ export interface IncomingMessage {
   minutes?: number | undefined;
   /** Keep the message in the chat's record but wake nobody: a helper's result while the others still work (the lead answers once, after the last one). */
   hold?: boolean | undefined;
+  /** Words typed on Home, or the job they became (home-turn.ts). */
+  about?: string | undefined;
 }
 
 export interface StoredMessage {
@@ -221,7 +223,15 @@ export interface StoppedBy {
 export type EngineEvent =
   | { type: "message.received"; threadId: string; messageId: string; threadSeq: number; authorId: string }
   /** A message is for an outside agent. Nothing runs here; it picks the message up when it next asks. */
-  | { type: "agent.outside_asked"; threadId: string; messageId: string; agentId: string; asker: string; body: string }
+  | {
+      type: "agent.outside_asked";
+      threadId: string;
+      messageId: string;
+      agentId: string;
+      asker: string;
+      /** The person the work is for, when they did not write the message themselves. */ job?: string;
+      body: string;
+    }
   /** a routine's turn was folded into a parked turn: it did not run, and its run ends the way the parked turn failed (the routine counts it, so one that cannot run ever pauses itself) */
   | {
       type: "routine.folded";

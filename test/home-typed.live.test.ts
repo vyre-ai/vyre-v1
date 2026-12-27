@@ -1,5 +1,5 @@
 // What a person types on Home is their own order, exactly like the same words typed in the chat: the message goes out and no card asks for it again. But Home does not show the older talk, so a plain yes
-// there says yes to nothing that was offered in it. A booted server, with a stand-in for the AI.
+// there says yes to nothing that was offered in it. An order from Home is done in its own thread. A booted server, with a stand-in for the AI.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { boot, connect, scriptedModel, seededDir, waitFor } from "./support/live.ts";
@@ -44,8 +44,10 @@ for (const c of cases)
       const { threadId } = (await did("threads.main", { agentId })).thread;
       const says = async (words: string): Promise<true | null> => {
         await d.hooks?.pump?.();
-        const { messages } = (await did("chat.messages.list", { threadId })) as { messages: { body?: string }[] };
-        return messages.some((m) => m.body === words) || null;
+        const jobs = (await did("threads.list", { parentThreadId: threadId })).threads as { threadId: string }[];
+        const places = c.from === "home" && words === SENT ? jobs.map((t) => t.threadId) : [threadId];
+        const read = await Promise.all(places.map((id) => did("chat.messages.list", { threadId: id })));
+        return read.some((x) => (x.messages as { body?: string }[]).some((m) => m.body === words)) || null;
       };
       if (c.offered) {
         await did("chat.post", { threadId, body: "Any news?" });

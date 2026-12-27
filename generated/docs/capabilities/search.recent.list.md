@@ -25,7 +25,7 @@ Recent items before typing (opened and edited by the caller)
 
 ```ts
 type In = {
-  types?: Array<"person" | "agent" | "chat" | "inbox" | "record" | "file" | "folder" | "automation" | "app" | "setting" | "memory" | "task" | "channel" | "note" | "goal" | "project">;
+  types?: Array<"person" | "agent" | "chat" | "inbox" | "record" | "file" | "folder" | "automation" | "app" | "setting" | "memory" | "task" | "channel" | "note" | "goal" | "project" | "post">;
   limit?: number;
 };
 ```
@@ -35,7 +35,7 @@ type In = {
 ```ts
 type Out = {
   hits: Array<{
-      kind: "person" | "agent" | "chat" | "inbox" | "record" | "file" | "folder" | "automation" | "app" | "setting" | "memory" | "task" | "channel" | "note" | "goal" | "project";
+      kind: "person" | "agent" | "chat" | "inbox" | "record" | "file" | "folder" | "automation" | "app" | "setting" | "memory" | "task" | "channel" | "note" | "goal" | "project" | "post";
       id: string;
       title: string;
       recordType?: string;

@@ -8709,7 +8709,7 @@
     {
       "deferred": false,
       "name": "search_query",
-      "summary": "Search all the caller may see: people, agents, chats, inbox, records, files, folders, automations, apps, settings, memory, notes, goals, projects",
+      "summary": "Search everything the caller may see, Forum posts too",
       "toolset": "meta"
     },
     {

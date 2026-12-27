@@ -80,7 +80,7 @@ function parseTag(open: string, inner: string): Found {
 export function pressables(el: FakeEl): Found[] {
   const out: Found[] = [];
   for (const m of el.innerHTML.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g)) out.push(parseTag("<button" + m[1] + ">", m[2]!));
-  for (const m of el.innerHTML.matchAll(/<input\b([^>]*)>/g)) out.push(parseTag("<input" + m[1] + ">", ""));
+  for (const m of el.innerHTML.matchAll(/<(?:input|textarea)\b([^>]*)>/g)) out.push(parseTag("<input" + m[1] + ">", ""));
   return out;
 }
 

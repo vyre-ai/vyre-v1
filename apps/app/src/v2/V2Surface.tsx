@@ -118,6 +118,7 @@ export function V2Surface(props: V2SurfaceProps): ReactElement {
         registry: p.registry ?? appRegistry,
         ...(client && rt?.fetchBlobUrl ? { blobUrl: rt.fetchBlobUrl } : {}),
         ...(client && rt?.putBlob ? { putBlob: rt.putBlob } : {}),
+        ...(client && rt ? { may: (perm: string) => (rt.permissions ? rt.permissions.has(perm) : rt.plainRole !== true) } : {}),
         ...(client && rt ? { older: createOlder({ kind: rt.space.kind, permissions: rt.permissions, plain: rt.plainRole }) } : {}),
         allowStart: false,
         ...(talk.current ? { voiceSetup: (only?: "space") => talk.current?.setup(only) ?? Promise.resolve(false) } : {}),

@@ -1,4 +1,5 @@
 /* The Automations list. Ported from the approved prototype; colours come from tokens.css. */
+@import "../file-box.css";
 .v2-autos {
   container-type: inline-size;
   min-height: 100%;
@@ -52,3 +53,7 @@
   .v2-autos .tk { width:84px; }
   .v2-autos h1 { font-size:22px; line-height:30px; }
 }
+/* the page's own box stays at the foot of a phone, also while the list moves under it */
+.v2-autos.boxed { display:flex; flex-direction:column; }
+.v2-autos.boxed > .col { width:100%; flex:1 0 auto; padding-bottom:16px; }
+.v2-autos.boxed > .vbox { position:sticky; bottom:12px; }

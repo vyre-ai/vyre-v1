@@ -321,6 +321,13 @@ export function proposedIn(agentBody: string): Asked[] {
 export const isExact = (target: string): boolean =>
   /^[\w.+-]+@[\w-]+(?:\.[\w-]+)+$/.test(target) || /^\+\d{7,}$/.test(target) || /^usr_[\w-]+$/.test(target);
 
+const OFF = new RegExp(
+  String.raw`(?<![\p{L}\p{N}])(?:stop|stopp|cancel|abort|halt|hold|wait|pause|undo|forget|never\s?mind|leave it|changed my mind|no|not|none|nobody|nothing|never|without|dont|cannot|\p{L}+n['’]t|nein|nicht|kein|keine|niemand|warte|non|pas|arr[eê]te[zr]?|annule[zr]?|attends|attendez|nunca|jam[aá]s|nadie|detente|cancela|espera|n[aã]o|ningu[eé]m|niet|niets|geen|wacht|nie|basta|ferma|aspetta)(?![\p{L}\p{N}])`,
+  "iu",
+);
+/** Words that may say "stop, do not do it". They reach the jobs already running for this chat, so an ordinary next message must not count; one that only sounds like a stop costs one question. */
+export const callsOff = (body: string): boolean => OFF.test(ownWords(body));
+
 /** Whom the person no longer wants reached in any of their chats: the addresses after a "stop", "don't" or "not". It may take back too much, never too little. */
 export function stoppedIn(body: string): string[] {
   const targets = new Set<string>();

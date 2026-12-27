@@ -3,6 +3,7 @@ import { headFor, colleagueOf } from "./model.ts";
 import type { Composer, ProjectInfo, RoomHead, Thread } from "./queries.ts";
 import type { RoomState } from "./view.ts";
 import type { SurfaceData } from "../surface.ts";
+import { refusesMe } from "../provider/shut.ts";
 import { deviceZone, offsetMinAt } from "../../../../lib/zones.ts";
 
 const obj = (x: unknown): Record<string, unknown> => (x && typeof x === "object" ? (x as Record<string, unknown>) : {});
@@ -21,8 +22,10 @@ export async function loadProject(data: SurfaceData, id: string): Promise<Projec
   if (projectId.startsWith("gol_")) return null;
   const record = obj(await ask(data, "room.record", { projectId }));
   if (!str(record["name"])) return null;
+  // a project open to the whole company still reads for somebody taken out of its main chat: only the chat says so
+  let shut = false;
   const [channel, team, files] = await Promise.all([
-    str(record["channelId"]) ? ask(data, "room.channel", { channelId: record["channelId"] }) : null,
+    str(record["channelId"]) ? data.get("room.channel", { channelId: record["channelId"] }).catch((e: unknown) => ((shut = refusesMe(e)), null)) : null,
     ask(data, "room.team", { projectId }),
     str(record["folderId"]) ? ask(data, "room.filecount", { folderId: record["folderId"] }) : null,
   ]);
@@ -36,6 +39,7 @@ export async function loadProject(data: SurfaceData, id: string): Promise<Projec
     lead,
     team: lead && !agents.includes(lead) ? [lead, ...agents] : agents,
     files: typeof files === "number" ? files : null,
+    ...(shut ? { shut: true as const } : {}),
     ...(str(record["folderId"]) ? { folderId: str(record["folderId"]) } : {}),
   };
 }

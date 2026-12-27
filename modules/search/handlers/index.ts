@@ -439,7 +439,8 @@ const fileSource: Source = async (ctx, id) => {
     const p = text(fo?.folder?.["path"]);
     if (p) path = `${p.replace(/\/$/, "")}/${name}`;
   }
-  const textual = TEXTUAL.has(text(f["kind"]));
+  // a CSV is listed as a spreadsheet and is still plain words
+  const textual = TEXTUAL.has(text(f["kind"])) || text(f["mime"]).startsWith("text/");
   let body = "";
   if (textual) {
     const r = await read<{ text?: string }>(ctx, "files.read", { fileId: id, as: "text", length: 20_000 });

@@ -46,16 +46,21 @@ export async function withHome(change: (h: Home) => void, over: Record<string, u
     const data = x.createSampleProvider({ ...(x.sample as object), ...o });
     const get = data.get.bind(data);
     (data as { get: unknown }).get = async (q: string, i?: unknown) => {
+      const no = (o[q] as { refused?: string } | undefined)?.refused; // an answer the server will not give this person
+      if (no) throw Object.assign(new Error('refused'), { code: no });
       const h = (await get(q, i)) as Home;
       if (q === 'phone.home') fn(h); // the test changes Home only; the other answers have their own shapes
       return h;
     };
     const watch = data.watch.bind(data);
+    // a test says what the server says next: the provider itself, and what each watch hands to
+    const on_ = ((window as unknown as { __on: Record<string, unknown> }).__on = {} as Record<string, unknown>);
+    (window as unknown as { __data: unknown }).__data = data;
     (data as { watch: unknown }).watch = (q: string, i: unknown, on: (v: unknown) => void) =>
-      watch(q, i, (v: unknown) => {
+      watch(q, i, (on_[q] = on, (v: unknown) => {
         if (q === 'phone.home') fn(v as Home);
         on(v);
-      });
+      }));
     (window as unknown as { __ev: Ev[] }).__ev = [];
     // what the phone's own chooser would hand back, and every write, so a test can see and refuse them
     const w = window as unknown as { __pick: string[]; __acts: Array<{ name: string; input: { text?: string; files?: File[] } }>; __fail?: string; __id?: string };

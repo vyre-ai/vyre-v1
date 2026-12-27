@@ -18,7 +18,7 @@ export interface ChatFacts {
   /** People who could be added. */
   others: Who[];
   /** Set for a chat that belongs to a project: adding here adds to the project, so `add` is who is not in it yet, people first and then agents, and empty for someone who may not manage it. */
-  project?: { id: string; add: Who[]; /** Whether I manage it, so may rename and archive it. */ manage?: true; /** Its own name and record, read for someone who manages it. */ name?: string; recordId?: string };
+  project?: { id: string; add: Who[]; /** Whether I manage it, so may rename and archive it. */ manage?: true; /** Its own name and record, read for someone who manages it. */ name?: string; recordId?: string; /** The whole company can open it. */ open?: true; lead?: string };
 }
 
 export type ChatAct = 'rename' | 'add' | 'remove' | 'archive' | 'delete' | 'leave' | 'join' | 'closechannel' | 'renameproject' | 'archiveproject';
@@ -37,7 +37,7 @@ export interface Call {
 const ADD_PROJECT = 'Add people and agents';
 
 export function factsOf(row: unknown, who: { me: string; names: Record<string, string>; closed?: readonly string[] }): ChatFacts {
-  const t = (row ?? {}) as { threadId?: string; channelId?: string; kind?: string; title?: string; members?: { kind: string; id: string }[]; mayManage?: boolean; project?: { id: string; members: string[]; mayAdd: boolean; name?: string; recordId?: string } };
+  const t = (row ?? {}) as { threadId?: string; channelId?: string; kind?: string; title?: string; members?: { kind: string; id: string }[]; mayManage?: boolean; project?: { id: string; members: string[]; mayAdd: boolean; name?: string; recordId?: string; open?: boolean; lead?: string } };
   const members = (t.members ?? []).filter((m) => m.kind === 'person').map((m) => m.id);
   const named = (id: string): Who => ({ id, name: whoName(id, who.names[id]) });
   const pool = Object.keys(who.names).filter((id) => id.startsWith('usr_') && id !== who.me);
@@ -54,7 +54,7 @@ export function factsOf(row: unknown, who: { me: string; names: Record<string, s
     mayManage: t.mayManage !== false,
     people: members.filter((id) => id !== who.me).map(named),
     others: listed(pool.filter((id) => !members.includes(id))),
-    ...(p ? { project: { id: p.id, add: p.mayAdd ? [...outside(pool), ...outside(agents)] : [], ...(p.mayAdd ? { manage: true as const } : {}), ...(p.recordId ? { name: p.name ?? '', recordId: p.recordId } : {}) } } : {}),
+    ...(p ? { project: { id: p.id, add: p.mayAdd ? [...outside(pool), ...outside(agents)] : [], ...(p.mayAdd ? { manage: true as const } : {}), ...(p.recordId ? { name: p.name ?? '', recordId: p.recordId } : {}), ...(p.open ? { open: true as const } : {}), ...(p.lead ? { lead: p.lead } : {}) } } : {}),
   };
 }
 
@@ -122,8 +122,16 @@ export function pickFor(k: ChatAct, f: ChatFacts): { title: string; words: strin
   return null;
 }
 
+export interface Done {
+  words: string;
+  closes: boolean;
+  undo?: Call;
+  /** One more press offered with the news, and what is said once it worked. */
+  then?: { label: string; words: string; call: Call };
+}
+
 /** What the menu says after it worked; `closes` when the chat on screen is no longer one I am looking at. */
-export function doneFor(k: ChatAct, f: ChatFacts): { words: string; closes: boolean; undo?: Call } {
+export function doneFor(k: ChatAct, f: ChatFacts, value = ''): Done {
   const thread = { threadId: f.threadId };
   const ch = { channelId: f.channelId };
   switch (k) {
@@ -143,8 +151,13 @@ export function doneFor(k: ChatAct, f: ChatFacts): { words: string; closes: bool
       return { words: 'You joined.', closes: false };
     case 'add':
       return { words: f.project ? 'Added to the project.' : 'Added.', closes: false };
-    case 'remove':
-      return { words: 'Removed.', closes: false };
+    case 'remove': {
+      const p = f.project;
+      // only the project's main chat takes somebody off the project, and its Lead stays on it (modules/projects/handlers/follow-chat.ts)
+      if (!f.channelId || !p?.open || !p.recordId || p.lead === value) return { words: 'Removed.', closes: false };
+      const limit: Call = { act: 'limitProject', input: { resource: { type: 'record', id: p.recordId }, audience: 'added' } };
+      return { words: 'Removed. They can still open the project, but not its chat.', closes: false, then: { label: 'Limit to added people', words: 'Only added people can open it now.', call: limit } };
+    }
     default:
       return { words: 'Renamed.', closes: false };
   }

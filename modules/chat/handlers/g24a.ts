@@ -35,6 +35,7 @@ import { markRenamed } from "./title-state.ts";
 import { linkProject, mustSeePlace, projectFor, setProjectOf } from "./link.ts";
 import { listWithState } from "./line.ts";
 import { letGuestIn } from "./guest-in.ts";
+import { notHere, refuseGone } from "./still-here.ts";
 import { closingBy, markDone, reopenThread } from "./done.ts";
 import type { Closing } from "./done.ts";
 import { grantsOf, leaveThreads, revokeGrants, shareOwnedWith, trashOwned } from "./owned.ts";
@@ -468,6 +469,7 @@ async function membersAddAs(
       mentionedIn: input.mentionedIn,
       personId: input.personId,
     });
+  if (input.personId !== asker) refuseGone(ctx, await notHere(ctx, [input.personId]));
   // a guest added to a channel gets the access with it, and reads from now on unless earlier messages were asked for
   const guest =
     t.kind === "channel" && t.channelId !== undefined

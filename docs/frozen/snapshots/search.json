@@ -2,17 +2,17 @@
   "module": "search",
   "capabilities": {
     "search.actions.list@1": "0ed5c573188c36f7b733b4dfb026a3fe40af57e2427da58761509b02ba8babce",
-    "search.ask@1": "5827e800232adabb1c5940ad87752491ea143cc7fd13ae66b36b1a1eec25e316",
+    "search.ask@1": "abafc95422528663ed686094033f4c108bf8cdace39454e90ac107c9e9d403e1",
     "search.embed.run@1": "1b0b70fb1465beaa68547278e7fc89f8ca658c9f78d31fa16aebab5534656615",
     "search.health@1": "414368c1820b7060f0247e48977d485acca69e6d70531db62d06c2f11e145c0a",
     "search.index.apply@1": "bfb919b93fa2f7f15898ac4f3426e4eea3bcff029bf702ae3c8a8fb222b4b747",
     "search.index.rebuild@1": "51d16532ca837066a12fcba45aac3d2358e1ed46506af3ef4abe0aff756843b5",
     "search.index.stats@1": "5d5ce77524df26b6f77725c03025524ba5ddb529ae7f2640a247039d0ed3a45e",
-    "search.query@1": "605e57951809ad326d099c88f2ded6e9669360129e1a68e561120c5065e06cbd",
-    "search.recent.list@1": "96c53e89da5ad946e141b789fe26db5a548c3b5d786982a645912ffe4d7d57e2",
-    "search.recent.record@1": "2974acff7efa10d8a55f9e9b2e7d2ba0464094ba39fa8108f9f1aebe743efae8",
-    "search.related@1": "2470639b82c585da360b47f60c5a688f5692ebef8d77a619a222163363a9e8c9",
-    "search.resolve@1": "769d5fc238a538a4248920b9f69e52e0d026e60ed582996a5c59cb992bc08693"
+    "search.query@1": "b08fe054228b3ec966955a5bebc5443b63be3b9545718d1e1e9ef693b8105a2f",
+    "search.recent.list@1": "f27743cc706edaa8adfb454dc66d9c37d2ad48b99e279d70c9dcf7d8a846cd8d",
+    "search.recent.record@1": "289161ac4cc454c8ef0bd7bf673e90ddc848192c213dbeb256bf2b6a001deda7",
+    "search.related@1": "00ca949a906f7ea254e0b2c8b494a15b9faf0f1b54a35b68f54dc87fbbaa8dbb",
+    "search.resolve@1": "b7f49c6c5e868c0042c8a8e943ef33bbb91b4917051e24b3668fb84dbd05c57e"
   },
   "events": {
     "search.reindexed": "9337ab987e7969298735166a1afaf2705bae0aa16d9efd59a7e3a981101e4f03"

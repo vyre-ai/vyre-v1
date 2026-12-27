@@ -159,7 +159,7 @@ export function flushSeats(handler: Handler): Handler {
 
 /** Wrap a capability that can change a thread's reach, project or seats: when it has done its work, the door is told. One thread for the ones that name one, every thread for the bulk ones. */
 export function toldToTheDoor(handler: Handler, bulk = false): Handler {
-  return async (ctx, input) => {
+  const wrapped: Handler & { inner?: Handler } = async (ctx, input) => {
     const out = await handler(ctx, input);
     if (bulk) {
       await syncAllDoors(ctx);
@@ -171,4 +171,6 @@ export function toldToTheDoor(handler: Handler, bulk = false): Handler {
       if (id !== undefined) await syncDoor(ctx, id);
     return out;
   };
+  wrapped.inner = handler;
+  return wrapped;
 }

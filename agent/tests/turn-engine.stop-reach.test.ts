@@ -217,3 +217,148 @@ test("stop and send with a message cancels only what the caller may reach: a gue
     assert.equal(engine.turns("T").find((t) => t.agentId === "nova")?.state, "cancelled");
   }
 });
+
+/** The agents that had a turn for this message, one entry for each turn. */
+const readBy = (e: ReturnType<typeof createTurnEngine>, messageId: string): string[] =>
+  e.queue("T").filter((r) => r.messageId === messageId && r.state === "done").map((r) => r.agentId);
+
+/** Dex and Nova both work for Dana until their hold is opened. */
+async function bothWork() {
+  const hold = gate();
+  const p = scriptedProvider({
+    script: says,
+    beforeEvent: async (i, _e, spec) => {
+      if (i === 0 && p.sessions.filter((s) => s.spec.agent.id === spec.agent.id).length === 1) await hold.wait;
+    },
+  });
+  const engine = createTurnEngine({ holder: "host:s", openSession: p.openSession });
+  engine.openThread(thread());
+  engine.receive({ threadId: "T", author: person("dana"), mentions: [agent("dex")], body: "a" });
+  engine.receive({ threadId: "T", author: person("dana"), mentions: [agent("nova")], body: "b" });
+  await until(() => p.sessions.length === 2);
+  const states = (id: string) => engine.turns("T").filter((t) => t.agentId === id).map((t) => t.state);
+  return { engine, hold, states };
+}
+
+test("a waiting message sent now cuts only the agent it waits for: the other one works on", async () => {
+  const { engine, hold, states } = await bothWork();
+  const m = engine.receive({ threadId: "T", author: person("dana"), mentions: [agent("nova")], body: "blue instead" });
+  const out = await engine.interrupt("T", m.messageId, { id: "dana", kind: "person" });
+  assert.deepEqual(out.cancelled.map((x) => x.agentId), ["nova"]);
+  assert.equal(out.queued, true);
+  hold.open();
+  await engine.idle("T");
+  // Dex leads this chat, so Nova's answer may give it a turn of its own afterwards: what counts is that none of Dex's was cut
+  assert.deepEqual([states("dex")[0], states("dex").includes("cancelled")], ["completed", false], "Dex was not cut");
+  assert.deepEqual(states("nova"), ["cancelled", "completed"], "Nova stopped and read the message");
+  assert.deepEqual(readBy(engine, m.messageId), ["nova"], "Nova alone read it, once");
+});
+
+test("a message that waits for both, sent now, goes to both", async () => {
+  const { engine, hold, states } = await bothWork();
+  const m = engine.receive({ threadId: "T", author: person("dana"), body: "both of you: blue" });
+  assert.deepEqual([...m.responders].sort(), ["dex", "nova"], "it steers both");
+  const out = await engine.interrupt("T", m.messageId);
+  assert.deepEqual(out.cancelled.map((x) => x.agentId).sort(), ["dex", "nova"]);
+  hold.open();
+  await engine.idle("T");
+  assert.deepEqual(states("dex"), ["cancelled", "completed"]);
+  assert.deepEqual(states("nova"), ["cancelled", "completed"], "Nova is not left without the message it waited for");
+});
+
+test("sent now after it was taken back to be changed: nobody is cut and the old words are not read", async () => {
+  const { engine, hold, states } = await bothWork();
+  const m = engine.receive({ threadId: "T", author: person("dana"), mentions: [agent("nova")], body: "blue instead" });
+  assert.equal(engine.dropQueued("T", m.messageId), 1);
+  const out = await engine.interrupt("T", m.messageId);
+  assert.deepEqual([out.cancelled, out.queued], [[], false]);
+  hold.open();
+  await engine.idle("T");
+  assert.equal([...states("dex"), ...states("nova")].includes("cancelled"), false, "nobody was cut");
+  assert.deepEqual(readBy(engine, m.messageId), [], "nobody read it");
+});
+
+test("sent now, taken back, and sent now again: the old words stay unread", async () => {
+  const { engine, hold } = await bothWork();
+  const m = engine.receive({ threadId: "T", author: person("dana"), mentions: [agent("nova")], body: "blue instead" });
+  const pressed = engine.interrupt("T", m.messageId);
+  assert.equal(engine.dropQueued("T", m.messageId), 1, "it still waits for Nova to stop");
+  await pressed;
+  const out = await engine.interrupt("T", m.messageId);
+  assert.deepEqual([out.cancelled, out.queued], [[], false]);
+  hold.open();
+  await engine.idle("T");
+  assert.deepEqual(readBy(engine, m.messageId), [], "nobody read it");
+});
+
+test("a message whose turn was stopped can still be sent now again", async () => {
+  const { engine, hold } = await bothWork();
+  const b = engine.turns("T").find((t) => t.agentId === "nova")!;
+  const row = engine.queue("T").find((r) => r.agentId === "nova")!;
+  assert.equal(b.state, "running");
+  await engine.stop("T", { agentId: "nova" });
+  hold.open();
+  await engine.idle("T");
+  const out = await engine.interrupt("T", row.messageId!);
+  assert.equal(out.queued, true);
+  await engine.idle("T");
+  assert.equal(engine.queue("T").filter((r) => r.messageId === row.messageId && r.state === "done").length, 1);
+});
+
+test("sent now a moment too late, when its agent already reads it: nobody is cut and it is not read twice", async () => {
+  const hold = gate();
+  const p = scriptedProvider({
+    script: says,
+    beforeEvent: async (i) => {
+      if (i === 0) await hold.wait;
+    },
+  });
+  const engine = createTurnEngine({ holder: "host:s", openSession: p.openSession });
+  engine.openThread(thread());
+  engine.receive({ threadId: "T", author: person("dana"), mentions: [agent("dex")], body: "a" });
+  const m = engine.receive({ threadId: "T", author: person("dana"), mentions: [agent("nova")], body: "b" });
+  await until(() => p.sessions.length === 2);
+  const out = await engine.interrupt("T", m.messageId);
+  assert.deepEqual([out.cancelled, out.queued], [[], false]);
+  hold.open();
+  await engine.idle("T");
+  assert.equal(engine.turns("T").some((t) => t.state === "cancelled"), false);
+  assert.deepEqual(readBy(engine, m.messageId), ["nova"], "read once");
+});
+
+test("sent now after its agent has answered: the other agent works on and it is not read again", async () => {
+  const hold = gate();
+  const p = scriptedProvider({
+    script: says,
+    beforeEvent: async (i, _e, spec) => {
+      if (i === 0 && spec.agent.id === "dex") await hold.wait;
+    },
+  });
+  const engine = createTurnEngine({ holder: "host:s", openSession: p.openSession });
+  engine.openThread(thread());
+  engine.receive({ threadId: "T", author: person("dana"), mentions: [agent("dex")], body: "a" });
+  const m = engine.receive({ threadId: "T", author: person("dana"), mentions: [agent("nova")], body: "b" });
+  await until(() => readBy(engine, m.messageId).length === 1);
+  const out = await engine.interrupt("T", m.messageId);
+  assert.deepEqual([out.cancelled, out.queued], [[], false]);
+  hold.open();
+  await engine.idle("T");
+  assert.equal(engine.turns("T").some((t) => t.state === "cancelled"), false, "nobody was cut");
+  assert.deepEqual(readBy(engine, m.messageId), ["nova"], "read once");
+});
+
+test("sent now while its agent reads it together with a newer one: nobody is cut and neither is read twice", async () => {
+  const { engine, hold, states } = await bothWork();
+  const first = engine.receive({ threadId: "T", author: person("dana"), mentions: [agent("nova")], body: "one" });
+  const second = engine.receive({ threadId: "T", author: person("dana"), mentions: [agent("nova")], body: "two" });
+  const rowOf = (id: string) => engine.queue("T").find((r) => r.messageId === id)!;
+  await engine.stop("T", { agentId: "nova", keepQueued: true });
+  // the moment the two are taken together, before their turn runs
+  await until(() => rowOf(first.messageId).state === "consumed" && rowOf(second.messageId).state !== "queued");
+  const out = await engine.interrupt("T", first.messageId);
+  assert.deepEqual([out.cancelled, out.queued], [[], false]);
+  hold.open();
+  await engine.idle("T");
+  assert.equal(states("dex").includes("cancelled"), false, "Dex was not cut");
+  assert.equal(engine.queue("T").filter((r) => r.messageId === first.messageId).length, 1, "it was not put in the queue again");
+});

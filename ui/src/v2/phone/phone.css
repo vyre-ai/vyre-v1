@@ -20,7 +20,9 @@
 /* a long name stays on one line and ends in dots */
 .v2-phone .at-top .cap{min-width:0;padding:0 16px;grid-template-columns:minmax(0,1fr);align-content:center;text-align:center} .v2-phone .cap-t,.v2-phone .cap small{width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .v2-phone .ms-go{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px} .v2-phone .ms-go .hb-b,.v2-phone .gdl .hb-b{height:44px;border-radius:22px;padding:0 18px}
-.v2-phone .gdl{position:absolute;left:12px;right:12px;bottom:96px;z-index:3;display:flex;align-items:center;gap:12px;min-height:44px;padding:8px 8px 8px 16px;border-radius:26px;font-size:15px;background:var(--vg-fill);box-shadow:var(--vg-shadow);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px)} .v2-phone .gdl>span{flex:1;min-width:0;overflow-wrap:anywhere} .v2-phone .ms-go .go-al{flex:1 1 100%;font-size:14px;color:var(--ink2);overflow-wrap:anywhere} .v2-phone .pca-start small{display:block;margin-top:4px;font-size:14px;font-weight:400;color:var(--ink2);overflow-wrap:anywhere} .v2-phone .ak-allows{margin:18px 0 0;font-size:16px;color:var(--ink);overflow-wrap:anywhere} .v2-phone .gdl.in{position:static;margin:0 0 14px} .v2-phone .chat.has-dr{padding-bottom:72px}
+/* the draft line stands on the message box, so it moves up with it: the box grows with the words and files in it */
+.v2-phone .cm-dock{position:absolute;left:12px;right:12px;bottom:32px;z-index:6;display:flex;flex-direction:column;gap:8px}
+.v2-phone .gdl{display:flex;align-items:center;gap:12px;min-height:44px;padding:8px 8px 8px 16px;border-radius:26px;font-size:15px;background:var(--vg-fill);box-shadow:var(--vg-shadow);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px)} .v2-phone .gdl>span{flex:1;min-width:0;overflow-wrap:anywhere} .v2-phone .ms-go .go-al{flex:1 1 100%;font-size:14px;color:var(--ink2);overflow-wrap:anywhere} .v2-phone .pca-start small{display:block;margin-top:4px;font-size:14px;font-weight:400;color:var(--ink2);overflow-wrap:anywhere} .v2-phone .ak-allows{margin:18px 0 0;font-size:16px;color:var(--ink);overflow-wrap:anywhere} .v2-phone .gdl.in{position:static;margin:0 0 14px} .v2-phone .chat.has-dr{padding-bottom:72px}
 .v2-phone .cap small{display:block;font-size:12px;font-weight:500;color:var(--ink3);line-height:1.1}
 .v2-phone .at{overflow-y:auto;-webkit-overflow-scrolling:touch}
 .v2-phone .bs-body{overflow-y:auto}
@@ -85,7 +87,7 @@ html[data-vf-still] .ak-gone:is(.v2-phone *){animation:none} .at:is(.v2-phone *)
 .lr-t:is(.v2-phone *) .am{font-style:normal;color:var(--amber)} .lr-t:is(.v2-phone *) i.am{width:7px;height:7px;border-radius:50%;background:var(--amber);display:block;flex:none} .one:is(.v2-phone *) .pc{margin-top:8px} .cm:is(.v2-phone *){padding:0 6px 0 6px;gap:2px}
 .cm-f:is(.v2-phone *){width:44px;height:44px;border-radius:50%;display:grid;place-items:center;flex:none;position:relative} .cm-f:is(.v2-phone *) .vf{display:inline-flex} .cm-f:is(.v2-phone *) .stk{margin-left:4px}
 .cm-f:is(.v2-phone *) .ld{position:absolute;right:3px;bottom:3px;width:9px;height:9px;border-radius:50%;background:var(--ink);box-shadow:0 0 0 2px var(--vg-fill,var(--main));display:none} .cm-f.note:is(.v2-phone *){background:var(--ink);color:var(--main)} .cm-f:is(.v2-phone *) .ic{width:20px;height:20px} .cm-p:is(.v2-phone *){width:36px;height:44px;display:grid;place-items:center;flex:none;color:var(--vg-ink2)}
-.cm-p:is(.v2-phone *) .ic{width:20px;height:20px;transition:transform .2s} .cm-p.on:is(.v2-phone *) .ic{transform:rotate(45deg)} .cm.listen:is(.v2-phone *) .cm-f,.cm.listen:is(.v2-phone *) .cm-p{opacity:.5} .rm-foot:is(.v2-phone *) .cm{position:relative;left:auto;right:auto;bottom:auto}
+.cm-p:is(.v2-phone *) .ic{width:20px;height:20px;transition:transform .2s} .cm-p.on:is(.v2-phone *) .ic{transform:rotate(45deg)} .cm.listen:is(.v2-phone *) .cm-f,.cm.listen:is(.v2-phone *) .cm-p{opacity:.5} :is(.rm-foot,.cm-dock):is(.v2-phone *) .cm{position:relative;left:auto;right:auto;bottom:auto}
 .pkw:empty:is(.v2-phone *){display:none} .hm:is(.v2-phone *)>.pkw,.sc:is(.v2-phone *)>.pkw{position:absolute;left:12px;right:12px;bottom:96px;z-index:7} .plm:is(.v2-phone *) .ic{width:22px;height:22px;color:var(--ink2)} .att:is(.v2-phone *) span .ic{width:16px;height:16px;color:var(--ink3)}
 .att:is(.v2-phone *) button .ic{width:14px;height:14px} .rm-hd:is(.v2-phone *) .rm-top{position:static;left:auto;right:auto;top:auto} .rbtn.on:is(.v2-phone *){background:var(--ink);color:var(--main)} .ms:is(.v2-phone *){display:block}
 .ms:is(.v2-phone *) .vf,.ms:is(.v2-phone *) .vfp{margin-top:0} .ms-m:is(.v2-phone *){display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink3);margin-bottom:5px;line-height:1.2} .ms-m:is(.v2-phone *) b{margin-right:0} .ms-m:is(.v2-phone *) .via{color:var(--ink3)}
@@ -252,18 +254,20 @@ html[data-vf-still] .ak-gone:is(.v2-phone *){animation:none} .at:is(.v2-phone *)
 .rm-cap.th:is(.v2-phone *)>b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .wgrid>.wempty:is(.v2-phone *){grid-column:1/-1}
 .at.fd>.dim:first-child:is(.v2-phone *){margin-top:40px}
-.cm-note:is(.v2-phone *){position:absolute;left:24px;right:24px;bottom:calc(env(safe-area-inset-bottom,0px) + 162px);margin:0;font-size:14px;line-height:1.4;color:var(--amber);text-align:center;z-index:9}
+.cm-note:is(.v2-phone *){position:absolute;left:12px;right:12px;bottom:calc(100% + 26px);margin:0;font-size:14px;line-height:1.4;color:var(--amber);text-align:center;z-index:9}
 .ak-say:is(.v2-phone *)+.ak-go{margin-top:8px}
 .ak-go:disabled:is(.v2-phone *),.snd:disabled:is(.v2-phone *){opacity:.4}
 /* a refused press that has no line of its own: readable over whatever is under it */
 .v2-phone .no-ai{margin:0 12px 10px;padding:14px 16px;background:var(--raised);box-shadow:var(--shadow2);border-radius:16px;text-align:center}
-.v2-phone button.set-ai{display:block;margin:8px auto 0;min-height:44px;padding:0 18px;border:0;border-radius:999px;background:var(--ink);color:var(--main);font:inherit;font-weight:600}
+.v2-phone :is(.cm,.cm-dock) button.set-ai{display:block;margin:8px auto 0;min-height:44px;padding:0 18px;border:0;border-radius:999px;background:var(--ink);color:var(--main);font:inherit;font-weight:600}
 .v2-phone .cm-note.oops{background:var(--raised);box-shadow:var(--shadow2);border-radius:14px;padding:12px 16px}
 .v2-phone .mdraft .whom{margin:0 0 8px;font-size:13px;color:var(--ink3);overflow-wrap:anywhere}
 .hm-lic:is(.v2-phone *){display:block;width:100%;margin:0;padding:6px 24px;text-align:left;font-size:15px;line-height:1.45;color:var(--ink)} button.hm-lic:is(.v2-phone *){text-decoration:underline;text-decoration-color:var(--ink4);text-underline-offset:3px}
 .rw.cm-bad:is(.v2-phone *){color:var(--red)}
 .bs-body:is(.v2-phone *)>:is(.ak-go,.ak-else){width:calc(100% - 20px);margin:6px 10px 0}
 .at-top:is(.v2-phone *) .cap:has(~.rbtn~.rbtn){margin-right:0}
+/* a page that could not be read has no name to show: no empty pill */
+.v2-phone .at-top .cap:has(.cap-t:empty):not(:has(small)){visibility:hidden}
 .x7-pmb:is(.v2-phone *,.x7-pmw *){min-width:44px;height:44px;padding:0 14px;border:0;border-radius:999px;background:var(--hover);color:var(--ink);font:600 14px var(--font);cursor:pointer;flex:none}
 .x7-pm:is(.v2-phone *,.x7-pmw *){position:absolute;top:100%;right:0;z-index:30;min-width:240px;max-width:calc(100vw - 24px);display:flex;flex-direction:column;padding:6px;border:1px solid var(--line);border-radius:14px;background:var(--main)}
 .x7-pm:is(.v2-phone *,.x7-pmw *) button{min-height:44px;padding:0 12px;border:0;border-radius:8px;background:none;color:var(--ink);font:500 15px var(--font);text-align:left;cursor:pointer}
@@ -281,6 +285,8 @@ html[data-vf-still] .ak-gone:is(.v2-phone *){animation:none} .at:is(.v2-phone *)
 .hm-mm:is(.v2-phone *) .hm-lk button.lkw{height:44px;padding:0 9px;font-size:15px}
 .v2-phone .ms-pic{display:block;max-width:min(72%,320px);max-height:240px;margin-top:6px;border-radius:16px;object-fit:cover}
 .v2-phone .ms-file{display:flex;gap:8px;align-items:baseline;width:fit-content;max-width:84%;margin-top:6px;padding:10px 14px;border-radius:16px;background:var(--field);font-size:15px}
+.v2-phone button.ms-file{min-height:44px;border:0;font-family:inherit;color:inherit;text-align:left;cursor:pointer}
+.v2-phone .ms-open{display:block;width:fit-content;max-width:72%;padding:0;border:0;background:none;cursor:pointer} .v2-phone .ms-open .ms-pic{max-width:min(100%,320px)}
 .v2-phone .ms-file b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
 .v2-phone .ms-file span{flex:none;font-size:13px;color:var(--ink3)}
 .v2-phone .ak-mday-s{margin:0 0 10px;font-size:15px;line-height:1.4;color:var(--ink2)}

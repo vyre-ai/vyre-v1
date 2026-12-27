@@ -119,6 +119,7 @@ test("a project with two folders is put right: its page names its own folder, an
   t.put("fil_in", "in.txt", "fld_sub");
   await backfill(h.ctx);
   assert.equal(linked(h, t.made.recordId), t.made.folderId);
+  assert.equal((h.only("records.update").at(-1)!.input as { quiet?: boolean }).quiet, true, "nobody's automation starts for it");
   for (const id of ["fil_own", "fil_a", "fil_b", "fil_c"]) assert.equal(t.files.get(id)!.folderId, t.made.folderId);
   assert.equal(t.files.get("fil_own")!.name, "Plan.pdf");
   assert.equal(t.files.get("fil_a")!.name, "Plan 2.pdf");

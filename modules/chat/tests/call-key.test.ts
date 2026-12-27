@@ -33,6 +33,18 @@ test("work handed over twice with one key opens one chat, and both callers hear 
   assert.deepEqual(hn.names(), [], "nothing is announced again");
 });
 
+test("work handed over for others that stopped half way is finished in the same chat when nobody else is left", async () => {
+  const hn = world();
+  const input = { threadId: await chat(hn), toAgentId: REVIEWER, note: "Review the draft.", idempotencyKey: "k1" };
+  // the thread as the first try leaves it: made by the call the handover makes for itself, nothing said in it yet
+  const inner = { ...hn.agent(INTAKE), callerModule: "chat", callerCap: "chat.handoff" } as Harness["ctx"];
+  const half = await g["chat.handoff"](inner, { ...input, idempotencyKey: "k1:thread" });
+  const before = [count(hn, "chat_thread"), count(hn, "chat_message")];
+  const made = await g["chat.handoff"](hn.agent(INTAKE), input);
+  assert.equal(made.thread["threadId"], half.thread["threadId"]);
+  assert.deepEqual([count(hn, "chat_thread"), count(hn, "chat_message")], [before[0], before[1]! + 1], "no second chat, and the job is in it");
+});
+
 test("two calls with one key at the same moment open one chat", async () => {
   const hn = world();
   const input = { threadId: await chat(hn), toAgentId: REVIEWER, note: "Review the draft.", idempotencyKey: "k1" };

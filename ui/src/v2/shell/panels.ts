@@ -1,4 +1,5 @@
 // Markup for the shell's panels: the account menu, the need-you panel, search, and the history list. Pure functions; every value from data goes through esc().
+import { clockIn, dayWord, deviceZone } from "../../../../lib/zones.ts";
 import type { Older, OlderId } from "../older.ts";
 import { missedHtml } from "./missed.ts";
 import type { MissedState } from "./missed.ts";
@@ -43,6 +44,11 @@ export function accountHtml(o: AccountOpts): string {
 export const trayHead = (n: number, catchup: boolean): string => (catchup ? "While you were away" : n === 0 ? "Nothing needs you" : `${n} ${n === 1 ? "needs" : "need"} you`);
 
 const CHEV = '<svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 4.5L10 8l-3.5 3.5"/></svg>';
+/** "Was due today 10:00", in the device's own time. */
+export const wasDue = (due: number, now: number, zone: string = deviceZone()): string => {
+  const day = dayWord(due, now, zone);
+  return `Was due ${/^(Today|Yesterday)$/.test(day) ? day.toLowerCase() : day} ${clockIn(due, zone)}`;
+};
 const waitedFor = (since: number, now: number): string => (now - since < 7 * 86_400_000 ? ago(since, now) : `${Math.floor((now - since) / 86_400_000)} d`);
 
 export interface TrayOpts {
@@ -79,7 +85,9 @@ export function trayHtml(o: TrayOpts): string {
       const extra = a.detail && !same(a.detail) ? a.detail : "";
       const showWhere = !!p && !same(p.title);
       const waited = a.waited ?? (a.since !== undefined && o.now !== undefined ? waitedFor(a.since, o.now) : "");
-      const long = ag && waited ? `Blocking ${esc(ag.name)}, ${esc(waited)}` : waited ? `Waiting ${esc(waited)}` : "";
+      // past its time, when it was due says more than how long it has sat
+      const late = a.due !== undefined && o.now !== undefined && a.due < o.now ? wasDue(a.due, o.now) : "";
+      const long = late ? late : ag && waited ? `Blocking ${esc(ag.name)}, ${esc(waited)}` : waited ? `Waiting ${esc(waited)}` : "";
       const wait = [a.urgent ? "Urgent" : "", long].filter(Boolean).join(" &middot; ");
       const g = a.goes;
       const goes = g ? `<details class="x7-goes" data-act="peek"><summary>${esc(g.line)}</summary><div>${g.to ? `<p class="dim">To ${esc(g.to)}</p>` : ""}${g.subject ? `<p><b>${esc(g.subject)}</b></p>` : ""}<p class="x7-goes-b">${esc(g.body)}</p></div></details>` : "";
@@ -87,7 +95,7 @@ export function trayHtml(o: TrayOpts): string {
       const picked = a.choices?.find((c) => c.key === o.picked?.[a.id])?.key;
       const picks = a.choices ? `<div class="x7-picks" role="radiogroup" aria-label="Choices">${a.choices.map((c) => `<button class="btn q line" role="radio" aria-checked="${c.key === picked}" data-act="pick" data-ask="${esc(a.id)}" data-pick="${esc(c.key)}"><b>${esc(c.label)}</b>${c.detail ? `<span class="dim">${esc(c.detail)}</span>` : ""}</button>`).join("")}</div>` : "";
       const yes = a.choices ? `data-pick="${esc(picked ?? "")}"${picked ? "" : " disabled"}` : "";
-      const main = `<button class="btn wkp big2" data-act="approve" data-ask="${esc(a.id)}" ${yes}>${esc(a.choices ? "Approve" : a.action)}</button>`;
+      const main = `<button class="btn wkp big2" data-act="approve" data-ask="${esc(a.id)}" ${yes}>${esc(a.choices ? "Answer" : a.action)}</button>`;
       return `<div class="dcard n" data-id="${esc(a.id)}"${p ? ` data-act="open-card" data-open="${esc(p.id)}"` : ""}><div class="dc-h">${face}<div class="dc-t"><b>${esc(a.text)}</b>${showWhere && p ? `<button class="dc-j" data-act="open-project" data-id="${esc(p.id)}">${where}${CHEV}</button>` : ""}</div>${o.asks.length > 1 ? `<span class="dn-pos">${i + 1} of ${o.asks.length}</span>` : ""}</div>${extra || wait ? `<span class="cost n${face ? " f" : ""}"><i></i>${[extra ? esc(extra) : "", wait].filter(Boolean).join(" ")}</span>` : ""}${goes}${picks}${a.missed ? missedHtml("tray", a.missed, o.missed, o.now ?? 0) : `<div class="nacts">${main}${a.link || a.start || (a.yes && !a.no) || (a.kind === "work" && a.readIn) ? "" : `<button class="btn q line big2" data-act="reject" data-ask="${esc(a.id)}">${esc(a.no?.label ?? "Not now")}</button>`}</div>`}</div>`;
     })
     .join("");

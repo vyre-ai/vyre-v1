@@ -121,6 +121,13 @@ export interface Drag {
 
 /** One table's state in one mount. */
 export interface TState {
+  /** The selection bar is asking "Delete these?". */
+  askDel?: boolean;
+  /** What an export or a delete came to: the line under the toolbar, with "Open" the file or "Undo". */
+  note?: { text: string; file?: string; back?: DRow[]; column?: { col: Col; at: number } } | null;
+  /** The question under way about one column: its new name, or whether to remove it. */
+  colAsk?: { what: "name"; k: string; t: string; value: string } | { what: "gone"; k: string; t: string; rows: number; token: string; confirm: string[] } | null;
+  focusColName?: boolean;
   rows: DRow[];
   sort: [string, number];
   view: string;

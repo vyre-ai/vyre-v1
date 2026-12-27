@@ -37,7 +37,7 @@ async function open(w: Who = {}) {
   };
   (globalThis as Record<string, unknown>)["location"] = { pathname: "/v2", search: w.search ?? "" };
   const mounted: string[] = [];
-  const seen: { welcome?: SurfaceCtx["welcome"]; done?: () => void } = {};
+  const seen: { welcome?: SurfaceCtx["welcome"]; done?: () => void; turn?: (theme: "light" | "dark") => void } = {};
   const reg = createRegistry();
   for (const name of ["shell", "welcome"])
     reg.add(name, name, {
@@ -47,6 +47,7 @@ async function open(w: Who = {}) {
           if (name === "welcome") {
             seen.welcome = ctx.welcome;
             seen.done = () => ctx.onAction?.({ type: "welcome-done" });
+            seen.turn = (theme) => ctx.onAction?.({ type: "theme", theme });
           }
           return { update() {}, unmount: () => void mounted.push(`${name} gone`) };
         },
@@ -115,6 +116,23 @@ test("when the welcome is done the shell comes back", async () => {
     await act(async () => o.seen.done!());
     await act(async () => void (await flush()));
     assert.equal(o.mounted.at(-1), "shell");
+  } finally {
+    o.undo();
+  }
+});
+
+test("the light and dark button turns the page, and the choice is kept for this person", async () => {
+  const o = await open();
+  // the test page does not hold attributes: keep what is painted on it
+  const painted = new Map<string, string>();
+  document.documentElement.setAttribute = (k: string, v: string) => void painted.set(k, v);
+  try {
+    for (const theme of ["dark", "light"] as const) {
+      await act(async () => o.seen.turn!(theme));
+      await act(async () => void (await flush()));
+      assert.equal(painted.get("data-theme"), theme);
+      assert.equal(JSON.parse(o.kept.get("vyre.look.usr_1")!).mode, theme);
+    }
   } finally {
     o.undo();
   }

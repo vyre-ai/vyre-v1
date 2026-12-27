@@ -27,6 +27,8 @@ interface NamedRow {
   kind: string;
   created_at: number;
   target: string;
+  thread_id: string;
+  subject_id: string | null;
   message_id: string;
   used_at: number | null;
 }
@@ -153,20 +155,26 @@ function taintOf(ctx: GateCtx, threads: readonly string[], source?: string): { a
   return { any: mine.length > 0, marked: mine.some((t) => t.cleared_at === null) };
 }
 
+/** The chats above this work whose orders are not for it: a job that left Home took its own order along, and what still waits on Home belongs to other jobs. */
+const notItsOrders = (ctx: GateCtx, threads: readonly string[]): ReadonlySet<string> =>
+  new Set((ctx.db.all(`SELECT subject_id FROM gate_grants WHERE kind = 'job' AND thread_id IN (${threads.map(() => "?").join(", ")})`, ...threads) as unknown as { subject_id: string }[]).map((r) => r.subject_id));
+
 /** The orders of this person in these chats that name each of these addresses, live; null when one of them is not ordered (keepNamed). What they wrote later in any of these chats ends an order too. */
 function orderedTo(ctx: GateCtx, person: string, threads: readonly string[], targets: readonly string[], act = "send"): NamedRow[] | null {
   const rows = ctx.db.all(
-    `SELECT rowid AS row, id, kind, target, message_id, used_at, created_at FROM gate_grants WHERE (kind = 'ended' OR (kind = 'named' AND act = ?)) AND person = ? AND expires_at > ? AND thread_id IN (${threads.map(() => "?").join(", ")})`,
+    `SELECT rowid AS row, id, kind, target, thread_id, subject_id, message_id, used_at, created_at FROM gate_grants WHERE (kind = 'ended' OR (kind = 'named' AND act = ?)) AND person = ? AND expires_at > ? AND thread_id IN (${threads.map(() => "?").join(", ")})`,
     act,
     person,
     ctx.now(),
     ...threads,
   ) as unknown as NamedRow[];
   const ends = rows.filter((r) => r.kind === "ended");
+  const others = notItsOrders(ctx, threads);
+  // a job that left Home for its own thread is not ended by the next thing said on Home before it went out; only a stop is (callsOff)
   // "all" ends what was ordered before it, "sent" only what had gone out before it; the copy of one message in a reply thread does not end its own order
   const ended = (r: NamedRow): boolean =>
-    ends.some((e) => e.message_id !== r.message_id && r.row < e.row && (e.target === "all" || (r.used_at ?? Infinity) < e.created_at));
-  const out = rows.filter((r) => r.kind === "named" && !ended(r) && targets.some((t) => t.toLowerCase() === r.target.toLowerCase()));
+    ends.some((e) => e.message_id !== r.message_id && r.row < e.row && !(e.thread_id === r.subject_id && r.used_at === null) && (e.target === "all" || (r.used_at ?? Infinity) < e.created_at));
+  const out = rows.filter((r) => r.kind === "named" && !others.has(r.thread_id) && !ended(r) && targets.some((t) => t.toLowerCase() === r.target.toLowerCase()));
   return targets.every((t) => out.some((r) => r.target.toLowerCase() === t.toLowerCase())) ? out : null;
 }
 /** An order that went out is marked: it ends with the next message that is not thanks. The copy the same message left in a reply thread is the same order. Returned are the rows to hand back if the call fails. */
@@ -195,13 +203,14 @@ function turnSpent(
   const t = taintOf(ctx, turn.threads);
   if (t.marked) return [];
   const taint = t.any ? [1] : [];
-  const rows = ctx.db.all(
-    `SELECT id, target FROM gate_grants WHERE kind = 'turn' AND person = ? AND act = ? AND used_at IS NULL AND expires_at > ? AND thread_id IN (${marks}) ORDER BY created_at ASC, id ASC`,
+  const others = notItsOrders(ctx, turn.threads);
+  const rows = (ctx.db.all(
+    `SELECT id, target, thread_id FROM gate_grants WHERE kind = 'turn' AND person = ? AND act = ? AND used_at IS NULL AND expires_at > ? AND thread_id IN (${marks}) ORDER BY created_at ASC, id ASC`,
     turn.person,
     act,
     ctx.now(),
     ...turn.threads,
-  ) as unknown as { id: string; target: string }[];
+  ) as unknown as { id: string; target: string; thread_id: string }[]).filter((r) => !others.has(r.thread_id));
   // giving access: only the very thing the person named, never a request that named nothing, and never in a chat that read a stranger's words
   const exact = act === "authority";
   if (exact && (t.any || targets.length === 0)) return [];
@@ -641,6 +650,51 @@ export async function grantsAsk(ctx: GateCtx, input: In): Promise<unknown> {
     ctx.db.run("DELETE FROM gate_grants WHERE (kind = 'named' OR (kind = 'turn' AND used_at IS NULL)) AND person = ? AND message_id = ?", person, input.messageId);
     return { ok: true };
   }
+  // one order is one permission, wherever it is carried out: the rows themselves move, spent or not, and keep the message they came from. So nothing can go out twice on it, and a change of that message
+  // still takes it back. subject_id is the chat the job left, where a stop can still be said (callsOff)
+  if (input.movedFrom !== undefined) {
+    if (!(await isInChat(ctx, input.movedFrom, "use")))
+      raise(ctx, "permission.no_grant", "Only somebody who may write in this chat asks here.", { reason: "not_in_chat" });
+    // what a stranger wrote was read on Home for this job, or is not cleared there: the job is marked itself, so the next thing said on Home does not take the mark off it
+    ctx.db.run(
+      `INSERT INTO gate_taint (thread_id, source, at) SELECT ?, source, at FROM gate_taint WHERE thread_id = ? AND (cleared_at IS NULL OR at >= (SELECT MIN(created_at) FROM gate_grants WHERE person = ? AND message_id = ? AND thread_id = ?))
+       ON CONFLICT (thread_id) DO NOTHING`,
+      input.threadId,
+      input.movedFrom,
+      person,
+      input.messageId,
+      input.movedFrom,
+    );
+    if (ctx.db.all("SELECT 1 FROM gate_grants WHERE kind = 'job' AND thread_id = ?", input.threadId).length === 0)
+      ctx.db.run(
+        "INSERT INTO gate_grants (id, kind, person, act, target, thread_id, subject_id, message_id, created_at) VALUES (?, 'job', ?, 'send', '', ?, ?, ?, ?)",
+        newGrantId(),
+        person,
+        input.threadId,
+        input.movedFrom,
+        input.messageId,
+        now,
+      );
+    ctx.db.run(
+      "UPDATE gate_grants SET thread_id = ?, subject_id = ? WHERE kind IN ('turn', 'named') AND person = ? AND thread_id = ? AND message_id = ?",
+      input.threadId,
+      input.movedFrom,
+      person,
+      input.movedFrom,
+      input.messageId,
+    );
+    return { ok: true };
+  }
+  // only for jobs from Home: in any other chat the agent reads the stop itself, with the order it belongs to
+  if (input.callsOff !== undefined) {
+    ctx.db.run(
+      `DELETE FROM gate_grants WHERE (kind = 'named' OR (kind = 'turn' AND used_at IS NULL)) AND person = ? AND message_id <> ? AND (subject_id = ?${input.callsOff === "here" ? " OR thread_id = ?" : ""})`,
+      person,
+      input.messageId,
+      input.threadId,
+      ...(input.callsOff === "here" ? [input.threadId] : []),
+    );
+  }
   // the person pressed an option an agent wrote: a change of mind ("do not send it") ends every order before it, but the words are the agent's. So they ask for nothing, make no link known, do not take the
   // outside-words mark off and do not start the count of deletes again
   if (input.pressed === true) {
@@ -650,13 +704,15 @@ export async function grantsAsk(ctx: GateCtx, input: In): Promise<unknown> {
   }
   // an older ask is taken back when this message arrives, unless the agent has not replied since it: every message the person sends between two replies is one ask. A yes to open something never outlives the next
   // message, because "wait" may be what it says
+  const waiting = (input.waiting ?? []) as string[];
   ctx.db.run(
-    "UPDATE gate_grants SET expires_at = ? WHERE kind = 'turn' AND person = ? AND thread_id = ? AND used_at IS NULL AND message_id <> ? AND (created_at <= ? OR act = 'authority')",
+    `UPDATE gate_grants SET expires_at = ? WHERE kind = 'turn' AND person = ? AND thread_id = ? AND used_at IS NULL AND message_id <> ? AND ((created_at <= ? AND message_id NOT IN (${waiting.map(() => "?").join(", ")})) OR act = 'authority')`,
     now,
     person,
     input.threadId,
     input.messageId,
     input.since ?? now,
+    ...waiting,
   );
   // the person spoke, so what an outside page said no longer drives the turn. In a task thread an Automation's outside-started Run made, only the person the work acts for clears it: anyone
   // else who types there has not taken the stranger's words off the turn that acts with that person's access (lead 12 Nov, pass 2, 2). The mark reads "automation:<id>:<person>".

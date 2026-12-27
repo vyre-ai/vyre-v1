@@ -4,26 +4,30 @@ import type { SurfaceCtx } from "../surface.ts";
 import { createAsks } from "./asks.ts";
 import type { Message, Person } from "./queries.ts";
 import { atEnd } from "./atend.ts";
+import { jobView, pressJob } from "./job.ts";
+import type { JobMessage, JobPress } from "./job.ts";
 import { copyCode } from "./copy.ts";
 import { invitedViews } from "./invited.ts";
 import { putSecrets, takeSecret } from "./needs.ts";
-import { askView, firstName } from "./view.ts";
+import { askView, face as faceOf, firstName, icon } from "./view.ts";
 import type { CardState } from "./view.ts";
 import { h, materialize } from "./vnode.ts";
 import type { Draw, Own } from "./vnode.ts";
 
 export type AskMessage = Extract<Message, { k: "ask" }>;
+/** What has a place of its own on the phone: a request, or a job made in the chat. */
+export type CardMessage = AskMessage | JobMessage;
 
 export interface Cards {
   /** Fills the places on the screen now; call it after each redraw. */
-  draw(thread: string, asks: AskMessage[], me: string, names: Record<string, string>): void;
+  draw(thread: string, asks: CardMessage[], me: string, names: Record<string, string>): void;
   stop(): void;
 }
 
 export function createCards(root: HTMLElement, ctx: () => SurfaceCtx): Cards {
   const state: CardState = { me: "", people: new Map<string, Person>(), holds: {}, checking: {}, unfolded: {} };
   const notices = new Map<string, string>();
-  let shown: AskMessage[] = [];
+  let shown: CardMessage[] = [];
   let thread = "";
   let alive = true;
   const faces = (el: HTMLElement, d: Exclude<Draw, Own>): void => {
@@ -36,6 +40,11 @@ export function createCards(root: HTMLElement, ctx: () => SurfaceCtx): Cards {
     const end = chat ? atEnd(chat) : false;
     for (const slot of Array.from(root.querySelectorAll<HTMLElement>("[data-askcard]"))) {
       const ask = shown.find((a) => a.id === slot.dataset["askcard"]);
+      if (ask?.k === "job") {
+        const lead = ask.by ? faceOf(state, ask.by, 28, ask.status === "on" ? "" : "needs") : h("span", { cls: "jic" }, icon("hold"));
+        slot.replaceChildren(materialize(root.ownerDocument, jobView(ask, lead), faces), ...(notices.has(ask.id) ? [materialize(root.ownerDocument, h("div", { cls: "rm-notice", attrs: { role: "status" } }, notices.get(ask.id)!), faces)] : []));
+        continue;
+      }
       const t = ask?.task;
       if (!ask || (t && (state.checking[t] || state.holds[t]?.closed))) {
         const result = t && state.holds[t]?.result;
@@ -69,6 +78,17 @@ export function createCards(root: HTMLElement, ctx: () => SurfaceCtx): Cards {
     const id = b?.closest<HTMLElement>("[data-askcard]")?.dataset["askcard"];
     const ask = shown.find((a) => a.id === id);
     if (!b || !ask || !asks) return;
+    const act = b.dataset["act"] ?? "";
+    if (ask.k === "job") {
+      notices.delete(ask.id);
+      return void pressJob(ctx(), ask, act as JobPress).then(
+        () => fill(true),
+        (err: unknown) => {
+          notices.set(ask.id, (err as { sentence?: string }).sentence ?? "That did not work.");
+          fill(true);
+        },
+      );
+    }
     if (b.dataset["act"] === "unfold") {
       if (ask.task) (state.unfolded ??= {})[ask.task] = true;
       return fill(true);
@@ -76,7 +96,7 @@ export function createCards(root: HTMLElement, ctx: () => SurfaceCtx): Cards {
     notices.delete(ask.id);
     send(ask, b.dataset["act"] === "answer" ? asks.answer(thread, ask, b.dataset["answer"] === "yes") : asks.question(thread, ask, b.dataset["key"]));
   };
-  const send = (ask: AskMessage, away: Promise<string | null>): void => {
+  const send = (ask: CardMessage, away: Promise<string | null>): void => {
     void away.then(
       (held) => {
         if (held) notices.set(ask.id, held);
@@ -93,7 +113,7 @@ export function createCards(root: HTMLElement, ctx: () => SurfaceCtx): Cards {
     if (!(box instanceof HTMLInputElement)) return null;
     const id = box.dataset["own"] ?? (box.dataset["secret"] ? box.dataset["ask"] : undefined);
     const ask = id ? shown.find((a) => a.id === id) : undefined;
-    return ask ? { ask, box } : null;
+    return ask?.k === "ask" ? { ask, box } : null;
   };
   const onInput = (e: Event): void => {
     const at = own(e);
@@ -115,7 +135,7 @@ export function createCards(root: HTMLElement, ctx: () => SurfaceCtx): Cards {
       state.me = me;
       state.people = new Map(Object.entries(names).map(([id, name]) => [id, { id, name } as Person]));
       asks ??= createAsks(ctx(), state, (id) => firstName(state, id), () => fill(), () => alive);
-      asks.read({ messages });
+      asks.read({ messages: messages.filter((m) => m.k === "ask") });
       fill();
     },
     stop() {

@@ -45,6 +45,7 @@ import { bindScriptHost } from "./script-host.ts";
 import { activeSubNodes } from "./sub-nodes.ts";
 import { createSpendGate, holdOff } from "./spend-hold.ts";
 import { bindSubagentGate } from "../../agent/src/tools/hooks.ts";
+import { bindBeforeAct } from "../../agent/src/tools/home-gate.ts";
 import { turnDidOf } from "../../agent/src/tools/turn-start.ts";
 import { nameTag, nodeNoteBody } from "../../lib/helper-result.ts";
 import { UNNAMED_AGENT, agentDisplay } from "./agent-names.ts";
@@ -130,6 +131,7 @@ import { EGRESS_SETTING, recordEgress } from "./egress-log.ts";
 import { settleLeft } from "../../sandbox/src/index.ts";
 import type { AccessAsked, EgressRule } from "../../sandbox/src/index.ts";
 import { asideLine } from "./aside-line.ts";
+import { outsideAsk } from "./filled-by.ts";
 import { closePluginRuntime, pluginRuntime } from "./plugin-host.ts";
 import { bindOauthStore } from "./mcp-oauth.ts";
 import { bindModelLister } from "./live-models.ts";
@@ -1254,6 +1256,10 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
           postAs: h.postAs,
           db: ctx.db,
           ruleLine: (threadId, body) => h.call("chat.rule_line", { threadId, body }),
+          // somebody paused is still on the chat's list, so the list of active people is asked too; it throws while it is out of date
+          ...(h.readsChat && h.everyone
+            ? { mayRead: (threadId: string, person: string) => h.everyone!().includes(person) && h.readsChat!([person], { type: "thread", id: threadId }) }
+            : {}),
           licenseLine: (threadId, at) => sayLicense(h.call, threadId, at),
           now,
           outbox: sqlReplyOutbox(ctx.db, now),
@@ -1530,6 +1536,7 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
         }
       },
       talkOf: talkReader(ctx.db, h.call, h.log),
+      ownThread: async (q) => (await h.call("chat.own_thread", q)) as { where: "thread" | "here" | "gone" },
       generationOf: (threadId, agentId) => generationOf(ctx.db, { threadId, agentId }),
       // a turn parked at its ceiling: one question to the person it runs for, whose answer lets it go on (handlers/checkpoint.ts)
       onCheckpoint: async (turn) => {
@@ -1596,6 +1603,7 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
     });
     running = engine;
     wakeAgent = helpersWake(engine);
+    bindBeforeAct((threadId, agentId) => engine.beforeAct(threadId, agentId));
     // A turn parked because the person's Vault is locked runs once when this host holds their key (the Unlock a person presses lands here): one look at the keys every few seconds, no turn is started to find out.
     if (h.keyOpen ?? h.keyHeld) {
       const held = (h.keyOpen ?? h.keyHeld)!;
@@ -1615,6 +1623,12 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
     // The reviewer seat: after a lead turn completes, the chat's reviewer is asked to check it.
     // Every turn this engine runs is reported to engine.turn.record under the engine's own id, in order per turn, so the turn list, review sampling and the agent's Working status see it.
     const recording = new Map<string, Promise<void>>();
+    /** Written for the one who asked. When they may do nothing here any more, the server writes it itself: a turn that ended must never read as running for ever. Writing it twice changes nothing. */
+    const recordTurn = (input: Record<string, unknown>, asker?: string): Promise<unknown> =>
+      h.call("engine.turn.record", input, asker).catch((e: unknown) => {
+        if (asker === undefined) throw e;
+        return h.call("engine.turn.record", input);
+      });
     // every turn is also a node of the Run tree (node-mirror.ts); it never holds a turn up
     const report = (
       turnId: string,
@@ -1673,7 +1687,7 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
           : {}),
       });
       const done = (recording.get(turnId) ?? Promise.resolve())
-        .then(() => h.call("engine.turn.record", input, turn.asker))
+        .then(() => recordTurn(input, turn.asker))
         .then(
           () => undefined,
           (err: unknown) => {
@@ -1799,8 +1813,7 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
             kind: "mention",
             threadId: ev.threadId,
             messageId: ev.messageId,
-            asker: ev.asker,
-            title: "A message for you",
+            ...outsideAsk(ev),
             text: ev.body,
           })
           .catch((err: unknown) =>
@@ -1833,52 +1846,46 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
           "failed",
           { code: ev.code, message: "The server stopped while this turn was working." },
         );
-        void h
-          .call(
-            "engine.turn.record",
-            {
-              threadId: ev.threadId,
-              turnId: ev.turnId,
-              agentId: ev.agentId,
-              phase: "failed",
-              qseq: ev.qseq ?? 0,
-              ...(ev.asker ? { asker: ev.asker } : {}),
-              code: ev.code,
-            },
-            ev.asker,
-          )
-          .catch((err: unknown) =>
-            h.log?.("a lost turn could not be recorded", {
-              turnId: ev.turnId,
-              error: err instanceof Error ? err.message : String(err),
-            }),
-          );
+        void recordTurn(
+          {
+            threadId: ev.threadId,
+            turnId: ev.turnId,
+            agentId: ev.agentId,
+            phase: "failed",
+            qseq: ev.qseq ?? 0,
+            ...(ev.asker ? { asker: ev.asker } : {}),
+            code: ev.code,
+          },
+          ev.asker,
+        ).catch((err: unknown) =>
+          h.log?.("a lost turn could not be recorded", {
+            turnId: ev.turnId,
+            error: err instanceof Error ? err.message : String(err),
+          }),
+        );
       } else if (ev.type === "turn.cancelled" && ev.asker !== undefined) {
         // a stopped turn a dead host left: its record is closed as cancelled from what recover() knows, as host_lost is above
         void mirror.turn({ id: ev.turnId, threadId: ev.threadId, agentId: ev.agentId, asker: ev.asker }, "cancelled", {
           reason: ev.reason,
         });
-        void h
-          .call(
-            "engine.turn.record",
-            {
-              threadId: ev.threadId,
-              turnId: ev.turnId,
-              agentId: ev.agentId,
-              phase: "cancelled",
-              qseq: ev.qseq ?? 0,
-              asker: ev.asker,
-              ...(ev.reason ? { reason: ev.reason } : {}),
-              ...(ev.stoppedBy ? { stoppedBy: ev.stoppedBy } : {}),
-            },
-            ev.asker,
-          )
-          .catch((err: unknown) =>
-            h.log?.("a stopped turn could not be recorded", {
-              turnId: ev.turnId,
-              error: err instanceof Error ? err.message : String(err),
-            }),
-          );
+        void recordTurn(
+          {
+            threadId: ev.threadId,
+            turnId: ev.turnId,
+            agentId: ev.agentId,
+            phase: "cancelled",
+            qseq: ev.qseq ?? 0,
+            asker: ev.asker,
+            ...(ev.reason ? { reason: ev.reason } : {}),
+            ...(ev.stoppedBy ? { stoppedBy: ev.stoppedBy } : {}),
+          },
+          ev.asker,
+        ).catch((err: unknown) =>
+          h.log?.("a stopped turn could not be recorded", {
+            turnId: ev.turnId,
+            error: err instanceof Error ? err.message : String(err),
+          }),
+        );
       } else if (
         ev.type === "turn.started" ||
         ev.type === "turn.completed" ||

@@ -10,13 +10,13 @@ import { AG, E, parse, plainOf, setWord } from './words.ts';
 import type { Host } from './host.ts';
 import type { Actions } from './host.ts';
 
-export function makeClick(h: Host, a: Actions): (e: MouseEvent) => void {
+export function makeClick(h: Host, a: Actions, one: { press(what: string, key: string): void }, edit: { press(what: string, key: string): void }): (e: MouseEvent) => void {
   const { el, emit, open, act, R, lost } = h;
   const S = h.S;
   const c = (): SurfaceCtx => h.ctx();
   void [el, emit, open, act, R, lost, S, c];
-  const { runTest, saveSteps, doPause, doRun, doRetry } = a;
-  void [runTest, saveSteps, doPause, doRun, doRetry];
+  const { runTest, stopTest, saveSteps, doPause, doRun, doRetry } = a;
+  void [runTest, stopTest, saveSteps, doPause, doRun, doRetry];
   return (e: MouseEvent): void => {
     if (!S) return;
     const target = e.target as HTMLElement;
@@ -115,7 +115,7 @@ export function makeClick(h: Host, a: Actions): (e: MouseEvent) => void {
         void runTest(id).then(R);
         break;
       case 'testx':
-        a.stopTest(id);
+        stopTest(id);
         S.board.test[id] = false;
         R();
         break;
@@ -149,6 +149,19 @@ export function makeClick(h: Host, a: Actions): (e: MouseEvent) => void {
           },
           () => lost('The test was not sent.'),
         );
+        break;
+      case 'onerun':
+      case 'onestep':
+      case 'again':
+      case 'notagain':
+      case 'stoprun':
+        one.press(b.dataset['a'] ?? '', k);
+        break;
+      case 'editstep':
+      case 'savestep':
+      case 'golive':
+      case 'dropdraft':
+        edit.press(b.dataset['a'] ?? '', k);
         break;
       case 'older':
         openOld(c().older, id as OlderId);

@@ -58,6 +58,8 @@ export function makePeople(c: Dyn) {
     if (people) PEOPLE.splice(0, PEOPLE.length, ...people.map((p) => [p.id, p.name, p.title ?? "", roleName(p.roles[0] ?? "")]));
     read = true;
     redraw();
+    // how many people have each role may have just changed
+    void c.reload?.();
   }
 
   /** One thing at a time; a refusal says what did not happen and why. */

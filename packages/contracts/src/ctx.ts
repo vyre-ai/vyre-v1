@@ -138,6 +138,12 @@ export interface MoveLook {
   inside: { id: string; name: string | null; mark: string }[];
 }
 
+/** How an agent's turn ended. `last`: its words after its last step, when it said something before that too. */
+export interface TurnEnd {
+  as: "done" | "failed";
+  last?: string;
+}
+
 export interface Ctx {
   space: string;
   principal: Principal;
@@ -150,8 +156,8 @@ export interface Ctx {
   once?: string;
   /** Set only on the engine's post of a turn a key of the Space paid for. */
   sharedKey?: boolean;
-  /** Set only on the engine's own post of an agent's turn, never on a call an agent's tool or a person makes. It does not follow nested calls. */
-  enginePost?: boolean;
+  /** Set only on the engine's own post of an agent's turn, never on a call an agent's tool or a person makes. It does not follow nested calls. A TurnEnd: the turn ended with this post. */
+  enginePost?: boolean | TurnEnd;
   trace: TraceContext;
   run?: string;
   thread?: string;

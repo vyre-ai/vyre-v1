@@ -26,7 +26,9 @@ async function space() {
     (f: Fn): Fn =>
     (ctx, input) =>
       f({ ...ctx, db: scopedDb("chat", raw, ctx.trace.traceId) }, input);
-  const s = await createTestSpace({ seed: "small", handlers: Object.fromEntries(CAPS.map((c) => [c, withDb(h[c]!)])) });
+  // only the chat handlers are real here: the kit makes up every other answer, so who is active is said
+  const active: Fn = (_ctx, i) => ({ principal: { ...i.principal, name: i.principal.id, status: "active" } });
+  const s = await createTestSpace({ seed: "small", handlers: { "access.principals.get": active, ...Object.fromEntries(CAPS.map((c) => [c, withDb(h[c]!)])) } });
   // the agent these chats are started with: one that is not there is refused
   s.access.putResource({ id: "agt_intake", type: "agent", parent_id: s.space, label: 0, owner_id: "usr_ana", holds: 0 });
   return s;

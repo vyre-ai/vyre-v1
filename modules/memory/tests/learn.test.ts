@@ -23,6 +23,7 @@ interface Msg {
   author: { kind: string; id: string };
   body: string;
   createdAt?: number;
+  filledBy?: string;
 }
 interface Script {
   messages: Msg[];
@@ -740,4 +741,16 @@ test("while all AI is paused the pass is skipped and the account is not paused: 
   s.messages.push(say(2, "I prefer tea."));
   await capture(h.ctx, turn());
   assert.equal(seen.complete.length, 2, "no pause was put on the account");
+});
+
+test("words an agent put into an automation are not learned as the person's, though they went out in the person's name", async () => {
+  const seen: Seen = { complete: [], listed: 0 };
+  const s: Script = {
+    models: priced,
+    messages: [{ ...say(1, "I prefer long answers in the evening."), filledBy: "agt_intake" }, say(2, "I prefer short answers in the morning.")],
+  };
+  await capture(harness({ respond: chat(s, seen) }).ctx, turn());
+  assert.equal(seen.complete.length, 1);
+  assert.match(seen.complete[0]!.prompt, /short answers in the morning/);
+  assert.doesNotMatch(seen.complete[0]!.prompt, /long answers in the evening/);
 });

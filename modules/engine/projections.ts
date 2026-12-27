@@ -514,6 +514,9 @@ export function sqlQueue(db: Db, now: () => number): QueueStore {
     began(threadId, qseq, turnId) {
       db.run("UPDATE engine_thread_queue SET turn_id = ? WHERE thread_id = ? AND qseq = ?", turnId, threadId, qseq);
     },
+    about(threadId, qseq, about) {
+      db.run("UPDATE engine_thread_queue SET about = ? WHERE thread_id = ? AND qseq = ?", about, threadId, qseq);
+    },
     hold(threadId, qseq, until, tell) {
       db.run(
         "UPDATE engine_thread_queue SET state = 'queued', folded_into = NULL, held_until = ?, told_until = COALESCE(?, told_until) WHERE thread_id = ? AND qseq = ?",

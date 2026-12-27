@@ -994,6 +994,8 @@ export interface StepResult {
   wait?: StepWait;
   /** plain lines for the Run log, kept with the step */
   notes?: string[];
+  /** the step's input with its blanks filled in: the Run's history shows this, not the blanks. A step that throws puts it on the error. */
+  given?: unknown;
 }
 /** What a step asks the engine to park the Run on. `on` is the label; the rest is registered on the wait row so the event and clock consumers can end it. */
 export interface StepWait {
@@ -1304,6 +1306,9 @@ export async function drive(
     executed += 1;
 
     let result: StepResult;
+    const keepGiven = (given: unknown): void => {
+      if (given !== undefined) saveStep(ctx.db, { ...rowOf(ctx.db, runId, cur!, attempt), inputJson: logJson(given) });
+    };
     try {
       // a host's plan (steps with a catalogue key) is answered by the step runner even in a sandbox: it gives the sample but first refuses an empty required input, as the real call would (a stopped test is not a success)
       const stubbed =
@@ -1325,7 +1330,9 @@ export async function drive(
           ...(priorAt !== undefined ? { priorAt } : {}),
         });
       }
+      keepGiven(result.given);
     } catch (e) {
+      keepGiven((e as { given?: unknown } | null)?.given);
       const c0 = caught(e);
       // a refused input is named in a person's words ("Create a task: choose who it is for."), never "Something in what you entered is not right."
       const c: Caught =

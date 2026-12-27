@@ -38,7 +38,7 @@ const PARTS: Record<string, string[]> = {
   "apps/app/src/shell/providers/files.tsx": ["oldfiles", "__shared-b"],
   "generated/routes.ts": ["routes"],
   "generated/screens.ts": ["screens"],
-  ...Object.fromEntries(["tokens.css", "faces/faces.css", "file-chips.css", "key-who.css", "copy-context.css", "at-list.css", "begin.css", "room/room.css"].map((f) => [`ui/src/v2/${f}`, [path.basename(f, ".css")]])),
+  ...Object.fromEntries(["tokens.css", "faces/faces.css", "file-chips.css", "composer.css", "coming.css", "key-who.css", "copy-context.css", "at-list.css", "begin.css", "fresh.css", "room/room.css"].map((f) => [`ui/src/v2/${f}`, [path.basename(f, ".css")]])),
   ...Object.fromEntries(["start", "welcome", "shell", "phone", "work", "room", "mail"].map((p) => [`ui/src/v2/${p}/index.ts`, [`index-${p}`, "__shared-a"]])),
   "node_modules/katex/katex.js": ["katex"],
 };
@@ -111,10 +111,16 @@ test("the count names a visit with too many files, and a file the page does not 
     write("computer", `["/${file("computer")}","/${file("page-room")}"]`);
     assert.match(tooMuch(firstVisits(dir)).join("\n"), /^computer: found too late: page-room\.js/);
     write("computer");
-    // the chat's live data, named in "first", begins with a piece it shares with the way in: that is no part of a first visit
-    write("first", `["/${file("first")}","/${file("talk")}","/${file("home")}"]`);
+    // part 7 is listed in "home" and its list begins with a file it only shares. Held by a page nobody opens here it is no part of a first visit; held by "first" it is
+    const part = "__d(function(){},7,[1,2]);";
+    write("home", `{"0":7,"paths":{"7":["/${file("first")}","/${file("page-room")}"]}}`);
+    write("page-room", part);
     assert.deepEqual(tooMuch(firstVisits(dir)), []);
+    write("page-room");
+    write("first", part);
+    assert.match(tooMuch(firstVisits(dir)).join("\n"), /computer: found too late: page-room\.js/);
     write("first");
+    write("home");
     page(9);
     assert.equal(tooMuch(firstVisits(dir)).length, 4);
     // an export whose files were not joined names none of them

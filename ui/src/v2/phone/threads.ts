@@ -1,4 +1,5 @@
 // A project as its list of threads, and one thread. Pure functions of the data; every value from data goes through esc().
+import { sentForLine } from '../room/sent-for.ts';
 import { absentWords } from '../room/absent.ts';
 import type { Absent } from '../room/absent.ts';
 import { repliesLine } from '../room/replies.ts';
@@ -81,9 +82,15 @@ const startLine = (words: string[] | null, id: string): string => (words ? `${wo
 /** "Clara isn't in this chat", with Add for who may. */
 const absentLine = (a: Absent, p: People): string => `<div class="nt ab" role="status"><span>${E(absentWords(a.agents.map((k) => nameOf(k, p)), a.project !== undefined))}</span>${a.mayAdd ? '<button class="hb-b" data-a="addabsent">Add</button>' : ''}</div>`;
 
-/** The files of a message: a picture is seen, anything else is its name and size. */
-const filesHtml = (files: { name: string; meta: string; src?: string }[] | undefined): string =>
-  (files ?? []).map((f) => (f.src ? `<img class="ms-pic" src="${E(f.src)}" alt="${E(f.name)}">` : `<div class="ms-file"><b>${E(f.name)}</b><span>${E(f.meta)}</span></div>`)).join('');
+/** The files of a message: a picture is seen, anything else is its name and size. A press opens the file, as on a computer. */
+const filesHtml = (files: { name: string; meta: string; id?: string; src?: string }[] | undefined): string =>
+  (files ?? []).map((f) => {
+    const seen = f.src ? `<img class="ms-pic" src="${E(f.src)}" alt="${E(f.name)}">` : '';
+    const named = `<b>${E(f.name)}</b><span>${E(f.meta)}</span>`;
+    if (!f.id) return seen || `<div class="ms-file">${named}</div>`;
+    const press = `data-a="msgfile" data-id="${E(f.id)}" title="${E(f.name)}"`;
+    return seen ? `<button class="ms-open" ${press}>${seen}</button>` : `<button class="ms-file" ${press}>${named}</button>`;
+  }).join('');
 
 /** "Worked 41 sec" over a finished answer, which opens to its steps. A phone has no pointing at a message, so it is always there. */
 function workedHtml(w: Worked, key: string, open: Record<string, boolean>): string {
@@ -99,6 +106,8 @@ function message(m: Msg, open: Record<string, boolean>, i: number, p: People, dr
       return '<div class="fr-gap"></div>';
     case 'since':
       return `<div class="sn-l"><span>${E(m.t)}</span></div>`;
+    case 'job':
+      return `<div data-askcard="${E(m.job.id)}"></div>`;
     case 'ask':
       return m.ask.answered ? `<div class="nt">${E(m.ask.question + ' ' + (m.ask.answered === 'yes' ? m.ask.yes : m.ask.no))}</div>` : `<div data-askcard="${E(m.ask.id)}"></div>`;
     case 'note':
@@ -123,7 +132,7 @@ function message(m: Msg, open: Record<string, boolean>, i: number, p: People, dr
     case 'm': {
       const under = m.replies ? `<button class="ms-re" data-a="thread-note" data-id="${E(m.replies.thread)}">${E(repliesLine(m.replies.count, m.replies.by.map((k) => (k === p.me ? 'you' : nameOf(k, p)))))}</button>` : '';
       if (m.by === 'jordan' || (p.me && m.by === p.me)) return `<div class="ms me">${filesHtml(m.files)}${m.t ? `<div class="ms-t">${E(m.t)}</div>` : ''}<div class="ms-m">${E(m.at)}</div>${under}</div>${absent && absent.message === m.id ? absentLine(absent, p) : ''}`;
-      return `<div class="ms" data-k="${E(m.by)}"><div class="ms-m">${who(m.by, 22, 'awake', p)}<b>${E(nameOf(m.by, p))}</b><span>${E(m.at)}</span></div>${m.work ? workedHtml(m.work, 'w' + (m.id ?? i), open) : ''}<div class="ms-t md">${mdHtml(m.t, { name: named(p), open: true, choose })}</div>${filesHtml(m.files)}${m.goal ? `<div class="ms-go">${startLine(drafts[m.goal] || null, m.goal)}<button class="hb-b" data-a="goal" data-id="${E(m.goal)}">Open goal</button></div>` : ''}${under}</div>`;
+      return `<div class="ms" data-k="${E(m.by)}"><div class="ms-m">${who(m.by, 22, 'awake', p)}<b>${E(nameOf(m.by, p))}</b><span>${E(m.at)}</span>${m.sentFor ? `<span>${E(sentForLine(m.sentFor, p.me, (k) => nameOf(k, p)))}</span>` : ''}</div>${m.work ? workedHtml(m.work, 'w' + (m.id ?? i), open) : ''}<div class="ms-t md">${mdHtml(m.t, { name: named(p), open: true, choose })}</div>${filesHtml(m.files)}${m.goal ? `<div class="ms-go">${startLine(drafts[m.goal] || null, m.goal)}<button class="hb-b" data-a="goal" data-id="${E(m.goal)}">Open goal</button></div>` : ''}${under}</div>`;
     }
   }
 }
@@ -172,7 +181,7 @@ export function viewThread(t: Thread, open: Record<string, boolean>, draft: stri
   // a line that also says what Start allows can be long: it stands in the chat, so it covers no message
   const long = !!d && !!d.start && d.start.length > 0;
   const line = d ? `<div class="gdl${long ? ' in' : ''}" role="status"><span>${DRAFT_LINE}${d.start && long ? ` ${E(startAllows(d.start))}` : ''}</span>${d.start ? startButton(d.id) : ''}</div>` : '';
-  return `<div class="sc"><div class="edge"></div><div class="at pg thr"><div class="chat${d && !long ? ' has-dr' : ''}">${talk(t.messages.map((m, i) => message(m, shown, i, p, t.drafts ?? {}, t.absent, m === pick)), t.messages, going)}${t.messages.length || going || a ? '' : untouched(t, p, !!d)}${long ? line : ''}<div data-asklinks></div></div></div>${top(t.thread.n || (to ? nameOf(to, p) : 'Chat'), t.project.n, `<button class="rbtn vg vg-btn" data-a="copyctx" aria-label="Copy context" title="Copy context">${COPY_ICON}</button><button class="rbtn vg vg-btn" data-a="chatmenu" aria-label="Chat options" title="Chat options">${I.more}</button>`, renames)}${pinned}${long ? '' : line}${composer(box, draft)}</div>`;
+  return `<div class="sc"><div class="edge"></div><div class="at pg thr"><div class="chat${d && !long ? ' has-dr' : ''}">${talk(t.messages.map((m, i) => message(m, shown, i, p, t.drafts ?? {}, t.absent, m === pick)), t.messages, going)}${t.messages.length || going || a ? '' : untouched(t, p, !!d)}${long ? line : ''}<div data-asklinks></div></div></div>${top(t.thread.n || (to ? nameOf(to, p) : 'Chat'), t.project.n, `<button class="rbtn vg vg-btn" data-a="copyctx" aria-label="Copy context" title="Copy context">${COPY_ICON}</button><button class="rbtn vg vg-btn" data-a="chatmenu" aria-label="Chat options" title="Chat options">${I.more}</button><button class="rbtn vg vg-btn" data-a="huddle" data-id="${E(t.thread.id)}" aria-label="Huddle" title="Huddle">${I.huddle}</button>`, renames)}${pinned}${line && !long ? `<div class="cm-dock">${line}${composer(box, draft)}</div>` : composer(box, draft)}</div>`;
 }
 
 /** A chat read again carries codes for names and no members: keep what the screen already says. */

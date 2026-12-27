@@ -9,7 +9,7 @@
 // DECISION: a Wait that is resumed and has no way to tell why (no startedAt from the engine) is over; a Wait that is cancelled by one of its cancel-on events is ended by the engine, not here.
 // A relative milestone that is already past succeeds with missed output so later outward steps can be skipped. An anchor id is re-read from the calendar when the wait resumes.
 import { registry } from "../../../generated/registry.ts";
-import { causedBy } from "../../../lib/run-origin.ts";
+import { agentLineKey, causedBy } from "../../../lib/run-origin.ts";
 import { missingInput } from "../../../lib/words/step-missing.ts";
 import { collectItems, groupItems, transformValue } from "./data-steps.ts";
 import { nextOpen } from "./hours.ts";
@@ -104,6 +104,8 @@ export interface StepCall {
 }
 export interface StepEnv {
   ctx: StepsCtx;
+  /** told the step's input once its blanks are filled in */
+  given?: (input: unknown) => void;
   run: {
     id: string;
     label?: string;
@@ -817,7 +819,9 @@ export const ADAPTERS: Record<string, Adapter> = {
         )?.channel?.mainThreadId;
       if (!threadId)
         throw stepError("validation.precondition_failed", "Post a chat message needs a channel or a thread.", false);
-      return { threadId, body: i.text, idempotencyKey: call.key };
+      // a Run the clock or a person started begins the chat's count of answers anew; one an agent is behind does not
+      const byAgent = env.run.trigger === "agent_run" || env.run.chosenBy !== undefined;
+      return { threadId, body: i.text, idempotencyKey: byAgent ? agentLineKey(call.key, env.run.chosenBy?.threadId) : call.key };
     },
     output: (o) => ({ messageId: o?.message?.id ?? o?.messageId }),
   },
@@ -1129,6 +1133,7 @@ async function runStepCore(env: StepEnv, node: StepNode, call: StepCall, notes: 
     notes.push(...(lines.length > 0 ? lines : [unresolved]));
   }
   const input = render(node.input, scope) as In;
+  env.given?.(input); // the words as filled in, for the run history
   if (call.sandbox && sandboxStubs(def, input)) {
     // a test or replay answers with the sample, but a step whose required input is empty would have been refused for real: it stops here the same way (a stopped test is not a success)
     const field = emptyRequired(node.key, input);

@@ -1,9 +1,10 @@
-// A message a person sent is never lost and never answered twice, on a real server that is killed at the worst moments: when the message is saved but not announced yet, and when the engine has noted it but has
-// not lined up the agent yet, and when the agent is done but its answer is not in the chat. After the restart the answer is there, once.
+// A message a person sent is never lost and never answered twice, on a real server that is killed at the worst moments: when the message is saved but not announced yet, when the engine has noted it but has
+// not lined up the agent yet, when the chat is claimed for the work but the work has not begun, and when the agent is done but its answer is not in the chat. After the restart the answer is there, once.
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import type { Daemon } from "../host/src/daemon/daemon.ts";
 import { boot, call, connect, hostLog, newAgent, say, seededDir, standIn, waitFor } from "./memory-live-kit.ts";
 import { hold } from "./support/message-kill-server.ts";
@@ -17,6 +18,7 @@ const ask = (word: string): string => `TOOL tool_search ${JSON.stringify({ query
 for (const [point, what] of [
   ["event", "saved, not announced yet"],
   ["queue", "noted by the engine, its agent not lined up yet"],
+  ["claimed", "in line and its chat claimed, the work not begun"],
   ["answer", "answered, but the answer is not in the chat yet"],
 ] as const)
   test(
@@ -49,6 +51,15 @@ for (const [point, what] of [
       assert.equal(await gone, "SIGKILL", "the server was killed at the moment this test is about");
       clearTimeout(late);
       fs.rmSync(path.join(dir, "kill-at"));
+      if (point === "claimed") {
+        const db = new DatabaseSync(path.join(dir, "modules.db"), { readOnly: true });
+        const left = db
+          .prepare("SELECT q.state FROM engine_thread_queue q JOIN engine_thread_lease l ON l.thread_id = q.thread_id WHERE q.thread_id = ? AND q.state <> 'done'")
+          .all(threadId)
+          .map((r) => (r as { state: string }).state);
+        db.close();
+        assert.deepEqual(left, ["queued"], "the work is in line, beside the claim of the server that is gone");
+      }
 
       const up = (next = await boot(dir, standIn, undefined, { now: () => Date.now() }));
       assert.ok(

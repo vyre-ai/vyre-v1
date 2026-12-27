@@ -427,6 +427,8 @@ export function createGateSearch(d: GateSearchDeps): CmdKData {
       const out = (await rt.call("search.query", { q: text, ...(types ? { types: [...types] } : {}), limit: 20 })) as {
         hits: Hit[];
       };
+      // this app has no Forum page to open a post on, so posts are left out here
+      out.hits = out.hits.filter((h) => h.kind !== "post");
       // the task reads run beside the search and are waited for only briefly: a slow or failed one never delays the rows, the link just lands on the next search
       let stop: ReturnType<typeof setTimeout> | undefined;
       const patience = new Promise<void>((done) => {

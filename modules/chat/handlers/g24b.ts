@@ -29,13 +29,14 @@ import {
   threadBy,
   threadOf,
 } from "../projections.ts";
-import { isTrustedService } from "../../../lib/trust.ts";
+import { isHostService, isTrustedService } from "../../../lib/trust.ts";
 import type { ChannelRec, ChatCtx, Db, Mode } from "../projections.ts";
-import { channelManageDenied, isGuest, madeByMe, mayGovernChannel, mayLetSelfIn, mayViewChannel, rootOf, seesSpace } from "./may-read.ts";
+import { agentSits, channelManageDenied, isGuest, madeByMe, mayGovernChannel, mayLetSelfIn, mayViewChannel, rootOf, seesSpace } from "./may-read.ts";
 import { mentions } from "./pace.ts";
 import { convergeHome, joinThreads, leaveThreads } from "./owned.ts";
 import { agentOutOfChannel } from "./channel-agent-out.ts";
 import { letGuestIn } from "./guest-in.ts";
+import { notHere, refuseGone } from "./still-here.ts";
 import { endManaging, noteLeft, sayLetIn } from "./taken-out.ts";
 
 type Row = Record<string, unknown>;
@@ -66,7 +67,7 @@ function load(ctx: ChatCtx, channelId: string, o: { anyone?: boolean; govern?: b
     !isTrustedService(ctx.principal) &&
     !isMember(ctx.db, ch.mainThread, askerOf(ctx)) &&
     !madeByMe(ctx, ch) &&
-    !(ctx.principal.kind === "agent" && agentsOf(ctx.db, ch.mainThread).some((a) => a.agentId === ctx.principal.id)) &&
+    !agentSits(ctx, [ch.mainThread]) &&
     !(o.govern === true && mayGovernChannel(ctx, ch.id)) &&
     !(o.lettingIn?.length === 1 && o.lettingIn[0] === ctx.principal.id && mayLetSelfIn(ctx))
   ) {
@@ -333,6 +334,10 @@ export async function channelsMembersAdd(
           personId: id,
         });
   const by = askerOf(ctx);
+  // asked before anyone is let in, so nobody is added when one is refused. A project keeps its own list, and a suspended member on it must not stop a change of role:
+  // it adds people itself or through the host (daemon.ts, projects.members.set)
+  if (ctx.callerModule !== "projects" && !isHostService(ctx.principal))
+    refuseGone(ctx, await notHere(ctx, ids.filter((p) => p !== by && !isMember(ctx.db, ch.mainThread, p))));
   for (const personId of ids) {
     const guest = await letGuestIn(ctx, { channelId: ch.id, mainThread: ch.mainThread }, personId, input.level);
     if (isMember(ctx.db, ch.mainThread, personId)) continue;

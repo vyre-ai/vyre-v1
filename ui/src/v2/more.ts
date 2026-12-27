@@ -26,13 +26,13 @@ const BY_KIND: Record<string, (id: string | undefined) => Job[]> = {
     job("calendar", "Open the calendar"),
   ],
   file: (id) => (id ? [job(`file:${id}`, "Edit the file")] : []),
-  data: () => [job("records", "Delete records or export"), job("record-types", "Add or rename columns"), job("new-project", "Start a project")],
+  data: () => [job("record-types", "Add or rename columns"), job("go:add-project", "Start a project")],
   autos: () => AUTOMATIONS,
   run: () => AUTOMATIONS,
   running: () => AUTOMATIONS,
   loop: (id) => (id ? [job(`automation:${id}`, "Change steps or retry a run")] : AUTOMATIONS),
   vault: () => [job("vault-all", "Show, copy, edit or delete"), job("vault-requests", "Answer an agent's request"), job("connect-app", "Connect an app")],
-  team: () => [job("people", "Roles and invites"), job("roles", "Who may do what"), job("audit", "See what was done")],
+  team: () => [job("go:settings:team", "Roles and invites"), job("audit", "See what was done")],
   settings: () => SETTINGS,
   ai: () => SETTINGS,
   customize: () => SETTINGS,
@@ -46,7 +46,7 @@ export function jobsFor(w: MoreWindow): Job[] {
   return [];
 }
 
-/** The 2.0 window a line opens, or null when it still opens an old page. */
+/** The 2.0 window a line opens ("kind" or "kind:view"), or null when it still opens an old page. */
 export const newPlace = (id: string): string | null => (id.startsWith("go:") ? id.slice(3) : null);
 /** What a line does for this person. The host's `older` is absent on sample data, where no line shows. */
 const does = (id: Job["id"], older: Older | undefined): ReturnType<Older> | undefined => (newPlace(id) === null ? older?.(id as OlderId) : older && (() => {}));

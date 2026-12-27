@@ -59,10 +59,20 @@ test("the panel draws it: who is blocked and for how long, both buttons one size
   const blocks = [{ type: "question", v: 1, data: { mode: "single", options: [{ key: "a", label: "Send to all" }] } }];
   const asked = trayHtml({ asks: asksOf({ items: [q("t2", { blocks })] }), projects: [], dark: false, away: false, now: 140 * MIN });
   assert.ok(asked.includes('data-pick="a"><b>Send to all</b>'), asked);
-  assert.match(asked, /data-pick="" disabled>Approve</, "nothing is picked for the person");
+  assert.match(asked, /data-pick="" disabled>Answer</, "nothing is picked for the person");
   const after = trayHtml({ asks: asksOf({ items: [q("t2", { blocks })] }), projects: [], dark: false, away: false, picked: { t2: "a" } });
   assert.match(after, /aria-checked="true"[^>]*data-pick="a"/);
-  assert.match(after, /data-act="approve" data-ask="t2" data-pick="a">Approve</);
+  assert.match(after, /data-act="approve" data-ask="t2" data-pick="a">Answer</);
+});
+
+test("past its time, a card says when it was due and not how long it has sat", () => {
+  const day = 24 * 60 * MIN;
+  const asks = asksOf({ items: [q("t3", { kind: "approve", due: 10 * day - 3 * 60 * MIN })] });
+  const late = trayHtml({ asks, projects: [], dark: false, away: false, now: 10 * day });
+  assert.match(late, /Was due (today|yesterday) \d/);
+  assert.doesNotMatch(late, /Waiting|Blocking/);
+  const early = trayHtml({ asks, projects: [], dark: false, away: false, now: 9 * day });
+  assert.doesNotMatch(early, /Was due/);
 });
 
 const work = (more: Record<string, unknown>) => ({ task: { id: "w1", kind: "work", title: "Pay the water bill", summary: "The paper bill is on the fridge.", state: "todo", assigned: { kind: "person", id: "usr_me" }, createdBy: "usr_me", createdAt: 100 * MIN, ...more } });

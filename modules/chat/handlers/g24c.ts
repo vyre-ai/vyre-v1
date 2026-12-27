@@ -5,6 +5,7 @@
 //   chat.recent / chat.composer.suggest                      the sidebar and the @ # / tables, built from chat rows only
 //   chat.open_tab                                            an agent opens a side tab for the person it acts for and leaves a line
 // Private chats and Ask panes (enc=2) hold what the device gave the server: edit stores the new text as given, reads return it as stored, and Recent shows no preview of it.
+import { orderedBy } from "./home-order.ts";
 import { FOR_AGENT } from "./post.ts";
 import { theirMain } from "./agent-main.ts";
 import { heldAmong, onHold } from "../../../packages/contracts/src/legal-hold.ts";
@@ -197,7 +198,7 @@ export async function deleteMessage(ctx: ChatCtx, input: { threadId: string; mes
   // a deleted order is no order (design part 28). First, and here: the engine may forget the message before it hears of this, and an order nobody can read any more must not stay
   // a guest gives no orders (the gate refuses them that step), so there is none to take back
   if (ctx.call && ctx.principal.kind === "person" && !isGuest(ctx, ctx.principal.id))
-    await ctx.call("gate.grants.ask", { threadId: t.id, messageId: input.messageId, asked: [], takeBack: true });
+    await ctx.call("gate.grants.ask", { threadId: t.id, messageId: orderedBy(ctx, t.id, input.messageId), asked: [], takeBack: true });
   const now = ctx.now();
   ctx.db.run(
     "UPDATE chat_message SET deleted_at = ?, pinned = 0, version = version + 1, updated_at = ? WHERE id = ?",

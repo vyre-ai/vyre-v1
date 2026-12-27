@@ -11,9 +11,11 @@ export function phoneWindow(view: string): MoreWindow | null {
 
 /** Puts the button, and the menu it opens, into `bar`. Nothing when this person can open nothing behind it on a phone. */
 export function putMore(bar: HTMLElement, w: MoreWindow, older: Older | undefined, go: (kind: string) => void): void {
-  // what only a computer can open is no reason for a button here
-  if (!moreHtml(w, older, 0, 0).includes('role="menuitem"')) return;
   const doc = bar.ownerDocument;
+  // the name box of a new project is on the computer's Home; the phone has its own New project under your picture
+  const list = (): string => moreHtml(w, older, 0, 0).replace(/<button data-act="more-job" data-k="go:add-project"[^<]*<\/button>/, '');
+  // what only a computer can open is no reason for a button here
+  if (!list().includes('role="menuitem"')) return;
   const button = doc.createElement('button');
   button.type = 'button';
   button.className = 'x7-pmb';
@@ -29,7 +31,7 @@ export function putMore(bar: HTMLElement, w: MoreWindow, older: Older | undefine
     e.stopPropagation();
     if (menu) return close();
     const holder = doc.createElement('div');
-    holder.innerHTML = moreHtml(w, older, 0, 0); // standard-ok: moreHtml escapes every value
+    holder.innerHTML = list(); // standard-ok: moreHtml escapes every value
     menu = holder.firstElementChild as HTMLElement;
     menu.classList.add('x7-pm');
     menu.removeAttribute('style');

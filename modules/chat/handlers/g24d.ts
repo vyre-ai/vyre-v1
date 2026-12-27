@@ -22,6 +22,7 @@ import {
   agentsOf,
   askerOf,
   blockBy,
+  channelBy,
   ensure,
   hopLimit,
   insertBlock,
@@ -30,6 +31,7 @@ import {
   insertThread,
   lastMessage,
   lastMessages,
+  membersOf,
   messageBy,
   mintId,
   patchBlockInMessage,
@@ -43,7 +45,11 @@ import {
 import type { ChatCtx, Db, PlanStep, ThreadRec } from "../projections.ts";
 import { mayRecall } from "./history.ts";
 import { deliver } from "./post.ts";
-import { answersForTask, canSpeak, rootOf } from "./may-read.ts";
+import { beingMade } from "./continue.ts";
+import { handedTo, inTurn, leftSince, takeOut } from "./handed.ts";
+import { seatOrTakeBack } from "./continue-seated.ts";
+import { stillHere } from "./still-here.ts";
+import { answersForTask, canSpeak, chainOf, rootOf } from "./may-read.ts";
 import { touch } from "./load.ts";
 import { recordNoted } from "./record-reads.ts";
 import { keepForLater, neverAsks } from "./never.ts";
@@ -80,6 +86,7 @@ function emitStarted(ctx: ChatCtx, t: ThreadRec): void {
     ...(t.channelId !== undefined ? { channelId: t.channelId } : {}),
     ...(t.scopeType !== undefined ? { scopeType: t.scopeType } : {}),
     ...(t.scopeId !== undefined ? { scopeId: t.scopeId } : {}),
+    ...(t.listed && t.projectId !== undefined ? { projectId: t.projectId, reach: t.reach } : {}),
   });
 }
 
@@ -1200,7 +1207,7 @@ export async function helperStart(
   let depth = 0;
   if (ctx.principal.kind === "agent") {
     const prev = lastMessage(ctx.db, parent.id);
-    depth = prev && refOf(prev.author).kind === "agent" ? prev.depth + 1 : 1;
+    depth = (prev?.depth ?? 0) + 1;
     const limit = await hopLimit(ctx);
     // validation.bad_input: the code chat.helper.start already declares (the contract is frozen)
     if (depth >= limit)
@@ -1699,6 +1706,10 @@ export async function helpersList(ctx: ChatCtx, input: { threadId: string }) {
   return { helpers };
 }
 
+/**
+ * chat.handoff. Work handed on from a thread for some people is for those people too, and each of them is let in at the door by name, which knows a thread only once the call that made it is done.
+ * So that thread is made by a call of its own, with only the asker in it; then its people are let in, and the job is posted last, so they can all read it.
+ */
 export async function handoff(
   ctx: ChatCtx,
   input: { threadId: string; toAgentId: string; note: string; idempotencyKey?: string },
@@ -1708,6 +1719,8 @@ export async function handoff(
   if (source.kind === "helper") raise(ctx, "validation.bad_input", "A helper chat is read-only and hands nothing off.");
   if (!input.toAgentId.startsWith("agt_"))
     raise(ctx, "validation.bad_input", "That is not an agent.", { id: input.toAgentId });
+  // the call this one makes for itself: the pipeline names the calling capability and its module, so nobody outside chat can pass for it
+  const alone = ctx.callerModule === "chat" && ctx.callerCap === "chat.handoff";
   const once = callKey<{ threadId: string; depth: number }>(ctx, "chat.handoff", input);
   const answer = (made: { threadId: string; depth: number }) => {
     const t = threadBy(ctx.db, made.threadId);
@@ -1752,20 +1765,25 @@ export async function handoff(
   const asker = askerOf(ctx);
   // the thread hangs off the message the work was handed over at, so the agent it goes to reads what it was handed
   const at = lastMessage(ctx.db, source.id);
-  const made = together(ctx, () => {
-    const already = once.made();
-    if (already) return already;
+  const { place, seats, narrowed } = handedTo(ctx, source);
+  const others = seats.filter((who) => who !== asker);
+  const make = (people: readonly string[]): ThreadRec => {
     const t = insertThread(ctx, {
       kind: "thread",
       title: note.replace(/\s+/g, " ").slice(0, 60),
       starter: asker,
       parentThreadId: source.id,
       ...(at ? { parentMessageId: at.id } : {}),
-      listed: false,
+      ...place,
     });
     linkReads(t.id, source.id);
     if (asker.startsWith("usr_")) addMember(ctx, t.id, asker, "owner");
+    for (const who of people) addMember(ctx, t.id, who);
     addAgent(ctx, t.id, { agentId: input.toAgentId, mode: "lead", addedBy: asker });
+    emitStarted(ctx, t);
+    return t;
+  };
+  const post = (t: ThreadRec): { threadId: string; depth: number } => {
     const m = insertMessage(ctx, t.id, { author: ctx.principal.id, kind: authorKind(ctx), body: note, depth });
     ctx.emit("agent.handoff", t.id, {
       fromThreadId: source.id,
@@ -1774,13 +1792,52 @@ export async function handoff(
       toAgentId: input.toAgentId,
       depth,
     });
-    emitStarted(ctx, t);
     deliver(ctx, t, m, [], author(ctx), { notify: false });
     const made = { threadId: t.id, depth };
     once.keep(made);
     return made;
+  };
+  // its key is kept with it: asked again after a stop half way, the same thread comes back
+  if (alone)
+    return answer(
+      together(ctx, () => {
+        const made = { threadId: make([]).id, depth };
+        once.keep(made);
+        return made;
+      }),
+    );
+  const base = `${input.idempotencyKey ?? globalThis.crypto.randomUUID()}:thread`;
+  const madeUnder = (key: string) => callKey<{ threadId: string }>(ctx, "chat.handoff", { ...input, idempotencyKey: key }).made()?.threadId;
+  // nobody else to let in is one step, unless a try for more people stopped half way: its thread is still there
+  if (!ctx.call || (others.length === 0 && madeUnder(base) === undefined)) return answer(together(ctx, () => once.made() ?? post(make(others))));
+
+  // the same request at the same moment waits for the first one, and then gets its answer
+  return inTurn(`${ctx.principal.id}|${asker}|${base}`, async () => {
+    const done = once.made();
+    if (done) return answer(done);
+    const active = await stillHere(ctx, others);
+    // a thread that was taken away after a refusal is made anew, under the next key. Any other is used again as it is, with what was written in it, and without those who have left since
+    let key = base;
+    let id = madeUnder(key);
+    for (let n = 2; id !== undefined; n++) {
+      if (threadBy(ctx.db, id) !== null) {
+        for (const who of leftSince(ctx, id, narrowed, [asker, ...active])) await takeOut(ctx, id, who);
+        break;
+      }
+      key = `${base}:${n}`;
+      id = madeUnder(key);
+    }
+    id ??= ((await ctx.call!("chat.handoff", { ...input, idempotencyKey: key })) as Awaited<ReturnType<typeof handoff>>).thread.threadId as string;
+    beingMade.add(id);
+    try {
+      await seatOrTakeBack(ctx, id, active);
+      const t = threadBy(ctx.db, id);
+      if (t === null) raise(ctx, "validation.not_found", "That thread was removed while it was being made.");
+      return answer(together(ctx, () => once.made() ?? post(t)));
+    } finally {
+      beingMade.delete(id);
+    }
   });
-  return answer(made);
 }
 
 export const g24dHandlers = {

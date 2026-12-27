@@ -27,11 +27,11 @@ export async function remember(ctx: MemCtx, input: RememberIn) {
       const said = (
         (
           (await ctx.call("chat.messages.list", { threadId: input.threadId, limit: 8 })) as {
-            messages?: Array<{ author?: { kind?: string; id?: string }; body?: string }>;
+            messages?: Array<{ author?: { kind?: string; id?: string }; body?: string; filledBy?: string }>;
           }
         ).messages ?? []
       )
-        .filter((m) => m.author?.kind === "person" && m.author.id === me)
+        .filter((m) => m.author?.kind === "person" && m.author.id === me && m.filledBy === undefined)
         .at(-1);
       if (privateIntent(`${said?.body ?? ""} ${input.text}`)) layer = "person";
     } catch {

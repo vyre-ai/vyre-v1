@@ -25,7 +25,8 @@ function body(m: MenuUi): { title: string; html: string } {
   if (!f) return { title: 'Chat', html: m.err ? '' : shape('rows', 3) };
   if (m.step === 'done' && m.done) {
     const undo = m.done.undo ? '<button class="ak-else" data-a="cmundo">Undo</button>' : '';
-    return { title: f.name || 'Chat', html: `<p class="hint big" role="status">${E(m.done.words)}</p>${undo}<button class="ak-go" data-a="cmx">Done</button>` };
+    const then = m.done.then ? `<button class="ak-else" data-a="cmthen">${E(m.done.then.label)}</button>` : '';
+    return { title: f.name || 'Chat', html: `<p class="hint big" role="status">${E(m.done.words)}</p>${then}${undo}<button class="ak-go" data-a="cmx">Done</button>` };
   }
   const k = m.step === '' || m.step === 'done' ? null : m.step;
   if (k === 'rename') return { title: 'Rename', html: `<div class="fld"><input data-in="cmname" value="${E(m.text)}" autocomplete="off" aria-label="Name"><button class="go2" data-a="cmsave">Save</button></div>` };
@@ -94,7 +95,7 @@ export function makeChatMenuClick(h: Host): (e: MouseEvent) => void {
     render();
     try {
       await send(callFor(k, facts, value));
-      m.done = doneFor(k, facts);
+      m.done = doneFor(k, facts, value);
       m.step = 'done';
       const shown = h.D.thread;
       if (k === 'rename' && shown?.thread.id === facts.threadId) h.D.thread = { ...shown, thread: { ...shown.thread, n: value } };
@@ -149,6 +150,21 @@ export function makeChatMenuClick(h: Host): (e: MouseEvent) => void {
     render();
   };
 
+  const also = async (m: MenuUi): Promise<void> => {
+    const then = m.done?.then;
+    if (m.busy || !then) return;
+    m.busy = true;
+    m.err = '';
+    try {
+      await send(then.call);
+      m.done = { words: then.words, closes: false };
+    } catch (e) {
+      m.err = words(e);
+    }
+    m.busy = false;
+    render();
+  };
+
   return (e: MouseEvent): void => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-a]');
     if (!b || !h.el.contains(b)) return;
@@ -160,6 +176,7 @@ export function makeChatMenuClick(h: Host): (e: MouseEvent) => void {
     const step = m.step === 'done' ? '' : m.step;
     if (a === 'cmx') return close();
     if (a === 'cmundo') return void undo(m);
+    if (a === 'cmthen') return void also(m);
     if (a === 'cmyes' && step) return void run(m, step);
     if (a === 'cmwho' && step) return void run(m, step, b.dataset['id'] ?? '');
     if (a === 'cmsave' && m.text.trim()) return void run(m, 'rename', m.text.trim());

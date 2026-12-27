@@ -318,3 +318,38 @@ test("Back from a table on the phone tells the tables page to show its list", as
     await act(async () => r.render(<></>));
   });
 });
+
+test("Back over a desktop page is the round button the other pages have, not a bare word", async () => {
+  await inWindow(true, "/v2/w/tasks", async () => {
+    const { reg } = app();
+    const r = createRoot();
+    await act(async () => r.render(<V2Route registry={reg} />));
+    await settle();
+    const back = find(r.container as unknown as Node, "phone-over-back")!.props as { "aria-label"?: string; children?: unknown; style: { width?: number; height?: number; borderRadius?: string } };
+    assert.equal(back["aria-label"], "Back");
+    assert.notEqual(back.children, "Back");
+    assert.deepEqual([back.style.width, back.style.height, back.style.borderRadius], [44, 44, "50%"]);
+    await act(async () => r.render(<></>));
+  });
+});
+
+test("Add a goal on the page over the phone goes to the project's chat, which then takes that step's place", async () => {
+  await inWindow(true, "/v2", async (w) => {
+    const { reg, log, press } = app();
+    const r = createRoot();
+    await act(async () => r.render(<V2Route registry={reg} />));
+    await settle();
+    await act(async () => press.open({ kind: "project", id: "prj_1" }));
+    await act(async () => press.open({ kind: "goal", id: "prj_1" }));
+    await settle();
+    await act(async () => press.over({ kind: "project", id: "prj_1", begin: "goal" }));
+    assert.deepEqual([log.includes("goal unmount"), log.at(-1)], [true, "phone talk project:prj_1"]);
+    await act(async () => press.open({ kind: "thread", id: "prj_1:thr_main", swap: true }));
+    assert.equal(w.path(), "/v2/p/prj_1/t/thr_main");
+    await act(async () => press.open({ kind: "back" }));
+    await settle();
+    assert.equal(log.filter((x) => x === "phone talk project:prj_1").length, 1, "Back does not look for the chat again");
+    assert.ok(log.at(-1)!.startsWith("goal mount"), log.at(-1));
+    await act(async () => r.render(<></>));
+  });
+});

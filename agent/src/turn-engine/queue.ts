@@ -23,6 +23,8 @@ export interface QueueStore {
   touch(threadId: string, qseq: number): void;
   /** This turn is the one that runs the row now. Written before anything it does, so a restart finds what it did. */
   began(threadId: string, qseq: number, turnId: string): void;
+  /** What the row is for now (home-turn.ts), or null for a turn like any other. Written before what follows from it. */
+  about(threadId: string, qseq: number, about: string | null): void;
   /** Back in the queue, and not started before `until`: what an account limit stopped. `tell`: the chat is told this time, so it is kept and not told again. */
   hold(threadId: string, qseq: number, until: number, tell?: boolean): void;
   /** Cancel every queued row (stop all), or only one agent's rows. Returns the rows cancelled. */
@@ -97,6 +99,12 @@ export function createMemoryQueue(): QueueStore {
     began(t, qseq, turnId) {
       const row = of(t).find((r) => r.qseq === qseq);
       if (row) row.turnId = turnId;
+    },
+    about(t, qseq, about) {
+      const row = of(t).find((r) => r.qseq === qseq);
+      if (!row) return;
+      if (about === null) delete row.about;
+      else row.about = about;
     },
     hold(t, qseq, until, tell) {
       const row = of(t).find((r) => r.qseq === qseq);

@@ -12,7 +12,7 @@ const AUTOMATION = { id: "auto_1", name: "Send the weekly report", triggers: ["s
 
 test("pressing Test when nothing can be tested says so, and claims no test", async () => {
   const el = Object.assign(fakeEl(), { removeAttribute: () => undefined, setAttribute: () => undefined });
-  const k = fakeCtx({}, { view: "loop", id: AUTOMATION.id });
+  const k = fakeCtx({}, { view: "loop", id: AUTOMATION.id, now: () => Date.UTC(2026, 11, 17, 7, 20) });
   k.ctx.data = createLiveProvider({ call: async (cap) => { if (cap === "automations.list") return { automations: [AUTOMATION] }; throw new Error("not mapped"); } }, maps, createTestClock());
   mount(el as unknown as HTMLElement, k.ctx);
   await flush();
@@ -26,7 +26,7 @@ test("pressing Test when nothing can be tested says so, and claims no test", asy
 
 test("before a shared one is turned on, the page says which lists it will read", async () => {
   const el = Object.assign(fakeEl(), { removeAttribute: () => undefined, setAttribute: () => undefined });
-  const k = fakeCtx({}, { view: "loop", id: AUTOMATION.id });
+  const k = fakeCtx({}, { view: "loop", id: AUTOMATION.id, now: () => Date.UTC(2026, 11, 17, 7, 20) });
   const off = { ...AUTOMATION, status: "draft" };
   k.ctx.data = createLiveProvider(
     { call: async (cap) => { if (cap === "automations.list") return { automations: [off] }; if (cap === "automations.get") return { automation: off, reads: ["contact", "deal"] }; throw new Error("not mapped"); } },
@@ -84,7 +84,7 @@ test("resuming before the lists were read shows them first, and only the second 
   await flush();
   await flush();
   assert.equal(calls.filter((c) => c === "automations.set_enabled").length, 0);
-  assert.match(words(el), /lets it read contact and deal records with your access\. Press again to turn it on\./);
+  assert.match(words(el), /lets it read contact and deal records with your access\. By itself it cannot add or change records, make tasks, call web addresses or open files\. Press again to turn it on\./);
   press(el, "pause");
   await flush();
   assert.equal(calls.filter((c) => c === "automations.set_enabled").length, 1);
@@ -157,7 +157,7 @@ test("the page draws no step rows that the product never sent", async () => {
 
 test("turning one on with nothing to pay its AI step says why, and Connect opens the AI accounts", async () => {
   const el = Object.assign(fakeEl(), { removeAttribute: () => undefined, setAttribute: () => undefined });
-  const k = fakeCtx({}, { view: "loop", id: AUTOMATION.id });
+  const k = fakeCtx({}, { view: "loop", id: AUTOMATION.id, now: () => Date.UTC(2026, 11, 17, 7, 20) });
   const a = { ...AUTOMATION, status: "draft", kind: "private" };
   const why: Queries["run.blocked"]["out"] = { line: "Step 2, summarise: no Space AI account pays for automations.", ai: true };
   k.ctx.data = createLiveProvider(
@@ -208,7 +208,7 @@ test("an automation that is not there is said to be not there, and no other one 
 
 const onePage = async (keeper: string | undefined, agents: unknown[]): Promise<{ said: string; html: string }> => {
   const el = Object.assign(fakeEl(), { removeAttribute: () => undefined, setAttribute: () => undefined });
-  const k = fakeCtx({}, { view: "loop", id: AUTOMATION.id });
+  const k = fakeCtx({}, { view: "loop", id: AUTOMATION.id, now: () => Date.UTC(2026, 11, 17, 7, 20) });
   k.ctx.data = createLiveProvider(
     { call: async (cap) => { if (cap === "automations.list") return { automations: [{ ...AUTOMATION, ...(keeper ? { keeper } : {}) }] }; if (cap === "agents.list") return { agents }; throw new Error("not mapped"); } },
     maps,
@@ -245,7 +245,7 @@ test("a keeper that is deleted or hidden is not shown as an id or a made-up name
 
 test("an automation that stopped last time says so on its own page, and why", async () => {
   const el = Object.assign(fakeEl(), { removeAttribute: () => undefined, setAttribute: () => undefined });
-  const k = fakeCtx({}, { view: "loop", id: AUTOMATION.id });
+  const k = fakeCtx({}, { view: "loop", id: AUTOMATION.id, now: () => Date.UTC(2026, 11, 17, 7, 20) });
   const lastRun = { runId: "run_1", status: "failed", at: 1, why: "something it works on is not there any more" };
   k.ctx.data = createLiveProvider({ call: async (cap) => { if (cap === "automations.list") return { automations: [{ ...AUTOMATION, lastRun }] }; if (cap === "agents.list") return { agents: [] }; throw new Error("not mapped"); } }, maps, createTestClock());
   mount(el as unknown as HTMLElement, k.ctx);
@@ -255,7 +255,7 @@ test("an automation that stopped last time says so on its own page, and why", as
   assert.match(words(el), /Stopped last time: something it works on is not there any more\./);
 });
 
-test("its page shows the steps it really has and the runs it really did, and changing them opens the page as it was", async () => {
+test("its page shows the steps it really has and the runs it really did, and adding or moving them opens the page as it was", async () => {
   const el = Object.assign(fakeEl(), { removeAttribute: () => undefined, setAttribute: () => undefined });
   const k = fakeCtx({}, { view: "loop", id: AUTOMATION.id, now: () => Date.UTC(2026, 11, 17, 7, 20) });
   const went: string[] = [];
@@ -282,14 +282,15 @@ test("its page shows the steps it really has and the runs it really did, and cha
   mount(el as unknown as HTMLElement, k.ctx);
   await flush();
   await flush();
-  assert.match(words(el), /1 Wait 2 days Exact 2 Sort the replies Uses AI Change the steps/);
+  assert.match(words(el), /1 Wait 2 days Exact 2 Sort the replies Uses AI Add, remove or move steps/);
   assert.doesNotMatch(el.innerHTML, /data-a="(grip|rm)"/, "nothing here saves a change to the steps, so none is offered");
   assert.deepEqual(asked.find(([c]) => c === "runs.list")?.[1], { scope: "subject", subject: { type: "automation", id: "auto_1" }, limit: 5 });
-  press(el, "Change the steps");
+  press(el, "Add, remove or move steps");
   press(el, "runs");
   assert.match(words(el), /20 min ago Did not finish Failed .*12 December Sent 4 reminders/);
-  press(el, "older", 0);
-  assert.deepEqual(went, ["automation:auto_1", "run:run_new"]);
+  press(el, "onerun");
+  assert.match(el.innerHTML, /aria-expanded="true"/, "a past run opens on this page");
+  assert.deepEqual(went, ["automation:auto_1"]);
 });
 
 test("its page says it has not run yet, and offers no old page to somebody who may not open it", async () => {
@@ -303,7 +304,7 @@ test("its page says it has not run yet, and offers no old page to somebody who m
   mount(el as unknown as HTMLElement, k.ctx);
   await flush();
   await flush();
-  assert.doesNotMatch(words(el), /Change the steps/);
+  assert.doesNotMatch(words(el), /move steps/);
   press(el, "runs");
   assert.match(words(el), /Not run yet\./);
 });

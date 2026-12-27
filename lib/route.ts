@@ -37,12 +37,14 @@ export interface RouteMention {
 export interface RouteMessage {
   author: { kind: "person" | "agent"; id: string };
   mentions: readonly RouteMention[];
-  /** Agent-to-agent hops since the last person message. Persons reset it to 0. */
+  /** Agent-to-agent hops since the last message a person wrote. Theirs reset it to 0. */
   depth?: number;
   /** The person whose message this replies to, when it is a reply to a person. */
   replyToPerson?: string | undefined;
   /** A Job's own line, verified by chat.post: its brief or its result. It reaches the lead even when the lead wrote it, and it counts against the hop budget like any agent turn. */
   job?: boolean;
+  /** A line an automation posted while an agent was behind its run: a person is its author and did not write it, so it counts against the hop budget. */
+  forAgent?: boolean;
   /** The words, when known: a person who speaks to all the agents gets an answer from each. */
   text?: string;
   /** A poke: this agent answers now, whatever its mode, hours or topics say, even when it is Listening. */
@@ -127,7 +129,7 @@ export function route(thread: RouteThread, m: RouteMessage, policy: RoutePolicy 
   const fromAgent = m.author.kind === "agent";
   const job = m.job === true;
   // one budget for the whole chat: a Job's line (a helper's or a teammate's result) counts like any agent turn
-  if (fromAgent && (m.depth ?? 0) >= limit) return done([], "hop_limit");
+  if ((fromAgent || m.forAgent === true) && (m.depth ?? 0) >= limit) return done([], "hop_limit");
 
   // a poke starts a turn for that agent now, Listening or not
   if (m.poke !== undefined && thread.agents.some((a) => a.id === m.poke)) return done([m.poke], "mention");

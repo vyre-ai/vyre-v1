@@ -1,4 +1,6 @@
 // The room as trees. Same DOM classes as the prototype (head, msg, note, askc, comp), scoped under .v2-room by room.css.
+import { sentForLine } from "./sent-for.ts";
+import { jobView } from "./job.ts";
 import { HUDDLE_PATHS } from "../faces/huddle.ts";
 import { said, unsent } from "../outbox.ts";
 import { nameAbove } from "../fresh.ts";
@@ -25,6 +27,7 @@ import type { CameOver } from "./came-over.ts";
 import { kidsView, sideView, unaskedView, unledView } from "./side.ts";
 import { goalButtons } from "./start.ts";
 import { composerView } from "./composer.ts";
+import { SHUT } from "../provider/shut.ts";
 import { emptyView } from "./empty.ts";
 import type { Aside } from "./aside.ts";
 import { queuedView, readers } from "./queued.ts";
@@ -335,10 +338,10 @@ export function msgView(s: RoomState, m: Message, lastMineId: string | null, cho
       const mine = m.by === s.me;
       // while it waits, the line under it has the Edit that also takes it out of the agent's queue
       const waits = mine ? queuedView(s, m.id, readers(s, m).map((id) => firstName(s, id))) : null;
-      const bar = msgBar(s, m, mine && !waits);
+      const bar = msgBar(s, m, (mine || m.sentFor === s.me) && !waits);
       const box = editing(s, m) ? editBox(s.msg?.edit?.why) : null;
       const to = m.replyTo ? quoted(s, m.replyTo) : null;
-      const marks = [m.edited ? "edited" : "", m.pinned ? "pinned" : ""].filter(Boolean).join(", ");
+      const marks = [m.sentFor ? sentForLine(m.sentFor, s.me, (id) => nameOf(s, id)) : "", m.edited ? "edited" : "", m.pinned ? "pinned" : ""].filter(Boolean).join(", ");
       const mark = marks ? h("span", { cls: "rm-mark" }, marks) : null;
       if (mine) {
         const seen = m.id === lastMineId && m.seenBy && m.seenBy.length ? h("span", { cls: "seen" }, "Seen by", m.seenBy.map((i) => face(s, i, 14))) : null;
@@ -367,6 +370,8 @@ export function msgView(s: RoomState, m: Message, lastMineId: string | null, cho
       // old answers cannot be checked, so to everyone else they are what this person wrote, under this person's name
       if (m.by !== s.me) return msgView(s, { k: "m", id: m.id, day: m.day, at: m.at, ...(m.ts !== undefined ? { ts: m.ts } : {}), by: m.by, text: m.text }, lastMineId);
       return oldView(m.id, m.old, !!s.openNotes[m.id]);
+    case "job":
+      return jobView(m, m.by ? face(s, m.by, 28, m.status === "on" ? "" : "needs") : h("span", { cls: "jic" }, icon("hold")));
     case "ref":
       return h("button", { cls: "ref", act: "thread", data: { id: m.thread }, attrs: { type: "button" } }, icon("branch"), h("span", null, "Continued from " + (s.threads.find((t) => t.id === m.thread)?.name ?? "another thread") + ": "), h("em", null, m.text));
     case "fail":
@@ -520,7 +525,7 @@ export function findView(s: RoomState): VNode | null {
 }
 
 export function roomView(s: RoomState): VNode {
-  return h("div", { cls: "rm" + (s.side ? " has-side" : "") }, headView(s), findView(s), s.side ? sideView(s) : null, h("div", { cls: "rm-scroll", attrs: { id: "rm-scroll" } }, listView(s)), composerView(s));
+  return h("div", { cls: "rm" + (s.side ? " has-side" : "") }, headView(s), findView(s), s.side ? sideView(s) : null, h("div", { cls: "rm-scroll", attrs: { id: "rm-scroll" } }, listView(s)), s.lost === SHUT ? null : composerView(s));
 }
 
 export { COMPOSER_NAME_AT, rowOrder };

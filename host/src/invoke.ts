@@ -165,7 +165,7 @@ export interface CtxSeed {
   /** A key of the Space paid for this agent's turn, not the person it acts for. Set only by the engine's post, so a chat never says the reply was on their account. */
   sharedKey?: boolean | undefined;
   /** The engine's own post of an agent's turn (Ctx.enginePost). Set only by the engine seam and the daemon's own lines; the pipeline gives it to that one call. */
-  enginePost?: boolean | undefined;
+  enginePost?: Ctx["enginePost"] | undefined;
   /** an approval token for exactly this payload, from the Gate resume path */
   approval?: string | undefined;
   /** The yes a scheduled job carries (ctx.schedule on an approved call). Set only by the schedule runner; the Gate honours it only while what was read still stands. */
@@ -2672,7 +2672,7 @@ export function createInvoke(deps: InvokeDeps): Invoke {
       ...(seed.device ? { device: seed.device } : {}),
       now,
       ...(seed.sharedKey ? { sharedKey: true } : {}),
-      ...(seed.enginePost && depth === 0 ? { enginePost: true } : {}),
+      ...(seed.enginePost && depth === 0 ? { enginePost: seed.enginePost } : {}),
       ...(seed.sessionId ? { sessionId: seed.sessionId } : {}),
       db: svc.db ?? { all: unavailable("db"), run: unavailable("db") },
       emit<T>(name: EventName, subject: string, payload: T, opts?: EmitOpts): EventEnvelope<T> {

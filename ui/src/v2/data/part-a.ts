@@ -213,6 +213,7 @@ function toolbar(id: string, s: TState) {
   const tabs: string[][] = [['table', 'Table']].concat(c.board ? [['board', c.boardName ?? '']] : []).concat([['cards', 'Cards']], s.views.map((v) => [v.key, v.name]));
   return `<div class="dt-bar"><nav class="dt-tabs" role="tablist">${tabs.map((t) => `<button class="${s.view === t[0] ? 'on' : ''}" role="tab" aria-selected="${s.view === t[0]}" data-a="tab" data-k="${t[0]}">${E(t[1])}</button>`).join('')}</nav>
   <div class="dt-tools"><label class="dt-find">${SEARCH}<input data-a="find" type="text" value="${E(s.find)}" placeholder="Find" aria-label="Find in ${E(c.name)}"></label>
+  ${Z.f.exportButton()}
   ${c.own && !s.moved ? '' : `<button class="dt-wbtn${s.where ? ' on' : ''}" data-a="where" aria-expanded="${s.where}">Where it lives${CHEV}</button>`}</div></div>
   <p class="dt-hint">${E(c.hint)}</p>`;
 }

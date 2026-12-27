@@ -74,7 +74,8 @@ test("invite, join, change role and remove, all on the 2.0 Team page", { timeout
     await team();
     await panel.getByText("Bea Stone is a").waitFor();
     assert.equal(await panel.getByText("bea@harbor.example is invited").count(), 0, "a used invite is not open");
-    await panel.getByRole("button", { name: "Member", exact: true }).click();
+    // the page lists the roles too, so "Member" alone is two buttons: this is the one in her own row
+    await panel.locator("[data-m^=tmrole-]").getByText("Member", { exact: true }).click();
     await panel.getByRole("menuitem", { name: "Admin" }).click();
     await panel.getByText("Bea Stone is now an Admin.").waitFor({ timeout: 30_000 });
     await shot(owner, "4-team-new-role");

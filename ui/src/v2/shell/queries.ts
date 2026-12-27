@@ -1,5 +1,6 @@
 // Every piece of data the shell reads and every action it takes, as typed names (surface contract, queries.ts).
 // The Space and the person are the runtime's own reads, session.space and session.me (never mapped in live.ts).
+import type { SlashAction } from "../at-list.ts";
 import type { HomeSaid, HomeSayIn } from "../home-say.ts";
 import type { ChatRow, OldChat } from "./chat-list.ts";
 import type { PauseState } from "../pause.ts";
@@ -46,6 +47,8 @@ export type Queries = {
   "shell.catchup": { in: void; out: CatchUp | null };
   /** The person's own Assistant, who answers the one composer. Null: none found. */
   "shell.faces": { in: void; out: { count: number; made?: Omit<Made, "face">[] } };
+  /** what "/" offers: the skills of this agent, as this person may see them */
+  "shell.skills": { in: { agentId: string }; out: SlashAction[] };
   "shell.assistant": { in: void; out: { agentId: string; name: string } | null };
   /** How many AI accounts can answer. Null: the product cannot say (the shell then just tries). */
   "shell.accounts": { in: void; out: { count: number } | null };

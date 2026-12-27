@@ -177,6 +177,13 @@ export type Queries = SignQueries & {
   "data.row.write": Q<{ type: string; recordId: string; text: string; mentions?: { kind: string; id: string }[] }, { ok: boolean }>;
   "data.edit-cells": Q<{ id: string; cells: Array<{ row: number; key: string; value: Cell }> }, { ok: boolean }>;
   "data.add-row": Q<{ id: string; row: number; name: string; key?: string }, { ok: boolean }>;
+  "data.export": Q<{ id: string; rowIds?: string[] }, { fileId?: string }>;
+  "data.delete-row": Q<{ id: string; rowId: string }, { ok: boolean }>;
+  "data.restore-row": Q<{ id: string; rowId: string }, { ok: boolean }>;
+  "data.column-check": Q<{ id: string; key: string }, { previewToken?: string; confirm?: string[]; rows?: number; why?: string }>;
+  "data.column-remove": Q<{ id: string; key: string; previewToken: string; confirm: string[] }, { ok: boolean }>;
+  "data.column-rename": Q<{ id: string; key: string; title: string }, { ok: boolean }>;
+  "data.column-restore": Q<{ id: string; key: string }, { ok: boolean }>;
   "data.add-column": Q<{ id: string; key: string; name?: string; agent: string; text?: string }, { ok: boolean }>;
   "data.save-view": Q<{ id: string; name: string }, { ok: boolean }>;
   "data.move-table": Q<{ id: string }, { ok: boolean }>;

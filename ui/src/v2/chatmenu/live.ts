@@ -5,18 +5,21 @@ const rec = (x: unknown): Record<string, unknown> => (x && typeof x === 'object'
 const does = (cap: string): LiveMap => ({ cap, out: () => ({ ok: true }) });
 
 /** The project this chat belongs to, with who is in it and whether this person may add to it. A side chat kept to named people is not the project's to add to. */
-async function projectOf(t: Record<string, unknown>, client: LiveClient): Promise<{ id: string; members: string[]; mayAdd: boolean; name?: string; recordId?: string } | undefined> {
+async function projectOf(t: Record<string, unknown>, client: LiveClient): Promise<{ id: string; members: string[]; mayAdd: boolean; name?: string; recordId?: string; open?: true; lead?: string } | undefined> {
   let id = t['reach'] === 'project' ? String(t['projectId'] ?? '') : '';
   // someone who may not ask (a guest) is offered what any channel offers; the server still decides what happens
   if (!id && t['kind'] === 'channel') id = await client.call('projects.for_channel', { channelId: String(t['channelId']) }).then((r) => String(rec(r)['projectId'] ?? ''), () => '');
   if (!id) return undefined;
   const reach = rec(await client.call('access.reach', { items: [{ type: 'project', id }] }))['items'] as { level?: string }[] | undefined;
   if (reach?.[0]?.level !== 'manage') return { id, members: [], mayAdd: false };
-  const list = rec(await client.call('projects.members.list', { projectId: id }))['members'] as { principal: string }[];
+  const list = rec(await client.call('projects.members.list', { projectId: id }))['members'] as { principal: string; role?: string }[];
   // its name lives on its record: without it there is no line to rename it, and the rest of the menu still works
   const own = await client.call('projects.get', { projectId: id }).then((r) => rec(rec(r)['project']), () => rec(null));
   const named = own['recordId'] ? { name: String(own['title'] ?? ''), recordId: String(own['recordId']) } : {};
-  return { id, members: list.map((x) => x.principal), mayAdd: true, ...named };
+  // whether the whole company can open it decides what is said after somebody is taken out; unread, nothing extra is said
+  const open = named.recordId ? await client.call('access.shares_of', { resource: { type: 'record', id: named.recordId } }).then((r) => rec(r)['audience'] === 'space', () => false) : false;
+  const lead = list.find((x) => x.role === 'lead')?.principal;
+  return { id, members: list.map((x) => x.principal), mayAdd: true, ...named, ...(open ? { open: true as const } : {}), ...(lead ? { lead } : {}) };
 }
 
 export const chatMenuMaps: LiveMaps = {
@@ -45,6 +48,7 @@ export const chatMenuMaps: LiveMaps = {
     'chatmenu.remove': does('threads.members.remove'),
     'chatmenu.removeChannel': does('channels.members.remove'),
     'chatmenu.renameProject': does('records.update'),
+    'chatmenu.limitProject': does('access.audience_set'),
     'chatmenu.archiveProject': does('projects.archive'),
     'chatmenu.unarchiveProject': does('projects.unarchive'),
     'chatmenu.archive': does('threads.archive'),

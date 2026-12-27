@@ -1,4 +1,6 @@
 // The room's behaviour, with no document in it: state in, trees out, presses and keys in. `mount` (index.ts) is the thin layer that draws the trees.
+import { SHUT } from "../provider/shut.ts";
+import { pressJob } from "./job.ts";
 import { fromHome, homeSaid } from "../home-say.ts";
 import { opensAs } from "../md.ts";
 import type { SlashAction } from "../at-list.ts";
@@ -301,6 +303,7 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
           markSeen(); // also when nothing is new: the window may only now be looked at
         },
         guest: !!state.guest,
+        shut,
         crew: (c) => {
           if (JSON.stringify(c) === JSON.stringify(state.crew ?? null)) return;
           state.crew = c;
@@ -323,6 +326,18 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
     ctx.onAction({ type: "thread", id, title: state.view?.thread.name ?? "" });
     repaint();
     void mayName(id);
+  }
+
+  /** The open chat is not this person's to read any more: nothing of it stays on screen, and nothing more is asked. */
+  function shut(): void {
+    talk.stop();
+    read.stop();
+    for (const u of unwatch) u();
+    unwatch = [];
+    live.reset();
+    [state.view, state.head, state.live, state.crew, state.chat, state.pop, state.gone, state.lost] = [null, null, null, null, null, null, true, SHUT];
+    state.menu.open = false;
+    repaint();
   }
 
   /** Whether the title of this chat may be pressed to rename it. Until it is known, and where it is not, the title is plain text. */
@@ -467,7 +482,11 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
       catchUp(start);
       // nobody has written here yet (a new agent's chat): the next thing you do is type
       if (!state.guest && state.view && !state.view.messages.some((m) => m.k === "m")) focus = "field";
-    } else dropSaved();
+    } else {
+      dropSaved();
+      // the project's main chat is refused and there is no other to show: nowhere to write, and the page says why
+      if (info?.shut) [state.gone, state.lost] = [true, SHUT];
+    }
     state.opening = false;
     if (state.notice === OPENING) state.notice = null;
     repaint();
@@ -648,6 +667,14 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
       state.menu.open = false;
       focus = "find";
       return state.find ? repaint() : void find.open();
+    case "job-on":
+    case "job-test":
+    case "job-open": {
+      const job = state.view?.messages.find((m) => m.k === "job" && m.id === data["id"]);
+      if (job?.k !== "job") return;
+      await pressJob(ctx, job, name);
+      return repaint();
+    }
     case "findclose":
       focus = "field";
       return find.close();

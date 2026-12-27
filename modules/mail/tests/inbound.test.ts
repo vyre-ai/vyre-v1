@@ -327,10 +327,10 @@ test("our own retry in flight is never held by the guard; a forged retry key, or
   agent.principal = { kind: "agent", id: "agt_scout01" };
   assert.equal((await send(r.ctx, { ...mk(), idempotencyKey: `${key}x` })).status, "held");
   agent.principal = { kind: "service", id: "svc_flow" };
-  r.h.ctx.db.run(`DELETE FROM mail_idem WHERE "idemKey" = ?`, key);
+  r.h.ctx.db.run(`DELETE FROM mail_idem WHERE kind = ?`, "send");
   assert.equal((await send(r.ctx, mk())).status, "held");
   agent.principal = { kind: "service", id: "svc_host" };
-  r.h.ctx.db.run(`DELETE FROM mail_idem WHERE "idemKey" = ?`, key);
+  r.h.ctx.db.run(`DELETE FROM mail_idem WHERE kind = ?`, "send");
   assert.equal((await send(r.ctx, mk())).status, "sent");
 });
 

@@ -10098,6 +10098,15 @@ export type ChatOpenTabOut = {
   opened: boolean;
   reason?: "disabled_by_person" | "no_device" | "not_on_screen" | "unknown_kind";
 };
+export type ChatOwnThreadIn = {
+  threadId: string;
+  messageId: string;
+  stay?: boolean;
+};
+export type ChatOwnThreadOut = {
+  where: "thread" | "here" | "gone";
+  jobThreadId?: string;
+};
 export type ChatPaceOfIn = {
   personId: string;
   threadId?: string;
@@ -20249,6 +20258,9 @@ export type GateGrantsAskIn = {
   changes?: Array<string>;
   ends?: "none" | "sent" | "all";
   takeBack?: boolean;
+  callsOff?: "jobs" | "here";
+  waiting?: Array<string>;
+  movedFrom?: string;
   pressed?: boolean;
   since?: number;
 };
@@ -42264,7 +42276,7 @@ export type SearchAskOut = {
   state: "answered" | "no_access" | "no_account" | "failed";
   answer?: string;
   sources: Array<{
-      kind: "person" | "agent" | "chat" | "inbox" | "record" | "file" | "folder" | "automation" | "app" | "setting" | "memory" | "task" | "channel" | "note" | "goal" | "project";
+      kind: "person" | "agent" | "chat" | "inbox" | "record" | "file" | "folder" | "automation" | "app" | "setting" | "memory" | "task" | "channel" | "note" | "goal" | "project" | "post";
       id: string;
       title: string;
       recordType?: string;
@@ -42321,7 +42333,7 @@ export type SearchIndexStatsOut = {
 };
 export type SearchQueryIn = {
   q: string;
-  types?: Array<"person" | "agent" | "chat" | "inbox" | "record" | "file" | "folder" | "automation" | "app" | "setting" | "memory" | "task" | "channel" | "note" | "goal" | "project">;
+  types?: Array<"person" | "agent" | "chat" | "inbox" | "record" | "file" | "folder" | "automation" | "app" | "setting" | "memory" | "task" | "channel" | "note" | "goal" | "project" | "post">;
   mode?: "keyword" | "semantic" | "hybrid";
   folderId?: string;
   recordType?: string;
@@ -42330,7 +42342,7 @@ export type SearchQueryIn = {
 };
 export type SearchQueryOut = {
   hits: Array<{
-      kind: "person" | "agent" | "chat" | "inbox" | "record" | "file" | "folder" | "automation" | "app" | "setting" | "memory" | "task" | "channel" | "note" | "goal" | "project";
+      kind: "person" | "agent" | "chat" | "inbox" | "record" | "file" | "folder" | "automation" | "app" | "setting" | "memory" | "task" | "channel" | "note" | "goal" | "project" | "post";
       id: string;
       title: string;
       recordType?: string;
@@ -42346,12 +42358,12 @@ export type SearchQueryOut = {
   total?: number;
 };
 export type SearchRecentListIn = {
-  types?: Array<"person" | "agent" | "chat" | "inbox" | "record" | "file" | "folder" | "automation" | "app" | "setting" | "memory" | "task" | "channel" | "note" | "goal" | "project">;
+  types?: Array<"person" | "agent" | "chat" | "inbox" | "record" | "file" | "folder" | "automation" | "app" | "setting" | "memory" | "task" | "channel" | "note" | "goal" | "project" | "post">;
   limit?: number;
 };
 export type SearchRecentListOut = {
   hits: Array<{
-      kind: "person" | "agent" | "chat" | "inbox" | "record" | "file" | "folder" | "automation" | "app" | "setting" | "memory" | "task" | "channel" | "note" | "goal" | "project";
+      kind: "person" | "agent" | "chat" | "inbox" | "record" | "file" | "folder" | "automation" | "app" | "setting" | "memory" | "task" | "channel" | "note" | "goal" | "project" | "post";
       id: string;
       title: string;
       recordType?: string;
@@ -42364,20 +42376,20 @@ export type SearchRecentListOut = {
     }>;
 };
 export type SearchRecentRecordIn = {
-  kind: "person" | "agent" | "chat" | "inbox" | "record" | "file" | "folder" | "automation" | "app" | "setting" | "memory" | "task" | "channel" | "note" | "goal" | "project";
+  kind: "person" | "agent" | "chat" | "inbox" | "record" | "file" | "folder" | "automation" | "app" | "setting" | "memory" | "task" | "channel" | "note" | "goal" | "project" | "post";
   itemId: string;
 };
 export type SearchRecentRecordOut = {
   ok: boolean;
 };
 export type SearchRelatedIn = {
-  kind: "person" | "agent" | "chat" | "inbox" | "record" | "file" | "folder" | "automation" | "app" | "setting" | "memory" | "task" | "channel" | "note" | "goal" | "project";
+  kind: "person" | "agent" | "chat" | "inbox" | "record" | "file" | "folder" | "automation" | "app" | "setting" | "memory" | "task" | "channel" | "note" | "goal" | "project" | "post";
   itemId: string;
   limit?: number;
 };
 export type SearchRelatedOut = {
   hits: Array<{
-      kind: "person" | "agent" | "chat" | "inbox" | "record" | "file" | "folder" | "automation" | "app" | "setting" | "memory" | "task" | "channel" | "note" | "goal" | "project";
+      kind: "person" | "agent" | "chat" | "inbox" | "record" | "file" | "folder" | "automation" | "app" | "setting" | "memory" | "task" | "channel" | "note" | "goal" | "project" | "post";
       id: string;
       title: string;
       recordType?: string;
@@ -42390,12 +42402,12 @@ export type SearchRelatedOut = {
     }>;
 };
 export type SearchResolveIn = {
-  kind: "person" | "agent" | "chat" | "inbox" | "record" | "file" | "folder" | "automation" | "app" | "setting" | "memory" | "task" | "channel" | "note" | "goal" | "project";
+  kind: "person" | "agent" | "chat" | "inbox" | "record" | "file" | "folder" | "automation" | "app" | "setting" | "memory" | "task" | "channel" | "note" | "goal" | "project" | "post";
   itemId: string;
 };
 export type SearchResolveOut = {
   hit?: {
-    kind: "person" | "agent" | "chat" | "inbox" | "record" | "file" | "folder" | "automation" | "app" | "setting" | "memory" | "task" | "channel" | "note" | "goal" | "project";
+    kind: "person" | "agent" | "chat" | "inbox" | "record" | "file" | "folder" | "automation" | "app" | "setting" | "memory" | "task" | "channel" | "note" | "goal" | "project" | "post";
     id: string;
     title: string;
     recordType?: string;
@@ -57204,6 +57216,7 @@ export interface CapMap {
   "chat.noted": { in: ChatNotedIn; out: ChatNotedOut };
   "chat.open_as_chat": { in: ChatOpenAsChatIn; out: ChatOpenAsChatOut };
   "chat.open_tab": { in: ChatOpenTabIn; out: ChatOpenTabOut };
+  "chat.own_thread": { in: ChatOwnThreadIn; out: ChatOwnThreadOut };
   "chat.pace_of": { in: ChatPaceOfIn; out: ChatPaceOfOut };
   "chat.people_status": { in: ChatPeopleStatusIn; out: ChatPeopleStatusOut };
   "chat.pin": { in: ChatPinIn; out: ChatPinOut };
@@ -61787,6 +61800,12 @@ export type MessageReceivedPayload = {
   job?: boolean;
   copy?: boolean;
   typed?: boolean;
+  home?: boolean;
+  main?: boolean;
+  jobOf?: {
+    threadId: string;
+    messageId: string;
+  };
   pressed?: boolean;
   poke?: {
     agentId: string;

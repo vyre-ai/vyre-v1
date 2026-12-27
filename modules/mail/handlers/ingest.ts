@@ -27,6 +27,7 @@ import type { MailCtx, Party, Row } from "../projections.ts";
 import { isForwarded, isHostOwnService } from "../../../lib/trust.ts";
 import { htmlToText } from "../../../lib/mail-parse.ts";
 import { autoReason, noteAuto } from "./extra/inbound.ts";
+import { ownKey } from "../../../lib/own-key.ts";
 
 const SOURCES = new Set(["google", "microsoft", "imap", "resend", "mailgun"]);
 const PULL_SOURCES = new Set(["google", "microsoft", "imap"]);
@@ -729,7 +730,7 @@ export async function connect(ctx: MailCtx, input: ConnectIn): Promise<{ mailbox
     );
     if (ownerId) logRead(ctx, id, ownerId, "login");
   }
-  ctx.db.run(`INSERT INTO mail_idem ("idemKey", kind, "refId") VALUES (?, ?, ?)`, input.idempotencyKey, "connect", id);
+  ctx.db.run(`INSERT INTO mail_idem ("idemKey", kind, "refId") VALUES (?, ?, ?)`, ownKey(ctx, input.idempotencyKey), "connect", id);
   const payload: { mailboxId: string; provider: string; auto: boolean; memberId?: string; private?: boolean } = {
     mailboxId: id,
     provider: input.provider,
@@ -778,7 +779,7 @@ function duplicateMailbox(
 
 function idemRef(ctx: MailCtx, key: string, kind: string): string | null {
   return strOrNull(
-    first(ctx.db.all(`SELECT "refId" FROM mail_idem WHERE "idemKey" = ? AND kind = ?`, key, kind)),
+    first(ctx.db.all(`SELECT "refId" FROM mail_idem WHERE "idemKey" = ? AND kind = ?`, ownKey(ctx, key), kind)),
     "refId",
   );
 }

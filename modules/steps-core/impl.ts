@@ -55,7 +55,16 @@ export function surface(e: unknown, traceId: string): unknown {
   });
 }
 
+// what a failed step had been given. An error loses its extra fields on the way out, so the run asks for this right after
+const failedGiven = new Map<string, unknown>();
+
 export const hostCalls = {
+  "steps-core.take_given": (_ctx: Ctx, i: { runId: string; nodeId: string }) => {
+    const key = i.runId + " " + i.nodeId;
+    const given = failedGiven.get(key);
+    failedGiven.delete(key);
+    return Promise.resolve({ given });
+  },
   "steps-core.run_step": async (
     ctx: Ctx,
     i: {
@@ -78,10 +87,13 @@ export const hostCalls = {
       };
     },
   ) => {
+    // what the step was given with its blanks filled in: the Run's history keeps this, also when the step then fails
+    let given: unknown;
     try {
-      return await runStep(
+      const r = await runStep(
         {
           ctx,
+          given: (input) => void (given = input),
           run: i.run,
           ai: (node, input, call) => aiStep({ ctx, run: i.run }, node, input, call),
           code: async (_node, input) => ({ output: await runInSandbox(input.source, input.input, input.hosts) }),
@@ -89,7 +101,9 @@ export const hostCalls = {
         i.node,
         i.call,
       );
+      return given === undefined ? r : { ...r, given };
     } catch (e) {
+      if (given !== undefined) failedGiven.set(i.run.id + " " + i.node.id, given);
       throw surface(e, ctx.trace.traceId);
     }
   },

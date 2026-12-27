@@ -3,9 +3,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { handlers } from "../impl.ts";
-import { addMember, ensure, insertThread, threadBy } from "../projections.ts";
+import { addAgent, addMember, ensure, insertThread, membersOf, threadBy } from "../projections.ts";
 import { syncAllDoors, syncDoor } from "../handlers/reach-door.ts";
-import { DANA, INTAKE, LEO, MAYA, SPACE, harness } from "../fixtures/harness.ts";
+import { DANA, INTAKE, LEO, MAYA, REVIEWER, SPACE, harness } from "../fixtures/harness.ts";
 import type { Harness, Loose } from "../fixtures/harness.ts";
 
 const h = handlers as unknown as Record<string, (ctx: Harness["ctx"], input: Loose) => Promise<Loose>>;
@@ -15,13 +15,18 @@ const PRJ = "prj_alpha";
 const BOB = "usr_bob";
 
 function world(share?: () => unknown) {
-  return harness({
+  const hn: Harness = harness({
     calls: {
+      "access.principals.get": () => ({ principal: { kind: "person", status: "active" } }),
+      "files.resolve": () => ({ kind: "none" }),
+      // the host runs it as a call of its own, made by this same capability
+      "chat.handoff": (i) => h["chat.handoff"]!({ ...hn.ctx, callerModule: "chat", callerCap: "chat.handoff" } as Harness["ctx"], i),
       "projects.get": (i) => ({ project: { projectId: i["projectId"], recordId: "rec_alpha" } }),
       "projects.members.list": () => ({ members: [DANA, MAYA, LEO, BOB].map((p) => ({ principal: p, role: "member", kind: "person" })) }),
       ...(share ? { "access.reach_grant": share } : {}),
     },
   });
+  return hn;
 }
 type Call = { cap: string; input: { threadId: string; give?: string[]; revoke?: string[] } };
 const door = (hn: Harness): Call[] => hn.callLog.filter((c) => c.cap === "access.reach_grant") as unknown as Call[];
@@ -174,4 +179,65 @@ test("a thread the door has forgotten (erased) is not an obstacle to taking a gr
   await h["threads.set_reach"]!(hn.ctx, { threadId: id, reach: "people", people: [MAYA], idempotencyKey: k() });
   await h["threads.set_reach"]!(hn.ctx, { threadId: id, reach: "project", idempotencyKey: k() });
   assert.equal(hn.rows("SELECT home FROM chat_thread_door WHERE thread = ?", id)[0]!["home"], PRJ);
+});
+
+const handOn = async (hn: Harness, threadId: string) =>
+  (await h["chat.handoff"]!(hn.ctx, { threadId, toAgentId: REVIEWER, note: "Please review the draft.", idempotencyKey: k() })).thread.threadId as string;
+
+test("work handed to another agent in a project is a thread of that project, open like the one it came from", async () => {
+  const hn = world();
+  const main = await open(hn);
+  hn.clear();
+  const id = await handOn(hn, main);
+  const t = threadBy(hn.db, id)!;
+  assert.deepEqual([t.listed, t.projectId, t.reach, t.parentThreadId], [true, PRJ, "project", main]);
+  assert.equal(t.recordId, threadBy(hn.db, main)!.recordId);
+  const born = hn.named("thread.started")[0]!.payload;
+  assert.deepEqual([born["projectId"], born["reach"]], [PRJ, "project"]);
+  assert.deepEqual(homes(hn), [[id, PRJ]]);
+  assert.deepEqual(door(hn), []);
+});
+
+test("work handed on from a thread for some people stays with exactly those people, also two steps down", async () => {
+  const hn = world();
+  const id = (await h["threads.start"]!(hn.ctx, { kind: "chat", agentIds: [INTAKE], projectId: PRJ, reach: "people", people: [MAYA], idempotencyKey: k() })).thread.threadId as string;
+  hn.clear();
+  const next = await handOn(hn, id);
+  const t = threadBy(hn.db, next)!;
+  assert.deepEqual([t.listed, t.projectId, t.reach], [true, PRJ, "people"]);
+  assert.deepEqual(membersOf(hn.db, next).filter((m) => m.startsWith("usr_")).sort(), [DANA, MAYA].sort());
+  assert.deepEqual(door(hn).map((c) => [c.input.threadId, c.input.give]), [[next, [MAYA]]]);
+  // a reply chain in between says nothing about its reach itself: what it hangs under decides
+  const chain = insertThread(hn.ctx, { kind: "thread", starter: DANA, parentThreadId: id, listed: false });
+  addAgent(hn.ctx, chain.id, { agentId: INTAKE, mode: "lead", addedBy: DANA });
+  const below = threadBy(hn.db, await handOn(hn, chain.id))!;
+  assert.deepEqual([below.projectId, below.reach], [PRJ, "people"]);
+  assert.deepEqual(membersOf(hn.db, below.id).filter((m) => m.startsWith("usr_")).sort(), [DANA, MAYA].sort());
+});
+
+test("when the people of the thread cannot be let in, the handover leaves nothing behind", async () => {
+  let shut = false;
+  const hn = world(() => {
+    if (shut) throw new Error("the door is shut");
+    return { given: 1, taken: 0 };
+  });
+  const id = (await h["threads.start"]!(hn.ctx, { kind: "chat", agentIds: [INTAKE], projectId: PRJ, reach: "people", people: [MAYA], idempotencyKey: k() })).thread.threadId as string;
+  const count = () => [hn.rows("SELECT id FROM chat_thread").length, hn.rows("SELECT id FROM chat_message").length];
+  const before = count();
+  hn.clear();
+  shut = true;
+  await assert.rejects(() => handOn(hn, id), /the door is shut/);
+  assert.deepEqual(count(), before, "no thread and no words");
+  assert.deepEqual(hn.named("agent.handoff"), [], "and nobody is told to start");
+  shut = false;
+  await handOn(hn, id);
+  assert.deepEqual(count(), [before[0]! + 1, before[1]! + 1], "asked again it is made once");
+});
+
+test("work handed on in a chat of its own stays out of the lists, as before", async () => {
+  const hn = world();
+  const own = (await h["threads.start"]!(hn.ctx, { kind: "chat", agentIds: [INTAKE], idempotencyKey: k() })).thread.threadId as string;
+  const t = threadBy(hn.db, await handOn(hn, own))!;
+  assert.deepEqual([t.listed, t.projectId], [false, undefined]);
+  assert.deepEqual(door(hn), []);
 });

@@ -1,6 +1,7 @@
 // Small helpers both halves of the surface use. Static markup (icons, art) is built here; every value from data goes through esc().
 import { whoName } from "../../../../lib/who.ts";
 import { esc } from "../esc.ts";
+import { faceSvg, normState } from "../faces/draw.ts";
 
 export { esc };
 
@@ -16,13 +17,16 @@ const hostFaces = (): HostFaces | undefined => (globalThis as { VyFaces?: HostFa
 /** A letter known better than the id's own: the signed-in person's. */
 export const INITIAL: Record<string, string> = {};
 
-/** An agent's face. The host may supply the drawn face (VyFaces); without it the face is a quiet disc with the first letter, set as text. */
+/** A person, a service or a group: shown as a letter. Every other id is an agent. */
+const NOT_AN_AGENT = /^((usr|svc|grp)_|jordan$)/;
+/** Who did it, as a picture. An agent has the face it has everywhere (the host may draw it itself, VyFaces); a person is a quiet disc with the first letter, set as text. */
 export const face = (agent: string, size: number, state = "idle"): string => {
   const hf = hostFaces();
-  const inner = hf?.face ? hf.face(agent, { size, state }) : "";
+  const own = NOT_AN_AGENT.test(agent) ? "" : faceSvg(agent, size, normState(state));
+  const inner = hf?.face ? hf.face(agent, { size, state }) : own;
   /* the letter is the name's, not the id's */
-  const fallback = inner ? "" : esc((INITIAL[agent] ?? (AGN[agent] && agent !== "jordan" ? AGN[agent] : agent)).slice(0, 1).toUpperCase());
-  return `<span class="vf" data-agent="${esc(agent)}" data-size="${size}" data-state="${esc(state)}" style="--s:${size}px">${inner}${fallback ? `<span class="vf-l" aria-hidden="true">${fallback}</span>` : ""}</span>`;
+  const fallback = inner ? "" : esc((INITIAL[agent] ?? (AGN[agent] && agent !== "jordan" ? AGN[agent] : agentName(agent))).slice(0, 1).toUpperCase());
+  return `<span class="vf${inner && !hf?.face ? " v2-faces" : ""}" data-agent="${esc(agent)}" data-size="${size}" data-state="${esc(state)}" style="--s:${size}px">${inner}${fallback ? `<span class="vf-l" aria-hidden="true">${fallback}</span>` : ""}</span>`;
 };
 /** A word that does something: every press on these pages is one of these. */
 export const w = (a: string, txt: string, extra = "", cls = ""): string =>

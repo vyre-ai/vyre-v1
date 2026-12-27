@@ -90,6 +90,18 @@ test("a record's fields that hold ids (its folder, its people) are not words of 
   assert.doesNotMatch(`${hit.title} ${hit.snippet ?? ""}`, /\b(?:fld|usr)_/);
 });
 
+test("a word inside a CSV file finds it: it is listed as a spreadsheet, and it is plain words", async () => {
+  const h = harness({
+    respond: {
+      "files.get": (i) => ({ file: { fileId: i["fileId"], name: "prices.csv", kind: "spreadsheet", mime: "text/csv", folderId: "fld_a", label: 1 } }),
+      "files.folder.get": () => ({ folder: { path: "Projects/Spring offers" } }),
+      "files.read": () => ({ text: "item,price\nflyer,12" }),
+    },
+  });
+  await indexApply(h.ctx, { entity: "file", id: "fil_csv", op: "upsert", seq: 1 });
+  assert.deepEqual((await query(h.ctx, { q: "flyer", types: ["file"] })).hits.map((x) => x.id), ["fil_csv"]);
+});
+
 test("a file becomes its name, its folder path and, for text, its first twenty thousand characters", async () => {
   const h = harness({
     respond: {

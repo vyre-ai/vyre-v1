@@ -15,9 +15,10 @@ after(async () => void (await own?.close()));
 
 const SCRIPT = `import { mount } from "./index.ts";
 import type { SurfaceCtx } from "../surface.ts";
-interface Line { line: { up: boolean; slow: string }; asked: number; tries: number; opened: unknown[]; held: Array<() => void>; failOnce: string[]; watching: string[]; tick(): void; open(view: string, id: string): void; go(view: string, id: string): void }
+interface Line { line: { up: boolean; slow: string }; asked: number; tries: number; opened: unknown[]; held: Array<() => void>; acts: Array<{ name: string; key?: string }>; refuse: string; failOnce: string[]; watching: string[]; tick(): void; open(view: string, id: string): void; go(view: string, id: string): void }
 const w = window as unknown as Line;
-w.line = { up: true, slow: "" }; w.asked = 0; w.tries = 0; w.opened = []; w.held = []; w.failOnce = [];
+w.line = { up: true, slow: "" }; w.asked = 0; w.tries = 0; w.opened = []; w.held = []; w.failOnce = []; w.acts = []; w.refuse = "";
+let clock = 1000;
 let due: Array<() => void> = [];
 const chat = (id: string) => ({ project: { id: "c", n: "c" }, thread: { id, n: "", who: [], line: "", at: "", st: "active", q: "", asks: [], live: null, only: null }, messages: [{ k: "m", by: "usr_b", t: "Words of " + id, at: "" }] });
 const get = async (q: string, i?: { id?: string }): Promise<unknown> => {
@@ -32,17 +33,23 @@ const get = async (q: string, i?: { id?: string }): Promise<unknown> => {
     return chat(id);
   }
   if (q === "phone.home") return { cards: [], space: "", needs: 0, messages: 0, placeholder: "Ask" };
-  if (q === "phone.record") return { name: "New site" };
+  if (q === "phone.record") return { name: "New site", channelId: "chn_1" };
+  if (q === "phone.channel") return { thread: "main" };
   if (q === "phone.threads" || q === "phone.projectThreads") return { project: { id: i?.id, n: i?.id }, threads: [] };
   if (q === "phone.asks") return { asks: [], total: 0 };
   return null;
 };
 w.watching = [];
-const data = { get, act: async () => ({}), stream: () => ({ send() {}, close() {} }), watch: (q: string, i?: { id?: string; thread?: string }) => { const k = q + " " + (i?.id ?? i?.thread ?? ""); w.watching.push(k); return () => w.watching.splice(w.watching.indexOf(k), 1); } };
+const data = { get, act: async (name: string, i: { key?: string }) => {
+  w.acts.push({ name, key: i?.key });
+  if (!w.line.up) throw Object.assign(new Error("x"), { code: "network", sentence: "Couldn’t reach Vyre. Check your connection and try again." });
+  if (w.refuse) throw Object.assign(new Error("x"), { code: "denied", sentence: w.refuse });
+  return { threadId: "thr_1" };
+}, stream: () => ({ send() {}, close() {} }), watch: (q: string, i?: { id?: string; thread?: string }) => { const k = q + " " + (i?.id ?? i?.thread ?? ""); w.watching.push(k); return () => w.watching.splice(w.watching.indexOf(k), 1); } };
 const later = (_ms: number, fn: () => void) => { due.push(fn); return () => { due = due.filter((x) => x !== fn); }; };
 w.tick = () => { const now = due; due = []; for (const f of now) f(); };
 w.open = (view: string, id: string) => {
-  const s = mount(document.getElementById("host")!, { view, id, theme: "light", data, now: () => 1000, later, onAction() {}, onOpen: (t: unknown) => w.opened.push(t) } as unknown as SurfaceCtx);
+  const s = mount(document.getElementById("host")!, { view, id, theme: "light", data, now: () => clock++, later, onAction() {}, onOpen: (t: unknown) => w.opened.push(t) } as unknown as SurfaceCtx);
   w.go = (v: string, i: string) => s.update({ view: v, id: i });
 };`;
 
@@ -145,5 +152,48 @@ test("between two pages while the line is down, Back is there on the one that ha
   await p.waitForFunction(`!document.querySelector(".lost")?.marked`);
   assert.equal(await p.getByRole("alert").innerText(), LOST_PAGE);
   assert.equal(await back(), 0);
+  await p.close();
+});
+
+for (const [id, opens] of [["agent:agt_a", { kind: "chat", id: "thr_1", swap: true }], ["person:usr_b", { kind: "chat", id: "thr_1", swap: true }], ["project:prj_1", { kind: "thread", id: "prj_1:main", swap: true }]] as const)
+  test(`a chat that is still being found when the line is down opens by itself once it is back (${id})`, async () => {
+    const p = await phone();
+    await p.evaluate(`line.up = false; open("talk", "${id}")`);
+    assert.equal(await p.getByRole("alert").innerText(), LOST);
+    assert.equal(await p.getByRole("button", { name: "Back" }).count(), 1);
+    await p.evaluate(`tick()`);
+    await p.evaluate(`new Promise((r) => setTimeout(r, 0))`);
+    assert.equal(await p.getByRole("alert").innerText(), LOST, "still down");
+    assert.deepEqual(await p.evaluate(`opened`), []);
+    await p.evaluate(`line.up = true; tick()`);
+    await p.waitForFunction(`opened.length === 1`);
+    assert.deepEqual(await p.evaluate(`opened`), [opens]);
+    // the first try may have arrived although its answer was lost: a new try must be the same request
+    const keys = (await p.evaluate(`acts.map((a) => a.key)`)) as Array<string | undefined>;
+    assert.equal(new Set(keys).size <= 1, true, `one opening, one key: ${keys.join(", ")}`);
+    await p.close();
+  });
+
+test("a refusal that comes after the line is back is said, and not asked again", async () => {
+  const p = await phone();
+  await p.evaluate(`line.up = false; open("talk", "agent:agt_a")`);
+  await p.getByText(LOST).waitFor();
+  await p.evaluate(`line.up = true; refuse = "You can not talk to this agent."; tick()`);
+  await p.getByText("You can not talk to this agent.").waitFor();
+  assert.doesNotMatch(await words(p), /reach Vyre/);
+  await p.evaluate(`tick()`);
+  assert.equal(await p.evaluate(`acts.length`), 2);
+  await p.close();
+});
+
+test("leaving while a chat is being found ends the tries", async () => {
+  const p = await phone();
+  await p.evaluate(`line.up = false; open("talk", "agent:agt_a")`);
+  await p.getByText(LOST).waitFor();
+  await p.evaluate(`line.up = true; go("home", "")`);
+  await p.locator(".hm").waitFor();
+  await p.evaluate(`tick()`);
+  await p.evaluate(`new Promise((r) => setTimeout(r, 0))`);
+  assert.deepEqual(await p.evaluate(`opened`), []);
   await p.close();
 });

@@ -6,6 +6,7 @@ import { messagePerson, mute as agentDmMute, peopleStatus } from "./agent-dm.ts"
 import { threadsMain } from "./agent-main.ts";
 import { toAssistant } from "./to-assistant.ts";
 import { talk } from "./fresh-context.ts";
+import { ownThread } from "./own-thread.ts";
 import { catchUp } from "./catch-up.ts";
 import { chaptersRead, chaptersWrite } from "./chapters.ts";
 import { paceOfPerson } from "./pace.ts";
@@ -62,6 +63,7 @@ const all = {
   "threads.main": threadsMain,
   "chat.to_assistant": toAssistant,
   "chat.talk": talk,
+  "chat.own_thread": ownThread,
   "threads.continue_from": continueSeated,
   "threads.set_reach": setReach,
   "threads.read_summary": readSummary,
@@ -129,6 +131,7 @@ const SEATING = [
   "chat.start",
   "threads.continue_from",
   "chat.thread",
+  "chat.handoff",
   "threads.members.add",
   "threads.members.remove",
 ] as const;

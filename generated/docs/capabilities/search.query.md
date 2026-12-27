@@ -1,6 +1,6 @@
 # search.query
 
-Search all the caller may see: people, agents, chats, inbox, records, files, folders, automations, apps, settings, memory, notes, goals, projects
+Search everything the caller may see, Forum posts too
 
 | | |
 |---|---|
@@ -26,7 +26,7 @@ Search all the caller may see: people, agents, chats, inbox, records, files, fol
 ```ts
 type In = {
   q: string;
-  types?: Array<"person" | "agent" | "chat" | "inbox" | "record" | "file" | "folder" | "automation" | "app" | "setting" | "memory" | "task" | "channel" | "note" | "goal" | "project">;
+  types?: Array<"person" | "agent" | "chat" | "inbox" | "record" | "file" | "folder" | "automation" | "app" | "setting" | "memory" | "task" | "channel" | "note" | "goal" | "project" | "post">;
   mode?: "keyword" | "semantic" | "hybrid";
   folderId?: string;
   recordType?: string;
@@ -40,7 +40,7 @@ type In = {
 ```ts
 type Out = {
   hits: Array<{
-      kind: "person" | "agent" | "chat" | "inbox" | "record" | "file" | "folder" | "automation" | "app" | "setting" | "memory" | "task" | "channel" | "note" | "goal" | "project";
+      kind: "person" | "agent" | "chat" | "inbox" | "record" | "file" | "folder" | "automation" | "app" | "setting" | "memory" | "task" | "channel" | "note" | "goal" | "project" | "post";
       id: string;
       title: string;
       recordType?: string;

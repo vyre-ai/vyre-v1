@@ -23,6 +23,8 @@ export interface MountDeps {
   copy?: SurfaceCtx["copy"];
   /** The host's way into the old screens, given to every child. */
   older?: SurfaceCtx["older"];
+  /** See SurfaceCtx.may, given to every child. */
+  may?: SurfaceCtx["may"];
   /** Start tokens reach a child only on sample data, all but the one that says which part to open (startFor). */
   allowStart: boolean;
 }
@@ -55,6 +57,7 @@ export function createMountSurface(deps: MountDeps): NonNullable<SurfaceCtx["mou
         putBlob: deps.putBlob,
         copy: deps.copy,
         older: deps.older,
+        may: deps.may,
         mountSurface,
       };
       const opening = startFor(deps.allowStart, from.start);
@@ -88,6 +91,7 @@ export function createMountSurface(deps: MountDeps): NonNullable<SurfaceCtx["mou
         delete patch.putBlob;
         delete patch.copy;
         delete patch.older;
+        delete patch.may;
         delete patch.mountSurface;
         const opening = startFor(deps.allowStart, patch.start);
         if (opening === undefined) delete patch.start;

@@ -2,6 +2,7 @@
 import { shape } from "../shape.ts";
 import type { Surface, SurfaceCtx } from "../surface.ts";
 import { esc } from "../esc.ts";
+import { fileBox } from "../view/file-box.ts";
 import { listHtml } from "./list.ts";
 import type { Auto, Keeper } from "./queries.ts";
 import { NO_AGENT_LINE } from "../../../../lib/agent-kind.ts";
@@ -23,6 +24,16 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
 
   el.classList.add("v2", "v2-autos");
 
+  const HINT = "Every Monday, ... or when this happens, ...";
+  /* a phone shows this page full window, with no box around it: the page brings its own */
+  const box = fileBox((text) => say(text), "Say what should happen, and when");
+  const say = (text: string): boolean => {
+    const t = text.trim();
+    if (!t) return false;
+    void tell(t);
+    return true;
+  };
+
   const body = (): string => {
     if (failed) return `<p class="note">Automations could not be read. <button class="lk" data-a="retry">Try again</button></p>`;
     if (!list) return `<h1>Automations</h1>${shape("rows", 5)}`;
@@ -36,7 +47,10 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
     const had = active && el.contains(active) ? `${active.dataset["a"]}|${active.dataset["id"] ?? active.dataset["k"] ?? ""}` : "";
     const top = el.scrollTop;
     const said = note ? `<p class="note" role="alert">${esc(note)}</p>` : "";
+    const typing = box.typing();
     el.innerHTML = `<div class="col"><p class="top"><button class="lk0" data-a="team">See team</button></p>${said}${body()}</div>`; // standard-ok: every value from data goes through esc()
+    el.classList.toggle("boxed", ctx.ownBox === true);
+    box.place(el, ctx.ownBox === true, typing);
     el.scrollTop = top;
     if (had) Array.from(el.querySelectorAll<HTMLElement>("[data-a]")).find((x) => `${x.dataset["a"]}|${x.dataset["id"] ?? x.dataset["k"] ?? ""}` === had)?.focus({ preventScroll: true });
   };
@@ -48,6 +62,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
       const me = (await ctx.data.get("autos.assistant")) as { id: string; name: string } | null;
       if (!me) {
         note = NO_AGENT_LINE;
+        box.back(text);
         return draw();
       }
       const { threadId } = (await ctx.data.act("autos.main", { agentId: me.id })) as { threadId: string };
@@ -55,6 +70,8 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
       if (!gone) ctx.onOpen({ kind: "chat", id: threadId, title: me.name });
     } catch {
       note = "That was not sent. Try again.";
+      /* the words go back where they were typed */
+      if (!box.back(text)) ctx.onAction({ type: "unsent", text });
       draw();
     }
   };
@@ -117,19 +134,14 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
       ctx = { ...ctx, ...next };
       draw();
     },
-    say(text) {
-      const t = text.trim();
-      if (!t) return false;
-      void tell(t);
-      return true;
-    },
-    hint: () => "Every Monday, ... or when this happens, ...",
+    say,
+    hint: () => HINT,
     unmount() {
       gone = true;
       offs.forEach((off) => off());
       ac.abort();
       el.innerHTML = "";
-      el.classList.remove("v2", "v2-autos");
+      el.classList.remove("v2", "v2-autos", "boxed");
     },
   };
 }

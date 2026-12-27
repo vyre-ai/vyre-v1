@@ -285,6 +285,7 @@ import { findDockerSocket } from "../seams/docker-socket.ts";
 import { READER_LOSS, createEngineHost } from "../seams/engine.ts";
 import { createEmailAskDriver, createFormAskDriver } from "../seams/email-ask.ts";
 import { createEventsHost } from "../seams/events-ports.ts";
+import { createModelHistory } from "../seams/model-history.ts";
 import {
   applyPendingRestore,
   clearRestoredTombstones,
@@ -8016,6 +8017,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           secret: (_ctx: unknown, handle: string) =>
             d.vault.secret(handle.startsWith("#") ? handle : `#${handle}`, d.space),
         }),
+        setModelHistory: () => createModelHistory((q) => spaceLog.read(q)),
         setEventsHost: () => {
           const h = createEventsHost({
             reader: {

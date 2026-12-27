@@ -2,6 +2,8 @@
 // Space members see it only after a reviewed promotion. Built-in connectors are maintained with the product.
 // Official API docs can seed a draft. They do not make every website connectable.
 
+import { looksSecretContent } from "../../lib/secret-files.ts";
+
 export type TrustLevel = "draft" | "private_verified" | "space_published" | "built_in";
 
 export interface ConnectorDraft {
@@ -46,10 +48,13 @@ export const CONNECT_LIMIT =
 
 const SECRET_KEY = /(secret|password|authorization|cookie|token|api[-_]?key|credential)/i;
 const SECRET_VALUE = /^(bearer\s+|sk-|key_)/i;
+// a password written out in a sentence: the word, then one long token with letters and digits. A blank to fill in or a web link is not one
+const SPOKEN_PASSWORD = /\b(password|passcode|pwd)\s*(is\s|[:=])\s*(?!\{\{|https?:|www\.)(?=\S*\d)(?=\S*[a-z])\S{8,}/i;
 
 /** A step document must not carry a secret. The connection holds that. */
 export function containsSecret(value: unknown): boolean {
-  if (typeof value === "string") return SECRET_VALUE.test(value.trim());
+  if (typeof value === "string")
+    return SECRET_VALUE.test(value.trim()) || looksSecretContent(value) || SPOKEN_PASSWORD.test(value);
   if (!value || typeof value !== "object") return false;
   if (Array.isArray(value)) return value.some((item) => containsSecret(item));
   return Object.entries(value as Record<string, unknown>).some(

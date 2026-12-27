@@ -57,7 +57,7 @@ const LONGEST = 160;
 const obj = (x: unknown): Record<string, unknown> => (x && typeof x === "object" ? (x as Record<string, unknown>) : {});
 
 /** Whether the message's own words already say what this block is about: a goal's message, a line that opens a thread. */
-const inWords = (b: Seen, body: string): boolean => (b.type === "goal" && body.trim() !== "") || (b.type === "link_card" && obj(obj(b.data)["target"])["type"] === "thread");
+const inWords = (b: Seen, body: string): boolean => (b.type === "goal" && body.trim() !== "") || (b.type === "link_card" && ["thread", "automation"].includes(String(obj(obj(b.data)["target"])["type"])));
 
 /** Whether the chat has words of its own for this block. */
 export const knows = (type: string): boolean => DRAWN.has(type) || Object.hasOwn(WORDS, type);

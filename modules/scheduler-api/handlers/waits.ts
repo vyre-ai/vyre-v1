@@ -26,6 +26,7 @@ import {
   clean,
 } from "../projections.ts";
 import type { ResourceRef, SchedCtx, Wait, WaitOn } from "../projections.ts";
+import { ownKey } from "../../../lib/own-key.ts";
 
 type In = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 type Reason = "subject_deleted" | "left_stage" | "stopped" | "manual";
@@ -34,7 +35,7 @@ const RUN_ENDED = new Set(["run.succeeded", "run.failed", "run.stopped"]);
 const describeOn = (on: WaitOn): string => ("event" in on ? on.event : "run" in on ? `run ${on.run}` : "a time");
 
 export async function register(ctx: SchedCtx, input: In): Promise<unknown> {
-  const key = input.idempotencyKey as string | undefined;
+  const key = input.idempotencyKey === undefined ? undefined : ownKey(ctx, String(input.idempotencyKey));
   if (key) {
     const have = idemFind(ctx.db, `wait:${key}`);
     const w = have ? findWait(ctx.db, have) : undefined;

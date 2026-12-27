@@ -20,20 +20,19 @@ ui/src/v2/more.ts forms
 
 ui/src/v2/more.ts mail-new
 
-ui/src/v2/more.ts new-project
 
 ui/src/v2/more.ts numbers
 
-ui/src/v2/more.ts people
+
 
 
 ui/src/v2/more.ts record-types
 
-ui/src/v2/more.ts records
+
 
 ui/src/v2/more.ts requests
 
-ui/src/v2/more.ts roles
+
 
 ui/src/v2/more.ts sites
 
@@ -49,8 +48,6 @@ ui/src/v2/more.ts vault-requests
 ui/src/v2/run/index.ts automation:
 
 ui/src/v2/run/views.ts automation:
-
-ui/src/v2/run/views.ts run:
 
 ui/src/v2/settings/parts-pages.ts ai
 
@@ -86,7 +83,7 @@ ui/src/v2/settings/parts-pages.ts signin
 
 ui/src/v2/settings/parts-pages.ts signin-rules
 
-ui/src/v2/settings/parts-pages.ts teams
+
 
 ui/src/v2/settings/parts-sys.ts backups
 

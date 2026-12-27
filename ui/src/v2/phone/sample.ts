@@ -378,6 +378,8 @@ export const sample: SampleSet = {
   'session.space': { name: 'Northwind' },
   // words typed on Home start a chat with the Assistant
   'phone.accounts': { count: 1 },
+  'phone.skills': [{ name: '/handover', hint: 'Write down where a job stands so someone else can take it', insert: '/handover ', group: 'Skills' }, { name: '/letters', hint: 'Short letters in our own voice', insert: '/letters ', group: 'Skills' }, { name: '/weekly-review', hint: 'What moved this week, what is stuck, what is next', insert: '/weekly-review ', group: 'Skills' }],
+  'phone.answering': 'mira',
   'phone.assistant': { agentId: 'mira' },
   'phone.chatStart': () => ({ threadId: 'v3' }),
   'phone.chatMain': () => ({ threadId: 'v3' }),

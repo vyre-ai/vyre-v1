@@ -7,12 +7,15 @@
 // One source of truth: chat_message holds the conversation. engine_messages is a mirror keyed by the SAME id (a person's message is stored under the id chat gave it, an agent reply is posted
 // to chat with the id the engine gave it as clientId), written only by the engine's own store, so the two cannot drift (a later edit is copied by the same consumer).
 // No echo: a message.received for a message the engine already holds, or one the bridge posted itself (id prefix BRIDGE_PREFIX), is never fed back to engine.receive.
+import { HOME, jobAbout, OWN_THREAD, saidOnHomeAs, waitingOnHome } from "../../../agent/src/turn-engine/home-turn.ts";
 import { calledAssistant } from "../own-assistant.ts";
+import { AUTOMATION, wordsOf } from "../filled-by.ts";
 import { AI_PAUSED, GOAL_BUDGET } from "../../../lib/words/failure.ts";
 import type { ShellTurn } from "../shell-internet.ts";
+import { messageHandled } from "../message-arrival.ts";
 import { attachedLine } from "../../../agent/src/turn-engine/attached.ts";
-import { askedIn, isGoAhead, proposedIn, stoppedIn } from "../../../lib/asked.ts";
-import { changedIn, endsIn, namedIn } from "../../../lib/named.ts";
+import { askedIn, callsOff, isGoAhead, proposedIn, stoppedIn } from "../../../lib/asked.ts";
+import { changedIn, endsIn, namedIn, smallTalk } from "../../../lib/named.ts";
 import { withFiling } from "../filing-asks.ts";
 import { answeredMessages, noteAnswered } from "../answered-message.ts";
 import { one } from "../context.ts";
@@ -34,7 +37,7 @@ import { NOT_ANY_MORE, NOT_FOR_YOU, PRIVATELY } from "../answer-audience.ts";
 import { chatAudience, othersRead } from "../../../lib/audience.ts";
 import { isHostService } from "../../../lib/trust.ts";
 import { findProgram } from "../cli-programs.ts";
-import { engineIfBound, sqlMessages, withMessageId, mintId } from "../projections.ts";
+import { engineIfBound, sqlMessages, sqlQueue, withMessageId, mintId } from "../projections.ts";
 import { setUsing } from "../node-turns.ts";
 import { engineThreadOf } from "../thread-open.ts";
 import { peopleOf, settingsOf } from "../thread-open.ts";
@@ -83,6 +86,12 @@ export const BRIDGE_PREFIX = "msg_brg";
 const HISTORY = 50;
 /** How long a typed-message row is kept: it is read only for a turn running or queued now. */
 const TYPED_KEEP_MS = 7 * 24 * 3600 * 1000;
+/**
+ * Which orders that have not gone out yet these words take back. On Home every job shares one chat, so all of them do, but thanks, a yes and a greeting. A new job does too: words that look like
+ * one can be a change of mind ("Write more politely"), and one question too many is cheap. In any other chat the agent reads the words itself, and only a plain stop reaches the jobs that left it.
+ */
+const takesBack = (body: string, home: boolean): Record<string, unknown> =>
+  home ? (smallTalk(body) ? {} : { callsOff: "here" }) : callsOff(body) ? { callsOff: "jobs" } : {};
 const brgId = (): string => BRIDGE_PREFIX + mintId("b").slice(2);
 
 export interface PostBlock {
@@ -103,6 +112,10 @@ export interface AgentPost {
   mentions: RouteMention[];
   clientId: string;
   via?: { routineOwner: string };
+  /** which turn wrote it: chat counts the messages of one turn as one answer */
+  turn?: string;
+  /** the turn ended with this post, and how */
+  ends?: { as: "done" | "failed"; last?: string };
 }
 /** Run chat.post as the agent (the host seam builds the call with the agent as principal; a person's ctx cannot speak for an agent). */
 export type PostAs = (agentId: string, post: AgentPost) => Promise<unknown>;
@@ -256,6 +269,8 @@ export interface BridgeOptions {
   licenseLine?: (threadId: string, at: { turnId: string; code: string; asker?: string }) => Promise<void>;
   /** Vyre's own line in a chat, for a rule refusal the agent cannot post (a confidential chat it may not open). */
   ruleLine?: (threadId: string, body: string) => Promise<unknown>;
+  /** May this person read this chat now? Absent: nobody is said to be shut out. */
+  mayRead?: (threadId: string, person: string) => boolean;
   /** The engine's own rows, to say which try a failed turn was made from. */
   db?: EngineCtx["db"];
   /** Live turn events for the host to fan out over the live socket. A throw here never touches the turn. */
@@ -285,6 +300,7 @@ export interface BridgeEvent {
   name: string;
   subject?: string;
   payload: Record<string, unknown>;
+  /** who did it */ actor?: string;
   /** the device the message was sent from */ device?: string;
   /** the person who wrote it has no standing in the Space (a guest): the host says so from the kernel's snapshot when it hands the event over */
   outsider?: boolean;
@@ -324,6 +340,7 @@ interface Segment {
   /** when that was last asked; unset after a call, which may have read something new */ asked?: number;
   /** the model really running this turn */ model?: string;
   /** words already posted on their own before a card, so the reply the engine stores does not say them twice */ posted?: string;
+  /** where the words after its last step start in `text` */ closing?: number;
   /** where the answer that counts starts in `text`: Vyre's check sent the agent back, and what it wrote before is not the answer any more */ from?: number;
   /** what `posted` held before that */ before?: string;
   /** a line of Vyre's own about the finished answer. It says names from it, so it is kept apart from the blocks and goes only where the answer goes */ line?: string;
@@ -331,6 +348,7 @@ interface Segment {
 interface Ready {
   blocks: PostBlock[];
   text: string;
+  closing?: number;
   mentions: number;
   routineOwner: string | null;
   turnId: string;
@@ -338,6 +356,12 @@ interface Ready {
   before?: string;
   line?: string;
 }
+
+/** The words after the last step, where the answer usually is. Nothing when they are not how the posted answer ends: it was held back or changed on the way. */
+const lastWords = (r: Ready, body: string): { last?: string } => {
+  const last = r.closing === undefined ? "" : r.text.slice(r.closing).trim();
+  return last !== "" && body.trimEnd().endsWith(last) ? { last } : {};
+};
 
 /** The words of a turn that ended early: those written after the check sent the agent back, or what it had said when there are none. */
 const endWords = (seg: Segment): string => {
@@ -418,6 +442,8 @@ export interface Words {
 
 /** What the chat reads in the place of an answer that was held back. */
 const HELD_BACK: ReadonlySet<string> = new Set([PRIVATELY, NOT_FOR_YOU, NOT_ANY_MORE, ANSWER_HELD]);
+/** Vyre's line for an answer that may not be posted: every post speaks for the one who asked, and they were taken out. */
+const ASKER_GONE = "The answer is not shown here, because the person who asked can no longer open this chat.";
 const noteBlock = (text: string): PostBlock => ({ type: "turn_status", v: 1, data: { state: "note", text } });
 /** A card's title is the agent's own words about what it read: it goes with them. */
 const noCards = (blocks: readonly PostBlock[]): PostBlock[] => blocks.filter((b) => b.type !== "link_card");
@@ -497,14 +523,16 @@ export function createBridge(o: BridgeOptions): Bridge {
   };
 
   /** `kept`: this is a turn's answer. It is saved here, in the step that marks the work done, and goes when the chat has it or was told that it failed. */
-  const enqueuePost = (threadId: string, agentId: string, post: AgentPost, turnId?: string, kept = false, words?: Promise<Words>): void => {
+  const enqueuePost = (threadId: string, agentId: string, post: AgentPost, turnId?: string, kept = false, words?: Promise<Words>, over = false): void => {
     const asker = askerFor(threadId, turnId); // read now, for this turn: not when the chain gets to it
-    const whole: AgentPost = asker
-      ? { ...post, actingFor: asker, ...(onSharedKey.has(`${threadId}|${agentId}`) ? { sharedKey: true } : {}) }
-      : post;
+    const whole: AgentPost = {
+      ...post,
+      ...(turnId ? { turn: turnId } : {}),
+      ...(asker ? { actingFor: asker, ...(onSharedKey.has(`${threadId}|${agentId}`) ? { sharedKey: true } : {}) } : {}),
+    };
     const moreIds = fitBlocks(post.blocks).slice(1).map(brgId);
     if (kept) o.outbox?.save({ agentId, turnId: turnId ?? "", post: whole, moreIds });
-    send(agentId, whole, moreIds, turnId, kept, words);
+    send(agentId, whole, moreIds, turnId, kept, words, over);
   };
 
   // the timer does not hold a stopping server open
@@ -524,6 +552,19 @@ export function createBridge(o: BridgeOptions): Bridge {
     }
   };
 
+  /** Refused because this person may not read the chat any more. Both must say so: while access is read again the check says no to everybody, and the post is refused as unavailable. */
+  const shutOut = (threadId: string, person: string, refused: unknown): boolean => {
+    const code = String(codeOf(refused));
+    if (code !== "validation.not_found" && !code.startsWith("permission.")) return false;
+    try {
+      return o.mayRead?.(threadId, person) === false;
+    } catch (e) {
+      // a check that could not run is no proof
+      warn("the bridge could not check who may still open a chat", { threadId, error: String(e) });
+      return false;
+    }
+  };
+
   const send = (
     agentId: string,
     post: AgentPost,
@@ -531,6 +572,7 @@ export function createBridge(o: BridgeOptions): Bridge {
     turnId: string | undefined,
     kept: boolean,
     words?: Promise<Words>,
+    over = false, // the turn ended here without an answer, and does not go on by itself
   ): void => {
     const threadId = post.threadId;
     const prev = chains.get(threadId) ?? Promise.resolve();
@@ -541,6 +583,7 @@ export function createBridge(o: BridgeOptions): Bridge {
         ...p,
         ...(post.actingFor ? { actingFor: post.actingFor } : {}),
         ...(post.sharedKey ? { sharedKey: true } : {}),
+        ...(post.turn ? { turn: post.turn } : {}),
       });
       let posted = false;
       let said = false; // the chat has the answer, or knows that it failed
@@ -615,6 +658,17 @@ export function createBridge(o: BridgeOptions): Bridge {
                 agentId,
                 error: last instanceof Error ? last.message : String(again),
               });
+              // told in Vyre's own name, the answer is off the list too: they may be let in again, and it would turn up days later
+              // a stopped or failed turn has no saved answer, and the chat waits for one all the same
+              if ((kept || over) && !closed && post.actingFor && o.ruleLine && shutOut(threadId, post.actingFor, last))
+                await o.ruleLine(threadId, ASKER_GONE).then(
+                  () => {
+                    said = true;
+                  },
+                  (no: unknown) => {
+                    warn("the bridge could not say why nobody answered", { threadId, error: String(no) });
+                  },
+                );
             }
           }
         }
@@ -797,6 +851,7 @@ export function createBridge(o: BridgeOptions): Bridge {
               blocks: seg.blocks,
               mentions: askerMention(e.threadId, e.agentId, e.turnId),
               clientId: brgId(),
+              ends: { as: "done" },
               ...(routineOwner ? { via: { routineOwner } } : {}),
             },
             e.turnId,
@@ -881,6 +936,8 @@ export function createBridge(o: BridgeOptions): Bridge {
           ...(quiet ? [] : [status(e)]),
         ];
         writing.delete(e.turnId);
+        // the job went to a thread of its own: this turn leaves nothing in the main chat
+        const moved = e.type === "turn.cancelled" && e.reason === OWN_THREAD;
         emit({
           kind: "end",
           threadId: e.threadId,
@@ -896,6 +953,10 @@ export function createBridge(o: BridgeOptions): Bridge {
           ...(e.type === "turn.failed" ? { code: e.code } : {}),
           ...(parked ? { parked } : {}),
         });
+        if (moved) {
+          emit({ kind: "final", threadId: e.threadId, turnId: e.turnId, agentId: e.agentId, messageId: null });
+          return;
+        }
         const asked = askerFor(e.threadId, e.turnId);
         if ((parked || held) && asked !== undefined) carryReads(e.threadId, e.agentId, asked);
         const wrote = seg ? endWords(seg) : "";
@@ -913,11 +974,13 @@ export function createBridge(o: BridgeOptions): Bridge {
             blocks,
             mentions: askerMention(e.threadId, e.agentId, e.turnId),
             clientId: brgId(),
+            ...(e.type === "turn.failed" && !held ? { ends: { as: "failed" as const } } : {}),
             ...(routineOwner ? { via: { routineOwner } } : {}),
           },
           e.turnId,
           false,
           words,
+          !parked && !held,
         );
         // an approval asked inside a thread rises to the chat the thread answers for: one quiet line there that opens the thread (the Island shows the approval itself)
         const up = parked ? homeOf.get(e.threadId) : undefined;
@@ -981,6 +1044,7 @@ export function createBridge(o: BridgeOptions): Bridge {
               ),
             ],
             clientId: msg.id,
+            ends: { as: "done", ...lastWords(r, body) },
             ...(r?.routineOwner ? { via: { routineOwner: r.routineOwner } } : {}),
           },
           r?.turnId,
@@ -1075,6 +1139,8 @@ export function createBridge(o: BridgeOptions): Bridge {
         const runs = (s as { model?: string }).model ?? asked;
         if (runs) seg.model = runs;
         let afterBlock = false;
+        /** a step was taken since the last words, reported as a block or as a call */
+        let afterStep = false;
         // does anyone besides the asker read this chat? Then the saved steps name only what happened, never what it touched (a file's name, the counts of a command's output): F51. A chat nobody
         // else reads (a private Assistant's) keeps them. A chat that cannot be read counts as shared.
         const shared = o.callAs
@@ -1160,6 +1226,10 @@ export function createBridge(o: BridgeOptions): Bridge {
               (afterBlock || seg.from === seg.text.length) && ev.text !== "" && seg.text !== "" && !/\s$/.test(seg.text) && !/^\s/.test(ev.text)
                 ? `\n\n${ev.text}`
                 : ev.text;
+            if (afterStep && ev.text !== "") {
+              seg.closing = seg.text.length;
+              afterStep = false;
+            }
             if (ev.text !== "") afterBlock = false;
             const at = seg.text.length;
             seg.text += t;
@@ -1180,6 +1250,7 @@ export function createBridge(o: BridgeOptions): Bridge {
               continue;
             }
           } else if (ev.type === "tool_call") {
+            afterStep = true;
             // an API model's call is an event of its own, not a block (the engine runs it and hands the result back through sendToolResult): it is the row's step all the same, in plain
             // words (stepWords at read time), and its end is said when the result goes back (lead, 12 Nov 2026: a running helper showed only "Working")
             const name = typeof ev.name === "string" ? ev.name : "";
@@ -1212,6 +1283,7 @@ export function createBridge(o: BridgeOptions): Bridge {
                   seg.posted = (seg.posted ?? "") + lead;
                   seg.text = "";
                   delete seg.from;
+                  delete seg.closing;
                 } catch (e) {
                   warn("the words before a card were not posted first", {
                     threadId: input.threadId,
@@ -1289,6 +1361,7 @@ export function createBridge(o: BridgeOptions): Bridge {
               call.data = { ...(call.data as Record<string, unknown>), label: fileBase(String(p.detail)) };
           } else if (ev.type === "block") {
             afterBlock = true;
+            afterStep = true;
             const p = (ev.payload ?? {}) as { id?: unknown; name?: unknown; ok?: unknown; own?: unknown };
             const id = typeof p.id === "string" ? p.id : "";
             const now = (o.now ?? Date.now)();
@@ -1391,6 +1464,7 @@ export function createBridge(o: BridgeOptions): Bridge {
     messageId: string;
     threadSeq?: number;
     author: { kind: string; id: string };
+    /** the agent that wrote it, when an automation posted it in the author's name */ filledBy?: string;
     body: string;
     depth?: number;
     replyTo?: string;
@@ -1515,7 +1589,7 @@ export function createBridge(o: BridgeOptions): Bridge {
           store.append({
             id: r.messageId,
             threadId,
-            author: { kind: r.author.id.startsWith("agt_") ? "agent" : "person", id: r.author.id },
+            author: wordsOf(r),
             mentions: [],
             depth: r.depth ?? 0,
             body,
@@ -1657,8 +1731,21 @@ export function createBridge(o: BridgeOptions): Bridge {
         "DELETE FROM engine_typed_message WHERE message_id IN (SELECT message_id FROM engine_typed_message WHERE at < ? LIMIT 200)",
         ctx.now() - TYPED_KEEP_MS,
       );
+    // a job typed on Home, now in its own thread: its words were read on Home already, and what they asked for goes along. Read again they would be a second order
+    const from = p["jobOf"] as { threadId: string; messageId: string } | undefined;
+    if (from) {
+      try {
+        await reader(ctx, authorId, threadId)("gate.grants.ask", { threadId, messageId: from.messageId, asked: [], movedFrom: from.threadId });
+      } catch (e) {
+        warn("what a message on Home asked for did not go along to its job, so outward acts will ask", {
+          threadId,
+          messageId,
+          error: e instanceof Error ? e.message : String(e),
+        });
+      }
+    }
     // The only door for "asked this turn": the words a person typed, read here before the turn starts. Never the pointers, never an agent's post, never a line the server posted in a person's name.
-    if (a.kind === "person" && p["typed"] === true) {
+    if (a.kind === "person" && p["typed"] === true && !from) {
       try {
         const ask = reader(ctx, authorId, threadId);
         // what the agent last said, when this is a plain yes to it: the yes opens that one kind of act, once. Every message since the agent's last reply counts as asked, so a second one with no words does not undo the first.
@@ -1719,7 +1806,9 @@ export function createBridge(o: BridgeOptions): Bridge {
           named: namedIn(str(got.message.body)),
           changes: changedIn(str(got.message.body)),
           ends: endsIn(str(got.message.body)),
+          ...takesBack(str(got.message.body), p["main"] === true),
           ...(since !== undefined && since > 0 ? { since } : {}),
+          ...(p["main"] === true ? { waiting: waitingOnHome(sqlQueue(ctx.db, ctx.now).list(threadId)) } : {}),
         };
         await ask("gate.grants.ask", { threadId, ...grantArgs });
       } catch (e) {
@@ -1732,7 +1821,7 @@ export function createBridge(o: BridgeOptions): Bridge {
     }
     // an option the agent offered, pressed: it asks for nothing, but it ends what the person asked before it, as any next message does
     if (a.kind === "person" && p["pressed"] === true) {
-      grantArgs = { messageId, asked: [], ends: endsIn(str(got.message.body)), pressed: true };
+      grantArgs = { messageId, asked: [], ends: endsIn(str(got.message.body)), ...takesBack(str(got.message.body), p["main"] === true), pressed: true };
       await reader(ctx, authorId, threadId)("gate.grants.ask", { threadId, ...grantArgs });
     }
     const mentions = ((p["mentions"] ?? []) as RouteMention[]).map((m) => ({ kind: m.kind, id: m.id }));
@@ -1774,6 +1863,9 @@ export function createBridge(o: BridgeOptions): Bridge {
       }
     }
     const eng = engine;
+    // an agent wrote this into an automation that speaks in a person's name: it is nobody's own words, and wakes nobody unless it names an agent
+    const filled = a.kind === "person" && got.message.filledBy !== undefined;
+    const quiet = filled && p["poke"] === undefined && !mentions.some((m) => m.kind === "agent");
     // an agent added to the chat after it was opened here (a Space agent @mentioned in a chat between people joins as a listener) is not yet known to the engine: read the chat's line-up once and let
     // the engine know the ones this message names, so the mention reaches them
     const named = mentions.filter((m) => m.kind === "agent").map((m) => m.id);
@@ -1848,7 +1940,7 @@ export function createBridge(o: BridgeOptions): Bridge {
     if (poke !== undefined && poke.by) pokedBy.set(`${threadId}:${poke.agentId}`, poke.by);
     // Where agents reply in threads (a project or channel main chat): a person's ask that an agent will answer is answered in the thread under that message, made if it is not there. The main chat keeps the ask
     // and the thread's own footer. An ask made inside a thread is already in one and is answered there. A poke and a Job's line are not asks.
-    if (a.kind === "person" && poke === undefined && p["job"] !== true) {
+    if (a.kind === "person" && !quiet && poke === undefined && p["job"] !== true) {
       try {
         const g = (await reader(ctx, authorId, home)("threads.get", { threadId: home })) as ThreadGet & {
           thread: { agentRepliesInThreads?: boolean; parentThreadId?: string; projectId?: string };
@@ -1909,7 +2001,8 @@ export function createBridge(o: BridgeOptions): Bridge {
       }
     }
     if (bare && threadId === home) return { skipped: "no_agents" }; // the reply thread could not be made
-    const job = p["job"] === true ? str(p["actingFor"]) || authorId : undefined;
+    // an agent that an automation's words name works for the person whose automation it is, who did not say them: as a Job's line, so a daily one is no hand-off between agents that is cut off after a few
+    const job = p["job"] === true ? str(p["actingFor"]) || authorId : filled ? authorId : undefined;
     // an agent's post speaks for the person it acted for (chat.post's actingFor): a turn it sets off runs for that person, never for the chat's starter; with nobody behind it, it runs for no one
     const speaksFor = a.kind === "agent" && str(p["actingFor"]).startsWith("usr_") ? str(p["actingFor"]) : undefined;
     // a helper's or teammate's result while others of the crew still work: it is kept in the chat, and nobody is woken. The lead answers once, when the last one is back (owner, 4 Nov 2026).
@@ -1928,10 +2021,10 @@ export function createBridge(o: BridgeOptions): Bridge {
         : false);
     const res = withMessageId(messageId, () =>
       eng.receive({
-        ...(hold ? { hold: true } : {}),
+        ...(hold || quiet ? { hold: true } : {}),
         threadId,
         // a line of the server's own that wakes an agent for someone (chat.waiting_line) is nobody's own words: the turn runs for that person (job), and they are not taken to have said it
-        author: { kind: a.kind === "agent" || (job && isHostService({ kind: str(a.kind), id: authorId })) ? "agent" : "person", id: authorId },
+        author: filled ? { kind: "agent", id: AUTOMATION } : { kind: a.kind === "agent" || (job && isHostService({ kind: str(a.kind), id: authorId })) ? "agent" : "person", id: authorId },
         mentions,
         depth: Number(p["depth"] ?? 0),
         body: got.message.body + note + (poke ? POKE_NOTE : ""),
@@ -1941,15 +2034,17 @@ export function createBridge(o: BridgeOptions): Bridge {
         ...(speaksFor ? { asker: speaksFor } : {}),
         ...(poke ? { poke: { agentId: poke.agentId, by: poke.by ?? authorId } } : {}),
         ...(minutes === undefined ? {} : { minutes }),
+        ...(p["home"] === true ? { about: HOME } : from ? { about: jobAbout(from.threadId, from.messageId) } : {}),
       }),
     );
     // held: look again shortly, because the last two helpers can end together and each sees the other still working; the lead is woken once, for the latest held result, when nobody works any more
     // kept in the chat; one that waited for work that did not finish is looked at slowly (a Retry of that work puts it back to waiting, and it then starts when that is done)
+    if (quiet) return { receivedAs: [] }; // nothing waits on it
     if (waitState !== "free") scheduleWaitRelease(ctx, threadId, readAs, res.messageId, 0, waitState === "dead");
     else if (hold) scheduleRelease(ctx, threadId, readAs, res.messageId);
     else if (res.responders.length > 0) heldNow.delete(threadId); // this message wakes the lead itself, with the held results already in the chat
     // the person said go in the thread of a task assigned to them, and an agent answers: the task is theirs to do through it, so it moves to Doing and says who is on it for them
-    if (a.kind === "person" && res.responders.length > 0) {
+    if (a.kind === "person" && !filled && res.responders.length > 0) {
       try {
         const g = (await reader(ctx, authorId, threadId)("threads.get", { threadId })) as {
           thread: { scopeType?: string; scopeId?: string };
@@ -2137,19 +2232,28 @@ export function createBridge(o: BridgeOptions): Bridge {
   async function onEdited(
     ctx: EngineCtx,
     p: Record<string, unknown>,
+    actor?: string,
   ): Promise<{ skipped?: string; receivedAs?: string[] }> {
     const messageId = str(p["messageId"]),
       threadId = str(p["threadId"]);
     const known = sqlMessages(ctx.db, ctx.now).get(messageId);
     if (!known) return { skipped: "unknown" };
-    const got = (await reader(ctx, known.author.id)("chat.message.get", { threadId, messageId })) as { message: Row };
-    const body = got.message.body + (await pointers(reader(ctx, known.author.id), got.message));
+    // an automation's words are nobody's to read as: whoever edited them can
+    const read = reader(ctx, known.author.id === AUTOMATION && actor?.startsWith("usr_") ? actor : known.author.id, threadId);
+    const got = (await read("chat.message.get", { threadId, messageId })) as { message: Row };
+    const body = got.message.body + (await pointers(read, got.message));
     ctx.db.run("UPDATE engine_messages SET body = ? WHERE id = ?", body, messageId);
     // the engine's own session logs read the message as the chat now has it (cli-sessions.ts)
     followEdit(ctx.db, threadId, messageId, body);
     // an edited order is no order: what it asked for and has not gone out yet asks again
-    if (known.author.kind === "person")
-      await reader(ctx, known.author.id)("gate.grants.ask", { threadId, messageId, asked: [], takeBack: true });
+    if (known.author.kind === "person") {
+      const order = saidOnHomeAs(sqlQueue(ctx.db, ctx.now).list(threadId), messageId) ?? messageId;
+      const ask = reader(ctx, known.author.id);
+      await ask("gate.grants.ask", { threadId, messageId: order, asked: [], takeBack: true });
+      // a "Thanks" can be edited into "Do not send it", and an agent at work never reads an edit: whatever this chat asked for and has not gone out asks again, in the jobs that left it too
+      const words = str(got.message.body);
+      if (!smallTalk(words)) await ask("gate.grants.ask", { threadId, messageId, asked: [], ends: endsIn(words), callsOff: "here", pressed: true });
+    }
     return {};
   }
 
@@ -2176,8 +2280,8 @@ export function createBridge(o: BridgeOptions): Bridge {
     },
     onEvent: (ctx, event) =>
       event.name === "message.edited"
-        ? onEdited(ctx, event.payload)
-        : onReceived(ctx, event.payload, event.device, event.outsider),
+        ? onEdited(ctx, event.payload, event.actor)
+        : onReceived(ctx, event.payload, event.device, event.outsider).finally(() => messageHandled(str(event.payload["messageId"]))),
     addLine(turnId, text) {
       const seg = live.get(turnId);
       if (seg) seg.line = text;

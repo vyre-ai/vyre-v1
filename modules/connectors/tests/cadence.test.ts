@@ -30,6 +30,11 @@ async function setup() {
     run: async (_c, b, o): Promise<RunReport> => {
       passes.push({ type: b.type, at: w.k.clock.t });
       if (state.fail) throw { error: { code: "provider.unavailable", message: state.fail } };
+      w.k.tx.run(
+        "INSERT INTO sy_state (sync_type, last_run_at) VALUES (?, ?) ON CONFLICT(sync_type) DO UPDATE SET last_run_at = excluded.last_run_at",
+        b.syncTypeId,
+        w.k.clock.t,
+      );
       return { summary: "ok", pulled: 1, pushed: 0, skipped: 0, conflicts: 0, dryRun: o.mode === "dry_run" };
     },
   } as unknown as SyncEngine;
@@ -193,6 +198,27 @@ test("a failing poll in the chain waits out the same backoff", async () => {
     "SELECT at FROM cn_sync_poll WHERE sync_type_id = (SELECT sync_type_id FROM cn_synced_types WHERE type = 'person')",
   )!.at;
   assert.equal(next - w.k.clock.t, 30 * MIN, "second failure in a row: twice as long");
+});
+
+test("a first pull that never worked is tried again within seconds, not after the idle hour; after a few tries it settles to the normal backoff", async () => {
+  const w = await setup();
+  dropChains(w);
+  w.state.fail = "The app answered 503.";
+  // as after an apply whose first read failed: nothing was ever pulled
+  w.k.tx.run("DELETE FROM sy_state");
+  w.k.tx.run("DELETE FROM cn_sync_guard");
+  const gaps: number[] = [];
+  for (let i = 0; i < 8; i++) {
+    w.k.clock.t += 2 * 60 * MIN;
+    await w.k.hs["connectors.sync_poll"](w.ctx, { type: "org" });
+    const at = w.k.tx.get<{ at: number }>(
+      "SELECT at FROM cn_sync_poll WHERE sync_type_id = (SELECT sync_type_id FROM cn_synced_types WHERE type = 'org')",
+    )!.at;
+    gaps.push((at - w.k.clock.t) / 1000);
+    dropChains(w);
+  }
+  assert.deepEqual(gaps.slice(0, 6), [30, 60, 120, 240, 480, 600], "soon, doubling, to ten minutes");
+  assert.deepEqual(gaps.slice(6), [3600, 3600], "an app that stays down is then asked as rarely as any other");
 });
 
 test("nothing starts for a paused type or a paused, pending or broken connection", async () => {

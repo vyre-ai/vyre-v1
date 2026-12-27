@@ -23,6 +23,7 @@ function server(o: { failPost?: number; failCreateAt?: { file: string; times: nu
   const thread: Array<{ body: string; attachments: string[] }> = [];
   const puts: string[] = [];
   const call = async (cap: string, input: Record<string, unknown>): Promise<unknown> => {
+    if (cap === "threads.get") return { thread: {} };
     if (cap === "files.tree")
       return { roots: [{ key: "personal", title: "Personal", kind: "folder", folderId: "fld_me", count: 0 }] };
     if (cap === "files.list")

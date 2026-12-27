@@ -42,6 +42,7 @@ import {
   taskLinks,
 } from "../projections.ts";
 import type { Journey, JourneysCtx, JRecord, Stage, StartRule } from "../projections.ts";
+import { ownKey } from "../../../lib/own-key.ts";
 
 type In = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -910,7 +911,7 @@ export async function start(ctx: JourneysCtx, input: In): Promise<unknown> {
   const j = getJourney(ctx, input.journeyId);
   refuseWhileMigrating(ctx, j);
   const key = String(input.idempotencyKey);
-  const again = findByKey(ctx.db, key);
+  const again = findByKey(ctx.db, ownKey(ctx, key));
   if (again) return { recordId: again.recordId, stage: again.startStage };
   if (findBySubject(ctx.db, j.id, input.subjectRecordId))
     raise(ctx, "validation.duplicate", "That record is already in this Journey.", { reason: "already_enrolled" });
@@ -964,7 +965,7 @@ export async function start(ctx: JourneysCtx, input: In): Promise<unknown> {
     startStage: first.key,
     enteredAt: now,
     ownerId: owner,
-    startKey: key,
+    startKey: ownKey(ctx, key),
     channelId,
     threadId,
     startedAt: now,
@@ -1011,7 +1012,7 @@ async function startPipeline(
     startStage: first.key,
     enteredAt: now,
     ownerId: owner,
-    startKey: key,
+    startKey: ownKey(ctx, key),
     startedAt: now,
   };
   saveRecord(ctx.db, rec);

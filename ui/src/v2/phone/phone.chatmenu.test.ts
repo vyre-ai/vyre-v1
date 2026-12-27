@@ -151,3 +151,15 @@ test("no chat menu says channel anywhere on the phone, on any kind of chat or an
     assert.doesNotMatch(words.join("\n"), /channel/i, JSON.stringify(row));
   }
 });
+
+test('after somebody is taken out of an open project, one press limits it to added people', async () => {
+  const p = phone({ kind: 'channel', channelId: 'ch1', mayManage: true, members: [{ kind: 'person', id: 'usr_me' }, { kind: 'person', id: 'usr_sam' }], project: { id: 'prj_1', members: ['usr_me', 'usr_sam'], mayAdd: true, recordId: 'rec_1', open: true } });
+  await p.press('chatmenu');
+  await p.press('cmact', { k: 'remove' });
+  await p.press('cmwho', { id: 'usr_sam' });
+  assert.match(p.html(), /They can still open the project, but not its chat\./);
+  await p.press('cmthen');
+  assert.equal(p.calls[1], 'chatmenu.limitProject {"resource":{"type":"record","id":"rec_1"},"audience":"added"}');
+  assert.match(p.html(), /Only added people can open it now\./);
+  assert.doesNotMatch(p.html(), /data-a="cmthen"/);
+});

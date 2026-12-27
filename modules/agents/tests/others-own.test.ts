@@ -24,6 +24,22 @@ test("an Assistant and an outside agent are their person's own, also in Trash; a
   assert.equal(ask(hn.person(MAYA), "agt_none"), false);
 });
 
+test("whose it is, is said to the server itself and to nobody else", async () => {
+  const hn = harness();
+  const create = handlers["agents.create"] as unknown as (ctx: object, i: object) => Promise<{ agent: { agentId: string } }>;
+  const make = async (name: string): Promise<string> => (await create(hn.ctx, { name, role: "Help.", idempotencyKey: name })).agent.agentId;
+  const [id, everybodys] = [await make("Pip"), await make("Desk")];
+  hn.ctx.db.run("UPDATE agents_agent SET kind = ? WHERE id = ?", "assistant", id);
+  const owner = (ctx: object, agentId = id) => hostCalls["agents.others_own"](ctx as never, { agentId }).owner;
+  const HOST = hn.as({ kind: "service", id: "svc_host" } as never);
+  assert.equal(owner(HOST), DANA);
+  assert.equal(owner(HOST, everybodys), undefined, "an agent for everybody is nobody's own");
+  assert.equal(owner(HOST, "agt_none"), undefined);
+  assert.equal(owner(hn.person(MAYA)), undefined);
+  assert.equal(owner(hn.person(DANA)), undefined);
+  assert.equal(owner(hn.as({ kind: "agent", id: "agt_x" } as never, MAYA)), undefined);
+});
+
 test("a question that is not answered with a plain no keeps the caller out", async () => {
   const maya = { kind: "person", id: MAYA };
   for (const answer of [undefined, {}, { othersOwn: true }, { othersOwn: "false" }])

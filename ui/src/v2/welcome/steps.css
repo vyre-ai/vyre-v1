@@ -1,7 +1,7 @@
 /* The first four steps of the way in (ported from prototypes/next-onboarding). The frame has the page, the line and .go, .lk, .act, .nm, .hint; these are the pieces that stand on it. */
 .v2-welcome [data-ink=g]{fill:var(--raised);stroke:var(--ink3);stroke-width:2.600;stroke-linejoin:round;stroke-linecap:round}
 .v2-welcome [data-ink=l]{fill:none;stroke:var(--ink4);stroke-width:2.600;stroke-linecap:round}.v2-welcome [data-ink=dot]{fill:var(--ink3)}
-.v2-welcome .wl-dr{position:absolute;bottom:0;left:50%;width:150px;margin-left:-75px;display:flex;justify-content:center;background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer}
+.v2-welcome .wl-dr{position:absolute;z-index:1;bottom:0;left:50%;width:150px;margin-left:-75px;display:flex;justify-content:center;background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer}
 .v2-welcome .wl-dr.d1{transform:translateX(-190px)}.v2-welcome .wl-dr.d3{transform:translateX(190px)}.v2-welcome .wl-dr.d1.two{transform:translateX(-105px)}.v2-welcome .wl-dr.d3.two{transform:translateX(105px)}.v2-welcome .wl-dr svg{width:112px;height:128px;display:block;overflow:visible}.v2-welcome .wl-dr svg *{transform-box:view-box}
 .v2-welcome .wl-dr .wl-t{position:absolute;top:calc(100% + 15px);width:170px;text-align:center;font-weight:600;font-size:17px;line-height:22px}.v2-welcome .wl-dr .wl-t span{display:block;font-weight:400;font-size:14px;color:var(--ink3);margin-top:1px}
 .v2-welcome .wl-dr .leaf{transform-origin:22px 70px;transition:transform .5s cubic-bezier(.3,1.2,.4,1)}.v2-welcome .wl-dr .lit{fill:var(--ink);opacity:0;transition:opacity .35s}

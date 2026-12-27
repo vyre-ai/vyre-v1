@@ -258,7 +258,7 @@ export function mountCanvas(el: HTMLElement, ctx0: SurfaceCtx): Surface & { hint
       return t.dataset["w"] === "12" || r.width > el2.clientWidth * 0.7 ? e.clientY > r.top + r.height / 2 : e.clientX > r.left + r.width / 2;
     };
     el2.addEventListener("dragstart", (e) => {
-      const b = closestEl(e.target, ".b[draggable]");
+      const b = closestEl(e.target, "section.b[draggable]");
       if (!b) return;
       drag = b.dataset["id"] ?? null;
       e.dataTransfer?.setData("text/plain", drag ?? "");
@@ -267,7 +267,7 @@ export function mountCanvas(el: HTMLElement, ctx0: SurfaceCtx): Surface & { hint
     }, sig);
     el2.addEventListener("dragover", (e) => {
       if (!drag) return;
-      const t = closestEl(e.target, ".b");
+      const t = closestEl(e.target, "section.b");
       if (!t || t.dataset["id"] === drag) return;
       e.preventDefault();
       el2.querySelectorAll(".drop-b,.drop-a").forEach((n) => n.classList.remove("drop-b", "drop-a"));
@@ -275,7 +275,7 @@ export function mountCanvas(el: HTMLElement, ctx0: SurfaceCtx): Surface & { hint
     }, sig);
     el2.addEventListener("drop", (e) => {
       if (!drag) return;
-      const t = closestEl(e.target, ".b");
+      const t = closestEl(e.target, "section.b");
       if (!t || t.dataset["id"] === drag) {
         clearOver();
         drag = null;

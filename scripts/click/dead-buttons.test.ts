@@ -53,6 +53,11 @@ test("dead-buttons: every button in the real app on WebKit under the desktop CSP
     t.skip("VYRE_APP_DIST is not set: the shots workflow runs this after the production export");
     return;
   }
+  // The walk takes up to 25 minutes and the test runner ends every file after 5 at most, so there it was only ever cut off. It has a run of its own: the shots workflow's release-evidence-clicks job, and the whole round before a beta.
+  if (process.env["VYRE_TEST_CAP_TIMES"]) {
+    t.skip("too long for the test runner: node scripts/click/dead-buttons.mjs --dist apps/app/dist --browser webkit --csp tauri");
+    return;
+  }
   const code = await main([
     "--dist",
     dist,

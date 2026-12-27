@@ -41,6 +41,7 @@ function dropThread(ctx: ChatCtx, id: string): void {
   for (const m of ctx.db.all(`SELECT id FROM chat_message WHERE thread = ?`, id) as Row[])
     ctx.db.run(`DELETE FROM chat_message__fm WHERE id = ?`, String(m["id"]));
   ctx.db.run(`DELETE FROM chat_message_past WHERE message IN (SELECT id FROM chat_message WHERE thread = ?)`, id);
+  ctx.db.run(`DELETE FROM chat_home_order WHERE message IN (SELECT id FROM chat_message WHERE thread = ?)`, id);
   ctx.db.run(`DELETE FROM chat_message WHERE thread = ?`, id);
   ctx.db.run(`DELETE FROM chat_block WHERE thread = ?`, id);
   ctx.db.run(`DELETE FROM chat_plan WHERE thread = ?`, id);
@@ -201,6 +202,7 @@ export async function transcriptPurge(
     ctx.db.run(`DELETE FROM chat_block WHERE message = ?`, id);
     ctx.db.run(`DELETE FROM chat_message__fm WHERE id = ?`, id);
     ctx.db.run(`DELETE FROM chat_message_past WHERE message = ?`, id);
+    ctx.db.run(`DELETE FROM chat_home_order WHERE message = ?`, id);
     ctx.db.run(`DELETE FROM chat_message WHERE id = ?`, id);
   }
   const removed = batch.length + turnBatch.length + erasedChats;

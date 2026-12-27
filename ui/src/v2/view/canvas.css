@@ -20,12 +20,12 @@
 .g-guides:where(.v2-view,.v2-view *) i{background:var(--hover);border-radius:4px}
 .outline:where(.v2-view,.v2-view *) .g-guides{display:grid}
 .outline:where(.v2-view,.v2-view *) .g-grid{row-gap:34px;column-gap:28px}
-.b:where(.v2-view,.v2-view *){grid-column:span var(--w);min-width:0;position:relative;border-top:1px solid var(--line2);padding-top:14px}
+section.b:where(.v2-view,.v2-view *){grid-column:span var(--w);min-width:0;position:relative;border-top:1px solid var(--line2);padding-top:14px}
 .b-h:where(.v2-view,.v2-view *){display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:18px;min-height:20px}
 .b-h:where(.v2-view,.v2-view *) h3{display:flex;align-items:center;gap:8px;font-size:13px;line-height:20px;font-weight:600;color:var(--ink2);letter-spacing:.005em}
 .b-aside:where(.v2-view,.v2-view *){font-size:12.5px;color:var(--ink4);font-variant-numeric:tabular-nums;white-space:nowrap}
 .b-tag:where(.v2-view,.v2-view *){display:none;position:absolute;right:10px;top:-9px;padding:0 6px;background:var(--main);font:500 11px/16px var(--ui);color:var(--ink3);font-style:normal;white-space:nowrap}
-.outline:where(.v2-view,.v2-view *) .b{border:1px solid var(--line2);border-radius:14px;padding:16px 18px 18px;background:var(--main)}
+.outline:where(.v2-view,.v2-view *) section.b{border:1px solid var(--line2);border-radius:14px;padding:16px 18px 18px;background:var(--main)}
 .outline:where(.v2-view,.v2-view *) .b-tag{display:block}
 .outline:where(.v2-view,.v2-view *) .b-h{margin-bottom:14px}
 .cv-new:where(.v2-view,.v2-view *){animation:cv-in .5s cubic-bezier(.2,.8,.2,1) both}
@@ -161,7 +161,7 @@ html[data-vf-still] .vcv:where(.v2-view,.v2-view *) .cv-new{animation:none}
 @container (max-width:640px){
   .cv-pane:where(.v2-view,.v2-view *){padding:20px 22px 44px}
   .g-grid:where(.v2-view,.v2-view *),.g-guides:where(.v2-view,.v2-view *){column-gap:16px}
-  .b:where(.v2-view,.v2-view *){grid-column:1 / -1}
+  section.b:where(.v2-view,.v2-view *){grid-column:1 / -1}
   .g-guides:where(.v2-view,.v2-view *) i:nth-child(n+5){display:none}
   .g-guides:where(.v2-view,.v2-view *){grid-template-columns:repeat(4,1fr)}
   .n-big:where(.v2-view,.v2-view *) b{font-size:72px}
@@ -208,7 +208,7 @@ html[data-vf-still] .vcv:where(.v2-view,.v2-view *) .cv-new{animation:none}
 @container (max-width:640px){.cd.sm:where(.v2-view,.v2-view *) .ad b{min-height:0}}
 
 /* ---------- one bottom edge per row: blocks stretch, content is placed to fill ---------- */
-.b:where(.v2-view,.v2-view *){display:flex;flex-direction:column}
+section.b:where(.v2-view,.v2-view *){display:flex;flex-direction:column}
 .b-body:where(.v2-view,.v2-view *){flex:1;display:flex;flex-direction:column;min-width:0}
 .pr:where(.v2-view,.v2-view *){display:block;width:100%;text-align:left;border-radius:12px}
 .pr:hover:where(.v2-view,.v2-view *){background:var(--hover)}
@@ -236,7 +236,7 @@ button.n-pr:where(.v2-view,.v2-view *){margin:0 -8px;padding:0 8px;width:calc(10
 .as-b:where(.v2-view,.v2-view *){border-radius:6px;padding:0 2px}.as-b:hover:where(.v2-view,.v2-view *){color:var(--ink2)}
 .cd:where(.v2-view,.v2-view *){margin-top:0}.cd.sm:where(.v2-view,.v2-view *){grid-template-columns:repeat(var(--n,6),minmax(0,1fr))}
 @container (max-width:640px){.cd.sm:where(.v2-view,.v2-view *){grid-template-columns:repeat(min(var(--n,6),3),minmax(0,1fr))}}
-.b.zoom:where(.v2-view,.v2-view *) .l-cv{min-height:280px}
+section.b.zoom:where(.v2-view,.v2-view *) .l-cv{min-height:280px}
 
 /* ---------- arrange: handle, three words, drop mark ---------- */
 .ar-h:where(.v2-view,.v2-view *){flex:none;display:grid;place-items:center;width:26px;height:26px;margin:-3px 2px -3px -8px;border-radius:8px;color:var(--ink3);cursor:grab}
@@ -247,17 +247,17 @@ button.n-pr:where(.v2-view,.v2-view *){margin:0 -8px;padding:0 8px;width:calc(10
 .ar-b:hover:where(.v2-view,.v2-view *){border-bottom-color:var(--ink)}
 .ar-b.off:where(.v2-view,.v2-view *){color:var(--ink4);border-bottom-color:transparent}
 .arrange:where(.v2-view,.v2-view *) .b-body{pointer-events:none}
-.arrange:where(.v2-view,.v2-view *) .b{cursor:default}
-.b.dragging:where(.v2-view,.v2-view *){opacity:.4}
-.b.drop-b:where(.v2-view,.v2-view *)::before,.b.drop-a:where(.v2-view,.v2-view *)::before{content:"";position:absolute;top:0;bottom:0;width:3px;border-radius:2px;background:var(--ink);z-index:2}
-.b.drop-b:where(.v2-view,.v2-view *)::before{left:-15px}.b.drop-a:where(.v2-view,.v2-view *)::before{right:-15px}
-.b[data-w="12"].drop-b:where(.v2-view,.v2-view *)::before,.b[data-w="12"].drop-a:where(.v2-view,.v2-view *)::before{left:0;right:0;width:auto;height:3px;bottom:auto;top:-19px}
-.b[data-w="12"].drop-a:where(.v2-view,.v2-view *)::before{top:auto;bottom:-19px}
+.arrange:where(.v2-view,.v2-view *) section.b{cursor:default}
+section.b.dragging:where(.v2-view,.v2-view *){opacity:.4}
+section.b.drop-b:where(.v2-view,.v2-view *)::before,section.b.drop-a:where(.v2-view,.v2-view *)::before{content:"";position:absolute;top:0;bottom:0;width:3px;border-radius:2px;background:var(--ink);z-index:2}
+section.b.drop-b:where(.v2-view,.v2-view *)::before{left:-15px}section.b.drop-a:where(.v2-view,.v2-view *)::before{right:-15px}
+section.b[data-w="12"].drop-b:where(.v2-view,.v2-view *)::before,section.b[data-w="12"].drop-a:where(.v2-view,.v2-view *)::before{left:0;right:0;width:auto;height:3px;bottom:auto;top:-19px}
+section.b[data-w="12"].drop-a:where(.v2-view,.v2-view *)::before{top:auto;bottom:-19px}
 
 /* ---------- the kit's specimens: the real blocks, drawn small ---------- */
 .k-spec:where(.v2-view,.v2-view *){position:relative;overflow:hidden;border:1px solid var(--line2);border-radius:14px;margin-bottom:10px;pointer-events:none;background:var(--main)}
 .k-in:where(.v2-view,.v2-view *){width:400px;height:300px;overflow:hidden;transform-origin:0 0}
-.k-in:where(.v2-view,.v2-view *) .b{display:flex;grid-column:auto;border-top:0;padding:18px 20px 0;height:100%}
+.k-in:where(.v2-view,.v2-view *) section.b{display:flex;grid-column:auto;border-top:0;padding:18px 20px 0;height:100%}
 .k-in:where(.v2-view,.v2-view *) .b-tag{display:none}
 .k-in:where(.v2-view,.v2-view *) .n-big b{font-size:64px}.k-in:where(.v2-view,.v2-view *) .tx p{font-size:17px}
 

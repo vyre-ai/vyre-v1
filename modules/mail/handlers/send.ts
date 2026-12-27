@@ -64,9 +64,10 @@ import { isPinned, keepDraft, readWords } from "./read-words.ts";
 import { draftRead, htmlAsWords, mustBeAsRead, wordsAsHtml } from "./draft-read.ts";
 import { cleanCall } from "../../../lib/clean-mail.ts";
 import { draft } from "./drafts.ts";
-import { keepForUndo } from "./undo.ts";
+import { keepForUndo, undoneBeforeDue } from "./undo.ts";
 import { refusedSend } from "./shown-all.ts";
 import { isMarkedNoEffect, noEffect } from "../../../kernel/src/idempotency/index.ts";
+import { ownKey } from "../../../lib/own-key.ts";
 
 // ---- shapes
 
@@ -656,10 +657,12 @@ async function sendIt(ctx: SendCtx, input: SendIn, single: boolean): Promise<Sen
   if (input.holdFor !== undefined && (!isInt(input.holdFor) || input.holdFor < 0 || input.holdFor > MAX_HOLD_S))
     bad(ctx, `Hold time is a whole number of seconds, 0 to ${MAX_HOLD_S}.`);
   const prior = strOrNull(
-    first(ctx.db.all(`SELECT "refId" FROM mail_idem WHERE "idemKey" = ? AND kind = ?`, input.idempotencyKey, "send")),
+    first(ctx.db.all(`SELECT "refId" FROM mail_idem WHERE "idemKey" = ? AND kind = ?`, ownKey(ctx, input.idempotencyKey), "send")),
     "refId",
   );
   if (prior) return JSON.parse(prior) as SendOut;
+  const takenBack = undoneBeforeDue(ctx, input);
+  if (takenBack) return takenBack;
   // the time to undo it passed or it was undone: a message that was cancelled comes back at its time and sends nothing
   if (input.draftId !== undefined && isId("eml", input.draftId)) {
     const undone = first(
@@ -766,7 +769,7 @@ async function sendIt(ctx: SendCtx, input: SendIn, single: boolean): Promise<Sen
     input.unsubscribe === true &&
     !pending &&
     !single &&
-    (p.allowed.length > 1 || ctx.once !== undefined || p.allowed.some((a) => answered(ctx, own(a), "send") !== null))
+    (p.allowed.length > 1 || ctx.once !== undefined || p.allowed.some((a) => answered(ctx, ownKey(ctx, own(a)), "send") !== null))
   ) {
     if (p.allowed.length > 1 && !hasPublicAddress())
       refuse(ctx, "This Space has no public address yet, so its emails could not carry an unsubscribe link.");
@@ -825,20 +828,22 @@ async function sendIt(ctx: SendCtx, input: SendIn, single: boolean): Promise<Sen
     if (!ctx.schedule)
       throw fail("internal.unavailable", ctx.trace.traceId, { message: "Scheduling is not available right now." });
     writeRow(ctx, p, sendable, parent, pending, row, "queued", when, null);
+    // the message is part of it: two people may use the same key, and the note that one message was taken back must not push out the other's
+    const dueKey = `${input.idempotencyKey}:${row}:due`;
     const again: Record<string, unknown> = {
       ...stripUndefined(input),
       to: sendable.to,
       cc: sendable.cc,
       bcc: sendable.bcc,
       draftId: row,
-      idempotencyKey: `${input.idempotencyKey}:due`,
+      idempotencyKey: dueKey,
     };
     delete again.sendAt;
     delete again.holdFor;
     delete again.stamp; // checked when Send was pressed; the queued row is what was read
     recordSentBy(ctx, row); // who asked, now: the one who may undo it is known before it leaves
     await ctx.schedule(when, "mail.send", again);
-    if (pending) keepForUndo(ctx, row, input.idempotencyKey, `${input.idempotencyKey}:due`);
+    if (pending) keepForUndo(ctx, row, ownKey(ctx, input.idempotencyKey), dueKey);
     return remember(ctx, input.idempotencyKey, {
       messageId: row,
       status: "queued",
@@ -898,7 +903,7 @@ function stripUndefined(input: SendIn): Record<string, unknown> {
 function remember(ctx: SendCtx, key: string, out: SendOut): SendOut {
   ctx.db.run(
     `INSERT OR IGNORE INTO mail_idem ("idemKey", kind, "refId") VALUES (?, ?, ?)`,
-    key,
+    ownKey(ctx, key),
     "send",
     JSON.stringify(out),
   );
@@ -1323,7 +1328,7 @@ export async function sendAs(ctx: SendCtx, input: SendAsIn): Promise<{ messageId
     bad(ctx, "Idempotency key is required.");
   const prior = strOrNull(
     first(
-      ctx.db.all(`SELECT "refId" FROM mail_idem WHERE "idemKey" = ? AND kind = ?`, input.idempotencyKey, "send_as"),
+      ctx.db.all(`SELECT "refId" FROM mail_idem WHERE "idemKey" = ? AND kind = ?`, ownKey(ctx, input.idempotencyKey), "send_as"),
     ),
     "refId",
   );
@@ -1352,7 +1357,7 @@ export async function sendAs(ctx: SendCtx, input: SendAsIn): Promise<{ messageId
       : { messageId: sent.messageId };
     ctx.db.run(
       `INSERT OR IGNORE INTO mail_idem ("idemKey", kind, "refId") VALUES (?, ?, ?)`,
-      input.idempotencyKey,
+      ownKey(ctx, input.idempotencyKey),
       "send_as",
       JSON.stringify(out),
     );

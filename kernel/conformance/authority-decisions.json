@@ -441,6 +441,7 @@
     "chat.aside_keep": "Keep the answer of an aside (chat.aside_keep): an ordinary chat write by someone already in the chat; it gives no one new reach",
     "chat.chapters_write": "Head closed chapters of a long chat, each at most once ever (chat.chapters_write): an ordinary chat write by someone already in the chat; it gives no one new reach",
     "chat.connect_line": "The engine only (chat.connect_line): an ordinary chat write by someone already in the chat; it gives no one new reach",
+    "chat.own_thread": "The engine only (the handler refuses a person or an agent): a job typed on Home gets a thread with the same person and the same agent; it gives no one new reach",
     "chat.rule_line": "The engine only (the handler refuses a person or an agent): one line saying which AI rule stopped a reply; it gives no one new reach",
     "chat.crew_line": "The crew only (chat.crew_line): an ordinary chat write by someone already in the chat; it gives no one new reach",
     "chat.delete_message": "Delete a message you wrote (chat.delete_message): an ordinary chat write by someone already in the chat; it gives no one new reach",

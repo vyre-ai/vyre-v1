@@ -1,4 +1,5 @@
 // chat module entry (lane L2). The host loads the generated stubs while host/modules.json says `status: 'stub'` and this file once it says `live` (ruling 25).
+import { dropOthersPicks, setModelHistory } from "./handlers/others-picks.ts";
 import { renameMains } from "./handlers/agent-main.ts";
 import { freshStartChat, freshStartClearChats } from "./handlers/fresh-start.ts";
 import { chatHeld } from "./handlers/holds.ts";
@@ -51,6 +52,9 @@ export function letsIn(ctx: ChatCtx, threadId: string, madeAt: () => number | nu
 
 export const handlers: Record<string, Handler> = table as unknown as Record<string, Handler>;
 
+/** What the host hands this module at boot. */
+export const hostSeams = { setModelHistory };
+
 /** The first channel of older Spaces is put away when nobody wrote in it. */
 export const periodic = {
   "chat.home_channel": {
@@ -69,6 +73,8 @@ export const periodic = {
       closePlaceholderQuestions(ctx);
     },
   },
+  /** Once, on update: an AI account a colleague picked for somebody else's own agent no longer pays. */
+  "chat.others_picks": { everyMs: 86_400_000, immediate: true, run: (ctx: ChatCtx) => dropOthersPicks(ctx) },
   /** Once, on update: a chat owner whom a task took out of their own chat is back in it. */
   "chat.task_lockout": {
     everyMs: 86_400_000,

@@ -16,14 +16,14 @@ const path = require("node:path");
 
 const V2 = "ui/src/v2/";
 /** The stylesheets every 2.0 page loads first (registry.ts base). */
-const BASE = ["tokens.css", "faces/", "file-chips.css", "key-who.css", "copy-context.css", "at-list.css"].map((f) => V2 + f);
+const BASE = ["tokens.css", "faces/", "file-chips.css", "composer.css", "key-who.css", "copy-context.css", "at-list.css"].map((f) => V2 + f);
 /** What each first screen loads (the routes stand before the first question to the server, the sign-in's too): an address in the repository, or all parts under one that ends in a slash. */
 const FIRST = {
   door: ["apps/app/src/v2/door/V2Door.tsx", "apps/app/src/v2/door/V2Claim.tsx", "generated/routes.ts", ...BASE, `${V2}start/`],
   claim: [`${V2}welcome/`],
-  home: ["apps/app/src/shell/session/ShellHost.tsx", "apps/app/src/v2/V2Host.tsx", "apps/app/src/shell/providers/record-type.ts", "generated/routes.ts", "generated/screens.ts", ...BASE],
+  home: ["apps/app/src/shell/session/ShellHost.tsx", "apps/app/src/v2/V2Host.tsx", `${V2}coming.css`, "apps/app/src/shell/providers/record-type.ts", "generated/routes.ts", "generated/screens.ts", ...BASE],
   computer: [`${V2}shell/`, `${V2}begin.css`],
-  phone: [`${V2}phone/`, `${V2}work/`, `${V2}room/room.css`, `${V2}begin.css`],
+  phone: [`${V2}phone/`, `${V2}work/`, `${V2}room/room.css`, `${V2}begin.css`, `${V2}fresh.css`],
 };
 /** Where the parts of the old screens are. */
 const OLD = /^apps\/app\/src\/(places|console|onboarding|shell)\//;
@@ -140,4 +140,4 @@ function withPacks(serializer, root) {
   return Object.assign(wrapped, serializer);
 }
 
-module.exports = { withPacks, packFiles, planPacks };
+module.exports = { withPacks, packFiles, planPacks, FIRST };

@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createEngineRuntime, handlers } from "../impl.ts";
-import { interrupt, setMode, setModel, stop, stopAll, switchEngine } from "../handlers/control.ts";
+import { forgetPicks, interrupt, picksOf, setMode, setModel, stop, stopAll, switchEngine } from "../handlers/control.ts";
 import { modelsList } from "../handlers/extra/models.ts";
 import { bindEngine, mintEngineId, sqlMessages } from "../projections.ts";
 import { assertEventsConform, codeOf, contractErrors, harness } from "../fixtures/harness.ts";
@@ -534,4 +534,32 @@ test("switch refuses up front, in words, when no account the asker may use serve
   const e4 = blind.runtime({ openSession: p.openSession, schedule: NO_BEAT });
   e4.openThread({ id: THREAD, kind: "chat", starter: "usr_dana", agents: agents() });
   assert.equal((await switchEngine(blind.ctx, { threadId: THREAD, driver: "codex", model: "gpt-5" })).engine, "codex");
+});
+
+test("picks that are taken back leave the engine too: only the server may do it, and only what it names in that chat", async () => {
+  const h = harness();
+  const p = scriptedProvider({ script: done });
+  const engine = h.runtime({ openSession: p.openSession, schedule: NO_BEAT });
+  bindEngine(engine);
+  engine.openThread({ id: THREAD, kind: "chat", starter: "usr_dana", agents: agents().map((a) => ({ ...a, model: "gpt-4o-mini", accountRef: a.id === "agt_intake" ? "#B" : "#A" })) });
+  for (const [thread, agent, ref] of [[THREAD, "agt_intake", "#B"], [THREAD, "agt_docs", "#A"], ["thr_other", "agt_intake", "#B"]] as const)
+    h.ctx.db.run("INSERT INTO engine_agent_state (thread_id, agent_id, mode, model, provider, account_ref, engine, updated_at) VALUES (?, ?, 'lead', 'gpt-4o-mini', 'openai', ?, 'openai', 1)", thread, agent, ref);
+  const kept = () => (h.ctx.db.all("SELECT mode, model, provider, account_ref, engine FROM engine_agent_state ORDER BY rowid") as Record<string, unknown>[]).map((r) => Object.values(r).join(" "));
+  const open = () => engine.agents(THREAD).slice(0, 2).map((a) => [a.model, a.accountRef]);
+  const it = { threadId: THREAD, agentId: "agt_intake", accounts: ["#B"], models: ["gpt-4o-mini"] };
+  const before = [kept(), open()];
+
+  assert.throws(() => forgetPicks(h.ctx, it), (e) => codeOf(e) === "permission.no_grant", "a person can not");
+  assert.throws(() => picksOf(h.ctx, { agentId: "agt_intake" }), (e) => codeOf(e) === "permission.no_grant");
+  const host = { ...h.ctx, principal: { kind: "service" as const, id: "svc_host" } };
+  assert.deepEqual(picksOf(host, { agentId: "agt_intake" }).picks.map((x) => ({ ...x })), [THREAD, "thr_other"].map((threadId) => ({ threadId, model: "gpt-4o-mini", accountRef: "#B" })));
+  forgetPicks(host, { ...it, accounts: ["#C"], models: ["other"] });
+  assert.deepEqual([kept(), open()], before, "its person chose something else in the meantime");
+  forgetPicks(host, { ...it, models: [] });
+  assert.deepEqual(open(), [["gpt-4o-mini", undefined], ["gpt-4o-mini", "#A"]], "only the account");
+  forgetPicks(host, it);
+  assert.deepEqual(kept(), ["lead    ", "lead gpt-4o-mini openai #A openai", "lead gpt-4o-mini openai #B openai"]);
+  assert.deepEqual(open(), [[undefined, undefined], ["gpt-4o-mini", "#A"]]);
+  forgetPicks(host, { ...it, threadId: "thr_other" });
+  assert.equal(kept()[2], "lead    ", "also in a chat that is not open");
 });

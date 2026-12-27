@@ -54,3 +54,14 @@ test('a manager is offered Rename project with the name the project record has',
   assert.equal(f.project?.name, 'Harbour');
   assert.ok(actsFor(f).some((a) => a.label === 'Rename project'));
 });
+
+test('a manager is told whether the whole company can open the project, and who leads it', async () => {
+  const room = { thread: { ...thread, title: 'Harbour' } };
+  const of = async (audience: string) => {
+    const client = { call: async (cap: string) => (cap === 'projects.for_channel' ? { projectId: 'prj1' } : cap === 'access.reach' ? { items: [{ level: 'manage' }] } : cap === 'projects.get' ? { project: { recordId: 'rec1', title: 'Harbour' } } : cap === 'access.shares_of' ? { audience } : cap === 'channels.get' ? { channel: { mayManage: true } } : { members: [{ principal: 'usr_me', role: 'member' }, { principal: 'usr_sam', role: 'lead' }] }) } as unknown as LiveClient;
+    return factsOf(await chatMenuMaps.get!['chatmenu.chat']!.out!(room, {}, undefined, undefined, client), who);
+  };
+  assert.equal((await of('space')).project?.open, true);
+  assert.equal((await of('space')).project?.lead, 'usr_sam');
+  assert.equal((await of('added')).project?.open, undefined);
+});

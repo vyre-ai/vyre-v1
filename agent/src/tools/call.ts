@@ -1,5 +1,6 @@
 // callTool (ARCH 6.7): every tool call is one capability invoke, as the agent acting for the asker. Nothing here decides access, Gate or audit; the invoke pipeline does,
 // and no mode (Ask, Allow, Auto) or plan state can make this module skip it. We only (a) refuse what was never offered this turn, (b) route the answer back as a tool result.
+import { heldAct, isAct } from "./home-gate.ts";
 import { nextReads } from "./next.ts";
 import { HostError, makeError } from "../../../host/src/routes/errors.ts";
 import type { CtxSeed, Invoke } from "../../../host/src/invoke.ts";
@@ -424,6 +425,10 @@ export function createToolSession(deps: CallDeps): ToolSession {
         } else localAsk = true;
       }
     }
+
+    const held = isAct(t) ? await heldAct(ctx.thread.threadId, ctx.agentId) : null;
+    if (held !== null)
+      return fail("validation.precondition_failed", traceId, { message: held, details: { tool: t.name, reason: "own_thread" } });
 
     let hookNotes: string[] = [];
     if (deps.hooks?.fire) {

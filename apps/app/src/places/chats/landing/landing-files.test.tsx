@@ -54,6 +54,8 @@ function runtime(): { rt: ShellRuntime; calls: Call[]; opened: string[] } {
     calls.push({ cap, input: input as Record<string, unknown> });
     if (cap === "chat.start") return { thread: { threadId: "thr_new" } };
     if (cap === "chat.post") return { message: { messageId: "msg_1", threadSeq: 1 } };
+    // a chat started here is in no project (the sample server would answer with its own project chat)
+    if (cap === "threads.get") return { thread: { threadId: "thr_new" } };
     if (cap === "files.tree")
       return { roots: [{ key: "personal", title: "Personal", kind: "folder", folderId: "fld_me", count: 0 }] };
     if (cap === "files.list")

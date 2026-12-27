@@ -36,7 +36,7 @@ test("only the known files write chat_thread_member: a new route must go through
     }
   };
   walk(root);
-  const known = ["handlers/addsheet.ts","handlers/archive.ts","handlers/departures.ts","handlers/follow.ts","handlers/fold.ts","handlers/g24a.ts","handlers/g24b.ts","handlers/hand-on-channels.ts","handlers/link.ts","handlers/owned.ts","handlers/reach.ts","handlers/taken-out.ts","handlers/task-lockout.ts","impl.ts","projections.ts"];
+  const known = ["handlers/addsheet.ts","handlers/archive.ts","handlers/continue-seated.ts","handlers/departures.ts","handlers/follow.ts","handlers/fold.ts","handlers/g24a.ts","handlers/g24b.ts","handlers/hand-on-channels.ts","handlers/handed.ts","handlers/link.ts","handlers/owned.ts","handlers/reach.ts","handlers/taken-out.ts","handlers/task-lockout.ts","impl.ts","projections.ts"];
   for (const w of writers) assert.ok(known.includes(w), `${w} writes the seats: list it here after checking that its capability is wrapped (handlers/index.ts flushSeats wraps all of them)`);
 });
 

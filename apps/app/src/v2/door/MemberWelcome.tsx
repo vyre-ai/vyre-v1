@@ -7,6 +7,7 @@ import type { Registry } from "../../../../../ui/src/v2/registry.ts";
 import type { Env, Saved } from "../../../../../ui/src/v2/welcome/types.ts";
 import { useOptionalShellRuntime } from "../../shell/providers/runtime.tsx";
 import type { ShellRuntime } from "../../shell/providers/runtime.tsx";
+import { chooseLook } from "../../shell/providers/look-mode.ts";
 import { browserStore, spaceAddress } from "../../shell/session/stored.ts";
 import { V2Surface } from "../V2Surface.tsx";
 import { oldChats } from "./old-chats.ts";
@@ -75,7 +76,11 @@ export function MemberWelcome({ reg, onReady, children }: { reg: Registry; onRea
     name: "welcome",
     registry: reg,
     welcome: env,
-    onAction: (a) => (a.type === "welcome-done" ? setEnv(null) : undefined),
+    onAction: (a) => {
+      if (a.type === "welcome-done") setEnv(null);
+      // signed in, so the light and dark button is this person's own choice, as in the menu under their picture
+      else if (rt && a.type === "theme" && (a.theme === "light" || a.theme === "dark")) void chooseLook(rt, a.theme);
+    },
     onOpen: () => undefined,
     ...(onReady ? { onReady } : {}),
   });

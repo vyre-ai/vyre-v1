@@ -75,6 +75,8 @@ export const MODULE_PATH_CALL: Readonly<Record<string, readonly string[]>> = {
   "sites.uses_folders": ["host.hook.periodic.projects.folder_backfill"],
   "mounts.uses_folders": ["host.hook.periodic.projects.folder_backfill"],
   "git.uses_folders": ["host.hook.periodic.projects.folder_backfill"],
+  // how many turns each agent has open: only the count behind its Working sign
+  "engine.open_turns": ["host.hook.periodic.agents.working_count"],
   // the names on a held card, chosen again for whoever it is passed on to
   "gate.card_for": ["tasks.assign", "tasks.delegate", "tasks.escalate"],
   "terminal.workspace_revoke": ["projects.members.remove", "projects.teammates.remove"],

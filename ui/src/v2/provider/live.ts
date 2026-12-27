@@ -1,5 +1,6 @@
 // The live provider: ctx.data over the app's capability client. It never answers from a sample. A name with no mapping is "not available yet": a read resolves null, an action rejects
 // with NotAvailableError, a stream says "unavailable"; each is recorded so a GAPS report can be printed. A real Space must never show invented numbers.
+import { refusesMe } from "./shut.ts";
 import type { Clock } from "../clock.ts";
 import type { StreamHandle, StreamHandlers } from "../surface.ts";
 import { DataError, NOT_REACHED, NotAvailableError } from "./types.ts";
@@ -193,7 +194,7 @@ export function createLiveProvider(client: LiveClient, maps: LiveMaps, clock: Cl
               }
             } catch (e) {
               const failed = failure(e);
-              if (live && m.gone !== undefined && failed.code?.endsWith("not_found")) {
+              if (live && m.gone !== undefined && refusesMe(failed)) {
                 last = fingerprint(m.gone);
                 on(m.gone);
                 continue;

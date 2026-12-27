@@ -23,7 +23,7 @@ import { htmlToText as mailText, sanitizeHtml } from "../lib/mail-parse.ts";
 import { parseAddresses } from "../modules/google/handlers/gmail.ts";
 import { cleanHtml, fillTokens, htmlToText, safeUrl } from "../modules/email-builder-api/handlers/compile.ts";
 import { summaryOf } from "../modules/agents/handlers/install.ts";
-import { askedIn } from "../lib/asked.ts";
+import { askedIn, callsOff } from "../lib/asked.ts";
 import { namedIn } from "../lib/named.ts";
 import { filingAsked, filingMeant } from "../lib/filing-asked.ts";
 import { redact } from "../agent/src/transcript/sanitize.ts";
@@ -466,6 +466,7 @@ test("asked: an address pattern reads a long word once (lib/asked.ts)", () => {
   fast("a. N", () => askedIn("send to " + "a.".repeat(N / 2)));
   fast("a@ N", () => askedIn("send to " + "a@".repeat(N / 2)));
   fast("says N", () => askedIn("says please ".repeat(N / 12) + "send"));
+  for (const unit of ["n", "n'", "never", "na't"]) fast(`off ${unit}`, () => callsOff(unit.repeat(N / unit.length)));
 });
 
 test("named: a long message is not read, and the longest one it reads is quick (lib/named.ts)", () => {

@@ -90,6 +90,8 @@ export interface ViewFile {
   readOnly?: true; // the person may open it but not rename or move it
   /** the whole text and the version it is from, where this person may change the words here */
   edit?: { text: string; base: number };
+  /** the version of an Excel or CSV file, where this person may change its cells here */
+  cells?: { base: number };
   vers: Version[]; // newest first
   sg: Suggestion[];
   lead?: string; // one quiet line under the head (pdf, video, audio)

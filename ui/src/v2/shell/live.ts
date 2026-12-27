@@ -21,6 +21,7 @@ import { tileFacts } from "./tile-facts.ts";
 import { isKeyAsk } from "../../../../lib/key-command.ts";
 import { forumPostRows } from "../../../../lib/forum-post-rows.ts";
 import { visibleWords } from "../../../../lib/visible-text.ts";
+import { skillsMap } from "../skill-list.ts";
 
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
@@ -258,7 +259,7 @@ export function asksOf(answer: unknown): Ask[] {
     .map((it) => rec(rec(it).task))
     .map((t) => ({ t, w: waiter(t) }))
     .sort((a, b) => rank(a.t) - rank(b.t) || (a.w.since ?? Number.MAX_SAFE_INTEGER) - (b.w.since ?? Number.MAX_SAFE_INTEGER))
-    .map(({ t, w }): Ask => ({ ...askOf(t), ...(w.by ? { by: w.by } : {}), ...(w.since === undefined ? {} : { since: w.since }), ...(t.priority === "urgent" ? { urgent: true } : {}) }));
+    .map(({ t, w }): Ask => ({ ...askOf(t), ...(w.by ? { by: w.by } : {}), ...(w.since === undefined ? {} : { since: w.since }), ...(typeof t.due === "number" ? { due: t.due } : {}), ...(t.priority === "urgent" ? { urgent: true } : {}) }));
 }
 
 /** How many the list asks for at most: the most the server gives. */
@@ -268,10 +269,10 @@ export const needsOf = (rows: number, counted: number): number => (rows === 0 ||
 
 /** What opens a search hit that is not a person, an agent or a chat: the window kind of its place in the app. */
 const OPENS: Record<string, string> = { file: "file", folder: "files", setting: "settings", automation: "loop", inbox: "mail", app: "library", memory: "library", note: "library" };
-const ICON: Record<string, string> = { file: "folder", folder: "folder", setting: "gear", automation: "reload", inbox: "envelope", record: "table", app: "apps", memory: "mem", note: "doc", task: "check", channel: "room", chat: "room" };
+const ICON: Record<string, string> = { file: "folder", folder: "folder", setting: "gear", automation: "reload", inbox: "envelope", record: "table", app: "apps", memory: "mem", note: "doc", task: "check", channel: "room", chat: "room", post: "forum" };
 
 /** What stands under a hit whose own words add nothing to its title. */
-const KIND: Record<string, string> = { file: "File", folder: "Folder", setting: "Setting", automation: "Automation", inbox: "Mail", record: "Record", app: "App", memory: "Memory", note: "Note", task: "Task", channel: "Channel" };
+const KIND: Record<string, string> = { file: "File", folder: "Folder", setting: "Setting", automation: "Automation", inbox: "Mail", record: "Record", app: "App", memory: "Memory", note: "Note", task: "Task", channel: "Channel", post: "Forum post" };
 
 /** The words around a match as a person reads them: without the marks around the word, and with a day where the text holds a machine's time. */
 const readable = (s: string): string =>
@@ -293,6 +294,8 @@ export function hitsOf(answer: unknown): Hit[] {
     if (kind === "project") return { kind: "place", id, title, sub: "Project", icon: "proj", open: { kind: "project", id } };
     if (kind === "agent") return { kind: "agent", id, title, sub: "Agent", agent: { id, name: title } };
     if (kind === "chat") return { kind: "place", id, title, sub: "Chat", icon: "room", open: { kind: "chat", id } };
+    // a post opens on the Forum, at that post
+    if (kind === "post") return { kind: "place", id, title, sub: readable(str(h.snippet)) || "Forum post", icon: ICON.post!, open: { kind: "forum", id: "", at: id } };
     const words = readable(str(h.snippet));
     const sub = str(h.path) || (words === title ? "" : words) || (KIND[kind] ?? "");
     // a record is one row of its table, so the Data window needs both; a channel and a task are opened by foundOf
@@ -406,6 +409,7 @@ export const maps: LiveMaps = {
         return { count: rows.length, made };
       },
     },
+    "shell.skills": skillsMap,
     "shell.assistant": { cap: "agents.list", input: () => ({ section: "personal", limit: 100 }), out: assistantOf },
     "shell.accounts": { cap: "engine.accounts.list", out: (a) => ({ count: list(rec(a).accounts).map(rec).filter((x) => x.status === "ok" || x.status === "untested").length }) },
     "shell.account": { cap: "spaces.switcher", out: (a) => ({ role: str(rec(a).role), kind: str(rec(a).kind) }) },

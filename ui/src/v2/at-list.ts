@@ -12,6 +12,8 @@ export interface SlashAction {
   hint: string;
   insert?: string;
   run?: () => void;
+  /** a small heading over the rows that share it */
+  group?: string;
 }
 
 /** The actions that fit what is typed, when the box holds nothing but "/word". */
@@ -19,7 +21,11 @@ export function slashMatches(actions: readonly SlashAction[], text: string): Sla
   const m = /^\/([^\s/]*)$/.exec(text);
   if (!m) return [];
   const want = (m[1] ?? "").toLowerCase();
-  return actions.filter((a) => a.name.toLowerCase().split(/\s+/).some((w) => w.startsWith(want))).slice(0, MOST);
+  // every one that fits: the list scrolls. "/clean" and "/code" both find "/clean-code".
+  return actions.filter((a) => {
+    const name = a.name.toLowerCase().replace(/^\//, "");
+    return name.startsWith(want) || name.split(/[\s-]+/).some((w) => w.startsWith(want));
+  });
 }
 
 export interface AtAt {
@@ -106,7 +112,7 @@ type Field = HTMLTextAreaElement | HTMLInputElement;
 /**
  * Watches one root for typing in the boxes `isBox` picks out (a box may be redrawn: nothing is tied to one element). Returns the way to stop.
  */
-export function atList(root: HTMLElement, isBox: (el: Element) => boolean, names: AtNames, slash?: () => readonly SlashAction[]): () => void {
+export function atList(root: HTMLElement, isBox: (el: Element) => boolean, names: AtNames, slash?: (changed?: () => void) => readonly SlashAction[]): () => void {
   const doc = root.ownerDocument;
   let box: HTMLElement | null = null;
   let field: Field | null = null;
@@ -157,24 +163,37 @@ export function atList(root: HTMLElement, isBox: (el: Element) => boolean, names
       (field.closest(".v2") ?? root).appendChild(box);
     }
     box.setAttribute("aria-label", acts.length ? "Actions" : "People and agents");
-    const rows = acts.length ? acts.map((x) => ({ text: x.name, tail: x.hint })) : found.map((n) => ({ text: n.name, tail: n.kind === "agent" ? "Agent" : "Person" }));
+    box.classList.toggle("wide", !!acts.length);
+    const rows: { text: string; tail: string; group?: string }[] = acts.length
+      ? acts.map((x) => ({ text: x.name, tail: x.hint, group: x.group }))
+      : found.map((n) => ({ text: n.name, tail: n.kind === "agent" ? "Agent" : "Person" }));
+    let chosen: HTMLElement | undefined;
     box.replaceChildren(
-      ...rows.map((n, i) => {
+      ...rows.flatMap((n, i) => {
         const row = doc.createElement("div");
         row.setAttribute("role", "option");
         row.setAttribute("aria-selected", String(i === sel));
+        if (i === sel) chosen = row;
         const name = doc.createElement("span");
         name.textContent = n.text;
         const kind = doc.createElement("span");
         kind.textContent = n.tail;
         row.append(name, kind);
-        // before the box loses the cursor
-        row.addEventListener("pointerdown", (e) => (e.preventDefault(), pick(i)));
-        return row;
+        // before the box loses the cursor; a finger that drags the list scrolls it instead
+        row.addEventListener("pointerdown", (e) => e.preventDefault());
+        row.addEventListener("click", () => pick(i));
+        if (!n.group || rows[i - 1]?.group === n.group) return [row];
+        const head = doc.createElement("div");
+        head.setAttribute("role", "presentation");
+        head.textContent = n.group;
+        return [head, row];
       }),
     );
+    chosen?.scrollIntoView?.({ block: "nearest" });
     const r = field.getBoundingClientRect();
-    box.style.left = `${Math.max(8, r.left)}px`;
+    const wide = acts.length ? Math.min(Math.max(r.width, 320), 620, (doc.defaultView?.innerWidth ?? 0) - 16) : 0;
+    box.style.width = wide ? `${wide}px` : "";
+    box.style.left = `${Math.max(8, Math.min(r.left, (doc.defaultView?.innerWidth ?? 0) - wide - 8))}px`;
     box.style.bottom = `${(doc.defaultView?.innerHeight ?? 0) - r.top + 8}px`;
   }
 
@@ -184,15 +203,30 @@ export function atList(root: HTMLElement, isBox: (el: Element) => boolean, names
     field = t as Field;
     // the surface may have redrawn the box while handling this same keystroke: the list belongs to the one on screen
     if (!field.isConnected) field = (Array.from(root.querySelectorAll("textarea,input")).find(isBox) as Field | undefined) ?? field;
-    const can = slash ? slashMatches(slash(), field.value) : [];
-    if (can.length) {
-      acts = can;
-      found = [];
-      sel = 0;
-      return draw();
+    if (slash && slashMatches([{ name: "", hint: "" }], field.value.replace(/^\/[^\s/]*$/, "/")).length) {
+      const can = (): SlashAction[] => (field ? slashMatches(slash(later), field.value) : []);
+      // the rows may come after the surface has redrawn the box: they go to the one the cursor is in now
+      const later = (): void => {
+        const now = doc.activeElement;
+        if (!now || !isBox(now)) return;
+        field = now as Field;
+        offer(can());
+      };
+      if (offer(can())) return;
     }
     acts = [];
     show(names(() => field && doc.activeElement === field && show(names())));
+  };
+  const offer = (can: SlashAction[]): boolean => {
+    if (!can.length) {
+      if (acts.length) close();
+      return false;
+    }
+    acts = can;
+    found = [];
+    sel = 0;
+    draw();
+    return true;
   };
   const show = (known: readonly AtName[]): void => {
     if (!field) return;

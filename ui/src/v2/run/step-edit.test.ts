@@ -1,0 +1,183 @@
+// Changing one step of a company's own automation on its page: what is saved, what stays a draft, and what is said when it is refused.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { openSurface, closeBrowser } from "../harness/browser.ts";
+import { after } from "node:test";
+import { mount } from "./index.ts";
+import { maps } from "./live.ts";
+import { withChanges, fieldsOf } from "./step-edit.ts";
+import { createLiveProvider } from "../provider/live.ts";
+import { createTestClock } from "../clock.ts";
+import { fakeCtx, fakeEl, flush, press, type, words } from "../settings/test-dom.ts";
+
+const AUTOMATION = { id: "auto_1", name: "Send the weekly report", triggers: ["schedule"], status: "on", kind: "space", ownerId: "usr_o" };
+const DEF = { triggers: [{ key: "schedule" }], nodes: [{ id: "send", key: "send_email", title: "Mail the report", input: { to: "a@example.com", subject: "Numbers", cc: ["b@example.com"], mailboxId: "mb_1" } }] };
+const PALETTE = { steps: [{ key: "send_email", title: "Send email", input: { type: "object", properties: { to: { type: "string" }, subject: { type: "string" }, urgent: { type: "boolean" }, mailboxId: { type: "string" } } } }] };
+
+interface Answers {
+  canEdit?: boolean;
+  draft?: { rev: number; baseVersion?: number; definition: unknown };
+  save?: () => unknown;
+}
+
+const open = async (answers: Answers = {}) => {
+  const el = Object.assign(fakeEl(), { removeAttribute: () => undefined, setAttribute: () => undefined });
+  const k = fakeCtx({}, { view: "loop", id: AUTOMATION.id, now: () => Date.UTC(2026, 11, 17, 7, 20) });
+  const calls: Array<[string, unknown]> = [];
+  let draft = answers.draft && { baseVersion: 3, ...answers.draft };
+  k.ctx.data = createLiveProvider(
+    {
+      call: async (cap, input) => {
+        calls.push([cap, input]);
+        if (cap === "automations.list") return { automations: [AUTOMATION] };
+        if (cap === "automations.get") return { automation: { ...AUTOMATION, version: 3, definition: DEF }, reads: [], canEdit: answers.canEdit ?? true, ...(draft ? { draft } : {}) };
+        if (cap === "automations.steps.list") return PALETTE;
+        if (cap === "runs.list") return { runs: [] };
+        if (cap === "automations.draft.save") {
+          const out = (answers.save ?? (() => ({})))();
+          draft = { baseVersion: 3, rev: (draft?.rev ?? 0) + 1, definition: (input as { definition: unknown }).definition };
+          return out;
+        }
+        if (cap === "automations.make_live" || cap === "automations.draft.discard") {
+          draft = undefined;
+          return {};
+        }
+        throw new Error("not mapped");
+      },
+    },
+    maps,
+    createTestClock(),
+  );
+  mount(el as unknown as HTMLElement, k.ctx);
+  const settle = async () => { for (let i = 0; i < 4; i++) await flush(); };
+  await settle();
+  const sent = (cap: string) => calls.filter(([c]) => c === cap).map(([, i]) => i);
+  return { el, settle, sent };
+};
+
+test("pressing a step shows its own fields, and no account or code to type", async () => {
+  const { el, settle } = await open();
+  press(el, "editstep");
+  await settle();
+  assert.match(words(el), /Name of this step .*To .*Subject .*Urgent .*Cc .*This one is set up elsewhere\./);
+  assert.doesNotMatch(el.innerHTML, /mb_1/);
+});
+
+test("saving changes only what was typed, and says it is not live yet", async () => {
+  const { el, settle, sent } = await open();
+  press(el, "editstep");
+  await settle();
+  type(el, "subject", "This week's numbers");
+  press(el, "savestep");
+  await settle();
+  const want = structuredClone(DEF);
+  want.nodes[0]!.input.subject = "This week's numbers";
+  assert.deepEqual(sent("automations.draft.save"), [{ automationId: "auto_1", definition: want, expectedVersion: 3 }]);
+  assert.match(words(el), /Your changes are saved but not live\./);
+  press(el, "golive");
+  await settle();
+  assert.deepEqual(sent("automations.make_live"), [{ automationId: "auto_1", expectedRev: 1 }]);
+  assert.doesNotMatch(words(el), /not live/);
+});
+
+test("a change that already waits is edited on top of itself, and can be thrown away", async () => {
+  const waiting = structuredClone(DEF);
+  waiting.nodes[0]!.input.subject = "Waiting words";
+  const { el, settle, sent } = await open({ draft: { rev: 2, definition: waiting } });
+  assert.match(words(el), /not live/);
+  press(el, "editstep");
+  await settle();
+  assert.match(el.innerHTML, /Waiting words/);
+  type(el, "to", "c@example.com");
+  press(el, "savestep");
+  await settle();
+  assert.equal((sent("automations.draft.save")[0] as { expectedRev: number }).expectedRev, 2);
+  press(el, "dropdraft");
+  await settle();
+  assert.deepEqual(sent("automations.draft.discard"), [{ automationId: "auto_1" }]);
+  assert.doesNotMatch(words(el), /not live/);
+});
+
+test("somebody else's change in between is not written over, and the page says why", async () => {
+  const { el, settle } = await open({ save: () => { throw Object.assign(new Error("stale"), { code: "validation.version_conflict" }); } });
+  press(el, "editstep");
+  await settle();
+  type(el, "subject", "x");
+  press(el, "savestep");
+  await settle();
+  assert.match(words(el), /Not saved\. Someone else changed this automation\./);
+});
+
+test("a change that was overtaken says so, offers only to throw it away, and Save says the same", async () => {
+  const { el, settle, sent } = await open({ draft: { rev: 2, baseVersion: 2, definition: DEF } });
+  const why = /This automation was changed after your edits, so they can not go live\. Throw them away to go on\./;
+  assert.match(words(el), why);
+  assert.doesNotMatch(el.innerHTML, /data-a="golive"/);
+  press(el, "editstep");
+  await settle();
+  type(el, "subject", "x");
+  press(el, "savestep");
+  await settle();
+  assert.match(words(el), new RegExp("Not saved\\. " + why.source));
+  assert.equal(sent("automations.draft.save").length, 0);
+  press(el, "dropdraft");
+  await settle();
+  assert.equal(sent("automations.draft.discard").length, 1);
+  assert.doesNotMatch(words(el), why);
+});
+
+test("somebody who may not change it is offered no step to press", async () => {
+  const { el } = await open({ canEdit: false });
+  assert.doesNotMatch(el.innerHTML, /data-a="editstep"/);
+});
+
+test("pressing on to another automation while one is still being read does not carry its waiting change over", async () => {
+  const el = Object.assign(fakeEl(), { removeAttribute: () => undefined, setAttribute: () => undefined });
+  const k = fakeCtx({}, { view: "loop", id: "auto_1", now: () => Date.UTC(2026, 11, 17, 7, 20) });
+  let release = (): void => undefined;
+  const held = new Promise<void>((done) => { release = done; });
+  let gets = 0;
+  k.ctx.data = createLiveProvider(
+    {
+      call: async (cap, input) => {
+        if (cap === "automations.list") return { automations: [AUTOMATION, { ...AUTOMATION, id: "auto_2", name: "Chase unpaid bills" }] };
+        if (cap === "automations.get") {
+          const id = (input as { automationId: string }).automationId;
+          if (id === "auto_1" && gets++ === 0) await held;
+          return { automation: { ...AUTOMATION, id, version: 3, definition: DEF }, reads: [], canEdit: true, ...(id === "auto_1" ? { draft: { rev: 2, definition: DEF } } : {}) };
+        }
+        if (cap === "runs.list") return { runs: [] };
+        throw new Error("not mapped");
+      },
+    },
+    maps,
+    createTestClock(),
+  );
+  const page = mount(el as unknown as HTMLElement, k.ctx);
+  const settle = async () => { for (let i = 0; i < 4; i++) await flush(); };
+  await settle();
+  page.update({ id: "auto_2" });
+  await settle();
+  release();
+  await settle();
+  assert.match(words(el), /Chase unpaid bills/);
+  assert.doesNotMatch(words(el), /not live/);
+});
+
+test("an emptied number is taken out, and a word where a number goes is refused", () => {
+  const def = { triggers: [], nodes: [{ id: "w", key: "wait", input: { days: 2 } }] } as never;
+  const fields = fieldsOf({ properties: { days: { type: "integer" } } }, { days: 2 });
+  assert.deepEqual((withChanges(def, "w", fields, { days: "" }) as { nodes: Array<{ input: unknown }> }).nodes[0]!.input, {});
+  assert.deepEqual(withChanges(def, "w", fields, { days: "soon" }), { wrong: "Days needs a number." });
+});
+
+after(closeBrowser);
+test('a test run is closed by its own button, and the Test button is back', async () => {
+  const s = await openSurface('run', { view: 'loop', id: 'fu', start: ['test'], size: { width: 900, height: 1100 } });
+  await s.waitFor('[data-a=testx]');
+  await s.page.click('[data-a=testx]');
+  await s.waitFor('[data-a=test]');
+  assert.equal(await s.page.locator('[data-a=testx]').count(), 0);
+  assert.deepEqual(s.errors(), []);
+  await s.page.close();
+});

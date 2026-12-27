@@ -14,18 +14,17 @@ test("an owner gets the Console page", () => {
 });
 
 test("a member gets no line for a Console page, and their own settings", () => {
-  for (const id of ["backups", "export", "keys", "teams", "network", "speed"] as const) assert.equal(olderAddress(id, member), null, id);
+  for (const id of ["backups", "export", "keys", "network", "speed"] as const) assert.equal(olderAddress(id, member), null, id);
   assert.equal(olderAddress("profile", member), "/settings#page=profile");
 });
 
 test("a Personal Space has no Console: the old Settings page, or nothing", () => {
   assert.equal(olderAddress("computers", mine), "/settings#page=computer");
-  assert.equal(olderAddress("teams", mine), null);
 });
 
 test("a Personal Space: what it does not have is absent, never a page about something else", () => {
   const older = createOlder(mine, () => {});
-  for (const id of ["general", "backups", "export", "keys", "services", "models", "ai-see", "teams", "signin-rules", "network", "speed"] as const) assert.equal(older(id), "absent", id);
+  for (const id of ["general", "backups", "export", "keys", "services", "models", "ai-see", "signin-rules", "network", "speed"] as const) assert.equal(older(id), "absent", id);
   assert.equal(olderAddress("computers", mine), "/settings#page=computer");
   assert.equal(olderAddress("approvals", mine), "/settings#page=signin", "the always-allowed rules are on that page");
   assert.equal(olderAddress("email", mine), "/settings#page=apps");
@@ -62,7 +61,7 @@ test("the way back only ever leads into 2.0", () => {
 
 test("on a phone a Console page is not offered as a button, and a person\x27s own pages still open", () => {
   const phone = createOlder({ ...owner, narrow: () => true }, () => {});
-  for (const id of ["computers", "backups", "export", "models", "ai-see", "services", "keys", "approvals", "teams", "general", "signin-rules"] as const) assert.equal(phone(id), owner.permissions.has("console.access") && olderAddress(id, owner) ? "computer" : null, id);
+  for (const id of ["computers", "backups", "export", "models", "ai-see", "services", "keys", "approvals", "general", "signin-rules"] as const) assert.equal(phone(id), owner.permissions.has("console.access") && olderAddress(id, owner) ? "computer" : null, id);
   assert.equal(phone("backups"), "computer");
   for (const id of ["profile", "appearance", "notifications", "signin", "ai-tools"] as const) assert.equal(typeof phone(id), "function", id);
   assert.equal(createOlder({ ...member, narrow: () => true }, () => {})("backups"), null, "no right to it: no line at all, on a phone too");
@@ -84,11 +83,8 @@ test("an old page is still the old page when it loads: the front does not send i
 
 test("a job a person has no right to do has no line, though its page opens for anybody", () => {
   const who = { kind: "team" as const, permissions: new Set(["records.create", "records.edit"]), plain: true };
-  for (const id of ["records", "record-types"] as const) assert.equal(olderAddress(id, who), null, id);
-  assert.equal(olderAddress("new-project", who), "/records?old#screen=records.projects&create=true", "what a member may do stays");
-  assert.equal(olderAddress("records", { kind: "team", permissions: new Set(["records.export"]) }), "/records?old");
+  for (const id of ["record-types"] as const) assert.equal(olderAddress(id, who), null, id);
   assert.equal(olderAddress("record-types", { kind: "team", permissions: new Set(["schema.manage"]) }), "/records?old#screen=records.types");
-  assert.equal(olderAddress("records", { kind: "team", plain: true }), null, "the server did not say which rights, only that this is a member");
   assert.equal(olderAddress("record-types", mine), "/records?old#screen=records.types", "a Personal Space owner");
 });
 

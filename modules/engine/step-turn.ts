@@ -18,6 +18,7 @@ import { providerOfDriver } from "./runtime.ts";
 import { PROVIDER_DEFAULT_DRIVERS, PROVIDER_DEFAULT_WORDS, providerDefaultBlocked } from "./handlers/extra/config.ts";
 import { defaultModelFor } from "./first-model.ts";
 import { fitModel } from "./space-key-turns.ts";
+import { ownKey } from "../../lib/own-key.ts";
 
 export interface StepTurnIn {
   prompt: string;
@@ -234,7 +235,7 @@ async function accountFor(
 
 export async function stepTurn(ctx: EngineCtx, input: StepTurnIn): Promise<StepTurnOut> {
   ensure(ctx.db);
-  const stored = ctx.db.all("SELECT result_json FROM engine_step_turns WHERE key = ?", input.idempotencyKey)[0] as
+  const stored = ctx.db.all("SELECT result_json FROM engine_step_turns WHERE key = ?", ownKey(ctx, input.idempotencyKey))[0] as
     | { result_json?: string }
     | undefined;
   if (stored?.result_json) return JSON.parse(stored.result_json) as StepTurnOut;
@@ -472,7 +473,7 @@ export async function stepTurn(ctx: EngineCtx, input: StepTurnIn): Promise<StepT
   };
   ctx.db.run(
     "INSERT OR IGNORE INTO engine_step_turns (key, result_json, at) VALUES (?, ?, ?)",
-    input.idempotencyKey,
+    ownKey(ctx, input.idempotencyKey),
     JSON.stringify(out),
     ctx.now(),
   );

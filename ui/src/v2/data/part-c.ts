@@ -1,4 +1,6 @@
 // The data surface, part C: see index.ts. Its functions share one Scope per mount and reach the other parts through Scope.f.
+import { COLUMN_PRESSES } from "./column-jobs.ts";
+import { JOB_PRESSES } from "./jobs.ts";
 import { CastName } from '../cast.ts';
 import { NO_TABLE, type Scope } from "./scope.ts";
 import type { Fns } from "./fns.ts";
@@ -88,6 +90,7 @@ function render(o: Opts) {
     if (ts.focusEd) { ts.focusEd = false; const n = el.querySelector<HTMLInputElement>('input.dt-ed'); if (n) { n.focus({ preventScroll: true }); if (ts.edit && !ts.edit.typed) n.select(); else n.setSelectionRange(n.value.length, n.value.length); revealV(el, n); } }
     else if (ts.focusCell && ts.cur && !ts.edit) { ts.focusCell = false; const b = el.querySelector<HTMLInputElement>(`.dt-c[data-i="${ts.cur.i}"][data-c="${ts.cur.c}"]`); if (b) { b.focus({ preventScroll: true }); revealV(el, b); } }
     if (ts.focusNr) { ts.focusNr = false; const n = el.querySelector<HTMLInputElement>('[data-a=nr]'); if (n) { n.focus({ preventScroll: true }); revealV(el, n); } }
+    if (ts.focusColName) { ts.focusColName = false; const n = el.querySelector<HTMLInputElement>("[data-a=colin]"); if (n) { n.focus({ preventScroll: true }); n.select(); } }
     if (ts.focusNc) { ts.focusNc = false; const n = el.querySelector<HTMLInputElement>('[data-a=ncin]'); if (n) n.focus({ preventScroll: true }); }
     if (ts.focusConf) { ts.focusConf = false; const n = el.querySelector<HTMLInputElement>('[data-a=fillok]'); if (n) n.focus({ preventScroll: true }); }
   }
@@ -120,7 +123,7 @@ const suggestName = (id: string, s: TState, sp: Sp) => {
   const e = sp.f.find((x) => x.op === 'is'), q = TB(id).drawn && sp.f.some((x) => x.k === 'spoke' && x.op === 'over');
   return e ? `${q ? 'Quiet ' : ''}${e.v} ${TB(id).noun === 'customers' ? 'accounts' : TB(id).noun}` : 'New view';
 };
-function afterFilter(s: TState) { s.sel.clear(); s.shown = 40; s.menu = null; }
+function afterFilter(s: TState) { s.askDel = false; s.note = null; s.sel.clear(); s.shown = 40; s.menu = null; }
 function wire(el: HTMLElement): void {
   if (Z.wired) return; Z.wired = true;
   const tg = (e: Event): HTMLElement => e.target as HTMLElement;
@@ -190,6 +193,8 @@ function wire(el: HTMLElement): void {
     else if (a === 'sv') { s.saving = suggestName(id, s, sp); redo(); focusSel('[data-a=svname]'); }
     else if (a === 'svok') saveView(o, id, s);
     else if (a === 'bclear') { s.sel.clear(); redo(); }
+    else if (COLUMN_PRESSES.includes(a ?? '')) { Z.f.columnPress(o, id, s, a ?? ''); redo(); }
+    else if (JOB_PRESSES.includes(a ?? '')) { Z.f.jobPress(o, id, s, a ?? ''); redo(); }
     else if (a === 'bsend') bulkSend(o, id, s);
   });
   on('input', (e) => {
@@ -197,6 +202,7 @@ function wire(el: HTMLElement): void {
     if (d === 'find') { const s = TS(id); s.find = (tg(e) as HTMLInputElement).value; s.shown = 40; s.sel.clear(); render(o); }
     else if (d === 'ed') { const s = TS(id); if (s.edit) { s.edit.val = (tg(e) as HTMLInputElement).value; s.edit.typed = true; s.edit.dd = null; s.edit.err = ''; render(o); } }
     else if (d === 'nr') { TS(id).nrv = (tg(e) as HTMLInputElement).value; render(o); }
+    else if (d === 'colin') { const c = TS(id).colAsk; if (c?.what === 'name') c.value = (tg(e) as HTMLInputElement).value; }
     else if (d === 'ncin') TS(id).newcol = (tg(e) as HTMLInputElement).value;
     else if (d === 'bulk') TS(id).bdraft = (tg(e) as HTMLInputElement).value;
     else if (d === 'dadd') { const s = TS(id); s.addd = (tg(e) as HTMLInputElement).value; const f = tg(e).closest<HTMLElement>('.dt-fld'); if (f) f.classList.toggle('has', !!s.addd.trim()); }
@@ -219,6 +225,7 @@ function wire(el: HTMLElement): void {
       else if (e.key === 'ArrowUp') { e.preventDefault(); const last = s.order[s.order.length - 1]; if (last != null) { s.cur = { i: last, c: 0 }; s.focusCell = true; render(o); } }
       return;
     }
+    if (s && d === 'colin') { if (e.key === 'Enter') { e.preventDefault(); Z.f.columnPress(o, id, s, 'colok'); render(o); } else if (e.key === 'Escape') { s.colAsk = null; render(o); } return; }
     if (s && d === 'ncin') { if (e.key === 'Enter') { e.preventDefault(); addColumn(o, id, s, s.newcol || ''); render(o); } else if (e.key === 'Escape') { s.newcol = null; render(o); } return; }
     if (e.key === 'Escape') {
       if (o.view === 'table' && s) { if (d === 'svname') s.saving = null; else if (s.fill) { s.fill = null; s.focusCell = true; } else if (s.prov) s.prov = null; else if (s.hm) s.hm = null; else if (s.histOpen) s.histOpen = null; else if (s.menu) s.menu = null; else if (s.blk) { s.blk = null; s.anchor = null; } else if (s.cur && t.classList && t.classList.contains('dt-c')) s.cur = null; else return; render(o); }

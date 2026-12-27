@@ -35,7 +35,8 @@ test("the owner makes a project; an admin and two members join", async () => {
     await h.owner.call("projects.create", { type: "project", title: "Client portal launch", idempotencyKey: "pr-1" })
   ).projectId as string;
   await h.owner.call("projects.members.set", { projectId, principal: aina.personId, role: "lead" });
-  assert.equal(await levelOn(admin, "project", projectId), undefined, "the admin holds no grant on the project");
+  const shares = (await h.owner.call("access.shares_of", { resource: { type: "project", id: projectId } })).shares as { grant: { subject: { id: string } } }[];
+  assert.equal(shares.filter((s) => s.grant.subject.id === admin.personId).length, 0, "the admin holds no grant on the project");
 });
 
 test("an admin with no Manage on the project sets a role and the grants land; removing it takes them back", async () => {

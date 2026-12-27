@@ -257,6 +257,8 @@ CREATE TABLE IF NOT EXISTS cn_sync_poll (sync_type_id TEXT PRIMARY KEY, at INTEG
 CREATE TABLE IF NOT EXISTS cn_sync_requests (run_id TEXT PRIMARY KEY, sync_types TEXT NOT NULL, mode TEXT NOT NULL, run_automations INTEGER NOT NULL DEFAULT 0, requested_by TEXT, at INTEGER NOT NULL);
 `;
 const NO_SUCH_CONNECTION = "There is no such connection.";
+/** A type that was never pulled is asked again soon this many times (about 25 minutes) before it waits like any failing type. */
+const FIRST_PULL_QUICK_TRIES = 6;
 const ready = new WeakSet<object>();
 export function ensureSyncTables(tx: Tx): void {
   if (ready.has(tx)) return;
@@ -598,26 +600,30 @@ export function createSyncHandlers(deps: SyncDeps): SyncHandlers {
     );
   };
   /**
-   * A pass failed: count it and say when to try again. A type still catching up on its first pull (a place is saved) tries again soon, 30 s doubling to 10 min, because the saved place makes the retry cheap and a
-   * blip must not stop a pull that has 20,000 records to go; any other type waits its idle interval doubled, up to an hour.
+   * A pass failed: count it and say when to try again. A first pull must not be left for the idle interval (an hour for some apps), or its records are just missing: a type still catching up from a saved place,
+   * and a type that has never once been pulled (its first few tries), try again soon, 30 s doubling to 10 min. Any other type waits its idle interval doubled, up to an hour.
    */
   const failedAt = (r: SyncDb): number => {
     const now = nowOf(deps);
     const next = noteResult(tx, r.sync_type_id, parse<PollingRow>(r.polling), false, now);
-    let catching = false;
-    try {
-      const c = tx.get<{ cursor: string | null }>(
-        "SELECT cursor FROM sy_state WHERE sync_type = ?",
-        r.sync_type_id,
-      )?.cursor;
-      catching = c ? (JSON.parse(c) as { done?: boolean }).done === false : false;
-    } catch {
-      /* no place kept */
-    }
-    if (!catching) return next;
     const failures =
       tx.get<{ failures: number }>("SELECT failures FROM cn_sync_guard WHERE sync_type_id = ?", r.sync_type_id)
         ?.failures ?? 1;
+    let catching = false;
+    let never = !has("sy_state");
+    try {
+      const at = has("sy_state")
+        ? tx.get<{ cursor: string | null; t: number | null }>(
+            "SELECT cursor, last_run_at AS t FROM sy_state WHERE sync_type = ?",
+            r.sync_type_id,
+          )
+        : undefined;
+      never = (at?.t ?? null) === null;
+      catching = at?.cursor ? (JSON.parse(at.cursor) as { done?: boolean }).done === false : false;
+    } catch {
+      /* no place kept */
+    }
+    if (!catching && !(never && failures <= FIRST_PULL_QUICK_TRIES)) return next;
     const soon = now + Math.min(600_000, 30_000 * 2 ** Math.max(0, failures - 1));
     tx.run("UPDATE cn_sync_guard SET next_at = ? WHERE sync_type_id = ?", soon, r.sync_type_id);
     return soon;

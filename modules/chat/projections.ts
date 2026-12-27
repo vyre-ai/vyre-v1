@@ -39,8 +39,8 @@ export interface ChatCtx {
   stepRead?: readonly { person: string; reads: readonly { type: string; id: string | null; fields?: readonly string[]; unseen?: Readonly<Record<string, readonly string[]>> }[] }[] | undefined;
   /** the engine's post of a turn a key of the Space paid for */
   sharedKey?: boolean | undefined;
-  /** the engine's own post of an agent's turn: set by the host's engine seam, never by a caller */
-  enginePost?: boolean | undefined;
+  /** the engine's own post of an agent's turn, and how the turn ended when this is its last one: set by the host's engine seam, never by a caller */
+  enginePost?: boolean | { as: "done" | "failed"; last?: string } | undefined;
   thread?: string | undefined;
   /** where what an agent from outside has read is kept (seams/answer-reads.ts readPlace) */
   readIn?: string | undefined;
@@ -268,6 +268,13 @@ const PAST_SCHEMA = readFileSync(new URL("./migrations/0021_edited_words.sql", i
   .split(";")
   .map((s) => s.trim())
   .filter((s) => s.length > 0);
+const HOME_ORDER_SCHEMA = readFileSync(new URL("./migrations/0022_home_order.sql", import.meta.url), "utf8")
+  .split("\n")
+  .filter((l) => !l.trimStart().startsWith("--"))
+  .join("\n")
+  .split(";")
+  .map((s) => s.trim())
+  .filter((s) => s.length > 0);
 const WAS_OPEN_SCHEMA = readFileSync(new URL("./migrations/0020_was_open.sql", import.meta.url), "utf8")
   .split("\n")
   .filter((l) => !l.trimStart().startsWith("--"))
@@ -411,6 +418,11 @@ export function ensure(db: Db): void {
     db.all("SELECT channelId FROM chat_was_open WHERE channelId = ?", "probe");
   } catch {
     for (const stmt of WAS_OPEN_SCHEMA) db.run(stmt);
+  }
+  try {
+    db.all("SELECT message FROM chat_home_order WHERE message = ?", "probe");
+  } catch {
+    for (const stmt of HOME_ORDER_SCHEMA) db.run(stmt);
   }
   // once for each daemon database, not for each handle: every call brings a new handle, and this reads every message
   const under = rawDbOf(db) ?? db;
@@ -986,6 +998,7 @@ export interface MessageRec {
   replyTo?: string;
   via?: { routineOwner: string };
   /** The agent that filled this in, when it went out in somebody else's name through an automation. */ filledBy?: string;
+  /** Which turn of the agent wrote it, for counting answers in a row. Never sent out. */ turn?: string;
   /** The person whose own account this turn ran on; absent when a key of the Space paid. */ paidBy?: string;
   /** The person an agent's message was written for: whose turn it was, whoever paid. The saved steps of the turn are theirs to read whole (F51). Absent on messages saved before it was kept (paidBy then). */ askedBy?: string;
   depth: number;
@@ -1020,10 +1033,11 @@ export function messageOf(r: Row): MessageRec {
   };
   const replyTo = optStr(r["replyTo"]);
   if (replyTo !== undefined) o.replyTo = replyTo;
-  const via = parseJson<{ routineOwner?: string; paidBy?: string; filledBy?: string } | null>(r["via"], null);
+  const via = parseJson<{ routineOwner?: string; paidBy?: string; filledBy?: string; turn?: string } | null>(r["via"], null);
   if (via?.routineOwner) o.via = { routineOwner: via.routineOwner };
   if (via?.paidBy) o.paidBy = via.paidBy;
   if (via?.filledBy) o.filledBy = via.filledBy;
+  if (via?.turn) o.turn = via.turn;
   const askedBy = optStr(r["askedBy"]);
   if (askedBy !== undefined) o.askedBy = askedBy;
   const editedAt = optNum(r["editedAt"]);
@@ -1165,6 +1179,7 @@ export interface NewMessage {
   paidBy?: string | undefined;
   filledBy?: string | undefined;
   askedBy?: string | undefined;
+  turn?: string | undefined;
   depth?: number;
   attachments?: string[];
 }
@@ -1196,8 +1211,8 @@ export function insertMessage(ctx: Pick<ChatCtx, "db" | "now">, thread: string, 
     m.body,
     JSON.stringify(m.blocks ?? []),
     m.replyTo ?? null,
-    m.via || m.paidBy || m.filledBy
-      ? JSON.stringify({ ...m.via, ...(m.paidBy ? { paidBy: m.paidBy } : {}), ...(m.filledBy ? { filledBy: m.filledBy } : {}) })
+    m.via || m.paidBy || m.filledBy || m.turn
+      ? JSON.stringify({ ...m.via, ...(m.paidBy ? { paidBy: m.paidBy } : {}), ...(m.filledBy ? { filledBy: m.filledBy } : {}), ...(m.turn ? { turn: m.turn } : {}) })
       : null,
     m.depth ?? 0,
     JSON.stringify(m.attachments ?? []),

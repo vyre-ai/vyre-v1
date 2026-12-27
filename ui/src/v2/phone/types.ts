@@ -2,6 +2,7 @@
 import type { Replies } from '../room/replies.ts';
 import type { Worked } from '../room/queries.ts';
 import type { AskMessage } from '../room/card.ts';
+import type { JobMessage } from '../room/job.ts';
 import type { OldWords } from '../room/old-words.ts';
 import type { Made } from '../begin.ts';
 
@@ -116,7 +117,7 @@ export interface Threads {
 
 export type Msg =
   | { k: 'day'; t: string }
-  | { k: 'm'; id?: string; calls?: string[]; by: string; at: string; t: string; /** what was sent with it */ files?: { name: string; meta: string; src?: string }[]; /** the drafted goal it is about */ goal?: string; /** the answers in the thread under it */ replies?: Replies; /** how long it took and what it did */ work?: Worked }
+  | { k: 'm'; id?: string; calls?: string[]; by: string; /** the person whose automation sent it, when an agent wrote the words */ sentFor?: string; at: string; t: string; /** what was sent with it */ files?: { name: string; meta: string; id?: string; src?: string }[]; /** the drafted goal it is about */ goal?: string; /** the answers in the thread under it */ replies?: Replies; /** how long it took and what it did */ work?: Worked }
   | { k: 'since'; t: string }
   /** The words of a chat from another tool, where it goes on in Vyre; `t` is all of it, as written. */
   | { k: 'old'; id: string; by: string; t: string; old: OldWords }
@@ -125,6 +126,7 @@ export type Msg =
   | { k: 'note'; t: string; to?: string; id?: string; open?: { kind: string; id: string; title?: string }; for?: string; ts?: number }
   /** A request the chat waits on: the card is the chat's own (room/card.ts). */
   | { k: 'ask'; ask: AskMessage }
+  | { k: 'job'; job: JobMessage }
   | { k: 'fail'; by?: string; t: string; why?: string; turn?: string; ai?: true; fix?: string; ask?: string; askName?: string }
   | { k: 'pass'; from: string; to: string; why: string }
   | { k: 'subs'; by: string; n: number; t: string; m: string };

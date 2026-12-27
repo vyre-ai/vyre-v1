@@ -94,6 +94,8 @@ interface StepResult {
   wait?: unknown;
   prepare?: { iterations: LoopIteration[] };
   notes?: string[];
+  /** The step's input with its blanks filled in. */
+  given?: unknown;
 }
 type Call = Row & { attempt: number; once?: string; redone?: boolean; prepare?: boolean; children?: ChildReport[]; item?: unknown; index?: number };
 
@@ -518,6 +520,18 @@ export function createRunsHost(d: {
         })();
     const plan = toPlan(by, ordered);
     const planIds = new Set(ordered.map((n) => n.id));
+    const withGiven = async (runId: string, nodeId: string, step: Promise<unknown>): Promise<unknown> => {
+      try {
+        return await step;
+      } catch (e) {
+        const took = (await d.call("steps-core.take_given", { runId, nodeId }).catch((failed: unknown) => {
+          d.log?.("the words of a failed step were not kept", { runId, error: failed instanceof Error ? failed.message : String(failed) });
+          return undefined;
+        })) as { given?: unknown } | undefined;
+        if (took?.given !== undefined && e && typeof e === "object") Object.assign(e, { given: took.given });
+        throw e;
+      }
+    };
     const callStep = async (node: GNode, call: Call, extra: Partial<Call>): Promise<StepResult> => {
       const withItem: Call = {
         ...call,
@@ -542,7 +556,7 @@ export function createRunsHost(d: {
       const started = byAgent && d.typeOf ? namedAtStart(p.link.payload, d.typeOf) : [];
       if (started.length > 0) await d.call("runs.note_looked", { runId: run.id, things: started });
       const read = byAgent ? ((await d.call("runs.what_it_read", { runId: run.id })) as { type: string; id: string | null; fields?: string[] }[]).map((r) => ({ ...r, person: readAs })) : undefined;
-      const answer = (await d.call(
+      const answer = (await withGiven(run.id, node.id, d.call(
         "steps-core.run_step",
         {
           node,
@@ -568,7 +582,7 @@ export function createRunsHost(d: {
         },
         // what the step makes was made from the chat an agent wrote it in, and from what started the Run: a stranger's row leaves its mark on the task named after it
         { principal: reads?.person ? { kind: "person", id: reads.person } : p.link.principal, run: run.id, madeFrom: [...idsIn(p.link.payload), ...(wrote?.threadId ? [wrote.threadId] : [])] },
-      ).catch((e: unknown) => {
+      )).catch((e: unknown) => {
         const code = (e as { error?: { code?: string } } | null)?.error?.code ?? "";
         if (reads && code.startsWith("permission.")) hostError("permission.no_grant", reads.tester ? NOT_YOURS : LOST_LIST);
         throw e;
@@ -576,7 +590,7 @@ export function createRunsHost(d: {
       return answer;
     };
     const finish = (node: GNode, r: StepResult): StepResult => {
-      const rest: StepResult = { output: r.output, next: r.next, wait: r.wait, ...(r.notes ? { notes: r.notes } : {}) };
+      const rest: StepResult = { output: r.output, next: r.next, wait: r.wait, ...(r.notes ? { notes: r.notes } : {}), ...(r.given !== undefined ? { given: r.given } : {}) };
       if (rest.wait) return rest;
       const chosen = rest.next !== undefined ? rest.next : clippedNext(by, node, planIds);
       if (chosen === undefined) return rest;
@@ -704,7 +718,8 @@ export function createRunsHost(d: {
         const decided = failureResult(node.onError, e);
         if (decided === "throw" || decided === "retry") throw e;
         if (decided.next !== undefined && !by.has(decided.next)) throw e;
-        return decided;
+        const given = (e as { given?: unknown } | null)?.given;
+        return given === undefined ? decided : { ...decided, given };
       }
     };
     return { plan, exec };

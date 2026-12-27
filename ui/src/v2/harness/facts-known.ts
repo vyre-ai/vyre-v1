@@ -6,6 +6,8 @@ export const LIMITS: Record<string, string[]> = {
   "forum/files.ts": ["3 MB"],
   // the server's own spans of a computer's history: RANGES and KEEP_MS in modules/machines/projections.ts
   "computers/index.ts": ["24 hours", "7 days", "30 days"],
+  // how long a removed column stays in Trash: TRASH_DAYS in modules/schema/projections.ts
+  "data/column-jobs.ts": ["30 days"],
 };
 
 /** What stood in the code on 25 Dec 2026: sample companies, drawings, and some words nobody has checked yet. Take a line out when you repair it. Never add one. */

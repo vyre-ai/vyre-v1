@@ -65,9 +65,9 @@ test("a member sees only what they may do, a phone has More and Back, a guest is
     assert.match(await member.locator(".at-top .cap").first().innerText(), /Mail/, "Back lands on Mail, not on Home");
 
     await member.goto(`${origin}/v2/w/data`);
-    assert.deepEqual(await lines(member, "[data-testid=phone-more] button"), ["Start a project"]);
-    await openAndBack(member, "Start a project", "/records");
-    await member.locator("[data-testid=phone-more] button").first().waitFor({ timeout: 15_000 });
+    // the phone starts a project from the menu under your picture, so a member has nothing behind More here
+    await member.getByTestId("phone-over-back").waitFor({ timeout: 15_000 });
+    assert.equal(await member.locator("[data-testid=phone-more] button").count(), 0);
 
     const guest = await join("Guest", "gus", PHONE);
     await guest.goto(`${origin}/v2/w/data`);

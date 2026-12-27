@@ -2,8 +2,9 @@
 import { knowFaces } from '../faces/shapes.ts';
 import type { CapMap } from '../../../../generated/types.ts';
 import type { LiveMaps } from '../provider/types.ts';
-import { stepWords } from '../../../../lib/words/steps.ts';
-import type { PastRun, TestRun } from './queries.ts';
+import { stepWords, plainKindTitle } from '../../../../lib/words/steps.ts';
+import { fieldsOf } from './step-edit.ts';
+import type { PastRun, StepForm, RunDetail, StepIo, TestRun } from './queries.ts';
 import type { Board, Loop, Project, Step } from './types.ts';
 
 type AutoRow = CapMap['automations.list']['out']['automations'][number];
@@ -24,6 +25,20 @@ const cameTo = (s: TestStep): string =>
 function testRun(steps: TestStep[], status: string): TestRun {
   const bad = status === 'failed' || status === 'stopped' || status === 'cancelled';
   return { state: !OVER.has(status) ? 'running' : bad ? 'stopped' : 'passed', lines: Object.fromEntries(steps.map((s) => [s.step, cameTo(s)])) };
+}
+
+/** The steps of one run, the last try of each. */
+function oneRun(raw: CapMap['runs.steps']['out'], run: CapMap['runs.get']['out']['run']): RunDetail {
+  const last = new Map<string, TestStep>();
+  for (const s of raw.steps) if (s.attempt >= (last.get(s.step)?.attempt ?? 0)) last.set(s.step, s);
+  return {
+    status: run.status,
+    ...(run.waitReason ? { waitReason: run.waitReason } : {}),
+    ...(run.summary ? { summary: run.summary } : {}),
+    test: run.kind === 'automation_test',
+    closed: raw.closed === true,
+    steps: [...last.values()].map((s) => ({ step: s.step, state: s.state, ...(s.error ? { why: s.error.message } : {}) })),
+  };
 }
 
 function toLoop(a: AutoRow): Loop {
@@ -92,6 +107,10 @@ export const maps: LiveMaps = {
       input: (i) => ({ automationId: (i as { id: string }).id }),
       out: (raw) => ({
         steps: (raw as CapMap['automations.get']['out']).automation.definition.nodes.map((n, i): Step => ({ id: n.id, t: stepWords(n, undefined, i + 1), ex: n.key === 'ai' || n.ai !== undefined ? 0 : 1 })),
+        canEdit: (raw as CapMap['automations.get']['out']).canEdit === true,
+        ...((raw as CapMap['automations.get']['out']).draft ? { rev: (raw as CapMap['automations.get']['out']).draft?.rev } : {}),
+        // a change started on an older version can never go live: the server refuses it for everyone
+        ...((raw as CapMap['automations.get']['out']).draft && (raw as CapMap['automations.get']['out']).draft?.baseVersion !== (raw as CapMap['automations.get']['out']).automation.version ? { stale: true } : {}),
       }),
     },
     'run.runs': {
@@ -109,6 +128,33 @@ export const maps: LiveMaps = {
       also: { cap: 'runs.get', input: (i) => ({ runId: (i as { runId: string }).runId }) },
       out: (raw, _input, also) => testRun((raw as CapMap['runs.steps']['out']).steps, (also as CapMap['runs.get']['out']).run.status),
     },
+    'run.stepForm': {
+      cap: 'automations.get',
+      input: (i) => ({ automationId: (i as { id: string }).id }),
+      also: { cap: 'automations.steps.list', input: () => ({ all: true }) },
+      out: (raw, input, also): StepForm => {
+        const got = raw as CapMap['automations.get']['out'];
+        const definition = got.draft?.definition ?? got.automation.definition;
+        const node = definition.nodes.find((n) => n.id === (input as { step: string }).step);
+        if (!node) throw new Error('no such step');
+        const kind = (also as CapMap['automations.steps.list']['out']).steps.find((s) => s.key === node.key);
+        return { title: node.title ?? '', kindWords: plainKindTitle(node.key, kind?.title), fields: fieldsOf(kind?.input, node.input), definition, version: got.automation.version, ...(got.draft ? { rev: got.draft.rev } : {}) };
+      },
+    },
+    'run.one': {
+      cap: 'runs.steps',
+      input: (i) => ({ runId: (i as { runId: string }).runId, limit: 500 }),
+      also: { cap: 'runs.get', input: (i) => ({ runId: (i as { runId: string }).runId }) },
+      out: (raw, _input, also) => oneRun(raw as CapMap['runs.steps']['out'], (also as CapMap['runs.get']['out']).run),
+    },
+    'run.io': {
+      cap: 'runs.step_io',
+      input: (i) => ({ runId: (i as { runId: string }).runId, step: (i as { step: string }).step }),
+      out: (raw): StepIo => {
+        const x = raw as CapMap['runs.step_io']['out'];
+        return { input: x.input, output: x.output, hidden: x.hidden, truncated: x.truncated };
+      },
+    },
     'run.reads': {
       cap: 'automations.get',
       input: (i) => ({ automationId: (i as { id: string }).id }),
@@ -116,10 +162,38 @@ export const maps: LiveMaps = {
     },
   },
   act: {
+    'run.saveStep': {
+      cap: 'automations.draft.save',
+      input: (i) => {
+        const x = i as { id: string; definition: StepForm['definition']; expectedVersion?: number; expectedRev?: number };
+        return { automationId: x.id, definition: x.definition, ...(x.expectedRev === undefined ? { expectedVersion: x.expectedVersion } : { expectedRev: x.expectedRev }) };
+      },
+      out: () => ({ ok: true }),
+    },
+    'run.goLive': {
+      cap: 'automations.make_live',
+      input: (i) => ({ automationId: (i as { id: string }).id, ...((i as { rev?: number }).rev === undefined ? {} : { expectedRev: (i as { rev: number }).rev }) }),
+      out: () => ({ ok: true }),
+    },
+    'run.dropDraft': {
+      cap: 'automations.draft.discard',
+      input: (i) => ({ automationId: (i as { id: string }).id }),
+      out: () => ({ ok: true }),
+    },
     'run.test': {
       cap: 'automations.test',
       input: (i) => ({ automationId: (i as { id: string }).id }),
       out: (raw) => ({ runId: (raw as CapMap['automations.test']['out']).runId }),
+    },
+    'run.again': {
+      cap: 'automations.replay',
+      input: (i) => ({ automationId: (i as { id: string }).id, runId: (i as { runId: string }).runId, version: 'current', confirm: true }),
+      out: (raw) => ({ runId: (raw as CapMap['automations.replay']['out']).runId }),
+    },
+    'run.stopRun': {
+      cap: 'runs.stop',
+      input: (i) => ({ runId: (i as { runId: string }).runId }),
+      out: () => ({ ok: true }),
     },
     'run.pause': {
       cap: 'automations.set_enabled',

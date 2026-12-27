@@ -30,6 +30,8 @@ interface ChatRow {
   depth: number;
   attachments?: string[];
   replyTo?: string;
+  /** The agent that wrote the words, when an automation posted them in a person's name. */
+  filledBy?: string;
 }
 
 function setup(opts: {
@@ -43,6 +45,8 @@ function setup(opts: {
   stream?: (e: StreamEvent) => void;
   addressAsker?: (threadId: string, agentId: string) => boolean;
   refuse?: (p: AgentPost) => boolean;
+  /** An agent is written down as working on a person's task (tasks.agent_on_it). */
+  onIt?: (input: unknown) => void;
   /** The Gate's mark on a chat that reads the web on the vendor's side. */
   mark?: () => void;
   /** The server stopped between the wait and the start: this bridge is new and never heard that the turn was waiting. */
@@ -71,6 +75,7 @@ function setup(opts: {
       if (cap === "threads.get")
         return { thread: { threadId: T, kind: "chat", starter: "usr_dana", agents, ...(opts.thread ?? {}) } };
       if (cap === "tasks.get") return { task: opts.task ?? {} };
+      if (cap === "tasks.agent_on_it" && opts.onIt) return opts.onIt(input);
       if (cap === "agents.get") {
         if (!opts.agentModel) throw new Error("no such agent");
         return { agent: { agentId: LEAD, model: opts.agentModel } };
@@ -166,7 +171,7 @@ function setup(opts: {
     body: string,
     mentions: Array<{ kind: "agent" | "person"; id: string }> = [],
     id = `msg_p${chat.length + 1}`,
-    extra: { replyTo?: string; attachments?: string[]; blocks?: unknown[]; typed?: boolean; pressed?: boolean; as?: string; wait?: boolean; nobodyHere?: boolean } = {},
+    extra: { replyTo?: string; attachments?: string[]; blocks?: unknown[]; typed?: boolean; pressed?: boolean; as?: string; wait?: boolean; nobodyHere?: boolean; filledBy?: string } = {},
   ) {
     const author = extra.as ?? "usr_dana";
     chat.push({
@@ -180,6 +185,7 @@ function setup(opts: {
       depth: 0,
       ...(extra.attachments ? { attachments: extra.attachments } : {}),
       ...(extra.replyTo ? { replyTo: extra.replyTo } : {}),
+      ...(extra.filledBy ? { filledBy: extra.filledBy } : {}),
     });
     const result = await bridge.onEvent(ctx, {
       name: "message.received",
@@ -681,6 +687,20 @@ test("history is copied under chat ids when the thread first opens, and an edit 
   s.chat.find((r) => r.messageId === id)!.body = "now, corrected";
   await s.bridge.onEvent(s.ctx, { name: "message.edited", payload: { messageId: id, threadId: T } });
   assert.equal(s.h.rows("SELECT body FROM engine_messages WHERE id = ?", id)[0]?.["body"], "now, corrected");
+});
+
+test("changed words take back what they asked for; unless they are only thanks, everything this chat still waits to send asks again", async () => {
+  const s = setup({ script: reply("ok") });
+  const { id } = await s.say("Thanks");
+  const edit = async (body: string): Promise<unknown[]> => {
+    s.asks.length = 0;
+    s.chat.find((r) => r.messageId === id)!.body = body;
+    await s.bridge.onEvent(s.ctx, { name: "message.edited", payload: { messageId: id, threadId: T } });
+    return s.asks;
+  };
+  const own = { threadId: T, messageId: id, asked: [], takeBack: true };
+  assert.deepEqual(await edit("Thank you!"), [own]);
+  assert.deepEqual(await edit("Do not send it"), [own, { threadId: T, messageId: id, asked: [], ends: "all", callsOff: "here", pressed: true }]);
 });
 
 test("a thread with no agents is left alone, and a host without an engine skips", async () => {
@@ -1875,4 +1895,68 @@ test("an old chat waits for the first question and is read with it, also when th
     const history = s.provider.sessions[0]?.inputs[0]?.history ?? [];
     assert.equal(history[0]?.id, "msg_old", `opened before: ${openedBefore}`);
   }
+});
+
+const authorOf = (h: Harness, id: string): unknown => {
+  const r = h.rows("SELECT author_kind, author_id FROM engine_messages WHERE id = ?", id)[0];
+  return r && { kind: r["author_kind"], id: r["author_id"] };
+};
+
+test("words an agent put into an automation start no answer, and the agent later reads them as the automation's, not the person's", async () => {
+  const s = setup({ script: reply("ok") });
+  const { id, result } = await s.say("Good morning. The price list has 3 lines.", [], undefined, { filledBy: LEAD });
+  assert.deepEqual(result.receivedAs, [], "nobody is woken");
+  assert.equal(s.provider.sessions.flatMap((x) => x.inputs).length, 0, "no turn is paid for");
+  assert.deepEqual(authorOf(s.h, id), { kind: "agent", id: "svc_automation" });
+  const asked = await s.say("How many lines were there?");
+  assert.deepEqual(asked.result.receivedAs, [LEAD], "the person's own words still get an answer");
+  const seen = s.provider.sessions.flatMap((x) => x.inputs).at(-1)?.history.find((m) => m.body.startsWith("Good morning."));
+  assert.deepEqual(seen?.author, { kind: "agent", id: "svc_automation" });
+});
+
+test("words an agent put into an automation that name an agent still reach that agent; naming only a person wakes nobody", async () => {
+  const s = setup({ script: reply("ok") });
+  const toPerson = await s.say("Maya, the list is ready.", [{ kind: "person", id: "usr_maya" }], undefined, { filledBy: LEAD });
+  assert.deepEqual(toPerson.result.receivedAs, []);
+  const toAgent = await s.say("Please check the list.", [{ kind: "agent", id: LEAD }], undefined, { filledBy: LEAD });
+  assert.deepEqual(toAgent.result.receivedAs, [LEAD]);
+  assert.deepEqual(authorOf(s.h, toAgent.id), { kind: "agent", id: "svc_automation" }, "the agent it wakes does not take them for the person's");
+  assert.deepEqual(s.engine.turns(T).map((x) => x.asker), ["usr_dana"], "the work is still for the person whose automation it is");
+});
+
+test("a daily automation that names an agent is answered every day, though the person never writes in between", async () => {
+  const s = setup({ script: reply("ok") });
+  for (let day = 1; day <= 6; day++) {
+    const { result } = await s.say(`Please check the list, day ${day}.`, [{ kind: "agent", id: LEAD }], undefined, { filledBy: LEAD });
+    assert.deepEqual(result.receivedAs, [LEAD], `day ${day}`);
+  }
+  assert.deepEqual([...new Set(s.engine.turns(T).map((x) => x.asker))], ["usr_dana"]);
+});
+
+test("an automation's words in a task's chat do not put the agent they name on the person's task; the person's own words do", async () => {
+  const on: unknown[] = [];
+  const thread = { kind: "thread", scopeType: "task", scopeId: "tsk_1", members: [{ kind: "person", id: "usr_dana" }] };
+  const s = setup({ thread, task: { assigned: { kind: "person", id: "usr_dana" }, createdBy: LEAD }, onIt: (i) => on.push(i), script: reply("ok") });
+  const job = await s.say("Please do it.", [{ kind: "agent", id: LEAD }], undefined, { filledBy: LEAD });
+  assert.deepEqual(job.result.receivedAs, [LEAD], "the agent answers");
+  assert.deepEqual(on, []);
+  await s.say("Please do it.", [{ kind: "agent", id: LEAD }]);
+  assert.deepEqual(on, [{ taskId: "tsk_1", agentId: LEAD }]);
+});
+
+test("words a person wrote into their own automation are answered as before", async () => {
+  const s = setup({ script: reply("ok") });
+  const { id, result } = await s.say("Please check the list.");
+  assert.deepEqual(result.receivedAs, [LEAD]);
+  assert.deepEqual(authorOf(s.h, id), { kind: "person", id: "usr_dana" });
+});
+
+test("an automation's words copied when the thread first opens are the automation's too, and an edit of them reaches the mirror", async () => {
+  const s = setup({ script: reply("ok") });
+  s.chat.push({ messageId: "msg_old1", threadId: T, threadSeq: 1, author: { kind: "person", id: "usr_dana" }, body: "3 lines", blocks: [], mentions: [], depth: 0, filledBy: LEAD });
+  await s.say("now");
+  assert.deepEqual(authorOf(s.h, "msg_old1"), { kind: "agent", id: "svc_automation" });
+  s.chat.find((r) => r.messageId === "msg_old1")!.body = "4 lines";
+  await s.bridge.onEvent(s.ctx, { name: "message.edited", payload: { messageId: "msg_old1", threadId: T } });
+  assert.equal(s.h.rows("SELECT body FROM engine_messages WHERE id = ?", "msg_old1")[0]?.["body"], "4 lines");
 });

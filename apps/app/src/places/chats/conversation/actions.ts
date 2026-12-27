@@ -108,6 +108,8 @@ export async function sendPending(
         data,
         fresh,
         kept.length === 0 ? `chat-attach:${p.key}` : `chat-attach:${p.key}:after${kept.length}`,
+        undefined,
+        data.threadId,
       );
     } catch (e) {
       const stored = (e as { stored?: string[] } | null)?.stored;
@@ -523,7 +525,7 @@ export async function postWithFiles(
 ): Promise<void> {
   const fresh = files.filter((f) => f.fileId === undefined);
   const kept = files.flatMap((f) => (f.fileId === undefined ? [] : [f.fileId]));
-  const attachments = [...(fresh.length > 0 ? await uploadAttachments(data, fresh, `${key}:files`) : []), ...kept];
+  const attachments = [...(fresh.length > 0 ? await uploadAttachments(data, fresh, `${key}:files`, undefined, threadId) : []), ...kept];
   await data.call("chat.post", {
     threadId,
     body: text,

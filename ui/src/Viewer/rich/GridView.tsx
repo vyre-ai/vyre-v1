@@ -55,8 +55,8 @@ const CSS = `
 .vwg-c[data-sel="1"]{outline:2px solid var(--accent,#5b5bd6);outline-offset:-2px;z-index:2;background:color-mix(in srgb,var(--accent,#5b5bd6) 6%,var(--win,#fff))}
 .vwg-c[data-find="match"]{background:rgba(255,204,0,.4)}
 .vwg-c[data-find="current"]{background:rgba(255,140,0,.55)}
-.vwg-h{position:absolute;box-sizing:border-box;height:${HEAD_H}px;line-height:${HEAD_H}px;text-align:center;color:var(--ink-3,#777);font:600 11.5px system-ui;border-right:1px solid var(--line,rgba(0,0,0,.08))}
-.vwg-g{position:sticky;left:0;z-index:3;box-sizing:border-box;width:${GUTTER}px;height:${ROW_H}px;line-height:${ROW_H - 1}px;text-align:center;color:var(--ink-4,#999);font:11.5px system-ui;background:var(--sunk,#f4f4f5);border-right:1px solid var(--line,rgba(0,0,0,.1));border-bottom:1px solid var(--line,rgba(0,0,0,.07))}
+.vwg-h{position:absolute;box-sizing:border-box;height:${HEAD_H}px;text-align:center;color:var(--ink-3,#777);font:600 11.5px/${HEAD_H}px system-ui;border-right:1px solid var(--line,rgba(0,0,0,.08))}
+.vwg-g{position:sticky;left:0;z-index:3;box-sizing:border-box;width:${GUTTER}px;height:${ROW_H}px;text-align:center;color:var(--ink-4,#999);font:11.5px/${ROW_H - 1}px system-ui;background:var(--sunk,#f4f4f5);border-right:1px solid var(--line,rgba(0,0,0,.1));border-bottom:1px solid var(--line,rgba(0,0,0,.07))}
 .vwg-ed{position:absolute;z-index:4;box-sizing:border-box;border:2px solid var(--accent,#5b5bd6);outline:0;padding:0 7px;font:13px system-ui;background:var(--win,#fff);color:var(--ink,#111)}
 .vwg-tabs{display:flex;gap:2px;align-items:center;padding:4px 8px;border-top:1px solid var(--line,rgba(0,0,0,.08));overflow-x:auto;background:var(--win,#fff)}
 .vwg-tab{border:0;background:none;padding:5px 12px;border-radius:7px;cursor:pointer;color:var(--ink-3,#777);font:600 12.5px system-ui;white-space:nowrap}

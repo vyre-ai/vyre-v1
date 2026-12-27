@@ -21,6 +21,7 @@ const vcode = (c: string) => (e: unknown) => {
 const hlc = (ms: number, deviceId: string) => formatHlc({ ms, counter: 0, deviceId });
 const ctx = {
   trace: { traceId: "0123456789abcdef0123456789abcdef" },
+  principal: { id: "usr_dana" },
   emit: (_n: string, _s: string, _p: Record<string, unknown>) => {},
 };
 
@@ -158,7 +159,7 @@ test("delete and restore bump the version; a protected type and a hold cannot be
   assert.equal((await rec.store.get("item", held.id))?.version, 1);
 });
 
-test("quiet is for the server's own Journey moves only: a person, an agent, a script or an Automation's step that asks for it is refused and its edit is not made", async () => {
+test("quiet is for the server's own moves only (a Journey, the repair of a project's folder link): a person, an agent, a script or an Automation's step that asks for it is refused and its edit is not made", async () => {
   const rec = openRecords({ space: "sp_quiet" });
   await rec.store.define({ add_types: [ITEM] });
   const id = mintRecordId();
@@ -177,7 +178,7 @@ test("quiet is for the server's own Journey moves only: a person, an agent, a sc
   // a person, an API client, an agent: no calling capability at all
   await assert.rejects(update(as(), { qty: 9 }, true), vcode("validation.bad_input"));
   // an Automation's step and any other module
-  for (const cap of ["automations.run", "steps.run", "records.bulk_upsert", "sync.apply"])
+  for (const cap of ["automations.run", "steps.run", "records.bulk_upsert", "sync.apply", "projects.update", "host.hook.periodic.projects.folder_backfill.more"])
     await assert.rejects(update(as(cap), { qty: 9 }, true), vcode("validation.bad_input"), cap);
   assert.equal((await rec.store.get("item", id))?.data.qty, 2, "nothing was written by a refused quiet edit");
   assert.equal(seen.length, 1, "and nothing was announced");
@@ -188,4 +189,7 @@ test("quiet is for the server's own Journey moves only: a person, an agent, a sc
   // quiet:false is an ordinary edit for anyone
   await update(as(), { qty: 4 }, false);
   assert.equal(seen[2]!["quiet"], undefined);
+  // the repair of a project with two folders
+  await update(as("host.hook.periodic.projects.folder_backfill"), { qty: 5 }, true);
+  assert.equal(seen[3]!["quiet"], true);
 });

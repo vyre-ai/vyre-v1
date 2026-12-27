@@ -15,17 +15,25 @@ export function firstVisits(dist) {
   const scripts = [...html.matchAll(/<script[^>]+src="(\/_expo\/[^"]+)"/g)].map((m) => m[1]);
   const styles = [...html.matchAll(/<link[^>]+rel="stylesheet"[^>]+href="([^"]+)"/g)].map((m) => m[1]);
   const hints = hintsFor(dist, scripts);
+  const source = new Map();
+  const read = (f) => source.get(f) ?? source.set(f, fs.readFileSync(path.join(dist, f), "utf8")).get(f);
+  const web = path.join(dist, "_expo/static/js/web");
+  // each part ends with its number and the numbers it uses: that says which file really holds it
+  const holder = new Map();
+  for (const f of fs.readdirSync(web).filter((n) => n.endsWith(".js")).map((n) => `/_expo/static/js/web/${n}`))
+    for (const m of read(f).matchAll(/\},(\d+),(?:\[[\d,]*\]\);|\{"(?:\d+|paths)":)/g)) if (!holder.has(m[1])) holder.set(m[1], f);
   return ["door", "claim", "computer", "phone"].map((name) => {
     const named = hints?.visits[name] ?? [];
     const files = [...new Set([...styles, ...scripts, ...named])];
     const late = new Set(named.length === VISITS[name].length ? [] : VISITS[name].filter((n) => !named.some((f) => short(f) === `${n}.js`)));
     for (const f of [...scripts, ...named])
-      for (const m of fs.readFileSync(path.join(dist, f), "utf8").matchAll(/\["\/_expo\/static\/js\/web\/[^\]]+"\]/g)) {
-        const list = JSON.parse(m[0]);
-        // the first of a list is the part itself, the others what it needs. A part in "pages" may be of any page, also one nobody opens here.
-        // "first" holds only what several parts share, never a part of its own: a list that begins with it is of a part somewhere else (the chat's live data begins with the rule for who answers), and that one is asked for when it is opened.
+      for (const m of read(f).matchAll(/(?:"(\d+)":)?(\["\/_expo\/static\/js\/web\/[^\]]+"\])/g)) {
+        const list = JSON.parse(m[2]);
+        // A list is all that one part needs, and its number stands before it. The order in the list says nothing: a chat's live data can begin with a file it only shares.
+        // So the part is looked up in the file that holds it; the first name counts only when no file says it does. A part in "pages" may be of any page, also one nobody opens here.
         // test/first-visit.perf.test.ts sees in a real browser what a visit really asks for
-        if (named.includes(list[0]) && !["pages.js", "first.js"].includes(short(list[0]))) for (const need of list) if (!files.includes(need)) late.add(short(need));
+        const at = holder.get(m[1]) ?? list[0];
+        if (named.includes(at) && short(at) !== "pages.js") for (const need of list) if (!files.includes(need)) late.add(short(need));
       }
     return { name, files, late: [...late] };
   });

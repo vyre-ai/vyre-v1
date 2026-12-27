@@ -10,6 +10,8 @@
 //   no silent stop  a woken agent whose turn ends with the baton where it was (no submit, ask, block, review or decide) is nudged once in the thread and woken again. If the baton still has not moved
 //                   after nudgeMinutes (the step's, default 30), a person gets a task in Needs you: the one the task escalates to, else the person who asked.
 //   no secret  nothing here reads or writes a Vault value; the turn's context names tools and ids only.
+import { wordsOf } from "../filled-by.ts";
+import { OWN_THREAD } from "../../../agent/src/turn-engine/home-turn.ts";
 import type { TurnEngine } from "../../../agent/src/turn-engine/engine.ts";
 import { ensure, sqlMessages, withMessageId } from "../projections.ts";
 import { automationMark, isOutsideTrigger } from "../../../lib/automation-content.ts";
@@ -482,6 +484,7 @@ export async function openThread(
           messageId: string;
           threadSeq?: number;
           author: { id: string };
+          filledBy?: string;
           body: string;
           depth?: number;
         }>;
@@ -492,7 +495,7 @@ export async function openThread(
           store.append({
             id: r.messageId,
             threadId,
-            author: { kind: r.author.id.startsWith("agt_") ? "agent" : "person", id: r.author.id },
+            author: wordsOf(r),
             mentions: [],
             depth: r.depth ?? 0,
             body: r.body,
@@ -907,7 +910,7 @@ export async function onTurnEnded(
   for (const row of rowsOfThread(ctx.db, ev.threadId)) {
     if (!row.woken.includes(ev.agentId) || row.escalatedAt !== undefined) continue;
     const now = clockOf(host);
-    if (ev.type === "turn.cancelled" && ev.reason !== "closing" && ev.reason !== "paused") {
+    if (ev.type === "turn.cancelled" && ev.reason !== "closing" && ev.reason !== "paused" && ev.reason !== OWN_THREAD) {
       saveBaton(ctx.db, { ...row, nudgedAt: row.nudgedAt ?? now, escalatedAt: now });
       result = "stopped";
       continue;

@@ -114,7 +114,7 @@ async function putRight(ctx: ProjectsCtx, t: Two): Promise<void> {
   }
   const { record } = await call<{ record: { fields: Record<string, unknown> } }>(ctx, "records.get", { type: t.type, recordId: t.recordId });
   if (record.fields["folder"] === t.second)
-    await call(ctx, "records.update", { type: t.type, recordId: t.recordId, patch: { folder: t.own } });
+    await call(ctx, "records.update", { type: t.type, recordId: t.recordId, patch: { folder: t.own }, quiet: true });
   if (name !== undefined) {
     // The second folder hangs under the page and not under the project's own folder, so the people of a closed project cannot open it: its files go over one by one.
     // A folder somebody closed keeps its files, and moves as it is: outside it more people could read them.

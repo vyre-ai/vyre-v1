@@ -54,6 +54,18 @@ test("a closed project with two folders gets all its files in one", { timeout: 1
   const repo = await two("Repo");
   good(await owner()("git.init", { folderId: repo.second }), "its second folder is a code repository");
   good(await owner()("git.commit", { folderId: repo.second, message: "First" }), "with its file saved in it");
+  // started by every change of a project
+  const flow = good(
+    await N()("automations.create", {
+      name: "On a project",
+      definition: {
+        triggers: [{ key: "record_change", config: {}, filter: { type: "project", op: "updated" } }],
+        nodes: [{ id: "a", key: "records.create", title: "Make a contact", input: { type: "contact", fields: { name: "Started" } } }],
+      },
+    }),
+    "an automation",
+  ).automation.id as string;
+  good(await N()("automations.set_enabled", { automationId: flow, enabled: true }), "turned on");
   const kept = { shared, given, paged, secondPage, cloud, repo };
 
   // as the fault left it: the second folder hangs under the page, and the page's own row names it
@@ -117,4 +129,17 @@ test("a closed project with two folders gets all its files in one", { timeout: 1
   assert.equal(good(await owner()("git.status", { folderId: repo.second }), "the repository").clean, true, "the repository misses no file");
   assert.equal(await reads(max.token, given.files[1]), true, "Max still reads what was shared with them");
   assert.equal(await reads(max.token, shared.files[1]), false, "and Max does not read what is in the second folder");
+  // the repair started nobody's automation, and an ordinary edit after it does
+  good(await N()("records.update", { type: "project", recordId: shut.recordId, patch: { title: "Zebra again" } }), "an ordinary edit");
+  const starts = (): string[] => {
+    const now = new DatabaseSync(path.join(dir, "modules.db"), { readOnly: true });
+    try {
+      return (now.prepare("SELECT payload FROM automations_runs WHERE automation_id = ? ORDER BY started_at").all(flow) as { payload: string }[]).map((r) => r.payload);
+    } finally {
+      now.close();
+    }
+  };
+  for (let i = 0; i < 160 && !starts().some((s) => s.includes("Zebra again")); i++) await new Promise((r) => setTimeout(r, 125));
+  assert.equal(starts().filter((s) => s.includes("Zebra again")).length, 1, "an ordinary edit starts it");
+  assert.deepEqual(starts().filter((s) => s.includes(shut.folderId) && !s.includes("Zebra again")), [], "the repair does not");
 });

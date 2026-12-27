@@ -2,6 +2,7 @@
 import { opensAs } from '../md.ts';
 import { addAbsent } from '../room/absent.ts';
 import { startInBox } from '../begin.ts';
+import { writeInBox } from './typing.ts';
 import { mailLeave, mailSend, mailUnsend } from './mail-send.ts';
 import { copyContext } from '../copy-context.ts';
 import type { SurfaceCtx } from '../surface.ts';
@@ -122,11 +123,7 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
           }
           // a project by its name: the sentence is started in the box, and the Assistant makes it
           if (to === 'newproject') {
-            u.draft = 'Start a project called ';
-            render();
-            const box = el.querySelector<HTMLTextAreaElement>('textarea[data-in=draft]');
-            box?.focus();
-            box?.setSelectionRange(u.draft.length, u.draft.length);
+            writeInBox(el, u, 'Start a project called ', render);
             break;
           }
           render();
@@ -148,13 +145,10 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
             h.ctx().onOpen({ kind: 'files' });
             break;
           }
-          u.draft = startInBox(way, u.draft);
-          render();
-          const box = el.querySelector<HTMLTextAreaElement>('textarea[data-in=draft]');
-          box?.focus();
-          box?.setSelectionRange(u.draft.length, u.draft.length);
+          writeInBox(el, u, startInBox(way, u.draft), render);
           break;
         }
+        case 'msgfile':
         case 'file-line':
           h.ctx().onOpen({ kind: 'file', id: b.dataset['id'] ?? '' });
           break;

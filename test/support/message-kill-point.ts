@@ -2,6 +2,7 @@
 // Once the file "kill-at" is in the folder VYRE_KILL_DIR, the server kills itself (SIGKILL) at the write that file
 // names, before the write is made:
 //   queue  the agent is about to be lined up for a message the engine has just noted
+//   claimed the server has claimed the chat, and the first work in it is about to begin
 //   event  a saved message is about to be announced
 //   answer an agent's finished answer is about to be written into the chat
 //   post   a saved Forum post is about to be announced
@@ -9,6 +10,7 @@
 //   task-half a new task is written, and what tells the others of it is about to be
 //   task-owed a task or its change is written, and its news is about to be kept with it
 //   task   a saved task is about to be announced
+//   handed work handed on to an agent has its thread, and the job (its words hold "cut here") is about to be posted in it
 // and while somebody is being removed:
 //   leave-device the first of their devices is about to be ended
 //   leave-helper the helper they shared is about to get its new owner
@@ -29,6 +31,7 @@ import path from "node:path";
 const file = path.join(process.env["VYRE_KILL_DIR"] ?? "", "kill-at");
 const POINTS: Record<string, { sql: string; holds?: string; starts?: string; last?: number }> = {
   queue: { sql: "INSERT INTO engine_thread_queue" },
+  claimed: { sql: "UPDATE engine_thread_queue SET state = ?", starts: "running" },
   event: { sql: "INSERT INTO events (seq", holds: '"type":"message.received"' },
   post: { sql: "INSERT INTO events (seq", holds: '"type":"forum.posted"' },
   "post-start": { sql: "INSERT INTO engine_forum_wakes", starts: "agt_" },
@@ -48,6 +51,7 @@ const POINTS: Record<string, { sql: string; holds?: string; starts?: string; las
   "move-heir": { sql: "UPDATE projects_project SET createdBy" },
   "heir-files": { sql: "UPDATE files_file SET \"owner\"" },
   "move-done": { sql: "INSERT INTO projects_from_channel", last: 1 },
+  handed: { sql: "INSERT INTO chat_message (", holds: "cut here" },
   answer: { sql: "INSERT INTO chat_message (", starts: "agt_" }, // the author is an agent
 };
 const prepare = DatabaseSync.prototype.prepare;

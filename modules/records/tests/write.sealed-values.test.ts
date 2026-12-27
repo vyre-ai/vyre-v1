@@ -10,6 +10,7 @@ import { PERSON } from "../fixtures/seed.ts";
 
 const ctx = {
   trace: { traceId: "0123456789abcdef0123456789abcdef" },
+  principal: { id: "usr_dana" },
   emit: () => undefined,
   actor: "usr_dana",
   authorize: () => ({ effect: "allow" }),

@@ -42,7 +42,7 @@ test("a started turn is one running row and one turn.started; a repeat changes n
     [[TURN, "running"]],
     "it is in the turn list under the engine's id",
   );
-  assertEventsConform(h);
+  assert.deepEqual(assertEventsConform(h), []);
 });
 
 test("a completed turn holds its tokens, is sampled for review, ends once and leaves the engine's queue and lease alone", async () => {
@@ -94,7 +94,7 @@ test("a completed turn holds its tokens, is sampled for review, ends once and le
     1,
     "the engine's own lease is not touched",
   );
-  assertEventsConform(h);
+  assert.deepEqual(assertEventsConform(h), []);
 });
 
 test("a failed turn and a cancelled turn end with their own event, and the error is only a code", async () => {
@@ -123,7 +123,7 @@ test("a failed turn and a cancelled turn end with their own event, and the error
     [2, 1, 1],
   );
   assert.equal(h.rows("SELECT * FROM engine_review").length, 0, "only completed turns are sampled");
-  assertEventsConform(h);
+  assert.deepEqual(assertEventsConform(h), []);
 });
 
 test("a finish that comes without a recorded start records the start first, so the start and the end are each heard once", async () => {
@@ -168,5 +168,5 @@ test("turns that start together with the same queue number each get a row: the n
     code: "x",
   });
   assert.equal(late.turn.state, "failed");
-  assertEventsConform(h);
+  assert.deepEqual(assertEventsConform(h), []);
 });

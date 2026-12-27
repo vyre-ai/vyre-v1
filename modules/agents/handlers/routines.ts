@@ -1045,7 +1045,7 @@ export async function onMessageReceived(
   const channel = t.thread?.channelId;
   if (!channel) return [];
   // Agents have answered each other as often as a chat allows before a person writes (chat.post refuses one more): a watcher that started now would be paid for and never shown, and its turn would set the others off again
-  if (p.author.kind === "agent" && (p.depth ?? 0) >= (await agentHops(ctx))) return [];
+  if ((p.depth ?? 0) > 0 && (p.depth ?? 0) >= (await agentHops(ctx))) return [];
   const fired: string[] = [];
   for (const w of watchers) {
     if (str(w["channelId"]) !== channel) continue;

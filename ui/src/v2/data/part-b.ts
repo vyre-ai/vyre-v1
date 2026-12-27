@@ -196,7 +196,7 @@ function tableHtml(id: string, s: TState, rows: DRow[]) {
   const fn = s.tot[0];
   const tot = n ? `<span class="dt-tot">${word(s, 'agg', 0, fn === 'count' ? 'Count' : fn === 'sum' ? 'Sum' : 'Average', 'q')}${fn === 'count' ? '' : ' of ' + word(s, 'aggc', 0, E(tc?.t ?? ''), 'q')}<b>${fn === 'count' || !tc ? nf(n) : aggOf(id, s, rows, tc)}</b></span>` : '';
   const cnt = sp.f.length || s.find.trim() ? `${nf(n)} of ${nf(s.rows.length)} ${NOUN1(c, n)}` : `${nf(sp.g ? n : Math.min(s.shown, n - frN) + frN)} of ${nf(s.rows.length)} ${NOUN1(c, s.rows.length)}`;
-  return `<div class="dt-tbl${s.sel.size ? ' has-sel' : ''}"><div class="dt-ncrow">${newColHtml(id, s)}</div>${fxs}${Z.f.slot()}</div>
+  return `<div class="dt-tbl${s.sel.size ? ' has-sel' : ''}"><div class="dt-ncrow">${newColHtml(id, s)}</div>${Z.f.askLine(s)}${fxs}${Z.f.slot()}</div>
   ${footSave(id, s)}<div class="dt-foot"><span class="dt-cnt">${cnt}</span><span class="dt-more">${more}</span>${tot}</div>`;
 }
 
@@ -226,7 +226,7 @@ function savedLine(id: string, s: TState) {
 function bulkBar(id: string, s: TState) {
   const c = TB(id), n = s.sel.size; if (!n) return '';
   const ask = V.ctx.askAgent ? `<input data-a="bulk" type="text" value="${E(s.bdraft)}" placeholder="Tell an agent what to do with these" aria-label="Tell an agent what to do with the selected ${E(c.noun)}"><button class="dt-go on" data-a="bsend" aria-label="Ask">${UP}</button>` : '';
-  return `<div class="dt-bulk" role="region" aria-label="Selected rows"><span class="dt-bn"><b>${nf(n)}</b> selected</span>${ask}<button class="dt-bc" data-a="bclear">Clear</button></div>`;
+  return `<div class="dt-bulk" role="region" aria-label="Selected rows"><span class="dt-bn"><b>${nf(n)}</b> selected</span>${s.askDel ? "" : ask}${Z.f.pickedButtons(id, s)}${s.askDel ? "" : '<button class="dt-bc" data-a="bclear">Clear</button>'}</div>`;
 }
 
 function heldPanel(s: TState) {
@@ -244,7 +244,7 @@ function tableView(o: Opts) {
   const id = TB(o.id) ? o.id : firstId(), s = TS(id), sp = SP(s), rows = view(id, s);
   V.MENU_CTX = { id, sp };
   const body = s.view === 'board' && TB(id).board ? boardHtml(id, s, rows) : s.view === 'cards' ? cardsHtml(id, s, rows) : tableHtml(id, s, rows);
-  return `<div class="dt-pane">${head(id, s, o)}${heldPanel(s)}${addField(id, s)}${downBanner(id, s)}${toolbar(id, s)}${where(id, s)}${isTableKind(s) ? srcLine(id, s, sp) : ''}${viewLine(id, s, sp, rows.length)}${savedLine(id, s)}${confBar(s)}
+  return `<div class="dt-pane">${head(id, s, o)}${heldPanel(s)}${addField(id, s)}${downBanner(id, s)}${toolbar(id, s)}${where(id, s)}${isTableKind(s) ? srcLine(id, s, sp) : ''}${viewLine(id, s, sp, rows.length)}${s.note ? Z.f.jobLine(s) : savedLine(id, s)}${confBar(s)}
   <div class="dt-body">${body}</div>${bulkBar(id, s)}</div>`;
 }
   Object.assign(Z.f, { posOf, blkMulti, setBlock, ensureHist, applyOps, undoLast, startEdit, cancelEdit, commitEdit, finishEdit, newRowObj, addRow, doPaste, agentEdit, whenWord, hist, colSource, newColHtml, footSave, confBar, cardHtml, addColumn, effCols, tableHtml, boardHtml, noteCards, cardsHtml, savedLine, bulkBar, heldPanel, addField, tableView });

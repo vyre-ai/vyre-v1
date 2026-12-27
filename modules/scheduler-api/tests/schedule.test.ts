@@ -538,3 +538,12 @@ test("a schedule an agent made for nobody is its own: Bob asking that agent list
   );
   assert.equal((await h.call("scheduler.list", {}, nobody)).total, 1, "the agent's own turn for nobody");
 });
+
+test("a repeat key is the sender's own: a second person with the same key gets their own schedule, never the first one's", async () => {
+  const h = harness();
+  const one = await h.call("scheduler.schedule", newSchedule({ idempotencyKey: "same" }), alice);
+  const two = await h.call("scheduler.schedule", newSchedule({ idempotencyKey: "same" }), bob);
+  assert.notEqual(two.scheduleId, one.scheduleId);
+  assert.equal((await h.call("scheduler.get", { scheduleId: two.scheduleId }, bob)).schedule.principal, bob.id);
+  assert.deepEqual(await h.call("scheduler.schedule", newSchedule({ idempotencyKey: "same" }), bob), two);
+});

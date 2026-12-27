@@ -299,4 +299,4 @@ const ok = (): { ok: true } => ({ ok: true });
 const ACTS = ["add-column", "add-row", "dnc-add", "edit-cells", "move-table", "note", "restore", "retry", "save-view"];
 
 /** What the harness and the tests use: every query, and every action answering `{ ok: true }`. */
-export const sample: SampleSet = { ...answers, ...Object.fromEntries(ACTS.map((a) => ["data." + a, ok])) };
+export const sample: SampleSet = { ...answers, ...Object.fromEntries(ACTS.map((a) => ["data." + a, ok])), "data.export": () => ({ fileId: "fil_export" }), "data.delete-row": ok, "data.restore-row": ok, "data.column-check": () => ({ previewToken: "t", confirm: ["i0"], rows: 3, why: "" }), "data.column-remove": ok, "data.column-rename": ok, "data.column-restore": ok };

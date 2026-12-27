@@ -47,7 +47,63 @@ test("an API turn that asks a question parks on its block and makes no further m
   assert.equal(engine.release("blk_1"), true);
   assert.equal(engine.release("blk_1"), false, "once");
   assert.deepEqual(engine.waiting("T"), []);
+  assert.equal(turn?.state, "completed", "the turn that asked is over: nothing else will ever end it");
+  assert.notEqual(turn?.endedAt, null);
 });
+
+test("an answered question is told as the end of its turn, once", async () => {
+  const p = scriptedProvider({ script: [ask, { type: "done" }] });
+  const engine = createTurnEngine({ holder: "host:s", openSession: p.openSession, callTool: asked });
+  const told: string[] = [];
+  engine.subscribe((e) => {
+    if (e.type === "turn.waiting" || e.type === "turn.resumed") told.push(e.type);
+  });
+  engine.openThread(thread());
+  engine.receive({ threadId: "T", author: person, body: "file it" });
+  await engine.idle("T");
+  assert.deepEqual(told, ["turn.waiting"], "it still waits: nobody answered");
+  engine.release("blk_1");
+  engine.release("blk_1");
+  assert.deepEqual(told, ["turn.waiting", "turn.resumed"]);
+});
+
+for (const when of ["while the question is still being asked", "while the session closes"])
+  test(`an answer that comes ${when} ends the turn too`, async () => {
+    const p = scriptedProvider({ script: [ask, { type: "done" }] });
+    let engine!: ReturnType<typeof createTurnEngine>;
+    const early = when.includes("asked");
+    engine = createTurnEngine({
+      holder: "host:s",
+      openSession: async (o) => {
+        const s = await p.openSession(o);
+        return {
+          ...s,
+          send: s.send.bind(s),
+          sendToolResult: s.sendToolResult.bind(s),
+          inject: s.inject.bind(s),
+          cancel: s.cancel.bind(s),
+          close: async () => {
+            if (!early) engine.release("blk_1");
+            await s.close();
+          },
+        };
+      },
+      callTool: toolRunnerFrom(async () => {
+        if (early) engine.release("blk_1");
+        return { kind: "result", result: { ok: true, content: {} }, parkOn: { blockId: "blk_1" } };
+      }),
+    });
+    const told: string[] = [];
+    engine.subscribe((e) => {
+      if (e.type === "turn.waiting" || e.type === "turn.resumed") told.push(e.type);
+    });
+    engine.openThread(thread());
+    engine.receive({ threadId: "T", author: person, body: "file it" });
+    await engine.idle("T");
+    assert.equal(engine.turns("T")[0]?.state, "completed");
+    assert.deepEqual(told, ["turn.waiting", "turn.resumed"], "in this order: the record closes last");
+    assert.deepEqual(engine.waiting("T"), []);
+  });
 
 test("a turn stopped after it asked takes the question back; a turn that parked does not", async () => {
   const left: Array<{ turnId: string; blocks: readonly string[] }> = [];

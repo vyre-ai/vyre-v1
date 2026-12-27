@@ -2261,7 +2261,7 @@ export default defineManifest({
         out: { thread: threadRow, depth: t.int() },
         on: ["thread", "/threadId"],
         level: "use",
-        emits: ["agent.handoff", "thread.started", "message.received", "thread.unarchived"],
+        emits: ["agent.handoff", "thread.started", "message.received", "thread.unarchived", "thread.updated", "thread.erased", "channel.member_removed"],
         tool: "chats",
         mcpName: "handoff",
         errors: ["validation.precondition_failed", "permission.no_grant"],
@@ -2657,6 +2657,16 @@ export default defineManifest({
       agent: false,
       errors: ["validation.not_found", "permission.no_grant"],
     }),
+    write("chat.own_thread", "The engine only: before the agent's first real act for words typed on Home, open the job's own thread, or say that it stays in the main chat", {
+      in: { ...threadT, messageId: id.message, stay: t.opt(t.bool()) },
+      out: { where: t.enm("thread", "here", "gone"), jobThreadId: t.opt(id.thread) },
+      on: ["thread", "/threadId"],
+      level: "use",
+      agent: false,
+      idem: "natural",
+      emits: ["thread.started", "message.received"],
+      errors: ["permission.no_grant"],
+    }),
     write("chat.transcript.summarize", "Refresh the rolling summary on a cheap model in the background", {
       in: threadT,
       out: { upToIdx: t.int() },
@@ -2918,6 +2928,12 @@ export default defineManifest({
         job: t.opt(t.bool()),
         copy: t.opt(t.bool()),
         typed: t.opt(t.bool()),
+        // typed on Home to the person's own agent: a job among such words gets a thread of its own
+        home: t.opt(t.bool()),
+        // typed in the person's main chat with an agent, on Home or in the chat itself: a stop said there also counts for the jobs just typed there
+        main: t.opt(t.bool()),
+        // the person's words in the thread of their job: the words on Home they are
+        jobOf: t.opt(t.obj({ threadId: id.thread, messageId: id.message })),
         // an option an agent offered, pressed by a person: it orders nothing and ends the orders before it
         pressed: t.opt(t.bool()),
         poke: t.opt(t.obj({ agentId: id.agent, by: id.user, outside: t.opt(t.bool()) })),

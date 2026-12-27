@@ -201,6 +201,12 @@
 .v2-room .rm-foot > .rm-asks { max-width: none; max-height: 60dvh; margin: 0 -16px; padding: 0 16px; overflow-y: auto; overscroll-behavior: contain; }
 .v2-room .rm-asks > .askc { max-width: 760px; margin-left: auto; margin-right: auto; }
 :is(.v2-room, [data-askcard], [data-asklinks]) .askc { display: flex; gap: 12px; margin-bottom: 10px; padding: 14px 16px; border-radius: 16px; background: var(--main); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--amber) 45%, transparent), 0 8px 26px color-mix(in srgb, var(--ink) 8%, transparent); font-size: 14.5px; line-height: 1.45; }
+/* a job made in the chat: the same card, quiet once it is on */
+:is(.v2-room, [data-askcard]) .askc.job { max-width: 760px; }
+:is(.v2-room, [data-askcard]) .askc.job.set { box-shadow: inset 0 0 0 1px var(--line2); }
+:is(.v2-room, [data-askcard]) .askc .jb { display: block; white-space: pre-line; }
+:is(.v2-room, [data-askcard]) .askc .js { display: block; margin-top: 6px; color: var(--ink); }
+:is(.v2-room, [data-askcard]) .askc .jic { flex: none; width: 28px; color: var(--ink3); }
 :is(.v2-room, [data-askcard], [data-asklinks]) .askc > div { min-width: 0; }
 :is(.v2-room, [data-askcard], [data-asklinks]) .askc b { display: block; font-weight: 600; overflow-wrap: anywhere; }
 :is(.v2-room, [data-askcard], [data-asklinks]) .askc span { color: var(--ink2); font-size: 13.5px; overflow-wrap: anywhere; }

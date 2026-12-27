@@ -934,7 +934,13 @@ test("a fact the person marks as for them only is kept in their own layer in any
         s.noted.push(b);
         return { posted: true };
       },
-      "chat.messages.list": () => ({ messages: [{ messageId: "msg_p", author: person(MAYA), body: said }] }),
+      // an automation's later line, in Maya's name but written by an agent, does not take her words' place
+      "chat.messages.list": () => ({
+        messages: [
+          { messageId: "msg_p", author: person(MAYA), body: said },
+          { messageId: "msg_q", author: person(MAYA), body: "The list has 3 lines.", filledBy: AGENT },
+        ],
+      }),
     },
   });
   (agent.ctx as { thread?: string }).thread = "thr_chan";

@@ -49,6 +49,8 @@
 .v2-welcome .floor .lay{position:absolute;inset:0}
 .v2-welcome .under .lay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;transform:translateY(8px)}
 .v2-welcome .lay.on{opacity:1;visibility:visible;pointer-events:auto;transform:none}
+/* the words under a door hang into this place: only what is drawn in it takes a press, never its empty room */
+.v2-welcome .under,.v2-welcome .under .lay.on{pointer-events:none}.v2-welcome .under .lay.on>*{pointer-events:auto}
 
 /* what each step does to the line */
 .v2-welcome:is([data-step=wait],[data-step=door],[data-step=you],[data-step=key],[data-step=license]){--c:var(--line2)}

@@ -4,6 +4,8 @@ import { fromSaved } from "../saved.ts";
 import { shape } from "../shape.ts";
 import type { Surface, SurfaceCtx } from "../surface.ts";
 import { mountJoin } from "./join.ts";
+import { troubleOf } from "../room/again.ts";
+import { POLL_MS } from "../room/watches.ts";
 import { listHtml } from "./list.ts";
 import { loadEveryone, loadSheet, readModels } from "./model.ts";
 import { agentShape, fromDevice } from "./device-first.ts";
@@ -86,6 +88,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
   function draw(): void {
     if (gone) return;
     el.dataset["theme"] = ctx.theme;
+    el.classList[ctx.ownBox ? "add" : "remove"]("own-box");
     if (child) return;
     const spot = (x: HTMLElement): string => ["a", "k", "id", "i"].map((k) => x.dataset[k] ?? "").join("|");
     const active = el.ownerDocument.activeElement as HTMLElement | null;
@@ -110,6 +113,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
     if (!everyone || child) return;
     el.innerHTML = "<div></div>"; // standard-ok: an empty box for the child screen
     el.dataset["theme"] = ctx.theme;
+    el.classList[ctx.ownBox ? "add" : "remove"]("own-box");
     const box = el.firstElementChild as HTMLElement;
     const members = everyone.members;
     child =
@@ -130,11 +134,10 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
     draw();
   }
 
-  /** `quiet`: read again behind a page that already shows the team, so a read that fails leaves it as it is */
+  /** `quiet`: read again behind what the page shows: a read that fails leaves the team as it is, and "could not be read" stands until one comes through */
   async function load(quiet = false): Promise<void> {
     const g = ++gen;
-    failed = false;
-    if (!quiet) void early(g);
+    if (!quiet) (failed = false), void early(g);
     if (!everyone) {
       const was = await fromSaved(ctx.data, loadEveryone);
       if (g !== gen) return;
@@ -150,7 +153,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
       if (g !== gen) return;
       everyone = all;
       tell();
-      if (at === "new" || at === "join") return childScreen();
+      if (at === "new" || at === "join") return (failed = false), childScreen();
       // an agent taken away leaves the list, so its page is never read and its refusal never heard: ask once, and the refused reads leave the device
       if (at && !isAgent() && !person()) void ctx.data.peek?.("team.profile", { id: at }).then((kept) => (kept ? loadSheet(ctx.data, at) : null)).catch(() => null); // standard-ok: the answer is for the saved copy, not the screen
       if (at && isAgent()) {
@@ -160,11 +163,13 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
         sheet = s;
         if (tab === "work") openWork();
       }
+      failed = false;
       draw();
-    } catch {
-      if (g !== gen || quiet) return;
-      failed = true;
-      draw();
+    } catch (e) {
+      if (g !== gen || (quiet && everyone && !failed)) return;
+      if (!failed) (failed = true), draw();
+      // the line was down: the page reads again by itself until Vyre answers
+      if (troubleOf(e, "page") !== null) ctx.later(POLL_MS, () => void (g === gen && load(true)));
     }
   }
 

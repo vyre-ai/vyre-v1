@@ -346,3 +346,16 @@ test("cancel: closes an open wait once, with its reason; an unknown wait is refu
   );
   assert.equal((await h.call("scheduler.status", {}, alice)).openWaits, 0);
 });
+
+test("a repeat key is the sender's own: another sender with the same key gets their own wait, never the first one's", async () => {
+  const h = harness();
+  const on = { event: "record.updated" };
+  const mine = { runId: runId(1), on, idempotencyKey: "same" };
+  const theirs = { runId: runId(2), on, idempotencyKey: "same" };
+  const other = { ...host, id: "svc_other" };
+  const one = await h.call("scheduler.waits.register", mine, host);
+  const two = await h.call("scheduler.waits.register", theirs, other);
+  assert.notEqual(two.waitId, one.waitId);
+  assert.deepEqual(await h.call("scheduler.waits.register", theirs, other), two);
+  assert.equal((await h.call("scheduler.waits.list", {}, host)).total, 2);
+});

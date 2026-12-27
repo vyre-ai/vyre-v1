@@ -87,7 +87,7 @@ export function mountNew(box: HTMLElement, ctx: SurfaceCtx, o: { members: readon
   }
 
   function first(): string {
-    // the bar is where they are described; a phone has none over this page, so it has a box of its own
+    // the bar is where they are described; on a phone and beside a chat there is none over this page, so it has a box of its own
     const form = `<form class="nf ph"><input class="need nm3" value="${esc(kept)}" placeholder="A new hire who..." aria-label="Who is joining" enterkeyhint="send" autocomplete="off">${error || busy ? "" : `<button class="b1">Next</button>`}</form>`;
     const asked = (error || busy) && kept ? `<blockquote class="qte">${esc(kept)}</blockquote>` : "";
     const retry = error ? `<button class="b1" data-a="retry">Try again</button>` : "";

@@ -10,7 +10,7 @@ export interface SendHost {
   ctx(): SurfaceCtx;
   view(): string;
   /** Put the words back in the box (or leave them) and say why nothing was sent. */
-  failed(text: string, why: string): void;
+  failed(text: string, why: string, cause?: unknown): void;
   /** who is signed in: only their own unsent words are ever sent again */
   me?(): string;
   /** how many messages of theirs in the chat on screen already say this */
@@ -72,6 +72,14 @@ export function catchUp(h: SendHost): string {
 const NOT_SENT = 'Not sent. Try again.';
 const NO_LEAD = 'No agent leads this project yet. Pick one on a computer.';
 const why = (e: unknown): string => (e as { sentence?: string } | null)?.sentence ?? NOT_SENT;
+
+/** The project's main chat, as an address of the phone's chat screen. A read that fails says why. */
+export async function mainChat(ctx: SurfaceCtx, projectId: string): Promise<string> {
+  const record = (await ctx.data.get('phone.record', { projectId })) as { channelId?: string } | null;
+  const channel = record?.channelId ? ((await ctx.data.get('phone.channel', { channelId: record.channelId })) as { thread?: string } | null) : null;
+  if (!channel?.thread) throw new Error('no main chat');
+  return `${projectId}:${channel.thread}`;
+}
 
 /** A chat in a project is with the agent that leads it, asked for the way the computer asks. */
 export async function newProjectChat(ctx: SurfaceCtx, id: string): Promise<string> {
@@ -177,6 +185,11 @@ export async function openHit(h: SendHost, hit: { kind?: unknown; id?: unknown }
       if (here(h)) ctx.onOpen({ kind: 'chat', id: chat.threadId });
       return;
     }
+    if (hit.kind === 'project') {
+      const chat = await mainChat(ctx, id);
+      if (here(h)) ctx.onOpen({ kind: 'thread', id: chat });
+      return;
+    }
     const person = hit.kind === 'person';
     // an agent has one main chat with you, and every door opens it
     const made = (await (person ? ctx.data.act('phone.chatStart', { personId: id, key: `phone:open:${id}:${ctx.now()}` }) : ctx.data.act('phone.chatMain', { agentId: id }))) as { threadId?: string } | null;
@@ -184,6 +197,6 @@ export async function openHit(h: SendHost, hit: { kind?: unknown; id?: unknown }
     if (here(h)) ctx.onOpen({ kind: 'chat', id: made.threadId });
   } catch (e) {
     if (!here(h)) return;
-    h.failed('', why(e) === NOT_SENT ? 'This could not be opened. Try again.' : why(e));
+    h.failed('', why(e) === NOT_SENT ? 'This could not be opened. Try again.' : why(e), e);
   }
 }

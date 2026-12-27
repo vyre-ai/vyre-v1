@@ -361,3 +361,7 @@ test("what lies in a folder, also what the caller may not open, is told only to 
   for (const call of ["files.lies_in", "sites.uses_folders", "mounts.uses_folders", "git.uses_folders"])
     assert.deepEqual(MODULE_PATH_CALL[call], ["host.hook.periodic.projects.folder_backfill"], call);
 });
+
+test("how many turns each agent has open is told only to the job that puts the Working sign right", () => {
+  assert.deepEqual(MODULE_PATH_CALL["engine.open_turns"], ["host.hook.periodic.agents.working_count"]);
+});

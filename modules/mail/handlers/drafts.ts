@@ -24,6 +24,7 @@ import {
 } from "../projections.ts";
 import type { MailCtx, Party, Row } from "../projections.ts";
 import { draftRead, htmlAsWords, mustBeAsRead, stampOf, wordsAsHtml } from "./draft-read.ts";
+import { ownKey } from "../../../lib/own-key.ts";
 
 export interface DraftIn {
   mailboxId: string;
@@ -105,7 +106,7 @@ export async function draft(ctx: MailCtx, input: DraftIn): Promise<DraftOut> {
   if (!box) missing(ctx, "Mailbox does not exist.");
 
   const prior = strOrNull(
-    first(ctx.db.all(`SELECT "refId" FROM mail_idem WHERE "idemKey" = ? AND kind = ?`, input.idempotencyKey, "draft")),
+    first(ctx.db.all(`SELECT "refId" FROM mail_idem WHERE "idemKey" = ? AND kind = ?`, ownKey(ctx, input.idempotencyKey), "draft")),
     "refId",
   );
   if (prior) return { ...answer(ctx, prior), stamp: await stampOf(draftRead(ctx.db, prior)) };
@@ -286,7 +287,7 @@ export async function draft(ctx: MailCtx, input: DraftIn): Promise<DraftOut> {
   }
   ctx.db.run(
     `INSERT OR IGNORE INTO mail_idem ("idemKey", kind, "refId") VALUES (?, ?, ?)`,
-    input.idempotencyKey,
+    ownKey(ctx, input.idempotencyKey),
     "draft",
     draftId,
   );

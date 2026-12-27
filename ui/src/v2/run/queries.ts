@@ -1,3 +1,5 @@
+import type { CapMap } from '../../../../generated/types.ts';
+import type { EditField } from './step-edit.ts';
 // Every read and every action of the Automations surface, as typed names. The sample provider and the live provider both answer exactly these.
 import type { Board, HistRow, Loop, Step, Steps, Tick } from './types.ts';
 
@@ -10,6 +12,42 @@ export interface PastRun {
   waitReason?: string;
 }
 
+/** One step of one run, as the step log holds it (the last try of it). */
+export interface RunStep {
+  step: string;
+  state: 'pending' | 'running' | 'succeeded' | 'failed' | 'skipped' | 'waiting' | 'stopped';
+  /** Why it stopped, in the product's words. */
+  why?: string;
+}
+export interface RunDetail {
+  status: string;
+  waitReason?: string;
+  summary?: string;
+  test: boolean;
+  /** The run read something this person may not see: reasons are left out. */
+  closed: boolean;
+  steps: RunStep[];
+}
+/** What one step was given and what it answered. */
+export interface StepIo {
+  input?: unknown;
+  output?: unknown;
+  hidden: number;
+  truncated: boolean;
+}
+
+/** One step's fields, with the definition they are saved into and what a write must say it read. */
+export interface StepForm {
+  title: string;
+  /** What the step is called when its author gave it no name. */
+  kindWords: string;
+  fields: EditField[];
+  definition: Definition;
+  version: number;
+  rev?: number;
+}
+export type Definition = CapMap['automations.get']['out']['automation']['definition'];
+
 export interface Queries {
   /** Everything the board, a project and an automation page draw: the groups, the automations with their steps and last runs, the agents, and any standing trouble. */
   'run.board': { in: { state?: string[] }; out: Board };
@@ -17,10 +55,13 @@ export interface Queries {
   'run.agents': { in: Record<string, never>; out: { agents: Array<{ id: string; name: string; assistantOf?: string }> } };
   'run.reads': { in: { id: string }; out: { reads: string[] } };
   /** A kept automation's own steps and past runs, newest first. The board does not carry them. */
-  'run.steps': { in: { id: string }; out: { steps: Step[] } };
+  'run.steps': { in: { id: string }; out: { steps: Step[]; canEdit: boolean; rev?: number; stale?: boolean } };
+  'run.stepForm': { in: { id: string; step: string }; out: StepForm };
   'run.runs': { in: { id: string }; out: { runs: PastRun[] } };
   /** How far a test run is, and what each step it reached came to (by the step's id). */
   'run.testSteps': { in: { runId: string }; out: TestRun };
+  'run.one': { in: { runId: string }; out: RunDetail };
+  'run.io': { in: { runId: string; step: string }; out: StepIo };
   'run.blocked': { in: { id: string }; out: { line: string; ai: boolean } | null };
 }
 
@@ -43,6 +84,13 @@ export interface Actions {
   'run.sendTest': { in: { id: string }; out: { line: string } };
   /** Retry a failed run, or an automation that stopped. */
   'run.retry': { in: { id: string }; out: { tick?: Tick; hist?: HistRow; line: string } };
+  /** Run a past run again, from the start, with the steps as they are now. */
+  'run.again': { in: { id: string; runId: string }; out: { runId: string } };
+  /** Save a change to a step. An automation that is on keeps it as a draft; one that is off has it at once. */
+  'run.saveStep': { in: { id: string; definition: Definition; expectedVersion?: number; expectedRev?: number }; out: { ok: true } };
+  'run.goLive': { in: { id: string; rev?: number }; out: { ok: true } };
+  'run.dropDraft': { in: { id: string }; out: { ok: true } };
+  'run.stopRun': { in: { runId: string }; out: { ok: true } };
   /** Run an automation on another AI account when one is full. */
   'run.switch': { in: { id: string; to: string }; out: { ok: true } };
   /** One of the three things a waiting block can do: raise a budget, stop, run now. */

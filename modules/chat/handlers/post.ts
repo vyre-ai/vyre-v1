@@ -1,6 +1,8 @@
 // chat.post and the delivery every message shares (spec 2.5, 3.2, 4.6; ARCH 6.1, 7.2).
 //   One message in a thread or channel, numbered by the thread (gap-free), with its hop depth, its blocks and its mentions. The turn engine reads message.received (ids and counts only, never the
 //   text) and routes to the lead agent or the @mentioned agents; this module does not start turns. People get message.mentioned, message.direct and thread.replied.
+import { readAgentLine } from "../../../lib/run-origin.ts";
+import { backAndForth, roundOf } from "./back-and-forth.ts";
 import { broughtBack } from "./channel-agent-out.ts";
 import { sealCards } from "./record-cards.ts";
 import {
@@ -31,6 +33,9 @@ import { isGoAhead } from "../../../lib/asked.ts";
 import { PICKED, isOffered } from "../../../lib/choices.ts";
 import { HOST_SERVICE, isHostService, isTenantService, isTrustedService } from "../../../lib/trust.ts";
 import { asPerson, canSpeak, carriesAnswer, mayAskInChat, peopleIn, rootOf, seesSpace } from "./may-read.ts";
+import { markHomeOrder } from "./home-order.ts";
+import { homeResult } from "./home-result.ts";
+import { maySayItsName, referenceLine } from "./continue.ts";
 import type { ChatCtx, MessageRec, ThreadRec } from "../projections.ts";
 import { unarchiveForMention } from "./archive-state.ts";
 import { writersAssistantWhenNobodyLeads } from "./no-lead.ts";
@@ -226,10 +231,22 @@ export function deliver(
     pressed?: boolean;
     /** A line the system leaves in a person's name (a connect card's answer): never the person's typed words, whatever the call's origin. */
     quiet?: boolean;
+    /** The person's own words from Home, put into the thread of their job by Vyre (own-thread.ts): typed there, so typed here. */
+    fromHome?: { threadId: string; messageId: string };
   } = {},
 ): void {
   // a line Vyre writes itself wakes an agent only when it was made to: it names one, or it is a job's
   const forReading = opts.copy === true || (m.kind === "system" && mentions.length === 0 && opts.job !== true && opts.poke === undefined);
+  const typed =
+    author.kind === "person" &&
+    (ctx.origin === "user" || ctx.origin === "sync") &&
+    opts.poke === undefined &&
+    opts.quiet !== true &&
+    m.kind !== "system" &&
+    m.kind !== "quiet" &&
+    (ctx.depth === 0 || saidOnHome(ctx) || opts.answered === true);
+  // typed on Home: if the agent has to act on it, the job gets a thread of its own
+  const home = typed && opts.pressed !== true && saidOnHome(ctx) && markHomeOrder(ctx, thread, m, mentions);
   ctx.emit("message.received", thread.id, {
     messageId: m.id,
     threadId: thread.id,
@@ -250,17 +267,10 @@ export function deliver(
       ? { actingFor: ctx.actingFor }
       : {}),
     // a person typed this: not a line Vyre writes itself (system, quiet), whoever's press led to it, and not a line a module or the server posted in their name. Only these words can ask for an outward act (chat design, hole 3)
-    ...(author.kind === "person" &&
-    (ctx.origin === "user" || ctx.origin === "sync") &&
-    opts.poke === undefined &&
-    opts.quiet !== true &&
-    m.kind !== "system" &&
-    m.kind !== "quiet" &&
-    (ctx.depth === 0 || saidOnHome(ctx) || opts.answered === true)
-      ? opts.pressed === true
-        ? { pressed: true }
-        : { typed: true }
-      : {}),
+    ...(opts.fromHome || typed ? (opts.pressed === true ? { pressed: true } : { typed: true }) : {}),
+    ...(home ? { home: true } : {}),
+    ...(typed && isMainChat(ctx.db, thread) ? { main: true } : {}),
+    ...(opts.fromHome ? { jobOf: opts.fromHome } : {}),
     // a poke starts a turn for that agent now (threads.poke); its line is never the person's own typed request
     ...(opts.poke ? { poke: opts.poke } : {}),
   });
@@ -422,20 +432,37 @@ export async function post(ctx: ChatCtx, input: PostInput) {
       raise(ctx, "validation.bad_input", "The message you reply to is not in this chat.");
   }
 
+  // the engine's key for an agent's answer ends in the turn that wrote it (host/src/seams/engine.ts)
+  const turn = author.kind === "agent" ? /^brg-.+-(trn_[A-Za-z0-9_]+)$/.exec(input.idempotencyKey ?? "")?.[1] : undefined;
+
   // Hops: an agent answering another agent is one hop further from the last person who spoke; a person's message starts again at 0. A Job's line (a helper's or a teammate's
   // result) is posted whatever the budget says, so the work lands, but it carries the next hop: the lead's answer to it parks at the limit (owner ruling, 3 Nov 2026).
+  // A line an automation posts counts too when an agent was behind its Run: the person is its author, and they did not write it. It never goes past the limit, and in a chat
+  // with no agent there is nothing to count.
   let depth = 0;
-  // the answer that uses up the last hop: nothing more runs until a person writes, and it says so itself
+  // the line that uses up the last hop: nothing more runs until a person writes, and it says so itself
   let last: number | undefined;
   const job = author.kind === "agent" && isJobResult(ctx, thread, author.id, blocks);
+  const agentLine = author.kind === "person" ? readAgentLine(input.idempotencyKey) : null;
+  const anAgentHears = mentions.some((m) => m.kind === "agent") || agentsOf(ctx.db, thread.id).length > 0 || agentsOf(ctx.db, rootOf(ctx, thread).id).length > 0;
   if (job) {
-    const prev = lastMessage(ctx.db, thread.id);
-    depth = prev && refOf(prev.author).kind === "agent" ? prev.depth + 1 : 1;
+    depth = (lastMessage(ctx.db, thread.id)?.depth ?? 0) + 1;
+  } else if (agentLine && anAgentHears) {
+    const limit = await hopLimit(ctx);
+    depth = Math.min(roundOf(ctx.db, agentLine.from ?? thread.id) + 1, limit);
+    if ((lastMessage(ctx.db, thread.id)?.depth ?? 0) < limit && depth >= limit) last = limit;
   } else if (author.kind === "agent") {
     const prev = replyTo ?? lastMessage(ctx.db, thread.id);
-    if (prev && refOf(prev.author).kind === "agent") depth = prev.author === author.id ? prev.depth : prev.depth + 1;
+    const counting = !!prev && (refOf(prev.author).kind === "agent" || prev.depth > 0);
+    // The further messages of one turn are the same answer. The same agent in a new turn is a new one, but only once agents have gone back and forth (two whose answers cross each posted twice
+    // in a row, past the limit). An agent carrying on alone, or on a routine, is not counted for coming back, and that rule never refuses an answer by itself: it stops at the limit.
+    const again = !!prev && input.via === undefined && prev.turn !== undefined && turn !== undefined && prev.turn !== turn && backAndForth(ctx.db, thread.id) && prev.depth < (await hopLimit(ctx));
+    const sameAnswer = prev?.author === author.id && !again;
+    if (counting) depth = sameAnswer ? prev.depth : prev.depth + 1;
     if (depth >= 1) {
       const limit = await hopLimit(ctx);
+      // a job's line never costs an agent its answer: the answer lands, at the limit, and starts nobody
+      if (prev && refOf(prev.author).kind !== "agent") depth = Math.min(depth, limit);
       if (depth === limit && prev && depth > prev.depth) last = limit;
       if (depth > limit)
         raise(
@@ -472,15 +499,15 @@ export async function post(ctx: ChatCtx, input: PostInput) {
     if (spokenTo) mentions.push(spokenTo);
   }
 
-  // a project chat nobody leads: the message goes to the writer's own Assistant instead of nowhere
-  if (!outsider) {
+  // an agent filled this in through an automation: the message says so, because its author line names somebody else
+  const filled = author.kind !== "agent" && ctx.byAgent !== undefined ? { filledBy: ctx.byAgent } : {};
+
+  // a project chat nobody leads: the message goes to the writer's own Assistant instead of nowhere. What an agent put into an automation asks nobody.
+  if (!outsider && !("filledBy" in filled)) {
     const replyToPerson = replyTo && refOf(replyTo.author).kind === "person" ? replyTo.author : undefined;
     const stand = await writersAssistantWhenNobodyLeads(ctx, thread, { text: body, mentions, replyToPerson });
     if (stand) mentions.push(stand);
   }
-
-  // an agent filled this in through an automation: the message says so, because its author line names somebody else
-  const filled = author.kind !== "agent" && ctx.byAgent !== undefined ? { filledBy: ctx.byAgent } : {};
 
   const posted = together(ctx, () => {
     const already = once.made();
@@ -493,6 +520,7 @@ export async function post(ctx: ChatCtx, input: PostInput) {
       blocks: last === undefined ? blocks : [...blocks, { type: "turn_status", v: 1, id: mintId("blk", ctx.now()), data: { state: "note", text: `The agents stopped after ${last} answers in a row. They go on when you write.` } }],
       ...(input.replyTo !== undefined ? { replyTo: input.replyTo } : {}),
       ...(input.via ? { via: { routineOwner: input.via.routineOwner } } : {}),
+      ...(turn !== undefined ? { turn } : {}),
       ...(author.kind === "agent" && ctx.actingFor !== undefined && !ctx.sharedKey ? { paidBy: ctx.actingFor } : {}),
       // whose turn it was, whoever paid: the saved steps of the reply are theirs to read whole (F51)
       ...(author.kind === "agent" && ctx.actingFor?.startsWith("usr_") ? { askedBy: ctx.actingFor } : {}),
@@ -517,6 +545,8 @@ export async function post(ctx: ChatCtx, input: PostInput) {
         nobodyHere: agentsOf(ctx.db, thread.id).length === 0 && agentsOf(ctx.db, rootOf(ctx, thread).id).length === 0,
       },
     );
+    const ended = author.kind === "agent" ? homeResult(ctx, thread, m, maySayItsName) : undefined;
+    if (ended) referenceLine(ctx, ended.main, ended.words, { thread, lead: ended.lead });
     // "Also post to the chat" from a thread: the same words in the chat the thread hangs in, marked as coming from the thread, so the main chat reads the outcome and not the work. It is a copy, not a message to answer.
     const root =
       input.alsoToChat === true && thread.kind === "thread" && thread.parentThreadId !== undefined
@@ -538,7 +568,8 @@ export async function post(ctx: ChatCtx, input: PostInput) {
           },
         ],
         ...filled,
-        depth: 0,
+        // the copy of an agent's answer counts as that answer: at 0 it would start the count of answers in a row again
+        depth,
       });
       deliver(ctx, root, copy, [], { kind: author.kind, id: author.id }, { notify: false, copy: true });
     }

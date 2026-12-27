@@ -49,6 +49,8 @@ export interface HostDeps {
   putBlob?: SurfaceCtx["putBlob"];
   /** The way into the old screens. Absent on sample data. */
   older?: SurfaceCtx["older"];
+  /** See SurfaceCtx.may. */
+  may?: SurfaceCtx["may"];
   /** Told when the state changes (the component draws the failure line). */
   onState?(state: HostState, error: string | null): void;
   /** See SurfaceCtx.voiceSetup. */
@@ -99,6 +101,7 @@ export function createSurfaceHost(deps: HostDeps, first: HostInput): HostControl
       putBlob: deps.putBlob,
       copy,
       older: deps.older,
+      may: deps.may,
       mountSurface: createMountSurface({
         registry: deps.registry,
         clock: input.clock,
@@ -109,6 +112,7 @@ export function createSurfaceHost(deps: HostDeps, first: HostInput): HostControl
         putBlob: deps.putBlob,
         copy,
         older: deps.older,
+        may: deps.may,
       }),
       onAction: (a) => input.onAction?.(a),
       onOpen: (t) => input.onOpen?.(t),

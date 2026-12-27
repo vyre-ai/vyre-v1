@@ -1064,8 +1064,10 @@ async function run(raw) {
     await askHold(holdLine);
     return;
   }
-  if (first === "slow") {
-    await slow(prompt.trim());
+  // also as the last line: a second agent in a chat gets what was said before in front of it
+  const slowLast = /^slow\s+\d+\s+\d+$/.test(lastLine);
+  if (first === "slow" || slowLast) {
+    await slow(slowLast ? lastLine : prompt.trim());
     return;
   }
   if (first === "steps") {

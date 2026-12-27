@@ -191,3 +191,6 @@ export function parse(txt: string): Understood | null {
     uses: 'The web',
   };
 }
+
+/** A step's field name as words: "webAddress" is "web address". The field's own word stays (a mail has a subject, not an "item"). */
+export const fieldWords = (name: string): string => name.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_+/g, ' ').toLowerCase().replace(/\bur[li]\b/g, 'address');

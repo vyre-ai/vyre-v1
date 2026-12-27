@@ -184,6 +184,7 @@ html[data-vf-still] .v2-settings *,.v2-settings.still *{animation:none!important
 .vs-h:where(.v2-settings,.v2-settings *){margin:0 0 14px;font-size:14px;font-weight:600;color:var(--ink2);letter-spacing:0}
 .vs-s:where(.v2-settings,.v2-settings *){margin:0 0 14px;font-size:19px;line-height:1.7;letter-spacing:-.008em;color:var(--ink);transition:opacity .2s ease}
 .vs-w:where(.v2-settings,.v2-settings *){display:inline;font:inherit;color:var(--ink);border-bottom:1px solid var(--ink4);padding:0 0 1px;line-height:inherit;border-radius:0;text-align:inherit;transition:border-color .15s}
+.vs-w[data-end]:where(.v2-settings,.v2-settings *)::after{content:attr(data-end)}
 .vs-w:hover:where(.v2-settings,.v2-settings *){border-bottom-color:var(--ink)}
 .vs-w.on:where(.v2-settings,.v2-settings *){border-bottom-color:var(--ink);border-bottom-width:2px;padding-bottom:0}
 .vs-w:focus-visible:where(.v2-settings,.v2-settings *),.vs-plus:focus-visible:where(.v2-settings,.v2-settings *){outline:2px solid var(--act);outline-offset:3px;border-radius:4px}

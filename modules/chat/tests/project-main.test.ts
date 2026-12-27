@@ -355,6 +355,10 @@ test("in a project nobody leads, a message that names nobody goes to the writer'
   const { thread } = await h["threads.get"]!(hn.ctx, { threadId: main });
   assert.deepEqual((thread.agents as Loose[]).map((a) => [a.agentId, a.mode]), [[mine, "listen"]], "it listens: it does not take the lead");
 
+  const before = asked.length;
+  assert.deepEqual(await posted({ ...hn, ctx: { ...hn.ctx, byAgent: INTAKE } } as Harness, main, "The price list has 3 lines."), [], "words an agent put into an automation ask nobody");
+  assert.equal(asked.length, before);
+
   const lead = world({ "agents.assistant_of": () => ({ agentId: mine }) });
   const led = (await h["channels.create"]!(lead.ctx, { name: "Led", visibility: "invite", recordId: "rec_alpha", agentIds: [INTAKE], leadAgentId: INTAKE, idempotencyKey: k() })).channel;
   await consumers["chat.project_main"].run(
@@ -457,5 +461,31 @@ test("somebody's own Assistant does not lead a project's chat: another writer ge
   assert.deepEqual(await say(DANA, main, "And the header?"), [danas], "each writer has their own");
   assert.deepEqual(await seats(main), { [danas]: "listen", [mayas]: "listen" });
   assert.deepEqual(await say(LEO, main, "And the logo?"), [], "no Assistant: nothing is made up, and nobody leads");
+  assert.deepEqual(assertEventsConform(hn), []);
+});
+
+test("when the main chat learns its project, only work handed on from it, open to all, comes along", async () => {
+  const hn = world();
+  const { channel } = await h["channels.create"]!(hn.ctx, { name: "Site", visibility: "invite", recordId: "rec_alpha", agentIds: [INTAKE], leadAgentId: INTAKE, idempotencyKey: k() });
+  const main = channel.mainThreadId as string;
+  const under = (parentThreadId: string, depth: number, more: Loose = {}): string => {
+    const t = insertThread(hn.ctx, { kind: "thread", starter: DANA, parentThreadId, title: "Contact form", listed: false, ...more });
+    insertMessage(hn.ctx, t.id, { author: DANA, kind: "text", body: "Draft it", depth });
+    return t.id;
+  };
+  const handed = under(main, 1);
+  const again = under(handed, 2);
+  const others = [under(main, 1, { title: undefined }), under(main, 0), under(main, 1, { scopeType: "task", scopeId: "tsk_alpha1" }), under(main, 1, { projectId: "prj_other", reach: "people" })];
+  const before = others.map((id) => threadBy(hn.db, id));
+  const learn = () => consumers["chat.project_main"].run(hn.as({ kind: "service", id: "svc_host" }) as never, { payload: { projectId: PRJ, recordId: "rec_alpha", channelId: channel.channelId } } as never);
+  await learn();
+  for (const id of [handed, again]) {
+    const t = threadBy(hn.db, id)!;
+    assert.deepEqual([t.projectId, t.listed, t.reach], [PRJ, true, "project"]);
+  }
+  assert.deepEqual(others.map((id) => threadBy(hn.db, id)), before, "a reply, a person's own thread, a task's and another project's stay as they were");
+  const placed = threadBy(hn.db, handed);
+  await learn();
+  assert.deepEqual(threadBy(hn.db, handed), placed, "told twice, nothing changes");
   assert.deepEqual(assertEventsConform(hn), []);
 });

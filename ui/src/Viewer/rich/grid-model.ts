@@ -29,6 +29,8 @@ export interface GSheet {
 }
 export interface Book {
   sheets: GSheet[];
+  /** A delimited file: a cell is its words, there are no formats. */
+  plain?: boolean;
 }
 
 export const DEFAULT_COL_W = 96;
@@ -266,7 +268,9 @@ export class Grid {
     for (const ch of changes) {
       const k = key(ch.r, ch.c);
       const prev = s.cells.get(k);
-      const next = parseInput(ch.input, prev);
+      let next = parseInput(ch.input, prev);
+      // a delimited file keeps what was typed: 0013 is not 13
+      if (this.book.plain && next && next.f === undefined && inputOf(next) !== ch.input) next = { v: ch.input, ...(next.b ? { b: true } : {}) };
       if (inputOf(prev) === inputOf(next) && prev?.fmt === next?.fmt) continue;
       before.push([k, prev ? { ...prev } : undefined]);
       after.push([k, next]);

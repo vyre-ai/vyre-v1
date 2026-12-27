@@ -20,6 +20,7 @@ test("the chat parks when an agent's message reaches the limit and nothing is wo
   assert.equal(parkedAtLimit(agent(8), 8, true), false, "a turn still running is not parked");
   assert.equal(parkedAtLimit({ author: { kind: "person" }, depth: 0 }, 8, false), false, "a person wrote last");
   assert.equal(parkedAtLimit(undefined, 8, false), false);
+  assert.equal(parkedAtLimit({ author: { kind: "person" }, depth: 9 }, 8, false), true, "a line an automation posted for an agent is in a person's name and counts");
 });
 
 test("the card says what happened and how to go on; Continue writes as the person", () => {

@@ -76,6 +76,7 @@ export const GUEST_CAPS: Readonly<Record<string, GuestWhat>> = Object.freeze({
   "chat.title_make": "never",
   "chat.transcript.append": "never",
   "chat.talk": "never",
+  "chat.own_thread": "never",
   "chat.transcript.brief": "never",
   "chat.transcript.get": "never",
   "chat.transcript.read": "never",

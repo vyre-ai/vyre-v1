@@ -47,3 +47,14 @@ t("a window with old jobs has More next to Minimise; a press on a line opens tha
     assert.ok((await h.page.evaluate(() => window.__shell.log)).includes("older dial"));
     assert.equal(await h.page.$$eval(".x7-more", (e) => e.length), 0);
   }, { reads: mail }));
+
+t("Data's Start a project opens the name box on Home, not the old page", () =>
+  withShell(async (h) => {
+    await h.page.click('.x7-panel[data-id="calls"] .x7-pn');
+    await h.page.evaluate(() => window.__shell.ctxOf["room"]?.onOpen({ kind: "data" }));
+    await h.page.click(".sg-pane[data-kind=data] .x7-mb");
+    await h.page.click(".x7-more [role=menuitem]:has-text('Start a project')");
+    await h.page.waitForSelector(".x7-newname");
+    assert.equal(await h.page.evaluate(() => document.activeElement?.className), "x7-newname");
+    assert.ok(!(await h.page.evaluate(() => window.__shell.log)).some((l) => String(l).startsWith("older")), "no old page was asked for");
+  }, { reads: mail }));

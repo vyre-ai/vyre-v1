@@ -523,6 +523,12 @@ export default defineManifest({
           ends: t.opt(t.enm("none", "sent", "all")),
           // the person edited this message: only take back what it asked for
           takeBack: t.opt(t.bool()),
+          // the message says stop or do not (lib/asked.ts callsOff): what this person asked for in the jobs that left this chat, and has not gone out, asks again. "here" too: also what still waits in this chat
+          callsOff: t.opt(t.enm("jobs", "here")),
+          // messages here whose job waits for a thread of its own: this message is no answer to them, so what they asked for stands
+          waiting: t.opt(t.arr(id.message)),
+          // a job typed on Home moved to its own thread (threadId): what its message, messageId in this chat, asked for goes along, and nothing new is asked
+          movedFrom: t.opt(id.thread),
           // the message is an option an agent offered, pressed: it only ends earlier orders
           pressed: t.opt(t.bool()),
           since: t.opt(

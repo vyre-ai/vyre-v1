@@ -90,6 +90,7 @@ test("agent-optout is exactly the automation plumbing and the provider check, an
     "chat.connect_line",
     "chat.crew_line",
     "chat.note_offer.answer",
+    "chat.own_thread", // only the engine opens the thread of a job typed on Home
     "chat.rule_line", // only Vyre speaks as Vyre
     "chat.talk", // only the server asks where a talk starts
     "chat.to_assistant", // a person says it to their own Assistant; an agent has chat.post

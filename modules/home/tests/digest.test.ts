@@ -280,3 +280,31 @@ test("See all: filter by kind, page through, and the period defaults to now", as
   assert.equal(third.items.length, 2);
   assert.equal(third.next, undefined);
 });
+
+test("a repeat key is the sender's own: a second person with the same key gets their own digest, never the first one's", async () => {
+  const h = harness();
+  const mine = await h.call("home.write_digest", newDigest({ idempotencyKey: "nightly-1" }), assistant);
+  const theirs = { id: "agt_other", kind: "agent" as const, actingFor: bob.id };
+  const own = newDigest({ person: bob.id, builtBy: theirs.id, idempotencyKey: "nightly-1" });
+  const second = await h.call("home.write_digest", own, theirs);
+  assert.notEqual(second.digestId, mine.digestId);
+  assert.equal((await h.call("home.digest", {}, bob)).digest.id, second.digestId, "their digest was really written");
+  assert.deepEqual(await h.call("home.write_digest", own, theirs), second, "their own repeat is still one digest");
+});
+
+test("one agent that works for two people: the same key is a different digest for each of them", async () => {
+  const h = harness();
+  const forBob = { ...assistant, actingFor: bob.id };
+  const a = await h.call("home.write_digest", newDigest({ idempotencyKey: "nightly-1" }), assistant);
+  const b = await h.call("home.write_digest", newDigest({ person: bob.id, idempotencyKey: "nightly-1" }), forBob);
+  assert.notEqual(a.digestId, b.digestId);
+});
+
+test("who may not write a person's digest is refused, also with a key that was used before", async () => {
+  const h = harness();
+  await h.call("home.write_digest", newDigest({ idempotencyKey: "nightly-1" }), assistant);
+  await assert.rejects(
+    h.call("home.write_digest", newDigest({ idempotencyKey: "nightly-1" }), bob),
+    (e) => codeOf(e) === "permission.not_found",
+  );
+});

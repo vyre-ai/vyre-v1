@@ -1,0 +1,5 @@
+/* a page's own box, on a screen with none of its own (a phone): the file page and Automations */
+.v2 .vbox{flex:none;box-sizing:border-box;display:flex;align-items:center;gap:4px;margin:8px 12px 12px;padding:0 7px 0 18px;height:54px;border-radius:27px;background:var(--raised);box-shadow:var(--shadow),inset 0 0 0 .5px var(--line2)}
+.v2 .vbox input{flex:1;min-width:0;height:44px;border:0;background:transparent;font:inherit;font-size:16px;color:var(--ink);outline:none;padding:0;text-overflow:ellipsis}
+.v2 .vbox button{flex:none;width:40px;height:40px;padding:0;border:0;border-radius:50%;background:var(--act);color:var(--act-ink);display:grid;place-items:center;cursor:pointer}
+.v2 .vbox button .ic{width:18px;height:18px}

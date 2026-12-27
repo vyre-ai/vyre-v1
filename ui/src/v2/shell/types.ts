@@ -39,6 +39,8 @@ export interface Ask {
   waited?: string | undefined;
   /** Since when it has waited (ms), so a card can say how long against the app's clock. */
   since?: number | undefined;
+  /** When it was to be done (ms). Past it, a card says that instead of how long it has waited. */
+  due?: number | undefined;
   urgent?: boolean | undefined;
   /** The task kind: "work" is a hand-in (tasks.decide); the others are held acts and requests (tasks.act). */
   kind?: string | undefined;
@@ -103,7 +105,7 @@ export interface Hit {
   person?: Person | undefined;
   icon?: string | undefined;
   /** What opens it, when it is not a project or a chat (a file, a setting, an automation). */
-  open?: { kind: string; id: string; mainOf?: string | undefined } | undefined;
+  open?: { kind: string; id: string; at?: string | undefined; mainOf?: string | undefined } | undefined;
 }
 
 export interface Project {

@@ -4,7 +4,8 @@
 :is(.v2-room, .v2-phone) .fr-gap { height: 24px; }
 /* what the older talk was called: quiet, but readable above the faded words */
 :is(.v2-room, .v2-phone) .fr-old > .fr-name { opacity: 1; filter: none; text-align: center; font-size: 13px; font-weight: 600; color: var(--ink2); margin: 8px 0; overflow-wrap: anywhere; }
-/* the new talk sits high, with the older one just above it */
-.v2-room .fr-now { min-height: calc(100dvh - 400px); }
+/* the new talk sits high, with the older one just above it. Measured from the chat itself: a question card at its foot makes it smaller. */
+.v2-room .rm-scroll:has(.fr-now) { container-type: size; }
+.v2-room .fr-now { min-height: calc(100cqh - 90px); }
 .v2-phone .fr-now { min-height: calc(100dvh - 380px); }
 @media (prefers-reduced-motion: reduce) { :is(.v2-room, .v2-phone) .fr-old > * { transition: none; } }

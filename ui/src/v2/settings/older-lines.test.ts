@@ -76,7 +76,6 @@ test("on a phone an owner line is a sentence, not a button that leads nowhere", 
     ai: "Choose which models may be used on a computer.",
     integrations: "Connect a service on a computer.",
     permissions: "Change this on a computer.",
-    members: "Change this on a computer.",
     general: "Change the workspace name on a computer.",
     security: "Set sign-in rules for everyone on a computer.",
   };

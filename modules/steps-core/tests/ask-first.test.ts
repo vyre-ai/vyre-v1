@@ -148,3 +148,15 @@ test("a step tells the call it makes which act this is, the same at every try, w
     assert.deepEqual(h.only("mail.send").map((c) => (c.opts?.step as { once?: string } | undefined)?.once), ["run_t0:ml", "run_t0:ml"]);
   }
 });
+
+test("a line a Run posts says when an agent was behind the Run, so the chat counts it; a Run the clock started does not", async () => {
+  const keyOf = async (run: typeof RUN): Promise<string> => {
+    const h = harness({}, { run });
+    h.callee("chat.post", () => ({ messageId: "msg_1" }));
+    await new MiniRun(h, [node("p", "post_message", { threadId: "thr_ops", text: "report" })]).run();
+    return String((h.only("chat.post")[0]!.input as { idempotencyKey: string }).idempotencyKey);
+  };
+  assert.match(await keyOf(BY_AGENT), /:by-agent:thr_1$/, "and which chat that agent acted in");
+  assert.match(await keyOf({ ...RUN, trigger: "agent_run" } as typeof RUN), /:by-agent$/);
+  assert.doesNotMatch(await keyOf({ ...RUN, trigger: "schedule" } as typeof RUN), /:by-agent$/);
+});

@@ -7,6 +7,8 @@ import type { ErrorCode, EventName, NextStep, VyreError } from "../../../package
 import { StoreError } from "../../../kernel/src/store/types.ts";
 import { recordWriter } from "../../../kernel/src/store/records.ts";
 import { callerStamp } from "./merge.ts";
+import { ownKey } from "../../../lib/own-key.ts";
+import type { RepeatKeys } from "./repeat-key.ts";
 import type { Store, StoredRecord } from "../../../kernel/src/store/types.ts";
 
 /** The part of the host Ctx these handlers read. A test passes a small object; the host passes the full Ctx. */
@@ -15,10 +17,13 @@ export interface WriteCtx {
   emit: (name: EventName, subject: string, payload: Record<string, unknown>) => unknown;
   /** On a nested call: the capability whose handler made it (the pipeline sets it, a caller cannot). */
   callerCap?: string | undefined;
+  /** Who sent it, and for whom: a repeat key is theirs alone. */
+  principal?: { id: string } | undefined;
+  actingFor?: string | undefined;
 }
 
-/** The modules whose own moves may be quiet (no Automation starts for them): the Journey migration. Everyone else, a person, an agent, a script or an Automation's step, is refused. */
-const QUIET_BY = /^journeys\./;
+/** Whose own moves may be quiet (no Automation starts for them): the Journey migration, and the job that puts right which folder a project names. Everyone else, a person, an agent, a script or an Automation's step, is refused. */
+const QUIET_BY = /^(journeys\.|host\.hook\.periodic\.projects\.folder_backfill$)/;
 
 export interface RecordRow {
   id: string;
@@ -34,6 +39,7 @@ export interface RecordRow {
 
 export interface WriteDeps {
   store: Store;
+  repeats: RepeatKeys;
   meta: (type: string, id: string) => { label: number; holds: number };
 }
 
@@ -147,23 +153,25 @@ function before(keys: string[], data: Record<string, unknown>): Record<string, u
 }
 
 export function createWriteHandlers(deps: WriteDeps): WriteHandlers {
-  const seen = new Map<string, { type: string; id: string }>();
   return {
     "records.create": (ctx, input) =>
       guard(ctx, async () => {
-        const key = input.idempotencyKey === undefined ? undefined : `${input.type}\0${input.idempotencyKey}`;
-        const prior = key === undefined ? undefined : seen.get(key);
-        if (prior) {
-          const have = await deps.store.get(prior.type, prior.id);
-          if (have) return { record: toRow(have, deps.meta(prior.type, prior.id)) };
-        }
-        const id = mintRecordId();
-        const writer = recordWriter.getStore();
-        if (writer) writer.announce = callerStamp(ctx); // announced below by record.created (see host/src/daemon/record-announce.ts)
-        const rec = await deps.store.create(input.type, id, input.fields);
-        if (key !== undefined) seen.set(key, { type: input.type, id: rec.id });
-        ctx.emit("record.created", subject(rec.id), { recordId: rec.id, type: rec.type, fields: { ...rec.data } });
-        return { record: toRow(rec, deps.meta(rec.type, rec.id)) };
+        const make = async (id: string): Promise<{ record: RecordRow }> => {
+          const writer = recordWriter.getStore();
+          if (writer) writer.announce = callerStamp(ctx); // announced below by record.created (see host/src/daemon/record-announce.ts)
+          const rec = await deps.store.create(input.type, id, input.fields);
+          ctx.emit("record.created", subject(rec.id), { recordId: rec.id, type: rec.type, fields: { ...rec.data } });
+          return { record: toRow(rec, deps.meta(rec.type, rec.id)) };
+        };
+        if (input.idempotencyKey === undefined) return make(mintRecordId());
+        if (!ctx.principal) throw new Error("a repeat key without a sender");
+        const key = ownKey({ principal: ctx.principal, actingFor: ctx.actingFor }, `${input.type} ${input.idempotencyKey}`);
+        return deps.repeats.alone(key, async () => {
+          const id = deps.repeats.idFor(key);
+          const have = await deps.store.get(input.type, id, { include_deleted: true });
+          if (have && have.deleted_at === undefined) return { record: toRow(have, deps.meta(have.type, have.id)) };
+          return make(have ? deps.repeats.renew(key) : id);
+        });
       }),
     "records.update": (ctx, input) =>
       guard(ctx, async () => {
@@ -171,7 +179,7 @@ export function createWriteHandlers(deps: WriteDeps): WriteHandlers {
           fail(
             ctx,
             "validation.bad_input",
-            "A write cannot ask to be quiet: only the server's own moves of a Journey do. Ordinary edits start the Automations that watch them.",
+            "A write cannot ask to be quiet: only the server's own moves do. Ordinary edits start the Automations that watch them.",
             { reason: "quiet_not_allowed" },
           );
         let base = input.baseVersion;
@@ -191,7 +199,7 @@ export function createWriteHandlers(deps: WriteDeps): WriteHandlers {
           fields: changed(keys, rec.data),
           prev: before(keys, prior?.data ?? {}),
           version: rec.version,
-          // a system move (a Journey migration) says so: Automations do not start for it
+          // a system move (QUIET_BY) says so: Automations do not start for it
           ...(input.quiet === true ? { quiet: true } : {}),
         });
         return { record: toRow(rec, deps.meta(rec.type, rec.id)) };

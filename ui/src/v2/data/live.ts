@@ -219,6 +219,46 @@ export const maps: LiveMaps = {
       },
       out: (raw) => ({ ok: true, id: (raw as { record: { id: string } }).record.id }),
     },
+    "data.export": {
+      cap: "records.export",
+      input: (i) => {
+        const a = i as { id: string; rowIds?: string[] };
+        return { type: a.id, format: "csv", ...(a.rowIds ? { recordIds: a.rowIds } : {}) };
+      },
+      out: (raw) => ({ fileId: (raw as { fileId: string }).fileId }),
+    },
+    "data.delete-row": { cap: "records.delete", input: (i) => ({ type: (i as { id: string }).id, recordId: (i as { rowId: string }).rowId }), out: () => ({ ok: true }) },
+    "data.restore-row": { cap: "records.restore", input: (i) => ({ type: (i as { id: string }).id, recordId: (i as { rowId: string }).rowId }), out: () => ({ ok: true }) },
+    "data.column-check": {
+      cap: "schema.diff",
+      input: (i) => ({ ops: [{ op: "field.drop", type: (i as { id: string }).id, field: (i as { key: string }).key }] }),
+      out: (raw) => {
+        const d = raw as { previewToken: string; items: Array<{ itemKey: string; destructive: boolean; rows?: number }>; problems: Array<{ message: string }> };
+        const gone = d.items.filter((x) => x.destructive);
+        return { previewToken: d.previewToken, confirm: gone.map((x) => x.itemKey), rows: Math.max(0, ...gone.map((x) => x.rows ?? 0)), why: d.problems[0]?.message ?? "" };
+      },
+    },
+    "data.column-remove": {
+      cap: "schema.apply",
+      input: (i) => {
+        const a = i as { id: string; key: string; previewToken: string; confirm: string[] };
+        return { ops: [{ op: "field.drop", type: a.id, field: a.key }], previewToken: a.previewToken, confirm: a.confirm };
+      },
+      out: () => ({ ok: true }),
+    },
+    "data.column-rename": {
+      cap: "schema.apply",
+      input: (i) => {
+        const a = i as { id: string; key: string; title: string };
+        return { ops: [{ op: "field.update", type: a.id, field: a.key, def: { title: a.title } }] };
+      },
+      out: () => ({ ok: true }),
+    },
+    "data.column-restore": {
+      cap: "schema.restore_field",
+      input: (i) => ({ type: (i as { id: string }).id, field: (i as { key: string }).key }),
+      out: () => ({ ok: true }),
+    },
     "data.add-column": {
       cap: "schema.apply",
       input: (i) => {

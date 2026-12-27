@@ -98,19 +98,33 @@ test("jobs behind More: delete a chat, rename a project, export records, change 
       await until(async () => (JSON.stringify(await s.call("threads.list", {})).includes('"Harbour renewal project"') ? null : true), "no chat is left with the old name");
     });
 
-    await job(t, page, "export records", async () => {
-      await s.call("records.create", { type: "contact", fields: { name: "Andrea Lindahl" }, idempotencyKey: "r" });
-      const before = new Set((await s.call("files.recent", {})).files.map((f: FileRow) => f.id ?? f.fileId));
-      const started = await behindMore(page, web.origin, "/v2/w/data", "Delete records or export");
-      await page.getByTestId("records-export-btn").click({ timeout: 15_000 });
-      await page.getByTestId("records-export-note").filter({ hasText: "Exported to Files" }).waitFor({ timeout: 15_000 });
-      const fileId = await until(async () => {
-        const f = (await s.call("files.recent", {})).files.find((x: FileRow) => !before.has(x.id ?? x.fileId));
-        return f ? (f.id ?? f.fileId) : null;
-      }, "a new file in Files");
-      assert.match((await s.call("files.read", { fileId, as: "text" })).text, /Andrea Lindahl/);
-      await backTo(page, started);
-    });
+    for (const [wide, width, height] of [["computer", 1440, 900], ["phone", 420, 800]] as const) {
+      await job(t, page, `export and delete records on the new Data page, on the ${wide}`, async () => {
+        await page.setViewportSize({ width, height });
+        const name = `Andrea Lindahl ${wide}`;
+        const { record } = await s.call("records.create", { type: "contact", fields: { name }, idempotencyKey: `r-${wide}` });
+        const before = new Set((await s.call("files.recent", {})).files.map((f: FileRow) => f.id ?? f.fileId));
+        await page.goto(`${web.origin}/v2/w/data/contact`);
+        await page.locator('[data-a="export"]').click({ timeout: 20_000 });
+        await page.getByText("as a CSV file in Files").waitFor({ timeout: 15_000 });
+        const fileId = await until(async () => {
+          const f = (await s.call("files.recent", {})).files.find((x: FileRow) => !before.has(x.id ?? x.fileId));
+          return f ? (f.id ?? f.fileId) : null;
+        }, "a new file in Files");
+        assert.match((await s.call("files.read", { fileId, as: "text" })).text, new RegExp(name));
+
+        const there = async (): Promise<boolean> => JSON.stringify(await s.call("records.query", { type: "contact", limit: 100 })).includes(record.id);
+        await page.getByRole("checkbox", { name: `Select ${name}` }).click({ timeout: 10_000 });
+        await page.locator('[data-a="bdel"]').click();
+        await page.locator('[data-a="bdelok"]').click();
+        await page.getByText("Deleted 1 contact.").waitFor({ timeout: 15_000 });
+        await until(async () => ((await there()) ? null : true), "the record is gone on the server");
+        await page.locator('[data-a="bback"]').click();
+        await page.getByText("Brought back 1 contact.").waitFor({ timeout: 15_000 });
+        assert.ok(await there(), "Undo brought it back on the server");
+      });
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
 
     await job(t, page, "change an automation step and save", async () => {
       const definition = { triggers: [{ key: "manual" }], nodes: [{ id: "n1", key: "records.find", input: { type: "contact" }, next: ["n2"] }, { id: "n2", key: "stop", input: { outcome: "failed", message: "old words" } }] };

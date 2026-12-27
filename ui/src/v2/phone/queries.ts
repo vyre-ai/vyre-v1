@@ -1,4 +1,5 @@
 // Every read and action of the phone. The desktop surfaces answer the same data in other layouts; the phone adds only what is its own.
+import type { SlashAction } from "../at-list.ts";
 import type { HomeSaid, HomeSayIn } from '../home-say.ts';
 import type { Made } from '../begin.ts';
 import type { PauseState } from '../pause.ts';
@@ -78,6 +79,8 @@ export interface Queries {
 export interface Actions {
   /** Said in the composer on Home: start something, or ask anyone. */
   'phone.homeSay': { in: HomeSayIn; out: HomeSaid };
+  'phone.skills': { in: { agentId: string }; out: SlashAction[] };
+  'phone.answering': { in: { thread: string; agent: string }; out: string };
   'phone.say': { in: { text: string; thread?: string }; out: { ok: true } };
   /** Approve an ask with a choice (the suggested one unless the person picked another). */
   'phone.approve': { in: { id: string; choice: number; kind?: string }; out: { ok: true; done: string } };

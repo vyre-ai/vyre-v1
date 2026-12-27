@@ -1,7 +1,7 @@
 @import "./canvas.css";
 @import "../sign/sign.css";
 @import "../md.css";
-@import "./file-box.css";
+@import "../file-box.css";
 /* ported from view; scoped under .v2-view */
 /* File viewer module (lane next-view). Scoped under .vvw at build time. */
 @import url("../share/share.css");
@@ -145,6 +145,11 @@ ins:where(.v2-view,.v2-view *){text-decoration:none;background:var(--ins);border
 .code:where(.v2-view,.v2-view *) .cd{display:grid;grid-template-columns:44px minmax(0,1fr);gap:12px;padding-right:16px;white-space:pre}
 .cd:where(.v2-view,.v2-view *) .ln{color:var(--ink4);text-align:right;user-select:none}.cd:where(.v2-view,.v2-view *) code{font:inherit;color:var(--ink)}.cd:where(.v2-view,.v2-view *) code.cm{color:var(--ink3)}
 .code:where(.v2-view,.v2-view *) .sg{font-family:var(--ui);margin:4px 16px 8px 56px}
+
+/* sheets being changed: the grid is the Files viewer's, coloured by this skin */
+.xg:where(.v2-view,.v2-view *){display:flex;flex-direction:column;flex:1;min-height:360px;--accent:var(--ink);--win:var(--main);--sunk:var(--strip);--ink-2:var(--ink2);--ink-3:var(--ink3);--ink-4:var(--ink3)}
+.xg-h:where(.v2-view,.v2-view *){display:flex;flex-direction:column;flex:1;min-height:0}
+.xg-h .vwg-fx:where(.v2-view *){flex-wrap:wrap}.xg-h .vwg-in:where(.v2-view *){min-width:140px}
 
 /* sheets */
 .sheet:where(.v2-view,.v2-view *){display:flex;flex-direction:column;flex:1;min-height:0}

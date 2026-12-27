@@ -58,11 +58,11 @@ const chat =
     hasMore: false,
   });
 const ASK = "Please check the inbox in my Chrome";
-const agentFor = (person: string, thread: string | null = "thr_1", said = ASK, by = person) => {
+const agentFor = (person: string, thread: string | null = "thr_1", said = ASK, by = person, lines = chat(said, by)) => {
   const h = harness({
     principal: { kind: "agent", id: "agt_scout" },
     actingFor: person,
-    respond: { "browser.cards.post": () => ({ posted: true }), "chat.messages.list": chat(said, by) },
+    respond: { "browser.cards.post": () => ({ posted: true }), "chat.messages.list": lines },
   });
   if (thread) h.ctx.thread = thread;
   return h;
@@ -203,6 +203,12 @@ test("without the ask in this turn the person's Chrome is refused, and nothing r
     await refused(agentFor(DANA, "thr_1", "Answered: Use the Space browser (space)"), { ...MINE });
     await refused(agentFor(DANA, "thr_1", ASK, OMAR), { ...MINE }); // someone else in the chat asked, not the person the agent works for
     await refused(agentFor(DANA, null), { ...MINE }); // no chat, no turn to have asked in
+    // words an agent put into an automation go out in the person's name: they are no ask, and an older ask of the person does not count for the turn they start
+    for (const said of [ASK, "Good morning"]) {
+      const asked = chat(ASK)();
+      const lines = [...asked.messages, { threadSeq: 4, author: { kind: "person", id: DANA }, body: said, filledBy: "agt_scout" }];
+      await refused(agentFor(DANA, "thr_1", ASK, DANA, () => ({ ...asked, messages: lines })), { ...MINE });
+    }
     assert.equal(calls.length, 0, "the extension was never called");
   } finally {
     bindPersonalChrome(null);

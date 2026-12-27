@@ -231,3 +231,15 @@ test("a project's chat offers its agents too, not a private one, and a press put
   assert.deepEqual(calls, [{ name: "chatmenu.addProject", input: { projectId: "prj_1", principal: "agt_kit", role: "member" } }]);
   assert.match(panel(room), /Added to the project\./);
 });
+
+test("after somebody is taken out of an open project, one press limits it to added people", async () => {
+  const { room } = await menuRoom({ kind: "channel", channelId: "ch1", mayManage: true, members: [{ kind: "person", id: "usr_sam" }], project: { id: "prj_1", members: ["usr_sam"], mayAdd: true, recordId: "rec_1", open: true } });
+  await press(room, "cmopen");
+  await press(room, "cmact", { k: "remove" });
+  await press(room, "cmwho", { id: "usr_sam" });
+  assert.match(panel(room), /They can still open the project, but not its chat\./);
+  await press(room, "cmthen");
+  assert.deepEqual(calls[1], { name: "chatmenu.limitProject", input: { resource: { type: "record", id: "rec_1" }, audience: "added" } });
+  assert.match(panel(room), /Only added people can open it now\./);
+  assert.equal(acts(room, "cmthen").length, 0);
+});

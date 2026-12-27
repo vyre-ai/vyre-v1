@@ -1,5 +1,6 @@
 // The view surface on real capabilities: each name of queries.ts mapped to ONE capability of the product (the shared live provider reads `maps`).
 // A name with no map resolves null (a read) or refuses (an action) and is listed in GAPS.md; the surface leaves that part out and never shows the sample.
+import { tooLargeWords } from "../../Viewer/rich/limits.ts";
 import { when } from "../files/view.ts";
 import { isMarkdown } from "../md.ts";
 import type { LiveMaps } from "../provider/types.ts";
@@ -105,6 +106,7 @@ export function fileOf(vd: ViewerData): ViewFile {
   if (vd.canEdit === true && vd.text !== undefined && f.version !== undefined && WORDS.has(f.kind) && !/^(vyre\.md|agent\.md|agent\.toml)$/i.test(f.name)) out.edit = { text: vd.text, base: f.version };
   fillGoogle(out, vd);
   fillSheet(out, vd);
+  if (vd.canEdit === true && f.version !== undefined && f.kind === "spreadsheet" && /\.(xlsx|csv|tsv)$/i.test(f.name) && tooLargeWords("xlsx", f.size) === null) out.cells = { base: f.version };
   // a kind with nothing here to draw it from says what it is, and is never drawn as if it had been read
   const shown = out.md ?? out.blocks ?? out.code ?? out.image ?? out.html ?? out.sheet;
   if (shown === undefined) {
@@ -148,7 +150,7 @@ export const maps: LiveMaps = {
     "file.say": sayMap,
     "file.gline": { cap: "mounts.doc_replace_text", input: (i) => { const x = i as { file: string; find: string; replace: string; key: string }; return { fileId: x.file, find: x.find, replace: x.replace, matchCase: true, idempotencyKey: x.key }; }, out: (a) => a as { replaced?: number } },
     "file.gcell": { cap: "mounts.sheet_write", input: (i) => { const x = i as { file: string; range: string; value: string; key: string }; return { fileId: x.file, range: x.range, values: [[x.value]], idempotencyKey: x.key }; }, out: ok },
-    "file.write": { cap: "files.write", input: (i) => ({ fileId: (i as { file: string }).file, content: { text: (i as { text: string }).text }, baseVersion: (i as { base: number }).base }), out: ok },
+    "file.write": { cap: "files.write", input: (i) => ({ fileId: (i as { file: string }).file, content: (i as { content?: unknown }).content ?? { text: (i as { text: string }).text }, baseVersion: (i as { base: number }).base }), out: ok },
     "file.rename": { cap: "files.rename", input: (i) => ({ fileId: (i as { file: string }).file, name: (i as { name: string }).name }), out: ok },
     "file.move": { cap: "files.move", input: (i) => ({ fileId: (i as { file: string }).file, toFolderId: (i as { to: string }).to }), out: ok },
     "file.restore": { cap: "files.restore_version", input: (i) => ({ fileId: (i as { file: string }).file, versionId: String((i as { vid?: string }).vid ?? "") }), out: ok },

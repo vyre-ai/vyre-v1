@@ -103,7 +103,7 @@ export function changedIn(body: string): string[] {
 }
 
 const FINE = new RegExp(
-  `^(?:(?:${words("thanks thank you ok okay yes yep please great good perfect nice cool super go ahead sounds looks fine sure done it now exactly right well very much so")}|👍|🙏|👌)[\\s,.!]*)+$`,
+  `^(?:(?:${words("thanks thank you ok okay yes yep please great good perfect nice cool(?!\\s+it) super go ahead sounds looks fine sure done it now exactly right well very much so")}|👍|🙏|👌)[\\s,.!]*)+$`,
   "iu",
 );
 /**
@@ -111,6 +111,12 @@ const FINE = new RegExp(
  * stands beside another plain order. Anything else may be a change of mind, in any language, so all of it is asked again.
  */
 export function endsIn(body: string): "none" | "sent" | "all" {
-  if (FINE.test(body.trim().slice(0, LONGEST))) return "none";
+  const text = body.trim();
+  // a text too long to read whole is never thanks: what stands behind the thanks may be a stop
+  if (text.length <= LONGEST && FINE.test(text)) return "none";
   return namedIn(body).length > 0 || changedIn(body).length > 0 ? "sent" : "all";
 }
+
+const GREETING = /^(?:hi|hello|hey|good (?:morning|afternoon|evening|night))(?: (?:there|again))?[\s.!]*$/i;
+/** Nothing but thanks, a yes or a greeting. On Home only this leaves the orders of waiting jobs alone. */
+export const smallTalk = (body: string): boolean => endsIn(body) === "none" || GREETING.test(body.trim());

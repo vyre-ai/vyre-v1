@@ -34,7 +34,8 @@ export type Kind =
   | "channel"
   | "note"
   | "goal"
-  | "project";
+  | "project"
+  | "post";
 export const KINDS: readonly Kind[] = [
   "person",
   "agent",
@@ -52,6 +53,7 @@ export const KINDS: readonly Kind[] = [
   "note",
   "goal",
   "project",
+  "post",
 ];
 export const LABELS = ["public", "internal", "confidential", "restricted"] as const;
 export type LabelName = (typeof LABELS)[number];
@@ -160,6 +162,7 @@ export const RESOURCE_OF_KIND: Readonly<Record<Kind, string>> = {
   note: "space", // never in the index: notes answer through FEDERATED (handlers/query.ts) as the asker
   goal: "goal", // never in the index either: found through goals.list as the asker (handlers/query.ts FEDERATED)
   project: "project", // likewise through projects.list
+  post: "space", // never in the index: the Forum answers through forum.feed as the asker (handlers/query.ts FEDERATED)
 };
 
 /** One thing the index holds. `enc` is never stored: private content never reaches this module. */

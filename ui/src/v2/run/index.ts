@@ -4,7 +4,9 @@ import { makeActions } from './actions.ts';
 import { makeClick } from './click.ts';
 import { makeDrag } from './drag.ts';
 import type { Host } from './host.ts';
+import { makeOneRun } from './one-run.ts';
 import { makeSay } from './say.ts';
+import { makeStepEdit } from './step-edit.ts';
 import type { Surface, SurfaceCtx } from '../surface.ts';
 import { DATA_TOKENS, applyTokens, emptyState } from './tokens.ts';
 import { when } from '../files/view.ts';
@@ -37,10 +39,17 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     el.classList.add('v2', 'v2-run');
     el.dataset['theme'] = ctx.theme;
     const top = el.scrollTop;
+    /* a live update redraws the page; the box somebody is typing in keeps the cursor */
+    const at = el.ownerDocument?.activeElement as HTMLInputElement | null | undefined;
+    const typing = at?.dataset && 'se' in at.dataset && el.contains(at) ? { k: at.dataset['k'] ?? '', from: at.selectionStart, to: at.selectionEnd } : null;
     el.innerHTML = ctx.view === 'project' ? viewProject(S, ctx.id ?? 'calls') : onOne() ? viewLoop(S, ctx.id ?? 'fu') : viewBoard(S); // standard-ok: the view functions escape every value from data with E()
     const vf = (globalThis as unknown as { VyFaces?: { scan?: (e: HTMLElement) => void } }).VyFaces;
     if (vf?.scan) vf.scan(el);
     el.scrollTop = top;
+    if (!typing) return;
+    const box = Array.from(el.querySelectorAll<HTMLInputElement>('[data-se]')).find((x) => x.dataset['k'] === typing.k);
+    box?.focus();
+    if (typeof typing.from === 'number') box?.setSelectionRange(typing.from, typing.to);
   };
   const R = (): void => {
     if (alive) render();
@@ -107,10 +116,18 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
   const detailOf = async (): Promise<void> => {
     const l = onOne() ? loopById(S, ctx.id ?? '') : undefined;
     if (!l?.kept) return;
+    /* pressing on to another page while this is read must not put this one's rights or waiting change there */
+    const asked = ctx.id;
     S.oldPage = typeof ctx.older?.(`automation:${l.id}`) === 'function';
     try {
-      const [s, r] = (await Promise.all([ctx.data.get('run.steps', { id: l.id }), ctx.data.get('run.runs', { id: l.id })])) as [{ steps: Step[] }, { runs: PastRun[] }];
+      const [s, r] = (await Promise.all([ctx.data.get('run.steps', { id: l.id }), ctx.data.get('run.runs', { id: l.id })])) as [{ steps: Step[]; canEdit: boolean; rev?: number; stale?: boolean }, { runs: PastRun[] }];
       if (!alive) return;
+      const here = ctx.id === asked;
+      if (here) {
+        S.canChange = s.canEdit;
+        if (s.rev === undefined) delete S.draft;
+        else S.draft = s.stale ? { rev: s.rev, stale: true } : { ...(S.draft ?? {}), rev: s.rev, stale: false };
+      }
       const now = ctx.now();
       details.set(l.id, { steps: s.steps, hist: r.runs.map((x) => pastLine(x, now)), runIds: r.runs.map((x) => x.id) });
       S.b = { ...S.b, loops: withDetail(S.b.loops) };
@@ -120,6 +137,10 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
       R();
     }
   };
+
+  const one = makeOneRun(h, () => ctx.id ?? '', detailOf);
+
+  const edit = makeStepEdit(h, () => ctx.id ?? '', detailOf);
 
   const load = async (): Promise<void> => {
     try {
@@ -153,7 +174,13 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
   };
 
   const opts = { signal: ac.signal };
-  el.addEventListener('click', makeClick(h, a), opts);
+  el.addEventListener('click', makeClick(h, a, one, edit), opts);
+  const typed = (e: Event): void => {
+    const t = e.target as HTMLInputElement | null;
+    if (t?.dataset && 'se' in t.dataset) edit.type(t.dataset['k'] ?? '', t.value);
+  };
+  el.addEventListener('input', typed, opts);
+  el.addEventListener('change', typed, opts);
   el.addEventListener('input', drag.input, opts);
   el.addEventListener('keydown', drag.keydown, opts);
   el.addEventListener('pointerdown', drag.pointerdown, opts);
@@ -166,7 +193,14 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     update(next: Partial<SurfaceCtx>): void {
       const before = `${ctx.view}:${ctx.id ?? ''}`;
       ctx = { ...ctx, ...next };
-      if (before !== `${ctx.view}:${ctx.id ?? ''}`) S.board.note = '';
+      if (before !== `${ctx.view}:${ctx.id ?? ''}`) {
+        S.board.note = '';
+        one.stop();
+        delete S.one;
+        delete S.edit;
+        delete S.draft;
+        S.canChange = false;
+      }
       if (!loaded) return;
       void applyTokens(h, a, applied).then(() => {
         if (alive) render();
@@ -185,6 +219,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
       ac.abort();
       off();
       a.stopTests();
+      one.stop();
       el.innerHTML = '';
       el.classList.remove('v2', 'v2-run');
       delete el.dataset['theme'];

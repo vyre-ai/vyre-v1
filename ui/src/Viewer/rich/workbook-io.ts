@@ -186,7 +186,7 @@ export function bookFromRows(
     row.forEach((v, c) => {
       const cell = parseInput(v);
       if (cell) cells.set(key(r, c), cell);
-      if (cell && opts.plain && cell.f !== undefined) cells.set(key(r, c), { v });
+      if (cell && opts.plain && (cell.f !== undefined || inputOf(cell) !== v)) cells.set(key(r, c), { v });
       cols = Math.max(cols, c + 1);
     }),
   );
@@ -196,6 +196,7 @@ export function bookFromRows(
       if (h) h.b = true;
     }
   return {
+    ...(opts.plain ? { plain: true } : {}),
     sheets: [
       {
         name,
@@ -227,12 +228,12 @@ export function cellWrites(
 }
 
 /** A sheet of a delimited file as CSV text: a cell with a comma, a quote or a line break is quoted; a formula is written as its value (a CSV has no formulas). */
-export function sheetCsv(grid: Grid): string {
+export function sheetCsv(grid: Grid, comma = ","): string {
   const s = grid.book.sheets[0];
   if (!s) return "";
   let last = 0;
   for (const k of s.cells.keys()) last = Math.max(last, unkey(k)[0] + 1);
-  const q = (v: string): string => (/[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+  const q = (v: string): string => (v.includes(comma) || /["\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
   const lines: string[] = [];
   for (let r = 0; r < last; r++) {
     const row: string[] = [];
@@ -241,7 +242,7 @@ export function sheetCsv(grid: Grid): string {
       row.push(q(cell === undefined || cell.v === null ? "" : cell.f !== undefined ? String(cell.v) : inputOf(cell)));
     }
     while (row.length > 1 && row[row.length - 1] === "") row.pop();
-    lines.push(row.join(","));
+    lines.push(row.join(comma));
   }
   return `${lines.join("\n")}\n`;
 }

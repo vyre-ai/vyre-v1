@@ -3,6 +3,10 @@ import { CastName, castName } from '../cast.ts';
 import { faceSvg, normState } from '../faces/draw.ts';
 import type { Board, Fail, HistRow, Loop, Project, RestItem, Step } from './types.ts';
 import { E, I, P, PRESET, wtLine, agName, assistantOf, knownAgent, plainOf, stepsSentence, wordsOf, WORD } from './words.ts';
+import { oneRunHtml } from './one-run.ts';
+import type { OneRun } from './one-run.ts';
+import { stepEditHtml, draftLine } from './step-edit.ts';
+import type { StepEdit } from './step-edit.ts';
 import { homeWords } from "../../../../client/src/computer-words.ts";
 const AGENTS = ['mira', 'otto', 'sage', 'rook'];
 
@@ -11,8 +15,16 @@ export const connectButton = (S: State): string => (S.board.note && S.board.conn
 
 export interface State {
   b: Board;
-  /** Can this person open the page of the app as it was? Changing steps and reading one run are done there. */
+  /** Can this person open the page of the app as it was? Changing steps is done there. */
   oldPage?: boolean;
+  /** The past run that is open under its row. */
+  one?: OneRun;
+  /** The step that is open for changing. */
+  edit?: StepEdit;
+  /** May this person change the steps of the automation on this page? */
+  canChange?: boolean;
+  /** A saved change that is not live yet. */
+  draft?: { rev: number; stale?: boolean; busy?: boolean; note?: string };
   paused: Record<string, boolean>;
   running: Record<string, boolean>;
   asked: Record<string, string>;
@@ -187,7 +199,7 @@ const spendLine = (S: State, l: Loop): string => {
 /** What turning a shared one on lets it read. It names the lists and claims nothing about anything else. */
 export const readsLine = (reads: string[]): string => {
   const all = reads.length > 1 ? `${reads.slice(0, -1).join(', ')} and ${reads[reads.length - 1]}` : (reads[0] ?? '');
-  return `Turning it on lets it read ${all} records with your access.`;
+  return `Turning it on lets it read ${all} records with your access. By itself it cannot add or change records, make tasks, call web addresses or open files.`;
 };
 
 /** Who keeps it: the agent, or the plain fact that none does and who then hears of a failure. */
@@ -230,8 +242,13 @@ export const viewLoop = (S: State, id: string): string => {
           ? `<div class="rn-lx"><span>${same >= 20 ? `It has run the same way ${same} times: ${E(x.rule)}.` : `It has run the same way ${same} times. At 20 it can be made exact.`}</span>${same >= 20 ? `<button class="rn-btn" data-a="exact" data-id="${E(l.id)}" data-i="${i}">Automate</button>` : ''}</div>`
           : '';
       const wd = ts && lines[i] ? `<div class="rn-wd2">${E(lines[i])}</div>` : '';
-      /* a kept automation's steps are only read here: nothing on this page saves a change to them */
-      if (l.kept) return `<div class="rn-lstep" data-i="${i}"><div class="rn-lr rn-kept"><span class="rn-sn">${i + 1}</span><span class="rn-lt">${E(x.t)}</span><span class="rn-lm"><span class="rn-kind">${E(x.ex ? 'Exact' : 'Uses AI')}</span></span></div>${wd}</div>`;
+      if (l.kept) {
+        const inner = `<span class="rn-sn">${i + 1}</span><span class="rn-lt">${E(x.t)}</span><span class="rn-lm"><span class="rn-kind">${E(x.ex ? 'Exact' : 'Uses AI')}</span></span>`;
+        const id = x.id ?? '';
+        const at = S.edit?.step === id && S.edit.automationId === l.id ? S.edit : null;
+        const row = S.canChange && id ? `<button class="rn-lr rn-kept" data-a="editstep" data-k="${E(id)}" aria-expanded="${!!at}">${inner}</button>` : `<div class="rn-lr rn-kept">${inner}</div>`;
+        return `<div class="rn-lstep" data-i="${i}">${row}${at ? stepEditHtml(at) : ''}${wd}</div>`;
+      }
       return `<div class="rn-lstep" data-i="${i}"><div class="rn-lr"><button class="rn-grip" data-a="grip" data-id="${E(l.id)}" data-i="${i}" aria-label="Move step ${i + 1}. Up and down arrows move it." title="Move step ${i + 1}">${I.grip}</button><span class="rn-sn">${i + 1}</span><span class="rn-lt">${sentence(S, x.t, l.id + ':' + i)}</span><span class="rn-lm">${mkEl}<button class="rn-rm" data-a="rm" data-id="${E(l.id)}" data-i="${i}" aria-label="Remove step ${i + 1}" title="Remove step ${i + 1}">${P('<path d="M4 4l8 8M12 4l-8 8"/>')}</button></span></div>${wd}${offer}</div>`;
     })
     .join('');
@@ -245,12 +262,13 @@ export const viewLoop = (S: State, id: string): string => {
       if (l.kept) {
         const inner = `<span class="rn-rt">${E(r[0])}</span><span class="rn-rtx">${E(r[1])}</span><span class="rn-rw">${word}</span>`;
         const run = l.runIds?.[i];
-        return `<div class="rn-lrun">${S.oldPage && run ? `<button class="rn-lrb" data-a="older" data-id="run:${E(run)}">${inner}<span class="rn-chev">${I.chev}</span></button>` : `<div class="rn-lrb">${inner}</div>`}</div>`;
+        const at = run && S.one?.runId === run ? S.one : null;
+        return `<div class="rn-lrun${at ? ' open' : ''}">${run ? `<button class="rn-lrb" data-a="onerun" data-k="${E(run)}" aria-expanded="${!!at}">${inner}<span class="rn-chev">${I.chev}</span></button>` : `<div class="rn-lrb">${inner}</div>`}${at ? oneRunHtml(at, st.list) : ''}</div>`;
       }
       return `<div class="rn-lrun${open ? ' open' : ''}"><button class="rn-lrb" data-a="runopen" data-k="${E(k)}" aria-expanded="${open}"><span class="rn-rt">${E(r[0])}</span><span class="rn-rtx">${E(r[1])}</span><span class="rn-rw">${word}</span><span class="rn-chev">${I.chev}</span></button>${open ? runDetail(S, l, r, i) : ''}</div>`;
     })
     .join('') || (l.kept && l.runIds ? '<p class="rn-ln1">Not run yet.</p>' : '');
-  const change = l.kept && S.oldPage ? `<p class="rn-ln1"><button class="rn-tb" data-a="older" data-id="automation:${E(l.id)}">Change the steps</button></p>` : '';
+  const change = l.kept && S.oldPage ? `<p class="rn-ln1"><button class="rn-tb" data-a="older" data-id="automation:${E(l.id)}">Add, remove or move steps</button></p>` : '';
   const who = S.page.who[l.id] ?? who0();
   const tab = S.page.tab[l.id] ?? 'steps';
   /* the line under a first press says the same and more, so it stands alone */
@@ -280,7 +298,7 @@ export const viewLoop = (S: State, id: string): string => {
       tab === 'steps'
         ? `<div class="rn-lsec"><p class="rn-ss1">${E(stepsSentence(st))}</p>
       ${ts ? `<div class="rn-tn"><span>${testSaid(S, l)}</span>${ib('test', I.run, 'Test again', l.id)}</div>` : ''}
-      <div class="rn-lsteps" data-steps>${stepRows}</div>${un}${change}</div>`
+      ${l.kept && S.draft ? draftLine(!!S.draft.busy, S.draft.note ?? '', S.draft.stale) : ''}<div class="rn-lsteps" data-steps>${stepRows}</div>${un}${change}</div>`
         : `<div class="rn-lsec"><div class="rn-lruns">${runRows}</div>${addrBlock}</div>`
     }
     <div class="rn-padb"></div></div>`;

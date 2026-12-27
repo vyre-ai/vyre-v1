@@ -25,7 +25,11 @@ test("each job has an address, a Console page that exists, and the front leaves 
     for (const j of jobsFor(w)) {
       const here = newPlace(j.id);
       if (here !== null) {
-        assert.ok(registry.has(here), `${w.kind}: ${j.id} leads nowhere`);
+        // "add-project" is no window: the shell opens the name box on Home (more-button.test.ts presses it)
+        const [kind, view] = here.split(":") as [string, string?];
+        assert.ok(here === "add-project" || registry.has(kind), `${w.kind}: ${j.id} leads nowhere`);
+        // "kind:view" is a place inside a window: only Settings takes one, and these are the ones it opens on
+        if (view !== undefined) assert.ok(kind === "settings" && ["team", "members", "general"].includes(view), `${w.kind}: ${j.id} leads nowhere`);
         continue;
       }
       const address = olderAddress(j.id, owner);

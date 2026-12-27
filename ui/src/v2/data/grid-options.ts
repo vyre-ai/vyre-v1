@@ -217,11 +217,12 @@ export function gridOptions(p: GridParts): TableOptions {
     },
     menuItems: (col) => {
       const x = p.colOf(col.key);
-      return [...(x?.ty === "enum" ? [{ key: "group", label: `Group by ${x.t}` }] : []), ...(x?.val ? [{ key: "fx", label: "How this is worked out" }] : [])];
+      return [...(x?.ty === "enum" ? [{ key: "group", label: `Group by ${x.t}` }] : []), ...(x?.val ? [{ key: "fx", label: "How this is worked out" }] : []), ...F.columnItems(id, s, col.key)];
     },
     onMenu: (item, col) => {
       if (item === "group") F.tableSpec(s).g = F.SP(s).g === col.key ? "" : col.key;
       else if (item === "fx") s.fx = s.fx === col.key ? "" : col.key;
+      else if (item === "colname" || item === "colgone") void F.columnMenu(id, s, item, col.key);
       p.redo();
     },
     onSort: (sort) => {
@@ -231,6 +232,7 @@ export function gridOptions(p: GridParts): TableOptions {
     },
     onCheck: (ids) => {
       s.sel = new Set(ids.map(Number));
+      s.askDel = false;
       p.redo();
     },
     onEdit,

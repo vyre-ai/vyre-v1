@@ -558,3 +558,14 @@ test("a step the Space's rule stops says which rule, and is not worth trying aga
     return true;
   });
 });
+
+test("a repeat key is the sender's own: another person with the same key gets their own answer, never the stored one", async () => {
+  const { h, provider } = scene();
+  await run(h);
+  const eli = { ...h.ctx, principal: { kind: "person" as const, id: "usr_eli" } };
+  const input = { prompt: "Say hello.", runId: "run_1", stepId: "ask", idempotencyKey: "run_1:ask:1" };
+  const own = await stepTurn(eli, input);
+  assert.equal(provider.sends(), 2, "the model was asked for them");
+  assert.deepEqual(await stepTurn(eli, input), own);
+  assert.equal(provider.sends(), 2, "their own repeat asks nothing");
+});

@@ -1,4 +1,5 @@
 // Every piece of data the room reads and every action it takes. Text in these shapes comes from outside: the view sets it as text only.
+import type { SlashAction } from "../at-list.ts";
 
 import type { HomeSaid, HomeSayIn } from "../home-say.ts";
 import type { Invited } from "./invited.ts";
@@ -63,6 +64,8 @@ export interface ProjectInfo {
   files: number | null;
   /** the folder its files are in, when it is known: what Files opens */
   folderId?: string;
+  /** its main chat is refused to this person */
+  shut?: true;
 }
 
 export interface RoomHead {
@@ -95,10 +98,12 @@ export interface Item {
 }
 
 export type Message =
-  | (Item & { k: "m"; work?: Worked; by: string; text: string; blocks?: Block[]; /** the drafted goal this message is about: it opens it, where Start is */ goal?: string; seenBy?: string[]; /** the answers in the thread under it */ replies?: Replies; /** the agents this message calls by name */ calls?: string[]; /** it reached somebody by name (the server names the writer's own Assistant on it when nobody leads), or is a copy from a thread */ taken?: boolean; /** who gave it a heart */ hearts?: string[]; pinned?: boolean; edited?: boolean; /** the message it answers */ replyTo?: string; /** its place in the chat, once the server has it: Read aloud asks by it */ seq?: number })
+  | (Item & { k: "m"; work?: Worked; by: string; /** the person whose automation sent it, when an agent wrote the words */ sentFor?: string; text: string; blocks?: Block[]; /** the drafted goal this message is about: it opens it, where Start is */ goal?: string; seenBy?: string[]; /** the answers in the thread under it */ replies?: Replies; /** the agents this message calls by name */ calls?: string[]; /** it reached somebody by name (the server names the writer's own Assistant on it when nobody leads), or is a copy from a thread */ taken?: boolean; /** who gave it a heart */ hearts?: string[]; pinned?: boolean; edited?: boolean; /** the message it answers */ replyTo?: string; /** its place in the chat, once the server has it: Read aloud asks by it */ seq?: number })
   | (Item & { k: "note"; by?: string; /** the line of a fresh start (../fresh.ts) */ fresh?: true; text: string; facts: { why: string; used: string; allowedBy: string; checked: string } })
   | (Item & { k: "ask"; by: string; question: string; what: string; yes: string; no: string; price?: string; task?: string; answered?: "yes" | "no"; /** the question that turns an agent's tools on: its yes is `room.turnon` */ turnOn?: true; /** a key the agent is missing; `task` is the Vault's request */ need?: true; /** somebody asks for access; `task` is the server's request */ access?: true; q?: Question; /** a plan waiting for a yes: its steps */ plan?: { id: string; steps: string[] } })
   | (Item & { k: "ref"; text: string; thread: string })
+  /** a job an agent made here (job.ts); `status` is read now, and missing when it cannot be */
+  | (Item & { k: "job"; by?: string; job: string; name: string; body: string; status?: "on" | "off" | "draft" | "paused" })
   /** the words of a chat from another tool, where it goes on in Vyre */
   | (Item & { k: "old"; by: string; text: string; old: OldWords })
   /** a quiet line: a handover, subagents, or "Moved here from ..." (it opens the other thread when it names one) */
@@ -190,6 +195,7 @@ export interface Queries {
   "room.channel_project": { in: { channel: string }; out: { id: string; mayAdd: boolean } | null };
   "room.may_add": { in: { channel: string; me: string }; out: boolean | null };
   /** the person's own agent: it answers them in a project nobody leads */
+  "room.skills": { in: { agentId: string }; out: SlashAction[] };
   "room.assistant": { in: void; out: { agentId: string; name: string } | null };
   "room.channel": { in: { channelId: string }; out: { thread: string; lead?: string } | null };
   /** the chats filed in this project that came over from another tool and nobody has gone on with yet */

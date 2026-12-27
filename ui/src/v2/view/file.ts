@@ -16,6 +16,7 @@ import { drawFile } from "./file-draw.ts";
 import { bindOther, withLink } from "./file-other.ts";
 import { bindName } from "./file-name.ts";
 import { bindEdit } from "./file-edit.ts";
+import { bindGrid } from "./file-grid.ts";
 import { fileShare } from "./file-share.ts";
 import { bindGoogle, holdWidth } from "./file-google.ts";
 import { follower } from "./file-follow.ts";
@@ -76,10 +77,12 @@ export function mountFile(el: HTMLElement, ctx0: SurfaceCtx): Surface & { hint()
       ro = v;
     },
   };
+  let grid: ReturnType<typeof bindGrid> | null = null;
   const draw = (): void => {
     const at = document.activeElement;
     drawFile(k, { bindImage: () => bindImage(k, () => ctx.data.get("file.bytes", { id: f!.id }) as ReturnType<Bytes>, noPicture), bindFrame: () => bindFrame(k) });
     box.place(root, ctx.ownBox === true);
+    grid?.place();
     // the signing line is its own piece: it goes back under the head as it was
     if (!sign) return;
     root?.querySelector(".sub")?.after(sign.node);
@@ -378,6 +381,7 @@ export function mountFile(el: HTMLElement, ctx0: SurfaceCtx): Surface & { hint()
     wire();
     bindName(root, { ctx: () => ctx, file: () => f, state: () => s, draw, say: share.say }, ac.signal);
     bindEdit(root, { ctx: () => ctx, file: () => f, state: () => s, draw, reload: () => load(), peek: follow.reload, say: share.say }, ac.signal);
+    grid = bindGrid(root, { ctx: () => ctx, file: () => f, state: () => s, draw, reload: () => load(), peek: follow.reload, say: share.say }, ac.signal);
     bindMove(root, { ctx: () => ctx, file: () => f, state: () => s, draw, say: share.say }, ac.signal);
     bindOther(root, () => ctx, f, ac.signal);
     bindGoogle(root, () => ctx, k, ac.signal);

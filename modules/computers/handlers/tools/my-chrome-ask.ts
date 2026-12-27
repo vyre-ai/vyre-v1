@@ -31,6 +31,7 @@ interface Line {
   messageId?: string;
   kind?: string;
   via?: unknown;
+  /** The agent that wrote it, when an automation posted it in the person's name. */ filledBy?: string;
   createdAt?: number;
 }
 
@@ -44,7 +45,8 @@ export async function askedThisTurn(ctx: Pick<CompCtx, "call" | "thread" | "acti
       (a, m) => (a === undefined || (m.threadSeq ?? 0) >= (a.threadSeq ?? 0) ? m : a),
       undefined,
     );
-    return last !== undefined && saidMyChrome(String(last.body ?? ""));
+    // what an agent put into an automation is no ask, and the person's older ask does not count for the turn it starts
+    return last !== undefined && last.filledBy === undefined && saidMyChrome(String(last.body ?? ""));
   } catch {
     return false;
   }

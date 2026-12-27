@@ -33,8 +33,18 @@ interface BlobLike {
 const isBlob = (v: unknown): v is BlobLike =>
   typeof v === "object" && v !== null && typeof (v as BlobLike).arrayBuffer === "function";
 
-/** The folder chat uploads go to: "Chat uploads" in the person's Personal folder, made the first time. */
-export async function uploadFolder(data: Pick<UploadData, "call">): Promise<string> {
+/** The folder of the project or channel a chat belongs to, when it belongs to one. A reply thread belongs where the chat it hangs off does. */
+async function placeFolder(data: Pick<UploadData, "call">, threadId: string): Promise<string | undefined> {
+  const { thread } = (await data.call("threads.get", { threadId })) as CapMap["threads.get"]["out"];
+  if (thread.folderId) return thread.folderId;
+  if (thread.projectId) return ((await data.call("projects.get", { projectId: thread.projectId })) as CapMap["projects.get"]["out"]).project.folderId;
+  return thread.parentThreadId ? placeFolder(data, thread.parentThreadId) : undefined;
+}
+
+/** The folder a chat's files go to: the project's or channel's own folder, so everyone there finds and opens them; else "Chat uploads" in the person's Personal folder, made the first time. */
+export async function uploadFolder(data: Pick<UploadData, "call">, threadId?: string): Promise<string> {
+  const place = threadId ? await placeFolder(data, threadId) : undefined;
+  if (place) return place;
   const tree = (await data.call("files.tree", {})) as CapMap["files.tree"]["out"];
   const root = tree.roots.find((r) => r.key === "personal" && r.folderId);
   if (!root?.folderId) throw new Error("No place to keep the file");
@@ -58,9 +68,10 @@ export async function uploadAttachments(
   files: readonly UploadFile[],
   key: string,
   onStored?: (count: number) => void,
+  threadId?: string,
 ): Promise<string[]> {
   if (files.length === 0) return [];
-  return storeFiles(data, await uploadFolder(data), files, key, onStored);
+  return storeFiles(data, await uploadFolder(data, threadId), files, key, onStored);
 }
 
 /** Store each file in a folder and return their ids, in order (the same rules as an attachment: inline up to INLINE_LIMIT, else through the upload address; a taken name gets (2), (3), then a random tag). */
@@ -118,13 +129,13 @@ export async function storeFiles(
 const held = new WeakMap<File, string>();
 
 /** Store the files not yet stored. Each try has its own key: the server never runs a refused or cut try again. */
-export async function storeOnce(client: Parameters<typeof uploadAttachments>[0], files: readonly File[], message: string, onStored?: (n: number) => void): Promise<string[]> {
+export async function storeOnce(client: Parameters<typeof uploadAttachments>[0], files: readonly File[], message: string, onStored?: (n: number) => void, threadId?: string): Promise<string[]> {
   const todo = files.filter((f) => !held.has(f));
   const done = files.length - todo.length;
   const keep = (ids: readonly string[]): void => ids.forEach((id, k) => held.set(todo[k] as File, id));
   if (done) onStored?.(done);
   try {
-    keep(await uploadAttachments(client, todo.map((f) => ({ name: f.name, mime: f.type, file: f })), `chat-attach:${message}:${globalThis.crypto.randomUUID()}`, (n) => onStored?.(done + n)));
+    keep(await uploadAttachments(client, todo.map((f) => ({ name: f.name, mime: f.type, file: f })), `chat-attach:${message}:${globalThis.crypto.randomUUID()}`, (n) => onStored?.(done + n), threadId));
   } catch (e) {
     keep((e as { stored?: string[] }).stored ?? []);
     throw e;

@@ -29,6 +29,7 @@ test("sealed plaintext is refused and never written to the log, events, history 
   const emitted: unknown[] = [];
   const ctx = {
     trace: { traceId: "0123456789abcdef0123456789abcdef" },
+    principal: { id: "usr_dana" },
     emit: (_n: string, _s: string, payload: Record<string, unknown>) => {
       emitted.push(payload);
     },

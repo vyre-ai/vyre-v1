@@ -1,7 +1,6 @@
 import { CastName, castName } from '../cast.ts';
 import type { Dyn } from "./dyn.ts";
 import { esc as E } from "./esc.ts";
-import { ROLE_MEANS } from "./people-words.ts";
 import { keyShareHtml, keyWhoHtml } from "../key-who.ts";
 import type { Surface } from "../surface.ts";
 void (null as unknown as Surface);
@@ -235,7 +234,7 @@ function rmBlock(id: Dyn) {
 
 const titled = (title: string, body: string) => (body ? `<p class="vs-sub">${title}</p>${body}` : '');
 function teamsBlock() {
-  if (!SAMPLE) return oldLine('teams', 'Manage teams') || (lacks('teams') ? '' : none('An owner or admin makes teams.'));
+  if (!SAMPLE) return lacks('general') ? '' : c.teams.html(); // no company page means a Personal Space, which has no teams
   const x = S.x, ts = x.teams;
   let h = L(`Share to a team by naming it: ${joinAnd(ts.map((t: Dyn) => pw(t.n, 'x-team', `data-id="${t.id}"`, x.teamOpen === t.id ? 'on' : '')))}. ${pw('Make a team', 'x-teamnew', '', 'q')}`);
   const t = ts.find((q: Dyn) => q.id === x.teamOpen);
@@ -252,8 +251,7 @@ function pMembers() {
   const x = S.x;
   const roles = L(`Roles are ${joinAnd(ROLES.map(([r]: Dyn) => r))}.`, 'g');
   if (!SAMPLE) {
-    const means = ROLES.map(([r]: Dyn) => L(`${E(r)}: ${E(ROLE_MEANS[r] ?? 'A role your company made.')}`, 'g')).join('');
-    return only(`${c.people.html()}${titled('Teams', teamsBlock())}<p class="vs-sub">Roles</p>${means || roles}<p class="vs-sub">Agents</p>${agentLines(AGENTS)}`);
+    return only(`${c.people.html()}${titled('Teams', teamsBlock())}<p class="vs-sub">Roles</p>${c.roles.html()}<p class="vs-sub">Agents</p>${agentLines(AGENTS)}`);
   }
   const ppl = PEOPLE.map(([id, n, em, role]: Dyn) => {
     if (x.rmDone[id]) return L(`${n} is removed. Their work went to ${id === 'sam' ? `you and ${castName("priya")}` : 'you'}.${undoW('rm' + id, 'x-rmundo', `data-id="${id}"`)}`, 'g');
