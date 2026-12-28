@@ -4,6 +4,7 @@ import type { AppRecord, Done, Item, Place, Probe, State, Version } from "./quer
 import { newPage, recordPage } from "./record.ts";
 import { render, type Conn, type View } from "./render.ts";
 import type { Surface, SurfaceCtx } from "../surface.ts";
+import { waySayer } from "../shell/path-say.ts";
 
 type Click = { dataset: Record<string, string | undefined> };
 export type { Surface, SurfaceCtx };
@@ -24,8 +25,12 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
   const recHtml = () => (rec ? (ctx.view === "new" ? newPage(rec) : recordPage(rec, !!skillOpen[rec.id])) : `<p class="gist">Nothing is known about this app yet.</p>`);
 
   const get = (id: string) => v.items.find((x) => x.id === id);
+  const sayWay = waySayer((a) => ctx.onAction(a));
+  const openName = (): string | undefined => (v.nav === "connect" ? (v.conn ? "Connector " + v.conn.name : undefined) : v.items.find((x) => x.id === v.nav)?.name);
   const draw = () => {
     if (!alive) return;
+    const open = ready && !isRec() && v.nav ? openName() : undefined;
+    sayWay(open ? [{ id: v.nav!, name: open }] : []);
     el.classList.add("v2-learn");
     el.classList.toggle("dark", ctx.theme === "dark");
     el.classList.toggle("nw", el.clientWidth > 0 && el.clientWidth < 760);
@@ -224,6 +229,9 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
   start().then(() => { const w1 = ctx.data.watch("learn.skills", {}, () => { load().then(draw, () => undefined); }); const w1b = ctx.data.watch("learn.connectors", {}, () => { load().then(draw, () => undefined); }); const w2 = isRec() ? ctx.data.watch("learn.record", { id: ctx.id ?? "" }, (x) => { rec = x as AppRecord | null; draw(); }) : () => {}; unwatch = () => { w1(); w1b(); w2(); }; }, () => { v.msg = "This did not load. Try again."; ready = true; draw(); });
 
   return {
+    way(id) {
+      if (!id) run(press("back", "", {}));
+    },
     update(next) {
       ctx = { ...ctx, ...next };
       init().then(() => (isRec() ? load() : undefined)).then(draw);

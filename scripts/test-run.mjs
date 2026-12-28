@@ -11,7 +11,7 @@ import crypto from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { takeSlot } from "./lib/box-slots.mjs";
-import { TEST, importsAndNamed, cacheKey, noCache, startsServer, opensScreen } from "./lib/graph.mjs";
+import { TEST, importsAndNamed, cacheKey, noCache, startsServer, reachesServer, opensScreen } from "./lib/graph.mjs";
 import { splitPerf } from "./lib/perf-skip.mjs";
 import { endGroupsOnExit, killGroup, spawnGroup } from "./lib/proc-group.mjs";
 import { greenLine, skipFailure, skippedOf } from "./lib/skips.mjs";
@@ -21,7 +21,7 @@ import { ownTmp } from "./lib/own-tmp.mjs";
 import { ensureDeps } from "./shots/ensure-deps.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const RUNNER_VERSION = "3"; // 3: a pass kept before 23 Dec 2026 may have skipped tests in it
+const RUNNER_VERSION = "4"; // 4: a pass kept before 28 Dec 2026 may be another test's
 const MAX_SLOW = 76; // keep equal to MAX_ENTRIES in slow-check.ts (scripts/slow-check.test.ts fails when they differ)
 const arg = (n) => process.argv.includes(n);
 const val = (n) => {
@@ -114,7 +114,7 @@ const env = { node: process.version, runner: RUNNER_VERSION, tag: process.env.VY
 const needsTsx = (f) => f.endsWith(".tsx") || /^\s*\/\/\s*@tsx\b/m.test(read(f));
 const tsxArgs = ["--import", "tsx", "--import", path.join(REPO, "scripts/shots/rn-alias.mjs")];
 if (files.some(needsTsx)) await ensureDeps(REPO);
-const nocache = (f) => startsServer(f) || slowBy.has(f) || noCache(read(f)) || opensScreen(f, fwd, read); // @nocache, a test that lists a directory, or one that builds a screen (scripts/lib/graph.mjs)
+const nocache = (f) => startsServer(f) || slowBy.has(f) || noCache(read(f)) || reachesServer(f, fwd) || opensScreen(f, fwd, read); // @nocache, a test that lists a directory, or one that builds a screen (scripts/lib/graph.mjs)
 
 const run = async (f) => {
   const key = useCache && !nocache(f) ? cacheKey(f, fwd, read, env) : null;

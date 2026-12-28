@@ -61,7 +61,21 @@ export async function freshStartPreview(ctx: AgentsCtx) {
     computers: await ask<Computers>("terminal", {}),
     filesGo: files.go,
     files: files.files,
+    backup: await hook<{ ready: boolean; at?: number }>(ctx, "backup.fresh_start_look", {}),
+    ...(await lastFreshStart(ctx)),
   };
+}
+
+/** The newest fresh start and what it still has to take: what somebody made after the press is not counted, or it would never look finished. */
+async function lastFreshStart(ctx: AgentsCtx) {
+  const row = (ctx.db.all("SELECT * FROM agents_fresh_start ORDER BY at DESC LIMIT 1") as Record<string, unknown>[])[0];
+  if (!row) return {};
+  const startedAt = Number(row["at"]);
+  const base = { startedAt, backupId: String(row["backupId"]) };
+  if (row["doneAt"] !== null) return { last: { ...base, doneAt: Number(row["doneAt"]), agentsLeft: 0, chatsLeft: 0 } };
+  const agents = ctx.db.all("SELECT COUNT(*) AS n FROM agents_agent WHERE createdAt <= ?", startedAt) as { n: number }[];
+  const chats = await hook<{ left: number }>(ctx, "chat.fresh_start_left", { before: startedAt });
+  return { last: { ...base, agentsLeft: agents[0]!.n, chatsLeft: chats.left } };
 }
 
 async function whoseFilesMove(ctx: AgentsCtx, before: number) {

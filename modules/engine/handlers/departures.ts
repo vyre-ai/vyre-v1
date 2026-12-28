@@ -106,7 +106,7 @@ export async function resumeAgent(
     if (!engine) continue;
     try {
       await open(threadId, str(r["asker"]));
-      engine.wake(threadId, agentId, { about: `job:${str(r["job_id"])}` });
+      engine.wake(threadId, agentId, { about: `job:${str(r["job_id"])}`, from: str(r["asker"]) });
       woken.push(threadId);
     } catch (e) {
       ctx.log.warn("a paused teammate could not pick up again", {

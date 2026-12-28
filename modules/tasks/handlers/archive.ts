@@ -20,6 +20,7 @@ import {
 } from "../projections.ts";
 import type { ArchiveCode, Task, TasksCtx } from "../projections.ts";
 import { checkLetGo, mayPutBack } from "./away.ts";
+import { withKeysKept } from "./typed.ts";
 import { guardLimitAway } from "./state.ts";
 
 type In = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -76,6 +77,8 @@ export async function archive(ctx: TasksCtx, input: In): Promise<unknown> {
   if (t.archived !== undefined) return { task: out(ctx, t) }; // archived already: the first reason stands
   const no = cannotArchive(ctx, t);
   if (no) refuse(ctx, no.message, no.reason);
+  const safe = await withKeysKept(ctx, input, ["why"]);
+  if (safe) return archive(ctx, safe);
   putAway(ctx, t, { code: "hand", why: String(input.why ?? "") });
   return { task: out(ctx, t) };
 }

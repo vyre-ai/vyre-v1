@@ -20,7 +20,7 @@ import {
   t,
   write,
 } from "../packages/contracts/src/index.ts";
-import { id, label, pageIn, pageOut, replyTurn, spaceUses } from "./_common.ts";
+import { id, label, pageIn, pageOut, replyTurn, spaceUses, turnStepFields } from "./_common.ts";
 
 const effort = t.enm("low", "medium", "high", "max");
 // Outside tools (CHAT-DESIGN ruling 6): the MCP servers of plugins and connections, run in the sandbox. A call is one capability, so access, the Gate and the audit trail apply to it like any other.
@@ -588,6 +588,21 @@ export default defineManifest({
       },
     ),
     write(
+      "engine.move_to_background",
+      "Let the commands an agent waits for go on in the background, so it goes on with the rest. With a waiting message (Send now) the agent reads that at once; when nothing can be moved it is cut off and answers the message next",
+      {
+        in: { ...threadT, agentId: t.opt(id.agent), messageId: t.opt(id.message) },
+        // moved: the commands go on and the agent goes on; cut_in: the turn was cut and the message is answered next; nothing: nothing was running, or the message is already being read
+        out: { how: t.enm("moved", "cut_in", "nothing"), moved: t.int() },
+        on: ["thread", "/threadId"],
+        level: "use",
+        emits: ["turn.cancelled", "turn.queued"],
+        offline: "online",
+        idem: "natural",
+        risk: "low",
+      },
+    ),
+    write(
       "engine.drop_queued",
       "Take a message waiting behind a running turn out of the queue so it can be edited and sent again; it stays in the chat and the agent will not answer it",
       {
@@ -1023,6 +1038,8 @@ export default defineManifest({
           resetsAt: t.opt(t.ts()),
           // the work is not over: it goes on by itself at this time (epoch ms)
           waits: t.opt(t.ts()),
+          // the goal wake-up (wakeId:attempt) the agent had last begun when the turn ended
+          goalWake: t.opt(t.str()),
           info: t.opt(turnInfoIn),
         },
         out: { turn: turnRow },
@@ -1119,6 +1136,8 @@ export default defineManifest({
           routine: t.bool(),
           askedBy: t.opt(t.obj({ person: id.user, messageIds: t.arr(id.message), at: t.ts() })),
           answeredBy: t.opt(id.user),
+          // the goal wake-up (wakeId:attempt) the agent had last begun in this chat, empty when none
+          goalWake: t.opt(t.str()),
         },
         perm: null,
         level: "view",
@@ -1545,7 +1564,7 @@ export default defineManifest({
         },
         out: {
           models: t.arr(modelInfo),
-          picked: t.opt(t.obj({ model: t.opt(t.str()), accountRef: t.opt(accountRef) })),
+          picked: t.opt(t.obj({ model: t.opt(t.str()), accountRef: t.opt(accountRef), ran: t.opt(t.str({ description: "The model of the agent's last finished answer here" })) })),
           listed: t.opt(
             t.obj(
               {
@@ -2094,15 +2113,21 @@ export default defineManifest({
       "engine.live_turns",
       "The turns being written in a thread now, with the text so far: what a chat opened mid-turn shows before it follows the live stream",
       {
-        in: { threadId: id.thread },
+        in: { threadId: id.thread, replies: t.opt(t.bool({ description: "Also turns in its replies" })) },
         out: {
           turns: t.arr(
             t.obj({
               turnId: t.str(),
               agentId: id.agent,
+              threadId: t.opt(id.thread),
               text: t.str(),
               step: t.opt(t.str({ description: "What it is doing now, in plain words" })),
               model: t.opt(t.str({ description: "The model writing it" })),
+              elapsed: t.opt(t.int({ minimum: 0, description: "How long it runs, in milliseconds" })),
+              steps: t.opt(t.arr(t.obj({ ...turnStepFields, name: t.str(), cmd: t.opt(t.lit(true, { description: "A command that can move to the background" })) }))),
+              thoughts: t.opt(
+                t.arr(t.obj({ at: t.ts(), text: t.str() }), { description: "Its thinking so far, for the person who asked only" }),
+              ),
             }),
           ),
         },
@@ -2489,6 +2514,8 @@ export default defineManifest({
         tokensIn: t.int(),
         tokensOut: t.int(),
         costMicros: t.int(),
+        // the goal wake-up (wakeId:attempt) the agent had last begun: only its own end counts for it
+        goalWake: t.opt(t.str()),
       },
       subject: ["thread", "/threadId"],
       vis: "participants",
@@ -2506,6 +2533,8 @@ export default defineManifest({
         resetsAt: t.opt(t.ts()),
         // the work is not over: it goes on by itself at this time (epoch ms)
         waits: t.opt(t.ts()),
+        // as on turn.completed
+        goalWake: t.opt(t.str()),
       },
       subject: ["thread", "/threadId"],
       vis: "participants",

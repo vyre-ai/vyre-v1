@@ -88,6 +88,24 @@ const STATUS_WORDS: Record<
     next: [{ key: "run_on_server", label: "Run it on the server instead" }],
     retryable: true,
   },
+  "engine.folder_off": {
+    message: "The computer that holds this folder is off, or Vyre is closed on it.",
+    cause: "Turn it on and open Vyre there, then try again.",
+    retryable: true,
+  },
+  "engine.folder_theirs": { message: "This folder is on another person's computer, so only they can work in it.", retryable: false },
+  "engine.folder_model": {
+    message: "Working in a folder on your computer needs a Claude sign-in for now. ChatGPT there comes later.",
+    next: [{ key: "connect_ai", label: "Pick another AI" }],
+    retryable: false,
+  },
+  "engine.folder_gone": { message: "That folder is not on your computer any more.", retryable: true },
+  "engine.folder_removed": {
+    message: "This folder was removed from Vyre.",
+    cause: "Add it again from your computer to work in it.",
+    retryable: false,
+  },
+  "engine.app_old": { message: "Update the Vyre app on your computer to work in a folder there.", retryable: true },
   "engine.link_insecure": {
     message: "Your server needs a secure link (https) before it can run your chats.",
     retryable: true,
@@ -228,6 +246,11 @@ const STATUS_WORDS: Record<
     next: [{ key: "pick_model", label: "Choose a model" }],
     retryable: false,
   },
+  "engine.folder_unopened": {
+    message: "This chat's folder could not be opened, so nothing was run.",
+    cause: "It may have been deleted, or it is no longer shared with you. Put it back, then try again.",
+    retryable: true,
+  },
   "engine.spend_limit": {
     message: "A spending limit is used up.",
     cause: "Raise it in Needs you, or wait for the limit to start again.",
@@ -338,9 +361,14 @@ const STATUS_WORDS: Record<
   agent_owner_left: { message: say("agent_owner_left"), retryable: false },
   // deleted, or made in a private chat the asker is not in (owner decision, 12 Nov 2026): both read the same, so neither tells a hidden agent from a gone one
   agent_gone: { message: say("agent_gone"), retryable: false },
+  asker_out: {
+    message: "The agent did not go on.",
+    cause: "The person who asked for this can no longer open this chat. Ask the agent yourself and it runs for you.",
+    retryable: false,
+  },
   no_asker: {
     message: "No one asked for this, so it did not run.",
-    cause: "An agent's message started it. Ask the agent yourself and it runs for you.",
+    cause: "It started by itself, and Vyre does not know who it was for. Ask the agent yourself and it runs for you.",
     retryable: false,
   },
 };

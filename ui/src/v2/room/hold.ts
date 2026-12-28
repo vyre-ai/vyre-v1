@@ -7,17 +7,21 @@ import type { Recipient } from "../../../../lib/outward.ts";
 import { planLine } from "../../../../lib/later-words.ts";
 import { clockIn, dayWord, deviceZone } from "../../../../lib/zones.ts";
 import type { SurfaceData } from "../surface.ts";
-import type { AccessNeed, KeyNeed, KeyBind, KeyRead, RawHold } from "./queries.ts";
+import type { AccessNeed, ConnectNeed, KeyNeed, KeyBind, KeyRead, RawHold } from "./queries.ts";
 
 export interface HoldView {
   /** a key an agent is missing: the card is the Vault's request, not an approval */
   need?: KeyNeed;
+  /** a service an agent wants to use: the card is the Vault's own */
+  connect?: ConnectNeed;
   /** somebody asks for access, and this person may decide */
   access?: AccessNeed;
   /** already decided: the card is not shown */
   closed?: boolean;
   /** the one line that stays in the chat once it is answered */
   result?: string;
+  /** it was put off, and this person may open it again */
+  again?: true;
   /** the card's first line: who wants to do what */
   question: string;
   what: string;
@@ -119,7 +123,7 @@ function readHold(raw: RawHold, w: HoldWords): HoldView {
   return keyKind === "read" ? keyed(view, "read", null, w) : view;
 }
 
-const both = (xs: readonly string[]): string => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}` : (xs[0] ?? ""));
+export const both = (xs: readonly string[]): string => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}` : (xs[0] ?? ""));
 
 /** A held key use in the server's words: which key (its handle and name) goes to which host, or which keys a connector may use with which hosts. Never what the agent wrote for the key. */
 export function keyed(hv: HoldView, kind: "read" | "bind", res: KeyRead | KeyBind | null, w: HoldWords): HoldView {

@@ -1298,3 +1298,14 @@ Signed: 27 Nov 2026, lead.
 
 - New write `sessions.file_waiting@1` (module import, permission chats.private, people only): puts the imported chats that came in while there was no license code into their projects, from the folder kept with each chat. No input; output `{ filed, waiting }`. With still no code it changes nothing. Additive: no existing capability, event or kind changed. Snapshot: `docs/frozen/snapshots/import.json`.
 - Tests: modules/import/tests/sessions.test.ts, modules/import/tests/contract.test.ts.
+
+## 28 Dec 2026: agents.fresh_start.preview says how the last one goes (v2-verifier-19)
+
+- `agents.fresh_start.preview@1`: the output gains the optional `last` (`startedAt`, `doneAt`, `backupId`, `agentsLeft`, `chatsLeft`), so the owner's screen can say that a fresh start runs and when it is done. Left out when there never was one. Input, level, permission, events and errors are the same.
+- Tests: modules/agents/tests/fresh-start-run.test.ts, test/fresh-start-run.live.test.ts. Snapshot: `docs/frozen/snapshots/agents.json`.
+
+## 28 Dec 2026: the end of a turn names the goal wake-up it belongs to (v2-core-checkin)
+
+- `turn.completed`, `turn.failed` and the input of `engine.turn.record@1` gain the optional `goalWake` (`<wakeId>:<attempt>`): the goal wake-up the agent had last begun in that chat when the turn ended. `engine.turn.asked_by@1` answers the same for the running turn, empty when none. Level, permission and errors are the same.
+- Why: the news that an older answer ended can arrive after the next check-in went out, and counted as the end of that one.
+- Tests: modules/goals/tests/own-answer.test.ts, modules/engine/tests/goal-wake.line.test.ts. Snapshot: `docs/frozen/snapshots/engine.json`.

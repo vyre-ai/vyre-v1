@@ -837,3 +837,18 @@ test("lag health: healthy when idle, degraded by lag or failures, down at an hou
   assert.match(String(h["detail"]), /2 mounts failing/);
   assert.equal((await view(w, a.mountId))["error"], "Google Drive could not be reached. Vyre tries again by itself.");
 });
+
+test("a computer folder is added and reported on only by the person whose computer it is", async () => {
+  const theirs = { kind: "local" as const, deviceId: "dev_olivia", localPath: "/Users/olivia/Contracts" };
+  const noah = harness({ computers: ["dev_noah"] });
+  await expectCode("permission.no_grant", () => call(noah, "mounts.add", { into: "fld_into", source: theirs }));
+  const agent = harness({ principal: { kind: "agent", id: "agt_1" }, computers: ["dev_olivia"] });
+  await expectCode("permission.no_grant", () => call(agent, "mounts.add", { into: "fld_into", source: theirs }));
+
+  const olivia = harness({ computers: ["dev_olivia"] });
+  const { mountId } = await call(olivia, "mounts.add", { into: "fld_into", source: theirs });
+  olivia.signedInOn(["dev_noah"]);
+  const forged = { mountId, deviceId: "dev_olivia", changes: [{ path: "a.txt", op: "add", blobId: "blb_x", mtime: 1 }] };
+  await expectCode("permission.no_grant", () => call(olivia, "mounts.local_report", forged));
+  assert.deepEqual(olivia.files.paths(), []);
+});

@@ -73,6 +73,7 @@ test(
         if (cap === "engine.turn.record_usage") return {};
         if (cap === "engine.spend.agent_gate") return {}; // no limit is used up
         if (cap === "agents.get") return { agent: { name: "Intake", role: "You answer intake questions." } };
+        if (cap === "threads.get") return { thread: {} }; // a chat with no folder of its own
         if (cap === "agents.status") return { status: "awake" }; // the host answers whether the agent may take a turn (admission fails closed when it cannot)
         throw new Error(`unexpected ${cap}`);
       },

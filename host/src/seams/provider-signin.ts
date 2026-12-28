@@ -54,6 +54,7 @@ export interface ProviderSigninPort {
 export const CLAUDE = {
   authorize: "https://claude.ai/oauth/authorize",
   token: "https://platform.claude.com/v1/oauth/token",
+  models: "https://api.anthropic.com/v1/models",
   clientId: "9d1c250a-e61b-44d9-88ed-5944d1962f5e",
   redirect: "https://platform.claude.com/oauth/code/callback",
   scope: "user:inference",
@@ -75,6 +76,8 @@ export const SIGNIN_HOSTS: Readonly<Record<SigninProvider, readonly string[]>> =
 const TTL_MS = 15 * 60_000;
 /** A provider that is busy or down for a moment has not said no. */
 const busy = (status: number): boolean => status === 429 || status === 500 || status === 502 || status === 503 || status === 504;
+/** The call broke off, whatever the error says: nobody answered, so nothing was refused. */
+const UNREACHED = { state: "failed", message: "The provider could not be reached. Try again.", again: true } as const;
 const b64url = (b: Uint8Array): string => Buffer.from(b).toString("base64url");
 const onHost = (provider: SigninProvider, raw: string): boolean => {
   try {
@@ -262,8 +265,30 @@ export function createProviderSignin(deps: SigninDeps): ProviderSigninPort {
     return { url: u.href, needsCode: true, expiresInSec: TTL_MS / 1000 };
   }
 
+  /**
+   * The person made the token themselves (`claude setup-token`) and pasted it: that is the finished sign-in. It is refused only when Claude says it is no good. A token that may only answer
+   * can be turned away from the list asked here, so any other refusal keeps it, and the first reply shows whether it works.
+   */
+  async function ownToken(token: string): Promise<SigninStep> {
+    if (!/^sk-ant-oat01-[A-Za-z0-9_-]{20,400}$/.test(token))
+      return { state: "failed", message: "That is not a Claude setup token. Run claude setup-token on your computer and paste all of what it shows." };
+    const r = await deps
+      .fetch(CLAUDE.models, {
+        method: "GET",
+        headers: { authorization: `Bearer ${token}`, "anthropic-version": "2023-06-01", "anthropic-beta": "oauth-2025-04-20", accept: "application/json" },
+      })
+      .then(async (a) => ({ status: a.status, said: a.status === 401 ? await a.text() : "" }))
+      .catch(() => null);
+    if (!r) return UNREACHED;
+    if (busy(r.status)) return { state: "failed", message: `Claude could not check the token (${r.status}). Try again in a minute.`, again: true };
+    if (r.status === 401 && /invalid|expired|revoked/i.test(r.said))
+      return { state: "failed", message: "Claude did not accept this token. Make a new one with claude setup-token, then start again." };
+    return { state: "done", fields: [{ key: "setup_token", value: token, secret: true }] };
+  }
+
   async function finishClaude(f: Flow, pasted: string | undefined): Promise<SigninStep> {
     if (pasted === undefined || pasted.trim() === "") return { state: "waiting" };
+    if (/^sk-ant-/.test(pasted.trim())) return ownToken(pasted.trim());
     // the page shows the authorization code, a #, and the state
     const m = /^([A-Za-z0-9_.~%+=\/-]{6,512})(?:#([A-Za-z0-9_.~%+=\/-]{6,256}))?$/.exec(pasted.trim());
     if (!m)
@@ -284,7 +309,8 @@ export function createProviderSignin(deps: SigninDeps): ProviderSigninPort {
       redirect_uri: CLAUDE.redirect,
       code_verifier: f.verifier,
       expires_in: CLAUDE.lifetimeSec,
-    });
+    }).catch(() => null);
+    if (!r) return UNREACHED;
     const token = str(r.json?.["access_token"]);
     // busy, a general error, or an answer cut off on the way: the sign-in is kept and tried again
     if (busy(r.status) || (r.status >= 200 && r.status <= 299 && r.json === null))
@@ -470,7 +496,7 @@ export function createProviderSignin(deps: SigninDeps): ProviderSigninPort {
         out = !dropped
           ? { state: "failed", message: "The sign-in did not finish. Start again." }
           : f.provider === "claude-code"
-            ? { state: "failed", message: "The provider could not be reached. Try again.", again: true }
+            ? UNREACHED
             : { state: "waiting" };
       }
       if (out.state === "done") {

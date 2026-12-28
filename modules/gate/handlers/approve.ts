@@ -251,6 +251,9 @@ async function sameAsRead(ctx: GateCtx, h: Hold): Promise<{ files: Pin[]; words:
 const RIGHTS = new Set(["permission.no_grant", "permission.role_lacks_permission", "permission.not_contained"]);
 // a share is refused for what was asked, not for how things stand this minute: the same press fails the same way every time
 const SHARING = new Set(["access.share", "access.unshare", "vault.share", "vault.unshare"]);
+// a goal that changed, started or ended since it was shown. The event that takes the question back skips one that is being answered, so the answer closes it (goal-changed.ts)
+const goalMovedOn = (cap: string, reason: unknown): boolean =>
+  (cap === "goals.confirm" || cap === "goals.resume") && (reason === "goal_changed" || reason === "not_draft" || reason === "not_paused");
 const neverWorks = (cap: string, code: string): boolean =>
   RIGHTS.has(code) || (SHARING.has(cap) && (code.startsWith("permission.") || code.startsWith("validation."))) ||
   // an import whose preview, file or records moved on since it was asked about can never go as shown: it is asked again from a new preview
@@ -385,9 +388,11 @@ export async function release(ctx: GateCtx, input: In): Promise<unknown> {
     ctx.db.run("UPDATE gate_holds SET sending_at = NULL, error = ? WHERE id = ?", msg, h.id);
     unpin();
     // refused for good: no later press can do better, so the question closes and says why instead of waiting for ever
-    if (neverWorks(h.capName, (e as { error?: { code?: string } })?.error?.code ?? "")) {
+    const refused = (e as { error?: { code?: string; details?: { reason?: unknown } } } | null)?.error;
+    const moved = goalMovedOn(h.capName, refused?.details?.reason);
+    if (moved || neverWorks(h.capName, refused?.code ?? "")) {
       const why = `${/[.!?]$/.test(msg) ? msg : `${msg}.`} This question is closed.`;
-      await closeAsked(ctx, h, why, "permission.no_grant");
+      await closeAsked(ctx, h, why, moved ? "validation.precondition_failed" : "permission.no_grant");
     }
     await sameAsRead(ctx, h); // a file that moved under the send: say that, and show it as it is now
     throw e;

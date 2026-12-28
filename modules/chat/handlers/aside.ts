@@ -17,6 +17,7 @@ import type { ChatCtx } from "../projections.ts";
 import { load } from "./load.ts";
 import { deliver } from "./post.ts";
 import { postLinkCard } from "./link-card.ts";
+import { withoutKeys } from "./pasted.ts";
 
 const MAX_QUESTION = 2000;
 const RECENT = 12;
@@ -75,9 +76,9 @@ export async function aside(ctx: ChatCtx, input: { threadId: string; question: s
   const parent = load(ctx, input.threadId);
   if (parent.kind === "helper" || parent.scopeType === "aside")
     raise(ctx, "validation.bad_input", "An aside is asked from the chat itself.");
-  const question = input.question.trim();
-  if (question === "") raise(ctx, "validation.bad_input", "Say what to ask.");
-  if (question.length > MAX_QUESTION)
+  const asked = input.question.trim();
+  if (asked === "") raise(ctx, "validation.bad_input", "Say what to ask.");
+  if (asked.length > MAX_QUESTION)
     raise(ctx, "validation.bad_input", `A side question can be at most ${MAX_QUESTION} characters.`);
   if (!ctx.call) raise(ctx, "internal.unavailable", "The aside is not available just now.");
   const asker = askerOf(ctx);
@@ -85,6 +86,7 @@ export async function aside(ctx: ChatCtx, input: { threadId: string; question: s
     raise(ctx, "validation.bad_input", "An aside is asked by a person.");
   const lead = agentsOf(ctx.db, parent.id).find((a) => a.mode === "lead") ?? agentsOf(ctx.db, parent.id)[0];
   if (!lead) raise(ctx, "validation.bad_input", "There is no agent in this chat to ask.");
+  const question = await withoutKeys(ctx, asked);
   const known = await contextOf(ctx, ctx.call, parent.id, asker);
   const prompt = [
     "A side question, asked while you may be busy with something else. It is not part of the conversation and nothing you say here goes into it. Answer it briefly, in a few sentences, from what you know and from the context below.",

@@ -68,4 +68,14 @@ test("an agent that read company words renames a goal: it asks only when a guest
   assert.equal(await markedBy(own), false, "a step in the agent's own words");
   await step(strangers, ["chat_messages_list", { threadId: partners.mainThreadId }]);
   assert.equal(await markedBy(strangers), true, "a step by an agent that had read a stranger's words");
+  // a guest who only looks at how far a goal is wrote nothing on it
+  const looked = await goal({ helpers });
+  assert.equal((await g("goals.progress", { ...key(), goalId: looked })).status, 200, "the premise: the guest may look");
+  assert.equal(await markedBy(looked), false, "a goal a guest only looked at");
+  // a guest's own step: the warning stays on the goal when the guest is let into the team afterwards
+  const guests = await goal({ helpers });
+  assert.equal((await g("goals.step", { ...key(), goalId: guests, stepId: "s1", title: "strangerwords" })).status, 200, "the premise: the guest started a step");
+  await call("access.roles.assign", { subject: { kind: "person", id: guest.personId }, roleId: "rol_member" });
+  await pumped(w.d, "the guest is a member", async () => ((await g("chat.messages.list", { threadId: company.mainThreadId })).status === 200 ? true : null));
+  assert.equal(await markedBy(guests), true, "a step a guest started before they became a member");
 }));

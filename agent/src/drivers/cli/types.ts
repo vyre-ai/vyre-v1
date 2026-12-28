@@ -14,6 +14,11 @@ export const TOKEN_ENV = "VYRE_MCP_TOKEN";
 export interface LaunchSpec {
   argv: readonly string[];
   cwd?: string;
+  /**
+   * The person's own folder the program starts in, when its chat works in one. `cwd` stays Vyre's own folder: it says whose turn this is and holds Vyre's files, and it is the only one Vyre ever
+   * removes. The launcher takes `at` only inside a folder the person added on this computer.
+   */
+  at?: string;
   env: Readonly<Record<string, string>>;
   /** Which sign-in those files are: the same across renewals, new when the person signs in again (modules/engine/credential-files.ts). */
   signinNo?: string;
@@ -100,6 +105,8 @@ export interface CommandOptions {
   effort?: Effort | null;
   /** The session has no Vyre tools and none of the CLI's own: no MCP server is named and the CLI's tools are off, whatever folder it works in. */
   noTools?: boolean;
+  /** `workFolder` is the person's own folder, which may be anything, a download included: nothing in it may configure the program. Its notes are still read. */
+  foreign?: boolean;
   /** The CLI's own tools the agent may not use (tools/builtins.ts). */
   builtinsOff?: readonly ("shell" | "read" | "write" | "web_search" | "web_fetch")[];
   /** A granted work folder: the CLI's own file tools come on and it works there. Null on a chat that runs Vyre tools only. */
@@ -182,6 +189,8 @@ export type CliEvent =
       reasoningTokens?: number;
       costUsd?: number;
     }
+  /** One request of the main agent, timed: the tokens it wrote and how long that took. */
+  | { type: "speed"; tokens: number; ms: number }
   /** What the engine reported about a subscription limit window: how much of it is used (0 to 100) and when it resets (epoch ms), as the engine said it. Never estimated. */
   | { type: "limits"; window: "session" | "week"; pct: number; resetsAt?: number }
   /** The engine took up a user message we wrote (its replay line): from here it is part of the turn it was read in, or the start of the next one. Only engines that replay report it. */
@@ -214,7 +223,7 @@ export interface CliAdapter {
   readonly models: readonly ModelInfo[];
   command(o: CommandOptions): string[];
   /** Fixed environment of the engine (switches that stop it reading the person's other tool configs). */
-  env(): Record<string, string>;
+  env(foreign?: boolean): Record<string, string>;
   /** The bytes of one user message on stdin. */
   encode(prompt: string): string;
   /**

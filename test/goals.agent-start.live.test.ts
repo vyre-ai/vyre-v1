@@ -40,7 +40,7 @@ test(
             return r;
           };
           if (String(input.trigger?.body ?? "").includes("LOOK")) {
-            for (const type of ["secret_deal", "open_deal"]) {
+            for (const type of ["secret_deal", "open_deal", "late_deal"]) {
               const made: Any = yield* use("goals_create", {
                 title: `Count ${type}`,
                 deadline: clock.t + 4 * 86_400_000,
@@ -69,7 +69,7 @@ test(
     const pump = setInterval(() => void d.hooks?.pump?.(), 100);
     try {
       await connect(d);
-      for (const type of ["secret_deal", "open_deal"]) {
+      for (const type of ["secret_deal", "open_deal", "late_deal"]) {
         const def = {
           title: type,
           plural: `${type}s`,
@@ -99,7 +99,7 @@ test(
       assert.deepEqual(asked.map((x) => x.capability ?? x.cap), [], "a goal that starts asks nobody for a yes that gives nothing");
       const said = (await ok(d, "chat.messages.list", { threadId })).messages as Any[];
       const drafted = said.map((m) => String(m.body)).filter((b) => b.startsWith("Goal drafted"));
-      assert.equal(drafted.length, 2);
+      assert.equal(drafted.length, 3, "a goal that counted a list does not hold up the next one");
       assert.ok(drafted.every((b) => !b.includes("Press Start")), `the line stays true after the start: ${drafted[0]}`);
       const secret = await read("secret_deal");
       assert.equal(secret.progress.value, undefined, "a list closed to the agent is not read through its owner");

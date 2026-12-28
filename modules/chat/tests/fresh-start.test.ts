@@ -7,6 +7,7 @@ import { INTAKE, harness } from "../fixtures/harness.ts";
 const h = handlers as unknown as Record<string, (ctx: unknown, input: unknown) => Promise<{ thread: { threadId: string } }>>;
 type Clear = (ctx: unknown, i: { before: number; dry?: boolean }) => Promise<{ held: boolean; ids: string[]; left: number }>;
 const clear = (hostCalls as unknown as Record<string, Clear>)["chat.fresh_start_clear"]!;
+const left = (hostCalls as unknown as Record<string, (ctx: unknown, i: { before: number }) => { left: number }>)["chat.fresh_start_left"]!;
 const before = Number.MAX_SAFE_INTEGER;
 
 test("the dry list names every chat and takes none; then a refused chat waits while the others go", async () => {
@@ -25,7 +26,9 @@ test("the dry list names every chat and takes none; then a refused chat waits wh
   const threads = (): unknown[] => hn.rows("SELECT id FROM chat_thread").map((r) => r["id"]);
   const dry = await clear(hn.ctx, { before, dry: true });
   assert.deepEqual([...dry.ids].sort(), [...ids].sort());
-  assert.equal(threads().length, 3);
+  assert.equal(left(hn.ctx, { before }).left, 3);
+  assert.equal(left(hn.ctx, { before: 0 }).left, 0, "what is younger than the press is not counted");
+  assert.equal(threads().length, 3, "neither look takes anything");
   refused = [...ids].sort()[0]!;
   assert.equal((await clear(hn.ctx, { before })).left, 1);
   assert.deepEqual(threads(), [refused]);

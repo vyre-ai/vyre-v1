@@ -30,8 +30,10 @@ import { STEP_SHUT, stepWordsShut } from "./gateway/step-words.ts";
 import { goalLand, wordsLand } from "./gateway/words-land.ts";
 import type { GoalHeld } from "./gateway/words-land.ts";
 import type { WordsLand } from "../../lib/closed-words.ts";
+import { goalsNow } from "./seams/answer-kept.ts";
 import { readPlace } from "./seams/answer-reads.ts";
-import { lookBrings, onlyFromLook, onlyItsName, type OwnLook } from "./seams/own-look.ts";
+import { ownGoals } from "./seams/own-goal.ts";
+import { backIntoGoal, lookBrings, onlyFromLook, onlyItsName, type OwnLook } from "./seams/own-look.ts";
 import { asName } from "./seams/answer-names.ts";
 import { isMail } from "./seams/mail-closed.ts";
 import { automationAnswers, backInto } from "./gateway/automation-words.ts";
@@ -87,6 +89,7 @@ import { redact } from "../../lib/hooks.ts";
 import { callSecretsOf, forgetCallSecrets, noteCallSecret } from "./call-secrets.ts";
 export { noteCallSecret };
 import { whoIsAsked } from "./askable.ts";
+import { RUNS_AS_PERSON } from "./runs-as-person.ts";
 import { codeForReason, fail, HostError, toVyreError } from "./routes/errors.ts";
 import type { ResourceRegistrar } from "./gateway/resources.ts";
 import type { PrincipalRegistrar } from "./gateway/principals.ts";
@@ -289,6 +292,19 @@ const agentChat = (seed: CtxSeed): string | undefined =>
   seed.principal.kind === "agent" || seed.origin === "mcp" ? seed.thread : undefined;
 /** The call as one its person is asked about, never run ahead of their yes: it shows words from something not everybody who gets them may open. */
 const CLOSED_TO_ASKER = "Something you used here is closed to the person you work for now, so this was not saved. Tell them that in your answer, without its words. A new chat starts clean.";
+/** The call of an agent, run as the person it acts for after their yes; what the agent is stays noted. */
+const asItsPerson = (seed: CtxSeed): CtxSeed => ({
+  ...seed,
+  principal: { kind: "person", id: seed.actingFor! },
+  actingFor: undefined,
+  askPerson: undefined,
+  setupGrant: undefined,
+  askFirst: undefined,
+  askable: undefined,
+  chatMode: undefined,
+  auditAll: true,
+  forAgent: seed.principal.id,
+});
 const askAboutWords = (seed: CtxSeed): CtxSeed => ({ ...seed, askPerson: "always", setupGrant: undefined, closedWords: true });
 /** What others read an agent's words in: the setup grant does not write there for one that has read something closed. */
 const KEEPS_WORDS = /^(tasks|automations|templates|chat|threads|channels|forum|projects|records|journeys|skills)\./;
@@ -461,6 +477,10 @@ export interface InvokeDeps {
   meant?: (words: string) => readonly string[];
   /** what the agent of a call has read so far: a yes covers these, and a later one asks again */
   carriedReads?: (seed: CtxSeed) => string[];
+  /** the part of that which is there only because the agent opened this goal */
+  onlyOpened?: (seed: CtxSeed, goalId: string) => readonly string[];
+  /** everybody who may open this goal now; null while that is not known */
+  goalOpeners?: (goalId: string) => readonly string[] | null;
   /** what a goal hangs on and who its people are: the words of its plan land with them */
   goalHeld?: (goalId: string) => GoalHeld | undefined;
   /** An agent gets the last messages with its order, without reading them by a call: a closed chat it works in counts as read. */
@@ -958,7 +978,17 @@ export function createInvoke(deps: InvokeDeps): Invoke {
     const taskId = refusedHandIn(cap, input, seed, details);
     if (taskId !== undefined) await deps.handInRefused?.(taskId, seed);
   };
+  /** Whatever a call of an agent answers, a refusal too, may hold words of a goal it opened in this chat (goalsNow). */
   const invoke: Invoke = async (capName, given, seed) => {
+    const places = agentIn(seed, seed.approval === undefined ? (seed.depth ?? 0) : 0)?.places ?? [];
+    const counted = goalsNow(places);
+    try {
+      return await answered(capName, given, seed);
+    } finally {
+      counted();
+    }
+  };
+  const answered: Invoke = async (capName, given, seed) => {
     let input = given;
     const t0 = now();
     const parent = seed.trace;
@@ -1673,7 +1703,7 @@ export function createInvoke(deps: InvokeDeps): Invoke {
         // a page that is not there yet is made for its person alone: the facts are asked about when it is shared
         const newPage = c.name === "sites.artifact_publish" && on?.length === 0;
         const compared = !newPage && (wrote.words || from !== undefined) ? { input, factsOnly, ...(from === undefined ? {} : { from }), ...(inChat === undefined ? {} : { inChat }), ...(checkedIn === undefined ? {} : { checkedIn }), ...(factsOnly && ANSWERED.has(c.name) ? { checkedBy: c.name } : {}), counted: (keys: readonly string[], words: readonly string[]) => void (facts = { keys, words }) } : {};
-        let verdict = asking ? await deps.carriedWordsShut(forPerson, { ...why, closed: why.closed && !factsOnly, ...compared, land, seen: [...seen, ...onlyFromLook(seed.lookedFirst, c.name, input), ...backInto(c.name, input, deps.shapes, deps.savedAutomation)], ...(c.name === "forum.post" || c.name === "forum.reply" || (factsOnly && c.name.startsWith("memory.")) ? { post: { cap: c.name, input, ...(widerPost === null ? {} : { readers: widerPost.readers }) } } : {}) }) : "open";
+        let verdict = asking ? await deps.carriedWordsShut(forPerson, { ...why, closed: why.closed && !factsOnly, ...compared, land, seen: [...seen, ...onlyFromLook(seed.lookedFirst, c.name, input), ...backIntoGoal(c.name, input, (goal) => deps.onlyOpened?.(forPerson, goal) ?? []), ...backInto(c.name, input, deps.shapes, deps.savedAutomation)], ...(c.name === "forum.post" || c.name === "forum.reply" || (factsOnly && c.name.startsWith("memory.")) ? { post: { cap: c.name, input, ...(widerPost === null ? {} : { readers: widerPost.readers }) } } : {}) }) : "open";
         // what the person ordered themselves is their yes, in every mode: the Gate still judges the send
         if (verdict === "ask" && (await deps.gate?.said?.(c, input, { ...forPerson, trace })) === true) verdict = "open";
         if (verdict !== "open") {
@@ -1749,19 +1779,7 @@ export function createInvoke(deps: InvokeDeps): Invoke {
           // Setting the Space AI key puts the value the agent itself sent into a Restricted folder and answers nothing secret: the provider label (which keeps Restricted data from reaching a provider)
           // has nothing to keep from it there, so the call runs as the person alone. Every other call keeps the label.
           const keyIn = c.name === "providers.space_key.set" ? { provider: undefined } : {};
-          const asPerson: CtxSeed = {
-            ...seed,
-            principal: { kind: "person", id: seed.actingFor! },
-            actingFor: undefined,
-            askPerson: undefined,
-            setupGrant: undefined,
-            askFirst: undefined,
-            askable: undefined,
-            chatMode: undefined,
-            auditAll: true,
-            forAgent: seed.principal.id,
-            ...keyIn,
-          };
+          const asPerson: CtxSeed = { ...asItsPerson(seed), ...keyIn };
           return stepsFour(c, input, asPerson, trace, depth, true, undefined, hid);
         }
         return waitOrRefuse(
@@ -1917,6 +1935,9 @@ export function createInvoke(deps: InvokeDeps): Invoke {
         message: "That action is not available right now.",
         details: { cap: c.name, reason: "no_gate_declared" },
       });
+    const forPerson = RUNS_AS_PERSON.has(c.name) && seed.principal.kind === "agent" && !approved;
+    // its answer names what stands in a letter of that person: never in a chat others read, and never a step or a helper with no person in the chat
+    if (forPerson && (depth !== 0 || seed.step !== undefined || !seed.thread || !seed.actingFor?.startsWith("usr_") || (await othersRead(seed, depth)))) throw notInThisChat(c, traceId);
     // the capability's own Gate (spec 2.14): fail closed when a Gate is declared and nothing can park the call
     if (c.gate && c.gate.act !== "none" && !approved) {
       if (!deps.gate)
@@ -1951,6 +1972,16 @@ export function createInvoke(deps: InvokeDeps): Invoke {
         return waitOrRefuse(c.gate?.act ?? "approve", did(), null);
     }
 
+    if (forPerson) {
+      try {
+        const [, , , , , , , who] = await answerable([c, input, { ...seed, trace }, traceId, did(), c.gate?.act ?? "approve", null], resource);
+        if (who === undefined) throw notInThisChat(c, traceId);
+      } catch (e) {
+        await deps.gate?.giveBack?.(input).catch((lost: unknown) => log.warn("a yes that was not used could not be handed back", { cap: c.name, traceId, error: lost instanceof Error ? lost.message : String(lost) }));
+        throw e;
+      }
+      return stepsFour(c, input, asItsPerson(seed), trace, depth, true, began, hid);
+    }
     // the files a Run reads are noted first, so its results stay as closed as they are (seams/run-reads.ts); not noted is not read
     if (seed.run !== undefined) await deps.runReads?.(seed.run, c.name, input);
     if (seed.run !== undefined && seed.callerModule === "steps-core" && c.effects === "write") await deps.runTouches?.(seed.run, c.name, input);
@@ -1972,6 +2003,9 @@ export function createInvoke(deps: InvokeDeps): Invoke {
       throw fail("internal.unavailable", traceId, { message: "That could not be read safely right now. Try again in a moment.", details: { cap: c.name, reason: "not_marked" } });
     });
     // 6 handler, with a ctx whose emit buffers events for the one commit
+    // asked before the change, as for goals.get: somebody let in by it or during it counts as new
+    const goalId = (input as { goalId?: unknown } | null)?.goalId;
+    const goalOpenersBefore = changesGoal(c) && typeof goalId === "string" && agentIn(seed, approved ? 0 : depth) ? (deps.goalOpeners?.(goalId) ?? []) : [];
     const h = deps.handler(c.name, c.v);
     if (!h) throw fail("internal.not_implemented", traceId, { details: { cap: c.name } });
     const events: EventEnvelope[] = [];
@@ -2124,6 +2158,7 @@ export function createInvoke(deps: InvokeDeps): Invoke {
     let answer = finishOutput ? await finishOutput() : output;
     answer = await handBack(c, input, answer, seed, traceId, { top: depth === 0 || approved, opened: openedBy(seed, depth, approved), startedAt });
     if (noteGiven) answer = await noteGiven(answer);
+    noteChangedGoal(c, seed, approved ? 0 : depth, goalOpenersBefore, answer);
     if (seed.run !== undefined && seed.callerModule === "steps-core" && c.effects === "read") await deps.runShown?.(seed.run, c.name, resource, answer);
     // words an agent put somewhere else take what it had read along (seams/answer-reads.ts)
     const wrote = seed.principal.kind === "agent" ? seed.principal.id : seed.forAgent;
@@ -2280,6 +2315,9 @@ export function createInvoke(deps: InvokeDeps): Invoke {
     const fine = Object.hasOwn(ONLY_FINE, c.name) ? ONLY_FINE[c.name] : undefined;
     if (!fine) note([about]);
     if (!typeOf && !fine) return undefined;
+    // taken before the goal is read: somebody let in while it is read counts as new
+    const goalId = c.name === "goals.get" ? (input as { goalId?: unknown } | null)?.goalId : undefined;
+    const openers = typeof goalId === "string" ? deps.goalOpeners?.(goalId) : undefined;
     return async (shown) => {
       if (fine?.(shown)) return shown;
       if (fine) note([about]);
@@ -2311,9 +2349,27 @@ export function createInvoke(deps: InvokeDeps): Invoke {
         if (here === null) throw notInThisChat(c, traceId);
       }
       const given = givenTo(c.name, about, here, typeOf, openToAll, seed.turn?.kind === "wake");
-      note(given.reads);
+      note(given.reads.map((r) => (openers && r.goal === goalId ? { ...r, openers } : r)));
       return given.answer;
     };
+  }
+
+  const changesGoal = (c: CapabilityDef): boolean => c.name.startsWith("goals.") && c.name !== "goals.create" && c.effects !== "read";
+  const wroteGoals = ownGoals();
+  /** A change to a goal answers with the whole goal, so it counts as opening it. `openers`: who could open it before the change.
+   *  A new goal holds only what the agent wrote, and so does starting it when that shows no more (seams/own-goal.ts). */
+  function noteChangedGoal(c: CapabilityDef, seed: CtxSeed, depth: number, openers: readonly string[], answer: unknown): void {
+    const goal = (answer as { goal?: { id?: unknown } } | null)?.goal;
+    const wrote = c.name === "goals.create";
+    const by = (wrote || changesGoal(c)) && typeof goal?.id === "string" ? agentIn(seed, depth) : undefined;
+    if (!by || !deps.typeOf) return;
+    const at = by.places.map((thread) => ({ thread, agent: by.agent, asker: by.asker }));
+    if (wrote) return at.forEach((place) => wroteGoals.wrote(place, goal));
+    const { reads } = givenTo("goals.get", { type: "space", id: seed.space }, { goal }, deps.typeOf, openToAll, false);
+    for (const place of at) {
+      const news = c.name === "goals.confirm" ? wroteGoals.news(place, goal) : null;
+      noteReads(place, news ?? reads.flatMap((r) => (r.goal === undefined ? [] : [{ ...r, openers }])));
+    }
   }
 
   /** An answer without what somebody who reads this chat may not open. The agent's own files are its own. */
@@ -2465,8 +2521,11 @@ export function createInvoke(deps: InvokeDeps): Invoke {
     if (!check) return a;
     const ctxFor = (of: CapabilityDef, s: CtxSeed) => makeCtx(of, s, seed.trace ?? { traceId, spanId: "0".repeat(16) }, 0, []);
     // a check may name the capability its own call goes through, so that one's refusals come before the question too
+    // and it may say in its own words what a yes does: the card then asks with those
+    let says: string | undefined;
     const as = (s: CtxSeed) => async () => {
-      const through = (await check(ctxFor(c, s), input)) as { also?: string; input?: unknown } | undefined;
+      const through = (await check(ctxFor(c, s), input)) as { also?: string; input?: unknown; says?: string } | undefined;
+      says = through?.says;
       const next = through?.also ? deps.caps.get(through.also) : undefined;
       if (next) await deps.askCheck!(next.name)?.(ctxFor(next, s), through!.input);
     };
@@ -2489,6 +2548,7 @@ export function createInvoke(deps: InvokeDeps): Invoke {
         message: `${other} approves this here, so it can not be asked for this way. The person you work for can do it themselves.`,
         details: { cap: c.name },
       });
+    if (says !== undefined) return [a[0], a[1], { ...a[2], askWhat: says }, a[3], a[4], a[5], a[6], "person"];
     return [a[0], a[1], a[2], a[3], a[4], a[5], a[6], "checked"];
   }
 

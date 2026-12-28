@@ -1,0 +1,104 @@
+// The numbers beside a chat: only measured ones, another person's account only as busy, and a past moment never shows today's number.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { figuresOf, noteSpeed } from "../handlers/figures.ts";
+import { recordAccountLimits, usageGet } from "../handlers/usage.ts";
+import { ensureExtra } from "../handlers/extra/schema.ts";
+import { ensureInfo } from "../handlers/extra/reply-info.ts";
+import { harness, NOW, codeOf } from "../fixtures/harness.ts";
+import type { EngineCtx } from "../projections.ts";
+
+const T = "thr_fig",
+  A = "agt_fig",
+  B = "agt_other";
+const MINE = { ref: "#Dana_Claude", driver: "claude_code", kind: "subscription", title: "Claude Code", name: "Dana Claude Max", mine: true, status: "ok" };
+
+function setup() {
+  const h = harness({ threads: [{ threadId: T, agents: [{ agentId: A, mode: "lead", model: "claude-sonnet-5-5" }, { agentId: B, mode: "listen", model: "claude-sonnet-5-5" }] }] });
+  const me = h.ctx.principal.id;
+  const ctx: EngineCtx = {
+    ...h.ctx,
+    async call(cap, input) {
+      if (cap === "engine.accounts.list") return { accounts: [MINE] };
+      if (cap === "engine.account.resolve") return { accountRef: MINE.ref, payer: me, reason: "starter", allowed: true };
+      if (cap === "agents.get") return { agent: {} };
+      if (cap === "machines.list")
+        return { machines: [{ machineId: "space", name: "Acme server", online: true, memBytes: 100, load: { cpuPct: 12, memUsedBytes: 40 } }, { machineId: "device:dev_x", name: "Somebody's laptop", online: true, memBytes: 100, load: { cpuPct: 1, memUsedBytes: 1 } }] };
+      return h.ctx.call(cap, input);
+    },
+  };
+  ensureExtra(h.db);
+  ensureInfo(h.db);
+  return { h, ctx, me };
+}
+
+let n = 0;
+function turn(h: ReturnType<typeof harness>, o: { agent?: string; asker: string; from: number; to?: number; info?: unknown }): string {
+  n += 1;
+  const id = `trn_f${n}`;
+  h.db.run(
+    `INSERT INTO engine_turns (turn_id, thread_id, agent_id, asker, account_ref, engine, model, placement, state, trace_id, run_id, qseq, started_at, ended_at, tokens_in, tokens_out, cost_micros, error, retry_of)
+     VALUES (?, ?, ?, ?, ?, 'claude_code', 'claude-sonnet-5-5', 'host', ?, ?, NULL, ?, ?, ?, 1000, 100, 0, NULL, NULL)`,
+    id, T, o.agent ?? A, o.asker, MINE.ref, o.to === undefined ? "running" : "completed", "0".repeat(32), n, o.from, o.to ?? null,
+  );
+  if (o.info) h.db.run("INSERT INTO engine_turn_info (turn_id, thread_id, info, updated_at) VALUES (?, ?, ?, ?)", id, T, JSON.stringify(o.info), NOW);
+  if (o.to === undefined) {
+    h.db.run("INSERT OR REPLACE INTO engine_thread_lease (thread_id, holder, expires_at, turn_id) VALUES (?, 'host', ?, ?)", T, NOW + 60_000, id);
+    h.db.run("INSERT INTO engine_thread_queue (thread_id, qseq, kind, agent_id, from_principal, priority, state, enqueued_at, routine, steer) VALUES (?, ?, 'message', ?, ?, 0, 'running', ?, 0, 0)", T, n, o.agent ?? A, o.asker, o.from);
+  }
+  return id;
+}
+const info = (o: object) => ({ tools: [], switches: [], ...o });
+
+test("an agent that is writing has the speed of its last step; one that finished has none", async () => {
+  const { h, ctx, me } = setup();
+  turn(h, { agent: B, asker: me, from: NOW - 9000, to: NOW - 8000, info: info({ contextTokens: 5000, writes: [{ at: NOW - 8500, tokens: 500, ms: 1000 }] }) });
+  const live = turn(h, { asker: me, from: NOW - 3000 });
+  noteSpeed(h.db, live, { at: NOW - 100, tokens: 236, ms: 2000 });
+  const out = await figuresOf(ctx, { threadId: T });
+  assert.equal(out.agents.find((a) => a.agentId === A)?.speed, 118);
+  assert.equal(out.agents.find((a) => a.agentId === B)?.speed, undefined);
+  assert.deepEqual(out.computers, [{ machineId: "space", name: "Acme server", cpuPct: 12, memUsedBytes: 40, memBytes: 100 }], "only the computer the work is on");
+});
+
+test("my account shows its share used; a running answer on another person's account is only busy", async () => {
+  const { h, ctx, me } = setup();
+  recordAccountLimits(h.db, MINE.ref, { window: "session", pct: 43, resetsAt: NOW + 3_600_000 }, NOW);
+  turn(h, { asker: me, from: NOW - 9000, to: NOW - 8000 });
+  turn(h, { agent: B, asker: "usr_somebody_else", from: NOW - 1000 });
+  const out = await figuresOf(ctx, { threadId: T });
+  assert.deepEqual(out.accounts, [{ name: "Dana Claude Max", provider: "anthropic", agentIds: [A], session: { pct: 43, resetsAt: NOW + 3_600_000 } }]);
+  assert.deepEqual(out.othersBusy, [B]);
+  assert.equal((await usageGet(ctx, { threadId: T, agentId: A })).session?.pct, 43);
+});
+
+test("a past moment shows what was saved for it and nothing from now", async () => {
+  const { h, ctx, me } = setup();
+  recordAccountLimits(h.db, MINE.ref, { window: "session", pct: 90 }, NOW);
+  turn(h, { asker: me, from: NOW - 20_000, to: NOW - 19_000, info: info({ contextTokens: 3000, contextWindow: 200_000 }) });
+  turn(h, { asker: me, from: NOW - 10_000, to: NOW - 2000, info: info({ contextTokens: 9000, contextWindow: 200_000, writes: [{ at: NOW - 8000, tokens: 100, ms: 1000 }, { at: NOW - 4000, tokens: 300, ms: 1000 }] }) });
+  const out = await figuresOf(ctx, { threadId: T, at: NOW - 6000 });
+  assert.deepEqual(out, { agents: [{ agentId: A, speed: 100, context: { used: 3000, window: 200_000 } }], accounts: [], othersBusy: [], computers: [] });
+});
+
+test("somebody who is not in the chat is told nothing, not even that it exists", async () => {
+  const { ctx } = setup();
+  const outside: EngineCtx = {
+    ...ctx,
+    async call(cap, input) {
+      if (cap === "threads.get") throw Object.assign(new Error("no"), { code: "validation.not_found" });
+      return ctx.call(cap, input);
+    },
+  };
+  await assert.rejects(figuresOf(outside, { threadId: T }), (e) => codeOf(e) === "validation.not_found");
+});
+
+test("two people on one account: each is told only what their own work cost", async () => {
+  const { h, ctx, me } = setup();
+  const mine = turn(h, { asker: me, from: NOW - 9000, to: NOW - 8000 });
+  const theirs = turn(h, { asker: "usr_somebody_else", from: NOW - 7000, to: NOW - 6000 });
+  const again = turn(h, { asker: me, from: NOW - 5000, to: NOW - 4000 });
+  for (const [id, cost] of [[mine, 300], [theirs, 700], [again, 20]] as const) h.db.run("UPDATE engine_turns SET cost_micros = ? WHERE turn_id = ?", cost, id);
+  const out = await figuresOf(ctx, { threadId: T });
+  assert.equal(out.accounts[0]?.costMicros, 320);
+});

@@ -479,7 +479,7 @@ const ANYONE_NEEDS_SHARED_WORDS =
 /** The person's own Mine folder for a key they add for themselves: the one they named when it is theirs, else their first, else a new one. */
 export async function ownMine(
   ctx: VaultReqCtx,
-  row: RequestRow,
+  row: Pick<RequestRow, "id">,
   named: string | undefined,
 ): Promise<string | undefined> {
   const mine = (

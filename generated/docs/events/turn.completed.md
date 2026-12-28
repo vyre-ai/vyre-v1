@@ -24,5 +24,6 @@ type Payload = {
   tokensIn: number;
   tokensOut: number;
   costMicros: number;
+  goalWake?: string;
 };
 ```

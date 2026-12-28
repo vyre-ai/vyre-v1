@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { handedIn } from "../../../host/src/seams/answer-kept.ts";
+import { handedIn, keepReads, keepReadsIn, onlyOpened } from "../../../host/src/seams/answer-kept.ts";
 import { hasReads, restsOn } from "../../../host/src/seams/answer-reads.ts";
 import type { SessionSpec, TurnInput } from "../../../agent/src/turn-engine/types.ts";
 import { capabilitySkills, createContextBuilder } from "../context.ts";
@@ -151,4 +151,21 @@ test("the instructions a person or a project gives every agent", async () => {
   const page = (layer: string) => ({ "memory.page.get": (i: Record<string, unknown>) => (i["layer"] === layer ? { page: {}, notes: "Dana leaves in May" } : {}) });
   assert.deepEqual(await known(page("person")), ["*:"]);
   assert.deepEqual(await known({ ...page("project"), "threads.get": inChat({ scopeType: "project", scopeId: "prj_x" }) }), ["project:prj_x"]);
+});
+
+test("what an agent wakes to can hold words of a goal it opened before: only who can open it now, too, could read them", async () => {
+  const thread = "thr_goal_wake";
+  let people = [ANA, "usr_noah"];
+  keepReadsIn(null, null, null, () => people);
+  try {
+    keepReads({ thread, agent: AGENT, asker: ANA }, [{ type: "project", id: "prj_1", goal: "gol_1", openers: people }], false);
+    const may = (): number => onlyOpened(thread, AGENT, "gol_1", () => [ANA, "usr_noah"]).length;
+    await createContextBuilder({ call: profileCall([]), now: () => 0 }).build(turnIn(thread));
+    assert.equal(may(), 1, "the same people");
+    people = [ANA];
+    await createContextBuilder({ call: profileCall([]), now: () => 0 }).build(turnIn(thread));
+    assert.equal(may(), 0, "he was out when it woke");
+  } finally {
+    keepReadsIn(null);
+  }
 });

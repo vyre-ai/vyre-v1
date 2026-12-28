@@ -25,15 +25,42 @@ test("the engine's folders: the person's own local mounts, with their paths, for
   const host = w.as({ kind: "service", id: "svc_host" });
   const out = await call(host, "mounts.engine_folders", { person: "usr_owner" });
   assert.deepEqual(out["folders"], [
-    { mountId: mine["mountId"], folderId: mine["folderId"], deviceId: "dev_mac", path: "/Users/maya/Contracts" },
+    { mountId: mine["mountId"], folderId: mine["folderId"], deviceId: "dev_mac", path: "/Users/maya/Contracts", name: "Contracts" },
   ]);
   assert.deepEqual((await call(host, "mounts.engine_folders", { person: "usr_nobody" }))["folders"], []);
+  // asked about one folder: the owner is told nothing extra, anybody else that it is on another person's computer
+  const about = { folderId: mine["folderId"] };
+  assert.equal((await call(host, "mounts.engine_folders", { person: "usr_owner", ...about }))["theirs"], undefined);
+  assert.deepEqual(await call(host, "mounts.engine_folders", { person: "usr_nobody", ...about }), { folders: [], theirs: true });
   for (const who of [w.ctx, w.as({ kind: "agent", id: "agt_1" }), w.as({ kind: "actor", id: "act_1" })]) {
     await assert.rejects(
       () => call(who, "mounts.engine_folders", { person: "usr_owner" }),
       /only Vyre itself reads where a person's folders are/,
     );
   }
+});
+
+test("a folder that was on a computer only and has been removed is said to be removed", async () => {
+  const w = harness();
+  const add = (name: string, mode: string) =>
+    call(w.ctx, "mounts.add", { into: "fld_into", mode, source: { kind: "local", deviceId: "dev_mac", localPath: `/Users/maya/${name}` } });
+  const live = await add("Live", "live_only");
+  const copied = await add("Copied", "server_copy");
+  const host = w.as({ kind: "service", id: "svc_host" });
+  const about = async (folderId: unknown) => (await call(host, "mounts.engine_folders", { person: "usr_owner", folderId }))["removed"];
+  assert.equal(await about(live["folderId"]), undefined);
+  await call(w.ctx, "mounts.remove", { mountId: live["mountId"], keepCopy: true });
+  await call(w.ctx, "mounts.remove", { mountId: copied["mountId"], keepCopy: true });
+  assert.equal(await about(live["folderId"]), true);
+  assert.equal(await about(copied["folderId"]), undefined, "a folder with its files copied here goes on as a folder in Vyre");
+});
+
+test("a computer folder says where it is to the person whose computer it is, and to nobody else", async () => {
+  const w = harness();
+  const made = await call(w.ctx, "mounts.add", { into: "fld_into", source: { kind: "local", deviceId: "dev_mac", localPath: "/Users/maya/Contracts" } });
+  const at = async (ctx: Ctx) => ((await call(ctx, "mounts.get", { mountId: made["mountId"] }))["mount"] as Row)["localPath"];
+  assert.equal(await at(w.ctx), "/Users/maya/Contracts");
+  assert.equal(await at(w.as({ kind: "person", id: "usr_ravi" })), undefined);
 });
 
 test("Windows: a folder added from a PC is kept, by drive letter, share or long form; a relative path or a device is not", async () => {

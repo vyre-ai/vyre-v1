@@ -268,6 +268,9 @@ export function sandboxWrap(
       );
     }
     if (start.cwd === undefined) throw new SandboxError("sandbox.policy", "a CLI engine needs a work folder");
+    // the person's own folder is taken only where the computer itself can hold the program to it
+    if (start.at !== undefined && s.kind !== "bwrap" && s.kind !== "seatbelt")
+      throw new SandboxError("sandbox.policy", "Working in a folder of your own is not there yet on this computer.");
     const where = workParts(plan.dataDir, start.cwd);
     if (where === null)
       throw new SandboxError("sandbox.policy", "the work folder is not one of the Space's person-and-thread folders");
@@ -302,6 +305,7 @@ export function sandboxWrap(
         ...(o.access ? { access: o.access } : {}),
         ...(o.basePath ? { basePath: o.basePath } : {}),
       });
+      if (start.at !== undefined) w.args[w.args.indexOf("--chdir") + 1] = start.at;
       return [w.cmd, ...w.args];
     }
     const w = seatbeltCommand(spec, roots, argv, {

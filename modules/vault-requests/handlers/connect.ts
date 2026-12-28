@@ -12,6 +12,7 @@ import { keptUsable, madeByService } from "../kept.ts";
 import type { FolderRef } from "../kept.ts";
 import { TABLE, asRow, nid, raise, requestById, strOf } from "../projections.ts";
 import type { RequestRow, VaultReqCtx } from "../projections.ts";
+import { CLAUDE_ACCOUNT, aiAccount, isAiAccount, keepAiToken } from "./connect-ai.ts";
 import { reasonIn, reasonsOf } from "./reason.ts";
 import { decidable, finishFulfil, managersFor, personOf, storeKey, visible } from "./request.ts";
 import type { KeyAudience } from "./request.ts";
@@ -59,6 +60,7 @@ const itemName = (title: string): string => {
 };
 
 async function serviceOf(ctx: VaultReqCtx, said: string): Promise<Service | null> {
+  if (isAiAccount(said)) return aiAccount(ctx);
   const got = asRow(await ctx.call("connectors.for_service", { service: said }));
   if (!got || got["found"] !== true) return null;
   const c = asRow(got["connector"])!;
@@ -201,7 +203,7 @@ export async function cardOf(ctx: VaultReqCtx, requestId: string) {
   };
   const me = personOf(ctx);
   const askerView = asRequester;
-  const admin = asManager && !asRequester;
+  const admin = asManager && !asRequester && row.service !== CLAUDE_ACCOUNT;
   let state: CardState;
   let have: { itemId: string; name: string; keptIn: string } | null = null;
   let adminId: string | undefined;
@@ -548,6 +550,15 @@ export async function connectSubmit(
         "validation.bad_input",
         `${missing.map((k) => svc.fields.find((f) => f.name === k)?.label ?? k).join(", ")} is needed.`,
       );
+  }
+  if (svc.key === CLAUDE_ACCOUNT) {
+    const kept = await keepAiToken(ctx, row, decided.me, given);
+    if (kept.result === "kept") {
+      await finishFulfil(ctx, decided, { itemId: kept.itemId, handle: undefined, own: true, made: false });
+      return { result: "connected" as const, card: await cardOf(ctx, row.id) };
+    }
+    ctx.db.run(`UPDATE ${TABLE} SET phase = ? WHERE id = ?`, kept.result, row.id);
+    return { result: kept.result, card: await cardOf(ctx, row.id) };
   }
   // where the key will be kept is settled first, so a refusal here comes before anything is written: a shared folder only when an agent can use a key kept there
   const space = svc.scope === "space";

@@ -9,6 +9,8 @@ import { createMemoryStore } from "../src/engine/store.ts";
 import type { LogRow, SessionStore } from "../src/engine/store.ts";
 import { keyWire } from "../src/engine/testing/fake-model.ts";
 import type { FakeStep, KeyWire } from "../src/engine/testing/fake-model.ts";
+import { compact } from "../src/drivers/api/messages.ts";
+import type { Msg } from "../src/drivers/api/types.ts";
 import { anthropic } from "../src/drivers/api/anthropic.ts";
 import { google } from "../src/drivers/api/google.ts";
 import { openai } from "../src/drivers/api/openai.ts";
@@ -82,7 +84,7 @@ test("the person's Compact shortens the stored log with what they keep at the he
     const body = JSON.stringify(requests.at(-1)?.body);
     assert.ok(body.includes("Earlier in this conversation (shortened"), p.wire);
     assert.ok(body.includes("Thanks."), p.wire);
-    assert.ok(!body.includes(`Question 0: ${"about the lease and its terms ".repeat(10)}`), `${p.wire}: the first exchange is in the summary only (its first 200 characters)`);
+    assert.ok(!body.includes(`Answer 0: ${"the lease says this and that ".repeat(10)}`), `${p.wire}: an older reply is in the summary only (its first 200 characters)`);
   }
 });
 
@@ -117,8 +119,9 @@ test("one path: a second Compact shortens what the first left, and the next step
   assert.ok(head?.role === "user" && head.text.includes("keep this through every compaction: the deposit"));
   await all(session.send(turnInput(p.model, [...history, msg(22, "intake", "Noted.", "agent"), msg(23, "dana", "Done?")])));
   const body = JSON.stringify(requests.at(-1)?.body);
-  // the newest summary heads the conversation; the first one survives only as a quoted line inside it (the extractive summary keeps 200 characters of each message)
+  // the newest summary heads the conversation; the first one is carried inside it, without its own line of what to keep
   assert.equal(body.split("keep this through every compaction: the deposit").length - 1, 1, "the newest summary, once");
+  assert.ok(!body.includes("every compaction: the dates"), "what to keep is the newest wish only");
   assert.ok(body.indexOf("compaction: the deposit") >= 0, "and it is there, at the head");
   assert.ok(body.includes("Done?"));
 });
@@ -137,7 +140,7 @@ test("a long chat with no stored log (every chat on the day this ships): Compact
     await all(session.send(turnInput(p.model, [...history, msg(14, "dana", "Thanks.")])));
     const body = JSON.stringify(requests.at(-1)?.body);
     assert.ok(body.includes("Earlier in this conversation (shortened"), `${p.wire}: the next request reads from the mark`);
-    assert.ok(!body.includes(`Question 0: ${"about the lease and its terms ".repeat(10)}`), `${p.wire}: not the whole chat again`);
+    assert.ok(!body.includes(`Answer 0: ${"the lease says this and that ".repeat(10)}`), `${p.wire}: not the whole chat again`);
   }
 });
 
@@ -162,4 +165,58 @@ test("a store that cannot be written: Compact says so in a plain line and does n
   const err = got.find((e) => e.type === "error") as { code?: string; message?: string } | undefined;
   assert.equal(err?.code, "engine.compact_failed");
   assert.match(err?.message ?? "", /could not be compacted.*Nothing changed; try again\./);
+});
+
+test("what the person asked first, a long wish and what an earlier summary said all survive being shortened again and again, and the summary stays small", () => {
+  const user = (text: string): Msg => ({ role: "user", text });
+  const said = (text: string): Msg => ({ role: "assistant", text, calls: [] });
+  const wish = `Build the booking page. ${"Mind every detail of the form. ".repeat(20)}END OF THE WISH`;
+  let messages: Msg[] = [user(wish), said("I start."), user("Use green, not blue."), said("Changed to green.")];
+  const shorten = async (): Promise<string> => {
+    const c = await compact(0, messages, 200_000, undefined, "", true);
+    messages = c.messages;
+    const head = messages[0];
+    assert.ok(head?.role === "user" && messages.length === 1);
+    return head.text;
+  };
+  return (async () => {
+    for (let round = 1; round <= 40; round++) {
+      const text = await shorten();
+      assert.ok(text.includes("END OF THE WISH"), `round ${round}: the first ask, whole`);
+      assert.ok(round > 5 || text.includes("Use green, not blue."), `round ${round}: a correction made before an earlier summary`);
+      if (round > 1) assert.ok(text.includes(`Step ${round - 1} is checked`), `round ${round}: where the work stood`);
+      assert.ok(text.length < 40_000, `round ${round}: ${text.length} characters`);
+      messages.push(user(`Next ${round}. ${"more words ".repeat(150)}`), said(`Step ${round} is checked`));
+    }
+  })();
+});
+
+test("on a small window the summary does not fill the window again", async () => {
+  const messages: Msg[] = [];
+  for (let i = 0; i < 12; i++) messages.push({ role: "user", text: `Ask ${i} ${"word ".repeat(600)}` }, { role: "assistant", text: "Done.", calls: [] });
+  const c = await compact(1_000, messages, 8_000);
+  assert.ok(c.dropped > 0);
+  const head = c.messages[0];
+  assert.ok(head?.role === "user" && head.text.length / 4 < 8_000 * 0.5, `${head?.role === "user" ? head.text.length : 0} characters`);
+});
+
+test("a wish made in the middle of a job with very many steps outlives every later shortening", async () => {
+  let messages: Msg[] = [
+    { role: "user", text: "Build the booking page." },
+    { role: "assistant", text: "I start.", calls: [] },
+  ];
+  for (let round = 1; round <= 6; round++) {
+    for (let i = 0; i < 150; i++)
+      messages.push(
+        { role: "assistant", text: "", calls: [{ id: `c${i}`, name: "files_read", input: { path: "x".repeat(300) } }] },
+        { role: "tool", id: `c${i}`, name: "files_read", ok: true, content: "y".repeat(500) } as Msg,
+      );
+    if (round === 1)
+      messages.push({ role: "user", text: "Use green, not blue." }, { role: "assistant", text: "Yes.", calls: [] });
+    messages = (await compact(0, messages, 200_000, undefined, "", true)).messages;
+    const head = messages[0];
+    assert.ok(head?.role === "user" && head.text.includes("Build the booking page."), `round ${round}: the first ask`);
+    assert.ok(head.text.includes("Use green, not blue."), `round ${round}: the wish in the middle`);
+    assert.ok(head.text.length < 100_000, `round ${round}: ${head.text.length} characters`);
+  }
 });

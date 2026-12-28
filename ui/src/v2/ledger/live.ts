@@ -15,6 +15,8 @@ const MOST = 200;
 const PAGE = 500;
 /** A task with more events than this is cut, and the page says so. */
 const PAGES = 20;
+/** What the page lists: my finished and running work. */
+const RECENT = { scope: "mine", finished: true, limit: MOST } as const;
 
 const STATE: Record<Act["status"], TaskState> = { queued: "waiting", running: "going", waiting: "waiting", paused: "paused", succeeded: "done", failed: "failed", stopped: "stopped" };
 const KIND: Partial<Record<Act["kind"], string>> = { turn: "A reply in a chat", routine: "An automation", subagent: "Work by a helper", helper: "Work by a helper", crew: "Work by a helper", handoff: "Work handed on", ask: "A question to an agent", terminal: "Work in a terminal" };
@@ -34,10 +36,34 @@ async function titles(rows: { name?: string | undefined; threadId?: string | und
   return found;
 }
 
+const OPEN = ["todo", "doing", "in_review", "awaiting_approval"] as const;
+type Job = CapMap["tasks.list"]["out"]["tasks"][number];
+
+/** The jobs an agent has not finished yet. A list that can not be read leaves each piece of work as the server ended it. */
+async function openJobs(call: LiveCall): Promise<Job[]> {
+  const jobs: Job[] = [];
+  let cursor: string | undefined;
+  for (let i = 0; i < PAGES; i++) {
+    const got = (await call("tasks.list", { scope: "all", states: [...OPEN], includeSnoozed: true, limit: MOST, ...(cursor ? { cursor } : {}) }).catch(() => ({ tasks: [] }))) as CapMap["tasks.list"]["out"];
+    jobs.push(...got.tasks);
+    cursor = got.next;
+    if (!cursor) break;
+  }
+  return jobs;
+}
+
+/** The runs that ended well while their job is still open: the newest work in that chat by the agent who holds the job. The rows come newest first. */
+async function unfinished(rows: Act[], call: LiveCall | undefined): Promise<Set<string>> {
+  if (!call || !rows.some((r) => r.status === "succeeded" && r.threadId)) return new Set();
+  // most jobs keep their chat as threadId; one handed to a helper works in workerThread
+  const held = new Set((await openJobs(call)).flatMap((j) => { const chat = j.workerThread ?? j.threadId; return chat && j.assigned.kind === "agent" ? [`${chat} ${j.assigned.id}`] : []; }));
+  return new Set(rows.flatMap((r) => (held.delete(`${r.threadId} ${r.whoId}`) && r.status === "succeeded" ? [r.runId] : [])));
+}
+
 export async function pageOut(answer: unknown, _input: unknown, _also: unknown, call?: LiveCall): Promise<LedgerPage> {
   const { rows } = answer as CapMap["runs.activity.list"]["out"];
-  const chat = await titles(rows, call);
-  const tasks: TaskRow[] = rows.map((a) => ({ id: a.runId, title: called(a.name ?? chat.get(a.threadId ?? ""), a.kind), who: whoOf(a), goal: "", state: STATE[a.status], at: a.startedAt }));
+  const [chat, open] = await Promise.all([titles(rows, call), unfinished(rows, call)]);
+  const tasks: TaskRow[] = rows.map((a) => ({ id: a.runId, title: called(a.name ?? chat.get(a.threadId ?? ""), a.kind), who: whoOf(a), goal: "", state: open.has(a.runId) ? "waiting" : STATE[a.status], at: a.startedAt }));
   return { tasks, checks: [], changes: [], ...(rows.length >= MOST ? { most: MOST } : {}) };
 }
 
@@ -76,8 +102,9 @@ export async function taskOut(answer: unknown, input: unknown, _also: unknown, c
   const { nodes } = answer as CapMap["runs.tree.get"]["out"];
   const top: Node | undefined = nodes.find((n) => !n.parentRun) ?? nodes[0];
   if (!top || !call) return null;
-  const [{ events, cut }, chat] = await Promise.all([eventsOf((input as { id: string }).id, call), titles([top], call)]);
-  const state = STATE[top.status];
+  // the page says what its row says: the same rows, the same rule
+  const [{ events, cut }, chat, listed] = await Promise.all([eventsOf((input as { id: string }).id, call), titles([top], call), call("runs.activity.list", RECENT).catch(() => ({ rows: [] })) as Promise<CapMap["runs.activity.list"]["out"]>]);
+  const state: TaskState = (await unfinished(listed.rows, call)).has(top.id) ? "waiting" : STATE[top.status];
   const all = [top, ...nodes.filter((n) => n !== top).sort((a, b) => a.startedAt - b.startedAt)];
   const steps: Step[] = all.map((n) => {
     const who = whoOf(n), { rows, steps: count } = rowsOf(events, n.id);
@@ -94,7 +121,7 @@ export async function taskOut(answer: unknown, input: unknown, _also: unknown, c
 
 export const maps: LiveMaps = {
   get: {
-    "ledger.page": { cap: "runs.activity.list", input: () => ({ scope: "mine", finished: true, limit: MOST }), out: pageOut },
+    "ledger.page": { cap: "runs.activity.list", input: () => RECENT, out: pageOut },
     "ledger.task": { cap: "runs.tree.get", input: (i) => ({ runId: (i as { id: string }).id }), out: taskOut },
   },
 };

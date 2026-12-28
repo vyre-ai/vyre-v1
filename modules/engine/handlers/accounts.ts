@@ -57,7 +57,7 @@ interface ThreadOut {
   thread: {
     label?: string;
     starter: string;
-    agents: Array<{ agentId: string; accountRef?: string; accountPickedBy?: string; provider?: string; model?: string }>;
+    agents: Array<{ agentId: string; accountRef?: string; accountPickedBy?: string; provider?: string; model?: string; plain?: boolean }>;
   };
 }
 interface AgentOut {
@@ -298,7 +298,7 @@ async function resolveFor(
     dry?: boolean;
   },
 ) {
-  const [t, a, policy, defaults, placement, accounts] = await Promise.all([
+  const [t, seated, policy, defaults, placement, accounts] = await Promise.all([
     ctx.call("threads.get", { threadId: input.threadId }) as Promise<ThreadOut>,
     ctx.call("agents.get", { agentId: input.agentId }) as Promise<AgentOut>,
     ctx.call("engine.policy.get", {}) as Promise<PolicyOut>,
@@ -311,6 +311,8 @@ async function resolveFor(
     load(ctx),
   ]);
   const member = t.thread.agents.find((x) => x.agentId === input.agentId);
+  // a plain Claude or ChatGPT chat: the person picked a service, not the agent underneath, so none of its models, keys or second choices apply and the person's own account pays
+  const a: AgentOut = member?.plain ? { agent: { accountPolicy: "asker" } } : seated;
   // a pin, a key or a fallback that names a handle folded into another row of the same account pays with that row
   const c = (ref: string): string => canonical(accounts, ref);
   // the model this chat's person picked: the chat's own record, or what Set model saved for the chat (the composer's pick reaches the engine first)
@@ -352,7 +354,7 @@ async function resolveFor(
   // which model answers (design part 26): what was kept for this chat, else the person's own choice for this agent, else what the agent starts with. An empty model is no model.
   const kept = chosen || member?.model || undefined;
   const asked = !input.stepKey && (input.kind === undefined || input.kind === "chat" || input.kind === "wake");
-  const saved = !kept && asked && asker ? (myModel(ctx.db as never, asker, input.agentId) ?? undefined) : undefined;
+  const saved = !kept && asked && asker && !member?.plain ? (myModel(ctx.db as never, asker, input.agentId) ?? undefined) : undefined;
   // a choice saved before the Space stopped allowing it is left alone; its company is checked here by the model's own name
   const mine =
     saved &&

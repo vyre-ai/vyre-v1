@@ -49,6 +49,7 @@ import { REQUEST_NOTE } from "./resume.ts";
 import { markReminder } from "./clock.ts";
 import { namesFor } from "./card-names.ts";
 import { withDue } from "./due-day.ts";
+import { withKeysKept } from "./typed.ts";
 import { chatToStayIn, keepRead, refuseClosedStep, refuseClosedTask, refuseHandover } from "./read-words.ts";
 import { byId } from "./person-named.ts";
 import { ensureThread, syncThread, unseat } from "./thread.ts";
@@ -601,6 +602,11 @@ export async function create(ctx: TasksCtx, asked: In): Promise<unknown> {
   await refuseClosedTask(ctx, [assigned, reviewer, approver], input);
   await refuseClosedStep(ctx, [assigned, reviewer, approver], input);
   const stayIn = await chatToStayIn(ctx, input);
+  // a key typed into the new task's words goes to the person's Vault before any of them is written (a held act keeps the Gate's words as they will be sent)
+  if (!ctx.callerCap?.startsWith("gate.")) {
+    const safe = await withKeysKept(ctx, input, ["title", "summary", "why", "notes", "blocks", "actions", "labels", "fields"]);
+    if (safe) return create(ctx, { ...asked, ...safe });
+  }
 
   const known = new Set(KIND_ACTIONS[kind].map((a) => a.key));
   const actions: ActionDef[] = (input.actions as ActionDef[] | undefined) ?? KIND_ACTIONS[kind].map((a) => ({ ...a }));
@@ -954,6 +960,8 @@ export async function update(ctx: TasksCtx, input: In): Promise<unknown> {
     raise(ctx, "validation.precondition_failed", "Reopen the task before editing it.", { reason: "closed" });
   // two people editing the same task: the second save is told it changed and what it is now, and nothing is overwritten
   if (typeof input.expectedVersion === "number" && input.expectedVersion !== t.version) staleVersion(ctx, t, input);
+  const safe = await withKeysKept(ctx, input, ["title", "summary", "why", "blocks", "labels", "fields"]);
+  if (safe) return update(ctx, safe);
   const remembers = promotionOf(t) !== undefined && !isTrustedService(ctx.principal);
   const locked = t.source?.kind === "gate" || t.payloadHash !== undefined || remembers;
   // what is remembered is the fact itself, so other words here would have the person say yes to something they did not read
@@ -1132,6 +1140,8 @@ export async function transition(ctx: TasksCtx, input: In): Promise<unknown> {
     raise(ctx, "validation.precondition_failed", "Approve a review from the request itself (tasks_act, approve).", {
       reason: "use_act",
     });
+  const safe = await withKeysKept(ctx, input, ["note"]);
+  if (safe) return transition(ctx, safe);
   const applied = commitMove(ctx, t, to, checked);
   if (applied.took) await syncThread(ctx, t);
   return { task: out(ctx, t) };
@@ -1306,6 +1316,18 @@ export async function withdraw(ctx: TasksCtx, input: In): Promise<unknown> {
     input.taskId !== undefined
       ? allTasks(ctx.db, "c.id = ?", input.taskId)
       : allTasks(ctx.db, "m.source_kind = ? AND m.source_id = ?", input.sourceKind, input.sourceId);
+  // the note is kept only for someone who may take at least one of these off
+  const theirs = rows.some(
+    (t) =>
+      isOpen(t.state) &&
+      (isRequest(t.kind) || input.taskId !== undefined) &&
+      mayNotTakeOff(ctx, t) === null &&
+      (input.taskId === undefined || !hasSource || (t.source?.kind === input.sourceKind && t.source?.id === input.sourceId)),
+  );
+  if (theirs) {
+    const safe = await withKeysKept(ctx, input, ["note"]);
+    if (safe) return withdraw(ctx, safe);
+  }
   let n = 0;
   for (const t of rows) {
     if (!isOpen(t.state)) continue;
@@ -1586,6 +1608,8 @@ export async function notesSet(ctx: TasksCtx, input: In): Promise<unknown> {
   // the keys above are never anyone's to write; any other note is the task's own people's
   mustMayNote(ctx, t);
   if (!leaves) guardHeldWords(ctx, t);
+  const safe = await withKeysKept(ctx, input, ["value", "expectedFrom"]);
+  if (safe) return notesSet(ctx, safe);
   // a writer that names the value it started from is refused when someone changed the note meanwhile: nothing is overwritten, and the refusal says what the note holds now and who changed it.
   // An agent that names none may only append (the note was empty, or its new value starts with what it holds): anything else could erase what a person saved after the agent read it. A list note
   // (Done means, the ticks) an agent changed from a stale read is merged, as the page does for people: both changes stay.

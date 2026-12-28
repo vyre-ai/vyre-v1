@@ -26,6 +26,8 @@ export interface AskUi {
   hold?: boolean;
   /** The question whose answer is on its way; its box takes no more words. */
   sent?: string;
+  /** The person has gone on past a question, so the count says which of the waiting ones is in view. */
+  skipped?: boolean;
   /** Said after an approval: the line, until the next ask. */
   done: string;
   /** The server's sentence when it refused; cleared by the next try. */
@@ -56,7 +58,8 @@ function missedBar(id: string, goal: string, u: AskUi, off: string): string {
 
 export function viewAsk(d: Asks, u: AskUi, clock: () => number = () => 0): string {
   const list = d.asks;
-  const top = (count: string): string => `<div class="ak-top"><button class="rbtn" data-a="back" aria-label="Close" title="Close">${I.back}</button><span class="ak-cnt">${E(count)}</span><span class="rbtn"></span></div>`;
+  // with more than one waiting, the next can be looked at without deciding this one
+  const top = (count: string, more = false): string => `<div class="ak-top"><button class="rbtn" data-a="back" aria-label="Close" title="Close">${I.back}</button><span class="ak-cnt">${E(count)}</span>${more ? `<button class="rbtn" data-a="askskip" aria-label="Next question" title="Next question"${u.hold ? ' disabled' : ''}>${I.chev}</button>` : '<span class="rbtn"></span>'}</div>`;
   if (!list.length)
     return `<div class="sc"><div class="ak">${top('')}<div class="ak-done"><span class="ck-big">${I.check}</span><b>Nothing else needs you.</b><span>${E(u.done || 'Your agents carry on.')}</span></div><button class="ak-fin" data-a="back">Done</button></div></div>`;
   const found = list.find((x) => x.id === u.id);
@@ -65,11 +68,12 @@ export function viewAsk(d: Asks, u: AskUi, clock: () => number = () => 0): strin
     return `<div class="sc"><div class="ak">${top('')}<div class="ak-done"><span class="ck-big">${I.check}</span><b>This one was already answered.</b></div><button class="ak-fin" data-a="nextask">Next question</button></div></div>`;
   const a = found ?? list[0]!;
   if (!u.hold) u.id = a.id;
+  if (!found) u.skipped = false;
   const note = u.notes[a.id] ?? '';
   const off = u.hold ? ' disabled' : '';
   // the box says which question it belongs to: it can be on screen before u.id has caught up
   const box = `data-in="note" data-id="${E(a.id)}"${u.hold && u.sent === a.id ? ' readonly' : ''}`;
-  const pos = d.total - list.length + 1;
+  const pos = d.total - list.length + 1 + (u.skipped ? Math.max(0, list.indexOf(a)) : 0);
   // an agent's own answers start with none picked: nothing says which it would take
   const pk = u.pick[a.id] ?? (a.keys ? -1 : Math.max(0, a.ch.findIndex((c) => c[2])));
   const ev = a.ev
@@ -95,7 +99,7 @@ export function viewAsk(d: Asks, u: AskUi, clock: () => number = () => 0): strin
     : u.say
       ? `${words}<button class="ak-else" data-a="sayno">Back to the choices</button>`
       : `${why}<button class="ak-go" data-a="approve" data-id="${E(a.id)}"${off}>${E(a.no === undefined ? 'Allow' : (a.ch[pk]?.[0] ?? 'Allow'))}</button>${a.reply === 'none' ? '' : '<button class="ak-else" data-a="say">Reply</button>'}`;
-  return `<div class="sc"><div class="ak">${top(`${pos} of ${d.total}`)}
+  return `<div class="sc"><div class="ak">${top(`${pos} of ${d.total}`, list.length > 1)}
     <div class="ak-body">${a.by ? `<div class="ak-by" data-k="${E(a.by)}">${face(a.by, 28, 'needs')}<span><b>${E(a.byName ?? nameOf(a.by))}</b>${a.jobN ? `, ${E(a.jobN)}` : ''}</span></div>` : a.start || a.missed ? `<div class="ak-by"><span><b>${E(a.jobN)}</b></span></div>` : ''}
       <h2 class="ak-q">${a.urgent ? '<em class="urg">Urgent</em> ' : ''}${E(a.q)}</h2>
       ${a.urgent ? `<div class="ak-cost">${E(a.urgent.charAt(0).toUpperCase() + a.urgent.slice(1))}</div>` : ''}

@@ -307,3 +307,15 @@ test("Use it refused says why on that row, and the button stays", async () => {
   ok(h);
   await h.close();
 });
+
+test("the window's path is told which kind is open, and pressing Library goes back to everything", async () => {
+  const h = await open();
+  await h.ready();
+  await h.page.locator(".lb-n").first().click();
+  const way = (): Promise<unknown> => h.page.evaluate(() => (window as unknown as { __v2: { surface: { way(id: string): void } } }).__v2.surface.way(""));
+  assert.equal(await count(h, '.lb-slot [data-a="all"]'), 1);
+  await way();
+  assert.equal(await count(h, '.lb-slot [data-a="all"]'), 0);
+  ok(h);
+  await h.close();
+});

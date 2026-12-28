@@ -10,7 +10,7 @@ import { clockName } from "../../lib/routine-cron.ts";
 import { visibleText } from "../../lib/visible-text.ts";
 import { agentBy, ensure, isPrivateAgent, mintId, nextRun, raise, routineBy, routineOut, tolerant } from "./projections.ts";
 import type { AgentRec, AgentsCtx, Db, RoutineRec } from "./projections.ts";
-import { itemOnce } from "./item-once.ts";
+import { itemOnce } from "../../lib/item-once.ts";
 import { closeOpen } from "./routine-fired.ts";
 import { forgetSelfPause } from "./routine-guard.ts";
 import { applyWake, mirrorFromWake, wantOf } from "./routine-wake.ts";

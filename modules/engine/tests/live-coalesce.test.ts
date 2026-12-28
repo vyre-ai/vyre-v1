@@ -180,3 +180,66 @@ test("F51: a subagent's task line goes only in the asker's substeps frame, never
   assert.match(JSON.stringify(subs[0]), /secret lease/);
   assert.equal((subs[0] as { asker: string }).asker, "usr_1");
 });
+
+const thinks = (text: string): StreamEvent => ({ kind: "thinking", threadId: "t", turnId: "u", agentId: "a", text, asker: "usr_dana" });
+const start: StreamEvent = { kind: "start", threadId: "t", turnId: "u", agentId: "a", asker: "usr_dana" };
+
+test("thinking is kept as paragraphs in the order things happened: a step or words close one, and each piece says where it belongs", () => {
+  const r = rig();
+  r.push(start);
+  r.push(thinks("First"));
+  r.push(thinks(" idea."));
+  r.push(r.step("s0"));
+  r.push(r.step("s0", "result"));
+  r.push(thinks("Second."));
+  r.push({ kind: "delta", threadId: "t", turnId: "u", agentId: "a", text: "Hi", at: 0 });
+  r.push(thinks("Third."));
+  const all = r.push.soFar("u")!;
+  assert.deepEqual(all.thoughts.map((x) => x.text), ["First idea.", "Second.", "Third."]);
+  const [one, two, three] = all.thoughts.map((x) => x.at);
+  const step = all.steps[0]!.at;
+  assert.ok(one! <= step && step < two! && two! < three!, "their times tell the order, also within one millisecond");
+  r.advance(1000);
+  r.fire();
+  const sent = r.out.flatMap((e) => (e.kind === "thinking" ? [[e.at, e.from, e.text]] : []));
+  assert.deepEqual(sent, [[one, 0, "First"], [one, 5, " idea."], [two, 0, "Second."], [three, 0, "Third."]]);
+});
+
+test("what a turn did so far: who asked, how long it runs, its steps as they stand; the thinking goes when it ends", () => {
+  const r = rig();
+  assert.equal(r.push.soFar("u"), undefined);
+  r.push(start);
+  r.advance(500);
+  r.push(r.step("s0"));
+  r.push(thinks("Hm."));
+  const s = r.push.soFar("u")!;
+  assert.deepEqual([s.asker, s.elapsed, s.steps.map((x) => [x.id, x.state, x.at])], ["usr_dana", 500, [["s0", "running", 1_000_500]]]);
+  r.push({ kind: "end", threadId: "t", turnId: "u", agentId: "a", state: "done" });
+  assert.deepEqual(r.push.soFar("u")!.thoughts, []);
+});
+
+test("very long thinking does not grow without end: the oldest paragraphs go", () => {
+  const r = rig();
+  r.push(start);
+  for (let i = 0; i < 9_000; i++) r.push(thinks("abc def "));
+  const { thoughts } = r.push.soFar("u")!;
+  assert.ok(thoughts.reduce((n, x) => n + x.text.length, 0) <= 30_000);
+  assert.ok(thoughts.length > 1);
+});
+
+test("a running command of ours is marked for everyone as one that can move to the background; the agent's own Bash and a command that ended are not", () => {
+  const r = rig();
+  r.push(start);
+  for (const [id, name] of [["own", "Bash"], ["ours", "mcp__vyre__terminal_run"]] as const) r.push({ kind: "step", threadId: "t", turnId: "u", agentId: "a", phase: "call", id, name });
+  r.advance(1000);
+  r.fire();
+  const marks = (): unknown[] => r.out.splice(0).flatMap((e) => (e.kind === "steps" ? e.steps.map((s) => [s.id, s.name, (s as { cmd?: true }).cmd]) : []));
+  assert.deepEqual(marks(), [["own", "Bash", undefined], ["ours", "Bash", true]]);
+  r.advance(1000);
+  r.push({ kind: "step", threadId: "t", turnId: "u", agentId: "a", phase: "input", id: "ours", detail: "npm run build" });
+  assert.deepEqual(marks(), [["ours", undefined, true], ["ours", undefined, true]], "the asker's frame and the others' frame");
+  r.advance(1000);
+  r.push(r.step("ours", "result"));
+  const over = marks();
+  assert.ok(over.length > 0 && over.every((m) => (m as unknown[])[2] === undefined), "over");
+});

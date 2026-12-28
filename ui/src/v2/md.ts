@@ -36,7 +36,7 @@ const REF = /\[\[([^\][|\n]{1,200})(?:\|([^\][\n]{0,200}))?\]\]|\b(?:agt|usr)_[A
 
 /** An id as the server makes them: a short kind, a bar under it, a long tail. Never something a person wants to read. */
 const ID = /^[a-z]{2,8}_[A-Za-z0-9-]{6,}$/;
-const OPENS_AS: Record<string, string> = { tsk: "task", prj: "project", fil: "file", thr: "chat", gol: "goal", agt: "agent" };
+const OPENS_AS: Record<string, string> = { tsk: "task", prj: "project", fil: "file", thr: "chat", gol: "goal", agt: "agent", sit: "file" };
 /** The kind of window an id opens, or null when nothing here opens it. */
 export const opensAs = (id: string): string | null => (ID.test(id) ? (OPENS_AS[id.slice(0, id.indexOf("_"))] ?? null) : null);
 

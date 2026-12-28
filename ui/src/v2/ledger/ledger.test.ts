@@ -205,3 +205,12 @@ test("the exported sample set runs the surface through the sample provider", asy
   await press(r, "retire", "c1");
   assert.match(r.el.text, /Fri 12 Dec\. Retired\./);
 });
+
+test("a task is named in the window's path, and pressing Activity goes to the whole list", async () => {
+  const r = await rig("task", [], "v2");
+  const said = r.actions.filter((a) => a.type === "crumbs").at(-1) as unknown as { steps: Array<{ name: string }> };
+  assert.equal(said.steps.length, 1);
+  assert.ok(r.el.text.includes(said.steps[0]!.name));
+  r.s.way!("");
+  assert.deepEqual(r.opened.at(-1), { kind: "ledger", id: "all" });
+});

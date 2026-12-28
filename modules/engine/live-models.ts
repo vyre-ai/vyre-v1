@@ -5,8 +5,8 @@
 import { readFileSync } from "node:fs";
 import type { LiveModel } from "../../agent/src/drivers/cli/models.ts";
 import type { OpenAccount } from "../../agent/src/drivers/open/opener.ts";
-import { ensure } from "./projections.ts";
-import type { Db } from "./projections.ts";
+import { ensure, isClosedDb } from "./projections.ts";
+import type { Db, EngineCtx } from "./projections.ts";
 
 export type { LiveModel };
 export type ModelLister = (account: OpenAccount, asker: string, o?: { timeoutMs?: number }) => Promise<LiveModel[]>;
@@ -98,27 +98,32 @@ function write(
 /** Runs in flight, by account: a second menu open while one runs waits on the same run. */
 const inflight = new Map<string, Promise<void>>();
 
-/** Ask the engine for the account's list once and save it (or the reason it failed). Never throws. */
+/** Ask the engine for the account's list once and save it (or the reason it failed). Never throws: an answer that comes after the server stopped is dropped, any other failure to save is logged. */
 export function refreshModels(
   db: Db,
   account: { ref: string; driver: string },
   asker: string,
   now: () => number,
+  log: EngineCtx["log"],
 ): Promise<void> {
   const running = inflight.get(account.ref);
   if (running) return running;
   const l = lister;
   if (!l) return Promise.resolve();
   const run = (async () => {
+    let got: { models: LiveModel[] } | { error: string };
     try {
-      const got = await l({ ref: account.ref, driver: account.driver, kind: "subscription", payer: asker }, asker);
+      const models = await l({ ref: account.ref, driver: account.driver, kind: "subscription", payer: asker }, asker);
       // an answer with no model in it is not a list: keep what was there
-      if (got.length === 0) write(db, account.ref, account.driver, now(), { error: "The engine listed no models." });
-      else write(db, account.ref, account.driver, now(), { models: got });
+      got = models.length === 0 ? { error: "The engine listed no models." } : { models };
     } catch (e) {
-      write(db, account.ref, account.driver, now(), {
-        error: e instanceof Error ? e.message : "The engine did not list its models.",
-      });
+      got = { error: e instanceof Error ? e.message : "The engine did not list its models." };
+    }
+    try {
+      write(db, account.ref, account.driver, now(), got);
+    } catch (e) {
+      if (!isClosedDb(e))
+        log.warn("engine.models_not_saved", { driver: account.driver, why: e instanceof Error ? e.message : "failed" });
     } finally {
       inflight.delete(account.ref);
     }
@@ -160,7 +165,7 @@ export async function modelsFor(
   db: Db,
   account: { ref: string; driver: string },
   asker: string,
-  o: { now: () => number; refresh?: boolean; waitMs?: number; passive?: boolean },
+  o: { now: () => number; log: EngineCtx["log"]; refresh?: boolean; waitMs?: number; passive?: boolean },
 ): Promise<{ models: LiveModel[]; state: ModelsState }> {
   const before = saved(db, account.ref);
   const t = o.now();
@@ -172,7 +177,7 @@ export async function modelsFor(
     !inflight.has(account.ref) &&
     ((o.refresh === true && !triedLately) || (old && !triedLately))
   )
-    void refreshModels(db, account, asker, o.now);
+    void refreshModels(db, account, asker, o.now, o.log);
   const running = inflight.get(account.ref);
   if (running && o.waitMs !== undefined && o.waitMs > 0) {
     let timer: ReturnType<typeof setTimeout> | undefined;

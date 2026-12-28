@@ -1,7 +1,10 @@
 // One item in Needs you for one question, also when the server stopped while it was being made. The door then keeps the key as "may have gone through" and refuses it for good, so the item is looked for by
 // the question's own number, and made with a new key only when it is not there.
-import type { AgentsCtx } from "./projections.ts";
-
+/** What it needs of whoever asks: to call another part of Vyre as the server, and the time. */
+interface AskCtx {
+  call?(cap: string, input: unknown): Promise<unknown>;
+  now(): number;
+}
 interface Made {
   task?: { id?: string };
 }
@@ -14,7 +17,7 @@ const HOST = "svc_host";
 const asking = new Map<string, Promise<string>>();
 
 /** The number of the open item for this question, or undefined when there is none. */
-export async function openItem(ctx: AgentsCtx, person: string, askId: string): Promise<string | undefined> {
+export async function openItem(ctx: AskCtx, person: string, askId: string): Promise<string | undefined> {
   let cursor: string | undefined;
   do {
     const got = (await ctx.call!("tasks.list", {
@@ -31,7 +34,7 @@ export async function openItem(ctx: AgentsCtx, person: string, askId: string): P
   return undefined;
 }
 
-async function make(ctx: AgentsCtx, person: string, askId: string, key: string, item: Record<string, unknown>): Promise<string> {
+async function make(ctx: AskCtx, person: string, askId: string, key: string, item: Record<string, unknown>): Promise<string> {
   const create = async (idempotencyKey: string): Promise<string> => {
     const made = (await ctx.call!("tasks.create", {
       ...item,
@@ -52,7 +55,7 @@ async function make(ctx: AgentsCtx, person: string, askId: string, key: string, 
 }
 
 /** Makes the item for this question, or finds the one that was made, and answers its number. */
-export function itemOnce(ctx: AgentsCtx, person: string, askId: string, key: string, item: Record<string, unknown>): Promise<string> {
+export function itemOnce(ctx: AskCtx, person: string, askId: string, key: string, item: Record<string, unknown>): Promise<string> {
   const now = asking.get(askId);
   if (now) return now;
   const p = make(ctx, person, askId, key, item).finally(() => asking.delete(askId));

@@ -35,3 +35,10 @@ export function onlyFromLook(look: OwnLook | undefined, cap: string, input: unkn
   if (!Object.keys(obj(input)).every((k) => ONLY_WORDS.has(k))) return [];
   return look !== undefined && look.cap === cap && typeof goal === "string" && obj(look.input)["goalId"] === goal ? (brought.get(look) ?? []) : [];
 }
+
+/** What an agent saw of a goal may go back into that same goal: whoever opens it has those words. `opened`: what is noted only because that goal was opened (answer-kept.ts, onlyOpened).
+ * Not into its title: that shows in lists, tasks and search too, also in a later chat that knows nothing of this one. */
+export function backIntoGoal(cap: string, input: unknown, opened: ((goalId: string) => readonly string[]) | undefined): readonly string[] {
+  const goal = obj(input)["goalId"];
+  return cap === "goals.update" && typeof goal === "string" && Object.keys(obj(input)).every((k) => k !== "title" && ONLY_WORDS.has(k)) ? (opened?.(goal) ?? []) : [];
+}

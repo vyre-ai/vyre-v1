@@ -102,13 +102,13 @@ test("CLI: in one chat Dana and Eli take turns: each gets a session minted for t
   await g.opener.close();
 });
 
-test("CLI: a wake of the chat after another person's turn runs for the chat's starter, and a routine for the person who set it, never for whoever typed last", async () => {
+test("CLI: a wake of the chat after another person's turn runs for the person it names, and a routine for the person who set it, never for whoever typed last", async () => {
   const g = rig();
   g.engine.openThread({ id: "T1", kind: "chat", starter: "usr_dana", agents: [agent] });
   person(g, "T1", "usr_eli", "hello");
   await g.engine.idle("T1");
-  g.engine.wake("T1", "intake", { about: "test" });
-  await g.engine.idle("T1"); // a wake: the starter's
+  g.engine.wake("T1", "intake", { about: "test", from: "usr_dana" });
+  await g.engine.idle("T1"); // a wake for Dana
   g.engine.wake("T1", "intake", { about: "test", routine: true, from: "usr_eli" });
   await g.engine.idle("T1"); // a routine Eli set: Eli's
   g.engine.wake("T1", "intake", { about: "test", routine: true, from: "usr_dana" });

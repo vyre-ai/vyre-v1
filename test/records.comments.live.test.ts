@@ -88,25 +88,27 @@ test("mention an agent and its reply lands under the comment; mention a person a
       [],
       "the quiet state cleared when the answer landed",
     );
-    // Ask first held the agent's other write: the record is unchanged and an approval waits for the person
+    // Ask first holds the agent's other write as an Approve task. The agent tries it after its reply, so the task comes a moment later: wait for it.
+    // Its words say who wants what ("Intake wants to change a record"), the capability is in the held block
+    type Held = { summary?: string; state?: string; blocks?: Array<{ data?: { cap?: string } }> };
+    let held: Held[] = [];
+    await waitFor(
+      async () => {
+        await d.hooks?.pump?.();
+        held = (await call(d, "tasks.list", { scope: "all", kinds: ["approve"] })).data.tasks as Held[];
+        const waits = held.some(
+          (t) =>
+            t.state === "awaiting_approval" &&
+            /^Intake wants to change a record/.test(t.summary ?? "") &&
+            t.blocks?.some((b) => b.data?.cap === "records.update"),
+        );
+        return waits ? true : null;
+      },
+      10_000,
+      () => "the rename waits for the person's yes: " + JSON.stringify(held) + hostLog(d).slice(-1500),
+    );
     const row = (await call(d, "records.get", { type: "contact", recordId })).data.record.fields as { name: string };
     assert.equal(row.name, "Rivera Holdings", "the agent's rename did not run");
-    const held = (await call(d, "tasks.list", { scope: "all", kinds: ["approve"] })).data.tasks as Array<{
-      summary?: string;
-      title?: string;
-      state?: string;
-      blocks?: Array<{ data?: { cap?: string } }>;
-    }>;
-    // the hold is still an Approve task waiting for the person's yes; its words now say who wants what ("Intake wants to change a record"), the capability is in the held block
-    assert.ok(
-      held.some(
-        (t) =>
-          t.state === "awaiting_approval" &&
-          /^Intake wants to change a record/.test(t.summary ?? "") &&
-          t.blocks?.some((b) => b.data?.cap === "records.update"),
-      ),
-      "the rename waits for the person's yes: " + JSON.stringify(held),
-    );
     const after = (await call(d, "chat.recent", { filter: "all" })).data;
     assert.equal(
       JSON.stringify(after),

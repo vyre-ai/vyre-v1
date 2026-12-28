@@ -6,6 +6,7 @@
 import { useState } from "react";
 import type { ReactElement } from "react";
 import { StyleSheet, Text, TextInput, View } from "react-native";
+import { useCannotHover } from "../../../../../../ui/src/Row/rowhover.ts";
 import { useMenu } from "../../../../../../ui/src/Menu/index.tsx";
 import { Row } from "../../../../../../ui/src/Row/index.tsx";
 import type { MenuEntry } from "../../../../../../ui/src/Menu/index.tsx";
@@ -683,6 +684,7 @@ function KnowRow({
 }): ReactElement {
   const m = useMenu();
   const [lit, setLit] = useState(false);
+  const noHover = useCannotHover();
   const mine = !readonly;
   return (
     <View style={st.cardOuter}>
@@ -760,7 +762,7 @@ function KnowRow({
           {readonly ? <Text style={st.meta}>Replaced. It no longer shapes answers.</Text> : null}
         </View>
         {mine && !editing ? (
-          <View style={[st.actions, { opacity: lit ? 1 : 0 }]}>
+          <View style={[st.actions, { opacity: lit || noHover ? 1 : 0 }]}>
             <ToolButton icon="edit" label="Edit" testID={`know-edit-${fact.factId}`} onPress={onEdit} />
             <ToolButton icon="trash" label="Forget" testID={`know-forget-${fact.factId}`} onPress={onForget} />
           </View>

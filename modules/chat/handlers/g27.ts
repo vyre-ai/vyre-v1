@@ -26,6 +26,7 @@ import {
 import type { ChatCtx, MessageRec, ThreadRec } from "../projections.ts";
 import { startsWith } from "../../../host/src/seams/answer-reads.ts";
 import { canSpeak } from "./may-read.ts";
+import { lineWithoutKeys } from "./pasted.ts";
 import { sealedThread } from "./g26.ts";
 import { readFileSync } from "node:fs";
 import { ensurePrivate } from "./private.ts";
@@ -82,6 +83,7 @@ export async function fork(ctx: ChatCtx, input: { threadId: string; messageId?: 
       { reason: "sealed_thread" },
     );
   }
+  const named = input.title === undefined ? undefined : (await lineWithoutKeys(ctx, input.title)).trim();
   const asker = askerOf(ctx);
   ensureFork(ctx.db);
   let upTo: MessageRec | null;
@@ -114,7 +116,7 @@ export async function fork(ctx: ChatCtx, input: { threadId: string; messageId?: 
   const srcTitle = titleOf(ctx, src);
   const t = insertThread(ctx, {
     kind: "chat",
-    title: (input.title?.trim() || `Fork of ${srcTitle}`).slice(0, 120),
+    title: (named || `Fork of ${srcTitle}`).slice(0, 120),
     starter: asker,
     listed: true,
     // the level the chat really has, which may be that of a chat above it; Never ask is not copied
@@ -143,6 +145,7 @@ export async function fork(ctx: ChatCtx, input: { threadId: string; messageId?: 
       mode: a.mode,
       model: a.model,
       provider: a.provider,
+      plain: a.plain,
       effort: a.effort,
       accountRef: a.accountRef,
       addedBy: asker,

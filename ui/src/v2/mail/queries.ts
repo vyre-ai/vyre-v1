@@ -16,6 +16,8 @@ export interface Msg {
   html?: string;
   /** the message's id, to ask for its pictures */
   id?: string;
+  /** the names of the files on it */
+  files?: string[];
   /** how many remote pictures the server held back from `html` */
   imagesHeld?: number;
 }
@@ -82,12 +84,32 @@ export interface Rules {
   custom: string[];
 }
 
+/** A conversation by mail that waits for nothing: it is listed so it can be seen and opened. */
+export interface Letter {
+  id: string;
+  who: string;
+  org: string;
+  subj: string;
+  wait: string;
+  unread: boolean;
+}
+
+/** One letter by its own id: where a press on a search result leads. */
+export interface FoundLetter {
+  subj: string;
+  msg: Msg;
+}
+
 export interface MailOverview {
   /** the agent that works this mail, when the product says which; absent: the screens say "Your agent" */
   agent?: { id: string; name: string };
   /** the product could not count what the agent answered or filed: only what needs the person is shown, with no counts of the rest */
   partial?: boolean;
   needs: Need[];
+  /** every other conversation by mail, newest first */
+  letters?: Letter[];
+  /** there are older ones: what to ask for them with */
+  older?: string;
   answered: Answered[];
   filed: Filed[];
   rules: Rules;
@@ -198,6 +220,10 @@ export type Queries = {
   "texts.overview": { in: undefined; out: TextsOverview };
   "day.overview": { in: { now: number }; out: DayOverview };
   "person.get": { in: { id: string }; out: Person | null };
+  /** one conversation's letters, oldest first */
+  "mail.one": { in: { id: string }; out: FoundLetter };
+  "mail.letters": { in: { id: string }; out: Msg[] };
+  "mail.older": { in: { cursor: string }; out: { letters: Letter[]; older?: string } };
   "mail.compose": { in: { text: string; channel: "mail" | "text" }; out: Draft };
   "mail.find": { in: { q: string; channel: "mail" | "text" }; out: Found[] };
   /** the same message again with its held pictures allowed, after the person pressed Show pictures */
@@ -209,6 +235,8 @@ export type Queries = {
   "text.send": { in: SendIn; out: SendResult };
   "mail.withdraw": { in: { id: string; taskId: string }; out: { ok: boolean } };
   "mail.discard": { in: { id: string; send?: Need["send"] }; out: { ok: boolean } };
+  /** the person has seen this conversation */
+  "mail.read": { in: { id: string }; out: { ok: true } };
   "day.add": { in: { id: string; time: string; title: string }; out: { ok: boolean } };
   "mail.undo": { in: { id: string; messageId?: string; leave?: boolean }; out: { ok: boolean } };
   "mail.heart": { in: { id: string; on: boolean }; out: { ok: boolean } };

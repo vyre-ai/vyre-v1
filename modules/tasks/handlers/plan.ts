@@ -21,6 +21,7 @@ import {
 import type { Assignee, Priority, Task, TasksCtx } from "../projections.ts";
 import { allById, byId } from "./person-named.ts";
 import { chatToStayIn, keepRead, refuseClosedTask } from "./read-words.ts";
+import { withKeysKept } from "./typed.ts";
 import { INITIAL_STATE, checkOutside, checkSlots, responsibleFor } from "./state.ts";
 
 type In = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -207,6 +208,9 @@ export async function plan(ctx: TasksCtx, input: In): Promise<unknown> {
   const place = { recordId: top.recordId ?? parent?.recordId, parentTaskId: input.parentTaskId };
   await refuseClosedTask(ctx, [top.assigned, ...children.flatMap((c) => [c.assigned, c.reviewer, c.approver])], place);
   await chatToStayIn(ctx, place); // a plan is under its chat already (fresh): this refuses one that somebody in the chat may not open
+  // before the parent is looked for by its title: the stored title holds the name of a key, never the key
+  const safe = await withKeysKept(ctx, input, ["parent", "children"]);
+  if (safe) return plan(ctx, safe);
   await ensurePrefix(ctx);
   // ---- the parent
   const meAssignee: Assignee = { kind: ctx.principal.kind === "agent" ? "agent" : "person", id: ctx.principal.id };

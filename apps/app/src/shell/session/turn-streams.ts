@@ -37,13 +37,33 @@ export interface ActivityStep {
   began?: number;
   ms?: number;
   more?: string;
+  /** a running command that can move to the background */
+  cmd?: true;
   /** when this device saw it start and end (a subagent's row keeps a clock from these) */
   at?: number;
   endedAt?: number;
 }
+/** One paragraph of thinking and when it began, on the server's clock like the steps. */
+export interface Thought {
+  at: number;
+  text: string;
+}
+/** A turn being written as the host tells it to a chat opened in the middle of it (engine.live_turns). */
+export interface SeedTurn {
+  turnId: string;
+  agentId: string;
+  text: string;
+  /** how long it runs, ms */
+  elapsed?: number;
+  steps?: readonly { id: string; name?: string; say: string; state: string; at?: number; ms?: number; more?: string; by?: { name: string }; cmd?: true }[];
+  thoughts?: readonly Thought[];
+}
 export interface ActivitySnapshot {
   startedAt: number;
+  /** the newest part of the thinking, as one text */
   thinking: string;
+  /** all of it, paragraph by paragraph */
+  thoughts: readonly Thought[];
   steps: readonly ActivityStep[];
   /** What each subagent of the engine is on, by the id of the call that started it: its own lines, sent to the person the turn runs for alone (host/src/seams/engine.ts). */
   subs?: Readonly<Record<string, ReadonlyArray<{ name: string; detail?: string }>>>;
@@ -58,6 +78,38 @@ export interface ActivityStore {
 }
 
 const THINKING_KEPT = 1_200;
+/** The thinking a screen holds of one turn; the oldest paragraphs go first. */
+const THOUGHTS_KEPT = 40_000;
+/** How long the host has to say whether a quiet turn still runs. */
+const ANSWER_MS = 15_000;
+
+const over = (s: ActivityStep): boolean => s.state !== "live";
+/** By when they began; as they came when one of them does not say. */
+const inOrder = (steps: ActivityStep[]): ActivityStep[] =>
+  steps.every((s) => s.began !== undefined) ? steps.sort((a, b) => a.began! - b.began!) : steps;
+const withThoughts = (s: ActivitySnapshot, all: readonly Thought[]): ActivitySnapshot => {
+  const thoughts = [...all].sort((a, b) => a.at - b.at);
+  let size = thoughts.reduce((n, x) => n + x.text.length, 0);
+  while (size > THOUGHTS_KEPT && thoughts.length > 1) size -= thoughts.shift()!.text.length;
+  return { ...s, thoughts, thinking: thoughts.map((x) => x.text).join("\n\n").slice(-THINKING_KEPT) };
+};
+/** The steps the host knows and the ones seen here, as one list: a step that ended in either has ended. */
+const mergeSteps = (here: readonly ActivityStep[], told: NonNullable<SeedTurn["steps"]>, now: number): ActivityStep[] => {
+  const all = new Map(here.map((s) => [s.id, s]));
+  for (const { state, at, name, ...rest } of told) {
+    const s: ActivityStep = {
+      ...rest,
+      name: name ?? "",
+      state: state === "done" || state === "failed" || state === "waiting" || state === "stopped" ? state : "live",
+      ...(at !== undefined ? { began: at, at } : {}),
+    };
+    const old = all.get(s.id);
+    if (!old) all.set(s.id, s);
+    else if (over(old)) all.set(s.id, { ...s, ...old, name: old.name || s.name });
+    else all.set(s.id, { ...old, ...s, name: old.name || s.name, at: old.at ?? s.at ?? now, ...(over(s) ? { endedAt: now } : {}) });
+  }
+  return inOrder([...all.values()]);
+};
 
 export interface TurnStreams {
   /** The activity of the turn behind a row (`turn:<id>` while it writes, the saved message's id for a moment after). */
@@ -82,7 +134,11 @@ export interface TurnStreams {
    */
   /** A piece arrived for a turn whose beginning this device never saw: the listener asks the host for the text so far (and calls seed). */
   onGap(l: (threadId: string) => void): () => void;
-  seed(threadId: string, turns: readonly { turnId: string; agentId: string; text: string }[]): void;
+  seed(threadId: string, turns: readonly SeedTurn[]): void;
+  /** A turn said nothing for a long time (its chat is named), or the link is back (null: whatever chat the listener shows). The listener asks the host what is being written, calls seed, and answers true when it asks. */
+  onQuiet(l: (threadId: string | null) => boolean): () => void;
+  /** The link is there again: what is being written is asked for once more. */
+  linkBack(): void;
   /** The link dropped: what was being written cannot finish here; the saved message will arrive by the normal re-read. */
   reset(): void;
   dispose(): void;
@@ -90,7 +146,7 @@ export interface TurnStreams {
 
 export interface TurnStreamOptions {
   now?: () => number;
-  /** A turn that goes quiet this long is dropped (a lost link, a dead host). */
+  /** A turn that goes quiet this long is asked after, and dropped when the host no longer has it or nobody asks (a lost link, a dead host). */
   quietMs?: number;
   /** How long a finished turn waits for its row before it goes. */
   settleMs?: number;
@@ -125,12 +181,14 @@ export function createTurnStreams(o: TurnStreamOptions = {}): TurnStreams {
   const byThread = new Map<string, readonly LiveTurn[]>();
   const listeners = new Set<() => void>();
   const gapListeners = new Set<(threadId: string) => void>();
+  const quietListeners = new Set<(threadId: string | null) => boolean>();
+  const doubted = new Set<string>(); // quiet turns the host is being asked about
   const acts = new Map<string, { snap: ActivitySnapshot; ls: Set<() => void> }>();
   const actOf = (turnId: string): { snap: ActivitySnapshot; ls: Set<() => void> } => {
     let a = acts.get(turnId);
     if (!a) {
       a = {
-        snap: { startedAt: turns.get(turnId)?.startedAt ?? now(), thinking: "", steps: [], version: 0 },
+        snap: { startedAt: turns.get(turnId)?.startedAt ?? now(), thinking: "", thoughts: [], steps: [], version: 0 },
         ls: new Set(),
       };
       acts.set(turnId, a);
@@ -144,6 +202,22 @@ export function createTurnStreams(o: TurnStreamOptions = {}): TurnStreams {
   };
   const have = new Map<string, number>(); // turnId -> characters held in its store
   const held = new Map<string, Array<{ at: number; text: string }>>(); // pieces that arrived before the text so far
+  const heldThoughts = new Map<string, Array<{ at: number; from: number; text: string }>>(); // the same for thinking
+  const gap = (threadId: string): void => {
+    for (const l of [...gapListeners]) l(threadId);
+  };
+  /** Adds a piece of thinking to its paragraph. False: what comes before it was never seen here. */
+  const addThought = (turnId: string, at: number | undefined, from: number | undefined, text: string): boolean => {
+    const all = actOf(turnId).snap.thoughts;
+    const old = at === undefined ? all[all.length - 1] : all.find((x) => x.at === at);
+    const n = old?.text.length ?? 0;
+    const start = from ?? n;
+    if (start > n) return false;
+    if (start + text.length <= n) return true;
+    const next = { at: old?.at ?? at ?? now(), text: (old?.text ?? "") + text.slice(n - start) };
+    touchAct(turnId, (s) => withThoughts(s, [...s.thoughts.filter((x) => x !== old), next]));
+    return true;
+  };
   // What a provider sends in a piece may be a whole sentence (a fast model answers in three or four chunks, a short reply in one); the screen shows it word by word, a few words each beat, faster the more
   // is waiting. Pacing is only for words arriving while someone watches. Words already received show at once the moment a row first looks at its store (a first render, a remount, a reload), so text a
   // person saw is never blanked; and a turn that ends while nobody watches shows everything at once. A watched turn that ends with words still waiting finishes them at the same pace, inside TAIL_MS.
@@ -243,9 +317,18 @@ export function createTurnStreams(o: TurnStreamOptions = {}): TurnStreams {
   const arm = (turnId: string, ms: number): void => {
     const old = timers.get(turnId);
     if (old !== undefined) clearT(old);
+    doubted.delete(turnId);
     timers.set(
       turnId,
-      setT(() => drop(turnId), ms),
+      setT(() => {
+        timers.delete(turnId);
+        // a long step says nothing for minutes: silence alone does not end a turn
+        const t = turns.get(turnId);
+        const asks = t?.state === "writing" && [...quietListeners].filter((l) => l(t.threadId)).length > 0;
+        if (!asks) return drop(turnId);
+        doubted.add(turnId);
+        timers.set(turnId, setT(() => drop(turnId), ANSWER_MS));
+      }, ms),
     );
   };
   function drop(turnId: string): void {
@@ -267,6 +350,8 @@ export function createTurnStreams(o: TurnStreamOptions = {}): TurnStreams {
     soFarOnly.delete(turnId);
     have.delete(turnId);
     held.delete(turnId);
+    heldThoughts.delete(turnId);
+    doubted.delete(turnId);
     acts.delete(turnId);
     tell(t.threadId);
   }
@@ -358,7 +443,14 @@ export function createTurnStreams(o: TurnStreamOptions = {}): TurnStreams {
         arm(turnId, quietMs);
         if (kind === "thinking") {
           const text = str(d["text"]);
-          if (text !== "") touchAct(turnId, (s) => ({ ...s, thinking: (s.thinking + text).slice(-THINKING_KEPT) }));
+          const at = typeof d["at"] === "number" ? d["at"] : undefined;
+          const from = at !== undefined && typeof d["from"] === "number" ? d["from"] : undefined;
+          if (text !== "" && !addThought(turnId, at, from, text)) {
+            const q = heldThoughts.get(turnId) ?? [];
+            q.push({ at: at!, from: from!, text });
+            heldThoughts.set(turnId, q);
+            if (q.length === 1) gap(threadId);
+          }
         } else {
           // the server gathers a busy turn's steps into one frame a second (modules/engine/live-coalesce.ts)
           for (const raw of kind === "steps" && Array.isArray(d["steps"])
@@ -372,8 +464,12 @@ export function createTurnStreams(o: TurnStreamOptions = {}): TurnStreams {
               ...(typeof raw["at"] === "number" ? { began: raw["at"] } : {}),
               ...(typeof raw["ms"] === "number" ? { ms: raw["ms"] } : {}),
               ...(typeof raw["more"] === "string" ? { more: raw["more"] } : {}),
+              ...(raw["cmd"] === true ? { cmd: true as const } : {}),
               ...(helperOf(raw["by"]) ? { by: helperOf(raw["by"])! } : {}),
             };
+            // the host says the whole step with every line of it: one whose beginning was never seen here is taken as it stands
+            if (raw["phase"] !== "call" && told.say !== undefined && !actOf(turnId).snap.steps.some((x) => x.id === id))
+              touchAct(turnId, (s) => ({ ...s, steps: inOrder([...s.steps, { id, name, state: "live" as const, at: now(), ...told }]) }));
             if (raw["phase"] === "input") {
               const detail = str(raw["detail"]);
               if (detail !== "")
@@ -416,7 +512,7 @@ export function createTurnStreams(o: TurnStreamOptions = {}): TurnStreams {
             const q = held.get(turnId) ?? [];
             q.push({ at: at!, text });
             held.set(turnId, q);
-            if (q.length === 1) for (const l of [...gapListeners]) l(threadId);
+            if (q.length === 1) gap(threadId);
           }
         }
         arm(turnId, quietMs);
@@ -459,9 +555,18 @@ export function createTurnStreams(o: TurnStreamOptions = {}): TurnStreams {
         gapListeners.delete(l);
       };
     },
+    onQuiet(l) {
+      quietListeners.add(l);
+      return () => {
+        quietListeners.delete(l);
+      };
+    },
+    linkBack() {
+      for (const l of [...quietListeners]) l(null);
+    },
     seed(threadId, list) {
       // no frame ever came for it and the host no longer has it: it ended without this device hearing
-      for (const t of turns.values()) if (t.threadId === threadId && soFarOnly.has(t.turnId) && !list.some((s) => s.turnId === t.turnId)) drop(t.turnId);
+      for (const t of [...turns.values()]) if (t.threadId === threadId && (soFarOnly.has(t.turnId) || doubted.has(t.turnId)) && !list.some((s) => s.turnId === t.turnId)) drop(t.turnId);
       for (const s of list) {
         if (s.turnId === "" || s.agentId === "") continue;
         const fresh = !turns.has(s.turnId);
@@ -474,8 +579,25 @@ export function createTurnStreams(o: TurnStreamOptions = {}): TurnStreams {
           held.delete(s.turnId);
           for (const p of q) add(t, p.at, p.text);
         }
+        const { steps, thoughts } = s;
+        if (steps?.length || thoughts?.length)
+          touchAct(s.turnId, (a) => {
+            const kept = new Map(a.thoughts.map((x) => [x.at, x]));
+            for (const x of thoughts ?? []) if (x.text.length > (kept.get(x.at)?.text.length ?? 0)) kept.set(x.at, { at: x.at, text: x.text });
+            return withThoughts({ ...a, steps: mergeSteps(a.steps, steps ?? [], now()) }, [...kept.values()]);
+          });
+        const pieces = heldThoughts.get(s.turnId);
+        heldThoughts.delete(s.turnId);
+        for (const p of pieces ?? []) addThought(s.turnId, p.at, p.from, p.text);
+        const began = s.elapsed === undefined ? t.startedAt : now() - s.elapsed;
+        // a second or so is the way the answer came, not a turn that is older than it looked
+        const older = began < t.startedAt - (fresh ? 0 : 1_500);
+        if (older) {
+          t.startedAt = began;
+          touchAct(s.turnId, (a) => ({ ...a, startedAt: began }));
+        }
         arm(s.turnId, quietMs);
-        if (fresh) tell(threadId);
+        if (fresh || older) tell(threadId);
       }
     },
     activityOf(rowId) {
@@ -534,6 +656,8 @@ export function createTurnStreams(o: TurnStreamOptions = {}): TurnStreams {
       soFarOnly.clear();
       have.clear();
       held.clear();
+      heldThoughts.clear();
+      doubted.clear();
       for (const th of threads) rebuild(th);
       if (ids.length) for (const l of [...listeners]) l();
     },
@@ -549,6 +673,7 @@ export function createTurnStreams(o: TurnStreamOptions = {}): TurnStreams {
       byThread.clear();
       listeners.clear();
       gapListeners.clear();
+      quietListeners.clear();
     },
   };
 }

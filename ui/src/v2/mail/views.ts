@@ -3,7 +3,7 @@
 import { esc } from "../esc.ts";
 import { MAIL_FRAME_CSP_PICTURES, UNDO_MS, VIEWS, I, cap, face, firstName, hhmm, linksOf, mailFrameDoc, newCmp, para, slug, wordList } from "./parts.ts";
 import type { Sent, State } from "./parts.ts";
-import type { Answered, DayEvent, DayOverview, MailOverview, Msg, Need, TextsOverview } from "./queries.ts";
+import type { Answered, DayEvent, DayOverview, Letter, MailOverview, Msg, Need, TextsOverview } from "./queries.ts";
 import { headLine } from "./head-line.ts";
 import { shape } from "../shape.ts";
 
@@ -44,7 +44,7 @@ export function createViews(c: ViewCtx): { html(): string } {
       ${links.length ? `<div class="grey sm mfl">Links in this message: ${links.map((l) => `<button class="w lk" data-a="link" data-url="${esc(l.url)}" title="${esc(l.url)}">${esc(l.host)}</button>`).join(", ")}</div>` : ""}</div>`;
   };
   const thread = (msgs: Msg[], pre: string): string =>
-    `<div class="th">${msgs.map((m, i) => `<div class="ms"><div class="mh">${m.agent ? face(AG, 16) + "<b>" + esc(A) + "</b>" : m.me ? "<b>You</b>" : person(m.from)}<span class="t">${esc(m.t)}${m.by ? ", by " + esc(m.by) : ""}</span></div>${msgBody(m, pre + ":" + i)}</div>`).join("")}</div>`;
+    `<div class="th">${msgs.map((m, i) => `<div class="ms"><div class="mh">${m.agent ? face(AG, 16) + "<b>" + esc(A) + "</b>" : m.me ? "<b>You</b>" : person(m.from)}<span class="t">${esc(m.t)}${m.by ? ", by " + esc(m.by) : ""}</span></div>${msgBody(m, pre + ":" + i)}${m.files ? `<div class="grey sm">${m.files.length === 1 ? "File" : "Files"}: ${esc(m.files.join(", "))}</div>` : ""}</div>`).join("")}</div>`;
 
   const numberLine = (): string => { const nn = texts?.numbers.find((x) => x.id === s.tnum); return !nn || nn.id === "last" ? "the number they texted" : nn.number; };
   const draftBox = (n: Need, label: string, foot: string): string => {
@@ -86,6 +86,22 @@ export function createViews(c: ViewCtx): { html(): string } {
     }
     return `<li class="nr${op ? " open" : ""}"><button class="rh" data-a="topen" data-id="${esc(n.id)}" aria-expanded="${op}"><span class="l1"><b>${esc(n.who)}</b><span class="wt tn">${esc(n.wait)}</span></span>
       <span class="l2">${esc(n.subj)}${n.org ? `<span class="org">, ${esc(n.org)}</span>` : ""}</span><span class="sm1">${esc(n.sum)}</span><span class="why${n.amber ? " am" : ""}">${esc(n.why)}</span></button>${body}</li>`;
+  };
+
+  const letterRow = (x: Letter): string => {
+    const op = s.lopen === x.id, got = s.letters[x.id];
+    const body = !op ? "" : `<div class="bd rise">${Array.isArray(got) ? (got.length ? thread(got, x.id) : '<p class="grey">There is nothing to read here.</p>') : got === "failed" ? '<p class="grey">This letter could not be opened. Press it twice to try again.</p>' : shape("rows", 2)}</div>`;
+    return `<li class="nr lt${x.unread ? " unread" : ""}${op ? " open" : ""}"><button class="rh" data-a="lopen" data-id="${esc(x.id)}" aria-expanded="${op}"><span class="l1"><b>${esc(x.who)}</b><span class="wt tn">${esc(x.wait)}</span></span>
+      <span class="l2">${esc(x.subj)}${x.org ? `<span class="org">, ${esc(x.org)}</span>` : ""}</span></button>${body}</li>`;
+  };
+
+  /** The letter search led to: above the list, already open. */
+  const oneCard = (): string => {
+    const x = s.one;
+    if (!x) return "";
+    if (x === "loading") return shape("rows", 2);
+    if (x === "failed") return '<p class="grey">That letter could not be opened.</p>';
+    return `<section class="sec"><div class="lab">${esc(x.subj)}</div>${thread([x.msg], "one")}</section>`;
   };
 
   const heartBlock = (a: Answered): string => {
@@ -152,7 +168,8 @@ export function createViews(c: ViewCtx): { html(): string } {
     const total = mail.needs.length + mail.answered.length + mail.filed.length;
     const showN = !f || f === "needs", showA = (!f || f === "answered") && mail.partial !== true, showF = (!f || f === "filed") && mail.partial !== true;
     const partial = mail.partial === true;
-    const headS = partial ? (nP === 0 ? "Nothing needs you." : `${num(f, "needs", nP)} ${nP === 1 ? "needs" : "need"} you.`) + (handled ? ` <span class="hd">You handled ${handled}.</span>` : "") : total === 0 ? "Nothing arrived since yesterday." : `${total} arrived since yesterday. ${esc(A)} answered ${num(f, "answered", mail.answered.length)}, filed ${num(f, "filed", mail.filed.length)}, and ${nP === 0 ? "nothing needs you" : num(f, "needs", nP) + " " + (nP === 1 ? "needs" : "need") + " you"}.${handled ? ` <span class="hd">You handled ${handled}.</span>` : ""}`;
+    const letters = mail.letters ?? [], unread = letters.filter((x) => x.unread).length;
+    const headS = partial ? (nP === 0 ? "Nothing needs you." : `${num(f, "needs", nP)} ${nP === 1 ? "needs" : "need"} you.`) + (unread ? ` ${unread} not read.` : "") + (handled ? ` <span class="hd">You handled ${handled}.</span>` : "") : total === 0 ? "Nothing arrived since yesterday." : `${total} arrived since yesterday. ${esc(A)} answered ${num(f, "answered", mail.answered.length)}, filed ${num(f, "filed", mail.filed.length)}, and ${nP === 0 ? "nothing needs you" : num(f, "needs", nP) + " " + (nP === 1 ? "needs" : "need") + " you"}.${handled ? ` <span class="hd">You handled ${handled}.</span>` : ""}`;
     const fl: Record<string, string> = { needs: `Showing the ${nP} that need you.`, answered: `Showing the ${mail.answered.length} ${esc(A)} answered.`, filed: `Showing the ${mail.filed.length} filed.` };
     const aShown = s.more || f === "answered" || (s.aopen && mail.answered.findIndex((a) => a.id === s.aopen) >= 6) ? mail.answered : mail.answered.slice(0, 6);
     const kinds: Record<string, number> = {};
@@ -164,7 +181,8 @@ export function createViews(c: ViewCtx): { html(): string } {
       ${cmpResult()}
       ${showN ? `<section class="sec"><div class="lab">Needs you</div><ul class="lst">${mail.needs.map(needRow).join("")}</ul>${nP === 0 ? '<p class="grey calm">Nothing needs you now.</p>' : ""}</section>` : ""}
       ${showA ? `<section class="sec"><div class="lab">${esc(A)} answered</div><ul class="lst">${aShown.map(ansRow).join("")}</ul>${aShown.length < mail.answered.length ? `<div class="more">${w("more", mail.answered.length - aShown.length + " more answered")}</div>` : ""}</section>` : ""}
-      ${showF ? filedBlock(mail.filed, filedLine, s.filed || f === "filed") : ""}`;
+      ${showF ? filedBlock(mail.filed, filedLine, s.filed || f === "filed") : ""}
+      ${!f && (letters.length || mail.older) ? `<section class="sec"><div class="lab">All mail</div><ul class="lst">${letters.map(letterRow).join("")}</ul>${mail.older ? `<div class="more">${s.olderFailed ? '<p class="grey">Older mail could not be loaded.</p>' : ""}${w("older", "Show older mail")}</div>` : ""}</section>` : ""}`;
   };
 
   /* ---- texts ---- */
@@ -248,7 +266,7 @@ export function createViews(c: ViewCtx): { html(): string } {
 
   const html = (): string => {
     const body = s.error ? `<h1 class="hs">${esc(s.error)}</h1>` : !mail ? shape("rows", 5) : s.view === "texts" ? textsMain() : s.view === "day" ? dayMain() : s.view === "wait" ? waitMain() : mailMain();
-    return `<div class="sc"><div class="col">${topRow()}${personCard()}${body}<div class="pad"></div></div></div>`;
+    return `<div class="sc"><div class="col">${topRow()}${s.view === "mail" ? oneCard() : ""}${personCard()}${body}<div class="pad"></div></div></div>`;
   };
 
   return { html };

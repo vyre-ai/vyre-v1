@@ -39,5 +39,5 @@ test("a compaction between two steps of a turn: the next send recognises the who
   for await (const e of session.send(turnInput(model, next))) void e;
   const body = JSON.stringify(f.requests[before]?.body);
   assert.ok(body.includes("Earlier in this conversation (shortened"), "it went on from the stored, compacted log");
-  assert.ok(!body.includes(`Part 0: ${words.slice(0, 400)}`), "and did not rebuild from the chat (the summary holds the first 200 characters of a message, no more)");
+  assert.ok(!body.includes(`Part 0: ${words.slice(0, 2_500)}`), "and did not rebuild from the chat (the summary holds at most 2,000 characters of an ask)");
 });

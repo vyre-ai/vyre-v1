@@ -69,11 +69,11 @@ test("a 20,000 event backlog is delivered in full while the event loop never sta
     },
     log: {
       read: async ({ after = 0, limit = 200 }) => events.filter((e) => e.seq > after).slice(0, limit) as never,
-      currentHead: async () => ({ seq: 0 }),
+      currentHead: async () => ({ seq: events.at(-1)!.seq }), // the real end, as the log answers: a consumer trusts it
     },
   } as never);
-  await holder.r.start();
   cursors.set("m.c", 0);
+  await holder.r.start();
   const lag = startLoopLag();
   await holder.r.pump();
   const got = lag.take();

@@ -60,7 +60,7 @@ export type EngineStreamEvent =
     }
   /** What a subagent of the engine is on: for the person the turn runs for alone */
   | { kind: "substeps"; threadId: string; turnId: string; agentId: string; asker: string; steps: unknown[] }
-  | { kind: "thinking"; threadId: string; turnId: string; agentId: string; text: string; asker?: string }
+  | { kind: "thinking"; threadId: string; turnId: string; agentId: string; text: string; at?: number; from?: number; asker?: string }
   | {
       kind: "end";
       threadId: string;

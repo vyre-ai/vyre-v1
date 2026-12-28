@@ -5,7 +5,9 @@ import { fromHome, homeSaid } from "../home-say.ts";
 import { opensAs } from "../md.ts";
 import type { SlashAction } from "../at-list.ts";
 import { createAside, sideQuestion } from "./aside.ts";
-import { createQueued } from "./queued.ts";
+import { atWork, createQueued } from "./queued.ts";
+import { createSendNow } from "./send-now.ts";
+import type { PressMods } from "./send-now.ts";
 import { keptWords } from "../kept-words.ts";
 import { ASK_FOR_LICENSE } from "../../../../lib/words/license-ask.ts";
 import { createFiles } from "./attach.ts";
@@ -49,7 +51,8 @@ import { readMine } from "./empty.ts";
 import { goOnHere, readCameOver } from "./came-over.ts";
 import { compactNow, readFull } from "./full.ts";
 import { readShorter } from "../shorter.ts";
-import { createLive, rowsOf } from "./turns.ts";
+import { createLive } from "./turns.ts";
+import { createUnder } from "./under.ts";
 import { alsoIn, CANNOT_KEEP, deliver, forget, keep, keyFor, letGo, lostFiles, onHeld, onItsWay, pending, resend, said, takeOld, unsent } from "../outbox.ts";
 import type { Unsent } from "../outbox.ts";
 import { refused } from "../forum/outbox.ts";
@@ -78,7 +81,7 @@ export interface Room {
   /** "Copy context": the page of the chat now showing, onto the clipboard */
   copyContext(anchor: HTMLElement): Promise<void>;
   input(which: "field" | "filter" | "find" | "seek" | "cmname" | "edit" | `own:${string}` | `secret:${string}`, value: string): boolean;
-  key(scope: "field" | "filter" | "menu" | "edit" | "seek", key: string, mods?: { shift?: boolean; composing?: boolean; repeat?: boolean }): boolean;
+  key(scope: "field" | "filter" | "menu" | "edit" | "seek", key: string, mods?: PressMods): boolean;
   say(text: string, more?: File[]): boolean;
   /** Files pasted or dropped onto the chat. */
   addFiles(chosen: File[]): boolean;
@@ -196,6 +199,7 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
     if (v && state.view?.thread.id === v.thread.id) find.keep(state.view.messages, v.messages);
     state.view = v;
     live.saved(v?.messages ?? []);
+    void queued.fill();
     opened(v, state.me);
     // a guest answers no request and starts no goal, so neither is asked for; a missing key is only its line
     if (state.guest) return needLines(state, v);
@@ -207,7 +211,7 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
   const personName = (id: string): string => (id === state.me || state.people.get(id)?.agent === false ? firstName(state, id) : "");
   const live = createLive(
     (id) => firstName(state, id),
-    (l) => ((state.live = l), repaint()),
+    (l) => ((state.live = l), void queued.fill(), repaint()),
     (thread) =>
       // the saved message is read again at once rather than at the next change
       ctx.data.get("room.thread", { thread }).then((v) => {
@@ -221,6 +225,12 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
     (ms, fn) => ctx.later(ms, fn),
     personName,
   );
+  const under = createUnder({
+    open: (thread, frame) => ctx.data.stream("session.turns", { thread }, { frame, state: () => undefined }),
+    nameOf: (id) => firstName(state, id),
+    later: (ms, fn) => ctx.later(ms, fn),
+    onRows: (rows) => ((state.under = rows), repaint()),
+  });
 
   /** Vyre did not answer: nothing of another chat stays under the sentence. Said once, not at every try. */
   const again = createAgain((ms, fn) => ctx.later(ms, fn), (why) => {
@@ -262,9 +272,10 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
     if (state.back?.thread !== id) state.back = null;
     spot.leave(id);
     state.crew = null;
+    delete state.running;
     live.reset();
     for (const u of unwatch) u();
-    unwatch = [];
+    unwatch = [() => (under.reset(), delete state.under)];
     let answered = false;
     // another chat of this window, opened before: its saved messages stand there while the Space is asked
     if (!state.opening && state.view?.thread.id !== id)
@@ -313,6 +324,7 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
       ...watchThread(ctx, listQuery(), id, () => alive && my === gen, {
         frame: (f) => live.frame(f, id),
         live: (all) => live.read(all.map((t) => ({ by: t.by, text: firstName(state, t.by) + " is writing" + (t.text ? ": " + t.text : "") }))),
+        under: (all) => under.read(all),
         view: (v) => {
           const tv = tidy.view(v);
           if (tv) void find.refresh(tv.older ?? null);
@@ -332,7 +344,12 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
           state.crew = c;
           repaint();
         },
-        busy: () => !!(state.crew?.working || state.crew?.needs || state.view?.live || state.live),
+        running: (all) => {
+          if (JSON.stringify(all) === JSON.stringify(state.running ?? [])) return;
+          state.running = all;
+          repaint();
+        },
+        busy: () => !!(state.running?.length || state.crew?.working || state.crew?.needs || state.view?.live || state.live),
         threads: (v) => {
           state.threads = tidy.threads(withMain(state.project, v));
           renamed();
@@ -349,6 +366,15 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
     ctx.onAction({ type: "thread", id, title: state.view?.thread.name ?? "" });
     repaint();
     void mayName(id);
+    void tellUnder(id);
+  }
+
+  /** Replies hang under a chat: the path at the top names it, and only to a person who may read it. */
+  async function tellUnder(id: string): Promise<void> {
+    const up = state.threads.find((t) => t.id === id)?.from?.thread;
+    if (!up) return;
+    const row = state.threads.find((t) => t.id === up) ?? ((await ctx.data.get("room.row", { thread: up }).catch(() => null)) as Thread | null);
+    if (alive && state.view?.thread.id === id) ctx.onAction({ type: "under", id, ...(row ? { under: up, title: row.name } : {}) });
   }
 
   /** The open chat is not this person's to read any more: nothing of it stays on screen, and nothing more is asked. */
@@ -528,7 +554,8 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
     throw e;
   });
 
-  const files = createFiles(() => ctx, state, () => repaint(), async (thread) => {
+  const files = createFiles(() => ctx, state, () => repaint(), async (thread, message, busy) => {
+    queued.sent(message, busy);
     const tv = tidy.view(await ctx.data.get("room.thread", { thread }).catch(() => null));
     if (alive && tv && state.view?.thread.id === thread) {
       setView(tv);
@@ -549,6 +576,8 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
     repaint: () => repaint(),
   });
 
+  const sendNow = createSendNow({ ctx: () => ctx, state, queued, send: () => send(state.draft), press: (name) => void room.act(name), repaint: () => repaint() });
+
   const aside = createAside({ ctx: () => ctx, state, key: () => globalThis.crypto.randomUUID(), repaint: () => repaint(), alive: () => alive }, POLL_MS);
 
   /** An option the agent offered: it goes as it stands, and what is half-written or attached stays in the box. */
@@ -568,7 +597,7 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
     const v = state.view;
     // Enter again on an empty box: what waits goes now
     const held = !t && !files.list().length ? queued.last() : null;
-    if (held) return queued.now(held);
+    if (held) return room.act("queued-now", { id: held });
     if (state.guest && !guestMay("send", state.guest)) return;
     // while another chat is still opening, the box already holds that chat's words
     const here = v && box.on(v.thread.id) ? v : null;
@@ -641,7 +670,7 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
     if (fromHome(e) && !e.replyTo) e.thread = homeSaid(await ctx.data.act("room.home.say", { text: e.text, key: e.key })).threadId;
     else {
       if (!e.thread) return false;
-      const busy = state.view?.thread.id === e.thread ? rowsOf(state.view.live ?? state.live).map((r) => r.by) : [];
+      const busy = state.view?.thread.id === e.thread ? atWork(state) : [];
       const r = (await ctx.data.act("room.send", { thread: e.thread, text: e.text, key: e.key, ...(e.replyTo ? { replyTo: e.replyTo } : {}), model: state.model, account: state.account })) as { ok?: boolean; message?: string };
       if (!r?.ok) return false;
       queued.sent(r.message, busy);
@@ -757,6 +786,9 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
     case "note":
       if (data["id"]) state.openNotes[data["id"]] = !state.openNotes[data["id"]];
       return repaint();
+    case "askopen":
+      state.openAsk = data["id"] ?? "";
+      return repaint();
     case "unfold":
       if (data["id"]) (state.unfolded ??= {})[data["id"]] = true;
       return repaint();
@@ -836,6 +868,10 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
       return aside.close();
     case "queued-now":
       return queued.now(data["id"] ?? "");
+    case "send-now":
+      return sendNow.now();
+    case "queued-move":
+      return sendNow.move(data["agent"]);
     case "queued-edit":
       return queued.edit(data["id"] ?? "");
     case "crew-stop": {
@@ -847,11 +883,28 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
       state.crew = left;
       return repaint();
     }
+    case "bg-stop": {
+      const v = state.view;
+      if (!v || !data["id"]) return;
+      await ctx.data.act("room.running.stop", { run: data["id"] });
+      return sendNow.reread(v.thread.id);
+    }
+    case "work-open": {
+      const thread = state.view?.thread.id;
+      const id = data["id"];
+      if (!thread || !id) return;
+      state.atWork = state.atWork?.id === id && state.atWork.thread === thread ? null : { thread, id };
+      return repaint();
+    }
+    case "work-close":
+      state.atWork = null;
+      return repaint();
+    case "work-stop":
     case "stop": {
       const v = state.view;
       if (!v) return;
-      await ctx.data.act("room.stop", { thread: v.thread.id, ...(data["agent"] ? { agent: data["agent"] } : {}) });
-      return queued.stopped(v, data["agent"]);
+      await ctx.data.act("room.stop", { thread: data["thread"] ?? v.thread.id, ...(data["agent"] ? { agent: data["agent"] } : {}) });
+      return data["thread"] ? undefined : queued.stopped(v, data["agent"]);
     }
     case "pop": {
       const k = data["kind"];
@@ -896,7 +949,9 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
         repaint();
         throw e;
       }
-      state.people = (await readPeople(ctx.data, project)).people;
+      // set here, not read again: the app's list of names is refreshed a moment after the rename
+      const was = state.people.get(to.id);
+      if (was) state.people = new Map(state.people).set(to.id, { ...was, name: to.to });
       return repaint();
     }
     case "compact":
@@ -934,7 +989,7 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
       return files.drop(Number(data["k"]));
     case "open-ref": {
       const kind = opensAs(data["id"] ?? "");
-      return kind ? ctx.onOpen({ kind, id: data["id"], ...(data["title"] ? { title: data["title"] } : {}) }) : undefined;
+      return kind ? ctx.onOpen({ kind, id: data["id"] ?? "", ...(data["title"] ? { title: data["title"] } : {}) }) : undefined;
     }
     case "open-file":
       return ctx.onOpen({ kind: "file", id: data["id"] ?? "" });
@@ -977,7 +1032,7 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
       else ctx.onOpen({ kind: "back" });
     },
   });
-  const msg = createMsgActions({ state, ctx: () => ctx, repaint, focus: (f) => void (focus = f), key: () => globalThis.crypto.randomUUID() });
+  const msg = createMsgActions({ state, ctx: () => ctx, repaint, focus: (f) => void (focus = f), key: () => globalThis.crypto.randomUUID(), takeBack: (id) => void room.act("queued-edit", { id }) });
   // a window that closes does not wait out the Undo; a request it cuts off is still written down and goes at the next open
   const page = globalThis as { addEventListener?: (n: string, f: () => void) => void; removeEventListener?: (n: string, f: () => void) => void };
   const closing = (): void => msg.flush();
@@ -1081,6 +1136,7 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
     talk,
     key(scope, key, mods) {
       if ((key === "Escape" && talk.cancel()) || chat.key(key, mods?.composing)) return true;
+      if (sendNow.key(scope, key, mods)) return true;
       if (scope !== "seek" && msg.key(scope, key, mods)) return true;
       if (state.find && !mods?.composing) {
         if (scope === "seek" && key === "Enter") {

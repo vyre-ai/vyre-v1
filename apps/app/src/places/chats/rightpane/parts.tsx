@@ -4,6 +4,7 @@
 import { createElement, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useRowHover } from "../../../../../../ui/src/Row/rowhover.ts";
 import { Avatar } from "../../../../../../ui/src/Avatar/index.tsx";
 import { Row } from "../../../../../../ui/src/Row/index.tsx";
 import { VirtualList } from "../../../../../../ui/src/VirtualList/index.tsx";
@@ -259,8 +260,8 @@ export type Entry =
 
 /** A row that shows its hover tools: the pointer state lives here, so the Row stays a plain ui/Row. */
 function Hot({ children }: { children: (over: boolean) => ReactElement }): ReactElement {
-  const [over, setOver] = useState(false);
-  return <View {...{ onMouseEnter: () => setOver(true), onMouseLeave: () => setOver(false) }}>{children(over)}</View>;
+  const { shown, rowHover } = useRowHover();
+  return <View {...rowHover}>{children(shown)}</View>;
 }
 
 /** `plain` draws every entry in one scrolling column instead of a windowed list: for a short list whose rows are boxes of varying height (Memory), where measured windowing leaves gaps. */

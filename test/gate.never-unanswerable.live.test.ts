@@ -34,7 +34,7 @@ test("sharing a key: a member own key is asked and their yes works; a key they m
       await ana.ok("chat.post", { threadId, body: line, mentions: [{ kind: "agent", id: agent }] });
       const holds = () => w.d.db.all("SELECT * FROM gate_holds WHERE thread_id = ?", threadId);
       const said = async () => ((await ana.call("chat.messages.list", { threadId })).data.messages ?? []).some((m: { author?: { kind?: string }; body?: unknown }) => m.author?.kind === "agent" && m.body);
-      await pumpFor(async () => holds().length > 0 || (await said()));
+      await pumpFor(async () => holds().some((h) => h.task_id) || (await said()));
       return holds;
     };
 

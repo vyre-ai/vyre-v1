@@ -2,6 +2,7 @@
 //   engine.turn.enqueue/start/append/wait/finish/fallback, engine.turn.get, engine.turns.list, engine.turn.retry.
 // The worker in @vyre/agent calls these through invoke, so every turn event has an owning capability and a trace id. Each turn is one engine_turns row;
 // queue rows stay in engine_thread_queue (shared with the in-process engine). A write that repeats (same queue row, same outcome) answers with the first result.
+import { goalWakeOf } from "../goal-line.ts";
 import { aboutAgain } from "../../../../agent/src/turn-engine/home-turn.ts";
 import { HELLO } from "../../../../agent/src/turn-engine/hello.ts";
 import { nodeOfTurn, setTurnStop, stopOfTurn, whereOfTurn } from "../../node-turns.ts";
@@ -376,8 +377,10 @@ export async function turnFinish(
 
   const threadId = str(t["thread_id"]),
     agentId = str(t["agent_id"]);
+  const goalWake = goalWakeOf(ctx.db, threadId, agentId, num(t["qseq"]));
+  const wakeOf = goalWake === undefined ? {} : { goalWake };
   if (input.outcome === "completed") {
-    ctx.emit("turn.completed", threadId, { turnId: input.turnId, threadId, agentId, tokensIn, tokensOut, costMicros });
+    ctx.emit("turn.completed", threadId, { turnId: input.turnId, threadId, agentId, tokensIn, tokensOut, costMicros, ...wakeOf });
     const durationMs = now - num(t["started_at"]);
     if (durationMs >= LONG_TASK_MS)
       ctx.emit("agent.task_finished", threadId, { agentId, threadId, turnId: input.turnId, durationMs });
@@ -397,6 +400,7 @@ export async function turnFinish(
       agentId,
       code: error?.code ?? "unknown",
       message: error?.message ?? "The turn failed.",
+      ...wakeOf,
     });
     if (error !== undefined) await blocked(ctx, { turnId: input.turnId, threadId, agentId, asker: str(t["asker"]) }, error);
   } else {
@@ -434,6 +438,8 @@ export async function turnRecord(
     resetsAt?: number;
     /** a failed turn whose work is not over: it goes on by itself at this time */
     waits?: number;
+    /** the goal wake-up (`<wakeId>:<attempt>`) the agent had last begun when this turn ended */
+    goalWake?: string;
     info?: TurnInfo;
   },
 ): Promise<{ turn: TurnOut }> {
@@ -566,8 +572,9 @@ export async function turnRecord(
   ctx.db.run("DELETE FROM engine_turn_parks WHERE turn_id = ?", input.turnId);
   const threadId = input.threadId,
     agentId = input.agentId;
+  const wakeOf = input.goalWake === undefined ? {} : { goalWake: input.goalWake };
   if (input.phase === "completed") {
-    ctx.emit("turn.completed", threadId, { turnId: input.turnId, threadId, agentId, tokensIn, tokensOut, costMicros });
+    ctx.emit("turn.completed", threadId, { turnId: input.turnId, threadId, agentId, tokensIn, tokensOut, costMicros, ...wakeOf });
     await clearStuck(ctx, { agentId, asker: str(row["asker"]) });
     const durationMs = now - num(row["started_at"]);
     if (durationMs >= LONG_TASK_MS)
@@ -588,6 +595,7 @@ export async function turnRecord(
       agentId,
       code: input.code ?? "unknown",
       message: error?.message ?? "The turn failed.",
+      ...wakeOf,
       ...(input.code === "provider.rate_limited" &&
       typeof input.resetsAt === "number" &&
       Number.isFinite(input.resetsAt)
@@ -799,6 +807,11 @@ export function turnsList(
   return { turns: p.items, ...(p.next === undefined ? {} : { next: p.next }), total: p.total };
 }
 
+/** The turn `t` is being worked on: the chat is held and its queue row is running. Takes the time now. A row a stopped server left behind is not work. */
+export const RUNNING_NOW = `t.state = 'running'
+       AND EXISTS (SELECT 1 FROM engine_thread_lease l WHERE l.thread_id = t.thread_id AND l.expires_at > ?)
+       AND EXISTS (SELECT 1 FROM engine_thread_queue q WHERE q.thread_id = t.thread_id AND q.qseq = COALESCE(t.row_qseq, t.qseq) AND q.state IN ('running', 'stopping'))`;
+
 /**
  * The turns running now with the machine each runs on (the Machines page's "what runs here"): the agent, the asker, when it started and where. No message, title or file: a private chat's content is not
  * for whoever reads a machine. Never a person's call: the Machines module asks, from inside the Space. The chat's id goes with each, for the Machines module to ask whether its reader may open it.
@@ -824,9 +837,7 @@ export function turnsRunning(
   // only what somebody is working on: the chat is held and the queue row is running. A row left behind by a server that stopped is not work (lost-turns.ts closes it)
   const out = rows(
     ctx,
-    `SELECT t.* FROM engine_turns t WHERE (t.state = 'running'
-       AND EXISTS (SELECT 1 FROM engine_thread_lease l WHERE l.thread_id = t.thread_id AND l.expires_at > ?)
-       AND EXISTS (SELECT 1 FROM engine_thread_queue q WHERE q.thread_id = t.thread_id AND q.qseq = COALESCE(t.row_qseq, t.qseq) AND q.state IN ('running', 'stopping')))
+    `SELECT t.* FROM engine_turns t WHERE (${RUNNING_NOW})
        OR (? = 1 AND t.state = 'waiting' AND EXISTS (SELECT 1 FROM engine_turn_parks p WHERE p.turn_id = t.turn_id AND (p.task_id IS NOT NULL OR p.block_id IS NOT NULL)))
      ORDER BY t.started_at DESC LIMIT 200`,
     ctx.now(),

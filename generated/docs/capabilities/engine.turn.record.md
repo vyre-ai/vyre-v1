@@ -46,6 +46,7 @@ type In = {
   };
   resetsAt?: number;
   waits?: number;
+  goalWake?: string;
   info?: {
     effort?: string;
     account?: {
@@ -147,6 +148,7 @@ type Out = {
     "code": "example",
     "costMicros": 1,
     "engine": "example",
+    "goalWake": "example",
     "info": {
       "account": {
         "driver": "example",

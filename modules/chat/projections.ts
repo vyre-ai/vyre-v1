@@ -277,6 +277,13 @@ const HOME_ORDER_SCHEMA = readFileSync(new URL("./migrations/0022_home_order.sql
   .split(";")
   .map((s) => s.trim())
   .filter((s) => s.length > 0);
+const PLAIN_SEAT_SCHEMA = readFileSync(new URL("./migrations/0023_plain_seat.sql", import.meta.url), "utf8")
+  .split("\n")
+  .filter((l) => !l.trimStart().startsWith("--"))
+  .join("\n")
+  .split(";")
+  .map((s) => s.trim())
+  .filter((s) => s.length > 0);
 const WAS_OPEN_SCHEMA = readFileSync(new URL("./migrations/0020_was_open.sql", import.meta.url), "utf8")
   .split("\n")
   .filter((l) => !l.trimStart().startsWith("--"))
@@ -425,6 +432,11 @@ export function ensure(db: Db): void {
     db.all("SELECT message FROM chat_home_order WHERE message = ?", "probe");
   } catch {
     for (const stmt of HOME_ORDER_SCHEMA) db.run(stmt);
+  }
+  try {
+    db.all("SELECT plain FROM chat_thread_agent WHERE thread = ?", "probe");
+  } catch {
+    for (const stmt of PLAIN_SEAT_SCHEMA) db.run(stmt);
   }
   // once for each daemon database, not for each handle: every call brings a new handle, and this reads every message
   const under = rawDbOf(db) ?? db;
@@ -748,6 +760,8 @@ export interface AgentRec {
   style?: Style;
   /** Listening: reads the chat and never posts unless someone pokes it */
   quiet?: boolean;
+  /** a plain Claude or ChatGPT seat: nobody picked this agent, so it answers without its own words, model or keys */
+  plain?: boolean;
   /** the chat made this agent for itself and removes it with the chat */
   owned?: boolean;
   /** named again after it was taken out of the channel: it reads this thread from this message on, and nothing of the channel */
@@ -780,6 +794,7 @@ export function agentsOf(db: Db, thread: string): AgentRec[] {
     const style = optStr(r["style"]);
     if (style === "short" || style === "full") o.style = style;
     if (flag(r["quiet"])) o.quiet = true;
+    if (flag(r["plain"])) o.plain = true;
     if (flag(r["owned"])) o.owned = true;
     if (typeof r["fromSeq"] === "number") o.fromSeq = r["fromSeq"];
     return o;
@@ -798,6 +813,7 @@ export function addAgent(
     addedBy: string;
     owned?: boolean | undefined;
     quiet?: boolean | undefined;
+    plain?: boolean | undefined;
   },
 ): boolean {
   if (
@@ -813,8 +829,8 @@ export function addAgent(
     ? Number((ctx.db.all(`SELECT MAX(threadSeq) AS n FROM chat_message WHERE "thread" = ?`, thread)[0] as Row | undefined)?.["n"] ?? 0) + 1
     : null;
   ctx.db.run(
-    `INSERT INTO chat_thread_agent (id, thread, agentId, mode, model, provider, effort, accountRef, addedBy, watches, version, updated_at, deleted_at, owned, quiet, fromSeq)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, NULL, ?, ?, ?)`,
+    `INSERT INTO chat_thread_agent (id, thread, agentId, mode, model, provider, effort, accountRef, addedBy, watches, version, updated_at, deleted_at, owned, quiet, fromSeq, plain)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, NULL, ?, ?, ?, ?)`,
     mintId("tha", now),
     thread,
     a.agentId,
@@ -828,6 +844,7 @@ export function addAgent(
     a.owned === true ? 1 : null,
     a.quiet === true ? 1 : null,
     fromSeq,
+    a.plain === true ? 1 : null,
   );
   return fromSeq !== null;
 }
@@ -858,6 +875,7 @@ export function agentOut(a: AgentRec): Record<string, unknown> {
     ...(a.hoursTo !== undefined ? { hoursTo: a.hoursTo } : {}),
     ...(a.style !== undefined ? { style: a.style } : {}),
     ...(a.quiet === true ? { quiet: true } : {}),
+    ...(a.plain === true ? { plain: true } : {}),
     ...(a.owned === true ? { owned: true } : {}),
     ...(a.fromSeq !== undefined ? { fromSeq: a.fromSeq } : {}),
   };

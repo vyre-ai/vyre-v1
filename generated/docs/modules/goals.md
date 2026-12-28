@@ -41,7 +41,7 @@ Requires: nothing.
 - [goals.step](../capabilities/goals.step.md): Before a step with an effect (a send, a post, a record change), claim it by id; a step already done answers done with its result, so a retried wake-up never repeats it. Finish it with finish true
 - [goals.stop](../capabilities/goals.stop.md): Stop a goal for good: its open tasks are withdrawn and its permissions end (the owner, or an agent in a turn the owner's own message began)
 - [goals.update](../capabilities/goals.update.md): Change a goal: title, finish line, deadline, lead, owner, drafted plan, budget, check-in rhythm, quiet hours, helpers, links or standing permissions (the owner, or their agent in a turn their own message began; logged)
-- [goals.wake_claim](../capabilities/goals.wake_claim.md): System: the engine claims one wake-up of a goal before it starts the turn, so a wake-up read twice runs once. Only the server may call it
+- [goals.wake_claim](../capabilities/goals.wake_claim.md): System: the engine claims one wake-up of a goal before it starts the turn, so a wake-up read twice runs once. With back, it gives one back that was claimed and never began, and the goal asks again. Only the server may call it
 
 ## Events (12)
 

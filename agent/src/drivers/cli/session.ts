@@ -56,6 +56,8 @@ export interface CliSessionDeps {
   system: string | null;
   /** The granted work folder; null on a chat that runs Vyre tools only. */
   workFolder: string | null;
+  /** The person's own folder this chat works in (LaunchSpec.at): the program starts there and its own file tools are on for it. */
+  at?: string;
   /** Extra environment from the sandbox (proxy variables). */
   env: Readonly<Record<string, string>>;
   planMode?: () => boolean;
@@ -300,7 +302,8 @@ export function createCliSession(deps: CliSessionDeps, spec: SessionSpec): CliSe
       ...(deps.effort !== undefined ? { effort: deps.effort } : {}),
       ...(deps.noTools ? { noTools: true } : {}),
       ...(spec.builtinsOff?.length ? { builtinsOff: spec.builtinsOff } : {}),
-      workFolder: deps.workFolder,
+      workFolder: deps.at ?? deps.workFolder,
+      ...(deps.at !== undefined ? { foreign: true } : {}),
       system: a.systemFlag || deps.lean === true ? deps.system : null,
       ...(deps.lean ? { lean: true } : {}),
     });
@@ -324,7 +327,8 @@ export function createCliSession(deps: CliSessionDeps, spec: SessionSpec): CliSe
     const proc = await deps.launcher.spawn({
       argv,
       ...(deps.workFolder !== null ? { cwd: deps.workFolder } : {}),
-      env: { ...a.env(), ...deps.env, [TOKEN_ENV]: deps.endpoint.token },
+      ...(deps.at !== undefined ? { at: deps.at } : {}),
+      env: { ...a.env(deps.at !== undefined), ...deps.env, [TOKEN_ENV]: deps.endpoint.token },
     });
     spawns += 1;
     if (sessionId !== null) resumes += 1;
@@ -583,6 +587,9 @@ export function createCliSession(deps: CliSessionDeps, spec: SessionSpec): CliSe
               ...(item.reasoningTokens !== undefined ? { reasoningTokens: item.reasoningTokens } : {}),
               ...(item.costUsd !== undefined ? { costUsd: item.costUsd } : {}),
             };
+            break;
+          case "speed":
+            yield { type: "speed", tokens: item.tokens, ms: item.ms };
             break;
           case "limits":
             yield {

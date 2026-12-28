@@ -34,7 +34,7 @@ withOutsideSpace("a request for a yes is read by those it is about, and by nobod
   const codex = await connect(ben, "Codex");
   assert.notEqual(codex.agentId, bens.agentId, "Ben has two agents");
   await addVerifiedSendingDomain(s, owner, "asks");
-  const box = (await data("mail.mailbox.create", owner, { idempotencyKey: key(), kind: "shared", address: "hello@send.agent-gate.test", title: "Hello" })).mailbox.id;
+  const box = (await data("mail.mailbox.create", owner, { idempotencyKey: key(), kind: "shared", address: "hello@send.agent-gate.test", title: "Hello", privacy: "private" })).mailbox.id;
   await data("access.share", owner, { idempotencyKey: key(), resource: { type: "mailbox", id: box }, subject: { kind: "person", id: BEN }, level: "manage" });
   await data("access.share", ben, { idempotencyKey: key(), resource: { type: "mailbox", id: box }, subject: { kind: "agent", id: bens.agentId }, level: "manage" });
   const held = await bens.use("mail_send", { mailboxId: box, to: [{ address: "dana@client.example" }], subject: "Quokkaletter", text: "zebrafishword", idempotencyKey: key() });

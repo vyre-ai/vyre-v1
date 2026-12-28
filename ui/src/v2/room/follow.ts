@@ -9,7 +9,7 @@ export interface Follow {
 }
 
 /** `show` gets the request, or null when this person may not read it or it cannot be read now. */
-export function createFollows(ctx: SurfaceCtx, query: "room.need.key" | "room.need.access", alive: () => boolean) {
+export function createFollows(ctx: SurfaceCtx, query: "room.need.key" | "room.need.access" | "room.need.connect", alive: () => boolean) {
   const following = new Map<string, () => void>();
   const latest = new Map<string, number>();
   const next = (id: string): number => {

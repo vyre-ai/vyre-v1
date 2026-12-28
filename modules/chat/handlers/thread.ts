@@ -5,6 +5,7 @@
 //   threads.make_channel         a private chat becomes a channel with another person; the chat stays private
 //   channels.create              a named room, public to the Team Space or invite-only; a record's channel is a Project or Journey channel
 //   chat.answer_block / chat.approve_plan   answers to the blocks that park a turn; the engine reads block.answered and queues the wake
+import { plainSeat } from "./plain-seat.ts";
 import {
   MAX_NAME,
   addAgent,
@@ -45,6 +46,8 @@ import { mustSeePlace, projectFor } from "./link.ts";
 import { leaveChannelLine, leaveContinued, sourceMessage } from "./continue.ts";
 import { continueSeated, replyThread } from "./continue-seated.ts";
 import { notHere, refuseGone } from "./still-here.ts";
+import { lineWithoutKeys, openingWithoutKeys } from "./pasted.ts";
+import { allWithoutKeys, valueWithoutKeys } from "../../../host/src/ctx/pasted-vault.ts";
 
 type Row = Record<string, unknown>;
 const MAX_AGENTS = 20;
@@ -183,7 +186,7 @@ export async function startSeated(ctx: ChatCtx, input: StartInput) {
   if (before) return startedBefore(ctx, before.threadId);
   const people = peopleToSeat(ctx, input.people, (await projectFor(ctx, input.projectId)).people);
   refuseGone(ctx, await notHere(ctx, people));
-  const { people: _people, first, idempotencyKey, ...rest } = input;
+  const { people: _people, first, idempotencyKey, ...rest } = await openingWithoutKeys(ctx, input);
   const made = (await ctx.call("threads.start", {
     ...rest,
     ...(idempotencyKey === undefined ? {} : { idempotencyKey: `${idempotencyKey}:thread` }),
@@ -215,15 +218,17 @@ export async function start(ctx: ChatCtx, raw: StartInput, cap: "chat.start" | "
   // A piece is a task: its thread is the task chat, so it is the same thread the scope fields name.
   if (raw.pieceId !== undefined && (raw.scopeType !== undefined || raw.scopeId !== undefined))
     raise(ctx, "validation.bad_input", "Name the piece with pieceId, or the object with scopeType and scopeId, not both.");
-  const input: StartInput =
-    raw.pieceId === undefined ? raw : { ...raw, scopeType: "task", scopeId: raw.pieceId };
+  const input: StartInput = await openingWithoutKeys(ctx,
+    raw.pieceId === undefined ? raw : { ...raw, scopeType: "task", scopeId: raw.pieceId });
   const reach = input.reach ?? "project";
   if (input.projectId === undefined && (input.reach === "people" || (input.people ?? []).length > 0))
     raise(ctx, "validation.bad_input", "Name people only for a thread of a project.");
   const project = input.projectId === undefined ? undefined : await projectFor(ctx, input.projectId);
   const people = peopleToSeat(ctx, input.people, project?.people);
   const source = input.from === undefined ? undefined : sourceMessage(ctx, input.from.threadId, input.from.messageId);
-  const agentIds = uniqueIds(ctx, input.agentIds, "agt_", "an agent");
+  const picked = uniqueIds(ctx, input.agentIds, "agt_", "an agent");
+  const plain = await plainSeat(ctx, { ...input, agentIds: picked }, asker);
+  const agentIds = plain === undefined ? picked : [plain];
   await refuseUnseenAgents(ctx, agentIds);
   const personId = input.personId;
   if (personId !== undefined) {
@@ -369,7 +374,7 @@ export async function start(ctx: ChatCtx, raw: StartInput, cap: "chat.start" | "
       mode: i === 0 && personId === undefined && !isTask ? "lead" : "listen",
     }));
     for (const a of engaged)
-      addAgent(ctx, t.id, { ...a, model: input.model, provider: input.provider, effort: input.effort, addedBy: asker });
+      addAgent(ctx, t.id, { ...a, model: input.model, provider: input.provider, effort: input.effort, addedBy: asker, plain: plain !== undefined });
 
     emitStarted(ctx, t);
     emitAgentsEngaged(ctx, t.id, engaged, asker);
@@ -417,6 +422,7 @@ export async function thread(ctx: ChatCtx, input: { threadId: string; messageId:
           mode: a.mode === "lead" && leads.length > 0 ? "listen" : a.mode,
           ...(a.model !== undefined ? { model: a.model } : {}),
           ...(a.provider !== undefined ? { provider: a.provider } : {}),
+          ...(a.plain === true ? { plain: true } : {}),
           ...(a.effort !== undefined ? { effort: a.effort } : {}),
           ...(a.accountRef !== undefined ? { accountRef: a.accountRef } : {}),
           ...(a.quiet === true ? { quiet: true } : {}),
@@ -434,6 +440,7 @@ export async function thread(ctx: ChatCtx, input: { threadId: string; messageId:
 
 export async function makeChannel(ctx: ChatCtx, input: { threadId: string; personId: string; name?: string }) {
   ensure(ctx.db);
+  const typed = await lineWithoutKeys(ctx, input.name ?? "");
   const src = threadBy(ctx.db, input.threadId);
   if (!src || !canSpeak(ctx, src)) raise(ctx, "validation.bad_input", "That chat does not exist or is not yours.");
   if (src.kind !== "chat" || src.channelId !== undefined)
@@ -451,8 +458,8 @@ export async function makeChannel(ctx: ChatCtx, input: { threadId: string; perso
     );
 
   let name: string;
-  if (input.name !== undefined && input.name.trim() !== "") {
-    name = cleanName(ctx, input.name);
+  if (typed.trim() !== "") {
+    name = cleanName(ctx, typed);
     if (channelByName(ctx.db, name))
       raise(ctx, "validation.bad_input", "A channel with that name already exists.", { name });
   } else {
@@ -485,6 +492,7 @@ export async function makeChannel(ctx: ChatCtx, input: { threadId: string; perso
       mode: "listen",
       model: a.model,
       provider: a.provider,
+      plain: a.plain,
       effort: a.effort,
       accountRef: a.accountRef,
       addedBy: asker,
@@ -525,7 +533,8 @@ export async function channelsCreate(
   },
 ) {
   ensure(ctx.db);
-  const name = cleanName(ctx, input.name);
+  const typed = await lineWithoutKeys(ctx, input.topic ?? "");
+  const name = cleanName(ctx, await lineWithoutKeys(ctx, input.name));
   if (channelByName(ctx.db, name))
     raise(ctx, "validation.bad_input", "A channel with that name already exists.", { name });
   mustSeePlace(ctx, input, true);
@@ -542,7 +551,7 @@ export async function channelsCreate(
   await refuseUnseenAgents(ctx, agentIds);
   // a projects chat holds whoever the project holds: who may be on it is the projects own rule
   if (ctx.callerModule !== "projects") refuseGone(ctx, await notHere(ctx, memberIds.filter((p) => p !== askerOf(ctx))));
-  const topic = input.topic?.trim() || undefined;
+  const topic = typed.trim() || undefined;
   if (topic !== undefined && topic.length > 250)
     raise(ctx, "validation.bad_input", "A topic can be at most 250 characters.");
 
@@ -638,17 +647,14 @@ export async function answerBlock(ctx: ChatCtx, input: { threadId: string; block
   onlyPeople(ctx);
   if (block.type !== "question")
     raise(ctx, "validation.precondition_failed", "Approve or send back a plan with its own buttons.");
-  if (block.state === "done") {
-    // Answering twice with the same answer is the same answer (an offline resend); a different one comes too late.
-    if (
-      JSON.stringify(block.answer) ===
-      JSON.stringify(canonicalAnswer(String((block.data as Record<string, unknown>)["mode"] ?? "free"), input.answer))
-    )
-      return { ok: true };
-    raise(ctx, "validation.precondition_failed", ALREADY_DECIDED, { reason: "closed" });
-  }
-  const given = canonicalAnswer(String((block.data as Record<string, unknown>)["mode"] ?? "free"), input.answer);
-  if (!answerFits(block.data, given)) raise(ctx, "validation.bad_input", "That answer does not fit the question.");
+  const typed = canonicalAnswer(String((block.data as Record<string, unknown>)["mode"] ?? "free"), input.answer);
+  // Answering twice with the same answer is the same answer (an offline resend); a different one comes too late.
+  const decided = (was: unknown, now: unknown): { ok: true } => {
+    if (JSON.stringify(was) === JSON.stringify(now)) return { ok: true };
+    return raise(ctx, "validation.precondition_failed", ALREADY_DECIDED, { reason: "closed" });
+  };
+  if (block.state === "done") return decided(block.answer, await valueWithoutKeys(ctx, typed));
+  if (!answerFits(block.data, typed)) raise(ctx, "validation.bad_input", "That answer does not fit the question.");
   // a sign-in card is answered by the people who may take that computer over, not by whoever else is in the chat (rc.44)
   const card = (block.data as { card?: { kind?: unknown; agentId?: unknown } }).card;
   if (
@@ -659,6 +665,11 @@ export async function answerBlock(ctx: ChatCtx, input: { threadId: string; block
     raise(ctx, "permission.no_grant", "Only the person who can sign in there can answer this.", {
       reason: "not_a_taker",
     });
+  const given = await valueWithoutKeys(ctx, typed);
+  // somebody else may have answered, or taken the question away, while a key was being kept
+  const now = blockBy(ctx.db, block.id);
+  if (!now) raise(ctx, "validation.not_found", "That question does not exist.");
+  if (now.state === "done") return decided(now.answer, given);
 
   const by = askerOf(ctx);
   ctx.db.run(
@@ -696,12 +707,16 @@ export interface PlanEdit {
 
 export async function approvePlan(ctx: ChatCtx, input: { threadId: string; planId: string; edits?: PlanEdit[] }) {
   ensure(ctx.db);
-  const plan = planBy(ctx.db, input.planId);
+  let plan = planBy(ctx.db, input.planId);
   const t = threadBy(ctx.db, input.threadId);
   if (!plan || !t || plan.thread !== t.id || !(canSpeak(ctx, t) || answersForTask(ctx)))
     raise(ctx, "validation.not_found", "That plan does not exist.");
   onlyPeople(ctx);
-  const edits = input.edits ?? [];
+  const asked = input.edits ?? [];
+  const words = plan.state === "proposed" ? await allWithoutKeys(ctx, asked.map((e) => e.text ?? "")) : [];
+  const edits = asked.map((e, i) => (e.text === undefined ? e : { ...e, text: words[i] ?? "" }));
+  // as it is now: it may have been decided while a key was being kept
+  plan = planBy(ctx.db, plan.id) ?? raise(ctx, "validation.not_found", "That plan does not exist.");
   const view = (steps: PlanStep[]) => ({ planId: plan.id, state: plan.state, steps });
   if (plan.state === "approved" && edits.length === 0) return { plan: view(plan.steps) };
   if (plan.state !== "proposed")

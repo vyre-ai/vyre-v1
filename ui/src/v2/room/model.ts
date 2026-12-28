@@ -58,10 +58,10 @@ export function layout(view: Pick<ThreadView, "messages" | "since">): Laid[] {
 }
 
 /** An answered request whose result is known is one quiet line where it was asked. */
-export const settled = (messages: Message[], result: (task: string) => string | undefined): Message[] =>
+export const settled = (messages: Message[], result: (task: string) => string | undefined, again: (task: string) => boolean = () => false): Message[] =>
   messages.map((m) => {
     const text = m.k === "ask" && !m.answered && m.task ? result(m.task) : undefined;
-    return text ? { k: "line", id: m.id, day: m.day, at: m.at, ...(m.ts !== undefined ? { ts: m.ts } : {}), text } : m;
+    return text ? { k: "line", id: m.id, day: m.day, at: m.at, ...(m.ts !== undefined ? { ts: m.ts } : {}), text, ...(m.k === "ask" && m.task && again(m.task) ? { again: true as const } : {}) } : m;
   });
 
 /** The requests still waiting. `gone` is true for one that is decided, or not read yet (a decided one must not flash up with live buttons). */

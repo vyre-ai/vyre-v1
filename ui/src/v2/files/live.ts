@@ -1,6 +1,9 @@
 // The live map of Files\x27 tree: each read of place.ts is one capability of the product.
 import { maps as share } from "../share/live.ts";
 import type { LiveMaps } from "../provider/types.ts";
+import { folderChats, startInput, whoAnswers } from "./who.ts";
+import { goOnMap } from "../go-on.ts";
+import { assistantOf } from "../shell/assistant.ts";
 
 export const maps: LiveMaps = {
   get: {
@@ -15,6 +18,12 @@ export const maps: LiveMaps = {
     "files.place.thumbs": { cap: "previews.thumbnails", input: (i) => ({ fileIds: (i as { fileIds: string[] }).fileIds, size: "m" }) },
     "files.place.text": { cap: "previews.text", input: (i) => ({ fileId: (i as { fileId: string }).fileId }) },
     "files.place.agents": { cap: "agents.list", input: () => ({}) },
+    // the chats of an open folder (folder-chats.ts)
+    "files.place.chats": folderChats,
+    "files.place.who": whoAnswers,
+    // the terminal chats of a folder on the person's computer (folder-terminal.ts)
+    "files.place.oldChats": { cap: "sessions.list", input: () => ({ limit: 1 }) },
+    "files.place.assistant": { cap: "agents.list", input: () => ({ section: "personal", limit: 100 }), out: assistantOf },
     "files.place.folder": {
       cap: "files.list",
       input: (i) => {
@@ -36,7 +45,16 @@ export const maps: LiveMaps = {
   },
   act: {
     ...share.act,
+    "files.place.startChat": {
+      cap: "threads.start",
+      input: (i) => {
+        const { folderId, to, text, key } = i as { folderId: string; to: string; text: string; key: string };
+        return startInput(folderId, to, text, key);
+      },
+    },
     "files.place.uploadUrl": { cap: "files.upload_url" },
+    "files.place.bringChat": { cap: "sessions.import" },
+    "files.place.goOn": goOnMap,
     "files.place.create": { cap: "files.create" },
     "files.place.remove": { cap: "files.delete" },
     "files.place.restore": { cap: "files.restore" },

@@ -5,6 +5,7 @@
 // with the mode, model and engine this module saved for its agents. Events are the manifest's, with the caller as `by`.
 import { recallPick, rememberPick } from "../last-pick.ts";
 import { stopBackground } from "../background.ts";
+import { moveCommands } from "../../../agent/src/tools/left-running.ts";
 import { probePick } from "./extra/models.ts";
 import { ensureExtra } from "./extra/schema.ts";
 import type { TurnEngine } from "../../../agent/src/turn-engine/engine.ts";
@@ -208,6 +209,15 @@ export async function interrupt(
   ctx: EngineCtx,
   input: { threadId: string; messageId?: string },
 ): Promise<{ queued: boolean }> {
+  return { queued: (await cutIn(ctx, input, { pressed: true })).queued };
+}
+
+/** Cut the running turns and put the message first. `pressed`: a Stop, which also ends what the agent left running in the background. */
+async function cutIn(
+  ctx: EngineCtx,
+  input: { threadId: string; messageId?: string },
+  how: { pressed?: true },
+): Promise<{ queued: boolean; cut: number }> {
   const engine = await open(ctx, input.threadId);
   if (input.messageId !== undefined) await messageArrival(ctx, input.threadId, input.messageId);
   let r;
@@ -228,7 +238,7 @@ export async function interrupt(
       threadId: input.threadId,
       agentId: c.agentId,
       by,
-      pressed: true,
+      ...how,
     });
   const queue = engine.queue(input.threadId);
   for (const qseq of r.qseqs) {
@@ -242,7 +252,31 @@ export async function interrupt(
       ...(row.messageId === null ? {} : { messageId: row.messageId }),
     });
   }
-  return { queued: r.queued };
+  return { queued: r.queued, cut: r.cancelled.length };
+}
+
+/**
+ * Send now (with the waiting message) and Move to background (without one). The commands the agents wait for go on by themselves; the call of each answers at once, and that is where a waiting message joins the
+ * turn. Nothing to move, or a message that can not join: Send now cuts in and the message is answered next, and what already runs in the background goes on. The answer says which of these happened.
+ */
+export async function moveToBackground(
+  ctx: EngineCtx,
+  input: { threadId: string; agentId?: string; messageId?: string },
+): Promise<{ how: "moved" | "cut_in" | "nothing"; moved: number }> {
+  const engine = await open(ctx, input.threadId);
+  const reach = stopReach(ctx, input.agentId, input.agentId === undefined);
+  if (reach.none) return { how: "nothing", moved: 0 };
+  const askedBy = reach.askedBy === undefined ? {} : { askedBy: reach.askedBy };
+  if (input.messageId === undefined) {
+    const n = (await moveCommands(input.threadId, { ...askedBy, ...(reach.agentId === undefined ? {} : { agentId: reach.agentId }) })).length;
+    return { how: n > 0 ? "moved" : "nothing", moved: n };
+  }
+  await messageArrival(ctx, input.threadId, input.messageId);
+  const readers = engine.readsNext(input.threadId, input.messageId).filter((a) => reach.agentId === undefined || a === reach.agentId);
+  const moved = (await Promise.all(readers.map((agentId) => moveCommands(input.threadId, { ...askedBy, agentId })))).flat().length;
+  if (moved > 0) return { how: "moved", moved };
+  const { cut } = await cutIn(ctx, { threadId: input.threadId, messageId: input.messageId }, {});
+  return { how: cut > 0 ? "cut_in" : "nothing", moved: 0 };
 }
 
 /**
@@ -359,6 +393,17 @@ export async function runsOn(
   const model = saved?.model ?? agent?.model;
   const accountRef = saved?.accountRef ?? agent?.accountRef;
   return { ...(model === undefined ? {} : { model }), ...(accountRef === undefined ? {} : { accountRef }) };
+}
+
+/** The model of the agent's last finished answer in the chat, without the vendor's date stamp or window tag. */
+export function ranOn(ctx: EngineCtx, threadId: string, agentId: string): string | undefined {
+  const [last] = rows(
+    ctx,
+    "SELECT model FROM engine_turns WHERE thread_id = ? AND agent_id = ? AND state = 'completed' AND model != '' ORDER BY started_at DESC LIMIT 1",
+    threadId,
+    agentId,
+  );
+  return last ? String(last["model"]).replace(/\[[^\]]*\]$/, "").replace(/-\d{8}$/, "") : undefined;
 }
 
 export async function setMode(

@@ -30,6 +30,8 @@ export interface MsgDeps {
   repaint(): void;
   focus(f: Focus): void;
   key(): string;
+  /** a message no agent has read yet: out of the chat, its words back in the box */
+  takeBack(id: string): void;
 }
 
 export interface MsgActions {
@@ -220,7 +222,8 @@ export function createMsgActions(d: MsgDeps): MsgActions {
       if (scope === "field" && key === "ArrowUp" && state.draft === "" && !mods.shift) {
         const mine = state.view?.messages.filter((m): m is Said => m.k === "m" && m.by === state.me && !state.msg?.gone[m.id]) ?? [];
         const last = mine[mine.length - 1];
-        if (!last || waiting(state).some((w) => w.id === last.id)) return false;
+        if (!last) return false;
+        if (waiting(state).some((w) => w.id === last.id)) return d.takeBack(last.id), true;
         return edit(last), true;
       }
       return false;

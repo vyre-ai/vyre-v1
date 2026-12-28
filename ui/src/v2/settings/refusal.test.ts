@@ -34,7 +34,7 @@ test("a refused removal keeps the AI account and says it was not removed", async
   assert.ok(text.includes("OpenAI"), text);
   assert.ok(!/Removed OpenAI|No AI accounts/.test(text), text);
   assert.ok(text.includes("OpenAI was not removed."), text);
-  assert.deepEqual(actions.filter((a) => (a as { type: string }).type !== "page"), []);
+  assert.deepEqual(actions.filter((a) => !["page", "crumbs"].includes((a as { type: string }).type)), []);
 });
 
 test("an accepted removal takes the account off the page", async () => {

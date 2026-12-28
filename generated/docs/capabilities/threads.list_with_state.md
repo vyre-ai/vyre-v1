@@ -74,6 +74,7 @@ type Out = {
           hoursTo?: string;
           style?: "short" | "full";
           quiet?: boolean;
+          plain?: boolean;
           owned?: boolean;
           fromSeq?: number;
         }>;
@@ -151,6 +152,7 @@ type Out = {
             "mode": "lead",
             "model": "claude-sonnet-5-5",
             "owned": true,
+            "plain": true,
             "provider": "anthropic",
             "quiet": true,
             "style": "short",

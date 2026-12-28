@@ -7,6 +7,7 @@ import type { CapabilityDef } from "../../../packages/contracts/src/types.ts";
 import type { EmitOpts } from "../../../packages/contracts/src/ctx.ts";
 import type { EventEnvelope } from "../../../packages/contracts/src/envelope.ts";
 import type { CommitEvents, CtxSeed } from "../invoke.ts";
+import { nameKeys, pastedKeys } from "../../../lib/pasted-keys.ts";
 import { replayActors } from "./record-announce.ts";
 import type { HostDb } from "./sqlite.ts";
 
@@ -54,6 +55,10 @@ interface OwedHead {
   seed: CtxSeed;
   depth: number;
 }
+
+/** What was asked, without the keys in its words: the call itself moves a pasted key into the Vault, but this is written from what was typed. The replay reads who and which thing from it, never the words. */
+const withoutKeys = (input: unknown): unknown =>
+  JSON.parse(JSON.stringify(input ?? null, (_, v: unknown) => (typeof v === "string" ? nameKeys(v, pastedKeys(v).map((k) => ({ value: k.value, name: k.label }))) : v)));
 
 export function createOwedEvents(o: { db: Pick<HostDb, "all" | "run" | "exec">; say: (msg: string, attrs: Record<string, unknown>) => void }) {
   o.db.exec(
@@ -125,7 +130,7 @@ export function createOwedEvents(o: { db: Pick<HostDb, "all" | "run" | "exec">; 
             ? null
             : {
                 cap: c.name,
-                input,
+                input: withoutKeys(input),
                 depth,
                 seed: {
                   space: seed.space,

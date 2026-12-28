@@ -1,7 +1,16 @@
-// Notes: share, delete with Undo, restore (lane L2). Only the owner shares. The owner's delete is a soft delete; a person it was shared with removes it from their own notes only.
-import { TABLE, emit, noteOut, peopleOf, personOf, personReads, raise, rowById, sharedWith } from "../projections.ts";
-import type { NotesCtx, Share, SpaceShare } from "../projections.ts";
+// Notes: share, delete with Undo, restore (lane L2). An agent does each for its person, only where that note may be read. Only the owner shares. The owner's delete is a soft delete; a person it was shared with removes it from their own notes only.
+import { TABLE, askerAudience, emit, mayRead, noteOut, peopleOf, personOf, raise, rowById, sharedWith } from "../projections.ts";
+import type { NoteRow, NotesCtx, Share, SpaceShare } from "../projections.ts";
 import { saveNote } from "./notes.ts";
+
+/** The note and the person it is for, or not_found. The chat is asked first and the note read last, so nothing changes it in between. */
+async function mine(ctx: NotesCtx, noteId: string): Promise<{ r: NoteRow; person: string }> {
+  const aud = await askerAudience(ctx);
+  const person = personOf(ctx);
+  const r = rowById(ctx, noteId);
+  if (!r || !person || !mayRead(ctx, r, aud)) raise(ctx.trace.traceId, "validation.not_found", "There is no such note.");
+  return { r, person };
+}
 
 type ShareIn = {
   noteId: string;
@@ -10,10 +19,7 @@ type ShareIn = {
   notify?: { message?: string };
 };
 export async function shareNote(ctx: NotesCtx, input: ShareIn) {
-  const person = personOf(ctx);
-  const r = rowById(ctx, input.noteId);
-  if (!r || r.deleted_at !== null || !person || !personReads(r, person) || ctx.principal.kind !== "person")
-    raise(ctx.trace.traceId, "validation.not_found", "There is no such note.");
+  const { r, person } = await mine(ctx, input.noteId);
   if (r.owner !== person) raise(ctx.trace.traceId, "permission.no_grant", "Only the person who made a note shares it.");
   const people = peopleOf(r);
   const told: string[] = [];
@@ -55,10 +61,7 @@ export async function shareNote(ctx: NotesCtx, input: ShareIn) {
 
 /** Hand the note to someone it is shared with. The previous owner keeps Edit, the new owner leaves the people list and becomes the owner. */
 export async function setNoteOwner(ctx: NotesCtx, input: { noteId: string; personId: string }) {
-  const person = personOf(ctx);
-  const r = rowById(ctx, input.noteId);
-  if (!r || r.deleted_at !== null || !person || !personReads(r, person) || ctx.principal.kind !== "person")
-    raise(ctx.trace.traceId, "validation.not_found", "There is no such note.");
+  const { r, person } = await mine(ctx, input.noteId);
   if (r.owner !== person)
     raise(ctx.trace.traceId, "permission.no_grant", "Only the person who made a note hands it over.");
   if (input.personId === person) raise(ctx.trace.traceId, "validation.bad_input", "The note is already yours.");
@@ -77,10 +80,7 @@ export async function setNoteOwner(ctx: NotesCtx, input: { noteId: string; perso
 }
 
 export async function deleteNote(ctx: NotesCtx, input: { noteId: string }) {
-  const person = personOf(ctx);
-  const r = rowById(ctx, input.noteId);
-  if (!r || r.deleted_at !== null || !person || !personReads(r, person) || ctx.principal.kind !== "person")
-    raise(ctx.trace.traceId, "validation.not_found", "There is no such note.");
+  const { r, person } = await mine(ctx, input.noteId);
   const now = ctx.now();
   if (r.owner === person) {
     r.deleted_at = now;
@@ -96,13 +96,13 @@ export async function deleteNote(ctx: NotesCtx, input: { noteId: string }) {
 }
 
 export async function restoreNote(ctx: NotesCtx, input: { noteId: string }) {
+  const aud = await askerAudience(ctx);
   const person = personOf(ctx);
   const r = rowById(ctx, input.noteId);
   const s = r && person ? peopleOf(r)[person] : undefined;
   const ownerUndo = !!r && r.owner === person && r.deleted_at !== null;
   const readerUndo = !!r && r.deleted_at === null && !!s && s.removed_at !== null;
-  if (!r || !person || ctx.principal.kind !== "person" || (!ownerUndo && !readerUndo))
-    raise(ctx.trace.traceId, "validation.not_found", "There is nothing to bring back.");
+  if (!r || !person || (!ownerUndo && !readerUndo)) raise(ctx.trace.traceId, "validation.not_found", "There is nothing to bring back.");
   if (ownerUndo) r.deleted_at = null;
   else {
     const people = peopleOf(r);
@@ -110,6 +110,8 @@ export async function restoreNote(ctx: NotesCtx, input: { noteId: string }) {
     else people[person] = { ...people[person]!, removed_at: null };
     r.share_people_json = JSON.stringify(people);
   }
+  // judged as it will be once it is back: an agent brings back only what it may read here
+  if (!mayRead(ctx, r, aud)) raise(ctx.trace.traceId, "validation.not_found", "There is nothing to bring back.");
   saveNote(ctx, r);
   emit(ctx, "notes.restored", r);
   return { note: noteOut(r, person) };

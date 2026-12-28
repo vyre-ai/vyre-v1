@@ -55,5 +55,5 @@ export const grok: CliAdapter = {
     ];
   },
   encode: (prompt) => prompt,
-  decoder: createClaudeDecoder,
+  decoder: () => createClaudeDecoder(),
 };

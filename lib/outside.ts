@@ -70,6 +70,8 @@ export const ARRIVALS: ReadonlySet<string> = new Set([
   "telephony.ingest_sms",
   "telephony.ingest_status",
   "telephony.ingest_voice",
+  // a login out of a letter: the site and the user name are the sender's words
+  "vault.letter_logins.save",
   "zoom.recordings.download",
 ]);
 
@@ -85,6 +87,9 @@ export const onlyUses = (cap: string, input: unknown): boolean => {
   const purpose = (input as { purpose?: unknown } | null | undefined)?.purpose;
   return cap === "vault.use" && (purpose === undefined || purpose === ENGINE_KEY_PURPOSE);
 };
+
+/** Declared as a write, because it may read the number again, but it takes no words from who looks: a look that changes nothing leaves nothing of theirs on the goal. The module is the host's word, as below. */
+export const onlyLooksAtProgress = (cap: { name: string; module?: string | undefined }): boolean => cap.name === "goals.progress" && cap.module === "goals";
 
 export const bringsOutside = (cap: string, effects: string): boolean => OUTSIDE_CALLS.has(cap) || (effects === "read" && OUTSIDE_READS.has(cap));
 

@@ -26,6 +26,7 @@ const drop = (s: Awaited<ReturnType<typeof boot>>, selector: string, name: strin
 test("the button chooses files and they land in the open folder", async () => {
   const s = await boot();
   await s.click('.fo[data-name="Website"]');
+  await s.click(".fcall");
   await s.waitFor(".cr h1");
   const [chooser] = await Promise.all([s.page.waitForEvent("filechooser"), s.page.locator('[aria-label="Add files"]').click()]);
   await chooser.setFiles({ name: "Price list.txt", mimeType: "text/plain", buffer: Buffer.from("one") });
@@ -42,6 +43,7 @@ test("files dropped on a folder go into that folder", async () => {
   await drop(s, '.fo[data-name="Website"]', "Dropped.txt");
   await s.page.locator(".ntf", { hasText: "Added Dropped.txt to Website." }).waitFor();
   await s.click('.fo[data-name="Website"]');
+  await s.click(".fcall");
   await s.waitFor('.fc[data-name="Dropped.txt"]');
   await s.page.close();
 });

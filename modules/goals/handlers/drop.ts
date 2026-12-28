@@ -48,7 +48,7 @@ export async function onMessage(ctx: GoalsCtx, ev: { payload: Record<string, unk
       continue;
     }
     // one key for each message: the same message handled twice makes one copy, and the same file sent again is looked at anew
-    const key = `goal-drop:${g.id}:${messageId}:${fileId}`;
+    const key = `goal-drop:${g.id}:${toFolderId}:${messageId}:${fileId}`;
     let got = await copyInto(owner, { fileId, toFolderId, idempotencyKey: key });
     // a colleague's own file is closed to the goal's owner: then the colleague puts it there, if they may add files to the folder
     if (got === "refused" && author.id !== g.owner)

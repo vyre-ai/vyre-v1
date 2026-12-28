@@ -76,7 +76,8 @@ test("a waiting plan in a chat shows its title and steps, and Approve or Reject 
     assert.deepEqual((await onPhone()).filter((a) => !a.answered), []);
     const lines = after.flatMap((m) => (m.k === "ask" ? [`${m.question} ${m.answered === "yes" ? m.yes : m.no}`] : []));
     assert.deepEqual(lines, ["Send the letters approved", "Call the clinics rejected"]);
-    assert.equal(await needs(), 0, "nothing is left in Needs you");
+    // the card is taken away by a background job, a round after the answer. Three seconds: less than the scheduler's own pump (5 s), so a card that stays until that one comes along fails here.
+    await waitFor(async () => ((await needs()) === 0 ? true : null), 3_000, () => "a card is left in Needs you");
   } finally {
     await d.stop();
     fs.rmSync(dir, { recursive: true, force: true });

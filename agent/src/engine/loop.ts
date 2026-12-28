@@ -25,6 +25,7 @@ import { askersOf, chatRows, ownFiles, picturesAhead, screenFor, postedWords, st
 import type { Rebuilt } from "./rows.ts";
 import { compactStored } from "./compact-turn.ts";
 import { holdStep } from "./reserve.ts";
+import { stepSpeed } from "../speed.ts";
 import { checkpointEvents, conversationId, freshTokens, stuckEvents, usageEvent, zero, NO_MODEL_LINE, NO_PICTURES_LINE, OPERATOR_PREFACE, operatorTagLine, WINDOW_TOO_SMALL_LINE } from "./lines.ts";
 import type { LoopDeps, LoopSession, SessionStats } from "./loop-types.ts";
 export { conversationId } from "./lines.ts";
@@ -232,8 +233,13 @@ export function createLoopSession(port: ModelPort, deps: LoopDeps, spec: Session
           return;
         }
         stepping = true;
+        // timed from the first thing the provider sends to the end of its stream
+        let writingSince: number | null = null;
+        let sawThinking = false;
         try {
           for await (const d of port.step(req, ac.signal)) {
+            writingSince ??= deps.now();
+            if (d.type === "thinking") sawThinking = true;
             if (d.type === "text") {
               text += d.text;
               spoke = true;
@@ -280,6 +286,8 @@ export function createLoopSession(port: ModelPort, deps: LoopDeps, spec: Session
         tracker.settle(u.cacheReadTokens, u.cacheWriteTokens);
         turnTokens += freshTokens(u, port.inputIncludesCache) + u.outputTokens;
         if (inTokens > 0 || u.outputTokens > 0) yield usageEvent(u, told, inTokens, model, port.id);
+        const speed = writingSince === null ? null : stepSpeed({ outputTokens: u.outputTokens, reasoningTokens: u.reasoningTokens, sawThinking, ms: deps.now() - writingSince });
+        if (speed) yield { type: "speed", ...speed };
         if (stop === "filtered" && text === "" && pending.length === 0) {
           yield { type: "error", code: "provider.filtered", message: "The provider declined to answer." };
           return;

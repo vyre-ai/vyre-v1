@@ -17,8 +17,11 @@ export interface TurnStep {
   more?: string;
   /** who helped, on a step that handed work to a helper. It names no job: what the helper was asked is in `more`, for the asker. */
   by?: { name: string };
+  /** a running command of our own terminal: the only kind that can move to the background. Said here because a screen is not told the tool's own name. */
+  cmd?: true;
 }
 
+const OUR_COMMAND = /(^|__)terminal_run$/;
 const FILE_TOOLS = /^(mcp__.+?__)?(Read|Edit|Write|MultiEdit|NotebookEdit|files_read|files_create|files_write)/i;
 
 /** One step. `touched` is the live line's detail (or the kept file name), `ran` the counts of a test run. */
@@ -39,6 +42,7 @@ export function turnStep(
     state: s.state,
     kind: "tool",
     ...(isHelperTool(s.name) ? { by: { name: "Helper" } } : {}),
+    ...(s.state === "running" && OUR_COMMAND.test(s.name) ? { cmd: true as const } : {}),
     ...(touched !== "" && touched !== file ? { more: touched.slice(0, 200) } : {}),
   };
 }

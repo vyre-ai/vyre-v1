@@ -1996,7 +1996,15 @@ export async function capture(
   );
   for (const c of await extractor(unread)) {
     const key = `${input.threadId}:${c.messageId}:${c.index}`;
-    if (rowsOf(ctx.db, "SELECT fact_id FROM memory_fact_links WHERE kind = 'capture' AND ref = ?", key)[0]) continue;
+    // known by its message, whatever chat was asked: reply chats that moved into a parent chat all answer with the parent's lines, and each of them wrote every line again
+    if (
+      rowsOf(
+        ctx.db,
+        "SELECT fact_id FROM memory_fact_links WHERE kind = 'capture' AND substr(ref, instr(ref, ':') + 1) = ? LIMIT 1",
+        `${c.messageId}:${c.index}`,
+      )[0]
+    )
+      continue;
     let layer: Layer = "person";
     let status: FactStatus = auto || kinds.includes(c.kind) ? "current" : "proposed";
     let sourceKind: SourceKind = "chat";

@@ -11,13 +11,15 @@ import { LaunchError } from "../../agent/src/drivers/cli/launcher.ts";
 import type { CliProcess, Launcher } from "../../agent/src/drivers/cli/types.ts";
 import type { EngineSession, OpenSession, SessionSpec } from "../../agent/src/turn-engine/types.ts";
 import { handoverSession } from "./device-turns.ts";
+import { folderDevice } from "./folder-chat.ts";
+import type { FolderOfChat } from "./folder-chat.ts";
 import type { Db } from "./projections.ts";
 
 /** What the daemon offers for processes on computers that joined (host/src/seams/engine.ts EngineNodes), structural so neither side imports the other. */
 export interface NodeRelay {
   spawn(
     nodeId: string,
-    spec: { argv: readonly string[]; cwd?: string; env: Readonly<Record<string, string>>; person?: string },
+    spec: { argv: readonly string[]; cwd?: string; at?: string; env: Readonly<Record<string, string>>; person?: string },
   ): Promise<CliProcess>;
   connected(nodeId: string): boolean;
   secure(nodeId: string): boolean;
@@ -218,6 +220,7 @@ export function remoteLauncher(relay: NodeRelay, nodeId: string, person?: string
         return await relay.spawn(nodeId, {
           argv: spec.argv,
           ...(spec.cwd !== undefined ? { cwd: spec.cwd } : {}),
+          ...(spec.at !== undefined ? { at: spec.at } : {}),
           env: spec.env,
           ...(person !== undefined ? { person } : {}),
         });
@@ -297,6 +300,8 @@ function serverOf(decided: Decided, relay: Pick<NodeRelay, "connected" | "secure
 export interface RouteDeps {
   call(cap: string, input: unknown, as?: string): Promise<unknown>;
   relay: NodeRelay | undefined;
+  /** The folder on a person's computer a chat works in (folder-chat.ts). Absent: no chat has one. */
+  folderOf?: FolderOfChat;
   /** The opener of one server or computer. A computer's (`person` set) is that person's alone. */
   nodeOpener(nodeId: string, person?: string): OpenSession;
   db: Db;
@@ -373,6 +378,16 @@ export function routed(inner: OpenSession, o: RouteDeps): OpenSession {
     }
   };
   async function placeAndOpen(spec: SessionSpec, release: () => void): Promise<EngineSession> {
+    // a folder on a computer settles the place by itself: that computer or nowhere (no pin, no busy move, no handing on)
+    const folder = await o.folderOf?.(spec);
+    if (folder) {
+      release();
+      const at = folderDevice(folder, spec, relay!, deviceNode);
+      const link = relay!.devices?.(spec.asker).find((l) => deviceNode(l.deviceId) === at.nodeId);
+      if (spec.turnId)
+        recordWhere(o.db, spec.turnId, { kind: "computer", name: link?.name ?? "your computer", nodeId: at.nodeId }, now());
+      return o.nodeOpener(at.nodeId, spec.asker)({ ...spec, folder: at.path });
+    }
     if (takeOnce(o.db, spec.threadId)) {
       release();
       return (await onSpace(spec)).session;

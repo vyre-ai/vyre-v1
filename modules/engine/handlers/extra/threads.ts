@@ -7,6 +7,7 @@ import type { RouteMention } from "../../../../lib/route.ts";
 import { actorOf, ensure, raise, sqlLeases } from "../../projections.ts";
 import type { EngineCtx } from "../../projections.ts";
 import { ensureExtra } from "./schema.ts";
+import { goalWakeOf } from "../goal-line.ts";
 import { num, optStr, rows, str } from "./util.ts";
 
 // ---- lease
@@ -109,6 +110,7 @@ const answered = (ctx: EngineCtx, id: string | undefined, person: string): boole
  * System use only: a module's own nested call, never a call from outside, and the answer never depends on anything the agent sent. `askedBy` is set only when the turn is not a routine and a person's own
  * message started it (kind message or interrupt, authored by that person) or was added while it ran (steering, consumed after it began). An agent's message, a Job line, a wake, a hand-off and a
  * watcher's turn never count. No running turn for this agent in this chat answers "none": nobody asked.
+ * `goalWake`: the goal wake-up (`<wakeId>:<attempt>`) the agent had last begun in this chat, "" when none.
  * `answeredBy`: nobody asked, but the turn is a person's own answer (an option they pressed). It is never their order; it only says that a question may be put in front of that person.
  */
 export function turnAskedBy(
@@ -119,6 +121,7 @@ export function turnAskedBy(
   routine: boolean;
   askedBy?: { person: string; messageIds: string[]; at: number };
   answeredBy?: string;
+  goalWake?: string;
 } {
   ensure(ctx.db);
   ensureExtra(ctx.db);
@@ -132,9 +135,11 @@ export function turnAskedBy(
     ctx.principal.id,
   )[0];
   if (!run) return { kind: "none", routine: false };
+  // the goal wake-up this agent has begun here, "" when none: a report answers that one and not one that still waits in line (modules/goals)
+  const goalWake = goalWakeOf(ctx.db, ctx.thread, ctx.principal.id) ?? "";
   const kind = str(run["kind"]) as "message" | "interrupt" | "wake" | "handoff",
     routine = Number(run["routine"]) === 1;
-  if (routine || (kind !== "message" && kind !== "interrupt")) return { kind, routine };
+  if (routine || (kind !== "message" && kind !== "interrupt")) return { kind, routine, goalWake };
   // the row that started the turn, then the person's steering messages that were taken into it afterwards
   const together = rows(
     ctx,
@@ -178,11 +183,12 @@ export function turnAskedBy(
   // one that the person did not type themselves is read in this turn too: then the turn as a whole is not what they asked for
   if (!first || person === undefined || str(run["from_principal"]) !== person || together.some((id) => !mine.some((m) => m.id === id))) {
     const by = str(run["from_principal"]);
-    return { kind, routine, ...([ids[0], ...together].every((id) => answered(ctx, id, by)) ? { answeredBy: by } : {}) };
+    return { kind, routine, goalWake, ...([ids[0], ...together].every((id) => answered(ctx, id, by)) ? { answeredBy: by } : {}) };
   }
   return {
     kind,
     routine,
+    goalWake,
     askedBy: { person, messageIds: mine.map((m) => m.id), at: Math.max(...mine.map((m) => m.at)) },
   };
 }

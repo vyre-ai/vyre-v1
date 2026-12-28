@@ -18,23 +18,24 @@ async function both() {
 
 test("both are shown, and Stop on one asks only for that one; the box's Stop asks for all", async () => {
   const { room, sample } = await both();
-  assert.deepEqual(q(room, "live").map((v) => v.data?.["agent"]), ["sage", "mira"]);
-  const own = q(room, "rm-stop");
+  assert.equal(q(room, "wk-line").length, 2);
+  const own = q(room, "wk-stop");
   assert.deepEqual(own.map((v) => [v.data?.["agent"], v.attrs?.["aria-label"]]), [["sage", "Stop Sage"], ["mira", "Stop Mira"]]);
-  await room.act("stop", { agent: "mira" });
+  await room.act("work-stop", { agent: "mira" });
   await settle();
   assert.deepEqual(sample.log.filter((l) => l.a === "room.stop").map((l) => (l.input as { agent?: string }).agent), ["mira"]);
   await room.act("stop");
   assert.equal((sample.log.filter((l) => l.a === "room.stop").at(-1)?.input as { agent?: string }).agent, undefined);
 });
 
-test("one agent at work has no second Stop, and a guest has none of them", async () => {
+test("one agent at work has one line with its Stop, and a guest has no Stop on any line", async () => {
   const { room } = await both();
   room.state.view!.live = { by: "sage", text: "Sage is writing" };
   assert.equal(acts(room, "stop").length, 1);
+  assert.equal(q(room, "wk-stop").length, 1);
   room.state.view!.live = structuredClone(TWO);
   room.state.guest = true;
-  assert.equal(q(room, "rm-stop").length, 0);
+  assert.equal(q(room, "wk-stop").length, 0);
 });
 
 test("a waiting message says who it was written to, not who happens to work first", async () => {

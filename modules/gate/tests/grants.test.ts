@@ -982,6 +982,29 @@ test("giving access is asked for by the very project the person named: no loose 
   assert.equal(await granted(take(h, [garden], ["thr_chat"], "authority")), false, "the chat read a stranger's words");
 });
 
+test("saving the logins of a letter: the words of the person still count after the letter was read, once, and never in a chat a stranger started", async () => {
+  const logins = "letter:logins";
+  const h = harness();
+  await reads(h);
+  assert.equal(await granted(take(h, [logins], ["thr_chat"], "authority")), false, "nobody asked for it");
+  await ask(h, "msg_1", [{ act: "authority", target: logins }, { act: "authority", target: "project:rec_garden" }]);
+  assert.equal(await granted(take(h, [logins, "project:rec_garden"], ["thr_chat"], "authority")), false, "it carries nothing else along");
+  assert.equal(await granted(take(h, ["project:rec_garden"], ["thr_chat"], "authority")), false, "any other access still asks");
+  assert.equal(await granted(take(h, [logins], ["thr_other"], "authority")), false, "another chat");
+  // the agent opens the letter after the person asked: that reading does not end this one yes, and ends every other one
+  await reads(h);
+  assert.equal(await granted(take(h, ["project:rec_garden"], ["thr_chat"], "authority")), false, "another access, after the letter was opened");
+  assert.equal(await granted(take(h, [logins, "project:rec_garden"], ["thr_chat"], "authority")), false, "nothing along with it, after the letter was opened");
+  assert.equal(await granted(take(h, [logins], ["thr_chat"], "authority")), true);
+  assert.equal(await granted(take(h, [logins], ["thr_chat"], "authority")), false, "once");
+  await reads(h);
+  assert.equal(await granted(take(h, [logins], ["thr_chat"], "authority")), false, "still once after the next letter");
+  const s = harness();
+  await reads(s, "thr_chat", `automation:aut_0123456789abcdef0123456789abcdef:webhook:${alice.id}`);
+  await ask(s, "msg_1", [{ act: "authority", target: logins }]);
+  assert.equal(await granted(take(s, [logins], ["thr_chat"], "authority")), false, "a stranger started this chat");
+});
+
 test("a step an agent wrote that names no receiver gets no lasting yes; a person's own step stays as it was", async () => {
   // a Slack step with the receiver in a field called 'user': Vyre reads no receiver there
   const slack = { stepId: "letter", act: "send", targets: [], computed: false, changed: true };

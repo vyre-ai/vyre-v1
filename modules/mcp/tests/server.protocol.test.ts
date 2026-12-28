@@ -267,6 +267,23 @@ test("a CLI engine's session is shown a short list, and what is not on it is fou
   assert.ok(found.structuredContent.data.tools.some((t) => t.name === "terminal_run"), "search finds it");
 });
 
+test("a mail read with a file on it hands a CLI engine the tool that saves it; a chat with no such mail is not shown it", async () => {
+  const fake = fakeInvoke(g.caps);
+  const r = rig({
+    invoke: async (cap, input, seed) =>
+      cap === "mail.message.get"
+        ? { status: "ok", output: { message: {}, text: "", attachments: [{ attachmentId: "att_1", name: "a.docx" }] }, traceId: "t" }
+        : fake.invoke(cap, input, seed),
+  });
+  assert.ok(!(await r.list("drv")).some((t) => t.name === "mail_attachment_save"), "not paid for on every message");
+  const save = { name: "mail_attachment_save", arguments: { messageId: "eml_1", attachmentId: "att_1" } };
+  assert.equal((await r.callTool("drv", "use_tool", save)).result.structuredContent.error.details.reason, "not_loaded");
+  const read = await r.callTool("drv", "mail_message_get", { messageId: "eml_1" });
+  assert.match(read.result.structuredContent.next, /mail_attachment_save/);
+  const after = await r.callTool("drv", "use_tool", save);
+  assert.notEqual(after.result.structuredContent?.error?.details?.reason, "not_loaded");
+});
+
 test("a CLI engine lists once, so use_tool calls what tool_search found; a tool it never searched for stays refused", async () => {
   const r = rig();
   const deferred = g.catalog.all.find((t) => !g.defaults.has(t.name) && t.toolset !== "engineer")!;

@@ -18,6 +18,26 @@ export function freshStartChat(ctx: { db: Db }): { chats: number; channels: numb
   };
 }
 
+/** The chats and channels made up to `before` that are still here. A thread that goes with another is not named. */
+function waiting(ctx: ChatCtx, before: number): { channels: string[]; threads: string[] } {
+  ensure(ctx.db);
+  const rows = (sql: string): string[] => (ctx.db.all(sql, before) as { id: string }[]).map((r) => r.id);
+  const channels = rows(`SELECT id FROM chat_channel WHERE IFNULL("createdAt", 0) <= ? ORDER BY id`);
+  // a thread goes with what it hangs under; one whose channel or parent is gone goes by itself
+  const threads = rows(
+    `SELECT id FROM chat_thread t WHERE IFNULL("createdAt", 0) <= ?
+     AND NOT EXISTS (SELECT 1 FROM chat_channel c WHERE c.id = t."channelId" OR c."mainThread" = t.id)
+     AND NOT EXISTS (SELECT 1 FROM chat_thread p WHERE p.id = t."parentThreadId") ORDER BY id`,
+  );
+  return { channels, threads };
+}
+
+/** How many still wait, for the owner who looks while it runs. Only counts: the call that clears stays closed to a call that only looks. */
+export function freshStartChatsLeft(ctx: ChatCtx, i: { before: number }): { left: number } {
+  const { channels, threads } = waiting(ctx, i.before);
+  return { left: channels.length + threads.length };
+}
+
 const PER_PASS = 20;
 /**
  * The chats and channels made up to `before` go for good, by the same erase a person's own delete uses, some at a time: `left` says how many wait, `ids` which went, so the event log can be cleared of them.
@@ -27,15 +47,7 @@ export async function freshStartClearChats(
   ctx: ChatCtx,
   i: { before: number; dry?: boolean },
 ): Promise<{ held: boolean; ids: string[]; left: number }> {
-  ensure(ctx.db);
-  const rows = (sql: string): string[] => (ctx.db.all(sql, i.before) as { id: string }[]).map((r) => r.id);
-  const channels = rows(`SELECT id FROM chat_channel WHERE IFNULL("createdAt", 0) <= ? ORDER BY id`);
-  // a thread goes with what it hangs under; one whose channel or parent is gone goes by itself
-  const threads = rows(
-    `SELECT id FROM chat_thread t WHERE IFNULL("createdAt", 0) <= ?
-     AND NOT EXISTS (SELECT 1 FROM chat_channel c WHERE c.id = t."channelId" OR c."mainThread" = t.id)
-     AND NOT EXISTS (SELECT 1 FROM chat_thread p WHERE p.id = t."parentThreadId") ORDER BY id`,
-  );
+  const { channels, threads } = waiting(ctx, i.before);
   if (i.dry === true) {
     const items = [
       ...channels.map((id) => ({ id })),

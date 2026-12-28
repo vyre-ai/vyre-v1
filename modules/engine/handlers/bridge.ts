@@ -17,9 +17,12 @@ import { attachedLine } from "../../../agent/src/turn-engine/attached.ts";
 import { askedIn, callsOff, isGoAhead, proposedIn, stoppedIn } from "../../../lib/asked.ts";
 import { changedIn, endsIn, namedIn, smallTalk } from "../../../lib/named.ts";
 import { withFiling } from "../filing-asks.ts";
+import { withLetter } from "../../../lib/letter-asked.ts";
 import { answeredMessages, noteAnswered } from "../answered-message.ts";
 import { one } from "../context.ts";
-import { fileBase, stepWords, testCounts } from "../../../lib/plain-words.ts";
+import { fileBase, stepClass, stepWords, testCounts } from "../../../lib/plain-words.ts";
+import { turnStep, type TurnStep } from "../../../lib/turn-steps.ts";
+import type { SoFar, Thought } from "../live-coalesce.ts";
 import { engineToolBringsIn } from "../../../lib/outside.ts";
 import { handleOf } from "../../../lib/person-handle.ts";
 import { linksIn } from "../../../lib/grants.ts";
@@ -44,6 +47,7 @@ import { peopleOf, settingsOf } from "../thread-open.ts";
 import type { ThreadGet as OpenGet } from "../thread-open.ts";
 import { forgetModes, stateOf } from "./control.ts";
 import type { ReplyOutbox } from "../reply-outbox.ts";
+import { repliesUnder } from "./live-replies.ts";
 import type { EngineCtx } from "../projections.ts";
 import type { TurnEngine } from "../../../agent/src/turn-engine/engine.ts";
 import { isCheckNote } from "../../../agent/src/turn-engine/finish.ts";
@@ -249,7 +253,16 @@ export type StreamEvent =
       }>;
     }
   /** A piece of the thinking the provider sent. It goes only to the person whose turn it is (hole 8), over the live link; it is never logged and never saved. */
-  | { kind: "thinking"; threadId: string; turnId: string; agentId: string; text: string; asker?: string }
+  | {
+      kind: "thinking";
+      threadId: string;
+      turnId: string;
+      agentId: string;
+      text: string;
+      /** when the paragraph this piece belongs to began, and the characters of it before this piece (live-coalesce.ts) */ at?: number;
+      from?: number;
+      asker?: string;
+    }
   | {
       kind: "end";
       threadId: string;
@@ -279,6 +292,8 @@ export interface BridgeOptions {
   callAs?: CallAs;
   log?: { warn(msg: string, attrs?: Record<string, unknown>): void };
   now?: () => number;
+  /** What a turn did until now (live-coalesce.ts): its steps, its thinking and when it began. */
+  soFar?: (turnId: string) => SoFar | undefined;
   /** An agent whose reply is addressed to the person whose turn it was (an @mention), so it reaches them and no agent answers it: a reviewer's verdict. */
   addressAsker?: (threadId: string, agentId: string) => boolean;
   /** Can the built-in shell of this turn reach the internet (shell-internet.ts)? Absent: it can. */
@@ -325,7 +340,25 @@ export interface Bridge {
   /** That line, for the private copy of an answer that is held back. */
   lineOf(turnId: string): string | undefined;
   /** The turns being written in a thread right now, with the text so far (a chat opened or reconnected mid-turn). */
-  liveTurns(threadId: string): Array<{ turnId: string; agentId: string; text: string; step?: string; model?: string }>;
+  /** `who`: the person who asks, in person. Only the one the turn runs for gets its thinking, what its steps touched, and words that are private for now. */
+  liveTurns(threadId: string, who?: string): LiveTurnRow[];
+  /** The chats in which a turn is being written now. */
+  writingIn(): string[];
+}
+
+/** One turn being written, for a chat opened in the middle of it. */
+export interface LiveTurnRow {
+  turnId: string;
+  agentId: string;
+  text: string;
+  step?: string;
+  model?: string;
+  /** how long it runs, ms: a length and not a time, so the reader's own clock may be wrong */
+  elapsed?: number;
+  steps?: Array<TurnStep & { name: string }>;
+  thoughts?: Thought[];
+  /** the replies it runs in, when that is not the chat asked about */
+  threadId?: string;
 }
 
 interface Segment {
@@ -1794,7 +1827,7 @@ export function createBridge(o: BridgeOptions): Bridge {
         const alone = !got.message.replyTo && (got.message.attachments ?? []).length === 0;
         grantArgs = {
           messageId,
-          asked: alone ? await withFiling(ask, threadId, str(got.message.body), asks) : asks,
+          asked: alone ? withLetter(str(got.message.body), await withFiling(ask, threadId, str(got.message.body), asks)) : asks,
           links: linksIn(str(got.message.body)),
           stopped: stoppedIn(str(got.message.body)),
           named: namedIn(str(got.message.body)),
@@ -2281,8 +2314,9 @@ export function createBridge(o: BridgeOptions): Bridge {
       if (seg) seg.line = text;
     },
     lineOf: (turnId) => [...ready.values()].find((r) => r.turnId === turnId)?.line,
-    liveTurns(threadId) {
-      const out: Array<{ turnId: string; agentId: string; text: string; step?: string; model?: string }> = [];
+    writingIn: () => [...new Set([...writing.values()].map((w) => w.threadId))],
+    liveTurns(threadId, who) {
+      const out: LiveTurnRow[] = [];
       // a turn whose text is the asker's alone for now shows no text to whoever opens the chat mid-turn: its answer arrives checked
       for (const [turnId, w] of writing) {
         if (w.threadId !== threadId) continue;
@@ -2290,10 +2324,19 @@ export function createBridge(o: BridgeOptions): Bridge {
         const asker = askerOfTurn.get(turnId);
         // asked now, not only when the last word came: a turn can sit still while access ends
         const held = seg?.held === true || (asker !== undefined && shutTo(threadId, w.agentId, asker));
+        const mine = !held && who !== undefined && who === asker;
+        const done = o.soFar?.(turnId);
         out.push({
           turnId,
           agentId: w.agentId,
-          text: held || seg?.private ? "" : (seg?.text ?? ""),
+          text: held || (seg?.private && !mine) ? "" : (seg?.text ?? ""),
+          ...(done
+            ? {
+                elapsed: done.elapsed,
+                steps: done.steps.map((s) => ({ ...turnStep(s, mine), name: mine ? s.name : stepClass(s.name) })),
+              }
+            : {}),
+          ...(done && mine && done.thoughts.length > 0 ? { thoughts: [...done.thoughts] } : {}),
           ...(seg?.model ? { model: seg.model } : {}),
           ...(seg?.step ? { step: stepWords(seg.step.name, held ? undefined : seg.step.detail) } : {}),
         });
@@ -2322,10 +2365,15 @@ export function bindBridge(b: Bridge | null): void {
 /** engine.live_turns: the turns being written in a thread the caller can read, with their text so far. */
 export async function liveTurns(
   ctx: EngineCtx,
-  input: { threadId: string },
-): Promise<{ turns: Array<{ turnId: string; agentId: string; text: string; step?: string; model?: string }> }> {
+  input: { threadId: string; replies?: boolean },
+): Promise<{ turns: LiveTurnRow[] }> {
   await ctx.call("threads.get", { threadId: input.threadId }); // the caller's own access to the thread decides, as for any read of it
-  return { turns: bound ? bound.liveTurns(input.threadId) : [] };
+  // an agent that works for the person is not the person: it gets what everybody in the chat gets
+  const inPerson = ctx.principal.kind === "person" && ctx.actingFor === undefined && ctx.origin !== "engine";
+  if (!bound) return { turns: [] };
+  const who = inPerson ? ctx.principal.id : undefined;
+  const turns = bound.liveTurns(input.threadId, who);
+  return { turns: input.replies ? [...turns, ...(await repliesUnder(ctx, bound, input.threadId, who))] : turns };
 }
 
 /** The consumer the engine module exports from impl.ts. A host without a running engine skips the event (nothing reads it later; the chat itself is untouched). */
@@ -2442,6 +2490,8 @@ export const bridgeConsumers = {
   },
   "engine.bridge": {
     on: ["message.received", "message.edited"],
+    // a person who left took their agents along: no message written after that wakes one of them
+    after: ["chat.own_agents_out"],
     run: async (ctx: EngineCtx, event: BridgeEvent): Promise<{ skipped?: string; receivedAs?: string[] }> => {
       const res = bound ? await bound.onEvent(ctx, event) : { skipped: "engine_not_running" };
       // a message that did not reach the engine says why, with the trace and the ids (one trace id, clear logs); the ones that did are not logged here

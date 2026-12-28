@@ -10,6 +10,7 @@
     "vault.connect_card.options@1": "690e68e43f7e3040c000cd886772af878466b2f8728b2b1e060723ddcef6b93e",
     "vault.connect_card.reopen@1": "726a2a875eb538b5b4691f23922d4e13c229ab641dee073a3307e1127c636cad",
     "vault.connect_card.submit@1": "841e8f7b47de01aafbc04a3ec578ec0ed1780179d588730b37583eedd3f0e7f4",
+    "vault.letter_logins.save@1": "60a9a5445127579559ed9d9e0526e292a35fcbddcfd4b26c742134a0f312de61",
     "vault.request@1": "f1a6aaf2d34bdcda13006509b7ce8c4b5775a9760aad1f0cb108fc11022347dc",
     "vault.requests.cancel@1": "1b91febcaa5fe6e2a97979eb0d6851f844465cf545d4f780aae8fe71094a3f7e",
     "vault.requests.decline@1": "f19e12ab3f2bd919d2c785fdd47b79787475b8e959ee3bb217243ede78efd7f2",

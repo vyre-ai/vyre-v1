@@ -25,5 +25,6 @@ type Payload = {
   message: string;
   resetsAt?: number;
   waits?: number;
+  goalWake?: string;
 };
 ```

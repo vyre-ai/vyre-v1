@@ -1,9 +1,11 @@
 // The prototype's Demo calls project and its five threads, and an in-memory provider that answers every query and action.
 // The room renders fully from this alone. No timers: every answer is immediate so tests are exact.
+import { TEST_START } from "../clock.ts";
+import { connectChat, sampleConnect } from "./sample-connect.ts";
 import { asOne, rowsOf } from "./turns.ts";
 import { longHold, longHoldChat } from "./sample-holds.ts";
 import { headFor } from "./model.ts";
-import type { Block, Composer, AccessNeed, KeyNeed, Message, Person, RawHold, RoomHead, Thread, ThreadView } from "./queries.ts";
+import type { Block, Composer, AccessNeed, KeyNeed, Message, Person, RawHold, RoomHead, Running, Thread, ThreadView } from "./queries.ts";
 import type { SurfaceCtx } from "../surface.ts";
 import { WEB, WEB_THREADS, webHead, webRead, webViews } from "./sample-web.ts";
 import { CALLS } from "./threads-data.ts";
@@ -136,9 +138,11 @@ export function createSampleData(): SampleData {
   for (const v of Object.values(vs)) v.thread = threads.find((t) => t.id === v.thread.id) ?? web.find((t) => t.id === v.thread.id) ?? v.thread;
   let last: string | null = null;
   let n = 0;
+  let running: Running[] = [];
   /* what was picked under the message box */
   const picked: { model?: string; account?: string } = {};
   const log: SampleData["log"] = [];
+  const service = sampleConnect();
   const key: KeyNeed = { name: "Stripe", reason: "To add up last month's payments.", by: "mira", fields: ["value"], state: "waiting", own: true, mine: true, folder: "vf_team" };
   const ask: AccessNeed = { by: "mira", kind: "folder", name: "Invoices 2026", level: "edit", note: "To file last month's invoices.", state: "waiting", mine: true };
   const subs = new Set<{ q: string; input: unknown; on: (v: unknown) => void }>();
@@ -167,7 +171,7 @@ export function createSampleData(): SampleData {
       const at = { day: "Today", at: "now" };
       v = vs[th.id] = { thread: th, messages: [{ k: "m", id: "access-1", ...at, by: "mira", text: "I can file these once I may change that folder." }, { k: "ask", id: "access:arq_1", ...at, by: "mira", question: "Asked for access", what: "", yes: "Allow", no: "Deny", task: "arq_1", access: true }] };
     }
-    const long = v ? null : longHoldChat(String(id));
+    const long = v ? null : (longHoldChat(String(id)) ?? connectChat(String(id)));
     if (long) {
       threads.push(long.thread);
       v = vs[long.thread.id] = long.view;
@@ -182,7 +186,7 @@ export function createSampleData(): SampleData {
   function read(q: string, input: unknown): unknown {
     const i = asObj(input);
     const alone = String(i["project"] ?? "");
-    if (alone.startsWith("c:th_new") || alone === "c:th_key" || alone === "c:th_access" || alone.startsWith("c:th_hold_")) view(alone.slice(2));
+    if (alone.startsWith("c:th_new") || alone === "c:th_key" || alone === "c:th_access" || alone === "c:th_connect" || alone.startsWith("c:th_hold_")) view(alone.slice(2));
     const isWeb = alone === WEB || i["id"] === WEB || i["projectId"] === WEB || i["channelId"] === "chn_web" || i["folderId"] === "fld_web";
     if (isWeb && q === "room.project.threads") return copy(web);
     const project = isWeb ? webRead(q) : undefined;
@@ -202,6 +206,10 @@ export function createSampleData(): SampleData {
         return copy(ask);
       case "room.need.key":
         return copy(key);
+      case "room.need.connect":
+        return service.need();
+      case "room.connect.told":
+        return { state: "asked", title: "Stripe" };
       case "room.hold.key":
         return { found: true, itemId: "vi_1", handle: "#Instantly", name: "Instantly API key", host: "api.instantly.ai" };
       case "room.hold.bind":
@@ -210,6 +218,10 @@ export function createSampleData(): SampleData {
         return null;
       case "room.pause":
         return null;
+      case "room.waits":
+        return [];
+      case "room.running":
+        return running;
       case "room.live":
       case "room.crew":
         return null;
@@ -292,8 +304,10 @@ export function createSampleData(): SampleData {
       },
       act: (a, input) =>
         Promise.resolve().then(() => {
-          log.push({ a, input: copy(input) });
           const i = asObj(input);
+          // files and the call that counts them can not be copied; the log keeps their names
+          const { onStored: _count, files, ...plain } = i;
+          log.push({ a, input: copy(files ? { ...plain, files: (files as File[]).map((x) => x.name) } : plain) });
           switch (a) {
             case "room.home.say":
               return { sent: true, reason: "", agentId: "mira", name: "Mira", threadId: "th_new" };
@@ -326,7 +340,13 @@ export function createSampleData(): SampleData {
             case "room.aside.close":
               return { ok: true };
             case "room.now":
+              return { how: "moved", moved: 1 };
+            case "room.running.stop":
+              running = running.filter((r) => r.id !== i["run"]);
               return { ok: true };
+            case "room.background":
+              running = [...running, { id: "run_" + (running.length + 1), by: String(i["agent"] ?? "mira"), began: TEST_START - 95_000, mayStop: true }];
+              return { how: "moved", moved: 1 };
             case "room.warm":
               return { ok: true };
             case "room.unqueue":
@@ -413,8 +433,19 @@ export function createSampleData(): SampleData {
               ask.state = a === "room.access.give" ? "granted" : "declined";
               notify();
               return { ok: true };
+            case "room.connect.give":
+            case "room.connect.ask":
+            case "room.connect.again":
+              service.act(a, i);
+              notify();
+              return { ok: true };
             case "room.key.give":
             case "room.key.no":
+              if (i["id"] === "vrq_2") {
+                service.act(a, i);
+                notify();
+                return { ok: true };
+              }
               key.state = a === "room.key.give" ? "fulfilled" : "declined";
               notify();
               return { ok: true };
@@ -446,8 +477,8 @@ export function createSampleData(): SampleData {
   return sample;
 }
 
-const QUERY_NAMES = ["room.crew", "room.forward_to", "chatmenu.chat", "room.goal", "room.record", "room.channel", "room.team", "room.old_chats", "room.filecount", "room.project.threads", "room.hold", "room.need.key", "room.need.access", "room.hold.key", "room.hold.bind", "room.hold.text", "room.live", "room.pause", "room.head", "room.threads", "room.thread", "room.brief", "room.brain", "room.ai.models", "room.ai.used", "room.full", "room.composer", "room.people", "room.last", "room.skills"];
-const ACTION_NAMES = ["room.message.heart", "room.message.edit", "room.message.delete", "room.message.pin", "room.message.unpin", "room.message.task", "room.message.forward", "room.lead", "room.key.give", "room.key.no", "room.access.give", "room.access.no", "room.brain.set", "room.compact", "room.old_chat.continue", "room.send", "room.home.say", "room.talk.session", "room.talk.end", "room.read_aloud", "room.aside.ask", "room.aside.keep", "room.aside.close", "room.now", "room.unqueue", "room.unsay", "room.stop", "room.warm", "room.crew.stop", "room.answer", "room.thread.new", "room.thread.fork", "room.thread.continue", "room.seen", "room.viewing", "room.retry", "room.pause", "room.resume", "room.goal.start", "chatmenu.rename"];
+const QUERY_NAMES = ["room.waits", "room.running", "room.crew", "room.forward_to", "chatmenu.chat", "room.goal", "room.record", "room.channel", "room.team", "room.old_chats", "room.filecount", "room.project.threads", "room.hold", "room.need.key", "room.need.connect", "room.connect.told", "room.need.access", "room.hold.key", "room.hold.bind", "room.hold.text", "room.live", "room.pause", "room.head", "room.threads", "room.thread", "room.brief", "room.brain", "room.ai.models", "room.ai.used", "room.full", "room.composer", "room.people", "room.last", "room.skills"];
+const ACTION_NAMES = ["room.message.heart", "room.message.edit", "room.message.delete", "room.message.pin", "room.message.unpin", "room.message.task", "room.message.forward", "room.lead", "room.key.give", "room.key.no", "room.connect.give", "room.connect.ask", "room.connect.again", "room.access.give", "room.access.no", "room.brain.set", "room.compact", "room.old_chat.continue", "room.send", "room.home.say", "room.talk.session", "room.talk.end", "room.read_aloud", "room.aside.ask", "room.aside.keep", "room.aside.close", "room.now", "room.background", "room.running.stop", "room.unqueue", "room.unsay", "room.stop", "room.warm", "room.crew.stop", "room.answer", "room.thread.new", "room.thread.fork", "room.thread.continue", "room.seen", "room.viewing", "room.retry", "room.pause", "room.resume", "room.goal.start", "chatmenu.rename"];
 
 /** The same answers as a SampleSet, for the shared harness and provider (ui/src/v2/provider). One state per page load. */
 export const sample: Record<string, (input: unknown) => Promise<unknown>> = (() => {

@@ -3,10 +3,11 @@
 //   replyThread      the thread a reply to a message goes to: the first finished one the asker may write in
 import { addMember, askerOf, ensure, lastMessage, membersOf, raise, threadBy, threadOut } from "../projections.ts";
 import type { ChatCtx, ThreadRec } from "../projections.ts";
-import { beingMade, continueFrom, leaveContinued } from "./continue.ts";
+import { beingMade, continueFrom, leaveContinued, sourceMessage } from "./continue.ts";
 import type { ContinueInput } from "./continue.ts";
 import { canSpeak } from "./may-read.ts";
 import { dropFamily } from "./purge.ts";
+import { lineWithoutKeys } from "./pasted.ts";
 import { syncDoor } from "./reach-door.ts";
 import { stillHere } from "./still-here.ts";
 
@@ -51,6 +52,12 @@ export async function seatOrTakeBack(ctx: ChatCtx, id: string, people: readonly 
 export async function continueSeated(ctx: ChatCtx, input: ContinueInput & { idempotencyKey?: string }, how: { reply?: boolean } = {}) {
   if (madeHere(ctx)) return continueFrom(ctx, input, { alone: true });
   ensure(ctx.db);
+  // a key typed into the name goes to the person's Vault before the name is kept or handed to the call that makes the thread; only for someone who may carry on from this message
+  if (input.title !== undefined) {
+    sourceMessage(ctx, input.threadId, input.messageId);
+    const title = await lineWithoutKeys(ctx, input.title);
+    if (title !== input.title) return continueSeated(ctx, { ...input, title }, how);
+  }
   const source = threadBy(ctx.db, input.threadId);
   const asker = askerOf(ctx);
   const others =

@@ -45,6 +45,7 @@ export function ownThread(ctx: ChatCtx, input: { threadId: string; messageId: st
       mode: "lead",
       ...(lead.model !== undefined ? { model: lead.model } : {}),
       ...(lead.provider !== undefined ? { provider: lead.provider } : {}),
+      ...(lead.plain === true ? { plain: true } : {}),
       ...(lead.effort !== undefined ? { effort: lead.effort } : {}),
       ...(lead.accountRef !== undefined ? { accountRef: lead.accountRef } : {}),
       addedBy: m.author,

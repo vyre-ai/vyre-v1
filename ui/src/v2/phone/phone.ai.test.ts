@@ -51,7 +51,7 @@ test('words sent with no AI account stay in the box, and the line has a button t
       const get = data.get.bind(data);
       data.get = (name, input) => (name === "phone.accounts" ? Promise.resolve({ count: 0 }) : get(name, input));
       window.__opened = [];
-      x.mount(document.getElementById("host"), { view: "home", theme: "light", data, now: () => Date.now(), onAction() {}, onOpen: (t) => window.__opened.push(t) });
+      x.mount(document.getElementById("host"), { view: "home", theme: "light", data, now: () => Date.now(), later: (ms, fn) => { const t = setTimeout(fn, ms); return () => clearTimeout(t); }, onAction() {}, onOpen: (t) => window.__opened.push(t) });
     })()`);
     await p.fill('textarea[data-in="draft"]', 'Book the room');
     await p.press('textarea[data-in="draft"]', 'Enter');

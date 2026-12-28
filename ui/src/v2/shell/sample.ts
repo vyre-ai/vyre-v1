@@ -1,5 +1,6 @@
 // The prototype's sample data (next-b PROJ, the Northwind Space), answering every query and action of queries.ts. The shell renders fully from this alone.
 // What a person changes in the sample (an approved ask, a Space switch, an undo) is kept per provider, so two mounts never share it.
+import { createSampleData } from "../room/sample.ts";
 import type { ChatRow } from "./chat-list.ts";
 import type { SampleHelpers, SampleSet } from "../provider/types.ts";
 import type { Agent, Ask, CatchUp, Hit, Project, Screen, SpaceRef } from "./types.ts";
@@ -94,6 +95,12 @@ export const sample: SampleSet = {
   ],
   "shell.search": (i) => hits((i as { q?: string } | undefined)?.q ?? ""),
   "shell.chats": (_i, h) => (st(h).own ? [] : sampleChats()),
+  /* the same chats the project's own page lists in the sample */
+  "shell.inside": async (i) => {
+    const project = String((i as { project: string }).project);
+    const rows = (await createSampleData().data.get("room.threads", { project })) as Array<{ id: string; name: string; status: string; faces: string[] }>;
+    return rows.filter((t) => t.status !== "done").map((t): ChatRow => ({ id: t.id, title: t.name, at: 0, agents: t.faces, people: [], projectId: project }));
+  },
   "shell.old_chats": [],
   "shell.search_old": [],
   "shell.people": { per_s: "Sam Ortiz" },

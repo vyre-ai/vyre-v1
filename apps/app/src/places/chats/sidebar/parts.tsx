@@ -3,6 +3,7 @@
 import { createElement, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { useCannotHover } from "../../../../../../ui/src/Row/rowhover.ts";
 import { Avatar } from "../../../../../../ui/src/Avatar/index.tsx";
 import { RADIUS } from "../../../../../../ui/src/tokens/calm.ts";
 import { Tooltip } from "../../../../../../ui/src/Tooltip/index.tsx";
@@ -237,6 +238,7 @@ export function SectionHead({
   const [over, setOver] = useState(false);
   const [focus, setFocus] = useState(false);
   const hover = { onMouseEnter: () => setOver(true), onMouseLeave: () => setOver(false) };
+  const noHover = useCannotHover();
   return (
     <View testID={`head-${id}`} style={s.head} {...hover}>
       <Pressable
@@ -258,7 +260,7 @@ export function SectionHead({
       <View style={s.grow} />
       {/* the tools are always hit-testable and only drawn on hover, focus or keep: a hidden tool that swallowed no pointer would leave the head under the pointer, so the tool could not be pressed */}
       <View
-        style={[s.tools, { opacity: over || focus || keep ? 1 : 0 }]}
+        style={[s.tools, { opacity: over || focus || keep || noHover ? 1 : 0 }]}
         onFocus={() => setFocus(true)}
         onBlur={() => setFocus(false)}
       >

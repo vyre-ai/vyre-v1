@@ -66,6 +66,7 @@ test("a turn a person's own message started is asked by that person, with the me
   assert.deepEqual(out, {
     kind: "message",
     routine: false,
+    goalWake: "",
     askedBy: { person: PERSON, messageIds: ["msg_a"], at: 5000 },
   });
   assert.deepEqual(contractErrors("engine.turn.asked_by", "out", out), []);
@@ -264,7 +265,7 @@ test("a pressed answer is nobody's order, and names who answered", () => {
   press(h, "msg_p", 1);
   run(h, { kind: "message", messageId: "msg_p", from: PERSON });
   const out = H["engine.turn.asked_by"](agentCtx(h), {});
-  assert.deepEqual(out, { kind: "message", routine: false, answeredBy: PERSON });
+  assert.deepEqual(out, { kind: "message", routine: false, goalWake: "", answeredBy: PERSON });
   assert.deepEqual(contractErrors("engine.turn.asked_by", "out", out), []);
 });
 

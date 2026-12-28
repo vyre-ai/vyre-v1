@@ -50,6 +50,7 @@ import {
   closeNoAccountTasks,
   engineHost,
   ensureRuntime,
+  ASKER_OUT,
   openAs,
   recoverStale,
   wakeHeld,
@@ -357,7 +358,14 @@ export const consumers = keptWhileStopping({
       return onWaitEnded(
         ctx,
         engine,
-        waitChat(host, (threadId, personId) => openAs(ctx, threadId, personId)),
+        {
+          ...waitChat(host, (threadId, personId) => openAs(ctx, threadId, personId)),
+          tellShutOut: async (threadId, personId) => {
+            if (host.readsChat?.([personId], { type: "thread", id: threadId }) !== false) return false;
+            await host.call("chat.rule_line", { threadId, body: ASKER_OUT });
+            return true;
+          },
+        },
         event,
       );
     },
@@ -499,7 +507,7 @@ export const consumers = keptWhileStopping({
   },
   /** A goal's lead is due a turn in the goal chat, or a paused goal goes on (handlers/goal-wake.ts). */
   "engine.goal_wake": {
-    on: ["goal.woken", "goal.resumed"],
+    on: ["goal.woken", "goal.resumed", "goal.reported", "goal.status_changed", "goal.updated"],
     run: async (ctx: EngineCtx, event: Parameters<typeof onGoalEvent>[3]): Promise<string[]> => {
       const engine = await ensureRuntime(ctx);
       const host = engineHost();
@@ -731,7 +739,7 @@ export const consumers = keptWhileStopping({
       }
       try {
         await openAs(ctx, threadId, person);
-        engine.wake(threadId, agentId, { about: `answer:${p.taskId}`, answers: p.taskId });
+        engine.wake(threadId, agentId, { about: `answer:${p.taskId}`, answers: p.taskId, from: p.actingFor?.startsWith("usr_") ? p.actingFor : "" });
       } catch (e) {
         host.log?.("the agent was not woken after its held call was answered", {
           taskId: p.taskId,
@@ -872,7 +880,7 @@ export const consumers = keptWhileStopping({
       }
       try {
         await openAs(ctx, p.threadId, p.actingFor);
-        engine.wake(p.threadId, p.agentId, { about: `review:${p.requestId}` });
+        engine.wake(p.threadId, p.agentId, { about: `review:${p.requestId}`, from: p.actingFor });
       } catch (e) {
         host.log?.("the agent was not woken after the file was reviewed", {
           requestId: p.requestId,

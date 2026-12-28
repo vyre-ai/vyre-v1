@@ -5,6 +5,7 @@
 //   chat.recent / chat.composer.suggest                      the sidebar and the @ # / tables, built from chat rows only
 //   chat.open_tab                                            an agent opens a side tab for the person it acts for and leaves a line
 // Private chats and Ask panes (enc=2) hold what the device gave the server: edit stores the new text as given, reads return it as stored, and Recent shows no preview of it.
+import { withoutKeys } from "./pasted.ts";
 import { unusedFirstThreads } from "./home-channel.ts";
 import { orderedBy } from "./home-order.ts";
 import { FOR_AGENT } from "./post.ts";
@@ -173,16 +174,17 @@ export async function edit(ctx: ChatCtx, input: { threadId: string; messageId: s
   const enc = encOf(ctx.db, t);
   if (input.body === m.body) return { message: messageOut(m, enc, askerOf(ctx)) };
   if ((await heldAmong(ctx, [threadHoldItem(ctx, t.id)])).held.size > 0) onHold(ctx, "message", "edited"); // an edit writes over the old words, and nothing keeps them
+  const body = await withoutKeys(ctx, input.body);
   const now = ctx.now();
   if (ctx.principal.kind === "person") ctx.db.run("INSERT INTO chat_message_past (message, body) VALUES (?, ?)", m.id, m.body);
   ctx.db.run(
     "UPDATE chat_message SET body = ?, editedAt = ?, version = version + 1, updated_at = ? WHERE id = ?",
-    input.body,
+    body,
     now,
     now,
     m.id,
   );
-  followWords(ctx, m, input.body);
+  followWords(ctx, m, body);
   ctx.emit("message.edited", t.id, { messageId: m.id, threadId: t.id });
   return { message: messageOut(messageBy(ctx.db, m.id)!, enc, askerOf(ctx)) };
 }

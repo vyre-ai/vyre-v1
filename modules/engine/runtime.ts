@@ -26,6 +26,7 @@ import type {
 } from "../../agent/src/turn-engine/types.ts";
 import { open } from "./handlers/control.ts";
 import { PROVIDER_DEFAULT_WORDS } from "./handlers/extra/config.ts";
+import { noteSpeed } from "./handlers/figures.ts";
 import { BRIDGE_PREFIX, bindBridge, createBridge } from "./handlers/bridge.ts";
 import { shellReachesInternet } from "./shell-internet.ts";
 import { screenAnswer, settleAnswer } from "./answer-audience.ts";
@@ -86,9 +87,11 @@ import { capabilitySkills, createContextBuilder, runningLine, takeHandoff, withT
 import { withTranscript } from "./transcript.ts";
 import { withNativeSkills } from "./skills-native.ts";
 import { getDigest, maybeRefreshDigest } from "./room-digest.ts";
-import { withGoalFolder } from "./goal-folder.ts";
+import { withGoalFolder, type GoalFolderDeps } from "./goal-folder.ts";
+import { withChatFolder } from "./chat-folder.ts";
 import { createRoller } from "./rollover.ts";
 import { forgetPlacement, placementOf } from "./placement-cache.ts";
+import { folderOfChat } from "./folder-chat.ts";
 import { noModelWords } from "./model-fallback.ts";
 import { linkReply } from "./handlers/extra/reply-info.ts";
 import { costOf, isPlan, resolveLocalBase, unlistedMicros } from "./turn-cost.ts";
@@ -155,6 +158,7 @@ import {
   mintId,
 } from "./projections.ts";
 import type { Db, EngineCtx } from "./projections.ts";
+import { goalWakeOf } from "./handlers/goal-line.ts";
 
 export interface EngineHostSeam {
   /** 'host:<space>' for the lease. */
@@ -1111,12 +1115,56 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
     });
     return r.status === "ok" ? r.output : {};
   }, async (agentId, asker) => ((await h.call("agents.get", { agentId }, asker)) as { agent: { toolsAllowed?: string[]; toolsDenied?: string[] } }).agent);
+  // what a synced folder (a goal's, or the chat's own) needs: read as the asker (the read gate holds), written as the agent acting for the asker
+  const folderDir = host.sandbox?.dataDir ?? host.dataDir;
+  const folderDeps: GoalFolderDeps | null = folderDir
+    ? {
+        workOf: (spec) => workFolder(folderDir, spec.asker, spec.threadId, spec.agent.id),
+        terminal: (spec) =>
+          !!host.openSession || spec.account?.driver === "claude_code" || spec.account?.driver === "codex",
+        read: (cap, input, asker) => h.call(cap, input, asker),
+        ...(h.putToSlot ? { put: h.putToSlot } : {}),
+        say: (t, data) => noteLine(t.agentId, t.asker, t.threadId, data),
+        act: async (cap, input, who) => {
+          if (!h.invoke || !h.space) return h.call(cap, input, who.asker);
+          const r = await h.invoke(cap, input, {
+            space: h.space,
+            principal: { kind: "agent", id: who.agentId },
+            actingFor: who.asker,
+            origin: "engine",
+          });
+          if (r.status !== "ok")
+            throw Object.assign(new Error(`${cap} was held for approval`), {
+              code: "permission.on_hold",
+              taskId: r.taskId,
+            });
+          return r.output;
+        },
+        ...(h.log ? { log: h.log } : {}),
+      }
+    : null;
+  // a chat with a folder of its own works in it (chat-folder.ts). Around the server's opener only: a turn on a person's computer is opened there
+  // a turn's Rewind point waits here until the chat's folder is copied in: taken earlier it holds none of the files, and going back would empty the folder
+  const points = new Map<string, () => Promise<void>>();
+  const serverOpen = folderDeps
+    ? withChatFolder(
+        baseOpen,
+        folderDeps,
+        async (asker) => (await engineAccessFor(h.call, asker)).where === "own",
+        async (input) => {
+          const take = points.get(input.turnId);
+          points.delete(input.turnId);
+          await take?.();
+        },
+      )
+    : baseOpen;
   const bareOpen =
     host.session && h.nodes && !host.openSession
-      ? routed(baseOpen, {
+      ? routed(serverOpen, {
           call: h.call,
           relay: h.nodes,
           nodeOpener,
+          folderOf: folderOfChat(h.call),
           db: ctx.db,
           now: now0,
           spaceName,
@@ -1142,7 +1190,7 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
               ...(phase === "result" ? { ok: true } : {}),
             }),
         })
-      : baseOpen;
+      : serverOpen;
   // the Space's AI rule, at the last moment, wrapped once around the one opener: a chat, a background job, a step and a summary all pass it
   const openSession = withSpaceRule(withStop(withAgentLimit(bareOpen, h.call), stop), {
     rule: () => readRule(ctx.db as never),
@@ -1186,34 +1234,8 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
     const p = await placementNow(spec.threadId, spec.agent.id, spec.asker);
     return p === "device" ? "on the asker's own computer" : p === "host" ? "on the Space's server" : undefined;
   };
-  // a goal's Files folder as goal/ in a terminal engine's work folder (goal-folder.ts): read as the asker (the read gate holds), written as the agent acting for the asker
-  const goalFolder = (o: OpenSession): OpenSession =>
-    skillsDir
-      ? withGoalFolder(o, {
-          workOf: (spec) => workFolder(skillsDir, spec.asker, spec.threadId, spec.agent.id),
-          terminal: (spec) =>
-            !!host.openSession || spec.account?.driver === "claude_code" || spec.account?.driver === "codex",
-          read: (cap, input, asker) => h.call(cap, input, asker),
-          ...(h.putToSlot ? { put: h.putToSlot } : {}),
-          say: (t, data) => noteLine(t.agentId, t.asker, t.threadId, data),
-          act: async (cap, input, who) => {
-            if (!h.invoke || !h.space) return h.call(cap, input, who.asker);
-            const r = await h.invoke(cap, input, {
-              space: h.space,
-              principal: { kind: "agent", id: who.agentId },
-              actingFor: who.asker,
-              origin: "engine",
-            });
-            if (r.status !== "ok")
-              throw Object.assign(new Error(`${cap} was held for approval`), {
-                code: "permission.on_hold",
-                taskId: r.taskId,
-              });
-            return r.output;
-          },
-          ...(h.log ? { log: h.log } : {}),
-        })
-      : o;
+  // a goal's Files folder as goal/ in a terminal engine's work folder (goal-folder.ts)
+  const goalFolder = (o: OpenSession): OpenSession => (folderDeps ? withGoalFolder(o, folderDeps) : o);
   let stopping = false; // from here a turn whose session ends was cut by the stop, not finished (turn-engine stopping)
   closeOpener = opener
     ? async () => {
@@ -1268,6 +1290,7 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
             : {}),
           licenseLine: (threadId, at) => sayLicense(h.call, threadId, at),
           now,
+          ...(live ? { soFar: live.soFar } : {}),
           outbox: sqlReplyOutbox(ctx.db, now),
           stream: (e) => {
             if (e.kind === "final" && e.messageId) linkPosted(e);
@@ -1421,15 +1444,20 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
               // a point only where a rewind can be offered: a chat with an agent (not a crew, task, helper or one-shot thread), and a turn that runs on this server. A turn on the person's own computer takes none
               // (the folder it works in is not here): the card says so.
               if (!pointWanted(i.threadKind, await placementNow(i.threadId, i.agentId, i.asker))) return;
-              await checkpointTurn({
-                dataDir: h.dataDir!,
-                person: i.asker,
-                thread: i.threadId,
-                agent: i.agentId,
-                turnId: i.turnId,
-                ...(i.messageId ? { messageId: i.messageId } : {}),
-                now: Date.now(),
-              });
+              const take = async (): Promise<void> =>
+                void (await checkpointTurn({
+                  dataDir: h.dataDir!,
+                  person: i.asker,
+                  thread: i.threadId,
+                  agent: i.agentId,
+                  turnId: i.turnId,
+                  ...(i.messageId ? { messageId: i.messageId } : {}),
+                  now: now(),
+                }));
+              if (!folderDeps) return take();
+              points.set(i.turnId, take);
+              // a turn that never reaches its engine leaves its entry: the oldest goes
+              if (points.size > 500) points.delete(points.keys().next().value as string);
             },
           }
         : {}),
@@ -1564,6 +1592,7 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
         return meter(h, turn, account);
       },
       onLimits: (account, reading) => recordAccountLimits(ctx.db, account.ref, reading, now()),
+      onSpeed: (turn, write) => noteSpeed(ctx.db, turn.id, write),
       // the answer check (gap 6): an answer built on something not everyone in the chat may open goes to the asker privately
       ...(h.mayAll
         ? {
@@ -1635,6 +1664,10 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
         if (asker === undefined) throw e;
         return h.call("engine.turn.record", input);
       });
+    const goalWakeIn = (threadId: string, agentId: string, qseq?: number): { goalWake?: string } => {
+      const goalWake = goalWakeOf(ctx.db, threadId, agentId, qseq);
+      return goalWake === undefined ? {} : { goalWake };
+    };
     // every turn is also a node of the Run tree (node-mirror.ts); it never holds a turn up
     const report = (
       turnId: string,
@@ -1683,6 +1716,8 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
         ...(ev.type === "turn.cancelled" && typeof ev.reason === "string" ? { reason: ev.reason } : {}),
         // who stopped it travels with it: the turn's record names them (engine.turn.get), as the chat's stopped line does
         ...(ev.type === "turn.cancelled" && ev.stoppedBy ? { stoppedBy: ev.stoppedBy } : {}),
+        // read now, before the agent's next turn can begin: the end of this one counts only for the goal wake-up it belongs to
+        ...(phase === "completed" || phase === "failed" ? goalWakeIn(turn.threadId, turn.agentId, turn.qseq) : {}),
       };
       if (phase === "completed" || phase === "failed" || phase === "cancelled") holdOff(turn.threadId, turn.agentId);
       void mirror.turn(turn, phase, {
@@ -1861,6 +1896,7 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
             qseq: ev.qseq ?? 0,
             ...(ev.asker ? { asker: ev.asker } : {}),
             code: ev.code,
+            ...goalWakeIn(ev.threadId, ev.agentId, ev.qseq),
           },
           ev.asker,
         ).catch((err: unknown) =>
@@ -2182,7 +2218,7 @@ export function lostTurnId(
  */
 async function admission(
   h: EngineHostSeam,
-  q: { threadId: string; agentId: string; asker: string },
+  q: { threadId: string; agentId: string; asker: string; wake?: string },
 ): Promise<{ code: string; message: string } | null> {
   type Status = { status?: string; reason?: string };
   const statusFor = async (person: string): Promise<Status> =>
@@ -2215,8 +2251,32 @@ async function admission(
     return { code: "agent_owner_left", message: "This agent is paused, the person it belonged to has left." };
   return status.status === "paused"
     ? { code: "agent_paused", message: status.reason ?? "This agent is paused." }
-    : null;
+    : q.wake === undefined
+      ? null
+      : shutOut(h, { threadId: q.threadId, asker: q.asker, wake: q.wake });
 }
+
+/**
+ * Work that goes on by itself (after a wait, a helper, an answer) reads the chat as the person it is for. When they may not open it any more it does not go on. Handed-over work and goals are let through:
+ * who a task is for need not be in the chat it is done in, and both ask in their own way before they wake an agent.
+ */
+async function shutOut(h: EngineHostSeam, q: { threadId: string; asker: string; wake: string }): Promise<{ code: string; message: string } | null> {
+  if (/^(task|goal|job):/.test(q.wake)) return null;
+  try {
+    await h.call("threads.get", { threadId: q.threadId }, q.asker);
+    return null;
+  } catch (e) {
+    const code = String((e as { error?: { code?: string } } | null)?.error?.code ?? "");
+    if (code !== "validation.not_found" && !code.startsWith("permission."))
+      return { code: "agent_unchecked", message: "Vyre could not check this chat just now, so the turn did not run. Send the message again in a moment." };
+  }
+  // the chat of a task is open to those who work on it; the person it is done for may be somebody else
+  const own = (await h.call("threads.get", { threadId: q.threadId }).catch(() => null)) as { thread?: { scopeType?: string } } | null;
+  return own?.thread?.scopeType === "task" ? null : { code: "asker_out", message: ASKER_OUT };
+}
+
+/** Said in the chat, and on the turn, when work does not go on because its person is not in the chat any more. */
+export const ASKER_OUT = "The agent did not go on, because the person who asked for this can no longer open this chat.";
 
 type MovedBy = { id: string; kind: string; actingFor?: string };
 
@@ -2251,7 +2311,7 @@ export async function wakeAfterUnblock(ctx: EngineCtx, taskId: string, by?: Move
   await open(ctx, row.thread_id, asPerson(ctx.db, row.thread_id, asker));
   // a yes to a paid key starts what waited for it, each once; with nothing waiting the agent is woken to carry on
   if (!row.paid_ref || engine.releaseHeld(row.thread_id, { agentId: row.agent_id }) === 0)
-    engine.wake(row.thread_id, row.agent_id, { about: helloOwed(ctx.db, row.thread_id, row.agent_id) ? HELLO : `unblock:${taskId}` });
+    engine.wake(row.thread_id, row.agent_id, { about: helloOwed(ctx.db, row.thread_id, row.agent_id) ? HELLO : `unblock:${taskId}`, from: asker });
   return true;
 }
 

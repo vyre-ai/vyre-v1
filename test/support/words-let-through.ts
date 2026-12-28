@@ -90,7 +90,7 @@ const BY_MODULE: Record<string, string> = {
   threads: "agent.configure agent.create agent_settings.set continue_from invite_guest start",
   tv: "code pair",
   twilio: "a2p.attach_number a2p.create_brand a2p.create_campaign call.create call.update number.buy number.configure number.release receive_webhook recording.delete recording.start recording.stop sms.send twiml_app.ensure",
-  vault: "connect connect_card.submit fill folders.update inject_env item.put item.rotate_field item.update key_used policy.set request requests.decline requests.fulfil share site_rules.set use watch_run",
+  vault: "connect connect_card.submit fill folders.update inject_env item.put item.rotate_field item.update key_used letter_logins.save policy.set request requests.decline requests.fulfil share site_rules.set use watch_run",
   watchdog: "rules.add",
   webhooks: "create update",
   zoom: "meetings.create meetings.update receive_webhook",

@@ -21,7 +21,7 @@ test("sent while it works: the message says who reads it next, with Now and Edit
   const got = await working();
   assert.equal(q(got.room, "rm-waits").length, 1);
   assert.match(textOf(q(got.room, "rm-waits")[0]!), /^\S+ reads this next/);
-  assert.equal(acts(got.room, "queued-now").length, 1);
+  assert.equal(textOf(acts(got.room, "queued-now")[0]!), "Send now");
   assert.equal(acts(got.room, "queued-edit").length, 1);
 });
 

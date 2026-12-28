@@ -283,3 +283,15 @@ export const spaceUses = t.obj(
   },
   { description: "What a Space AI account may pay for" },
 );
+
+// one step of a reply (lib/turn-steps.ts): the same object a screen is sent while the agent works
+export const turnStepFields = {
+  id: t.str(),
+  at: t.opt(t.ts()),
+  ms: t.opt(t.int({ minimum: 0 })),
+  say: t.str({ examples: ["Read a page"] }),
+  state: t.enm("running", "done", "failed", "waiting", "stopped"),
+  kind: t.enm("tool", "words", "you"),
+  more: t.opt(t.str()),
+  by: t.opt(t.obj({ name: t.str() })),
+};

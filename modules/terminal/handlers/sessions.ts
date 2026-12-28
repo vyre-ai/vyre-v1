@@ -9,6 +9,7 @@ import type { EdgeKey } from "../edge.ts";
 import { armLineWatch, disarmLineWatch, NEEDLE_MAX } from "../line-watch.ts";
 import { DEFAULT_TAIL, keepCmdLog, listCmdLogs, readCmdLog } from "../cmdlog.ts";
 import { signinQuestion } from "../../../lib/signin-card.ts";
+import { inBackground, movedTo } from "../../../lib/moved-commands.ts";
 import { randomHex } from "../../../kernel/src/log/hash.ts";
 import { hmac } from "../../../kernel/src/seal/wire.ts";
 import { STOPPED_LINE } from "../stop-line.ts";
@@ -2156,6 +2157,7 @@ export async function run(ctx: TermCtx, a: RunInput) {
           agentId: ctx.principal.id,
           ...(ctx.thread !== undefined ? { threadId: ctx.thread } : {}),
           ...(ctx.run !== undefined ? { runId: ctx.run } : {}),
+          ...(ctx.trace.parent !== undefined ? { span: ctx.trace.parent } : {}),
         }
       : null;
   const exec = (filled: unknown): Promise<string> => {
@@ -3023,23 +3025,26 @@ interface Mark {
   agentId?: string;
   threadId?: string;
   runId?: string;
+  /** The mark of the call that started it: a command moved to the background is found by it (lib/moved-commands.ts). */
+  span?: string;
 }
 const inflight = new Set<Mark>();
 
 /**
  * A turn was stopped (turn.cancelled: its agent and thread; run.stopped: its run): the commands it started are interrupted now, so the next command finds a shell at its prompt instead of
- * waiting behind them (release gate, 12 Nov). Returns how many were interrupted.
+ * waiting behind them (release gate, 12 Nov). Returns how many were interrupted. `spareBackground`: a turn that was cut for a message, not stopped: a command that goes on by itself has a row of its own and stays.
  */
-export function stopRuns(match: { agentId?: string; threadId?: string; runId?: string; at?: number }): number {
+export function stopRuns(match: { agentId?: string; threadId?: string; runId?: string; at?: number; spareBackground?: boolean }): number {
   let n = 0;
   for (const x of inflight) {
     // asked for after the cancel was committed: a later turn's command (each chat's queue is serial, so a turn's cancel commits before a later turn's command starts), never stopped by it (X1)
     if (match.at !== undefined && x.startedAt > match.at) continue;
-    const byRun = match.runId !== undefined && x.runId === match.runId;
+    const byRun = match.runId !== undefined && (x.runId === match.runId || movedTo(x.span) === match.runId);
     const byTurn =
       match.threadId !== undefined &&
       x.threadId === match.threadId &&
-      (match.agentId === undefined || x.agentId === match.agentId);
+      (match.agentId === undefined || x.agentId === match.agentId) &&
+      !(match.spareBackground === true && inBackground(x));
     if ((byRun || byTurn) && !x.ac.signal.aborted) {
       x.ac.abort();
       n++;

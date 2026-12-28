@@ -13,6 +13,8 @@
 // instructions>", so `/compact <what to keep>` sent as a user message on stdin compacts with those instructions; `--resume <id>` of a session that is not there says "No conversation found with session ID: <id>".
 // With partial messages on, the text of a message arrives twice: as deltas and again in its `assistant` line. The deltas are the ones passed on; the whole message only fills in when no delta
 // was seen for it (an older CLI, or partial messages off).
+import { realClock } from "../../../../kernel/src/clock/index.ts";
+import { timed } from "../../speed.ts";
 import { builtinNames } from "../../tools/builtins.ts";
 import { testLines } from "./test-lines.ts";
 import { arr, num, obj, parseLine, str } from "./json.ts";
@@ -104,7 +106,10 @@ export function limitsOf(info: Json | null): CliEvent[] {
   ];
 }
 
-export function createClaudeDecoder(): CliDecoder {
+/** `tick` is a monotonic clock in ms, for timing what the model writes. */
+export function createClaudeDecoder(tick: () => number = () => realClock.monotonic?.() ?? realClock.now()): CliDecoder {
+  /** When the main agent's request now streaming began. */
+  let writingSince: number | null = null;
   const streamed = new Set<string>();
   const called = new Set<string>();
   /** The calls that start a subagent (Agent, Task): their result is the subagent's answer, and the lines that carry them as `parent` are the subagent's own work. */
@@ -121,6 +126,13 @@ export function createClaudeDecoder(): CliDecoder {
   const words = (message: string, text: string): string => {
     const apart = wroteIn !== "" && message !== wroteIn && !/^\s/.test(text);
     wroteIn = message;
+    return apart ? `\n\n${text}` : text;
+  };
+  /** The block the last thought came from: the next block is a paragraph of its own, so two summaries never run into one word. */
+  let thoughtIn = "";
+  const thought = (block: string, text: string): string => {
+    const apart = thoughtIn !== "" && block !== thoughtIn && !/^\s/.test(text);
+    thoughtIn = block;
     return apart ? `\n\n${text}` : text;
   };
   let sid = "";
@@ -161,6 +173,7 @@ export function createClaudeDecoder(): CliDecoder {
         if (parent !== "") return [];
         const m = obj(ev["message"]);
         current = str(m?.["id"]);
+        writingSince = tick();
         return [];
       }
       case "content_block_start": {
@@ -191,9 +204,15 @@ export function createClaudeDecoder(): CliDecoder {
         }
         if (t === "thinking_delta" && str(d["thinking"]) !== "") {
           streamed.add(current);
-          return [{ type: "thinking", text: str(d["thinking"]) }];
+          return [{ type: "thinking", text: thought(`${current}:${String(ev["index"])}`, str(d["thinking"])) }];
         }
         return [];
+      }
+      case "message_delta": {
+        if (parent !== "" || writingSince === null) return [];
+        const speed = timed(num(obj(ev["usage"])?.["output_tokens"]), tick() - writingSince);
+        writingSince = null;
+        return speed ? [{ type: "speed", ...speed }] : [];
       }
       default:
         return [];
@@ -255,7 +274,7 @@ export function createClaudeDecoder(): CliDecoder {
         sawText = true;
         out.push({ type: "text", text: words(id, str(b["text"])) });
       } else if (t === "thinking" && str(b["thinking"]) !== "" && !streamed.has(id))
-        out.push({ type: "thinking", text: str(b["thinking"]) });
+        out.push({ type: "thinking", text: thought(`${id}:${out.length}`, str(b["thinking"])) });
       else if (t === "tool_use" && str(b["id"]) !== "") {
         if (/^(Agent|Task)$/.test(str(b["name"]))) subagents.add(str(b["id"]));
         if (!called.has(str(b["id"]))) {
@@ -472,6 +491,7 @@ export function createClaudeDecoder(): CliDecoder {
     subagents.clear();
     perMessage.clear();
     current = "";
+    thoughtIn = "";
     wroteIn = ""; // a warm engine's next turn is a new reply: its first words follow no earlier words
     sawText = false;
     lastContext = 0;
@@ -609,7 +629,11 @@ export const claudeCode: CliAdapter = {
   models: MODELS,
   systemFlag: true,
   // Claude Code would publish a page to claude.ai, outside the team: artifact_publish is the one way here
-  env: () => ({ CLAUDE_CODE_DISABLE_ARTIFACT: "1" }),
+  // In a person's folder no setting source is loaded (see command), which also drops the CLAUDE.md of added folders unless this asks for them. CHECKED with the real 2.1.358.
+  env: (foreign) => ({
+    CLAUDE_CODE_DISABLE_ARTIFACT: "1",
+    ...(foreign ? { CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD: "1" } : {}),
+  }),
   command(o: CommandOptions) {
     if (o.lean === true) return claudeLean(o);
     const tools = o.noTools !== true;
@@ -640,6 +664,8 @@ export const claudeCode: CliAdapter = {
       "--replay-user-messages",
       ...(tools ? ["--mcp-config", mcpConfigJson(o.mcpUrl, o.mcpStdio, o.plugins)] : []),
       "--strict-mcp-config",
+      // A person's folder can carry .claude/settings.json that sends the sign-in to another server or runs a command, and `-p` obeys it without asking whether the folder is trusted.
+      ...(o.foreign ? ["--setting-sources", ""] : []),
       // the hooks layer reaches the CLI's own built-in tools and subagents (hooks-config.ts)
       "--settings",
       claudeSettings(tools ? o.mcpStdio : null),
@@ -665,5 +691,5 @@ export const claudeCode: CliAdapter = {
     const k = keep.replace(/\s+/g, " ").trim();
     return k === "" ? "/compact" : `/compact ${k}`;
   },
-  decoder: createClaudeDecoder,
+  decoder: () => createClaudeDecoder(),
 };

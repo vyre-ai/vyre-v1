@@ -13,7 +13,7 @@ import type { EventEnvelope } from "../../../packages/contracts/src/envelope.ts"
 import type { CapabilityDef } from "../../../packages/contracts/src/types.ts";
 import { pointer } from "../routes/resource.ts";
 import { isHostOwnService } from "../../../lib/trust.ts";
-import { FRESH_STUCK, LEFT_ASK } from "../../../lib/agent-home.ts";
+import { FOLDER_ASK, FRESH_STUCK, LEFT_ASK } from "../../../lib/agent-home.ts";
 import { runHome, taskHome, taskMove, tasksToPlace } from "./task-home.ts";
 import type { TaskPlaces } from "./task-home.ts";
 import { isRecordFolder, markOf, moveRefused, staysPut } from "./closed-moves.ts";
@@ -292,13 +292,13 @@ export function announcementVis(
 
 /**
  * What the server tells a person about their own routine (modules/agents/routine-handed.ts, routine-told.ts) carries its name and words. A routine is its owner's alone, so the item is too: nobody else reads it, not
- * the owner of the Space and not after it is over. The same for a question about an agent that was shared by name and lost its person (left-behind.ts): it carries the agent's name. And for the word to the owner that a fresh start is stuck (handlers/fresh-start-stuck.ts). Only the server's own items count: anybody else who names a routine as the source makes an ordinary task.
+ * the owner of the Space and not after it is over. The same for a question about an agent that was shared by name and lost its person (left-behind.ts): it carries the agent's name. And for the word to the owner that a fresh start is stuck (handlers/fresh-start-stuck.ts), and for the question whether goals that share a folder get their own (modules/goals/handlers/shared-folder.ts). Only the server's own items count: anybody else who names a routine as the source makes an ordinary task.
  */
 function ownItemFor(a: RegisterArgs, payload: unknown): string | undefined {
   const about = pointer(payload, "/source/id");
   const person = pointer(payload, "/assigned/id");
   return isHostOwnService(a.principal) &&
-    typeof about === "string" && (about.startsWith("rtn_") || about.startsWith(LEFT_ASK) || about.startsWith(FRESH_STUCK)) &&
+    typeof about === "string" && (about.startsWith("rtn_") || about.startsWith(LEFT_ASK) || about.startsWith(FRESH_STUCK) || about.startsWith(FOLDER_ASK)) &&
     pointer(payload, "/assigned/kind") === "person" && typeof person === "string"
     ? person
     : undefined;

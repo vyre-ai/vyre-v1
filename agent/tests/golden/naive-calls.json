@@ -4038,6 +4038,9 @@
   "network_servers": {},
   "network_status": {},
   "notes_create": {},
+  "notes_delete": {
+    "noteId": "nte_a1b2c3"
+  },
   "notes_get": {
     "noteId": "nte_a1b2c3"
   },
@@ -4049,8 +4052,26 @@
     "noteId": "nte_a1b2c3",
     "pinned": false
   },
+  "notes_restore": {
+    "noteId": "nte_a1b2c3"
+  },
   "notes_search": {
     "q": "quarterly plan"
+  },
+  "notes_set_owner": {
+    "noteId": "nte_a1b2c3",
+    "personId": "usr_a1b2c3"
+  },
+  "notes_share": {
+    "noteId": "nte_a1b2c3"
+  },
+  "notes_to_record": {
+    "noteId": "nte_a1b2c3",
+    "type": "contact",
+    "fields": {}
+  },
+  "notes_to_task": {
+    "noteId": "nte_a1b2c3"
   },
   "notes_update": {
     "noteId": "nte_a1b2c3"
@@ -6314,6 +6335,9 @@
   "vault_items_list": {},
   "vault_items_match": {
     "url": "https://acme.test/plan"
+  },
+  "vault_letter_logins_save": {
+    "messageId": "eml_a1b2c3"
   },
   "vault_login_check": {
     "url": "https://acme.test/plan",

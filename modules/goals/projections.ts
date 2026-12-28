@@ -1,5 +1,6 @@
 // Goals projections: the goal row and its side tables (migrations/0001_goals.sql), time in the owner's zone, the wake-up queue, activity, and the rules every handler shares.
 // Every statement names only goals_* tables (ctx.db refuses anything else, ARCH B2).
+import { together } from "../../lib/together.ts";
 import { readFileSync } from "node:fs";
 import { fail } from "../../host/src/routes/errors.ts";
 import { makeId } from "../../packages/contracts/src/ids.ts";
@@ -155,6 +156,7 @@ export interface GoalsCtx {
     action: { perm: string | null; level: string },
     resource: { type: string; id: string | null },
   ): { effect: string };
+  log?: { warn(message: string, about?: Record<string, unknown>): void };
 }
 
 export const LIVE: ReadonlySet<Status> = new Set<Status>(["planning", "active", "waiting", "stuck"]);
@@ -198,6 +200,7 @@ const SCHEMA = [
   "0007_source_by.sql",
   "0008_source_version.sql",
   "0009_paused_by.sql",
+  "0012_shared_folder.sql",
 ]
   .map((f) => readFileSync(new URL(`./migrations/${f}`, import.meta.url), "utf8"))
   .join("\n")
@@ -215,6 +218,7 @@ export function ensure(db: Db): void {
     db.all("SELECT goal_id FROM goals_criterion WHERE goal_id = ?", "probe");
     db.all("SELECT goal_id FROM goals_board WHERE goal_id = ?", "probe");
     db.all("SELECT goal_id FROM goals_reading_entered WHERE goal_id = ?", "probe");
+    db.all("SELECT goal_id FROM goals_folder_move WHERE goal_id = ?", "probe");
   } catch {
     for (const s of SCHEMA) db.run(s);
   }
@@ -962,11 +966,11 @@ export function queueWake(
     );
     return wakeById(ctx.db, held.id);
   }
-  // a check-in that falls due while one is out with the lead (a sign-in just started a held one) is that one: the owner gets one report. One that got no answer for long enough is retried, not covered here
+  // a check-in that falls due while one is out with the lead (a sign-in just started a held one) is that one: the owner gets one report. A wake-up for something else that the lead already took is not: its answer may know nothing of a check-in, so that one is asked on its own. One that got no answer for long enough is retried, not covered here
   const out =
     reason === "checkin"
       ? (ctx.db.all(
-          "SELECT * FROM goals_wake WHERE goal_id = ? AND state IN ('sent', 'claimed') AND sent_at >= ? ORDER BY sent_at LIMIT 1",
+          "SELECT * FROM goals_wake WHERE goal_id = ? AND (state = 'sent' OR (state = 'claimed' AND (',' || reason || ',') LIKE '%,checkin,%')) AND sent_at >= ? ORDER BY sent_at LIMIT 1",
           g.id,
           now - UNANSWERED_MS,
         )[0] as Raw | undefined)
@@ -1026,6 +1030,14 @@ export function queueWake(
     now,
   );
   return wakeById(ctx.db, id);
+}
+
+/** This try of a wake-up is over without an answer: the goal keeps its reasons and asks again when it may. Safe to do twice. */
+export function putBack(ctx: Pick<GoalsCtx, "db" | "now">, g: Goal, w: Wake): void {
+  together(ctx, () => {
+    ctx.db.run("UPDATE goals_wake SET state = 'dropped' WHERE id = ?", w.id);
+    queueWake(ctx, g, w.reason, w.detail, `cutoff:${w.id}:${w.attempt}`);
+  });
 }
 export const freshKey = (prefix: string): string => `${prefix}:${rand()}`;
 

@@ -31,6 +31,7 @@ test("a surface in the signed-in app can open the voice key sheet", async () => 
       assistant: { id: "agt_1", name: "Assistant" },
       call: async (cap: string) => (cap === "talk.status" ? { on: true, source: "none", spaceOn: false, mayManage: true, providers: [] } : {}),
       openUrl() {},
+      clock: () => ({ now: 0 }),
       open() {},
     } as unknown as ShellRuntime;
     const r = createRoot();
@@ -72,6 +73,7 @@ test("opening the new app keeps the computer's time zone for a person who never 
         return {};
       },
       openUrl() {},
+      clock: () => ({ now: 0 }),
       open() {},
     } as unknown as ShellRuntime;
     const r = createRoot();

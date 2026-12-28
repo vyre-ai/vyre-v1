@@ -1,7 +1,7 @@
 // An agent that was shared only with people by name, whose person left, and that nobody of those people could change. It pauses. The Space's owner reads its name and chooses: one of those people, or
 // delete it. They never see what is in it, and can give it to nobody else, or one press would open everything the person who left kept there. Who they choose is asked first: nothing opens before their yes.
 // The table says what is wanted; followLeft makes it so and is safe to repeat. Every press is checked against who is here and who was named at that moment, never against the words on the item.
-import { itemOnce } from "./item-once.ts";
+import { itemOnce } from "../../lib/item-once.ts";
 import { LEFT_ASK } from "../../lib/agent-home.ts";
 import { visibleText } from "../../lib/visible-text.ts";
 import { retire } from "./handlers/crud.ts";

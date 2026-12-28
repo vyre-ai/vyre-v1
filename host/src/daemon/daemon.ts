@@ -32,7 +32,7 @@ import { handOnLeftAutomations } from "./left-automations.ts";
 import { settleRegistration } from "../gateway/settle.ts";
 import { ownsSubject } from "./own-subject.ts";
 import { automationOwnerOf, savedAutomation } from "./saved-automation.ts";
-import { goalHeld, landsOn } from "./lands-on.ts";
+import { goalHeld, goalOpeners, landsOn } from "./lands-on.ts";
 import { mayMean } from "../../../lib/person-handle.ts";
 import { isExportItself, waitForQuiet } from "./export-quiet.ts";
 import { createChoiceSource } from "./forms-choices.ts";
@@ -502,7 +502,7 @@ import type { ChromeBridge } from "../bridge/chrome.ts";
 import { coerceQuery } from "./query.ts";
 import type { PropSchema } from "./query.ts";
 import { openDb, readLogMeta } from "./sqlite.ts";
-import { asksAccess, handedIn, keepReadsIn } from "../seams/answer-kept.ts";
+import { asksAccess, handedIn, keepReadsIn, onlyOpened } from "../seams/answer-kept.ts";
 import type { Unseen } from "../seams/answer-kept.ts";
 import { openInviteHashes } from "./invite-hashes.ts";
 import { bindSpacePorts, unbindSpacePorts } from "./module-ports.ts";
@@ -520,6 +520,8 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
  * before it kills (apps/desktop/src-tauri/src/updater.rs STOP_WAIT).
  */
 export const HOOKS_STOP_MS = 15_000;
+/** How long a stop waits for the steps of Runs that are in progress. */
+const RUNS_STOP_MS = 5_000;
 export const CODE_ROOT = path.resolve(HERE, "../../..");
 /** the subject each event type names (a resource type and a pointer to its id in the payload), for the event log's read rule: an event about a thing is read only by someone who may view the thing */
 const eventSubjects: ReadonlyMap<string, { type: string; id: string }> = new Map(
@@ -1059,6 +1061,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   let queue: ScheduleQueue | null = null;
   let seams: WiredSeams | null = null;
   let hooks: HookRunner | null = null;
+  let closeRuns: (() => Promise<void>) | null = null;
   let boundPorts: string[] = [];
   /** False until the module seams are wired at boot. A consumer that hands work to a host half (the engine bridge) finds none before that and would skip the event, and the host moves past a skipped event. */
   let consumersReady = false;
@@ -2351,6 +2354,12 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     if (all.length < 3 || !all.every((p) => p === asker || found.includes(p))) return found.map((id) => ({ kind: "person", id }));
     return [{ kind: "group", id: "grp_everyone" }, ...found.filter((p) => !all.includes(p)).map((id) => ({ kind: "person", id }))];
   };
+  const openersOfGoal = (goalId: string): readonly string[] | null =>
+    goalOpeners(db!, goalId, {
+      everyone,
+      opens: (p, r) => mayOpen(p, { perm: null, level: "view" }, r) && (r.type !== "thread" || readsChat(p, r)),
+      admin: (p) => mayOpen(p, { perm: "policy.manage", level: "manage" }, { type: "space", id: space }),
+    });
   const topOf = (folderId: string): string | undefined => foldersOver(db!, folderId).at(-1);
   const others = (folderId: string): { type: string; id: string }[] => [...access.snap.allResources()].filter((r) => r.type !== "file" && r.type !== "folder" && access.snap.chain(r.id)?.some((x) => x.id === folderId) === true).map((r) => ({ type: r.type, id: r.id }));
   const moveLook = createMoveLook({
@@ -2466,7 +2475,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       keepReadsIn(db, asksAccess(staleFor, (p, r) => mayOpen(p, { perm: null, level: "view" }, r) && ((r.type !== "thread" && r.type !== "channel") || readsChat(p, r))), {
         unseenBy: (p, id) => (staleFor(p) ? null : unseenBy(p, id)),
         seesAll: (p, r) => nothingMissing([p], r, r.askers ?? [p]),
-      });
+      }, openersOfGoal);
       closers.push(() => keepReadsIn(null));
       const owed = createOwedEvents({
         db,
@@ -3137,7 +3146,8 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         typeOf: (id) => access.snap.resource(id)?.type,
         log: (msg, attrs) => sink.log({ space: spaceId, level: 40, msg, place: "runs", attrs }),
       });
-      closers.push(() => runsHost.settle(5_000));
+      closeRuns = () => runsHost.close(RUNS_STOP_MS);
+      closers.push(closeRuns); // stop() has done it already; this covers a boot that fails part way
       const acceptors = new Set(
         [...loaded.moduleExports].flatMap(([id, ns]) =>
           ns["hostCalls"] &&
@@ -4307,6 +4317,11 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         noteOwnChat: async ({ principal, actingFor: asker, thread }) => {
           if (thread !== undefined && asker !== undefined) await chatsSeen.note(principal.id, asker, thread);
         },
+        onlyOpened: (seed, goalId) => {
+          const place = readPlace(seed);
+          return place === undefined ? [] : onlyOpened(place, seed.principal.id, goalId, () => openersOfGoal(goalId));
+        },
+        goalOpeners: openersOfGoal,
         carriedReads: (seed) => {
           const place = readPlace(seed);
           if (place === undefined || seed.actingFor === undefined) return [];
@@ -10189,7 +10204,10 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       // pass in flight ends before the engine and the seams go. Bounded: a consumer still running at HOOKS_STOP_MS is let go (its answer is dropped and its cursor stays, so the next start runs it
       // again on the same event), and nothing waits for it after that, so one slow consumer never holds an update. Its earlier writes stay and its later ones are refused once the databases
       // close; its events are lost (consumers.ts close).
-      if (hooks) await hooks.close(HOOKS_STOP_MS).catch(() => undefined);
+      // The Runs at the same time: a step that lost the store under it was saved as a Run that failed for good.
+      for (const r of await Promise.allSettled([hooks?.close(HOOKS_STOP_MS), closeRuns?.()]))
+        if (r.status === "rejected") // the stop goes on, whatever one part says
+          sink.log({ space: space ?? "-", level: 40, msg: "daemon.stop_part_failed", place: "boot", attrs: { error: r.reason instanceof Error ? r.reason.message : String(r.reason) } });
       for (const c of closers.reverse())
         await Promise.resolve()
           .then(c)

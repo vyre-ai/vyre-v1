@@ -7208,6 +7208,12 @@
     },
     {
       "deferred": false,
+      "name": "notes_delete",
+      "summary": "Delete a note. It can come back with notes.restore (Undo). Someone it was shared with only removes it from their own notes",
+      "toolset": "memory"
+    },
+    {
+      "deferred": false,
       "name": "notes_get",
       "summary": "Read one note the asker may read. An agent reads a note only when everyone in its chat may read it",
       "toolset": "memory"
@@ -7232,8 +7238,38 @@
     },
     {
       "deferred": false,
+      "name": "notes_restore",
+      "summary": "Undo a delete",
+      "toolset": "memory"
+    },
+    {
+      "deferred": false,
       "name": "notes_search",
       "summary": "Search the notes the asker may read: title, text, labels, link and clipped page. An agent finds only notes everyone in its chat may read",
+      "toolset": "memory"
+    },
+    {
+      "deferred": false,
+      "name": "notes_set_owner",
+      "summary": "Hand a note to someone it is shared with: they become the owner and the previous owner keeps Edit. Only the owner does this",
+      "toolset": "memory"
+    },
+    {
+      "deferred": false,
+      "name": "notes_share",
+      "summary": "Share a note with people or the Space, change a role, or take it back. Only the owner shares",
+      "toolset": "memory"
+    },
+    {
+      "deferred": false,
+      "name": "notes_to_record",
+      "summary": "Turn a note into a record of a type, with fields filled from it. The note keeps the record, so each opens the other",
+      "toolset": "memory"
+    },
+    {
+      "deferred": false,
+      "name": "notes_to_task",
+      "summary": "Turn a note into a task. The task holds the note text; the note keeps the task, so each opens the other",
       "toolset": "memory"
     },
     {
@@ -10960,6 +10996,12 @@
       "deferred": false,
       "name": "vault_items_match",
       "summary": "Items that fit a website address (the Chrome extension offers them to fill)",
+      "toolset": "vault"
+    },
+    {
+      "deferred": false,
+      "name": "vault_letter_logins_save",
+      "summary": "Save the logins written in a letter into the person's own Vault, each for its own site. Call it when they ask to save them; never copy a password yourself. What is not plain comes back as unclear, with a number: work out its site and user name from the letter and call again with login",
       "toolset": "vault"
     },
     {

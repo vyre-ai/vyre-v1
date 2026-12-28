@@ -174,9 +174,6 @@ function untouched(t: Thread, p: People, still: boolean): string {
   return `<p class="wempty">${E(line)}No messages yet. Start with the box below.</p>`;
 }
 
-/** What stands on the writing box sits in one dock with it. */
-const dock = (above: string, box: string): string => (above ? `<div class="cm-dock">${above}${box}</div>` : box);
-
 export function viewThread(t: Thread, open: Record<string, boolean>, draft: string, p: People = NOBODY, renames = false, short: ShortName | null = null): string {
   const agent = t.thread.who.find((k) => (AG[k] || k.startsWith('agt_')) && !p.closed?.includes(k));
   // the agent is at work again under its newest failure (after a reload, or a long try): that card says so, as the computer's does
@@ -196,7 +193,7 @@ export function viewThread(t: Thread, open: Record<string, boolean>, draft: stri
   // a line that also says what Start allows can be long: it stands in the chat, so it covers no message
   const long = !!d && !!d.start && d.start.length > 0;
   const line = d ? `<div class="gdl${long ? ' in' : ''}" role="status"><span>${DRAFT_LINE}${d.start && long ? ` ${E(startAllows(d.start))}` : ''}</span>${d.start ? startButton(d.id) : ''}</div>` : '';
-  return `<div class="sc"><div class="edge"></div><div class="at pg thr"><div class="chat${short || (d && !long) ? ' has-dr' : ''}">${talk(t.messages.map((m, i) => message(m, shown, i, p, t.drafts ?? {}, t.absent, m === pick)), t.messages, going)}${t.messages.length || going || a ? '' : untouched(t, p, !!d)}${long ? line : ''}<div data-asklinks></div></div></div>${top(t.thread.n || (to ? nameOf(to, p) : 'Chat'), t.project.n, `<button class="rbtn vg vg-btn" data-a="copyctx" aria-label="Copy context" title="Copy context">${COPY_ICON}</button><button class="rbtn vg vg-btn" data-a="chatmenu" aria-label="Chat options" title="Chat options">${I.more}</button><button class="rbtn vg vg-btn" data-a="huddle" data-id="${E(t.thread.id)}" aria-label="Huddle" title="Huddle">${I.huddle}</button>`, { renames })}${pinned}${dock((short ? `<button class="sh-name" data-a="shorter">Rename to ${E(short.to)}</button>` : '') + (line && !long ? line : ''), composer(box, draft))}</div>`;
+  return `<div class="sc"><div class="edge"></div><div class="at pg thr"><div class="chat${short || (d && !long) ? ' has-dr' : ''}">${talk(t.messages.map((m, i) => message(m, shown, i, p, t.drafts ?? {}, t.absent, m === pick)), t.messages, going)}${t.messages.length || going || a ? '' : untouched(t, p, !!d)}${long ? line : ''}<div data-asklinks></div></div></div>${top(t.thread.n || (to ? nameOf(to, p) : 'Chat'), t.project.n, `<button class="rbtn vg vg-btn" data-a="copyctx" aria-label="Copy context" title="Copy context">${COPY_ICON}</button><button class="rbtn vg vg-btn" data-a="chatmenu" aria-label="Chat options" title="Chat options">${I.more}</button><button class="rbtn vg vg-btn" data-a="huddle" data-id="${E(t.thread.id)}" aria-label="Huddle" title="Huddle">${I.huddle}</button>`, { renames })}${pinned}<div class="cm-dock">${short ? `<button class="sh-name" data-a="shorter">Rename to ${E(short.to)}</button>` : ''}${line && !long ? line : ''}${composer(box, draft)}</div></div>`;
 }
 
 /** A chat read again carries codes for names and no members: keep what the screen already says. */

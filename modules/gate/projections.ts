@@ -8,6 +8,7 @@ import { placeShort, type HoldPlace } from "../../lib/hold-places.ts";
 import { agentStanding } from "../../lib/agent-asker.ts";
 import { holdShort, holdTitle, visibleAddress } from "../../lib/hold-words.ts";
 import type { CardRow } from "../../lib/hold-rows.ts";
+import type { AgentChange } from "./handlers/hold-agent.ts";
 import { tableRows, type TableNames, type Emptied } from "../../lib/table-words.ts";
 import { KEY_CAP, keyCardNote } from "../../lib/key-command.ts";
 import { outwardOf } from "../../lib/outward.ts";
@@ -749,7 +750,7 @@ export function previewBlocks(
   input: unknown,
   edited?: { by: string; at: number },
   holdId?: string,
-  names?: { people?: Record<string, string>; attachments?: string[]; note?: string; place?: HoldPlace; tables?: TableNames; empties?: Emptied; rows?: CardRow[] },
+  names?: { people?: Record<string, string>; attachments?: string[]; note?: string; place?: HoldPlace; tables?: TableNames; empties?: Emptied; rows?: CardRow[]; agent?: AgentChange },
   possiblySent = false,
   unnamed?: { note: string; noteSigners: string[] },
 ): { type: string; v: number; data: unknown }[] {
@@ -777,7 +778,7 @@ export function previewBlocks(
         ...(capName === "members.invites.create" ? { wants: holdShort(capName, input) } : {}),
         // a change of tables, in the names people see: the question, and every change as a row
         ...(capName === "schema.apply" ? { wants: holdShort(capName, input, { tables: names?.tables ?? {}, empties: names?.empties ?? {} }), rows: tableRows(input, visibleAddress, names?.tables, names?.empties) } : {}),
-        ...(names?.rows ? { wants: holdShort(capName, input), rows: names.rows } : {}),
+        ...(names?.rows ? { wants: holdShort(capName, input, names.agent ? { agent: names.agent } : {}), rows: names.rows } : {}),
         ...(holdId ? { holdId } : {}),
         ...(note ? { note, noteSigners: own ? plainCopySigners(a, input) : (unnamed?.noteSigners ?? []) } : {}),
         ...(outward ? { outward: { ...outward, ...(edited ? { edited } : {}) } } : {}),

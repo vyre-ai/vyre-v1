@@ -8,6 +8,7 @@ import { openOld } from "../older.ts";
 import type { OlderId } from "../older.ts";
 import { editedHere, newPlace } from "../more.ts";
 import { OLD_SECTIONS } from "./panels.ts";
+import { openPath, pathChat, pathHome, pathPick } from "./path-open.ts";
 import { speaksTo, staying } from "./box.ts";
 import type { App } from "./app.ts";
 import { closePane, fill, focusPane, openPane, paneFor, shelvePane, toggleWall, unshelve } from "./stage.ts";
@@ -560,6 +561,19 @@ export function installActions(app: App): Actions {
       app.renderLayers();
       app.root.querySelector<HTMLElement>(".x7-addm [role^=menuitem]")?.focus();
     },
+    "open-folder": (b) => {
+      const open = typeof S.menu === "object" && S.menu !== null && "folders" in S.menu;
+      const at = b.getBoundingClientRect();
+      const base = app.root.getBoundingClientRect();
+      app.closeLayers();
+      // over the box it was pressed on, or under the menu row
+      const up = at.top - base.top > base.height / 2;
+      const y = up ? base.bottom - at.top + 8 : at.bottom - base.top + 6;
+      if (!open) S.menu = { folders: { x: Math.max(8, Math.min(at.left - base.left, base.width - 278)), y, up } };
+      app.renderTop();
+      app.renderLayers();
+      app.root.querySelector<HTMLElement>(".x7-folders [role^=menuitem]")?.focus();
+    },
     "add-project": () => {
       app.closeLayers();
       app.renderLayers();
@@ -648,7 +662,7 @@ export function installActions(app: App): Actions {
         ctx.onAction({ type: "open-space", id, address: to.address });
         return app.renderTop();
       }
-      void said("shell.space.switch", { id }).then((ok) => ok && resetSpace());
+      void said("shell.space.switch", { id }).then((ok) => (ok ? resetSpace() : undefined));
     },
     "space-add": () => {
       app.closeLayers();
@@ -760,6 +774,26 @@ export function installActions(app: App): Actions {
       app.go({ kind: "work", id: p?.project ?? p?.id });
     },
     "crumb-agent": (b) => app.go({ kind: "team", id: b.dataset["id"] }),
+    "path-at": (b) => {
+      for (const l of app.live.values()) {
+        if (!l.article.contains(b)) continue;
+        const id = b.dataset["id"] ?? "";
+        if (l.surface?.way) l.surface.way(id);
+        else l.surface?.update({ id });
+      }
+    },
+    "path-menu": (b) => void openPath(app, b),
+    "path-go": (b) => {
+      const t = pathPick(app, idOf(b));
+      if (!t) return;
+      /* a place in the list opens the way it does from the space's menu */
+      if (t.id) return app.go(t);
+      const to = document.createElement("button");
+      to.dataset["k"] = t.kind;
+      table["open-tool"]!(to);
+    },
+    "path-home": (b) => void pathHome(app, b.dataset["id"] ?? ""),
+    "path-chat": (b) => void pathChat(app, b.dataset["id"] ?? ""),
     overview: (b) => app.go({ kind: "goal", id: b.dataset["id"] }),
     retitle: (b) => {
       const p = S.stage.panes[idOf(b)];

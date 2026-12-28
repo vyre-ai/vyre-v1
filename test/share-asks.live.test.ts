@@ -145,18 +145,25 @@ test("a calendar and a new channel ask with names", async () => {
 test("a lead that a step of an automation wrote opens nothing to a guest when the Assistant wrote the step", async () => {
   const settle = async (): Promise<void> => { for (let i = 0; i < 12; i++) await r.d.hooks?.pump?.(); };
   const definition = (title: string): object => ({ triggers: [{ key: "manual" }], nodes: [{ id: "s", key: "records.create", input: { type: "project", fields: { title, lead: "usr_tess" } } }] });
-  const run = async (id: string): Promise<void> => { await r.must("member", "automations.run", { automationId: id }); await settle(); };
-  const folderNamed = async (title: string): Promise<Thing> => {
+  const run = async (id: string, title: string): Promise<void> => { await r.must("member", "automations.run", { automationId: id });
+    // the folder is made by the work that follows the step, which takes its own time: wait for it, then let the rest come to rest, so a look at who has it is a look at the end
+    for (const end = Date.now() + 20_000; Date.now() < end && !(await folderIn(title)); ) { await settle(); await new Promise((ok) => setTimeout(ok, 50)); }
+    await settle();
+  };
+  const folderIn = async (title: string): Promise<unknown> => {
     const rows = (await r.must("member", "records.query", { type: "project", limit: 100 })).rows as Array<{ fields: Record<string, unknown> }>;
-    const row = rows.find((x) => x.fields["title"] === title);
-    assert.ok(row?.fields["folder"], `${title}: the step made the project and its folder`);
-    return { type: "folder", id: String(row.fields["folder"]) };
+    return rows.find((x) => x.fields["title"] === title)?.fields["folder"];
+  };
+  const folderNamed = async (title: string): Promise<Thing> => {
+    const folder = await folderIn(title);
+    assert.ok(folder, `${title}: the step made the project and its folder`);
+    return { type: "folder", id: String(folder) };
   };
   const out = await r.act("member", "automations_create", { name: "By the Assistant", definition: definition("Step of the Assistant") });
   assert.ok(out.ok, out.text.slice(0, 400));
-  await run(String(out.json?.automation?.id ?? out.json?.automationId));
+  await run(String(out.json?.automation?.id ?? out.json?.automationId), "Step of the Assistant");
   assert.ok(!(await grantsOf(await folderNamed("Step of the Assistant"), "owner")).includes("usr_tess"), "the guest has the folder");
   const mine = await r.must("member", "automations.create", { name: "By hand", definition: definition("Step by hand") });
-  await run(String(mine.automation?.id ?? mine.automationId));
+  await run(String(mine.automation?.id ?? mine.automationId), "Step by hand");
   assert.ok((await grantsOf(await folderNamed("Step by hand"), "owner")).includes("usr_tess"), "a lead the person wrote in their own step has the folder");
 });

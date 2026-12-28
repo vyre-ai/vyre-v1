@@ -52,6 +52,7 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "engine.mcp.tools": Handler<"engine.mcp.tools", X>;
   "engine.models.list": Handler<"engine.models.list", X>;
   "engine.models_catalog": Handler<"engine.models_catalog", X>;
+  "engine.move_to_background": Handler<"engine.move_to_background", X>;
   "engine.my_ai": Handler<"engine.my_ai", X>;
   "engine.my_model.get": Handler<"engine.my_model.get", X>;
   "engine.my_model.set": Handler<"engine.my_model.set", X>;

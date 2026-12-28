@@ -6,6 +6,7 @@ import type { Message } from "./queries.ts";
 import type { CardState } from "./view.ts";
 import type { SurfaceCtx } from "../surface.ts";
 import { createAccess } from "./access.ts";
+import { createConnects } from "./connect.ts";
 import { createNeeds } from "./needs.ts";
 
 export interface Asks {
@@ -25,6 +26,7 @@ export function createAsks(ctx: SurfaceCtx, state: CardState, agentName: (id: st
   const latest = new Map<string, number>();
   const busy = new Set<string>();
   const needs = createNeeds(ctx, state, agentName, repaint, alive);
+  const connects = createConnects(ctx, state, (id) => state.people.get(id)?.name ?? "somebody", repaint, alive);
   const access = createAccess(ctx, state, repaint, alive);
   /** One press at a time for a card: a second one while the first is away does nothing. */
   const once = async (id: string, run: () => Promise<string | null>): Promise<string | null> => {
@@ -53,8 +55,8 @@ export function createAsks(ctx: SurfaceCtx, state: CardState, agentName: (id: st
     read(v) {
       for (const m of v?.messages ?? []) {
         if (m.k !== "ask" || !m.task || following.has(m.task)) continue;
-        if (m.need || m.access) {
-          (m.need ? needs : access).read(m);
+        if (m.need || m.connect || m.access) {
+          (m.need ? needs : m.connect ? connects : access).read(m);
           continue;
         }
         const task = m.task;
@@ -103,7 +105,7 @@ export function createAsks(ctx: SurfaceCtx, state: CardState, agentName: (id: st
     },
     async question(thread, ask, key) {
       const { id, q } = ask;
-      if (ask.need) return once(id, () => needs.pick(ask, key));
+      if (ask.need || ask.connect) return once(id, () => (ask.need ? needs : connects).pick(ask, key));
       if (!q || busy.has(id)) return null;
       if (key !== undefined && q.mode === "multi") {
         const now = state.picked?.[id] ?? [];
@@ -124,7 +126,7 @@ export function createAsks(ctx: SurfaceCtx, state: CardState, agentName: (id: st
     },
     async answer(thread, ask, yes) {
       const { id, task } = ask;
-      if (ask.need || ask.access) return once(id, () => (ask.need ? needs : access).answer(ask, yes));
+      if (ask.need || ask.connect || ask.access) return once(id, () => (ask.need ? needs : ask.connect ? connects : access).answer(ask, yes));
       // one answer at a time: a second press while the first is away does nothing
       if (busy.has(id)) return null;
       busy.add(id);
@@ -176,6 +178,7 @@ export function createAsks(ctx: SurfaceCtx, state: CardState, agentName: (id: st
       for (const u of following.values()) u();
       following.clear();
       needs.stop();
+      connects.stop();
       access.stop();
     },
   };

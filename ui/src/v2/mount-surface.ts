@@ -106,6 +106,12 @@ export function createMountSurface(deps: MountDeps): NonNullable<SurfaceCtx["mou
         handed.push([text, files]);
         return true;
       },
+      // a name pressed in the window path; a page with no way of its own gets it as the thing to open
+      way(id) {
+        if (inner?.way) inner.way(id);
+        else if (inner) inner.update({ id });
+        else pending.push({ id });
+      },
       begin(way) {
         if (inner) inner.begin?.(way);
         else begun.push(way);

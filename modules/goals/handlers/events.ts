@@ -15,6 +15,7 @@ import {
   goalOfThread,
   openWake,
   note,
+  putBack,
   queueWake,
   rootOf,
   saveGoal,
@@ -22,6 +23,7 @@ import {
   threadsOf,
 } from "../projections.ts";
 import type { Goal, GoalsCtx, Who } from "../projections.ts";
+import { folderPress, separateFolders } from "./shared-folder.ts";
 import { weighBudget } from "./budget.ts";
 import { together } from "../../../lib/together.ts";
 import { raiseFromCard } from "./caps.ts";
@@ -86,6 +88,7 @@ function finishGoal(ctx: GoalsCtx, g: Goal): void {
 export async function onTask(ctx: GoalsCtx, ev: Ev): Promise<string[]> {
   const taskId = str(ev.payload["taskId"]);
   if (!taskId) return [];
+  if (await folderPress(ctx, ev.name, taskId, ev.payload)) return [];
   let known = goalOfTask(ctx.db, taskId);
   let task: TaskRow | undefined;
   const read = async (): Promise<TaskRow | undefined> =>
@@ -242,6 +245,7 @@ export async function onTurn(ctx: GoalsCtx, ev: Ev): Promise<string[]> {
       g,
       ev.name === "turn.failed" ? str(ev.payload["code"]) : undefined,
       typeof at === "number" && Number.isFinite(at) ? at : undefined,
+      str(ev.payload["goalWake"]),
     );
   }
   if (str(ev.payload["agentId"]) === g.leadAgentId && g.status === "paused") await cutOff(ctx, g, ev.name === "turn.completed");
@@ -384,32 +388,6 @@ export async function onChatErased(ctx: GoalsCtx, ev: Ev): Promise<string[]> {
   return [g.id];
 }
 
-/** A person mentioned in a goal's chat may read its folder. */
-export async function onMention(ctx: GoalsCtx, ev: Ev): Promise<string[]> {
-  const threadId = str(ev.payload["threadId"]),
-    personId = str(ev.payload["personId"]);
-  const goalId = threadId ? goalOfThread(ctx.db, threadId) : undefined;
-  const g = goalId ? getGoal(ctx.db, goalId) : undefined;
-  if (!g?.folderId || !personId.startsWith("usr_") || personId === g.owner || g.helpers.some((h) => h.id === personId))
-    return [];
-  await tryCall(ctx, "access.share", {
-    resource: { type: "folder", id: g.folderId },
-    subject: { kind: "person", id: personId },
-    level: "view",
-    source: `goal:${g.id}:mention`,
-    idempotencyKey: `goal-mention:${g.id}:${personId}:${globalThis.crypto.randomUUID()}`,
-  });
-  note(
-    ctx,
-    g.id,
-    "access",
-    `${whoToken(personId)} can now open the goal's folder. They were mentioned in the goal chat.`,
-    personId,
-  );
-  saveGoal(ctx, g);
-  return [g.id];
-}
-
 /** The clock: every live or paused goal, and ended goals with a last wake-up to send. */
 export async function sweep(ctx: GoalsCtx): Promise<string[]> {
   ensure(ctx.db);
@@ -431,6 +409,7 @@ export async function sweep(ctx: GoalsCtx): Promise<string[]> {
       );
     }
   }
+  await separateFolders(ctx);
   return ids;
 }
 export const goalThreads = threadsOf;
@@ -442,7 +421,7 @@ export async function keepOutputs(ctx: GoalsCtx, g: Goal, taskId: string): Promi
   let n = 0;
   for (const fileId of (t?.fileIds ?? []).slice(0, 20)) {
     if (
-      await tryCall(ctx, "files.copy", { fileId, toFolderId: g.folderId, idempotencyKey: `goal-out:${g.id}:${fileId}` })
+      await tryCall(ctx, "files.copy", { fileId, toFolderId: g.folderId, idempotencyKey: `goal-out:${g.id}:${g.folderId}:${fileId}` })
     )
       n++;
   }
@@ -462,10 +441,7 @@ async function cutOff(ctx: GoalsCtx, g: Goal, ran: boolean): Promise<void> {
   const w = openWake(ctx.db, g.id);
   if (!w || w.state !== "claimed") return;
   if (ran) await clearBlock(ctx, g);
-  together(ctx, () => {
-    ctx.db.run("UPDATE goals_wake SET state = 'dropped' WHERE id = ?", w.id);
-    queueWake(ctx, g, w.reason, w.detail, `cutoff:${w.id}:${w.attempt}`);
-  });
+  putBack(ctx, g, w);
 }
 
 /** A wake-up the lead took and ended its turn on without a check-in. */
@@ -474,9 +450,11 @@ async function unanswered(
   g: Goal,
   code: string | undefined,
   resetsAt: number | undefined,
+  begun: string,
 ): Promise<void> {
   const w = openWake(ctx.db, g.id);
-  if (!w || w.state !== "claimed") return;
+  // only the end of the turn this very try was started for says that it got no check-in: an older turn's end can be heard after the next wake-up went out, and one behind a busy lead still waits in line
+  if (!w || w.state !== "claimed" || begun !== `${w.id}:${w.attempt}`) return;
   // running work holds the budget for a moment: asked again within a minute, however often. It is no trouble, so it is never held for a person, and the goal's page says it once
   if (code === GOAL_BUDGET_BUSY) {
     ctx.db.run("UPDATE goals_wake SET state = 'pending', due_at = ? WHERE id = ?", ctx.now() + BUSY_MS, w.id);

@@ -13,6 +13,11 @@ interface Mail {
   seq: number;
   thread: string;
   draft: boolean;
+  /** Gmail: the whole payload tree, for a letter that carries files; the files' bytes by attachment id. */
+  payload?: unknown;
+  files?: Record<string, string>;
+  /** Outlook: what /attachments lists. */
+  attached?: Record<string, unknown>[];
 }
 interface Account {
   provider: Provider;
@@ -175,6 +180,11 @@ export function fakeMailProviders(now: () => number = Date.now) {
         sent.push({ email: a.email, to, subject: m.subject, text: m.text });
         return reply(200, { id: m.id, threadId: m.thread, labelIds: ["SENT"] });
       }
+      const file = /^\/messages\/([^/]+)\/attachments\/([^/]+)$/.exec(p);
+      if (file) {
+        const data = a.mail.find((x) => x.id === file[1])?.files?.[decodeURIComponent(file[2]!)];
+        return data === undefined ? reply(404, { error: { code: 404 } }) : reply(200, { size: data.length, data: b64(data) });
+      }
       const one = /^\/messages\/([^/]+)$/.exec(p);
       if (one) {
         const m = a.mail.find((x) => x.id === one[1]);
@@ -186,7 +196,7 @@ export function fakeMailProviders(now: () => number = Date.now) {
           snippet: m.text.slice(0, 80),
           historyId: String(m.seq),
           internalDate: String(m.at),
-          payload: {
+          payload: m.payload ?? {
             mimeType: "text/plain",
             headers: [
               { name: "From", value: m.from },
@@ -231,7 +241,17 @@ export function fakeMailProviders(now: () => number = Date.now) {
         });
       }
       const attachments = /^\/me\/messages\/([^/]+)\/attachments$/.exec(p);
-      if (attachments) return reply(200, { value: [] });
+      if (attachments)
+        return reply(200, {
+          value: (a.mail.find((x) => x.id === attachments[1])?.attached ?? []).map(({ bytes: _, ...row }) => row),
+        });
+      const file = /^\/me\/messages\/([^/]+)\/attachments\/([^/]+?)(\/\$value)?$/.exec(p);
+      if (file) {
+        const row = a.mail.find((x) => x.id === file[1])?.attached?.find((x) => x["id"] === file[2]);
+        if (!row) return reply(404, { error: { code: "ErrorItemNotFound" } });
+        const bytes = String(row["bytes"]);
+        return file[3] ? reply(200, bytes) : reply(200, { ...row, contentBytes: Buffer.from(bytes).toString("base64") });
+      }
       const one = /^\/me\/messages\/([^/]+)$/.exec(p);
       if (one) {
         const m = a.mail.find((x) => x.id === one[1]);
@@ -246,7 +266,7 @@ export function fakeMailProviders(now: () => number = Date.now) {
           receivedDateTime: new Date(m.at).toISOString(),
           sentDateTime: new Date(m.at).toISOString(),
           isDraft: false,
-          hasAttachments: false,
+          hasAttachments: (m.attached?.length ?? 0) > 0,
           body: { contentType: "text", content: m.text },
         });
       }
@@ -287,6 +307,16 @@ export function fakeMailProviders(now: () => number = Date.now) {
       const a = account(provider, email);
       for (const m of mail) make(a, "inbox", m.from, [email], m.subject, m.text);
       return a;
+    },
+    /** a letter with files arrives: Gmail takes the payload and the bytes, Outlook the attachment rows */
+    deliverWithFiles(
+      email: string,
+      m: { from: string; subject: string; text: string; payload?: unknown; files?: Record<string, string>; attached?: Record<string, unknown>[] },
+    ): void {
+      const a = accounts.get(email);
+      if (!a) throw new Error(`no such account ${email}`);
+      const made = make(a, "inbox", m.from, [email], m.subject, m.text);
+      Object.assign(made, { payload: m.payload, files: m.files, attached: m.attached });
     },
     /** new mail arrives */
     deliver(email: string, m: { from: string; subject: string; text: string }): void {

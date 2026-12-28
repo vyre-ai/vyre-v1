@@ -58,6 +58,8 @@ const mountRow = t.obj({
   /** a listing larger than one sync is still being read: how many items were seen so far */
   scanned: t.opt(t.int({ minimum: 0 })),
   fromDevice: t.opt(t.str({ examples: ["Ilian's MacBook"] })),
+  // where a computer folder is on that computer; only its owner is told
+  localPath: t.opt(t.str()),
   error: t.opt(t.str()),
   // items the last pass could not bring in (a name Files cannot hold, a refused file): the mount is not failing for them; the list says why for each
   skippedCount: t.opt(t.int({ minimum: 1 })),
@@ -244,13 +246,18 @@ export default defineManifest({
       "mounts.engine_folders",
       "System: local folders a person mounted, with their paths, for their CLI engine",
       {
-        in: { person: id.user },
+        in: { person: id.user, folderId: t.opt(id.folder) },
         out: {
+          // asked about one folder: it is on another person's computer
+          theirs: t.opt(t.bool()),
+          // it was on a computer only and has been removed from Vyre
+          removed: t.opt(t.bool()),
           folders: t.arr(
             t.obj({
               mountId: id.mount,
               folderId: id.folder,
               deviceId: t.opt(t.str()),
+              name: t.opt(t.str()),
               path: t.str({ examples: ["/Users/dana/code/site"] }),
             }),
           ),

@@ -1,4 +1,5 @@
 // What the keys do in the room: send and stop from the field, walk the thread menu, Escape.
+import { opened } from "./at-work.ts";
 import { step } from "./model.ts";
 import type { Focus, Room } from "./room.ts";
 import type { RoomState } from "./view.ts";
@@ -16,6 +17,12 @@ export interface KeyDeps {
 export function createKeys(d: KeyDeps): Room["key"] {
   const { state, rows, repaint } = d;
   return (scope, key, mods = {}) => {
+    // the work view beside the chat closes first, so Escape does not stop the work behind it
+    if (key === "Escape" && !mods.composing && !state.pop && !state.menu.open && !state.chat && !state.msg?.menu && scope !== "edit" && scope !== "seek" && opened(state)) {
+      state.atWork = null;
+      repaint();
+      return true;
+    }
     if (scope === "field") {
       if (key === "Enter" && !mods.shift && !mods.composing) {
         // a key held a moment too long must not count as the second Enter, which cuts the running work

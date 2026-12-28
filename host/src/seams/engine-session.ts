@@ -139,8 +139,10 @@ export interface EngineSessionHostDeps {
 
 /** The agent id of an automation AI step that runs as no agent in particular (the same word as modules/engine/step-turn.ts STEP_AGENT; host never imports a module). */
 const STEP_AGENT = "step";
+/** The model menu asking a CLI engine for its own list (agent/src/drivers/open/opener.ts LIST_AGENT): no agent is in it, the person's own sign-in is read. */
+const MODEL_LIST_AGENT = "model-list";
 /** Work that has no agent of its own and asks as the person it is for: an AI step, and a one-shot request (the room digest: modules/engine/runtime.ts oneShot, agentId "room-digest"). A pseudo-agent id is no member of the Space, so the Vault would refuse it. */
-const NOT_AN_AGENT: ReadonlySet<string> = new Set([STEP_AGENT, "room-digest", "memory-upkeep"]);
+const NOT_AN_AGENT: ReadonlySet<string> = new Set([STEP_AGENT, "room-digest", "memory-upkeep", MODEL_LIST_AGENT]);
 const SYSTEM = { kind: "service", id: "svc_host" } as const;
 const TRACE_ID = /^[0-9a-f]{32}$/;
 

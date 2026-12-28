@@ -17,7 +17,7 @@ Undo a delete
 | Audit | none |
 | Team Space only | no |
 | HTTP | POST /v1/notes/restore |
-| MCP tool | none |
+| MCP tool | notes_restore (memory) |
 | CLI | none |
 | Emits | notes.restored |
 

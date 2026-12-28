@@ -13,6 +13,7 @@ import { searchOver } from "./search.ts";
 import { fragment, setMarkup } from "./markup.ts";
 import { tidy } from "./tidy.ts";
 import { loadLibrary } from "./load.ts";
+import { waySayer } from "../shell/path-say.ts";
 export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
   let ctx = ctx0;
   let dead = false;
@@ -217,8 +218,16 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     ctx.onOpen(x);
   }
 
+  const sayWay = waySayer((a) => ctx.onAction(a));
+  function wayNow(): Array<{ id: string; name: string }> {
+    if (S.q) return [{ id: "results", name: "Results" }];
+    const label = S.kind ? KIND[S.kind]?.label : undefined;
+    return label ? [{ id: S.kind!, name: label }] : [];
+  }
+
   function draw(): void {
     if (dead) return;
+    sayWay(wayNow());
     const st = el.scrollTop;
     child?.unmount();
     child = null;
@@ -379,6 +388,15 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
   void load();
 
   return {
+    way(id) {
+      if (id === "results") return;
+      if (!id) {
+        S.q = "";
+        S.kind = null;
+      }
+      S.table = null;
+      draw();
+    },
     update(next) {
       ctx = { ...ctx, ...next };
       el.classList.toggle("dark", ctx.theme === "dark");

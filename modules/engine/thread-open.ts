@@ -16,6 +16,7 @@ export type RosterAgent = {
   model?: string;
   accountRef?: string;
   watches?: unknown;
+  plain?: boolean;
   quiet?: boolean;
   when?: "always" | "topics" | "hours";
   topics?: string;
@@ -96,7 +97,8 @@ export async function engineThreadOf(o: {
   const agents: EngineAgent[] = got.thread.agents.map((a) => {
     const s = o.saved?.(a.agentId) ?? null;
     const mode = (s?.mode || a.mode) === "lead" ? "lead" : "listen";
-    const model = s?.model || a.model || own.get(a.agentId) || undefined;
+    // a plain Claude or ChatGPT seat is not the agent sitting in it: the agent's own model is not the chat's
+    const model = s?.model || a.model || (a.plain ? undefined : own.get(a.agentId)) || undefined;
     const accountRef = s?.accountRef || a.accountRef || undefined;
     return {
       id: a.agentId,

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import type { ReactElement } from "react";
 import { ShellRuntimeProvider } from "../shell/providers/runtime.tsx";
 import type { ShellRuntime } from "../shell/providers/runtime.tsx";
+import { deviceZone } from "../../../../lib/zones.ts";
 import { mark } from "../startup/marks.ts";
 import { webUiStateStore } from "../startup/persisted.ts";
 import { linkMessagesWith } from "../../../../ui/src/v2/message-link.ts";
@@ -14,16 +15,17 @@ import { unsentBox } from "../shell/session/unsent-box.ts";
 import { keepIn } from "../../../../ui/src/v2/outbox.ts";
 import { keepDraftsIn } from "../../../../ui/src/v2/kept-words.ts";
 import { keepModelsIn } from "../../../../ui/src/v2/recent-models.ts";
+import { keepFoldersIn } from "../../../../ui/src/v2/files/folder-memory.ts";
 import { NewLook, newLookThisLoad } from "./NewLook.tsx";
 import { V2Route } from "./V2Route.tsx";
 import { usePageTheme } from "./V2Surface.tsx";
-import { mountComing } from "../../../../ui/src/v2/coming.ts";
+import { mountComing, tellChanged } from "../../../../ui/src/v2/coming.ts";
 import { forgetBack } from "./older.ts";
 import { keepTold } from "./old-chats.ts";
 import { goOnBringing } from "../../../../ui/src/v2/welcome/bring.ts";
 import { oldChats } from "./door/old-chats.ts";
 import { takeClaimLook } from "./door/claim-theme.ts";
-import { keepOwnZoneOnce } from "../claim/zone.ts";
+import { followComputerZone, zoneLine } from "../claim/zone.ts";
 import { FindRoute } from "./FindRoute.tsx";
 import { TalkHost } from "../shell/talk/TalkHost.tsx";
 import { lazyPart } from "../../../../ui/src/Lazy/index.tsx";
@@ -51,9 +53,24 @@ export function V2Host({ runtime, onSignOut, onAddSpace, onSwitchSpace }: { runt
     // chats that came in while there was no license code go into their projects once there is one
     if (runtime.space.kind === "personal") void runtime.call("sessions.file_waiting", {}).catch((e: unknown) => globalThis.reportError?.(e));
   }, [runtime.space.id, runtime.me.id]);
-  // a person who never chose a time zone gets this computer's, so what the server does for them (a reminder at 9) runs on their clock
+  // what the server does for a person (a reminder at 9, what an agent says the time is) runs on their saved zone, so it follows the computer they are at
   useEffect(() => {
-    void keepOwnZoneOnce(async (cap, input) => runtime.call(cap, input), browserStore(), `${runtime.space.id}:${runtime.me.id}`);
+    const doc = (globalThis as { document?: { visibilityState?: string; addEventListener?(t: string, f: () => void): void; removeEventListener?(t: string, f: () => void): void } }).document;
+    const call = async (cap: string, input: Record<string, unknown>): Promise<unknown> => runtime.call(cap, input);
+    const look = (): void => {
+      if (doc?.visibilityState === "hidden") return;
+      const zone = deviceZone();
+      void followComputerZone(call, browserStore(), `${runtime.space.id}:${runtime.me.id}`, zone, runtime.clock().now).then((moved) => {
+        if (moved) zoneLine(call, moved.from, zone, tellChanged);
+      });
+    };
+    look();
+    // a computer that travelled with the window open is noticed when the person comes back to it
+    doc?.addEventListener?.("visibilitychange", look);
+    return () => {
+      doc?.removeEventListener?.("visibilitychange", look);
+      tellChanged(null);
+    };
   }, [runtime.space.id, runtime.me.id]);
   const [addingPhone, setAddingPhone] = useState(false);
   // before any place is drawn: where this person's unsent words are kept
@@ -61,6 +78,7 @@ export function V2Host({ runtime, onSignOut, onAddSpace, onSwitchSpace }: { runt
     keepIn(unsentBox(browserStore(), runtime.space.id, runtime.me.id));
     keepDraftsIn(unsentBox(browserStore(), runtime.space.id, runtime.me.id, "drafts"));
     keepModelsIn(unsentBox(browserStore(), runtime.space.id, runtime.me.id, "models"));
+    keepFoldersIn(unsentBox(browserStore(), runtime.space.id, runtime.me.id, "folders"));
   });
   useState(() => linkMessagesWith(messageLink));
   const [upgraded] = useState(() =>

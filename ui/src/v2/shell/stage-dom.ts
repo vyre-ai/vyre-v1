@@ -10,7 +10,8 @@ import { esc, ic } from "./util.ts";
 import { chatsSeen } from "./old-work.ts";
 import { hasMore } from "../more.ts";
 import { moreWindow } from "./stage.ts";
-import { capHtml, chatCapHtml, headHtml } from "./windows.ts";
+import { convPathHtml } from "./path-steps.ts";
+import { headHtml } from "./windows.ts";
 
 /** A failure a surface reports shows once, in its window, as one quiet line; a repeat within ten seconds is the same notice with the latest words, never a second one. */
 const GROUP_MS = 10_000;
@@ -46,6 +47,14 @@ function drawNotice(app: App, key: string, art: HTMLElement): void {
   if (head) addHtml(head, "afterend", html);
 }
 
+/** A page says which folders are open inside it. */
+function wayIn(app: App, p: Pane, steps: unknown): void {
+  const mine = [...app.S.stage.panes, ...app.S.stage.shelf].find((x) => x.key === p.key);
+  if (!mine || !Array.isArray(steps) || JSON.stringify(steps) === JSON.stringify(mine.crumbs ?? [])) return;
+  mine.crumbs = steps as Array<{ id: string; name: string }>;
+  app.renderStage();
+}
+
 /** The chat on screen may be renamed by this person: its window's title becomes a button. */
 function renamableChat(app: App, p: Pane, id: string): void {
   const mine = [...app.S.stage.panes, ...app.S.stage.shelf].find((x) => x.key === p.key);
@@ -56,6 +65,7 @@ function renamableChat(app: App, p: Pane, id: string): void {
 /** The room says which thread it shows and what it is called (onAction type "thread"): a chat window takes that name, never the raw id. A project's window keeps the project's own name. */
 export function nameChat(app: App, p: Pane, a: Record<string, unknown>): void {
   const title = typeof a["title"] === "string" ? a["title"].trim() : "";
+  if (p.target.kind === "project") return chatInProject(app, p, String(a["id"] ?? ""), title);
   if (!title || p.target.kind !== "chat") return;
   const st = app.S.stage;
   const mine = [...st.panes, ...st.shelf].find((x) => x.key === p.key);
@@ -64,10 +74,31 @@ export function nameChat(app: App, p: Pane, a: Record<string, unknown>): void {
   const id = String(a["id"] ?? "");
   const other = mine.shown !== id;
   if (mine.title === title && !(other && mine.renamable)) return void (mine.shown = id);
-  if (other) mine.renamable = false;
+  if (other) [mine.renamable, mine.under] = [false, undefined];
   mine.shown = id;
   mine.title = title;
   mine.target = { ...mine.target, title };
+  app.renderStage();
+}
+
+/** A project's window keeps the project's name; which of its chats is on screen is the next name on its path. */
+function chatInProject(app: App, p: Pane, id: string, title: string): void {
+  const mine = [...app.S.stage.panes, ...app.S.stage.shelf].find((x) => x.key === p.key);
+  if (!mine || (mine.shown === id && mine.chatName === title)) return;
+  if (mine.shown !== id) mine.under = undefined;
+  mine.shown = id;
+  mine.chatName = title;
+  app.renderStage();
+}
+
+/** The room says which chat the replies on screen hang under (onAction type "under"; none: an ordinary chat). */
+function underChat(app: App, p: Pane, a: Record<string, unknown>): void {
+  const mine = [...app.S.stage.panes, ...app.S.stage.shelf].find((x) => x.key === p.key);
+  if (!mine || mine.shown !== String(a["id"] ?? "")) return;
+  const up = String(a["under"] ?? "");
+  const next = up ? { id: up, title: String(a["title"] ?? "") || "Chat" } : undefined;
+  if (mine.under?.id === next?.id && mine.under?.title === next?.title) return;
+  mine.under = next;
   app.renderStage();
 }
 
@@ -75,11 +106,16 @@ export function nameChat(app: App, p: Pane, a: Record<string, unknown>): void {
 function wentTo(app: App, p: Pane, a: Record<string, unknown>): void {
   const mine = [...app.S.stage.panes, ...app.S.stage.shelf].find((x) => x.key === p.key);
   const id = String(a["id"] ?? "");
-  if (!mine || mine.target.kind !== "project" || !id || mine.view === id) return;
+  if (!mine || mine.target.kind !== "project" || !id) return;
+  const main = a["main"] === true;
+  const turned = mine.chatMain !== main;
+  mine.chatMain = main;
+  if (mine.view === id) return void (turned && app.renderStage());
   const { view: _was, ...home } = mine.target;
   mine.view = a["main"] ? undefined : id;
   mine.target = mine.view ? { ...home, view: mine.view } : home;
   app.syncNav();
+  app.renderStage();
 }
 
 /** The room says which agent its chat is with (onAction type "with"; no name: none). The window's top names them before the topic. */
@@ -138,7 +174,15 @@ export function installStage(app: App): void {
       if (a.type === "failed") return noticeFor(app, p, a);
       if (a.type === "sent") return dropNotice(app, p.key, String(a["what"] ?? ""));
       if (a.type === "thread") return nameChat(app, p, a);
+      if (a.type === "crumbs") {
+        // the open letter is part of the address too
+        if (p.kind === "mail") moveWithin(app, p.key, (a["steps"] as Array<{ id: string }> | undefined)?.at(-1)?.id ?? "");
+        return wayIn(app, p, a["steps"]);
+      }
+      // an open page of Settings is part of the address, so a reload keeps it and Back closes it
+      if (a.type === "page" && p.kind === "settings") return moveWithin(app, p.key, a["id"] === "home" ? "" : String(a["id"] ?? ""));
       if (a.type === "went") return wentTo(app, p, a);
+      if (a.type === "under") return underChat(app, p, a);
       if (a.type === "with") return withChat(app, p, a);
       if (a.type === "renamable") return renamableChat(app, p, String(a["id"] ?? ""));
       if (a.type === "title") return nameWindow(app, p.key, String(a["title"] ?? ""));
@@ -226,7 +270,7 @@ export function installStage(app: App): void {
         const proj = projectOf(p.project);
         const rv = a.querySelector(".x7-roomv") as HTMLElement;
         rv.querySelector(".x7-capslot")?.remove();
-        addHtml(rv, "afterbegin", proj ? capHtml(proj) : chatCapHtml(p, i));
+        addHtml(rv, "afterbegin", convPathHtml(p, proj, i));
         /* the pill stops short of the head's icons (40 px each); on the first window its left edge clears the notch (see footer.css) */
         const icons = a.querySelectorAll(".sg-ph button").length;
         /* the thread picker and the chat's own buttons sit between the pill and the icons, so the pill stops short of them too (footer.css) */

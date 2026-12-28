@@ -348,3 +348,13 @@ test("a task that failed or was stopped says so; a task line that names only the
   assert.deepEqual([tasks[0]!.id, tasks[0]!.ok, tasks[0]!.text], ["toolu_bg", false, "no network"]);
   assert.deepEqual([tasks[1]!.id, tasks[1]!.stopped], ["zz", true]);
 });
+
+test("two bits of thinking in a row are two paragraphs, never one run of words", () => {
+  const decode = createClaudeDecoder();
+  const stream = (event: unknown): CliEvent[] => decode.push(JSON.stringify({ type: "stream_event", event }));
+  stream({ type: "message_start", message: { id: "msg_a" } });
+  const think = (index: number, thinking: string): CliEvent[] =>
+    stream({ type: "content_block_delta", index, delta: { type: "thinking_delta", thinking } });
+  const got = [...think(0, "First"), ...think(0, " part."), ...think(1, "Second.")];
+  assert.equal(got.map((e) => (e.type === "thinking" ? e.text : "")).join(""), "First part.\n\nSecond.");
+});

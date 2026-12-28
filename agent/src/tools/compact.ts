@@ -264,7 +264,7 @@ function readMessage(o: Obj): Shaped {
     ...(t.cut ? { textCut: t.cut } : {}),
     attachments: arr(o["attachments"]).map((a) => {
       const x = obj(a);
-      return { id: str(x["attachmentId"]), name: str(x["name"]), mime: str(x["mime"]), size: num(x["size"]) };
+      return { attachmentId: str(x["attachmentId"]), name: str(x["name"]), mime: str(x["mime"]), size: num(x["size"]) };
     }),
   };
   return { data, meta: { count: 1, bytes: bytesOf(data) } };
@@ -289,7 +289,7 @@ function readThread(o: Obj): Shaped {
           ? {
               attachments: arr(m["attachments"]).map((a) => {
                 const x = obj(a);
-                return { id: str(x["attachmentId"]), name: str(x["name"]), size: num(x["size"]) };
+                return { attachmentId: str(x["attachmentId"]), name: str(x["name"]), size: num(x["size"]) };
               }),
             }
           : {}),

@@ -65,6 +65,20 @@ test("a private chat's facts go to the person's own layer; the low-risk kind mer
   assert.equal(h.rows("SELECT id FROM memory_facts").length, 3);
 });
 
+test("a line is learned once, also when several chats answer with it: reply chats that moved into one parent chat", async () => {
+  const h = harness({ principal: { kind: "service", id: "svc_engine" }, respond: chat("chat") });
+  // learned in its own reply chat, before that chat moved
+  assert.deepEqual(await capture(h.ctx, { threadId: "thr_reply1", reason: "idle" }), { proposed: 3, merged: 1 });
+  // every moved reply chat now answers with the parent's lines, and so does the parent
+  for (const threadId of ["thr_reply2", "thr_reply3", "thr_parent"])
+    assert.deepEqual(await capture(h.ctx, { threadId, reason: "closed" }), { proposed: 0, merged: 0 });
+  assert.equal(h.rows("SELECT id FROM memory_facts").length, 3);
+  // the same words said again in another message are a line of their own
+  const later = [{ messageId: "msg_11", author: person("usr_dana"), body: SPEECH }];
+  const other = harness({ principal: { kind: "service", id: "svc_engine" }, respond: chat("chat", {}, later), raw: h.raw });
+  assert.equal((await capture(other.ctx, { threadId: "thr_other", reason: "idle" })).proposed, 3);
+});
+
 test("what the person sees after capture is their own, with the source link", async () => {
   const svc = harness({ principal: { kind: "service", id: "svc_engine" }, respond: chat("chat") });
   await capture(svc.ctx, { threadId: "thr_one", reason: "closed" });

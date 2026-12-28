@@ -21,7 +21,7 @@ import {
   t,
   write,
 } from "../packages/contracts/src/index.ts";
-import { blockSchema, id, level, pageIn, pageOut, principalRef, purgeOut, replyTurn } from "./_common.ts";
+import { blockSchema, id, level, pageIn, pageOut, principalRef, purgeOut, replyTurn, turnStepFields } from "./_common.ts";
 
 const threadKind = t.enm("chat", "channel", "thread", "ask", "run", "helper", "console");
 const agentMode = t.enm("lead", "listen");
@@ -49,6 +49,7 @@ const threadAgent = t.obj({
   hoursTo: t.opt(hhmm),
   style: t.opt(agentStyle),
   quiet: t.opt(t.bool()),
+  plain: t.opt(t.bool({ description: "A plain Claude or ChatGPT chat: show it by the service's name, not by an agent's" })),
   owned: t.opt(t.bool()),
   fromSeq: t.opt(t.int({ minimum: 1, description: "It was taken out of the channel and named here again: it reads this thread from this message on" })),
 });
@@ -135,17 +136,7 @@ const historyHit = t.obj({
   score: t.num(),
 });
 const reaction = t.obj({ emoji: t.str({ examples: ["thumbs_up"] }), by: t.arr(t.str()) });
-// one step of a reply (lib/turn-steps.ts): the same object a screen is sent while the agent works
-const turnStepRow = t.obj({
-  id: t.str(),
-  at: t.opt(t.ts()),
-  ms: t.opt(t.int({ minimum: 0 })),
-  say: t.str({ examples: ["Read a page"] }),
-  state: t.enm("running", "done", "failed", "waiting", "stopped"),
-  kind: t.enm("tool", "words", "you"),
-  more: t.opt(t.str()),
-  by: t.opt(t.obj({ name: t.str() })),
-});
+const turnStepRow = t.obj(turnStepFields);
 const messageRow = t.obj({
   messageId: id.message,
   threadId: id.thread,
@@ -3002,7 +2993,12 @@ export default defineManifest({
       vis: "participants",
     }),
     ev("thread.closed", "A thread was marked done, by a person or by an agent whose work is done", {
-      p: { threadId: id.thread, by: t.opt(t.str()), how: t.opt(t.enm("person", "work_done")) },
+      p: {
+        threadId: id.thread,
+        by: t.opt(t.str()),
+        how: t.opt(t.enm("person", "work_done")),
+        foldedInto: t.opt(t.str({ description: "The thread its messages moved to, when it was closed because they moved" })),
+      },
       subject: ["thread", "/threadId"],
       vis: "participants",
     }),

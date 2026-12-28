@@ -17,7 +17,7 @@ Turn a note into a record of a type, with fields filled from it. The note keeps 
 | Audit | none |
 | Team Space only | no |
 | HTTP | POST /v1/notes/to_record |
-| MCP tool | none |
+| MCP tool | notes_to_record (memory) |
 | CLI | none |
 | Emits | notes.linked |
 

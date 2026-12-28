@@ -223,6 +223,27 @@ export async function mailAttachment(ctx: MsCtx, a: Act & { messageId: string; a
   return { blobId, size: bytes.byteLength };
 }
 
+/** A mail, invitation or contact attached to a mail has no file bytes of its own: Graph writes it out as one, and it is kept as that file. */
+async function attachedItem(ctx: MsCtx, a: Act & { messageId: string; attachmentId: string; name: string }) {
+  const sub = await who(ctx, a, "ms.mail.get_attachment");
+  const got = await apiRaw(ctx, {
+    cap: "ms.mail.get_attachment",
+    connectionId: a.connectionId,
+    ...(a.as ? { as: a.as } : {}),
+    text: true,
+    url: userUrl(sub, `/messages/${enc(a.messageId)}/attachments/${enc(a.attachmentId)}/$value`),
+  });
+  if (got.status >= 300) throw refusal(ctx, got.status, {});
+  const [end, mime] = got.text.startsWith("BEGIN:VCALENDAR")
+    ? [".ics", "text/calendar"]
+    : got.text.startsWith("BEGIN:VCARD")
+      ? [".vcf", "text/vcard"]
+      : [".eml", "message/rfc822"];
+  const bytes = Buffer.from(got.text);
+  const blobId = await needHost(ctx).putBlob(ctx, bytes, mime);
+  return { name: a.name.toLowerCase().endsWith(end) ? a.name : `${a.name}${end}`, mime, size: bytes.byteLength, blobId };
+}
+
 export async function mailUpdate(ctx: MsCtx, a: Act & { messageId: string; isRead?: boolean; categories?: string[] }) {
   const sub = await who(ctx, a, "ms.mail.update_message");
   const body: Record<string, unknown> = {};
@@ -1162,16 +1183,18 @@ export async function toIngest(
       });
       for (const x of list(listing.value)) {
         const o = obj(x);
-        if (o["@odata.type"] !== "#microsoft.graph.fileAttachment" || o.isInline === true) continue;
+        const attached = o["@odata.type"] === "#microsoft.graph.itemAttachment";
+        if ((!attached && o["@odata.type"] !== "#microsoft.graph.fileAttachment") || o.isInline === true) continue;
         if ((int(o.size) ?? 0) > ATTACHMENT_MAX) continue;
         try {
-          const saved = await mailAttachment(ctx, { ...act, messageId: id, attachmentId: text(o.id) ?? "" });
-          attachments.push({
-            name: text(o.name) ?? "attachment",
-            mime: text(o.contentType) ?? "application/octet-stream",
-            size: saved.size,
-            blobId: saved.blobId,
-          });
+          const attachmentId = text(o.id) ?? "";
+          const name = text(o.name) ?? "attachment";
+          if (attached) attachments.push(await attachedItem(ctx, { ...act, messageId: id, attachmentId, name }));
+          else {
+            const saved = await mailAttachment(ctx, { ...act, messageId: id, attachmentId });
+            const mime = text(o.contentType) ?? "application/octet-stream";
+            attachments.push({ name, mime, size: saved.size, blobId: saved.blobId });
+          }
         } catch (e) {
           ctx.log.warn("microsoft attachment skipped", { messageId: id, code: codeOf(e) });
         }

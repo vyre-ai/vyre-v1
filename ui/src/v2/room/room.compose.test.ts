@@ -333,7 +333,7 @@ test("the live line follows the turns stream word by word, and the saved message
   assert.equal(q(room, "live").length, 0);
   const push = (f: object): void => (on as { frame(f: unknown): void }).frame(f);
   push({ type: "start", turnId: "t1", agentId: "mira" });
-  assert.match(textOf(q(room, "live")[0] as VNode), /Mira is writing/);
+  assert.match(textOf(q(room, "wk-line")[0] as VNode), /Mira.*Thinking/);
   push({ type: "text", turnId: "t1", text: "Sending the first", delta: "Sending the first" });
   assert.match(textOf(q(room, "livet")[0] as VNode), /^Sending the first/);
   push({ type: "text", turnId: "t1", text: "Sending the first 40 now", delta: " 40 now" });
@@ -352,5 +352,6 @@ test("the live line follows the turns stream word by word, and the saved message
   push({ type: "end", turnId: "t1", messageId: saved });
   await settle();
   assert.equal(q(room, "live").length, 0);
+  assert.equal(q(room, "wk-line").length, 0, "the line above the box goes with the work");
   assert.equal(room.key("field", "Escape"), false, "with nothing running Esc does nothing here");
 });

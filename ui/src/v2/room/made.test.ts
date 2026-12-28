@@ -5,6 +5,7 @@ import { createLiveProvider } from "../provider/index.ts";
 import type { LiveClient } from "../provider/types.ts";
 import { maps as phoneMaps } from "../phone/live.ts";
 import { maps, messagesOf } from "./live.ts";
+import { opensAs } from "../md.ts";
 import type { ThreadView } from "./queries.ts";
 import { boot, settle } from "./test-boot.ts";
 import { msgView } from "./view.ts";
@@ -84,4 +85,19 @@ test("the phone gets the same file and the same line to press", async () => {
   await settle();
   assert.deepEqual(got.messages.flatMap((m) => m.files ?? []).map((f) => f.id), ["fil_spring01"]);
   assert.deepEqual(got.messages.flatMap((m) => (m.open ? [[m.open.kind, m.open.id, m.t]] : [])), [["task", "tsk_dana0001", "Task: Call Dana"]]);
+});
+
+test("a page an agent published opens from its line, on the computer and on the phone", async () => {
+  const rows = [row({ kind: "text", blocks: [{ type: "artifact", v: 1, id: "b_p", data: { artifactId: "sit_price0001", title: "Sourdough price letter" } }] })];
+  const got = await drawn(rows);
+  assert.match(got.text, /Made Sourdough price letter/);
+  assert.deepEqual(got.presses, [["open-ref", "sit_price0001"]]);
+  assert.deepEqual(got.asked, []);
+  const client = { call: async (cap: string) => {
+    if (cap === "chat.messages.list") return { messages: rows, hasMore: false };
+    throw new Error("not here: " + cap);
+  } } as unknown as LiveClient;
+  const phone = (await createLiveProvider(client, phoneMaps).get("phone.thread", { id: "c:thr_1" })) as { messages: { t?: string; open?: { kind: string; id: string } }[] };
+  assert.deepEqual(phone.messages.flatMap((m) => (m.open ? [[m.open.kind, m.open.id, m.t]] : [])), [["file", "sit_price0001", "Made Sourdough price letter"]]);
+  assert.equal(opensAs("sit_price0001"), "file");
 });

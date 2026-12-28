@@ -2110,6 +2110,7 @@ export const consumers = {
       if (!pressed && !STOP_REASONS.has(str("reason") ?? "")) return [];
       // the cancel's commit time: a command asked for after it belongs to a later turn (seventh look X1)
       const n = stopRuns({
+        ...(!pressed && str("reason") === "interrupt" ? { spareBackground: true } : {}),
         ...(str("agentId") ? { agentId: str("agentId") as string } : {}),
         ...(str("threadId") ? { threadId: str("threadId") as string } : {}),
         ...(str("runId") ? { runId: str("runId") as string } : {}),

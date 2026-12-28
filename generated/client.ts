@@ -981,6 +981,7 @@ export function createClient(transport: Transport) {
         list: call("engine.models.list", 1),
       },
       models_catalog: call("engine.models_catalog", 1),
+      move_to_background: call("engine.move_to_background", 1),
       my_ai: call("engine.my_ai", 1),
       my_model: {
         get: call("engine.my_model.get", 1),
@@ -3470,6 +3471,9 @@ export function createClient(transport: Transport) {
         sweep: call("vault.key_expiry.sweep", 1),
       },
       key_used: call("vault.key_used", 1),
+      letter_logins: {
+        save: call("vault.letter_logins.save", 1),
+      },
       login: {
         check: call("vault.login.check", 1),
       },

@@ -14,7 +14,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import tls from "node:tls";
-import { getDomain, parse } from "tldts";
+import { exactHost } from "../../lib/exact-host.ts";
 import { createEdgeCa } from "./egress-ca.ts";
 import type { EdgeCa } from "./egress-ca.ts";
 
@@ -49,26 +49,7 @@ export class EdgeError extends Error {
   }
 }
 
-const LABEL = "[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?";
-const EXACT = new RegExp(`^(${LABEL}\\.)+[a-z]{2,63}$`);
-
-/**
- * An exact host name (and, if the entry has one, its port) the edge may fill a key toward: lower case, ASCII (an international name is written in its punycode form), at least two labels, no trailing dot, no address, no wildcard, and not a bare
- * public suffix (github.io, co.uk, vercel.app) where anyone can register a name under it.
- */
-export function exactHost(entry: string): boolean {
-  const m = /^([^:]*)(?::(\d{1,5}))?$/.exec(entry);
-  if (!m) return false;
-  const h = m[1] as string;
-  const port = m[2];
-  if (port !== undefined && (String(Number(port)) !== port || Number(port) < 1 || Number(port) > 65535)) return false;
-  // port 80 is plain http, where a key is never filled: an entry for it would do nothing, so it is refused rather than accepted
-  if (port === "80") return false;
-  if (h !== h.toLowerCase() || !EXACT.test(h)) return false;
-  // a name under a public or a registered private suffix, not an invented one (db.corp, x.internal, foo.localhost)
-  const p = parse(h, { allowPrivateDomains: true });
-  return (p.isIcann === true || p.isPrivate === true) && getDomain(h, { allowPrivateDomains: true }) !== null;
-}
+export { exactHost };
 
 /** The key an entry and a request meet at: the name for port 443, the name and the port for any other. An entry written with :443 is the name alone. A port is never taken off a request to make it match. */
 export const hostKey = (host: string, port: number): string => (port === 443 ? host : `${host}:${port}`);

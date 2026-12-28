@@ -19,7 +19,7 @@ test("engage adds an agent once, as a listener beside a lead, and a wake then ru
     ],
     "one lead per thread, and joining twice changes nothing",
   );
-  engine.wake("T", "checker", { about: "test" });
+  engine.wake("T", "checker", { about: "test", from: "usr_dana" });
   await engine.idle("T");
   assert.equal(
     p.specs[0]!.agent.id,
@@ -28,13 +28,17 @@ test("engage adds an agent once, as a listener beside a lead, and a wake then ru
   );
 });
 
-test("a wake runs for the starter, and setStarter changes whose that is", async () => {
+test("a wake runs for the person it names, whoever the chat belongs to, and one that names nobody does not run", async () => {
   const p = scriptedProvider({ script: () => say });
   const engine = createTurnEngine({ holder: "host:s", openSession: p.openSession });
   engine.openThread({ id: "T", kind: "thread", starter: "svc_host", agents: [{ id: "doer", mode: "listen" }] });
   engine.setStarter("T", "usr_owner");
-  engine.wake("T", "doer", { about: "test" });
+  engine.wake("T", "doer", { about: "test", from: "usr_mia" });
   await engine.idle("T");
-  assert.equal(p.specs[0]!.asker, "usr_owner");
+  assert.equal(p.specs[0]!.asker, "usr_mia");
+  engine.wake("T", "doer", { about: "other", from: "" });
+  await engine.idle("T");
+  assert.equal(p.specs.length, 1, "nothing was opened for the owner of the chat");
+  assert.deepEqual([engine.turns("T").at(-1)!.error?.code, engine.turns("T").at(-1)!.asker], ["no_asker", ""]);
   assert.throws(() => engine.setStarter("nope", "x"), RangeError);
 });

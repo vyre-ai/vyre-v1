@@ -89,6 +89,8 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
       if (found) render();
     });
   };
+  /** the screen last drawn */
+  let drawnAt = '';
   const render = (): void => {
     if (!alive || gate.wait()) return;
     const v = view();
@@ -105,7 +107,9 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     if (said && said === lostSaid) return;
     lostSaid = said;
     const before = el.querySelector('.scr, .at, .ak-body');
-    const keep = before?.scrollTop ?? 0;
+    // a redraw of the same screen stays where the person scrolled; another screen opens at its top
+    const keep = drawnAt === place() ? (before?.scrollTop ?? 0) : 0;
+    drawnAt = place();
     // which question the ask showed, so the next one starts at its top
     const asked = askShown(before);
     // a chat stays at its end when a message arrives; one that was not on the screen opens there

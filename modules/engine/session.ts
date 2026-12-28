@@ -2,6 +2,8 @@
 // opener from them. A CLI engine (Claude Code, Codex, Grok) runs as a local process with the key filled into its environment and reaches Vyre over the loopback MCP endpoint, where the
 // agent's tools run through the invoke pipeline. An API-key driver gets the agent's role as its system prompt and no tools yet: running its tools needs the engine's tool runner (callTool),
 // which is a separate packet; until then a chat on an API key answers in words only.
+import { DriverError } from "../../agent/src/drivers/api/driver.ts";
+import { KEEP_RULE } from "../../lib/work-rule.ts";
 import { stopFirst } from "./ai-pause.ts";
 import type { StopNow } from "./ai-pause.ts";
 import { mapGiven } from "./given-memory.ts";
@@ -256,14 +258,13 @@ export async function writeMemoryGuide(
 }
 
 /**
- * The chat's "Keep this every time" as compact instructions in the file the CLI reads from its folder: Claude Code reads a "Compact instructions" section of CLAUDE.md when it compacts by itself, and
- * the file is part of what every engine reads again after a compaction, so what the person asked to keep survives the engine's own automatic compaction too.
+ * What survives when the CLI shortens the chat by itself: Claude Code reads a "Compact instructions" section of CLAUDE.md when it compacts, and the file is part of what every engine reads again after a
+ * compaction. The open work always stays (KEEP_RULE); the chat's "Keep this every time" stands last, in the person's words.
  */
 export function compactInstructions(keep: string): string {
   const k = keep.replace(/\s+/g, " ").trim();
-  return k === ""
-    ? ""
-    : `\n\n# Compact instructions\n\nWhen this conversation is compacted or summarised, keep this, as the person asked: ${k}\n`;
+  const asked = k === "" ? "" : `\n\nWhen this conversation is compacted or summarised, keep this, as the person asked: ${k}`;
+  return `\n\n# Compact instructions\n\n${KEEP_RULE}${asked}\n`;
 }
 
 /**
@@ -455,6 +456,8 @@ export async function spawnCli(
       ? withSudoShim(accessHere(planned.dataDir, launch.cwd, asked, { projects: await projectKeepsSoon(ownFolders(asked)) }), planned.dataDir, launch.cwd)
       : undefined;
     if (access) tellFull(access, workOf(planned.dataDir, launch.cwd), told);
+    // the program starts in the person's folder only when that folder is one they added on this computer and it is there; never in another place in its stead
+    const at = launch.at === undefined ? undefined : folderHere(launch.at, access);
     if (access) after = lookAfter({ access, dataDir: fs.realpathSync(planned.dataDir), of: workOf(planned.dataDir, launch.cwd), tell: told });
     const proc = await createLocalLauncher({
       wrap: (o.wrapOf ?? sandboxWrap)(plan, {
@@ -462,7 +465,7 @@ export async function spawnCli(
         ...(access ? { access, ...(base["PATH"] ? { basePath: base["PATH"] } : {}) } : {}),
       }),
       baseEnv: base,
-    }).spawn({ ...launch, env, argv });
+    }).spawn({ ...launch, env, argv, ...(at !== undefined ? { at } : {}) });
     if (after) void proc.exited.then(after.end, after.end);
     if (placed) {
       const p = placed;
@@ -485,6 +488,17 @@ export async function spawnCli(
     dropEdge();
     throw e;
   }
+}
+
+/** The real path of a chat's folder, refused unless it is there and inside a folder the engine was given because the person added it (never a server's). */
+export function folderHere(at: string, access: EngineAccess | undefined): string {
+  const real = realOf(at);
+  const added = access?.where === "own" ? access.added.map(realOf) : [];
+  const inside = added.some((f) => real === f || real.startsWith(f.endsWith(path.sep) ? f : f + path.sep));
+  if (!inside || !fs.existsSync(real) || !fs.statSync(real).isDirectory())
+    // an "engine." code reaches the Space as it is (host/src/compute/node.ts), so the chat can say this instead of "could not start"
+    throw new DriverError("engine.folder_gone", "That folder is not on this computer any more, or is not one you added to Vyre.");
+  return real;
 }
 
 const realOf = (p: string): string => {

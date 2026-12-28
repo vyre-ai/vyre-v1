@@ -422,6 +422,31 @@ test("the model list says what an agent of the chat runs on: what it started wit
   assert.equal((await modelsList(ctx, { threadId: THREAD, probe: false })).picked, undefined);
 });
 
+test("the model list says which model last answered for that agent of the chat", async () => {
+  const h = harness({ threads: [THREAD_SPEC] });
+  h.runtime({ openSession: scriptedProvider({ script: done }).openSession, schedule: NO_BEAT });
+  const ctx: typeof h.ctx = {
+    ...h.ctx,
+    call: (cap, input) => (cap === "providers.list" ? Promise.resolve({ providers: [] }) : h.ctx.call(cap, input)),
+  };
+  const read = () => modelsList(ctx, { threadId: THREAD, agentId: "agt_intake", probe: false });
+  assert.equal((await read()).picked?.ran, undefined, "nothing answered yet");
+  const turn = (id: string, agent: string, model: string, state: string, at: number): void => {
+    h.db.run(
+      "INSERT INTO engine_turns (turn_id, thread_id, agent_id, asker, engine, model, placement, state, trace_id, qseq, started_at, tokens_in, tokens_out, cost_micros) VALUES (?, ?, ?, 'usr_dana', 'x', ?, 'x', ?, 'x', ?, ?, 0, 0, 0)",
+      id, THREAD, agent, model, state, at, at,
+    );
+  };
+  turn("turn_1", "agt_intake", "claude-opus-5-5", "completed", 1);
+  turn("turn_2", "agt_intake", "claude-sonnet-5-5-20250929", "completed", 2);
+  turn("turn_3", "agt_intake", "claude-opus-5-5", "failed", 3);
+  turn("turn_4", "agt_docs", "gpt-5", "completed", 4);
+  turn("turn_5", "agt_intake", "", "completed", 5);
+  const out = await read();
+  assert.equal(out.picked?.ran, "claude-sonnet-5-5", "the last finished answer, without the vendor's date stamp");
+  assert.deepEqual(contractErrors("engine.models.list", "out", out), []);
+});
+
 test("switch changes the engine from the next turn and says so in one quiet line", async () => {
   const h = harness({ threads: [THREAD_SPEC] });
   const p = scriptedProvider({ script: done });

@@ -6,7 +6,8 @@ import { registry } from "../../../generated/registry.ts";
 import { setGoalsHost } from "../host.ts";
 import type { Reader } from "../host.ts";
 import { onMessage } from "../handlers/drop.ts";
-import { onAiResumed, onBudget, onChatErased, onDone, onMention, onTask, onTurn, onWaiting, sweep } from "../handlers/events.ts";
+import { onAiResumed, onBudget, onChatErased, onDone, onTask, onTurn, onWaiting, sweep } from "../handlers/events.ts";
+import { getGoal } from "../projections.ts";
 import type { Db, GoalsCtx } from "../projections.ts";
 
 const { DatabaseSync } = process.getBuiltinModule("node:sqlite");
@@ -52,6 +53,12 @@ export const lead: Caller = { id: LEAD, kind: "agent", actingFor: OWNER };
 export const host: Caller = { id: "svc_host", kind: "service" };
 
 const CLOSED: ReadonlySet<string> = new Set(["done", "canceled"]);
+/** What the engine says at the end of a turn: the wake-up it was started for. Here the one that is out. */
+export function wakeOut(db: Db): { goalWake?: string } {
+  const w = db.all("SELECT id, attempt FROM goals_wake WHERE state = 'claimed' ORDER BY sent_at DESC LIMIT 1")[0] as Obj | undefined;
+  return w ? { goalWake: `${String(w["id"])}:${String(w["attempt"])}` } : {};
+}
+
 export function world(
   o: {
     count?: number;
@@ -90,9 +97,13 @@ export function world(
     watch: { value: "Registrations: 212", changes: 3 } as { value?: string; changes: number; error?: string },
     failRead: o.failRead as string | undefined,
     tasks: new Map<string, FakeTask>(),
-    folders: new Map<string, { name: string; parent?: string }>([["fld_personal", { name: "Personal" }]]),
+    folders: new Map<string, { name: string; parent?: string; key?: string }>([["fld_personal", { name: "Personal" }]]),
     files: [] as Array<{ folderId: string; name: string; text: string }>,
-    shares: [] as Array<{ resource: Obj; subject: Obj; level: string; source: string }>,
+    shares: [] as Array<{ id: string; resource: Obj; subject: Obj; level: string; source: string }>,
+    /** who a folder belongs to, when a test needs it */
+    folderOwner: new Map<string, string>(),
+    /** the chats an agent is at work in */
+    running: [] as string[],
     grants: [] as Obj[],
     posts: [] as Array<{ threadId: string; body: string; blocks?: Obj[]; by: string }>,
     memory: [] as Obj[],
@@ -229,9 +240,15 @@ export function world(
         .filter(([, f]) => f.parent === i.folder)
         .map(([folderId, f]) => ({ folderId, name: f.name })),
     }),
+    // as Files does it: the same request again answers with the folder it made, and a name that is there already is refused
     "files.folder.create": (i) => {
+      if (["", ".", ".."].includes(i.name.trim()) || /[/\\\u0000-\u001f]/.test(i.name)) throw Object.assign(new Error("That name cannot be used for a file or folder."), { code: "validation.bad_input" });
+      const again = [...state.folders.entries()].find(([, f]) => f.key !== undefined && f.key === i.idempotencyKey && f.name === i.name && f.parent === i.parentId);
+      if (again) return { folder: { folderId: again[0], name: i.name } };
+      if ([...state.folders.values()].some((f) => f.parent === i.parentId && f.name === i.name))
+        throw Object.assign(new Error("That name is already in this folder."), { code: "validation.duplicate" });
       const id = next("fld");
-      state.folders.set(id, { name: i.name, parent: i.parentId });
+      state.folders.set(id, { name: i.name, parent: i.parentId, key: i.idempotencyKey });
       return { folder: { folderId: id, name: i.name } };
     },
     "files.folder.rename": (i) => {
@@ -267,14 +284,25 @@ export function world(
           (s) => s.resource.id === i.resource.id && s.subject.id === i.subject.id && s.source === i.source,
         )
       )
-        state.shares.push({ resource: i.resource, subject: i.subject, level: i.level, source: i.source });
+        state.shares.push({ id: next("grt"), resource: i.resource, subject: i.subject, level: i.level, source: i.source });
       return { grant: {} };
     },
     "access.unshare": (i) => {
       const before = state.shares.length;
-      state.shares = state.shares.filter((s) => !(s.resource.id === i.resource.id && s.source === i.source));
+      state.shares = state.shares.filter((s) => (i.grantId ? s.id !== i.grantId : !(s.resource.id === i.resource.id && s.source === i.source)));
       return { revoked: before - state.shares.length };
     },
+    "access.grants.list": (i) => ({ grants: state.shares.filter((s) => s.resource.id === i.resource.id && (i.source === undefined || s.source === i.source)) }),
+    "access.deciders": (i) => ({ people: state.folderOwner.has(i.resource.id) ? [state.folderOwner.get(i.resource.id)] : [] }),
+    "access.principals.get": (i) => ({ principal: { name: `Name of ${i.principal.id}` } }),
+    "engine.turns.running": () => ({ turns: state.running.map((threadId) => ({ threadId })) }),
+    // as the real one reads it: a goal of somebody else is there only for who is on it
+    "goals.get": (i, who) => {
+      const g = getGoal(db, i.goalId);
+      if (!g || state.theirs.has(g.id) || ![g.owner, ...g.helpers.map((h) => h.id)].includes(who.id)) throw Object.assign(new Error("That does not exist."), { code: "validation.not_found" });
+      return { goal: g };
+    },
+    "tasks.list": (i) => ({ tasks: [...state.tasks.values()].filter((t) => (t.assigned as Obj | undefined)?.id === i.assignee.id) }),
     "gate.grants.goal": (i) => {
       state.grants.push(i);
       return { acts: (i.set ?? []).length, rows: 0 };
@@ -367,18 +395,20 @@ export function world(
   const ev = (name: string, payload: Obj) => ({ name, payload });
   return {
     state,
+    /** the stand-ins by name: a test swaps one to make a call fail for a while */
+    fake,
     db,
     ctx,
     call,
     sweep: () => sweep(ctx(host)),
     task: (name: string, taskId: string, extra: Obj = {}) => onTask(ctx(host), ev(name, { taskId, ...extra })),
-    turn: (name: string, payload: Obj) => onTurn(ctx(host), ev(name, payload)),
+    /** a turn of the lead ended. As the engine says it, the end names the wake-up the turn was started for: the one that is out, unless a test names another */
+    turn: (name: string, payload: Obj) => onTurn(ctx(host), ev(name, { ...wakeOut(db), ...payload })),
     budget: (name: string, payload: Obj) => onBudget(ctx(host), ev(name, payload)),
     done: (payload: Obj) => onDone(ctx(host), ev("goal.ended", payload)),
     aiResumed: () => onAiResumed(ctx(host)),
     waiting: (payload: Obj) => onWaiting(ctx(host), ev("turn.waiting", payload)),
     chatErased: (threadId: string) => onChatErased(ctx(host), ev("thread.erased", { threadId })),
-    mention: (payload: Obj) => onMention(ctx(host), ev("message.mentioned", payload)),
     message: (payload: Obj) => onMessage(ctx(host), ev("message.received", payload)),
     woken: () => state.events.filter((e) => e.name === "goal.woken"),
     named: (name: string) => state.events.filter((e) => e.name === name),

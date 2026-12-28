@@ -1478,6 +1478,8 @@ function viewOf(ctx: Ctx, row: Row): Row {
   if (!isNull(row["ref"])) out["ref"] = str(row["ref"]);
   if (!isNull(row["last_sync_at"])) out["lastSyncAt"] = num(row["last_sync_at"]);
   if (!isNull(row["device_id"])) out["fromDevice"] = str(row["device_id"]);
+  // the path on somebody's computer is told to that person only
+  if (kind === "local" && !isNull(row["local_path"]) && str(row["owner"]) === ctx.principal.id) out["localPath"] = str(row["local_path"]);
   if (!isNull(row["error"])) out["error"] = str(row["error"]);
   const skipped = skippedOf(row);
   if (skipped.length > 0) {
@@ -1601,6 +1603,17 @@ async function accountOf(ctx: Ctx, kind: MountKind): Promise<string | null> {
   }
 }
 
+/** A computer's folder is named, and reported on, only by the person whose computer it is. A device id is not a secret. */
+async function mustBeMyComputer(ctx: Ctx, deviceId: string): Promise<void> {
+  if (ctx.principal.kind === "person") {
+    // local-admin is the key that lies on the server itself: whoever holds it holds the server, and no other person can get it
+    if (ctx.device === deviceId || ctx.device === "local-admin") return;
+    const mine = list(obj(await ctx.call("devices.mine", {}, { asCaller: true }))["devices"]).map((d) => obj(d));
+    if (mine.some((d) => d["id"] === deviceId && isNull(d["revokedAt"]))) return;
+  }
+  fail(ctx, "permission.no_grant", "Only the person whose computer this is can do that.");
+}
+
 async function mountsAdd(ctx: Ctx, input: unknown): Promise<{ mountId: string; folderId: string; runId: string }> {
   const o = record(ctx, input);
   const into = reqStr(ctx, o, "into");
@@ -1610,6 +1623,7 @@ async function mountsAdd(ctx: Ctx, input: unknown): Promise<{ mountId: string; f
     fail(ctx, "validation.bad_input", "mode must be server_copy or live_only.");
   if (modeIn === "live_only" && source.kind === "github")
     fail(ctx, "validation.bad_input", "A GitHub repository is always a copy.");
+  if (source.kind === "local" && source.deviceId !== undefined) await mustBeMyComputer(ctx, source.deviceId);
   const account = await accountOf(ctx, source.kind);
   // two people may hold the same source: each syncs as themselves
   if (liveMounts(ctx).some((r) => sameSource(r, source) && str(r["account"]) === (account ?? "")))
@@ -1822,7 +1836,7 @@ function absoluteLocal(p: string): boolean {
  * The local folders a person added to this Space from their own computers, with the path on that computer, for their CLI engine's sandbox (owner ruling 3 Nov). Only the host asks (the engine, as each
  * engine process starts); a person, an agent or an outside actor is refused, since the paths are of the person's machine. A folder the person mounted is theirs to work in, private or shared.
  */
-async function engineFolders(ctx: Ctx, input: unknown): Promise<{ folders: Row[] }> {
+async function engineFolders(ctx: Ctx, input: unknown): Promise<{ folders: Row[]; theirs?: boolean; removed?: boolean }> {
   if (!isHostService(ctx.principal))
     fail(ctx, "permission.no_grant", "only Vyre itself reads where a person's folders are on their computer");
   const o = record(ctx, input);
@@ -1841,8 +1855,21 @@ async function engineFolders(ctx: Ctx, input: unknown): Promise<{ folders: Row[]
       folderId: str(r["folder_id"]),
       ...(typeof r["device_id"] === "string" && r["device_id"] !== "" ? { deviceId: r["device_id"] } : {}),
       path: r["local_path"] as string,
+      ...(str(r["name"]) !== "" ? { name: str(r["name"]) } : {}),
     }));
-  return { folders };
+  const about = optStr(o, "folderId");
+  const theirs =
+    about !== undefined &&
+    liveMounts(ctx).some((r) => str(r["kind"]) === "local" && str(r["folder_id"]) === about && str(r["owner"]) !== person);
+  // added from a computer, never copied here, and since removed: what is left in Vyre is not that folder, so a chat must not work in it as if it were
+  const added = about !== undefined && !folders.some((f) => f.folderId === about);
+  const removed =
+    added &&
+    !liveMounts(ctx).some((r) => str(r["folder_id"]) === about) &&
+    (ctx.db.all("SELECT * FROM mounts_mount WHERE folder_id = ? AND deleted_at IS NOT NULL", about!) as Row[]).some(
+      (r) => str(r["kind"]) === "local" && str(r["mode"]) === "live_only",
+    );
+  return { folders, ...(theirs ? { theirs: true } : {}), ...(removed ? { removed: true } : {}) };
 }
 
 async function mountsGet(ctx: Ctx, input: unknown): Promise<{ mount: Row }> {
@@ -2145,6 +2172,7 @@ async function localReport(ctx: Ctx, input: unknown): Promise<{ applied: number;
   if (str(row["kind"]) !== "local")
     fail(ctx, "validation.precondition_failed", "Only a folder on a computer takes a device report.");
   if (row["device_id"] !== deviceId) fail(ctx, "permission.no_grant", "That computer does not hold this folder.");
+  await mustBeMyComputer(ctx, deviceId);
   const changes = list(o["changes"]).map((c) => obj(c));
   // a bad request is refused whole, before anything is applied or the mount is marked
   for (const ch of changes) {

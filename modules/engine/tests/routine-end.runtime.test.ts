@@ -337,7 +337,7 @@ test("a card of the agent's next answer stays", async () => {
   const holds: NonNullable<Play["holds"]> = [];
   const { ctx, clock, dropped, engine } = await writingThenStop({ holds });
   clock.t += 500;
-  engine.wake(THREAD.threadId, "agt_intake", { about: "the next answer" });
+  engine.wake(THREAD.threadId, "agt_intake", { about: "the next answer", from: "usr_dana" });
   await rounds(100);
   holds.push(card("next"));
   await made(ctx, clock.t, "next");

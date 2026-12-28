@@ -22,6 +22,7 @@ test("the front shows what changed, then the folders, then the connected places"
 test("a folder opens in place, Escape goes back, and a file is asked to open", async () => {
   const s = await boot();
   await s.click('.fo[data-name="Website"]');
+  await s.click(".fcall");
   await s.waitFor(".cr h1");
   assert.equal(await s.page.locator(".cr h1").innerText(), "Website");
   await s.click('.fc[data-name="Home page copy"]');
@@ -44,6 +45,7 @@ test("finding by name says how many, and Clear goes back", async () => {
 test("a list view sorts by the pressed column", async () => {
   const s = await boot();
   await s.click('.fo[data-name="Website"]');
+  await s.click(".fcall");
   await s.waitFor(".cr h1");
   await s.click('[data-a="rows"]');
   await s.click('.fl [data-k="name"]');
@@ -55,6 +57,7 @@ test("a list view sorts by the pressed column", async () => {
 test("with the keyboard, changing the view or the sort keeps your place", async () => {
   const s = await boot();
   await s.click('.fo[data-name="Website"]');
+  await s.click(".fcall");
   await s.waitFor(".cr h1");
   const focused = () => s.page.evaluate(() => { const a = document.activeElement as HTMLElement; return `${a.dataset["a"] ?? ""} ${a.dataset["k"] ?? ""}`.trim(); });
   await s.page.locator('[data-a="rows"]').press("Enter");
@@ -81,6 +84,7 @@ test("three thousand files: the screen draws sixty and offers the rest", async (
     w.__v2.provider.get = async (q, i) => (q === "files.place.folder" && (i as { folderId: string }).folderId === "f_web" ? { folders: [], files: Array.from({ length: 3000 }, (_, n) => ({ fileId: `big_${n}`, name: `File ${String(n).padStart(4, "0")}`, updatedAt: 0 })), total: 3000 } : real(q, i));
   });
   await s.click('.fo[data-name="Website"]');
+  await s.click(".fcall");
   await s.waitFor(".mr");
   assert.equal(await s.page.locator("button[data-a=open]").count(), 60);
   assert.equal(await s.page.locator(".mr").innerText(), "2940 more");
@@ -120,4 +124,19 @@ test("opened at a folder, as from search, Files starts inside it", async () => {
   await h.waitFor(".sg7");
   assert.deepEqual(h.errors(), []);
   await h.page.close();
+});
+
+test("an open folder is said to the window, and the window can send the person back to the front", async () => {
+  const s = await boot();
+  const said = async (): Promise<string[]> => {
+    const all = (await s.events()) as Array<{ action?: { type: string; steps?: Array<{ name: string }> } }>;
+    return all.filter((e) => e.action?.type === "crumbs").at(-1)?.action?.steps?.map((x) => x.name) ?? [];
+  };
+  await s.click('.fo[data-name="Website"]');
+  await s.waitFor(".cr-path h1");
+  assert.deepEqual(await said(), ["Website"]);
+  await s.page.evaluate(() => window.__v2.surface?.update({ id: "" }));
+  await s.waitFor(".sg7");
+  assert.deepEqual(await said(), []);
+  await s.page.close();
 });

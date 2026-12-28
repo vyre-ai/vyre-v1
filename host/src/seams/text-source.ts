@@ -11,7 +11,7 @@ import { pointer } from "../routes/resource.ts";
 import { mintId } from "../../../lib/ids.ts";
 import { alwaysOutside, fromOutside, madeAt, outsideChats } from "../../../lib/text-from.ts";
 import { holding, writtenBehind } from "../../../lib/page-files.ts";
-import { ARRIVALS, CHAT_COPIES, onlyLooksIfOpen, onlyUses, withoutGoalChat } from "../../../lib/outside.ts";
+import { ARRIVALS, CHAT_COPIES, onlyLooksAtProgress, onlyLooksIfOpen, onlyUses, withoutGoalChat } from "../../../lib/outside.ts";
 import { GUEST_CAPS } from "../../../kernel/src/authorize/guest-caps.ts";
 
 type Announced = Pick<EventEnvelope, "type" | "entity" | "entityId" | "payload">;
@@ -170,6 +170,7 @@ export function createTextSource(d: TextSourceDeps): TextSource {
       const onlyGiven = arrival === undefined && chat === null && (made === null || cap.name.startsWith("host.hook."));
       // what this call does inside itself is made from the same: an import writes its rows through another call
       const marked = from !== null && chat === null && made === null && given.length ? [...fromOutside(d.db, given).keys()] : undefined;
+      const byGuest = seed.principal.kind === "person" && d.guest(seed.principal.id) !== undefined;
       const open = mintId("txo", d.now());
       const at = d.now();
       // known before it runs: what it changes, and the id the caller chose for what it makes
@@ -191,8 +192,9 @@ export function createTextSource(d: TextSourceDeps): TextSource {
             for (const i of about) all.add(i);
             for (const i of idsIn(output)) if (!WHO.test(i) && !(onlyGiven && (madeAt(i) ?? -1) < at)) all.add(i);
           }
-          // an agent's write that could have announced itself and did not, as a step it starts on a goal: what it wrote on holds its words all the same
-          else if (chat !== null && events.length === 0) for (const i of about) if (!i.startsWith("thr_")) all.add(i);
+          // an agent's or a guest's write that could have announced itself and did not, as a step they start on a goal: what they wrote on holds their words all the same.
+          // Not what comes in by itself: mail matched to a contact leaves the contact the Space's own.
+          else if ((chat !== null || byGuest) && events.length === 0 && !onlyLooksAtProgress(cap)) for (const i of about) if (!i.startsWith("thr_")) all.add(i);
           // who arrives, or who is told of it, is not what came in: the owner of a new company is nobody yet when they start it
           if (arrival !== undefined) for (const i of all) if (i.startsWith("usr_")) all.delete(i);
           // a folder the stranger's words only came through keeps its own name; one made now is named by them

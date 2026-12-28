@@ -1,6 +1,7 @@
 @import "../md.css";
 @import "../model-picker.css";
 @import url("../faces/faces.css");
+@import "./dock.css";
 /* The conversation surface. Prototype rules from next-b (bz-t7.css, b-style.css), scoped under .v2-room, shared tokens only. */
 .v2-room { position: relative; display: flex; flex-direction: column; height: 100%; min-width: 0; min-height: 0; color: var(--ink); font-size: 15px; background: var(--main); }
 .v2-room *, .v2-room *::before, .v2-room *::after { box-sizing: border-box; }
@@ -198,8 +199,14 @@
 .v2-room .rm-foot { flex: none; width: 100%; padding: 0 16px 12px; }
 .v2-room .rm-foot > * { max-width: 760px; margin-left: auto; margin-right: auto; }
 /* no box inside a card hides its text: the cards scroll as one, so Allow comes after everything it covers */
-.v2-room .rm-foot > .rm-asks { max-width: none; max-height: 60dvh; margin: 0 -16px; padding: 0 16px; overflow-y: auto; overscroll-behavior: contain; }
-.v2-room .rm-asks > .askc { max-width: 760px; margin-left: auto; margin-right: auto; }
+.v2-room .rm-foot > .rm-asks { max-width: none; max-height: 50dvh; margin: 0 -16px; padding: 0 16px; overflow-y: auto; overscroll-behavior: contain; }
+.v2-room .rm-asks > .askc, .v2-room .rm-asks > .rm-ask, .v2-room .rm-asks > .rm-asknav { max-width: 760px; margin-left: auto; margin-right: auto; }
+.v2-room .rm-asknav { display: flex; align-items: center; gap: 4px; margin-bottom: 6px; font-size: 13px; color: var(--ink2); font-variant-numeric: tabular-nums; }
+.v2-room .rm-asknav .t { flex: 1; min-width: 0; margin-left: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); font-weight: 500; }
+.v2-room .rm-askgo { display: flex; flex: none; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 8px; color: var(--ink3); }
+.v2-room .rm-askgo:hover { background: var(--hover); color: var(--ink); }
+.v2-room .rm-askgo svg { width: 16px; height: 16px; }
+.v2-room .rm-ask:not(.open) > .askc { display: none; }
 :is(.v2-room, [data-askcard], [data-asklinks]) .askc { display: flex; gap: 12px; margin-bottom: 10px; padding: 14px 16px; border-radius: 16px; background: var(--main); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--amber) 45%, transparent), 0 8px 26px color-mix(in srgb, var(--ink) 8%, transparent); font-size: 14.5px; line-height: 1.45; }
 /* a job made in the chat: the same card, quiet once it is on */
 :is(.v2-room, [data-askcard]) .askc.job { max-width: 760px; }
@@ -210,6 +217,8 @@
 :is(.v2-room, [data-askcard], [data-asklinks]) .askc > div { min-width: 0; }
 :is(.v2-room, [data-askcard], [data-asklinks]) .askc b { display: block; font-weight: 600; overflow-wrap: anywhere; }
 :is(.v2-room, [data-askcard], [data-asklinks]) .askc span { color: var(--ink2); font-size: 13.5px; overflow-wrap: anywhere; }
+:is(.v2-room, [data-askcard], [data-asklinks]) .cn > span { display: block; margin-top: 4px; }
+:is(.v2-room, [data-askcard], [data-asklinks]) .cn > a { display: block; width: fit-content; margin-top: 4px; color: var(--ink); font-size: 13.5px; text-decoration: underline; text-underline-offset: 3px; }
 :is(.v2-room, [data-askcard], [data-asklinks]) .prb { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 :is(.v2-room, [data-askcard], [data-asklinks]) .ilink { flex: 1 0 100%; min-width: 0; font-family: var(--mono); font-size: 12.5px; color: var(--ink); overflow-wrap: anywhere; user-select: all; }
 :is(.v2-room, [data-askcard], [data-asklinks]) .do, :is(.v2-room, [data-askcard], [data-asklinks]) .undo { height: 30px; padding: 0 12px; border-radius: 9px; font-size: 13.5px; font-weight: 500; white-space: nowrap; }

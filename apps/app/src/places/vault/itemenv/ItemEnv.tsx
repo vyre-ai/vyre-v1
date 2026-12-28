@@ -13,7 +13,8 @@ import type { Folder, Item, Share } from "../layout/model.ts";
 import { VaultShareSheet } from "../share/VaultShareSheet.tsx";
 import { Btn, Glyph, IconBtn, LogoTile, Mono } from "../layout/parts.tsx";
 import type { CapMap } from "../../../../../../generated/types.ts";
-import { MASK, formatEnv, keysOf } from "./env.ts";
+import { formatEnv, keysOf } from "./env.ts";
+import { FieldLine } from "./FieldLine.tsx";
 import { AutomationsRow } from "./AutomationsRow.tsx";
 import { hiddenOf, trashLine, usedByOf } from "./automations.ts";
 import { WhoCanUse } from "./WhoCanUse.tsx";
@@ -670,95 +671,6 @@ function SegBtn({
   );
 }
 
-interface FieldLineProps {
-  view: "env" | "fields";
-  fieldKey: string;
-  secret: boolean;
-  hasValue: boolean;
-  value: string | undefined;
-  canSee: boolean;
-  online: boolean;
-  busy: boolean;
-  onReveal: () => void;
-  onHide: () => void;
-  onCopy: () => void;
-}
-
-/** One field. Hover, focus or a revealed value shows the tools; on a phone they always show. */
-function FieldLine({
-  view,
-  fieldKey,
-  secret,
-  hasValue,
-  value,
-  canSee,
-  online,
-  busy,
-  onReveal,
-  onHide,
-  onCopy,
-}: FieldLineProps): ReactElement {
-  const [over, setOver] = useState(false);
-  const [focus, setFocus] = useState(false);
-  const shown = value !== undefined;
-  const tools = canSee && (over || focus || shown);
-  const text = shown ? value : hasValue ? MASK : "";
-  return (
-    <Pressable
-      accessibilityRole="group"
-      accessibilityLabel={`${fieldKey}${shown ? "" : ", hidden"}`}
-      testID={`env-line-${fieldKey}`}
-      onPress={canSee ? onCopy : undefined}
-      onHoverIn={() => setOver(true)}
-      onHoverOut={() => setOver(false)}
-      onFocus={() => setFocus(true)}
-      onBlur={() => setFocus(false)}
-      style={[s.line, over && { backgroundColor: "var(--hover)" as string }]}
-    >
-      {view === "env" ? (
-        <View style={s.lineMain}>
-          <Mono size={13}>{fieldKey}</Mono>
-          <Text style={s.eq}>=</Text>
-          <Text
-            numberOfLines={1}
-            style={[s.val, !shown && { color: "var(--ink-3)" as string, letterSpacing: 1 }]}
-            testID={`env-value-${fieldKey}`}
-          >
-            {text}
-          </Text>
-        </View>
-      ) : (
-        <View style={s.lineMain}>
-          <View style={{ width: 190 }}>
-            <Mono size={12.5}>{fieldKey}</Mono>
-            <View style={s.badge}>
-              <Glyph name={secret ? "lock" : "eye"} size={11} />
-              <Text style={s.badgeText}>{secret ? "Secret" : "Plain"}</Text>
-            </View>
-          </View>
-          <Text
-            numberOfLines={1}
-            style={[s.val, !shown && { color: "var(--ink-3)" as string, letterSpacing: 1 }]}
-            testID={`env-value-${fieldKey}`}
-          >
-            {text}
-          </Text>
-        </View>
-      )}
-      <View style={[s.tools, { opacity: tools ? 1 : 0, pointerEvents: tools ? "auto" : "none" }]}>
-        <IconBtn
-          icon={shown ? "eyeOff" : "eye"}
-          label={shown ? `Hide ${fieldKey}` : `Reveal ${fieldKey}`}
-          testID={`env-reveal-${fieldKey}`}
-          onPress={shown ? onHide : onReveal}
-          color={!online || busy ? "var(--ink-4)" : "var(--ink-3)"}
-        />
-        <IconBtn icon="copy" label={`Copy ${fieldKey}`} testID={`env-copy-${fieldKey}`} onPress={onCopy} />
-      </View>
-    </Pressable>
-  );
-}
-
 /** The pane before data arrives: the same header and card size, so nothing moves when it lands. */
 export function DetailSkeleton(): ReactElement {
   return (
@@ -843,20 +755,6 @@ const s = StyleSheet.create({
   addField: { flexDirection: "row", alignItems: "center", gap: 6, height: 26, alignSelf: "flex-start" },
   addFieldText: { fontSize: 13, color: "var(--accent)" as string },
   empty: { fontSize: 13, color: "var(--ink-3)" as string, padding: 10 },
-  line: {
-    minHeight: 34,
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 7,
-  },
-  lineMain: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 8 },
-  eq: { color: "var(--ink-3)" as string, fontFamily: "var(--mono)" as string, fontSize: 13 },
-  val: { flex: 1, minWidth: 0, fontFamily: "var(--mono)" as string, fontSize: 13, color: "var(--ink)" as string },
-  tools: { flexDirection: "row", gap: 2, marginLeft: 8 },
-  badge: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 1 },
-  badgeText: { fontSize: 11.5, color: "var(--ink-3)" as string },
   agree: {
     flexDirection: "row",
     flexWrap: "wrap",

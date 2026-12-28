@@ -83,3 +83,31 @@ test("a new channel names who gets into it, guests first", async () => {
   assert.equal(await say({ folderId: "fld_1" }), "Mira wants to make the channel #deals");
   assert.equal(await say({ memberIds: ["usr_gone"] }), null, "somebody with no name is not asked about");
 });
+
+test("a held change to a note says which note, and who gets what", async () => {
+  const people: Record<string, unknown> = { usr_tess: { name: "Tess", roles: ["rol_guest"] }, usr_ben: { name: "Ben", roles: ["rol_member"] } };
+  const notes: Record<string, unknown> = { not_1: { title: "Lab 8", mine: true }, not_2: { title: "", body: "Call the bank\nPIN 1234", mine: true }, not_3: { title: "Rota", mine: false }, not_4: { title: "", body: "", mine: true } };
+  const world = {
+    readAs: async (who: { principal: { id: string } }, cap: string, i: { principal?: { id: string }; noteId?: string }) => {
+      if (who.principal.id !== "usr_anna") throw new Error("no access");
+      if (cap === "access.principals.get") return { principal: people[i.principal!.id] };
+      return { note: notes[i.noteId!] && { noteId: i.noteId, ...(notes[i.noteId!] as object) } };
+    },
+  } as unknown as GateCtx;
+  const say = async (cap: string, i: Record<string, unknown>, viewer = "usr_anna"): Promise<string | null> => {
+    const place = await placeOf(world, cap, i, viewer);
+    return place && holdSentence("Mira", cap, i, { place });
+  };
+  assert.equal(await say("notes.delete", { noteId: "not_1" }), "Mira wants to delete the note “Lab 8”");
+  assert.equal(await say("notes.delete", { noteId: "not_2" }), "Mira wants to delete the note “Call the bank”", "a note with no title is known by its first line");
+  assert.equal(await say("notes.delete", { noteId: "not_3" }), "Mira wants to take the note “Rota” off your notes", "somebody else's note stays theirs");
+  assert.equal(await say("notes.delete", { noteId: "not_4" }), "Mira wants to delete a note without words");
+  assert.equal(await say("notes.delete", { noteId: "not_9" }), null, "a note they can not read is not asked about");
+  assert.equal(await say("notes.delete", { noteId: "not_1" }, "usr_zed"), null);
+  assert.equal(await say("notes.set_owner", { noteId: "not_1", personId: "usr_ben" }), "Mira wants to make Ben the owner of the note “Lab 8”");
+  assert.equal(await say("notes.set_owner", { noteId: "not_1", personId: "usr_gone" }), null);
+  const both = [{ personId: "usr_ben", role: "remove" }, { personId: "usr_tess", role: "edit" }];
+  assert.equal(await say("notes.share", { noteId: "not_1", people: both, space: "view" }), "Mira wants to share the note “Lab 8”: everyone in the Space can open it, Tess (guest) can edit it, Ben no longer gets it");
+  assert.equal(await say("notes.share", { noteId: "not_1", people: [{ personId: "usr_gone", role: "view" }] }), null);
+  assert.equal(await say("notes.share", { noteId: "not_1" }), null, "a share with nobody in it is not asked about");
+});

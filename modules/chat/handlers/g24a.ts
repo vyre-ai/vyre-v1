@@ -29,6 +29,7 @@ import { attachReach } from "./reach-attach.ts";
 import { canSpeak, channelManageDenied, isPrivateRoot, mayGovernChannel, leadRefusal, mayLetSelfIn, mustChooseLead, rootOf } from "./may-read.ts";
 import { floorOfPerson, readFloor } from "./floor.ts";
 import { mentions } from "./pace.ts";
+import { lineWithoutKeys } from "./pasted.ts";
 import { applyMode } from "./modes.ts";
 import { load, out, touch } from "./load.ts";
 import { followMode, placeOf } from "./follow.ts";
@@ -303,8 +304,9 @@ export async function reopen(ctx: ChatCtx, input: { threadId: string }) {
 // ---- title, folder, plan mode -----------------------------------------------------------------------------------------------------------------------
 
 export async function update(ctx: ChatCtx, input: { threadId: string; title: string }) {
+  load(ctx, input.threadId);
+  const title = (await lineWithoutKeys(ctx, input.title)).trim().replace(/\s+/g, " ");
   const t = load(ctx, input.threadId);
-  const title = input.title.trim().replace(/\s+/g, " ");
   if (title === "") raise(ctx, "validation.bad_input", "Give the chat a name.");
   if (title.length > MAX_TITLE) raise(ctx, "validation.bad_input", `A name can be at most ${MAX_TITLE} characters.`);
   if (t.kind === "channel") raise(ctx, "validation.bad_input", "A channel keeps its own name.");

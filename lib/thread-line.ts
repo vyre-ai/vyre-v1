@@ -134,6 +134,8 @@ function whyFailed(x: LineTurn, now: number, v: LineViewer): string {
       return "the server restarted";
     case "engine.model_unavailable":
       return "the model is not available";
+    case "engine.folder_unopened":
+      return "its folder could not be opened";
     case "engine.spend_limit":
       return "the spending limit is used up";
     case "engine.policy_model":

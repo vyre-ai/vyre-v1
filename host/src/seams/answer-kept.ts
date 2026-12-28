@@ -18,6 +18,8 @@ export type Opened = 0 | 1 | 2;
 type Thing = { type: string; id: string | null };
 /** May this person open it now, by themselves? */
 export type Opens = (person: string, r: Thing) => boolean;
+/** Who may open this goal now (goalOpeners, daemon/lands-on.ts). Null: not known. */
+export type GoalPeople = (goalId: string) => readonly string[] | null;
 /** What the server knows of the fields of a record. */
 export interface Fields {
   /** The fields this person does not see now. Null: it can not be told. */
@@ -35,13 +37,15 @@ type Row = { type: string; id: string; asker: string; cleared: number; opened?: 
 let db: RawDb | null = null;
 let opens: Opens | null = null;
 let fields: Fields | null = null;
+let goalPeople: GoalPeople | null = null;
 const memory = new Map<string, Map<string, Row>>();
 
 /** The server hands over modules.db at boot (and takes it back when it stops). */
-export function keepReadsIn(to: RawDb | null, who: Opens | null = null, what: Fields | null = null): void {
+export function keepReadsIn(to: RawDb | null, who: Opens | null = null, what: Fields | null = null, goal: GoalPeople | null = null): void {
   db = to;
   opens = who;
   fields = what;
+  goalPeople = goal;
   memory.clear();
 }
 
@@ -142,9 +146,57 @@ function put(thread: string, agent: string, row: Row): void {
   m.set(at, { ...row, cleared: Math.min(row.cleared, m.get(at)?.cleared ?? 1), opened: both(row.opened ?? 0, m.get(at)?.opened ?? 0), unseen: neverSeen(row.unseen, m.get(at)?.unseen) });
 }
 
+// Opening a goal is noted as the chat or the project it hangs on, for who may open that may open the goal. Beside that note stands a row that says so, as long as it is all the agent had of it here.
+// Any real read of the same thing takes the row away. Without it the thing counts as read, so a stop between the two writes, or a note from before there were such rows, only means a question more.
+// The row keeps, in `unseen`, who could open the goal then. Opened again: only who could each time, for the words may be from either. Not known once: nobody.
+const GOAL = "^goal:";
+const goalMark = (r: { type: string; id: string | null }): string => `${GOAL}${r.type}:${r.id ?? ""}`;
+
+/** Is this somebody (`<person>`, or `<place>:<person>` for who finds only its chat, task or folder) among these? Who could open all of the goal could read it in any place. */
+const among = (who: readonly string[], p: string): boolean => who.includes(p) || who.includes(p.slice(p.indexOf(":") + 1));
+/** Can nobody open it now who could not then? */
+const nobodyNew = (then: readonly string[], now: readonly string[] | null): boolean => now !== null && now.length > 0 && now.every((p) => among(then, p));
+
+/** Call this when an agent is about to be given words in one of these chats, and what it answers when it has them. Any of them can hold words of a goal it opened there before: a list, the answer to
+ * a change, what it wakes to. So only who could open that goal before and after counts as somebody who could read them. Also for the chats linked to it, whose words it is handed. */
+export function goalsNow(threads: readonly string[]): () => void {
+  if (goalPeople === null) return () => undefined;
+  const people = goalPeople;
+  const marks = (): Array<[string, Row & { agent: string }]> => [...new Set(threads.flatMap((t) => [t, ...kinOf(t)]))].flatMap((t) => goalMarksIn(t).map((m): [string, Row & { agent: string }] => [t, m]));
+  const before = new Map([...new Set(marks().map(([, m]) => m.id))].map((goal) => [goal, people(goal) ?? []]));
+  return () => {
+    for (const [thread, { agent, ...mark }] of marks()) {
+      const then = list(mark.unseen) ?? [];
+      if (then.length === 0) continue;
+      const left = [before.get(mark.id), people(mark.id) ?? []].reduce<readonly string[]>((had, now) => (now ? whoBoth(had, now) : had), then);
+      if (left.length === then.length && left.every((p) => then.includes(p))) continue;
+      // a stop between the two leaves no row, and then the goal counts as read: a question more
+      forgetRead(thread, agent, mark);
+      put(thread, agent, { ...mark, unseen: JSON.stringify(left) });
+    }
+  };
+}
+const whoBoth = (a: readonly string[], b: readonly string[]): string[] => [...new Set([...a.filter((p) => among(b, p)), ...b.filter((p) => among(a, p))])];
+const goalMarksIn = (thread: string): Array<Row & { agent: string }> =>
+  db
+    ? (db.all("SELECT agent, resource_type AS type, resource_id AS id, asker, cleared, unseen FROM host_agent_read WHERE thread = ? AND resource_type LIKE '^goal:%'", thread) as Array<Row & { agent: string }>)
+    : [...memory].flatMap(([k, m]) => (k.startsWith(`${thread} `) ? [...m.values()].filter((r) => r.type.startsWith(GOAL)).map((r) => ({ ...r, agent: k.slice(thread.length + 1) })) : []));
+
+/** What this chat holds only because this goal was opened, as type:id. Not when another goal hangs on it too, when words from another chat came along that may rest on it, or when somebody can open the goal now who could not then (`now`: who can). */
+export function onlyOpened(thread: string, agent: string, goal: string, now: () => readonly string[] | null): string[] {
+  const marks = rowsOf(thread, agent).filter((r) => r.type.startsWith(GOAL));
+  const mine = marks.filter((m) => !marks.some((o) => o.type === m.type && o.id !== goal));
+  if (mine.length === 0) return [];
+  const along = new Set([...rowsOf(thread, ""), ...kinOf(thread).flatMap(allRowsOf)].map(goalMark));
+  const people = now();
+  return mine.filter((m) => !along.has(m.type) && nobodyNew(list(m.unseen) ?? [], people)).map((m) => m.type.slice(GOAL.length));
+}
+
 /** Keep reads. Answers the ones the chat did not hold before, as `type:id`. `opened`, `unseen`: as it was when it was read first, somewhere else. */
-export function keepReads(n: Omit<Note, "resource">, reads: readonly (Note["resource"] & { opened?: boolean; unseen?: Unseen })[], cleared: boolean): Set<string> {
-  const rows = rowsOf(n.thread, n.agent);
+export function keepReads(n: Omit<Note, "resource">, reads: readonly (Note["resource"] & { opened?: boolean; unseen?: Unseen; goal?: string; openers?: readonly string[] })[], cleared: boolean): Set<string> {
+  const all = rowsOf(n.thread, n.agent);
+  const rows = all.filter((r) => !r.type.startsWith(GOAL));
+  let marks = all.filter((r) => r.type.startsWith(GOAL));
   const had = new Set(rows.map((r) => `${r.type}:${r.id}`));
   const fresh = new Set<string>();
   // counted apart: a long list of names must not make a chat count as one that read too much
@@ -155,6 +207,12 @@ export function keepReads(n: Omit<Note, "resource">, reads: readonly (Note["reso
   const past = { names: asName(unlisted).type, given: asGiven(unlisted).type, handed: asHanded(null).type, words: unlisted.type };
   for (const r of reads) {
     const at = `${r.type}:${r.id ?? ""}`;
+    const itsMarks = marks.filter((m) => m.type === goalMark(r));
+    const onlyGoal = r.goal !== undefined && (itsMarks.length > 0 || (!had.has(at) && !fresh.has(at)));
+    if (!onlyGoal && itsMarks.length > 0) {
+      for (const m of itsMarks) forgetRead(n.thread, n.agent, m);
+      marks = marks.filter((m) => !itsMarks.includes(m));
+    }
     if (!had.has(at) && !fresh.has(at)) {
       const sort = sortOf(r);
       if (room[sort] <= 0) {
@@ -166,6 +224,11 @@ export function keepReads(n: Omit<Note, "resource">, reads: readonly (Note["reso
     }
     const unseen = r.unseen?.[n.asker] ?? unseenNow(n.asker, r);
     put(n.thread, n.agent, { type: r.type, id: r.id ?? "", asker: n.asker, cleared: cleared ? 1 : 0, opened: r.opened === true ? 1 : marked(n.asker, r), unseen: unseen && JSON.stringify(unseen) });
+    if (onlyGoal) {
+      const mark: Row = { type: goalMark(r), id: r.goal!, asker: "", cleared: 0, unseen: JSON.stringify(r.openers ?? []) };
+      put(n.thread, n.agent, mark);
+      marks.push(mark);
+    }
   }
   return fresh;
 }
@@ -282,7 +345,7 @@ function everyKept(thread: string, agent: string): KeptRead[] {
   // "cleared" was judged against the readers of the chat it was read in, so from another chat it counts as not cleared
   const kin = kinOf(thread).flatMap((t) => allRowsOf(t).map((r) => ({ ...r, cleared: 0 })));
   for (const r of [...rowsOf(thread, agent), ...rowsOf(thread, ""), ...kin]) {
-    if (r.type === KIN) continue;
+    if (r.type === KIN || r.type.startsWith(GOAL)) continue;
     const at = `${r.type} ${r.id}`;
     const have = out.get(at);
     const kept = have?.unseen?.[r.asker];

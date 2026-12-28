@@ -1,7 +1,7 @@
 // callTool (ARCH 6.7): every tool call is one capability invoke, as the agent acting for the asker. Nothing here decides access, Gate or audit; the invoke pipeline does,
 // and no mode (Ask, Allow, Auto) or plan state can make this module skip it. We only (a) refuse what was never offered this turn, (b) route the answer back as a tool result.
 import { heldAct, isAct } from "./home-gate.ts";
-import { nextReads } from "./next.ts";
+import { SAVE_FILES_NEXT, SAVE_FILES_TOOL, hasMailFiles, nextReads } from "./next.ts";
 import { HostError, makeError } from "../../../host/src/routes/errors.ts";
 import type { CtxSeed, Invoke } from "../../../host/src/invoke.ts";
 import { heldCard, heldCardNamed, recordWork, workCardOf } from "./work-cards.ts";
@@ -12,6 +12,7 @@ import type { CapName, ErrorCode, NextStep, VyreError } from "../../../packages/
 import { limited, shapeOutput } from "./compact.ts";
 import { idsIn, noteDid, turnCauseOf, turnStartOf, turnTriggerOf } from "./turn-start.ts";
 import { RepeatReads, repeatLine } from "./repeat-read.ts";
+import { runLeft, runMovable } from "./left-running.ts";
 import {
   HIDDEN_FROM_MODEL,
   SeenVersions,
@@ -91,7 +92,7 @@ export interface BackgroundPort {
   graceMs: number;
   /** Make the node that stands for the command, before it starts: the call carries its id, so stopping the node interrupts the command. Null: none could be made, so the call is simply waited for. */
   begin(ctx: ToolCtx, t: ToolDef): Promise<{ runId: string } | null>;
-  /** The call ended. */
+  /** The call ended. Never rejects: what goes wrong with the row is logged there. */
   end(runId: string, outcome: { ok: boolean; summary: string; code?: string; held?: boolean }): Promise<void>;
 }
 export const BACKGROUND_GRACE_MS = 4000;
@@ -624,54 +625,14 @@ export function createToolSession(deps: CallDeps): ToolSession {
         sent = rest;
       }
       let res: Awaited<ReturnType<typeof deps.invoke>>;
-      // the node that stands for the command is made first and names the call (seed.run), so a Stop on the node reaches the command in its tab
-      const node = wantsBackground ? await deps.background!.begin(ctx, t).catch(() => null) : null;
-      if (!node) res = await deps.invoke(t.cap, sent, seed);
-      else {
-        const port = deps.background!;
-        const pending = deps.invoke(t.cap, sent, { ...seed, run: node.runId });
-        const early = await Promise.race([
-          pending.then(
-            (r) => ({ r }),
-            (e: unknown) => ({ e }),
-          ),
-          new Promise<null>((ok) => setTimeout(() => ok(null), port.graceMs).unref?.()),
-        ]);
-        const settle = (o: { ok: boolean; summary: string; code?: string; held?: boolean }): void => {
-          void port.end(node.runId, o).catch(() => undefined);
-        };
-        const failure = (e: unknown): { ok: boolean; summary: string; code?: string } => ({
-          ok: false,
-          summary: e instanceof HostError ? e.error.message : "The command could not finish.",
-          code: e instanceof HostError ? e.error.code : "internal.unexpected",
-        });
-        if (early !== null && "e" in early) {
-          settle(failure(early.e));
-          throw early.e;
-        }
-        if (early !== null) {
-          settle(backgroundOutcome(early.r));
-          res = early.r;
-        } else {
-          pending.then(
-            (r) => settle(backgroundOutcome(r)),
-            (e: unknown) => settle(failure(e)),
-          );
-          return {
-            kind: "result",
-            traceId,
-            result: {
-              ok: true,
-              content: {
-                started: true,
-                runId: node.runId,
-                message:
-                  "It is still running in its tab and will go on. Nothing tells you when it ends. To wait without spending anything, call wait_for with on {event: run.node_ended, filter: {runId}} using this runId and a short note to yourself: you are woken once, with the exit and how long it took. To also stop at a line it prints, run it with untilLine and wait on {any: [run.node_ended, terminal.line_matched]} with the same runId filter. Read what it printed with terminal_read or terminal_log_read.",
-              },
-            },
-          };
-        }
-      }
+      if (t.cap === "terminal.run" && deps.background) {
+        // a command may go on without its agent: asked for by the model, or moved by a person while it runs (left-running.ts)
+        const ran = await (wantsBackground ? runLeft : runMovable)(deps.background, ctx, t, (extra) =>
+          deps.invoke(t.cap, sent, { ...seed, ...extra }),
+        );
+        if ("left" in ran) return { kind: "result", traceId, result: { ok: true, content: ran.left } };
+        res = ran.answer;
+      } else res = await deps.invoke(t.cap, sent, seed);
       if (!isDynamic && res.status === "ok")
         for (const l of learned(t.cap, body, res.output)) seen.set(ctx, l.key, l.version);
       if (!isDynamic && res.status === "ok")
@@ -731,6 +692,13 @@ export function createToolSession(deps: CallDeps): ToolSession {
         if (ready.length > 0) {
           for (const n of ready) loadedSet(ctx.thread.threadId).add(n);
           content.next = `To read one of these, call ${ready.join(" or ")} with its id. ${ready.length > 1 ? "They are" : "It is"} ready to call now.`;
+        }
+      }
+      if (hasMailFiles(t.cap, res.output)) {
+        const set = toolsFor(deps, ctx);
+        if ([...set.listed, ...set.searchable].some((x) => x.name === SAVE_FILES_TOOL)) {
+          loadedSet(ctx.thread.threadId).add(SAVE_FILES_TOOL);
+          content.next = SAVE_FILES_NEXT;
         }
       }
       if (hookNotes.length > 0) (content as { hookNotes?: string[] }).hookNotes = hookNotes;
@@ -832,29 +800,6 @@ export function createToolSession(deps: CallDeps): ToolSession {
     },
   };
   return api;
-}
-
-/** How a background command ended, in words for the node: the exit code and how long, or why it did not finish. */
-function backgroundOutcome(r: { status: string; output?: unknown }): {
-  ok: boolean;
-  summary: string;
-  code?: string;
-  held?: boolean;
-} {
-  if (r.status !== "ok")
-    return { ok: false, held: true, summary: "Not started yet: it waits for a person's approval and starts when allowed. Do not say it runs." };
-  const o = (r.output ?? {}) as { exitCode?: number | null; durationMs?: number };
-  const mins = typeof o.durationMs === "number" ? Math.max(1, Math.round(o.durationMs / 60_000)) : undefined;
-  const took = mins === undefined ? "" : mins < 2 ? " after about a minute" : ` after ${mins} minutes`;
-  if (o.exitCode === 0) return { ok: true, summary: `Finished, exit 0${took}.` };
-  return {
-    ok: false,
-    summary:
-      o.exitCode === null || o.exitCode === undefined
-        ? `It ended without an exit code${took}.`
-        : `It ended with exit ${o.exitCode}${took}.`,
-    code: "terminal.nonzero_exit",
-  };
 }
 
 /**

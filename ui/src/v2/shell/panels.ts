@@ -156,20 +156,19 @@ export function historyHtml(items: Array<{ index: number; title: string; here: b
 /** Sections of the menu that still open on a page of the app as it was. */
 export const OLD_SECTIONS: Readonly<Record<string, OlderId>> = { calendar: "calendar" };
 
-/** The space-name nav menu: all sections by name, anchored to the button that opened it. A section this person can not open here is left out. */
+/** The places of Vyre by name, in the order they are listed. One this person can not open here is left out. */
+export function placesHere(older?: Older): Array<{ kind: string; name: string; icon: string }> {
+  return SECTIONS.filter(([kind]) => !OLD_SECTIONS[kind] || typeof older?.(OLD_SECTIONS[kind]) === "function").map(([kind, icon, name]) => ({ kind, name, icon }));
+}
+const SECTIONS: ReadonlyArray<readonly [string, string, string]> = [
+  ["chats", "compose", "Chats"], ["files", "folder", "Files"], ["mail", "envelope", "Mail"], ["calendar", "clock", "Calendar"], ["tasks", "check", "Tasks"],
+  ["data", "disk", "Data"], ["autos", "bolt", "Automations"], ["vault", "shield", "Vault"], ["team", "person", "Team"], ["settings", "gear", "Settings"],
+];
+
+/** The space-name nav menu: all sections by name, anchored to the button that opened it. */
 export function navHtml(x: number, y: number, older?: Older): string {
-  const row = (k: string, icon: string, label: string): string => OLD_SECTIONS[k] && typeof older?.(OLD_SECTIONS[k]) !== "function" ? "" :
-    `<button data-act="open-tool" data-k="${k}" role="menuitem">${ic(icon)}<span>${label}</span></button>`;
   return `<div class="sg-menu x7-navm" role="menu" aria-label="Go to" style="left:${Math.round(x)}px;top:${Math.round(y)}px;right:auto">`
-    + row("chats", "compose", "Chats")
-    + row("files", "folder", "Files")
-    + row("mail", "envelope", "Mail")
-    + row("calendar", "clock", "Calendar")
-    + row("tasks", "check", "Tasks")
-    + row("data", "disk", "Data")
-    + row("autos", "bolt", "Automations")
-    + row("vault", "shield", "Vault")
-    + row("team", "person", "Team")
-    + row("settings", "gear", "Settings")
+    + placesHere(older).map((p) => `<button data-act="open-tool" data-k="${p.kind}" role="menuitem">${ic(p.icon)}<span>${p.name}</span></button>`
+      + (p.kind === "files" ? `<button data-act="open-folder" role="menuitem">${ic("folder")}<span>Open a folder</span></button>` : "")).join("")
     + `</div>`;
 }

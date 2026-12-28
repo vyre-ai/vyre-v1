@@ -12,6 +12,7 @@ const front = async () => {
 const website = async () => {
   const s = await front();
   await s.click(".fo[data-name=\"Website\"]");
+  await s.click(".fcall");
   await s.waitFor(".fc[data-name=\"Pricing page\"]");
   return s;
 };
@@ -154,6 +155,7 @@ test("the folder you are in has a Share button, and the front page has none", as
   const share = s.page.locator("[aria-label=\"Share this folder\"]");
   assert.equal(await share.count(), 0);
   await s.click(".fo[data-name=\"Website\"]");
+  await s.click(".fcall");
   await share.click();
   await s.page.getByRole("dialog").getByText("Website").first().waitFor();
   assert.deepEqual(s.errors(), []);

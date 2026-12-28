@@ -82,6 +82,7 @@ function mailbox(h: Harness): void {
     h.on("GET", `${U}/messages/${id}?`, { body: fixture(`graph/message-${id}.json`) });
   h.on("GET", `${U}/messages/g1/attachments?`, { body: fixture("graph/attachments-g1.json") });
   h.on("GET", `${U}/messages/g1/attachments/a1`, { body: fixture("graph/attachment-a1.json") });
+  h.on("GET", `${U}/messages/g1/attachments/a4/$value`, { body: "Subject: passed on\r\n\r\ninside" });
 }
 
 // ---- the pull
@@ -115,7 +116,11 @@ test("delta pages: new mail lands once, in both folders, with its parts; drafts 
     html: "<p>Hello&nbsp;Maya,</p><br>Thanks &amp; regards",
     text: "Hello Maya,\n\nThanks & regards",
     headers: { "in-reply-to": "<prev@vyre.test>", references: "<first@vyre.test> <prev@vyre.test>" },
-    attachments: [{ name: "terms.pdf", mime: "application/pdf", size: 5, blobId: "blb_5b" }], // inline, oversized and item attachments stay in Outlook
+    // inline and oversized attachments stay in Outlook; a mail attached to the mail is kept as a .eml file
+    attachments: [
+      { name: "terms.pdf", mime: "application/pdf", size: 5, blobId: "blb_5b" },
+      { name: "forwarded.msg.eml", mime: "message/rfc822", size: 28, blobId: "blb_28b" },
+    ],
   });
   assert.deepEqual(
     [g2!.rfcMessageId, g2!.text, g2!.html, g2!.cc],

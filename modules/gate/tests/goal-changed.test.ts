@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { harness } from "../fixtures/db.ts";
-import { NOW, as, bot, parkInput } from "../fixtures/seed.ts";
+import { NOW, alice, as, bot, parkInput } from "../fixtures/seed.ts";
 import { consumers } from "../impl.ts";
 import { findHold } from "../projections.ts";
 
@@ -42,4 +42,26 @@ test("a question asked after the change stays", async () => {
   const event = { name: "goal.updated", at: NOW + 500, payload: { goalId: "gol_a" } };
   assert.deepEqual(await consumers["gate.goal_changed"].run(h.ctxFor(null, svc), event), []);
   assert.equal(findHold(h.db, fresh.holdId)!.state, "held");
+});
+
+test("a yes pressed while the news of the change is on its way: nothing starts, and the question still goes away", async () => {
+  for (const [capName, reason] of [["goals.confirm", "goal_changed"], ["goals.confirm", "not_draft"], ["goals.resume", "goal_changed"], ["goals.resume", "not_paused"], ["goals.confirm", "owner_only"]] as const) {
+    const h = harness();
+    const p = await ask(h, { capName, input: { goalId: "gol_a" } });
+    const { decisionId, payloadHash } = findHold(h.db, p.holdId)!;
+    const me = { id: alice.id, kind: "person" as const, device: "dev_1" };
+    h.callee("tasks.get", () => ({ task: { blocks: [] } }));
+    h.callee("gate.deny", (input) => h.call("gate.deny", input, { ...me, callerCap: "gate.release" }));
+    h.callee(capName, async () => {
+      // the change is heard while the yes is being carried out: the question can not be taken back at that moment
+      const event = { name: "goal.updated", at: NOW + 1, payload: { goalId: "gol_a" } };
+      assert.deepEqual(await consumers["gate.goal_changed"].run(h.ctxFor(null, svc), event), []);
+      const error = { code: "validation.precondition_failed", message: "The goal changed after it was shown, so it did not start. Ask again.", details: { reason } };
+      throw Object.assign(new Error(error.message), { error });
+    });
+    const approvalToken = h.sealToken({ task: p.taskId, hold: p.holdId, decision: decisionId, hash: payloadHash, by: alice.id, forPerson: null, device: "dev_1", exp: h.now() + 600_000 });
+    await assert.rejects(h.call("gate.release", { holdId: p.holdId, taskId: p.taskId, approvalToken }, me));
+    // a yes from somebody who may not give it leaves the question to the owner
+    assert.equal(findHold(h.db, p.holdId)!.state, reason === "owner_only" ? "held" : "denied", `${capName} ${reason}`);
+  }
 });

@@ -57,3 +57,32 @@ test("the chat of one of its tasks is deleted: the goal keeps its own chat and s
   assert.equal(chatOf(w, goal.id), goal.threadId);
   assert.equal(starts(w).length, 1);
 });
+
+test("a chat that could not be made is asked for again, also with another lead, and the goal says why it waits", async () => {
+  for (const lead of ["agt_other", undefined]) {
+    const w = world({ count: 10 });
+    const { goal } = await w.call("goals.create", labGoal());
+    await w.chatErased(goal.threadId);
+    // as the server does it: a try that failed keeps its key, and the key is refused from then on
+    const made = w.fake["chat.start"]!;
+    const spent = new Map<unknown, string>();
+    let broken = true;
+    w.fake["chat.start"] = (i, who) => {
+      const { idempotencyKey: key, ...rest } = i;
+      const had = spent.get(key);
+      const refuse = (message: string, reason?: string) => Object.assign(new Error(message), { error: { code: "validation.precondition_failed", message, details: { reason } } });
+      if (had !== undefined) throw refuse("This key is spent.", had === JSON.stringify(rest) ? "may_have_taken_effect" : "idempotency_conflict");
+      spent.set(key, JSON.stringify(rest));
+      if (broken) throw refuse("That agent is not here.");
+      return made(i, who);
+    };
+    await w.sweep();
+    assert.equal(chatOf(w, goal.id), null);
+    const said = () => w.db.all("SELECT text FROM goals_activity WHERE goal_id = ? AND kind = 'error'", goal.id).map((r) => (r as { text: string }).text);
+    assert.deepEqual(said(), ["Vyre could not make the goal's chat, so its agent can not start yet. That agent is not here."]);
+    broken = false;
+    if (lead) await w.call("goals.update", { goalId: goal.id, leadAgentId: lead });
+    await w.sweep();
+    assert.ok(chatOf(w, goal.id), lead ?? "the same lead");
+  }
+});

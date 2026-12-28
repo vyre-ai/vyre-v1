@@ -10,6 +10,7 @@ test("opening a folder and going back tells the shell where you are, and the she
   await s.waitFor(".fd .pk");
   const told = async (): Promise<unknown[]> => (await s.events()).filter((e) => e.action?.["type"] === "at").map((e) => e.action!["id"]);
   await s.click(".fo[data-name=\"Website\"]");
+  await s.click(".fcall");
   await s.waitFor(".fc[data-name=\"Pricing page\"]");
   const id = (await told()).at(-1) as string;
   assert.ok(id);

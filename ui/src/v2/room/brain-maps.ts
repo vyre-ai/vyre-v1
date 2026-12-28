@@ -84,12 +84,13 @@ export const brain: LiveMap = {
     const account = (accounts.find((a) => a.ref === paying) ?? accounts.find((a) => a.ref === picked?.accountRef) ?? accounts[0])?.ref ?? "";
     const models = await modelsFor(call, threadId, account, true);
     // a pick may be saved under the short name (sonnet) of the row it runs
-    const inUse = models.find((m) => m.model === picked?.model || (picked?.model !== undefined && m.alias === picked.model))?.model;
+    const row = (id?: string): string | undefined => (id === undefined ? undefined : models.find((m) => m.model === id || m.alias === id)?.model);
     return {
       agent: agentId,
       models: models.map(rowOf),
       accounts: listed.map((a) => ({ id: a.ref, name: a.title, sub: a.name && a.name !== a.title ? a.name : a.mine ? "Yours" : "Everyone", driver: a.driver, ...(a.provider ? { provider: a.provider } : {}), ...(a.usable === false && a.code ? { code: a.code, why: a.why ?? "" } : a.status === "expired" || a.status === "failed" ? { code: a.status } : {}) })),
-      model: inUse ?? picked?.model ?? models.find((m) => m.isDefault)?.model ?? "",
+      // the pick, else the account's own default, else what last answered here; never a guess
+      model: row(picked?.model) ?? picked?.model ?? models.find((m) => m.isDefault)?.model ?? row(picked?.ran) ?? "",
       account,
     };
   },

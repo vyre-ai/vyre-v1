@@ -10,6 +10,7 @@ import {
   connectService,
   connectSubmit,
 } from "./connect.ts";
+import { letterLoginsSave } from "./letter-logins.ts";
 import { CONNECT_OFF_CODE, CONNECT_OFF_MESSAGE, gateConnect } from "../../../lib/connect-switch.ts";
 import { raise } from "../projections.ts";
 import type { VaultReqCtx } from "../projections.ts";
@@ -37,6 +38,7 @@ export const handlers = {
   "vault.connect_card.options": gated(connectOptions),
   "vault.connect_card.reopen": gated(connectReopen),
   "vault.connect_card.submit": gated(connectSubmit),
+  "vault.letter_logins.save": letterLoginsSave,
   "vault.request": requestCreate,
   "vault.requests.cancel": requestsCancel,
   "vault.requests.decline": requestsDecline,

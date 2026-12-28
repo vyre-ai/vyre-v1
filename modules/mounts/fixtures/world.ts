@@ -771,8 +771,12 @@ export function harness(
     principal?: { kind: "person" | "agent" | "actor" | "service"; id: string };
     now?: number;
     settings?: Record<string, unknown>;
+    /** The computers the caller is signed in on. */
+    computers?: string[];
   } = {},
 ) {
+  let computers = o.computers ?? ["dev_mac", "dev_pc", "dev_1", "d", "d2"];
+  const signedInOn = (ids: string[]) => void (computers = ids);
   const db = new MemoryDb();
   const files = new FakeFiles();
   const google = new FakeGoogle(files);
@@ -809,6 +813,7 @@ export function harness(
       return {} as EventEnvelope<T>;
     },
     async call(cap, input) {
+      if (String(cap) === "devices.mine") return { devices: computers.map((id) => ({ id })), sessions: [] };
       calls.push({ cap, input });
       const i = obj(input);
       if (needsKey(cap) && (typeof i["idempotencyKey"] !== "string" || i["idempotencyKey"] === ""))
@@ -861,6 +866,7 @@ export function harness(
 
   return {
     ctx,
+    signedInOn,
     db,
     files,
     google,

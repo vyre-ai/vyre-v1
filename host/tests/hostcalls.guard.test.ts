@@ -346,6 +346,7 @@ test("what a fresh start would take is told only to its printout, which only the
     assert.deepEqual(MODULE_PATH_CALL[call], ["agents.fresh_start.run"], call);
   for (const call of ["chat.fresh_start_clear", "memory.fresh_start_clear"])
     assert.deepEqual(MODULE_PATH_CALL[call], ["agents.fresh_start.run", "host.hook.periodic.agents.erase_job"], call);
+  assert.deepEqual(MODULE_PATH_CALL["chat.fresh_start_left"], ["agents.fresh_start.preview"], "a look may count, never clear");
   assert.deepEqual(MODULE_PATH_CALL["search.fresh_start_clear"], ["host.hook.periodic.agents.erase_job"]);
 });
 

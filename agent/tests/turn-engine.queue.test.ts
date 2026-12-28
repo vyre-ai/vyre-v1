@@ -442,7 +442,7 @@ test("account: the starter pays by default, whoever steers pays for the turn the
   engine.openThread(thread("T", { starter: "dana" }));
   engine.receive({ threadId: "T", author: person("dana") });
   engine.receive({ threadId: "T", author: person("sam") });
-  engine.wake("T", "intake", { about: "test" });
+  engine.wake("T", "intake", { about: "test", from: "dana" });
   await engine.idle("T");
   assert.deepEqual(
     engine.turns("T").map((t) => [t.asker, t.payerReason]),
@@ -805,7 +805,7 @@ test("a wake that was running when the host died is not replayed either: its ans
   const b = createTurnEngine({ holder: "host:b", openSession: pb.openSession, queue, leases, now: clock.now });
   a.openThread(thread("T"));
   b.openThread(thread("T"));
-  a.wake("T", "intake", { about: "test" });
+  a.wake("T", "intake", { about: "test", from: "dana" });
   await until(() => pa.sessions.length === 1);
   clock.advance(21_000);
   b.recover("T");

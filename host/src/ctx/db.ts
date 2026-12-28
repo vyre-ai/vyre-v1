@@ -190,6 +190,13 @@ export function rawDbOf(db: unknown): RawDb | null {
   return typeof db === "object" && db !== null ? (rawOf.get(db) ?? null) : null;
 }
 
+/** A module may put its own object in front of its handle (to watch what is written). Said here, it counts as the same database: without it, work that is done once for each database is done again on every call. */
+export function standsFor<T extends object>(inFront: T, handle: unknown): T {
+  const raw = rawDbOf(handle);
+  if (raw) rawOf.set(inFront, raw);
+  return inFront;
+}
+
 /** A db handle limited to one module's tables. */
 export function scopedDb(moduleId: string, raw: RawDb, traceId: string): RawDb {
   // A statement that passed is not read again: a module writes the same few statements thousands of times (a sync batch, the logs mirror), and reading the text token by token each time was 365 ms of a 60 s

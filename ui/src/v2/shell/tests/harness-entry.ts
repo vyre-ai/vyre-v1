@@ -101,7 +101,8 @@ window.vyreShell = {
       onOpen: (t) => void opened.push({ ...t }),
       pickFile: async () => [new File(["hello"], "plan.txt", { type: "text/plain" })],
       mountSurface: (name, box, c) => {
-        if (!KNOWN.has(name)) return null;
+        // Settings stands in only for a test that asks: others rely on it being a surface the shell does not know
+        if (!KNOWN.has(name) && !(name === "settings" && reads && "test.settings" in reads)) return null;
         log.push("mount " + name);
         ctxOf[name] = c;
         box.innerHTML = `<div class="stub" data-stub="${name}">${name} ${c.id ?? ""}</div>`;

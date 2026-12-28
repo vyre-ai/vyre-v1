@@ -1,3 +1,4 @@
+import { ic } from "./util.ts";
 // Drawing the frame's parts: the top line, the wall, and the layers over them (account menu, need-you panel, history list, search).
 import { paintTiles } from "./card.ts";
 import { fileLines } from "./file-line.ts";
@@ -7,10 +8,12 @@ import type { App } from "./app.ts";
 import { addHtml, setHtml } from "./dom.ts";
 import { recent, step } from "./nav.ts";
 import { lookNow } from "../look.ts";
+import { folderMenuHtml } from "../files/folder-menu.ts";
 import { accountHtml, addMenuHtml, historyHtml, navHtml, paletteHtml, trayHtml, unreadMenuHtml } from "./panels.ts";
 import { roomPane } from "./stage.ts";
 import { topHtml, wallHtml } from "./view.ts";
 import { chatsSeen } from "./old-work.ts";
+import { drawPath } from "./path-open.ts";
 import { windowsHtml } from "./window-menu.ts";
 import { recentHtml } from "./recent.ts";
 import type { TopState } from "./view.ts";
@@ -85,6 +88,7 @@ export function installRender(app: App): void {
     const wat = had ? Array.from(had.querySelectorAll("button")).indexOf(document.activeElement as HTMLButtonElement) : -1;
     const wtop = had?.scrollTop ?? 0;
     sg.querySelectorAll(".sg-trayscrim, .sg-tray, .x7-hist, .x7-more, .x7-addm, .x7-unread, .x7-navm, .x7-winm").forEach((n) => n.remove());
+    drawPath(app);
     if (S.tray) {
       addHtml(sg, "beforeend", trayHtml({ asks: S.catchup ? S.catchup.asks : S.asks, projects: S.projects, dark: S.theme === "dark", away: !!S.awayOn, catchup: S.catchup, undone: S.undone, now: app.ctx.now(), picked: S.picked, missed: S.missed }));
       if (day) sg.querySelector<HTMLElement>(".sg-tray .x7-mday")?.focus();
@@ -104,6 +108,7 @@ export function installRender(app: App): void {
     }
     if (S.menu && typeof S.menu === "object" && "add" in S.menu) addHtml(sg, "beforeend", addMenuHtml(S.menu.add.x, S.menu.add.y, S.dashboard, S.screensKept));
     if (S.menu && typeof S.menu === "object" && "unread" in S.menu) addHtml(sg, "beforeend", unreadMenuHtml(S.menu.unread.rows, S.menu.unread.x, S.menu.unread.y));
+    if (S.menu && typeof S.menu === "object" && "folders" in S.menu) addHtml(sg, "beforeend", folderMenuHtml(S.menu.folders.x, S.menu.folders.y, ic("folder"), S.menu.folders.up));
     if (S.menu && typeof S.menu === "object" && "nav" in S.menu) addHtml(sg, "beforeend", navHtml(S.menu.nav.x, S.menu.nav.y, app.ctx.older));
     if (S.menu && typeof S.menu === "object" && "hist" in S.menu) {
       const items = recent(app.nav, 8).map((r) => ({ index: r.index, title: r.entry.title, here: r.index === app.nav.i }));

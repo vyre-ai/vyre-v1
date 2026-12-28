@@ -50,14 +50,14 @@ t("Approve and Send are ink, and the keyboard ring shows", async (s) => {
   assert.equal(ring, "BUTTON solid");
 });
 
-t("a project has one header: the pill. The thread picker stays, clear of the pill", async (s) => {
+t("a project has one header: the path. The thread picker stays, clear of it", async (s) => {
   await s.click('.x7-panel .x7-pn');
   await s.waitFor(".v2-room .rm-thread");
   const seen = await s.page.evaluate<{ extra: string[]; pill: number; thread: { l: number; r: number; t: number; b: number }; cap: { l: number; r: number; t: number; b: number }; btn: number }>(`(() => {
     const vis = (e) => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
     const box = (e) => { const r = e.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom }; };
     const extra = ['.rm-head > .faces', '.rm-proj', '.rm-trend', '.rm-state', '.rm-num'].filter((q) => vis(document.querySelector('.v2-room ' + q)));
-    return { extra, pill: [...document.querySelectorAll('.x7-cap')].filter(vis).length, thread: box(document.querySelector('.v2-room .rm-thread')), cap: box(document.querySelector('.x7-cap')), btn: box(document.querySelector('.sg-ph .ib')).l };
+    return { extra, pill: [...document.querySelectorAll('.x7-path')].filter(vis).length, thread: box(document.querySelector('.v2-room .rm-thread')), cap: box(document.querySelector('.x7-path')), btn: box(document.querySelector('.sg-ph .ib')).l };
   })()`);
   assert.deepEqual(seen.extra, []);
   assert.equal(seen.pill, 1);
@@ -77,8 +77,8 @@ t("with the computer beside the chat, the pill keeps the project's name and the 
   await s.waitFor(".sg-pane + .x7-div + .sg-pane");
   await new Promise((r) => setTimeout(r, 600));
   const seen = await s.page.evaluate<{ name: number; capB: number; capR: number; top: number; left: number }>(`(() => {
-    const c = document.querySelector('.x7-cap').getBoundingClientRect(); const t = document.querySelector('.v2-room .rm-thread').getBoundingClientRect();
-    return { name: document.querySelector('.x7-capnm b').getBoundingClientRect().width, capB: c.bottom, capR: c.right, top: t.top, left: t.left };
+    const c = document.querySelector('.x7-path').getBoundingClientRect(); const t = document.querySelector('.v2-room .rm-thread').getBoundingClientRect();
+    return { name: document.querySelector('.x7-path [aria-current] bdi').getBoundingClientRect().width, capB: c.bottom, capR: c.right, top: t.top, left: t.left };
   })()`);
   assert.ok(seen.name > 40, "the name can be read: " + seen.name);
   assert.ok(seen.top >= seen.capB - 1 || seen.left >= seen.capR, "no overlap");
@@ -98,9 +98,9 @@ t("a chat named like its project says the name once, in the pill, with the chat'
     await new Promise((r) => setTimeout(r, 400));
     const seen = await s.page.evaluate<{ room: number; name: number; again: number; cap: number[]; btns: number[]; lefts: number[]; right: number; win: number }>(`(() => {
       const box = (q) => document.querySelector(q).getBoundingClientRect();
-      const c = box('.x7-cap'), mid = (r) => (r.top + r.bottom) / 2;
+      const c = box('.x7-path'), mid = (r) => (r.top + r.bottom) / 2;
       const all = [document.querySelector('.v2-room .rm-thread'), ...document.querySelectorAll('.v2-room .rm-right button')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
-      return { room: box('.x7-roomv').width, name: box('.x7-capnm b').width, again: box('.v2-room .rm-thread b').width, cap: [c.right, mid(c)], btns: all.map(mid), lefts: all.map((r) => r.left), right: Math.max(...all.map((r) => r.right)), win: box('.sg-ph .ib').left };
+      return { room: box('.x7-roomv').width, name: box('.x7-path [aria-current] bdi').width, again: box('.v2-room .rm-thread b').width, cap: [c.right, mid(c)], btns: all.map(mid), lefts: all.map((r) => r.left), right: Math.max(...all.map((r) => r.right)), win: box('.sg-ph .ib').left };
     })()`);
     const at = `${width}${beside ? " with the computer" : ""}: ${JSON.stringify(seen)}`;
     assert.equal(seen.again, 0, "the name is not said a second time, " + at);
@@ -133,10 +133,10 @@ t("a long goal name and a long chat title stop before each other, also when the 
     await new Promise((r) => setTimeout(r, 400));
     const seen = await s.page.evaluate<{ capR: number; capB: number; name: number; l: number; t: number; parts: number[]; btn: number; btnB: number; right: number }>(`(() => {
       const long = 'Get the new website for the Harlow Law practice ready for its first visitors';
-      document.querySelector('.x7-capnm b').textContent = long; document.querySelector('.v2-room .rm-thread b').textContent = long;
+      document.querySelector('.x7-path [aria-current] bdi').textContent = long; document.querySelector('.v2-room .rm-thread b').textContent = long;
       const box = (q) => document.querySelector(q).getBoundingClientRect();
-      const c = box('.x7-cap'), h = box('.v2-room .rm-thread');
-      return { capR: c.right, capB: c.bottom, name: box('.x7-capnm b').width, l: h.left, t: h.top, parts: [h.right, Math.min(...[...document.querySelectorAll('.v2-room .rm-right button')].map((b) => b.getBoundingClientRect().left))], right: box('.v2-room .rm-right').right, btn: box('.sg-ph .ib').left, btnB: box('.sg-ph .ib').bottom };
+      const c = box('.x7-path'), h = box('.v2-room .rm-thread');
+      return { capR: c.right, capB: c.bottom, name: box('.x7-path [aria-current] bdi').width, l: h.left, t: h.top, parts: [h.right, Math.min(...[...document.querySelectorAll('.v2-room .rm-right button')].map((b) => b.getBoundingClientRect().left))], right: box('.v2-room .rm-right').right, btn: box('.sg-ph .ib').left, btnB: box('.sg-ph .ib').bottom };
     })()`);
     const at = `${width}${beside ? " with the computer" : ""}: ${JSON.stringify(seen)}`;
     assert.ok(seen.l >= seen.capR || seen.t >= seen.capB - 1, "the title is clear of the pill, " + at);
@@ -158,7 +158,7 @@ t("pressing an agent opens your main chat with them, ready to type", async (s) =
   await s.waitFor(".v2-room .rm-comp");
   // a chat with no topic yet: the path names the agent, once
   assert.equal(await s.text('.x7-path [data-act="crumb-agent"]'), "Otto");
-  assert.equal(await s.count(".x7-capnm"), 0);
+  assert.equal(await s.count(".x7-path .x7-crumb"), 1);
   assert.match((await s.page.evaluate<string>(`document.querySelector('.v2-room textarea, .v2-room .rm-comp input').placeholder`)), /Otto/);
   const calls = await s.calls();
   assert.ok(calls.some((c) => c.name === "shell.chat.main"), "their main chat was asked for");

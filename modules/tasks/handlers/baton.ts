@@ -29,6 +29,7 @@ import type { Assignee, Task, TaskState, TasksCtx } from "../projections.ts";
 import { afterReview, checkMaker, checkMove, commitMove, create, dependenciesAdd, label, submitTarget } from "./state.ts";
 import { postLine, syncThread } from "./thread.ts";
 import { reportToForum } from "./report.ts";
+import { withKeysKept } from "./typed.ts";
 import { refuseHandover, whoMayTake } from "./read-words.ts";
 
 type In = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -179,6 +180,8 @@ export async function submit(ctx: TasksCtx, input: In): Promise<unknown> {
   const outputs = checkOutputs(ctx, t, input.outputs);
   const to = submitTarget(t);
   const checked = checkMove(ctx, t, to, { note: summary });
+  const safe = await withKeysKept(ctx, input, ["summary", "outputs"]);
+  if (safe) return submit(ctx, safe);
   t.workingNotes = { ...t.workingNotes, [NOTE.outputs]: JSON.stringify(outputs), [NOTE.summary]: summary };
   delete t.workingNotes[NOTE.fixes];
   const applied = commitMove(ctx, t, to, checked);
@@ -266,6 +269,8 @@ export async function ask(ctx: TasksCtx, input: In): Promise<unknown> {
     raise(ctx, "validation.precondition_failed", "Say who to ask: this task has no person to put a question to.", {
       reason: "nobody_to_ask",
     });
+  const safe = await withKeysKept(ctx, input, ["question"]);
+  if (safe) return ask(ctx, safe);
   // the same question asked again while it is open is the same question
   const open = allTasks(
     ctx.db,
@@ -298,6 +303,8 @@ export async function block(ctx: TasksCtx, input: In): Promise<unknown> {
       reason: "wrong_actor",
       action: "block",
     });
+  const safe = await withKeysKept(ctx, input, ["reason"]);
+  if (safe) return block(ctx, safe);
   const named = json<Assignee | null>(t.workingNotes[NOTE.escalateTo], null);
   const to = named && typeof named.id === "string" ? named : fallbackPerson(t);
   if (!to)
@@ -328,6 +335,8 @@ export async function review(ctx: TasksCtx, input: In): Promise<unknown> {
     const to = afterReview(t);
     await checkMaker(ctx, t, to);
     const checked = checkMove(ctx, t, to, { note: text(input.note) || undefined });
+    const safe = await withKeysKept(ctx, input, ["note"]);
+    if (safe) return review(ctx, safe);
     delete t.workingNotes[NOTE.fixes];
     commitMove(ctx, t, to, checked);
     await line(
@@ -386,6 +395,8 @@ export async function review(ctx: TasksCtx, input: In): Promise<unknown> {
   }
   const note = numbered(fixes);
   const checked = checkMove(ctx, t, "doing", { note });
+  const safe = await withKeysKept(ctx, input, ["note", "fixes"]);
+  if (safe) return review(ctx, safe);
   t.workingNotes = { ...t.workingNotes, [NOTE.fixes]: JSON.stringify(fixes) };
   commitMove(ctx, t, "doing", checked);
   await line(ctx, t, "review", `Sent back with fixes:\n${note}`);
@@ -411,6 +422,8 @@ export async function decide(ctx: TasksCtx, input: In): Promise<unknown> {
   const to: TaskState = verdict === "approve" ? "done" : "doing";
   await checkMaker(ctx, t, to);
   const checked = checkMove(ctx, t, to, { note: reason || undefined });
+  const safe = await withKeysKept(ctx, input, ["reason"]);
+  if (safe) return decide(ctx, safe);
   if (verdict === "reject") t.workingNotes = { ...t.workingNotes, [NOTE.fixes]: JSON.stringify([reason]) };
   else delete t.workingNotes[NOTE.fixes];
   commitMove(ctx, t, to, checked);

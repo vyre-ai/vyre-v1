@@ -85,7 +85,7 @@ import { isOutside, outsideFace, outsideName } from "./outside.ts";
 import { dropAsksOf } from "../routine-handed.ts";
 import { followLeft, leaveBehind } from "../left-behind.ts";
 import { LESSONS_HEADING, cleanTeam, faceFor, sentFace, unlikeAnyOther } from "./team.ts";
-import { isAdmin } from "./connections.ts";
+import { adminSaidSo } from "./connections.ts";
 import { readTemplate, templateVersion } from "./routines.ts";
 import { TODAY, followed, renewed, retitled } from "../starter-page.ts";
 import { isHostService } from "../../../lib/trust.ts";
@@ -619,7 +619,7 @@ export async function update(ctx: AgentsCtx, input: { agentId: string; patch: Re
   if (
     (res.fields.includes("accountPolicy") || res.fields.includes("accountKey")) &&
     !isHostService(ctx.principal) &&
-    !isAdmin(ctx)
+    !adminSaidSo(ctx)
   )
     raise(
       ctx,

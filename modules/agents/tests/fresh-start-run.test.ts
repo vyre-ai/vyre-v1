@@ -348,3 +348,27 @@ test("tasks let go of their chats and projects get new ones before the log forge
   for (let n = 0; n < 4; n++) await pass();
   assert.deepEqual(order, ["tasks chn_a", "chats chn_a", "log"]);
 });
+
+test("the list says whether a fresh start runs, what is left of the old, and when it is done; a new agent does not count", async () => {
+  const none = harness();
+  const owner = { ...none.ctx, left: { spaceOwner: () => none.ctx.principal.id } } as AgentsCtx;
+  assert.equal("last" in (await h["agents.fresh_start.preview"]!(owner, {})), false, "there never was one");
+
+  const r = await running({
+    "host.hook.call.chat.fresh_start_clear": () => ({ held: false, ids: [], left: 3 }),
+    "host.hook.call.chat.fresh_start_left": () => ({ left: 3 }),
+  });
+  const me = { ...r.hn.ctx, left: { spaceOwner: () => r.hn.ctx.principal.id } } as AgentsCtx;
+  const last = async () => ((await h["agents.fresh_start.preview"]!(me, {})) as unknown as { last: Record<string, unknown> }).last;
+  r.hn.advance(1000);
+  await h["agents.create"]!(me, { name: "New", role: "Help.", idempotencyKey: "new" });
+  const now = await last();
+  assert.deepEqual([now["agentsLeft"], now["chatsLeft"], now["backupId"], "doneAt" in now], [1, 3, "bkp_test", false]);
+  r.hn.world.answer("host.hook.call.chat.fresh_start_clear", () => ({ held: false, ids: [], left: 0 }));
+  r.hn.world.answer("host.hook.call.chat.fresh_start_left", () => ({ left: 0 }));
+  await r.minutes(2);
+  assert.ok(r.finished());
+  const done = await last();
+  assert.deepEqual([done["agentsLeft"], done["chatsLeft"]], [0, 0]);
+  assert.ok(Number(done["doneAt"]) > Number(done["startedAt"]));
+});

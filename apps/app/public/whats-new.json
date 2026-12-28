@@ -1,11 +1,11 @@
 {
-  "version": "2.0.1-beta.18",
+  "version": "2.0.1-beta.19",
   "lines": [
     "This is a beta: an early version, with changes that are still being tested.",
-    "In a company, Home on the Mac app says once where your own old chats are: in Personal, on this computer.",
-    "On a phone, Home shows how many messages are new, and a chat with something new is bold.",
-    "An old agent with a long name can take a shorter one with one press, in its chat.",
-    "A card for an agent that stopped has a button that opens its chat.",
-    "After reading something from outside, your agent asks with a card. A plain Yes is not enough."
+    "A chat can now work inside a folder, on your computer or on the server. Every folder has a page with its chats.",
+    "Send now (Ctrl+Enter) has a waiting message read at once, and Ctrl+B moves a running command to the background.",
+    "The top of a window shows where you are. Press a part to go back to it.",
+    "An agent can ask for your Claude account in a box only you can fill. A key typed into a task or chat moves to the Vault.",
+    "Fixed: Mail lists every letter, and an automation cut off by a server restart goes on at the next start."
   ]
 }

@@ -2,15 +2,19 @@
 // the lead agent in the goal's chat, for the goal's owner: their account, their access, and the placement their chats get (placeTurn picks the computer). The goal brief rides in the turn's context
 // (context.ts, section "goal").
 //   once     goals.wake_claim answers yes to exactly one reader of a wake-up and attempt, so a wake read twice, or by two hosts, runs one turn.
-//   busy     a lead already working in the goal chat is not woken a second time: its running turn reads the brief, and the wake-up stays open until its check-in.
+//   busy     a lead already working in the goal chat gets the wake-up in line: it runs as a turn of its own when the lead is free. Answered before that, or the goal paused, ended or got another lead, it leaves the line; a goal that goes on asks again.
+//   whose    goalWakeOf names the wake-up an agent had last begun, so the end of a turn and a report count only for the wake-up they belong to.
 //   resumed  goal.resumed wakes the agents holding the goal's open tasks again, through the baton, now that goals.go says yes.
 import type { TurnEngine } from "../../../agent/src/turn-engine/engine.ts";
 import type { EngineCtx } from "../projections.ts";
 import { onTaskEvent, openThread } from "./task-baton.ts";
 import type { BatonHost } from "./task-baton.ts";
+import { aboutWake, leaveLine, neverBegan } from "./goal-line.ts";
 
 type Obj = Record<string, unknown>;
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
+/** The states of a goal in which its lead is woken for the work. */
+const GOES: ReadonlySet<string> = new Set(["planning", "active", "waiting", "stuck"]);
 export interface GoalEvent {
   name: string;
   id?: string;
@@ -41,6 +45,20 @@ export async function onGoalEvent(
     if (failed !== undefined) throw failed;
     return woken;
   }
+  if (event.name === "goal.reported" || event.name === "goal.status_changed" || event.name === "goal.updated") {
+    const wakeId = str(p["wakeId"]);
+    const threadId = str(p["threadId"]);
+    if (event.name === "goal.reported") {
+      if (wakeId !== "") leaveLine(ctx.db, threadId, wakeId);
+      return [];
+    }
+    const newLead = Array.isArray(p["fields"]) && p["fields"].includes("lead");
+    if (event.name === "goal.updated" ? !newLead : GOES.has(str(p["to"]))) return [];
+    leaveLine(ctx.db, threadId);
+    // the goal counts them as taken: told that they never began, it asks again when it goes on, also when it went on before this was read. A stop in between is healed by reading the event again
+    for (const w of neverBegan(ctx.db, threadId)) await host.call("goals.wake_claim", { goalId, ...w, back: true });
+    return [];
+  }
   if (event.name !== "goal.woken") return [];
   const claim = (await host
     .call("goals.wake_claim", { goalId, wakeId: str(p["wakeId"]), attempt: Number(p["attempt"] ?? 1) })
@@ -50,15 +68,6 @@ export async function onGoalEvent(
     })) as { claimed?: boolean; threadId?: string; leadAgentId?: string; owner?: string } | null;
   if (claim?.claimed !== true || !claim.threadId || !claim.leadAgentId || !claim.owner) return [];
   const { threadId, leadAgentId: agentId, owner } = claim as { threadId: string; leadAgentId: string; owner: string };
-  let busy = false;
-  try {
-    busy = engine
-      .turns(threadId)
-      .some((t) => (t.state === "running" || t.state === "waiting") && t.agentId === agentId);
-  } catch {
-    /* not open on this host yet */
-  }
-  if (busy) return [];
   // the goal's owner must still be able to give its lead agent work (an agent handed to someone else, or a share taken back, stops it): not found or no is not a wake (review 12 Nov, should-fix)
   const usable = (await host.call("agents.outside.usable", { agentId }, owner).catch(() => null)) as {
     usable?: boolean;
@@ -68,8 +77,10 @@ export async function onGoalEvent(
     return [];
   }
   if (!(await openThread(ctx.db as never, host, engine, threadId, agentId, owner, owner))) return [];
+  // an earlier try of the same wake-up that never got its turn is replaced by this one
+  leaveLine(ctx.db, threadId, str(p["wakeId"]));
   // a goal asks its agent again by its own clock, so this wake does not wait for a full AI plan as well. Each try is a new thing: the goal spaces its tries and ends them by telling the owner, and the brake on repeats must not hold them a second time
-  engine.wake(threadId, agentId, { about: `goal:${str(p["wakeId"])}:${Number(p["attempt"] ?? 1)}`, ownClock: true });
+  engine.wake(threadId, agentId, { about: aboutWake(str(p["wakeId"]), Number(p["attempt"] ?? 1)), ownClock: true, from: owner });
   return [agentId];
 }
 

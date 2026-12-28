@@ -187,3 +187,7 @@
 /* the view words are at least 28 px tall to press */
 .v2-mail .top .tb{min-height:28px;display:inline-flex;align-items:center}
 .v2-mail .dr .whom{margin:0 0 8px;overflow-wrap:anywhere}.v2-mail .dr .dt+.grey{margin-top:8px}
+
+/* a letter that waits for nothing: quiet once read, bold while it is not */
+.lt:is(.v2-mail,.v2-mail *) .l1 b{font-weight:400}
+.lt.unread:is(.v2-mail,.v2-mail *) .l1 b,.lt.unread:is(.v2-mail,.v2-mail *) .l2{font-weight:600;color:var(--ink)}

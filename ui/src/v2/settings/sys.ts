@@ -1,4 +1,5 @@
 import { CastName, castName } from '../cast.ts';
+import { waySayer } from "../shell/path-say.ts";
 import type { Surface, SurfaceCtx } from "../surface.ts";
 import { makePartsSys } from "./parts-sys.ts";
 import { olderLine, openOld, type OlderId } from "../older.ts";
@@ -27,8 +28,11 @@ const face = (k: Dyn, s = 22, state = 'idle') => {
 const stillBase = (): boolean => typeof document !== "undefined" && (document.documentElement.hasAttribute("data-vf-still") || !!(typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches));
 
 
+const SYS_NAME: Record<string, string> = { ai: 'AI accounts', link: 'Connection', storage: 'Storage', runtime: 'Runtime', install: 'Install' };
 export function mountSys(el: Dyn, ctx0: SurfaceCtx): Surface {
   let ctx = ctx0, gone = false, api: Dyn = null;
+  const sayWay = waySayer((a) => ctx.onAction(a));
+  const sayPage = (): void => sayWay(Object.hasOwn(SYS_NAME, ctx.view) ? [{ id: ctx.view, name: SYS_NAME[ctx.view]! }] : []);
   const ac = new AbortController();
   const failed = (e?: unknown): void => { if ((e as { name?: string } | null)?.name === 'NotAvailableError') return; ctx.onAction({ type: 'failed' }); };
   let idemN = 0; const idem = (): string => 'sys-' + clock.now() + '-' + (idemN++);
@@ -368,5 +372,6 @@ api = {
     if (accts && typeof accts === 'object') { base.ACCTS = cleanDeep(accts); base.MORE = {}; } else if (!load) base.UNREAD = true;
     run(base, may);
   });
-  return { update(c) { ctx = { ...ctx, ...c } as SurfaceCtx; sync(); if (api) api.update(); }, say: (t) => !!api && api.say(t), hint: () => (api ? api.hint() : 'Ask or change AI accounts'), unmount() { gone = true; ac.abort(); el.innerHTML = ''; el.classList.remove('v2', 'v2-settings'); } };
+  sayPage();
+  return { way: (id) => { if (!id) ctx.onOpen({ kind: 'settings' }); }, update(c) { ctx = { ...ctx, ...c } as SurfaceCtx; sync(); sayPage(); if (api) api.update(); }, say: (t) => !!api && api.say(t), hint: () => (api ? api.hint() : 'Ask or change AI accounts'), unmount() { gone = true; ac.abort(); el.innerHTML = ''; el.classList.remove('v2', 'v2-settings'); } };
 }

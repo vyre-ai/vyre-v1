@@ -85,6 +85,19 @@ const accountNames = (tree: VNode): string[] => accounts(tree).map((a) => textOf
 const button = (tree: VNode): VNode => findAll(tree, (v) => hasCls(v, "ai-btn"))[0] as VNode;
 const sets = (calls: { cap: string; input: unknown }[]) => calls.filter((c) => c.cap === "engine.set_model").map((c) => c.input);
 
+test("with no pick and no default from the account, the button names the model that last answered, never a guess", async () => {
+  const { room } = await open(undefined, (client) => {
+    const call = client.call;
+    client.call = async (cap, input) => {
+      const out = await call(cap, input);
+      if (cap !== "engine.models.list") return out;
+      const o = out as { models: { model: string }[]; picked?: unknown };
+      return { ...o, models: o.models.map(({ isDefault: _guess, ...m }: { model: string; isDefault?: boolean }) => m), ...(o.picked ? { picked: { ran: "sonnet" } } : {}) };
+    };
+  });
+  assert.match(String(button(room.tree()).attrs?.["aria-label"]), /^Model: Sonnet, Claude Work/);
+});
+
 test("one button names the model; its menu holds the accounts, the one in use open on its models", async () => {
   const { room } = await open();
   assert.match(String(button(room.tree()).attrs?.["aria-label"]), /^Model: Opus, Claude Work/);

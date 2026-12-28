@@ -931,11 +931,12 @@ export default defineManifest({
     ),
     write(
       "goals.wake_claim",
-      "System: the engine claims one wake-up of a goal before it starts the turn, so a wake-up read twice runs once. Only the server may call it",
+      "System: the engine claims one wake-up of a goal before it starts the turn, so a wake-up read twice runs once. With back, it gives one back that was claimed and never began, and the goal asks again. Only the server may call it",
       {
-        in: { ...target, wakeId: t.str(), attempt: t.int({ minimum: 1 }) },
+        in: { ...target, wakeId: t.str(), attempt: t.int({ minimum: 1 }), back: t.opt(t.bool()) },
         out: { claimed: t.bool(), threadId: t.opt(id.thread), leadAgentId: t.opt(id.agent), owner: t.opt(id.user) },
         level: "member",
+        emits: ["goal.woken"],
       },
     ),
     write(

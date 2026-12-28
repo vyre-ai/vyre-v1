@@ -1709,6 +1709,17 @@ export type AgentsFreshStartPreviewOut = {
       from?: string;
       to?: string;
     }>;
+  backup: {
+    ready: boolean;
+    at?: number;
+  };
+  last?: {
+    startedAt: number;
+    doneAt?: number;
+    backupId: string;
+    agentsLeft: number;
+    chatsLeft: number;
+  };
 };
 export type AgentsFreshStartRunIn = {
   space: string;
@@ -8515,6 +8526,7 @@ export type ChannelsAgentWatchSetOut = {
         hoursTo?: string;
         style?: "short" | "full";
         quiet?: boolean;
+        plain?: boolean;
         owned?: boolean;
         fromSeq?: number;
       }>;
@@ -8558,6 +8570,7 @@ export type ChannelsAgentsAddOut = {
         hoursTo?: string;
         style?: "short" | "full";
         quiet?: boolean;
+        plain?: boolean;
         owned?: boolean;
         fromSeq?: number;
       }>;
@@ -8600,6 +8613,7 @@ export type ChannelsAgentsRemoveOut = {
         hoursTo?: string;
         style?: "short" | "full";
         quiet?: boolean;
+        plain?: boolean;
         owned?: boolean;
         fromSeq?: number;
       }>;
@@ -8641,6 +8655,7 @@ export type ChannelsArchiveOut = {
         hoursTo?: string;
         style?: "short" | "full";
         quiet?: boolean;
+        plain?: boolean;
         owned?: boolean;
         fromSeq?: number;
       }>;
@@ -8690,6 +8705,7 @@ export type ChannelsCreateOut = {
         hoursTo?: string;
         style?: "short" | "full";
         quiet?: boolean;
+        plain?: boolean;
         owned?: boolean;
         fromSeq?: number;
       }>;
@@ -8738,6 +8754,7 @@ export type ChannelsGetOut = {
         hoursTo?: string;
         style?: "short" | "full";
         quiet?: boolean;
+        plain?: boolean;
         owned?: boolean;
         fromSeq?: number;
       }>;
@@ -8795,6 +8812,7 @@ export type ChannelsJoinOut = {
         hoursTo?: string;
         style?: "short" | "full";
         quiet?: boolean;
+        plain?: boolean;
         owned?: boolean;
         fromSeq?: number;
       }>;
@@ -8846,6 +8864,7 @@ export type ChannelsListOut = {
           hoursTo?: string;
           style?: "short" | "full";
           quiet?: boolean;
+          plain?: boolean;
           owned?: boolean;
           fromSeq?: number;
         }>;
@@ -8893,6 +8912,7 @@ export type ChannelsMembersAddOut = {
         hoursTo?: string;
         style?: "short" | "full";
         quiet?: boolean;
+        plain?: boolean;
         owned?: boolean;
         fromSeq?: number;
       }>;
@@ -8935,6 +8955,7 @@ export type ChannelsMembersRemoveOut = {
         hoursTo?: string;
         style?: "short" | "full";
         quiet?: boolean;
+        plain?: boolean;
         owned?: boolean;
         fromSeq?: number;
       }>;
@@ -9021,6 +9042,7 @@ export type ChannelsUnarchiveOut = {
         hoursTo?: string;
         style?: "short" | "full";
         quiet?: boolean;
+        plain?: boolean;
         owned?: boolean;
         fromSeq?: number;
       }>;
@@ -9065,6 +9087,7 @@ export type ChannelsUpdateOut = {
         hoursTo?: string;
         style?: "short" | "full";
         quiet?: boolean;
+        plain?: boolean;
         owned?: boolean;
         fromSeq?: number;
       }>;
@@ -9182,6 +9205,7 @@ export type ChatAsksOfOut = {
           hoursTo?: string;
           style?: "short" | "full";
           quiet?: boolean;
+          plain?: boolean;
           owned?: boolean;
           fromSeq?: number;
         }>;
@@ -9416,6 +9440,7 @@ export type ChatForkOut = {
         hoursTo?: string;
         style?: "short" | "full";
         quiet?: boolean;
+        plain?: boolean;
         owned?: boolean;
         fromSeq?: number;
       }>;
@@ -9494,6 +9519,7 @@ export type ChatHandoffOut = {
         hoursTo?: string;
         style?: "short" | "full";
         quiet?: boolean;
+        plain?: boolean;
         owned?: boolean;
         fromSeq?: number;
       }>;
@@ -9629,6 +9655,7 @@ export type ChatHelperStartOut = {
         hoursTo?: string;
         style?: "short" | "full";
         quiet?: boolean;
+        plain?: boolean;
         owned?: boolean;
         fromSeq?: number;
       }>;
@@ -10053,6 +10080,7 @@ export type ChatOpenAsChatOut = {
         hoursTo?: string;
         style?: "short" | "full";
         quiet?: boolean;
+        plain?: boolean;
         owned?: boolean;
         fromSeq?: number;
       }>;
@@ -10746,6 +10774,7 @@ export type ChatStartOut = {
         hoursTo?: string;
         style?: "short" | "full";
         quiet?: boolean;
+        plain?: boolean;
         owned?: boolean;
         fromSeq?: number;
       }>;
@@ -10829,6 +10858,7 @@ export type ChatThreadOut = {
         hoursTo?: string;
         style?: "short" | "full";
         quiet?: boolean;
+        plain?: boolean;
         owned?: boolean;
         fromSeq?: number;
       }>;
@@ -15639,14 +15669,35 @@ export type EngineLeaseReleaseOut = {
 };
 export type EngineLiveTurnsIn = {
   threadId: string;
+  replies?: boolean;
 };
 export type EngineLiveTurnsOut = {
   turns: Array<{
       turnId: string;
       agentId: string;
+      threadId?: string;
       text: string;
       step?: string;
       model?: string;
+      elapsed?: number;
+      steps?: Array<{
+          id: string;
+          at?: number;
+          ms?: number;
+          say: string;
+          state: "running" | "done" | "failed" | "waiting" | "stopped";
+          kind: "tool" | "words" | "you";
+          more?: string;
+          by?: {
+            name: string;
+          };
+          name: string;
+          cmd?: true;
+        }>;
+      thoughts?: Array<{
+          at: number;
+          text: string;
+        }>;
     }>;
 };
 export type EngineMcpCallIn = {
@@ -15742,6 +15793,7 @@ export type EngineModelsListOut = {
   picked?: {
     model?: string;
     accountRef?: string;
+    ran?: string;
   };
   listed?: {
     source: "live" | "saved" | "shipped";
@@ -15772,6 +15824,15 @@ export type EngineModelsCatalogOut = {
           available: "ok" | "checking" | "unavailable" | "unverified";
         }>;
     }>;
+};
+export type EngineMoveToBackgroundIn = {
+  threadId: string;
+  agentId?: string;
+  messageId?: string;
+};
+export type EngineMoveToBackgroundOut = {
+  how: "moved" | "cut_in" | "nothing";
+  moved: number;
 };
 export type EngineMyAiIn = {
   threadId?: string;
@@ -16438,6 +16499,7 @@ export type EngineTurnAskedByOut = {
     at: number;
   };
   answeredBy?: string;
+  goalWake?: string;
 };
 export type EngineTurnEnqueueIn = {
   threadId: string;
@@ -16676,6 +16738,7 @@ export type EngineTurnRecordIn = {
   };
   resetsAt?: number;
   waits?: number;
+  goalWake?: string;
   info?: {
     effort?: string;
     account?: {
@@ -23570,6 +23633,7 @@ export type GoalsWakeClaimIn = {
   goalId: string;
   wakeId: string;
   attempt: number;
+  back?: boolean;
 };
 export type GoalsWakeClaimOut = {
   claimed: boolean;
@@ -33858,12 +33922,16 @@ export type MountsEditorsOut = {
 };
 export type MountsEngineFoldersIn = {
   person: string;
+  folderId?: string;
 };
 export type MountsEngineFoldersOut = {
+  theirs?: boolean;
+  removed?: boolean;
   folders: Array<{
       mountId: string;
       folderId: string;
       deviceId?: string;
+      name?: string;
       path: string;
     }>;
 };
@@ -33903,6 +33971,7 @@ export type MountsGetOut = {
     twoWayOffer?: boolean;
     scanned?: number;
     fromDevice?: string;
+    localPath?: string;
     error?: string;
     skippedCount?: number;
     skipped?: Array<{
@@ -33961,6 +34030,7 @@ export type MountsListOut = {
       twoWayOffer?: boolean;
       scanned?: number;
       fromDevice?: string;
+      localPath?: string;
       error?: string;
       skippedCount?: number;
       skipped?: Array<{
@@ -34144,6 +34214,7 @@ export type MountsUpdateOut = {
     twoWayOffer?: boolean;
     scanned?: number;
     fromDevice?: string;
+    localPath?: string;
     error?: string;
     skippedCount?: number;
     skipped?: Array<{
@@ -52646,6 +52717,7 @@ export type ThreadsAddAgentOut = {
         hoursTo?: string;
         style?: "short" | "full";
         quiet?: boolean;
+        plain?: boolean;
         owned?: boolean;
         fromSeq?: number;
       }>;
@@ -52726,6 +52798,7 @@ export type ThreadsAgentConfigureOut = {
         hoursTo?: string;
         style?: "short" | "full";
         quiet?: boolean;
+        plain?: boolean;
         owned?: boolean;
         fromSeq?: number;
       }>;
@@ -52805,6 +52878,7 @@ export type ThreadsAgentCreateOut = {
         hoursTo?: string;
         style?: "short" | "full";
         quiet?: boolean;
+        plain?: boolean;
         owned?: boolean;
         fromSeq?: number;
       }>;
@@ -52887,6 +52961,7 @@ export type ThreadsAgentSettingsSetOut = {
         hoursTo?: string;
         style?: "short" | "full";
         quiet?: boolean;
+        plain?: boolean;
         owned?: boolean;
         fromSeq?: number;
       }>;
@@ -52995,6 +53070,7 @@ export type ThreadsCloseOut = {
         hoursTo?: string;
         style?: "short" | "full";
         quiet?: boolean;
+        plain?: boolean;
         owned?: boolean;
         fromSeq?: number;
       }>;
@@ -53073,6 +53149,7 @@ export type ThreadsContinueFromOut = {
         hoursTo?: string;
         style?: "short" | "full";
         quiet?: boolean;
+        plain?: boolean;
         owned?: boolean;
         fromSeq?: number;
       }>;
@@ -53178,6 +53255,7 @@ export type ThreadsGetOut = {
         hoursTo?: string;
         style?: "short" | "full";
         quiet?: boolean;
+        plain?: boolean;
         owned?: boolean;
         fromSeq?: number;
       }>;
@@ -53289,6 +53367,7 @@ export type ThreadsListOut = {
           hoursTo?: string;
           style?: "short" | "full";
           quiet?: boolean;
+          plain?: boolean;
           owned?: boolean;
           fromSeq?: number;
         }>;
@@ -53371,6 +53450,7 @@ export type ThreadsListWithStateOut = {
           hoursTo?: string;
           style?: "short" | "full";
           quiet?: boolean;
+          plain?: boolean;
           owned?: boolean;
           fromSeq?: number;
         }>;
@@ -53448,6 +53528,7 @@ export type ThreadsMainOut = {
         hoursTo?: string;
         style?: "short" | "full";
         quiet?: boolean;
+        plain?: boolean;
         owned?: boolean;
         fromSeq?: number;
       }>;
@@ -53518,6 +53599,7 @@ export type ThreadsMakeChannelOut = {
         hoursTo?: string;
         style?: "short" | "full";
         quiet?: boolean;
+        plain?: boolean;
         owned?: boolean;
         fromSeq?: number;
       }>;
@@ -53585,6 +53667,7 @@ export type ThreadsMembersAddOut = {
         hoursTo?: string;
         style?: "short" | "full";
         quiet?: boolean;
+        plain?: boolean;
         owned?: boolean;
         fromSeq?: number;
       }>;
@@ -53661,6 +53744,7 @@ export type ThreadsMembersRemoveOut = {
         hoursTo?: string;
         style?: "short" | "full";
         quiet?: boolean;
+        plain?: boolean;
         owned?: boolean;
         fromSeq?: number;
       }>;
@@ -53736,6 +53820,7 @@ export type ThreadsMoveOut = {
         hoursTo?: string;
         style?: "short" | "full";
         quiet?: boolean;
+        plain?: boolean;
         owned?: boolean;
         fromSeq?: number;
       }>;
@@ -53819,6 +53904,7 @@ export type ThreadsOutsideAgentAddOut = {
         hoursTo?: string;
         style?: "short" | "full";
         quiet?: boolean;
+        plain?: boolean;
         owned?: boolean;
         fromSeq?: number;
       }>;
@@ -53899,6 +53985,7 @@ export type ThreadsOutsideAgentRemoveOut = {
         hoursTo?: string;
         style?: "short" | "full";
         quiet?: boolean;
+        plain?: boolean;
         owned?: boolean;
         fromSeq?: number;
       }>;
@@ -54005,6 +54092,7 @@ export type ThreadsRemoveAgentOut = {
         hoursTo?: string;
         style?: "short" | "full";
         quiet?: boolean;
+        plain?: boolean;
         owned?: boolean;
         fromSeq?: number;
       }>;
@@ -54079,6 +54167,7 @@ export type ThreadsReopenOut = {
         hoursTo?: string;
         style?: "short" | "full";
         quiet?: boolean;
+        plain?: boolean;
         owned?: boolean;
         fromSeq?: number;
       }>;
@@ -54153,6 +54242,7 @@ export type ThreadsRestoreOut = {
         hoursTo?: string;
         style?: "short" | "full";
         quiet?: boolean;
+        plain?: boolean;
         owned?: boolean;
         fromSeq?: number;
       }>;
@@ -54228,6 +54318,7 @@ export type ThreadsSetAgentRepliesOut = {
         hoursTo?: string;
         style?: "short" | "full";
         quiet?: boolean;
+        plain?: boolean;
         owned?: boolean;
         fromSeq?: number;
       }>;
@@ -54303,6 +54394,7 @@ export type ThreadsSetFolderOut = {
         hoursTo?: string;
         style?: "short" | "full";
         quiet?: boolean;
+        plain?: boolean;
         owned?: boolean;
         fromSeq?: number;
       }>;
@@ -54378,6 +54470,7 @@ export type ThreadsSetModeOut = {
         hoursTo?: string;
         style?: "short" | "full";
         quiet?: boolean;
+        plain?: boolean;
         owned?: boolean;
         fromSeq?: number;
       }>;
@@ -54453,6 +54546,7 @@ export type ThreadsSetPlanModeOut = {
         hoursTo?: string;
         style?: "short" | "full";
         quiet?: boolean;
+        plain?: boolean;
         owned?: boolean;
         fromSeq?: number;
       }>;
@@ -54530,6 +54624,7 @@ export type ThreadsSetReachOut = {
         hoursTo?: string;
         style?: "short" | "full";
         quiet?: boolean;
+        plain?: boolean;
         owned?: boolean;
         fromSeq?: number;
       }>;
@@ -54641,6 +54736,7 @@ export type ThreadsStartOut = {
         hoursTo?: string;
         style?: "short" | "full";
         quiet?: boolean;
+        plain?: boolean;
         owned?: boolean;
         fromSeq?: number;
       }>;
@@ -54722,6 +54818,7 @@ export type ThreadsUpdateOut = {
         hoursTo?: string;
         style?: "short" | "full";
         quiet?: boolean;
+        plain?: boolean;
         owned?: boolean;
         fromSeq?: number;
       }>;
@@ -56067,6 +56164,33 @@ export type VaultKeyUsedIn = {
 };
 export type VaultKeyUsedOut = {
   ok: boolean;
+};
+export type VaultLetterLoginsSaveIn = {
+  messageId: string;
+  login?: {
+    n: number;
+    site: string;
+    user: string;
+  };
+};
+export type VaultLetterLoginsSaveOut = {
+  saved: Array<{
+      itemId: string;
+      handle: string;
+      site: string;
+      user: string;
+      fields: Array<string>;
+    }>;
+  already: Array<{
+      site: string;
+      user: string;
+    }>;
+  unclear: Array<{
+      n: number;
+      site?: string;
+      user?: string;
+      byHand?: boolean;
+    }>;
 };
 export type VaultLoginCheckIn = {
   url: string;
@@ -57566,6 +57690,7 @@ export interface CapMap {
   "engine.mcp.tools": { in: EngineMcpToolsIn; out: EngineMcpToolsOut };
   "engine.models.list": { in: EngineModelsListIn; out: EngineModelsListOut };
   "engine.models_catalog": { in: EngineModelsCatalogIn; out: EngineModelsCatalogOut };
+  "engine.move_to_background": { in: EngineMoveToBackgroundIn; out: EngineMoveToBackgroundOut };
   "engine.my_ai": { in: EngineMyAiIn; out: EngineMyAiOut };
   "engine.my_model.get": { in: EngineMyModelGetIn; out: EngineMyModelGetOut };
   "engine.my_model.set": { in: EngineMyModelSetIn; out: EngineMyModelSetOut };
@@ -59385,6 +59510,7 @@ export interface CapMap {
   "vault.items.match": { in: VaultItemsMatchIn; out: VaultItemsMatchOut };
   "vault.key_expiry.sweep": { in: VaultKeyExpirySweepIn; out: VaultKeyExpirySweepOut };
   "vault.key_used": { in: VaultKeyUsedIn; out: VaultKeyUsedOut };
+  "vault.letter_logins.save": { in: VaultLetterLoginsSaveIn; out: VaultLetterLoginsSaveOut };
   "vault.login.check": { in: VaultLoginCheckIn; out: VaultLoginCheckOut };
   "vault.policy.get": { in: VaultPolicyGetIn; out: VaultPolicyGetOut };
   "vault.policy.set": { in: VaultPolicySetIn; out: VaultPolicySetOut };
@@ -63625,6 +63751,7 @@ export type ThreadClosedPayload = {
   threadId: string;
   by?: string;
   how?: "person" | "work_done";
+  foldedInto?: string;
 };
 export type ThreadDeletedPayload = {
   person: string;
@@ -63730,6 +63857,7 @@ export type TurnCompletedPayload = {
   tokensIn: number;
   tokensOut: number;
   costMicros: number;
+  goalWake?: string;
 };
 export type TurnEngineSwitchedPayload = {
   threadId: string;
@@ -63747,6 +63875,7 @@ export type TurnFailedPayload = {
   message: string;
   resetsAt?: number;
   waits?: number;
+  goalWake?: string;
 };
 export type TurnFallbackUsedPayload = {
   turnId: string;

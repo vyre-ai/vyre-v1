@@ -200,6 +200,8 @@ export interface TurnInfo {
   contextWindow?: number;
   /** The provider's own dollar figure, summed over the turn's calls, when every call reported one. */
   costUsd?: number;
+  /** Each timed step of the turn, oldest first: what a speed is read from, at any moment. */
+  writes?: Array<{ at: number; tokens: number; ms: number }>;
   tools: ToolTrace[];
   switches: TurnSwitch[];
   /** Plain lines the engine kept for the Details, never shown in the chat (an engine's turn_note block): a saved conversation that could not be gone on from, say. */
@@ -327,6 +329,8 @@ export type DriverEvent =
   | { type: "tool_call"; id: string; name: string; input: unknown }
   /** The model finished a step that asked for tools and now waits for their results: the calls yielded since the last step are the whole batch. Only a driver with parallelTools says it. */
   | { type: "tool_wait" }
+  /** One step of the model, timed: the tokens it wrote and how long that took. Only a driver that saw both says it. */
+  | { type: "speed"; tokens: number; ms: number }
   | { type: "block"; kind: string; payload?: unknown }
   /**
    * inputTokens counts every input token, cache reads and writes included. The optional fields are present only when the provider reported them: cache reads and writes, reasoning tokens
@@ -512,6 +516,8 @@ export interface ModelQuery {
 }
 export interface SessionSpec {
   threadId: string;
+  /** The folder on the person's own computer this chat works in (modules/engine/folder-chat.ts). Set only for a turn placed on that computer. */
+  folder?: string;
   agent: EngineAgent;
   asker: string;
   turnId: string;

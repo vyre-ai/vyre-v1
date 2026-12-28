@@ -1,12 +1,11 @@
 // Real work every morning, on a real server: an agent writes a job that gives it work, a person turns it on, and at 8:00 each day the agent does the work with its tools and its answer comes back to the chat.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { boot, call, connect, newAgent, onOrder, seededDir, waitFor } from "./memory-live-kit.ts";
-
-const DAY = 86_400_000;
+import { DAY, boot, call, connect, newAgent, onOrder, seededDir, tenOClock, waitFor } from "./memory-live-kit.ts";
 
 test("a job that gives its own agent work wakes that agent every morning, and only the finished text comes to the chat", { timeout: 170_000 }, async () => {
-  let ahead = 0;
+  const start = tenOClock();
+  let ahead = start - Date.now();
   const d = await boot(seededDir(), undefined, undefined, { now: () => Date.now() + ahead });
   const pumping = setInterval(() => void d.hooks?.pump?.(), 100);
   try {
@@ -39,8 +38,7 @@ test("a job that gives its own agent work wakes that agent every morning, and on
     await ok("automations.set_enabled", { automationId: job.id, enabled: true, idempotencyKey: "dk-on" });
 
     for (const day of [1, 2]) {
-      const now = Date.now();
-      ahead = Math.floor(now / DAY) * DAY + day * DAY + 8 * 3_600_000 + 5_000 - now;
+      ahead = start + day * DAY - 2 * 3_600_000 + 5_000 - Date.now(); // 8:00, that many mornings later
       const lines = await waitFor(async () => ((all) => (all.length >= day ? all : null))((await said()).filter((m) => m.body === "Two mails matter today")), 60_000);
       assert.equal(lines.length, day, `morning ${day}: the agent did the work and its answer is here`);
       assert.deepEqual(lines.map((m) => m.filledBy), lines.map(() => agent.id));

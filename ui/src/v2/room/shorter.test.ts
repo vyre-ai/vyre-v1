@@ -41,3 +41,27 @@ test("an ordinary name is offered nothing", async () => {
   await settle();
   assert.equal(acts(room, "shorter").length, 0);
 });
+
+test("the new name stands at once, though the app\x27s list of names is refreshed only later", async () => {
+  const sample = createSampleData();
+  const get = sample.data.get.bind(sample.data) as (n: string, i: unknown) => Promise<unknown>;
+  const act = sample.data.act.bind(sample.data) as (n: string, i: unknown) => Promise<unknown>;
+  const rows = (await get("room.people", { project: "calls" })) as { id: string; name: string; agent: boolean }[];
+  const me = rows.find((p) => !p.agent)!;
+  // as on a real server: who is who comes from the app\x27s own list, which still has the old name right after the rename
+  sample.data.get = (async (n: string, i: unknown) => {
+    if (n === "room.people") return null;
+    if (n === "session.me") return { id: me.id, name: me.name };
+    if (n === "session.principals") return rows.map((p) => ({ id: p.id, name: p.id === "mira" ? LONG : p.name, kind: p.agent ? "agent" : "person" }));
+    if (n === "room.agent") return { name: LONG, role: LONG + "ping the books", kind: "agent", ownerId: "someone" };
+    if (n === "room.role") return "owner";
+    return get(n, i);
+  }) as never;
+  sample.data.act = (async (n: string, i: unknown) => (n === "room.rename" ? { ok: true } : act(n, i))) as never;
+  const { room } = await boot({ data: sample.data });
+  await settle();
+  assert.ok(JSON.stringify(room.tree()).includes(LONG), "the old name is on the screen before the press");
+  await room.act("shorter", acts(room, "shorter")[0]!.data as Record<string, string>);
+  await settle();
+  assert.ok(!JSON.stringify(room.tree()).includes(LONG), "the old name is gone from the screen");
+});

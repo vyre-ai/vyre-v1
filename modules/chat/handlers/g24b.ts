@@ -32,6 +32,7 @@ import {
 import { isHostService, isTrustedService } from "../../../lib/trust.ts";
 import type { ChannelRec, ChatCtx, Db, Mode } from "../projections.ts";
 import { agentSits, channelManageDenied, isGuest, madeByMe, mayGovernChannel, mayLetSelfIn, mayViewChannel, rootOf, seesSpace } from "./may-read.ts";
+import { lineWithoutKeys } from "./pasted.ts";
 import { mentions } from "./pace.ts";
 import { convergeHome, joinThreads, leaveThreads } from "./owned.ts";
 import { agentOutOfChannel } from "./channel-agent-out.ts";
@@ -235,22 +236,25 @@ export async function channelsUpdate(
   ctx: ChatCtx,
   input: { channelId: string; name?: string; topic?: string; visibility?: "public" | "invite" },
 ) {
-  const ch = loadLive(ctx, input.channelId);
+  loadLive(ctx, input.channelId);
   if (input.name === undefined && input.topic === undefined && input.visibility === undefined)
     raise(ctx, "validation.bad_input", "Say what to change: the name, the topic or the visibility.");
+  const typed = input.topic === undefined ? undefined : await lineWithoutKeys(ctx, input.topic);
+  const called = input.name === undefined ? undefined : await lineWithoutKeys(ctx, input.name);
+  const ch = loadLive(ctx, input.channelId);
   const fields: string[] = [];
   const now = ctx.now();
   // Every refusal comes before the first write: a refused call must leave no row changed.
   let name: string | undefined;
-  if (input.name !== undefined) {
-    name = cleanName(ctx, input.name);
+  if (called !== undefined) {
+    name = cleanName(ctx, called);
     const other = channelByName(ctx.db, name);
     if (other && other.id !== ch.id)
       raise(ctx, "validation.bad_input", "A channel with that name already exists.", { name });
   }
   let topic: string | undefined;
-  if (input.topic !== undefined) {
-    topic = input.topic.trim();
+  if (typed !== undefined) {
+    topic = typed.trim();
     if (topic.length > 250) raise(ctx, "validation.bad_input", "A topic can be at most 250 characters.");
   }
   if (name !== undefined && name !== ch.name) {

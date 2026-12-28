@@ -64,6 +64,7 @@ import type {
   WaitReason,
   WaitRow,
 } from "../projections.ts";
+import { isKeptForRestart } from "../../../host/src/routes/errors.ts";
 
 type In = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -889,7 +890,11 @@ function withNote(w: WaitRow, summary: string): string {
 
 /** Whoever was taken out of the chat of that work since they began to wait is not told how it ended: their wait times out. A plan that waits for work of its own goes on. */
 const keptFrom = async (ctx: RunsCtx, wait: Run, target: string): Promise<boolean> =>
-  wait.kind === "wait" && (await shutTo(ctx, wait.owner, target));
+  wait.kind === "wait" &&
+  (await shutTo(ctx, wait.owner, target).catch((e: unknown) => {
+    ctx.log?.warn("runs: a wait is left open, its person can not be checked", { runId: wait.id, error: e instanceof Error ? e.message : String(e) });
+    return true; // a suspended person, for one: their wait stays open alone, and the others go on
+  }));
 
 /** The event consumer for waiting Runs: a matching event wakes the Run; a cancel-on event stops it. Call once per event from the trigger consumer. */
 export async function wake(ctx: RunsCtx, ev: { type: string; payload?: unknown }): Promise<string[]> {
@@ -1043,6 +1048,8 @@ export interface DriveOptions {
   /** the key to fall to when the first one is lost (provider.auth_failed) */
   backupKey?: string;
   summary?: (steps: number) => string;
+  /** The server is stopping: no further step begins, and one that is cut off is not a failure. The Run stays open and the next start drives it on. */
+  stopping?: () => boolean;
 }
 export interface DriveResult {
   status: RunStatus;
@@ -1245,6 +1252,8 @@ export async function drive(
       cur = step.next !== undefined ? (step.next ?? undefined) : plan[idx + 1]?.id;
       continue;
     }
+    // before the step has a row: an outward step with a row and no answer counts as one that may have gone out
+    if (opts.stopping?.()) return { status: run.status };
     if (executed >= maxSteps)
       return failRun(ctx, run, {
         code: "run.step_cap",
@@ -1333,6 +1342,7 @@ export async function drive(
       keepGiven(result.given);
     } catch (e) {
       keepGiven((e as { given?: unknown } | null)?.given);
+      if (opts.stopping?.() && isKeptForRestart(e)) return { status: "running" }; // its row stays "running", as after a crash
       const c0 = caught(e);
       // a refused input is named in a person's words ("Create a task: choose who it is for."), never "Something in what you entered is not right."
       const c: Caught =

@@ -95,6 +95,14 @@ const two = () => {
   return { live, say, rows: () => rowsOf(now).map((r) => r.by + ": " + (r.words ?? r.text)) };
 };
 
+test("only a command run with our own tool is marked as one that can go on in the background", () => {
+  let now: LiveNow | null = null;
+  const live = createLive(() => "Dex", (l) => (now = l), () => Promise.resolve(), () => 0);
+  live.frame({ type: "start", turnId: "tu_1", agentId: "agt_dex" }, "th_1");
+  live.frame({ type: "step", turnId: "tu_1", steps: [{ id: "a", name: "Bash", state: "live" }, { id: "b", name: "Bash", state: "live", cmd: true }] }, "th_1");
+  assert.deepEqual(rowsOf(now)[0]?.flow?.map((f) => f.k === "step" && f.cmd === true), [false, true]);
+});
+
 test("two agents at work are both shown, each with its own words, in the order they started", () => {
   const r = two();
   r.say("book", { type: "start" });
@@ -160,4 +168,26 @@ test("a next turn that starts before the end of the last one is heard stays", as
   r.say("book", { turnId: "tu_1", type: "end" });
   await settle();
   assert.deepEqual(r.rows(), ["book: new"]);
+});
+
+test("the work of a turn is one list in the order it happened: thinking, steps and what people wrote; ids stay the same", () => {
+  let now: LiveNow | null = null;
+  const live = createLive(() => "Dex", (l) => (now = l), () => Promise.resolve(), () => 0, (id) => (id === "usr_1" ? "Ana" : ""));
+  const say = (f: Record<string, unknown>): void => live.frame({ turnId: "tu_1", agentId: "agt_dex", ...f }, "th_1");
+  // the chat was opened in the middle: what was written while the agent worked is already there
+  live.saved([{ id: "m1", by: "usr_1", text: "Do it", ts: 5 }, { id: "m2", by: "usr_1", text: "Also the blue one", ts: 25 }]);
+  say({ type: "start", began: 7 });
+  say({ type: "thinking", text: "x", thoughts: [{ at: 10, text: "Look first." }, { at: 30, text: "\n\nNow blue." }, { at: 41, text: " " }] });
+  say({ type: "step", steps: [{ id: "s1", name: "Read", say: "Read a file", state: "done", at: 10, ms: 4 }, { id: "s2", name: "Edit", say: "Editing", state: "live", at: 40 }] });
+  const l = now as LiveNow | null;
+  assert.equal(l?.began, 7);
+  assert.deepEqual(l?.flow, [
+    { k: "thought", id: "t10", at: 10, text: "Look first." },
+    { k: "step", id: "s1", label: "Read a file", state: "done", at: 10, ms: 4 },
+    { k: "you", id: "m2", at: 25, who: "Ana", text: "Also the blue one" },
+    { k: "thought", id: "t30", at: 30, text: "Now blue." },
+    { k: "step", id: "s2", label: "Editing", state: "live", at: 40 },
+  ]);
+  say({ type: "began", began: 3 });
+  assert.equal((now as LiveNow | null)?.began, 3);
 });

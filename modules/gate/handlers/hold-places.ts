@@ -5,6 +5,7 @@ import { EVERYONE_GROUP } from "../../../lib/space-folder.ts";
 import { thingName } from "../../../lib/thing-name.ts";
 import { visibleText } from "../../../lib/visible-text.ts";
 import type { GateCtx } from "../projections.ts";
+import { notePlace } from "./hold-note.ts";
 
 type Obj = Record<string, unknown>;
 type Member = { kind?: unknown; id?: unknown };
@@ -33,6 +34,7 @@ export async function placeOf(ctx: GateCtx, cap: string, input: unknown, viewer:
       return {}; // not theirs to see, or gone: it has no name here
     }
   };
+  if (at.kind === "note") return notePlace(read, cap, i);
   let guest = false;
   const nameOfSeat = async (m: Member): Promise<string> => {
     if (at.kind === "thing") {

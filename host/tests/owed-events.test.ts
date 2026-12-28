@@ -114,6 +114,18 @@ test("a call cut off before its events were in the log is made good at the next 
   assert.equal(w.log.length, 2);
 });
 
+test("a key in what was asked is not saved with it, however deep it stands, and the call is still made good", async (t) => {
+  const w = world(t);
+  const key = ["ghp", "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"].join("_");
+  void w.start("killed").invoke("chat.post", { ids: ["msg_1"], body: `use ${key} now`, parts: [{ text: key }] }, seed);
+  for (let i = 0; i < 200 && w.rows() < 1; i++) await new Promise((r) => setImmediate(r));
+  const { head } = w.db.all("SELECT head FROM host_owed_event")[0] as { head: string };
+  assert.equal(head.includes(key), false);
+  assert.deepEqual(JSON.parse(head).input, { ids: ["msg_1"], body: "use GitHub token now", parts: [{ text: "GitHub token" }] });
+  assert.equal(await w.start().replay(), 1);
+  assert.deepEqual(told(w.log), ["msg_1"]);
+});
+
 test("several calls are made good in the order they were made", async (t) => {
   const w = world(t);
   for (const id of ["msg_1", "msg_2", "msg_3"]) {

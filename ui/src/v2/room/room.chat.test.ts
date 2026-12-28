@@ -74,7 +74,7 @@ test("a held approval shows as a card with what it asks, Allow runs tasks.act, a
   const t = textOf(room.tree());
   assert.match(t, /Send Dana the price for 40 seats/, "the person's sentence");
   const card = q(room, "askc")[0] as VNode;
-  assert.match(textOf(card), /Assistant wants to email Dana Kim/);
+  assert.match(textOf(card), /Let Assistant email Dana Kim\?/);
   for (const part of [/To.*Dana Kim/, /SubjectPrice for 40 seats/, /\$29 a seat a month/]) assert.match(textOf(card), part, "what is sent and to whom, before Allow");
   const kids = (findAll(card, (v) => hasCls(v, "hold"))[0] as VNode) ? card.children : [];
   assert.ok(kids.length > 0);
@@ -85,7 +85,7 @@ test("a held approval shows as a card with what it asks, Allow runs tasks.act, a
   await settle();
   assert.deepEqual(calls.find((c) => c.cap === "tasks.act")?.input, { taskId: "tk_1", action: "approve" });
   assert.equal(q(room, "askc").length, 0, "the card goes once it is answered");
-  assert.match(textOf(q(room, "live")[0] as VNode), /Assistant is writing: writing the email/);
+  assert.match(textOf(q(room, "wk-line")[0] as VNode), /Assistant.*writing the email/);
 });
 
 test("the link of an allowed invitation shows to who pressed, in that chat, until Done", async () => {
@@ -152,7 +152,7 @@ test("the held send shows who gets it and what it says before Allow, in the samp
   await settle();
   const card = q(room, "askc")[0] as VNode;
   const t = textOf(card);
-  assert.match(t, /wants to email Dana Kim/);
+  assert.match(t, /Let Mira email Dana Kim\?/);
   assert.match(t, /Todana\.kim@tidewater\.example|ToDana Kim/);
   assert.match(t, /SubjectRe: price for 40 seats/);
   assert.match(t, /\$29 a seat a month/);
@@ -188,13 +188,13 @@ test("an edit shows the lines that change, a page read shows the whole address",
   assert.doesNotMatch(edit, /\+one|−one/, "unchanged lines are left out");
   const url = "https://tidewater.example/pricing/seats?utm=" + "x".repeat(150);
   const page = await cardOf(holdStub("computers.chrome.read", { url }));
-  assert.match(page, /wants to read a web page on tidewater\.example/);
+  assert.match(page, /Let Assistant read a web page on tidewater\.example\?/);
   assert.ok(page.includes(url), "the whole address");
 });
 
 test("a hold that cannot be read still asks, and says what it is", async () => {
   const text = await cardOf(holdStub("tasks.unknown_thing", { note: "hello" }));
-  assert.match(text, /wants to/);
+  assert.match(text, /Let Assistant [^?]+\?/);
 });
 
 test("a held use of a key says which key goes to which host, a held outside tool says which app and action, a held install says what gets installed", async () => {
@@ -202,21 +202,21 @@ test("a held use of a key says which key goes to which host, a held outside tool
   await sampleKey.room.act("thread", { id: "followup" });
   await settle();
   const key = textOf(q(sampleKey.room, "askc")[0] as VNode);
-  assert.match(key, /Mira wants to send #Instantly \(Instantly API key\) to api\.instantly\.ai/);
+  assert.match(key, /Let Mira send #Instantly \(Instantly API key\) to api\.instantly\.ai\?/);
   assert.match(key, /KeyInstantly#Instantly|Key.*#Instantly \(Instantly API key\)/);
   assert.match(key, /Sent toapi\.instantly\.ai/);
   // the server cannot say which key: the card still names the host from the request, and says the key cannot be seen
   const unseen = await cardOf(holdStub("automations.try_read", { path: "/v1/ping", domains: ["api.notely.com"], vaultItemId: "vi_x" }));
-  assert.match(unseen, /wants to send a key you cannot see to api\.notely\.com/);
+  assert.match(unseen, /Let Assistant send a key you cannot see to api\.notely\.com\?/);
   const outside = await cardOf(holdStub("engine.mcp.call", { server: "composio", tool: "SLACK_send_message", input: { channel: "#sales", text: "Prices are up" } }));
-  assert.match(outside, /wants to send message in Slack/i);
+  assert.match(outside, /Let Assistant send message in Slack\?/i);
   assert.match(outside, /Channel#sales/);
   assert.match(outside, /Runs through/);
   const wipe = await cardOf(holdStub("engine.mcp.call", { server: "composio", tool: "CRM_update", input: { record: "REC1", notes: "", owner: null } }));
   assert.match(wipe, /Notesempty/);
   assert.match(wipe, /Ownerempty/);
   const install = await cardOf(holdStub("install.apply", { for: "space", card: { name: "Check a list", kind: "skill", summary: "Checks addresses before a send", commit: "abcdef0123", needs: { domains: ["api.findymail.com"], vaultKeys: ["#Findymail"] } } }));
-  assert.match(install, /wants to install Check a list/);
+  assert.match(install, /Let Assistant install Check a list/);
   for (const part of [/Whatcheck a list|WhatCheck a list \(a skill\)/i, /Network: api\.findymail\.com\. Vault: #Findymail\./, /Pinned toabcdef0/, /ForEveryone in the Space/]) assert.match(install, part);
 });
 

@@ -14,6 +14,7 @@ import { plainAnswer, questionMessage, questionTasks } from "./question.ts";
 import { planMessage, planTasks } from "./plan.ts";
 import { accessMessage } from "./access.ts";
 import { accessActs, needAccess } from "./access-live.ts";
+import { connectActs, connectTold, needConnect } from "./connect-live.ts";
 import { needMessage, newestNeeds } from "./needs.ts";
 import { needActs, needKey } from "./needs-live.ts";
 import { unseenLine } from "./unseen.ts";
@@ -37,7 +38,7 @@ import { absentMaps } from "./absent-live.ts";
 import { statusView, wordsFor } from "../../../../apps/app/src/places/chats/conversation/status.ts";
 import { workOf } from "../../stream/work.ts";
 import { savedLines, withWritten } from "./saved-steps.ts";
-import type { Block, Message, Thread, ThreadView, Worked } from "./queries.ts";
+import type { Running, Block, Message, Thread, ThreadView, Worked } from "./queries.ts";
 import { skillsMap } from "../skill-list.ts";
 import { SHUT_VIEW } from "../provider/shut.ts";
 
@@ -72,7 +73,7 @@ export function messageOf(r: Row): Message {
   if (about) return { k: "line", ...base, text: r.body, ...(about["reach"] === "none" ? {} : { thread: str(obj(about["target"])["id"]) }) };
   // Vyre's own line about a file or a task opens it
   const thing = (r.blocks ?? []).map(madeOf).find((m) => m !== null);
-  if (thing) return { k: "line", ...base, ...madeLine(thing, r.body) };
+  if (thing) return { k: "line", ...base, ...madeLine(thing, r.body.trim() || undefined) };
   // a side question that was kept: the question and its answer are for everyone, under the one who kept it
   const kept = (r.blocks ?? []).map((b) => (b.type === "link_card" ? obj(b.data) : {})).find((d) => d["lead"] === "Aside" && str(d["body"]) !== "");
   if (kept) return { k: "m", ...base, by: r.author.id, text: `Side question: ${str(kept["title"])}\n\n${str(kept["body"])}` };
@@ -171,6 +172,7 @@ export function threadOf(t: ThreadRow): Thread {
     startedTs: t.createdAt,
     ...(t.unread ? { unread: t.unread } : {}),
     ...(done ? { closedTs: t.closedAt as number } : {}),
+    ...(t.parentThreadId && t.parentMessageId ? { from: { thread: t.parentThreadId, message: t.parentMessageId } } : {}),
   };
 }
 
@@ -368,8 +370,31 @@ const fileCount: LiveMap = {
 /** The turns an agent is writing in a thread now (engine.live_turns). The room reads it again whenever the Space changes. A piece-by-piece stream needs a socket the provider can open per thread; the turn frames travel on the sync socket today (GAPS.md). */
 const live: LiveMap = {
   cap: "engine.live_turns",
+  input: (i) => ({ threadId: str(obj(i)["thread"]), ...(obj(i)["replies"] ? { replies: true } : {}) }),
+  out: (raw) => (raw as CapMap["engine.live_turns"]["out"]).turns.map((t) => ({ by: t.agentId, text: t.step ?? "", ...(t.threadId ? { thread: t.threadId } : {}) })),
+};
+
+/** Messages nobody has read yet: not the ones a turn is already answering. */
+const waits: LiveMap = {
+  cap: "engine.queue.list",
   input: (i) => ({ threadId: str(obj(i)["thread"]) }),
-  out: (raw) => (raw as CapMap["engine.live_turns"]["out"]).turns.map((t) => ({ by: t.agentId, text: t.step ?? "" })),
+  out: (raw) => (raw as CapMap["engine.queue.list"]["out"]).items.flatMap((x) => (x.kind === "message" && x.state === "queued" && x.messageId ? [x.messageId] : [])),
+};
+
+/** Commands left running in a chat. The list names one row of each tree of work, so each tree is read for the others. */
+const running: LiveMap = {
+  cap: "runs.tree.find",
+  input: (i) => ({ threadId: str(obj(i)["thread"]), active: true }),
+  out: async (raw, i, _also, call) => {
+    if (!call) return [];
+    const { roots } = raw as CapMap["runs.tree.find"]["out"];
+    const trees = await Promise.all(roots.map(async (r) => ({ full: r.full, ...((await call("runs.tree.get", { runId: r.rootRun })) as CapMap["runs.tree.get"]["out"]) })));
+    return trees
+      // who may not see all of a tree is told that a command goes on, not whose it is or in which chat, and may not stop it
+      .flatMap((x) => x.nodes.filter((n) => n.kind === "terminal" && n.status === "running" && (n.threadId === obj(i)["thread"] || (!x.full && n.threadId === undefined))).map((n) => ({ n, full: x.full })))
+      .map(({ n, full }): Running => ({ id: n.id, by: n.whoId ?? "", began: n.startedAt, mayStop: full && n.can?.manage !== false }))
+      .sort((a, b) => a.began - b.began);
+  },
 };
 
 /** The helpers and teammates under a chat (engine.crew.status), only those still at it. A subagent has no chat of its own. */
@@ -456,7 +481,7 @@ const aside: LiveMap = {
 };
 
 export const maps: LiveMaps = {
-  get: { ...chatMenuMaps.get, ...absentMaps.get, ...messageMaps.get, "room.pause": pause, "room.brain": brain, "room.answering": answering, "room.ai.models": aiModels, "room.ai.used": aiUsed, "room.full": full, "room.brief": brief, "room.level": level, "room.row": own, "room.agent": { cap: "agents.get", input: (i) => ({ agentId: str(obj(i)["id"]) }), out: (a) => (a as CapMap["agents.get"]["out"]).agent }, "room.role": { cap: "spaces.switcher", input: () => ({}), out: (a) => (a as CapMap["spaces.switcher"]["out"]).role }, "room.assistant": { cap: "agents.list", input: () => ({ section: "personal", limit: 100 }), out: assistantOf }, "room.talk": talk, "room.skills": skillsMap, "room.speaks": speaks, "room.goal": goal, "room.record": record, "room.channel": channel, "room.team": team, "room.old_chats": { cap: "sessions.list", input: (i) => ({ projectId: str(obj(i)["projectId"]), limit: 100 }), out: (a, i, _also, call) => oldChats(a, call, { projectId: str(obj(i)["projectId"]) }) }, "room.filecount": fileCount, "room.project.threads": projectThreads, "room.threads": threads, "room.thread": thread, "room.older": older, "room.live": live, "room.crew": crew, "room.aside": aside, "room.hold": hold, "room.need.key": needKey, "room.need.access": needAccess, "room.hold.text": holdText, "room.hold.key": holdKey, "room.hold.bind": holdBind },
+  get: { ...chatMenuMaps.get, ...absentMaps.get, ...messageMaps.get, "room.pause": pause, "room.brain": brain, "room.answering": answering, "room.ai.models": aiModels, "room.ai.used": aiUsed, "room.full": full, "room.brief": brief, "room.level": level, "room.row": own, "room.agent": { cap: "agents.get", input: (i) => ({ agentId: str(obj(i)["id"]) }), out: (a) => (a as CapMap["agents.get"]["out"]).agent }, "room.role": { cap: "spaces.switcher", input: () => ({}), out: (a) => (a as CapMap["spaces.switcher"]["out"]).role }, "room.assistant": { cap: "agents.list", input: () => ({ section: "personal", limit: 100 }), out: assistantOf }, "room.talk": talk, "room.skills": skillsMap, "room.speaks": speaks, "room.goal": goal, "room.record": record, "room.channel": channel, "room.team": team, "room.old_chats": { cap: "sessions.list", input: (i) => ({ projectId: str(obj(i)["projectId"]), limit: 100 }), out: (a, i, _also, call) => oldChats(a, call, { projectId: str(obj(i)["projectId"]) }) }, "room.filecount": fileCount, "room.project.threads": projectThreads, "room.threads": threads, "room.thread": thread, "room.older": older, "room.live": live, "room.waits": waits, "room.crew": crew, "room.running": running, "room.aside": aside, "room.hold": hold, "room.need.key": needKey, "room.need.connect": needConnect, "room.connect.told": connectTold, "room.need.access": needAccess, "room.hold.text": holdText, "room.hold.key": holdKey, "room.hold.bind": holdBind },
   act: {
     ...chatMenuMaps.act,
     ...absentMaps.act,
@@ -486,8 +511,10 @@ export const maps: LiveMaps = {
         return { ok: !!m, ...(m ? { message: m.messageId } : {}) };
       },
     },
+    "room.running.stop": { cap: "runs.node.control", input: (i) => ({ runId: str(obj(i)["run"]), action: "stop" }), out: () => ({ ok: true }) },
     "room.crew.stop": { cap: "engine.helpers.stop_all", input: (i) => ({ threadId: str(obj(i)["thread"]) }), out: (raw) => ({ stopped: (raw as { stopped: number }).stopped }) },
-    "room.now": { cap: "engine.interrupt", input: (i) => ({ threadId: str(obj(i)["thread"]), messageId: str(obj(i)["message"]) }), out: () => ({ ok: true }) },
+    "room.now": { cap: "engine.move_to_background", input: (i) => ({ threadId: str(obj(i)["thread"]), messageId: str(obj(i)["message"]) }), out: (raw) => raw as CapMap["engine.move_to_background"]["out"] },
+    "room.background": { cap: "engine.move_to_background", input: (i) => ({ threadId: str(obj(i)["thread"]), ...(obj(i)["agent"] ? { agentId: str(obj(i)["agent"]) } : {}) }), out: (raw) => raw as CapMap["engine.move_to_background"]["out"] },
     "room.unqueue": { cap: "engine.drop_queued", input: (i) => ({ threadId: str(obj(i)["thread"]), messageId: str(obj(i)["message"]) }), out: (raw) => ({ dropped: (raw as CapMap["engine.drop_queued"]["out"]).dropped }) },
     "room.aside.ask": { cap: "chat.aside", input: (i) => ({ threadId: str(obj(i)["thread"]), question: str(obj(i)["question"]), idempotencyKey: str(obj(i)["key"]) }), out: (raw) => ({ aside: (raw as CapMap["chat.aside"]["out"]).asideThreadId }) },
     "room.aside.keep": { cap: "chat.aside_keep", input: (i) => ({ asideThreadId: str(obj(i)["aside"]), idempotencyKey: str(obj(i)["key"]) }), out: () => ({ ok: true }) },
@@ -536,6 +563,7 @@ export const maps: LiveMaps = {
     "room.plan.approve": { cap: "chat.approve_plan", input: (i) => ({ threadId: str(obj(i)["thread"]), planId: str(obj(i)["plan"]) }), out: () => ({ ok: true }) },
     "room.plan.reject": { cap: "chat.plan.reject", input: (i) => ({ threadId: str(obj(i)["thread"]), planId: str(obj(i)["plan"]) }), out: () => ({ ok: true }) },
     ...needActs,
+    ...connectActs,
     ...accessActs,
     // the yes to "Turn on your agent's tools?": the task is done, and the server turns them on
     "room.turnon": { cap: "tasks.transition", input: (i) => ({ taskId: str(obj(i)["task"]), to: "done" }), out: () => ({ ok: true }) },

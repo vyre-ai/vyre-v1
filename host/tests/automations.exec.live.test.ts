@@ -181,6 +181,30 @@ test("a Run the last server left queued is driven to its end when the next one s
   }
 });
 
+test("a server that stops in the middle of a Run never ends it: the next start finishes it, and its record is there once", async () => {
+  const dir = seededDir();
+  let d = await boot(dir);
+  try {
+    for (const ms of [0, 10, 30, 80]) {
+      const title = `Stopped after ${ms}`;
+      const id = await automation(d, `stop-${ms}`, [mk("one", title), mk("two", `${title}, second`)]);
+      const runId = await runOf(d, id, `run-stop-${ms}`);
+      await new Promise((r) => setTimeout(r, ms));
+      await d.stop();
+      d = await boot(dir);
+      await until(`the run stopped after ${ms} ms to succeed`, 20_000, async () => {
+        const s = await statusOf(d, runId);
+        if (s === "failed") assert.fail(`${ms} ms: ${JSON.stringify(await ok(d, "/v1/runs/get", { runId }))}`);
+        return s === "succeeded" ? true : undefined;
+      });
+      const rows = (await ok(d, "/v1/records/query", { type: "note_board" }))["rows"] as { fields: { title?: string } }[];
+      for (const t of [title, `${title}, second`]) assert.equal(rows.filter((r) => r.fields.title === t).length, 1, t);
+    }
+  } finally {
+    await d.stop();
+  }
+});
+
 /** Noah's Run parks on a wait; `lose` takes his place in the Space away; the Run must fail by name when the wait ends, and the step after it must never run. */
 async function lostAccessMidRun(
   name: string,

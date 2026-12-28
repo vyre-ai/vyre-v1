@@ -106,7 +106,11 @@ test("history pages: new mail lands once, in order, with its parts; drafts and t
     receivedAt: 1_760_000_000_000,
     text: "Hello Maya, ",
     html: "<p>Hello Maya,</p>",
-    attachments: [{ name: "terms.pdf", mime: "application/pdf", size: 5, blobId: "blb_5b" }], // huge.zip is over the size cap and stays in Gmail
+    // a tiny file comes inside the message and is kept; huge.zip is over the size cap and stays in Gmail
+    attachments: [
+      { name: "terms.pdf", mime: "application/pdf", size: 5, blobId: "blb_5b" },
+      { name: "note.txt", mime: "text/plain", size: 4, blobId: "blb_4b" },
+    ],
     headers: { "in-reply-to": "<prev@vyre.test>", references: "<first@vyre.test> <prev@vyre.test>" },
   });
   assert.equal(m2!.rfcMessageId, "<gmail-m2@mail.gmail.com>"); // no Message-ID header: a stable one is made

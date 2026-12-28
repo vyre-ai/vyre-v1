@@ -2427,3 +2427,50 @@ test("r42-runtime: a person's Stop on the node of a command left running interru
   ]);
   assert.equal((await cmd).exitCode, 130, "Ctrl-C, and the exit is reported");
 });
+
+test("a turn cut for a message leaves the commands in the background alone; a pressed Stop ends them, and a Stop on a row ends only that one", async () => {
+  const { consumers } = await import("../impl.ts");
+  const { stopRuns } = await import("../handlers/sessions.ts");
+  const { forgetLeft, forgetMoved, noteLeft, noteMoved } = await import("../../../lib/moved-commands.ts");
+  const { agent, hn } = setup();
+  const fh = fakeHost();
+  const ended: string[] = [];
+  bindHost({
+    ...fh.host,
+    async run(_id: string, r: { command: string; signal?: AbortSignal }) {
+      return await new Promise<{ exitCode: number; output: string; truncated: boolean; durationMs: number }>((resolve) => {
+        const done = (): void => {
+          ended.push(r.command);
+          resolve({ exitCode: 130, output: "stopped", truncated: false, durationMs: 1 });
+        };
+        r.signal?.addEventListener("abort", done, { once: true });
+      });
+    },
+  } as never);
+  const run = (command: string, terminalId: string, over: Partial<TermCtx>) =>
+    h["terminal.run"]!({ ...agent, ...over }, { command, terminalId, idempotencyKey: idem() });
+  const open = async (): Promise<string> => ((await h["terminal.open"]!(agent, { idempotencyKey: idem() })) as { terminalId: string }).terminalId;
+  const tabs = [await open(), await open(), await open(), await open()];
+  noteMoved("span_moved", "run_moved");
+  noteLeft("run_left");
+  const all = [
+    run("waited for", tabs[0]!, {}),
+    run("of an automation", tabs[1]!, { run: "run_automation" } as Partial<TermCtx>),
+    run("moved", tabs[2]!, { trace: { ...agent.trace, parent: "span_moved" } } as Partial<TermCtx>),
+    run("left running", tabs[3]!, { run: "run_left" } as Partial<TermCtx>),
+  ];
+  await new Promise((x) => setTimeout(x, 30));
+  const cancelled = (extra: Record<string, unknown>) =>
+    consumers["terminal.turn_stopped"]!.run(hn.ctx, {
+      payload: { agentId: AGENT, threadId: "thr_chat", turnId: "trn_1", by: "usr_dana", ...extra },
+    } as never);
+  cancelled({ reason: "interrupt" });
+  assert.deepEqual([...ended].sort(), ["of an automation", "waited for"], "the two that go on by themselves are spared");
+  assert.equal(stopRuns({ runId: "run_moved" }), 1);
+  assert.deepEqual(ended.slice(2), ["moved"], "a Stop on its row ends that one only");
+  cancelled({ pressed: true });
+  assert.deepEqual(ended.slice(3), ["left running"], "a real Stop ends the background work too");
+  await Promise.all(all);
+  forgetMoved("span_moved");
+  forgetLeft("run_left");
+});

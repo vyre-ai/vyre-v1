@@ -57,7 +57,7 @@ const keyOf = (thread: string, agent: string, asker: string): string => `${threa
 export const noteRead = (n: ReadNote, cleared = false): void => noteReads(n, [n.resource], cleared);
 
 /** Many at once: what one list or search gave. */
-export function noteReads(n: Omit<ReadNote, "resource">, reads: readonly (ReadResource & { opened?: boolean; unseen?: Unseen })[], cleared = false): void {
+export function noteReads(n: Omit<ReadNote, "resource">, reads: readonly (ReadResource & { opened?: boolean; unseen?: Unseen; goal?: string; openers?: readonly string[] })[], cleared = false): void {
   if (reads.length === 0) return;
   const k = keyOf(n.thread, n.agent, n.asker);
   let m = notes.get(k);

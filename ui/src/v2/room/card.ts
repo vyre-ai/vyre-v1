@@ -12,6 +12,7 @@ import { copyCode } from "./copy.ts";
 import { invitedViews } from "./invited.ts";
 import { putSecrets, takeSecret } from "./needs.ts";
 import { askView, face as faceOf, firstName, icon } from "./view.ts";
+import { againLine } from "./connect.ts";
 import type { CardState } from "./view.ts";
 import { h, materialize } from "./vnode.ts";
 import type { Draw, Own } from "./vnode.ts";
@@ -55,7 +56,7 @@ export function createCards(root: HTMLElement, ctx: () => SurfaceCtx): Cards {
       const t = ask?.task;
       if (!ask || (t && (state.checking[t] || state.holds[t]?.closed))) {
         const result = t && state.holds[t]?.result;
-        slot.replaceChildren(...(result ? [materialize(root.ownerDocument, h("div", { cls: "rm-notice", attrs: { role: "status" } }, result), faces)] : []));
+        slot.replaceChildren(...(result ? [materialize(root.ownerDocument, ask && t && state.holds[t]?.again ? againLine(ask.id, result) : h("div", { cls: "rm-notice", attrs: { role: "status" } }, result), faces)] : []));
         continue;
       }
       const note = notices.get(ask.id);

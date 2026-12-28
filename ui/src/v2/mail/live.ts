@@ -4,7 +4,7 @@
 import { dateIn, clockIn, deviceZone } from "../../../../lib/zones.ts";
 import { wordsOf } from "../../../../lib/clean-mail.ts";
 import type { LiveCall, LiveMaps } from "../provider/types.ts";
-import type { DayEvent, DayOverview, Found, MailOverview, Msg, Need, Person, SendResult, SendIn, TextsOverview } from "./queries.ts";
+import type { DayEvent, DayOverview, Found, FoundLetter, Letter, MailOverview, Msg, Need, Person, SendResult, SendIn, TextsOverview } from "./queries.ts";
 
 type Rec = Record<string, unknown>;
 const rec = (x: unknown): Rec => (x && typeof x === "object" ? (x as Rec) : {});
@@ -32,6 +32,15 @@ const needOf = (row: Rec, chan: "mail" | "text"): Need => {
 // a drafted reply is a mail draft, so it makes a mail row need the person, never a text one
 const needsOf = (raw: unknown, chan: "mail" | "text"): Need[] =>
   list(rec(raw)["rows"]).filter((r) => (chan === "mail" && r["draftReady"] === true) || r["bounced"] === true || (chan === "text" && r["dnd"] === true)).slice(0, 12).map((r) => needOf(r, chan));
+
+const letterOf = (row: Rec): Letter => ({ id: str(row["id"]), who: str(row["displayName"]) || str(row["address"]), org: str(row["organisation"]), subj: str(row["lastPreview"]), wait: ago(num(row["lastMessageAt"])), unread: num(row["unreadCount"]) > 0 });
+/** Every conversation that is not already under Needs you: a letter is never left out because nothing waits on it. */
+const lettersOf = (raw: unknown, needs: readonly Need[] = []): Letter[] => { const shown = new Set(needs.map((n) => n.id)); return list(rec(raw)["rows"]).map(letterOf).filter((x) => !shown.has(x.id)); };
+const olderOf = (raw: unknown): { older?: string } => (str(rec(raw)["next"]) ? { older: str(rec(raw)["next"]) } : {});
+const msgOf = (m: Rec): Msg => {
+  const from = rec(m["from"]), files = list(m["attachments"]).map((f) => str(f["name"])).filter(Boolean);
+  return { from: str(from["name"]) || str(from["address"]), ...(m["direction"] === "out" ? { me: true } : {}), t: at(num(m["at"])), txt: str(m["body"]), id: str(m["id"]), ...(str(m["html"]) ? { html: str(m["html"]), imagesHeld: num(m["imagesHeld"]) } : {}), ...(files.length ? { files } : {}) };
+};
 
 /** The list of conversations says a reply is drafted, not what it says: read the draft itself, so it can be read before it is sent and goes out from its own inbox. */
 const withDraft = async (n: Need, call: LiveCall): Promise<void> => {
@@ -71,8 +80,26 @@ export const maps: LiveMaps = {
       out: async (raw, _i, _also, call) => {
         const needs = needsOf(raw, "mail");
         if (call) await Promise.all(needs.map((n) => withDraft(n, call)));
-        return { needs, answered: [], filed: [], partial: true, from: "", rules: { topics: { options: [], value: [] }, contracts: { options: [], value: "" }, refunds: { options: [], value: "" }, name: { options: [], value: "" }, attach: { options: [], value: "" }, news: { options: [], value: "" }, custom: [] } } satisfies MailOverview;
+        return { needs, letters: lettersOf(raw, needs), ...olderOf(raw), answered: [], filed: [], partial: true, from: "", rules: { topics: { options: [], value: [] }, contracts: { options: [], value: "" }, refunds: { options: [], value: "" }, name: { options: [], value: "" }, attach: { options: [], value: "" }, news: { options: [], value: "" }, custom: [] } } satisfies MailOverview;
       },
+    },
+    "mail.older": {
+      cap: "inbox.list_by_contact",
+      input: (i) => ({ channel: "email", limit: 40, cursor: str(rec(i)["cursor"]) }),
+      out: (raw) => ({ letters: lettersOf(raw), ...olderOf(raw) }),
+    },
+    "mail.one": {
+      cap: "mail.message.get",
+      input: (i) => ({ messageId: str(rec(i)["id"]) }),
+      out: (raw): FoundLetter => {
+        const m = rec(rec(raw)["message"]);
+        return { subj: str(m["subject"]) || "No subject", msg: msgOf({ ...m, at: m["sentAt"], body: rec(raw)["text"], html: rec(raw)["html"], attachments: rec(raw)["attachments"] }) };
+      },
+    },
+    "mail.letters": {
+      cap: "inbox.threads",
+      input: (i) => ({ conversationId: str(rec(i)["id"]) }),
+      out: (raw): Msg[] => list(rec(raw)["threads"]).flatMap((t) => list(t["messages"]).map((m) => rec(m["message"]))).sort((a, b) => num(a["at"]) - num(b["at"])).map(msgOf),
     },
     "texts.overview": {
       cap: "inbox.list_by_contact",
@@ -109,6 +136,7 @@ export const maps: LiveMaps = {
     },
   },
   act: {
+    "mail.read": { cap: "inbox.mark_read", input: (i) => ({ conversationId: str(rec(i)["id"]) }), out: () => ({ ok: true }) },
     "mail.send": {
       cap: "mail.send",
       input: (i0) => {

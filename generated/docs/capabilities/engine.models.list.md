@@ -56,6 +56,7 @@ type Out = {
   picked?: {
     model?: string;
     accountRef?: string;
+    ran?: string;
   };
   listed?: {
     source: "live" | "saved" | "shipped";
@@ -114,7 +115,8 @@ type Out = {
     ],
     "picked": {
       "accountRef": "#Team_Anthropic_Key",
-      "model": "example"
+      "model": "example",
+      "ran": "example"
     }
   }
 }

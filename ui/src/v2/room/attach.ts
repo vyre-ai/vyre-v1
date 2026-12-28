@@ -3,6 +3,7 @@ import type { SurfaceCtx } from "../surface.ts";
 import { PICKED } from "../../../../lib/choices.ts";
 import { again, forget, isPress, replace } from "../outbox.ts";
 import { letGo } from "../file-chips.ts";
+import { atWork } from "./queued.ts";
 import type { RoomState } from "./view.ts";
 
 export const KEPT = "Your words and files are still here.";
@@ -19,7 +20,7 @@ export interface RoomFiles {
   send(text: string): Promise<void>;
 }
 
-export function createFiles(ctx: () => SurfaceCtx, state: RoomState, repaint: () => void, sent: (thread: string) => Promise<void>, key: () => string): RoomFiles {
+export function createFiles(ctx: () => SurfaceCtx, state: RoomState, repaint: () => void, sent: (thread: string, message: string | undefined, busy: readonly string[]) => Promise<void>, key: () => string): RoomFiles {
   // the same words and files pressed again are the same request, so a lost answer does not post them twice
   const tried = new Map<string, { text: string; files: File[]; key: string }>();
   const list = (): File[] => (state.view ? (state.files[state.view.thread.id] ?? []) : []);
@@ -76,8 +77,12 @@ export function createFiles(ctx: () => SurfaceCtx, state: RoomState, repaint: ()
       repaint();
       let why = "That did not send.";
       let ok = false;
+      let message: string | undefined;
+      const busy = atWork(state);
       try {
-        ok = !!((await ctx().data.act("room.send", { thread, text: t, key: mine.key, files, onStored, ...(quote ? { replyTo: quote.id } : {}), model: state.model, account: state.account })) as { ok?: boolean } | null)?.ok;
+        const r = (await ctx().data.act("room.send", { thread, text: t, key: mine.key, files, onStored, ...(quote ? { replyTo: quote.id } : {}), model: state.model, account: state.account })) as { ok?: boolean; message?: string } | null;
+        ok = !!r?.ok;
+        message = r?.message;
       } catch (e) {
         why = (e as { sentence?: string }).sentence ?? why;
       }
@@ -94,7 +99,7 @@ export function createFiles(ctx: () => SurfaceCtx, state: RoomState, repaint: ()
       forget(mine.key);
       state.files[thread] = (state.files[thread] ?? []).filter((f) => !files.includes(f));
       if (state.view?.thread.id === thread && state.draft.trim() === t) state.draft = "";
-      await sent(thread);
+      await sent(thread, message, busy);
       repaint();
     },
   };

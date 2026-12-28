@@ -21350,6 +21350,10 @@
       "effects": "read",
       "inputSchema": {
         "properties": {
+          "replies": {
+            "description": "Also turns in its replies",
+            "type": "boolean"
+          },
           "threadId": {
             "examples": [
               "thr_a1b2c3"
@@ -49961,6 +49965,32 @@
     },
     {
       "blocks": [],
+      "cap": "notes.delete",
+      "deferred": false,
+      "description": "Delete a note. It can come back with notes.restore (Undo). Someone it was shared with only removes it from their own notes",
+      "effects": "write",
+      "inputSchema": {
+        "properties": {
+          "noteId": {
+            "examples": [
+              "nte_a1b2c3"
+            ],
+            "pattern": "^nte_[a-z0-9]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "noteId"
+        ],
+        "type": "object"
+      },
+      "name": "notes_delete",
+      "planMode": "blocked",
+      "toolset": "memory",
+      "v": 1
+    },
+    {
+      "blocks": [],
       "cap": "notes.get",
       "deferred": false,
       "description": "Read one note the asker may read. An agent reads a note only when everyone in its chat may read it",
@@ -50108,6 +50138,32 @@
     },
     {
       "blocks": [],
+      "cap": "notes.restore",
+      "deferred": false,
+      "description": "Undo a delete",
+      "effects": "write",
+      "inputSchema": {
+        "properties": {
+          "noteId": {
+            "examples": [
+              "nte_a1b2c3"
+            ],
+            "pattern": "^nte_[a-z0-9]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "noteId"
+        ],
+        "type": "object"
+      },
+      "name": "notes_restore",
+      "planMode": "blocked",
+      "toolset": "memory",
+      "v": 1
+    },
+    {
+      "blocks": [],
       "cap": "notes.search",
       "deferred": false,
       "description": "Search the notes the asker may read: title, text, labels, link and clipped page. An agent finds only notes everyone in its chat may read",
@@ -50131,6 +50187,230 @@
       },
       "name": "notes_search",
       "planMode": "allowed",
+      "toolset": "memory",
+      "v": 1
+    },
+    {
+      "blocks": [],
+      "cap": "notes.set_owner",
+      "deferred": false,
+      "description": "Hand a note to someone it is shared with: they become the owner and the previous owner keeps Edit. Only the owner does this",
+      "effects": "write",
+      "inputSchema": {
+        "properties": {
+          "noteId": {
+            "examples": [
+              "nte_a1b2c3"
+            ],
+            "pattern": "^nte_[a-z0-9]+$",
+            "type": "string"
+          },
+          "personId": {
+            "examples": [
+              "usr_a1b2c3"
+            ],
+            "pattern": "^usr_[a-z0-9]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "noteId",
+          "personId"
+        ],
+        "type": "object"
+      },
+      "name": "notes_set_owner",
+      "planMode": "blocked",
+      "toolset": "memory",
+      "v": 1
+    },
+    {
+      "blocks": [],
+      "cap": "notes.share",
+      "deferred": false,
+      "description": "Share a note with people or the Space, change a role, or take it back. Only the owner shares",
+      "effects": "write",
+      "inputSchema": {
+        "properties": {
+          "noteId": {
+            "examples": [
+              "nte_a1b2c3"
+            ],
+            "pattern": "^nte_[a-z0-9]+$",
+            "type": "string"
+          },
+          "notify": {
+            "properties": {
+              "message": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "people": {
+            "items": {
+              "properties": {
+                "personId": {
+                  "examples": [
+                    "usr_a1b2c3"
+                  ],
+                  "pattern": "^usr_[a-z0-9]+$",
+                  "type": "string"
+                },
+                "role": {
+                  "enum": [
+                    "edit",
+                    "view",
+                    "remove"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "personId",
+                "role"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "space": {
+            "enum": [
+              "off",
+              "view",
+              "edit"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "noteId"
+        ],
+        "type": "object"
+      },
+      "name": "notes_share",
+      "planMode": "blocked",
+      "toolset": "memory",
+      "v": 1
+    },
+    {
+      "blocks": [],
+      "cap": "notes.to_record",
+      "deferred": false,
+      "description": "Turn a note into a record of a type, with fields filled from it. The note keeps the record, so each opens the other",
+      "effects": "write",
+      "inputSchema": {
+        "properties": {
+          "fields": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "idempotencyKey": {
+            "examples": [
+              "idem_1"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "keep": {
+            "type": "boolean"
+          },
+          "noteId": {
+            "examples": [
+              "nte_a1b2c3"
+            ],
+            "pattern": "^nte_[a-z0-9]+$",
+            "type": "string"
+          },
+          "type": {
+            "examples": [
+              "contact"
+            ],
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "noteId",
+          "type",
+          "fields",
+          "idempotencyKey"
+        ],
+        "type": "object"
+      },
+      "name": "notes_to_record",
+      "planMode": "blocked",
+      "toolset": "memory",
+      "v": 1
+    },
+    {
+      "blocks": [],
+      "cap": "notes.to_task",
+      "deferred": false,
+      "description": "Turn a note into a task. The task holds the note text; the note keeps the task, so each opens the other",
+      "effects": "write",
+      "inputSchema": {
+        "properties": {
+          "assigned": {
+            "properties": {
+              "id": {
+                "examples": [
+                  "usr_a1b2c3"
+                ],
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "person",
+                  "agent"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "type": "object"
+          },
+          "due": {
+            "description": "Milliseconds since the Unix epoch",
+            "examples": [
+              1760000000000
+            ],
+            "minimum": 0,
+            "type": "integer"
+          },
+          "idempotencyKey": {
+            "examples": [
+              "idem_1"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "keep": {
+            "type": "boolean"
+          },
+          "noteId": {
+            "examples": [
+              "nte_a1b2c3"
+            ],
+            "pattern": "^nte_[a-z0-9]+$",
+            "type": "string"
+          },
+          "title": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "noteId",
+          "idempotencyKey"
+        ],
+        "type": "object"
+      },
+      "name": "notes_to_task",
+      "planMode": "blocked",
       "toolset": "memory",
       "v": 1
     },
@@ -77233,6 +77513,62 @@
       },
       "name": "vault_items_match",
       "planMode": "allowed",
+      "toolset": "vault",
+      "v": 1
+    },
+    {
+      "blocks": [],
+      "cap": "vault.letter_logins.save",
+      "deferred": false,
+      "description": "Save the logins written in a letter into the person's own Vault, each for its own site. Call it when they ask to save them; never copy a password yourself. What is not plain comes back as unclear, with a number: work out its site and user name from the letter and call again with login",
+      "effects": "write",
+      "inputSchema": {
+        "properties": {
+          "login": {
+            "properties": {
+              "n": {
+                "description": "Its number in unclear",
+                "maximum": 50,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "site": {
+                "examples": [
+                  "crm.example.com"
+                ],
+                "maxLength": 253,
+                "type": "string"
+              },
+              "user": {
+                "examples": [
+                  "dana@example.com"
+                ],
+                "maxLength": 200,
+                "type": "string"
+              }
+            },
+            "required": [
+              "n",
+              "site",
+              "user"
+            ],
+            "type": "object"
+          },
+          "messageId": {
+            "examples": [
+              "eml_a1b2c3"
+            ],
+            "pattern": "^eml_[a-z0-9]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "messageId"
+        ],
+        "type": "object"
+      },
+      "name": "vault_letter_logins_save",
+      "planMode": "blocked",
       "toolset": "vault",
       "v": 1
     },

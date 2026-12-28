@@ -138,6 +138,7 @@ export function createCliDriver(adapter: CliAdapter, deps: CliDriverDeps): CliDr
           system: lean ? (spec.agent.role ?? null) : (deps.system?.(spec) ?? null),
           ...(lean ? { lean: true } : {}),
           workFolder: deps.workFolder?.(spec) ?? null,
+          ...(spec.folder !== undefined && !lean && !noTools ? { at: spec.folder } : {}),
           env: deps.env?.(spec) ?? {},
           ...(!lean && deps.plugins?.(spec) ? { plugins: deps.plugins(spec)! } : {}),
           ...(noTools ? { noTools: true } : {}),

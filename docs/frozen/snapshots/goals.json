@@ -36,7 +36,7 @@
     "goals.step@1": "db25831193d76dd85750f2495e8b59a1638cbfe2d2b374b1349c29baed49ef00",
     "goals.stop@1": "96166353cb56789dc64c608fa2ca17fb5b2781b45786c8213e08c94ad48a8efb",
     "goals.update@1": "4c7b1b64295502b45850a2654e195c4ce21452fbb209804276da6ed566b1e1d7",
-    "goals.wake_claim@1": "10b861ccb20e85d1b2e868ebabe51a7b4ee51cd5b7f5bbec3e1a023404b23d47"
+    "goals.wake_claim@1": "ce2560c6dc29b60c427855b809f5605edcc665066ccbcb99bb59a1e394d8e5d4"
   },
   "events": {
     "goal.budget_warned": "e8340c66ef152d166c611d91469270ec1fd50d81bb14a266b4a29321dabcb3be",

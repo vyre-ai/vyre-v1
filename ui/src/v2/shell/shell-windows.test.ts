@@ -12,10 +12,10 @@ const log = (h: Harness) => h.page.evaluate(() => window.__shell.log);
 const surfaceOpen = (h: Harness, target: { kind: string; id?: string }) =>
   h.page.evaluate((t) => window.__shell.ctxOf["room"]?.onOpen(t), target);
 
-t("a conversation window: the pill, then icons only (browser and terminal, fill, minimise, close), each with a label", () =>
+t("a conversation window: the path, then icons only (browser and terminal, fill, minimise, close), each with a label", () =>
   withShell(async (h) => {
     await openCalls(h);
-    assert.deepEqual(await texts(h, ".sg-pane .x7-capx > *"), ["Book 10 demo calls", "3 of 10", "On pace", ""]);
+    assert.deepEqual(await texts(h, ".sg-pane .x7-path .x7-crumb"), ["Book 10 demo calls"]);
     const labels = await h.page.$$eval(".sg-pane .sg-ph button", (b) => b.map((x) => x.getAttribute("aria-label")));
     assert.deepEqual(labels, ["Forum", "Browser and terminal", "Minimise", "Close"], "one window: nothing to fill");
     assert.equal(await h.page.$$eval(".sg-pane .sg-ph button:not([title])", (e) => e.length), 0);
@@ -148,7 +148,7 @@ t("the wall comes over the windows from the mark, and Esc puts it away; the wind
 t("Cmd 1 opens the first project in wall order", () =>
   withShell(async (h) => {
     await h.page.keyboard.press("Control+1");
-    assert.deepEqual(await texts(h, ".sg-pane .x7-capnm b"), ["Book 10 demo calls"]);
+    assert.deepEqual(await texts(h, ".sg-pane .x7-path [aria-current] bdi"), ["Book 10 demo calls"]);
   }));
 
 t("the one composer: with a conversation open it is inside that window, so the floating one goes; a tool alone gets 'Ask or change <window>' and takes the sentence first", () =>

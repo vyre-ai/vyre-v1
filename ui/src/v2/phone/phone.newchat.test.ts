@@ -24,7 +24,7 @@ async function press(record: { name: string; lead?: string }): Promise<{ said: s
         watch: () => () => {},
         act: async () => { throw new Error("refused"); },
       };
-      mount(document.getElementById("host"), { view: "threads", id: "prj_1", theme: "light", data, now: () => 0, onAction() {}, onOpen() {} });`,
+      mount(document.getElementById("host"), { view: "threads", id: "prj_1", theme: "light", data, now: () => 0, later: (ms, fn) => { const t = setTimeout(fn, ms); return () => clearTimeout(t); }, onAction() {}, onOpen() {} });`,
       resolveDir: here,
       loader: "ts",
     },

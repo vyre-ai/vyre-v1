@@ -25,7 +25,7 @@ import { LIVE_DRIVERS, modelsFor, savedTested, saveTested } from "../../live-mod
 import type { LiveModel, ModelsState } from "../../live-models.ts";
 import type { EngineCtx } from "../../projections.ts";
 import { blockedBy, readPolicy } from "./config.ts";
-import { runsOn } from "../control.ts";
+import { ranOn, runsOn } from "../control.ts";
 import { modelLimits } from "../usage.ts";
 import { cliSandboxGap } from "../../sandbox-default.ts";
 import { CLI_NAME, findProgram } from "../../cli-programs.ts";
@@ -148,6 +148,15 @@ const WAIT_MS = 8_000;
 /** "Updated just now" is a list fetched within this long. */
 const JUST_NOW_MS = 60_000;
 
+type Picked = { model?: string; accountRef?: string; ran?: string };
+
+/** What an agent of a chat is set to, and the model that last answered there. */
+async function pickedIn(ctx: EngineCtx, threadId: string, agentId: string): Promise<Picked> {
+  const set = await runsOn(ctx, threadId, agentId);
+  const ran = ranOn(ctx, threadId, agentId);
+  return ran === undefined ? set : { ...set, ran };
+}
+
 function listState(states: readonly ModelsState[], now: number): ListState | undefined {
   if (states.length === 0) return undefined;
   const failed = states.some((s) => s.failed),
@@ -178,7 +187,7 @@ export async function modelsList(
     probe?: boolean;
     agentId?: string;
   },
-): Promise<{ models: ModelInfo[]; listed?: ListState; picked?: { model?: string; accountRef?: string } }> {
+): Promise<{ models: ModelInfo[]; listed?: ListState; picked?: Picked }> {
   const passive = input.probe === false;
   const [all, policy, tl] = await Promise.all([myProviders(ctx), readPolicy(ctx), threadLabel(ctx, input.threadId)]);
   const label = input.recordLabel ?? tl;
@@ -193,6 +202,8 @@ export async function modelsList(
     raise(ctx, "validation.not_found", "There is no such account.", { accountRef: input.accountRef });
   const states: ModelsState[] = [];
   const live = new Map<string, LiveModel>();
+  // only a list read from the account says what its default is; the release's list is a guess
+  const defaults = new Set<string>();
   const subs = chosen.filter(
     (p) => p.state === "ok" && p.connection === "subscription" && LIVE_DRIVERS.has(driverOf(p)),
   );
@@ -208,15 +219,19 @@ export async function modelsList(
           { ref: p.handle ?? p.itemId, driver: driverOf(p) },
           actorOf(ctx),
           passive
-            ? { now: ctx.now, passive: true }
+            ? { now: ctx.now, log: ctx.log, passive: true }
             : {
                 now: ctx.now,
+                log: ctx.log,
                 ...(input.refresh === true ? { refresh: true } : {}),
                 ...(input.wait === true ? { waitMs: WAIT_MS } : {}),
               },
         );
         states.push(got.state);
-        for (const m of got.models) live.set(`${p.providerKey}/${m.id}`, m);
+        for (const m of got.models) {
+          live.set(`${p.providerKey}/${m.id}`, m);
+          if (m.isDefault && got.state.source === "live") defaults.add(`${p.providerKey}/${m.id}`);
+        }
         return { p, models: got.models.map((m) => m.id) };
       }
       try {
@@ -299,7 +314,7 @@ export async function modelsList(
                     }
                   : {}),
         ...(lm?.alias ? { alias: lm.alias } : {}),
-        ...(lm?.isDefault ? { isDefault: true } : {}),
+        ...(defaults.has(`${p.providerKey}/${model}`) ? { isDefault: true } : {}),
         ...(lm?.efforts ? { efforts: lm.efforts } : {}),
         ...(lm?.defaultEffort ? { defaultEffort: lm.defaultEffort } : {}),
       };
@@ -349,7 +364,7 @@ export async function modelsList(
   const listed = checkingNow
     ? { ...(base ?? { source: "live" as const }), refreshing: true, failed: base?.failed ?? false }
     : base;
-  const picked = input.threadId && input.agentId ? await runsOn(ctx, input.threadId, input.agentId) : undefined;
+  const picked = input.threadId && input.agentId ? await pickedIn(ctx, input.threadId, input.agentId) : undefined;
   return { models: out, ...(listed ? { listed } : {}), ...(picked ? { picked } : {}) };
 }
 
@@ -464,7 +479,7 @@ export async function probePick(ctx: EngineCtx, model: string): Promise<void> {
       const isCli = p.connection === "subscription" && LIVE_DRIVERS.has(driverOf(p));
       const listed = isCli
         ? (
-            await modelsFor(ctx.db, { ref, driver: driverOf(p) }, actorOf(ctx), { now: ctx.now, passive: true })
+            await modelsFor(ctx.db, { ref, driver: driverOf(p) }, actorOf(ctx), { now: ctx.now, log: ctx.log, passive: true })
           ).models.map((m) => m.id)
         : savedTested(ctx.db, ref);
       if (!listed.includes(model)) continue;
@@ -585,7 +600,7 @@ export async function modelsCatalog(
     let ids: string[] = [];
     let titles = new Map<string, string>();
     if (cli) {
-      const got = await modelsFor(ctx.db, { ref, driver }, actorOf(ctx), { now: ctx.now, passive: true });
+      const got = await modelsFor(ctx.db, { ref, driver }, actorOf(ctx), { now: ctx.now, log: ctx.log, passive: true });
       ids = got.models.map((m) => m.id);
       titles = new Map(got.models.map((m) => [m.id, m.title ?? m.id]));
     } else if (p.spaceKey === true) {

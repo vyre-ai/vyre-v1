@@ -52,6 +52,8 @@ export interface Script {
   >;
   /** the person's own connection to a service, by connector key, as connectors.for_service reports it */
   connections?: Record<string, { connectionId: string; owner: "mine" | "space"; state: string }>;
+  /** what Claude says of a pasted setup token (kept when left out), and whether the person is signed in already */
+  claude?: { answer?: "provider.auth_failed" | "provider.network" | "auth.unauthenticated"; signedIn?: boolean };
   /** built-in services the card does not offer (their hosts cannot be made exact), by name: connectors.for_service answers `older` for them */
   older?: string[];
   /** people with no access to the chat the card is in (threads.get refuses them) */
@@ -175,6 +177,14 @@ export function world(over: Partial<Script> = {}) {
         return { ok: true };
       case "vault.items.list":
         return { items: script.saved ?? [] };
+      case "providers.list":
+        return { providers: script.claude?.signedIn ? [{ id: "prv_1", providerKey: "claude-code", connection: "subscription", scope: "mine", state: "ok", itemId: "vit_claude" }] : [] };
+      case "providers.subscription_start":
+        return { flowId: "sub_1", needsCode: true, instruction: "" };
+      case "providers.subscription_complete":
+        if (script.claude?.answer) throw { error: { code: script.claude.answer, message: "The Vault said why." } };
+        script.claude = { signedIn: true };
+        return { provider: { id: "prv_1", itemId: "vit_claude" } };
       case "connectors.for_service": {
         const want = String(i["service"])
           .toLowerCase()

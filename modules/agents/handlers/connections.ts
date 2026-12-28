@@ -5,6 +5,7 @@
 import { CATALOG_SOURCES, allowedBy, sourceById } from "../../../lib/mcp-registry.ts";
 import type { CatalogEntry } from "../../../lib/mcp-registry.ts";
 import { isHostService } from "../../../lib/trust.ts";
+import { ownerReleased } from "../../../lib/owner-asked.ts";
 import { agentBy, allows, askerOf, canSee, ensure, raise } from "../projections.ts";
 import type { AgentsCtx } from "../projections.ts";
 import { addConnection, mcpServers, registryFetch } from "./plugins.ts";
@@ -26,6 +27,9 @@ const HANDLE_IN = /#[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)?/g;
 
 /** An owner or admin of the Space (they set policy). */
 export const isAdmin = (ctx: AgentsCtx): boolean => allows(ctx, "policy.manage", "manage", "space", ctx.space);
+/** An admin presses it, or an agent asked and the admin it works for said yes to that very call: the agent has no such right itself, so the right of the one who said yes is read. */
+export const adminSaidSo = (ctx: AgentsCtx): boolean =>
+  isAdmin(ctx) || (ctx.actingFor !== undefined && ownerReleased(ctx, ctx.actingFor) && ctx.mayAll?.([ctx.actingFor], { perm: "policy.manage", level: "manage" }, { type: "space", id: ctx.space }) === true);
 /** Whoever manages agents (owner, admin, developer): they look after the Space's and agents' connections. */
 export const managesAgents = (ctx: AgentsCtx): boolean => allows(ctx, "agents.manage", "manage", "space", ctx.space);
 

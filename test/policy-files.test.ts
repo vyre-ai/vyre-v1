@@ -22,6 +22,7 @@ const NOT_POLICY: readonly string[] = [
   ".codex/auth.json",
   ".credentials.json",
   ".json",
+  ".vyre-folder.json",
   ".vyre-goal.json",
   ".vyre-skills.json",
   "/.codex/auth.json",

@@ -45,7 +45,7 @@ export async function pageWorld(t: TestContext, extra: Parameters<typeof boot>[3
 
   const mentions = [{ kind: "agent", id: agent.id }];
   const start = async (): Promise<string> => (await ok("chat.start", { kind: "chat", agentIds: [agent.id] }))["thread"].threadId as string;
-  const holds = (thread: string): Array<Record<string, unknown>> => q("gate_holds", "SELECT cap_name, state FROM gate_holds WHERE thread_id = ? ORDER BY rowid", thread);
+  const holds = (thread: string): Array<Record<string, unknown>> => q("gate_holds", "SELECT cap_name, state, task_id FROM gate_holds WHERE thread_id = ? ORDER BY rowid", thread);
   const sites = (name: string): Array<Record<string, unknown>> => q("sites_site", "SELECT id, settings, access FROM sites_site WHERE name = ?", name);
   const writes = (name: string): number => (JSON.parse(String(sites(name)[0]?.["settings"] ?? "{}")) as { history?: unknown[] }).history?.length ?? 0;
   const sayIn = async (thread: string, body: string, done: () => boolean): Promise<void> => {
@@ -53,7 +53,7 @@ export async function pageWorld(t: TestContext, extra: Parameters<typeof boot>[3
     await ok("chat.post", { threadId: thread, body, mentions });
     await waitFor(async () => {
       await d.hooks?.pump?.();
-      return done() || holds(thread).length > before ? true : null;
+      return done() || holds(thread).filter((h) => h["task_id"]).length > before ? true : null;
     }, 20_000).catch(async () => {
       const list = (await call(d, "chat.messages.list", { threadId: thread })).data["messages"] as Row[];
       assert.fail(`nothing happened for ${body}: ${list.slice(-3).map((m) => String(m["body"]).slice(0, 700)).join(" | ")}`);

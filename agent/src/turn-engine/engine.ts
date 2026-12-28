@@ -169,6 +169,8 @@ export interface EngineOptions {
     threadId: string;
     agentId: string;
     asker: string;
+    /** what a wake is for (its `about`): nobody pressed anything just now, so whether the person may still open the chat is asked too. Not for a Routine, which asks before it wakes. */
+    wake?: string;
   }) => Promise<{ code: string; message: string } | null>;
   /** The turn id a queue row left running by a dead host goes by (the one its row was recorded under), so what is said about it can be acted on. */
   lostTurn?: (row: QueueItem) => string;
@@ -195,6 +197,8 @@ export interface EngineOptions {
     account: ResolvedAccount,
     limits: { window: "session" | "week"; pct: number; resetsAt?: number },
   ) => Promise<void> | void;
+  /** A step of a running turn was timed. Must never fail the turn. */
+  onSpeed?: (turn: Readonly<TurnRow>, write: { at: number; tokens: number; ms: number }) => void;
   queue?: QueueStore;
   leases?: LeaseStore;
   messages?: MessageStore;
@@ -419,14 +423,14 @@ export interface TurnEngine {
   wakeHeld(threadId: string, messageId: string): ReceiveResult | null;
   /** Asked before an agent acts here (tools/home-gate.ts): null lets it go, text is why it is not done. */
   beforeAct(threadId: string, agentId: string): Promise<string | null>;
-  /** A background wait fired for an agent: queue a wake on the starter's account. */
-  /** `routine`: the turn is a routine's (its reply is labelled "on a routine <person> set"); `from`: the person it runs for (default the thread's starter). */
+  /** A background wait fired for an agent: queue a wake for the person it names. */
+  /** `routine`: the turn is a routine's (its reply is labelled "on a routine <person> set"); `from`: the person it runs for, always named by whoever wakes the agent: their access, their account. Empty when there is none, and then it does not run (no_asker). */
   /** `answers` is the task of a held call this wake continues: the turn it starts carries the cause of the turn that held the call (the same as resume()). */
   /** `about` names the one thing this wake is for (a task's step, a check-in, a run): the same thing again is a repeat, something new is not. */
   wake(
     threadId: string,
     agentId: string,
-    o: { about: string; routine?: boolean; from?: string; answers?: string; ownClock?: boolean },
+    o: { about: string; from: string; routine?: boolean; answers?: string; ownClock?: boolean },
   ): number;
   /**
    * Stop button: cancel the running turn. `agentId` limits it to one agent (its running turn, its queued rows, its parked turns).
@@ -466,6 +470,8 @@ export interface TurnEngine {
     askedBy?: string,
     onlyAgent?: string,
   ): Promise<InterruptResult>;
+  /** The agents that read this waiting message in the turn they are on, as soon as their call answers. An agent that is not named reads it in a turn of its own. */
+  readsNext(threadId: string, messageId: string): string[];
   /** A held tool call was answered (approved or denied): queue the wake that continues the parked turn. Null when the task is unknown or already answered. A turn whose own AI key was held waits on its task the same way: approved runs it again. */
   resume(taskId: string, outcome: ResumeOutcome): number | null;
   /** Is a turn parked on this Gate task because its own AI key use was held? */
@@ -1514,9 +1520,9 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
     if (said && said.author.kind === "agent" && item.from === said.author.id)
       return { asker: st.thread.starter, reason: "starter", personless: true };
     if (personFrom && item.from !== st.thread.starter) return { asker: item.from, reason: "steerer" };
-    // a Routine's wake names the person who set it: it runs for them, never for whoever started the chat it posts in (lead 12 Nov sweep). Only a Routine's wake names one.
-    if (item.kind === "wake" && item.routine && item.from.startsWith("usr_") && item.from !== st.thread.starter)
-      return { asker: item.from, reason: "steerer" };
+    // a wake runs for the person it names (who set the Routine, who asked for the work that goes on after a wait or a helper), never for whoever started the chat. One that names nobody is refused (no_asker)
+    if (item.kind === "wake" && !item.from) return { asker: st.thread.starter, reason: "starter", personless: true };
+    if (item.kind === "wake" && item.from !== st.thread.starter) return { asker: item.from, reason: "steerer" };
     return { asker: st.thread.starter, reason: "starter" };
   }
 
@@ -1598,7 +1604,12 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       ? { code: "no_asker", message: "No person asked for this, so it did not run." }
       : opts.admit
         ? await opts
-            .admit({ threadId: st.thread.id, agentId: item.agentId, asker: wait?.asker ?? payer.asker })
+            .admit({
+              threadId: st.thread.id,
+              agentId: item.agentId,
+              asker: wait?.asker ?? payer.asker,
+              ...(item.kind === "wake" && !item.routine ? { wake: item.about ?? "" } : {}),
+            })
             .catch(() => null)
         : null;
     const account =
@@ -2224,6 +2235,16 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
                 info.costUsd = (info.costUsd ?? 0) + ev.costUsd;
               }
               break;
+            case "speed":
+              (info.writes ??= []).push({ at: now(), tokens: ev.tokens, ms: ev.ms });
+              if (info.writes.length > 200) info.writes.shift();
+              try {
+                opts.onSpeed?.(turn, info.writes.at(-1)!);
+              } catch (e) {
+                // a speed that could not be kept never touches the turn
+                opts.log?.("a step's speed could not be kept", { turnId: turn.id, error: e instanceof Error ? e.message : String(e) });
+              }
+              break;
             case "limits":
               if (paying && opts.onLimits) {
                 try {
@@ -2603,7 +2624,8 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       // no model set for the chat is not the agent failing: the person picks one, and nothing is held back meanwhile (the chat says how on every turn)
       // nor is work that waits for a full account: it is not tried for every message, and nothing folds into it
       // the same for a missing license: counted, the third refusal would hold the chat, and the retry that a new code starts would be folded away unanswered
-      const counts = code !== "engine.no_model" && code !== "engine.policy_model" && code !== "engine.license" && code !== "engine.no_license" && code !== "no_account" && code !== "engine.no_account" && code !== "engine.spend_limit" && turn.waits === undefined && !onlyWaited();
+      // nor is work whose person is not known or not in the chat any more: held back, work of the others would be folded away with it
+      const counts = code !== "no_asker" && code !== "asker_out" && code !== "engine.no_model" && code !== "engine.policy_model" && code !== "engine.license" && code !== "engine.no_license" && code !== "no_account" && code !== "engine.no_account" && code !== "engine.spend_limit" && code !== "engine.folder_unopened" && turn.waits === undefined && !onlyWaited();
       const n = !counts ? 0 : streak?.code === code ? streak.n + 1 : 1;
       if (counts) failStreak.set(pk, { code, n });
       if (PARK_CODES.has(code) || n >= STREAK_PARK)
@@ -2787,7 +2809,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
         kind: "wake",
         about: o.about,
         agentId,
-        from: o.from ?? st.thread.starter,
+        from: o.from,
         messageId: null,
         priority: 0,
         routine: o.routine === true,
@@ -2910,6 +2932,12 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
         return "queued";
       }
       return null;
+    },
+    readsNext(threadId, messageId) {
+      const reads = (r: QueueItem): boolean => r.messageId === messageId && !notDue(r) && !goesOn(r);
+      return [...need(threadId).running.values()]
+        .filter((r) => !r.cancelled && !r.home && queue.steerable(threadId, r.agentId).some(reads))
+        .map((r) => r.agentId);
     },
     async interrupt(threadId, messageId, by, askedBy, onlyAgent) {
       const st = need(threadId);

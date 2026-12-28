@@ -155,7 +155,7 @@ test("work that becomes due starts at once, also while another agent of the chat
   const s = await w.boot();
   await w.ask(s);
   s.engine.engage(THREAD, { id: "agt_books", mode: "listen" });
-  s.engine.wake(THREAD, "agt_books", { about: "test" });
+  s.engine.wake(THREAD, "agt_books", { about: "test", from: "usr_dana" });
   await until(() => w.tries() === 2);
   w.h.advance(SOON);
   await periodic["engine.runtime"].run(w.h.ctx);
@@ -170,7 +170,7 @@ test("a wake that comes again by its own clock is not kept as waiting work", asy
   const w = world((n, now) => (n === 1 ? full(now + HOUR) : answer));
   const s = await w.boot();
   await w.open();
-  s.engine.wake(THREAD, "agt_intake", { about: "test", ownClock: true });
+  s.engine.wake(THREAD, "agt_intake", { about: "test", from: "usr_dana", ownClock: true });
   await s.engine.idle(THREAD);
   await until(() => w.h.named("turn.failed").length === 1);
   assert.deepEqual([w.row()[0]!["state"], w.row()[0]!["held_until"]], ["done", null]);
@@ -205,7 +205,7 @@ test("one agent waits and another one really failed: the side bar shows the fail
   const s = await w.boot();
   await w.ask(s);
   s.engine.engage(THREAD, { id: "agt_books", mode: "listen" });
-  s.engine.wake(THREAD, "agt_books", { about: "test" });
+  s.engine.wake(THREAD, "agt_books", { about: "test", from: "usr_dana" });
   await s.engine.idle(THREAD);
   await until(() => w.turns().at(-1)?.["state"] === "failed" && w.turns().length === 2);
   const got = (await handlers["engine.thread_states"]!(w.h.ctx as never, { threadIds: [THREAD] } as never)) as {

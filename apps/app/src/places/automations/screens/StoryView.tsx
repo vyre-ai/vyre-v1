@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { ReactElement } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useCannotHover } from "../../../../../../ui/src/Row/rowhover.ts";
 import { AppLogo } from "../../../../../../ui/src/AppLogo/index.tsx";
 import { glyphOf, tintOf } from "../picker/glyphs.ts";
 import type { Sentence, Story } from "../story/model.ts";
@@ -127,6 +128,7 @@ export function StoryView({
 }): ReactElement {
   // the row's "..." shows on hover and on keyboard focus only
   const [hot, setHot] = useState<string | null>(null);
+  const noHover = useCannotHover();
   const h = story.head;
   return (
     <View style={s.page} testID="story">
@@ -198,8 +200,7 @@ export function StoryView({
                 testID={`sv-step-${r.id}`}
                 accessibilityRole="button"
                 onPress={() => on("open", r.id)}
-                onHoverIn={() => setHot(r.id)}
-                onHoverOut={() => setHot(null)}
+                {...{ onMouseEnter: () => setHot(r.id), onMouseLeave: () => setHot(null) }}
                 onFocus={() => setHot(r.id)}
                 style={[
                   s.row,
@@ -266,7 +267,7 @@ export function StoryView({
                     onPress={(e) => on("rowmenu", r.id, e)}
                     onFocus={() => setHot(r.id)}
                     onBlur={() => setHot(null)}
-                    style={[s.more, { opacity: hot === r.id ? 1 : 0 }]}
+                    style={[s.more, { opacity: hot === r.id || noHover ? 1 : 0 }]}
                   >
                     <Text style={look.quiet}>{"…"}</Text>
                   </Pressable>

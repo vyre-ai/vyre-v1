@@ -66,6 +66,7 @@ test("a short quiet chain folds: ids kept, quoted, appended in time order, the o
   assert.equal(tomb.foldedInto, c.parentId);
   assert.notEqual(tomb.closedAt, undefined);
   assert.deepEqual(hn.names(), ["thread.updated", "thread.closed"]);
+  assert.equal(hn.emitted.at(-1)!.payload["foldedInto"], c.parentId, "whoever hears it closed knows its messages are in the parent");
   assert.deepEqual(assertEventsConform(hn), []);
   assert.equal(hn.rows("SELECT id FROM chat_message WHERE movedFrom = ?", c.replyId).length, 2, "reversible: the messages say where they came from");
 });

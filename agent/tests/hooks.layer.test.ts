@@ -262,17 +262,14 @@ test("Claude Code never throws a saved chat away by its age, however Vyre starts
   assert.equal(days(claudeDialog().argv), 36500, "the list of models");
 });
 
-test("Codex gets the same file and a trusted hash for each hook, as Codex records it", () => {
+test("Claude Code is asked to send a summary of its thinking", () => {
+  for (const argv of [claudeCode.command(opts), claudeCode.command({ ...opts, noTools: true })])
+    assert.equal(JSON.parse(argv[argv.indexOf("--settings") + 1]!).showThinkingSummaries, true);
+});
+
+test("Codex gets the same file, and no setting keyed on a path: the newest Codex refuses to start on one", () => {
   const argv = codex.command(opts);
-  const trust = argv.filter((a) => a.startsWith("hooks.state."));
-  assert.equal(trust.length, 4);
-  assert.ok(
-    trust.some(
-      (a) =>
-        a.includes("/work/.codex/hooks.json:pre_tool_use:0:0") &&
-        a.includes(codexHash("PreToolUse", shimCommand(stdio, "PreToolUse"))),
-    ),
-  );
+  assert.deepEqual(argv.filter((a) => a.startsWith("hooks.state.") || a.startsWith("projects.")), []);
   // The hash recipe was proved against a hash a real Codex wrote for a hook of a real ~/.codex/hooks.json. The path here is a sample one (no real person's
   // name in the repo): its expected value was worked out by a second implementation of the recipe (compact JSON with sorted keys, SHA-256, python3) that reproduces the
   // real record.

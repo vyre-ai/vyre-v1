@@ -32,3 +32,14 @@ export function nextReads(tool: string): readonly string[] {
   const m = /^(.*)_(?:list|search|query)$/.exec(tool);
   return m ? [`${m[1]}_get`] : [];
 }
+
+/** A mail read that shows files hands over the tool that saves them: it is in no short list, and a model asked to "put these in her folder" did not think to search for it. */
+export const SAVE_FILES_TOOL = "mail_attachment_save";
+export const SAVE_FILES_NEXT = `To put one of these files in a folder, call ${SAVE_FILES_TOOL} with messageId, attachmentId and folderId. It is ready now; if it is not in your tool list, call it with use_tool.`;
+
+/** Did this read return a mail with a file on it? */
+export function hasMailFiles(cap: string, output: unknown): boolean {
+  if (cap !== "mail.message.get" && cap !== "mail.thread.get") return false;
+  const o = output as { attachments?: unknown[]; messages?: { attachments?: unknown[] }[] } | null;
+  return Boolean(o?.attachments?.length || o?.messages?.some((m) => m.attachments?.length));
+}

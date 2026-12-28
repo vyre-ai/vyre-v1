@@ -3,6 +3,7 @@
 // for Rivera matter" card in the thread links to the fact. A shared layer keeps its own review rule: when the fact waits for a yes the card says "Proposed to ...", not "Remembered".
 import { agentsOf, askerOf, channelBy, ensure, messageBy, raise, threadBy } from "../projections.ts";
 import { messageAsMe } from "./floor.ts";
+import { lineWithoutKeys } from "./pasted.ts";
 import type { ChatCtx } from "../projections.ts";
 import { load } from "./load.ts";
 import { postLinkCard } from "./link-card.ts";
@@ -62,6 +63,11 @@ export async function remember(
   if (!m || m.thread !== t.id) raise(ctx, "validation.not_found", "That message is not in this chat.");
   if (m.kind === "system" || m.kind === "quiet")
     raise(ctx, "validation.bad_input", "Remember something someone said, not a notice.");
+  // before the words are cut to length, so no piece of a key is left: kept in the person's Vault, then all of this is asked again
+  if (input.text !== undefined) {
+    const kept = await lineWithoutKeys(ctx, input.text);
+    if (kept !== input.text) return remember(ctx, { ...input, text: kept });
+  }
   const text = factText(input.text?.trim() || m.body);
   if (text === "") raise(ctx, "validation.bad_input", "There are no words in this message to remember.");
   if (!ctx.call) raise(ctx, "internal.unavailable", "Memory is not available just now.");

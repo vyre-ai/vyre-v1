@@ -300,6 +300,7 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
       defaults: deps.defaults,
       invoke,
       ...(deps.needsYou ? { needsYou: deps.needsYou } : {}),
+      ...(deps.background && caller.kind === "driver" ? { background: deps.background } : {}),
       // an outside agent works on its own machine: no script of its runs on this one
       ...(caller.kind === "outside" ? { scripts: null } : {}),
       hooks,

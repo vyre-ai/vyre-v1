@@ -2,7 +2,7 @@
 // It owns its element, so the screen around it can redraw without losing the place in the table.
 import { mountTable } from "../table/index.ts";
 import type { TableHandle, TableRow } from "../table/types.ts";
-import type { SurfaceData } from "../surface.ts";
+import type { SurfaceCtx, SurfaceData } from "../surface.ts";
 import { shape } from "../shape.ts";
 
 interface Page {
@@ -96,5 +96,25 @@ export function dbTable(doc: Document, data: SurfaceData, databaseId: string, ta
       handle?.unmount();
       el.remove();
     },
+  };
+}
+
+/** A database table keeps its own element: it is put back into the page after each redraw, and closed when the person leaves it. `id` is "database|table", "" for none. */
+export function keptTable(): { seat(el: HTMLElement, ctx: SurfaceCtx, id: string, name: string): void; unmount(): void } {
+  let grid: { id: string; table: DbTable } | null = null;
+  return {
+    seat(el, ctx, id, name) {
+      if (grid && grid.id !== id) {
+        grid.table.unmount();
+        grid = null;
+      }
+      if (!id) return;
+      if (!grid) {
+        const cut = id.indexOf("|");
+        grid = { id, table: dbTable(el.ownerDocument, ctx.data, id.slice(0, cut), id.slice(cut + 1), name, (row) => ctx.onOpen({ kind: "data", id: row })) };
+      }
+      el.querySelector("[data-slot=table]")?.append(grid.table.el);
+    },
+    unmount: () => grid?.table.unmount(),
   };
 }

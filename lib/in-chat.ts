@@ -6,8 +6,10 @@ export interface InChatCtx extends MayUseCtx {
   call?(cap: string, input: unknown): Promise<unknown>;
 }
 
-const isRefusal = (e: unknown): boolean => {
-  const code = (e as { error?: { code?: unknown } } | null)?.error?.code;
+/** Did the chat say no, instead of failing? */
+export const isRefusal = (e: unknown): boolean => {
+  const x = e as { error?: { code?: unknown }; code?: unknown } | null;
+  const code = x?.error?.code ?? x?.code;
   return typeof code === "string" && (code === "validation.not_found" || code.startsWith("permission."));
 };
 

@@ -21,5 +21,6 @@ type Payload = {
   threadId: string;
   by?: string;
   how?: "person" | "work_done";
+  foldedInto?: string;
 };
 ```

@@ -11,6 +11,7 @@
 // The async consumers a module also exports as projections (`mode: "async"`, kernel ProjectionHost) have another shape and are not touched here.
 import { asPass } from "./pass-context.ts";
 import { UNIT_MS, loopOverBudget, loopTurn } from "../../../lib/loop-budget.ts";
+import { realClock } from "../../../kernel/src/clock/index.ts";
 import { isErased } from "../../../kernel/src/events/compact.ts";
 import type { StoredEvent } from "../../../kernel/src/log/index.ts";
 import type { Ctx } from "../../../packages/contracts/src/ctx.ts";
@@ -23,6 +24,18 @@ import { ERASE_CALL, ERASE_CALLERS } from "../../../lib/erase-agent.ts";
 
 export const MAX_TRIES = 5;
 const PAGE = 200;
+/** How many of the newest events are remembered by number and name, so a consumer with nothing to do need not ask the log. */
+const NEWEST = 2_000;
+/** How long one consumer may go on before the ones before it may look for something new: a long pile (search after an import) must not keep the consumer that starts an agent waiting until it is read. */
+const TURN_MS = 50;
+/** A round starts over from the first one only when it has gone on this long. In a short round one slow job (an agent that is woken) would otherwise put off everybody after it, again and again: a card a person had answered stayed in Needs you. */
+const START_OVER_MS = 200;
+/** While a later one is still catching up, a consumer that stopped on an event is left alone this long: short rounds must not use up its tries in a second. Until then the ones after it are not asked for
+ * anything new either: they would go ahead of it. A consumer that others name in `after` has this rest in every round: people who keep writing start round after round, and once its tries are gone the others
+ * no longer wait for it. A little shorter than the scheduler's own pump (5 s), which tries it again. */
+const RETRY_MS = 4_000;
+/** Time that only goes forward, for how long something took. */
+const realElapsed = (): number => realClock.monotonic?.() ?? realClock.now();
 /** After this many ms of work the pass lets the event loop run (requests wait behind a long backlog otherwise). */
 /** One time budget for the whole server (lib/loop-budget.ts): the hook pump, the projections pump and the sweeps count their work together. */
 const overBudget = (): boolean => loopOverBudget(UNIT_MS);
@@ -55,7 +68,9 @@ export const MODULE_PATH_CALL: Readonly<Record<string, readonly string[]>> = {
   "files.fresh_start": ["agents.fresh_start.preview"],
   "memory.fresh_start": ["agents.fresh_start.preview"],
   "chat.fresh_start": ["agents.fresh_start.preview"],
+  "chat.fresh_start_left": ["agents.fresh_start.preview"],
   "terminal.fresh_start": ["agents.fresh_start.preview"],
+  "backup.fresh_start_look": ["agents.fresh_start.preview"],
   "files.fresh_start_plan": ["agents.fresh_start.move_files", "agents.fresh_start.run"],
   "files.fresh_start_move": ["agents.fresh_start.move_files", "agents.fresh_start.run"],
   "files.fresh_start_close": ["agents.fresh_start.run"],
@@ -218,6 +233,8 @@ export interface ConsumerDef {
   on: readonly string[];
   /** Takes an announcement made by a repair (payload.repair: a record an old build never announced): only a consumer that keeps derived data of the record asks for it. Every other consumer is not told, so an Automation, a webhook, a notification or a watcher never fires for a repair. */
   takesRepair?: boolean;
+  /** Consumers that must have come past an event before this one handles it, also when one of them fails or the event was saved in the middle of a round. One that gave up on an event has come past it. */
+  after?: readonly string[];
   run(ctx: Ctx, event: HookEvent): Promise<unknown> | unknown;
 }
 export interface PeriodicDef {
@@ -261,6 +278,7 @@ export function collectHooks(module: string, ns: Record<string, unknown>): Modul
         module,
         on: (def["on"] as unknown[]).filter((x): x is string => typeof x === "string"),
         ...(def["takesRepair"] === true ? { takesRepair: true } : {}),
+        ...(Array.isArray(def["after"]) ? { after: (def["after"] as unknown[]).filter((x): x is string => typeof x === "string") } : {}),
         run: (ctx, event) => run(ctx, event),
       });
     }
@@ -345,6 +363,8 @@ export interface LogReader {
 export interface HookRunnerDeps {
   space: string;
   now(): number;
+  /** time that only goes forward; omitted, the real one */
+  elapsed?(): number;
   /** modules.db: the cursors are kept here */
   db: Pick<RawDb, "all" | "run">;
   log: LogReader;
@@ -407,6 +427,7 @@ export function createHookRunner(d: HookRunnerDeps): HookRunner {
   d.db.run(
     "CREATE TABLE IF NOT EXISTS host_hook_cursor (name TEXT PRIMARY KEY, seq INTEGER NOT NULL, at INTEGER NOT NULL)",
   );
+  const elapsed = d.elapsed ?? realElapsed;
   const consumers = d.hooks.flatMap((h) => h.consumers);
   const periodic = d.hooks.flatMap((h) => h.periodic);
   const caps: CapabilityDef[] = [];
@@ -563,6 +584,8 @@ export function createHookRunner(d: HookRunnerDeps): HookRunner {
     idleTimer.unref?.();
   };
   const tries = new Map<string, number>();
+  /** When a consumer last failed on the event it stands on. */
+  const failedAt = new Map<string, number>();
   const kept = new Set<string>();
 
   async function deliver(c: ConsumerDef, e: StoredEvent): Promise<boolean> {
@@ -586,6 +609,7 @@ export function createHookRunner(d: HookRunnerDeps): HookRunner {
       if (abandoned) return false; // let go by the stop: this answer is dropped, the event is delivered again at the next start
       tries.delete(`${c.name}:${e.seq}`);
       kept.delete(`${c.name}:${e.seq}`);
+      failedAt.delete(c.name);
       return true;
     } catch (err) {
       if (abandoned) return false;
@@ -593,6 +617,7 @@ export function createHookRunner(d: HookRunnerDeps): HookRunner {
       // the service the consumer hands work to is stopping: the event is kept (the cursor stays on it, before any later one) and the next start delivers it. Not a failure, so not a try:
       // a shutdown with many passes must never reach MAX_TRIES and skip it.
       if (isKeptForRestart(err)) {
+        failedAt.delete(c.name);
         if (!kept.has(key)) {
           kept.add(key);
           // during a stop this is how it should go; while the server runs it means a service stopped under it, and this consumer's events wait behind this one until it comes back
@@ -615,71 +640,172 @@ export function createHookRunner(d: HookRunnerDeps): HookRunner {
         try: n,
         error: err instanceof Error ? err.message : String(err),
       });
+      failedAt.set(c.name, elapsed());
       if (n < MAX_TRIES) return false;
       tries.delete(key);
+      failedAt.delete(c.name);
       d.warn("a consumer gave up on an event and skipped it", { consumer: c.name, event: e.type, seq: e.seq });
       return true;
     }
   }
 
-  async function passFor(c: ConsumerDef): Promise<void> {
+  /** The first of the consumers this one comes after that has not come past the event yet. */
+  const notPast = (c: ConsumerDef, seq: number): string | undefined =>
+    c.after?.find((name) => byConsumer.has(name) && (cursor(name) ?? seq) < seq);
+
+  const waitedFor = new Set(consumers.flatMap((c) => c.after ?? []));
+  /** A consumer others wait for failed a moment ago: it is not tried again yet. */
+  const resting = (c: ConsumerDef): boolean =>
+    waitedFor.has(c.name) && elapsed() - (failedAt.get(c.name) ?? -Infinity) < RETRY_MS;
+
+  // The newest events any consumer takes, by number and name only. A consumer that finds none of its own here since its cursor has nothing to do, and that costs no question to the log: a hundred consumers each
+  // asking it twice, each answer waiting behind a busy server's other work, took 4 s a round after a large company's update, and a message to an agent waited for five such rounds.
+  const taken = [...new Set([...byConsumer.values()].flatMap((c) => c.on))];
+  let newest: { seq: number; type: string }[] = [],
+    newestFrom = Infinity, // `newest` holds every such event after this one ...
+    newestTo = -1, // ... up to this one
+    asked = false; // since this round began, or began again from the first one: what is saved meanwhile sets `again`, so it is found then
+  /** Ask the log once for all consumers. */
+  async function lookForNew(): Promise<void> {
+    if (asked) return;
+    asked = true;
+    try {
+      const head = (await d.log.currentHead()).seq;
+      if (head <= newestTo) return;
+      const skip = newestFrom === Infinity || head - newestTo > NEWEST; // too much at once: whoever is behind reads the log itself
+      const page = await d.log.read({ after: skip ? head : newestTo, limit: PAGE, types: taken });
+      const to = Math.max(head, page.at(-1)?.seq ?? head);
+      if (skip || page.length >= PAGE) {
+        newest = [];
+        newestFrom = to;
+      } else {
+        for (const e of page) newest.push({ seq: e.seq, type: e.type });
+        if (newest.length > NEWEST) newestFrom = newest.splice(0, newest.length - NEWEST).at(-1)!.seq;
+      }
+      newestTo = to;
+    } catch (err) {
+      asked = false;
+      throw err;
+    }
+  }
+  /** Nothing for this consumer up to `newestTo`, as far as is known without asking. */
+  const nothingFor = (c: ConsumerDef, at: number): boolean => {
+    if (at < newestFrom) return false;
+    for (let i = newest.length - 1; i >= 0 && newest[i]!.seq > at; i--) if (c.on.includes(newest[i]!.type)) return false;
+    return true;
+  };
+
+  /** One turn of a consumer: "more" when its time was up first, "read" at the end of the log, "stopped" when it waits on an event (a failure, a kept event, the stop), "held" when it waits for a consumer it comes after. */
+  async function turnFor(c: ConsumerDef): Promise<"more" | "read" | "stopped" | "held"> {
     let at = cursor(c.name);
-    if (at === undefined) return; // start() has not run for it yet
+    if (at === undefined) return "read"; // start() has not run for it yet
+    await lookForNew();
+    if (nothingFor(c, at)) {
+      if (newestTo > at) readPast(c.name, newestTo);
+      return "read";
+    }
+    const began = elapsed();
+    const timeUp = (): boolean => elapsed() - began >= TURN_MS;
     for (;;) {
       // the log is asked only for the events this consumer handles, so a consumer of a rare event does not read every event of the Space (a hundred consumers each reading a backlog of 70,000 was most of the
-      // server's CPU after a sync); once it has read to the end, it is at the head that was there when it asked
-      const head = (await d.log.currentHead()).seq;
-      const page = await d.log.read({ after: at, limit: PAGE, types: c.on });
+      // server's CPU after a sync); once it has read to the end, it is at least at the head that was there when the round asked (lookForNew), which is older than this read
+      const read = await d.log.read({ after: at, limit: PAGE, types: c.on });
+      // Nobody reads past what this round knows of. What was saved since is for the next round, from the first consumer on: this one would otherwise take it before an earlier one, and a notice was cleared
+      // before it was filed, and then stayed.
+      const page = read.filter((e) => e.seq <= newestTo);
+      if (page.length < read.length) again = true;
       if (!page.length) {
-        if (head > at) readPast(c.name, head);
-        return;
+        if (newestTo > at) readPast(c.name, newestTo);
+        return "read";
       }
       for (const e of page) {
         if (closing) {
           setCursor(c.name, at);
-          return;
+          return "stopped";
         } // stopping: this event and the ones after it are for the next start
         // an erased event (events.compact) has no payload to act on: it is skipped, as the projections skip it
         if (c.on.includes(e.type) && !isErased(e)) {
-          const taken = await deliver(c, e);
+          const first = notPast(c, e.seq);
+          if (first !== undefined) {
+            readPast(c.name, at);
+            // it only had not been asked since this was saved: one more round. One that is stopped itself is tried again by the next pump, as always: asked again at once it would use up its tries.
+            if (!waiting.has(first)) again = true;
+            return "held";
+          }
+          const taken = !resting(c) && (await deliver(c, e));
           inFlight = null;
           if (!taken) {
-            setCursor(c.name, at);
-            return;
+            setCursor(c.name, Math.max(at, e.seq - 1)); // right before it: whoever comes after this consumer still gets what was saved earlier
+            return "stopped";
           } // stop here: this event is tried again on the next pass, before any later one
           at = e.seq;
           setCursor(c.name, at); // a delivered event is recorded at once, so a crash repeats at most the one in flight
+          if (waitedFor.has(c.name)) startOver = true;
           if (overBudget()) await yieldTurn();
+          if (timeUp()) return "more"; // after a delivery, so every turn gets at least one event further
         } else at = e.seq;
       }
       readPast(c.name, at);
       if (page.length < PAGE) {
-        if (head > at) readPast(c.name, head);
-        return;
+        if (newestTo > at) readPast(c.name, newestTo);
+        return "read";
       }
       await yieldTurn();
+      if (timeUp()) return "more";
     }
   }
 
   let running: Promise<void> | null = null,
     again = false,
     closing = false,
-    abandoned = false;
+    abandoned = false,
+    startOver = false; // a consumer others wait for has done something in its last turn
+  /** The consumers whose last turn ended before the end of the log, on an event they wait with. */
+  const waiting = new Set<string>();
   let inFlight: { consumer: string; event: string; seq: number } | null = null;
   const run = (): Promise<void> =>
     asPass(async () => {
       try {
         // a macrotask of its own before the first delivery: the pump is started by the commit of a request, and its first deliveries must not run in that request's turn; it also lets `running` be assigned before the first check, even with nothing to run
         await loopTurn();
+        // Always in one order: a consumer has its turn only after every earlier one was asked, and read to the end or stopped on an event. Some rely on it: chat takes the agents of a person who left out of the chat before engine wakes anybody
+        // there, notifications.fanout files what notifications.task_closed clears. A long pile only stops every TURN_MS to let the earlier ones take what was saved meanwhile.
+        const all = [...byConsumer.values()];
         do {
           again = false;
-          for (const c of byConsumer.values()) {
-            if (closing) break;
+          asked = false; // every round looks anew: another process may have saved something without a word to this one, and one that is held waits for what an earlier one has not seen
+          let stoppedAt = -Infinity;
+          let startedAt = elapsed();
+          let i = 0;
+          while (i < all.length && !closing) {
+            const c = all[i]!;
             if (overBudget()) await yieldTurn();
-            await passFor(c);
+            const how = await turnFor(c);
+            if (how === "stopped" || how === "held") waiting.add(c.name);
+            else waiting.delete(c.name);
+            if (how === "stopped") stoppedAt = Math.max(stoppedAt, failedAt.get(c.name) ?? elapsed()); // the newest failure counts, and a rest does not begin anew because it was looked at
+            if (startOver) {
+              // What it saved is part of what the others wait for, and this round does not know of it yet: the engine was told that an agent only listens now after it had already woken it for the message that
+              // waited. From the first one, so that nobody takes what an earlier one has not seen. It costs one more look per leave, and it ends: each time an event was handled.
+              startOver = false;
+              flush();
+              i = 0;
+              startedAt = elapsed();
+              again = false;
+              asked = false;
+            } else if (how !== "more") i++;
+            else {
+              flush();
+              if (again && elapsed() - startedAt >= START_OVER_MS && elapsed() - stoppedAt >= RETRY_MS) {
+                i = 0; // something was saved: from the first one again
+                startedAt = elapsed();
+                again = false;
+                asked = false;
+              }
+            }
           }
           flush();
-        } while (again);
+        } while (again && !closing);
         armIdleFlush();
       } finally {
         running = null;

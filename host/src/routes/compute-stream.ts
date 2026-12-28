@@ -139,7 +139,7 @@ export interface ComputeStream {
   /** Start a process on a node, over its socket. Rejects with RelayError (engine.server_off) when the node is not connected, or with the node's own refusal. */
   spawnProc(
     nodeId: string,
-    spec: { argv: readonly string[]; cwd?: string; env: Readonly<Record<string, string>> },
+    spec: { argv: readonly string[]; cwd?: string; at?: string; env: Readonly<Record<string, string>> },
   ): Promise<RelayProc>;
   /** Does this upgrade request belong here? The live hub leaves such a request alone. */
   claims(req: http.IncomingMessage): boolean;
@@ -191,7 +191,7 @@ interface NodeConn {
 interface ProcState {
   id: string;
   nodeId: string;
-  started(pid: number | undefined): void;
+  started(pid: number | undefined, inFolder: boolean): void;
   failed(e: RelayError): void;
   out(bytes: Buffer, err: boolean): void;
   exit(x: RelayExit): void;
@@ -425,6 +425,7 @@ export function createComputeStream(deps: ComputeStreamDeps): ComputeStream {
         let m: {
           t?: unknown;
           view?: unknown;
+          at?: unknown;
           reason?: unknown;
           data?: unknown;
           proc?: unknown;
@@ -516,7 +517,7 @@ export function createComputeStream(deps: ComputeStreamDeps): ComputeStream {
           const pid = typeof m.proc === "string" ? m.proc : "";
           const p = procs.get(pid);
           if (!p || p.nodeId !== conn.nodeId || !conn.procs.has(pid)) return; // not one of this socket's processes: ignored
-          if (m.t === "cli_started") p.started(typeof m.pid === "number" ? m.pid : undefined);
+          if (m.t === "cli_started") p.started(typeof m.pid === "number" ? m.pid : undefined, m.at === true);
           else if (m.t === "cli_out" && typeof m.data === "string")
             p.out(Buffer.from(m.data, "base64"), m.err === true);
           else if (m.t === "cli_failed") {
@@ -795,7 +796,7 @@ export function createComputeStream(deps: ComputeStreamDeps): ComputeStream {
   /** One process on one node. Output is queued until the engine reads it; the end waits until the output is drained. */
   async function spawnProc(
     nodeId: string,
-    spec: { argv: readonly string[]; cwd?: string; env: Readonly<Record<string, string>>; person?: string },
+    spec: { argv: readonly string[]; cwd?: string; at?: string; env: Readonly<Record<string, string>>; person?: string },
   ): Promise<RelayProc> {
     const node = nodes.get(nodeId);
     if (!node?.peer.open)
@@ -830,8 +831,14 @@ export function createComputeStream(deps: ComputeStreamDeps): ComputeStream {
     const state: ProcState = {
       id,
       nodeId,
-      started(pid) {
+      started(pid, inFolder) {
         pidSeen = pid;
+        // an app from before this can not start in a person's folder and would answer from an empty one: ended before it is told anything
+        if (spec.at !== undefined && !inFolder) {
+          send({ t: "cli_kill", signal: "SIGKILL" });
+          settleStart.fail(new RelayError("engine.app_old", "Update the Vyre app on your computer to work in a folder there."));
+          return;
+        }
         settleStart.ok();
       },
       failed(e) {
@@ -862,6 +869,7 @@ export function createComputeStream(deps: ComputeStreamDeps): ComputeStream {
       t: "cli_spawn",
       argv: [...spec.argv],
       ...(spec.cwd !== undefined ? { cwd: spec.cwd } : {}),
+      ...(spec.at !== undefined ? { at: spec.at } : {}),
       env: { ...spec.env },
       ...(node.device ? { person: node.device.person } : {}),
     });

@@ -37,6 +37,7 @@ import {
   openWake,
   progressOf,
   offsetAt,
+  putBack,
   queueWake,
   raise,
   reached,
@@ -53,7 +54,7 @@ import { together } from "../../../lib/together.ts";
 import { ownerAsked, ownerReleased } from "../../../lib/owner-asked.ts";
 import { goalTerms, sameTerms } from "../../../lib/goal-terms.ts";
 import { cannotUse } from "../../../lib/may-use.ts";
-import type { Finish, Goal, GoalsCtx, Permission, Retro, Who } from "../projections.ts";
+import type { Finish, Goal, GoalsCtx, Permission, Retro, Wake, Who } from "../projections.ts";
 import {
   askNewOwner,
   goalTask,
@@ -1208,6 +1209,14 @@ async function enterReading(ctx: GoalsCtx, g: Goal, input: In) {
   return out(ctx, g);
 }
 
+/** Is this wake-up still to be begun by the lead that reports now? One the report names is answered, and one that only asks for a check-in is answered by any. Unknown (no turn of its own in the goal chat) counts as begun. */
+async function notYetBegun(ctx: GoalsCtx, g: Goal, w: Wake, named: string | undefined): Promise<boolean> {
+  if (named === w.id || !isLead(ctx, g) || ctx.thread !== g.threadId) return false;
+  const begun = (await tryCall<{ goalWake?: unknown }>(ctx, "engine.turn.asked_by", {}))?.goalWake;
+  if (typeof begun !== "string" || begun.startsWith(`${w.id}:`)) return false;
+  return named !== undefined || w.reason.split(",").some((r) => r !== "checkin" && r !== "retry");
+}
+
 /** The check-in: the number in it is the goal's own reading, never the agent's. */
 export async function report(ctx: GoalsCtx, input: In) {
   const g = visible(ctx, input.goalId);
@@ -1215,7 +1224,9 @@ export async function report(ctx: GoalsCtx, input: In) {
     raise(ctx, "validation.precondition_failed", "The lead agent posts the check-ins of this goal.", {
       reason: "not_lead",
     });
-  const wake = input.wakeId ? wakeById(ctx.db, input.wakeId) : openWake(ctx.db, g.id);
+  const current = openWake(ctx.db, g.id);
+  const later = current && (await notYetBegun(ctx, g, current, input.wakeId)) ? current : undefined;
+  const wake = input.wakeId ? wakeById(ctx.db, input.wakeId) : later ? undefined : current;
   const key = wake ? `report:${wake.id}` : `report:${g.checkins}:${ctx.now()}`;
   const prev = (
     ctx.db.all(
@@ -1241,11 +1252,12 @@ export async function report(ctx: GoalsCtx, input: In) {
       needs: waits(ctx, g.id).map((w) => w.title),
     }),
   );
-  // a check-in answers every wake-up that is out: a wake that arrived while the lead was already working is covered by the turn that was running
+  // a check-in answers the wake-up its turn was started for and one that is held back, never one the lead has not begun: that one waits in line for a turn of its own
   ctx.db.run(
-    "UPDATE goals_wake SET state = 'reported', reported_at = ? WHERE goal_id = ? AND state IN ('sent', 'claimed', 'waiting')",
+    "UPDATE goals_wake SET state = 'reported', reported_at = ? WHERE goal_id = ? AND state IN ('sent', 'claimed', 'waiting') AND id <> ?",
     ctx.now(),
     g.id,
+    later?.id ?? "",
   );
   // a check-in that arrived ends whatever held the goal back
   await clearBlock(ctx, g);
@@ -1676,6 +1688,14 @@ export async function wakeClaim(ctx: GoalsCtx, input: In) {
   const g = getGoal(ctx.db, input.goalId);
   const w = wakeById(ctx.db, input.wakeId);
   if (!g || !w || w.goalId !== g.id) return { claimed: false };
+  if (input.back === true) {
+    // taken out of the line before its turn began (the goal was paused): asked again when the goal goes on, at once if it already does
+    if (w.state === "claimed" && w.attempt === input.attempt) {
+      putBack(ctx, g, w);
+      dispatch(ctx, g);
+    }
+    return { claimed: false };
+  }
   const okStatus = LIVE.has(g.status) || (ENDED.has(g.status) && w.reason.split(",").includes("ended"));
   if (!okStatus) {
     ctx.db.run("UPDATE goals_wake SET state = 'dropped' WHERE id = ?", w.id);

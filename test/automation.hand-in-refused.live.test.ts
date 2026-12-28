@@ -62,8 +62,18 @@ test("a refused hand-in ends the run as failed at once, and the owner is told wh
       () => hostLog(x.d),
     );
     assert.match(cards, /not everyone/, "the card says why");
-    const tasks = (await ok(x.d, "tasks.list", { scope: "run", runId: run })).tasks as Array<{ kind: string; state: string }>;
-    assert.equal(tasks.filter((t) => t.kind === "work" && t.state === "doing").length, 0, "no task stays as being worked on");
+    // the run is failed first and its task taken back just after, so wait for that
+    type Listed = Array<{ kind: string; state: string }>;
+    let tasks: Listed = [];
+    await waitFor(
+      async () => {
+        tasks = (await ok(x.d, "tasks.list", { scope: "run", runId: run })).tasks as Listed;
+        return tasks.every((t) => t.kind !== "work" || t.state !== "doing") ? true : null;
+      },
+      10_000,
+      () => `no task stays as being worked on: ${JSON.stringify(tasks)} ${hostLog(x.d)}`,
+    );
+    assert.ok(tasks.some((t) => t.kind === "work"), "the run's own task is in the list");
   } finally {
     await x.w.stop();
   }

@@ -3,7 +3,7 @@ import type { EraseCtx, EraseIn, Footprint } from "../../lib/erase-agent.ts";
 // Goals module (lane L6). The handlers, what it reads from the event log, and its clock.
 import { handlers } from "./handlers/index.ts";
 import { onMessage } from "./handlers/drop.ts";
-import { onAiResumed, onBudget, onChatErased, onCleared, onDone, onMention, onTask, onTurn, onWaiting, sweep } from "./handlers/events.ts";
+import { onAiResumed, onBudget, onChatErased, onCleared, onDone, onTask, onTurn, onWaiting, sweep } from "./handlers/events.ts";
 import { setGoalsHost } from "./host.ts";
 import { agentErased } from "./projections.ts";
 import type { GoalsCtx } from "./projections.ts";
@@ -78,11 +78,6 @@ export const consumers = {
   "goals.chat_erased": {
     on: ["thread.erased"],
     run: (ctx: GoalsCtx, event: Ev): Promise<string[]> => onChatErased(ctx, event),
-  },
-  /** A person mentioned in a goal's chat may read its folder. */
-  "goals.mention": {
-    on: ["message.mentioned"],
-    run: (ctx: GoalsCtx, event: Ev): Promise<string[]> => onMention(ctx, event),
   },
   /** Files dropped in a goal chat are kept in the goal's folder. */
   "goals.drops": {

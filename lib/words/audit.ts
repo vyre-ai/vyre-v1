@@ -764,6 +764,7 @@ const SAID: Readonly<Record<string, string>> = {
   "vault.item.restore": "restored a Vault item",
   "vault.item.reveal": "revealed a Vault item",
   "vault.item.update": "updated a Vault item",
+  "vault.letter_logins.save": "saved the logins from a letter in the Vault",
   "vault.items.export_mine": "exported their own Vault items",
   // who may do what (the access module), said as what happened
   "access.actors.create": "added an outside tool",

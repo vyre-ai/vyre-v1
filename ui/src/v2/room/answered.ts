@@ -43,7 +43,7 @@ async function answerOf(call: LiveCall, taskId: string): Promise<string | null> 
 const known = new WeakMap<LiveClient, Map<string, string>>();
 
 /** The request a message stands for: its quiet line, or a card with Allow and Deny. Keys, access, tools, questions and plans say their own result. */
-const requestOf = (m: Message): string | undefined => (m.k === "line" ? m.request : m.k === "ask" && !m.need && !m.access && !m.turnOn && !m.plan && !m.q ? m.task : undefined);
+const requestOf = (m: Message): string | undefined => (m.k === "line" ? m.request : m.k === "ask" && !m.need && !m.connect && !m.access && !m.turnOn && !m.plan && !m.q ? m.task : undefined);
 
 /** The chat's messages, where each request that is over says its answer, once. */
 export async function withAnswers(call: LiveCall, client: LiveClient | undefined, messages: Message[]): Promise<Message[]> {

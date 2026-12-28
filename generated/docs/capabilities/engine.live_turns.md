@@ -26,6 +26,7 @@ The turns being written in a thread now, with the text so far: what a chat opene
 ```ts
 type In = {
   threadId: string;
+  replies?: boolean;
 };
 ```
 
@@ -36,9 +37,29 @@ type Out = {
   turns: Array<{
       turnId: string;
       agentId: string;
+      threadId?: string;
       text: string;
       step?: string;
       model?: string;
+      elapsed?: number;
+      steps?: Array<{
+          id: string;
+          at?: number;
+          ms?: number;
+          say: string;
+          state: "running" | "done" | "failed" | "waiting" | "stopped";
+          kind: "tool" | "words" | "you";
+          more?: string;
+          by?: {
+            name: string;
+          };
+          name: string;
+          cmd?: true;
+        }>;
+      thoughts?: Array<{
+          at: number;
+          text: string;
+        }>;
     }>;
 };
 ```
@@ -57,15 +78,40 @@ type Out = {
 {
   "name": "example",
   "input": {
+    "replies": true,
     "threadId": "thr_a1b2c3"
   },
   "output": {
     "turns": [
       {
         "agentId": "agt_a1b2c3",
+        "elapsed": 1,
         "model": "example",
         "step": "example",
+        "steps": [
+          {
+            "at": 1760000000000,
+            "by": {
+              "name": "example"
+            },
+            "cmd": true,
+            "id": "example",
+            "kind": "tool",
+            "more": "example",
+            "ms": 1,
+            "name": "example",
+            "say": "Read a page",
+            "state": "running"
+          }
+        ],
         "text": "example",
+        "thoughts": [
+          {
+            "at": 1760000000000,
+            "text": "example"
+          }
+        ],
+        "threadId": "thr_a1b2c3",
         "turnId": "example"
       }
     ]

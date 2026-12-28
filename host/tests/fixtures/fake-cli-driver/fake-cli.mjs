@@ -29,6 +29,7 @@
 //                 task_notification, and the engine wakes itself as the real one does: a status line after the first two ("Helper 1 is back, still waiting on 2."), the answer after the last ("All three helpers are
 //                 back. Ranked list ready.")
 //   /compact ... compacts the way Claude Code does: a compact_boundary line (42000 tokens before, 2500 after), then an empty success result
+// An initialize control request answers with the models of its /model picker: one model no release has heard of.
 // Sessions are kept the way the real CLI keeps them: a file per session id under $HOME/.fake-claude/sessions, with the last line of every prompt it was sent. `--resume <id>` of a session with no file
 // says so in the real CLI's words on stderr and exits 1 before reading anything.
 import process from "node:process";
@@ -1160,7 +1161,17 @@ process.stdin.on("data", (d) => {
     if (line.trim() === "") continue;
     let prompt = "";
     try {
-      prompt = JSON.parse(line)
+      const said = JSON.parse(line);
+      // the /model rows, asked the way the SDK asks them (agent/src/drivers/cli/models.ts)
+      if (said.type === "control_request" && said.request?.subtype === "initialize") {
+        const models = [
+          { value: "default", resolvedModel: "claude-newest-9" },
+          { value: "newest", resolvedModel: "claude-newest-9", description: "Newest 9 · Best for hard work" },
+        ];
+        out({ type: "control_response", response: { subtype: "success", request_id: said.request_id, response: { models } } });
+        continue;
+      }
+      prompt = said
         .message.content.map((c) => c.text ?? "")
         .join("\n");
     } catch {

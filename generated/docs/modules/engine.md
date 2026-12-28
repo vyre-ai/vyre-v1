@@ -4,7 +4,7 @@ Lane L2. Kind module. Version 0.1.0.
 
 Requires: nothing.
 
-## Capabilities (115)
+## Capabilities (116)
 
 - [engine.account.resolve](../capabilities/engine.account.resolve.md): Resolve the account that pays for a turn: a pin (the chat's account, the agent's key, the step's key), the person's own, the Space AI accounts whose uses cover the turn (cheapest that fits, not capped), the backups, else an Unblock
 - [engine.accounts.list](../capabilities/engine.accounts.list.md): Accounts the caller can run on: API keys by handle and subscription sign-ins (Mine), with status. With a place (chat, automation, agent, space) each says if it can run there and why not
@@ -53,6 +53,7 @@ Requires: nothing.
 - [engine.mcp.tools](../capabilities/engine.mcp.tools.md): The MCP servers a chat with this agent connects to and the tools each offers (starts the server in the sandbox if it is not running)
 - [engine.models.list](../capabilities/engine.models.list.md): An account's models; forbidden ones greyed, with why
 - [engine.models_catalog](../capabilities/engine.models_catalog.md): Every AI account the asker can use, its models, what each can do (tools, images, context), cost tier (cheap, standard, strong) and whether it was found available; for helpers that pick a model.
+- [engine.move_to_background](../capabilities/engine.move_to_background.md): Let the commands an agent waits for go on in the background, so it goes on with the rest. With a waiting message (Send now) the agent reads that at once; when nothing can be moved it is cut off and answers the message next
 - [engine.my_ai](../capabilities/engine.my_ai.md): What AI this chat runs on and what else the person may use now: model, account and who paid, each usable account with models and limits (or not readable), and use today and this month. Ask it for what model, what else, what is left, /usage
 - [engine.my_model.get](../capabilities/engine.my_model.get.md): The caller's own choice of model for one agent. Empty when they use what the agent starts with
 - [engine.my_model.set](../capabilities/engine.my_model.set.md): Choose the model the caller's own turns with one agent run on, in any chat that keeps none of its own. No model goes back to what the agent starts with

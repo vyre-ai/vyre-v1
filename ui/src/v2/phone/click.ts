@@ -414,6 +414,18 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
           else if (to) h.ctx().onOpen({ kind: to.kind, id: to.id });
           break;
         }
+        case 'askskip': {
+          const list = D.asks?.asks ?? [];
+          const next = list[(list.findIndex((x) => x.id === u.ask.id) + 1) % (list.length || 1)];
+          if (!next || u.ask.hold) break;
+          u.ask.id = next.id;
+          u.ask.skipped = true;
+          u.ask.say = u.ask.ev = u.ask.more = u.ask.how = false;
+          u.ask.missed = null;
+          u.ask.err = '';
+          render();
+          break;
+        }
         case 'nextask':
           u.ask.id = '';
           u.ask.say = false;

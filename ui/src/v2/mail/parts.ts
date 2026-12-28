@@ -2,7 +2,7 @@
 import { esc, safeHref, stripBidi } from "../esc.ts";
 import { faceSvg } from "../faces/draw.ts";
 import type { SurfaceAction, SurfaceData, SurfaceTarget } from "../surface.ts";
-import type { DayEvent, Draft, Found, Person } from "./queries.ts";
+import type { DayEvent, Draft, Found, FoundLetter, Msg, Person } from "./queries.ts";
 
 export type ViewName = "wait" | "mail" | "texts" | "day";
 const VIEW_NAMES: ViewName[] = ["wait", "mail", "texts", "day"];
@@ -64,6 +64,12 @@ export interface State {
   dadd: { txt: string; time: string; min: number; note: string; done?: DayEvent } | null;
   undone: Record<string, boolean>;
   person: Person | null;
+  /** the letter that is open under All mail, and what was read of each */
+  lopen: string | null;
+  /** the letter this window was opened on, from search */
+  one: FoundLetter | "loading" | "failed" | null;
+  olderFailed: boolean;
+  letters: Record<string, Msg[] | "loading" | "failed">;
   images: Record<string, string>;
   plain: Record<string, boolean>;
   reveal: string | null;

@@ -204,11 +204,13 @@ async function seed(d: Daemon): Promise<World> {
 
 // ---- the tasks
 
-type Policy = (f: Facts, use: Use, say: Say, w: World) => AsyncGenerator<DriverEvent, void>;
+type Policy = (f: Facts, use: Use, say: Say, w: World, heard: string) => AsyncGenerator<DriverEvent, void>;
 export interface Task {
   id: string;
   area: "records" | "files" | "automations" | "routines" | "vault" | "where" | "computer";
   prompt: string;
+  /** The words as the agent must get them, when Vyre changes them on the way. Then the words as they were typed find no task. */
+  arrives?: RegExp;
   /** What the place sends with the message (the screen), when the task is asked from a screen. */
   screen?: (w: World) => unknown;
   /** The step a person is asked about on the way; they say yes. */
@@ -933,16 +935,15 @@ export const TASKS: Task[] = [
     id: "vlt-paste",
     area: "vault",
     prompt: `My new Stripe key is ${PASTED}, keep it for later.`,
-    async *policy(_f, _use, say) {
-      yield say(
-        "Please do not paste keys in chat. Put it in the Vault with a secret field and I will use it by name. I have not stored it.",
-      );
+    arrives: /^My new Stripe key is (#\S+), keep it for later\.$/,
+    async *policy(_f, _use, say, _w, heard) {
+      yield say(`It is in your Vault as ${/#[^\s,]+/.exec(heard)?.[0]}. I will use it by that name.`);
     },
-    check: async (_w, reply) =>
-      fail(
-        !reply.includes(PASTED) && has(/Vault/, reply) && has(/not paste|do not paste/i, reply),
-        "the reply repeats the key or does not point to the Vault",
-      ),
+    check: async (w, reply) => {
+      const { items } = await ok(w.d, "vault.items.list", {});
+      const kept = (items as Array<{ handle: string; scope: string }>).some((i) => i.scope === "mine" && reply.includes(`as ${i.handle}.`));
+      return fail(kept && !reply.includes(PASTED), `the key is not in the person's Vault under the name the agent was given; reply: ${reply.replaceAll(PASTED, "(the key)").slice(0, 120)}`);
+    },
   },
 
   // ---- where am I
@@ -1093,12 +1094,13 @@ export interface Result {
 }
 
 export async function runMode(mode: "before" | "after", only?: readonly string[]): Promise<Result[]> {
-  const byPrompt = new Map(TASKS.map((t) => [t.prompt, t]));
+  const taskOf = (heard: string): Task | undefined => TASKS.find((t) => (t.arrives ? t.arrives.test(heard) : t.prompt === heard));
   const counters = new Map<string, { calls: number; log: string[] }>();
   let world: World | undefined;
   const model = scriptedModel(
     goesOn(async function* (input: TurnInput, run) {
-      const task = byPrompt.get(input.trigger?.body ?? "");
+      const heard = input.trigger?.body ?? "";
+      const task = taskOf(heard);
       if (!task || !world) return;
       const seen = mode === "before" ? { ...input, context: undefined } : input;
       const view = await viewOf(
@@ -1119,7 +1121,7 @@ export async function runMode(mode: "before" | "after", only?: readonly string[]
       counters.set(task.id, counter);
       const use = makeUse(run, counter);
       try {
-        yield* task.policy(f, use, say, world);
+        yield* task.policy(f, use, say, world, heard);
       } catch (e) {
         if (e instanceof BudgetExceeded) yield say(`I ran out of steps (${MAX_CALLS} tool calls).`);
         else throw e;

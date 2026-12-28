@@ -62,14 +62,14 @@ test("the tool list is the capability list: every MCP capability and every agent
 test("agent-optout is exactly the automation plumbing and the provider check, and pre-auth capabilities are never tools", () => {
   // the Connector builder grant and status are a person's decision about an agent, so no agent holds them as tools; and
   // deleting, restoring and leaving a chat, deleting an imported coding session, and signing in to a remote MCP server, are the person's own act, never an agent's;
-  // a person's Notes are theirs to clip, share, delete, restore and turn into a record or a task (l-notes, agent: false); an agent takes notes with notes.create and reads them;
+  // clipping a page into Notes is Vyre for Chrome's own act; everything else a person does with a note their agent does too, and deleting, sharing and handing over wait for a yes (28 Dec 2026)
   // Redaction for AI is a person's decision about what agents see (l-redact): a file's agent access, its marks list and placing or removing a mark, the review, Preview as agent, the folder's
   // badges, finding what to redact and putting a request aside; an agent asks with files.redact.request and reads the redacted rendition
   // host-side steps an Automation runs for itself (its HTTP step, its AI step) and the label check of an AI step's records: an agent reaches the same ends through its own tools (docs/frozen/agent-tools.md)
   // a Chrome watch is the person's own: they save, remove, pause and check it from the Watch sheet in Vyre for Chrome (l-chrome2b); an agent lists watches and reports a reading with its tools
   // a Save as a note offer is answered by the person it was offered to (l-learn2): Save makes their own private note, so no agent answers it for them; an agent offers with chat.note_offer.make
   // whether other agents may hand work to an agent is a person's decision with Manage on it (l-share2), never an agent's own
-  // handing an item or a note to another owner is the owner's own act (l-share2); a Talk key and a Talk session are a person's own voice set-up (l-voice21), and Read aloud is a person's own press: it spends the Space's voice key
+  // handing an item to another owner is the owner's own act (l-share2); a Talk key and a Talk session are a person's own voice set-up (l-voice21), and Read aloud is a person's own press: it spends the Space's voice key
   // how long one turn may run before it stops to ask is a person's rule, never an agent's (engine/handlers/checkpoint.ts)
   // the quiet "Merged" line is left by the person who merged, from the merge record (l-crews), never by an agent
   // what Watchdog keeps an eye on is a person's rule: an agent may read the rules, never add or remove one
@@ -132,12 +132,6 @@ test("agent-optout is exactly the automation plumbing and the provider check, an
     "huddles.relay_secret",
     "huddles.signal",
     "notes.clip",
-    "notes.delete",
-    "notes.restore",
-    "notes.set_owner",
-    "notes.share",
-    "notes.to_record",
-    "notes.to_task",
     "notifications.act",
     "notifications.urgent_words.get",
     "notifications.urgent_words.set",

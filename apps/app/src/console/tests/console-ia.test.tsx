@@ -63,7 +63,7 @@ test("the shape: ten places, a subtitle on each, at most seven tabs a place, Spa
   );
   assert.deepEqual(
     SECTIONS.find((s) => s.id === "space")!.tabs.map((t) => t.label),
-    ["General", "Transfer or delete"],
+    ["General", "Start fresh", "Transfer or delete"],
   );
   assert.ok(html({}).includes('data-testid="page-subtitle"'), "the subtitle is drawn");
 });

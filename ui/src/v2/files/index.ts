@@ -6,16 +6,19 @@ import { shape } from "../shape.ts";
 import type { Surface, SurfaceCtx } from "../surface.ts";
 import type { Peek } from "./preview.ts";
 import { COMPANY_NAME, COMPANY_ID, isDatabase, loadFind, loadFront, loadInside, loadName } from "./place.ts";
-import { dbTable } from "./db-table.ts";
-import type { DbTable } from "./db-table.ts";
+import { keptTable } from "./db-table.ts";
 import { loadPeople, loadPeeks, loadInsidePictures } from "./extras.ts";
 import type { Front, Inside, Node } from "./queries.ts";
 import { drives, headRow, noneChanged, row, sorted, tile, views } from "./view.ts";
 import { createAdding } from "./adding.ts";
 import { createActing } from "./acting.ts";
+import { keys } from "./keys.ts";
 import { createNote } from "./note.ts";
+import { chatsIn, createFolderChats } from "./folder-chats.ts";
+import { folderBody } from "./folder-body.ts";
 import type { Folder } from "./adding.ts";
 import type { Look, Person, SortKey } from "./view.ts";
+import { waySayer } from "../shell/path-say.ts";
 
 const PAGE = 60;
 const MANY = 24;
@@ -26,6 +29,8 @@ interface Step {
 }
 
 export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: string): boolean; hint(): string } {
+  /** The folder whose files are all shown, when it has chats. */
+  let allFiles = "";
   let ctx = ctx0;
   let gone = false;
   let gen = 0;
@@ -46,7 +51,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
   const asRows = new Map<string, boolean>();
   let frontScroll = 0;
   let off: () => void = () => undefined;
-  let grid: { id: string; table: DbTable } | null = null;
+  const grid = keptTable();
 
   el.classList.add("v2", "v2-files");
   // a list's way back opens Files inside Company; a folder found by search opens inside that folder, its name read with it
@@ -66,8 +71,8 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
     return inRows ? `<div class="fl">${headRow(sortKey, sortDir, where)}${shown.map((n) => row(n, l, where)).join("")}${button}</div>` : `<div class="fg">${shown.map((n) => tile(n, l, where)).join("")}</div>${button}`;
   };
 
-  const bar = (title: string, many: number): string =>
-    `<div class="fbar"><div class="cr">${title}</div>${note.html()}${views(rows(many))}${adding.bar()}${acting.bar()}</div>`;
+  const bar = (title: string, many: number, cls = ""): string =>
+    `<div class="fbar"><div class="cr${cls}">${title}</div>${note.html()}${views(rows(many))}${adding.bar()}${acting.bar()}</div>`;
 
   /** Where an added file goes from here: the folder that is open, else the person's own. Nowhere while finding, in a database or a list. */
   function target(): Folder | null {
@@ -89,9 +94,13 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
     const step = path[path.length - 1];
     if (step) {
       const crumb = `<button data-a="goto" data-depth="0">Files</button><i>/</i>${path.map((p, i) => (i === path.length - 1 ? `<h1>${esc(p.name)}</h1>` : `<button data-a="goto" data-depth="${i + 1}">${esc(p.name)}</button><i>/</i>`)).join("")}`;
-      if (step.id.includes("|")) return `<div class="fbar"><div class="cr">${crumb}</div></div><div data-slot="table"></div>`;
-      if (!folder) return `${bar(crumb, 0)}${shape("rows", 5)}`;
-      return bar(crumb, folder.nodes.length) + (folder.nodes.length ? listing(folder.nodes, false) : `<p class="ds7 em7">${isDatabase(step.id) ? "This database has no tables." : "Nothing here yet. Drop files in, or ask an agent to make something."}</p>`);
+      if (step.id.includes("|")) return `<div class="fbar"><div class="cr cr-path">${crumb}</div></div><div data-slot="table"></div>`;
+      if (!folder) return `${bar(crumb, 0, " cr-path")}${shape("rows", 5)}`;
+      const talks = !!chatsIn(path, find || failed);
+      const files = folder.nodes.length ? listing(folder.nodes, false) : `<p class="ds7 em7">${isDatabase(step.id) ? "This database has no tables." : "Nothing here yet. Drop files in, or ask an agent to make something."}</p>`;
+      if (!talks) return bar(crumb, folder.nodes.length, " cr-path") + files;
+      // until the chats are read, a place holder: files that move away under the pointer are worse than a short wait
+      return `${bar(crumb, folder.nodes.length, " cr-path")}<div data-slot="chats"></div>${folderBody({ nodes: folder.nodes, look: look(), talked: chats.has(step.id), all: allFiles === step.id, files: chats.known(step.id) ? files : shape("rows", 3) })}<div data-slot="foot" class="fcfoot"></div>`;
     }
     if (!front) return `${bar("<h1>Just changed</h1>", 0)}${shape("tiles")}<h2>Folders</h2>${shape("tiles")}`;
     const l = look();
@@ -102,8 +111,12 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
     return `${bar("<h1>Just changed</h1>", 0)}${missing}${changed}<h2>Folders</h2>${list(front.folders, "fg")}${front.drives.length ? `<h2>Connected</h2>${drives(front.drives)}` : ""}`;
   }
 
+  /* the window draws the way here in its own top line, so it is told the folders that are open */
+  const sayWay = waySayer((a) => ctx.onAction(a));
+
   function draw(): void {
     if (gone) return;
+    sayWay(path);
     const top = el.scrollTop;
     // what was focused is found again by what it does, so a view button or a sort heading keeps the keyboard's place
     const spot = (x: HTMLElement): string => ["a", "k", "id", "depth"].map((k) => x.dataset[k] ?? "").join("|");
@@ -112,27 +125,13 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
     el.dataset["theme"] = ctx.theme;
     acting.before();
     el.innerHTML = `<div class="col fx">${body()}</div>`; // standard-ok: every value in body() goes through esc()
-    seat();
+    const step = path[path.length - 1];
+    grid.seat(el, ctx, !find && step?.id.includes("|") ? step.id : "", step?.name ?? "");
+    chats.seat(el.querySelector("[data-slot=chats]"), el.querySelector("[data-slot=foot]"), chatsIn(path, find || failed), path);
     el.scrollTop = top;
     if (at) [...el.querySelectorAll<HTMLElement>("[data-a]")].find((x) => spot(x) === at)?.focus({ preventScroll: true });
     // last: a name being typed, or an open menu, has the keyboard
     acting.after();
-  }
-
-  /** A database table keeps its own element: it is put back into the page after each redraw, and closed when the person leaves it. */
-  function seat(): void {
-    const step = path[path.length - 1];
-    const id = !find && step?.id.includes("|") ? step.id : "";
-    if (grid && grid.id !== id) {
-      grid.table.unmount();
-      grid = null;
-    }
-    if (!id) return;
-    if (!grid) {
-      const cut = id.indexOf("|");
-      grid = { id, table: dbTable(el.ownerDocument, ctx.data, id.slice(0, cut), id.slice(cut + 1), step!.name, (row) => ctx.onOpen({ kind: "data", id: row })) };
-    }
-    el.querySelector("[data-slot=table]")?.append(grid.table.el);
   }
 
   /** Small pictures arrive after the names, so the screen never waits for them. */
@@ -279,6 +278,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
     });
   }
 
+  const chats = createFolderChats({ ctx: () => ctx, name: () => path[path.length - 1]?.name || "this folder", changed: draw });
   const note = createNote({ ctx: () => ctx, draw, refresh });
   const adding = createAdding({ el, signal: ac.signal, ctx: () => ctx, target, draw, refresh, note });
   const acting = createActing({
@@ -306,10 +306,15 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
       else if (d["a"] === "goto") goto(Number(d["depth"] ?? 0));
       else if (d["a"] === "clear") goto(path.length);
       else if (d["a"] === "retry") void load();
+      else if (d["a"] === "files") {
+        allFiles = allFiles ? "" : (path[path.length - 1]?.id ?? "");
+        draw();
+      }
       else if (d["a"] === "add") adding.choose();
       else if (d["a"] === "undo") note.undo();
       else if (d["a"] === "more") void further();
       else if (d["a"] === "grid" || d["a"] === "rows") {
+        allFiles = path[path.length - 1]?.id ?? "";
         asRows.set(here(), d["a"] === "rows");
         draw();
       } else if (d["a"] === "sort") {
@@ -321,33 +326,11 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
     },
     { signal: ac.signal },
   );
-  el.addEventListener(
-    "keydown",
-    (e) => {
-      if (e.key === "Escape" && (find || path.length)) {
-        e.preventDefault();
-        e.stopPropagation();
-        goto(find ? path.length : path.length - 1);
-        return;
-      }
-      if (!e.key.startsWith("Arrow") || (e.target as HTMLElement).closest(".fdb")) return;
-      const items = [...el.querySelectorAll<HTMLElement>("[data-a=open]")];
-      const at = items.indexOf((e.target as HTMLElement).closest<HTMLElement>("[data-a=open]") as HTMLElement);
-      if (at < 0) return;
-      e.preventDefault();
-      const box = items[at]!.getBoundingClientRect();
-      const up = e.key === "ArrowUp";
-      const next =
-        e.key === "ArrowLeft" || e.key === "ArrowRight"
-          ? items[at + (e.key === "ArrowRight" ? 1 : -1)]
-          : items
-              .map((x) => ({ x, r: x.getBoundingClientRect() }))
-              .filter(({ r }) => (up ? box.top - r.top : r.top - box.top) > 8)
-              .sort((a, b) => Math.abs(a.r.top - box.top) * 4 + Math.abs(a.r.left - box.left) - Math.abs(b.r.top - box.top) * 4 - Math.abs(b.r.left - box.left))[0]?.x;
-      next?.focus();
-    },
-    { signal: ac.signal },
-  );
+  keys(el, ac.signal, () => {
+    if (!find && !path.length) return false;
+    goto(find ? path.length : path.length - 1);
+    return true;
+  });
 
   void loadPeople(ctx.data).then((p) => {
     who = p;
@@ -362,6 +345,9 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
   return {
     update(next) {
       ctx = { ...ctx, ...next };
+      /* a name of the way was pressed: that folder, or the front, with the place it was left at */
+      const back = next.id === undefined ? -1 : next.id === "" ? 0 : path.findIndex((p) => p.id === next.id) + 1 || -1;
+      if (back >= 0 && back < path.length) return goto(back);
       /* the address asks for another folder than the one on screen */
       if (next.id !== undefined && next.id !== (path[path.length - 1]?.id ?? "")) {
         path.length = 0;
@@ -391,7 +377,8 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
       gone = true;
       gen += 1;
       off();
-      grid?.table.unmount();
+      grid.unmount();
+      chats.unmount();
       ac.abort();
       el.innerHTML = "";
     },

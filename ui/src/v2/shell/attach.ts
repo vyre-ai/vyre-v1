@@ -70,6 +70,9 @@ export function createAttach(app: App): Attach {
     const b = app.dock.querySelector<HTMLElement>('[data-act="plus"]');
     const to = front().surface;
     if (b) b.hidden = !to?.addFiles && to?.files?.() == null;
+    // "Open a folder" is for Home's box; a window's own box is about that window
+    const folder = app.dock.querySelector<HTMLElement>('[data-act="open-folder"]');
+    if (folder) folder.hidden = !!speaksTo(app);
   };
   const draw = (): void => {
     send();

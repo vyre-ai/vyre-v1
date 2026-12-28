@@ -4,6 +4,7 @@ import { tendBudget } from "./budget.ts";
 import { closeRetired } from "./cards.ts";
 import { quietFor } from "./quiet.ts";
 import { asOwner } from "../host.ts";
+import { cutHidden } from "../../../lib/visible-text.ts";
 import {
   DAY,
   ENDED,
@@ -184,21 +185,29 @@ export interface Seat {
   inChat: boolean;
   error?: string;
 }
+/** Asks for the goal's chat. A key is spent once a try with it failed, or when the lead or the title changed since: then a key of this minute is used, or the goal would be refused for good. */
+async function newChat(ctx: GoalsCtx, g: Goal, key: string): Promise<string | undefined> {
+  if (!ctx.call) return undefined;
+  const input = { kind: "chat", agentIds: [g.leadAgentId], scopeType: "goal", scopeId: g.id, title: g.title };
+  const start = async (idempotencyKey: string) => (await must<{ thread?: { threadId?: string } }>(ctx, "chat.start", { ...input, idempotencyKey })).thread?.threadId;
+  try {
+    return await start(key).catch((e: unknown) => {
+      if (!nameSpent(e)) throw e;
+      return start(`${key}:again:${Math.floor(ctx.now() / MINUTE)}`);
+    });
+  } catch (e) {
+    noteOnce(ctx, g.id, "error", `Vyre could not make the goal's chat, so its agent can not start yet. ${why(e)}`);
+    return undefined;
+  }
+}
 export async function ensureThread(by: GoalsCtx, g: Goal, seated?: Seat[]): Promise<string | undefined> {
   // a chat the server made in its own name would let nobody in, the owner neither
   const ctx = asOwner(by, g);
   if (!g.threadId) {
     // a new key after each chat that was deleted: the old key would answer with the chat that is gone
     const erased = ctx.db.all("SELECT 1 FROM goals_activity WHERE goal_id = ? AND kind = 'chat_erased'", g.id).length;
-    const r = await tryCall<{ thread?: { threadId?: string } }>(ctx, "chat.start", {
-      kind: "chat",
-      agentIds: [g.leadAgentId],
-      scopeType: "goal",
-      scopeId: g.id,
-      title: g.title,
-      idempotencyKey: `goal-thread:${g.id}${erased > 0 ? `:${erased}` : ""}`,
-    });
-    if (!r?.thread?.threadId) {
+    const threadId = await newChat(ctx, g, `goal-thread:${g.id}${erased > 0 ? `:${erased}` : ""}`);
+    if (!threadId) {
       if (seated)
         for (const h of g.helpers)
           seated.push({
@@ -209,7 +218,7 @@ export async function ensureThread(by: GoalsCtx, g: Goal, seated?: Seat[]): Prom
           });
       return undefined;
     }
-    g.threadId = r.thread.threadId;
+    g.threadId = threadId;
     addThread(ctx.db, g.id, g.threadId, "goal");
   }
   const got = await seat(ctx, g);
@@ -318,6 +327,7 @@ export async function openRoot(ctx: GoalsCtx, g: Goal): Promise<void> {
 const rootMayBeShut = (ctx: GoalsCtx, taskId: string): boolean =>
   (ctx.db.all("SELECT state FROM goals_task WHERE task_id = ?", taskId)[0] as { state: string | null } | undefined)?.state !== "todo";
 
+const MOST_SAME_TITLES = 1_000;
 const SUBS = ["Plan", "Drafts", "Research", "Reports"] as const;
 async function childFolder(ctx: GoalsCtx, parentId: string, name: string, key: string): Promise<string | undefined> {
   const listed = await tryCall<{ folders?: Array<{ folderId: string; name: string }> }>(ctx, "files.list", {
@@ -343,8 +353,36 @@ export function noteOnce(ctx: GoalsCtx, goalId: string, kind: string, text: stri
   );
   if (said.length === 0) note(ctx, goalId, kind, text);
 }
-/** The goal's folder: <Project>/Goals/<title>, or Goals/<title> under the owner's own files when it has no project. Subfolders are made only when first used. */
-export async function ensureFolder(ctx: GoalsCtx, g: Goal, sub?: (typeof SUBS)[number]): Promise<string | undefined> {
+/** The name is there already, or nobody can say whether an earlier try with this key made it: the next number is free of both. */
+const nameSpent = (e: unknown): boolean => {
+  const o = e as { code?: unknown; details?: { reason?: unknown }; error?: { code?: unknown; details?: { reason?: unknown } } } | null;
+  const { code, details } = o?.error ?? o ?? {};
+  return code === "validation.duplicate" || details?.reason === "may_have_taken_effect" || details?.reason === "idempotency_conflict";
+};
+/** The title as Files takes it: no line breaks, nothing a person can not see, no slashes. */
+const folderName = (title: string): string => {
+  const name = cutHidden(title).replace(/\s+/g, " ").replace(/[/\\]/g, "-").trim().slice(0, 120).trim();
+  return ["", ".", ".."].includes(name) ? "Goal" : name;
+};
+/** A new folder with the title as its name, and a number behind it when that name is there. Never one that was there: it is shared with everyone on the goal, so it would open what somebody else keeps in it. */
+async function ownFolder(ctx: GoalsCtx, parentId: string, g: Goal, after?: string): Promise<string | undefined> {
+  const title = folderName(g.title);
+  const there = (await tryCall<{ folders?: Array<{ name: string }> }>(ctx, "files.list", { folder: parentId, limit: 500 }))?.folders ?? [];
+  for (let n = 1; n <= MOST_SAME_TITLES; n++) {
+    const name = n === 1 ? title : `${title} ${n}`;
+    // Files tells capitals apart, a person does not. The same name exactly is left to Files: it may be this goal's own, made just before the server stopped
+    if (there.some((f) => f.name !== name && f.name.toLowerCase() === name.toLowerCase())) continue;
+    try {
+      const idempotencyKey = `goal-folder:${g.id}${after ? `:after:${after}` : ""}${n === 1 ? "" : `:${n}`}`;
+      return (await must<{ folder?: { folderId?: string } }>(ctx, "files.folder.create", { parentId, name, idempotencyKey })).folder?.folderId;
+    } catch (e) {
+      if (!nameSpent(e)) return undefined;
+    }
+  }
+  return undefined;
+}
+/** The goal's folder: <Project>/Goals/<title>, or Goals/<title> under the owner's own files when it has no project. Subfolders are made only when first used. `after`: the folder it had before, when it gets another (shared-folder.ts). */
+export async function ensureFolder(ctx: GoalsCtx, g: Goal, sub?: (typeof SUBS)[number], after?: string): Promise<string | undefined> {
   const as = asOwner(ctx, g);
   if (!g.folderId) {
     // a project that cannot be opened is never answered with somebody's own files: the server tries again as the owner
@@ -365,14 +403,14 @@ export async function ensureFolder(ctx: GoalsCtx, g: Goal, sub?: (typeof SUBS)[n
     }
     const goals = await childFolder(as, parent, "Goals", `goal-folder-root:${parent}`);
     if (!goals) return undefined;
-    const id = await childFolder(as, goals, g.title.replace(/[/\\]/g, "-").slice(0, 120), `goal-folder:${g.id}`);
+    const id = await ownFolder(as, goals, g, after);
     if (!id) return undefined;
     g.folderId = id;
     note(ctx, g.id, "folder", "Made the goal's folder in Files.", id);
     await shareFolder(ctx, g);
   }
   if (!sub) return g.folderId;
-  return childFolder(as, g.folderId, sub, `goal-folder:${g.id}:${sub}`);
+  return childFolder(as, g.folderId, sub, `goal-folder:${g.id}:${g.folderId}:${sub}`);
 }
 /** Access follows the goal: the owner manages, the lead and helpers edit. One source tag per goal, so a helper who leaves loses exactly what the goal gave. */
 export async function shareFolder(by: GoalsCtx, g: Goal): Promise<void> {
@@ -401,7 +439,7 @@ export async function shareFolder(by: GoalsCtx, g: Goal): Promise<void> {
       subject: { kind: s.kind, id: s.id },
       level: s.level,
       source,
-      idempotencyKey: `goal-share:${g.id}:${s.id}:${s.level}:${g.version}`,
+      idempotencyKey: `goal-share:${g.id}:${g.folderId}:${s.id}:${s.level}:${g.version}`,
     });
 }
 

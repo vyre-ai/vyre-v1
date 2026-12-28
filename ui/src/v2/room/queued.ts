@@ -1,13 +1,18 @@
-// A message sent while an agent works waits for its next step. It says so, and can be sent now (the running turn is cut) or taken back to edit.
+// A message sent while an agent works waits for its next step. It says so, and can be sent now (what runs goes on in the background) or taken back to edit.
 import type { SurfaceCtx } from "../surface.ts";
-import type { Message, ThreadView } from "./queries.ts";
+import type { Message, Moved, ThreadView } from "./queries.ts";
+import { rowsOf } from "./turns.ts";
 import type { RoomState } from "./view.ts";
+import { firstName } from "./view.ts";
 import { h } from "./vnode.ts";
 import type { VNode } from "./vnode.ts";
 
 type Said = Extract<Message, { k: "m" }>;
 /** A message sent while agents worked: who was at work then, and who was stopped since (it reads the message at once). */
 export interface Waits { at: readonly string[]; stopped: readonly string[] }
+
+/** Who works in the open chat now. */
+export const atWork = (s: RoomState): string[] => rowsOf(s.view?.live ?? s.live).map((r) => r.by);
 
 /** Waiting: sent from here while an agent worked, and one it is meant for has not read it. */
 export function waiting(s: RoomState): Said[] {
@@ -31,8 +36,11 @@ export function readers(s: RoomState, m: Said): string[] {
 export function queuedView(s: RoomState, id: string, who: readonly string[]): VNode | null {
   if (s.guest || !waiting(s).some((m) => m.id === id)) return null;
   const press = (act: string, label: string, title: string): VNode => h("button", { cls: "undo", act, data: { id }, attrs: { type: "button", title } }, label);
-  return h("div", { cls: "rm-waits", attrs: { role: "status" } }, h("span", null, who.join(" and ") + (who.length > 1 ? " read this next" : " reads this next")), press("queued-now", "Now", "Stop who this waits for, and send it now"), press("queued-edit", "Edit", "Take it back and change it"));
+  return h("div", { cls: "rm-waits", attrs: { role: "status" } }, h("span", null, who.join(" and ") + (who.length > 1 ? " read this next" : " reads this next")), press("queued-now", "Send now", "Read at once. What is running goes on in the background (Ctrl+Enter)"), press("queued-edit", "Edit", "Take it back and change it (Up)"));
 }
+
+const AGAIN_MS = 1500;
+export const GOES_ON = "What was running goes on in the background.";
 
 export interface QueuedDeps {
   ctx(): SurfaceCtx;
@@ -45,9 +53,33 @@ export interface QueuedDeps {
 
 export function createQueued(d: QueuedDeps) {
   const { state } = d;
+  // messages whose place in the waiting list is known: from here, or asked for once
+  const known = new Set<string>();
   const find = (id: string) => waiting(state).find((m) => m.id === id);
   return {
+    /** Sent before a reload, or on another device: the server knows which still wait. `late`: a message may reach the screen before it is in the list, so what is missing is asked for once more. */
+    async fill(late = false): Promise<void> {
+      const v = state.view;
+      const at = atWork(state);
+      if (!v || state.guest || !at.length) return;
+      const ids = v.messages.flatMap((m) => (m.k === "m" && m.by === state.me && !known.has(m.id) ? [m.id] : []));
+      if (!ids.length) return;
+      for (const id of ids) known.add(id);
+      const thread = v.thread.id;
+      const waits = (await d.ctx().data.get("room.waits", { thread }).catch(() => null)) as string[] | null;
+      const last = ids.at(-1)!;
+      for (const id of ids) if (waits?.includes(id)) (state.queued ??= new Map()).set(id, { at, stopped: [] });
+      if (state.view?.thread.id !== thread) return;
+      if (!late && !waits?.includes(last)) {
+        d.ctx().later(AGAIN_MS, () => {
+          known.delete(last);
+          void this.fill(true);
+        });
+      }
+      if (waits?.length) d.repaint();
+    },
     sent(id: string | undefined, at: readonly string[]): void {
+      if (id) known.add(id);
       if (id && at.length) (state.queued ??= new Map()).set(id, { at, stopped: [] });
     },
     /** After a Stop, of one agent or of all: who was stopped goes on with what waited for it. */
@@ -64,14 +96,17 @@ export function createQueued(d: QueuedDeps) {
       const thread = state.view?.thread.id;
       if (!thread || !find(id)) return;
       const was = state.queued?.get(id);
+      const who = readers(state, find(id)!).map((a) => firstName(state, a));
+      let out: Moved;
       // gone from the list before the wait: a second press finds nothing
       state.queued?.delete(id);
       try {
-        await d.ctx().data.act("room.now", { thread, message: id });
+        out = (await d.ctx().data.act("room.now", { thread, message: id })) as Moved;
       } catch (e) {
         if (was) state.queued?.set(id, was);
         throw e;
       }
+      if (state.view?.thread.id === thread && out.how !== "nothing") state.notice = out.how === "moved" ? GOES_ON : `${who.join(" and ")} broke off to answer this first.`;
       await d.reread(thread);
     },
     async edit(id: string): Promise<void> {
@@ -84,7 +119,7 @@ export function createQueued(d: QueuedDeps) {
       try {
         out = (await d.ctx().data.act("room.unqueue", { thread, message: id })) as { dropped?: boolean } | null;
       } catch (e) {
-        // nothing is known to have changed: Now and Edit come back
+        // nothing is known to have changed: Send now and Edit come back
         if (was) state.queued?.set(id, was);
         throw e;
       }

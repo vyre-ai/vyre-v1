@@ -8,6 +8,7 @@ const website = async () => {
   const s = await openSurface("files", { view: "", now: "2026-12-17T09:00:00Z", size: { width: 390, height: 780 } });
   await s.waitFor(".fd .pk");
   await s.click(".fo[data-name=\"Website\"]");
+  await s.click(".fcall");
   await s.waitFor(".fc[data-name=\"Pricing page\"]");
   return s;
 };

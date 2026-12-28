@@ -131,7 +131,7 @@ test("fourth look 2: fail closed: an agent with no row, an empty or unreadable s
     "the asker is not among those who may ask",
   );
   // the pseudo-agents that have no computer of their own pass, and only they
-  assert.deepEqual([...NO_COMPUTER_AGENTS].sort(), ["memory-upkeep", "room-digest", "step"]);
+  assert.deepEqual([...NO_COMPUTER_AGENTS].sort(), ["memory-upkeep", "model-list", "room-digest", "step"]);
   for (const a of NO_COMPUTER_AGENTS) assert.equal(await rig().ask("#Dana_Mine.key", a), "value", a);
 });
 

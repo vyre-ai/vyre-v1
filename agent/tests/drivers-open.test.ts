@@ -88,7 +88,7 @@ interface Rig {
   used: unknown[];
 }
 
-function rig(over: Partial<SessionOpenerDeps> = {}, callTool?: ToolRunner): Rig {
+function rig(over: Partial<SessionOpenerDeps> = {}, callTool?: ToolRunner, folder?: () => string): Rig {
   const r = {
     launches: [] as string[][],
     envs: [] as Array<Readonly<Record<string, string>>>,
@@ -154,6 +154,7 @@ function rig(over: Partial<SessionOpenerDeps> = {}, callTool?: ToolRunner): Rig 
       return opener.openSession({
         ...spec,
         ...(account ? { account } : {}),
+        ...(folder ? { folder: folder() } : {}),
         turnId: "turn_1",
         traceId: TRACE,
       } as SessionSpec);
@@ -304,6 +305,22 @@ test("the key is absent from events, messages, turn rows, miss reports and error
     assert.ok(!all.includes(forbidden), "no secret in anything the engine, the thread or the audit kept");
   assert.deepEqual(g.misses, [], "the scrubber caught every spelling, so there is nothing to report");
   await g.opener.close();
+});
+
+test("a chat that changes folder gets a new process; the one started in the old folder never answers for the new one", async (t) => {
+  let at = "/";
+  const g = rig({}, undefined, () => at);
+  t.after(() => g.opener.close()); // a failed check must not leave a process holding the test open
+  const say = async (body: string): Promise<void> => {
+    g.engine.receive({ threadId: "T1", author: { kind: "person", id: "dana" }, body });
+    await g.engine.idle("T1");
+  };
+  await ask(g, "hello", agent("#Dana_Claude"));
+  await say("again");
+  assert.equal(g.launches.length, 1, "the same folder keeps its process");
+  at = "/tmp";
+  await say("moved");
+  assert.equal(g.launches.length, 2);
 });
 
 test("a turn ends by giving its session back warm; the next turn on the thread reuses the process and the MCP token; closing the opener ends both", async () => {

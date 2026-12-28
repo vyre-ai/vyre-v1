@@ -752,6 +752,25 @@ export default defineManifest({
               to: t.opt(t.str()),
             }),
           ),
+          backup: t.obj(
+            {
+              ready: t.bool({ description: "False: the press will be refused until somebody runs vyre-server backup on the server" }),
+              at: t.opt(t.int({ minimum: 0, description: "When the backup it will stand on was begun. Left out when Vyre makes one at the press" })),
+            },
+            { description: "The backup a fresh start would stand on" },
+          ),
+          last: t.opt(
+            t.obj(
+              {
+                startedAt: t.int({ minimum: 0 }),
+                doneAt: t.opt(t.int({ minimum: 0 })),
+                backupId: t.str(),
+                agentsLeft: t.int({ minimum: 0 }),
+                chatsLeft: t.int({ minimum: 0 }),
+              },
+              { description: "The newest fresh start, left out when there never was one. It still runs while doneAt is missing" },
+            ),
+          ),
         },
         // no permission means "the owner": the handler checks it
         level: "member",

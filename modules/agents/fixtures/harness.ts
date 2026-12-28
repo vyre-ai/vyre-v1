@@ -134,6 +134,8 @@ export function fakeFiles(clock: { t: number }) {
     "host.hook.call.terminal.fresh_start": () => ({ folders: 0, people: 0 }),
     "host.hook.call.memory.fresh_start": () => ({ stay: 0, go: 0, moveOut: 0 }),
     "host.hook.call.backup.fresh_start": () => ({ backupId: "bkp_test" }),
+    "host.hook.call.backup.fresh_start_look": () => ({ ready: true }),
+    "host.hook.call.chat.fresh_start_left": () => ({ left: 0 }),
     "host.hook.call.chat.fresh_start_clear": () => ({ held: false, ids: [], left: 0 }),
     "host.hook.call.memory.fresh_start_clear": () => ({ held: false, moved: 0, erased: 0 }),
     "host.hook.call.projects.new_chats": () => ({ done: true }),

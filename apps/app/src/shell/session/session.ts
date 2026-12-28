@@ -582,6 +582,7 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
         // nothing replays what changed in a chat while there was no link, so the page is read once now
         if (everLive || clock.now() - openedAt > SLOW_CONNECT_MS) refresh();
         everLive = true;
+        turns.linkBack();
       }
       else turns.reset();
       if (s === "live") {

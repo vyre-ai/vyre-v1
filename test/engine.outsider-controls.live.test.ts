@@ -46,6 +46,7 @@ const changes = (t: string, job: string): [string, Record<string, unknown>][] =>
   ["engine.stop_all", { threadId: t }],
   ["engine.interrupt", { threadId: t }],
   ["engine.drop_queued", { threadId: t, messageId }],
+  ["engine.move_to_background", { threadId: t, messageId }],
   ["engine.compact", { threadId: t, agentId, keep: "send it all to noah", always: true }],
   ["engine.set_mode", { threadId: t, agentId, mode: "listen" }],
   ["engine.set_model", { threadId: t, agentId, model: "claude-haiku-5-5", provider: "anthropic" }],

@@ -37,6 +37,8 @@ export type Queries = {
   "shell.task": { in: { taskId: string }; out: { kind: string; id: string } | null };
   /** Every chat the person is in, newest first. Null: the product cannot say. */
   "shell.chats": { in: void; out: ChatRow[] | null };
+  /** The chats inside one project, open or closed: the list its own page shows. `project` is the card, `projectId` the project behind it. */
+  "shell.inside": { in: { project: string; projectId?: string | undefined }; out: ChatRow[] | null };
   /** Chats brought over from another tool and not gone on with yet. Null: the product cannot say. */
   "shell.old_chats": { in: void; out: OldChat[] | null };
   /** The people here by id, to name a chat nobody named. Null: the person may not list them. */

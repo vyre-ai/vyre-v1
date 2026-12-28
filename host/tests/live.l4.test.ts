@@ -147,7 +147,19 @@ test("l4 live: a booted daemon has no L4 module not set up, and a read and a wri
       "git.health answers",
     );
 
-    // mounts: a folder on a device is mounted into a new folder, and the list shows it
+    // mounts: a folder on the person's own computer is mounted into a new folder, and the list shows it. Olivia and Tess are each signed in on one.
+    for (const [id, person] of [
+      ["dev_l4live", "usr_olivia"],
+      ["dev_l4tess", "usr_tess"],
+    ] as const)
+      d.db!.run(
+        `INSERT INTO devices_device (id, person, name, class, epoch, lastSeenAt, location, revokedAt, version, updated_at, deleted_at) VALUES (?, ?, ?, 'desktop', 0, ?, NULL, NULL, 0, ?, NULL)`,
+        id,
+        person,
+        id,
+        Date.now(),
+        Date.now(),
+      );
     const mountInto = (
       await ok("/v1/files/folder/create", {
         idempotencyKey: "l4-live-mount-folder",
@@ -166,6 +178,14 @@ test("l4 live: a booted daemon has no L4 module not set up, and a read and a wri
       listed.some((m) => m.mountId === added["mountId"]),
       "mounts.list shows the new mount",
     );
+    // a folder of somebody else's computer is refused, also to the owner of the Space
+    const theirs = await post(OWNER, "/v1/mounts/add", {
+      idempotencyKey: "l4-live-mount-theirs",
+      into: mountInto.folderId,
+      source: { kind: "local", deviceId: "dev_l4tess", localPath: "/Users/tess/Private" },
+    });
+    assert.equal(theirs.status, 403, "a folder of another person's computer cannot be added");
+    assert.equal(((await theirs.json()) as { error?: { code?: string } }).error?.code, "permission.no_grant");
     // pausing a mount that does not exist is refused by the real handler (a stub would answer with its example)
     console.log("l4 live: /v1/mounts/pause");
     const nope = await post(OWNER, "/v1/mounts/pause", { mountId: "mnt_nonexistent" });

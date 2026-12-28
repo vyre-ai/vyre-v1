@@ -8,7 +8,7 @@ const website = async () => {
   const s = await openSurface("files", { view: "", now: "2026-12-17T09:00:00Z", size: { width: 1280, height: 900 } });
   await s.waitFor(".fd .pk");
   await s.click(".fo[data-name=\"Website\"]");
-  await s.waitFor(".fc[data-name=\"Pricing page\"]");
+  await s.waitFor(".col [data-a=\"open\"][data-name=\"Pricing page\"]");
   return s;
 };
 type S = Awaited<ReturnType<typeof website>>;

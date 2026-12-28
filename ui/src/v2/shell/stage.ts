@@ -28,6 +28,13 @@ export interface Pane {
   shown?: string | undefined;
   /** The agent this chat is with, as its room says; its name stands before the topic at the top. */
   withAgent?: { id: string; name: string } | undefined;
+  /** A project's window: the name of the chat on screen, and whether that is the main one (the breadcrumb). */
+  chatName?: string | undefined;
+  chatMain?: boolean | undefined;
+  /** The folders open inside a page, as the page said them: the way drawn after its name. */
+  crumbs?: ReadonlyArray<{ id: string; name: string }> | undefined;
+  /** The chat that the replies on screen hang under, when this person may read it. */
+  under?: { id: string; title: string } | undefined;
   /** The one thing open inside the window (a post in the Forum): it has its own place, and the window stays the same. */
   at?: string | undefined;
   /** A chat: the message to show and mark, when it was opened at one. */
@@ -62,7 +69,7 @@ export interface Target {
   /** The project a chat is the main chat of: the project opens, on that chat. */
   mainOf?: string | undefined;
 }
-const TOOLS: Record<string, { title: string; icon: string; col: Col; surface?: string }> = {
+export const TOOLS: Record<string, { title: string; icon: string; col: Col; surface?: string }> = {
   huddle: { title: "Huddle", icon: "huddle", col: "read" },
   mail: { title: "Mail", icon: "envelope", col: "full" },
   run: { title: "Automations", icon: "reload", col: "read", surface: "autos" },

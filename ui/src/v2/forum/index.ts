@@ -16,6 +16,7 @@ import { hint, missedOut, openers } from "./says.ts";
 import { createNow } from "./now.ts";
 import { callList } from "./call.ts";
 import type { Surface, SurfaceCtx } from "../surface.ts";
+import { waySayer } from "../shell/path-say.ts";
 
 export type { Surface, SurfaceCtx };
 // the shell's box asks this surface who could open what it is about to send
@@ -100,8 +101,11 @@ export function mount(el: HTMLElement, first: SurfaceCtx): TakesFiles {
   const find = el.querySelector(".f-find") as HTMLElement, search = find.querySelector("input") as HTMLInputElement;
   let cancelSearch: () => void = () => {};
 
+  const sayWay = waySayer((a) => ctx.onAction(a));
+
   const draw = (to?: number) => {
     if (!alive) return;
+    sayWay(v.at ? [{ id: v.at, name: v.page?.post.parentId ? "Reply" : "Post" }] : []);
     el.classList.toggle("dark", ctx.theme === "dark");
     v.who.now = ctx.now();
     const top = to ?? el.scrollTop;
@@ -341,6 +345,14 @@ export function mount(el: HTMLElement, first: SurfaceCtx): TakesFiles {
   void names().then(() => { void rail.start(); return show(); });
 
   return {
+    way(id) {
+      if (id || !v.at) return;
+      // back to the list in one press, on the spot it was left, however many posts were opened on the way
+      const list = trail.find((t) => !t.at);
+      trail.length = 0;
+      if (list) trail.push(list);
+      void back();
+    },
     update(next) {
       ctx = { ...ctx, ...next };
       // compared with what is in front, not with the last id the shell named: a post opened in here never changed that

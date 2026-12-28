@@ -15,6 +15,8 @@ import { CODE_ROOT, startDaemon } from "../host/src/daemon/daemon.ts";
 import type { Daemon } from "../host/src/daemon/daemon.ts";
 
 export const DAY = 86_400_000;
+/** 10:00 UTC tomorrow, where a test of a morning job starts whatever the hour is outside. A jump that also passes an 8:00 of the same day makes the agent say, rightly, that it missed that one. */
+export const tenOClock = (): number => Math.floor(Date.now() / DAY) * DAY + DAY + 10 * 3_600_000;
 const caddyFetch: FetchFn = () =>
   Promise.resolve({
     ok: true,

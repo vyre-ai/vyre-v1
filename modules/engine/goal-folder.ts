@@ -2,7 +2,7 @@
 // Vyre Files are not files on disk, so this is a two-way sync around each turn of a Claude Code or Codex chat that belongs to a goal (its lead's chat, or a task of the goal):
 //   start  upload what an unfinished earlier turn left changed (a daemon that stopped mid-turn), then download the folder: new files, files that changed in Vyre, and remove what went away.
 //   end    upload what changed on disk as a new version of the same file, new files as new files (folders as needed). Nothing is ever deleted in Vyre from the disk.
-// The manifest (.vyre-goal.json, beside goal/ and not in it) remembers per path: the file, the version downloaded, a hash of the bytes written, and whether it is read-only.
+// The manifest (.vyre-goal.json, kept beside the work folder, where the engine cannot write it: the sync trusts its file ids) remembers per path: the file, the version downloaded, a hash of the bytes written, and whether it is read-only.
 // Conflicts keep both: a file changed in Vyre during the turn (files.write with the version the turn started from is refused) is saved as a second file "<name> (agent copy)<ext>" and the
 // Vyre version stays; a new file whose name is taken (also by a file the agent cannot see) becomes a copy too. A file is never replaced behind someone's back.
 // The read gate (host/src/seams/agent-read.ts, rc.20) holds here because every read is made as the engine (origin "engine", agent-bound): a Not available file or a file nobody reviewed yet
@@ -47,7 +47,33 @@ export interface GoalFolderPorts {
   put?(url: string, bytes: Uint8Array): Promise<void>;
   log?(msg: string, attrs?: Record<string, unknown>): void;
 }
+/**
+ * Where a synced folder sits in the work folder. A goal's is `goal/`. A chat's own folder (chat-folder.ts) is the work folder itself, so its CLAUDE.md or AGENTS.md is followed.
+ */
+export interface Place {
+  dir: string;
+  manifest: string;
+  notes: string;
+  /** How the notes and the turn lines name it. */
+  shown: string;
+  /** The engine works in the folder itself: when it cannot be brought up to date the turn stops and says so, and never starts in an empty or half copied one. */
+  required?: boolean;
+  /** A path that is never copied down from Vyre. */
+  noDown?(rel: string): boolean;
+  /** A path on disk that is never saved as a new file. */
+  noUp?(rel: string): boolean;
+  /** A path whose disappearing from disk never moves the file to Trash. */
+  noTrash?(rel: string): boolean;
+}
+export const GOAL_PLACE: Place = { dir: GOAL_DIR, manifest: GOAL_MANIFEST, notes: GOAL_NOTES, shown: "goal/" };
+/** New files saved from one turn: a build that writes thousands does not fill Files. */
+const MAX_NEW = 200;
+
 export interface GoalTurn {
+  /** Absent: the goal's own place. */
+  place?: Place;
+  /** The folder to sync, when it is not a goal's; goalId then holds the same id. */
+  folderId?: string;
   work: string;
   goalId: string;
   agentId: string;
@@ -76,6 +102,7 @@ interface Manifest {
   files: Record<string, Entry>;
   folders: Record<string, string>;
   /** deletes the Gate is holding: file id to task id */ held?: Record<string, string>;
+  /** what was already on disk before the first copy, with its hash: never saved unless it changes */ local?: Record<string, string>;
 }
 
 const sha = (b: Uint8Array): string => sha256b64(b);
@@ -102,9 +129,18 @@ function uniqueName(name: string, taken: Set<string>): string {
   return n;
 }
 
-const readManifest = (work: string): Manifest | null => {
+/** Beside the work folder and never in it: the engine writes anything in there, and a forged record would name any file to be saved over or trashed. */
+export const manifestFile = (work: string, place: Place): string => `${work}${place.manifest}`;
+
+/** The code a turn fails with when the folder it works in cannot be opened (its words are in the chat's status.ts). */
+export const FOLDER_UNOPENED = "engine.folder_unopened";
+export const folderUnopened = (): Error =>
+  Object.assign(new Error("This chat's folder could not be opened, so nothing was run."), { code: FOLDER_UNOPENED });
+
+const readManifest = (work: string, place: Place): Manifest | null => parseManifest(manifestFile(work, place));
+const parseManifest = (file: string): Manifest | null => {
   try {
-    const m = JSON.parse(fs.readFileSync(path.join(work, GOAL_MANIFEST), "utf8")) as Partial<Manifest>;
+    const m = JSON.parse(fs.readFileSync(file, "utf8")) as Partial<Manifest>;
     return m.v === 1 &&
       typeof m.goalId === "string" &&
       typeof m.folderId === "string" &&
@@ -116,13 +152,65 @@ const readManifest = (work: string): Manifest | null => {
     return null;
   }
 };
-const writeManifest = (work: string, m: Manifest): void =>
-  fs.writeFileSync(path.join(work, GOAL_MANIFEST), JSON.stringify(m), { mode: 0o600 });
+const writeManifest = (work: string, place: Place, m: Manifest): void =>
+  writeOwn(manifestFile(work, place), JSON.stringify(m), 0o600);
+
+/** The files and folders under `root`. A link is never followed, and a folder below the root that is a repository of its own (a teammate's clone) is left alone. */
+function scanDisk(root: string, place: Place): { files: string[]; dirs: string[] } {
+  const files: string[] = [];
+  const dirs: string[] = [];
+  const scan = (dir: string, rel: string): void => {
+    let names: string[];
+    try {
+      names = fs.readdirSync(dir).sort();
+    } catch {
+      return;
+    }
+    if (rel !== "" && names.includes(".git")) return;
+    for (const name of names) {
+      if (name.startsWith(".vyre") || name === place.notes) continue;
+      const abs = path.join(dir, name),
+        r = rel === "" ? name : `${rel}/${name}`;
+      let st: fs.Stats;
+      try {
+        st = fs.lstatSync(abs);
+      } catch {
+        continue;
+      }
+      if (st.isSymbolicLink() || (!st.isFile() && !st.isDirectory())) continue; // a link could point out of the folder
+      if (st.isDirectory()) {
+        if (place.noUp?.(r) !== true) dirs.push(r);
+        scan(abs, r);
+      } else files.push(r);
+    }
+  };
+  scan(root, "");
+  return { files, dirs };
+}
 
 /** Whether `p` is inside `root` once both are real paths: a symlink out of goal/ is never followed. */
 function inside(root: string, p: string): boolean {
   const rel = path.relative(root, p);
   return rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel);
+}
+
+/** Where `rel` sits below `root`, with no link on the way: a link there is removed (it is the work folder's own). Null when the place cannot be had. */
+function plainPath(root: string, rel: string): string | null {
+  let at = root;
+  for (const seg of rel.split("/")) {
+    at = path.join(at, seg);
+    try {
+      if (fs.lstatSync(at).isSymbolicLink()) fs.unlinkSync(at);
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "ENOENT") return null;
+    }
+  }
+  return inside(root, at) ? at : null;
+}
+/** A file of the sync's own, never written through a link. */
+function writeOwn(file: string, data: string, mode: number): void {
+  if (fs.lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink()) fs.unlinkSync(file);
+  fs.writeFileSync(file, data, { mode });
 }
 
 interface Listed {
@@ -172,13 +260,24 @@ const rmEmptyDirs = (root: string, dir: string): void => {
 /** Download the goal's folder into goal/. Returns the notes for GOAL-SYNC.txt. */
 export async function syncDown(p: GoalFolderPorts, t: GoalTurn): Promise<string[]> {
   const notes: string[] = [];
-  const folderId = await goalFolder(p, t);
+  const place = t.place ?? GOAL_PLACE;
+  const folderId = t.folderId ?? (await goalFolder(p, t));
   if (!folderId) return ["The goal's folder could not be opened, so goal/ was not updated."];
-  const root = path.join(t.work, GOAL_DIR);
+  const root = path.join(t.work, place.dir);
   fs.mkdirSync(root, { recursive: true });
   const rootReal = fs.realpathSync(root);
-  const old = readManifest(t.work);
+  const old = readManifest(t.work, place);
   const next: Manifest = { v: 1, goalId: t.goalId, folderId, files: {}, folders: {} };
+  if (old?.local) next.local = old.local;
+  else if (!old && place.dir === "") {
+    next.local = {};
+    for (const r of scanDisk(rootReal, place).files)
+      try {
+        next.local[r] = sha(fs.readFileSync(path.join(rootReal, r)));
+      } catch {
+        continue; // gone again
+      }
+  }
   const wasHeld = old?.held ?? {};
   let count = 0,
     bytes = 0;
@@ -187,7 +286,10 @@ export async function syncDown(p: GoalFolderPorts, t: GoalTurn): Promise<string[
   const walk = async (fid: string, rel: string, depth: number): Promise<void> => {
     const [list, states] = await Promise.all([
       listAll(p, fid, t.asker),
-      (p.read("files.agent_states", { folderId: fid }, t.asker) as Promise<Obj>).catch(() => null),
+      (p.read("files.agent_states", { folderId: fid }, t.asker) as Promise<Obj>).catch((e: unknown) => {
+        if (place.required) throw e;
+        return null;
+      }),
     ]);
     const badge = new Map<string, string>();
     for (const f of Array.isArray(states?.files) ? (states!.files as unknown[]) : [])
@@ -201,8 +303,11 @@ export async function syncDown(p: GoalFolderPorts, t: GoalTurn): Promise<string[
       if (folderValue.get(id) === "off") continue; // Not available: not even its name goes to disk
       const name = uniqueName(diskName(str(f.name)), taken);
       const r = rel === "" ? name : `${rel}/${name}`;
+      if (place.noDown?.(r)) continue;
+      const made = plainPath(rootReal, r);
+      if (!made) continue;
       next.folders[r] = id;
-      fs.mkdirSync(path.join(root, r), { recursive: true });
+      fs.mkdirSync(made, { recursive: true });
       if (depth < MAX_DEPTH) await walk(id, r, depth + 1);
       else notes.push(`${r} is nested too deep to copy.`);
     }
@@ -213,19 +318,21 @@ export async function syncDown(p: GoalFolderPorts, t: GoalTurn): Promise<string[
       if (state === "off" || state === "needs_review" || state === undefined) continue;
       const name = uniqueName(diskName(str(f.name)), taken);
       const r = rel === "" ? name : `${rel}/${name}`;
+      if (place.noDown?.(r)) continue;
       const google = str(f.kind) === "google_native";
       const ro = state !== "clear" || google;
       const version = num(f.version);
       if (++count > MAX_FILES) {
         if (count === MAX_FILES + 1)
-          notes.push(`The folder has more than ${MAX_FILES} files; the rest are not in goal/.`);
+          notes.push(`The folder has more than ${MAX_FILES} files; the rest are not in ${place.shown}.`);
         continue;
       }
       if (num(f.size) > MAX_DOWN) {
-        notes.push(`${r} is over ${MAX_DOWN / MB} MB and is not in goal/.`);
+        notes.push(`${r} is over ${MAX_DOWN / MB} MB and is not in ${place.shown}.`);
         continue;
       }
-      const abs = path.join(root, r);
+      const abs = plainPath(rootReal, r);
+      if (!abs) continue;
       const was = old?.files[r];
       // unchanged in Vyre, and what is on disk is what was written: nothing to fetch (a redacted file is fetched every time, its redactions can change without a new version)
       if (was && !ro && !was.ro && was.fileId === fileId && was.version === version) {
@@ -240,24 +347,39 @@ export async function syncDown(p: GoalFolderPorts, t: GoalTurn): Promise<string[
           /* gone from disk: fetched again */
         }
       }
+      // one file that can not be read is left out and named, and the turn goes on. The copy from an earlier pass stays when nothing in it was hidden since (never taken as deleted); otherwise it goes
+      const leaveOut = (): void => {
+        const kept = was?.fileId === fileId && state === "clear" && fs.existsSync(abs);
+        if (kept) {
+          next.files[r] = was;
+          seen.add(fileId);
+          bytes += num(f.size);
+        }
+        notes.push(`${r} could not be read${kept ? "; the copy from before is in" : " and is not in"} ${place.shown}.`);
+      };
       let b64: string;
       try {
         const got = (await p.read("files.read", { fileId, as: "base64" }, t.asker)) as Obj;
         b64 = str(got.base64);
         if (got.truncated === true) {
-          notes.push(`${r} could not be read whole and is not in goal/.`);
+          leaveOut();
           continue;
         }
       } catch (e) {
         // the gate refused (Not available, hidden parts of a picture or a PDF): the file stays off the disk, and a copy from an earlier pass goes
-        if (!/^permission\./.test(codeOf(e)))
-          p.log?.("a goal file could not be read for goal/", { fileId, error: msgOf(e) });
+        const code = codeOf(e);
+        if (!/^permission\./.test(code)) {
+          // this file's own trouble (a kind with no bytes, a drive that is off, deleted a moment ago); anything else is Vyre failing, and a folder that must be whole is not opened
+          if (place.required && !/^(validation|provider)\./.test(code)) throw e;
+          p.log?.("a file could not be read for the engine's folder", { fileId, error: msgOf(e) });
+          leaveOut();
+        }
         continue;
       }
       const data = Buffer.from(b64, "base64");
       bytes += data.byteLength;
       if (bytes > MAX_BYTES) {
-        notes.push(`goal/ is over ${MAX_BYTES / MB} MB; ${r} and the files after it are not copied.`);
+        notes.push(`${place.shown} is over ${MAX_BYTES / MB} MB; ${r} and the files after it are not copied.`);
         continue;
       }
       try {
@@ -277,8 +399,8 @@ export async function syncDown(p: GoalFolderPorts, t: GoalTurn): Promise<string[
   // what was written before and is not in Vyre now (deleted, moved out, hidden since) leaves the disk: its edits were uploaded first
   for (const r of Object.keys(old?.files ?? {})) {
     if (next.files[r]) continue; // the path holds a file of Vyre's now
-    const abs = path.join(root, r);
-    if (!inside(rootReal, path.join(rootReal, r))) continue;
+    const abs = plainPath(rootReal, r);
+    if (!abs) continue;
     try {
       if (fs.lstatSync(abs).isFile()) {
         fs.rmSync(abs, { force: true });
@@ -292,9 +414,9 @@ export async function syncDown(p: GoalFolderPorts, t: GoalTurn): Promise<string[
   for (const [fileId] of Object.entries(wasHeld)) {
     const at = Object.entries(next.files).find(([, e]) => e.fileId === fileId);
     if (at)
-      notes.push(`${at[0]} was deleted in goal/ but the delete was not approved (or still waits), so it is back.`);
+      notes.push(`${at[0]} was deleted in ${place.shown} but the delete was not approved (or still waits), so it is back.`);
   }
-  writeManifest(t.work, next);
+  writeManifest(t.work, place, next);
   return notes;
 }
 
@@ -305,8 +427,9 @@ export async function syncUp(p: GoalFolderPorts, t: GoalTurn): Promise<SyncResul
     held: SyncResult["held"] = [],
     copies: string[] = [];
   const out = (): SyncResult => ({ notes, trashed, held, copies });
-  const m = readManifest(t.work);
-  const root = path.join(t.work, GOAL_DIR);
+  const place = t.place ?? GOAL_PLACE;
+  const m = readManifest(t.work, place);
+  const root = path.join(t.work, place.dir);
   if (!m || m.goalId !== t.goalId || !fs.existsSync(root)) return out();
   const rootReal = fs.realpathSync(root);
   let n = 0;
@@ -408,33 +531,9 @@ export async function syncUp(p: GoalFolderPorts, t: GoalTurn): Promise<SyncResul
     return false;
   };
 
-  const files: string[] = [];
-  const dirs: string[] = [];
-  const scan = (dir: string, rel: string): void => {
-    let names: string[];
-    try {
-      names = fs.readdirSync(dir).sort();
-    } catch {
-      return;
-    }
-    for (const name of names) {
-      if (name.startsWith(".vyre")) continue;
-      const abs = path.join(dir, name),
-        r = rel === "" ? name : `${rel}/${name}`;
-      let st: fs.Stats;
-      try {
-        st = fs.lstatSync(abs);
-      } catch {
-        continue;
-      }
-      if (st.isSymbolicLink() || (!st.isFile() && !st.isDirectory())) continue; // a link could point out of goal/
-      if (st.isDirectory()) {
-        dirs.push(r);
-        scan(abs, r);
-      } else files.push(r);
-    }
-  };
-  scan(rootReal, "");
+  const { files, dirs } = scanDisk(rootReal, place);
+  let made = 0,
+    tooMany = 0;
 
   for (const r of files) {
     const abs = path.join(rootReal, r);
@@ -512,6 +611,11 @@ export async function syncUp(p: GoalFolderPorts, t: GoalTurn): Promise<SyncResul
       continue;
     }
     // a new file
+    if (m.local?.[r] === h || place.noUp?.(r)) continue;
+    if (++made > MAX_NEW) {
+      tooMany++;
+      continue;
+    }
     const fid = await folderOf(relDir);
     if (!fid) continue;
     try {
@@ -538,7 +642,7 @@ export async function syncUp(p: GoalFolderPorts, t: GoalTurn): Promise<SyncResul
   // a file that was in goal/ and is not any more goes to Vyre's Trash, where it can be restored: never a purge, and not when someone changed it in Vyre meanwhile
   const onDisk = new Set(files);
   for (const [r, e] of Object.entries(m.files)) {
-    if (onDisk.has(r) || e.ro || e.fileId === "" || m.held?.[e.fileId]) continue;
+    if (onDisk.has(r) || e.ro || e.fileId === "" || m.held?.[e.fileId] || place.noTrash?.(r)) continue;
     try {
       fs.lstatSync(path.join(rootReal, r));
       continue;
@@ -556,7 +660,7 @@ export async function syncUp(p: GoalFolderPorts, t: GoalTurn): Promise<SyncResul
         continue;
       }
       if (num(now.version) !== e.version) {
-        notes.push(`${r} was deleted in goal/ but changed in Vyre meanwhile, so it was kept.`);
+        notes.push(`${r} was deleted in ${place.shown} but changed in Vyre meanwhile, so it was kept.`);
         continue;
       }
       await p.act("files.delete", { fileId: e.fileId, idempotencyKey: key("trash") }, t);
@@ -569,25 +673,26 @@ export async function syncUp(p: GoalFolderPorts, t: GoalTurn): Promise<SyncResul
         (m.held ??= {})[e.fileId] = (err as { taskId: string }).taskId;
         continue;
       }
-      notes.push(`${r} was deleted in goal/ but could not be moved to Trash in Vyre: ${msgOf(err)}`);
+      notes.push(`${r} was deleted in ${place.shown} but could not be moved to Trash in Vyre: ${msgOf(err)}`);
     }
   }
   // folders that exist only on disk (empty ones the agent made) are made too, so they are there for the next turn
-  for (const d of dirs) if (!m.folders[d]) await folderOf(d);
-  writeManifest(t.work, m);
+  for (const d of dirs) if (!m.folders[d] && !m.local) await folderOf(d);
+  if (tooMany > 0) notes.push(`${tooMany} more new files were not saved: at most ${MAX_NEW} are saved from one reply.`);
+  writeManifest(t.work, place, m);
   return out();
 }
 
-const notesFile = (work: string, notes: string[]): void => {
-  const f = path.join(work, GOAL_NOTES);
+const notesFile = (work: string, place: Place, notes: string[]): void => {
+  const f = path.join(work, place.notes);
   if (notes.length === 0) {
     fs.rmSync(f, { force: true });
     return;
   }
-  fs.writeFileSync(
+  writeOwn(
     f,
-    `Vyre could not do everything with goal/ at the end of the last turn. Read this before you work:\n${notes.map((n) => `- ${n}`).join("\n")}\n`,
-    { mode: 0o644 },
+    `Vyre could not do everything with ${place.shown} at the end of the last turn. Read this before you work:\n${notes.map((n) => `- ${n}`).join("\n")}\n`,
+    0o644,
   );
 };
 
@@ -604,28 +709,70 @@ function exclusive<T>(work: string, f: () => Promise<T>): Promise<T> {
   return run;
 }
 
+/**
+ * A goal chat from before the record moved out of the work folder: the old one is read once and removed. It sat where the agent could write, so a file or folder it names that is not
+ * in this goal's folder now is only ever taken off the disk: never written over, never written into, never moved to Trash.
+ */
+async function adoptOldRecord(p: GoalFolderPorts, t: GoalTurn): Promise<void> {
+  const place = t.place ?? GOAL_PLACE;
+  if (place.dir !== GOAL_DIR) return;
+  const file = path.join(t.work, place.manifest);
+  if (!fs.lstatSync(file, { throwIfNoEntry: false })?.isFile()) return;
+  const old = readManifest(t.work, place) ? null : parseManifest(file);
+  if (old && old.goalId === t.goalId && old.folderId === (await goalFolder(p, t))) {
+    const files = new Set<string>(),
+      folders = new Set<string>();
+    const walk = async (id: string, depth: number): Promise<void> => {
+      const list = await listAll(p, id, t.asker);
+      for (const f of list.files) files.add(str(f.fileId));
+      for (const f of list.folders) {
+        folders.add(str(f.folderId));
+        if (depth < MAX_DEPTH) await walk(str(f.folderId), depth + 1);
+      }
+    };
+    await walk(old.folderId, 0);
+    const plain = (rel: string): boolean => rel.split("/").every((s) => s !== "" && s !== "." && s !== "..");
+    writeManifest(t.work, place, {
+      v: 1,
+      goalId: old.goalId,
+      folderId: old.folderId,
+      files: Object.fromEntries(
+        Object.entries(old.files)
+          .filter(([rel, e]) => plain(rel) && isObj(e))
+          .map(([rel, e]) => [rel, files.has(e.fileId) ? e : { ...e, ro: true }]),
+      ),
+      folders: Object.fromEntries(Object.entries(old.folders).filter(([rel, id]) => plain(rel) && folders.has(id))),
+    });
+  }
+  fs.rmSync(file, { force: true });
+}
+
 export async function startOfTurn(p: GoalFolderPorts, t: GoalTurn): Promise<SyncResult> {
   return exclusive(t.work, async () => {
+    await adoptOldRecord(p, t);
     // an earlier turn that never finished (the daemon stopped) left edits on disk: they go up before anything is downloaded over them
-    const up = await syncUp(p, t).catch((e: unknown): SyncResult => {
+    // the chat may have been moved to another folder since: what is on disk goes back to the folder it came from
+    const was = readManifest(t.work, t.place ?? GOAL_PLACE);
+    const up = await syncUp(p, was ? { ...t, goalId: was.goalId } : t).catch((e: unknown): SyncResult => {
+      if (t.place?.required) throw e; // copying down would write over what was not saved
       p.log?.("goal/ could not be saved at the start of a turn", { goalId: t.goalId, error: msgOf(e) });
       return { notes: [], trashed: [], held: [], copies: [] };
     });
     const down = await syncDown(p, t);
-    notesFile(t.work, [...up.notes, ...down]);
+    notesFile(t.work, t.place ?? GOAL_PLACE, [...up.notes, ...down]);
     return up;
   });
 }
 export async function endOfTurn(p: GoalFolderPorts, t: GoalTurn): Promise<SyncResult> {
   return exclusive(t.work, async () => {
     const r = await syncUp(p, t);
-    notesFile(t.work, r.notes);
+    notesFile(t.work, t.place ?? GOAL_PLACE, r.notes);
     return r;
   });
 }
 
 /** The chat's turn lines for what a sync did: copies kept, and files moved to Trash with Undo. */
-export function turnLines(r: SyncResult): Array<Record<string, unknown>> {
+export function turnLines(r: SyncResult, shown = "goal/"): Array<Record<string, unknown>> {
   const out: Array<Record<string, unknown>> = [];
   if (r.copies.length > 0)
     out.push({
@@ -640,7 +787,7 @@ export function turnLines(r: SyncResult): Array<Record<string, unknown>> {
         .join(", ") + (r.trashed.length > 5 ? ` and ${r.trashed.length - 5} more` : "");
     out.push({
       state: "trashed",
-      text: `Moved ${r.trashed.length === 1 ? "a file" : `${r.trashed.length} files`} deleted in goal/ to Vyre's Trash: ${names}.`,
+      text: `Moved ${r.trashed.length === 1 ? "a file" : `${r.trashed.length} files`} deleted in ${shown} to Vyre's Trash: ${names}.`,
       fileIds: r.trashed.map((x) => x.fileId),
     });
   }
@@ -652,7 +799,7 @@ export function turnLines(r: SyncResult): Array<Record<string, unknown>> {
         .join(", ") + (r.held.length > 5 ? ` and ${r.held.length - 5} more` : "");
     out.push({
       state: "note",
-      text: `Moving ${r.held.length === 1 ? "a file" : `${r.held.length} files`} deleted in goal/ to Vyre's Trash waits for approval: ${names}.`,
+      text: `Moving ${r.held.length === 1 ? "a file" : `${r.held.length} files`} deleted in ${shown} to Vyre's Trash waits for approval: ${names}.`,
     });
     for (const x of r.held.slice(0, 10)) out.push({ state: "waiting", taskId: x.taskId });
   }
@@ -697,32 +844,65 @@ export function createGoalOf(
   };
 }
 
+/** What one turn syncs, or null when this chat has nothing to sync. */
+export type TurnPlace = (
+  spec: SessionSpec,
+  input: TurnInput,
+  work: string,
+) => Promise<Pick<GoalTurn, "goalId" | "folderId" | "place"> | null>;
+
 /**
- * An OpenSession whose terminal engines see the goal's folder as goal/ in their work folder: downloaded before the turn, saved after it (before the turn's "done" is passed on, so a turn is
+ * An OpenSession whose terminal engines see a Vyre folder in their work folder: downloaded before the turn, saved after it (before the turn's "done" is passed on, so a turn is
  * finished only when its files are in Vyre), and saved again if the turn ends any other way. A failure never holds a turn.
  */
-export function withGoalFolder(open: OpenSession, d: GoalFolderDeps): OpenSession {
-  const goalOf = createGoalOf(d);
+export function withSyncedFolder(
+  open: OpenSession,
+  d: GoalFolderDeps,
+  placeOf: TurnPlace,
+  ready?: (input: TurnInput) => Promise<void>,
+): OpenSession {
+  const noted = async (input: TurnInput): Promise<void> =>
+    ready?.(input).catch((e: unknown) =>
+      d.log?.("a turn's start could not be noted", { threadId: input.threadId, error: msgOf(e) }),
+    );
   return async (spec) => {
     const session = await open(spec);
-    if (spec.tools === "none" || !d.terminal(spec)) return session;
+    if (spec.tools === "none" || !d.terminal(spec)) {
+      if (!ready) return session;
+      // no folder is copied for this engine (Grok, or a turn with no tools): what waits for the folder is done as the turn starts
+      return Object.create(session, {
+        send: {
+          value: (input: TurnInput) =>
+            (async function* () {
+              await noted(input);
+              yield* session.send(input);
+            })(),
+          writable: true,
+          configurable: true,
+        },
+      }) as EngineSession;
+    }
     return Object.create(session, {
       send: {
         value: (input: TurnInput) =>
           (async function* () {
             let t: GoalTurn | null = null;
+            let at: Awaited<ReturnType<TurnPlace>> = null;
             try {
               const work = d.workOf(spec);
-              const goalId = work ? await goalOf(input.threadId, input.asker) : null;
-              if (work && goalId) {
-                t = { work, goalId, agentId: input.agent.id, asker: input.asker, turnId: input.turnId };
+              at = work ? await placeOf(spec, input, work) : null;
+              if (work && at) {
+                t = { work, ...at, agentId: input.agent.id, asker: input.asker, turnId: input.turnId };
                 say(input, await startOfTurn(d, t));
               }
             } catch (e) {
-              d.log?.("goal/ could not be set up for the engine", { threadId: input.threadId, error: msgOf(e) });
+              d.log?.("a folder could not be set up for the engine", { threadId: input.threadId, error: msgOf(e) });
+              if (at?.place?.required || codeOf(e) === FOLDER_UNOPENED) throw folderUnopened();
             }
+            // what the folder holds now is what the reply starts from
+            await noted(input);
             function say(i: TurnInput, r: SyncResult): void {
-              for (const data of turnLines(r))
+              for (const data of turnLines(r, t?.place?.shown))
                 d.say?.({ threadId: i.threadId, agentId: i.agent.id, asker: i.asker }, data);
             }
             let saved = false;
@@ -732,7 +912,7 @@ export function withGoalFolder(open: OpenSession, d: GoalFolderDeps): OpenSessio
               try {
                 say(input, await endOfTurn(d, t));
               } catch (e) {
-                d.log?.("goal/ could not be saved to Vyre", { threadId: input.threadId, error: msgOf(e) });
+                d.log?.("a folder could not be saved to Vyre", { threadId: input.threadId, error: msgOf(e) });
               }
             };
             try {
@@ -749,4 +929,13 @@ export function withGoalFolder(open: OpenSession, d: GoalFolderDeps): OpenSessio
       },
     }) as EngineSession;
   };
+}
+
+/** The goal's folder as goal/, for the chats that belong to a goal. */
+export function withGoalFolder(open: OpenSession, d: GoalFolderDeps): OpenSession {
+  const goalOf = createGoalOf(d);
+  return withSyncedFolder(open, d, async (_spec, input) => {
+    const goalId = await goalOf(input.threadId, input.asker);
+    return goalId ? { goalId } : null;
+  });
 }

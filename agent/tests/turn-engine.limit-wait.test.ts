@@ -122,7 +122,7 @@ for (const what of ["handed-over work", "a routine"] as const)
   test(`${what} a full plan refused goes on by itself`, async () => {
     const w = world((n, now) => (n === 1 ? [full(now + HOUR)] : ok));
     const s = w.start("host:a", what === "a routine" ? "chat" : "task");
-    s.engine.wake("T", "intake", what === "a routine" ? { about: "test", routine: true, from: "dana" } : { about: "test" });
+    s.engine.wake("T", "intake", what === "a routine" ? { about: "test", routine: true, from: "dana" } : { about: "test", from: "dana" });
     await s.engine.idle("T");
     assert.equal(w.queue.list("T")[0]!.state, "queued");
     await s.later(HOUR);
@@ -158,7 +158,7 @@ test("Stop ends work that waits: it does not start when the plan is free", async
 test("a wake that is made again by its own clock does not wait too, so it never runs twice", async () => {
   const w = world((n, now) => (n === 1 ? [full(now + HOUR)] : ok));
   const s = w.start("host:a");
-  s.engine.wake("T", "intake", { about: "test", ownClock: true });
+  s.engine.wake("T", "intake", { about: "test", from: "dana", ownClock: true });
   await s.engine.idle("T");
   assert.equal(w.queue.list("T")[0]!.state, "done");
   assert.equal(w.failed(s.engine)[0]!.waits, undefined);
@@ -264,7 +264,7 @@ test("another agent in the same chat goes on while one waits", async () => {
   s.engine.engage("T", { id: "books", mode: "listen" });
   say(s.engine);
   await s.engine.idle("T");
-  s.engine.wake("T", "books", { about: "test" });
+  s.engine.wake("T", "books", { about: "test", from: "dana" });
   await s.engine.idle("T");
   assert.equal(w.queue.list("T").find((r) => r.agentId === "books")!.state, "done");
   assert.equal(w.queue.list("T").find((r) => r.agentId === "intake")!.state, "queued");

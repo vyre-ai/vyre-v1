@@ -4,7 +4,7 @@ import { meta, setMeta } from "../projections.ts";
 import type { AgentsCtx } from "../projections.ts";
 import { FRESH_STUCK } from "../../../lib/agent-home.ts";
 import { visibleText } from "../../../lib/visible-text.ts";
-import { itemOnce, openItem } from "../item-once.ts";
+import { itemOnce, openItem } from "../../../lib/item-once.ts";
 import { failedOf } from "./erase.ts";
 
 type Row = Record<string, unknown>;

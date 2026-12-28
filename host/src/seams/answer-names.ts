@@ -9,6 +9,10 @@ import { idsIn } from "./text-source.ts";
 export interface Read {
   type: string;
   id: string | null;
+  /** Only this goal was opened: `type` and `id` stand in for it, and were not read themselves (answer-kept.ts, onlyOpened). */
+  goal?: string;
+  /** Everybody who could open that goal just before it was opened (goalOpeners, daemon/lands-on.ts). Not there: not known. */
+  openers?: readonly string[];
 }
 type Line = Record<string, unknown>;
 interface Lines {
@@ -278,7 +282,10 @@ export function givenTo(
   const its = opened && isLine(one) ? thing(one, opened.is) : undefined;
   if (opened && its) {
     const own = Object.fromEntries(Object.entries(one as Line).filter(([k]) => !opened.points?.includes(k)));
-    return { answer, reads: [its, ...rest({ ...answer, [opened.field]: own }).filter((r) => r.id !== its.id).map(asName)] };
+    // an admin's agent gets more of the activity than others who open the goal
+    const more = Array.isArray(answer["activity"]) && answer["activity"].some((a) => isLine(a) && a["data"] !== undefined);
+    const goal = cap === "goals.get" && !more ? (one as Line)["id"] : undefined;
+    return { answer, reads: [typeof goal === "string" ? { ...its, goal } : its, ...rest({ ...answer, [opened.field]: own }).filter((r) => r.id !== its.id).map(asName)] };
   }
 
   const search = Object.hasOwn(SEARCHES, cap) ? SEARCHES[cap] : undefined;

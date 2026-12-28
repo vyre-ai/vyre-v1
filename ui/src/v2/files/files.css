@@ -1,6 +1,7 @@
 /* Files, ported from prototypes/next-things/things.css (the Files part). The small pictures are in preview.css. */
 @import url("../share/share.css");
 @import url("../md.css");
+@import url("../composer.css");
 .v2-files{container-type:inline-size;position:relative;height:100%;overflow-y:auto;overflow-x:hidden;color:var(--ink);font:15px/1.45 var(--font);text-align:left;background:var(--main)}
 .v2-files *{box-sizing:border-box}
 .v2-files button{appearance:none;font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;text-align:inherit}
@@ -70,3 +71,24 @@
 @media (hover:none){.v2-files .dots{opacity:1}}
 /* A held finger is the right click here, so the browser does not select the name or open its own sheet. */
 @media (pointer:coarse){.v2-files [data-a=open]{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}}
+/* the chats of an open folder (folder-chats.ts) */
+.v2-files .fcsay{font-size:28px;line-height:1.3;font-weight:600;letter-spacing:-.02em;margin:6px 0 22px;text-wrap:balance}
+.v2-files button.fcc{display:block;width:100%;border:1px solid var(--line);border-radius:20px;padding:22px 24px;margin:0 0 14px;text-align:left}.v2-files button.fcc:hover{background:var(--hover)}
+.v2-files .fcc>span:first-child{display:flex;align-items:baseline;gap:12px}.v2-files .fcc b{flex:1;min-width:0;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.v2-files .fcc i{font-style:normal;font-size:13px;color:var(--ink3)}
+.v2-files .fcc em{display:block;font-style:normal;font-size:14px;color:var(--ink3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.v2-files .fcline{display:flex;margin-top:18px;border-bottom:2px solid var(--line)}
+.v2-files i.fcf{display:grid;place-items:center;flex:none;font-style:normal;color:var(--ink3)}
+.v2-files .fcfoot{position:sticky;bottom:0;background:var(--main);padding:12px 0 16px;margin-top:22px;z-index:2}.v2-files .col:has(>.fcfoot){padding-bottom:0}
+.v2-files .fcall{margin-top:16px}
+.v2-files .fchats .v-box{margin:0}
+.v2-files .fchats select{appearance:auto;font:500 14px var(--font);color:var(--ink2);background:none;border:0;height:32px;max-width:220px;cursor:pointer;margin-left:-6px}
+.v2-files .fcw{margin:-6px 0 10px;overflow-wrap:anywhere}.v2-files .fcw:empty{display:none}
+.v2-files .fcr span{flex:none;font-size:13px;color:var(--ink3);white-space:nowrap}
+.v2-files .fcn{margin:8px 4px 0}.v2-files .fcn:empty{display:none}
+.v2-files .fcl{margin:0 -10px}
+.v2-files button.fcr{display:flex;align-items:center;gap:14px;width:100%;min-height:44px;padding:10px;border-radius:12px;min-width:0}.v2-files button.fcr:hover{background:var(--hover)}
+.v2-files .fcr b{flex:none;max-width:60%;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.v2-files .fcr em{flex:1;min-width:0;font-size:14px;color:var(--ink3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.v2-files .fcl .mr{padding-left:10px}
+@media(max-width:560px){.v2-files button.fcr{display:grid;grid-template-columns:20px minmax(0,1fr);align-items:start;gap:0 12px}.v2-files .fcr .fcf{grid-row:span 3;margin-top:2px}.v2-files .fcr b,.v2-files .fcr em,.v2-files .fcr span{grid-column:2;max-width:100%}.v2-files .fcr span{white-space:normal}.v2-files .fcsay{font-size:24px}}
+.v2-files .fct{margin:2px 10px 10px 44px;font-size:14px}.v2-files .fct p{margin:0 0 10px;color:var(--ink2)}.v2-files .fct button{margin-right:14px}.v2-files .fct button.pw{padding:8px 14px;border-radius:12px;background:var(--act);color:var(--act-ink);font-weight:600}.v2-files .fct button.pw[disabled]{opacity:.6}@media(max-width:560px){.v2-files .fct{margin-left:42px}}

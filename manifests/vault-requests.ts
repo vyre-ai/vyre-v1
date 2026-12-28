@@ -77,6 +77,8 @@ const keptInRow = t.obj({
   usable: t.bool(),
 });
 
+const savedLogin = t.obj({ itemId: id.vaultItem, handle: id.handle, site: t.str(), user: t.str(), fields: t.arr(fieldKey) });
+
 export default defineManifest({
   id: "vault-requests",
   title: "Vault requests",
@@ -192,6 +194,39 @@ export default defineManifest({
         tool: "vault",
         offline: "online",
         errors: ["permission.no_grant", "validation.precondition_failed"],
+      },
+    ),
+    // the call names the letter and never holds a password (lead, 27 Dec 2026): the server reads the letter and saves into the person's own Vault. `login` is one the letter does not say plainly: the person presses for it.
+    write(
+      "vault.letter_logins.save",
+      "Save the logins written in a letter into the person's own Vault, each for its own site. Call it when they ask to save them; never copy a password yourself. What is not plain comes back as unclear, with a number: work out its site and user name from the letter and call again with login",
+      {
+        ...V,
+        gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
+        in: {
+          messageId: t.id("eml"),
+          login: t.opt(
+            t.obj({
+              n: t.int({ minimum: 1, maximum: 50, description: "Its number in unclear" }),
+              site: t.str({ maxLength: 253, examples: ["crm.example.com"] }),
+              user: t.str({ maxLength: 200, examples: ["dana@example.com"] }),
+            }),
+          ),
+        },
+        out: {
+          saved: t.arr(savedLogin),
+          already: t.arr(t.obj({ site: t.str(), user: t.str() }), {
+            description: "Not saved: the Vault has one of that name and it is left as it is. Its password may be another than the one in the letter; tell the person",
+          }),
+          unclear: t.arr(
+            t.obj({ n: t.int(), site: t.opt(t.str()), user: t.opt(t.str()), byHand: t.opt(t.bool({ description: "The password itself is not plain: the person adds this one themselves" })) }),
+          ),
+        },
+        emits: [],
+        audit: "always",
+        tool: "vault",
+        offline: "online",
+        errors: ["permission.no_grant", "validation.not_found", "validation.bad_input"],
       },
     ),
     write("vault.requests.decline", "Decline a key request with a note", {

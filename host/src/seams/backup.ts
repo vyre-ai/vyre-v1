@@ -38,6 +38,7 @@ export interface ApplyResult {
 
 export interface BackupSource {
   head(): Promise<{ seq: number; hash: string }>;
+  fits(): Promise<boolean>;
   snapshot(): Promise<SpaceSnapshot>;
   tombstones(): Promise<Tombstone[]>;
   restore(
@@ -104,6 +105,8 @@ export interface BackupHostDeps {
   secrets?: () => string[];
   /** the host's backups folder as the server sees it (VYRE_BACKUP_DIR); an absolute path outside the Space folder, or none */
   backupDir?: string | undefined;
+  /** bytes of memory this server can still take; tests set it */
+  freeMemory?: () => number;
 }
 
 function walk(dir: string, rel = ""): string[] {
@@ -120,6 +123,34 @@ function walk(dir: string, rel = ""): string[] {
     else if (n.isFile()) out.push(r);
   }
   return out;
+}
+
+/** A snapshot becomes one piece of text a third longer, and JavaScript holds no text over 536 million letters. */
+const MAX_IN_MEMORY = 380_000_000;
+/** What making a backup and reading it back takes in memory for each byte of the Space: 9.4 measured with 100, 300 and 390 MB on node 24. */
+const MEMORY_PER_BYTE = 10;
+
+/** What this server can still take: the machine's free memory, or what is left under the container's own limit when that is less. */
+function freeMemory(): number {
+  const limit = process.constrainedMemory();
+  return Math.min(os.freemem(), limit > 0 ? limit - process.memoryUsage.rss() : Infinity);
+}
+
+/** The bytes of the databases (what they have not written back yet too) and the blobs, counted until it is past `enough`: a big Space is not walked whole. */
+function sizeUpTo(root: string, enough: number): number {
+  let n = 0;
+  for (const name of DB_FILES)
+    for (const end of ["", "-wal"]) n += fs.statSync(path.join(root, name + end), { throwIfNoEntry: false })?.size ?? 0;
+  const dirs = [path.join(root, "blobs")];
+  for (let dir = dirs.pop(); dir !== undefined && n <= enough; dir = dirs.pop()) {
+    if (!fs.existsSync(dir)) continue;
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (n > enough) break;
+      if (e.isDirectory()) dirs.push(path.join(dir, e.name));
+      else n += fs.statSync(path.join(dir, e.name), { throwIfNoEntry: false })?.size ?? 0;
+    }
+  }
+  return n;
 }
 
 /** A path an archive entry may name: relative, no climbing out. */
@@ -184,6 +215,10 @@ export function createBackupHost(deps: BackupHostDeps): BackupHostSeam {
     ...(dir && path.isAbsolute(dir) && !inside ? { defaultTarget: { kind: "local" as const, path: dir } } : {}),
     source: {
       head: () => deps.log.currentHead(),
+      fits: () => {
+        const most = Math.min(MAX_IN_MEMORY, (deps.freeMemory ?? freeMemory)() / MEMORY_PER_BYTE);
+        return Promise.resolve(sizeUpTo(deps.root, most) <= most);
+      },
       snapshot,
       async tombstones() {
         const r = (await deps.system("governance.tombstones.list", { limit: 500 })) as {

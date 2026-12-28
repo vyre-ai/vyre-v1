@@ -14,6 +14,7 @@ export const handlers: Handlers<HandlerCtx> = {
   "vault.connect_card.options": async (ctx) => { throw new VyreErr(notImplemented("vault.connect_card.options", ctx.trace)); },
   "vault.connect_card.reopen": async (ctx) => { throw new VyreErr(notImplemented("vault.connect_card.reopen", ctx.trace)); },
   "vault.connect_card.submit": async (ctx) => { throw new VyreErr(notImplemented("vault.connect_card.submit", ctx.trace)); },
+  "vault.letter_logins.save": async (ctx) => { throw new VyreErr(notImplemented("vault.letter_logins.save", ctx.trace)); },
   "vault.request": async (ctx) => { throw new VyreErr(notImplemented("vault.request", ctx.trace)); },
   "vault.requests.cancel": async (ctx) => { throw new VyreErr(notImplemented("vault.requests.cancel", ctx.trace)); },
   "vault.requests.decline": async (ctx) => { throw new VyreErr(notImplemented("vault.requests.decline", ctx.trace)); },

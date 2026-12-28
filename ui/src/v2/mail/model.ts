@@ -6,7 +6,7 @@ import { castName } from '../cast.ts';
 import { safeHref, stripBidi } from "../esc.ts";
 import { faceSvg } from "../faces/draw.ts";
 import type { SurfaceAction, SurfaceData, SurfaceTarget } from "../surface.ts";
-import type { Answered, DayAsk, DayEvent, DayOverview, Draft, Found, MailOverview, Msg, Need, Person, SendResult, TextsOverview } from "./queries.ts";
+import type { Answered, DayAsk, DayEvent, DayOverview, Draft, Found, FoundLetter, Letter, MailOverview, Msg, Need, Person, SendResult, TextsOverview } from "./queries.ts";
 
 import { UNDO_MS, VIEWS, asView, cap, linksOf, mailFrameDoc, newCmp, MAIL_FRAME_CSP, MAIL_FRAME_CSP_PICTURES } from "./parts.ts";
 import type { Cmp, Host, Sent, State, ViewName } from "./parts.ts";
@@ -17,6 +17,8 @@ export type { Host, State, ViewName };
 
 
 export interface Model {
+  /** The subject of a letter in any of the lists, for the window's path. */
+  subjectOf(id: string): string;
   state: State;
   ready: Promise<void>;
   html(): string;
@@ -31,7 +33,7 @@ export interface Model {
   waiting(): { mail: number; texts: number; day: number; total: number };
 }
 
-export function createModel(host: Host, init: { view?: string; start?: string[] | undefined; theme?: "light" | "dark" }): Model {
+export function createModel(host: Host, init: { view?: string; start?: string[] | undefined; theme?: "light" | "dark"; id?: string | undefined }): Model {
   const now = host.now;
   const later = host.later;
   const t = init.start ?? [];
@@ -44,7 +46,7 @@ export function createModel(host: Host, init: { view?: string; start?: string[] 
 
   const s: State = {
     view: hostView, hostView, f: null, tf: null, open: null, aopen: null, sent: {}, drafts: {}, edit: {}, note: {}, heart: {}, chan: {}, more: false, tmore: false, filed: false, tfiled: false,
-    rules: false, ropen: null, tnum: "0142", tnumOpen: false, cmp: newCmp(), dadd: null, undone: {}, person: null, images: {}, plain: {}, reveal: null, noscroll: false, error: null,
+    rules: false, ropen: null, tnum: "0142", tnumOpen: false, cmp: newCmp(), dadd: null, undone: {}, person: null, lopen: null, one: null, olderFailed: false, letters: {}, images: {}, plain: {}, reveal: null, noscroll: false, error: null,
   };
   const changed = (): void => { host.changed(); };
   /** The last thing the shell threw from a callback; a surface does not stop for the shell's mistakes, and a test can read it. */
@@ -104,7 +106,17 @@ export function createModel(host: Host, init: { view?: string; start?: string[] 
     tell();
     changed();
   };
-  const ready = load();
+  /** A press on a search result opens Mail on one letter (its id), shown above the list. */
+  const loadOne = async (id: string): Promise<void> => {
+    s.one = "loading";
+    try {
+      s.one = ((await host.data.get("mail.one", { id })) as FoundLetter | null) ?? "failed";
+    } catch {
+      s.one = "failed";
+    }
+    changed();
+  };
+  const ready = init.id?.startsWith("eml_") ? Promise.all([load(), loadOne(init.id)]).then(() => {}) : load();
 
   const html = (): string => createViews({ s, mail, texts, day, theme, now, agent: mail?.agent ?? texts?.agent ?? null }).html();
 
@@ -189,6 +201,39 @@ export function createModel(host: Host, init: { view?: string; start?: string[] 
       case "clear": s.f = null; s.tf = null; break;
       case "rules": s.rules = !s.rules; break;
       case "topen": s.open = s.open === id ? null : id; if (s.open) s.reveal = ".nr.open"; break;
+      case "lopen": {
+        s.lopen = s.lopen === id ? null : id;
+        if (!s.lopen) break;
+        s.reveal = ".lt.open";
+        if (Array.isArray(s.letters[id])) break;
+        s.letters[id] = "loading"; changed();
+        try {
+          const got = (await host.data.get("mail.letters", { id })) as Msg[] | null;
+          if (!got) throw new Error("not read");
+          s.letters[id] = got;
+          const x = mail?.letters?.find((l) => l.id === id);
+          if (x?.unread) { await host.data.act("mail.read", { id }); x.unread = false; }
+        } catch {
+          // the row stays, not read, and says so; a second press tries again
+          if (!Array.isArray(s.letters[id])) s.letters[id] = "failed";
+        }
+        break;
+      }
+      case "older": {
+        if (!mail?.older) break;
+        s.olderFailed = false;
+        try {
+          const more = (await host.data.get("mail.older", { cursor: mail.older })) as { letters: Letter[]; older?: string } | null;
+          if (!more) throw new Error("not read");
+          const have = new Set([...mail.needs, ...(mail.letters ?? [])].map((x) => x.id));
+          mail.letters = [...(mail.letters ?? []), ...more.letters.filter((x) => !have.has(x.id))];
+          if (more.older) mail.older = more.older; else delete mail.older;
+        } catch {
+          // the press stays where it was, to be pressed again
+          s.olderFailed = true;
+        }
+        break;
+      }
       case "aopen": s.aopen = s.aopen === id ? null : id; if (s.aopen) s.reveal = ".ar.open"; break;
       case "more": if (s.view === "texts") s.tmore = true; else s.more = true; break;
       case "filed": if (s.view === "texts") s.tfiled = !s.tfiled; else s.filed = !s.filed; break;
@@ -329,6 +374,7 @@ export function createModel(host: Host, init: { view?: string; start?: string[] 
 
   return {
     state: s, ready, html,
+    subjectOf: (id) => [...needs(), ...tneeds(), ...(mail?.letters ?? [])].find((l) => l.id === id)?.subj ?? "",
     press: (a, d) => track(press(a, d)), type, say, hint, setView,
     setTheme: (x) => { theme = x; changed(); },
     settle: async () => { await ready; while (pending.size) await Promise.allSettled([...pending]); },

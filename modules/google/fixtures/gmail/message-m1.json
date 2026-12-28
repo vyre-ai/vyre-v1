@@ -69,6 +69,11 @@
         }
       },
       {
+        "mimeType": "text/plain",
+        "filename": "note.txt",
+        "body": { "size": 4, "data": "bm90ZQ" }
+      },
+      {
         "mimeType": "application/zip",
         "filename": "huge.zip",
         "body": {

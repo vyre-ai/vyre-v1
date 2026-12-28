@@ -176,3 +176,28 @@ test("a profile that is longer than what is shown says so, and where the rest is
   assert.match(profileSection(p(13), who), /More is known than is shown here: memory_search finds it\./);
   assert.doesNotMatch(profileSection(p(12), who), /More is known/);
 });
+
+test("a plain Claude or ChatGPT chat is not told to be the Assistant underneath", async () => {
+  const identity = async (plain: boolean): Promise<string> => {
+    const call = async (cap: string): Promise<unknown> => {
+      if (cap === "threads.get") return { thread: { kind: "chat", members: [], agents: [{ agentId: "agt_1", ...(plain ? { plain } : {}) }] } };
+      if (cap === "agents.get") return { agent: { name: "Juno", role: "Keeps Dana's week in order." } };
+      throw new Error("off");
+    };
+    const input = {
+      threadId: "thr_1",
+      turnId: "trn_1",
+      agent: { id: "agt_1", mode: "lead" },
+      trigger: null,
+      history: [],
+      listeners: [],
+      asker: "usr_dana",
+    } as unknown as TurnInput;
+    const built = await createContextBuilder({ call, now: () => 0 }).build(input);
+    return built.sections.find((s) => s.id === "identity")!.text;
+  };
+  assert.match(await identity(false), /You are Juno .*Keeps Dana's week/);
+  const plain = await identity(true);
+  assert.doesNotMatch(plain, /Juno|Keeps Dana|agentId/);
+  assert.match(plain, /answer as yourself[\s\S]*artifact_publish/);
+});

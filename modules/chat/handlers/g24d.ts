@@ -44,6 +44,7 @@ import {
 } from "../projections.ts";
 import type { ChatCtx, Db, PlanStep, ThreadRec } from "../projections.ts";
 import { mayRecall } from "./history.ts";
+import { withoutKeys } from "./pasted.ts";
 import { deliver } from "./post.ts";
 import { beingMade } from "./continue.ts";
 import { handedTo, inTurn, leftSince, takeOut } from "./handed.ts";
@@ -868,14 +869,22 @@ export async function planReject(
   input: { threadId: string; planId: string; note?: string; idempotencyKey?: string },
 ) {
   ensure(ctx.db);
-  const { t, plan } = planOf(ctx, input.threadId, input.planId);
+  const open = () => {
+    const now = planOf(ctx, input.threadId, input.planId);
+    if (now.plan.state !== "proposed" && now.plan.state !== "rejected")
+      raise(ctx, "validation.bad_input", ALREADY_DECIDED, { reason: "closed", state: now.plan.state });
+    return now;
+  };
+  planOf(ctx, input.threadId, input.planId);
   if (ctx.principal.kind !== "person") raise(ctx, "validation.bad_input", "A person sends a plan back, not an agent.");
-  if (plan.state === "rejected") return { ok: true };
-  if (plan.state !== "proposed")
-    raise(ctx, "validation.bad_input", ALREADY_DECIDED, { reason: "closed", state: plan.state });
-  const note = input.note?.trim() || undefined;
-  if (note !== undefined && note.length > 4_000)
+  if (open().plan.state === "rejected") return { ok: true };
+  const typed = input.note?.trim() || undefined;
+  if (typed !== undefined && typed.length > 4_000)
     raise(ctx, "validation.bad_input", "A note can be at most 4000 characters.");
+  const note = typed === undefined ? undefined : await withoutKeys(ctx, typed);
+  // it may have been decided while a key was being kept
+  const { t, plan } = open();
+  if (plan.state === "rejected") return { ok: true };
   const by = askerOf(ctx);
   const now = ctx.now();
   // Plan mode stays on: the thread row is not touched, and the note rides in the answer the wake carries back to the agent.
@@ -1326,10 +1335,13 @@ export async function helperSteer(ctx: ChatCtx, input: { threadId: string; body:
     raise(ctx, "validation.precondition_failed", "Only someone in the chat this helper works in can message it.");
   if (t.closedAt !== undefined)
     raise(ctx, "validation.precondition_failed", "This helper has finished. Ask in the chat that started it.");
-  const body = input.body.trim();
-  if (body === "" || body.length > 20_000) raise(ctx, "validation.bad_input", "Write what to ask it.");
+  const typed = input.body.trim();
+  if (typed === "" || typed.length > 20_000) raise(ctx, "validation.bad_input", "Write what to ask it.");
   const lead = agentsOf(ctx.db, t.id)[0];
   if (!lead) raise(ctx, "validation.precondition_failed", "This helper has no agent to ask.");
+  const body = await withoutKeys(ctx, typed);
+  if (threadBy(ctx.db, t.id)?.closedAt !== undefined)
+    raise(ctx, "validation.precondition_failed", "This helper has finished. Ask in the chat that started it.");
   const m = together(ctx, () => {
     const m = insertMessage(ctx, t.id, { author: asker, kind: "text", body });
     deliver(ctx, t, m, [{ kind: "agent", id: lead.agentId }], { kind: "person", id: asker }, { notify: false });
@@ -1729,8 +1741,7 @@ export async function handoff(
   };
   const before = once.made();
   if (before) return answer(before);
-  const note = input.note.trim();
-  if (note === "" || note.length > 100_000) raise(ctx, "validation.bad_input", "Say what the other agent should do.");
+  if (input.note.trim() === "" || input.note.trim().length > 100_000) raise(ctx, "validation.bad_input", "Say what the other agent should do.");
   const list = agentsOf(ctx.db, source.id);
   const fromAgentId =
     ctx.principal.kind === "agent" ? ctx.principal.id : (list.find((a) => a.mode === "lead") ?? list[0])?.agentId;
@@ -1762,6 +1773,9 @@ export async function handoff(
       { limit, depth },
     );
 
+  // the call it makes for itself carries the clean words too, and is kept under them
+  const clean = { ...input, note: (await withoutKeys(ctx, input.note)).trim() };
+  const { note } = clean;
   const asker = askerOf(ctx);
   // the thread hangs off the message the work was handed over at, so the agent it goes to reads what it was handed
   const at = lastMessage(ctx.db, source.id);
@@ -1807,7 +1821,7 @@ export async function handoff(
       }),
     );
   const base = `${input.idempotencyKey ?? globalThis.crypto.randomUUID()}:thread`;
-  const madeUnder = (key: string) => callKey<{ threadId: string }>(ctx, "chat.handoff", { ...input, idempotencyKey: key }).made()?.threadId;
+  const madeUnder = (key: string) => callKey<{ threadId: string }>(ctx, "chat.handoff", { ...clean, idempotencyKey: key }).made()?.threadId;
   // nobody else to let in is one step, unless a try for more people stopped half way: its thread is still there
   if (!ctx.call || (others.length === 0 && madeUnder(base) === undefined)) return answer(together(ctx, () => once.made() ?? post(make(others))));
 
@@ -1827,7 +1841,7 @@ export async function handoff(
       key = `${base}:${n}`;
       id = madeUnder(key);
     }
-    id ??= ((await ctx.call!("chat.handoff", { ...input, idempotencyKey: key })) as Awaited<ReturnType<typeof handoff>>).thread.threadId as string;
+    id ??= ((await ctx.call!("chat.handoff", { ...clean, idempotencyKey: key })) as Awaited<ReturnType<typeof handoff>>).thread.threadId as string;
     beingMade.add(id);
     try {
       await seatOrTakeBack(ctx, id, active);

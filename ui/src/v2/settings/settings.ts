@@ -2,6 +2,7 @@ import { CastName } from '../cast.ts';
 import type { Surface, SurfaceCtx } from "../surface.ts";
 import { makePartsIcons } from "./parts-icons.ts";
 import { makePartsPages } from "./parts-pages.ts";
+import { waySayer } from "../shell/path-say.ts";
 import { olderLine, openOld, type OlderId } from "../older.ts";
 import { makePeople } from "./people.ts";
 import { makeRoles } from "./roles.ts";
@@ -68,6 +69,7 @@ export function mountSettings(el: Dyn, ctx0: SurfaceCtx): Surface {
   const fileWaiting = (): void => void ctx.data.act('settings.file-waiting', {}).catch((e: unknown) => globalThis.reportError?.(e));
   let idemN = 0; const idem = (): string => 'set-' + clock.now() + '-' + (idemN++);
   const opts: Dyn = {};
+  const sayWay = waySayer((a) => ctx.onAction(a));
   const sync = () => { opts.view = 'settings'; opts.theme = ctx.theme; const asked = ctx.view === 'team' || ctx.view === 'members' ? 'members' : ctx.view === 'general' ? 'general' : ''; opts.start = asked && !(ctx.start || []).some((t: Dyn) => String(t).startsWith('page=')) ? [...(ctx.start || []), 'page=' + asked] : ctx.start || []; opts.onAction = (a: Dyn) => ctx.onAction(a); opts.onOpen = (o: Dyn) => ctx.onOpen(o); };
   sync();
   const on = (type: string, fn: (e: Dyn) => void) => el.addEventListener(type, fn, { signal: ac.signal });
@@ -112,6 +114,7 @@ const choice = (a: Dyn, id: Dyn, ic: Dyn, t: Dyn, s: Dyn) => `<button class="vg-
 /* ---------- pages, as sentences ---------- */
 const PARTNAME: Record<string, Dyn> = { servers: 'servers', storage: 'storage', integrations: 'services', ai: 'AI models', members: 'people', permissions: 'permissions', audit: 'the audit log', profile: 'your profile', notifications: 'notifications', security: 'sign-in', general: SPACE };
 const PART: Record<string, Dyn> = { profile: 'profile', preferences: 'profile', notifications: 'notifications', security: 'security', general: 'general', members: 'members', ai: 'ai', servers: 'servers', storage: 'storage', integrations: 'integrations', permissions: 'permissions', audit: 'audit' };
+const PAGE_NAME: Record<string, string> = { servers: 'Computers', storage: 'Storage and backup', integrations: 'Email and texts', ai: 'AI accounts', members: 'Team', permissions: 'Approvals', audit: 'Audit log', general: 'General', profile: 'Profile', notifications: 'Notifications', security: 'Sign-in' };
 const lcFirst = (t: Dyn) => t.charAt(0).toLowerCase() + t.slice(1);
 const L = (html: Dyn, cls = '') => `<p class="vs-l${cls ? ' ' + cls : ''}">${html}</p>`;
 const pw = (text: Dyn, a: Dyn, attrs = '', cls = '') => `<button class="vs-w${cls ? ' ' + cls : ''}" data-a="${a}" ${attrs}>${text}</button>`;
@@ -142,6 +145,7 @@ function panel(part: Dyn) {
   return `<div class="vs-panel" data-panel="${part}">${pg.body}<div class="vs-done"><button class="vs-w q" data-a="closepart">Done</button></div></div>`;
 }
 function render(el: Dyn, opts: Dyn) {
+  sayWay(S.part && Object.hasOwn(PAGE_NAME, S.part) ? [{ id: S.part, name: PAGE_NAME[S.part]! }] : []);
   const sc = el.scrollTop;
   el.classList.toggle('has-part', !!S.part);
   const sv = svr(), names = sv.map((x: Dyn) => w(x.n, 'servers', x.id));
@@ -438,11 +442,15 @@ api = {
   update: () => { const was = lastKey.v; lastKey.v = (opts.start || []).join(','); el.classList.toggle("dark", opts.theme === "dark"); el.setAttribute("data-theme", opts.theme === "dark" ? "dark" : "light"); if (lastKey.v !== was) { applyStart(opts); } render(el, opts); },
   say: (text: Dyn) => { const r = plan(text); if (!r) return false; r.run(); return true; },
   hint: () => (S.nt && S.nt.hint ? 'Say what is urgent, like anything from Tidewater' : 'Ask or change Settings'),
+  closePart: () => el.querySelector('[data-a="closepart"]')?.click(),
+  // the page the address names ("" for the list); it says nothing back, the address already has it
+  part: (id: string) => { const next = Object.hasOwn(PAGE_NAME, id) ? id : null; if (next === (S.part || null)) return; S.part = next; S.page = next || 'home'; S.menu = null; S.conf = null; render(el, opts); if (next) reveal(el); },
   setAway: (on: Dyn, since: Dyn) => { S.nt.away = !!on; S.nt.since = on ? (since || S.nt.since || hhmm()) : ''; render(el, opts); },
 };
   };
   Promise.all([ask('settings.load'), ask('settings.providers'), ask('settings.people'), ask('settings.roles'), ask('settings.checkpoint'), ask('settings.projects'), ask('session.me'), ask('settings.tools'), ask('settings.license'), ask('session.space'), ask('settings.agents'), ask('settings.away'), mayShareKey(ctx.data, 'settings.may-share')]).then(([load, providers, people, roles, checkpoint, projects, me, tools, license, space, agents, away, may]) => {
     if (!gone) run(applyOverlay(cleanDeep(load ?? emptySettings()), cleanDeep({ me, providers, people, roles, checkpoint, projects, tools, license, space, agents, away })), may);
+    if (!gone && api && ctx.id) api.part(ctx.id);
   });
-  return { update(c) { ctx = { ...ctx, ...c } as SurfaceCtx; sync(); if (api) api.update(); }, say: (t) => !!api && api.say(t), hint: () => (api ? api.hint() : 'Ask or change Settings'), unmount() { gone = true; ac.abort(); el.innerHTML = ''; el.classList.remove('v2', 'v2-settings'); } };
+  return { way: (id) => { if (!id && api) api.closePart(); }, update(c) { ctx = { ...ctx, ...c } as SurfaceCtx; sync(); if (api) { api.update(); if (typeof c.id === 'string') api.part(c.id); } }, say: (t) => !!api && api.say(t), hint: () => (api ? api.hint() : 'Ask or change Settings'), unmount() { gone = true; ac.abort(); el.innerHTML = ''; el.classList.remove('v2', 'v2-settings'); } };
 }

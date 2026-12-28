@@ -13,6 +13,9 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
   let ctx = ctx0;
   let cur = make(el, ctx);
   return {
+    way(id) {
+      cur.way?.(id);
+    },
     update(c) {
       const was = kindOf(ctx.view);
       ctx = { ...ctx, ...c } as SurfaceCtx;

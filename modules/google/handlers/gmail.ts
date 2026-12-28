@@ -622,7 +622,8 @@ interface Walked {
   text?: string;
   html?: string;
   reaction?: string;
-  files: { name: string; mime: string; size: number; attachmentId: string }[];
+  /** A small file comes inside the message as data; a larger one only as an id to fetch. */
+  files: { name: string; mime: string; size: number; attachmentId?: string; data?: string }[];
   pending: Pending[];
 }
 /**
@@ -637,8 +638,14 @@ function walk(p: Record<string, unknown>, out: Walked): void {
   const later = text(body.attachmentId);
   const kind =
     mime === "text/plain" ? "text" : mime === "text/html" ? "html" : mime === REACTION_TYPE ? "reaction" : null;
-  if (name && later)
-    out.files.push({ name, mime: mime || "application/octet-stream", size: int(body.size) ?? 0, attachmentId: later });
+  const data = text(body.data);
+  if (name && (later || data))
+    out.files.push({
+      name,
+      mime: mime || "application/octet-stream",
+      size: int(body.size) ?? 0,
+      ...(later ? { attachmentId: later } : { data: data! }),
+    });
   else if (kind && out[kind] === undefined && !out.pending.some((x) => x.kind === kind)) {
     const v = body.data !== undefined ? decode(body.data, charset) : undefined;
     if (v !== undefined) out[kind] = v;
@@ -687,7 +694,12 @@ export async function toIngest(
   for (const f of walked.files) {
     if (f.size > ATTACHMENT_MAX) continue;
     try {
-      const saved = await getAttachment(ctx, { ...act, messageId: m.id, attachmentId: f.attachmentId });
+      let saved: { blobId: string; size: number };
+      if (f.attachmentId) saved = await getAttachment(ctx, { ...act, messageId: m.id, attachmentId: f.attachmentId });
+      else {
+        const bytes = Buffer.from(f.data!, "base64url");
+        saved = { blobId: await needHost(ctx).putBlob(ctx, bytes, f.mime), size: bytes.byteLength };
+      }
       attachments.push({ name: f.name, mime: f.mime, size: saved.size, blobId: saved.blobId });
     } catch (e) {
       ctx.log.warn("google attachment skipped", { messageId: m.id, code: codeOf(e) });

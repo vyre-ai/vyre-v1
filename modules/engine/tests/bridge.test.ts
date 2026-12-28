@@ -43,6 +43,8 @@ function setup(opts: {
   agentModel?: string;
   log?: { warn(m: string, a?: Record<string, unknown>): void };
   stream?: (e: StreamEvent) => void;
+  now?: () => number;
+  soFar?: Parameters<typeof createBridge>[0]["soFar"];
   addressAsker?: (threadId: string, agentId: string) => boolean;
   refuse?: (p: AgentPost) => boolean;
   /** An agent is written down as working on a person's task (tasks.agent_on_it). */
@@ -125,6 +127,8 @@ function setup(opts: {
     ...(opts.db ? { db: opts.db } : {}),
     ...(opts.log ? { log: opts.log } : {}),
     ...(opts.stream ? { stream: opts.stream } : {}),
+    ...(opts.now ? { now: opts.now } : {}),
+    ...(opts.soFar ? { soFar: opts.soFar } : {}),
     ...(opts.addressAsker ? { addressAsker: opts.addressAsker } : {}),
     ...(opts.screenWords ? { screenWords: opts.screenWords } : {}),
     ...(opts.mark
@@ -1960,4 +1964,64 @@ test("an automation's words copied when the thread first opens are the automatio
   s.chat.find((r) => r.messageId === "msg_old1")!.body = "4 lines";
   await s.bridge.onEvent(s.ctx, { name: "message.edited", payload: { messageId: "msg_old1", threadId: T } });
   assert.equal(s.h.rows("SELECT body FROM engine_messages WHERE id = ?", "msg_old1")[0]?.["body"], "4 lines");
+});
+
+test("a chat opened while the agent works: the person who asked gets the thinking, the steps with what they touched and how long it runs; anyone else gets the plain steps and no thinking", async () => {
+  const { coalesceLive } = await import("../live-coalesce.ts");
+  let clock = 5_000;
+  const line = coalesceLive(() => undefined, { now: () => clock });
+  const mid: Record<string, ReturnType<Bridge["liveTurns"]>> = {};
+  let b: Bridge | null = null;
+  const s = setup({
+    now: () => clock,
+    soFar: line.soFar,
+    stream: (e) => {
+      if (e.kind !== "sub") line(e);
+      if (e.kind === "step" && e.phase === "input" && b) {
+        clock += 3_000;
+        for (const who of ["usr_dana", "usr_other"]) mid[who] = b.liveTurns(T, who);
+        mid["nobody"] = b.liveTurns(T);
+      }
+    },
+    script: [
+      { type: "thinking", text: "Look at the price first." },
+      { type: "block", kind: "tool_call", payload: { id: "t1", name: "Read" } },
+      { type: "block", kind: "tool_input", payload: { id: "t1", detail: "secret/prices.md" } },
+      { type: "block", kind: "tool_result", payload: { id: "t1", ok: true } },
+      { type: "text", text: "Done." },
+      { type: "done" },
+    ],
+  });
+  b = s.bridge;
+  await s.say("go");
+  const mine = mid["usr_dana"]![0]!;
+  assert.deepEqual(mine.thoughts?.map((x) => x.text), ["Look at the price first."]);
+  assert.match(JSON.stringify(mine.steps), /prices\.md/);
+  assert.equal(mine.steps?.[0]?.state, "running");
+  assert.ok((mine.elapsed ?? 0) >= 3_000);
+  for (const who of ["usr_other", "nobody"]) {
+    const other = mid[who]![0]!;
+    assert.equal(other.thoughts, undefined, who);
+    assert.equal(other.steps?.length, 1, who);
+    assert.doesNotMatch(JSON.stringify(other.steps), /prices/, who);
+  }
+});
+
+test("a reply that is private for now shows its words after a reload to the person who asked, and to nobody else", async () => {
+  const { noteRead, clearReads } = await import("../../../host/src/seams/answer-reads.ts");
+  const mid: string[][] = [];
+  let b: Bridge | null = null;
+  const s = setup({
+    stream: (e) => {
+      if (e.kind === "delta" && b) mid.push([undefined, "usr_other", "usr_dana"].map((who) => b!.liveTurns(T, who)[0]!.text));
+    },
+    script: (i) => {
+      noteRead({ thread: i.threadId, agent: i.agent.id, asker: i.asker, resource: { type: "record", id: "rec_1" } });
+      return [{ type: "text", text: "The deal is at 310k." }, { type: "done" }];
+    },
+  });
+  b = s.bridge;
+  await s.say("where is the deal?");
+  clearReads(T, LEAD, "usr_dana");
+  assert.deepEqual(mid[0], ["", "", "The deal is at 310k."]);
 });

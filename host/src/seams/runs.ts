@@ -14,7 +14,7 @@ import { stableJson } from "../../../lib/stuck-rule.ts";
 import { definitionHash } from "../../../lib/grants.ts";
 import { clampRetry, failureResult } from "../../../lib/step-failure.ts";
 import type { StepOnError } from "../../../lib/step-failure.ts";
-import { codeForReason } from "../routes/errors.ts";
+import { codeForReason, isKeptForRestart, keptForRestart } from "../routes/errors.ts";
 
 type Row = Record<string, unknown>;
 interface Branch {
@@ -370,6 +370,9 @@ export function createRunsHost(d: {
   const inflight = new Set<Promise<void>>();
   const later = new Map<string, ReturnType<typeof setTimeout>>(); // a retry whose time has not come
   let active = 0;
+  let closing = false; // the server is stopping: nothing new begins, what waits is taken up by the next start (recover)
+  let closed: Promise<void> | undefined;
+  let gone = false; // the rest of the server closes now: whatever a step still says is not its own answer
   const due = (result: unknown): number | undefined => {
     if (!result || typeof result !== "object") return undefined;
     const at = (result as { retryAt?: unknown }).retryAt;
@@ -388,7 +391,7 @@ export function createRunsHost(d: {
     later.set(runId, timer);
   };
   const pump = (): void => {
-    while (active < max && waiting.length > 0) {
+    while (!closing && active < max && waiting.length > 0) {
       const id = waiting.shift()!;
       active += 1;
       const p: Promise<void> = drive(id)
@@ -424,6 +427,7 @@ export function createRunsHost(d: {
     }
   };
   function enqueue(runId: string): void {
+    if (closing) return;
     if (known.has(runId)) {
       again.add(runId);
       return;
@@ -505,7 +509,7 @@ export function createRunsHost(d: {
 
   async function resolve(run: {
     id: string;
-  }): Promise<{ plan: PlanStep[]; exec: (step: PlanStep, call: never) => Promise<StepResult> } | undefined> {
+  }): Promise<{ plan: PlanStep[]; exec: (step: PlanStep, call: never) => Promise<StepResult>; opts: { stopping: () => boolean } } | undefined> {
     const p = (await d.call("automations.run_plan", { runId: run.id })) as Plan | null;
     if (!p || p.definition.nodes.length === 0) return undefined;
     const nodes = p.definition.nodes;
@@ -654,7 +658,7 @@ export function createRunsHost(d: {
             iterationKey: k.iterationKey,
             iterationIndex: k.iterationIndex,
           };
-          await d.call("automations.patch_scope", { runId: k.runId, scope: { ...prev, held: false } });
+          // resumed first: a stop between the two leaves a round that is still held, which the next pass releases; the other way round it would wait for ever
           if (k.status === "waiting") {
             try {
               await d.call("runs.resume", { runId: k.runId, reason: "background" });
@@ -662,6 +666,7 @@ export function createRunsHost(d: {
               /* not waiting */
             }
           }
+          await d.call("automations.patch_scope", { runId: k.runId, scope: { ...prev, held: false } });
           enqueue(k.runId);
           room -= 1;
         }
@@ -704,6 +709,11 @@ export function createRunsHost(d: {
       if (started) kids = await releaseLoop(node, kids);
       return finish(node, await callStep(node, call, { children: kids }));
     };
+    /** What a step of any kind says once the stop has cut it off is not its own answer. */
+    const unlessCut = (step: Promise<StepResult>): Promise<StepResult> =>
+      step.catch((raw: unknown) => {
+        throw gone || (closing && isKeptForRestart(raw)) ? keptForRestart("") : raw;
+      });
     const exec = async (step: PlanStep, call: never): Promise<StepResult> => {
       const node = by.get(step.id.replace(/#\d+$/, ""));
       if (!node) throw new Error(`The plan has no step ${step.id}.`);
@@ -711,11 +721,12 @@ export function createRunsHost(d: {
       // a round tried again is a new Run, so its steps go by the round's own mark; a step repeated on purpose goes by the engine's
       const c: Call = scope?.once && !given.redone ? { ...given, once: `${scope.once}:${step.id}` } : given;
       try {
-        if (node.key === "parallel") return runParallel(node, c);
-        if (node.key === "loop") return runLoop(node, c);
-        const r = await callStep(node, c, {});
+        if (node.key === "parallel") return unlessCut(runParallel(node, c));
+        if (node.key === "loop") return unlessCut(runLoop(node, c));
+        const r = await unlessCut(callStep(node, c, {}));
         return finish(node, r);
       } catch (raw) {
+        if (closing && isKeptForRestart(raw)) throw raw; // before the step's own rule for a failure: it did not fail
         const e = refusal(raw);
         if (e !== raw) throw e; // a person who is no longer let in fails the Run whatever the step's own error rule says
         const decided = failureResult(node.onError, e);
@@ -725,7 +736,7 @@ export function createRunsHost(d: {
         return given === undefined ? decided : { ...decided, given };
       }
     };
-    return { plan, exec };
+    return { plan, exec, opts: { stopping: () => closing } };
   }
 
   return {
@@ -770,7 +781,15 @@ export function createRunsHost(d: {
       }
       return ids.length;
     },
-    /** Shutdown: wait for the drives in flight, but not for ever (a step log makes a half-done Run recoverable). */
+    /** The server stops, before anything a step needs is closed: no Run and no step begins, the steps in progress may end, and one still going after `ms` is left open for the next start. */
+    close(ms: number): Promise<void> {
+      closing = true;
+      closed ??= this.settle(ms).then(() => {
+        gone = true;
+      });
+      return closed;
+    },
+    /** Wait for the drives in flight, but not for ever (a step log makes a half-done Run recoverable). */
     async settle(ms: number): Promise<void> {
       for (const timer of later.values()) clearTimeout(timer);
       later.clear();

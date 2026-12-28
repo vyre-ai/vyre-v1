@@ -17,7 +17,7 @@ Turn a note into a task. The task holds the note text; the note keeps the task, 
 | Audit | none |
 | Team Space only | no |
 | HTTP | POST /v1/notes/to_task |
-| MCP tool | none |
+| MCP tool | notes_to_task (memory) |
 | CLI | none |
 | Emits | notes.linked |
 

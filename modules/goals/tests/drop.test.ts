@@ -138,3 +138,47 @@ test("the same file sent a second time is not called kept again, and one taken o
   assert.deepEqual(kept(w), ["copy of fil_brief"]);
   assert.deepEqual(said(), ["Kept 1 file", "1 file", "Kept 1 file"]);
 });
+
+test("two goals with the same title each have their own folder, also when they start together", async () => {
+  const w = world({ count: 10 });
+  const start = async (): Promise<string> => (await w.call("goals.create", labGoal())).goal.folderId;
+  const first = [await start(), await start()];
+  assert.deepEqual(first.map((i) => w.state.folders.get(i)!.name), ["300 registrations for Lab 8", "300 registrations for Lab 8 2"]);
+  const all = [...first, ...(await Promise.all([start(), start()]))];
+  assert.ok(all.every(Boolean), JSON.stringify(all));
+  assert.equal(new Set(all).size, 4);
+});
+
+test("a goal never takes a folder somebody made by hand, whatever its number or capitals", async () => {
+  const w = world({ count: 10 });
+  const first = (await w.call("goals.create", labGoal())).goal.folderId;
+  const { parent, name } = w.state.folders.get(first)!;
+  const byHand = [`${name} 2`, `${name.toUpperCase()} 3`];
+  byHand.forEach((n, i) => w.state.folders.set(`fld_hand${i}`, { name: n, parent: parent! }));
+  const second = (await w.call("goals.create", labGoal())).goal.folderId;
+  assert.equal(w.state.folders.get(second)!.name, `${name} 4`);
+});
+
+test("a folder Files does not list, and a try nobody knows the end of, give the goal the next number", async () => {
+  const seen: string[] = [];
+  const refusals = [{ code: "validation.duplicate" }, { code: "validation.precondition_failed", details: { reason: "may_have_taken_effect" } }];
+  const w = world({ count: 10, fakes: { "files.folder.create": (i: Any) => {
+    if (i.name === "Goals") return { folder: { folderId: "fld_goals", name: i.name } };
+    seen.push(i.name);
+    const no = refusals[seen.length - 1];
+    if (no) throw Object.assign(new Error("no"), no);
+    return { folder: { folderId: "fld_own", name: i.name } };
+  } } });
+  assert.equal((await w.call("goals.create", labGoal())).goal.folderId, "fld_own");
+  assert.deepEqual(seen.map((n) => n.slice(-2)), [" 8", " 2", " 3"]);
+});
+
+test("a title Files can not use as a name still gives the goal a folder, with the words a person can read", async () => {
+  const w = world({ count: 10 });
+  const names: string[] = [];
+  for (const title of ["Beta\n**now**\u202e [a](https://b.example)", "\u200b", ".."]) {
+    const { folderId } = (await w.call("goals.create", labGoal({ title }))).goal;
+    names.push(w.state.folders.get(folderId)?.name ?? "none");
+  }
+  assert.deepEqual(names, ["Beta **now** [a](https:--b.example)", "Goal", "Goal 2"]);
+});

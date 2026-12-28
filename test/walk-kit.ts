@@ -1,9 +1,11 @@
 // A new company on a real server with the 2.0 page in a real browser: what the walks of a new owner share. The owner claims the company on the page, and the company's AI is a scripted stand-in at the engine's own door.
 // Needs a Chromium (CHROME_BIN) and a web export (VYRE_APP_DIST); VYRE_REQUIRE_CHROME=1 makes a missing one a failure.
+import type { SeamFetch } from "../host/src/seams/index.ts";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import type { TestContext } from "node:test";
 import type { Page } from "playwright-core";
 import type { OpenSession } from "../agent/src/turn-engine/types.ts";
@@ -27,10 +29,12 @@ export interface Walk {
   ask<T>(cap: string, input: Record<string, unknown>): Promise<T>;
   /** a picture for a person to look at, only when SHOTS names a folder */
   shot(name: string): Promise<void>;
+  /** where the company holds this text in the open, the file and for a database the table: a secret must be in none */
+  stored(text: string): string[];
 }
 
 /** Runs `steps` as the owner of a company made a moment ago, signed in on the 2.0 page. `model` connects an AI that answers with it. */
-export async function newOwner(t: TestContext, o: { size: { width: number; height: number }; model?: OpenSession }, steps: (w: Walk) => Promise<void>): Promise<void> {
+export async function newOwner(t: TestContext, o: { size: { width: number; height: number }; model?: OpenSession; /** a stand-in for the outside services an app connects to */ network?: unknown; /** a stand-in for the company's own calls out, such as a sign-in with an AI provider; without it they reach the internet */ outside?: SeamFetch }, steps: (w: Walk) => Promise<void>): Promise<void> {
   const env = await browserOrSkip();
   if (typeof env === "string") return t.skip(env);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vyre-walk-"));
@@ -45,7 +49,9 @@ export async function newOwner(t: TestContext, o: { size: { width: number; heigh
       fetch: () => Promise.resolve({ ok: true, status: 200, headers: { get: () => null }, text: () => Promise.resolve("{}") }),
       intervals: { fast: HOUR, slow: HOUR, encryption: HOUR, commands: HOUR, hooks: HOUR },
       ...(o.model ? { engineOpenSession: o.model, vault: { secret: async () => KEY, signRs256: async () => "" } } : {}),
-    });
+      ...(o.network ? { connectorNetwork: o.network } : {}),
+      ...(o.outside ? { seams: { fetch: o.outside } } : {}),
+    } as Parameters<typeof startDaemon>[0]);
     closers.unshift(() => d.stop());
     const web = await edge(env.dist, d.url, undefined, 0, { front: true });
     closers.unshift(() => web.close());
@@ -56,6 +62,25 @@ export async function newOwner(t: TestContext, o: { size: { width: number; heigh
     const broke: string[] = [];
     page.on("pageerror", (e) => broke.push(e.message));
     const shot = async (name: string): Promise<void> => void (shots && (await page.screenshot({ path: `${shots}/${name}.png` })));
+
+    const tablesWith = (file: string, text: string): string[] => {
+      const db = new DatabaseSync(file, { readOnly: true });
+      try {
+        const names = db.prepare("SELECT name FROM sqlite_master WHERE type = ?").all("table").map((r) => String(r["name"]));
+        return names.filter((n) => db.prepare(`SELECT * FROM "${n}"`).all().some((r) => Object.values(r).some((v) => (v instanceof Uint8Array ? Buffer.from(v).includes(text) : String(v).includes(text)))));
+      } finally {
+        db.close();
+      }
+    };
+    const stored = (text: string): string[] =>
+      fs.readdirSync(data, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && fs.readFileSync(path.join(f.parentPath, f.name)).includes(text)).map((f) => {
+        const main = path.join(f.parentPath, f.name.replace(/-(wal|shm)$/, ""));
+        try {
+          return main.endsWith(".db") ? `${f.name}: ${tablesWith(main, text).join(", ") || "in no row, only left behind"}` : f.name;
+        } catch (e) {
+          return `${f.name}: ${String(e)}`;
+        }
+      });
 
     await page.goto(claimOnEdge(d.claim!.url, web.origin).replace("/claim/", "/v2/claim/").replace("#", "?welcome=0#"));
     for (const [k, value] of [["cname", "Olivia Owner"], ["cuser", "olivia"], ["cpw", PASSWORD], ["cpw2", PASSWORD]] as const) await page.locator(`[data-k=${k}]`).fill(value);
@@ -74,7 +99,7 @@ export async function newOwner(t: TestContext, o: { size: { width: number; heigh
     await ownAgent(ask);
     if (o.model) await connect(mine);
     try {
-      await steps({ page, origin: web.origin, ask, shot });
+      await steps({ page, origin: web.origin, ask, shot, stored });
     } catch (e) {
       await shot("failed");
       const seen = await page.locator("body").innerText().catch(() => "no page");

@@ -1,12 +1,11 @@
 // The usual daily job on a real server: an agent writes it, a person turns it on, the clock starts it. Its message stands under the agent's name and nobody answers it.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { boot, call, connect, newAgent, onOrder, seededDir, waitFor } from "./memory-live-kit.ts";
-
-const DAY = 86_400_000;
+import { DAY, boot, call, connect, newAgent, onOrder, seededDir, tenOClock, waitFor } from "./memory-live-kit.ts";
 
 test("a job an agent wrote and a person turned on posts by the clock: the agent is named, and does not answer it", { timeout: 110_000 }, async () => {
-  let ahead = 0;
+  const start = tenOClock();
+  let ahead = start - Date.now();
   const d = await boot(seededDir(), undefined, undefined, { now: () => Date.now() + ahead });
   try {
     await connect(d);
@@ -30,8 +29,7 @@ test("a job an agent wrote and a person turned on posts by the clock: the agent 
     const before = (await answers()).length;
     await ok("automations.set_enabled", { automationId: job.id, enabled: true, idempotencyKey: "dw-on" });
 
-    const now = Date.now();
-    ahead = Math.floor(now / DAY) * DAY + DAY + 8 * 3_600_000 + 5_000 - now;
+    ahead = start + DAY - 2 * 3_600_000 + 5_000 - Date.now(); // 8:00 the next morning
     const line = await waitFor(async () => (await said()).find((m) => m.body === "PRICES has 3 lines.") ?? null);
     assert.deepEqual([line.author.id, line.filledBy], ["usr_olivia", agent.id]);
     // the second line waits for a yes: the yes lets it out, it does not make the words the person's
@@ -49,7 +47,8 @@ test("a job an agent wrote and a person turned on posts by the clock: the agent 
 });
 
 test("a job an agent wrote before the update as a line that asks for work still gets that work done every morning", { timeout: 110_000 }, async () => {
-  let ahead = 0;
+  const start = tenOClock();
+  let ahead = start - Date.now();
   const d = await boot(seededDir(), undefined, undefined, { now: () => Date.now() + ahead });
   try {
     await connect(d);
@@ -74,8 +73,7 @@ test("a job an agent wrote before the update as a line that asks for work still 
     const before = (await answers()).length;
     await ok("automations.set_enabled", { automationId: job.id, enabled: true, idempotencyKey: "do-on" });
     for (const day of [1, 2]) {
-      const now = Date.now();
-      ahead = Math.floor(now / DAY) * DAY + day * DAY + 8 * 3_600_000 + 5_000 - now;
+      ahead = start + day * DAY - 2 * 3_600_000 + 5_000 - Date.now(); // 8:00, that many mornings later
       await waitFor(async () => (await answers())[before + day - 1] ?? null, 40_000);
       assert.equal((await said()).filter((m) => m.body?.startsWith("MAIL:") && m.author.kind === "person").length, day, `morning ${day}`);
     }

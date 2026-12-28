@@ -382,6 +382,11 @@ export const maps: LiveMaps = {
     "shell.search": { cap: "search.query", input: (i) => ({ q: str(rec(i).q).trim(), limit: 8 }), out: foundOf },
     "shell.search_old": { cap: "sessions.list", input: (i) => ({ q: str(rec(i).q).trim(), limit: 8 }), out: (a) => oldChats(a) },
     "shell.chats": { cap: "chat.recent", input: () => ({ filter: "all", limit: 500 }), out: chatRows },
+    "shell.inside": {
+      cap: "threads.list_with_state",
+      input: (i) => ({ projectId: str(rec(i).projectId) || str(rec(i).project), state: "all", tzOffsetMin: 0, limit: 100 }),
+      out: (a, i) => list(rec(a).threads).map(rec).filter((t) => t.closedAt === undefined && t.parentThreadId === undefined).map((t) => ({ id: str(t.threadId), title: str(t.title), at: num(t.lastMessageAt), agents: list(t.agents).map((x) => str(rec(x).agentId)), people: [], projectId: str(rec(i).projectId) || str(rec(i).project) })),
+    },
     "shell.old_chats": { cap: "sessions.list", input: () => ({ limit: 100 }), out: (a, _i, _also, call) => oldChats(a, call) },
     "shell.working": { cap: "engine.now", out: (a) => list(rec(a).working).map((w) => str(rec(w).threadId)).filter(Boolean) },
     "shell.people": { cap: "access.principals.list", input: () => ({ kind: "person", status: "active", limit: 500 }), out: (a) => Object.fromEntries(list(rec(a).principals).map(rec).map((p) => [str(p.id), str(p.name)])) },

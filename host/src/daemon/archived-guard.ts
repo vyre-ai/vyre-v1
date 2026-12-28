@@ -31,6 +31,7 @@ export const STILL_WORKS: ReadonlySet<string> = new Set([
   "engine.interrupt",
   "engine.pause",
   "engine.drop_queued",
+  "engine.move_to_background",
   "engine.helpers.stop_all",
   "engine.subagent.stop",
   "engine.incident.open",

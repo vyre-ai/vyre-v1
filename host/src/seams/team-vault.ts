@@ -23,7 +23,7 @@ export interface LookupSource {
 }
 
 /** Work that runs as no agent in particular and has no computer of its own (the same list as engine-session.ts NOT_AN_AGENT). Only these may pass without an agent row. */
-export const NO_COMPUTER_AGENTS: ReadonlySet<string> = new Set(["step", "room-digest", "memory-upkeep"]);
+export const NO_COMPUTER_AGENTS: ReadonlySet<string> = new Set(["step", "room-digest", "memory-upkeep", "model-list"]);
 
 export interface TeamItem {
   itemId: string;

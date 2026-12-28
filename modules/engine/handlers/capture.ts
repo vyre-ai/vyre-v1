@@ -54,6 +54,27 @@ async function captureOne(
   }
 }
 
+/**
+ * A reply chat closed because its messages moved into its parent. Asking for it answers with the parent, so reading it here would read the parent once for every reply chat: thousands of reads after an
+ * update from 1.0, while agents wait for their turn. Words memory had not read yet make the parent due instead, and captureIdle reads it once.
+ */
+function movedInto(ctx: EngineCtx, threadId: string, parent: string): string[] {
+  const unread = ctx.db.all(
+    "SELECT person FROM engine_capture_state WHERE thread_id = ? AND (captured_at IS NULL OR captured_at < last_at)",
+    threadId,
+  )[0] as { person: string } | undefined;
+  if (!unread) return [];
+  const now = ctx.now();
+  ctx.db.run(
+    "INSERT INTO engine_capture_state (thread_id, person, last_at, captured_at) VALUES (?, ?, ?, NULL) ON CONFLICT(thread_id) DO UPDATE SET person = excluded.person, last_at = excluded.last_at",
+    parent,
+    unread.person,
+    now,
+  );
+  ctx.db.run("UPDATE engine_capture_state SET captured_at = ? WHERE thread_id = ?", now, threadId);
+  return [];
+}
+
 /** A thread was closed. The person is whoever last wrote in it, else whoever closed it. */
 export async function captureClosed(
   ctx: EngineCtx,
@@ -63,6 +84,8 @@ export async function captureClosed(
   const threadId = str(event.payload["threadId"]);
   if (threadId === "" || !call) return [];
   ensure(ctx.db);
+  const parent = str(event.payload["foldedInto"]);
+  if (parent !== "") return movedInto(ctx, threadId, parent);
   const known = (
     ctx.db.all("SELECT person FROM engine_capture_state WHERE thread_id = ?", threadId)[0] as
       | { person?: string }

@@ -2,6 +2,7 @@
 // cards (question, plan, terminal, changeset, file) sit under the text; an error is one inline row (what, why, next). Hover shows Copy and Edit and the rest; right-click opens the same
 // list; the keyboard reaches both. Every row is memoised on its item, so a streaming message re-renders alone.
 import { helperRowOf, HelperRow } from "./helper-row.tsx";
+import { useCannotHover } from "../../../../../../ui/src/Row/rowhover.ts";
 import { CrewBlock } from "../session/CrewBlock.tsx";
 import { QuestionCard } from "./question-card.tsx";
 import { StatusCard, isStatusCard } from "./status-cards.tsx";
@@ -642,29 +643,6 @@ export function HoverBar({
 /** A phone, or any device whose pointer is a finger, has no hover: the bar is not drawn and a long press opens the same actions as a sheet. */
 const PHONE_BELOW = 560;
 export const LONG_PRESS_MS = 450;
-
-/** A device that cannot hover (a tablet, a phone in a wide window): its pointer is a finger. Read after mount so the first frame matches the server's, and followed live: an iPad that gets a trackpad, or a touch laptop that folds into a tablet, switches without a reload. */
-function useCannotHover(): boolean {
-  const [none, setNone] = useState(false);
-  useEffect(() => {
-    const mm = (
-      globalThis as {
-        matchMedia?: (q: string) => {
-          matches: boolean;
-          addEventListener?: (t: "change", f: () => void) => void;
-          removeEventListener?: (t: "change", f: () => void) => void;
-        };
-      }
-    ).matchMedia;
-    if (typeof mm !== "function") return undefined;
-    const q = mm("(hover: none)");
-    const read = (): void => setNone(q.matches);
-    read();
-    q.addEventListener?.("change", read);
-    return () => q.removeEventListener?.("change", read);
-  }, []);
-  return none;
-}
 
 function useHover(onLong?: () => void): {
   over: boolean;

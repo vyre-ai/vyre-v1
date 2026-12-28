@@ -14,6 +14,7 @@ import {
 } from "../../lib/connector-chat.ts";
 import { ABOUT_VYRE_TOOLS } from "../../lib/about-vyre.ts";
 import { agentRefusedNeedsYou } from "../../lib/needs-you.ts";
+import { createBackgroundPort } from "../engine/background-jobs.ts";
 import { createMcpServer } from "../../agent/src/mcp/server.ts";
 import { forgetChat, toldNames } from "./told.ts";
 import { modePair } from "../../agent/src/tools/local.ts";
@@ -399,6 +400,7 @@ export function createMcpRuntime(o: RuntimeOptions): McpRuntimeServer {
           },
         }
       : {}),
+    ...(o.system ? { background: createBackgroundPort({ call: o.system }, `host:${o.space}`) } : {}),
     ...(o.info ? { info: o.info } : {}),
     ...(o.allowedOrigins ? { allowedOrigins: o.allowedOrigins } : {}),
     challenge,

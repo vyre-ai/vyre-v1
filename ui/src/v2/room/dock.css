@@ -1,0 +1,67 @@
+/* An agent at work, outside the chat (dock.ts). One look for the computer and the phone; colours from tokens.css only. --walk is the agent's own colour. */
+:is(.v2-room, .v2-phone) .wk-dock { display: flex; flex-direction: column; gap: 2px; margin-bottom: 6px; }
+:is(.v2-room, .v2-phone) .wk-line { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; color: var(--ink2); animation: wk-in .22s cubic-bezier(.2, .9, .3, 1) both; }
+:is(.v2-room, .v2-phone) .wk-open { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 34px; padding: 0 6px; border: 0; border-radius: var(--r-10); background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+:is(.v2-room, .v2-phone) .wk-open:hover { background: var(--hover); }
+:is(.v2-room, .v2-phone) .wk-left .wk-open, :is(.v2-room, .v2-phone) .wk-left .wk-open:hover { background: none; cursor: default; }
+:is(.v2-room, .v2-phone) .wk-open b { flex: none; max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--ink); }
+:is(.v2-room, .v2-phone) .wk-said-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
+:is(.v2-room, .v2-phone) .wk-now { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; animation: wk-in .24s cubic-bezier(.2, .9, .3, 1) both; }
+:is(.v2-room, .v2-phone) .wk-time { flex: none; color: var(--ink3); font-variant-numeric: tabular-nums; }
+:is(.v2-room, .v2-phone) .wk-open svg.i { flex: none; width: 12px; height: 12px; color: var(--ink3); transform: rotate(-90deg); }
+:is(.v2-room, .v2-phone) .wk-line.needs .wk-now { color: var(--amber); font-weight: 600; }
+:is(.v2-room, .v2-phone) .wk-face { display: inline-flex; flex: none; }
+:is(.v2-room, .v2-phone) .wk-line.working .wk-face { animation: wk-hop .3s ease-in-out 2 alternate; }
+:is(.v2-room, .v2-phone) .wk-stop { flex: none; min-height: 34px; padding: 0 8px; border: 0; background: none; font: inherit; font-size: 13px; font-weight: 600; color: var(--ink2); cursor: pointer; }
+:is(.v2-room, .v2-phone) .wk-stop:hover { color: var(--ink); }
+/* a command that ends quickly never offers it; the place is kept, so nothing moves */
+:is(.v2-room, .v2-phone) .wk-move { white-space: nowrap; animation: wk-late 0s 3s both; }
+@keyframes wk-late { from { visibility: hidden; } to { visibility: visible; } }
+:is(.v2-room, .v2-phone) .wk-done { display: block; margin: 0 0 4px; padding: 2px 0; border: 0; background: none; font: inherit; font-size: 12.5px; color: var(--ink3); cursor: pointer; }
+:is(.v2-room, .v2-phone) .wk-done:hover { color: var(--ink); }
+
+/* the view: over the whole chat, and beside it where there is room */
+:is(.v2-room, .v2-phone) .wk-panel { position: absolute; z-index: 20; inset: 0; display: flex; flex-direction: column; min-width: 0; background: var(--main); color: var(--ink); font-size: 14px; animation: wk-slide .24s cubic-bezier(.2, .9, .3, 1) both; }
+:is(.v2-room, .v2-phone):where(.v2-phone, .v2-phone *) .wk-panel { position: fixed; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+@media (min-width: 900px) {
+  .v2-room .wk-panel { left: auto; width: 392px; box-shadow: inset 1px 0 0 var(--line2, var(--line)); }
+}
+/* with room for both, the chat moves over; narrower than that the view lies over its edge */
+@media (min-width: 1200px) {
+  .v2-room .wk-panel { box-shadow: inset 1px 0 0 var(--line); }
+  .v2-room .rm.has-work { padding-right: 392px; }
+}
+@media (min-width: 900px) and (max-width: 1199px) {
+  .v2-room .wk-panel { width: 340px; box-shadow: inset 1px 0 0 var(--line); }
+  .v2-room .rm.has-work { padding-right: 340px; }
+}
+:is(.v2-room, .v2-phone) .wk-head { flex: none; display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 0 8px 0 18px; }
+:is(.v2-room, .v2-phone) .wk-head b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+:is(.v2-room, .v2-phone) .wk-head .wk-time { font-size: 12.5px; }
+:is(.v2-room, .v2-phone) .wk-needs { flex: none; font-size: 12.5px; font-weight: 600; color: var(--amber); }
+:is(.v2-room, .v2-phone) .wk-gap { flex: 1; }
+:is(.v2-room, .v2-phone) .wk-head .ib { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border: 0; border-radius: var(--r-9); background: none; color: var(--ink2); cursor: pointer; }
+:is(.v2-room, .v2-phone) .wk-head .ib:hover { background: var(--hover); }
+:is(.v2-room, .v2-phone) .wk-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 6px 18px 24px; }
+/* what was done stands quiet, what the agent thinks reads as text, and what runs now is the one bold line */
+:is(.v2-room, .v2-phone) .wk-list { list-style: none; margin: 0; padding: 0; }
+:is(.v2-room, .v2-phone) .wk-list li { padding: 7px 0; line-height: 1.45; color: var(--ink3); overflow-wrap: anywhere; animation: wk-in .3s cubic-bezier(.2, .9, .3, 1) both; }
+:is(.v2-room, .v2-phone) .wk-list li.wk-thought { font-size: 14.5px; line-height: 1.55; color: var(--ink2); white-space: pre-wrap; }
+:is(.v2-room, .v2-phone) .wk-list li.wk-you { color: var(--ink); }
+:is(.v2-room, .v2-phone) .wk-list li.wk-step.live { color: var(--ink); font-weight: 550; }
+:is(.v2-room, .v2-phone) .wk-took { margin-left: 8px; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+:is(.v2-room, .v2-phone) .wk-list small { display: block; font-size: 12.5px; color: var(--ink3); }
+:is(.v2-room, .v2-phone) .wk-step.failed .wk-said { color: var(--red); }
+:is(.v2-room, .v2-phone) .wk-step.waiting .wk-said { color: var(--amber); }
+:is(.v2-room, .v2-phone) .wk-at { margin: 0; padding: 7px 0; font-weight: 550; color: var(--ink); overflow-wrap: anywhere; animation: wk-in .3s cubic-bezier(.2, .9, .3, 1) both; }
+:is(.v2-room, .v2-phone) .wk-next { margin: 12px 0 0; padding-top: 12px; border-top: 1px solid var(--line); color: var(--ink3); }
+:is(.v2-room, .v2-phone) .wk-next h3 { margin: 0 0 4px; font-size: 12.5px; font-weight: 600; color: var(--ink2); }
+:is(.v2-room, .v2-phone) .wk-next ul { list-style: none; margin: 0; padding: 0; }
+:is(.v2-room, .v2-phone) .wk-next li { padding: 2px 0; }
+@keyframes wk-in { from { opacity: 0; transform: translateY(6px); } }
+@keyframes wk-hop { to { transform: translateY(-3px) rotate(3deg); } }
+@keyframes wk-slide { from { opacity: 0; transform: translateX(24px); } }
+@media (prefers-reduced-motion: reduce) {
+  :is(.v2-room, .v2-phone) :is(.wk-line, .wk-now, .wk-face, .wk-panel, .wk-list li, .wk-at),
+  :is(.v2-room, .v2-phone) .wk-line.working .wk-face { animation: none; }
+}

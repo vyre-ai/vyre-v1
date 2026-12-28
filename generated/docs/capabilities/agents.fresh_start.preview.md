@@ -59,6 +59,17 @@ type Out = {
       from?: string;
       to?: string;
     }>;
+  backup: {
+    ready: boolean;
+    at?: number;
+  };
+  last?: {
+    startedAt: number;
+    doneAt?: number;
+    backupId: string;
+    agentsLeft: number;
+    chatsLeft: number;
+  };
 };
 ```
 
@@ -82,6 +93,10 @@ type Out = {
       "go": 1,
       "inTrash": 1
     },
+    "backup": {
+      "at": 1,
+      "ready": true
+    },
     "chat": {
       "channels": 1,
       "chats": 1,
@@ -101,6 +116,13 @@ type Out = {
       }
     ],
     "filesGo": 1,
+    "last": {
+      "agentsLeft": 1,
+      "backupId": "example",
+      "chatsLeft": 1,
+      "doneAt": 1,
+      "startedAt": 1
+    },
     "memory": {
       "go": 1,
       "moveOut": 1,

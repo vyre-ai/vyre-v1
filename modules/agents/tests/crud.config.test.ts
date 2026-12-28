@@ -920,3 +920,30 @@ test("renaming an agent renames the heading of its AGENT.md too, and leaves a he
   await call(hn, "agents.update", { agentId: id, patch: { name: "Nova" } });
   assert.equal(hn.world.text(md.fileId).split("\n")[0], "# Our night desk");
 });
+
+test("an agent sets the Chat key only after a yes to that very call, from the person it works for, who manages the Space's AI accounts", async () => {
+  const hn = harness({ allow: (act) => act.perm !== "policy.manage" });
+  const a = (await h["agents.create"]!(hn.ctx, { name: "Lab", role: "Use me for chats.", idempotencyKey: "ck3" })).agent;
+  const set = (over: Record<string, unknown>) =>
+    h["agents.update"]!(
+      {
+        ...hn.ctx,
+        principal: { kind: "agent", id: "agt_other" },
+        actingFor: DANA,
+        approvedBy: DANA,
+        callerCap: "gate.release",
+        mayAll: (people: readonly string[], act: { perm: string }) => act.perm === "policy.manage" && people.every((p) => p === DANA),
+        ...over,
+      } as unknown as Harness["ctx"],
+      { agentId: a.agentId, patch: { accountPolicy: "key", accountKey: "#Team_A" } },
+    );
+  const no = /manage the Space's AI accounts/;
+  await assert.rejects(() => set({ approvedBy: undefined }), no, "no yes");
+  await assert.rejects(() => set({ callerCap: "kits.install" }), no, "a yes to something else");
+  await assert.rejects(() => set({ approvedBy: "usr_other" }), no, "somebody else's yes");
+  await assert.rejects(() => set({ mayAll: () => false }), no, "a yes from a person who does not manage the accounts");
+  await assert.rejects(() => set({ mayAll: undefined }), no, "their right can not be read");
+  assert.equal((await h["agents.get"]!(hn.ctx, { agentId: a.agentId })).agent.accountPolicy, "asker", "nothing changed");
+  const on = await set({});
+  assert.deepEqual([on.agent.accountPolicy, on.agent.accountKey], ["key", "#Team_A"]);
+});

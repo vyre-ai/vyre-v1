@@ -126,6 +126,12 @@ export class FakeSpace implements SpaceSource {
     return { seq: last?.seq ?? 0, hash: last?.hash ?? "" };
   }
 
+  /** a Space Vyre can not hold in memory */
+  tooBig = false;
+  async fits(): Promise<boolean> {
+    return !this.tooBig;
+  }
+
   async snapshot(): Promise<SpaceSnapshot> {
     if (this.failSnapshot) throw new Error("the disk is full");
     const head = await this.head();

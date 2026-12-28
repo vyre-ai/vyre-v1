@@ -31,6 +31,7 @@ import {
 import { Writable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createGunzip } from "node:zlib";
+import { holdsSpace } from "./host-archive.ts";
 import { dirname, isAbsolute, join, normalize, sep } from "node:path";
 import type { Ctx } from "../../../packages/contracts/src/ctx.ts";
 import { ERROR_CODES, VyreErr } from "../../../packages/contracts/src/errors.ts";
@@ -89,6 +90,8 @@ export interface ApplyResult {
 export interface SpaceSource {
   /** The newest event's sequence number and hash. */
   head(): Promise<{ seq: number; hash: string }>;
+  /** Is the Space small enough for a snapshot, which is held in memory whole, on this server as it is now? */
+  fits(): Promise<boolean>;
   /** A consistent copy of the event log and the blobs. */
   snapshot(): Promise<SpaceSnapshot>;
   /** Every erasure the log has recorded. */
@@ -125,6 +128,8 @@ export interface BackupTarget {
   listHost?(): Promise<HostBackup[]>;
   /** Read a host backup start to end and say whether its gzip stream is whole (a folder target only). */
   checkHost?(name: string): Promise<boolean>;
+  /** As checkHost, and the Space's databases are in it (a folder target only). */
+  checkSpace?(name: string): Promise<boolean>;
 }
 
 export interface S3Credentials {
@@ -168,7 +173,7 @@ export interface HostBackup {
   sizeBytes: number;
 }
 
-let drivers: BackupDrivers | null = null;
+export let drivers: BackupDrivers | null = null;
 /** Wire (or, with null, unwire) the host drivers. */
 export function configureBackup(d: BackupDrivers | null): void {
   drivers = d;
@@ -367,6 +372,7 @@ export function dirTarget(root: string): BackupTarget {
         return false;
       }
     },
+    checkSpace: async (name) => HOST_NAME.test(name) && (await holdsSpace(join(root, name))),
   };
 }
 
@@ -913,6 +919,9 @@ export function markVerified(ctx: BackupCtx, backupId: string): void {
 
 export type Kind = "scheduled" | "manual" | "pre_update";
 
+/** What a person does when the Space is too big for the backup Vyre makes itself: the server's command writes it piece by piece. */
+const TOO_BIG = 'This Space is too big for a backup from here. Run "vyre-server backup" on the server instead.';
+
 /**
  * Take a backup now. A pre-flight problem (no target) throws. A failure while copying is recorded, emits backup.failed (which health turns into a notice)
  * and answers with the id of the failed attempt, so the event is committed; the attempt is never listed and cannot be restored.
@@ -928,6 +937,7 @@ export async function runBackup(
   const backupId = mint("bkp");
   const at = ctx.now();
   try {
+    if (!(await d.source.fits())) throw new Error(TOO_BIG);
     const target = await openTarget(ctx, chosen.target);
     const encrypted = await encryptOn(ctx);
     const snap = await d.source.snapshot();
@@ -1186,6 +1196,8 @@ export async function run(ctx: BackupCtx, _input: Record<string, unknown>) {
   // clock: a run at or after next_at is the scheduled one, takes the "scheduled" kind and arms the next. Any other run (a button press, a stale job
   // from an earlier schedule, a backup before an update) is manual and never starts a second chain.
   const due = cfg.enabled && cfg.nextAt !== null && ctx.now() >= cfg.nextAt;
+  // somebody is waiting for the answer: say no at once. The scheduled one has nobody to tell, so it is written down as failed, with the reason
+  if (!due && targetOf(ctx) && !(await need(ctx).source.fits())) return failWith(ctx.trace.traceId, "validation.precondition_failed", TOO_BIG);
   const out = await runBackup(ctx, due ? "scheduled" : "manual");
   if (due) await armSchedule(ctx, readConfig(ctx));
   return { backupId: out.backupId };

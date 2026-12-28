@@ -17,7 +17,7 @@ Hand a note to someone it is shared with: they become the owner and the previous
 | Audit | sensitive |
 | Team Space only | no |
 | HTTP | POST /v1/notes/set_owner |
-| MCP tool | none |
+| MCP tool | notes_set_owner (memory) |
 | CLI | none |
 | Emits | notes.shared |
 

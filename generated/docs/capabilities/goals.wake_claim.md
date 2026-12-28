@@ -1,6 +1,6 @@
 # goals.wake_claim
 
-System: the engine claims one wake-up of a goal before it starts the turn, so a wake-up read twice runs once. Only the server may call it
+System: the engine claims one wake-up of a goal before it starts the turn, so a wake-up read twice runs once. With back, it gives one back that was claimed and never began, and the goal asks again. Only the server may call it
 
 | | |
 |---|---|
@@ -19,7 +19,7 @@ System: the engine claims one wake-up of a goal before it starts the turn, so a 
 | HTTP | POST /v1/goals/wake_claim |
 | MCP tool | none |
 | CLI | none |
-| Emits | none |
+| Emits | goal.woken |
 
 ## Input
 
@@ -28,6 +28,7 @@ type In = {
   goalId: string;
   wakeId: string;
   attempt: number;
+  back?: boolean;
 };
 ```
 
@@ -56,6 +57,7 @@ type Out = {
   "name": "example",
   "input": {
     "attempt": 1,
+    "back": true,
     "goalId": "gol_a1b2c3",
     "wakeId": "example"
   },

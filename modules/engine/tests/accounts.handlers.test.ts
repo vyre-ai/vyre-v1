@@ -729,3 +729,32 @@ test("account.resolve: a shared key whose model list is unknown keeps the chat's
   const out = await accountResolve(fake(routes([key], chat)).ctx, { threadId: "thr_1", agentId: "agt_1" });
   assert.deepEqual([out.accountRef, out.model, out.modelFallback], ["#Team_OpenAI", "gpt-4o-mini", undefined]);
 });
+
+/** An empty module database: nobody kept a model for this chat or this agent. */
+const withDb = (ctx: Ctx): Ctx => Object.assign(ctx, { db: { run: () => ({ changes: 0 }), all: () => [] } });
+
+test("account.resolve: a plain chat runs on the service the person picked, not on the model or key of the Assistant underneath", async () => {
+  const providers = [
+    prov({ id: "prv_c", handle: "#Dana_Claude", connection: "subscription", engine: "claude-code" }),
+    prov({ id: "prv_o", handle: "#Dana_ChatGPT", connection: "subscription", engine: "codex", providerKey: "openai" }),
+    prov({ id: "prv_t", handle: "#Team_Anthropic_Key", scope: "shared" }),
+  ];
+  const seat = { agentId: "agt_1", provider: "openai" };
+  const run = (plain: boolean) =>
+    accountResolve(
+      withDb(fake(
+        routes(providers, {
+          "threads.get": () => ({ thread: { starter: "usr_dana", agents: [plain ? { ...seat, plain } : seat] } }),
+          "agents.get": () => ({
+            agent: { accountPolicy: "key", accountKey: "#Team_Anthropic_Key", model: "claude-sonnet-5-5", fallbackModel: "claude-haiku-5-5" },
+          }),
+          "engine.defaults.get": () => ({ fallback: [] }),
+        }),
+      ).ctx),
+      { threadId: "thr_1", agentId: "agt_1", dry: true },
+    );
+  assert.equal((await run(false)).accountRef, "#Team_Anthropic_Key", "an agent's own chat keeps the agent's key");
+  const out = await run(true);
+  assert.equal(out.accountRef, "#Dana_ChatGPT");
+  assert.notEqual(out.model, "claude-sonnet-5-5");
+});

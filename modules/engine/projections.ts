@@ -555,7 +555,7 @@ function leaseOf(r: Row): LeaseRow {
 }
 
 /** The host closed its database under a turn that was still ending (the daemon stopped): no lease is held any more, and nothing is written. */
-const isClosedDb = (e: unknown): boolean => e instanceof Error && /database is not open/i.test(e.message);
+export const isClosedDb = (e: unknown): boolean => e instanceof Error && /database is not open/i.test(e.message);
 function closedAs<T>(f: () => T, closed: T): T {
   try {
     return f();

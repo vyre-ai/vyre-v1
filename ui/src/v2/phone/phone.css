@@ -330,3 +330,9 @@ html[data-vf-still] .ak-gone:is(.v2-phone *){animation:none} .at:is(.v2-phone *)
 .ms-old:is(.v2-phone *){display:flex;flex-direction:column;gap:12px} .ms-old:is(.v2-phone *)>.hb-b{align-self:center;height:44px;border-radius:22px} .ms-old:is(.v2-phone *) .ms-t{overflow-wrap:anywhere} .ms-old:is(.v2-phone *) .ms-t:not(.md){white-space:pre-wrap}
 /* Chats: a chat with something new is bold with a dot; a read one is in the normal weight */
 .row2.ch:is(.v2-phone *) .r2t b{font-weight:400} .row2.ch.un:is(.v2-phone *) .r2t b{font-weight:700} .fr-new:is(.v2-phone *){flex:none;width:8px;height:8px;border-radius:50%;background:var(--ink)}
+/* the work lines stand on the box, over the chat, which makes room for them */
+.v2-phone .cm-dock>.wk-dock{margin:0;padding:2px 6px;border-radius:14px;background:var(--main)}
+.v2-phone .at.thr:has(~ .cm-dock > .wk-dock){padding-bottom:200px}
+.v2-phone .pca.pin:has(+ .cm-dock > .wk-dock){bottom:160px}
+.v2-phone .wk-open,.v2-phone .wk-stop,.v2-phone .wk-head .ib{min-height:44px}
+.v2-phone .wk-head .ib{width:44px}

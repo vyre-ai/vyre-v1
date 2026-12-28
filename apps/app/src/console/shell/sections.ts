@@ -185,6 +185,7 @@ export const SECTIONS: readonly SectionDef[] = [
     subtitle: "The Space's name, plan and ownership",
     tabs: [
       { label: "General", views: [v("space", "General")], extras: { space: ["def-advanced"] } },
+      { label: "Start fresh", views: [v("startfresh", "Start fresh")] },
       { label: "Transfer or delete", views: [v("spacedel", "Transfer or delete")] },
     ],
   },

@@ -1,6 +1,6 @@
 // The welcome for somebody who is signed in already and has no agent, or stopped half way: it opens on the face step or where they stopped, over the shell's place, and the shell comes back
 // when it is done. The shell is drawn at once and only gives way once the server has answered, so nobody else waits for the question.
-import { createElement, useEffect, useState } from "react";
+import { createElement, useEffect, useRef, useState } from "react";
 import type { ReactElement } from "react";
 import { createCopy } from "../../../../../ui/src/v2/copy.ts";
 import type { Registry } from "../../../../../ui/src/v2/registry.ts";
@@ -46,29 +46,61 @@ function memberEnv(rt: ShellRuntime, from: Saved): Env {
   return { ...env, saved: async () => from, save: async (s) => void store?.setItem(noteKey(rt), JSON.stringify(s)) };
 }
 
+/** Whether an AI this person can chat with is connected already, so nobody is asked for it twice. Not known counts as no: the step then asks. */
+async function hasAi(rt: ShellRuntime): Promise<boolean> {
+  try {
+    const out = (await rt.call("engine.accounts.list", { place: "chat" })) as { accounts?: { status?: string; usable?: boolean }[] } | null;
+    return (out?.accounts ?? []).some((x) => (x.status === "ok" || x.status === "untested") && x.usable !== false);
+  } catch {
+    return false;
+  }
+}
+
 export function MemberWelcome({ reg, onReady, children }: { reg: Registry; onReady?: (() => void) | undefined; children: ReactElement }): ReactElement {
   const rt = useOptionalShellRuntime();
   // a guest makes no agent, and neither does a person whose roles do not let them: both would be held on a page that can only say no
   const may = !!rt && !rt.me.guest && rt.permissions?.has("agents.create") === true && reg.has("welcome");
   const [env, setEnv] = useState<Env | null>(null);
+  const showing = useRef(false);
+  showing.current = env !== null;
   useEffect(() => {
     if (!rt || !may) return undefined;
     let gone = false;
-    rt.call("agents.assistant_of", { personId: rt.me.id }).then(
-      (answer) => {
+    let asking = false;
+    /** `opened` is false when the person comes back to a page that was open: their agent may have gone meanwhile (a fresh start). A first start under way stays as it is. */
+    const ask = async (opened: boolean): Promise<void> => {
+      if (asking || (showing.current && !opened)) return;
+      asking = true;
+      try {
+        const answer = (await rt.call("agents.assistant_of", { personId: rt.me.id })) as { agentId?: unknown } | null;
         if (gone || !answer) return;
-        const has = !!(answer as { agentId?: unknown }).agentId;
-        const note = halfWay(rt);
-        // the page asks for the welcome's file up front until this is set (host/src/routes/app-hints.ts)
-        if (has) browserStore()?.setItem("vyre.has-agent", "1");
+        if (answer.agentId) {
+          // the page asks for the welcome's file up front until this is set (host/src/routes/app-hints.ts)
+          browserStore()?.setItem("vyre.has-agent", "1");
+          const note = opened ? halfWay(rt) : null;
+          if (note) setEnv(memberEnv(rt, note));
+          return;
+        }
+        const awake = await hasAi(rt);
         // with no agent there is nothing to go on with: whatever a note names is gone. The steps are those of somebody just invited, so what they do is asked, or what Memory says is shown
-        if (!has) setEnv(memberEnv(rt, { at: "face", facts: { how: "invited", name: rt.me.name } }));
-        else if (note) setEnv(memberEnv(rt, note));
-      },
-      () => undefined, // a lost line or an older server: the shell is the right place
-    );
+        if (!gone) setEnv(memberEnv(rt, { at: "face", facts: { how: "invited", name: rt.me.name, ...(awake ? { awake } : {}) } }));
+      } catch {
+        return; // a lost line or an older server: the shell is the right place
+      } finally {
+        asking = false;
+      }
+    };
+    void ask(true);
+    const page = (globalThis as { document?: Document }).document;
+    const back = (): void => {
+      if (page?.visibilityState !== "hidden") void ask(false);
+    };
+    page?.addEventListener?.("visibilitychange", back);
+    globalThis.addEventListener?.("focus", back);
     return () => {
       gone = true;
+      page?.removeEventListener?.("visibilitychange", back);
+      globalThis.removeEventListener?.("focus", back);
     };
   }, [rt?.space.id, rt?.me.id, may]);
   if (!env) return children;

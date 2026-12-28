@@ -29,7 +29,7 @@ test("on /v2 the server's purge signal wipes this browser, says so, and signs ou
     baseUrl: stored.baseUrl,
     me: { id: "p1", name: "Sam" },
     hooks: { capQuery: () => never },
-    runtime: { me: { id: "p1" }, space: { id: "spc_1", kind: "team" }, assistant: { id: "a1", name: "Vyre" }, call: () => new Promise(() => undefined), connection: { get: () => "online", subscribe: () => () => undefined } },
+    runtime: { clock: () => ({ now: 0 }), me: { id: "p1" }, space: { id: "spc_1", kind: "team" }, assistant: { id: "a1", name: "Vyre" }, call: () => new Promise(() => undefined), connection: { get: () => "online", subscribe: () => () => undefined } },
     call: (cap: string) => {
       called.push(cap);
       return Promise.resolve(cap === "spaces.get" ? { space: { id: "spc_1", fingerprint: "m" } } : {});
@@ -141,7 +141,7 @@ async function endsAndWipes(run: (open: (o: OpenSessionOptions) => Promise<RealS
       baseUrl: STORED.baseUrl,
       me: { id: "p1", name: "Sam" },
       hooks: { capQuery: () => never },
-      runtime: { me: { id: "p1" }, space: { id: "spc_1", kind: "team" }, assistant: { id: "a1", name: "Vyre" }, call: () => new Promise(() => undefined), connection: { get: () => "online", subscribe: () => () => undefined } },
+      runtime: { clock: () => ({ now: 0 }), me: { id: "p1" }, space: { id: "spc_1", kind: "team" }, assistant: { id: "a1", name: "Vyre" }, call: () => new Promise(() => undefined), connection: { get: () => "online", subscribe: () => () => undefined } },
       call: (cap: string) => Promise.resolve(cap === "spaces.get" ? { space: { id: "spc_1", fingerprint: "m" } } : {}),
       onPurge: () => () => undefined,
       shownPlace: () => undefined,

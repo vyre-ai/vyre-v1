@@ -14,6 +14,7 @@ import { materialize } from "./vnode.ts";
 import { createMarks } from "./mark.ts";
 import { morph } from "../morph.ts";
 import { holdFold } from "./fold.ts";
+import { holdFollow, keepTime } from "./dock.ts";
 import { fitMenu, focusMenu, menuPress } from "./ai-menu.ts";
 import type { Draw, Own } from "./vnode.ts";
 import { skillList } from "../skill-list.ts";
@@ -112,6 +113,7 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     const next = doc.createDocumentFragment();
     next.appendChild(materialize(doc, room.tree(), drawFaces));
     const settle = holdFold(root);
+    const stayAtEnd = holdFollow(root);
     morph(root, next);
     const colour = chatColour(room.state);
     const agent = room.state.head?.solo ? room.state.composer?.lead ?? "" : "";
@@ -124,6 +126,7 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     if (colour) root.style.setProperty("--c", colour);
     else root.style.removeProperty("--c");
     painting = false;
+    stayAtEnd();
     settle(); // before the reader is placed: the end of the chat counts the held height
     putSecrets(root, room.state);
 
@@ -237,10 +240,26 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
       } else if (b.dataset["act"] === "copy-code") copyCode(b, ctx);
       else if (b.dataset["act"] === "copyctx") void room.copyContext(b);
       else void room.act(b.dataset["act"] ?? "", { ...b.dataset } as Record<string, string>);
+      if (b.dataset["act"] === "askopen") showOpened();
       return;
     }
     if (!t?.closest(".rm-menu, .rm-pop, .rm-mmenu")) void room.act("dismiss");
   });
+  /** A request moved to is read from the top: the arrows stand at the start of the box and its card follows. */
+  const showOpened = (): void => {
+    const dock = root.querySelector<HTMLElement>(".rm-asks");
+    const nav = dock?.querySelector<HTMLElement>(".rm-asknav");
+    if (!dock || !nav) return;
+    dock.scrollTop += nav.getBoundingClientRect().top - dock.getBoundingClientRect().top;
+  };
+
+  // a request being used stays open when another one arrives beside it
+  const using = (e: Event): void => {
+    const card = e.target instanceof Element ? e.target.closest<HTMLElement>(".rm-asks .askc") : null;
+    if (card) room.state.openAsk = card.dataset["ask"] ?? "";
+  };
+  root.addEventListener("focusin", using);
+  root.addEventListener("click", using, { capture: true });
   root.addEventListener("pointerdown", (e) => {
     if (e.button !== 0 || !(e.target instanceof Element) || !e.target.closest('[data-act="talk"]')) return;
     // the cursor stays where it is
@@ -310,7 +329,7 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     const scope = t?.id === "rm-field" ? "field" : t?.id === "rm-filter" ? "filter" : t?.id === "rm-edit" ? "edit" : t?.id === "rm-seek" ? "seek" : "menu";
     // Enter on a line of the panel presses that line
     if (e.key === "Enter" && t instanceof HTMLButtonElement && t.closest(".rm-chat")) return;
-    if (room.key(scope, e.key, { shift: e.shiftKey, composing: picksAWord(e), repeat: e.repeat })) e.preventDefault();
+    if (room.key(scope, e.key, { shift: e.shiftKey, ctrl: e.ctrlKey, meta: e.metaKey, alt: e.altKey, picked: t instanceof HTMLTextAreaElement && t.selectionStart !== t.selectionEnd, composing: picksAWord(e), repeat: e.repeat })) e.preventDefault();
     if (from) root.querySelector<HTMLElement>(`.msg[data-mk="${CSS.escape(from)}"] [data-act="msgmenu"]`)?.focus({ preventScroll: true });
   });
   // Escape closes the chat's menu, an open list and a message's menu wherever the focus is, also outside the room
@@ -344,6 +363,9 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     ro.observe(root);
   }
 
+  // the seconds on the lines above the box move without the chat being drawn again
+  const offTime = keepTime(root, () => ctx.now(), (ms, fn) => ctx.later(ms, fn));
+
   return {
     update(next) {
       if (next.theme) root.dataset["theme"] = next.theme;
@@ -360,6 +382,7 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     },
     unmount() {
       ro?.disconnect();
+      offTime();
       away.abort();
       marks.clear();
       marks.unspot();

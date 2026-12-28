@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PROFILE_LINES_MAX, SKILL_INDEX_MAX, createContextBuilder } from "../context.ts";
 import { ASK_RULE } from "../../../lib/ask-rule.ts";
+import { WORK_RULE } from "../../../lib/work-rule.ts";
 import type { SkillsPort } from "../context.ts";
 import type { StoredMessage, TurnInput } from "../../../agent/src/turn-engine/types.ts";
 
@@ -129,6 +130,8 @@ test("per-section size of a long chat's turn context, and what bounds each secti
   );
   const text = (id: string): string => ctx.sections.find((s) => s.id === id)?.text ?? "";
   assert.ok(text("rules").includes(ASK_RULE), "every agent on every engine reads when to ask and when to just do it");
+  assert.ok(text("rules").includes(WORK_RULE), "every agent on every engine is told to finish the work");
+  assert.ok(tok(WORK_RULE) <= 420, `${tok(WORK_RULE)} tokens: every turn carries it`);
   assert.ok(index.length > SKILL_INDEX_MAX, "more skills than the index shows");
   assert.ok(
     text("skills")

@@ -396,6 +396,8 @@ export interface HoldNames {
   connector?: { title: string; action: string; hosts: string[] };
   /** The goal or automation a change is about, by its stored name. */
   own?: string;
+  /** The agent that would be changed, and whether only the account that pays for it would be. */
+  agent?: { name: string; pays: boolean; itself: boolean };
   /** The agent that would be deleted for good, by name. */
   erase?: string;
   /** The other agent whose routine this is, when the one asking saves it for someone else. */
@@ -539,6 +541,10 @@ export function holdShort(cap: string, input: unknown, n: HoldNames = {}): strin
   if (cap === "connectors.run" && n.connector) {
     const hosts = n.connector.hosts.length > 0 ? listNames(n.connector.hosts) : "its declared hosts";
     return `run ${n.connector.action} in ${n.connector.title}, which sends to ${hosts}`;
+  }
+  if (cap === "agents.update" && n.agent) {
+    const { name, pays, itself } = n.agent;
+    return pays ? `change which account pays for ${itself ? "it" : name}` : itself ? "change its own settings" : `change ${name}`;
   }
   if (cap === "agents.delete_for_good" && n.erase) return `delete ${n.erase} for good`;
   if (cap === "agents.routine.save") return routineWants(obj(input), n.routineFor, n.now, n.zone, n.routineChat);

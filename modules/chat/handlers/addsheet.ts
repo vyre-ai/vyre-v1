@@ -30,6 +30,7 @@ import type { ChatCtx, ThreadRec } from "../projections.ts";
 import { agentMayChange } from "./g24a.ts";
 import { load, out } from "./load.ts";
 import { readFloor } from "./floor.ts";
+import { lineWithoutKeys } from "./pasted.ts";
 import { deliver } from "./post.ts";
 import { madeByMe, managesAbove, mayGovernChannel, mustChooseLead, mustSetUnasked, rootOf, startsAlone } from "./may-read.ts";
 import { followHome, grantsOf, homesOf, revokeGrants, shareOwnedWithReaders, sourceOf, trashOwned } from "./owned.ts";
@@ -175,6 +176,11 @@ export async function agentSettingsSet(
   const leads = cur.mode === "lead";
   const changed = own.some((v, i) => v !== was[i]);
   if (leads ? changed || style !== (cur.style ?? null) : changed && !waits) mustSetUnasked(ctx, t, leads);
+  // a key typed into the topics goes to the person's Vault; then all of this is asked again, of the chat as it is after that wait
+  if (typeof input.topics === "string") {
+    const kept = await lineWithoutKeys(ctx, input.topics);
+    if (kept !== input.topics) return agentSettingsSet(ctx, { ...input, topics: kept });
+  }
 
   const mode: SetMode | undefined = input.mode;
   const sets: Array<[string, unknown]> = [
@@ -219,6 +225,10 @@ export async function agentCreate(
   if (agentsOf(ctx.db, t.id).length >= MAX_AGENTS)
     raise(ctx, "validation.bad_input", `A chat can have at most ${MAX_AGENTS} agents.`);
   if (input.mode === "lead") mustChooseLead(ctx, t);
+  // a key typed into the new agent's name or brief goes to the person's Vault before the agent is made; then all of this is asked again
+  const name = await lineWithoutKeys(ctx, input.name);
+  const words = input.brief === undefined ? undefined : await lineWithoutKeys(ctx, input.brief);
+  if (name !== input.name || words !== input.brief) return agentCreate(ctx, { ...input, name, ...(words === undefined ? {} : { brief: words }) });
   const brief = input.brief?.replace(/\s+/g, " ").trim();
   const key = input.idempotencyKey ?? ctx.trace.traceId;
   const made = (await ctx.call(
@@ -351,8 +361,8 @@ export async function poke(ctx: ChatCtx, input: { threadId: string; agentId: str
   const by = askerOf(ctx);
   if (!by.startsWith("usr_"))
     raise(ctx, "permission.no_grant", "A poke is made by a person, or by an agent for the person it works for.");
-  const note = input.note?.replace(/\s+/g, " ").trim();
-  if (note !== undefined && note.length > MAX_NOTE)
+  const typed = input.note?.replace(/\s+/g, " ").trim();
+  if (typed !== undefined && typed.length > MAX_NOTE)
     raise(ctx, "validation.bad_input", `A poke note is at most ${MAX_NOTE} characters.`, { field: "note" });
   const agent = await mustBeUsable(ctx, input.agentId);
   const outside = agent.runtime === "outside";
@@ -363,6 +373,7 @@ export async function poke(ctx: ChatCtx, input: { threadId: string; agentId: str
         agentId: input.agentId,
       });
   }
+  const note = typed === undefined ? undefined : await lineWithoutKeys(ctx, typed);
   if (t.closedAt !== undefined) raise(ctx, "validation.precondition_failed", "This chat is closed. Reopen it first.");
   // an agent that is not in the chat yet joins it as a listener, as an @mention does in a person's own chat; anywhere else it has to be added first
   const here = agentsOf(ctx.db, t.id);

@@ -120,6 +120,8 @@ export interface Surface {
   begin?(way: string): void;
   /** Given by a surface whose title the host draws: open the rename panel under it. */
   rename?(anchor: () => DOMRect | null): void;
+  /** Given by a surface that says what is open inside it (a "crumbs" action): a name in that path was pressed. "" is the surface itself. */
+  way?(id: string): void;
   unmount(): void;
 }
 

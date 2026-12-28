@@ -60,6 +60,7 @@ import { AgentComputersPage } from "../../console/pages/AgentComputersPage.tsx";
 import { CiRunnersPage } from "../../console/pages/CiRunners.tsx";
 import { GithubAppPage } from "../../console/pages/GithubApp.tsx";
 import { SpaceDeletePage } from "../../console/pages/SpaceDelete.tsx";
+import { StartFreshPage } from "../../console/pages/StartFresh.tsx";
 import { ExportPage } from "../../console/pages/ExportPage.tsx";
 import { SendRulesPage } from "../../console/pages/SendRules.tsx";
 import { DncPage } from "../../console/pages/Dnc.tsx";
@@ -95,6 +96,7 @@ export function consolePageFor(id: string, args: Record<string, string | undefin
   if (id === "ci") return <CiRunnersPage />;
   if (id === "ghapp") return <GithubAppPage />;
   if (id === "spacedel") return <SpaceDeletePage />;
+  if (id === "startfresh") return <StartFreshPage />;
   if (id === "export") return <ExportPage />;
   if (id === "sendrules") return <SendRulesPage />;
   if (id === "dnc") return <DncPage />;

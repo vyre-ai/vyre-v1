@@ -981,6 +981,7 @@ export function stubs(ctx: CallCtx) {
         list: call("engine.models.list"),
       },
       models_catalog: call("engine.models_catalog"),
+      move_to_background: call("engine.move_to_background"),
       my_ai: call("engine.my_ai"),
       my_model: {
         get: call("engine.my_model.get"),
@@ -3470,6 +3471,9 @@ export function stubs(ctx: CallCtx) {
         sweep: call("vault.key_expiry.sweep"),
       },
       key_used: call("vault.key_used"),
+      letter_logins: {
+        save: call("vault.letter_logins.save"),
+      },
       login: {
         check: call("vault.login.check"),
       },

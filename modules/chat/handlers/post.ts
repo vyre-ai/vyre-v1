@@ -48,6 +48,7 @@ import { reopenThread } from "./done.ts";
 import { isMainChat } from "./agent-main.ts";
 import { namedInReach } from "./named-agents.ts";
 import { answersOutsideWords } from "./only-answers.ts";
+import { withoutKeys } from "./pasted.ts";
 
 export interface Mention {
   kind: "person" | "agent";
@@ -403,16 +404,16 @@ export async function post(ctx: ChatCtx, input: PostInput) {
     reopenThread(ctx, thread, "write");
   }
 
-  const body = input.body;
   const blocks = await sealCards(ctx, cleanBlocks(ctx, input.blocks));
   const attachments = [...new Set(input.attachments ?? [])];
   // someone with no standing in the Space (a guest) sends plain words: no cards (a forged system card would read as the server's own) and no files they have no way to name
   const outsider = author.kind === "person" && !seesSpace(ctx);
   if (outsider && (blocks.length > 0 || attachments.length > 0))
     raise(ctx, "validation.bad_input", "Guests send plain text in a channel.");
-  if (body.trim() === "" && blocks.length === 0 && attachments.length === 0)
+  if (input.body.trim() === "" && blocks.length === 0 && attachments.length === 0)
     raise(ctx, "validation.bad_input", "Write something, or attach a file.");
-  if (body.length > MAX_BODY) raise(ctx, "validation.bad_input", `A message can hold at most ${MAX_BODY} characters.`);
+  if (input.body.length > MAX_BODY) raise(ctx, "validation.bad_input", `A message can hold at most ${MAX_BODY} characters.`);
+  const body = await withoutKeys(ctx, input.body);
   const mentions = await namedInReach(
     ctx,
     cleanMentions(ctx, input.mentions),

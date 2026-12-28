@@ -110,6 +110,11 @@ test("after a backup every agent and chat is gone for good, the Chief of Staff t
   const more = await bea.call("files.create", { folderId: keptIn, name: "more.md", content: { text: "Bea's second plan" }, idempotencyKey: key() });
   // Ada is half way in her first start: the agent she makes now is younger than the press and stays
   await ada.call("agents.create", { name: "New one", role: "Help.", sharing: "me", idempotencyKey: key() });
+  // the owner looks while it runs: the list answers, says what is left, and does not say it is done
+  const running = (await h.owner.call("agents.fresh_start.preview", {})).last;
+  assert.equal(running.backupId, out.backupId);
+  assert.equal("doneAt" in running, false, "not done yet");
+  assert.ok(running.agentsLeft + running.chatsLeft > 0, "something of the old is left");
   // the server stops in the middle and the job finds its place again
   const stepAt = left("agents_fresh_start WHERE doneAt IS NULL");
   await h.restart();
@@ -117,6 +122,10 @@ test("after a backup every agent and chat is gone for good, the Chief of Staff t
   const until = Date.now() + 60_000;
   while (left("agents_fresh_start WHERE doneAt IS NULL") > 0 && Date.now() < until) await new Promise((r) => setTimeout(r, 250));
   assert.equal(left("agents_fresh_start WHERE doneAt IS NOT NULL"), 1, "the job is done");
+  const seen = (await h.owner.call("agents.fresh_start.preview", {})).last;
+  assert.equal(seen.backupId, out.backupId);
+  assert.ok(seen.doneAt >= seen.startedAt, "the owner's screen can say it is done");
+  assert.deepEqual([seen.agentsLeft, seen.chatsLeft], [0, 0], "the two new agents are not counted as old ones");
   assert.deepEqual((await names(ada)).sort(), ["Meanwhile", "New one"]);
   assert.match(JSON.stringify(await ada.call("agents.get", { agentId: mid.agent.agentId })), /"fld_[a-z0-9]+"/, "it keeps its folder");
   assert.equal(left("agents_agent"), 2);

@@ -52,6 +52,7 @@ export const handlers: Handlers<HandlerCtx> = {
   "engine.mcp.tools": async (ctx) => { throw new VyreErr(notImplemented("engine.mcp.tools", ctx.trace)); },
   "engine.models.list": async (ctx) => { throw new VyreErr(notImplemented("engine.models.list", ctx.trace)); },
   "engine.models_catalog": async (ctx) => { throw new VyreErr(notImplemented("engine.models_catalog", ctx.trace)); },
+  "engine.move_to_background": async (ctx) => { throw new VyreErr(notImplemented("engine.move_to_background", ctx.trace)); },
   "engine.my_ai": async (ctx) => { throw new VyreErr(notImplemented("engine.my_ai", ctx.trace)); },
   "engine.my_model.get": async (ctx) => { throw new VyreErr(notImplemented("engine.my_model.get", ctx.trace)); },
   "engine.my_model.set": async (ctx) => { throw new VyreErr(notImplemented("engine.my_model.set", ctx.trace)); },

@@ -4,6 +4,7 @@ import { DataError } from "../provider/types.ts";
 import type { Found, LedgerPage, TaskView } from "./queries.ts";
 import { render, type View } from "./render.ts";
 import type { Surface, SurfaceCtx } from "../surface.ts";
+import { waySayer } from "../shell/path-say.ts";
 
 export type { Surface, SurfaceCtx };
 type Kind = View["view"];
@@ -20,8 +21,10 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
   /* "all" is what every back button and "Open the full record" ask for: the whole record, not a run of that name */
   const viewOf = (): Kind => (KINDS.includes(ctx.view as Kind) ? (ctx.view as Kind) : ctx.id === "all" ? "ledger" : "task");
 
+  const sayWay = waySayer((a) => ctx.onAction(a));
   const draw = () => {
     if (!alive) return;
+    sayWay(v.view === "task" && v.task ? [{ id: ctx.id || "v2", name: v.task.title }] : []);
     el.classList.add("v2-ledger");
     for (const k of KINDS) el.classList.toggle("v-" + k, k === v.view);
     el.classList.toggle("dark", ctx.theme === "dark");
@@ -101,6 +104,9 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
   applyStart().then(() => { draw(); unwatch = ctx.data.watch("ledger.page", {}, () => { load().then(draw, () => undefined); }); }, () => draw());
 
   return {
+    way(id) {
+      if (!id) ctx.onOpen({ kind: "ledger", id: "all" });
+    },
     update(next) {
       ctx = { ...ctx, ...next };
       run(applyStart().then(async () => { if (next.view || next.id) await load(); }));

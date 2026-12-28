@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { onTask, onTurn, sweep } from "../handlers/events.ts";
 import { blockOf, getGoal, heldWake } from "../projections.ts";
 import type { GoalsCtx } from "../projections.ts";
-import { ALINA, LEAD, OWNER, host, labGoal, world } from "../fixtures/world.ts";
+import { ALINA, LEAD, OWNER, host, labGoal, world, wakeOut } from "../fixtures/world.ts";
 import type { World } from "../fixtures/world.ts";
 
 interface Scene {
@@ -95,7 +95,7 @@ async function everyStop(setup: () => Promise<Scene>, run: (ctx: GoalsCtx, s: Sc
   return good;
 }
 const failed = (code: string, turnId: string) => (ctx: GoalsCtx, s: Scene) =>
-  onTurn(ctx, { name: "turn.failed", payload: { turnId, threadId: s.threadId, agentId: LEAD, code } });
+  onTurn(ctx, { name: "turn.failed", payload: { turnId, threadId: s.threadId, agentId: LEAD, code, ...wakeOut(ctx.db) } });
 const looked = (s: Scene) => {
   const open = cards(s, PAUSED);
   const b = blockOf(s.w.db, s.id);

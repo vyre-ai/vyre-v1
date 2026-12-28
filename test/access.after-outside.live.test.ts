@@ -53,13 +53,13 @@ test("an agent waits for a yes before it shares, in any chat; a copy under a sta
   // the standing allow that must not skip the question
   await ok("gate.allow.set", { act: "authority", target: "*", agentId: agent.id, days: 30 });
 
-  const holds = (threadId: string): Array<Record<string, unknown>> => q("gate_holds", "SELECT cap_name, state FROM gate_holds WHERE thread_id = ?", threadId);
+  const holds = (threadId: string): Array<Record<string, unknown>> => q("gate_holds", "SELECT cap_name, state, task_id FROM gate_holds WHERE thread_id = ?", threadId);
   // posts to the agent and waits for what happens: the thing done, a question for a person, or neither. A held call keeps the turn waiting, so no reply is expected then.
   const sayIn = async (threadId: string, body: string, done: () => boolean): Promise<void> => {
     await ok("chat.post", { threadId, body, mentions: [{ kind: "agent", id: agent.id }] });
     await waitFor(async () => {
       await d.hooks?.pump?.();
-      return done() || holds(threadId).length > 0 ? true : null;
+      return done() || holds(threadId).some((h) => h["task_id"]) ? true : null;
     }, 20000);
   };
 

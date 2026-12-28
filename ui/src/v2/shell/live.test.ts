@@ -7,7 +7,6 @@ import { createTestClock } from "../clock.ts";
 import { NotAvailableError, createLiveProvider } from "../provider/index.ts";
 import type { DataProvider } from "../provider/index.ts";
 import { asksOf, maps, projectOf } from "./live.ts";
-import { capHtml } from "./windows.ts";
 import type { Ask, CatchUp, Hit, Project } from "./types.ts";
 
 function world(over: Record<string, (i: unknown) => unknown> = {}): { p: DataProvider; calls: Array<{ cap: string; input: unknown }> } {
@@ -638,7 +637,6 @@ test("a goal that ended says so in big, whatever pieces are still open, and says
 test("a drafted goal with no tasks says Draft once, never a big 0, and is marked for Start", () => {
   const card = projectOf({ id: "g3", title: "Launch", status: "draft", progress: { tasks: 0, tasksDone: 0 } });
   assert.deepEqual([card.word, card.num, card.of, card.trend, card.draft], ["Draft", "", "", "", true]);
-  assert.match(capHtml(card), /class="x7-capn">Draft</);
   assert.equal(projectOf({ id: "g4", title: "Launch", status: "active", progress: { tasks: 2, tasksDone: 0 } }).draft, undefined);
 });
 

@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { goalLand, withPages, wordsLand } from "../host/src/gateway/words-land.ts";
-import { goalHeld } from "../host/src/daemon/lands-on.ts";
+import { goalHeld, goalOpeners } from "../host/src/daemon/lands-on.ts";
 import { membersIn, openersOf, readersAt } from "../lib/closed-words.ts";
 import { handleOf, mayMean } from "../lib/person-handle.ts";
 import type { ClosedCtx, WordsLand } from "../lib/closed-words.ts";
@@ -117,4 +117,21 @@ test("what a goal hangs on is read with every person who helps, also before they
   assert.deepEqual(held([row]), ["usr_ann", "usr_gus", "prj_1", "fld_1"]);
   assert.equal(held([]), undefined, "no such goal");
   assert.equal(held([{ ...row, helpers: "broken" }]), undefined, "what can not be read is not known");
+});
+
+test("who may open a goal: its people, who sees its project, an admin; who opens only its chat, task or folder is told apart", () => {
+  const row = { owner: "usr_ann", helpers: JSON.stringify([{ kind: "person", id: "usr_bob" }, { kind: "agent", id: "agt_1" }]), project_id: "prj_1", thread_id: "thr_1", folder_id: "fld_1", root_task_id: "tsk_1" };
+  const may: Record<string, string[]> = { prj_1: ["usr_pia"], thr_1: ["usr_ann", "usr_tom"], tsk_1: ["usr_tom"], fld_1: ["usr_fay"] };
+  const who = {
+    everyone: () => ["usr_ann", "usr_bob", "usr_pia", "usr_tom", "usr_fay", "usr_adm", "usr_out"],
+    opens: (p: string, r: { type: string; id: string }) => ({ prj: "project", thr: "thread", tsk: "task", fld: "folder" })[r.id.slice(0, 3)] === r.type && may[r.id]!.includes(p),
+    admin: (p: string) => p === "usr_adm",
+  };
+  const openers = (rows: object[], w = who): readonly string[] | null => goalOpeners({ all: () => rows } as unknown as Parameters<typeof goalOpeners>[0], "gol_1", w);
+  assert.deepEqual([...openers([row])!].sort(), ["fld_1:usr_fay", "thr_1:usr_tom", "tsk_1:usr_tom", "usr_adm", "usr_ann", "usr_bob", "usr_pia"]);
+  assert.deepEqual(openers([{ ...row, project_id: null, thread_id: null, folder_id: null, root_task_id: null }]), ["usr_ann", "usr_bob", "usr_adm"]);
+  assert.equal(openers([]), null, "no such goal");
+  assert.equal(openers([{ ...row, helpers: "broken" }]), null, "what can not be read is not known");
+  const reading = { ...who, everyone: (): string[] => { throw new Error("access is being read again"); } };
+  assert.equal(openers([row], reading), null, "access is being read again");
 });

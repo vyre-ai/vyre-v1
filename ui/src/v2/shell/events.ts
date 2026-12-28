@@ -10,6 +10,7 @@ import { idOfWork, openWork } from "./old-work.ts";
 import { closeOldWork } from "./old-work-do.ts";
 import { fill, toggleWall } from "./stage.ts";
 import { skillList } from "../skill-list.ts";
+import { keyPath, typePath } from "./path-open.ts";
 
 /** After this long without the person at the computer, Away turns on by itself (L58). */
 export const IDLE_AWAY_MS = 15 * 60 * 1000;
@@ -22,7 +23,7 @@ export function attach(app: App, a: Actions): () => void {
   const onClick = (e: Event): void => {
     const t = e.target as HTMLElement;
     /* a press anywhere else puts a menu away */
-    if (S.menu && !t.closest(".sg-menu, .sg-me, .x7-nav, .x7-mb, .x7-scrn .add, .x7-ov")) {
+    if (S.menu && !t.closest(".sg-menu, .sg-me, .x7-nav, .x7-mb, .x7-scrn .add, .x7-ov, .x7-arrow")) {
       S.menu = null;
       app.renderTop();
       app.renderLayers();
@@ -65,6 +66,7 @@ export function attach(app: App, a: Actions): () => void {
         return a.table["pal-ask"]?.(t);
       }
     }
+    keyPath(e);
     /* the windows menu: up and down between windows, right and left to a row's close button and back */
     const wins = t.closest(".x7-winm");
     if (wins && e.key.startsWith("Arrow")) {
@@ -95,6 +97,7 @@ export function attach(app: App, a: Actions): () => void {
     if (t.classList.contains("x7-mday") && S.missed) S.missed.day = (t as HTMLInputElement).value;
     const piece = t.classList.contains("x7-olddone") ? openWork(S.old) : undefined;
     if (piece) S.old.done[idOfWork(piece)] = (t as HTMLTextAreaElement).value;
+    if (t.classList.contains("x7-pathq")) typePath(app, (t as HTMLInputElement).value);
     if (t.classList.contains("x7-palq")) void a.palQuery((t as HTMLInputElement).value);
     if (t === field) {
       keep(app);
@@ -128,6 +131,7 @@ export function attach(app: App, a: Actions): () => void {
     if (e.key === "Escape") {
       if (S.pal || S.menu || S.tray) {
         const wins = S.menu === "windows";
+        const arrow = typeof S.menu === "object" && S.menu && "path" in S.menu ? S.menu.path.key : null;
         app.closeLayers();
         const seen = S.catchup?.id;
         S.catchup = null;
@@ -135,6 +139,7 @@ export function attach(app: App, a: Actions): () => void {
         app.renderTop();
         app.renderStage();
         if (wins) root.querySelector<HTMLElement>(".x7-ov")?.focus();
+        if (arrow) Array.from(root.querySelectorAll<HTMLElement>(".x7-arrow")).find((n) => n.dataset["id"] === arrow)?.focus();
         return;
       }
       if ((S.stage.wallOver || !S.stage.panes.length) && !(t === field && field.value) && closeOldWork(app)) return;

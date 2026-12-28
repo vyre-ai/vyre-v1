@@ -20,7 +20,7 @@ test("the phone's Home says what your agent did to a file you asked about, and o
       const data = createSampleProvider({ ...sample, "shell.file_work": { state: "changed" } });
       window.__opened = [];
       remember("f_new", { agentId: "agt_mira", name: "Mira", title: "<b>Q4</b>.md", thread: "th_mira", seq: 4, n: 1, before: "", at: Date.now() - 1000 });
-      mount(document.getElementById("host"), { view: "home", theme: "light", data, now: () => Date.now(), onAction() {}, onOpen: (o) => window.__opened.push(o) });`,
+      mount(document.getElementById("host"), { view: "home", theme: "light", data, now: () => Date.now(), later: (ms, fn) => { const t = setTimeout(fn, ms); return () => clearTimeout(t); }, onAction() {}, onOpen: (o) => window.__opened.push(o) });`,
       resolveDir: here,
       loader: "ts",
     },

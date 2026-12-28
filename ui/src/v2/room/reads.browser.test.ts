@@ -64,12 +64,15 @@ describe("every kind of request on every width", { concurrency: 4 }, () => {
 });
 
 test("a long request keeps its place when the chat is drawn again, and three at once leave the writing box on the screen", async () => {
-  const s = await openSurface("room", { view: "room", id: "c:th_hold_three", size: PHONE });
-  await s.waitFor(".askc:nth-child(3) .hold");
+  const s = await openSurface("room", { view: "room", id: "c:th_hold_three", size: { width: PHONE.width, height: 600 } });
+  await s.waitFor(".rm-asknav");
   assert.ok((await card(s)).boxInSight);
-  await s.page.evaluate(() => { document.querySelector<HTMLElement>(".rm-asks")!.scrollTop = 200; });
+  // three wait, one is shown: the next one is moved to and read further down
+  await s.click("#rm-asknext");
+  await s.waitFor(".rm-ask:nth-child(3).open .hold");
+  await s.page.evaluate(() => { document.querySelector<HTMLElement>(".rm-asks")!.scrollTop = 40; });
   await s.fill("#rm-field", "One moment");
-  assert.equal(await s.page.evaluate(() => document.querySelector<HTMLElement>(".rm-asks")!.scrollTop), 200);
+  assert.equal(await s.page.evaluate(() => document.querySelector<HTMLElement>(".rm-asks")!.scrollTop), 40);
   assert.deepEqual(s.errors(), []);
   await s.close();
 });

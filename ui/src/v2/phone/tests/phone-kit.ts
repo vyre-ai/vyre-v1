@@ -71,7 +71,7 @@ export async function withHome(change: (h: Home) => void, over: Record<string, u
       if (w.__fail) throw Object.assign(new Error('x'), { sentence: w.__fail });
       return act(n, i);
     };
-    x.mount(document.getElementById('host')!, { id: w.__id, pickFile: async () => (w.__pick ?? []).map((name) => new File(['abc'], name)), view: (window as unknown as { __view: string }).__view, theme: 'light', data, now: () => Date.now(), onAction: (a: Record<string, unknown>) => (window as unknown as { __ev: Ev[] }).__ev.push({ action: a }), onOpen: (o: Record<string, unknown>) => (window as unknown as { __ev: Ev[] }).__ev.push({ open: o }) });
+    x.mount(document.getElementById('host')!, { id: w.__id, pickFile: async () => (w.__pick ?? []).map((name) => new File(['abc'], name)), view: (window as unknown as { __view: string }).__view, theme: 'light', data, now: () => Date.now(), later: (ms: number, fn: () => void) => { const t = setTimeout(fn, ms); return () => clearTimeout(t); }, onAction: (a: Record<string, unknown>) => (window as unknown as { __ev: Ev[] }).__ev.push({ action: a }), onOpen: (o: Record<string, unknown>) => (window as unknown as { __ev: Ev[] }).__ev.push({ open: o }) });
   }).toString()})(${change.toString()}, ${JSON.stringify(over)})`);
   await p.waitForSelector(view === 'home' ? '.hm' : '.sc');
   return p;

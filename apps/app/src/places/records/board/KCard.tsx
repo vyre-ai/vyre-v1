@@ -3,6 +3,7 @@
 import { createElement, useEffect, useRef, useState } from "react";
 import type { ReactElement } from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { useRowHover } from "../../../../../../ui/src/Row/rowhover.ts";
 import type { ViewStyle } from "react-native";
 import { menuTrigger } from "../../../../../../ui/src/Menu/index.tsx";
 import type { MenuEntry } from "../../../../../../ui/src/Menu/index.tsx";
@@ -182,7 +183,7 @@ export function KCard({ row, board, lane }: { row: RecordRow; board: Board; lane
   const cancelDrag = useRef<(() => void) | null>(null);
   // a board that goes away mid-drag puts its lifted copy down
   useEffect(() => () => cancelDrag.current?.(), []);
-  const [hover, setHover] = useState(false);
+  const { over: hover, rowHover } = useRowHover();
   // a screen with no hover (a phone, a tablet) has no way to reveal the tick, so it is always drawn there
   const coarse =
     Platform.OS === "web" &&
@@ -197,8 +198,7 @@ export function KCard({ row, board, lane }: { row: RecordRow; board: Board; lane
       accessibilityState={{ selected }}
       focusable={focused}
       testID={`card-${row.id}`}
-      onHoverIn={() => setHover(true)}
-      onHoverOut={() => setHover(false)}
+      {...rowHover}
       onPress={() => {
         board.setFocus(row.id);
         if (multi) board.toggle(row.id);

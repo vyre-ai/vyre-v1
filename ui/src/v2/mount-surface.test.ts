@@ -156,3 +156,23 @@ test("files handed over before the window's code has loaded are kept and given t
   await tick();
   assert.deepEqual(got, [{ text: "see this", names: ["shot.png"] }]);
 });
+
+test("a name pressed in the window path reaches the page, and a page with no way of its own gets it as the thing to open", async () => {
+  const plain = setup();
+  const a = plain.mount("child", el(), plain.parent)!;
+  await tick();
+  a.way!("");
+  assert.deepEqual(plain.updates.at(-1), { id: "" });
+
+  const went: string[] = [];
+  const registry = createRegistry();
+  registry.add("own", "Own", {
+    load: async () => ({ mount: (): Surface => ({ update: () => undefined, way: (id) => void went.push(id), unmount: () => undefined }) }),
+    sample: async () => ({ sample: {} }),
+  });
+  const mount = createMountSurface({ registry, clock: createTestClock(1), allowStart: true, pickFile: async () => null, providerFor: (r, c) => createSampleProvider(r.sample, c) });
+  const b = mount("own", el(), plain.parent)!;
+  await tick();
+  b.way!("f1");
+  assert.deepEqual(went, ["f1"]);
+});

@@ -157,7 +157,7 @@ async function oneCard(takenBack: boolean, elsewhere?: string): Promise<void> {
     const made1 = async (): Promise<Any[]> => ((await api("usr_olivia", "tasks.list", { scope: "all" })).data.tasks as Any[]).filter((t) => t.title === "Repaint the meeting room");
     const hold = await waitFor(async () => {
       await d.hooks?.pump?.();
-      return (d.db!.all("SELECT task_id, state FROM gate_holds WHERE cap_name = 'tasks.create'")[0] as { task_id: string; state: string } | undefined) ?? null;
+      return (d.db!.all("SELECT task_id, state FROM gate_holds WHERE cap_name = 'tasks.create' AND task_id <> ''")[0] as { task_id: string; state: string } | undefined) ?? null;
     }, 30_000, () => `${said.join()} ${hostLog(d)}`);
     assert.equal((await made1()).length, 0, "nothing is made before the yes");
     const card = JSON.stringify((await api("usr_olivia", "tasks.get", { taskId: hold.task_id })).data);

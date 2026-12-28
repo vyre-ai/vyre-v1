@@ -30,7 +30,7 @@ export interface TermCtx {
   run?: string | undefined;
   /** The chat the call came from (an agent's tool call names it). */
   thread?: string | undefined;
-  trace: { traceId: string };
+  trace: { traceId: string; parent?: string | undefined };
   now(): number;
   db: Db;
   emit(

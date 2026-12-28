@@ -7,6 +7,7 @@
 import { useMemo, useState } from "react";
 import type { ReactElement } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useRowHover } from "../../../../../../ui/src/Row/rowhover.ts";
 import { menuTrigger, useMenu } from "../../../../../../ui/src/Menu/index.tsx";
 import type { MenuEntry } from "../../../../../../ui/src/Menu/index.tsx";
 import type { CapMap } from "../../../../../../generated/types.ts";
@@ -299,7 +300,7 @@ const TOK_COLOR: Record<Tok["kind"], string> = {
 };
 
 function CodeBlock(p: CodeBlockProps): ReactElement {
-  const [over, setOver] = useState(false);
+  const { over, rowHover } = useRowHover();
   const active = p.status !== undefined && isActive(p.status.state);
   const lines = p.code.split("\n");
   const warm = over || p.status !== undefined;
@@ -325,8 +326,7 @@ function CodeBlock(p: CodeBlockProps): ReactElement {
   return (
     <Pressable
       accessible={false}
-      onHoverIn={() => setOver(true)}
-      onHoverOut={() => setOver(false)}
+      {...rowHover}
       style={st.block}
       testID={p.block ? `block-${p.block.blockId}` : "block-plain"}
       {...menuTrigger(p.onMenu)}

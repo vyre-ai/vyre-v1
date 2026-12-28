@@ -5,6 +5,7 @@
 //   who is let into it       each person seated in a narrowed thread has a grant of their own on it (use), tagged reach:<thread>, kept in step with the seats: seated, they get it; unseated, it is revoked. The owner needs none.
 // There is no narrower here: a narrowing that one inherit path forgot would leak, and a closed thread with per-person grants cannot. chat_thread_door remembers what the door was last told, so nothing is said twice, and a call the door
 // refuses raises, so the change that needed it is not kept.
+import { standsFor } from "../../../host/src/ctx/db.ts";
 import { ensure, membersOf, raise, threadBy } from "../projections.ts";
 import type { ChatCtx, ThreadRec } from "../projections.ts";
 
@@ -123,7 +124,7 @@ export function flushSeats(handler: Handler): Handler {
   const wrapped: Handler & { inner?: Handler } = async (ctx, input) => {
     const touched = new Set<string>();
     let sweep = false;
-    const db = new Proxy(ctx.db, {
+    const watched = new Proxy(ctx.db, {
       get(target, prop, recv) {
         const v = Reflect.get(target, prop, recv) as unknown;
         if (prop !== "run" || typeof v !== "function") return v;
@@ -148,6 +149,7 @@ export function flushSeats(handler: Handler): Handler {
         };
       },
     });
+    const db = standsFor(watched, ctx.db);
     const out = await handler({ ...ctx, db } as ChatCtx, input);
     if (sweep) await syncAllDoors(ctx);
     else for (const id of touched) await syncDoor(ctx, id);

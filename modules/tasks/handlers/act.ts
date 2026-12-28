@@ -9,6 +9,7 @@ import { byId } from "./person-named.ts";
 import { refuseHandover } from "./read-words.ts";
 import { shownDigest } from "../shown.ts";
 import { isTrustedService } from "../../../lib/trust.ts";
+import { valueWithoutKeys } from "../../../host/src/ctx/pasted-vault.ts";
 import {
   NOT_ARCHIVED,
   actionableByMe,
@@ -48,6 +49,7 @@ import {
 import { keepsPerson } from "./own-work.ts";
 import { denyPromotion, promotionOf } from "../request-words.ts";
 import type { Policy } from "../projections.ts";
+import { withKeysKept } from "./typed.ts";
 import { syncThread } from "./thread.ts";
 import { markResumed } from "./resume.ts";
 
@@ -165,7 +167,14 @@ export function readApprovalToken(ctx: TasksCtx, token: string): ApprovalClaims 
 
 // ---- tasks.act ----
 
+/** A key a person types as the answer, the reason or a change is in their own Vault before the task, its history or the chat it came from hears of it. */
 export async function act(ctx: TasksCtx, input: In): Promise<unknown> {
+  if (!visibleTo(ctx, getTask(ctx, input.taskId))) raise(ctx, "permission.not_found", "That task is not available.");
+  const [note, answer, edits] = await valueWithoutKeys(ctx, [input.note, input.answer, input.edits]);
+  return decide(ctx, { ...input, ...clean({ note, answer, edits }) });
+}
+
+async function decide(ctx: TasksCtx, input: In): Promise<unknown> {
   const t = getTask(ctx, input.taskId);
   if (!visibleTo(ctx, t)) raise(ctx, "permission.not_found", "That task is not available.");
   // a held request is for a person to decide: an agent (or any caller but a person or the host) pressing it is refused outright, so it never makes a second card for the same act
@@ -448,6 +457,8 @@ export async function delegate(ctx: TasksCtx, input: In): Promise<unknown> {
   }
   await refuseHandover(ctx, t, passedTo);
   await namesFor(ctx, t, passedTo);
+  const safe = await withKeysKept(ctx, input, ["note"]);
+  if (safe) return delegate(ctx, safe);
   const from = ctx.principal.id;
   t[slot] = passedTo;
   delete t.takenBy;

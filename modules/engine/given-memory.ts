@@ -1,7 +1,7 @@
 // Everything the server puts in front of a turn by itself, before the agent has asked for anything: the agent's own files, the name of what the chat is about, its tasks, the memory it is handed, the
 // person's screen. No call was made for it, so where it comes from is noted here: words the agent writes afterwards may hold it, and are not offered to everyone when any of it is closed
 // (host/src/seams/answer-reads.ts, restsOn). It holds back nothing else.
-import { keepHanded, keepReads } from "../../host/src/seams/answer-kept.ts";
+import { goalsNow, keepHanded, keepReads } from "../../host/src/seams/answer-kept.ts";
 import { asGiven } from "../../host/src/seams/answer-names.ts";
 import type { Read } from "../../host/src/seams/answer-names.ts";
 import type { ScreenContext, SectionId, ContextSection } from "../../agent/src/turn-engine/context.ts";
@@ -28,10 +28,12 @@ const note = (turn: Turn, from: readonly Read[]): void => {
 /** The pieces of one turn. None can be added without saying where it comes from. */
 export function firstWords(turn: Turn): { sections: ContextSection[]; add(id: SectionId, stable: boolean, from: From, text: string, once?: boolean): void } {
   const sections: ContextSection[] = [];
+  const counted = goalsNow([turn.thread]);
   return {
     sections,
     add(id, stable, from, text, once) {
       if (text.trim() === "") return;
+      counted();
       if (typeof from !== "string") note(turn, from);
       else if (from === "unknown") note(turn, [UNKNOWN]);
       sections.push({ id, stable, ...(once ? { once } : {}), text });

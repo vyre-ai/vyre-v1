@@ -52,7 +52,7 @@ t("search: Cmd K opens it with the focus in the field; typing narrows; Return op
     assert.deepEqual(await texts(h, ".pal-r b"), ["Sam Ortiz", "Ask: sam"]);
     await h.page.keyboard.press("Enter");
     assert.deepEqual(await keys(h), ["room.c:th_new_sam"]);
-    assert.deepEqual(await texts(h, ".sg-pane .x7-capnm b"), ["Sam Ortiz"]);
+    assert.deepEqual(await texts(h, ".sg-pane .x7-path [aria-current] bdi"), ["Sam Ortiz"]);
     assert.equal(await h.page.$$eval(".pal", (e) => e.length), 0);
   }));
 

@@ -11,13 +11,13 @@ Delete a note. It can come back with notes.restore (Undo). Someone it was shared
 | Grant level | member |
 | Risk | medium |
 | Resource | space |
-| Gate | none |
+| Gate | delete when actor.kind != 'person' |
 | Idempotency | natural |
 | Offline | patch |
 | Audit | none |
 | Team Space only | no |
 | HTTP | POST /v1/notes/delete |
-| MCP tool | none |
+| MCP tool | notes_delete (memory) |
 | CLI | none |
 | Emits | notes.deleted |
 

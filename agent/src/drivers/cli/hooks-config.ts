@@ -3,7 +3,7 @@
 // here, and the shim lets mcp__vyre__* calls go by. Claude Code, Grok and Codex all read the same shape.
 //   Claude Code  `--settings <json>`: CHECKED, listed in `claude --help` (2.1.x).
 //   Grok         `$HOME/.grok/hooks/*.json` and `<project>/.grok/hooks/*.json`, same shape (Grok Build 1.0.70 docs, in its binary). A headless `-p` run trusts your own hooks, not the project's: NOT proven on a real run.
-//   Codex        `<project>/.codex/hooks.json`, trusted by a `hooks.state."<file>:<event>:<group>:<hook>".trusted_hash`. The hash is sha256 of the sorted-key JSON of {event_name, hooks:[hook]}, which
+//   Codex        `<project>/.codex/hooks.json`, which Codex runs only once it trusts it by hash. Vyre passes no such trust today: a `-c` key splits at every dot, so it never took effect. So these hooks do not run. The hash is sha256 of the sorted-key JSON of {event_name, hooks:[hook]}, which
 //                reproduces the hashes in a real ~/.codex/config.toml. The codex CLI was not installed here: NOT proven on a real run.
 import { createHash } from "node:crypto";
 import path from "node:path";
@@ -34,9 +34,10 @@ export function hooksJson(s: Stdio): HooksJson {
 /**
  * What every Claude Code start gets as `--settings`. Claude removes its own saved chats after 30 days, and a Vyre chat lives longer: so its clean-up is off (100 years; it refuses 0). CHECKED with the
  * real 2.1.358: a 60 days old file went without this and stayed with it. Vyre removes the files of a chat that is gone itself (modules/engine/keep-sessions.ts).
+ * showThinkingSummaries asks for the short summary of each bit of thinking, which the newest models otherwise leave out. A Claude that does not know the key passes over it.
  */
 export const claudeSettings = (s?: Stdio | null): string =>
-  JSON.stringify({ cleanupPeriodDays: 36_500, ...(s ? hooksJson(s) : {}) });
+  JSON.stringify({ cleanupPeriodDays: 36_500, showThinkingSummaries: true, ...(s ? hooksJson(s) : {}) });
 
 const snake: Record<string, string> = {
   PreToolUse: "pre_tool_use",
@@ -57,20 +58,6 @@ export function codexHash(event: string, command: string, timeout: number = TIME
     .digest("hex")}`;
 }
 export const codexFile = (workFolder: string): string => path.join(workFolder, ".codex", "hooks.json");
-/** The `-c` overrides that trust our Codex hooks and the work folder they sit in. */
-export function codexTrust(workFolder: string, s: Stdio): string[] {
-  const file = codexFile(workFolder);
-  const toml = (v: string): string => JSON.stringify(v);
-  return [
-    "-c",
-    `projects.${toml(workFolder)}.trust_level=${toml("trusted")}`,
-    ...EVENTS.flatMap((e) => [
-      "-c",
-      `hooks.state.${toml(`${file}:${snake[e]}:0:0`)}.trusted_hash=${toml(codexHash(e, shimCommand(s, e)))}`,
-    ]),
-  ];
-}
-
 /** The files to write before the engine starts (absolute path to text). Claude Code needs none: its config is a flag. */
 export function hookFiles(
   engine: CliId,

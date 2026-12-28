@@ -102,20 +102,29 @@
 .v2-shell .sg-dockbar:not(:where(.v2-sf *)){height:auto;min-height:116px}
 .v2-shell .sg-comp{width:560px;max-width:calc(100% - 24px)}
 /* The top of a chat: after the logo, the agent and the topic as a path, with nothing drawn around them. */
-.v2-shell .x7-path{display:flex;align-items:center;gap:8px;min-width:0;max-width:100%;pointer-events:auto;font-size:14px;white-space:nowrap}
-.v2-shell .x7-path .x7-sep{color:var(--ink3);flex:none}
-/* an agent's name is whole while there is room; only beside a topic in a narrow window is it cut short, so the topic keeps a place */
-.v2-shell .x7-path .x7-crumb{flex:0 0 auto;max-width:32ch;overflow:hidden;text-overflow:ellipsis;height:32px;padding:0 4px;border-radius:8px;color:var(--ink3);cursor:pointer}
-.v2-shell .x7-path .x7-crumb:hover{color:var(--ink);background:var(--hover)}
-.v2-shell .x7-path .x7-cap{position:static;transform:none;flex:0 1 auto;min-width:0;max-width:none;height:32px;padding:0 4px;gap:0;border-radius:8px;background:none;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;color:var(--ink)}
+.v2-shell .x7-path{display:flex;align-items:center;gap:4px;min-width:0;max-width:100%;pointer-events:auto;font-size:14px;white-space:nowrap}
+.v2-shell .x7-path .x7-sep{display:grid;place-items:center;flex:none;width:20px;height:32px;padding:0;border-radius:8px;color:var(--ink3)}
+.v2-shell .x7-path .x7-sep svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;transition:transform .12s ease}
+.v2-shell .x7-path button.x7-arrow{cursor:pointer}
+.v2-shell .x7-path button.x7-arrow:hover,.v2-shell .x7-path button.x7-arrow[aria-expanded="true"]{color:var(--ink);background:var(--hover)}
+.v2-shell .x7-path button.x7-arrow[aria-expanded="true"] svg{transform:rotate(90deg)}
+/* names before the last give way first; the one the person is on is cut only when nothing else is left to give */
+.v2-shell .x7-path .x7-crumb{flex:0 6 auto;min-width:3ch;max-width:32ch;overflow:hidden;text-overflow:ellipsis;height:32px;line-height:32px;padding:0 4px;border-radius:8px;color:var(--ink3)}
+.v2-shell .x7-path button.x7-crumb{cursor:pointer}
+.v2-shell .x7-path button.x7-crumb:hover{color:var(--ink);background:var(--hover)}
+.v2-shell .x7-path .x7-crumb[aria-current]{flex:0 1 auto;color:var(--ink)}
+/* a window path already leads back to Team; the phone has no path and keeps the link */
+.v2-shell article:has(.x7-deep) .v2-team aside [data-a="all"]{display:none}
 @container roomv (max-width:620px){
-.v2-shell .x7-path .x7-crumb:not(:last-child){max-width:14ch}
+.v2-shell .x7-path .x7-crumb:not([aria-current]){max-width:14ch}
 }
-/* In a chat the buttons of the window stay out of the way until the mouse comes near the top; touch always shows them. */
+/* the name of the chat is on the path, so the chat's picker beside it is only its mark */
+.v2-shell .sg-pane:has(.x7-path) .x7-roomv .v2-room .rm-thread b{display:none}
+/* In a chat that is no project the buttons of the window stay out of the way until the mouse comes near the top; touch always shows them. */
 @media (hover:hover){
-.v2-shell .sg-pane:has(.x7-path) :is(.sg-ph .ib,.v2-room .rm-head .rm-copy,.v2-room .rm-head [data-act="cmopen"]){opacity:0;transition:opacity .15s ease}
-.v2-shell .sg-pane:has(.x7-path):has(:is(.sg-ph,.v2-room .rm-right,.x7-path):hover) :is(.sg-ph .ib,.v2-room .rm-head .rm-copy,.v2-room .rm-head [data-act="cmopen"]),
-.v2-shell .sg-pane:has(.x7-path) :is(.sg-ph .ib,.v2-room .rm-head .rm-copy,.v2-room .rm-head [data-act="cmopen"]):is(:focus-visible,[aria-expanded="true"]){opacity:1}
+.v2-shell .sg-pane:has(.x7-ofchat) :is(.sg-ph .ib,.v2-room .rm-head .rm-copy,.v2-room .rm-head [data-act="cmopen"]){opacity:0;transition:opacity .15s ease}
+.v2-shell .sg-pane:has(.x7-ofchat):has(:is(.sg-ph,.v2-room .rm-right,.x7-path):hover) :is(.sg-ph .ib,.v2-room .rm-head .rm-copy,.v2-room .rm-head [data-act="cmopen"]),
+.v2-shell .sg-pane:has(.x7-ofchat) :is(.sg-ph .ib,.v2-room .rm-head .rm-copy,.v2-room .rm-head [data-act="cmopen"]):is(:focus-visible,[aria-expanded="true"]){opacity:1}
 }
 /* A phone has room for one window: the one in use has it all, so what was just opened is what is seen. */
 @media (max-width:700px){
@@ -126,13 +135,28 @@
 }
 /* In a narrower window the path stays on the top line with its buttons after it: the agent keeps its name, the topic is what is cut. */
 @container roomv (min-width:480.1px) and (max-width:760px){
-.v2-shell .sg-pane:has(.x7-path) .x7-roomv.x7-roomv .v2-room.v2-room .rm-head{height:72px;margin:-16px -20px 0 0;justify-content:flex-end;align-items:center;padding:0 var(--x7-head-r,52px) 14px 0}
-.v2-shell .sg-pane:has(.x7-path) .x7-roomv.x7-roomv .x7-capslot{--x7-btns:100px}
-.v2-shell .sg-pane:has(.x7-path) .x7-roomv.x7-roomv:has(.rm-hud[data-act="pause"]) .x7-capslot{--x7-btns:160px}
+.v2-shell .sg-pane:has(.x7-ofchat) .x7-roomv.x7-roomv .v2-room.v2-room .rm-head{height:72px;margin:-16px -20px 0 0;justify-content:flex-end;align-items:center;padding:0 var(--x7-head-r,52px) 14px 0}
+.v2-shell .sg-pane:has(.x7-ofchat) .x7-roomv.x7-roomv .x7-capslot{--x7-btns:100px}
+.v2-shell .sg-pane:has(.x7-ofchat) .x7-roomv.x7-roomv:has(.rm-hud[data-act="pause"]) .x7-capslot{--x7-btns:160px}
 }
 /* A phone has no room for both: the buttons take the line under the path, at the right where they stand on a wide screen. */
 @container roomv (max-width:480px){
-.v2-shell .sg-pane:has(.x7-path) .x7-roomv.x7-roomv .v2-room.v2-room .rm-head{justify-content:flex-end}
+.v2-shell .sg-pane:has(.x7-ofchat) .x7-roomv.x7-roomv .v2-room.v2-room .rm-head{justify-content:flex-end}
 }
 /* beside the window that holds the logo, every top bar is as tall as that one, so the titles and the lines meet */
 .v2-shell .sg-panes:has(>.sg-pane.x7-notched)>.sg-pane:not([data-kind="goal"]):not([data-kind="room7"]):not([data-kind="side7"]):not([data-kind="work7"]):not([data-kind="room"]):not([data-kind="person"]) .sg-ph:not(:where(.v2-sf *)){height:56px}
+/* the menu behind an arrow of the path */
+.v2-shell .sg-menu.x7-pathm{width:min(300px,calc(100% - 16px));max-height:min(420px,70vh)}
+.v2-shell .x7-pathm .x7-pathq{flex:none;height:34px;margin:0 0 4px;padding:0 10px;border:0;border-radius:9px;background:var(--hover);color:var(--ink);font:inherit;font-size:14px;outline:none}
+.v2-shell .x7-pathm .x7-pathq:focus-visible{box-shadow:inset 0 0 0 2px var(--line)}
+.v2-shell .x7-pathm .x7-pathl{display:flex;flex-direction:column;min-height:0;overflow-y:auto}
+.v2-shell .sg-menu.x7-pathm button{flex:none;width:100%}
+.v2-shell .sg-menu.x7-pathm button[aria-current="true"]{background:var(--sel);font-weight:600}
+.v2-shell .x7-pathm .x7-wh{padding:8px 10px 4px;font:600 var(--fs-12)/1.2 var(--font);color:var(--ink3)}
+.v2-shell .x7-pathm .x7-wm{flex:none;display:grid;place-items:center;width:20px;height:20px}
+.v2-shell .x7-pathm .x7-wn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.v2-shell .x7-pathm .x7-ws.am{flex:none;font-size:var(--fs-12);color:var(--amber)}
+.v2-shell .x7-pathm .x7-pnone{margin:0;padding:8px 10px;font-size:13px;color:var(--ink3)}
+/* one way here: where the window says the folders, the page does not say them again */
+.v2-shell .sg-pane:has(.sg-ph .x7-path) .v2-files .cr-path{display:none}
+.v2-shell .sg-pane:has(.sg-ph .x7-path) .v2-forum .f-here,.v2-shell .sg-pane:has(.sg-ph .x7-path) .v2-learn .bk,.v2-shell .sg-pane:has(.sg-ph .x7-path) .v2-ledger .l-back,.v2-shell .sg-pane:has(.sg-ph .x7-path) .lb-slot>[data-a="all"],.v2-shell .sg-pane:has(.sg-ph .x7-path) .lb-slot>.lb-lab,.v2-shell .sg-pane:has(.sg-ph .x7-path) .lb-slot>.lb-sep,.v2-shell .sg-pane:has(.sg-ph .x7-path) .lb-slot>[data-a="tables"]{display:none}

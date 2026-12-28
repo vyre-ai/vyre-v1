@@ -7,6 +7,7 @@ import { thingName } from "../../../lib/thing-name.ts";
 import { visibleText, visibleWords } from "../../../lib/visible-text.ts";
 import { clockIn, dateIn, validZone } from "../../../lib/zones.ts";
 import type { GateCtx } from "../projections.ts";
+import { agentRows } from "./hold-agent.ts";
 import { zoneOf } from "./zone-of.ts";
 
 type Obj = Record<string, unknown>;
@@ -38,6 +39,8 @@ type Field = readonly [label: string, say: (v: unknown) => string | Promise<stri
 
 interface Say {
   read(cap: string, input: Obj): Promise<Obj>;
+  /** the same read as each of the readers, for a list that is not the same for everybody */
+  each(cap: string, input: Obj): Promise<Obj[]>;
   person(id: unknown): Promise<string>;
   seat(v: unknown): Promise<string>;
   thing(type: string): (v: unknown) => Promise<string>;
@@ -109,6 +112,7 @@ async function sayer(ctx: GateCtx, viewers: readonly string[]): Promise<Say> {
   const zone = set && validZone(set) ? set : undefined;
   return {
     read,
+    each: (cap, input) => Promise.all(viewers.map((v) => readAsOne(ctx, v, cap, input))),
     seat,
     person: (id) => (typeof id === "string" ? seat({ kind: KIND_OF[id.split("_")[0]!] ?? "person", id }) : Promise.resolve(line(id))),
     thing: (type) => async (v) =>
@@ -255,6 +259,7 @@ const ROWS: Readonly<Record<string, (ctx: GateCtx, say: Say, input: Obj, q: Aske
   "tasks.create": (_ctx, say, input) => taskRows(say, input),
   "projects.teammates.create": (_ctx, say, input) => mateRows(say, input),
   "projects.members.set": (_ctx, say, input) => addRows(say, input),
+  "agents.update": (_ctx, say, input) => agentRows(say.read, say.each, input),
 };
 
 export const hasRows = (cap: string): boolean => Object.hasOwn(ROWS, cap);

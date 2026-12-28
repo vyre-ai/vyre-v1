@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { modelsList } from "../handlers/extra/models.ts";
 import { recordModelLimit } from "../handlers/usage.ts";
-import { DAY_MS, RETRY_GAP_MS, bindModelLister, resetLiveModels, resolvePick, shippedModels } from "../live-models.ts";
+import { DAY_MS, RETRY_GAP_MS, bindModelLister, refreshModels, resetLiveModels, resolvePick, shippedModels } from "../live-models.ts";
 import type { LiveModel, ModelLister } from "../live-models.ts";
 import { contractErrors, harness } from "../fixtures/harness.ts";
 import type { EngineCtx } from "../projections.ts";
@@ -100,7 +100,11 @@ test("the menu opens on the saved list at once; the refresh it starts brings the
       "nothing saved yet: the shipped list answers, without waiting on the engine",
     );
     assert.deepEqual(first.listed, { source: "shipped", refreshing: true, failed: false });
-    assert.equal(first.models[0]?.isDefault, true);
+    assert.deepEqual(
+      first.models.filter((m) => m.isDefault),
+      [],
+      "the release's list is a guess: it names no default, so nothing on screen claims one",
+    );
     assert.deepEqual(contractErrors("engine.models.list", "out", first), []);
     f.release();
     const second = await modelsList(ctx, { accountRef: "#Dana_Codex", wait: true });
@@ -296,5 +300,29 @@ test("the release ships a list per engine, and the Vault's provider files offer 
     );
     assert.equal(def.modelsSource, "engine", `${key} lists its models from the engine`);
     assert.ok(ship.every((m) => m.title !== "" && !/latest/i.test(m.title)));
+  }
+});
+
+test("a list that comes after the server stopped is dropped quietly; any other failure to save it is logged, and neither throws", async () => {
+  const logged: { msg: string; attrs?: Record<string, unknown> }[] = [];
+  const log = { warn: (msg: string, attrs?: Record<string, unknown>) => void logged.push({ msg, ...(attrs ? { attrs } : {}) }) };
+  const failing = (why: string) => {
+    const no = (): never => {
+      throw new Error(why);
+    };
+    return { all: no, run: no };
+  };
+  resetLiveModels();
+  try {
+    for (const answer of [NEW_CODEX, [], new Error("The engine is gone.")]) {
+      bindModelLister(fakeLister({ codex: answer }).lister);
+      await refreshModels(failing("database is not open"), { ref: "#Dana_Codex", driver: "codex" }, "usr_dana", () => 1, log);
+      assert.deepEqual(logged, [], "the server has stopped: nothing to keep and nothing to say");
+      await refreshModels(failing("disk is full"), { ref: "#Dana_Codex", driver: "codex" }, "usr_dana", () => 1, log);
+      assert.deepEqual(logged.splice(0), [{ msg: "engine.models_not_saved", attrs: { driver: "codex", why: "disk is full" } }]);
+    }
+  } finally {
+    bindModelLister(null);
+    resetLiveModels();
   }
 });

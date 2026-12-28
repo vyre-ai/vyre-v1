@@ -6,6 +6,7 @@
 //   verify   the sealed approval token tasks.act minted must carry the hash of exactly this call, for this caller, and not be past its expiry. gate.release then re-invokes the parked
 //            call as its original caller with that token (CallOpts.approvalToken and .onBehalfOf, honoured by the pipeline for gate.release alone).
 // The daemon wraps this hook with withGateNesting, so one approval covers one send and not its provider call.
+import { LETTER_LOGINS } from "../../../lib/letter-asked.ts";
 import { goalGives, restartGives } from "./goal-gives.ts";
 import { binOf, freeInAuto, onlyHides, yesCoversStep } from "./auto-free.ts";
 import type { AsPerson } from "./auto-free.ts";
@@ -627,7 +628,9 @@ export function createGateHook(d: GateHookDeps): GateHook {
       // a private task put into a project: the one act of giving access a person's own message can ask for, by the names of both (lib/filing-asked.ts)
       const edit = held && cap.gate?.when === UPDATE_ASKS ? await editAsks(cap, input, asked) : undefined;
       const files = held && (cap.gate?.when === FILES_PRIVATE || (edit?.opens === true && !edit.rewords));
-      const targets = files ? filingTargets(input, d.tasksOpened?.(input) ?? []) : (said?.targets ?? targetsOf(input));
+      // the logins of a letter, as the letter says them: what the agent worked out itself (login) always takes a press
+      const letter = held && cap.name === "vault.letter_logins.save" && (input as { login?: unknown } | null)?.login === undefined;
+      const targets = letter ? [LETTER_LOGINS] : files ? filingTargets(input, d.tasksOpened?.(input) ?? []) : (said?.targets ?? targetsOf(input));
       if (asksEveryTime(cap)) return { act };
       if (seed.step && OUTWARD_ACTS.has(act)) {
         if (seed.step.ask === true) return { act };
@@ -664,7 +667,7 @@ export function createGateHook(d: GateHookDeps): GateHook {
         const turn =
           (seed.chatMode === "auto" || seed.chatMode === "never") &&
           act !== "pay" &&
-          (OUTWARD_ACTS.has(act) || files) &&
+          (OUTWARD_ACTS.has(act) || files || letter) &&
           seed.actingFor?.startsWith("usr_") &&
           seed.thread
             ? { person: seed.actingFor, threads: threads(seed.thread) }

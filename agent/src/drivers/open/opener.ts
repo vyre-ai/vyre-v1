@@ -262,6 +262,8 @@ export function createSessionOpener(d: SessionOpenerDeps): SessionOpener {
 
   /** The thread part of the work folder a model list runs in: one per person, never a chat's own. */
   const LIST_THREAD = "model-list";
+  /** Who the Vault is told reads the sign-in for a model list: no agent of the Space, so the host asks as the person (engine-session.ts NOT_AN_AGENT). */
+  const LIST_AGENT = "model-list";
   async function models(account: OpenAccount, asker: string, o: { timeoutMs?: number } = {}): Promise<LiveModel[]> {
     if (!(CLI_IDS as readonly string[]).includes(account.driver))
       throw new DriverError("engine.unknown_driver", `${account.driver} is not a CLI engine.`);
@@ -271,7 +273,7 @@ export function createSessionOpener(d: SessionOpenerDeps): SessionOpener {
     const cred =
       id === "claude_code" && account.kind === "subscription"
         ? await claudeSigninSlot(slot, account.ref, async (handle) => {
-            const who = { agentId: "model-list", asker, where, traceId: "0".repeat(32) };
+            const who = { agentId: LIST_AGENT, asker, where, traceId: "0".repeat(32) };
             const got = await d.source.lookup(handle, { ...who, account: true }).catch(() => ({ kind: "unknown" as const }));
             return got.kind === "value";
           })
@@ -279,14 +281,14 @@ export function createSessionOpener(d: SessionOpenerDeps): SessionOpener {
     const spec = {
       threadId: LIST_THREAD,
       asker,
-      agent: { id: "model-list", name: "Model list", mode: "lead" },
+      agent: { id: LIST_AGENT, name: "Model list", mode: "lead" },
       account,
     } as unknown as OpenerSpec;
     const launcher = createFillLauncher({
       inner: d.launcher,
       source: d.source,
       reportMiss: d.reportMiss,
-      who: { agentId: "model-list", asker, where, traceId: "0".repeat(32) },
+      who: { agentId: LIST_AGENT, asker, where, traceId: "0".repeat(32) },
       env: { [cred.env]: cred.handle },
       onUsed: used(spec),
       ...(d.keysAtEdge ? { keysAtEdge: true } : {}),
@@ -313,7 +315,8 @@ export function createSessionOpener(d: SessionOpenerDeps): SessionOpener {
         driver: s.account.driver,
         accountRef: s.account.ref,
         model: s.agent.model ?? "",
-        sandboxId: null,
+        // a program started in one folder never answers for another
+        sandboxId: s.folder ?? null,
         mcpProfile: `${s.agent.id}|${s.asker}${s.tools === "none" ? "|none" : ""}${s.mode !== undefined ? `|mode:${s.mode}` : ""}${s.agent.effort !== undefined ? `|effort:${s.agent.effort}` : ""}${s.builtinsOff?.length ? `|off:${s.builtinsOff.join(",")}` : ""}`,
       },
       threadId: s.threadId,

@@ -358,6 +358,35 @@ test("somebody taken out of a private chat while they wait for work there is not
     }
 });
 
+test("a wait whose person can not be checked, because they are suspended, stays open alone and every other wait ends", async () => {
+  for (const by of ["event", "sweep"]) {
+    let suspended = "";
+    const filed = new Map<string, string>();
+    const h = harness({
+      authorize: manager,
+      runChats: {
+        of: (id) => filed.get(id) ?? null,
+        opens: async (who) => {
+          if (who.id === suspended) throw new Error("This account is suspended.");
+          return true;
+        },
+      },
+    });
+    const runId = await routine(h);
+    filed.set(runId, THREAD);
+    const waits: string[] = [];
+    for (const who of [alice, bob, alice]) waits.push((await h.call("runs.wait_for", { on: { run: runId }, timeout: "1h" }, press(who))).runId);
+    suspended = bob.id;
+    await h.call("runs.node.control", { runId, action: "stop" }, alice);
+    const look = (): Promise<string[]> =>
+      h.engineRun(engine, (ctx) => (by === "event" ? wake(ctx, { type: "run.stopped", payload: { runId } }) : sweepWaits(ctx)));
+    assert.deepEqual((await look()).sort(), [waits[0], waits[2]].sort(), by);
+    assert.equal((await h.call("runs.get", { runId: waits[1] }, engine)).run.status, "waiting", by);
+    suspended = "";
+    assert.deepEqual(await look(), [waits[1]], `${by}: it ends once they are back`);
+  }
+});
+
 test("a second try that went into a private chat is not named to somebody outside it who presses again", async () => {
   for (const inside of [true, false]) {
     const { h } = world(inside ? [bob.id] : [], manager);

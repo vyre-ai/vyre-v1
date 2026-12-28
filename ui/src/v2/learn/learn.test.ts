@@ -368,3 +368,15 @@ test("the exported sample set runs the surface through the sample provider", asy
   await press(r, "trust", "demo");
   assert.match(r.el.text, /Marked active by Jordan/);
 });
+
+test("an opened skill is named in the window's path, and pressing the place goes back", async () => {
+  const r = await rig();
+  const said = () => r.actions.filter((a) => a === "crumbs").length;
+  const before = said();
+  await press(r, "open", "p-pause");
+  assert.equal(said(), before + 1);
+  r.s.way!("");
+  await flush();
+  assert.match(r.el.text, /Northwind follows/);
+  assert.equal(said(), before + 2);
+});

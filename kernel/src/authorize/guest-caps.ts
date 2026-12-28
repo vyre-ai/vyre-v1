@@ -101,6 +101,7 @@ export const GUEST_CAPS: Readonly<Record<string, GuestWhat>> = Object.freeze({
   "engine.pause": "never", // for the server only
   "engine.resume_paused": "never", // for the server only
   "engine.live_turns": "never",
+  "engine.move_to_background": "never",
   "engine.placement.decide": "never",
   "engine.placement.options": "never",
   "engine.placement.set": "never",

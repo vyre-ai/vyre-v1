@@ -42,15 +42,43 @@ export async function landsOn(db: Parameters<typeof pageWritten>[0], call: Call,
   }
 }
 
+type Db = Parameters<typeof pageWritten>[0];
+const there = (ids: readonly unknown[]): string[] => ids.filter((x) => x !== null && x !== undefined).map(String);
+/** A goal's row and its people. A helper agent shows the goal only to somebody who may see it themselves, so it is not one of them. */
+function goalRow(db: Db, goalId: string): { row: Obj; people: string[] } | undefined {
+  const row = db.all("SELECT owner, helpers, project_id, thread_id, folder_id, root_task_id FROM goals_goal WHERE id = ?", goalId)[0] as Obj | undefined;
+  return row && { row, people: there([row.owner, ...list(JSON.parse(String(row.helpers))).map(rec).filter((h) => h.kind !== "agent").map((h) => h.id)]) };
+}
+
 /** What a goal hangs on and its people: whoever may open one of them, or is one of them, may open the goal. Undefined: no such goal, or it can not be read. */
-export function goalHeld(db: Parameters<typeof pageWritten>[0], goalId: string): readonly string[] | undefined {
+export function goalHeld(db: Db, goalId: string): readonly string[] | undefined {
   try {
-    const g = db.all("SELECT owner, helpers, project_id, thread_id, folder_id, root_task_id FROM goals_goal WHERE id = ?", goalId)[0] as Obj | undefined;
-    if (!g) return undefined;
-    // a helper agent shows the goal only to somebody who may see it themselves
-    const helpers = list(JSON.parse(String(g.helpers))).map(rec).filter((h) => h.kind !== "agent").map((h) => h.id);
-    return [g.owner, ...helpers, g.project_id, g.thread_id, g.folder_id, g.root_task_id].filter((x) => x !== null && x !== undefined).map(String);
+    const g = goalRow(db, goalId);
+    return g && [...g.people, ...there([g.row.project_id, g.row.thread_id, g.row.folder_id, g.row.root_task_id])];
   } catch {
     return undefined; // standard-ok: not known counts as a place a guest reads
+  }
+}
+
+/** What the server knows of who may open what. Each may throw while access is being read again. */
+export interface WhoOpens {
+  everyone(): readonly string[];
+  opens(person: string, r: { type: string; id: string }): boolean;
+  /** an admin of the company opens every goal */
+  admin(person: string): boolean;
+}
+/** Everybody who may open this goal now (canSee, modules/goals/projections.ts), by their id. Somebody who may not, but opens its chat, task or folder, where its title shows, stands there as `<that place>:<their id>`: becoming one of its people shows them more. Null: not known. */
+export function goalOpeners(db: Db, goalId: string, who: WhoOpens): readonly string[] | null {
+  try {
+    const g = goalRow(db, goalId);
+    if (!g) return null;
+    const { row, people } = g;
+    const project = there([row.project_id]).map((id) => ({ type: "project", id }));
+    const beside = [["thread", row.thread_id], ["task", row.root_task_id], ["folder", row.folder_id]].flatMap(([type, id]) => there([id]).map((x) => ({ type: String(type), id: x })));
+    return who.everyone().flatMap((p) =>
+      people.includes(p) || project.some((r) => who.opens(p, r)) || who.admin(p) ? [p] : beside.filter((r) => who.opens(p, r)).map((r) => `${r.id}:${p}`),
+    );
+  } catch {
+    return null; // standard-ok: not known counts as somebody new
   }
 }

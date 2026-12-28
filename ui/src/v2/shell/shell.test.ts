@@ -88,7 +88,7 @@ t("pressing the amber question opens it on the card; Approve takes the action an
 t("pressing a card opens the project as a window and the wall gives way to it", () =>
   withShell(async (h) => {
     await h.page.click('.x7-panel[data-id="ads"]');
-    assert.deepEqual(await texts(h, ".sg-pane .x7-capnm b"), ["Cost per lead under $40 on Meta"]);
+    assert.deepEqual(await texts(h, ".sg-pane .x7-path [aria-current] bdi"), ["Cost per lead under $40 on Meta"]);
     assert.equal(await h.page.$eval(".sg-floor", (e) => (e as HTMLElement).hidden), true);
     assert.equal(await h.page.$eval(".sg", (e) => e.classList.contains("staged")), true);
     assert.equal(await h.page.$$eval(".x7-pn", (e) => e.length), 8, "the wall is still there under it, only hidden");

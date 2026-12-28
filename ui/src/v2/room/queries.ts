@@ -100,7 +100,7 @@ export interface Item {
 export type Message =
   | (Item & { k: "m"; work?: Worked; by: string; /** the person whose automation sent it, when an agent wrote the words */ sentFor?: string; text: string; blocks?: Block[]; /** the drafted goal this message is about: it opens it, where Start is */ goal?: string; seenBy?: string[]; /** the answers in the thread under it */ replies?: Replies; /** the agents this message calls by name */ calls?: string[]; /** it reached somebody by name (the server names the writer's own Assistant on it when nobody leads), or is a copy from a thread */ taken?: boolean; /** who gave it a heart */ hearts?: string[]; pinned?: boolean; edited?: boolean; /** the message it answers */ replyTo?: string; /** its place in the chat, once the server has it: Read aloud asks by it */ seq?: number })
   | (Item & { k: "note"; by?: string; /** the line of a fresh start (../fresh.ts) */ fresh?: true; text: string; facts: { why: string; used: string; allowedBy: string; checked: string } })
-  | (Item & { k: "ask"; by: string; question: string; what: string; yes: string; no: string; price?: string; task?: string; answered?: "yes" | "no"; /** the question that turns an agent's tools on: its yes is `room.turnon` */ turnOn?: true; /** a key the agent is missing; `task` is the Vault's request */ need?: true; /** somebody asks for access; `task` is the server's request */ access?: true; q?: Question; /** a plan waiting for a yes: its steps */ plan?: { id: string; steps: string[] } })
+  | (Item & { k: "ask"; by: string; question: string; what: string; yes: string; no: string; price?: string; task?: string; answered?: "yes" | "no"; /** the question that turns an agent's tools on: its yes is `room.turnon` */ turnOn?: true; /** a key the agent is missing; `task` is the Vault's request */ need?: true; /** a service an agent wants to use; `task` is the Vault's request */ connect?: true; /** somebody asks for access; `task` is the server's request */ access?: true; q?: Question; /** a plan waiting for a yes: its steps */ plan?: { id: string; steps: string[] } })
   | (Item & { k: "ref"; text: string; thread: string })
   /** a job an agent made here (job.ts); `status` is read now, and missing when it cannot be */
   | (Item & { k: "job"; by?: string; job: string; name: string; body: string; status?: "on" | "off" | "draft" | "paused" })
@@ -109,11 +109,17 @@ export type Message =
   /** the job an automation gave an agent: `text` is the whole brief and `goal` the job itself (./job-brief.ts) */
   | (Item & { k: "brief"; by: string; text: string; goal: string })
   /** a quiet line: a handover, subagents, or "Moved here from ..." (it opens the other thread when it names one) */
-  | (Item & { k: "line"; text: string; /** the request for a yes it is about */ request?: string; thread?: string; /** what an agent opened beside the chat: pressing the line opens it */ open?: { kind: string; id: string; title?: string }; /** the person it was opened for */ for?: string; /** what an agent posted for others: the line names it and has Take back */ post?: { id: string; by: string; back: boolean } })
+  | (Item & { k: "line"; text: string; /** a card that was put off: it has a button that opens it again */ again?: true; /** the request for a yes it is about */ request?: string; thread?: string; /** what an agent opened beside the chat: pressing the line opens it */ open?: { kind: string; id: string; title?: string }; /** the person it was opened for */ for?: string; /** what an agent posted for others: the line names it and has Take back */ post?: { id: string; by: string; back: boolean } })
   /** a turn that ended without a reply: what happened in plain words, why, and the turn to try again when it can be */
   | (Item & { k: "fail"; by?: string; text: string; why?: string; turn?: string; fix?: string; ask?: string; askName?: string; ai?: true });
 
 /** A reply being written: the line that says what is going on, the words so far, and the steps so far. */
+/** One entry of what an agent did in a turn: a paragraph of thinking (the asker is the only one sent any), a step, or what a person wrote meanwhile. Ids stay the same while it grows. */
+export type FlowItem =
+  | { k: "thought"; id: string; at: number; text: string }
+  | { k: "step"; id: string; label: string; state: "live" | "done" | "failed" | "waiting" | "stopped"; at?: number; ms?: number; more?: string; cmd?: true }
+  | { k: "you"; id: string; at: number; who: string; text: string };
+
 export interface LiveNow {
   by: string;
   text: string;
@@ -123,8 +129,14 @@ export interface LiveNow {
   thought?: string;
   /** where it is on its steps: the one running, else the last one */
   now?: string;
+  /** when the turn started, ms on this device's clock */
+  began?: number;
+  /** all it did so far, in the order it happened */
+  flow?: FlowItem[];
   /** the other agents at work in this chat at the same time */
   also?: LiveNow[];
+  /** the replies it works in, when that is not the open chat: its Stop goes there */
+  thread?: string;
 }
 
 /** One helper or teammate still at it; `chat` when it has a chat of its own to open. */
@@ -230,6 +242,10 @@ export interface Queries {
   "room.hold": { in: { task: string }; out: RawHold | null };
   /** a key an agent asked for, from the Vault; fails when this person may not read it */
   "room.need.key": { in: { id: string }; out: KeyNeed };
+  /** a service an agent wants to use, from the Vault; fails for everybody the card is not for */
+  "room.need.connect": { in: { id: string }; out: ConnectNeed };
+  /** the same for everybody else in the chat: which service, and how it stands */
+  "room.connect.told": { in: { id: string }; out: ConnectTold };
   /** what somebody asks access to, as the server has it; null when it is nothing to this person */
   "room.need.access": { in: { id: string }; out: AccessNeed | null };
   /** the current text of a file a held edit would change, to show the lines that change; null when not available */
@@ -239,10 +255,20 @@ export interface Queries {
   /** the keys a held connector binding would use and every host it would send them to; null when not available */
   "room.hold.bind": { in: { input: unknown }; out: KeyBind | null };
   /** the turns being written in a thread now: who, and what it is on (may be empty; the room writes "Otto is writing: ..."); null when not available */
-  "room.live": { in: { thread: string }; out: { by: string; text: string }[] | null };
+  "room.live": { in: { thread: string; replies?: true }; out: { by: string; text: string; thread?: string }[] | null };
+  /** the messages of a chat that still wait for an agent at work */
+  "room.waits": { in: { thread: string }; out: string[] };
+  /** commands that run on in the background of a chat, oldest first */
+  "room.running": { in: { thread: string }; out: Running[] };
   /** the helpers and teammates working under a chat; null when none, or not this person's to see */
   "room.crew": { in: { thread: string }; out: Crew | null };
 }
+
+/** A command that goes on without its agent. */
+export interface Running { id: string; /** the agent, "" when the viewer is not told */ by: string; /** ms since 1970 */ began: number; mayStop: boolean }
+
+/** What a press did to the running work: it went on in the background, the agent broke off, or there was nothing to do it to. */
+export interface Moved { how: "moved" | "cut_in" | "nothing"; moved: number }
 
 export interface Actions {
   "room.goal.start": { in: { id: string }; out: { ok: boolean } };
@@ -250,7 +276,10 @@ export interface Actions {
   "room.resume": { in: { project: string }; out: { ok: boolean } };
   "room.home.say": { in: HomeSayIn; out: HomeSaid };
   "room.send": { in: { files?: File[]; onStored?: (count: number) => void; thread: string; text: string; key: string; replyTo?: string; model?: string; account?: string }; out: { ok: boolean; message?: string } };
-  "room.now": { in: { thread: string; message: string }; out: { ok: boolean } };
+  /** a waiting message is read at once: what runs moves to the background, or the agent breaks off */
+  "room.now": { in: { thread: string; message: string }; out: Moved };
+  /** the running commands go on in the background, and the agent goes on with the rest */
+  "room.background": { in: { thread: string; agent?: string }; out: Moved };
   "room.crew.stop": { in: { thread: string }; out: { stopped: number } };
   "room.unqueue": { in: { thread: string; message: string }; out: { dropped: boolean } };
   "room.old_chat.continue": { in: GoOnIn; out: { threadId: string } };
@@ -347,6 +376,50 @@ export interface KeyNeed {
   mine: boolean;
   /** the shared folder it can be kept in: one the agent can use */
   folder?: string;
+}
+
+/** A service an agent wants to use, and what a person fills in to connect it. */
+export interface ConnectNeed {
+  state: "ask" | "have" | "admin" | "asked" | "connected" | "wrong" | "offline" | "later" | "gone";
+  title: string;
+  /** which version of the service the card shows, and every host the key is sent to: both go back with the key */
+  revision: string;
+  hosts: string[];
+  /** the agent that asked */
+  by: string;
+  reason: string;
+  /** this person may connect it */
+  mine: boolean;
+  /** it was asked of this person */
+  own: boolean;
+  /** it was put off, and this person may open it again */
+  again: boolean;
+  fields: { name: string; label: string; optional: boolean }[];
+  /** something to pick first, like a region: each option has its own hosts */
+  choice?: { label: string; options: { value: string; label: string; hosts: string[]; revision: string }[] };
+  /** the key works, and may not read what is needed */
+  problem?: "permission";
+  /** the admin who is asked, or was */
+  admin?: string;
+  /** where the key they saved before is kept */
+  saved?: string;
+  /** where a typed key will be kept */
+  keptIn?: string;
+  notice?: string;
+  untested?: boolean;
+  /** who added the app, when it is not on Vyre's list */
+  addedBy?: string;
+  /** the key is being tried now */
+  trying?: true;
+  /** the page of the service where its keys are */
+  site?: string;
+}
+
+/** What everybody in the chat may know of a service that was asked for. */
+export interface ConnectTold {
+  state: "asked" | "connected" | "declined";
+  title: string;
+  asker?: string;
 }
 
 /** What the server says a held test read of a Vault key would send: the item and the host. */

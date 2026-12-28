@@ -180,3 +180,19 @@ test("a person has their letters and not an agent's face, and a lost line offers
   const lost = await show({ "runs.activity.list": () => { throw new TypeError("fetch failed"); } }, { view: "ledger" });
   assert.equal(lost.el.innerHTML.match(/try again/gi)?.length, 1, lost.el.innerHTML);
 });
+
+test("work whose job is still open is not called done, and its page says what its row says", async () => {
+  const job = { id: "tsk_1", state: "doing", threadId: "thr_gone", assigned: { kind: "agent", id: rows[2]!.whoId } };
+  const older = act("run_0", "succeeded", NOW - 90 * MIN, { threadId: "thr_gone", whoId: rows[2]!.whoId });
+  const newest = { ...rows[2]!, threadId: "thr_gone" };
+  const answers = { "runs.activity.list": () => ({ rows: [newest, older] }), "tasks.list": () => ({ tasks: [job] }) };
+  const f = fake(answers);
+  const p = (await f.data.get("ledger.page", {})) as LedgerPage;
+  assert.deepEqual(p.tasks.map((t) => [t.id, t.state]), [["run_3", "waiting"], ["run_0", "done"]]);
+  assert.deepEqual(f.calls.find((c) => c.cap === "tasks.list")?.input, { scope: "all", states: ["todo", "doing", "in_review", "awaiting_approval"], includeSnoozed: true, limit: 200 });
+  for (const [id, heading, outcome] of [["run_3", "Where it stands", "Waiting."], ["run_0", "How it turned out", "Done."]] as const) {
+    const one = fake({ ...answers, "runs.tree.get": () => ({ nodes: [node(id, "succeeded", { threadId: "thr_gone" })], lastSeq: 0 }) });
+    const v = (await one.data.get("ledger.task", { id })) as TaskView;
+    assert.deepEqual([v.heading, v.outcome], [heading, outcome]);
+  }
+});

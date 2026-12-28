@@ -58,6 +58,7 @@ function hostFor(p: ReturnType<typeof scriptedProvider>, f: Fake): EngineHostSea
       if (cap === "engine.turn.record_usage") return {};
       if (cap === "engine.spend.agent_gate") return {}; // no limit is used up
       if (cap === "agents.status") return { status: "awake" }; // the host answers whether the agent may take a turn (admission fails closed when it cannot)
+      if (cap === "threads.get") return { thread: THREADS[0] }; // the person may open the chat, asked before work goes on by itself
       throw new Error(`unexpected ${cap}`);
     },
   };
@@ -701,7 +702,7 @@ test("a person leaving stops what ran for them, drops their parked turns and the
     { payload: { threadId: THREAD, starter: "usr_maya" } } as never,
   );
   await until(() => {
-    engine.wake(THREAD, "agt_intake", { about: "test" });
+    engine.wake(THREAD, "agt_intake", { about: "test", from: "usr_maya" });
     return true;
   });
   await until(() => p.specs.length > 0);

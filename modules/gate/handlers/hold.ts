@@ -15,7 +15,8 @@ import { isOutsideTrigger, readAutomationMark, triggerWords } from "../../../lib
 import { holdSentence, holdShort, holdTitle } from "../../../lib/hold-words.ts";
 import { PLACE_CAPS } from "../../../lib/hold-places.ts";
 import { placeOf } from "./hold-places.ts";
-import { holdRows } from "./hold-rows.ts";
+import { agentChange, noAccountNamed } from "./hold-agent.ts";
+import { holdRows, readAsOne } from "./hold-rows.ts";
 import { nameOf, readerNames } from "./reader-names.ts";
 import { fewNames, givenTo, taskReaders, type TaskReaders } from "./task-readers.ts";
 import { zoneOf } from "./zone-of.ts";
@@ -456,6 +457,16 @@ export async function park(ctx: GateCtx, input: In): Promise<unknown> {
     if (!place)
       raise(ctx, "validation.precondition_failed", "Vyre could not tell who or where this is about, so nobody was asked. Check the ids and try again.", { reason: "place_unknown" });
     names.place = place;
+  }
+  if (agentSays && told.capName === "agents.update") {
+    const reader = approver.kind === "person" ? approver.id : asker;
+    if (reader) {
+      const read = (cap: string, of: Record<string, unknown>) => readAsOne(ctx, reader, cap, of);
+      if (await noAccountNamed(read, told.input))
+        raise(ctx, "validation.precondition_failed", "Say which account pays. Nobody was asked yet. providers.list shows the accounts: put the handle of one in accountKey.", { reason: "account_missing" });
+      const agent = await agentChange(read, told.input, principal.id);
+      if (agent) names.agent = agent;
+    }
   }
   // a new project or task: every field of it, in names
   const rows = plain ? undefined : await holdRows(ctx, told.capName, told.input, { approver, maker: input.actingFor ?? principal.id, self: principal });

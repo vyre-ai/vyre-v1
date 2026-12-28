@@ -5,6 +5,7 @@ import { shape } from "../shape.ts";
 import type { Surface, SurfaceCtx } from "../surface.ts";
 import { mountJoin } from "./join.ts";
 import { troubleOf } from "../room/again.ts";
+import { waySayer } from "../shell/path-say.ts";
 import { POLL_MS } from "../room/watches.ts";
 import { listHtml } from "./list.ts";
 import { loadEveryone, loadSheet, readModels } from "./model.ts";
@@ -49,10 +50,15 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
 
   /** The window is called after the agent on its page. Told a moment later: the shell may still be mounting this screen. */
   let called = "Team";
+  const sayWay = waySayer((a) => ctx.onAction(a));
+  /** what the window's path says after Team */
+  const openName = (): string => (at === "new" ? "New agent" : at === "join" ? "Bring your own agent" : at ? agent() || (person()?.name ?? "") : "");
   function tell(): void {
     void Promise.resolve().then(() => {
+      if (gone) return;
+      sayWay(openName() ? [{ id: at, name: openName() }] : []);
       const title = agent() || "Team";
-      if (gone || title === called) return;
+      if (title === called) return;
       called = title;
       ctx.onAction({ type: "title", title });
     });
@@ -363,6 +369,9 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
   });
 
   return {
+    way(id) {
+      if (!id) go("");
+    },
     update(next) {
       const moved = "id" in next && (next.id ?? "") !== at;
       ctx = { ...ctx, ...next };

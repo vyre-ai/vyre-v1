@@ -5,6 +5,7 @@ import { askerOf, ensure, isMember, messageBy, raise } from "../projections.ts";
 import { messageAsMe } from "./floor.ts";
 import type { ChatCtx } from "../projections.ts";
 import { load } from "./load.ts";
+import { lineWithoutKeys } from "./pasted.ts";
 import { postLinkCard } from "./link-card.ts";
 
 const MAX_TITLE = 120;
@@ -46,7 +47,8 @@ export async function makeTask(
     raise(ctx, "validation.bad_input", "That person is not in this chat.", { assigneeId: assignee });
   }
   if (!ctx.call) raise(ctx, "internal.unavailable", "Tasks are not available just now.");
-  const title = (input.title?.trim() || titleFromMessage(m.body)).slice(0, MAX_TITLE);
+  const named = input.title === undefined ? undefined : (await lineWithoutKeys(ctx, input.title)).trim();
+  const title = (named || titleFromMessage(m.body)).slice(0, MAX_TITLE);
   const made = (await ctx.call(
     "tasks.create",
     {

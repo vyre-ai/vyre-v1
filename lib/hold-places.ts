@@ -9,7 +9,7 @@ export interface HoldPlace {
 }
 
 interface PlaceCap {
-  kind: "chat" | "channel" | "group" | "project" | "thing";
+  kind: "chat" | "channel" | "group" | "project" | "thing" | "note";
   words: (who: string, where: string, input: Record<string, unknown>) => string;
 }
 
@@ -46,6 +46,10 @@ export const PLACE_CAPS: Readonly<Record<string, PlaceCap>> = {
   "projects.members.remove": { kind: "project", words: take },
   "access.share": { kind: "thing", words: letIn },
   "files.share": { kind: "thing", words: letIn },
+  "notes.share": { kind: "note", words: (who, where) => `share ${where}: ${who}` },
+  "notes.set_owner": { kind: "note", words: (who, where) => `make ${who} the owner of ${where}` },
+  // who: set when the note is somebody else's, and then only the copy among their own notes goes
+  "notes.delete": { kind: "note", words: (who, where) => (who ? `take ${where} off your notes` : `delete ${where}`) },
 };
 
 /** "add Noah Berg to the chat “Lunch”"; null for any other call. */

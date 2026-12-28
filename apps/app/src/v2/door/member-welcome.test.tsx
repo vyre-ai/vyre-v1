@@ -20,6 +20,8 @@ interface Who {
   /** What agents.assistant_of answers; "fails" throws, "never" does not answer. */
   answer?: { agentId?: string } | "fails" | "never";
   search?: string;
+  /** What engine.accounts.list answers. */
+  accounts?: unknown[];
   /** What this device kept of this person's first start. */
   note?: unknown;
 }
@@ -54,9 +56,13 @@ async function open(w: Who = {}) {
       }),
     });
   const asked: unknown[] = [];
-  const answer = w.answer ?? {};
+  let answer = w.answer ?? {};
+  // the page tells who listens that the person came back to it
+  const heard = new Map<string, () => void>();
+  Object.assign(document, { visibilityState: "visible", addEventListener: (k: string, f: () => void) => void heard.set(k, f), removeEventListener: (k: string) => void heard.delete(k) });
   const rt = {
     call: async (cap: string, input: unknown) => {
+      if (cap === "engine.accounts.list") return { accounts: w.accounts ?? [] };
       if (cap !== "agents.assistant_of") return {};
       asked.push(input);
       if (answer === "fails") throw new Error("no line");
@@ -79,7 +85,13 @@ async function open(w: Who = {}) {
     ),
   );
   for (let i = 0; i < 4; i++) await act(async () => void (await flush()));
-  return { mounted, asked, seen, kept, undo };
+  /** The person leaves Vyre open and comes back to it; the server now says `now`. */
+  const comeBack = async (now: NonNullable<Who["answer"]>): Promise<void> => {
+    answer = now;
+    await act(async () => heard.get("visibilitychange")?.());
+    for (let i = 0; i < 4; i++) await act(async () => void (await flush()));
+  };
+  return { mounted, asked, seen, kept, undo, comeBack };
 }
 
 test("a member with no agent lands on the face step, as somebody who has an account", async () => {
@@ -166,6 +178,38 @@ test("a note that names an agent which is gone starts again at the face", async 
     o.undo();
   }
 });
+
+test("somebody whose agent went while Vyre was open gets the first start when they come back, once", async () => {
+  const o = await open({ answer: { agentId: "agt_1" } });
+  try {
+    await o.comeBack({ agentId: "agt_1" });
+    assert.equal(o.mounted.at(-1), "shell", "with an agent nothing changes");
+    await o.comeBack({});
+    assert.equal(o.mounted.at(-1), "welcome");
+    const first = o.seen.welcome;
+    await o.comeBack({});
+    assert.equal(o.seen.welcome, first, "a first start under way is not started over");
+    await act(async () => o.seen.done!());
+    await o.comeBack({ agentId: "agt_2" });
+    assert.equal(o.mounted.at(-1), "shell");
+  } finally {
+    o.undo();
+  }
+});
+
+for (const [what, accounts, awake] of [
+  ["one that works", [{ status: "ok" }], true],
+  ["one that may not be used here", [{ status: "ok", usable: false }], false],
+  ["one that is signed out", [{ status: "signed_out" }], false],
+] as Array<[string, unknown[], boolean]>)
+  test(`an AI connected before, ${what}: ${awake ? "not asked for again" : "asked for"}`, async () => {
+    const o = await open({ accounts });
+    try {
+      assert.equal((await o.seen.welcome!.saved())!.facts.awake === true, awake);
+    } finally {
+      o.undo();
+    }
+  });
 
 for (const [who, w] of [
   ["somebody with an agent", { answer: { agentId: "agt_1" } }],

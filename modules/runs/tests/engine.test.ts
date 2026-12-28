@@ -7,6 +7,7 @@ import type { Harness } from "../fixtures/db.ts";
 import { alice, engine, newRun, MINUTE, HOUR } from "../fixtures/seed.ts";
 import { backoffMs, drive, interrupted, recoverRuns } from "../handlers/engine.ts";
 import type { Executor, PlanStep, RetryPolicy, StepCall, StepResult } from "../handlers/engine.ts";
+import { keptForRestart } from "../../../host/src/routes/errors.ts";
 import { allSteps, latestSteps, readExtra, readWait } from "../projections.ts";
 
 const step = (id: string, over: Partial<PlanStep> = {}): PlanStep => ({ id, ...over });
@@ -102,6 +103,71 @@ test("crash recovery: a Run that died mid-step resumes at that step and runs not
   assert.deepEqual(calls[0]!.outputs, { a: "a" }, "the result of a comes from the log");
   assert.deepEqual(states(h, id), ["a#1:succeeded", "b#1:succeeded", "c#1:succeeded"]);
   assert.deepEqual(interrupted(h.db), []);
+});
+
+test("a stop leaves the Run open: an outward step that had not begun gets no row, one that was cut off is not a failure, and the next start finishes", async () => {
+  const h = harness();
+  const id = await started(h);
+  const plan = [step("a"), step("b"), step("send", { effects: "outward" })];
+  let stop = false;
+  const stopping = (): boolean => stop;
+  // the first server is cut off in b
+  const cut: Executor = async (s) => {
+    if (s.id !== "b") return { output: s.id };
+    stop = true;
+    throw keptForRestart("");
+  };
+  await h.engineRun(engine, (ctx) => drive(ctx, id, plan, cut, { stopping }));
+  assert.deepEqual(states(h, id), ["a#1:succeeded", "b#1:running"]);
+  assert.deepEqual(interrupted(h.db), [id], "the next start finds it");
+  // the second one stops while b ends, so the outward step never begins
+  stop = false;
+  const last: Executor = async (s) => {
+    stop = true;
+    return { output: s.id };
+  };
+  await h.engineRun(engine, (ctx) => drive(ctx, id, plan, last, { stopping }));
+  assert.deepEqual(states(h, id), ["a#1:succeeded", "b#1:succeeded"]);
+  assert.deepEqual(interrupted(h.db), [id]);
+  const ran: string[] = [];
+  const out = await h.engineRun(engine, (ctx) =>
+    drive(ctx, id, plan, async (s) => {
+      ran.push(s.id);
+      return { output: s.id };
+    }),
+  );
+  assert.deepEqual(out, { status: "succeeded" });
+  assert.deepEqual(ran, ["send"]);
+});
+
+test("a stop that cuts off a step that sends something: it is not sent a second time, a person is asked to check", async () => {
+  const h = harness();
+  const { made } = tasksCreate(h);
+  const id = await started(h);
+  const plan = [step("send", { effects: "outward" }), step("after")];
+  let sent = 0;
+  await h.engineRun(engine, (ctx) =>
+    drive(
+      ctx,
+      id,
+      plan,
+      async () => {
+        sent += 1; // it went out, and only its answer was lost
+        throw keptForRestart("");
+      },
+      { stopping: () => sent > 0 },
+    ),
+  );
+  assert.deepEqual(states(h, id), ["send#1:running"]);
+  const out = await h.engineRun(engine, (ctx) =>
+    drive(ctx, id, plan, async () => {
+      sent += 1;
+      return { output: 1 };
+    }),
+  );
+  assert.deepEqual(out, { status: "failed", failedStep: "send" });
+  assert.equal(sent, 1);
+  assert.match(made[0].summary, /may or may not have gone out/);
 });
 
 test("a step that could have left is never run again by itself after a crash: the Run fails for a person to check", async () => {

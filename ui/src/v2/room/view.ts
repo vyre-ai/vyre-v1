@@ -9,16 +9,17 @@ import type { PauseState } from "../pause.ts";
 import type { Drafts } from "../start.ts";
 import { FOLD_LINES, fold, showAllLabel } from "../../../../lib/hold-fold.ts";
 import { whoName } from "../../../../lib/who.ts";
-import { COLOURS, recipe } from "../faces/shapes.ts";
+import { asQuestion } from "./ask-title.ts";
 import { COMPOSER_NAME_AT, groupThreads, initial, layout, mainOf, openAsks, rowOrder, settled, sparkPoints } from "./model.ts";
 import { questionView } from "./question.ts";
 import { repliesLine, type Replies } from "./replies.ts";
 import type { HeadFit } from "./model.ts";
-import type { Block, Composer, Message, Person, ProjectInfo, RoomHead, Thread, ThreadView, LiveNow, Crew } from "./queries.ts";
+import type { Block, Composer, Message, Person, ProjectInfo, RoomHead, Thread, ThreadView, LiveNow, Crew, Running } from "./queries.ts";
 import type { GuestLevel } from "./guest.ts";
 import type { HoldView } from "./hold.ts";
 import { accessView } from "./access.ts";
 import type { InvitedLinks } from "./invited.ts";
+import { againLine, connectView } from "./connect.ts";
 import { needView } from "./needs.ts";
 import { absentView } from "./absent.ts";
 import type { Absent } from "./absent.ts";
@@ -27,6 +28,8 @@ import type { CameOver } from "./came-over.ts";
 import { kidsView, sideView, unaskedView, unledView } from "./side.ts";
 import { goalButtons } from "./start.ts";
 import { composerView } from "./composer.ts";
+import { opened } from "./at-work.ts";
+import { workPanel } from "./dock.ts";
 import { SHUT } from "../provider/shut.ts";
 import { emptyView } from "./empty.ts";
 import type { Aside } from "./aside.ts";
@@ -48,7 +51,7 @@ import { chatPanel, type ChatUi } from "./chatmenu.ts";
 import { withOlder, type Back, type Find } from "./find.ts";
 import type { Spot } from "./spot.ts";
 import type { VNode } from "./vnode.ts";
-import { liveBody, workedHead, workedView, writingDots } from "./work.ts";
+import { workedHead, workedView, writingDots } from "./work.ts";
 import { crewView } from "./crew.ts";
 
 export interface RoomState {
@@ -83,8 +86,12 @@ export interface RoomState {
   /** the AI menu while it is open: the account shown open, the models of the others, and how much of each limit is used */
   ai?: { open: string; lists: Record<string, Composer["models"] | "failed">; used: Record<string, { pct: number; resetsAt?: number }> };
   openNotes: Record<string, boolean>;
+  /** whose work stands open beside the chat, and in which chat */
+  atWork?: { thread: string; id: string } | null;
   /** what is typed in the model menu and whether "All models" was pressed; gone when it closes */
   picker?: { find: string; all: boolean };
+  /** with two or more requests above the box: the one that is open, by ask */
+  openAsk?: string;
   /** held cards whose folded text has been opened, by task */
   unfolded?: Record<string, boolean>;
   /** what was just said to a chat that has not been read yet */
@@ -121,7 +128,11 @@ export interface RoomState {
   now?: number;
   /** a turn being written now, from the live turns read; used when the thread read carries none */
   live: LiveNow | null;
+  /** who works in the replies under this chat's messages: apart from `live`, because this chat itself is free to be written in */
+  under?: LiveNow[];
   crew?: Crew | null;
+  /** commands that go on in the background of the open chat */
+  running?: Running[];
   /** what each held approval asks, by its task id, read when the card first shows */
   holds: Record<string, HoldView>;
   /** the links of the invitations this person allowed here (invited.ts) */
@@ -154,6 +165,8 @@ const ICONS: Record<string, string[]> = {
   heart: ["M12 20s-8-4.9-8-10.6C4 6.4 6.1 5 8.3 5c1.6 0 2.9.9 3.7 2.2C12.8 5.9 14.1 5 15.7 5 17.9 5 20 6.4 20 9.4 20 15.1 12 20 12 20z"],
   reply: ["M9 15l-5-5 5-5", "M4 10h10a6 6 0 016 6v3"],
   down: ["M6 9l6 6 6-6"],
+  prev: ["M15 6l-6 6 6 6"],
+  next: ["M9 6l6 6-6 6"],
   copy: ["M11 8.500h6a2.500 2.500 0 0 1 2.500 2.500v6a2.500 2.500 0 0 1-2.500 2.500h-6a2.500 2.500 0 0 1-2.500-2.500v-6A2.500 2.500 0 0 1 11 8.500z", "M15.500 8.500V7A2.500 2.500 0 0 0 13 4.500H7A2.500 2.500 0 0 0 4.500 7v6A2.500 2.500 0 0 0 7 15.500h1.500"],
   close: ["M6 6l12 12", "M18 6L6 18"],
   up1: ["M6 15l6-6 6 6"],
@@ -389,6 +402,7 @@ export function msgView(s: RoomState, m: Message, lastMineId: string | null, cho
         return h("div", { cls: "failc", attrs: { role: "status" } }, h("span", { cls: "ft" }, "Trying again"));
       return h("div", { cls: "failc", attrs: { role: "alert" } }, h("span", { cls: "ft" }, m.text, m.why ? h("span", { cls: "fw" }, " " + m.why) : null), m.ai ? h("button", { cls: "undo", act: "ai", attrs: { type: "button" } }, "AI accounts") : null, m.turn ? h("button", { cls: "undo", act: "retry", data: { turn: m.turn }, attrs: { type: "button" } }, "Try again") : null, m.fix === s.me ? h("button", { cls: "undo", act: "license", attrs: { type: "button" } }, "Enter the code") : null, m.ask && m.ask !== s.me ? h("button", { cls: "undo", act: "askowner", data: { person: m.ask }, attrs: { type: "button" } }, "Ask " + ((m.askName ?? "").split(" ")[0] || "the owner")) : null);
     case "line":
+      if (m.again) return againLine(m.id, m.text);
       if (m.post) return h("div", { cls: "ref quiet" }, h("em", null, nameOf(s, m.post.by) + " " + m.text + (m.post.back ? ". Taken back." : "")), h("button", { cls: "undo", act: "post-take", data: { id: m.post.id, on: m.post.back ? "" : "1" }, attrs: { type: "button" } }, m.post.back ? "Put back" : "Take back"));
       if (m.open) return h("button", { cls: "ref", act: "open-ref", data: { id: m.open.id, title: m.open.title ?? "" }, attrs: { type: "button" } }, icon(m.open.kind === "task" ? "check" : "file"), h("em", null, m.text));
       return m.thread
@@ -414,7 +428,7 @@ export function listView(s: RoomState): VNode {
   const out: VNode[] = [];
   let cut = -1; // where the latest fresh start stands
   let from = 0; // where the talk that is being listed starts
-  for (const e of layout({ ...v, messages: settled(withOlder(s.back, v.messages), (t) => s.holds[t]?.result) })) {
+  for (const e of layout({ ...v, messages: settled(withOlder(s.back, v.messages), (t) => s.holds[t]?.result, (t) => s.holds[t]?.again === true) })) {
     if (e.kind === "day") out.push(h("div", { cls: "day", data: { key: e.key } }, e.label));
     else if (e.kind === "since") out.push(h("div", { cls: "since", data: { key: e.key } }, h("span", null, "Since you were here")));
     else {
@@ -438,20 +452,15 @@ export function listView(s: RoomState): VNode {
     if (said(v, s.me, e.text) > (e.had ?? 0)) continue;
     out.push(h("div", { cls: "msg mine", data: { mk: "unsent-" + e.key } }, h("div", null, h("div", { cls: "bub" }, textWithLinks(e.text)), h("div", { cls: "tm", attrs: { role: "status" } }, "Sending\u2026"))));
   }
+  // what an agent is doing stands above the box (dock.ts); in the chat is only the reply being written
   const working = rowsOf(v.live ?? s.live);
   for (const live of working) {
-    // while there are steps the face leaves its place and walks them; with none yet it waits where faces stand
-    const walks = !!live.steps?.length;
+    if (!live.words) continue;
     const who = face(s, live.by, 32, "thinking");
-    // the face on the line says who it is only while one agent is in the chat
-    const many = new Set([...(s.threads.find((t) => t.id === v.thread.id)?.faces ?? v.thread.faces), live.by]).size > 1;
-    // two at work: each row says whose it is and stops only its own; the box's Stop stops them all
-    const beside = working.length > 1;
-    const named = beside || (walks ? many : !!live.words);
-    const stop = beside && !s.guest ? h("button", { cls: "rm-stop", act: "stop", data: { agent: live.by }, attrs: { type: "button", "aria-label": "Stop " + nameOf(s, live.by) } }, "Stop") : null;
-    const name = named ? h("div", { cls: "hd" }, h("b", null, nameOf(s, live.by)), walks || !live.words ? null : writingDots(), stop) : null;
-    const body = liveBody(live, !!s.openNotes["live:" + live.by], { code: diagramCode, open: true, name: refName(s) }, true, walks ? { face: who, colour: COLOURS[recipe(live.by).colour]?.body ?? "currentColor" } : undefined);
-    out.push(h("div", { cls: "msg live", data: { agent: live.by }, attrs: { role: "status" } }, walks ? null : who, h("div", { cls: "bd" }, name, body)));
+    const many = working.length > 1 || new Set([...(s.threads.find((t) => t.id === v.thread.id)?.faces ?? v.thread.faces), live.by]).size > 1;
+    const name = many ? h("div", { cls: "hd" }, h("b", null, nameOf(s, live.by)), writingDots()) : null;
+    const words = h("div", { cls: "md livet" }, mdNodes(live.words, { code: diagramCode, open: true, name: refName(s), streaming: true }));
+    out.push(h("div", { cls: "msg live", data: { agent: live.by }, attrs: { role: "status" } }, who, h("div", { cls: "bd" }, name, words, many ? null : h("div", { cls: "livew" }, writingDots()))));
   }
   const shown = cut < 0 ? out : [h("div", { cls: "fr-old" }, out.slice(0, cut)), out[cut]!, h("div", { cls: "fr-now" }, out.slice(cut + 1))];
   return h("div", { cls: "rm-conv" }, out.length ? shown : emptyView(s));
@@ -492,6 +501,7 @@ export function askView(s: CardState, a0: Extract<Message, { k: "ask" }>): VNode
   if (a0.q) return questionView(s, a0, a0.q, face(s, a0.by, 28, "needs"));
   const hold = a0.task ? s.holds[a0.task] : undefined;
   if (hold?.need) return needView(s, a0, hold.need, firstName(s, hold.need.by), face(s, hold.need.by, 28, "needs"));
+  if (hold?.connect) return connectView(s, a0, hold.connect, firstName(s, hold.connect.by), hold.connect.admin ? nameOf(s, hold.connect.admin) : "", face(s, hold.connect.by, 28, "needs"));
   if (hold?.access) return accessView(a0, hold.access, firstName(s, hold.access.by), face(s, hold.access.by, 28, "needs"));
   const a = hold ? { ...a0, question: hold.question, what: hold.what } : a0;
   const detail = hold ? holdDetail(hold, !!(a.task && s.unfolded?.[a.task])) : null;
@@ -506,7 +516,7 @@ export function askView(s: CardState, a0: Extract<Message, { k: "ask" }>): VNode
     h(
       "div",
       null,
-      h("b", null, a.question),
+      h("b", null, asQuestion(a.question)),
       a.what || a.price ? h("span", null, a.what + (a.what && a.price ? " " : "") + (a.price ?? "")) : null,
       detail?.node ?? null,
       a.plan ? h("ol", { cls: "plan" }, a.plan.steps.map((t) => h("li", null, t))) : null,
@@ -534,7 +544,8 @@ export function findView(s: RoomState): VNode | null {
 }
 
 export function roomView(s: RoomState): VNode {
-  return h("div", { cls: "rm" + (s.side ? " has-side" : "") }, headView(s), findView(s), s.side ? sideView(s) : null, h("div", { cls: "rm-scroll", attrs: { id: "rm-scroll" } }, listView(s)), s.lost === SHUT ? null : composerView(s));
+  const work = opened(s);
+  return h("div", { cls: "rm" + (s.side ? " has-side" : "") + (work ? " has-work" : "") }, headView(s), findView(s), s.side ? sideView(s) : null, h("div", { cls: "rm-scroll", attrs: { id: "rm-scroll" } }, listView(s)), s.lost === SHUT ? null : composerView(s), work ? workPanel(work) : null);
 }
 
 export { COMPOSER_NAME_AT, rowOrder };

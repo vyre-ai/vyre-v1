@@ -6,6 +6,8 @@ export const OWNER_LEFT = "The owner left this Space";
 export const LEFT_ASK = "lft_";
 /** The same for the word that a fresh start of the Space is stuck (modules/agents/handlers/fresh-start-stuck.ts): it can name an agent that is being deleted. */
 export const FRESH_STUCK = "fst_";
+/** The same for the question whether goals that share a folder get their own (modules/goals/handlers/shared-folder.ts): it carries the titles of goals and the names of people. */
+export const FOLDER_ASK = "gfo_";
 
 export interface HomeFacts {
   kind: string;

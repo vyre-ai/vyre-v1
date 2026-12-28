@@ -1,26 +1,37 @@
 // The turns being written in a thread, from the frames of the `session.turns` stream, and what the room shows of the one being written.
 import { stepLabel } from "../../stream/step-words.ts";
-import type { LiveNow } from "./queries.ts";
+import type { FlowItem, LiveNow } from "./queries.ts";
 
 export interface TurnNow {
   by: string;
   text: string;
   /** `say` is the server's plain sentence, shown as it is; `name` and `detail` are what there is without it */
-  steps: { name: string; state: "live" | "done" | "failed" | "waiting" | "stopped"; detail?: string; say?: string; more?: string; at?: number }[];
+  steps: { name: string; state: "live" | "done" | "failed" | "waiting" | "stopped"; detail?: string; say?: string; more?: string; at?: number; id?: string; ms?: number; /** a command that can go on without its agent */ cmd?: true }[];
   thought?: string;
+  /** all of the thinking, paragraph by paragraph */
+  thoughts?: readonly { at: number; text: string }[];
+  /** when it started, on this device's clock */
+  began?: number;
 }
 
 /** One frame: start, text (everything so far), step, end. Returns "ended" when a turn has finished (the saved message is then read), "changed" when the turns changed, "ignored" otherwise. */
 export function applyTurn(turns: Map<string, TurnNow>, f: unknown): "ended" | "changed" | "ignored" {
   if (!f || typeof f !== "object") return "ignored";
-  const m = f as { type?: string; turnId?: string; agentId?: string; text?: string; steps?: TurnNow["steps"] };
+  const m = f as { type?: string; turnId?: string; agentId?: string; text?: string; steps?: TurnNow["steps"]; thoughts?: TurnNow["thoughts"]; began?: number };
   const id = String(m.turnId ?? "");
   if (!id) return "ignored";
-  if (m.type === "start") turns.set(id, { by: String(m.agentId ?? ""), text: "", steps: [] });
+  if (m.type === "start") turns.set(id, { by: String(m.agentId ?? ""), text: "", steps: [], ...(typeof m.began === "number" ? { began: m.began } : {}) });
+  else if (m.type === "began") {
+    const t = turns.get(id);
+    if (t && typeof m.began === "number") t.began = m.began;
+  }
   else if (m.type === "text") turns.set(id, { steps: [], ...turns.get(id), by: turns.get(id)?.by ?? String(m.agentId ?? ""), text: String(m.text ?? "") });
   else if (m.type === "thinking") {
     const t = turns.get(id);
-    if (t) t.thought = String(m.text ?? "");
+    if (t) {
+      t.thought = String(m.text ?? "");
+      if (m.thoughts) t.thoughts = m.thoughts;
+    }
   }
   else if (m.type === "step") {
     const t = turns.get(id);
@@ -43,7 +54,7 @@ function doing(steps: TurnNow["steps"]): string {
 const sentence = (s: TurnNow["steps"][number]): string => s.say || stepLabel(s.name, s.detail);
 
 /** Something a person wrote while the turn ran. */
-export interface Said { who: string; text: string; at: number }
+export interface Said { id?: string; who: string; text: string; at: number }
 
 /** Each thing a person wrote goes before the first step that began after it. */
 function withSaid(steps: NonNullable<LiveNow["steps"]>, began: readonly (number | undefined)[], said: readonly Said[]): NonNullable<LiveNow["steps"]> {
@@ -65,14 +76,34 @@ function withSaid(steps: NonNullable<LiveNow["steps"]>, began: readonly (number 
   return out;
 }
 
+/** When the turn first did something, on the server's clock, the one messages are dated by. */
+const firstAt = (t: TurnNow): number | undefined => {
+  const all = [...t.steps.map((s) => s.at), ...(t.thoughts ?? []).map((x) => x.at)].filter((x) => x !== undefined);
+  return all.length ? Math.min(...all) : undefined;
+};
+
+/** Everything of the turn as one list, in the order it happened. A step that has no time stays behind the one before it. */
+function flowOf(t: TurnNow, said: readonly Said[]): FlowItem[] {
+  let last = 0;
+  const steps = t.steps.map((s, i) => {
+    last = s.at ?? last;
+    const item: FlowItem = { k: "step", id: s.id ?? `s${i}`, label: sentence(s), state: s.state, ...(s.at !== undefined ? { at: s.at } : {}), ...(s.ms !== undefined ? { ms: s.ms } : {}), ...(s.more ? { more: s.more } : {}), ...(s.cmd ? { cmd: true } : {}) };
+    return { at: last, item };
+  });
+  const thoughts = (t.thoughts ?? []).flatMap((x) => (x.text.trim() ? [{ at: x.at, item: { k: "thought", id: `t${x.at}`, at: x.at, text: x.text.trim() } satisfies FlowItem }] : []));
+  const people = said.map((w) => ({ at: w.at, item: { k: "you", id: w.id ?? `y${w.at}`, at: w.at, who: w.who, text: w.text } satisfies FlowItem }));
+  return [...thoughts, ...steps, ...people].sort((a, b) => a.at - b.at).map((x) => x.item);
+}
+
 export function liveNow(t: TurnNow, nameOf: (id: string) => string, said: readonly Said[] = []): LiveNow {
   const step = doing(t.steps);
   const steps = t.steps.map((s) => ({ label: sentence(s), state: s.state, ...(s.more ? { more: s.more } : {}) }));
   const now = step || steps[steps.length - 1]?.label;
+  const flow = flowOf(t, said);
   const line = withSaid(steps, t.steps.map((s) => s.at), said);
   // once words are coming they are the news: the line under them says only a step that is running
   const text = t.text ? step : nameOf(t.by) + " is writing" + (step ? ": " + step : "");
-  return { by: t.by, text, ...(t.text ? { words: t.text } : {}), ...(t.thought ? { thought: t.thought } : {}), ...(line.length ? { steps: line } : {}), ...(now ? { now } : {}) };
+  return { by: t.by, text, ...(t.text ? { words: t.text } : {}), ...(t.thought ? { thought: t.thought } : {}), ...(line.length ? { steps: line } : {}), ...(now ? { now } : {}), ...(t.began !== undefined ? { began: t.began } : {}), ...(flow.length ? { flow } : {}) };
 }
 
 /** Everyone at work, in the order they are shown. */
@@ -124,9 +155,11 @@ export function createLive(nameOf: (id: string) => string, onLine: (l: LiveNow |
   const saidIn = (id: string): Said[] => {
     const had = before.get(id);
     if (!had) return [];
+    // in a chat opened in the middle of the turn, what was written since it began was there before this device heard of the turn
+    const first = firstAt(turns.get(id) ?? { by: "", text: "", steps: [] }) ?? Infinity;
     return rows.flatMap((m) => {
-      const who = had.has(m.id) || m.ts === undefined ? "" : person(m.by ?? "");
-      return who && m.text ? [{ who, text: m.text, at: m.ts as number }] : [];
+      const who = m.ts === undefined || (had.has(m.id) && m.ts <= first) ? "" : person(m.by ?? "");
+      return who && m.text ? [{ id: m.id, who, text: m.text, at: m.ts as number }] : [];
     });
   };
   /** What one agent's row says. Its ended answer keeps the place until it is saved; its next turn is drawn after that, never instead of it. */

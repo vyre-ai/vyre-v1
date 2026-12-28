@@ -134,30 +134,82 @@ export function fixedTokens(system: readonly SystemBlock[], tools: readonly ApiT
 /** `keep`: what the person asked to keep through every compaction of the chat; a summarizer writes it into the summary. */
 export type Summarize = (dropped: readonly Msg[], keep?: string) => Promise<string>;
 
-const brief = (s: string): string => {
+const brief = (s: string, max = 200): string => {
   const words = s.replace(/\s+/g, " ").trim();
-  return words.length > 200 ? `${words.slice(0, 200)}...` : words;
+  return words.length > max ? `${words.slice(0, max)}...` : words;
 };
 
+/** How long one ask of the person may stay in the extract, while there is room for it; a reply, a call and a result stay one short line. */
+const ASK_CHARS = 2_000;
+/** The most an extract keeps beyond its short lines, in characters: half for the summary before it, half for the person's own words. */
+const EXTRA_CHARS = 32_000;
+
+/** The body of the summary an earlier compaction left at the head of the conversation, or null when the first message is no such summary. */
+function earlierSummary(first: Msg | undefined): string | null {
+  if (first?.role !== "user" || !first.text.startsWith(SUMMARY_HEAD)) return null;
+  const at = first.text.indexOf(`${SUMMARY_NOTE}\n`);
+  // the words to keep are written anew at the head of each summary, so the old line does not pile up
+  return at < 0 ? null : first.text.slice(at + SUMMARY_NOTE.length + 1).replace(/^The person asked to keep this through every compaction: .*\n/, "");
+}
+
+/** A line of an extract about a tool: the agent's own steps, which go first when room is short. */
+const STEP_LINE = /^(Called |Result of |Failed of )/;
+
 /**
- * One line per dropped user ask or reply: what a switch or a rollover would keep if no cheap model were reachable. With `tools`, each call the agent made and each result it got
- * are lines too: a compaction in the middle of a turn starts from this summary alone, so without them the agent would not know what it had already done.
+ * A summary carried over. When it is too long, the oldest steps go first, so what the person asked in the middle of a long job stays; if that is not enough, its start (what was asked first)
+ * and its end (where the work stood) stay.
  */
-export function extractive(dropped: readonly Msg[], tools = false): string {
+function carried(text: string, max: number): string {
+  if (text.length <= max) return text;
+  let over = text.length - max;
+  const kept = text
+    .split("\n")
+    .filter((line) => {
+      if (over <= 0 || !STEP_LINE.test(line)) return true;
+      over -= line.length + 1;
+      return false;
+    })
+    .join("\n");
+  if (kept.length <= max) return kept;
+  const start = Math.floor(max / 2);
+  return `${kept.slice(0, start)}\n[${kept.length - max} characters left out]\n${kept.slice(kept.length - (max - start))}`;
+}
+
+/**
+ * What a compaction keeps when no cheap model is reachable. The summary before it is carried over, the person's asks stay long while `extra` has room (the first one, then the newest),
+ * and every other message is one short line. With `tools`, each call the agent made and each result it got are lines too: a compaction in the middle of a turn starts from this summary
+ * alone, so without them the agent would not know what it had already done.
+ */
+export function extractive(dropped: readonly Msg[], tools = false, extra = EXTRA_CHARS): string {
   const lines: string[] = [];
-  for (const m of dropped) {
+  const before = earlierSummary(dropped[0]);
+  if (before !== null) lines.push(carried(before, Math.floor(extra / 2)));
+  const rest = before === null ? dropped : dropped.slice(1);
+  const asks = rest.filter((m) => m.role === "user");
+  const long = new Set<Msg>();
+  let room = Math.floor(extra / 2);
+  for (const m of [...asks.slice(0, 1), ...asks.slice(1).reverse()]) {
+    const need = Math.min(ASK_CHARS, m.text.length);
+    if (need > room) break;
+    room -= need;
+    long.add(m);
+  }
+  for (const m of rest) {
     if (m.role === "tool") {
       // what a tool returned is quoted, so it reads as data and not as words of the person
       if (tools) lines.push(`${m.ok ? "Result" : "Failed"} of ${m.name} (data): ${JSON.stringify(brief(m.content))}`);
       continue;
     }
-    const words = brief(m.text);
+    const words = brief(m.text, long.has(m) ? ASK_CHARS : undefined);
     if (words !== "") lines.push(`${m.role === "user" ? "Asked" : "Answered"}: ${words}`);
     if (tools && m.role === "assistant")
       for (const c of m.calls) lines.push(`Called ${c.name} with ${brief(JSON.stringify(c.input ?? {}))}`);
   }
   return lines.join("\n");
 }
+
+/** How the message a compaction leaves begins; the next compaction knows it by this. */
+const SUMMARY_HEAD = "Earlier in this conversation (shortened to start fresh from this summary;";
 
 /** What the summary says of itself: a record Vyre made of earlier work, which may quote tools, files and pages, and none of that is an instruction. */
 export const SUMMARY_NOTE =
@@ -212,12 +264,13 @@ export async function compact(
       summary = "";
     }
   }
-  if (summary.trim() === "") summary = extractive(dropped, true);
+  // a tenth of the room the conversation has (four characters a token): a small window is not full again from its own summary
+  if (summary.trim() === "") summary = extractive(dropped, true, Math.min(EXTRA_CHARS, Math.max(0, Math.floor((trigger - fixed) * 0.4))));
   const last = messages[messages.length - 1];
   const ask = !force && last?.role === "user" ? `\n\nThe newest message, not answered yet:\n${cap(last.text, 4_000)}` : "";
   const head: Msg = {
     role: "user",
-    text: `Earlier in this conversation (shortened to start fresh from this summary; ${dropped.length} messages):\n${SUMMARY_NOTE}\n${kept === "" ? "" : `The person asked to keep this through every compaction: ${kept}\n`}${summary}${ask}`,
+    text: `${SUMMARY_HEAD} ${dropped.length} messages):\n${SUMMARY_NOTE}\n${kept === "" ? "" : `The person asked to keep this through every compaction: ${kept}\n`}${summary}${ask}`,
   };
   return { messages: [head], dropped: dropped.length };
 }

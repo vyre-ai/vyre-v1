@@ -7,14 +7,31 @@ import type { StreamEvent } from "./handlers/bridge.ts";
 export const LIVE_EVERY_MS = 1000;
 type Step = Extract<StreamEvent, { kind: "step" }>;
 type Think = Extract<StreamEvent, { kind: "thinking" }>;
+/** A paragraph of thinking longer than this ends at the next space, and only the newest this many characters of a turn are kept: whole paragraphs, the oldest go first. */
+const PARAGRAPH = 8_000;
+const KEPT = 20_000;
 /** What is known of a step as it stands: the source of the sentence, the time and the state a screen is given (lib/turn-steps.ts). */
-interface Known {
+export interface Known {
   id: string;
   name: string;
   state: StepState;
   at: number;
   ms?: number;
   touched?: string;
+}
+/** One paragraph of thinking and when it began. A step or words after it close it. */
+export interface Thought {
+  at: number;
+  text: string;
+}
+/** What a turn did until now, for a screen that opens in the middle of it. */
+export interface SoFar {
+  asker: string;
+  /** how long it runs, ms */
+  elapsed: number;
+  steps: readonly Known[];
+  /** the asker's alone */
+  thoughts: readonly Thought[];
 }
 type Line = Omit<Step, "kind" | "threadId" | "turnId" | "agentId">;
 interface Waiting {
@@ -25,7 +42,12 @@ interface Waiting {
   known: Map<string, Known>;
   /** a subagent's own lines: sent apart, to the person the turn runs for alone */
   sub: Line[];
-  thinking: string;
+  /** the paragraphs kept, and how much of each was sent */
+  thoughts: Array<Thought & { sent: number }>;
+  /** the next piece of thinking begins a new paragraph */
+  closed: boolean;
+  /** the time given last: what happened later never has an earlier one */
+  clock: number;
   asker?: string;
   timer: ReturnType<typeof setTimeout> | null;
   last: number;
@@ -38,7 +60,7 @@ export function coalesceLive(
     everyMs?: number;
     later?: (fn: () => void, ms: number) => ReturnType<typeof setTimeout>;
   } = {},
-): (e: StreamEvent) => void {
+): ((e: StreamEvent) => void) & { soFar(turnId: string): SoFar | undefined } {
   const now = o.now ?? Date.now;
   const every = o.everyMs ?? LIVE_EVERY_MS;
   const later =
@@ -88,15 +110,20 @@ export function coalesceLive(
         });
       } else out({ kind: "steps", threadId: w.threadId, turnId, agentId: w.agentId, steps: plain });
     }
-    if (w.thinking !== "")
+    for (const p of w.thoughts) {
+      if (p.sent === p.text.length) continue;
       out({
         kind: "thinking",
         threadId: w.threadId,
         turnId,
         agentId: w.agentId,
-        text: w.thinking,
+        text: p.text.slice(p.sent),
+        at: p.at,
+        from: p.sent,
         ...(w.asker ? { asker: w.asker } : {}),
       });
+      p.sent = p.text.length;
+    }
     if (w.sub.length > 0 && w.asker)
       out({
         kind: "substeps",
@@ -108,14 +135,34 @@ export function coalesceLive(
       });
     w.sub = [];
     w.steps = [];
-    w.thinking = "";
   };
-  const askers = new Map<string, string>();
+  const begun = new Map<string, { asker: string; began: number }>();
+  const think = (w: Waiting, text: string): void => {
+    let rest = text;
+    while (rest !== "") {
+      let p = w.thoughts[w.thoughts.length - 1];
+      if (!p || w.closed) {
+        w.clock = Math.max(now(), w.clock + 1);
+        p = { at: w.clock, text: "", sent: 0 };
+        w.thoughts.push(p);
+        w.closed = false;
+      }
+      const room = Math.max(0, PARAGRAPH - p.text.length);
+      const space = rest.slice(room).search(/\s/);
+      const cut = rest.length <= room || space === -1 ? rest.length : room + space + 1;
+      p.text += rest.slice(0, cut);
+      rest = rest.slice(cut);
+      if (p.text.length > PARAGRAPH && /\s$/.test(p.text)) w.closed = true;
+    }
+    let size = w.thoughts.reduce((n, p) => n + p.text.length, 0);
+    while (size > KEPT && w.thoughts.length > 1) size -= w.thoughts.shift()!.text.length;
+  };
   /** Takes one line of a step into what is known of it. A line for a step whose start was never seen says nothing. */
   const note = (w: Waiting, step: Line): Known | undefined => {
     let k = w.known.get(step.id);
     if (step.phase === "call" && !k) {
-      k = { id: step.id, name: step.name ?? "", state: "running", at: now() };
+      w.clock = Math.max(now(), w.clock);
+      k = { id: step.id, name: step.name ?? "", state: "running", at: w.clock };
       w.known.set(step.id, k);
     }
     if (!k) return undefined;
@@ -127,10 +174,11 @@ export function coalesceLive(
     }
     return k;
   };
-  return (e) => {
+  const push = (e: StreamEvent): void => {
     if (e.kind === "start") {
-      askers.set(e.turnId, e.asker);
-      if (askers.size > 2_000) askers.delete(askers.keys().next().value as string);
+      // a turn that goes on after a wait began when it first began
+      begun.set(e.turnId, { asker: e.asker, began: begun.get(e.turnId)?.began ?? now() });
+      if (begun.size > 2_000) begun.delete(begun.keys().next().value as string);
     }
     if (e.kind === "step" || e.kind === "thinking") {
       const w = turns.get(e.turnId) ?? {
@@ -139,14 +187,16 @@ export function coalesceLive(
         steps: [],
         known: new Map<string, Known>(),
         sub: [],
-        thinking: "",
-        ...(askers.get(e.turnId) ? { asker: askers.get(e.turnId) as string } : {}),
+        thoughts: [],
+        closed: false,
+        clock: 0,
+        ...(begun.get(e.turnId)?.asker ? { asker: begun.get(e.turnId)!.asker } : {}),
         timer: null,
         last: 0,
       };
       turns.set(e.turnId, w);
       if (e.kind === "thinking") {
-        w.thinking += (e as Think).text;
+        think(w, (e as Think).text);
         if ((e as Think).asker) w.asker = (e as Think).asker as string;
       } else {
         const { kind: _k, threadId: _t, turnId: _u, agentId: _a, result: _r, asker, ...step } = e as Step;
@@ -156,6 +206,7 @@ export function coalesceLive(
           if (asker) w.asker = asker;
         } else {
           const k = note(w, step);
+          if (step.phase === "call") w.closed = true;
           w.steps.push({ ...step, ...(k ? { now: { ...k } } : {}) });
         }
       }
@@ -186,11 +237,26 @@ export function coalesceLive(
           k.state = e.parked ? "waiting" : "stopped";
           w.steps.push({ phase: "result", id: k.id, now: { ...k } });
         }
+    if (w && e.kind === "delta" && e.text !== "") w.closed = true;
     if (w) send(e.turnId, w);
+    if (w && e.kind === "end") w.thoughts = [];
     if (e.kind === "final" && w) {
       turns.delete(e.turnId);
       urgent.delete(e.turnId);
     }
     out(e);
   };
+  return Object.assign(push, {
+    soFar(turnId: string): SoFar | undefined {
+      const b = begun.get(turnId);
+      if (!b) return undefined;
+      const w = turns.get(turnId);
+      return {
+        asker: b.asker,
+        elapsed: Math.max(0, now() - b.began),
+        steps: w ? [...w.known.values()].map((k) => ({ ...k })) : [],
+        thoughts: w ? w.thoughts.map((p) => ({ at: p.at, text: p.text })) : [],
+      };
+    },
+  });
 }

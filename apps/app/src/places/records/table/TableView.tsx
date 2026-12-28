@@ -6,6 +6,7 @@ import { injectCss } from "../../../../../../ui/src/theme/css.ts";
 import { createElement, memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import type { MutableRefObject, ReactElement, ReactNode } from "react";
 import { Platform, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { useRowHover } from "../../../../../../ui/src/Row/rowhover.ts";
 import type { ViewStyle } from "react-native";
 import {
   cachedFace,
@@ -197,7 +198,7 @@ const TableRow = memo(function TableRow({
   onSelect,
   onOpen,
 }: RowProps): ReactElement {
-  const [over, setOver] = useState(false);
+  const { over, shown, rowHover } = useRowHover();
   const last = useRef(0);
   const bg = selected ? "var(--sel)" : over ? "var(--hover)" : (tint ?? "var(--win)");
   const primary = cols[0];
@@ -225,8 +226,7 @@ const TableRow = memo(function TableRow({
           onOpen(row.id);
         } else last.current = now;
       }}
-      onHoverIn={() => setOver(true)}
-      onHoverOut={() => setOver(false)}
+      {...rowHover}
       style={[styles.tr, { top: y, width, backgroundColor: bg }]}
     >
       <View style={[styles.rn, STICKY(0), { backgroundColor: bg }]}>
@@ -246,7 +246,7 @@ const TableRow = memo(function TableRow({
                   </View>
                 </Tooltip>
               ) : null}
-              {over || selected ? (
+              {shown || selected ? (
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Open record"

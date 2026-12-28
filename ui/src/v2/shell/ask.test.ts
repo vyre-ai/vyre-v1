@@ -34,14 +34,17 @@ t("a sentence in the bar goes to your main chat with the Assistant, and opens th
     assert.deepEqual(made.map((a) => a.a), ["shell.home.say"], "one press says it, as a new question");
     assert.equal((made[0]?.input as { text: string }).text, "Draft the Friday email");
     assert.deepEqual(await keys(h), ["room.c:th_new"], "the chat is open");
-    assert.deepEqual(await texts(h, ".sg-pane .x7-capnm b"), ["Mira"]);
+    assert.deepEqual(await texts(h, ".sg-pane .x7-path [aria-current] bdi"), ["Mira"]);
     assert.equal(await h.page.$eval(".x7-field", (e) => (e as HTMLInputElement).value), "", "the bar is empty");
     assert.equal(await h.page.$$eval(".x7-askn", (e) => e.length), 0);
   }));
 
 t("pressing the Send button sends the sentence too, and the bar holds no button that does nothing", () =>
   withShell(async (h) => {
-    assert.deepEqual(await h.page.$$eval(".sg-dockbar .sg-comp button", (e) => e.map((b) => b.getAttribute("aria-label"))), ["Add", "Send"]);
+    assert.deepEqual(await h.page.$$eval(".sg-dockbar .sg-comp button", (e) => e.map((b) => b.getAttribute("aria-label"))), ["Add", "Open a folder", "Send"]);
+    await h.page.click('.sg-dockbar button[aria-label="Open a folder"]');
+    assert.ok((await texts(h, ".x7-folders button")).includes("All folders"), "the folder button opens the folder menu");
+    await h.page.keyboard.press("Escape");
     assert.deepEqual(await h.page.$$eval(".sg-dockbar .x7-go button", (e) => e.filter((b) => !b.textContent?.trim() || !b.getAttribute("data-act")).length), 0, "every recent row above the bar has a name and opens something");
     await h.page.fill(".x7-field", "Draft the Friday email");
     await h.page.click('.sg-dockbar button[aria-label="Send"]');
@@ -141,12 +144,11 @@ t("a chat window is named by what the room says it is, and never by the raw id",
       await h.page.waitForFunction(() => document.querySelectorAll(".pal-r:not(.ask)").length === 1);
       await h.page.keyboard.press("Enter");
       await h.page.waitForSelector(".sg-pane");
-      assert.deepEqual(await texts(h, ".sg-pane .x7-capnm b"), ["Sam Ortiz"], "a search hit brings its own name");
+      assert.deepEqual(await texts(h, ".sg-pane .x7-path [aria-current] bdi"), ["Sam Ortiz"], "a search hit brings its own name");
       await h.page.evaluate(() => window.__shell.ctxOf["room"]?.onAction({ type: "thread", id: "thr_9f2", title: "Pricing page review" }));
-      assert.deepEqual(await texts(h, ".sg-pane .x7-capnm b"), ["Pricing page review"]);
-      assert.equal(await h.page.getAttribute(".sg-pane .x7-cap", "aria-label"), "Pricing page review");
-      await h.page.evaluate(() => window.__shell.ctxOf["room"]?.onAction({ type: "thread", id: "thr_9f2" }));
-      assert.deepEqual(await texts(h, ".sg-pane .x7-capnm b"), ["Pricing page review"], "a thread message with no title changes nothing");
+      assert.deepEqual(await texts(h, ".sg-pane .x7-path [aria-current] bdi"), ["Pricing page review"]);
+            await h.page.evaluate(() => window.__shell.ctxOf["room"]?.onAction({ type: "thread", id: "thr_9f2" }));
+      assert.deepEqual(await texts(h, ".sg-pane .x7-path [aria-current] bdi"), ["Pricing page review"], "a thread message with no title changes nothing");
     },
   ));
 
@@ -154,7 +156,7 @@ t("a chat that has no name yet reads Chat, not its id", () =>
   withShell(async (h) => {
     await h.page.evaluate(() => window.__shell.surface.update({ place: "c/thr_77ab" } as never));
     await h.page.waitForSelector(".sg-pane");
-    assert.deepEqual(await texts(h, ".sg-pane .x7-capnm b"), ["Chat"]);
+    assert.deepEqual(await texts(h, ".sg-pane .x7-path [aria-current] bdi"), ["Chat"]);
     assert.ok(!(await h.page.$eval(".sg-pane .x7-capslot", (e) => e.outerHTML)).includes("thr_77ab"), "the id is in neither the name nor its labels");
   }));
 

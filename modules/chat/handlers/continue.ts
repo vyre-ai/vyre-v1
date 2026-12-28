@@ -130,6 +130,7 @@ export async function continueFrom(ctx: ChatCtx, input: ContinueInput, how: { al
         mode: a.mode,
         ...(a.model !== undefined ? { model: a.model } : {}),
         ...(a.provider !== undefined ? { provider: a.provider } : {}),
+        ...(a.plain === true ? { plain: true } : {}),
         ...(a.effort !== undefined ? { effort: a.effort } : {}),
         ...(a.accountRef !== undefined ? { accountRef: a.accountRef } : {}),
         addedBy: asker,

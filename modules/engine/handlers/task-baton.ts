@@ -709,7 +709,7 @@ export async function onTaskEvent(
       }
       continue;
     }
-    engine.wake(threadId, agentId, { about: aboutTask(task.id, sig, answeredChild) });
+    engine.wake(threadId, agentId, { about: aboutTask(task.id, sig, answeredChild), from: asker });
     woken.push(agentId);
   }
   // an outside agent has no turn this host sees end: its clock starts when the task is queued, and the sweep nudges it, then hands it to a person
@@ -833,7 +833,7 @@ export async function resumeTasks(ctx: Pick<EngineCtx, "db">, host: BatonHost, e
       const resumeAs = await stillAsker(host, t, row.asker);
       if (resumeAs === undefined) continue;
       if (await openThread(ctx.db, host, engine, row.threadId, holder.who.id, resumeAs)) {
-        engine.wake(row.threadId, holder.who.id, { about: aboutTask(t.id, row.sig) });
+        engine.wake(row.threadId, holder.who.id, { about: aboutTask(t.id, row.sig), from: resumeAs });
         out.push(holder.who.id);
       }
     }
@@ -942,7 +942,8 @@ export async function onTurnEnded(
       continue;
     }
     // a retry is a new turn: the person it acts for is asked again for a task a service made
-    if ((await stillAsker(host, on.task, row.asker)) === undefined) {
+    const nudgeAs = await stillAsker(host, on.task, row.asker);
+    if (nudgeAs === undefined) {
       saveBaton(ctx.db, { ...next, nudgedAt: now });
       result = "waiting";
       continue;
@@ -955,7 +956,7 @@ export async function onTurnEnded(
         blocks: [{ type: "agent_note", v: 1, data: {} }],
         idempotencyKey: `baton-nudge:${row.taskId}:${row.sig}:${row.wokeAt}`,
       });
-      engine.wake(ev.threadId, ev.agentId, { about: aboutTask(row.taskId, row.sig) });
+      engine.wake(ev.threadId, ev.agentId, { about: aboutTask(row.taskId, row.sig), from: nudgeAs });
       result = "nudged";
     } catch (e) {
       host.log?.("the nudge on a task could not be sent", {

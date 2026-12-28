@@ -120,6 +120,61 @@ test("claude: a code from another sign-in, a malformed paste and a refusal each 
   void b;
 });
 
+test("claude: a token the person made themselves finishes the sign-in, sent only to Claude in a header", async () => {
+  const s = stub(() => ({ status: 200, body: { data: [] } }));
+  const port = createProviderSignin({ fetch: s.fetch });
+  await port.start({ id: "sub_1", provider: "claude-code", person: "usr_a" });
+  assert.deepEqual(await port.step({ id: "sub_1", person: "usr_b", code: TOKEN }), { state: "failed", message: "That sign-in is over. Start again." }, "not for another person");
+  assert.equal(s.calls.length, 0);
+  assert.deepEqual(await port.step({ id: "sub_1", person: "usr_a", code: ` ${TOKEN}\n` }), { state: "done", fields: [{ key: "setup_token", value: TOKEN, secret: true }] });
+  assert.deepEqual(s.calls, [{ url: CLAUDE.models, method: "GET", body: "" }], "never in an address or a body");
+});
+
+test("claude: a token Claude calls invalid and a key of another kind end the sign-in and save nothing; a busy Claude can be asked again; a token that may not read the list is kept", async () => {
+  let answer: { status: number; body?: unknown } = { status: 401, body: { error: { type: "authentication_error", message: "Invalid bearer token" } } };
+  const s = stub(() => answer);
+  const port = createProviderSignin({ fetch: s.fetch });
+  const refused = async (id: string, code: string, words: RegExp, again?: true): Promise<void> => {
+    const r = await port.step({ id, person: "usr_a", code });
+    assert.ok(r.state === "failed" && r.again === again && words.test(r.message) && !r.message.includes(code), JSON.stringify(r));
+  };
+  for (const id of ["sub_1", "sub_2", "sub_3"]) await port.start({ id, provider: "claude-code", person: "usr_a" });
+  await refused("sub_1", TOKEN, /did not accept this token/);
+  await refused("sub_2", "sk-ant-api03-stubKEYvalue0123456789abcdef", /not a Claude setup token/); // secret-scan: fake
+  assert.equal(s.calls.length, 1, "a key of another kind is not sent");
+  answer = { status: 503 };
+  await refused("sub_3", TOKEN, /Try again in a minute/, true);
+  answer = { status: 403, body: { error: { type: "permission_error", message: "OAuth token does not meet scope requirement" } } };
+  assert.equal((await port.step({ id: "sub_3", person: "usr_a", code: TOKEN })).state, "done");
+});
+
+test("claude: a call that breaks off, whatever the error says, keeps the sign-in so the same press can be tried again", async () => {
+  let broken: "call" | "answer" | null = "call";
+  const fetch: SeamFetch = async () => {
+    if (broken === "call") throw new TypeError("terminated");
+    return {
+      status: broken === "answer" ? 401 : 200,
+      text: async () => {
+        if (broken === "answer") throw new Error("other side closed");
+        return JSON.stringify({ access_token: TOKEN });
+      },
+      arrayBuffer: async () => new ArrayBuffer(0),
+    };
+  };
+  const port = createProviderSignin({ fetch });
+  await port.start({ id: "sub_1", provider: "claude-code", person: "usr_a" });
+  const state = new URL((await port.start({ id: "sub_2", provider: "claude-code", person: "usr_a" })).url).searchParams.get("state")!;
+  const press = (id: string) => port.step({ id, person: "usr_a", code: id === "sub_1" ? TOKEN : `CODE123456#${state}` });
+  const unreached = { state: "failed", message: "The provider could not be reached. Try again.", again: true };
+  assert.deepEqual(await press("sub_1"), unreached);
+  assert.deepEqual(await press("sub_2"), unreached);
+  broken = "answer";
+  assert.deepEqual(await press("sub_1"), unreached);
+  broken = null;
+  assert.equal((await press("sub_1")).state, "done");
+  assert.equal((await press("sub_2")).state, "done");
+});
+
 test("claude: a flow answers only to the person who started it, and ends after fifteen minutes", async () => {
   let t = 1_000;
   const port = createProviderSignin({

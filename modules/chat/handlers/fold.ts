@@ -138,7 +138,7 @@ function moveInto(ctx: ChatCtx, r: ThreadRec, p: ThreadRec): number {
     r.id,
   );
   ctx.emit("thread.updated", r.id, { threadId: r.id, fields: ["foldedInto"] });
-  ctx.emit("thread.closed", r.id, { threadId: r.id, by: ctx.principal.id, how: "work_done" });
+  ctx.emit("thread.closed", r.id, { threadId: r.id, by: ctx.principal.id, how: "work_done", foldedInto: p.id });
   return rows.length;
 }
 

@@ -17,7 +17,7 @@ Share a note with people or the Space, change a role, or take it back. Only the 
 | Audit | sensitive |
 | Team Space only | no |
 | HTTP | POST /v1/notes/share |
-| MCP tool | none |
+| MCP tool | notes_share (memory) |
 | CLI | none |
 | Emits | notes.shared |
 

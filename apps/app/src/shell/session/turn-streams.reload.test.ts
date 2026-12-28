@@ -77,3 +77,93 @@ test("a closed chat asks nothing more", async () => {
   await tick();
   assert.equal(o.asked.length, 1);
 });
+
+const frame = (delta: Record<string, unknown>) => ({ t: "turn", turn: "trn_1", delta: { threadId: T, agentId: "agt_dex", ...delta } });
+const row = (more: Record<string, unknown> = {}) => ({ turnId: "trn_1", agentId: "agt_dex", text: "", ...more });
+const step = (id: string, at: number, state: string) => ({ id, name: "Read", at, say: id, state, kind: "tool" });
+
+test("opened in the middle of the work: the thinking, the steps and the clock are back, and what follows joins them once", () => {
+  let now = 100_000;
+  const t = createTurnStreams({ now: () => now, setTimer: () => 0, clearTimer: () => undefined });
+  t.onFrame(frame({ kind: "thinking", at: 50, from: 6, text: "price" })); // its beginning was never seen here
+  t.onFrame(frame({ kind: "steps", steps: [{ phase: "result", ...step("s2", 40, "done"), ok: true, ms: 5 }] }));
+  t.seed(T, [row({ elapsed: 60_000, thoughts: [{ at: 10, text: "Hm." }, { at: 50, text: "First price" }], steps: [step("s1", 20, "done"), step("s2", 40, "running")] })]);
+  const a = () => t.activityOf("turn:trn_1")!.get();
+  assert.equal(a().startedAt, 40_000);
+  assert.deepEqual(a().thoughts, [{ at: 10, text: "Hm." }, { at: 50, text: "First price" }]);
+  assert.deepEqual(a().steps.map((s) => [s.id, s.state]), [["s1", "done"], ["s2", "done"]], "a step that ended here does not start again");
+  now += 1_000;
+  t.onFrame(frame({ kind: "thinking", at: 50, from: 6, text: "price" }));
+  t.onFrame(frame({ kind: "thinking", at: 50, from: 11, text: " list" }));
+  assert.equal(a().thoughts.at(-1)!.text, "First price list");
+});
+
+test("a long silent step is not taken for a dead turn: the host is asked, and only a turn it no longer has goes", async () => {
+  const due: { fn: () => void; ms: number }[] = [];
+  const t = createTurnStreams({ setTimer: (fn, ms) => { const h = { fn, ms }; due.push(h); return h; }, clearTimer: (h) => void due.splice(due.indexOf(h as (typeof due)[number]), 1) });
+  let has = true;
+  let asked = 0;
+  const seen: string[] = [];
+  const call = async (): Promise<unknown> => (asked++, { turns: has ? [row()] : [] });
+  const h = createLiveProvider({ ...fakeClient(), call, turns: t }, {}, clock()).stream("session.turns", { thread: T }, { frame: (f) => seen.push((f as { type: string }).type), state: () => undefined });
+  t.onFrame(frame({ kind: "start" }));
+  await tick();
+  const silence = async (): Promise<void> => { const d = due.find((x) => x.ms === 90_000)!; due.splice(due.indexOf(d), 1); d.fn(); await tick(); };
+  for (let i = 0; i < 6; i++) await silence();
+  assert.equal(t.turnsOf(T).length, 1);
+  assert.ok(asked >= 7);
+  has = false;
+  await silence();
+  assert.equal(t.turnsOf(T).length, 0);
+  assert.equal(seen.at(-1), "end");
+  h.close();
+});
+
+test("a link that drops and comes back shows the work again", async () => {
+  const o = opened(() => ({ turns: [row({ text: "one two " })] }));
+  await o.shown();
+  o.turns.reset();
+  o.turns.onFrame(piece(8, "three "));
+  await o.shown();
+  assert.equal(o.words.at(-1)?.trim(), "one two three");
+  o.h.close();
+});
+
+test("when the link is back the chat asks once more, also when no new piece comes", async () => {
+  const o = opened(() => ({ turns: [row({ text: "one two " })] }));
+  await o.shown();
+  o.turns.reset();
+  assert.equal(o.turns.turnsOf(T).length, 0);
+  o.turns.linkBack();
+  await o.shown();
+  assert.equal(o.turns.turnsOf(T).length, 1);
+  o.h.close();
+});
+
+test("a command that can move to the background stays marked whichever comes first, the live message or the whole answer; it goes when the command ends", async () => {
+  const call = { phase: "call", id: "c1", name: "Bash", say: "Running a command", state: "running", at: 5, kind: "tool", cmd: true };
+  const live = { t: "turn", turn: "trn_1", delta: { threadId: T, agentId: "agt_dex", kind: "steps", steps: [call] } };
+  const whole = [{ turnId: "trn_1", agentId: "agt_dex", text: "", steps: [{ id: "c1", name: "terminal_run", say: "Running a command", state: "running", at: 5, kind: "tool", cmd: true }] }];
+  for (const order of ["live", "whole"]) {
+    const turns = createTurnStreams({ setTimer: () => 0, clearTimer: () => undefined });
+    const seen: unknown[] = [];
+    createLiveProvider({ ...fakeClient(), call: async () => ({ turns: [] }), turns }, {}, clock()).stream("session.turns", { thread: T }, {
+      frame: (f) => {
+        const x = f as { type: string; steps?: { cmd?: true; state: string }[] };
+        if (x.type === "step") seen.push([x.steps?.[0]?.state, x.steps?.[0]?.cmd]);
+      },
+      state: () => undefined,
+    });
+    await tick();
+    if (order === "live") for (const f of [frame({ kind: "start" }), live]) turns.onFrame(f);
+    await tick();
+    if (order === "live") assert.deepEqual(seen.at(-1), ["live", true], "from the live message alone");
+    turns.seed(T, whole);
+    if (order === "whole") turns.onFrame(live);
+    await tick();
+    assert.deepEqual(seen.at(-1), ["live", true], order);
+    turns.onFrame({ ...live, delta: { ...live.delta, steps: [{ phase: "result", id: "c1", ok: true, say: "Ran a command", state: "done", at: 5, ms: 9, kind: "tool" }] } });
+    await tick();
+    assert.deepEqual(seen.at(-1), ["done", undefined], order);
+  }
+});

@@ -1,6 +1,6 @@
 // An agent that asked to be woken later (runs.wait_for) starts again when its wait ends: in the chat it was in, for the person it worked for, with what happened and the note it left itself as the engine's input.
 // A paused agent is started when it is turned on again, once for all its waits that ended in that chat. Nobody starts in an archived channel.
-// Nothing is posted in anybody's name. Whoever may not open that chat any more has no turn started for them.
+// Nothing is posted in anybody's name. Whoever may not open that chat any more has no turn started for them, and Vyre says so in the chat.
 import type { TurnEngine } from "../../../agent/src/turn-engine/engine.ts";
 import { queueHeldNote } from "../held-notes.ts";
 import type { EngineCtx } from "../projections.ts";
@@ -30,6 +30,8 @@ export interface WaitChat {
   /** may this person give the agent new work */
   usable: (agentId: string, personId: string) => Promise<boolean>;
   open: (threadId: string, personId: string) => Promise<unknown>;
+  /** The wait is over and nobody goes on: says so in the chat when that is because its person cannot open it any more. True when it was said. */
+  tellShutOut?: (threadId: string, personId: string) => Promise<boolean>;
 }
 
 const codeOf = (e: unknown): string => String((e as { error?: { code?: string } } | null)?.error?.code ?? "");
@@ -144,7 +146,12 @@ export async function onWaitEnded(
   const told = (): boolean => ctx.db.all("SELECT 1 AS x FROM engine_wait_wakes WHERE run_id = ?", runId).length > 0;
   if (told()) return [];
   const answer = await may(chat, wake);
-  if (answer === "no" || told()) return [];
+  if (told()) return [];
+  if (answer === "no") {
+    if (await chat.tellShutOut?.(wake.threadId, wake.personId))
+      ctx.db.run("INSERT OR IGNORE INTO engine_wait_wakes (run_id, thread_id, at) VALUES (?, ?, ?)", runId, wake.threadId, ctx.now());
+    return [];
+  }
   const how = event.name === "run.succeeded" ? "Your wait is over" : "Your wait ended early";
   const words = summary ?? message ?? reason;
   const note = `${how}${words ? `: ${words}` : "."}`;

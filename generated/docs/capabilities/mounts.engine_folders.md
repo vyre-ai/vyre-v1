@@ -26,6 +26,7 @@ System: local folders a person mounted, with their paths, for their CLI engine
 ```ts
 type In = {
   person: string;
+  folderId?: string;
 };
 ```
 
@@ -33,10 +34,13 @@ type In = {
 
 ```ts
 type Out = {
+  theirs?: boolean;
+  removed?: boolean;
   folders: Array<{
       mountId: string;
       folderId: string;
       deviceId?: string;
+      name?: string;
       path: string;
     }>;
 };
@@ -55,6 +59,7 @@ type Out = {
 {
   "name": "example",
   "input": {
+    "folderId": "fld_a1b2c3",
     "person": "usr_a1b2c3"
   },
   "output": {
@@ -63,9 +68,12 @@ type Out = {
         "deviceId": "example",
         "folderId": "fld_a1b2c3",
         "mountId": "mnt_a1b2c3",
+        "name": "example",
         "path": "/Users/dana/code/site"
       }
-    ]
+    ],
+    "removed": true,
+    "theirs": true
   }
 }
 ```

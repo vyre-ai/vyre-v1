@@ -118,7 +118,7 @@ test("Since you were here comes from what is unread, the live line from the turn
   await settle();
   assert.equal(room.state.view?.since, "m2", "two unread: the divider is before the second of three");
   assert.match(textOf(room.tree()), /Since you were here/);
-  assert.match(textOf(room.tree()), /Mira is writing: the price page/);
+  assert.match(textOf(room.tree()), /Mira.*the price page/);
   await room.act("thread", { id: "th_2" });
   await settle();
   const read = calls.find((c) => c.cap === "threads.mark_read")?.input as { threadId: string };
@@ -130,4 +130,13 @@ test("a line about a thread is a quiet line that opens it, and opens nothing for
   const row = (reach?: string) => ({ messageId: "m7", threadSeq: 7, kind: "system", author: { kind: "person", id: "usr_me" }, body: "Contact form is done.", createdAt: 5, blocks: [{ id: "blk_1", type: "link_card", v: 1, state: "done", data: { icon: "thread", lead: "Done", title: "Contact form", target: { type: "thread", id: "th_form" }, ...(reach ? { reach } : {}) } }] }) as never;
   assert.deepEqual(messageOf(row("view")), { k: "line", id: "m7", day: "", at: "", ts: 5, text: "Contact form is done.", thread: "th_form" });
   assert.deepEqual(messageOf(row("none")), { k: "line", id: "m7", day: "", at: "", ts: 5, text: "Contact form is done." });
+});
+
+test("a command left running shows to everyone in the chat, and only who sees the whole tree gets its Stop", async () => {
+  const node = (over: object) => ({ id: "run_c", kind: "terminal", status: "running", startedAt: 5000, ...over });
+  const read = (full: boolean, nodes: object[]) =>
+    maps.get?.["room.running"]?.out?.({ roots: [{ rootRun: "run_r", full }] } as never, { thread: "th_1" } as never, undefined as never, (async () => ({ nodes })) as never, undefined as never);
+  const mine = node({ threadId: "th_1", whoId: "agt_m" });
+  assert.deepEqual(await read(true, [mine, node({ id: "run_other", threadId: "th_2" }), node({ id: "run_over", threadId: "th_1", status: "done" })]), [{ id: "run_c", by: "agt_m", began: 5000, mayStop: true }]);
+  assert.deepEqual(await read(false, [node({}), node({ id: "run_t", kind: "turn" })]), [{ id: "run_c", by: "", began: 5000, mayStop: false }]);
 });

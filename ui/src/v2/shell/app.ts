@@ -1,5 +1,6 @@
 // The shell's one store and its parts. `createApp` builds the frame's DOM and the state; the other files (render, stage-dom, history, actions, events) each add
 // their functions to the same `App`, so no module holds state of its own and two mounts never share any.
+import type { PathMenu } from "./path-menu.ts";
 import type { MissedState } from "./missed.ts";
 import type { ChatRow, OldChat } from "./chat-list.ts";
 import type { Naming } from "./first-project.ts";
@@ -79,7 +80,7 @@ export interface ShellState {
   /** What the windows menu reads when it opens: the chats, and which of them an agent is working in. */
   winLive: { chats: ChatRow[]; working: string[] };
   /** The account menu, the windows menu, a history list, or a window's "More" is open. */
-  menu: "me" | "windows" | { hist: { x: number; y: number } } | { more: { key: string; x: number; y: number } } | { add: { x: number; y: number } } | { unread: { rows: Array<{ threadId: string; title: string; unread: number }>; x: number; y: number } } | { nav: { x: number; y: number } } | null;
+  menu: "me" | "windows" | { hist: { x: number; y: number } } | { more: { key: string; x: number; y: number } } | { add: { x: number; y: number } } | { unread: { rows: Array<{ threadId: string; title: string; unread: number }>; x: number; y: number } } | { nav: { x: number; y: number } } | { folders: { x: number; y: number; up: boolean } } | { path: PathMenu } | null;
   /** Search. `only`: opened from "Chats", so it lists and searches chats alone; `failed`: they could not be read. */
   pal: { q: string; sel: number; hits: Hit[]; only?: boolean; failed?: boolean; chats: ChatRow[]; old: OldChat[]; oldFailed?: boolean; people: Record<string, string> } | null;
   stage: Stage;

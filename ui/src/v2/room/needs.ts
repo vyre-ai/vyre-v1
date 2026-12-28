@@ -15,24 +15,25 @@ type Base = { id: string; day: string; at: string; ts?: number };
 const obj = (x: unknown): Record<string, unknown> => (x && typeof x === "object" ? (x as Record<string, unknown>) : {});
 const slotOf = (request: string, field: string): string => `${request} ${field}`;
 
-/** The card a missing key adds. None for a block without a request, and for a whole app to connect: that has a card of its own. */
+/** The card a missing key adds. A whole service to connect has a card of its own (connect.ts). None for a block without a request. */
 export function needMessage(block: { type: string; data?: unknown }, base: Base, by: string): Ask | null {
   const { requestId, service } = obj(block.data);
-  if (block.type !== "vault_request" || typeof requestId !== "string" || !requestId || service) return null;
-  return { ...base, k: "ask", id: "need:" + requestId, by, question: unseenLine(block) ?? "", what: "", yes: "Save", no: "Deny", task: requestId, need: true };
+  if (block.type !== "vault_request" || typeof requestId !== "string" || !requestId) return null;
+  const ask = { ...base, k: "ask" as const, id: "need:" + requestId, by, question: unseenLine(block) ?? "", what: "", task: requestId };
+  return service ? { ...ask, yes: "Connect", no: "Not now", connect: true } : { ...ask, yes: "Save", no: "Deny", need: true };
 }
 
 /** A request that was posted again is one card, at its newest place. */
 export function newestNeeds(messages: Message[]): Message[] {
-  const last = new Map(messages.flatMap((m, i) => (m.k === "ask" && m.need ? [[m.id, i] as const] : [])));
-  return messages.filter((m, i) => !(m.k === "ask" && m.need) || last.get(m.id) === i);
+  const last = new Map(messages.flatMap((m, i) => (m.k === "ask" && (m.need || m.connect) ? [[m.id, i] as const] : [])));
+  return messages.filter((m, i) => !(m.k === "ask" && (m.need || m.connect)) || last.get(m.id) === i);
 }
 
 const plainOf = (ask: Ask) => ({ question: ask.question, what: "", to: [], rows: [] });
 
-/** For somebody who may answer nothing here: each missing key and each ask for access is the quiet line, and the server is not asked. */
+/** For somebody who may answer nothing here: each missing key, each service to connect and each ask for access is the quiet line, and the server is not asked. */
 export function needLines(state: CardState, v: { messages: Message[] } | null): void {
-  for (const m of v?.messages ?? []) if (m.k === "ask" && (m.need || m.access) && m.task) state.holds[m.task] = { ...plainOf(m), closed: true, result: m.question };
+  for (const m of v?.messages ?? []) if (m.k === "ask" && (m.need || m.connect || m.access) && m.task) state.holds[m.task] = { ...plainOf(m), closed: true, result: m.question };
 }
 
 export interface Needs {

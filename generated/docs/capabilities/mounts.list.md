@@ -53,6 +53,7 @@ type Out = {
       twoWayOffer?: boolean;
       scanned?: number;
       fromDevice?: string;
+      localPath?: string;
       error?: string;
       skippedCount?: number;
       skipped?: Array<{
@@ -96,6 +97,7 @@ type Out = {
         "lastSyncAt": 1760000000000,
         "live": true,
         "liveVia": "push",
+        "localPath": "example",
         "mode": "server_copy",
         "mountId": "mnt_a1b2c3",
         "name": "example",

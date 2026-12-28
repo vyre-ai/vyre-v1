@@ -14,6 +14,7 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "vault.connect_card.options": Handler<"vault.connect_card.options", X>;
   "vault.connect_card.reopen": Handler<"vault.connect_card.reopen", X>;
   "vault.connect_card.submit": Handler<"vault.connect_card.submit", X>;
+  "vault.letter_logins.save": Handler<"vault.letter_logins.save", X>;
   "vault.request": Handler<"vault.request", X>;
   "vault.requests.cancel": Handler<"vault.requests.cancel", X>;
   "vault.requests.decline": Handler<"vault.requests.decline", X>;

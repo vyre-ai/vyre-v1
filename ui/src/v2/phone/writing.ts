@@ -1,4 +1,4 @@
-// The reply being written in the open chat of the phone, and the Stop button beside the message box. What is heard and what is said of it are the computer chat's own (room/turns.ts,
+// The reply being written in the open chat of the phone, what the agents are doing, and the Stop button beside the message box. What is heard and what is said of it are the computer chat's own (room/turns.ts,
 // room/work.ts). The chat on screen is redrawn by changing only what changed, so a button held while words arrive still does its job.
 import { ifShut } from '../provider/shut.ts';
 import { esc } from '../esc.ts';
@@ -6,9 +6,12 @@ import { morph } from '../morph.ts';
 import { atEnd } from '../room/atend.ts';
 import { guestMay } from '../room/guest.ts';
 import { createLive, rowsOf } from '../room/turns.ts';
-import { materialize } from '../room/vnode.ts';
+import { h, materialize, type VNode } from '../room/vnode.ts';
+import { dockView, holdFollow, keepTime, workPanel, type WorkRun } from '../room/dock.ts';
+import { runOf } from '../room/runs.ts';
+import { mdNodes } from '../md.ts';
 import { POLL_MS } from '../room/watches.ts';
-import { liveBody, writingDots } from '../room/work.ts';
+import { writingDots } from '../room/work.ts';
 import { holdFold } from '../room/fold.ts';
 import { COLOURS, recipe } from '../faces/shapes.ts';
 import type { LiveNow } from '../room/queries.ts';
@@ -45,8 +48,10 @@ export function createWriting(el: HTMLElement, host: WritingHost): Writing {
   let at = '';
   let drawn = '';
   let line: LiveNow | null = null;
-  /** the agents whose steps are open */
-  const steps = new Set<string>();
+  /** whose work stands open over the chat */
+  let work: string | null = null;
+  // the seconds on the lines above the box move without the chat being drawn again
+  const offTime = keepTime(el, () => host.ctx().now(), (ms, fn) => host.ctx().later(ms, fn));
   /** Stop is not offered until it is known who asks: a guest may not stop. */
   let may = false;
   let off: (() => void)[] = [];
@@ -58,18 +63,8 @@ export function createWriting(el: HTMLElement, host: WritingHost): Writing {
     host.working(by);
   };
 
-  const stopFor = (by: string): HTMLElement => {
-    const b = doc.createElement('button');
-    b.type = 'button';
-    b.className = 'ms-stop';
-    b.dataset['a'] = 'stop';
-    b.dataset['agent'] = by;
-    b.setAttribute('aria-label', 'Stop ' + nameIn(by));
-    b.textContent = 'Stop';
-    return b;
-  };
-
-  const rowOf = (l: LiveNow, beside: boolean): HTMLElement => {
+  /** The reply while its words arrive. What the agent is doing is not in the chat: it stands above the box (../room/dock.ts). */
+  const rowOf = (l: LiveNow): HTMLElement => {
     const row = doc.createElement('div');
     row.className = 'ms live';
     row.dataset['key'] = 'live:' + l.by;
@@ -77,24 +72,29 @@ export function createWriting(el: HTMLElement, host: WritingHost): Writing {
     row.setAttribute('role', 'status');
     const head = doc.createElement('div');
     head.className = 'ms-m';
-    // while there are steps the face leaves its place and walks them; with none yet it waits where faces stand
-    const walks = !!l.steps?.length;
-    // the face on the line says who it is only while one agent is in the chat
+    // the face says who it is only while one agent is in the chat
     const many = new Set([...(host.shown()?.thread.who.filter(isAgent) ?? []), l.by]).size > 1;
-    const face22 = walks ? '' : who(l.by, 22, 'thinking', host.people());
-    head.innerHTML = face22 + (beside || (walks ? many : l.words) ? `<b>${esc(nameIn(l.by))}</b>` : ''); // standard-ok: the face is the app's own drawing and the name goes through esc()
+    head.innerHTML = who(l.by, 22, 'thinking', host.people()) + (many ? `<b>${esc(nameIn(l.by))}</b>` : ''); // standard-ok: the face is the app's own drawing and the name goes through esc()
+    head.append(materialize(doc, writingDots()));
     const body = doc.createElement('div');
     body.className = 'ms-t';
-    if (l.words && !walks) head.append(materialize(doc, writingDots()));
-    // two at work: each stops only its own; the Stop beside the message box stops them all
-    if (beside && may) head.append(stopFor(l.by));
-    const colour = COLOURS[recipe(l.by).colour]?.body ?? 'currentColor';
-    const walker = walks ? { face: { tag: 'span', cls: 'wface', children: [] }, colour } : undefined;
-    body.append(...liveBody(l, steps.has(l.by), { name: named(host.people()) }, true, walker).flatMap((n) => (n ? [materialize(doc, n)] : [])));
-    const face = body.querySelector('.wface');
-    if (face) face.innerHTML = who(l.by, 32, 'thinking', host.people()); // standard-ok: the app's own face drawing
-    row.append(...(walks && !head.firstChild ? [body] : [head, body]));
+    body.append(materialize(doc, h('div', { cls: 'md livet' }, mdNodes(l.words ?? '', { name: named(host.people()), streaming: true }))));
+    row.append(head, body);
     return row;
+  };
+
+  /** Each agent at work, as the lines above the box and the view over the chat draw it. */
+  const atWork = (): WorkRun[] =>
+    rowsOf(line).map((l) => runOf(l, { name: nameIn(l.by), face: h('span', { cls: 'wk-mine', data: { by: l.by } }), colour: COLOURS[recipe(l.by).colour]?.body ?? 'currentColor', mayStop: may }, host.ctx().now()));
+
+  /** One part of the work, drawn into `home`: changed where it stands, added before `before`, or taken away. */
+  const place = (home: Element, cls: string, part: VNode | null, before: Element | null): void => {
+    const was = home.querySelector(':scope > .' + cls);
+    if (!part) return was?.remove();
+    const now = materialize(doc, part) as HTMLElement;
+    for (const face of Array.from(now.querySelectorAll('.wk-mine') as ArrayLike<HTMLElement>)) face.innerHTML = who(face.dataset['by'] ?? '', 22, 'thinking', host.people()); // standard-ok: the app's own face drawing
+    if (was) morph(was, now);
+    else home.insertBefore(now, before);
   };
 
   /** Puts the replies being written and the Stop button into `root`: the page, or markup about to be put on it. */
@@ -102,8 +102,8 @@ export function createWriting(el: HTMLElement, host: WritingHost): Writing {
     const chat = root.querySelector('.thr .chat');
     const old = new Map(Array.from(chat?.querySelectorAll<HTMLElement>(':scope > .ms.live') ?? [], (row) => [row.dataset['by'], row]));
     const all = rowsOf(line);
-    for (const l of all) {
-      const now = rowOf(l, all.length > 1);
+    for (const l of all.filter((r) => r.words)) {
+      const now = rowOf(l);
       const was = old.get(l.by);
       if (was) morph(was, now);
       else chat?.append(now);
@@ -111,7 +111,12 @@ export function createWriting(el: HTMLElement, host: WritingHost): Writing {
     }
     for (const row of old.values()) row.remove();
     const box = root.querySelector('.cm');
+    const runs = atWork();
+    const open = runs.find((r) => r.id === work);
+    const screen = root.querySelector('.sc');
+    if (screen) place(screen, 'wk-panel', open ? workPanel(open) : null, null);
     if (!box) return;
+    if (box.parentElement?.classList.contains('cm-dock')) place(box.parentElement, 'wk-dock', dockView(runs, open?.id ?? null), box);
     const on = !!line && may;
     box.classList.toggle('working', on);
     const button = box.querySelector('.stp');
@@ -132,7 +137,9 @@ export function createWriting(el: HTMLElement, host: WritingHost): Writing {
     if (!at || drawn !== at) return;
     const scroller = el.querySelector('.at.thr');
     const end = !!scroller && atEnd(scroller);
+    const stayAtEnd = holdFollow(el);
     paint(el);
+    stayAtEnd();
     if (scroller && end) scroller.scrollTop = scroller.scrollHeight;
   };
 
@@ -159,7 +166,7 @@ export function createWriting(el: HTMLElement, host: WritingHost): Writing {
     for (const o of off.splice(0)) o();
     live.reset();
     [at, line, may] = [thread, null, false];
-    steps.clear();
+    work = null;
     tell('');
     if (!thread) return;
     const ctx = host.ctx();
@@ -211,11 +218,11 @@ export function createWriting(el: HTMLElement, host: WritingHost): Writing {
   };
 
   const press = (e: Event): void => {
-    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-a="stop"], .ms.live [data-act="note"]');
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-a="stop"], [data-act^="work-"]');
     if (!b || !at) return;
-    if (b.dataset['a'] !== 'stop') {
-      const by = b.closest<HTMLElement>('.ms.live')?.dataset['by'] ?? '';
-      if (!steps.delete(by)) steps.add(by);
+    const act = b.dataset['act'];
+    if (act === 'work-open' || act === 'work-close') {
+      work = act === 'work-open' && work !== b.dataset['id'] ? (b.dataset['id'] ?? null) : null;
       return repaint();
     }
     // a refusal is said on the screen, as for every other press on the phone
@@ -233,7 +240,9 @@ export function createWriting(el: HTMLElement, host: WritingHost): Writing {
         next.innerHTML = html; // standard-ok: every value is escaped with esc() where the markup is built
         const settle = holdFold(el);
         paint(next.content);
+        const stayAtEnd = holdFollow(el);
         morph(el, next.content);
+        stayAtEnd();
         settle();
         // a box that was typed in does not follow the words it is drawn with
         const box = el.querySelector<HTMLTextAreaElement>('textarea[data-in="draft"]');
@@ -251,6 +260,7 @@ export function createWriting(el: HTMLElement, host: WritingHost): Writing {
     },
     stop(): void {
       follow('');
+      offTime();
       el.removeEventListener('click', press);
     },
   };

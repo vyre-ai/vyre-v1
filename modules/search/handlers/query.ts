@@ -94,6 +94,12 @@ function postHit(p: PostHit, q: string): Omit<Hit, "score"> {
   };
 }
 const POST_TITLE = 48;
+type LetterHit = { id?: string; subject?: string; snippet?: string; from?: { address?: string; name?: string }; sentAt?: number };
+function letterHit(m: LetterHit): Omit<Hit, "score"> {
+  const who = m.from?.name || m.from?.address || "";
+  const line = [who, m.snippet].filter(Boolean).join(": ");
+  return { kind: "inbox", id: m.id as string, title: m.subject || "No subject", ...(line ? { snippet: line } : {}), link: `vyre://mail/${m.id as string}`, ...(typeof m.sentAt === "number" ? { updatedAt: m.sentAt } : {}) };
+}
 export const FEDERATED: readonly Federated[] = [
   {
     kind: "note",
@@ -215,6 +221,13 @@ export const FEDERATED: readonly Federated[] = [
     cap: "forum.feed",
     input: (q) => ({ q: q.slice(0, 200), limit: FEDERATED_LIMIT }),
     hits: (out, q) => ((out as { posts?: PostHit[] } | null)?.posts ?? []).filter((p) => typeof p.postId === "string").map((p) => postHit(p, q)),
+  },
+  {
+    // Letters are never in the shared index: mail.message.search answers as the asker, so exactly the mail they may open is what they find
+    kind: "inbox",
+    cap: "mail.message.search",
+    input: (q) => ({ q: q.slice(0, 200), limit: FEDERATED_LIMIT }),
+    hits: (out) => ((out as { messages?: LetterHit[] } | null)?.messages ?? []).filter((m) => typeof m.id === "string").map(letterHit),
   },
 ];
 const FEDERATED_LIMIT = 5;

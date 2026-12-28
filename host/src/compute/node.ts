@@ -311,6 +311,7 @@ export function cliRelay(o: {
         return;
       }
       const launcher = o.launcher;
+      const at = typeof m["at"] === "string" && m["at"] !== "" ? m["at"] : null;
       const run = (async () => {
         try {
           // the folder the Space named is the Space's own; an engine here works in a folder of this computer's, made per process, laid out the way this machine's sandbox requires:
@@ -323,11 +324,13 @@ export function cliRelay(o: {
             cwd = path.join(o.dataDir, "work", safePart(who), proc);
             fs.mkdirSync(cwd, { recursive: true, mode: 0o700 });
           }
-          const p = await launcher.spawn({ argv: argv.map(toSpace), cwd, env });
+          // a chat that works in one of the person's own folders starts there; `cwd` stays this computer's own, and only that is removed at the end
+          if (at !== null && !path.isAbsolute(at)) throw new Error("That folder is not one on this computer.");
+          const p = await launcher.spawn({ argv: argv.map(toSpace), cwd, env, ...(at !== null ? { at } : {}) });
           procs.set(proc, p);
           if (stopping) p.kill("SIGKILL"); // started while this computer was stopping: it ends at once
           o.log(`engine ${proc} started: ${path.basename(String(argv[0]))}`);
-          say({ t: "cli_started", proc, ...(p.pid !== undefined ? { pid: p.pid } : {}) });
+          say({ t: "cli_started", proc, ...(p.pid !== undefined ? { pid: p.pid } : {}), ...(at !== null ? { at: true } : {}) });
           const out = (async () => {
             for await (const chunk of p.stdout)
               say({

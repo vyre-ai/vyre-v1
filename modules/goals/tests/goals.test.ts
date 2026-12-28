@@ -17,6 +17,7 @@ import {
   step,
   world,
 } from "../fixtures/world.ts";
+import { consumers } from "../impl.ts";
 import { blockOf, getGoal, heldWake, wakeById, nextCheckin } from "../projections.ts";
 
 const claim = (w: ReturnType<typeof world>, e: { payload: Record<string, any> }) =>
@@ -607,7 +608,7 @@ test("asking: one Waiting-on item per decision, never asked twice", async () => 
   assert.equal(getGoal(w.db, goal.id)!.status, "waiting");
 });
 
-test("access follows the goal: helpers added and removed, a mention reads, a stranger sees nothing, a rename follows", async () => {
+test("access follows the goal: helpers added and removed, a stranger sees nothing, a rename follows", async () => {
   const w = world({ count: 40 });
   const { goal } = await w.call("goals.create", labGoal());
   await w.call("goals.update", { goalId: goal.id, helpers: [{ kind: "person", id: "usr_dana" }] });
@@ -616,12 +617,6 @@ test("access follows the goal: helpers added and removed, a mention reads, a str
     .map((s) => s.subject.id)
     .sort();
   assert.deepEqual(subjects, [LEAD, "usr_dana", OWNER], "Alina and the helper agent lost what the goal gave them");
-  await w.mention({ threadId: goal.threadId, personId: "usr_omar", messageId: "msg_1" });
-  assert.ok(
-    w.state.shares.some(
-      (s) => s.subject.id === "usr_omar" && s.level === "view" && s.source === `goal:${goal.id}:mention`,
-    ),
-  );
   await assert.rejects(w.call("goals.get", { goalId: goal.id }, { id: STRANGER, kind: "person" }), /does not exist/);
   await assert.rejects(w.call("goals.pause", { goalId: goal.id }, lead), /Only the owner/);
   await w.call("goals.update", { goalId: goal.id, title: "320 registrations for Lab 8" });
@@ -629,6 +624,12 @@ test("access follows the goal: helpers added and removed, a mention reads, a str
   const listed = await w.call("goals.list", { scope: "helping" }, { id: "usr_dana", kind: "person" });
   assert.equal(listed.goals.length, 1);
   assert.equal((await w.call("goals.list", { scope: "all" }, { id: STRANGER, kind: "person" })).goals.length, 0);
+});
+
+test("a mention in a goal's chat gives nobody its folder: no job of goals listens to one", () => {
+  const jobs = Object.values(consumers) as { on?: readonly string[] }[];
+  assert.ok(jobs.some((j) => j.on?.includes("message.received")), "the premise: these are the jobs that listen to a chat");
+  assert.ok(!jobs.some((j) => j.on?.includes("message.mentioned")));
 });
 
 test("two goals on one record are told about each other; a task belongs to one goal", async () => {

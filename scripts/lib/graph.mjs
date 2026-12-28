@@ -5,6 +5,10 @@ import crypto from "node:crypto";
 
 export const CODE = /\.(?:m?js|cjs|tsx?|jsx)$/;
 export const TEST = /\.test\.(?:m?js|cjs|tsx?)$/;
+/** Code that only tests use, by its folder: what loads the database updates for them, among others. */
+const FOR_TESTS = /(?:^|\/)(?:tests?|testkit|fixtures)\//;
+/** Code that reads files it finds from its own place, as a module does with its database updates. */
+const readsBeside = (src) => /\b(?:readFile|readdir|opendir|globSync|createReadStream|copyFile|cpSync)/.test(src) && /import\.meta\.(?:url|dirname|filename)/.test(src);
 const EXTS = [".mjs", ".js", ".cjs", ".ts", ".tsx", ".jsx", ".json"];
 const ROOTS =
   "(?:lib|contracts|manifest|kernel|host|sync|agent|sandbox|modules|client|ui|apps|relay|kits|connectors|testkit|fixtures|golden|perf|scripts|test)";
@@ -39,7 +43,23 @@ export function resolve(from, spec, tracked) {
   return null;
 }
 
-/** The tracked files a test names in quotes: beside itself (`path.join(HERE, "vyre-server")`, `"../tokens.css"`) or from the top of the repo, with any ending or none.
+const foldersOf = new WeakMap();
+/** The tracked files in a folder, at any depth. All folders are listed once for each set of tracked files, which must not change after that: every test asks. */
+function filesUnder(folder, tracked) {
+  let folders = foldersOf.get(tracked);
+  if (!folders) {
+    foldersOf.set(tracked, (folders = new Map()));
+    for (const f of tracked)
+      for (let i = f.indexOf("/"); i !== -1; i = f.indexOf("/", i + 1)) {
+        const at = f.slice(0, i);
+        if (folders.has(at)) folders.get(at).push(f);
+        else folders.set(at, [f]);
+      }
+  }
+  return folders.get(folder) ?? [];
+}
+
+/** The tracked files a test, or code it uses, names in quotes: beside itself (`path.join(HERE, "vyre-server")`, `"../tokens.css"`) or from the top of the repo, with any ending or none.
  * A test reads such a file from disk, so no import shows it. Following too much only runs a test once more; following too little shows an old pass for a changed file. */
 export function filesNamedByTest(file, src, tracked) {
   const out = new Set();
@@ -47,6 +67,19 @@ export function filesNamedByTest(file, src, tracked) {
   for (const m of src.matchAll(/(['"`])([\w@.-]+(?:\/[\w@.-]+)*)\1/g))
     for (const c of [path.posix.join(dir, m[2]), path.posix.normalize(m[2])])
       if (c !== file && tracked.has(c)) out.add(c);
+  // a name put together while the test runs (`../migrations/${f}`, "../migrations/" + f, path.join(HERE, "../migrations", f)): any file in that folder can be the one.
+  // Seen from the top of the repo there is no folder to follow; such a name stands in quotes elsewhere in the test, and is found above.
+  for (const m of src.matchAll(/(['"`])(\.{1,2}\/[\w@./-]*)(\1|\$\{)/g)) {
+    const at = path.posix.normalize(path.posix.join(dir, m[3] === m[1] ? m[2] : m[2].slice(0, m[2].lastIndexOf("/")))).replace(/\/$/, "");
+    if (at === "." || at.startsWith("..") || tracked.has(at)) continue;
+    for (const c of filesUnder(at, tracked)) if (c !== file) out.add(c);
+  }
+  // the same place written in parts, path.join(HERE, "..", "migrations", f): the parts in quotes are put together first
+  for (const m of src.matchAll(/(['"])\.{1,2}(?:\/[\w@./-]*)?\1(?:\s*,\s*(['"])[\w@./-]+\2)+/g)) {
+    const at = path.posix.join(dir, ...m[0].split(",").map((part) => part.trim().slice(1, -1))).replace(/\/$/, "");
+    if (at === "." || at.startsWith("..")) continue;
+    for (const c of tracked.has(at) ? [at] : filesUnder(at, tracked)) if (c !== file) out.add(c);
+  }
   return out;
 }
 
@@ -93,11 +126,12 @@ export function imports(tracked, read) {
   return fwd;
 }
 
-/** The same map, and for each test also the files it names: what decides whether an old pass still counts. Choosing which tests run must not use it: a file that one test names would no longer
- * start every test, and the tests that read it some other way would be left out (scripts/ci-select.mjs). */
+/** The same map, and for each test, each helper of tests and all code that reads files beside itself also the files it names:
+ * what decides whether an old pass still counts. Choosing which tests run must not use it: a file that one test names would no longer start every test, and the tests that read it some other way would be left out (scripts/ci-select.mjs). */
 export function importsAndNamed(tracked, read) {
   const fwd = imports(tracked, read);
-  for (const [f, set] of fwd) if (TEST.test(f)) for (const r of filesNamedByTest(f, read(f), tracked)) set.add(r);
+  for (const [f, set] of fwd)
+    if (TEST.test(f) || FOR_TESTS.test(f) || readsBeside(read(f))) for (const r of filesNamedByTest(f, read(f), tracked)) set.add(r);
   return fwd;
 }
 
@@ -150,14 +184,19 @@ export function noCache(src) {
  * what it depends on: 980 of 982 such files did not reach modules/engine/impl.ts. An old pass was shown for changed code, so its pass is never kept. */
 export const startsServer = (file) => /\.(?:live|booted|heavy|browser|e2e|perf)\.test\.(?:m?js|cjs|tsx?)$/.test(file);
 
+/** The program that starts a whole server. A test that reaches it, also through a helper and whatever its own name is, may load any module while it runs. */
+export const SERVER = "host/src/daemon/daemon.ts";
+export const reachesServer = (file, fwd) => closure(file, fwd).includes(SERVER);
+
 /** A test that reads the code itself from disk (every file in a folder of the repo). No import shows what it depends on, so any change to code can break it. */
 export function readsCode(src) {
   return noCache(src) && /import\.meta\.(?:url|dirname)|process\.cwd\(\)|\bls-files\b/.test(src);
 }
 
-/** Pass-cache key: sha256 over content hashes of the closure, node version, runner version and env tag. */
+/** Pass-cache key: sha256 over the test file's own name, content hashes of its closure, node version, runner version and env tag. The name is in it because tests that name each other's folder have one closure. */
 export function cacheKey(file, fwd, read, env) {
   const h = crypto.createHash("sha256");
+  h.update(file + "\0");
   for (const f of closure(file, fwd)) {
     let c = "";
     try {
