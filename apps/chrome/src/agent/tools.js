@@ -369,16 +369,32 @@ export function createTools(kit) {
     return tabId;
   }
 
+  /** @type {Map<number, { width: number, height: number, zoom: number }>} */
+  const sizes = new Map();
+  /** Put the size this tab was asked to wear back on it after the debugger was reattached. @param {number} tabId */
+  async function applySize(tabId) {
+    const z = sizes.get(tabId);
+    if (!z) return;
+    await cdp.send(tabId, "Emulation.setDeviceMetricsOverride", {
+      width: Math.round((z.width * 100) / z.zoom),
+      height: Math.round((z.height * 100) / z.zoom),
+      deviceScaleFactor: z.zoom / 100,
+      mobile: false,
+    });
+  }
+
   /** Attach the debugger to a tab the agent has begun driving, but only if the tab is in the agent's own group; otherwise give the tab back untouched. @param {Call} call @param {number} tabId */
   async function attachDriven(call, tabId) {
     if (!(await sessions.inGroup(call.agent.id, tabId))) {
       await sessions.release(tabId, "denied");
       fail("not_yours");
     }
+    const again = !cdp.isAttached(tabId);
     try {
       await cdp.attach(tabId);
       // reading starts with the first touch on a site the person allowed, so calls made while the agent works are there to learn from
       if (!cdp.isNetworkOn(tabId) && (await netAllowed(call, tabId))) await cdp.enableNetwork(tabId);
+      if (again) await applySize(tabId);
     } catch (e) {
       await sessions.release(tabId, "denied");
       throw e;
@@ -876,6 +892,7 @@ export function createTools(kit) {
             active: sessions.currentTab(agentId) === id,
           };
         } catch {
+          sizes.delete(id);
           await sessions.tabGone(id);
           return null;
         }
@@ -972,6 +989,7 @@ export function createTools(kit) {
         await mayUse(call, /** @type {number} */ (id), { owned: true });
         if (sessions.borrowed(agentId, /** @type {number} */ (id))) fail("not_yours");
         await sessions.release(/** @type {number} */ (id), "closed");
+        sizes.delete(/** @type {number} */ (id));
         await ext.tabs.remove(id);
         await sessions.tabGone(/** @type {number} */ (id));
         note(`closed tab ${id}`);
@@ -982,6 +1000,55 @@ export function createTools(kit) {
         if (r) rows.push(r);
       }
       return { tabs: rows };
+    },
+
+    async chrome_size(call, input, note) {
+      const reset = input["reset"] === true;
+      /** @type {Array<"width" | "height" | "zoom">} */
+      const keys = ["width", "height", "zoom"];
+      const given = keys.filter((k) => input[k] !== undefined && input[k] !== null);
+      if (reset) {
+        if (given.length) fail("bad_input", "To reset, leave out width, height and zoom.");
+      } else {
+        if (!given.length) fail("bad_input", "Give a width, a height, or a zoom, or reset to go back.");
+        for (const k of given) {
+          const v = input[k];
+          if (typeof v !== "number" || !Number.isFinite(v) || !Number.isInteger(v))
+            fail("bad_input", `${k} must be a whole number.`);
+          const lo = k === "zoom" ? 25 : 200;
+          const hi = k === "zoom" ? 500 : 4000;
+          if (v < lo || v > hi) fail("bad_input", `Use ${k} from ${lo} to ${hi}.`);
+        }
+      }
+      return drive(call, input, async (tabId) => {
+        if (reset) {
+          await cdp.send(tabId, "Emulation.clearDeviceMetricsOverride", {});
+          sizes.delete(tabId);
+          const r = await cdp.send(tabId, "Runtime.evaluate", {
+            expression:
+              "new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r({ width: innerWidth, height: innerHeight }))))",
+            returnByValue: true,
+            awaitPromise: true,
+          });
+          const got = r && r.result && r.result.value ? r.result.value : {};
+          note("reset the page size");
+          return {
+            width: Math.round(Number(got.width) || 1280),
+            height: Math.round(Number(got.height) || 800),
+            zoom: 100,
+          };
+        }
+        const prev = sizes.get(tabId) ?? { width: 1280, height: 800, zoom: 100 };
+        const next = {
+          width: input["width"] !== undefined && input["width"] !== null ? input["width"] : prev.width,
+          height: input["height"] !== undefined && input["height"] !== null ? input["height"] : prev.height,
+          zoom: input["zoom"] !== undefined && input["zoom"] !== null ? input["zoom"] : prev.zoom,
+        };
+        sizes.set(tabId, next);
+        await applySize(tabId);
+        note(`${next.width} x ${next.height} at ${next.zoom}%`);
+        return next;
+      });
     },
 
     async chrome_wait(call, input, note) {
@@ -1023,6 +1090,8 @@ export function createTools(kit) {
         const params = { format: "png" };
         let width = 0;
         let height = 0;
+        /** @type {{ pageWidth: number, pageHeight: number } | null} */
+        let page = null;
         if (input["ref"]) {
           const b = await bind(tabId, String(input["ref"]));
           if (!b.control) return fail("unknown_ref", "That control moved since you looked. Take a new snapshot.");
@@ -1036,10 +1105,15 @@ export function createTools(kit) {
           const m = await cdp.send(tabId, "Page.getLayoutMetrics");
           if (input["fullPage"] === true) {
             const size = m.cssContentSize ?? m.contentSize ?? { width: 1280, height: 800 };
-            width = Math.round(size.width);
-            height = Math.min(16_000, Math.round(size.height));
-            params["clip"] = { x: 0, y: 0, width, height, scale: 1 };
+            const pageWidth = Math.max(1, Math.round(size.width));
+            const pageHeight = Math.max(1, Math.round(size.height));
+            const asked = Number(input["fromPx"] ?? 0);
+            const fromPx = Math.max(0, Math.min(Number.isFinite(asked) ? Math.round(asked) : 0, pageHeight - 1));
+            width = pageWidth;
+            height = Math.min(16_000, pageHeight - fromPx);
+            params["clip"] = { x: 0, y: fromPx, width, height, scale: 1 };
             params["captureBeyondViewport"] = true;
+            page = { pageWidth, pageHeight };
           } else {
             const v = m.cssVisualViewport ?? m.visualViewport ?? { clientWidth: 1280, clientHeight: 800 };
             width = Math.round(v.clientWidth);
@@ -1050,7 +1124,7 @@ export function createTools(kit) {
         try {
           const shot = await cdp.send(tabId, "Page.captureScreenshot", params);
           note(`captured ${width}x${height}`);
-          return { image: String(shot.data), mime: "image/png", width, height };
+          return { image: String(shot.data), mime: "image/png", width, height, ...(page ?? {}) };
         } finally {
           await evalPage(tabId, blurSecrets, false).catch(() => null);
         }
@@ -1513,5 +1587,12 @@ export function createTools(kit) {
   table.chrome_send_pay = table.chrome_send;
   table.chrome_send_delete = table.chrome_send;
 
-  return { run, tools: Object.keys(table), look, tabFor, sweepHolds: () => reqhold.sweep() };
+  return {
+    run,
+    tools: Object.keys(table),
+    look,
+    tabFor,
+    tabGone: (/** @type {number} */ id) => sizes.delete(id),
+    sweepHolds: () => reqhold.sweep(),
+  };
 }

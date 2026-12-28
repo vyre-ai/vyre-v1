@@ -50,8 +50,9 @@ import {
   targetOwn,
   topMatch,
   entryKey,
+  modelTitle,
 } from "./model.ts";
-import type { NewAgentDraft, RoleContext } from "./model.ts";
+import type { ModelOption, NewAgentDraft, RoleContext } from "./model.ts";
 import {
   AccessList,
   AssistantNotice,
@@ -129,7 +130,7 @@ export {
   ViewHead as AccessViewHead,
 } from "./parts.tsx";
 
-const DEFAULT_MODELS = ["Opus 5.5", "Sonnet 5.5", "Haiku 5.5", "GPT-5 Codex"] as const;
+const NO_MODELS: readonly ModelOption[] = [];
 
 type Pop = { src: "pick"; key: string; x: number; y: number } | { src: "here"; id: string; x: number; y: number };
 
@@ -154,18 +155,20 @@ export function AccessSheet(props: AccessSheetProps): ReactElement {
   const [picks, setPicks] = useState<AccessPick[]>([]);
   const [earlier, setEarlier] = useState(false);
   const [pop, setPop] = useState<Pop | null>(null);
-  const [draft, setDraft] = useState<NewAgentDraft>({
-    name: "",
-    brief: "",
-    model: (props.models ?? DEFAULT_MODELS)[1] ?? (props.models ?? DEFAULT_MODELS)[0] ?? "Sonnet 5.5",
-  });
+  const models = props.models ?? NO_MODELS;
+  const [draft, setDraft] = useState<NewAgentDraft>({ name: "", brief: "", model: "" });
   const [made, setMade] = useState(0);
   const [cleared, setCleared] = useState<string[]>([]);
   const [hereSettings, setHereSettings] = useState<Record<string, AgentSettings>>({ ...(props.agentSettings ?? {}) });
   const [copied, markCopied] = useCopied();
   const searchRef = useRef<{ focus?: () => void } | null>(null);
+  // a new agent starts on the first model the engine offers that can run here; a chosen one is never changed silently
+  useEffect(() => {
+    if (draft.model !== "") return;
+    const first = models.find((m) => !m.unavailable);
+    if (first) setDraft((d) => (d.model === "" ? { ...d, model: first.id } : d));
+  }, [models, draft.model]);
 
-  const models = props.models ?? DEFAULT_MODELS;
   const type = share?.itemType;
   const giving = { maxLevel: props.maxLevel, canGive: props.canGive };
   const generalLevel = share
@@ -293,17 +296,21 @@ export function AccessSheet(props: AccessSheetProps): ReactElement {
     menu.show(items, x, y, "context", { label: `Role for ${p.name}` });
   };
   const modelMenu = (x: number, y: number): void => {
-    menu.show(
-      models.map((m) => ({
-        label: m,
-        checked: m === draft.model,
-        onSelect: () => setDraft((d) => ({ ...d, model: m })),
-      })),
-      x,
-      y,
-      "context",
-      { label: "Model" },
-    );
+    const items: MenuEntry[] = models.map((m) => ({
+      label: m.title,
+      checked: m.id === draft.model,
+      ...(m.unavailable
+        ? { disabled: true, reason: "Not available" }
+        : { onSelect: () => setDraft((d) => ({ ...d, model: m.id })) }),
+    }));
+    if (draft.model !== "" && !models.some((m) => m.id === draft.model))
+      items.push({
+        label: `${draft.model} (not available)`,
+        checked: true,
+        disabled: true,
+        reason: "Not available",
+      });
+    menu.show(items, x, y, "context", { label: "Model" });
   };
   const openPop = (next: Pop): void => setPop(next);
 
@@ -810,7 +817,7 @@ export function AccessSheet(props: AccessSheetProps): ReactElement {
         if (draft.name.trim() === "") return;
         const n = made + 1;
         setMade(n);
-        addPick(pickFromNew(n, draft));
+        addPick(pickFromNew(n, draft, modelTitle(models, draft.model)));
         setDraft((d) => ({ name: "", brief: "", model: d.model }));
         setView("main");
       }}

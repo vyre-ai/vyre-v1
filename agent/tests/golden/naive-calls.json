@@ -1160,6 +1160,7 @@
   "chrome_send_pay": {
     "heldId": "Quarterly planning"
   },
+  "chrome_size": {},
   "chrome_snapshot": {},
   "chrome_sources": {},
   "chrome_state": {},
@@ -5411,6 +5412,14 @@
       "type": "Quarterly planning",
       "id": "Quarterly planning"
     }
+  },
+  "steps_keep": {
+    "steps": [
+      {
+        "text": "Here is the summary you asked for.",
+        "state": "open"
+      }
+    ]
   },
   "steps_test": {
     "key": "Plan_Key",

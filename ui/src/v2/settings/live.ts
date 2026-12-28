@@ -18,9 +18,18 @@ const asIn = (i: unknown): In => (i && typeof i === "object" ? (i as In) : {});
 export const addKey = (i: unknown): unknown => {
   const x = asIn(i);
   const apiKey = String(x.key ?? "");
-  const local = typeof x.address === "string" && x.address.trim() !== "";
-  const providerKey = local ? "custom" : (KEY_PROVIDER[String(x.provider ?? "")] ?? PREFIX.find(([p]) => apiKey.trim().startsWith(p))?.[1] ?? "");
-  return { providerKey, connection: local ? "local_model" : "api_key", apiKey, ...(local ? { address: String(x.address) } : {}), scope: "mine", idempotencyKey: String(x.idempotencyKey ?? "") };
+  const providerKey = KEY_PROVIDER[String(x.provider ?? "")] ?? PREFIX.find(([p]) => apiKey.trim().startsWith(p))?.[1] ?? "";
+  return { providerKey, connection: "api_key", apiKey, scope: "mine", idempotencyKey: String(x.idempotencyKey ?? "") };
+};
+/** An OpenAI-compatible endpoint is registered and connected through the existing custom endpoint step; a local model is a plain local_model account with an address and no key. */
+const addCustom = (i: unknown): unknown => {
+  const x = asIn(i);
+  const key = String(x.key ?? "").trim();
+  return { name: String(x.name ?? "Compatible endpoint"), baseUrl: String(x.address ?? ""), ...(key ? { apiKey: key } : {}), scope: "mine", idempotencyKey: String(x.idempotencyKey ?? "") };
+};
+const addLocal = (i: unknown): unknown => {
+  const x = asIn(i);
+  return { providerKey: "local", connection: "local_model", address: String(x.address ?? ""), scope: "mine", idempotencyKey: String(x.idempotencyKey ?? "") };
 };
 
 /** A key for everyone goes to the company key, which every member and agent runs on. */
@@ -40,6 +49,8 @@ const signInStart: LiveMap = {
 export const maps: LiveMaps = {
   get: {
     "settings.providers": { cap: "providers.list" },
+    "settings.chats": { cap: "threads.list", input: () => ({ kind: ["chat"], order: "latest", limit: 200 }) },
+    "settings.test-account": { cap: "providers.test", input: (i) => ({ providerId: String(asIn(i).providerId ?? "") }) },
     "settings.may-share": mayShare,
     "sys.may-share": mayShare,
     "sys.accounts": { cap: "providers.list", out: (a) => accountsFromProviders(a) },
@@ -97,12 +108,20 @@ export const maps: LiveMaps = {
     "settings.team-delete": { cap: "access.groups.delete" },
     "settings.person-remove": { cap: "members.remove" },
     "settings.ai-key": { cap: "providers.add", input: addKey },
+    "settings.ai-custom": { cap: "providers.custom_add", input: addCustom },
+    "settings.ai-local": { cap: "providers.add", input: addLocal },
     "settings.ai-key-everyone": { cap: "providers.space_key.set", input: addKeyEveryone },
     "sys.key-add-everyone": { cap: "providers.space_key.set", input: addKeyEveryone },
     "settings.share-account": share,
     "sys.share-account": share,
     "sys.key-add": { cap: "providers.add", input: addKey },
     "settings.remove-account": { cap: "providers.remove", input: (i) => ({ providerId: String(asIn(i).providerId ?? "") }) },
+    "settings.rename-account": { cap: "vault.item.update", input: (i) => { const x = asIn(i); return { itemId: String(x.itemId ?? ""), name: String(x.name ?? "") }; } },
+    "settings.rename-space-key": { cap: "providers.space_key.rename", input: (i) => ({ name: String(asIn(i).name ?? "") }) },
+    "settings.replace-account-key": { cap: "vault.item.update", input: (i) => { const x = asIn(i); return { itemId: String(x.itemId ?? ""), fieldsSet: [{ key: "api_key", value: String(x.key ?? ""), secret: true }] }; } },
+    "settings.replace-account-address": { cap: "vault.item.update", input: (i) => { const x = asIn(i); const key = String(x.key ?? ""); return { itemId: String(x.itemId ?? ""), fieldsSet: [{ key: "address", value: String(x.address ?? ""), secret: false }, ...(key ? [{ key: "api_key", value: key, secret: true }] : [])] }; } },
+    "settings.replace-space-key": { cap: "providers.space_key.set", input: (i) => { const x = asIn(i); return { providerKey: String(x.providerKey ?? ""), apiKey: String(x.key ?? ""), idempotencyKey: String(x.idempotencyKey ?? "") }; } },
+    "settings.remove-space-key": { cap: "providers.space_key.remove", input: () => ({}) },
     "settings.checkpoint-set": { cap: "engine.checkpoint.set" },
     "settings.away-clear": { cap: "notifications.away.clear", input: () => ({}) },
     "settings.license-activate": { cap: "license.activate", input: (i) => ({ code: String(asIn(i).code ?? "") }) },

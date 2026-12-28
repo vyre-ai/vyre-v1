@@ -144,15 +144,16 @@ test("a write that may have changed something and has no key is NOT asked again 
   await r.release();
 });
 
-test("an engine that ran its own tool in the turn is not resumed: we cannot ask its call again", async () => {
+test("an engine that ran its own tool in the turn goes on, and Vyre never asks that call again", async () => {
   const r = await crash([
     { type: "block", kind: "tool_call", payload: { id: "own1", name: "Read" } },
     { type: "tool_call", id: "c1", name: "read_prices", input: {} },
     { type: "tool_call", id: "c2", name: "read_policy", input: {} },
     { type: "done" },
   ]);
-  assert.equal(r.pb.sessions.length, 0);
-  assert.equal(r.ranB.length, 0);
+  assert.equal(r.pb.sessions.length, 1);
+  assert.deepEqual(r.ranB.map((c) => c.id), ["c2"], "only the call Vyre ran itself");
+  assert.match(notice(r), /Read was started and its answer was not seen/);
   await r.release();
 });
 

@@ -1,9 +1,16 @@
-// Who is at work in the chat on screen, for the lines above the box and the view beside the chat.
+// Who is at work in the chat on screen, for the line under the chat, the rows and the view beside it.
 import { COLOURS, recipe } from "../faces/shapes.ts";
 import type { LeftRun, WorkRun } from "./dock.ts";
 import { runOf } from "./runs.ts";
 import { rowsOf } from "./turns.ts";
 import { face, nameOf, type RoomState } from "./view.ts";
+
+/** A helper wears its own face and colour, never those of the agent it works for. */
+export function helperLook(id: string, agent: string): string {
+  let look = id;
+  for (let i = 1; i < 6 && recipe(look).colour === recipe(agent).colour; i++) look = `${id}:${i}`;
+  return look;
+}
 
 export const atWork = (s: RoomState): WorkRun[] =>
   [...rowsOf(s.view?.live ?? s.live), ...(s.under ?? [])].map((live) => ({
@@ -14,10 +21,4 @@ export const atWork = (s: RoomState): WorkRun[] =>
 
 /** The commands that go on in the background of this chat. */
 export const leftRunning = (s: RoomState): LeftRun[] =>
-  (s.running ?? []).map((r) => ({ id: r.id, name: r.by ? nameOf(s, r.by) : "A command", face: r.by ? face(s, r.by, 24) : null, began: r.began, secs: Math.max(0, Math.round(((s.now ?? r.began) - r.began) / 1000)), mayStop: r.mayStop && !s.guest }));
-
-/** The piece of work whose view stands open in this chat, if it is still going. */
-export function opened(s: RoomState): WorkRun | null {
-  const at = s.atWork;
-  return at && at.thread === s.view?.thread.id ? (atWork(s).find((r) => r.id === at.id) ?? null) : null;
-}
+  (s.running ?? []).map((r) => ({ id: r.id, name: r.by ? nameOf(s, r.by) : "A command", face: r.by ? face(s, r.by, 24) : null, began: r.began, secs: Math.max(0, Math.round(((s.now ?? r.began) - r.began) / 1000)), mayStop: r.mayStop && !s.guest, ...(r.what ? { what: r.what } : {}) }));

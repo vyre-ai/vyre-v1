@@ -16,6 +16,8 @@ const OWN: Readonly<Record<string, (name: string) => string>> = {
   "goals.resume": (n) => `start the paused goal “${n}” again`,
   "goals.pause": (n) => `pause the goal “${n}”`,
   "goals.stop": (n) => `stop the goal “${n}” for good`,
+  "goals.plan": (n) => `add work to the goal “${n}”`,
+  "goals.report": (n) => `report on the goal “${n}”`,
   "goals.extend": (n) => `move the deadline of the goal “${n}”`,
   "goals.update": (n) => `change the goal “${n}”`,
   "automations.promote": (n) => `share the automation “${n}” with the Space`,

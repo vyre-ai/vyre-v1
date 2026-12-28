@@ -1,4 +1,4 @@
-// The 37 tool capabilities of the computers module: 24 Chrome, 8 Screen, 5 Files (P-L2_16b). Keys are the capability names in manifests/computers.ts.
+// The 38 tool capabilities of the computers module: 25 Chrome, 8 Screen, 5 Files (P-L2_16b). Keys are the capability names in manifests/computers.ts.
 import * as chrome from "./chrome.ts";
 import * as files from "./files.ts";
 import * as screen from "./screen.ts";
@@ -14,6 +14,7 @@ export const toolHandlers = {
   "computers.chrome.fill": chrome.fill,
   "computers.chrome.open": chrome.open,
   "computers.chrome.tabs": chrome.tabs,
+  "computers.chrome.size": chrome.size,
   "computers.chrome.wait": chrome.wait,
   "computers.chrome.screenshot": chrome.screenshot,
   "computers.chrome.eval": chrome.evaluate,

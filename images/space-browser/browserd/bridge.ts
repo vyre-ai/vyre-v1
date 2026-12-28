@@ -31,6 +31,10 @@ export interface BridgeHubOptions {
   /** Loopback port. 0 picks one. */
   port: number;
   profile(id: string): BridgeProfile;
+  /** A Vault-filled value was pushed into this profile's page: the DevTools gate withholds it. */
+  onSecret?: (profileId: string, value: string) => void;
+  /** The Vault is filling or sending a sign-in through this profile: the agent's DevTools line is paused. */
+  onFill?: (profileId: string, active: boolean) => void;
   log(m: string): void;
 }
 
@@ -92,10 +96,16 @@ export async function createBridgeHub(o: BridgeHubOptions): Promise<BridgeHub> {
             typeof target.ref !== "string"
           )
             throw Object.assign(new Error("Say which handle field goes to which element."), { code: "bad_request" });
-          const v = await p.vault.value(input["handle"]);
-          // the value goes to the extension once, for the one ref it handed out; nothing here keeps it
-          const sent = rec.bridge.push({ type: "fill", ref: target.ref, value: v.value });
-          return { filled: sent > 0 };
+          o.onFill?.(id, true);
+          try {
+            const v = await p.vault.value(input["handle"]);
+            o.onSecret?.(id, v.value);
+            // the value goes to the extension once, for the one ref it handed out; nothing here keeps it
+            const sent = rec.bridge.push({ type: "fill", ref: target.ref, value: v.value });
+            return { filled: sent > 0 };
+          } finally {
+            o.onFill?.(id, false);
+          }
         }
         throw Object.assign(new Error(`The browser of an agent may not call ${capability}.`), { code: "not_allowed" });
       },

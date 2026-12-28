@@ -1,11 +1,11 @@
 {
-  "version": "2.0.1-beta.19",
+  "version": "2.0.1-beta.20",
   "lines": [
     "This is a beta: an early version, with changes that are still being tested.",
-    "A chat can now work inside a folder, on your computer or on the server. Every folder has a page with its chats.",
-    "Send now (Ctrl+Enter) has a waiting message read at once, and Ctrl+B moves a running command to the background.",
-    "The top of a window shows where you are. Press a part to go back to it.",
-    "An agent can ask for your Claude account in a box only you can fill. A key typed into a task or chat moves to the Vault.",
-    "Fixed: Mail lists every letter, and an automation cut off by a server restart goes on at the next start."
+    "An agent keeps a list of the open steps of a job and goes on by itself while some are left. Stop ends it at once.",
+    "Beside a chat you see who is working, what is left, the plan, and the measured speed, context, accounts and computers.",
+    "In Settings you can repair, rename or remove an AI account. Only today's company managers can change its AI key.",
+    "Agents now see pictures of the web pages they open, and can change the size and zoom of a browser tab.",
+    "On a phone, the work of a chat opens from the bottom. A message that was not sent says why, with Try again."
   ]
 }

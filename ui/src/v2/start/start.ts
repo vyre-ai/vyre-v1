@@ -235,7 +235,7 @@ function onClick(o: Dyn, e: Dyn) {
   if (a === 'pick') { const tk = goalTokens()[+ST.panel.slice(2)]; if (tk) ST.goal = ST.goal.slice(0, tk.i) + b.dataset.v + ST.goal.slice(tk.i + tk.t.length); ST.panel = ''; render(o); return emitSay({ type: 'goal', text: ST.goal }); }
   if (a === 'useai') { ST.ai = b.dataset.v; ST.aiKey = false; ST.aiPick = true; anchor('ai'); render(o); emitSay({ type: 'ai', choice: ST.ai }); emit(o, 'ai'); return ST.stage === 'folder' ? folderFlow(o, 0) : afterAI(o); }
   // a Claude or ChatGPT plan signs in on the AI accounts page; what was typed goes along, to Home
-  if (a === 'aiplan') { emitSay({ type: 'keep-goal', goal: String(ST.goal || '') }); return o.onOpen && o.onOpen({ kind: 'ai' }); }
+  if (a === 'aiplan') { emitSay({ type: 'keep-goal', goal: String(ST.goal || '') }); return o.onOpen && o.onOpen({ kind: 'settings', id: 'ai' }); }
   if (a === 'aikey') { ST.aiKey = !ST.aiKey; render(o); const f = o.el.querySelector('[data-k=aikey]'); if (f) f.focus(); return; }
   if (a === 'aikeygo') return aiKeyGo(o);
   if (a === 'aiwho') { ST.aiWho = b.dataset.v; ST.aiErr = ''; return render(o); }

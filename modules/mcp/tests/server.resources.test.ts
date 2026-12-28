@@ -92,6 +92,10 @@ const SPACE: Record<string, (input: any) => unknown> = {
       return i.as === "base64"
         ? { base64: "iVBORw0KGgo=", mime: "image/png", size: 2048 }
         : { mime: "image/png", size: 2048 };
+    if (i.fileId === "fil_lost") {
+      if (i.as === "base64") throw fail("validation.not_found", "t".repeat(32), {});
+      return { base64: "iVBORw0KGgo=", mime: "image/png", size: 8 };
+    }
     throw fail("validation.not_found", "t".repeat(32), {});
   },
   "skills.list": () => ({
@@ -322,6 +326,26 @@ test("resources/read is the read tool's answer; a file is its text, a picture it
   assert.deepEqual(file, { uri: "vyre://file/fil_pricing", mimeType: "text/markdown", text: "# Pricing\n12 per unit" });
   const pic = (await r.ask("resources/read", { uri: "vyre://file/fil_logo" })).json.result.contents[0];
   assert.deepEqual(pic, { uri: "vyre://file/fil_logo", mimeType: "image/png", blob: "iVBORw0KGgo=" });
+});
+
+test("a CLI engine's tool result carries a picture as an image block, no marker, and says unseen when it cannot be read", async () => {
+  const r = rig(driver);
+  const ok = await r.ask("tools/call", { name: "files_read", arguments: { fileId: "fil_logo" } });
+  assert.equal(ok.status, 200, ok.body);
+  assert.equal(ok.json.result.isError, false);
+  const content = ok.json.result.content as Array<{ type: string; text?: string; data?: string; mimeType?: string }>;
+  const text = content.find((b) => b.type === "text")?.text ?? "";
+  assert.ok(!text.includes("\"pictures\""), "the internal marker is not in the text");
+  assert.ok(!text.includes("iVBORw0KGgo="), "the base64 is not in the text");
+  assert.ok(!text.includes("You have not seen this page"), "the picture was given");
+  assert.deepEqual(content.filter((b) => b.type === "image"), [
+    { type: "image", data: "iVBORw0KGgo=", mimeType: "image/png" },
+  ]);
+  const lost = await r.ask("tools/call", { name: "files_read", arguments: { fileId: "fil_lost" } });
+  assert.equal(lost.status, 200, lost.body);
+  const lostContent = lost.json.result.content as Array<{ type: string; text?: string }>;
+  assert.deepEqual(lostContent.filter((b) => b.type === "image"), [], "no picture when it cannot be read");
+  assert.match(lostContent.find((b) => b.type === "text")?.text ?? "", /You have not seen this page/);
 });
 
 test("a thing the caller may not see and a thing that is not there are the same answer, and never an empty read", async () => {

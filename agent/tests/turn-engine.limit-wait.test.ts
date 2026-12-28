@@ -513,3 +513,61 @@ test("when the plan refuses and the next account needs a yes, the work waits for
   await s.later(2 * HOUR + MIN);
   assert.equal(w.queue.list("T")[0]!.state, "done");
 });
+
+const account = (ref: string) => ({ ref, driver: "claude_code", model: "m" }) as never;
+/** Two AI accounts of which the first gets full. As the server does it, the next try asks again which one is free. */
+function twoAccounts() {
+  const full = new Set<string>();
+  const used: string[] = [];
+  return {
+    used,
+    more: {
+      resolveAccount: async () => {
+        const ref = full.has("acc_1") ? "acc_2" : "acc_1";
+        used.push(ref);
+        return account(ref);
+      },
+      nextAccount: async (q: { unavailable?: readonly string[] }) => {
+        for (const r of q.unavailable ?? []) full.add(r);
+        return full.has("acc_2") ? null : account("acc_2");
+      },
+    } as never,
+  };
+}
+
+test("an account that gets full in the middle of the work: it goes on at once on the next account, told what is done", async () => {
+  const w = world((n, now) => (n === 1 ? [{ type: "text", text: "I start with the letter." }, ...mid(now)] : ok));
+  const two = twoAccounts();
+  const s = w.start("host:a", "chat", two.more);
+  say(s.engine);
+  await s.engine.idle("T");
+  assert.equal(w.tries(), 2, "no clock had to move");
+  assert.deepEqual(two.used, ["acc_1", "acc_2"]);
+  assert.deepEqual(w.ran, ["send_email"], "sent once");
+  assert.match(s.notice(1), /Done: send_email answered/);
+  assert.equal(s.engine.turns("T").at(-1)?.state, "completed");
+  assert.ok(w.failed(s.engine).every((f) => (f as { quiet?: boolean }).quiet === true), "nobody is told that it waits");
+});
+
+test("with every account full in the middle of the work it waits for the time the last one gave, as before", async () => {
+  const w = world((n, now) => (n < 3 ? mid(now) : ok));
+  const two = twoAccounts();
+  const s = w.start("host:a", "chat", two.more);
+  say(s.engine);
+  await s.engine.idle("T");
+  assert.equal(w.tries(), 2);
+  assert.equal(w.queue.list("T")[0]!.state, "queued");
+  assert.ok(w.queue.list("T")[0]!.heldUntil! > w.clock.now());
+});
+
+test("the same full account given again is not tried again at once", async () => {
+  const w = world((_n, now) => mid(now));
+  const s = w.start("host:a", "chat", {
+    resolveAccount: async () => account("acc_1"),
+    nextAccount: async () => account("acc_2"),
+  } as never);
+  say(s.engine);
+  await s.engine.idle("T");
+  assert.equal(w.tries(), 2);
+  assert.ok(w.queue.list("T")[0]!.heldUntil! > w.clock.now());
+});

@@ -1,5 +1,6 @@
 # Changelog
 
+- The direct DevTools line from an agent's terminal to its Space browser is off unless VYRE_BROWSER_DIRECT is 1: a review found ways to read a sign-in through it. The Chrome tools work as before.
 - Building the app no longer ends well with blank pages: each copy of the repository exports with a temporary folder of its own, and the export stops when a page loads no script.
 - The test runner names every file it was asked for and leaves out (a live or slow test, a file git does not know), and fails. It said "0 failed" before. A list made by a program passes --rest-ok.
 - The type check of the app allows 296 errors, the number there is, and no longer 298.

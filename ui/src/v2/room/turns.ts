@@ -123,6 +123,8 @@ export interface SavedRow {
   text?: string;
   /** when it was written */
   ts?: number;
+  /** the agents it calls by name */
+  calls?: readonly string[];
 }
 
 /** A saved message that never shows (deleted, or not this person to read) stops holding the typed words after this long. */
@@ -131,7 +133,7 @@ const HOLD_MS = 10_000;
 interface Held { turn: TurnNow; message: string; said: Said[] }
 
 /** The turns being written (from the stream), one row for each agent, and what the live turns read last said. `onLine` hears every change; `onEnded` hears a turn finish and reads the chat again. The words stay until the chat read holds the saved message (`saved`). */
-export function createLive(nameOf: (id: string) => string, onLine: (l: LiveNow | null) => void, onEnded: (thread: string) => Promise<unknown>, later: (ms: number, fn: () => void) => unknown, /** a person's name as the line says it, "" for an agent */ person: (id: string) => string = () => "") {
+export function createLive(nameOf: (id: string) => string, onLine: (l: LiveNow | null) => void, onEnded: (thread: string) => Promise<unknown>, later: (ms: number, fn: () => void) => unknown, /** a person's name as the line says it, "" for an agent */ person: (id: string) => string = () => "", /** is what a person wrote for this agent */ meant: (m: SavedRow, by: string) => boolean = () => true) {
   const turns = new Map<string, TurnNow>();
   let read: readonly LiveNow[] = [];
   /** the turns that were there when the server last said their agent was writing */
@@ -152,13 +154,14 @@ export function createLive(nameOf: (id: string) => string, onLine: (l: LiveNow |
     return !!had && !!t.text && rows.some((m) => !had.has(m.id) && m.by === t.by && m.text?.trim() === t.text.trim());
   };
   /** What people wrote since this turn started. */
-  const saidIn = (id: string): Said[] => {
+  const saidIn = (id: string, agent: string): Said[] => {
     const had = before.get(id);
     if (!had) return [];
     // in a chat opened in the middle of the turn, what was written since it began was there before this device heard of the turn
     const first = firstAt(turns.get(id) ?? { by: "", text: "", steps: [] }) ?? Infinity;
     return rows.flatMap((m) => {
       const who = m.ts === undefined || (had.has(m.id) && m.ts <= first) ? "" : person(m.by ?? "");
+      if (who && !meant(m, agent)) return [];
       return who && m.text ? [{ id: m.id, who, text: m.text, at: m.ts as number }] : [];
     });
   };
@@ -170,7 +173,7 @@ export function createLive(nameOf: (id: string) => string, onLine: (l: LiveNow |
     const on = own.find(([id, t]) => !twin(id, t));
     if (on) {
       drawn.add(on[0]);
-      return liveNow(on[1], nameOf, saidIn(on[0]));
+      return liveNow(on[1], nameOf, saidIn(on[0], by));
     }
     return own.length ? null : (read.find((r) => r.by === by) ?? null);
   };
@@ -200,7 +203,7 @@ export function createLive(nameOf: (id: string) => string, onLine: (l: LiveNow |
         if (read.some((x) => x.by === fresh.by) && !known.some((x) => turns.get(x)?.by === fresh.by)) known.push(id);
       }
       if (r === "ended") {
-        const said = saidIn(id);
+        const said = was ? saidIn(id, was.by) : [];
         before.delete(id);
         const message = typeof m?.messageId === "string" ? m.messageId : "";
         const mine = drawn.has(id) && was?.text && !rows.some((x) => x.id === message) ? { turn: was, message, said } : null;

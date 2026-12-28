@@ -8,7 +8,7 @@ import { dateIn, deviceZone } from "../../../../lib/zones.ts";
 
 export interface ProviderRow {
   id: string; providerKey: string; name: string; itemName?: string; connection: "subscription" | "api_key" | "local_model"; via: string; scope: "mine" | "shared";
-  spaceKey?: boolean; agentsUsing: string[]; usage: { tokens: number; costCents: number; periodStart: number | string }; state: "ok" | "needs_sign_in" | "failing";
+  spaceKey?: boolean; itemId?: string; agentsUsing: string[]; chatsUsing?: string[] | null; usage: { tokens: number; costCents: number; periodStart: number | string }; state: "ok" | "needs_sign_in" | "failing";
 }
 interface Principal { id: string; kind: string; name: string; status: string; roles: string[]; title?: string }
 interface Role { id: string; name: string; holders: number }
@@ -22,6 +22,16 @@ const providers = (answer: unknown): ProviderRow[] | null => {
 /** What the share switch needs: only a key can be given to everyone, and the company key already is. */
 const shareOf = (p: ProviderRow): Dyn => ({ isKey: p.connection === "api_key", shared: p.scope === "shared", spaceKey: p.spaceKey === true });
 
+/** What the account line says about where it stands: a repair in words when it fails, else what it costs, is subscribed to, or uses. */
+function weekOf(p: ProviderRow): string {
+  if (p.state === "needs_sign_in") return "Sign in again";
+  if (p.state === "failing") {
+    if (p.connection === "subscription") return "Not answering";
+    return p.connection === "local_model" ? "The address is not answering." : "The key was refused.";
+  }
+  return p.connection === "api_key" ? `${money(p.usage.costCents)} this month` : p.via;
+}
+
 /** The AI accounts of `providers.list`, as the page lists them. Null when there is no answer. */
 export function aiFromProviders(answer: unknown): { order: string[]; accts: Record<string, Dyn> } | null {
   const list = providers(answer);
@@ -30,10 +40,16 @@ export function aiFromProviders(answer: unknown): { order: string[]; accts: Reco
   for (const p of list) {
     accts[p.id] = {
       n: p.itemName ?? p.name,
-      kind: p.connection === "subscription" ? `${p.name} subscription` : `${p.name} key`,
+      kind: p.connection === "subscription" ? `${p.name} subscription` : p.connection === "local_model" ? `${p.name} address` : `${p.name} key`,
       own: p.scope === "mine" ? "Yours" : "Shared",
-      week: p.state === "needs_sign_in" ? "Sign in again" : p.connection === "api_key" ? `${money(p.usage.costCents)} this month` : p.via,
+      week: weekOf(p),
       signed: "", // the product records no sign-in day; periodStart is the start of the month
+      repair: p.connection === "subscription" ? "signin" : p.connection === "local_model" ? "address" : "key",
+      providerKey: p.providerKey,
+      itemId: p.itemId ?? "",
+      uses: p.agentsUsing ?? [],
+      chats: Array.isArray(p.chatsUsing) ? p.chatsUsing : null,
+      tokens: p.usage?.tokens ?? 0,
       ...shareOf(p),
       models: [],
     };
@@ -50,8 +66,8 @@ export function accountsFromProviders(answer: unknown): Record<string, Dyn> | nu
     const sub = p.connection === "subscription";
     const since = `${money(p.usage.costCents)} this month`;
     out[p.id] = {
-      id: p.id, n: p.itemName ?? p.name, kind: sub ? "sub" : "key", pct: 0, ...(sub ? {} : { right: money(p.usage.costCents) }),
-      sub: p.state === "needs_sign_in" ? "Sign in again" : p.state === "failing" ? "Not answering" : sub ? p.via : since,
+      id: p.id, n: p.itemName ?? p.name, kind: sub ? "sub" : p.connection === "local_model" ? "address" : "key", pct: 0, ...(sub ? {} : { right: money(p.usage.costCents) }),
+      sub: p.state === "needs_sign_in" ? "Sign in again" : p.state === "failing" ? (p.connection === "local_model" ? "The address is not answering." : "Not answering") : sub ? p.via : since,
       runs: p.agentsUsing, models: [], signed: "", meter: [sub ? p.via : since], who: p.scope === "mine" ? "you" : "space", ...shareOf(p),
     };
   }
@@ -110,7 +126,7 @@ export function emptySys() {
   return b;
 }
 
-export interface Answers { agents?: unknown; away?: unknown; space?: unknown; license?: unknown; tools?: unknown; me?: unknown; providers?: unknown; people?: unknown; roles?: unknown; checkpoint?: unknown; projects?: unknown }
+export interface Answers { agents?: unknown; chats?: unknown; away?: unknown; space?: unknown; license?: unknown; tools?: unknown; me?: unknown; providers?: unknown; people?: unknown; roles?: unknown; checkpoint?: unknown; projects?: unknown }
 
 /** What the product answered, laid over the page's base. Anything not answered stays as the base has it. */
 export function applyOverlay(base: ReturnType<typeof makeSettingsLoad>, a: Answers): ReturnType<typeof makeSettingsLoad> {
@@ -135,7 +151,9 @@ export function applyOverlay(base: ReturnType<typeof makeSettingsLoad>, a: Answe
   const more = base as Dyn; // what only the product can say: whether the accounts were read, the agents, and when Away began
   if (ai) more.AIREAD = true;
   const agents = (a.agents as { principals?: Principal[] } | null)?.principals;
-  if (Array.isArray(agents)) more.AGENTS = agents.map((p) => p.name);
+  if (Array.isArray(agents)) { more.AGENTS = agents.map((p) => p.name); more.AGENT_NAMES = Object.fromEntries(agents.map((p) => [p.id, p.name])); }
+  const chats = (a.chats as { threads?: Dyn[] } | null)?.threads;
+  if (Array.isArray(chats)) more.CHAT_NAMES = Object.fromEntries(chats.flatMap((t) => typeof t.threadId === "string" && typeof t.title === "string" && t.title ? [[t.threadId, t.title]] : []));
   const away = a.away as { away?: boolean; since?: number } | null;
   if (away?.away) more.AWAY = away.since;
   const people = (a.people as { principals?: Principal[] } | null)?.principals;

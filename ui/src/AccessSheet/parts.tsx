@@ -27,6 +27,7 @@ import {
   howOptions,
   levelName,
   canGiveLevel,
+  modelTitle,
   levelsFor,
   pokeNote,
   removable,
@@ -34,7 +35,7 @@ import {
   shareInput,
   unshareInput,
 } from "./model.ts";
-import type { NewAgentDraft } from "./model.ts";
+import type { ModelOption, NewAgentDraft } from "./model.ts";
 import type {
   AccessPick,
   AgentSettings,
@@ -594,7 +595,7 @@ export function NewAgentView({
   own: string;
   title: string;
   draft: NewAgentDraft;
-  models: readonly string[];
+  models: readonly ModelOption[];
   onDraft(next: NewAgentDraft): void;
   onPickModel(x: number, y: number): void;
   onCreate(): void;
@@ -650,10 +651,10 @@ export function NewAgentView({
           <View style={{ alignItems: "flex-start" }}>
             <Picker
               label="Model"
-              value={draft.model}
+              value={modelTitle(models, draft.model)}
               testID="as-model"
               onPress={onPickModel}
-              disabled={models.length < 2}
+              disabled={models.filter((m) => !m.unavailable).length < 2}
             />
           </View>
         </View>

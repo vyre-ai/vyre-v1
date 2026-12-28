@@ -19,6 +19,7 @@ export const handlers: Handlers<HandlerCtx> = {
   "providers.set_space_use": async (ctx) => { throw new VyreErr(notImplemented("providers.set_space_use", ctx.trace)); },
   "providers.space_key.get": async (ctx) => { throw new VyreErr(notImplemented("providers.space_key.get", ctx.trace)); },
   "providers.space_key.remove": async (ctx) => { throw new VyreErr(notImplemented("providers.space_key.remove", ctx.trace)); },
+  "providers.space_key.rename": async (ctx) => { throw new VyreErr(notImplemented("providers.space_key.rename", ctx.trace)); },
   "providers.space_key.set": async (ctx) => { throw new VyreErr(notImplemented("providers.space_key.set", ctx.trace)); },
   "providers.space_key.use": async (ctx) => { throw new VyreErr(notImplemented("providers.space_key.use", ctx.trace)); },
   "providers.subscription_complete": async (ctx) => { throw new VyreErr(notImplemented("providers.subscription_complete", ctx.trace)); },

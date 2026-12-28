@@ -41,6 +41,7 @@ export const handlers: Handlers<HandlerCtx> = {
   "computers.chrome.send": async (ctx) => { throw new VyreErr(notImplemented("computers.chrome.send", ctx.trace)); },
   "computers.chrome.send_delete": async (ctx) => { throw new VyreErr(notImplemented("computers.chrome.send_delete", ctx.trace)); },
   "computers.chrome.send_pay": async (ctx) => { throw new VyreErr(notImplemented("computers.chrome.send_pay", ctx.trace)); },
+  "computers.chrome.size": async (ctx) => { throw new VyreErr(notImplemented("computers.chrome.size", ctx.trace)); },
   "computers.chrome.snapshot": async (ctx) => { throw new VyreErr(notImplemented("computers.chrome.snapshot", ctx.trace)); },
   "computers.chrome.sources": async (ctx) => { throw new VyreErr(notImplemented("computers.chrome.sources", ctx.trace)); },
   "computers.chrome.state": async (ctx) => { throw new VyreErr(notImplemented("computers.chrome.state", ctx.trace)); },

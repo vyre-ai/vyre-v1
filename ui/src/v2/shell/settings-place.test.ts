@@ -35,6 +35,51 @@ t("a reload on a page of Settings tells Settings which page to open", () =>
     { place: "w/settings/at/ai", ...STUB },
   ));
 
+t("AI accounts opens the account in the address, and another account from an open window", () =>
+  withShell(
+    async (h) => {
+      await h.page.waitForSelector('[data-stub="settings"]');
+      const got = await h.page.evaluate(() => {
+        const c = window.__shell.ctxOf["settings"];
+        return { view: c?.view, id: c?.id, start: c?.start };
+      });
+      assert.deepEqual(got, { view: "home", id: "prv_key1", start: [] });
+      await h.page.evaluate(() => window.__shell.ctxOf["settings"]?.onOpen({ kind: "settings", id: "ai", at: "prv_key2" }));
+      assert.equal(await last(h), "w/settings/ai/at/prv_key2");
+      assert.ok((await h.page.evaluate(() => window.__shell.log)).includes("update settings id=prv_key2"));
+      assert.equal((await h.page.evaluate(() => window.__shell.log)).filter((l) => l === "mount settings").length, 1, "the open window stays");
+    },
+    { place: "w/settings/ai/at/prv_key1", ...STUB },
+  ));
+
+t("a chat card opens Settings, AI accounts, on its account, from the chat window", () =>
+  withShell(
+    async (h) => {
+      await h.page.waitForSelector('[data-stub="tasks"]');
+      await h.page.evaluate(() => window.__shell.ctxOf["tasks"]?.onOpen({ kind: "settings", id: "ai", at: "prv_key1" }));
+      assert.equal(await last(h), "w/settings/ai/at/prv_key1");
+      const got = await h.page.evaluate(() => {
+        const c = window.__shell.ctxOf["settings"];
+        return { view: c?.view, id: c?.id };
+      });
+      assert.deepEqual(got, { view: "home", id: "prv_key1" });
+      assert.match((await h.page.textContent('[data-stub="settings"]')) ?? "", /settings prv_key1/);
+    },
+    { place: "w/tasks", ...STUB },
+  ));
+
+t("the AI accounts card without one account opens Settings, AI accounts, on the list", () =>
+  withShell(
+    async (h) => {
+      await h.page.waitForSelector('[data-stub="tasks"]');
+      await h.page.evaluate(() => window.__shell.ctxOf["tasks"]?.onOpen({ kind: "settings", id: "ai" }));
+      assert.equal(await last(h), "w/settings/ai");
+      const got = await h.page.evaluate(() => window.__shell.ctxOf["settings"]?.id);
+      assert.equal(got, "ai");
+    },
+    { place: "w/tasks", ...STUB },
+  ));
+
 test("Settings opens the page it is told, also before its data has arrived, and closes it again", async () => {
   const s = await openSurface("settings", { view: "home", now: "2026-12-17T09:00:00Z" });
   await s.page.evaluate("window.__v2.surface.update({ id: 'ai' })");

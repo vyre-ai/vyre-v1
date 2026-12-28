@@ -1,3 +1,5 @@
+import { keepOn } from "./keep-on.ts";
+import { keepOnDeps } from "./runtime.ts";
 import { answerWhatLackedAI, answerWhatWaited } from "./license-line.ts";
 import { ensureExtra } from "./handlers/extra/schema.ts";
 import { forgetProject, forgetZones } from "./handlers/cost.ts";
@@ -50,7 +52,7 @@ import {
   closeNoAccountTasks,
   engineHost,
   ensureRuntime,
-  ASKER_OUT,
+  tellShutOut,
   openAs,
   recoverStale,
   wakeHeld,
@@ -180,6 +182,16 @@ export const periodic = {
           await openAs(ctx, threadId, person);
         },
       );
+    },
+  },
+  /** Open steps of agents that nothing else will start: after a restart, and after something ended without telling anybody, as a card nobody answered in time (keep-on.ts). */
+  "engine.keep_on": {
+    everyMs: 60_000,
+    run: async (ctx: EngineCtx): Promise<string[]> => {
+      const host = engineHost();
+      const engine = host && (await ensureRuntime(ctx));
+      if (!host || !engine) return [];
+      return keepOn(keepOnDeps(ctx, engine, host));
     },
   },
   /** The checks a crew's lead is waiting on, looked at by the host every 15 s (crew-waits.ts). */
@@ -312,6 +324,7 @@ export const consumers = keptWhileStopping({
         "engine_wait_wakes",
         "engine_wait_held",
   "engine_forum_wakes",
+        "engine_keep",
       ])
         tryRun(ctx.db, `DELETE FROM ${t} WHERE thread_id = ?`, id);
       return [id];
@@ -358,14 +371,7 @@ export const consumers = keptWhileStopping({
       return onWaitEnded(
         ctx,
         engine,
-        {
-          ...waitChat(host, (threadId, personId) => openAs(ctx, threadId, personId)),
-          tellShutOut: async (threadId, personId) => {
-            if (host.readsChat?.([personId], { type: "thread", id: threadId }) !== false) return false;
-            await host.call("chat.rule_line", { threadId, body: ASKER_OUT });
-            return true;
-          },
-        },
+        { ...waitChat(host, (threadId, personId) => openAs(ctx, threadId, personId)), tellShutOut: tellShutOut(host) },
         event,
       );
     },
@@ -976,6 +982,7 @@ const ENGINE_BY_THREAD = [
   "engine_wait_wakes",
   "engine_wait_held",
   "engine_forum_wakes",
+  "engine_keep",
 ] as const;
 export const hostCalls = {
   /** How many turns of each agent are open, for its Working sign (modules/agents/working-count.ts). */
@@ -990,6 +997,7 @@ export const hostCalls = {
       ["engine_reply_outbox", "agent_id"],
       ["engine_wait_held", "agent_id"],
       ["engine_forum_wakes", "agent_id"],
+      ["engine_keep", "agent_id"],
       ["engine_agent_state", "agent_id"],
       ["engine_unblock", "agent_id"],
       ["engine_crew_job", "agent_id"],

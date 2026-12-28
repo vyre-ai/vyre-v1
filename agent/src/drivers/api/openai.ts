@@ -12,6 +12,7 @@ import type {
   ToolCall,
   Usage,
   WireRequest,
+  ImagePart,
 } from "./types.ts";
 
 export interface CompatOptions {
@@ -65,7 +66,29 @@ function wireMessages(req: CallRequest, markPrefix: boolean): unknown[] {
       });
     } else out.push({ role: "system", content: ordered.map((b) => b.text).join("\n\n") });
   }
+  let toolImages: ImagePart[] = [];
+  const flushToolImages = (): void => {
+    if (toolImages.length === 0) return;
+    // tool messages take words only; their pictures follow as one user message before the next turn
+    out.push({
+      role: "user",
+      content: [
+        { type: "text", text: "Pictures from the tool results above:" },
+        ...toolImages.map((i) => ({
+          type: "image_url",
+          image_url: { url: `data:${i.mediaType};base64,${i.data}` },
+        })),
+      ],
+    });
+    toolImages = [];
+  };
   for (const m of req.messages) {
+    if (m.role === "tool") {
+      out.push({ role: "tool", tool_call_id: m.callId, content: m.content });
+      if (m.images && m.images.length > 0) toolImages.push(...m.images);
+      continue;
+    }
+    flushToolImages();
     if (m.role === "user")
       out.push({
         role: "user",
@@ -81,7 +104,6 @@ function wireMessages(req: CallRequest, markPrefix: boolean): unknown[] {
               ]
             : m.text,
       });
-    else if (m.role === "tool") out.push({ role: "tool", tool_call_id: m.callId, content: m.content });
     else {
       out.push({
         role: "assistant",
@@ -98,6 +120,7 @@ function wireMessages(req: CallRequest, markPrefix: boolean): unknown[] {
       });
     }
   }
+  flushToolImages();
   if (req.operator) out.push({ role: "user", content: operatorBlock(req.operator, req.operatorTag) });
   return out;
 }

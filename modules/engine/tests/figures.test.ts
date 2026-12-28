@@ -78,7 +78,7 @@ test("a past moment shows what was saved for it and nothing from now", async () 
   turn(h, { asker: me, from: NOW - 20_000, to: NOW - 19_000, info: info({ contextTokens: 3000, contextWindow: 200_000 }) });
   turn(h, { asker: me, from: NOW - 10_000, to: NOW - 2000, info: info({ contextTokens: 9000, contextWindow: 200_000, writes: [{ at: NOW - 8000, tokens: 100, ms: 1000 }, { at: NOW - 4000, tokens: 300, ms: 1000 }] }) });
   const out = await figuresOf(ctx, { threadId: T, at: NOW - 6000 });
-  assert.deepEqual(out, { agents: [{ agentId: A, speed: 100, context: { used: 3000, window: 200_000 } }], accounts: [], othersBusy: [], computers: [] });
+  assert.deepEqual(out, { agents: [{ agentId: A, speed: 100, context: { used: 3000, window: 200_000 }, model: "claude-sonnet-5-5" }], speeds: [100], accounts: [], othersBusy: [], computers: [] });
 });
 
 test("somebody who is not in the chat is told nothing, not even that it exists", async () => {
@@ -101,4 +101,39 @@ test("two people on one account: each is told only what their own work cost", as
   for (const [id, cost] of [[mine, 300], [theirs, 700], [again, 20]] as const) h.db.run("UPDATE engine_turns SET cost_micros = ? WHERE turn_id = ?", cost, id);
   const out = await figuresOf(ctx, { threadId: T });
   assert.equal(out.accounts[0]?.costMicros, 320);
+});
+
+test("how long the first word took and how speed and context went come from the turn records", async () => {
+  const { h, ctx, me } = setup();
+  turn(h, { asker: me, from: NOW - 20_000, to: NOW - 19_000, info: info({ contextTokens: 3000, firstTokenAt: NOW - 19_400, writes: [{ at: NOW - 19_100, tokens: 100, ms: 1000 }] }) });
+  turn(h, { asker: me, from: NOW - 10_000, to: NOW - 2000, info: info({ contextTokens: 9000, firstTokenAt: NOW - 8800, writes: [{ at: NOW - 4000, tokens: 300, ms: 1000 }] }) });
+  const live = turn(h, { asker: me, from: NOW - 1500 });
+  noteSpeed(h.db, live, { at: NOW - 100, tokens: 236, ms: 2000 });
+  const out = await figuresOf(ctx, { threadId: T });
+  const a = out.agents.find((x) => x.agentId === A);
+  assert.equal(a?.firstWordMs, 1200, "the newest answer that had a first word");
+  assert.equal(a?.model, "claude-sonnet-5-5");
+  assert.deepEqual(a?.contextTrail, [3000, 9000]);
+  assert.deepEqual(out.speeds, [100, 300, 118]);
+  const before = await figuresOf(ctx, { threadId: T, at: NOW - 15_000 });
+  assert.equal(before.agents[0]?.firstWordMs, 600);
+  assert.equal(before.agents[0]?.contextTrail, undefined, "one point is no course");
+  assert.deepEqual(before.speeds, [100]);
+});
+
+test("the processor of a computer over the last hour and its disk come with it, gaps left out", async () => {
+  const { h, ctx, me } = setup();
+  const base = ctx.call;
+  const c: EngineCtx = {
+    ...ctx,
+    async call(cap, input) {
+      if (cap === "machines.list") return { machines: [{ machineId: "space", name: "Acme server", online: true, memBytes: 100, diskBytes: 200, load: { cpuPct: 12, memUsedBytes: 40, diskFreeBytes: 50 } }] };
+      if (cap === "machines.get") return { series: { "1h": [{ t: 1, cpuPct: 10 }, { t: 2 }, { t: 3, cpuPct: 30 }] } };
+      return base.call(c, cap, input);
+    },
+  };
+  turn(h, { asker: me, from: NOW - 1000 });
+  const out = await figuresOf(c, { threadId: T });
+  assert.equal(out.computers[0]?.diskPct, 75);
+  assert.deepEqual(out.computers[0]?.cpuTrail, [10, 30]);
 });

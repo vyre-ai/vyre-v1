@@ -254,7 +254,8 @@ test("tools/list for an outside agent: common tools it may use, none of the vaul
 test("a CLI engine's session is shown a short list, and what is not on it is found by search and can be called", async () => {
   const r = rig();
   const names = new Set((await r.list("drv")).map((t) => t.name));
-  assert.ok(names.size <= 36, `${names.size} tools: every one of them is read on every message`);
+  // 37 since steps_keep: an agent keeps its own list of steps in every chat, that is what lets it go on until the work is done. The next new one takes the place of another
+  assert.ok(names.size <= 37, `${names.size} tools: every one of them is read on every message`);
   for (const n of ["use_tool", "tool_search", "tasks_list", "schema_describe", "memory_search", "files_create", "files_tree", "message_person", "people_status", "search_query"])
     assert.ok(names.has(n), `${n} is shown`);
   assert.ok(

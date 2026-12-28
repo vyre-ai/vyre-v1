@@ -1,7 +1,8 @@
 // One command cuts a beta: the next number, the What's new from what went in since the last beta, and no push line unless the public copy is good.
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFile, execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -149,4 +150,36 @@ test("a repair the last beta has and the shared version lacks stops the cut, by 
   git("cherry-pick", "hotfix");
   const taken = cut();
   assert.equal(taken.status, 0, taken.stdout + taken.stderr);
+});
+
+test("a version with an old engine copy is not cut: no old-company run, no public copy", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vyre-cut-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const git = (...a: string[]) =>
+    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...a], { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  git("init", "-q", "-b", "shared");
+  fs.mkdirSync(path.join(dir, "modules/engine"), { recursive: true });
+  const pins = ["claude", "codex", "grok"].map((p) => `{ program: "${p}", version: "1.0" }`).join("\n");
+  fs.writeFileSync(path.join(dir, "modules/engine/engine-pins.ts"), pins);
+  git("add", "-A");
+  git("commit", "-q", "-m", "pins");
+  git("remote", "add", "origin", dir);
+  git("tag", "v2.0.1-beta.7");
+  git("update-ref", "refs/beta-source/2.0.1-beta.7", "HEAD");
+  fs.writeFileSync(path.join(dir, "news.json"), JSON.stringify({ version: "2.0.1-beta.8", lines: [] }));
+  // the makers' list, served here: ours is from long ago and a newer one exists
+  const server = http.createServer((_, res) => res.end(JSON.stringify({ "dist-tags": { latest: "2.0" }, time: { "1.0": "2020-01-01T00:00:00Z", "2.0": "2020-02-01T00:00:00Z" } })));
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  t.after(() => server.close());
+  const port = (server.address() as { port: number }).port;
+  const run = await new Promise<{ code: number; out: string }>((done) => {
+    execFile(
+      process.execPath,
+      [path.join(import.meta.dirname, "cut-beta.ts"), "--to", "shared", "--news", path.join(dir, "news.json")],
+      { cwd: dir, env: { ...process.env, LOOKED: "", VYRE_ENGINE_REGISTRY: `http://127.0.0.1:${port}`, VYRE_PUBLIC_COPY: "/nonexistent" } },
+      (e, stdout, stderr) => done({ code: e === null ? 0 : Number(e.code), out: stdout + stderr }),
+    );
+  });
+  assert.equal(run.code, 1, run.out);
+  assert.match(run.out, /claude 1\.0 came out \d+ days ago, the newest is 2\.0/);
 });

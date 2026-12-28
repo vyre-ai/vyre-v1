@@ -31,6 +31,11 @@ export const ANSWERS: Record<string, Answer> = {
   chrome_fill: (a) => ({ ok: true, filled: Array.isArray(a["fields"]) ? a["fields"].length : 0 }),
   chrome_open: (a) => ({ tabId: "t1", url: String(a["url"]), title: "Example" }),
   chrome_tabs: () => ({ tabs: [{ tabId: "t1", url: page.url, title: page.title, active: true }] }),
+  chrome_size: (a) => ({
+    width: a["width"] ?? 1280,
+    height: a["height"] ?? 800,
+    zoom: a["zoom"] ?? 100,
+  }),
   chrome_wait: () => ({ ok: true, waitedMs: 12 }),
   chrome_screenshot: () => ({ png: PNG, width: 800, height: 600 }),
   chrome_eval: () => ({ result: 42 }),

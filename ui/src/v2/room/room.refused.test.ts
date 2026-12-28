@@ -1,7 +1,8 @@
-// A message the server refuses stays in the box, and the room says the server's reason. One that only could not get through says nothing of the kind.
+// A message the server refuses stays in the box, and the room says the server's reason. One that could not reach Vyre says the connection failed.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { keepIn } from "../outbox.ts";
+import { DataError, NOT_REACHED } from "../provider/types.ts";
 import { createSampleData } from "./sample.ts";
 import type { SurfaceCtx } from "../surface.ts";
 import { textOf } from "./vnode.ts";
@@ -21,7 +22,7 @@ const answering = async (...answers: object[]) => {
     ...sample.data,
     act: (a, i) => {
       const no = a === "room.send" ? answers.shift() : undefined;
-      return no ? Promise.reject(Object.assign(new Error("refused"), no)) : sample.data.act(a, i);
+      return no ? Promise.reject(no instanceof Error ? no : Object.assign(new Error("refused"), no)) : sample.data.act(a, i);
     },
   };
   const { room } = await boot({ data });
@@ -47,10 +48,10 @@ for (const [how, press] of [
   });
 }
 
-test("a send that could not get through is not called a refusal", async () => {
-  const room = await answering({ code: "transient.unavailable", sentence: "The server could not be reached." });
+test("a send that could not get through says the connection failed, not the browser's raw sentence", async () => {
+  const room = await answering(new DataError(NOT_REACHED, "network", undefined, new TypeError("Failed to fetch")));
   void room.act("send");
   await settle();
   assert.equal(room.state.draft, "Call them on Monday");
-  assert.equal(room.state.notice, null);
+  assert.equal(room.state.notice, NOT_REACHED);
 });

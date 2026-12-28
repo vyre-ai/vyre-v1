@@ -201,6 +201,14 @@ function makeWorld(over = {}) {
   };
   const evaluate = (tabId, expression) => {
     const hit = FN_PREFIX.find(([prefix]) => expression.startsWith(prefix));
+    if (
+      !hit &&
+      (expression === "({ width: innerWidth, height: innerHeight })" ||
+        (expression.includes("requestAnimationFrame") && expression.includes("innerWidth")))
+    ) {
+      const vp = page(tabId).viewport;
+      return { result: { value: { width: vp.w, height: vp.h } } };
+    }
     if (!hit)
       return world.evalThrows
         ? {
@@ -442,11 +450,21 @@ function makeWorld(over = {}) {
         case "Page.navigate":
           navigate(tabId, params.url);
           return {};
-        case "Page.getLayoutMetrics":
+        case "Emulation.setDeviceMetricsOverride":
+          (world.emulation ??= []).push({ tabId, set: params });
+          page(tabId).viewport = { w: Math.round(params.width), h: Math.round(params.height) };
+          return {};
+        case "Emulation.clearDeviceMetricsOverride":
+          (world.emulation ??= []).push({ tabId, clear: true });
+          page(tabId).viewport = { w: 1280, h: 800 };
+          return {};
+        case "Page.getLayoutMetrics": {
+          const vp = page(tabId).viewport;
           return {
-            cssVisualViewport: { clientWidth: 1280, clientHeight: 800 },
-            cssContentSize: { width: 1280, height: 2400 },
+            cssVisualViewport: { clientWidth: vp.w, clientHeight: vp.h },
+            cssContentSize: { width: vp.w, height: 2400 },
           };
+        }
         case "Page.captureScreenshot":
           world.shots.push({ params, blurred: Boolean(page(tabId).blur) });
           return { data: "UE5H" };
@@ -1499,6 +1517,45 @@ test("a page Chrome will not let the extension control is not driven", async () 
   assert.equal(d.eventsOf("driving").filter((e) => e.on).length, 1);
   assert.equal(d.eventsOf("driving").filter((e) => !e.on)[0].why, "denied");
   assert.equal(d.badge[7], "", "and no beacon");
+});
+
+test("size sets width, height and zoom for one tab, keeps it on later calls, and reset clears it", async () => {
+  const w = await ready();
+  assert.deepEqual(await w.call("chrome_size", { width: 390, height: 844 }), { width: 390, height: 844, zoom: 100 });
+  assert.deepEqual(w.emulation[0], {
+    tabId: 7,
+    set: { width: 390, height: 844, deviceScaleFactor: 1, mobile: false },
+  });
+  assert.deepEqual(w.page(7).viewport, { w: 390, h: 844 });
+  assert.deepEqual(await w.call("chrome_size", { zoom: 200 }), { width: 390, height: 844, zoom: 200 });
+  assert.deepEqual(w.emulation[1], {
+    tabId: 7,
+    set: { width: 195, height: 422, deviceScaleFactor: 2, mobile: false },
+  });
+  assert.deepEqual(await w.call("chrome_size", { reset: true }), { width: 1280, height: 800, zoom: 100 });
+  assert.deepEqual(w.emulation[2], { tabId: 7, clear: true });
+  assert.deepEqual(w.page(7).viewport, { w: 1280, h: 800 });
+  await w.call("chrome_size", { width: 390 });
+  await w.call("chrome_size", { height: 844 });
+  assert.equal(w.emulation[4].set.width, 390);
+  assert.equal(w.emulation[4].set.height, 844);
+  const second = await w.call("chrome_tabs", { action: "new" });
+  const other = second.tabs.find((t) => t.tabId !== "7");
+  await w.call("chrome_size", { tabId: other.tabId, width: 1024, height: 768 });
+  assert.deepEqual(w.page(Number(other.tabId)).viewport, { w: 1024, h: 768 });
+  assert.deepEqual(w.page(7).viewport, { w: 390, h: 844 });
+  for (const [input, words] of [
+    [{ width: 199 }, /width from 200 to 4000/i],
+    [{ height: 4001 }, /height from 200 to 4000/i],
+    [{ zoom: 24 }, /zoom from 25 to 500/i],
+    [{ zoom: 501 }, /zoom from 25 to 500/i],
+    [{ width: 390.5 }, /whole number/i],
+    [{ reset: true, width: 390 }, /leave out width/i],
+    [{}, /give a width/i],
+  ]) {
+    const e = await w.fails("chrome_size", input, "bad_input");
+    assert.match(e.message, words, JSON.stringify(input));
+  }
 });
 
 // ---------- wait, state, inspect, eval ----------

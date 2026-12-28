@@ -1376,7 +1376,7 @@ export async function keepShot(
   c: ComputerRow,
   tool: string,
   out: ToolAnswer,
-  o: { fit?: boolean } = {},
+  o: { fit?: boolean; fromPx?: number | undefined } = {},
 ): Promise<{
   fileId: string;
   width: number;
@@ -1386,7 +1386,7 @@ export async function keepShot(
   scale?: number;
   note?: string;
 }> {
-  const got = shape(ctx, tool, out, { png: "s", width: "n", height: "n" });
+  const got = shape(ctx, tool, out, { png: "s", width: "n", height: "n", pageWidth: "n?", pageHeight: "n?" });
   const folderId = await agentFolder(ctx, c.agentId);
   if (!folderId) raise(ctx, "validation.bad_input", "The agent has no folder to keep the picture in.");
   // A picture over the size limit for a direct write to Files is scaled down to fit and the agent is told the size it got (13 Nov: a heavy page's screenshot failed with validation.too_large). The desktop's
@@ -1396,7 +1396,15 @@ export async function keepShot(
   let note: string | undefined;
   let page: { pageWidth: number; pageHeight: number; scale: number } | undefined;
   if (o.fit !== false) {
-    const fit = await fitPngOffLoop(png, { width, height });
+    const pageWidth = typeof got["pageWidth"] === "number" ? got["pageWidth"] : undefined;
+    const pageHeight = typeof got["pageHeight"] === "number" ? got["pageHeight"] : undefined;
+    const fit = await fitPngOffLoop(png, {
+      width,
+      height,
+      ...(pageWidth !== undefined ? { pageWidth } : {}),
+      ...(pageHeight !== undefined ? { pageHeight } : {}),
+      ...(o.fromPx !== undefined ? { fromPx: o.fromPx } : {}),
+    });
     if (!fit.ok) raise(ctx, "validation.bad_input", fit.why);
     ({ base64: png, width, height } = fit.shot);
     // only a picture that is not the page as it is carries the page's size and the scale

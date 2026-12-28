@@ -11,7 +11,7 @@ import type { ChildProcess } from "node:child_process";
 import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { connectCdp, connectPipe } from "./cdp.ts";
-import type { Cdp, CdpPipe } from "./cdp.ts";
+import type { Cdp, CdpPipe, CdpTap } from "./cdp.ts";
 import { AgentError, badInput, notFound, paused, sleep, unavailable } from "./errors.ts";
 import { browserBounds } from "./desktop.ts";
 import type { Screen } from "./x11.ts";
@@ -68,6 +68,8 @@ export interface Chrome {
   current?(): string | null;
   /** The browser target itself (Browser.*, Storage.*, Target.*). Close it when done. */
   browser(): Promise<Cdp>;
+  /** A raw DevTools stream for an agent's own CDP client over the same pipe, or null when this browser opened a port or is not running. */
+  tap?(): CdpTap | null;
   /** A connection to one tab by id. Close it when done. */
   attach(targetId: string): Promise<Cdp>;
   tool(name: string, args: Record<string, unknown>, state: ChromeState): Promise<Record<string, unknown>>;
@@ -140,6 +142,8 @@ export function launchChrome(
   let active: string | null = null;
   const held = new Map<string, Held>();
   let heldN = 0;
+  // The page size each tab was asked to wear, so every fresh connection to the tab puts it back.
+  const sizes = new Map<string, { width: number; height: number; zoom: number }>();
 
   const start = (): Promise<void> => {
     if (up) return up;
@@ -212,8 +216,10 @@ export function launchChrome(
           if (t?.type === "page" && t.targetId) toFront(t.targetId);
         });
         conn.onBrowser("Target.targetDestroyed", (e) => {
-          const i = order.indexOf(String(e["targetId"]));
+          const id = String(e["targetId"]);
+          const i = order.indexOf(id);
           if (i >= 0) order.splice(i, 1);
+          sizes.delete(id);
         });
       }
       for (let i = 0; i < 300; i++) {
@@ -338,6 +344,26 @@ export function launchChrome(
     if (!t.webSocketDebuggerUrl) throw unavailable("that tab cannot be controlled");
     return connectCdp(t.webSocketDebuggerUrl);
   };
+  const applySize = async (c: Cdp, id: string): Promise<void> => {
+    const z = sizes.get(id);
+    if (!z) return;
+    await c.send("Emulation.setDeviceMetricsOverride", {
+      width: Math.round((z.width * 100) / z.zoom),
+      height: Math.round((z.height * 100) / z.zoom),
+      deviceScaleFactor: z.zoom / 100,
+      mobile: false,
+    });
+  };
+  const sized = async (t: Target): Promise<Cdp> => {
+    const c = await connect(t);
+    try {
+      await applySize(c, t.id);
+      return c;
+    } catch (e) {
+      c.close();
+      throw e;
+    }
+  };
   /** `again`: the step only reads (or navigates to an address, which is the same done twice), so it may be done once more on the tab in front when the one it began on went. An act (a click, typed text, a
    * script) is never repeated: it may have happened on the tab that went, and doing it again could do it twice. */
   const withTab = async <T>(tabId: unknown, f: (c: Cdp, t: Target) => Promise<T>, again = false): Promise<T> => {
@@ -345,7 +371,7 @@ export function launchChrome(
     let c: Cdp;
     // the front tab can close between the list and the attach (a browser that brought back its tabs closes its blank first one): the next one is taken, unless the call named that tab
     try {
-      c = await connect(t);
+      c = await sized(t);
     } catch (e) {
       if (
         !(typeof tabId !== "string" || tabId === "") ||
@@ -355,7 +381,7 @@ export function launchChrome(
       if (active === t.id) active = null;
       await sleep(100);
       t = await pick(undefined);
-      c = await connect(t);
+      c = await sized(t);
     }
     await watch(t).catch(() => undefined);
     try {
@@ -373,7 +399,7 @@ export function launchChrome(
       await sleep(150);
       if (active === t.id) active = null;
       const t2 = await pick(undefined);
-      const c2 = await connect(t2);
+      const c2 = await sized(t2);
       try {
         return await f(c2, t2);
       } finally {
@@ -650,6 +676,40 @@ export function launchChrome(
           true,
         );
       }
+      case "chrome_size": {
+        const reset = args["reset"] === true;
+        const keys = ["width", "height", "zoom"] as const;
+        const given = keys.filter((k) => args[k] !== undefined && args[k] !== null);
+        if (reset) {
+          if (given.length) throw badInput("To reset, leave out width, height and zoom.");
+        } else {
+          if (!given.length) throw badInput("Give a width, a height, or a zoom, or reset to go back.");
+          for (const k of given) {
+            const v = args[k];
+            if (typeof v !== "number" || !Number.isFinite(v) || !Number.isInteger(v))
+              throw badInput(`${k} must be a whole number.`);
+            const [lo, hi] = k === "zoom" ? [25, 500] : [200, 4000];
+            if (v < lo || v > hi) throw badInput(`Use ${k} from ${lo} to ${hi}.`);
+          }
+        }
+        return withTab(tabId, async (c, t) => {
+          if (reset) {
+            await c.send("Emulation.clearDeviceMetricsOverride");
+            sizes.delete(t.id);
+            const v = await evalIn<{ width: number; height: number }>(
+              c,
+              "new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r({ width: innerWidth, height: innerHeight }))))",
+            );
+            return { width: Math.round(v.width), height: Math.round(v.height), zoom: 100 };
+          }
+          const prev = sizes.get(t.id) ?? { width: 1280, height: 800, zoom: 100 };
+          const next = { ...prev };
+          for (const k of given) next[k] = args[k] as number;
+          sizes.set(t.id, next);
+          await applySize(c, t.id);
+          return next;
+        });
+      }
       case "chrome_tabs": {
         const action = s("action") ?? "list";
         if (action === "use") {
@@ -659,6 +719,7 @@ export function launchChrome(
         } else if (action === "close") {
           const t = await pick(tabId);
           await closeTab(t.id);
+          sizes.delete(t.id);
           if (active === t.id) active = null;
         } else if (action === "new") {
           const all = await targets();
@@ -729,6 +790,7 @@ export function launchChrome(
           tabId,
           async (c) => {
             const params: Record<string, unknown> = { format: "png" };
+            let page: { pageWidth: number; pageHeight: number } | null = null;
             if (typeof args["ref"] === "string") {
               const r = await evalIn<{ x: number; y: number; width: number; height: number } | null>(
                 c,
@@ -738,13 +800,23 @@ export function launchChrome(
               params["clip"] = { ...r, scale: 1 };
               params["captureBeyondViewport"] = true;
             } else if (args["fullPage"] === true) {
-              const m = await c.send<{ cssContentSize?: { width: number; height: number } }>("Page.getLayoutMetrics");
-              if (m.cssContentSize) {
+              const m = await c.send<{
+                cssContentSize?: { width: number; height: number };
+                contentSize?: { width: number; height: number };
+              }>("Page.getLayoutMetrics");
+              const size = m.cssContentSize ?? m.contentSize;
+              if (size) {
+                const pageWidth = Math.max(1, Math.round(size.width));
+                const pageHeight = Math.max(1, Math.round(size.height));
+                const asked =
+                  typeof args["fromPx"] === "number" && Number.isFinite(args["fromPx"]) ? args["fromPx"] : 0;
+                const fromPx = Math.max(0, Math.min(Math.round(asked), pageHeight - 1));
+                page = { pageWidth, pageHeight };
                 params["clip"] = {
                   x: 0,
-                  y: 0,
-                  width: m.cssContentSize.width,
-                  height: Math.min(m.cssContentSize.height, 16_000),
+                  y: fromPx,
+                  width: pageWidth,
+                  height: Math.min(16_000, pageHeight - fromPx),
                   scale: 1,
                 };
                 params["captureBeyondViewport"] = true;
@@ -752,7 +824,7 @@ export function launchChrome(
             }
             const shot = await c.send<{ data: string }>("Page.captureScreenshot", params);
             const png = Buffer.from(shot.data, "base64");
-            return { png: shot.data, ...pngSize(png) };
+            return { png: shot.data, ...pngSize(png), ...(page ?? {}) };
           },
           true,
         );
@@ -1012,6 +1084,7 @@ export function launchChrome(
 
   return {
     port: PIPE ? null : PORT,
+    tap: () => (PIPE && pipe !== null && !pipe.closed() ? pipe.tap() : null),
     ready: start,
     alive: () => proc !== null && proc.exitCode === null,
     tabs: async () => {

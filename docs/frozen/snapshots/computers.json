@@ -1,7 +1,7 @@
 {
   "module": "computers",
   "capabilities": {
-    "computers.act.apply@1": "6ffd4c72e2e80066989b27fdbdd029278a9ca3123e3713197d2f27a885dadc49",
+    "computers.act.apply@1": "d77e1f239bc8db537a7bc7cd6a9eb9b0503e4e7096449f86a2937d5036afe1bd",
     "computers.agent_tabs@1": "ac6298334b736c72e6b66e16cfabefd64967078e25659e7103109388bd89bfbd",
     "computers.browser.ask_signin@1": "9c0ec24d0102498b2c1c748cff5cdfd4ec4a20d00fe84914dd3920c6e8581b50",
     "computers.browser.give_back@1": "f04c3a55007f276e061043798a53a528bc64d01f8a48266e08a5fd671e799605",
@@ -32,11 +32,12 @@
     "computers.chrome.plan@1": "235762d81de2f568b39e1aee4e53ec2d696413cb8d03174792132b42b7aa89ac",
     "computers.chrome.read@1": "fc81983fbeef3de4b08121cbaa194f51725ee61427132c83cc7ae831ca9544a0",
     "computers.chrome.resume@1": "e887970c9210dd11706f20442f90d89aa74eb137e70251aff2d4a0ecf21d58e5",
-    "computers.chrome.screenshot@1": "37403ed6fd8419cf24c25aac11240d5efd15c72dacf53897e3ecf51318abf369",
+    "computers.chrome.screenshot@1": "b19906f28f72236290a6a5e16c65f55e409304520946856714c49ca7c5df5b9e",
     "computers.chrome.search@1": "d07f0574570321f2db40c2a6f84ff273f24349cf3016f35259e138a05353a9f6",
     "computers.chrome.send@1": "644b76d632be5b173dab7278aa80862563e2c7ec2b34d8da2668966ec90534c4",
     "computers.chrome.send_delete@1": "a71d43da2320c738902456ab339262c43dd5248e661ea08e40b2857ea496cbba",
     "computers.chrome.send_pay@1": "5afb498e5de921be3e54a0638856a9d241611943df36aa41776ce149941faa49",
+    "computers.chrome.size@1": "24fab073cf313fe0abdd4bfee37cf271c531f371ccd6ea5c1ec0898c015e26d9",
     "computers.chrome.snapshot@1": "b867b3055305e93a0386f1041f4221ed2000f7d2046f3a4ead5ae087b30110c1",
     "computers.chrome.sources@1": "6d2330a775c1e7896e59fae49d76f0e9172b1b2d7bcb1e4c03d0d6e3e3e8724e",
     "computers.chrome.state@1": "ac059b0dac076da90d54f210ae04316149bb8a3219d73c49735a22f3a934db51",

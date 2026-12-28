@@ -6,7 +6,7 @@ import { createCards } from "./card.ts";
 const draw = (from: number): number => {
   const chat = { scrollTop: from, scrollHeight: 1000, clientHeight: 600 };
   const slot = { dataset: { askcard: "gone" }, replaceChildren: () => { chat.scrollHeight = 1200; } };
-  const root = { querySelector: () => chat, querySelectorAll: () => [slot], addEventListener: () => undefined, removeEventListener: () => undefined };
+  const root = { ownerDocument: { defaultView: null }, querySelector: (s: string) => (s === ".at.thr" ? chat : null), querySelectorAll: (s: string) => (s === ".askwords" ? [] : [slot]), addEventListener: () => undefined, removeEventListener: () => undefined };
   const cards = createCards(root as unknown as HTMLElement, () => ({}) as never);
   cards.draw("th", [], "me", {});
   cards.stop();

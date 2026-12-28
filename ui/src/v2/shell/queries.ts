@@ -30,7 +30,7 @@ export type Queries = {
   /** The Spaces the person belongs to. Null: only the current one. */
   "shell.spaces": { in: void; out: SpaceRef[] | null };
   /** Search: agents, people, projects and places that match. Null: the shell searches its own projects and places. */
-  "shell.search": { in: { q: string }; out: Hit[] | null };
+  "shell.search": { in: { q: string }; out: HitList | null };
   /** Moved chats nobody has gone on with, by their name or by what was said in them. search.query does not have them. */
   "shell.search_old": { in: { q: string }; out: OldChat[] | null };
   /** where a task opens, or null when it is only its own words */
@@ -77,6 +77,9 @@ export type Queries = {
   "shell.dashboard": { in: void; out: { has: boolean } | null };
   /** The conversation that belongs to a project's channel. */
 };
+
+/** Search hits, with how many things the index has not read yet when it is still catching up after an import. */
+export type HitList = Hit[] & { reading?: number };
 
 export type Actions = {
   /** The one composer was used with nothing focused to take it. */

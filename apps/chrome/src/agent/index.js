@@ -382,6 +382,7 @@ export function createAgentControl(ext, o = {}) {
     if (method === "Page.loadEventFired") void sessions.redraw(tabId);
   });
   ext.tabs.onRemoved.addListener((/** @type {number} */ id) => {
+    tools.tabGone(id);
     void sessions.tabGone(id);
   });
 

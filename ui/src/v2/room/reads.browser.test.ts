@@ -1,4 +1,4 @@
-// Nobody is offered Allow while part of what they allow is out of sight: in a real browser, on a phone and on a computer, either all of the text stands before the button or "Show all" stands in its place.
+// Nobody can press Allow before all they allow has been in sight: in a real browser, on a phone and on a computer. A folded card offers "Show all" in its place; a long one scrolls inside, with the buttons in sight and Allow off until the end is reached.
 // @reads /ui/src/v2/room/room.css
 import test, { describe } from "node:test";
 import assert from "node:assert/strict";
@@ -10,7 +10,7 @@ test.after(closeBrowser);
 const PHONE = { width: 390, height: 844 };
 const SIZES = [PHONE, { width: 1000, height: 700 }, { width: 1440, height: 900 }];
 
-interface Card { yes: boolean; more: boolean; clipped: string[]; yesAfterText: boolean; yesInSight: boolean; endInSight: boolean; inRoom: boolean; boxInSight: boolean }
+interface Card { off: boolean; scrolls: boolean; yes: boolean; more: boolean; clipped: string[]; yesAfterText: boolean; yesInSight: boolean; endInSight: boolean; inRoom: boolean; boxInSight: boolean }
 
 /** What the card shows, measured: the boxes that hide part of their own text, and where the button stands. */
 const card = (s: Opened): Promise<Card> =>
@@ -21,12 +21,15 @@ const card = (s: Opened): Promise<Card> =>
     const texts = [...c.querySelectorAll<HTMLElement>(".ht, .plan, .dl, .hold")];
     const yes = c.querySelector<HTMLElement>('[data-act="answer"][data-answer="yes"]');
     const last = texts.reduce((n, e) => Math.max(n, e.getBoundingClientRect().bottom), 0);
+    const words = c.querySelector<HTMLElement>(".rm-ask.open .askwords") ?? c.querySelector<HTMLElement>(".askwords");
     return {
+      off: !!yes?.hidden,
+      scrolls: !!words && words.scrollHeight > words.clientHeight + 1,
       yes: !!yes,
       more: !!c.querySelector('[data-act="unfold"]'),
       clipped: texts.filter((e) => e.scrollHeight > e.clientHeight + 1).map((e) => e.className),
-      yesAfterText: !yes || yes.getBoundingClientRect().top >= last,
-      yesInSight: !!yes && inSight(yes),
+      yesAfterText: [...c.querySelectorAll<HTMLElement>(".prb button")].every((b) => b.hidden || !b.getClientRects().length || b.getBoundingClientRect().top >= (words?.getBoundingClientRect().bottom ?? last) - 1),
+      yesInSight: [...c.querySelectorAll<HTMLElement>('[data-answer="yes"], [data-readon]')].some((b) => !b.hidden && b.getClientRects().length > 0 && inSight(b)),
       endInSight: last <= Math.min(at.bottom, innerHeight) + 1,
       inRoom: at.top >= 0 && at.bottom <= innerHeight,
       boxInSight: document.querySelector("#rm-field")!.getBoundingClientRect().bottom <= innerHeight,
@@ -47,16 +50,19 @@ describe("every kind of request on every width", { concurrency: 4 }, () => {
         if (name === "long" || name === "longpage" || name === "copies") {
           assert.ok(first.more, "what is folded says so");
           await s.click('.askc [data-act="unfold"]');
-          await s.waitFor('.askc [data-answer="yes"]');
+          await s.waitFor('.askc .prb button.do:not([hidden]):not([data-act="unfold"])');
         }
         const open = await card(s);
         assert.deepEqual(open.clipped, []);
-        assert.ok(open.yesAfterText, "Allow stands after the text");
+        assert.ok(open.yesAfterText, "the buttons stand below the words");
         assert.ok(open.inRoom && open.boxInSight, "the card and the writing box stay on the screen");
-        if (name === "long") assert.ok(!open.yesInSight, "a card taller than the screen: Allow comes after its end");
-        await s.page.evaluate(() => { const c = document.querySelector<HTMLElement>(".rm-asks")!; c.scrollTop = c.scrollHeight; });
-        const end = await card(s);
-        assert.ok(end.yesInSight && end.endInSight, "scrolled to its end, Allow can be pressed");
+        assert.ok(open.yesInSight, "Allow, or Read to the end, and Deny stay in sight, however long the words are");
+        assert.equal(open.off, open.scrolls, "Allow is off exactly while words are still below");
+        if (name === "long") {
+          assert.ok(open.scrolls, "longer than the card: the words scroll inside it");
+          assert.equal(await s.page.evaluate(() => document.querySelector<HTMLButtonElement>('[data-answer="no"]')!.disabled), false, "Deny always works");
+        }
+        for (let i = 0; i < 40 && (await card(s)).off; i++) await s.click(".askc [data-readon]");
         await s.click('.askc [data-answer="yes"]');
         assert.deepEqual(s.errors(), []);
         await s.close();
@@ -70,9 +76,27 @@ test("a long request keeps its place when the chat is drawn again, and three at 
   // three wait, one is shown: the next one is moved to and read further down
   await s.click("#rm-asknext");
   await s.waitFor(".rm-ask:nth-child(3).open .hold");
-  await s.page.evaluate(() => { document.querySelector<HTMLElement>(".rm-asks")!.scrollTop = 40; });
+  const down = await s.page.evaluate(() => { const w = document.querySelector<HTMLElement>(".rm-ask.open .askwords")!; w.scrollTop = 20; return w.scrollTop; });
+  assert.ok(down > 0, "its words are longer than the card");
   await s.fill("#rm-field", "One moment");
-  assert.equal(await s.page.evaluate(() => document.querySelector<HTMLElement>(".rm-asks")!.scrollTop), 40);
+  assert.equal(await s.page.evaluate(() => document.querySelector<HTMLElement>(".rm-ask.open .askwords")!.scrollTop), down);
+  assert.deepEqual(s.errors(), []);
+  await s.close();
+});
+
+test("pressing Allow twice does not answer the next request, which has only just slid into view", async () => {
+  const s = await openSurface("room", { view: "room", id: "c:th_hold_three", size: { width: 1440, height: 1300 } });
+  await s.waitFor(".rm-asknav");
+  const answers = async (): Promise<number> => (await s.calls()).filter((c) => JSON.stringify(c).includes('"room.answer"')).length;
+  const yes = '.rm-ask.open .prb button.do:not([hidden])[data-answer="yes"]';
+  await s.click(yes);
+  await s.page.waitForFunction(() => document.querySelector(".rm-asknav .n")?.textContent === "1 of 2");
+  await s.advance(400);
+  await s.click(yes);
+  assert.equal(await answers(), 1, "the second press said nothing");
+  await s.advance(600);
+  await s.click(yes);
+  assert.equal(await answers(), 2, "after a moment it answers as before");
   assert.deepEqual(s.errors(), []);
   await s.close();
 });

@@ -15,6 +15,7 @@ import { clockOf } from "./clock.ts";
 import { aiFromProviders, applyOverlay, emptySettings } from "./overlay.ts";
 import { refused } from "./refused.ts";
 import { mayShareKey, whoUnsaid, type MayShare } from "../key-who.ts";
+import { plainLine, safeHttps } from "./signin-say.ts";
 import { dayWord, deviceZone, partsIn } from "../../../../lib/zones.ts";
 void makeSettingsLoad;
 const P = (d: Dyn, w = 1.6) => `<svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
@@ -88,7 +89,7 @@ S.focus = null; S.asks = ASKS.slice(); S.invN = 0;
 const fmtAt = (at: number): string => { const z = deviceZone(), p = partsIn(at, z); return dayWord(at, clock.now(), z) + ' ' + String(p.hour).padStart(2, '0') + ':' + String(p.minute).padStart(2, '0'); };
 const hhmm = (at = clock.now()) => { const p = partsIn(at, deviceZone()); return String(p.hour).padStart(2, "0") + ":" + String(p.minute).padStart(2, "0"); };
 S.nt = { away: false, since: '', hint: false, custom: [], on: [true, true, true, true, true] };
-S.ai = { order: D.ai.order, accts: D.ai.accts, add: false, prov: null, key: '', addr: '', note: null, conf: null, models: false, may, who: null };
+S.ai = { order: D.ai.order, accts: D.ai.accts, add: false, prov: null, key: '', addr: '', naddr: '', note: null, conf: null, models: false, may, who: null, rep: null, nkey: '', ren: null, renVal: '', sign: null };
 S.x = { pend: 'ask', toolSel: null, gone: {}, ghOpen: false, keysOpen: false, keyForm: false, keyName: '', keyNew: null, keyRev: null, keyGone: {}, keys: D.keys, kb: false, copy: null, rm: null, rmDone: {}, teams: D.teams, teamOpen: null, teamForm: false, teamName: '', ex: null, exp: {}, lic: { open: false, code: '', err: '', busy: false } };
 const tokens = (o: Dyn) => (o.start || []).map(String);
 const tok = (t: Dyn, k: Dyn) => { const a = t.find((x: Dyn) => x === k || x.startsWith(k + '=')); return a == null ? null : (a.includes('=') ? a.slice(k.length + 1) : true); };
@@ -242,7 +243,7 @@ const people = makePeople({ ask, act: (a: string, i: unknown) => ctx.data.act(a,
   tell: (a: Dyn) => { if (opts.onAction) opts.onAction(a); }, reload: () => { void roles.load(); void teams.load(); }, nonce: idem, space: () => SPACE, L: (t: string, cls?: string) => L(t, cls), pw: (...x: Dyn[]) => pw(x[0], x[1], x[2], x[3]), btn: (...x: Dyn[]) => btn(x[0], x[1], x[2], x[3]), inp: (...x: Dyn[]) => inp(x[0], x[1], x[2]), fmtAt, PEOPLE });
 const roles = makeRoles({ ask, act: (a: string, i: unknown) => ctx.data.act(a, i), redraw: () => { if (!gone && cur) render(cur.el, cur.opts); }, nonce: idem, L: (t: string, cls?: string) => L(t, cls), pw: (...x: Dyn[]) => pw(x[0], x[1], x[2], x[3]), btn: (...x: Dyn[]) => btn(x[0], x[1], x[2], x[3]), inp: (...x: Dyn[]) => inp(x[0], x[1], x[2]) });
 const teams = makeTeams({ ask, act: (a: string, i: unknown) => ctx.data.act(a, i), redraw: () => { if (!gone && cur) render(cur.el, cur.opts); }, nonce: idem, L: (t: string, cls?: string) => L(t, cls), pw: (...x: Dyn[]) => pw(x[0], x[1], x[2], x[3]), btn: (...x: Dyn[]) => btn(x[0], x[1], x[2], x[3]), inp: (...x: Dyn[]) => inp(x[0], x[1], x[2]) });
-const { pServers, addBody, setupBlock, exportBlock, pStorage, addTBody, INTLINE, FIRST, undoW, ordered, toolsBlock, githubBlock, keysBlock, pIntegrations, policyBlock, GRIP, addAcct, moveFirst, ntPanel, pAI, rmBlock, teamsBlock, pMembers, pPerms, pShort, interpret, PAGES } = makePartsPages({ people, roles, teams, oldLine, lacks, AGENTS: (D as Dyn).AGENTS, AIREAD: (D as Dyn).AIREAD, SPACE, LICENSE, ME, MEID, TOOLS, clock, fmtAt, LONG_PROJECTS, AG, AGROLE, AIPROV, DEF, DIAL, I, INTEG, L, MCPS, MENUS, NAME, NT_RULES, ORDER, P, PART, PARTNAME, PEOPLE, POL, PROVIDERS, REPOS, RMDATA, ROLES, ROLEVAL, S, SAMPLE, SETUP_LINES, SIZES, VAULT_KEYS, btn, cancelW, face, inp, joinAnd, list, meter, mword, on, pw, setAwayFromSettings, svr, ticks });
+const { pServers, addBody, setupBlock, exportBlock, pStorage, addTBody, INTLINE, FIRST, undoW, ordered, toolsBlock, githubBlock, keysBlock, pIntegrations, policyBlock, GRIP, addAcct, moveFirst, ntPanel, pAI, rmBlock, teamsBlock, pMembers, pPerms, pShort, interpret, PAGES } = makePartsPages({ people, roles, teams, oldLine, lacks, AGENTS: (D as Dyn).AGENTS, AGENT_NAMES: (D as Dyn).AGENT_NAMES, CHAT_NAMES: (D as Dyn).CHAT_NAMES, AIREAD: (D as Dyn).AIREAD, SPACE, LICENSE, ME, MEID, TOOLS, clock, fmtAt, LONG_PROJECTS, AG, AGROLE, AIPROV, DEF, DIAL, I, INTEG, L, MCPS, MENUS, NAME, NT_RULES, ORDER, P, PART, PARTNAME, PEOPLE, POL, PROVIDERS, REPOS, RMDATA, ROLES, ROLEVAL, S, SAMPLE, SETUP_LINES, SIZES, VAULT_KEYS, btn, cancelW, face, inp, joinAnd, list, meter, mword, on, pw, setAwayFromSettings, svr, ticks });
 const { reveal, ICONS, iconize } = makePartsIcons({ P });
 const lastKey = { v: '' };
 {
@@ -254,6 +255,38 @@ const lastKey = { v: '' };
   if (S.part) reveal(el);
   const O = () => opts, R = () => { cur = { el, opts: O() }; render(el, O()); };
   const arm = (key: Dyn) => { S.x.exp[key] = false; if (!still()) later(() => { S.x.exp[key] = true; if (cur && cur.el === el) R(); }, 30000); };
+  const refreshAi = (v: Dyn): void => { const ai = aiFromProviders(v ? cleanDeep(v) : null); if (ai) { S.ai.order = ai.order; S.ai.accts = ai.accts; } };
+  /** One look at the sign-in started from an account row; the app's own check says waiting, done or why not. A pasted code goes with it. */
+  const pollAgain = (sh: Dyn, now?: boolean) => {
+    const go = () => {
+      if (S.ai.sign !== sh || !sh.flow) return;
+      ctx.data.get('sys.sign-in.check', { flowId: sh.flow.flowId, ...(sh.code ? { code: sh.code } : {}) }).then((r: Dyn) => {
+        if (S.ai.sign !== sh) return;
+        if (r && r.state === 'done') {
+          const n = S.ai.accts[sh.id]?.n;
+          S.ai.sign = null; sh.code = '';
+          ctx.data.get('settings.providers').then((v: Dyn) => { refreshAi(v); S.ai.note = n ? `Signed in to ${n} again.` : 'Signed in.'; R(); }).catch(failed);
+          return;
+        }
+        pollAgain(sh);
+      }).catch((e: Dyn) => { if (S.ai.sign !== sh) return; if (e && e.code === 'validation.precondition_failed') { pollAgain(sh); return; } sh.err = plainLine(e); R(); });
+    };
+    if (now) go(); else later(go, 3000);
+  };
+  /** Start a sign-in from the AI accounts page; the existing check finishes it and refreshes the list. */
+  const beginSign = (provider: Dyn, id: Dyn) => {
+    const sh: Dyn = S.ai.sign = { id, href: null, flow: null, code: '', err: '' };
+    S.ai.rep = null; S.ai.ren = null; S.ai.add = false; S.ai.prov = null; R();
+    if (SAMPLE) { sh.err = 'Signing in from here does not work.'; R(); return; }
+    ctx.data.act('sys.sign-in', { provider, idempotencyKey: 'again-' + (id || 'add') + '-' + clock.now() }).then((f: Dyn) => {
+      if (S.ai.sign !== sh) return;
+      if (!f || typeof f !== 'object' || !f.flowId) { sh.err = 'Could not start the sign-in.'; R(); return; }
+      sh.href = safeHttps(f.url);
+      sh.flow = { flowId: String(f.flowId), userCode: typeof f.userCode === 'string' ? f.userCode : '', needsCode: f.needsCode === true };
+      R();
+      if (!sh.flow.needsCode) pollAgain(sh);
+    }).catch((e: Dyn) => { if (S.ai.sign !== sh) return; sh.err = plainLine(e); R(); });
+  };
   const X = (n: Dyn, b: Dyn, o: Dyn) => {
     const x = S.x, id = b.dataset.id;
     if (n === 'tool') x.toolSel = x.toolSel === id ? null : id;
@@ -365,13 +398,70 @@ const lastKey = { v: '' };
     else if (a === 'aishare') shareOrTakeBack(id, S.ai.accts[id].shared !== true).then((said) => ctx.data.get('settings.providers').then((v: Dyn) => {
       const ai = aiFromProviders(v ? cleanDeep(v) : null); if (ai) { S.ai.order = ai.order; S.ai.accts = ai.accts; } S.ai.note = said || null; R();
     })).catch(failed);
-    else if (a === 'aisign') { const prov = S.ai.prov; S.ai.key = ''; S.ai.add = false; S.ai.prov = null; R(); ctx.onOpen({ kind: 'sys', id: 'ai', view: 'signin=' + (prov === 'Anthropic' ? 'claude' : 'chatgpt') }); }
+    else if (a === 'aireplace') { if (!S.ai.accts[id]) return; S.ai.rep = id; S.ai.nkey = ''; S.ai.naddr = ''; S.ai.needKey = false; S.ai.ren = null; S.ai.sign = null; R(); }
+    else if (a === 'aireplacex') { S.ai.rep = null; S.ai.nkey = ''; S.ai.naddr = ''; S.ai.needKey = false; R(); }
+    else if (a === 'aireplacego') {
+      const x = S.ai.accts[id]; if (!x) return;
+      const isAddr = x.repair === 'address', raw = String(isAddr ? S.ai.naddr : S.ai.nkey || '').trim();
+      if (!raw) return;
+      if (isAddr && !/^https?:\/\/\S+$/i.test(raw)) { S.ai.note = 'Enter an address that starts with http:// or https://.'; R(); return; }
+      const again = isAddr ? String(S.ai.nkey || '').trim() : '';
+      S.ai.rep = null; S.ai.nkey = ''; S.ai.naddr = '';
+      const what = isAddr ? 'address' : 'key';
+      const saved = (note: string): void => { ctx.data.get('settings.providers').then((pv: Dyn) => { refreshAi(pv); S.ai.note = note; R(); }).catch(() => { S.ai.note = note; R(); }); };
+      if (x.spaceKey === true) {
+        ctx.data.act('settings.replace-space-key', { providerKey: x.providerKey, key: raw, idempotencyKey: idem() }).then(
+          () => saved(`Replaced the key of ${x.n}.`),
+          (e: Dyn) => { S.ai.note = refused(`The key of ${x.n} was not replaced.`, e); R(); },
+        );
+      } else {
+        const act = isAddr ? 'settings.replace-account-address' : 'settings.replace-account-key';
+        const input = isAddr ? { providerId: id, itemId: x.itemId, address: raw, ...(again ? { key: again } : {}) } : { providerId: id, itemId: x.itemId, key: raw };
+        ctx.data.act(act, input).then(
+          () => {
+            const unchecked = (): void => saved(`The ${what} of ${x.n} was saved, but it could not be checked.`);
+            ctx.data.get('settings.test-account', { providerId: id }).then((v: Dyn) => {
+              const t = v && typeof v === 'object' ? v as Dyn : null;
+              if (t && t.ok === true) { saved(`Replaced the ${what} of ${x.n}.`); return; }
+              if (t && t.ok === false && typeof t.detail === 'string' && !/^Couldn.t check/.test(t.detail)) {
+                saved(isAddr ? `The address of ${x.n} did not answer.` : `The key of ${x.n} was refused.`); return;
+              }
+              unchecked();
+            }).catch(unchecked);
+          },
+          (e: Dyn) => { S.ai.note = refused(`The ${what} of ${x.n} was not replaced.`, e); if (isAddr) { S.ai.rep = id; S.ai.naddr = raw; S.ai.needKey = true; } R(); },
+        );
+      }
+    }
+    else if (a === 'airename') { if (!S.ai.accts[id]) return; S.ai.ren = id; S.ai.renVal = S.ai.accts[id].n; S.ai.rep = null; S.ai.sign = null; R(); }
+    else if (a === 'airenamex') { S.ai.ren = null; S.ai.renVal = ''; R(); }
+    else if (a === 'airenamego') {
+      const x = S.ai.accts[id], was = x ? x.n : '', next = String(S.ai.renVal || '').trim();
+      if (!x || !next || next === was) { S.ai.ren = null; S.ai.renVal = ''; R(); return; }
+      S.ai.ren = null; S.ai.renVal = '';
+      const renAct = x.spaceKey === true ? 'settings.rename-space-key' : 'settings.rename-account';
+      const renInput = x.spaceKey === true ? { name: next } : { providerId: id, itemId: x.itemId, name: next };
+      ctx.data.act(renAct, renInput).then(() => ctx.data.get('settings.providers').then((pv: Dyn) => {
+        refreshAi(pv); S.ai.note = `Renamed ${was} to ${next}.`; R();
+      })).catch((e: Dyn) => { S.ai.note = refused(`${was} was not renamed.`, e); R(); });
+    }
+    else if (a === 'aiagain') {
+      const x = S.ai.accts[id]; if (!x) return;
+      beginSign(x.providerKey, id);
+    }
+    else if (a === 'aisignx') { S.ai.sign = null; R(); }
+    else if (a === 'aisigncode') { const sh = S.ai.sign; if (!sh || !sh.flow) return; pollAgain(sh, true); }
+    else if (a === 'aisign') { const prov = S.ai.prov; S.ai.key = ''; S.ai.add = false; S.ai.prov = null; R(); if (prov) beginSign(prov, ''); }
     else if (a === 'aiaddgo') {
-      const p = AIPROV.find((x: Dyn) => x.n === S.ai.prov); if (!S.ai.key.trim() || (p && p.addr && !S.ai.addr.trim()) || (!p?.addr && whoUnsaid(S.ai.may, S.ai.who))) return;
-      const act = !p?.addr && S.ai.may.ask && S.ai.who === 'everyone' ? 'settings.ai-key-everyone' : 'settings.ai-key';
+      const p = AIPROV.find((x: Dyn) => x.n === S.ai.prov);
+      const isLocal = p?.local === true, isCustom = p?.addr === true && !isLocal;
+      if (!p || (p.addr && !S.ai.addr.trim()) || (!isLocal && !S.ai.key.trim()) || (!p.addr && whoUnsaid(S.ai.may, S.ai.who))) return;
+      const act = isLocal ? 'settings.ai-local' : isCustom ? 'settings.ai-custom' : !p.addr && S.ai.may.ask && S.ai.who === 'everyone' ? 'settings.ai-key-everyone' : 'settings.ai-key';
       const prov = S.ai.prov, key = S.ai.key, addr = S.ai.addr; S.ai.key = ''; S.ai.addr = ''; S.ai.who = null;
+      const customName = /^https?:\/\/([^/:?#]+)/i.exec(addr.trim())?.[1] ?? 'Compatible endpoint';
+      const addInput = isLocal ? { address: addr, idempotencyKey: idem() } : isCustom ? { name: customName, address: addr, key, idempotencyKey: idem() } : { provider: prov, key, address: addr, idempotencyKey: idem() };
       // the key goes once to the door; the account row comes from what the product answers, and is made here only when nothing answers (the sample)
-      ctx.data.act(act, { provider: prov, key, address: addr, idempotencyKey: idem() }).then(() => ctx.data.get('settings.providers')).then((v: Dyn) => {
+      ctx.data.act(act, addInput).then(() => ctx.data.get('settings.providers')).then((v: Dyn) => {
         const ai = aiFromProviders(v ? cleanDeep(v) : null);
         if (ai) { S.ai.order = ai.order; S.ai.accts = ai.accts; S.ai.add = false; S.ai.prov = null; S.ai.note = 'Added.'; } else if (SAMPLE) { S.ai.key = key; addAcct(prov); } else { S.ai.add = false; S.ai.prov = null; S.ai.note = 'Added.'; }
         R(); emit(o, { type: 'added', id: 'ai' });
@@ -379,8 +469,13 @@ const lastKey = { v: '' };
     }
     else if (a === 'airm') { S.ai.conf = id; R(); }
     else if (a === 'aiconfx') { S.ai.conf = null; R(); }
-    else if (a === 'airmgo') { const n = S.ai.accts[id].n; S.ai.conf = null; R(); ctx.data.act('settings.remove-account', { providerId: id }).then(() => { S.ai.order = S.ai.order.filter((x: Dyn) => x !== id); S.ai.note = `Removed ${n}.`; R(); emit(o, { type: 'removed', id }); }).catch((e) => { S.ai.note = refused(`${n} was not removed.`, e); R(); }); }
-    else if (a === 'allacc') { if (o.onOpen) o.onOpen({ kind: 'sys', id: 'ai' }); }
+    else if (a === 'airmgo') {
+      const x = S.ai.accts[id], n = x.n; S.ai.conf = null; R();
+      const act = x.spaceKey === true ? 'settings.remove-space-key' : 'settings.remove-account';
+      const input = x.spaceKey === true ? {} : { providerId: id };
+      ctx.data.act(act, input).then(() => { S.ai.order = S.ai.order.filter((y: Dyn) => y !== id); S.ai.note = `Removed ${n}.`; R(); emit(o, { type: 'removed', id }); }).catch((e) => { S.ai.note = refused(`${n} was not removed.`, e); R(); });
+    }
+    else if (a === 'allacc') { if (o.onOpen) o.onOpen({ kind: 'settings', id: 'ai' }); }
     else if (a === 'tg') { S.tg[b.dataset.k] = !S.tg[b.dataset.k]; R(); emit(o, { type: 'set', id: b.dataset.k, value: S.tg[b.dataset.k] }); }
     else if (a === 'inv') { S.inv = !S.inv; R(); }
     else if (a === 'sendinv') { S.inv = false; S.invN = (S.invN || 0) + 1; R(); emit(o, { type: 'invited' }); }
@@ -415,7 +510,7 @@ const lastKey = { v: '' };
     const k = e.target.dataset && e.target.dataset.in; if (!k) return;
     const v = e.target.value;
     if (k === 'q') { S.q = v; S.say = false; const m = el.querySelector('.vg-fieldwrap'); const pos = e.target.selectionStart; R(); const i = el.querySelector('[data-in=q]'); if (i) { i.focus(); i.setSelectionRange(pos, pos); } }
-    else if (k === 'tmmail') people.input(k, v); else if (k === 'rlname') roles.input(k, v); else if (k === 'tgname') teams.input(k, v); else if (k === 'aikey') S.ai.key = v; else if (k === 'aiaddr') S.ai.addr = v;
+    else if (k === 'tmmail') people.input(k, v); else if (k === 'rlname') roles.input(k, v); else if (k === 'tgname') teams.input(k, v); else if (k === 'aikey') S.ai.key = v; else if (k === 'aiaddr') S.ai.addr = v; else if (k === 'ainewkey') S.ai.nkey = v; else if (k === 'ainewaddr') S.ai.naddr = v; else if (k === 'ainame') S.ai.renVal = v; else if (k === 'signcode') { if (S.ai.sign) S.ai.sign.code = v; }
     else if (k === 'liccode') S.x.lic.code = v; else if (k === 'keyname') S.x.keyName = v; else if (k === 'teamname') S.x.teamName = v; else if (k === 'rentaddr') S.rent.addr = v; else if (k === 'bname') S.bucket.name = v; else if (k === 'netf') S.netf = v;
     else if (k === 'integq') { S.integQ = v; const h = el.querySelector('[data-hint]'); if (h) { const q = v.trim(); h.textContent = !q ? 'Vyre finds it, asks for what it needs, and tests it.' : /^sk-|^[a-z0-9_-]{24,}$/i.test(q) ? 'This looks like a key. Vyre will work out whose it is and what it is for.' : `Vyre will look for ${q} and connect it.`; } }
   });
@@ -444,12 +539,24 @@ api = {
   hint: () => (S.nt && S.nt.hint ? 'Say what is urgent, like anything from Tidewater' : 'Ask or change Settings'),
   closePart: () => el.querySelector('[data-a="closepart"]')?.click(),
   // the page the address names ("" for the list); it says nothing back, the address already has it
-  part: (id: string) => { const next = Object.hasOwn(PAGE_NAME, id) ? id : null; if (next === (S.part || null)) return; S.part = next; S.page = next || 'home'; S.menu = null; S.conf = null; render(el, opts); if (next) reveal(el); },
+  part: (id: string) => {
+    const known = Object.hasOwn(PAGE_NAME, id);
+    const next = known ? id : id ? 'ai' : null;
+    const row = !known && id && S.ai && S.ai.accts && Object.hasOwn(S.ai.accts, id) ? id : null;
+    const pageSame = next === (S.part || null);
+    const rowSame = !row || !!S.open['acc-' + row];
+    /* the page or list a plain id names closes any account row that was open */
+    const rows = !row && id ? Object.keys(S.open).filter((k) => k.startsWith('acc-') && S.open[k]) : [];
+    for (const k of rows) S.open[k] = false;
+    if (pageSame && rowSame && !rows.length) return;
+    if (row) { S.open['acc-' + row] = true; S.ai.conf = null; S.ai.ren = null; S.ai.renVal = ''; S.ai.rep = null; S.ai.nkey = ''; S.ai.sign = null; }
+    S.part = next; S.page = next || 'home'; S.menu = null; S.conf = null; render(el, opts); if (next) reveal(el);
+  },
   setAway: (on: Dyn, since: Dyn) => { S.nt.away = !!on; S.nt.since = on ? (since || S.nt.since || hhmm()) : ''; render(el, opts); },
 };
   };
-  Promise.all([ask('settings.load'), ask('settings.providers'), ask('settings.people'), ask('settings.roles'), ask('settings.checkpoint'), ask('settings.projects'), ask('session.me'), ask('settings.tools'), ask('settings.license'), ask('session.space'), ask('settings.agents'), ask('settings.away'), mayShareKey(ctx.data, 'settings.may-share')]).then(([load, providers, people, roles, checkpoint, projects, me, tools, license, space, agents, away, may]) => {
-    if (!gone) run(applyOverlay(cleanDeep(load ?? emptySettings()), cleanDeep({ me, providers, people, roles, checkpoint, projects, tools, license, space, agents, away })), may);
+  Promise.all([ask('settings.load'), ask('settings.providers'), ask('settings.people'), ask('settings.roles'), ask('settings.checkpoint'), ask('settings.projects'), ask('session.me'), ask('settings.tools'), ask('settings.license'), ask('session.space'), ask('settings.agents'), ask('settings.away'), ask('settings.chats'), mayShareKey(ctx.data, 'settings.may-share')]).then(([load, providers, people, roles, checkpoint, projects, me, tools, license, space, agents, away, chats, may]) => {
+    if (!gone) run(applyOverlay(cleanDeep(load ?? emptySettings()), cleanDeep({ me, providers, people, roles, checkpoint, projects, tools, license, space, agents, away, chats })), may);
     if (!gone && api && ctx.id) api.part(ctx.id);
   });
   return { way: (id) => { if (!id && api) api.closePart(); }, update(c) { ctx = { ...ctx, ...c } as SurfaceCtx; sync(); if (api) { api.update(); if (typeof c.id === 'string') api.part(c.id); } }, say: (t) => !!api && api.say(t), hint: () => (api ? api.hint() : 'Ask or change Settings'), unmount() { gone = true; ac.abort(); el.innerHTML = ''; el.classList.remove('v2', 'v2-settings'); } };

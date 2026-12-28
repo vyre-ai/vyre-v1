@@ -72,7 +72,7 @@ test("a new company with only a Claude or ChatGPT plan can sign in from the firs
   press(el, "send"); await flush();
   assert.ok(words(el).includes("Sign in with Claude or ChatGPT"), "the plan sign-in is offered beside the key");
   press(el, "aiplan"); await flush();
-  assert.deepEqual(opens, [{ kind: "ai" }], "the AI accounts page opens, where the sign-in is");
+  assert.deepEqual(opens, [{ kind: "settings", id: "ai" }], "the AI accounts page opens, where the sign-in is");
   assert.equal((actions as Dyn[]).find((a) => a.type === "keep-goal")?.goal, "Keep the customer list tidy");
 });
 

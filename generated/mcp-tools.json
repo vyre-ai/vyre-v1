@@ -14462,7 +14462,7 @@
       ],
       "cap": "computers.chrome.screenshot",
       "deferred": false,
-      "description": "Screenshot of the tab or an element, saved in the agent folder",
+      "description": "Screenshot of the tab or element",
       "effects": "read",
       "inputSchema": {
         "properties": {
@@ -14472,6 +14472,9 @@
             ],
             "pattern": "^cmt_[a-z0-9]+$",
             "type": "string"
+          },
+          "fromPx": {
+            "type": "integer"
           },
           "fullPage": {
             "type": "boolean"
@@ -14642,6 +14645,58 @@
         "type": "object"
       },
       "name": "chrome_send_pay",
+      "planMode": "blocked",
+      "toolset": "computer",
+      "v": 1
+    },
+    {
+      "blocks": [],
+      "cap": "computers.chrome.size",
+      "deferred": false,
+      "description": "Set one tab's page width, height and zoom (width and height 200 to 4000, zoom 25 to 500 percent), or reset it to the default size",
+      "effects": "write",
+      "inputSchema": {
+        "properties": {
+          "computerId": {
+            "examples": [
+              "cmt_a1b2c3"
+            ],
+            "pattern": "^cmt_[a-z0-9]+$",
+            "type": "string"
+          },
+          "height": {
+            "description": "Page height in logical pixels",
+            "maximum": 4000,
+            "minimum": 200,
+            "type": "integer"
+          },
+          "inMyChrome": {
+            "description": "Their own Chrome; only if they asked this turn",
+            "type": "boolean"
+          },
+          "reset": {
+            "description": "Go back to the default width, height and 100% zoom",
+            "type": "boolean"
+          },
+          "tabId": {
+            "type": "string"
+          },
+          "width": {
+            "description": "Page width in logical pixels",
+            "maximum": 4000,
+            "minimum": 200,
+            "type": "integer"
+          },
+          "zoom": {
+            "description": "Zoom percent",
+            "maximum": 500,
+            "minimum": 25,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "name": "chrome_size",
       "planMode": "blocked",
       "toolset": "computer",
       "v": 1
@@ -66019,6 +66074,59 @@
       "name": "state_set",
       "planMode": "blocked",
       "toolset": "meta",
+      "v": 1
+    },
+    {
+      "blocks": [],
+      "cap": "engine.steps.keep",
+      "deferred": false,
+      "description": "Keep your list of steps of what the person asked, whole each time. A step left open starts you again when your answer ends, a waiting one does not. An empty list takes it away",
+      "effects": "write",
+      "inputSchema": {
+        "properties": {
+          "steps": {
+            "items": {
+              "properties": {
+                "state": {
+                  "enum": [
+                    "open",
+                    "done",
+                    "waiting"
+                  ],
+                  "type": "string"
+                },
+                "text": {
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "text",
+                "state"
+              ],
+              "type": "object"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "threadId": {
+            "examples": [
+              "thr_a1b2c3"
+            ],
+            "pattern": "^thr_[a-z0-9]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "threadId",
+          "steps"
+        ],
+        "type": "object"
+      },
+      "name": "steps_keep",
+      "planMode": "allowed",
+      "toolset": "chats",
       "v": 1
     },
     {

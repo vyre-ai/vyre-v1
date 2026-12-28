@@ -1881,7 +1881,7 @@
     {
       "deferred": false,
       "name": "chrome_screenshot",
-      "summary": "Screenshot of the tab or an element, saved in the agent folder",
+      "summary": "Screenshot of the tab or element",
       "toolset": "computer"
     },
     {
@@ -1906,6 +1906,12 @@
       "deferred": true,
       "name": "chrome_send_pay",
       "summary": "Release a held payment in your own Chrome: the person approves it first (Gate, the pay act)",
+      "toolset": "computer"
+    },
+    {
+      "deferred": false,
+      "name": "chrome_size",
+      "summary": "Set one tab's page width, height and zoom (width and height 200 to 4000, zoom 25 to 500 percent), or reset it to the default size",
       "toolset": "computer"
     },
     {
@@ -9635,6 +9641,12 @@
       "name": "state_set",
       "summary": "Mark a thing done or open, star, follow or leave, Alert me on replies, mute, or pin (`pin: {}` last among my pins of this kind, `{ after: null }` first, `{ after: thing }` below that pin, `pin: null` off). Give at least one",
       "toolset": "meta"
+    },
+    {
+      "deferred": false,
+      "name": "steps_keep",
+      "summary": "Keep your list of steps of what the person asked, whole each time. A step left open starts you again when your answer ends, a waiting one does not. An empty list takes it away",
+      "toolset": "chats"
     },
     {
       "deferred": false,

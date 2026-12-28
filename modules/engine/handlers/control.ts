@@ -5,6 +5,7 @@
 // with the mode, model and engine this module saved for its agents. Events are the manifest's, with the caller as `by`.
 import { recallPick, rememberPick } from "../last-pick.ts";
 import { stopBackground } from "../background.ts";
+import { dropSteps } from "../keep-on.ts";
 import { moveCommands } from "../../../agent/src/tools/left-running.ts";
 import { probePick } from "./extra/models.ts";
 import { ensureExtra } from "./extra/schema.ts";
@@ -348,6 +349,8 @@ async function stopWith(
   const own = ctx.principal.kind === "agent" && ctx.actingFor === undefined ? await ownsHelper(ctx, threadId) : false;
   const { none, ownOnly, ...reach } = stopReach(ctx, o.agentId, o.all, o.anyAgent === true, own);
   if (none) return { stopped: 0 }; // the same answer as nothing running
+  // before the engine is told, so nothing looks at an open step between the two
+  if (!o.reason) dropSteps(ctx.db, threadId, { ...((ownOnly ?? reach.agentId) === undefined ? {} : { agentId: ownOnly ?? reach.agentId }), ...(reach.askedBy === undefined ? {} : { person: reach.askedBy }) });
   const r = await engine.stop(threadId, {
     ...reach,
     ...(o.reason ? {} : { by: stopperOf(ctx) }), // an app stopping its turns for an update is the system's

@@ -29,19 +29,28 @@ function button(key: string, to: string, label: string, name: string): VNode {
   return h("button", { cls: "rm-askgo", act: "askopen", data: { id: to }, attrs: { type: "button", id: "rm-ask" + key, "aria-label": label } }, icon(name));
 }
 
+/** The arrows and "1 of 3" over the request in view; the phone draws the same one (card.ts). `more` is what a screen adds after them. */
+export function askNav(ids: string[], at: number, ...more: VNode[]): VNode {
+  const step = (by: number): string => ids[(at + by + ids.length) % ids.length]!;
+  return h(
+    "div",
+    { cls: "rm-asknav" },
+    button("prev", step(-1), "Previous request", "prev"),
+    h("span", { cls: "n", attrs: { "aria-live": "polite" } }, `${at + 1} of ${ids.length}`),
+    button("next", step(1), "Next request", "next"),
+    ...more,
+  );
+}
+
 /** Every card stays in the page, only out of sight: what was typed into one is still there when it comes back. */
 export function askCards(s: RoomState, asks: Ask[]): VNode[] {
   if (asks.length < 2) return asks.map((a) => askView(s, a));
   const { at, shut } = place(s.openAsk, asks);
   const cards = asks.map((a) => askView(s, a));
   const id = asks[at]!.id;
-  const step = (by: number): string => asks[(at + by + asks.length) % asks.length]!.id;
-  const nav = h(
-    "div",
-    { cls: "rm-asknav" },
-    button("prev", step(-1), "Previous request", "prev"),
-    h("span", { cls: "n", attrs: { "aria-live": "polite" } }, `${at + 1} of ${asks.length}`),
-    button("next", step(1), "Next request", "next"),
+  const nav = askNav(
+    asks.map((a) => a.id),
+    at,
     h("span", { cls: "t" }, shut ? titleOf(cards[at]!) : ""),
     button("fold", shut ? id : "shut:" + id, shut ? "Show the request" : "Fold the request away", shut ? "up1" : "down"),
   );

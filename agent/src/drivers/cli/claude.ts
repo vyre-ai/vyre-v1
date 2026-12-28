@@ -19,6 +19,7 @@ import { builtinNames } from "../../tools/builtins.ts";
 import { testLines } from "./test-lines.ts";
 import { arr, num, obj, parseLine, str } from "./json.ts";
 import { toolDetail } from "./detail.ts";
+import { canonical, shortHash } from "../../tools/fill.ts";
 import { classifyCli } from "./errors.ts";
 import { redact } from "../../transcript/sanitize.ts";
 import { claudeSettings } from "./hooks-config.ts";
@@ -115,7 +116,7 @@ export function createClaudeDecoder(tick: () => number = () => realClock.monoton
   /** The calls that start a subagent (Agent, Task): their result is the subagent's answer, and the lines that carry them as `parent` are the subagent's own work. */
   const subagents = new Set<string>();
   /** What each call of this process is (its tool, what it touches, and whether the model asked for it to run in the background): kept across turns, because a background task ends in a later one. */
-  const calls = new Map<string, { name: string; background: boolean; detail: string }>();
+  const calls = new Map<string, { name: string; background: boolean; detail: string; mark: string }>();
   /** The engine's id for a background task, and the call that started it (and back): a later line names one or the other. */
   const taskCall = new Map<string, string>();
   const perMessage = new Map<string, Tally>();
@@ -293,6 +294,7 @@ export function createClaudeDecoder(tick: () => number = () => realClock.monoton
           name: str(b["name"]),
           background: obj(b["input"])?.["run_in_background"] === true,
           detail,
+          mark: shortHash(canonical(b["input"])),
         });
         if (detail !== "")
           out.push({ type: "tool", phase: "input", id: str(b["id"]), detail, ...(parent !== "" ? { parent } : {}) });
@@ -332,17 +334,20 @@ export function createClaudeDecoder(tick: () => number = () => realClock.monoton
             id: str(b["tool_use_id"]),
             ok: true,
             launched: true,
+            ...(c ? { mark: c.mark } : {}),
             ...(c?.name ? { name: c.name } : {}),
             ...(c?.detail ? { detail: c.detail } : {}),
             ...(parent !== "" ? { parent } : {}),
           });
           continue;
         }
+        const mark = calls.get(str(b["tool_use_id"]))?.mark;
         out.push({
           type: "tool",
           phase: "result",
           id: str(b["tool_use_id"]),
           ok: b["is_error"] !== true,
+          ...(mark ? { mark } : {}),
           ...(tail(b["content"]) !== "" ? { output: tail(b["content"]) } : {}),
           ...(parent !== "" ? { parent } : {}),
           ...(subagents.has(str(b["tool_use_id"])) && answer(b["content"]) !== ""

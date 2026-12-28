@@ -191,3 +191,17 @@ test("the work of a turn is one list in the order it happened: thinking, steps a
   say({ type: "began", began: 3 });
   assert.equal((now as LiveNow | null)?.began, 3);
 });
+
+test("what a person writes for one agent is not put into another agent's work", () => {
+  let now: LiveNow | null = null;
+  const live = createLive((id) => id, (l) => (now = l), () => Promise.resolve(), () => 0, (id) => (id === "usr_1" ? "Ana" : ""), (m, by) => (m.calls?.length ? m.calls.includes(by) : by === "agt_dex"));
+  const say = (turnId: string, agentId: string, f: Record<string, unknown>): void => live.frame({ turnId, agentId, ...f }, "th_1");
+  say("tu_1", "agt_dex", { type: "start" });
+  say("tu_2", "agt_nova", { type: "start" });
+  say("tu_1", "agt_dex", { type: "step", steps: [{ name: "Read", say: "Reading", state: "live", at: 10 }] });
+  say("tu_2", "agt_nova", { type: "step", steps: [{ name: "Edit", say: "Editing", state: "live", at: 11 }] });
+  live.saved([{ id: "m1", by: "usr_1", text: "Nova, use blue", ts: 20, calls: ["agt_nova"] }, { id: "m2", by: "usr_1", text: "Go on", ts: 21 }]);
+  const you = (by: string): string[] => rowsOf(now).find((r) => r.by === by)?.flow?.flatMap((f) => (f.k === "you" ? [f.text] : [])) ?? [];
+  assert.deepEqual(you("agt_nova"), ["Nova, use blue"]);
+  assert.deepEqual(you("agt_dex"), ["Go on"]);
+});

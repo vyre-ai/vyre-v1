@@ -1,6 +1,6 @@
 # computers.chrome.screenshot
 
-Screenshot of the tab or an element, saved in the agent folder
+Screenshot of the tab or element
 
 | | |
 |---|---|
@@ -30,6 +30,7 @@ type In = {
   tabId?: string;
   ref?: string;
   fullPage?: boolean;
+  fromPx?: number;
 };
 ```
 
@@ -66,6 +67,7 @@ type Out = {
   "name": "example",
   "input": {
     "computerId": "cmt_a1b2c3",
+    "fromPx": 1,
     "fullPage": true,
     "inMyChrome": true,
     "ref": "example",

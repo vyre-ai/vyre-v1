@@ -84,6 +84,7 @@ export const handlers: Record<string, Handler> = {
   "providers.custom_remove": (ctx, i) => pr.customRemove(ctx, i),
   "providers.space_key.get": (ctx, i) => sk.get(ctx, i),
   "providers.space_key.set": (ctx, i) => sk.set(ctx, i),
+  "providers.space_key.rename": (ctx, i) => sk.rename(ctx, i),
   "providers.space_key.remove": (ctx, i) => sk.remove(ctx, i),
   "providers.space_key.use": (ctx, i) => sk.use(ctx, i),
   "providers.mark_signin_needed": (ctx, i) => pr.markSigninNeeded(ctx, i),

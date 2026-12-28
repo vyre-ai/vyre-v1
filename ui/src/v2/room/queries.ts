@@ -8,6 +8,7 @@ import type { GoOnIn } from "../go-on.ts";
 import type { OldWords } from "./old-words.ts";
 import type { Replies } from "./replies.ts";
 import type { PauseState } from "../pause.ts";
+import type { WorkTruth } from "./work-truth.ts";
 
 export type ThreadStatus = "needs" | "active" | "done";
 
@@ -111,7 +112,7 @@ export type Message =
   /** a quiet line: a handover, subagents, or "Moved here from ..." (it opens the other thread when it names one) */
   | (Item & { k: "line"; text: string; /** a card that was put off: it has a button that opens it again */ again?: true; /** the request for a yes it is about */ request?: string; thread?: string; /** what an agent opened beside the chat: pressing the line opens it */ open?: { kind: string; id: string; title?: string }; /** the person it was opened for */ for?: string; /** what an agent posted for others: the line names it and has Take back */ post?: { id: string; by: string; back: boolean } })
   /** a turn that ended without a reply: what happened in plain words, why, and the turn to try again when it can be */
-  | (Item & { k: "fail"; by?: string; text: string; why?: string; turn?: string; fix?: string; ask?: string; askName?: string; ai?: true });
+  | (Item & { k: "fail"; by?: string; text: string; why?: string; turn?: string; fix?: string; ask?: string; askName?: string; ai?: true; /** the one account that failed: its button opens it in Settings, AI accounts */ go?: { key: "replace_key" | "sign_in"; label: string; at: string } });
 
 /** A reply being written: the line that says what is going on, the words so far, and the steps so far. */
 /** One entry of what an agent did in a turn: a paragraph of thinking (the asker is the only one sent any), a step, or what a person wrote meanwhile. Ids stay the same while it grows. */
@@ -147,6 +148,8 @@ export interface CrewMember {
   state: "working" | "needs_you";
   step?: string;
   chat: boolean;
+  /** an agent asked in to help, not a helper made for one job */
+  mate?: boolean;
 }
 
 /** Everything working under a chat: the counts are of all of them, the members only those still at it. */
@@ -185,7 +188,7 @@ export interface Composer {
   to?: string;
   models: { id: string; name: string; provider?: string; isDefault?: boolean }[];
   /** driver is the company's; code and why say why one cannot run here */
-  accounts: { id: string; name: string; sub: string; provider?: string; driver?: string; code?: string; why?: string }[];
+  accounts: { id: string; name: string; sub: string; provider?: string; providerId?: string; driver?: string; code?: string; why?: string }[];
   model: string;
   account: string;
 }
@@ -262,10 +265,12 @@ export interface Queries {
   "room.running": { in: { thread: string }; out: Running[] };
   /** the helpers and teammates working under a chat; null when none, or not this person's to see */
   "room.crew": { in: { thread: string }; out: Crew | null };
+  /** the one read of the work beside a chat, from the log (engine.work.view): rows, numbers, and whether it is done, with what is missing; null when not available */
+  "room.work": { in: { thread: string }; out: WorkTruth | null };
 }
 
 /** A command that goes on without its agent. */
-export interface Running { id: string; /** the agent, "" when the viewer is not told */ by: string; /** ms since 1970 */ began: number; mayStop: boolean }
+export interface Running { id: string; /** the agent, "" when the viewer is not told */ by: string; /** ms since 1970 */ began: number; mayStop: boolean; /** what the command is, when that was saved */ what?: string }
 
 /** What a press did to the running work: it went on in the background, the agent broke off, or there was nothing to do it to. */
 export interface Moved { how: "moved" | "cut_in" | "nothing"; moved: number }

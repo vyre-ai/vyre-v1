@@ -35,6 +35,7 @@ import type { LocalDecision } from "./local.ts";
 import type { HookFire, HookVerdict } from "./hooks.ts";
 import type { Refusal, ToolCtx, ToolDef, ToolResult, ToolSet } from "./types.ts";
 import { withLocalTimes } from "../../../lib/time-convert.ts";
+import { resultPictures } from "./result-pictures.ts";
 
 /** What an agent is told when it asks for a computer: agents no longer get a desktop (6 Nov), they have a terminal and a browser already. There is nothing for a person to set up. */
 export const NO_COMPUTER_WORDS =
@@ -90,8 +91,8 @@ export interface CallHooks {
 export interface BackgroundPort {
   /** How long the call is waited for before it is left running. */
   graceMs: number;
-  /** Make the node that stands for the command, before it starts: the call carries its id, so stopping the node interrupts the command. Null: none could be made, so the call is simply waited for. */
-  begin(ctx: ToolCtx, t: ToolDef): Promise<{ runId: string } | null>;
+  /** Make the node that stands for the command, before it starts: the call carries its id, so stopping the node interrupts the command. Null: none could be made, so the call is simply waited for. With what the call was given, the node can say which command it is. */
+  begin(ctx: ToolCtx, t: ToolDef, input?: unknown): Promise<{ runId: string } | null>;
   /** The call ended. Never rejects: what goes wrong with the row is logged there. */
   end(runId: string, outcome: { ok: boolean; summary: string; code?: string; held?: boolean }): Promise<void>;
 }
@@ -627,8 +628,12 @@ export function createToolSession(deps: CallDeps): ToolSession {
       let res: Awaited<ReturnType<typeof deps.invoke>>;
       if (t.cap === "terminal.run" && deps.background) {
         // a command may go on without its agent: asked for by the model, or moved by a person while it runs (left-running.ts)
-        const ran = await (wantsBackground ? runLeft : runMovable)(deps.background, ctx, t, (extra) =>
-          deps.invoke(t.cap, sent, { ...seed, ...extra }),
+        const ran = await (wantsBackground ? runLeft : runMovable)(
+          deps.background,
+          ctx,
+          t,
+          (extra) => deps.invoke(t.cap, sent, { ...seed, ...extra }),
+          sent,
         );
         if ("left" in ran) return { kind: "result", traceId, result: { ok: true, content: ran.left } };
         res = ran.answer;
@@ -676,11 +681,14 @@ export function createToolSession(deps: CallDeps): ToolSession {
       const shaped = isDynamic || again || opts.inScript ? null : shapeOutput(t.cap, res.output);
       // times in the person's zone beside the ISO and epoch ones, for the tools that return times people schedule by
       const zone = TIMED.test(t.cap) ? deps.zoneOf?.(ctx) : undefined;
-      const data = again ? repeatLine(t.name, again.bytes) : shaped ? shaped.data : res.output;
-      const content: { data: unknown; meta?: unknown; blocks?: string[]; next?: string; notice?: string } = {
+      const rawData = again ? repeatLine(t.name, again.bytes) : shaped ? shaped.data : res.output;
+      const pictured = resultPictures(t.cap, body, rawData);
+      const data = pictured.value;
+      const content: { data: unknown; meta?: unknown; blocks?: string[]; next?: string; notice?: string; pictures?: string[] } = {
         data: zone ? withLocalTimes(data, zone) : data,
         ...(shaped ? { meta: shaped.meta } : {}),
       };
+      if (pictured.pictures.length > 0) content.pictures = pictured.pictures;
       if (res.notice !== undefined) content.notice = res.notice;
       if (t.blocks.length > 0) content.blocks = t.blocks;
       // a list names the tool that reads one item, and that tool is listed from now on: no search to find it

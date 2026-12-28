@@ -15,6 +15,7 @@
 // Codex does not stream deltas: a message arrives whole when it is done.
 import { testLines } from "./test-lines.ts";
 import { num, obj, parseLine, str } from "./json.ts";
+import { canonical, shortHash } from "../../tools/fill.ts";
 import type { Json } from "./json.ts";
 import { classifyCli, plainCli } from "./errors.ts";
 import type { Effort } from "../../turn-engine/types.ts";
@@ -161,6 +162,7 @@ export function createCodexDecoder(): CliDecoder {
             phase: "result",
             id: str(item["id"]),
             ok: okOf(item),
+            mark: shortHash(canonical([item["command"], item["arguments"], item["changes"], item["query"]])),
             ...(said !== "" ? { output: said } : {}),
           });
           return out;

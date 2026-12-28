@@ -5,7 +5,7 @@ import { bindEngine } from "../projections.ts";
 import { harness } from "./harness.ts";
 import { scriptedProvider } from "../../../agent/src/turn-engine/scripted-session.ts";
 import { until } from "../../../agent/src/turn-engine/harness.ts";
-import type { DriverEvent } from "../../../agent/src/turn-engine/types.ts";
+import type { DriverEvent, OpenSession } from "../../../agent/src/turn-engine/types.ts";
 import type { EngineHostSeam } from "../runtime.ts";
 
 export const HOUR = 3_600_000;
@@ -24,7 +24,7 @@ export const full = (resetsAt: number): DriverEvent[] => [
 export type Block = { type: string; data: Record<string, unknown> };
 
 /** One Space's saved data, and as many server lives on it as the test starts. `script` is asked with the number of the try, from 1. */
-export function world(script: (n: number, now: number) => DriverEvent[], hold?: (n: number) => Promise<void> | void) {
+export function world(script: (n: number, now: number) => DriverEvent[], hold?: (n: number) => Promise<void> | void, says: Record<string, (input: never) => unknown> = {}, posting?: () => Promise<void> | void, more?: (openSession: OpenSession) => Partial<EngineHostSeam>) {
   const h = harness({ threads: THREADS });
   const posts: Array<{ body: string; blocks: Block[] }> = [];
   let tries = 0;
@@ -40,6 +40,12 @@ export function world(script: (n: number, now: number) => DriverEvent[], hold?: 
       space: "spc_test",
       invoke: async () => ({ ok: true, status: 200, body: {} }),
       async call(cap: string, input: unknown) {
+        if (says[cap]) return says[cap]!(input as never);
+        if (cap === "chat.helpers.list") return { helpers: [] };
+        if (cap === "gate.taint.mark") return {};
+        if (cap === "runs.list") return { runs: [] };
+        if (cap === "gate.holds.list") return { holds: [] };
+        if (cap === "chat.messages.list") return { messages: [] };
         if (cap === "engine.turn.record") return handlers[cap]!(h.server as never, input as never);
         if (cap === "threads.get") return { thread: THREADS[0] };
         if (cap === "agents.status") return { status: "awake" };
@@ -61,8 +67,10 @@ export function world(script: (n: number, now: number) => DriverEvent[], hold?: 
       },
       postAs: async (_agent: string, post: unknown) => {
         posts.push(post as (typeof posts)[number]);
+        await posting?.();
         return {};
       },
+      ...more?.(p.openSession),
     } as unknown as EngineHostSeam;
     hostSeams.setEngineHost(host);
     const engine = (await ensureRuntime(h.ctx))!;

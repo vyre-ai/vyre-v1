@@ -510,14 +510,29 @@ export interface NewAgentDraft {
   model: string;
 }
 
-export function pickFromNew(n: number, d: NewAgentDraft): AccessPick {
+/** A model the New agent view offers: the id saved with the agent, and the name the menu and picker show. */
+export interface ModelOption {
+  id: string;
+  title: string;
+  /** The engine lists it but it cannot run here (policy, usage): shown greyed and never chosen. */
+  unavailable?: boolean;
+}
+
+/** The name of a chosen model: its title, or its id marked not available when the engine no longer lists it. */
+export function modelTitle(models: readonly ModelOption[], id: string): string {
+  if (id === "") return "";
+  return models.find((m) => m.id === id)?.title ?? `${id} (not available)`;
+}
+
+export function pickFromNew(n: number, d: NewAgentDraft, title?: string): AccessPick {
   const brief = d.brief.trim();
+  const shown = title ?? d.model;
   return {
     key: entryKey("new", String(n)),
     kind: "new",
     id: String(n),
     name: d.name.trim(),
-    sub: `New · ${d.model}`,
+    sub: shown ? `New · ${shown}` : "New agent",
     role: "",
     settings: { ...DEFAULT_AGENT_SETTINGS },
     ...(brief === "" ? {} : { brief }),

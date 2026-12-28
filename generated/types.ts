@@ -12186,6 +12186,7 @@ export type ComputersChromeScreenshotIn = {
   tabId?: string;
   ref?: string;
   fullPage?: boolean;
+  fromPx?: number;
 };
 export type ComputersChromeScreenshotOut = {
   reopened?: boolean;
@@ -12266,6 +12267,22 @@ export type ComputersChromeSendPayOut = {
       note?: string;
     }>;
   result?: unknown;
+};
+export type ComputersChromeSizeIn = {
+  computerId?: string;
+  inMyChrome?: boolean;
+  tabId?: string;
+  width?: number;
+  height?: number;
+  zoom?: number;
+  reset?: boolean;
+};
+export type ComputersChromeSizeOut = {
+  reopened?: boolean;
+  note?: string;
+  width: number;
+  height: number;
+  zoom: number;
 };
 export type ComputersChromeSnapshotIn = {
   computerId?: string;
@@ -16409,6 +16426,16 @@ export type EngineStepTurnOut = {
   tokensOut: number;
   agentName?: string;
 };
+export type EngineStepsKeepIn = {
+  threadId: string;
+  steps: Array<{
+      text: string;
+      state: "open" | "done" | "waiting";
+    }>;
+};
+export type EngineStepsKeepOut = {
+  open: number;
+};
 export type EngineStopIn = {
   threadId: string;
   agentId?: string;
@@ -16765,6 +16792,7 @@ export type EngineTurnRecordIn = {
         endedAt?: number;
         ok?: boolean;
         held?: string;
+        mark?: string;
       }>;
     switches: Array<{
         at: number;
@@ -17074,6 +17102,95 @@ export type EngineWarmIn = {
 };
 export type EngineWarmOut = {
   warm: boolean;
+};
+export type EngineWorkViewIn = {
+  threadId: string;
+  at?: number;
+};
+export type EngineWorkViewOut = {
+  at: number;
+  now: boolean;
+  startedAt?: number;
+  done: boolean;
+  missing: Array<{
+      kind: "question" | "asked" | "step" | "working" | "waiting" | "failed" | "stopped" | "unknown";
+      rowId?: string;
+      agentId?: string;
+      text?: string;
+      messageId?: string;
+      blockId?: string;
+      taskId?: string;
+    }>;
+  rows: Array<{
+      kind: "agent" | "teammate" | "helper" | "command";
+      id: string;
+      agentId?: string;
+      name: string;
+      state: "working" | "needs_you" | "waiting" | "failed" | "stopped" | "done";
+      step?: string;
+      count?: {
+        done: number;
+        total: number;
+      };
+      startedAt: number;
+      endedAt?: number;
+      tokensIn?: number;
+      tokensOut?: number;
+      costMicros?: number;
+    }>;
+  moreRows?: number;
+  top?: {
+    agentId: string;
+    name: string;
+    state: "working" | "needs_you" | "waiting" | "failed" | "stopped" | "done";
+    step?: string;
+  };
+  plan: Array<{
+      agentId: string;
+      steps: Array<{
+          text: string;
+          state: "open" | "done" | "waiting";
+        }>;
+    }>;
+  numbers?: {
+    agents: Array<{
+        agentId: string;
+        speed?: number;
+        context?: {
+          used: number;
+          window: number;
+          approximate?: boolean;
+        };
+        model?: string;
+        firstWordMs?: number;
+        contextTrail?: Array<number>;
+      }>;
+    speeds?: Array<number>;
+    accounts: Array<{
+        name: string;
+        provider: string;
+        agentIds: Array<string>;
+        session?: {
+          pct: number;
+          resetsAt?: number;
+        };
+        week?: {
+          pct: number;
+          resetsAt?: number;
+        };
+        costMicros?: number;
+      }>;
+    othersBusy: Array<string>;
+    computers: Array<{
+        machineId: string;
+        name: string;
+        cpuPct: number;
+        memUsedBytes: number;
+        memBytes: number;
+        diskPct?: number;
+        cpuTrail?: Array<number>;
+      }>;
+  };
 };
 export type EsignCancelIn = {
   envelopeId: string;
@@ -38596,6 +38713,7 @@ export type ProvidersAddOut = {
     itemName?: string;
     handle?: string;
     agentsUsing: Array<string>;
+    chatsUsing: Array<string> | null;
     usage: {
       tokens: number;
       costCents: number;
@@ -38673,6 +38791,7 @@ export type ProvidersCustomAddOut = {
     itemName?: string;
     handle?: string;
     agentsUsing: Array<string>;
+    chatsUsing: Array<string> | null;
     usage: {
       tokens: number;
       costCents: number;
@@ -38738,6 +38857,7 @@ export type ProvidersListOut = {
       itemName?: string;
       handle?: string;
       agentsUsing: Array<string>;
+      chatsUsing: Array<string> | null;
       usage: {
         tokens: number;
         costCents: number;
@@ -38815,6 +38935,7 @@ export type ProvidersSetKeepsNothingOut = {
     itemName?: string;
     handle?: string;
     agentsUsing: Array<string>;
+    chatsUsing: Array<string> | null;
     usage: {
       tokens: number;
       costCents: number;
@@ -38866,6 +38987,7 @@ export type ProvidersSetSpaceUseOut = {
     itemName?: string;
     handle?: string;
     agentsUsing: Array<string>;
+    chatsUsing: Array<string> | null;
     usage: {
       tokens: number;
       costCents: number;
@@ -38928,6 +39050,21 @@ export type ProvidersSpaceKeyRemoveOut = {
   checkedAt?: number;
   mayManage: boolean;
 };
+export type ProvidersSpaceKeyRenameIn = {
+  name: string;
+};
+export type ProvidersSpaceKeyRenameOut = {
+  set: boolean;
+  providerKey?: string;
+  name?: string;
+  providerId?: string;
+  models: Array<string>;
+  state?: "ok" | "failing";
+  setBy?: string;
+  setAt?: number;
+  checkedAt?: number;
+  mayManage: boolean;
+};
 export type ProvidersSpaceKeySetIn = {
   providerKey: string;
   apiKey: string;
@@ -38969,6 +39106,7 @@ export type ProvidersSubscriptionCompleteOut = {
     itemName?: string;
     handle?: string;
     agentsUsing: Array<string>;
+    chatsUsing: Array<string> | null;
     usage: {
       tokens: number;
       costCents: number;
@@ -39052,6 +39190,7 @@ export type ProvidersUsesSetOut = {
     itemName?: string;
     handle?: string;
     agentsUsing: Array<string>;
+    chatsUsing: Array<string> | null;
     usage: {
       tokens: number;
       costCents: number;
@@ -41455,6 +41594,7 @@ export type RunsStopOut = {
 export type RunsTreeFindIn = {
   threadId: string;
   active?: boolean;
+  kind?: "turn" | "subagent" | "helper" | "crew" | "handoff" | "ask" | "routine" | "wait" | "watcher" | "terminal" | "job" | "mcp" | "other";
   limit?: number;
 };
 export type RunsTreeFindOut = {
@@ -41466,6 +41606,8 @@ export type RunsTreeFindOut = {
       startedAt: number;
       endedAt?: number;
       full: boolean;
+      name?: string;
+      whoId?: string;
     }>;
 };
 export type RunsTreeGetIn = {
@@ -42429,6 +42571,7 @@ export type SearchQueryOut = {
   tookMs: number;
   next?: string;
   total?: number;
+  reading?: number;
 };
 export type SearchRecentListIn = {
   types?: Array<"person" | "agent" | "chat" | "inbox" | "record" | "file" | "folder" | "automation" | "app" | "setting" | "memory" | "task" | "channel" | "note" | "goal" | "project" | "post">;
@@ -57442,6 +57585,7 @@ export interface CapMap {
   "computers.chrome.send": { in: ComputersChromeSendIn; out: ComputersChromeSendOut };
   "computers.chrome.send_delete": { in: ComputersChromeSendDeleteIn; out: ComputersChromeSendDeleteOut };
   "computers.chrome.send_pay": { in: ComputersChromeSendPayIn; out: ComputersChromeSendPayOut };
+  "computers.chrome.size": { in: ComputersChromeSizeIn; out: ComputersChromeSizeOut };
   "computers.chrome.snapshot": { in: ComputersChromeSnapshotIn; out: ComputersChromeSnapshotOut };
   "computers.chrome.sources": { in: ComputersChromeSourcesIn; out: ComputersChromeSourcesOut };
   "computers.chrome.state": { in: ComputersChromeStateIn; out: ComputersChromeStateOut };
@@ -57734,6 +57878,7 @@ export interface CapMap {
   "engine.spend.resume_all": { in: EngineSpendResumeAllIn; out: EngineSpendResumeAllOut };
   "engine.spend.used": { in: EngineSpendUsedIn; out: EngineSpendUsedOut };
   "engine.step_turn": { in: EngineStepTurnIn; out: EngineStepTurnOut };
+  "engine.steps.keep": { in: EngineStepsKeepIn; out: EngineStepsKeepOut };
   "engine.stop": { in: EngineStopIn; out: EngineStopOut };
   "engine.stop_all": { in: EngineStopAllIn; out: EngineStopAllOut };
   "engine.subagent.stop": { in: EngineSubagentStopIn; out: EngineSubagentStopOut };
@@ -57759,6 +57904,7 @@ export interface CapMap {
   "engine.usage.query": { in: EngineUsageQueryIn; out: EngineUsageQueryOut };
   "engine.use_policy.export": { in: EngineUsePolicyExportIn; out: EngineUsePolicyExportOut };
   "engine.warm": { in: EngineWarmIn; out: EngineWarmOut };
+  "engine.work.view": { in: EngineWorkViewIn; out: EngineWorkViewOut };
   "esign.cancel": { in: EsignCancelIn; out: EsignCancelOut };
   "esign.fetch_signed": { in: EsignFetchSignedIn; out: EsignFetchSignedOut };
   "esign.health": { in: EsignHealthIn; out: EsignHealthOut };
@@ -58831,6 +58977,7 @@ export interface CapMap {
   "providers.set_space_use": { in: ProvidersSetSpaceUseIn; out: ProvidersSetSpaceUseOut };
   "providers.space_key.get": { in: ProvidersSpaceKeyGetIn; out: ProvidersSpaceKeyGetOut };
   "providers.space_key.remove": { in: ProvidersSpaceKeyRemoveIn; out: ProvidersSpaceKeyRemoveOut };
+  "providers.space_key.rename": { in: ProvidersSpaceKeyRenameIn; out: ProvidersSpaceKeyRenameOut };
   "providers.space_key.set": { in: ProvidersSpaceKeySetIn; out: ProvidersSpaceKeySetOut };
   "providers.space_key.use": { in: ProvidersSpaceKeyUseIn; out: ProvidersSpaceKeyUseOut };
   "providers.subscription_complete": { in: ProvidersSubscriptionCompleteIn; out: ProvidersSubscriptionCompleteOut };

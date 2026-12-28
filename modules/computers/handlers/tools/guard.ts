@@ -30,6 +30,7 @@ export const ACTING: ReadonlySet<string> = new Set([
   "chrome_eval",
   "chrome_eval_net",
   "chrome_api",
+  "chrome_size",
   "screen_click",
   "screen_drag",
   "screen_type",
@@ -90,6 +91,8 @@ export function specFor(tool: string, a: ToolArgs): ToolSpec {
       };
     case "chrome_open":
       return { name: tool, caption: (x) => `Opened ${pageOf(x["url"])}`, timeoutMs: 60_000 };
+    case "chrome_size":
+      return { name: tool, caption: (x) => (x["reset"] === true ? "Reset the page size" : "Resized the page") };
     case "chrome_eval":
       return { name: tool, caption: () => "Ran a script in the page" };
     case "chrome_eval_net":
@@ -154,6 +157,8 @@ const urlAbout = (url: unknown, act: Act, kind: string, why: string): About => {
 };
 /** Going to an address: a look, keyed so a repeat of the same turn's step does not open it again. */
 export const openAbout = (url: unknown): About => urlAbout(url, "none", "none", "going to an address");
+/** Setting one tab's size or zoom: it changes how the page is drawn and nothing it holds, and the key keeps the size in its arguments. */
+export const sizeAbout = (): About => ({ act: "none", kind: "none", why: "resizing the page view", cantTell: false, origin: "", path: "", stable: "" });
 /**
  * What the browser side says the act is, without doing it. The probe is its own tool (chrome_judge), so an agentd that does not know it refuses, and the act is not done.
  * Null for the person's own Chrome, whose extension judges and holds with the same classifier (apps/chrome/src/agent/consequence.js) and answers with a held id.
@@ -216,12 +221,14 @@ export async function actKey(ctx: CompCtx, tool: string, about: About, args: Too
 /**
  * The only way an acting tool reaches a page or a screen. Returns what the tool answers, as `run` would.
  */
-export async function guarded(ctx: CompCtx, input: Where, tool: string, args: ToolArgs, told?: About): Promise<ToolAnswer> {
+export async function guarded(ctx: CompCtx, input: Where, tool: string, args: ToolArgs, told?: About, check?: () => void): Promise<ToolAnswer> {
   if (!ACTING.has(tool)) raise(ctx, "validation.bad_input", `${tool} is not an act.`);
   const spec = specFor(tool, args);
   // the person's own Chrome goes straight to its extension, which judges and holds; it answers with a held id that chrome_send, chrome_send_pay or chrome_send_delete releases
   const first = await prepare(ctx, whereOf(input), spec);
   if (!first) return {};
+  // the tool's own input checks run only once the computer is known to be the caller's, so a desktop they may not see is not described by its errors
+  check?.();
   if (first.personal) return call(ctx, first, spec, args);
   // an agent's own computer: nothing is held. The browser side says where the act is aimed, so the key can be made from it; the screen and an address say it themselves.
   const about = told ?? (tool.startsWith("screen_") ? screenKind(tool, args) : await probe(ctx, input, tool, args));

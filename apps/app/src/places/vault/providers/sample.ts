@@ -95,6 +95,7 @@ export function withProviders(
       scope,
       itemId,
       agentsUsing: [],
+      chatsUsing: null,
       usage: { tokens: 0, costCents: 0, periodStart: Date.UTC(2025, 9, 1) },
       engine: c.engine,
       spaceMayUse: false,

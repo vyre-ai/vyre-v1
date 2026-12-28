@@ -640,6 +640,7 @@ export function createClient(transport: Transport) {
         send: call("computers.chrome.send", 1),
         send_delete: call("computers.chrome.send_delete", 1),
         send_pay: call("computers.chrome.send_pay", 1),
+        size: call("computers.chrome.size", 1),
         snapshot: call("computers.chrome.snapshot", 1),
         sources: call("computers.chrome.sources", 1),
         state: call("computers.chrome.state", 1),
@@ -1053,6 +1054,9 @@ export function createClient(transport: Transport) {
         used: call("engine.spend.used", 1),
       },
       step_turn: call("engine.step_turn", 1),
+      steps: {
+        keep: call("engine.steps.keep", 1),
+      },
       stop: call("engine.stop", 1),
       stop_all: call("engine.stop_all", 1),
       subagent: {
@@ -1090,6 +1094,9 @@ export function createClient(transport: Transport) {
         export: call("engine.use_policy.export", 1),
       },
       warm: call("engine.warm", 1),
+      work: {
+        view: call("engine.work.view", 1),
+      },
     },
     esign: {
       cancel: call("esign.cancel", 1),
@@ -2563,6 +2570,7 @@ export function createClient(transport: Transport) {
       space_key: {
         get: call("providers.space_key.get", 1),
         remove: call("providers.space_key.remove", 1),
+        rename: call("providers.space_key.rename", 1),
         set: call("providers.space_key.set", 1),
         use: call("providers.space_key.use", 1),
       },

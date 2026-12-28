@@ -145,7 +145,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
       }
       case "undo": { const r = await act("vault.restore", { id }); if (r.ok) v.gone = null; return; }
       case "toggle": v.open[id!] = !v.open[id!]; if (!v.open[id!]) { v.menu = null; hidden.close(id!); delete v.past[id!]; } return;
-      case "ai": case "aiopen": ctx.onOpen({ kind: "sys", id: "ai" }); return;
+      case "ai": case "aiopen": ctx.onOpen({ kind: "settings", id: "ai" }); return;
       case "learned": ctx.onOpen({ kind: "learn", id: id! }); return;
       case "learn": ctx.onOpen({ kind: "learn", id: "new", view: d["w"]! }); return;
       case "clear": wipe(); discard(); v.cls = null; v.added = null; v.saved = false; v.msg = null; v.gen = false; return;

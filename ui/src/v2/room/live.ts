@@ -37,6 +37,7 @@ import { chatMenuMaps } from "../chatmenu/live.ts";
 import { absentMaps } from "./absent-live.ts";
 import { statusView, wordsFor } from "../../../../apps/app/src/places/chats/conversation/status.ts";
 import { workOf } from "../../stream/work.ts";
+import { truthOf } from "./work-truth.ts";
 import { savedLines, withWritten } from "./saved-steps.ts";
 import type { Running, Block, Message, Thread, ThreadView, Worked } from "./queries.ts";
 import { skillsMap } from "../skill-list.ts";
@@ -148,7 +149,17 @@ export function messagesOf(r: Row): Message[] {
       const d = obj(v.block.data);
       // a failure the AI account can mend (the 1.0 words say which) leads there, and can be tried again afterwards
       const ai = wordsFor(str(d["code"])).next?.some((n) => n.key === "connect_ai") === true;
-      out.push({ k: "fail", ...base, by: r.author.id, text: str(d["message"]) || "That reply did not finish.", ...(str(d["cause"]) ? { why: str(d["cause"]) } : {}), ...(ai ? { ai: true as const } : {}), ...((ai || d["retryable"] === true) && str(d["turnId"]) ? { turn: str(d["turnId"]) } : {}) });
+      // a failure that names the account opens that account itself in Settings, AI accounts
+      const next = Array.isArray(d["next"]) ? d["next"].map((n) => obj(n)) : [];
+      const named = next.find((n) => /^(replace_key|sign_in):./.test(str(n["key"])) && str(n["label"]) !== "");
+      const go = named
+        ? {
+            key: str(named["key"]).startsWith("replace_key:") ? ("replace_key" as const) : ("sign_in" as const),
+            label: str(named["label"]),
+            at: str(named["key"]).slice(str(named["key"]).indexOf(":") + 1),
+          }
+        : undefined;
+      out.push({ k: "fail", ...base, by: r.author.id, text: str(d["message"]) || "That reply did not finish.", ...(str(d["cause"]) ? { why: str(d["cause"]) } : {}), ...(go ? { go } : ai ? { ai: true as const } : {}), ...((go || ai || d["retryable"] === true) && str(d["turnId"]) ? { turn: str(d["turnId"]) } : {}) });
     }
   }
   return out;
@@ -382,6 +393,8 @@ const waits: LiveMap = {
 };
 
 /** Commands left running in a chat. The list names one row of each tree of work, so each tree is read for the others. */
+/** The name the engine gives a command when it saved no words for it (modules/engine/background-jobs.ts). */
+const UNNAMED = "A command in the terminal";
 const running: LiveMap = {
   cap: "runs.tree.find",
   input: (i) => ({ threadId: str(obj(i)["thread"]), active: true }),
@@ -392,7 +405,7 @@ const running: LiveMap = {
     return trees
       // who may not see all of a tree is told that a command goes on, not whose it is or in which chat, and may not stop it
       .flatMap((x) => x.nodes.filter((n) => n.kind === "terminal" && n.status === "running" && (n.threadId === obj(i)["thread"] || (!x.full && n.threadId === undefined))).map((n) => ({ n, full: x.full })))
-      .map(({ n, full }): Running => ({ id: n.id, by: n.whoId ?? "", began: n.startedAt, mayStop: full && n.can?.manage !== false }))
+      .map(({ n, full }): Running => ({ id: n.id, by: n.whoId ?? "", began: n.startedAt, mayStop: full && n.can?.manage !== false, ...(n.name && n.name !== UNNAMED ? { what: n.name } : {}) }))
       .sort((a, b) => a.began - b.began);
   },
 };
@@ -411,11 +424,18 @@ const crew: LiveMap = {
       needs: totals.needsYou,
       members: members.flatMap((m) =>
         m.state === "working" || m.state === "needs_you"
-          ? [{ id: m.id, agent: m.agentId, title: m.name ?? m.title, state: m.state, ...(m.step ? { step: m.step } : {}), chat: m.kind !== "subagent" }]
+          ? [{ id: m.id, agent: m.agentId, title: m.name ?? m.title, state: m.state, ...(m.step ? { step: m.step } : {}), chat: m.kind !== "subagent", ...(m.kind === "teammate" ? { mate: true } : {}) }]
           : [],
       ),
     };
   },
+};
+
+/** The work beside a chat, from the log (engine.work.view): every row and number, and the one answer to whether it is done. */
+const work: LiveMap = {
+  cap: "engine.work.view",
+  input: (i) => ({ threadId: str(obj(i)["thread"]) }),
+  out: (raw) => truthOf(raw),
 };
 
 /** A held approval, from its task (the same task the 1.0 approval card reads): the title, the summary and the blocks the Gate wrote. The room turns them into words (hold.ts). */
@@ -481,7 +501,7 @@ const aside: LiveMap = {
 };
 
 export const maps: LiveMaps = {
-  get: { ...chatMenuMaps.get, ...absentMaps.get, ...messageMaps.get, "room.pause": pause, "room.brain": brain, "room.answering": answering, "room.ai.models": aiModels, "room.ai.used": aiUsed, "room.full": full, "room.brief": brief, "room.level": level, "room.row": own, "room.agent": { cap: "agents.get", input: (i) => ({ agentId: str(obj(i)["id"]) }), out: (a) => (a as CapMap["agents.get"]["out"]).agent }, "room.role": { cap: "spaces.switcher", input: () => ({}), out: (a) => (a as CapMap["spaces.switcher"]["out"]).role }, "room.assistant": { cap: "agents.list", input: () => ({ section: "personal", limit: 100 }), out: assistantOf }, "room.talk": talk, "room.skills": skillsMap, "room.speaks": speaks, "room.goal": goal, "room.record": record, "room.channel": channel, "room.team": team, "room.old_chats": { cap: "sessions.list", input: (i) => ({ projectId: str(obj(i)["projectId"]), limit: 100 }), out: (a, i, _also, call) => oldChats(a, call, { projectId: str(obj(i)["projectId"]) }) }, "room.filecount": fileCount, "room.project.threads": projectThreads, "room.threads": threads, "room.thread": thread, "room.older": older, "room.live": live, "room.waits": waits, "room.crew": crew, "room.running": running, "room.aside": aside, "room.hold": hold, "room.need.key": needKey, "room.need.connect": needConnect, "room.connect.told": connectTold, "room.need.access": needAccess, "room.hold.text": holdText, "room.hold.key": holdKey, "room.hold.bind": holdBind },
+  get: { ...chatMenuMaps.get, ...absentMaps.get, ...messageMaps.get, "room.pause": pause, "room.brain": brain, "room.answering": answering, "room.ai.models": aiModels, "room.ai.used": aiUsed, "room.full": full, "room.brief": brief, "room.level": level, "room.row": own, "room.agent": { cap: "agents.get", input: (i) => ({ agentId: str(obj(i)["id"]) }), out: (a) => (a as CapMap["agents.get"]["out"]).agent }, "room.role": { cap: "spaces.switcher", input: () => ({}), out: (a) => (a as CapMap["spaces.switcher"]["out"]).role }, "room.assistant": { cap: "agents.list", input: () => ({ section: "personal", limit: 100 }), out: assistantOf }, "room.talk": talk, "room.skills": skillsMap, "room.speaks": speaks, "room.goal": goal, "room.record": record, "room.channel": channel, "room.team": team, "room.old_chats": { cap: "sessions.list", input: (i) => ({ projectId: str(obj(i)["projectId"]), limit: 100 }), out: (a, i, _also, call) => oldChats(a, call, { projectId: str(obj(i)["projectId"]) }) }, "room.filecount": fileCount, "room.project.threads": projectThreads, "room.threads": threads, "room.thread": thread, "room.older": older, "room.live": live, "room.waits": waits, "room.crew": crew, "room.work": work, "room.running": running, "room.aside": aside, "room.hold": hold, "room.need.key": needKey, "room.need.connect": needConnect, "room.connect.told": connectTold, "room.need.access": needAccess, "room.hold.text": holdText, "room.hold.key": holdKey, "room.hold.bind": holdBind },
   act: {
     ...chatMenuMaps.act,
     ...absentMaps.act,

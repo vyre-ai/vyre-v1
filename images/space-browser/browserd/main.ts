@@ -25,6 +25,7 @@ import type { StartServer } from "./start.ts";
 import { createControl, refusalOf } from "./control.ts";
 import { createBridgeHub } from "./bridge.ts";
 import type { BridgeHub } from "./bridge.ts";
+import { createAgentCdp } from "./agentcdp.ts";
 import type { AdoptReport } from "./adopt.ts";
 import { createProfileManager, checkProfileId, memoryLimitMb, pidsLimit, slotsFor } from "./profiles.ts";
 import { createCdpInput, createScreencastHub, startViewServer } from "./view.ts";
@@ -168,10 +169,12 @@ const tabMovesOf = (id: string): MakeTabMove => {
   return moves;
 };
 
+const agentCdp = createAgentCdp(manager, log);
 const views = startViewServer({
   port: PORT,
   address,
   control: (req, res) => control.handle(req, res),
+  agentCdp,
   seen: (id, personId) => manager.personSaw(id, personId),
   viewOf: (id): ViewOf | null => {
     const p = manager.get(id);
@@ -258,6 +261,11 @@ async function dispatch(action: string, a: Args): Promise<Args> {
       };
     case "channel":
       return { key: control.mint(), address: address(), port: PORT };
+    case "cdp_ticket": {
+      // A one-use DevTools ticket for this profile's own browser, bound to the workspace gateway listener the agent's shell reaches.
+      const pid = checkProfileId(a["profileId"]);
+      return { ticket: agentCdp.mint(pid, text(a, "wsBase")), address: address(), port: PORT };
+    }
     case "configure": {
       const p = manager.get(checkProfileId(a["profileId"]));
       const n = a["tabLimit"];
@@ -322,6 +330,7 @@ async function dispatch(action: string, a: Args): Promise<Args> {
           ...(a["by"] === "person" ? { by: "person" } : {}),
           ...(channel ? { channel } : {}),
         });
+        if (text(a, "tool") === "chrome_stop") agentCdp.kick(pid);
         return { ...out, browserStart: manager.get(pid).startId };
       } finally {
         channel?.leave();
@@ -362,6 +371,7 @@ async function dispatch(action: string, a: Args): Promise<Args> {
       const pid = checkProfileId(a["profileId"]);
       if (typeof a["spaceId"] === "string") manager.setSpace(pid, a["spaceId"]);
       const taken = manager.takeover(pid, text(a, "personId"));
+      agentCdp.kick(pid);
       void hubOf(pid).tellPage(); // the view they have open showed a watcher's address: now they get the whole one
       return taken;
     }
@@ -404,21 +414,33 @@ async function dispatch(action: string, a: Args): Promise<Args> {
       }
       return { transport: "mjpeg", url: views.url(t, "mjpeg"), ws: views.url(t, "ws"), ...size };
     }
-    case "stop":
-      hubs.delete(checkProfileId(a["profileId"]));
-      await manager.stop(text(a, "profileId"));
+    case "stop": {
+      const pid = checkProfileId(a["profileId"]);
+      agentCdp.kick(pid);
+      hubs.delete(pid);
+      await manager.stop(pid);
+      agentCdp.kick(pid);
       return {};
-    case "reset_chrome":
-      await manager.resetChrome(checkProfileId(a["profileId"]));
-      hubs.delete(text(a, "profileId"));
+    }
+    case "reset_chrome": {
+      const pid = checkProfileId(a["profileId"]);
+      agentCdp.kick(pid);
+      await manager.resetChrome(pid);
+      agentCdp.kick(pid);
+      hubs.delete(pid);
       return {};
+    }
     case "import_done":
       manager.importDone(checkProfileId(a["profileId"]));
       return {};
-    case "forget":
-      hubs.delete(checkProfileId(a["profileId"]));
-      await manager.forget(text(a, "profileId"));
+    case "forget": {
+      const pid = checkProfileId(a["profileId"]);
+      agentCdp.kick(pid);
+      hubs.delete(pid);
+      await manager.forget(pid);
+      agentCdp.kick(pid);
       return {};
+    }
     case "sessions":
       return sessions(checkProfileId(a["profileId"]));
     case "sign_out":
@@ -495,6 +517,11 @@ async function main(): Promise<void> {
     root: ROOT,
     port: Number(env["VYRE_BRIDGE_PORT"] ?? 0) || 0,
     profile: (id) => manager.get(id),
+    onSecret: (id, value) => manager.rememberSecret(id, value),
+    onFill: (id, active) => {
+      const p = manager.get(id);
+      p.vaultBusy = Math.max(0, p.vaultBusy + (active ? 1 : -1));
+    },
     log,
   });
   const control = createNetServer(serve);
@@ -520,6 +547,7 @@ async function main(): Promise<void> {
         (s) => {
           for (const id of s) {
             hubs.delete(id);
+            agentCdp.kick(id);
             log(`profile ${id} stopped after idle`);
           }
         },
@@ -532,6 +560,7 @@ async function main(): Promise<void> {
   const bye = (): void => {
     clearInterval(sweeper);
     clearInterval(orphan);
+    agentCdp.close();
     views.close();
     bridges?.close();
     starts?.close();

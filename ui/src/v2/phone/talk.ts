@@ -6,7 +6,8 @@ import { top } from './threads.ts';
 import { shape } from '../shape.ts';
 
 export function viewTalk(note: string): string {
-  return `<div class="sc"><div class="edge"></div><div class="at pg"><div class="tl3">${note ? '' : shape('rows', 4)}</div></div>${top('Chat', '', '')}</div>`;
+  const wait = note ? '' : `<p class="wempty" role="status">Opening the chat...</p>${shape('rows', 4)}`;
+  return `<div class="sc"><div class="edge"></div><div class="at pg"><div class="tl3">${wait}</div></div>${top('Chat', '', '')}</div>`;
 }
 
 export interface TalkHost {

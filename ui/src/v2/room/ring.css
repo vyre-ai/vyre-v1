@@ -1,0 +1,21 @@
+/* The ring around the message box (ring.ts). A wide disc of light turns behind a mask that leaves only the edge. */
+@property --l1 { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --l2 { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --l3 { syntax: "<color>"; inherits: true; initial-value: transparent; }
+.v2-room .rm-ring { --l1: transparent; --l2: transparent; --l3: transparent; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity 1.6s, visibility 0s 1.6s, --l1 1.6s, --l2 1.6s, --l3 1.6s; }
+.v2-room .rm-ring.on { opacity: 1; visibility: visible; transition: opacity 1.6s, --l1 1.6s, --l2 1.6s, --l3 1.6s; }
+.v2-room .rm-edge, .v2-room .rm-halo > .rm-turn { position: absolute; overflow: hidden; -webkit-mask: linear-gradient(var(--ink) 0 0) content-box, linear-gradient(var(--ink) 0 0); -webkit-mask-composite: xor; mask: linear-gradient(var(--ink) 0 0) content-box exclude, linear-gradient(var(--ink) 0 0); }
+.v2-room .rm-edge { inset: -1px; padding: 1.5px; border-radius: 29px; background: var(--line2); transition: background .4s; }
+/* While lit, the ring is the edge of the box: the box drops its own, and focus tints the line under the light. */
+.v2-room .v-box:has(> .rm-ring.on), .v2-room .v-box:has(> .rm-ring.on):focus-within { box-shadow: var(--shadow); }
+.v2-room .v-box:focus-within .rm-edge { background: color-mix(in srgb, var(--c, var(--ink3)) 40%, var(--line2)); }
+.v2-room .rm-halo { position: absolute; z-index: -1; inset: -9px; filter: blur(13px); opacity: .34; }
+.v2-room .rm-halo > .rm-turn { inset: 0; padding: 9px; border-radius: 37px; }
+.v2-room .rm-edge > .rm-turn { display: contents; }
+.v2-room .rm-turn i { position: absolute; left: 50%; top: 50%; width: 152%; aspect-ratio: 1; transform: translate(-50%, -50%) scaleY(var(--k, .16)); background: conic-gradient(transparent 0deg, var(--l1) 52deg, transparent 108deg, transparent 120deg, var(--l2) 172deg, transparent 228deg, transparent 240deg, var(--l3) 292deg, transparent 348deg); }
+.v2-room .rm-ring.on .rm-turn i { animation: rm-turn 6s linear infinite; }
+@keyframes rm-turn { from { transform: translate(-50%, -50%) scaleY(var(--k, .16)) rotate(0deg); } to { transform: translate(-50%, -50%) scaleY(var(--k, .16)) rotate(360deg); } }
+@container (max-width: 520px) { .v2-room .rm-turn { --k: .3; } .v2-room .rm-halo > .rm-turn { --k: .3; } }
+@media (prefers-color-scheme: dark) { .v2-room .rm-halo { opacity: .42; } }
+@media (max-width: 620px) { .v2-room .rm-edge { border-radius: 25px; } .v2-room .rm-halo > .rm-turn { border-radius: 33px; } }
+@media (prefers-reduced-motion: reduce) { .v2-room .rm-ring, .v2-room .rm-ring.on { transition: none; } .v2-room .rm-ring.on .rm-turn i { animation: none; } }

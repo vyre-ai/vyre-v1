@@ -58,7 +58,7 @@ t("the menu: arrow keys move between rows, Esc and a press elsewhere put it away
 
 t("Team, AI accounts, Skills & Connectors and Settings open as windows", () =>
   withShell(async (h) => {
-    for (const [row, key] of [["Team", "team"], ["AI accounts", "ai"], ["Skills & Connectors", "skills"]] as const) {
+    for (const [row, key] of [["Team", "team"], ["AI accounts", "settings.ai"], ["Skills & Connectors", "skills"]] as const) {
       await h.page.click(".sg-me");
       await h.page.click(`.x7-acct button:has-text("${row}")`);
       assert.ok((await keys(h)).includes(key), row + " opened");

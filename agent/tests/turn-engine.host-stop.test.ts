@@ -82,8 +82,28 @@ test("finished steps are told to the next try and not run again", async () => {
   assert.match(String((r.second.sessions[0]!.inputs[0] as { notice?: string }).notice), /send_email/);
 });
 
-test("an engine that ran its own step is not started again: a person is told", async () => {
-  const r = await stopAfter([{ type: "block", kind: "tool_call", payload: { id: "o1", name: "Bash" } }]);
+const ownCall = (id: string, name: string): DriverEvent => ({ type: "block", kind: "tool_call", payload: { id, name } });
+const ownEnd = (id: string, more: object = {}): DriverEvent => ({ type: "block", kind: "tool_result", payload: { id, ok: true, ...more } });
+const toldAtStart = (r: Awaited<ReturnType<typeof stopAfter>>): string =>
+  String((r.second.sessions[0]?.inputs[0] as { notice?: string } | undefined)?.notice);
+
+test("an engine cut off in a command of its own goes on, and is told to look whether it happened", async () => {
+  const r = await stopAfter([ownCall("o1", "Read"), ownEnd("o1", { detail: "12 lines" }), ownCall("o2", "Bash")]);
+  assert.equal(r.second.sends(), 1);
+  assert.deepEqual(said(r.b), ["The whole answer."]);
+  assert.match(toldAtStart(r), /Done: Read answered: 12 lines/);
+  assert.match(toldAtStart(r), /Bash was started and its answer was not seen\. It may already be done/);
+  assert.ok(!r.b.events("T").some((e) => e.type === "turn.failed" && e.code === "host_lost"));
+});
+
+test("a command it had only started in the background is not told as done: it ended with the server", async () => {
+  const r = await stopAfter([ownCall("o1", "Bash"), ownEnd("o1", { launched: true })]);
+  assert.equal(r.second.sends(), 1);
+  assert.match(toldAtStart(r), /Bash was started and its answer was not seen/);
+});
+
+test("an engine cut off in a connected tool that may have sent something is not started again: a person is told", async () => {
+  const r = await stopAfter([ownCall("o1", "mcp__mail__send")]);
   assert.equal(r.second.sends(), 0);
   assert.ok(r.b.events("T").some((e) => e.type === "turn.failed" && e.code === "host_lost"));
 });

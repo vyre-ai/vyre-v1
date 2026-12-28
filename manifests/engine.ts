@@ -238,6 +238,7 @@ const toolTrace = t.obj({
   endedAt: t.opt(t.ts()),
   ok: t.opt(t.bool()),
   held: t.opt(id.task),
+  mark: t.opt(t.str({ maxLength: 128 })), // a short hash of what the call was asked, so the same call again is known; never shown
 });
 const turnInfoIn = t.obj({
   effort: t.opt(t.str({ examples: ["high"] })),
@@ -310,6 +311,9 @@ const usageTotals = t.obj({
   ),
 });
 const threadT = { threadId: id.thread };
+
+/** How a row of the work beside a chat stands. */
+const workState = t.enm("working", "needs_you", "waiting", "failed", "stopped", "done");
 
 export default defineManifest({
   id: "engine",
@@ -430,6 +434,25 @@ export default defineManifest({
         mcpName: "crew_merge",
         agent: { planMode: "blocked", blocks: [] },
         errors: ["validation.not_found", "validation.precondition_failed"],
+      },
+    ),
+    write(
+      "engine.steps.keep",
+      "Keep your list of steps of what the person asked, whole each time. A step left open starts you again when your answer ends, a waiting one does not. An empty list takes it away",
+      {
+        in: {
+          ...threadT,
+          steps: t.arr(t.obj({ text: t.str({ minLength: 1, maxLength: 200 }), state: t.enm("open", "done", "waiting") }), { maxItems: 20 }),
+        },
+        out: { open: t.int({ minimum: 0 }) },
+        on: ["thread", "/threadId"],
+        level: "use",
+        idem: "natural",
+        audit: "always",
+        tool: "chats",
+        mcpName: "steps_keep",
+        agent: { planMode: "allowed", blocks: [] },
+        errors: ["permission.no_grant"],
       },
     ),
     write(
@@ -2244,6 +2267,88 @@ export default defineManifest({
         },
         on: ["thread", "/threadId"],
         tool: "chats",
+        label: "check",
+      },
+    ),
+    read(
+      "engine.work.view",
+      "The work beside a chat, in one read: who is at work and how each one stands, what is still missing, the plan and the measured numbers, now or at a past moment. `done` is true only when nothing is open, nothing failed or was stopped, and every source could be read",
+      {
+        in: { ...threadT, at: t.opt(t.ts()) },
+        out: {
+          at: t.ts(),
+          now: t.bool(),
+          startedAt: t.opt(t.ts()),
+          done: t.bool(),
+          missing: t.arr(
+            t.obj({
+              kind: t.enm("question", "asked", "step", "working", "waiting", "failed", "stopped", "unknown"),
+              rowId: t.opt(t.str()),
+              agentId: t.opt(id.agent),
+              text: t.opt(t.str()),
+              messageId: t.opt(id.message),
+              blockId: t.opt(t.str()),
+              taskId: t.opt(id.task),
+            }),
+          ),
+          rows: t.arr(
+            t.obj({
+              kind: t.enm("agent", "teammate", "helper", "command"),
+              id: t.str(),
+              agentId: t.opt(id.agent),
+              name: t.str(),
+              state: workState,
+              step: t.opt(t.str()),
+              count: t.opt(t.obj({ done: t.int(), total: t.int() })),
+              startedAt: t.ts(),
+              endedAt: t.opt(t.ts()),
+              tokensIn: t.opt(t.int()),
+              tokensOut: t.opt(t.int()),
+              costMicros: t.opt(t.int({ description: "Only the reader's own" })),
+            }),
+          ),
+          moreRows: t.opt(t.int()),
+          top: t.opt(t.obj({ agentId: id.agent, name: t.str(), state: workState, step: t.opt(t.str()) })),
+          plan: t.arr(t.obj({ agentId: id.agent, steps: t.arr(t.obj({ text: t.str(), state: t.enm("open", "done", "waiting") })) })),
+          numbers: t.opt(
+            t.obj({
+              agents: t.arr(
+                t.obj({
+                  agentId: id.agent,
+                  speed: t.opt(t.num()),
+                  context: t.opt(t.obj({ used: t.num(), window: t.num(), approximate: t.opt(t.bool()) })),
+                  model: t.opt(t.str()),
+                  firstWordMs: t.opt(t.num()),
+                  contextTrail: t.opt(t.arr(t.num())),
+                }),
+              ),
+              speeds: t.opt(t.arr(t.num())),
+              accounts: t.arr(
+                t.obj({
+                  name: t.str(),
+                  provider: t.str(),
+                  agentIds: t.arr(id.agent),
+                  session: t.opt(t.obj({ pct: t.num(), resetsAt: t.opt(t.ts()) })),
+                  week: t.opt(t.obj({ pct: t.num(), resetsAt: t.opt(t.ts()) })),
+                  costMicros: t.opt(t.num()),
+                }),
+              ),
+              othersBusy: t.arr(id.agent),
+              computers: t.arr(
+                t.obj({
+                  machineId: t.str(),
+                  name: t.str(),
+                  cpuPct: t.num(),
+                  memUsedBytes: t.num(),
+                  memBytes: t.num(),
+                  diskPct: t.opt(t.num()),
+                  cpuTrail: t.opt(t.arr(t.num())),
+                }),
+              ),
+            }),
+          ),
+        },
+        on: ["thread", "/threadId"],
         label: "check",
       },
     ),

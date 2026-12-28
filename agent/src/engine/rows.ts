@@ -7,18 +7,24 @@ import { speaker } from "../turn-engine/context.ts";
 import { attachedFiles, attachedPictures } from "../turn-engine/attached.ts";
 import type { StoredMessage, TurnInput } from "../turn-engine/types.ts";
 import type { ImagePart, Msg } from "../drivers/api/types.ts";
+import { TOOL_PICTURE_UNSEEN_LINE } from "./lines.ts";
 import { conversation as conversationOf, foldedSeq, postedIn, saidSince } from "./store.ts";
 import type { LogRow } from "./store.ts";
 
 /** The most pictures one request carries: the newest ones. Older ones stay as their attachment lines, which the model can open with the files tool. */
 export const MAX_IMAGES = 20;
 
-/** How many pictures a request built from these messages will carry at most: the asker's own attachment lines that name a picture, newest first, up to MAX_IMAGES. */
+/** How many pictures a request built from these messages will carry at most: the asker's own attachment lines that name a picture and tool results that carry a picture, newest first, up to MAX_IMAGES. */
 export function picturesAhead(messages: readonly Msg[]): number {
   let n = 0;
   for (let i = messages.length - 1; i >= 0 && n < MAX_IMAGES; i--) {
     const m = messages[i];
-    if (!m || m.role !== "user" || !m.files || m.files.length === 0) continue;
+    if (!m) continue;
+    if (m.role === "tool") {
+      if (m.pictures) for (const _id of m.pictures) if (n < MAX_IMAGES) n += 1;
+      continue;
+    }
+    if (m.role !== "user" || !m.files || m.files.length === 0) continue;
     const named = new Set(attachedPictures(m.text));
     for (const id of m.files) if (named.has(id) && n < MAX_IMAGES) n += 1;
   }
@@ -39,33 +45,75 @@ export const IMAGE_BUDGET_BASE64 = 12 * 1024 * 1024;
 /**
  * The log with its pictures put in, for one request: the newest files that read back as pictures, at most MAX_IMAGES and at most IMAGE_BUDGET_BASE64 in all. The first picture
  * that would go past the budget, and every older one, stays as its attachment line. `seen` keeps what was read this send, so a picture is read once however many steps the turn takes.
+ * `shown` records, per tool row, the picture ids that were really attached in an earlier request of the turn. A row left out only for room keeps its line without claiming the page
+ * was unseen once every picture it carries has been attached. A tool result with any picture that was never attached (no reader, a failed read, or no room in the request that first
+ * carried it) says plainly that the page was not seen.
  */
 export async function withImages(
   messages: readonly Msg[],
-  read: (fileId: string) => Promise<ImagePart | null>,
+  read: ((fileId: string) => Promise<ImagePart | null>) | undefined,
   seen: Map<string, ImagePart | null>,
+  shown: Map<string, Set<string>> = new Map(),
 ): Promise<Msg[]> {
   const out = [...messages];
   let left = MAX_IMAGES;
   let bytes = IMAGE_BUDGET_BASE64;
-  for (let i = out.length - 1; i >= 0 && left > 0 && bytes > 0; i--) {
-    const m = out[i];
-    if (!m || m.role !== "user" || !m.files || m.files.length === 0) continue;
-    const images: ImagePart[] = [];
-    for (const id of m.files) {
-      if (left === 0 || bytes <= 0) break;
-      if (!seen.has(id)) seen.set(id, await read(id).catch(() => null));
-      const img = seen.get(id);
-      if (!img) continue;
-      if (img.data.length > bytes) {
-        bytes = 0; // past the budget: this picture and every older one go as their lines
-        break;
+  const reader = read;
+  const keyOf = (m: Extract<Msg, { role: "tool" }>): string => `${m.callId}\n${(m.pictures ?? []).join("\n")}`;
+  if (reader) {
+    const load = async (id: string): Promise<ImagePart | null> => {
+      if (!seen.has(id)) seen.set(id, await reader(id).catch(() => null));
+      return seen.get(id) ?? null;
+    };
+    for (let i = out.length - 1; i >= 0 && left > 0 && bytes > 0; i--) {
+      const m = out[i];
+      if (!m) continue;
+      if (m.role === "tool") {
+        if (!m.pictures || m.pictures.length === 0) continue;
+        const images: ImagePart[] = [];
+        const attached = shown.get(keyOf(m)) ?? new Set<string>();
+        for (const id of m.pictures) {
+          if (left === 0 || bytes <= 0) break;
+          const img = await load(id);
+          if (!img) continue;
+          if (img.data.length > bytes) {
+            bytes = 0; // past the budget: this picture and every older one go as their lines
+            break;
+          }
+          images.push(img);
+          attached.add(id);
+          left -= 1;
+          bytes -= img.data.length;
+        }
+        if (attached.size > 0) shown.set(keyOf(m), attached);
+        if (images.length > 0) out[i] = { ...m, images };
+        continue;
       }
-      images.push(img);
-      left -= 1;
-      bytes -= img.data.length;
+      if (m.role !== "user" || !m.files || m.files.length === 0) continue;
+      const images: ImagePart[] = [];
+      for (const id of m.files) {
+        if (left === 0 || bytes <= 0) break;
+        const img = await load(id);
+        if (!img) continue;
+        if (img.data.length > bytes) {
+          bytes = 0;
+          break;
+        }
+        images.push(img);
+        left -= 1;
+        bytes -= img.data.length;
+      }
+      if (images.length > 0) out[i] = { ...m, images };
     }
-    if (images.length > 0) out[i] = { ...m, images };
+  }
+  for (let i = 0; i < out.length; i++) {
+    const m = out[i];
+    if (!m || m.role !== "tool" || !m.pictures || m.pictures.length === 0) continue;
+    const attached = shown.get(keyOf(m));
+    // a row counts as seen only when every picture it carries was attached in this request or an earlier one
+    if (attached && m.pictures.every((id) => attached.has(id))) continue;
+    if (m.content.includes(TOOL_PICTURE_UNSEEN_LINE)) continue;
+    out[i] = { ...m, content: `${TOOL_PICTURE_UNSEEN_LINE}\n\n${m.content}` };
   }
   return out;
 }

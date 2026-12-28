@@ -43,7 +43,7 @@ export function aiButton(s: RoomState): VNode | null {
   );
 }
 
-const when = (at: number, now: number): string =>
+export const resetWhen = (at: number, now: number): string =>
   new Date(at).toLocaleString("en-US", { ...(at - now > 20 * 3_600_000 ? { weekday: "short" as const } : {}), hour: "numeric", minute: "2-digit" });
 
 /** What the account says about itself: how much of its limit is used, or why it cannot run. */
@@ -54,7 +54,7 @@ export function accountWords(s: RoomState, a: AiAccount): string {
   const used = s.ai?.used[a.id];
   if (!used) return "";
   if (used.pct < 100) return `${Math.round(used.pct)}% used`;
-  return used.resetsAt ? "Full until " + when(used.resetsAt, s.now ?? 0) : "Full";
+  return used.resetsAt ? "Full until " + resetWhen(used.resetsAt, s.now ?? 0) : "Full";
 }
 
 const modelsOf = (s: RoomState, id: string): Models | "failed" | undefined => (id === s.account && s.composer?.models.length ? s.composer.models : s.ai?.lists[id]);
@@ -81,7 +81,7 @@ function row(s: RoomState, a: AiAccount, open: boolean, only: boolean): VNode {
     words ? h("span", { cls: "ai-used" }, words) : null,
   ];
   if (stopped)
-    return h("div", { cls: "ai-acc", data: { key: a.id } }, h("div", { cls: "ai-head off" }, head, h("button", { cls: "ai-fix", act: "ai", attrs: { type: "button", role: "menuitem" } }, a.code === "expired" ? "Sign in" : "Check it")));
+    return h("div", { cls: "ai-acc", data: { key: a.id } }, h("div", { cls: "ai-head off" }, head, h("button", { cls: "ai-fix", act: "ai", data: { ...(a.providerId ? { at: a.providerId, go: a.code === "expired" ? "sign_in" : "replace_key" } : {}) }, attrs: { type: "button", role: "menuitem" } }, a.code === "expired" ? "Sign in" : "Check it")));
   return h(
     "div",
     { cls: "ai-acc" + (open ? " open" : ""), data: { key: a.id } },

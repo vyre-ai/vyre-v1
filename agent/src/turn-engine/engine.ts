@@ -9,6 +9,7 @@ import { createFinish } from "./finish.ts";
 import type { CheckDone } from "./finish.ts";
 import { HELLO, HELLO_NOTE } from "./hello.ts";
 import { aboutAgain, ACT_LATER, ACT_MOVED, ACT_STOPPED, HOME, HOME_OPENING, isHome, jobOf, leftForThread, MOVED_NOTE, OWN_THREAD, stoppedOpening, withoutMoved } from "./home-turn.ts";
+import { canonical, shortHash } from "../tools/fill.ts";
 import { invalidateReads } from "../tools/reads-epoch.ts";
 import { ASKED_ELSEWHERE_CODE } from "../../../lib/asked-elsewhere.ts";
 import { plainToolWords } from "../../../lib/plain-words.ts";
@@ -21,7 +22,7 @@ import { HEARTBEAT_MS, createMemoryLeases } from "./lease.ts";
 import { budgetHoldUntil, busyHoldUntil, holdUntil, isNews } from "./hold.ts";
 import { AI_PAUSED, GOAL_BUDGET, GOAL_BUDGET_BUSY } from "../../../lib/words/failure.ts";
 import { createMemoryJournal, limitNote, MAY_BE_DONE, mayBeDone, planResume, resumeNote, scrubInput, summaryOf, takenOver, untoldKey, untoldNote, untoldOf } from "./journal.ts";
-import type { JournalStore, ResumePlan, Safety } from "./journal.ts";
+import type { JournalEntry, JournalStore, ResumePlan, Safety } from "./journal.ts";
 import type { LeaseStore } from "./lease.ts";
 import { createMemoryMessages, createMemoryWaits } from "./stores.ts";
 import type { MessageStore, WaitRow, WaitStore } from "./stores.ts";
@@ -300,6 +301,8 @@ const PLAN_FULL: ReadonlySet<string> = new Set(["provider.rate_limited", "paid_f
 /** How many models a turn moves through before it gives up. */
 const MAX_MODEL_SWITCHES = 4;
 const MAX_FALLBACKS = 8;
+/** An engine that runs its own commands says nothing while one runs, so silence then is not a hang. This long is: nothing stays open for ever. */
+const OWN_STEP_MS = 60 * 60_000;
 
 interface Running {
   turnId: string;
@@ -840,6 +843,10 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
   /** An account limit stopped this row before, and its time has not come. */
   const notDue = (r: QueueItem): boolean => r.heldUntil !== undefined && r.heldUntil > now();
   /** This row goes on from an earlier try that had begun to act, so it runs as a turn of its own and is told what is done. */
+  /** A wake that never carries an answer which is used up when it starts, so it can begin again. */
+  const carriesNoAnswer = (r: QueueItem): boolean => r.routine === true || r.about?.startsWith("goon:") === true;
+  /** The full account a row left in the middle of its work: it never goes straight on with the same one. */
+  const leftFull = new Map<string, string>();
   const goesOn = (r: QueueItem): boolean => r.heldUntil !== undefined && r.touched === true;
 
   function releaseRows(threadId: string, who: { agentIds?: readonly string[]; from?: string }): number {
@@ -1752,7 +1759,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
     leases.setTurn(st.thread.id, opts.holder, turn.id);
     // this try takes over the list of what was done before it is on record itself, and only then lets the old list go: a server that stops in between finds it under one of the two
     // numbered anew: an engine that counts its calls from one in every try would else write its first call over the first one done
-    did.forEach((e, i) => toolLog.put({ ...takenOver(e), turnId: turn.id, callId: `before:${String(i).padStart(5, "0")}` }));
+    did.forEach((e, i) => toolLog.put({ ...takenOver(e, now()), turnId: turn.id, callId: `before:${String(i).padStart(5, "0")}` }));
     // why the try before this one waited (unknown after a restart), read before the row takes this turn's id; a short wait for its turn at a budget is passed over, nobody was told of it
     const heldFor =
       item.heldUntil === undefined
@@ -1773,6 +1780,10 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
     // The same beat watches for a session that went quiet: no event for idleMs and no tool running ends the turn as turn_timeout.
     let lastSeen = hr();
     let inTool = false;
+    /** the account is full in the middle of the work and another one is ready: the row starts again at once on that one */
+    let goOnNow = false;
+    /** the steps an engine that runs its own tools has begun and not finished, as they are on record */
+    const ownOpen = new Map<string, JournalEntry>();
     let hush: (e: Error) => void = () => undefined;
     const quiet = new Promise<never>((_, reject) => {
       hush = reject;
@@ -1787,7 +1798,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
         stopBeat();
         return;
       }
-      if (held && !inTool && hr() - lastSeen > idleMs)
+      if (held && !inTool && hr() - lastSeen > (ownOpen.size > 0 ? Math.max(idleMs, OWN_STEP_MS) : idleMs))
         hush(Object.assign(new Error("the session went quiet"), { code: "turn_timeout" }));
     }, HEARTBEAT_MS);
 
@@ -2183,24 +2194,26 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
               // an engine that runs its own tools reports them as blocks: the same line is crossed
               noteBlock(info, ev.kind, ev.payload, now());
               queue.touch(st.thread.id, item.qseq);
-              if (opts.toolSafety && ev.kind === "tool_call") {
-                // an engine that runs its own tools: the call is on record, and it can never be asked again by us, so a turn that made one is not resumed
-                const p = (ev.payload ?? {}) as { id?: unknown; name?: unknown };
-                try {
-                  toolLog.put({
-                    threadId: st.thread.id,
-                    turnId: turn.id,
-                    callId: typeof p.id === "string" ? p.id : `own:${turn.id}:${now()}`,
-                    name: typeof p.name === "string" ? p.name : "a tool",
-                    input: null,
-                    safety: "unsafe",
-                    state: "started",
-                    own: true,
-                    at: now(),
-                  });
-                } catch {
-                  /* never fails the turn */
-                }
+              if (ev.kind === "tool_call" || ev.kind === "tool_result") {
+                // an engine that runs its own tools: a step is on record when it begins and when it ends, so a turn cut off in between knows which one to look at (journal.ts)
+                const p = (ev.payload ?? {}) as { id?: unknown; name?: unknown; ok?: unknown; launched?: unknown; detail?: unknown; result?: unknown };
+                const callId = typeof p.id === "string" ? p.id : `own:${turn.id}:${now()}`;
+                const name = typeof p.name === "string" ? p.name : "a tool";
+                const begun = ownOpen.get(callId);
+                const entry: JournalEntry | undefined =
+                  ev.kind === "tool_call"
+                    ? { threadId: st.thread.id, turnId: turn.id, callId, name, input: null, safety: opts.toolSafety?.(name.replace(/^mcp__vyre__/, "")) ?? "unsafe", state: "started", own: true, at: now() }
+                    : begun && { ...begun, state: p.ok === false ? "failed" : "done", summary: summaryOf(scrubInput(p.result ?? p.detail ?? "").value) || "finished", endedAt: now() };
+                if (ev.kind === "tool_call") ownOpen.set(callId, entry!);
+                else ownOpen.delete(callId);
+                // work it only started in the background ends with the program: its record stays open
+                if (opts.toolSafety && entry && p.launched !== true)
+                  try {
+                    toolLog.put(entry);
+                  } catch (e) {
+                    // the step runs in the engine already, so the turn goes on; only a restart would not know of it
+                    opts.log?.("a step an engine ran itself could not be written to the journal", { turnId: turn.id, error: e instanceof Error ? e.message : String(e) });
+                  }
               }
               flush("text");
               flush(ev.kind);
@@ -2346,12 +2359,13 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
                 }
               }
               // A key that is refused or out of quota, before the turn said anything: the next account in the agent's order takes it, and the failed one is skipped.
+              // In the middle of a job a full plan moves on too: this try ends, and the row starts again at once on the next account, told what is done (limitNote).
+              const begunWork = reply !== "" || blockIdx !== 0;
               if (
                 opts.nextAccount &&
                 paying &&
                 ACCOUNT_FAILURE.has(ev.code) &&
-                reply === "" &&
-                blockIdx === 0 &&
+                (!begunWork || (PLAN_FULL.has(ev.code) && opts.toolSafety !== undefined && item.ownClock !== true && leftFull.get(rowKey(st.thread.id, item.qseq)) !== paying.ref)) &&
                 failedRefs.length < MAX_FALLBACKS
               ) {
                 try {
@@ -2374,7 +2388,11 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
                   }
                   switchTo = null;
                 }
-                if (switchTo) {
+                if (switchTo && begunWork) {
+                  goOnNow = true;
+                  leftFull.set(rowKey(st.thread.id, item.qseq), paying.ref);
+                  switchTo = null;
+                } else if (switchTo) {
                   failedRefs.push(paying.ref);
                   ended = true;
                   break;
@@ -2525,15 +2543,17 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       st.active = false;
       return;
     }
+    if (!goOnNow) leftFull.delete(rowKey(st.thread.id, item.qseq));
     let toldBefore = false;
     // Completed work is marked done together with its answer, further down. Marked here, a server killed in between would call it done and have no answer to show.
     const markDone = (): void => queue.setState(st.thread.id, item.qseq, "done");
     // the account is full, also when the only other one costs money and nobody has said yes, or a goal's budget is used up: the work stays in the queue and goes on by itself. One that had begun to act goes on only when what it did was written down.
     if (turn.state === "failed" && WAITED_FOR.has(turn.error?.code ?? "") && item.ownClock !== true) {
       const acted = queue.list(st.thread.id).find((r) => r.qseq === item.qseq)?.touched === true;
-      if (!acted || opts.toolSafety) 
-        turn.waits =
-          turn.error?.code === GOAL_BUDGET_BUSY
+      if (!acted || opts.toolSafety)
+        turn.waits = goOnNow
+          ? turn.endedAt
+          : turn.error?.code === GOAL_BUDGET_BUSY
             ? busyHoldUntil(turn.endedAt, item.enqueuedAt)
             : LIFTED.has(turn.error?.code ?? "")
               ? budgetHoldUntil(turn.endedAt, item.enqueuedAt, heldFor !== turn.error?.code)
@@ -2553,6 +2573,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       // a budget has no time to tell, so a later look at it is never news; nor is a wait of seconds for a turn at it
       toldBefore =
         busy ||
+        goOnNow || // the switch of accounts is said by its own card
         (sameReason &&
           (LIFTED.has(turn.error?.code ?? "")
             ? item.toldUntil !== undefined
@@ -2648,7 +2669,17 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
         turnId: turn.id,
         agentId: turn.agentId,
         code: turn.error?.code ?? "engine_error",
-        ...(paying ? { account: { ref: paying.ref, driver: paying.driver } } : {}),
+        ...(paying
+          ? {
+              account: {
+                ref: paying.ref,
+                driver: paying.driver,
+                kind: paying.kind,
+                ...(paying.name ? { name: paying.name } : {}),
+                ...(paying.providerId ? { providerId: paying.providerId } : {}),
+              },
+            }
+          : {}),
         ...(turn.error?.message ? { message: turn.error.message.slice(0, 300) } : {}),
         ...(failResetsAt !== undefined && PLAN_FULL.has(turn.error?.code ?? "")
           ? { resetsAt: failResetsAt }
@@ -3160,15 +3191,15 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
           continue;
         }
         // Nothing left the model yet: the turn is safe to run again and a person need not hear about it. A wake may carry an answer that was used up when it started, so it cannot run again by itself; a
-        // routine's wake never carries one, and its instruction is kept until its row is over (modules/engine/held-notes.ts).
-        if (row.touched !== true && (row.kind !== "wake" || row.routine === true)) {
+        // routine's wake and one that goes on with an open step (modules/engine/keep-on.ts) never carry one, and their instruction is kept until the row is over (modules/engine/held-notes.ts).
+        if (row.touched !== true && (row.kind !== "wake" || carriesNoAnswer(row))) {
           queue.setState(threadId, row.qseq, "queued");
           continue;
         }
         // It had called tools. Its journal says whether every call is accounted for (finished, or safe to ask again): then it is resumed as a turn of its own, told what was done. Otherwise a call may have gone out and
         // nobody can say, and the turn ends host_lost for a person to decide.
         const lostId = opts.lostTurn?.(row) ?? `lost:${threadId}:${row.qseq}`;
-        const plan = opts.toolSafety && row.kind === "message" ? planResume(toolLog.list(lostId)) : undefined;
+        const plan = opts.toolSafety && (row.kind === "message" || carriesNoAnswer(row)) ? planResume(toolLog.list(lostId)) : undefined;
         if (plan?.resumable) {
           resumes.set(rowKey(threadId, row.qseq), { ...plan, turnId: lostId });
           queue.setState(threadId, row.qseq, "queued");
@@ -3346,14 +3377,15 @@ const DETAIL_KEYS = [
 ] as const;
 
 /** A short, plain summary of what a call was asked to do: the first telling field of its input, cut to one line. Who may read it is decided when it is read. */
-function detailOf(input: unknown): { detail?: string } {
+function detailOf(input: unknown): { detail?: string; mark?: string } {
   if (typeof input !== "object" || input === null) return {};
+  const mark = shortHash(canonical(input));
   const o = input as Record<string, unknown>;
   for (const k of DETAIL_KEYS) {
     const v = o[k];
-    if (typeof v === "string" && v.trim() !== "") return { detail: v.replace(/\s+/g, " ").trim().slice(0, 160) };
+    if (typeof v === "string" && v.trim() !== "") return { mark, detail: v.replace(/\s+/g, " ").trim().slice(0, 160) };
   }
-  return {};
+  return { mark };
 }
 
 function traceTool(info: TurnInfo, t: ToolTrace): ToolTrace | null {
@@ -3370,6 +3402,7 @@ function noteBlock(info: TurnInfo, kind: string, payload: unknown, at: number): 
     detail?: unknown;
     ok?: unknown;
     parent?: unknown;
+    mark?: unknown;
   };
   const id = typeof p.id === "string" ? p.id : "";
   if (id === "") return;
@@ -3383,6 +3416,7 @@ function noteBlock(info: TurnInfo, kind: string, payload: unknown, at: number): 
     if (known) {
       known.endedAt = at;
       known.ok = p.ok !== false;
+      if (typeof p.mark === "string") known.mark = p.mark;
     }
   }
 }

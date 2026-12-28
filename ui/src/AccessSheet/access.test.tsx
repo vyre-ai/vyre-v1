@@ -355,7 +355,60 @@ test("New agent for this chat: name, one line, model from props, the note; Creat
     await press(find(root, "as-add"));
     assert.deepEqual(
       got[0]?.map((p) => [p.kind, p.name, p.brief, p.model]),
-      [["new", "Checker", "Checks every upload against the spec", "Opus 5.5"]],
+      [["new", "Checker", "Checks every upload against the spec", "model-opus"]],
+    );
+  });
+});
+
+test("New agent model menu: an unavailable model is greyed, and the default is the first the engine offers", async () => {
+  await withDom(async () => {
+    const got: AccessPick[][] = [];
+    const models = [
+      { id: "old-model", title: "Old Model", unavailable: true },
+      { id: "claude-fable-9", title: "Fable 9" },
+      { id: "claude-opus-9", title: "Opus 9" },
+    ];
+    const root = await mount(
+      createRoot,
+      <AccessSheet {...add({ models, onAdd: (p) => got.push([...p]) })} />,
+    );
+    await press(find(root, "as-new"));
+    await press(find(root, "as-model"));
+    assert.ok(find(root, "menu-item-Fable 9") && find(root, "menu-item-Opus 9"));
+    assert.equal(find(root, "menu-item-Old Model")?.props["aria-disabled"], true, "an unavailable model cannot be chosen");
+    await press(find(root, "menu-item-Fable 9"));
+    await typeInto(find(root, "as-name"), "Checker");
+    await press(find(root, "as-create"));
+    assert.match(textOf(find(root, "as-pick-new:1")), /New . Fable 9/);
+    await press(find(root, "as-add"));
+    assert.deepEqual(
+      got[0]?.map((p) => [p.name, p.model]),
+      [["Checker", "claude-fable-9"]],
+      "the pick saves the engine's id, not the name it shows",
+    );
+  });
+});
+
+test("New agent with no model picked starts on the first model the engine offers, skipping an unavailable one", async () => {
+  await withDom(async () => {
+    const got: AccessPick[][] = [];
+    const models = [
+      { id: "old-model", title: "Old Model", unavailable: true },
+      { id: "claude-fable-9", title: "Fable 9" },
+      { id: "claude-opus-9", title: "Opus 9" },
+    ];
+    const root = await mount(
+      createRoot,
+      <AccessSheet {...add({ models, onAdd: (p) => got.push([...p]) })} />,
+    );
+    await press(find(root, "as-new"));
+    await typeInto(find(root, "as-name"), "Checker");
+    await press(find(root, "as-create"));
+    assert.match(textOf(find(root, "as-pick-new:1")), /New . Fable 9/);
+    await press(find(root, "as-add"));
+    assert.deepEqual(
+      got[0]?.map((p) => [p.name, p.model]),
+      [["Checker", "claude-fable-9"]],
     );
   });
 });

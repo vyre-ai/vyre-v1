@@ -2,6 +2,7 @@ import { CastName, castName } from '../cast.ts';
 import { waySayer } from "../shell/path-say.ts";
 import type { Surface, SurfaceCtx } from "../surface.ts";
 import { makePartsSys } from "./parts-sys.ts";
+import { plainLine, safeHttps } from "./signin-say.ts";
 import { olderLine, openOld, type OlderId } from "../older.ts";
 import type { Dyn } from "./dyn.ts";
 import { cleanDeep, esc as E } from "./esc.ts";
@@ -103,8 +104,6 @@ const aiRow = (a: Dyn, i: Dyn) => {
       <button class="sy-r" data-a="toggle" data-id="${a.id}" style="padding:6px 4px 6px 8px">${faces}<span class="sy-gauge">${bar}<span class="dim" style="font-size:13px">${E(a.right || (SAMPLE ? a.pct + '%' : ''))}</span></span><span class="sy-chev">${I.chev}</span></button></div>${more}</div>`;
 };
 
-/** Only an https address without a name or password in it is ever linked. */
-const safeHttps = (u: Dyn): string | null => { try { const x = new URL(String(u ?? '')); return x.protocol === 'https:' && x.username === '' && x.password === '' ? x.href : null; } catch { return null; } };
 const sheet = () => {
   const sh = S.ai.sheet; if (!sh) return '';
   const name = (sh as Dyn).prov === 'claude' ? 'Claude' : 'ChatGPT';
@@ -180,7 +179,6 @@ function reloadAccts(): Promise<boolean> {
     const a2 = cleanDeep(v) as Dyn; S.ai.accts = a2; S.ai.order = Object.keys(a2); return true;
   }).catch(() => false);
 }
-const plainLine = (e: Dyn): string => { const m = e instanceof Error ? e.message : ''; return m !== '' && m.length < 240 ? m : 'The sign-in did not finish. Start again.'; };
 /** One look at the sign-in; the app's own check says waiting, done or why not. A pasted code goes with it. */
 function pollSheet(sh: Dyn, now?: boolean) {
   const go = () => {

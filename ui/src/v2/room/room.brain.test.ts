@@ -21,7 +21,7 @@ function fake(before?: (runs: { model: string; accountRef: string; paying?: stri
   const accounts = [
     { ref: "acc_work", provider: "anthropic", driver: "claude_code", title: "Claude", name: "Work", kind: "subscription", mine: true, status: "ok" },
     { ref: "acc_oai", provider: "openai", driver: "openai", title: "ChatGPT", kind: "subscription", mine: false, status: "ok" },
-    { ref: "acc_old", provider: "openai", title: "Old key", kind: "api_key", mine: true, status: "failed" },
+    { ref: "acc_old", provider: "openai", providerId: "prv_old", title: "Old key", kind: "api_key", mine: true, status: "failed" },
     { ref: "acc_away", provider: "openai", title: "Not for chats", kind: "subscription", mine: true, status: "ok", usable: false },
   ];
   const lists: Record<string, unknown[]> = {
@@ -144,8 +144,8 @@ test("an account that stopped working says so and offers the way to fix it", asy
   assert.equal(findAll(old, (v) => v.act === "ai-open").length, 0, "nothing to pick in it");
   const fix = findAll(old, (v) => v.tag === "button")[0] as VNode;
   assert.equal(textOf(fix), "Check it");
-  await room.act(fix.act as string);
-  assert.deepEqual(opened, [{ kind: "sys", id: "ai" }]);
+  await room.act(fix.act as string, (fix.data ?? {}) as Record<string, string>);
+  assert.deepEqual(opened, [{ kind: "settings", id: "ai", at: "prv_old" }]);
 });
 
 const longChat = (client: LiveClient): void => {
@@ -167,7 +167,7 @@ test("Add an AI account opens the AI accounts screen", async () => {
   const { room, opened } = await open();
   await room.act("pop", { kind: "ai" });
   await room.act("ai");
-  assert.deepEqual(opened, [{ kind: "sys", id: "ai" }]);
+  assert.deepEqual(opened, [{ kind: "settings", id: "ai" }]);
 });
 
 test("an agent on an account this person does not have still has its button, on their own first account", async () => {
@@ -292,6 +292,6 @@ test("the way to add an AI account closes the menu behind it", async () => {
   const { room, opened } = await open();
   await room.act("pop", { kind: "ai" });
   await room.act("ai", {});
-  assert.deepEqual(opened, [{ kind: "sys", id: "ai" }]);
+  assert.deepEqual(opened, [{ kind: "settings", id: "ai" }]);
   assert.equal(menu(room.tree()), undefined, "the menu does not stay open over the page that opened");
 });

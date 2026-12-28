@@ -252,6 +252,15 @@ export function createWorkspaceFleet(o: FleetOptions): WorkspaceFleet {
     async edgeClient(agentId) {
       return (await (await managerFor(agentId)).edgeClient?.(agentId)) ?? null;
     },
+    // the DevTools doorway exists only on this machine (a server that joined has no cdpTicket, so it answers null)
+    async browserCdp(a) {
+      try {
+        return (await (await managerFor(a.agentId)).browserCdp?.(a)) ?? null;
+      } catch {
+        // fail closed: no doorway, the command runs without a browser variable
+        return null;
+      }
+    },
     async keyHelperOf(agentId) {
       return (await managerFor(agentId).catch(() => null))?.keyHelper;
     },

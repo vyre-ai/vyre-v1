@@ -96,7 +96,7 @@ test('a thread: a settled note opens in place; a hand-over and subagents read as
 
 test('a thread: the composer sends to this thread', async () => {
   const p = await boot('thread', 'calls:v3');
-  assert.match((await p.locator('[data-in=draft]').getAttribute('placeholder')) ?? '', /^Ask or tell Mira$/);
+  assert.match((await p.locator('[data-in=draft]').getAttribute('placeholder')) ?? '', /^Message the team$/);
   await p.locator('[data-in=draft]').fill('Hold it until Tuesday');
   await p.locator('[data-in=draft]').press('Enter');
   assert.deepEqual(await actions(p), [{ type: 'say', text: 'Hold it until Tuesday' }]);

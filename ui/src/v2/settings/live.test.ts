@@ -53,8 +53,16 @@ test("a key goes once to providers.add, by the provider its first letters name, 
   assert.equal(m.cap, "providers.add");
   assert.deepEqual(m.input!({ key: "sk-ant-SECRET0123", idempotencyKey: "i1" }), { providerKey: "anthropic", connection: "api_key", apiKey: "sk-ant-SECRET0123", scope: "mine", idempotencyKey: "i1" });
   assert.equal((m.input!({ key: "nonsense" }) as { providerKey: string }).providerKey, "");
-  const withAddress = maps.act!["settings.ai-key"]!.input!({ provider: "A thing", key: "k", address: "https://m.example/v1", idempotencyKey: "i2" }) as Record<string, unknown>;
-  assert.equal(withAddress.connection, "local_model");
+  const custom = maps.act!["settings.ai-custom"]!;
+  assert.equal(custom.cap, "providers.custom_add");
+  assert.deepEqual(custom.input!({ name: "m.example", address: "https://m.example/v1", key: "k", idempotencyKey: "i2" }), { name: "m.example", baseUrl: "https://m.example/v1", apiKey: "k", scope: "mine", idempotencyKey: "i2" });
+  const local = maps.act!["settings.ai-local"]!;
+  assert.equal(local.cap, "providers.add");
+  assert.deepEqual(local.input!({ address: "http://localhost:11434", idempotencyKey: "i3" }), { providerKey: "local", connection: "local_model", address: "http://localhost:11434", scope: "mine", idempotencyKey: "i3" });
+  assert.equal(maps.act!["settings.rename-space-key"]!.cap, "providers.space_key.rename");
+  assert.deepEqual(maps.act!["settings.rename-space-key"]!.input!({ name: "Team key" }), { name: "Team key" });
+  const addr = maps.act!["settings.replace-account-address"]!.input!({ itemId: "vlt_1", address: "https://m.example/v1", key: "k2" }) as { fieldsSet: unknown[] };
+  assert.deepEqual(addr.fieldsSet, [{ key: "address", value: "https://m.example/v1", secret: false }, { key: "api_key", value: "k2", secret: true }]);
 });
 
 test("the AI sign-in is the app's own two capabilities, with the provider key its buttons use; the code goes only with the check", () => {
@@ -69,12 +77,50 @@ test("the AI sign-in is the app's own two capabilities, with the provider key it
   assert.deepEqual(check.out!({ provider: { id: "prv_9" } }, {}), { state: "done" });
 });
 
+test("Renaming an account, replacing its key and checking it use the capabilities that exist", () => {
+  assert.equal(maps.get!["settings.test-account"]!.cap, "providers.test");
+  assert.deepEqual(maps.get!["settings.test-account"]!.input!({ providerId: "prv_7" }), { providerId: "prv_7" });
+  assert.equal(maps.act!["settings.rename-account"]!.cap, "vault.item.update");
+  assert.deepEqual(maps.act!["settings.rename-account"]!.input!({ providerId: "prv_7", itemId: "vlt_7", name: "Team OpenAI" }), { itemId: "vlt_7", name: "Team OpenAI" });
+  assert.equal(maps.act!["settings.replace-account-key"]!.cap, "vault.item.update");
+  assert.deepEqual(maps.act!["settings.replace-account-key"]!.input!({ providerId: "prv_7", itemId: "vlt_7", key: "sk-x" }), { itemId: "vlt_7", fieldsSet: [{ key: "api_key", value: "sk-x", secret: true }] });
+  assert.equal(maps.act!["settings.replace-account-address"]!.cap, "vault.item.update");
+  assert.deepEqual(maps.act!["settings.replace-account-address"]!.input!({ providerId: "prv_7", itemId: "vlt_7", address: "https://models.example.com/v1" }), { itemId: "vlt_7", fieldsSet: [{ key: "address", value: "https://models.example.com/v1", secret: false }] });
+  assert.equal(maps.act!["settings.replace-space-key"]!.cap, "providers.space_key.set");
+  assert.deepEqual(maps.act!["settings.replace-space-key"]!.input!({ providerKey: "anthropic", key: "sk-x", idempotencyKey: "i3" }), { providerKey: "anthropic", apiKey: "sk-x", idempotencyKey: "i3" });
+  assert.equal(maps.act!["settings.remove-space-key"]!.cap, "providers.space_key.remove");
+  assert.deepEqual(maps.act!["settings.remove-space-key"]!.input!({ anything: 1 }), {});
+});
+
+test("a local model is an address: its row, failing words and repair all say address", () => {
+  const local = prov({ id: "prv_l", providerKey: "local", name: "Local model", itemName: undefined, connection: "local_model", via: "Local address", state: "failing", usage: { tokens: 0, costCents: 0, periodStart: Date.UTC(2026, 11, 1) } });
+  const ai = aiFromProviders({ providers: [local] })!;
+  assert.equal(ai.accts.prv_l!.kind, "Local model address");
+  assert.equal(ai.accts.prv_l!.week, "The address is not answering.");
+  assert.equal(ai.accts.prv_l!.repair, "address");
+  const row = accountsFromProviders({ providers: [local] })!.prv_l!;
+  assert.equal(row.kind, "address");
+  assert.equal(row.sub, "The address is not answering.");
+});
+
 test("Long tasks, removing an account and ending Away use the capabilities that exist", () => {
   assert.equal(maps.act!["settings.checkpoint-set"]!.cap, "engine.checkpoint.set");
   assert.equal(maps.act!["settings.remove-account"]!.cap, "providers.remove");
   assert.deepEqual(maps.act!["settings.remove-account"]!.input!({ providerId: "prv_9" }), { providerId: "prv_9" });
   assert.equal(maps.act!["settings.away-clear"]!.cap, "notifications.away.clear");
   assert.ok(!("settings.set" in (maps.act ?? {})), "a menu word with no capability behind it is a gap, not a guess");
+});
+
+test("chatsUsing maps each account chats, absent means unknown, and chats resolve to names", () => {
+  const known = aiFromProviders({ providers: [prov({ chatsUsing: ["th_a"] }), prov({ id: "prv_2", chatsUsing: [] }), prov({ id: "prv_3" })] })!;
+  assert.deepEqual(known.accts.prv_1!.chats, ["th_a"]);
+  assert.deepEqual(known.accts.prv_2!.chats, []);
+  assert.equal(known.accts.prv_3!.chats, null);
+  const base = applyOverlay(emptySettings(), { chats: { threads: [{ threadId: "th_a", title: "Fee review" }] } });
+  assert.deepEqual(base.CHAT_NAMES, { th_a: "Fee review" });
+  const m = maps.get!["settings.chats"]!;
+  assert.equal(m.cap, "threads.list");
+  assert.deepEqual(m.input!({}), { kind: ["chat"], order: "latest", limit: 200 });
 });
 
 test("the license in Settings asks the server, and a code or a file goes to it once", () => {

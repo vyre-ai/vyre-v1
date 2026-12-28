@@ -20,11 +20,13 @@ export interface Limit {
 }
 export interface Figures {
   /** speed is tokens a second; an agent that is not writing has none. */
-  agents: Array<{ agentId: string; speed?: number; context?: { used: number; window: number; approximate?: boolean } }>;
+  agents: Array<{ agentId: string; speed?: number; context?: { used: number; window: number; approximate?: boolean }; model?: string; firstWordMs?: number; contextTrail?: number[] }>;
+  /** tokens a second of the latest timed steps of this chat, oldest first */
+  speeds?: number[];
   accounts: Array<{ name: string; provider: string; agentIds: string[]; session?: Limit; week?: Limit; costMicros?: number }>;
   /** Agents at work now on an account that is not the caller's: that it is busy is all there is to say. */
   othersBusy: string[];
-  computers: Array<{ machineId: string; name: string; cpuPct: number; memUsedBytes: number; memBytes: number }>;
+  computers: Array<{ machineId: string; name: string; cpuPct: number; memUsedBytes: number; memBytes: number; diskPct?: number; cpuTrail?: number[] }>;
 }
 
 // the last timed step of each turn still running: the turn record gets the whole list when the turn ends
@@ -49,6 +51,34 @@ function infoOf(ctx: EngineCtx, turnId: string): TurnInfo | undefined {
   }
 }
 
+const TRAIL = 36;
+
+/** What the turn records up to a moment say of how things went: the chats latest speeds, and each agents model, wait for the first word and context after each answer. */
+function history(ctx: EngineCtx, threadId: string, at: number, live: Write[]): { speeds: number[]; agents: Map<string, Omit<Figures["agents"][number], "agentId">> } {
+  const turns = rows(ctx, "SELECT turn_id, agent_id, model, started_at, ended_at FROM engine_turns WHERE thread_id = ? AND started_at <= ? ORDER BY started_at, qseq", threadId, at);
+  const writes = [...live];
+  const agents = new Map<string, Omit<Figures["agents"][number], "agentId">>();
+  for (const t of turns) {
+    const i = infoOf(ctx, str(t["turn_id"]));
+    const a = agents.get(str(t["agent_id"])) ?? {};
+    agents.set(str(t["agent_id"]), a);
+    const model = optStr(t["model"]);
+    if (model && model !== "unknown") a.model = model;
+    if (i?.firstTokenAt !== undefined && i.firstTokenAt <= at) a.firstWordMs = Math.max(0, i.firstTokenAt - num(t["started_at"]));
+    const ended = t["ended_at"] === null || t["ended_at"] === undefined ? undefined : num(t["ended_at"]);
+    if (ended !== undefined && ended <= at && i?.contextTokens !== undefined) a.contextTrail = [...(a.contextTrail ?? []), i.contextTokens].slice(-TRAIL);
+    writes.push(...(i?.writes?.filter((w) => w.at <= at) ?? []));
+  }
+  for (const a of agents.values()) if ((a.contextTrail?.length ?? 0) < 2) delete a.contextTrail;
+  return { speeds: writes.sort((x, y) => x.at - y.at).slice(-TRAIL).map(perSecond), agents };
+}
+
+function withHistory(out: Figures, h: ReturnType<typeof history>): Figures {
+  out.agents = out.agents.map((a) => ({ ...h.agents.get(a.agentId), ...a }));
+  if (h.speeds.length) out.speeds = h.speeds;
+  return out;
+}
+
 /** A past moment, from what the turn records say: who was writing, and what each agent's context held after its last finished turn. */
 function then(ctx: EngineCtx, threadId: string, at: number): Figures {
   const out: Figures = { agents: [], accounts: [], othersBusy: [], computers: [] };
@@ -70,7 +100,7 @@ function then(ctx: EngineCtx, threadId: string, at: number): Figures {
     }
   }
   out.agents = [...byAgent.values()];
-  return out;
+  return withHistory(out, history(ctx, threadId, at, []));
 }
 
 async function now(ctx: EngineCtx, threadId: string): Promise<Figures> {
@@ -109,20 +139,30 @@ async function now(ctx: EngineCtx, threadId: string): Promise<Figures> {
   }
   out.accounts = [...accounts.values()];
   out.computers = await computers(ctx, running.map((r) => nodeOfTurn(ctx.db, str(r["turn_id"])) ?? "space"));
-  return out;
+  const live = running.flatMap((r) => latest.get(ctx.db)?.get(str(r["turn_id"])) ?? []);
+  return withHistory(out, history(ctx, threadId, ctx.now(), live));
 }
 
-/** The computers the chat's running work is on, as far as the Machines module shows them to this caller. */
+type Listed = { machineId: string; name: string; online: boolean; memBytes?: number; diskBytes?: number; load?: { cpuPct: number; memUsedBytes: number; diskFreeBytes?: number } };
+
+/** The computers the chat's running work is on, as far as the Machines module shows them to this caller, with the last hour of the processor where it shows that too. */
 async function computers(ctx: EngineCtx, on: string[]): Promise<Figures["computers"]> {
   if (on.length === 0) return [];
-  const list = (await ctx.call("machines.list", {}).catch(() => ({ machines: [] }))) as {
-    machines: Array<{ machineId: string; name: string; online: boolean; memBytes?: number; load?: { cpuPct: number; memUsedBytes: number } }>;
-  };
-  return list.machines.flatMap((m) =>
-    on.includes(m.machineId) && m.online && m.load && m.memBytes !== undefined
-      ? [{ machineId: m.machineId, name: m.name, cpuPct: m.load.cpuPct, memUsedBytes: m.load.memUsedBytes, memBytes: m.memBytes }]
-      : [],
+  const list = (await ctx.call("machines.list", {}).catch(() => ({ machines: [] }))) as { machines: Listed[] };
+  return Promise.all(
+    list.machines.flatMap((m) => {
+      if (!on.includes(m.machineId) || !m.online || !m.load || m.memBytes === undefined) return [];
+      const { cpuPct, memUsedBytes, diskFreeBytes } = m.load;
+      const disk = m.diskBytes && diskFreeBytes !== undefined ? { diskPct: Math.round((1 - diskFreeBytes / m.diskBytes) * 100) } : {};
+      const base = { machineId: m.machineId, name: m.name, cpuPct, memUsedBytes, memBytes: m.memBytes, ...disk };
+      return [cpuTrail(ctx, m.machineId).then((trail) => (trail.length > 1 ? { ...base, cpuTrail: trail } : base))];
+    }),
   );
+}
+
+async function cpuTrail(ctx: EngineCtx, machineId: string): Promise<number[]> {
+  const got = (await ctx.call("machines.get", { machineId, doctor: false }).catch(() => null)) as { series?: { "1h"?: Array<{ cpuPct?: number }> } } | null;
+  return got?.series?.["1h"]?.flatMap((p) => (p.cpuPct === undefined ? [] : [p.cpuPct])) ?? [];
 }
 
 export const figuresOf = inTheChat("view", async (ctx: EngineCtx, input: { threadId: string; at?: number }): Promise<Figures> => {

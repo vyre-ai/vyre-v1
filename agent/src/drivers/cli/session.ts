@@ -73,6 +73,8 @@ export interface CliSessionDeps {
   prompt?: (input: TurnInput, ctx: { fresh: boolean }) => string;
   /** No output for this long ends the turn. Default 10 minutes. */
   idleMs?: number;
+  /** The same while a tool of the engine's own runs. */
+  toolIdleMs?: number;
   /** No text, thinking or tool event for this long after the prompt is written ends the turn with a plain line. Default FIRST_TOKEN_CLI_MS. */
   firstTokenMs?: number;
   /** Told when a turn hit the first-token deadline. Default: one line on stderr. */
@@ -130,6 +132,8 @@ const goneLine = (engine: string): string =>
   `${ENGINE_NAME[engine] ?? engine} no longer had this chat's session, so the next reply starts a new one from the chat's summary and recent messages.`;
 
 const IDLE_MS = 10 * 60_000;
+/** While a command or another tool of the engine's own runs it says nothing, and that is not a hang. After this long it is. */
+const TOOL_IDLE_MS = 60 * 60_000;
 const GRACE_MS = 1_500;
 
 function pause(ms: number): { done: Promise<false>; stop(): void } {
@@ -149,6 +153,7 @@ export function createCliSession(deps: CliSessionDeps, spec: SessionSpec): CliSe
   const a = deps.adapter;
   const graceMs = deps.graceMs ?? GRACE_MS;
   const idleMs = deps.idleMs ?? IDLE_MS;
+  const toolIdleMs = Math.max(idleMs, deps.toolIdleMs ?? TOOL_IDLE_MS);
   const firstTokenMs = deps.firstTokenMs ?? FIRST_TOKEN_CLI_MS;
   let sessionId = deps.resume;
   /** The id the host holds, so a checkpoint is only written when it changes. */
@@ -458,13 +463,16 @@ export function createCliSession(deps: CliSessionDeps, spec: SessionSpec): CliSe
       }
       if (!a.persistent) r.proc.endInput();
       const wroteAt = Date.now();
+      /** the tools the engine has begun and not finished */
+      const working = new Set<string>();
       for (;;) {
         // Until the first text, thinking or tool event the deadline runs from the prompt: session, usage and limit lines do not keep a silent engine alive. A compact has its own pace.
         const left = said || compacting ? Infinity : firstTokenMs - (Date.now() - wroteAt);
         // which limit this wait runs to is decided here, by state, not by reading the clock again when it fires: a timer may fire a millisecond early on a busy computer, and a silent
         // engine must then hear the first-token line, never the idle one (CI fast-22, 12 Nov)
-        const toFirstToken = left <= idleMs;
-        const item = held.length > 0 ? held.shift()! : await r.chan.next(Math.min(idleMs, Math.max(1, left)), signal);
+        const quietMs = working.size > 0 ? toolIdleMs : idleMs;
+        const toFirstToken = left <= quietMs;
+        const item = held.length > 0 ? held.shift()! : await r.chan.next(Math.min(quietMs, Math.max(1, left)), signal);
         if (item === null) return "stop";
         if (item === "idle" && !said && !compacting && toFirstToken) {
           (deps.onNoFirstToken ?? logNoFirstToken)({
@@ -525,6 +533,8 @@ export function createCliSession(deps: CliSessionDeps, spec: SessionSpec): CliSe
             break;
           case "tool":
             said = true;
+            if (item.phase === "call") working.add(item.id);
+            else if (item.phase === "result") working.delete(item.id);
             if (item.phase === "result" && item.launched === true && !open.has(item.id)) open.set(item.id, "");
             if (item.phase === "said" || item.phase === "usage") {
               // a subagent's own words and use, on the existing tool-input block with the id of the call that started it: the host keeps them in the Run tree and never in the chat
@@ -565,6 +575,7 @@ export function createCliSession(deps: CliSessionDeps, spec: SessionSpec): CliSe
                     payload: {
                       id: item.id,
                       ok: item.ok,
+                      ...(item.mark ? { mark: item.mark } : {}),
                       ...(item.launched ? { launched: true } : {}),
                       ...(item.launched && item.name ? { name: item.name } : {}),
                       ...(item.launched && item.detail ? { title: item.detail } : {}),

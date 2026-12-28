@@ -233,3 +233,204 @@ test("a step's picture of a heavy page is kept scaled down, not lost", async () 
     bindSpaceBrowser(null);
   }
 });
+
+
+/** A page whose rows encode their own page y in the red and green bytes, so a part can be checked against the page it came from. */
+function stripedPage(width: number, height: number): string {
+  const data = new Uint8Array(width * height * 4);
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4;
+      data[i] = (y >>> 8) & 255;
+      data[i + 1] = (y >>> 8) & 255;
+      data[i + 2] = x & 255;
+      data[i + 3] = 255;
+    }
+  return Buffer.from(encodePng({ width, height, data })).toString("base64");
+}
+
+test("a tall page under the size limit is still cut at 4096 px, says how tall it is, and gives the next part when asked", () => {
+  const full = stripedPage(64, 9000);
+  assert.ok(Buffer.from(full, "base64").length <= SHOT_LIMIT_BYTES, "the whole page is under the byte limit");
+  const first = fitPng(full, { width: 64, height: 9000 });
+  assert.ok(first.ok, first.ok ? "" : first.why);
+  if (!first.ok) return;
+  assert.deepEqual([first.shot.topPx, first.shot.pageHeight, first.shot.pageWidth], [TALL_PX, 9000, 64]);
+  assert.equal(first.shot.fromPx, undefined);
+  const note = scaledNote(first.shot);
+  assert.match(note, /page is 64 x 9000/);
+  assert.match(note, /only the top 4096 px of the page/);
+  assert.match(note, /fromPx: 4096/);
+  const shown = decodePng(Buffer.from(first.shot.base64, "base64"));
+  assert.deepEqual([shown?.width, shown?.height], [64, TALL_PX]);
+  // the top picture is page rows 0..4095
+  assert.deepEqual([shown?.data[0], shown?.data[1]], [0, 0]);
+  const last = (TALL_PX - 1) * 64 * 4;
+  assert.deepEqual([shown?.data[last], shown?.data[last + 1]], [(4095 >>> 8) & 255, (4095 >>> 8) & 255]);
+
+  const fullPng = decodePng(Buffer.from(full, "base64"))!;
+  const slice = (fromPx: number) => {
+    const h = 9000 - fromPx;
+    const data = fullPng.data.subarray(fromPx * 64 * 4, 9000 * 64 * 4);
+    return Buffer.from(encodePng({ width: 64, height: h, data })).toString("base64");
+  };
+  const second = fitPng(slice(4096), { width: 64, height: 4904, pageWidth: 64, pageHeight: 9000, fromPx: 4096 });
+  assert.ok(second.ok, second.ok ? "" : second.why);
+  if (!second.ok) return;
+  assert.deepEqual([second.shot.fromPx, second.shot.topPx, second.shot.pageHeight], [4096, TALL_PX, 9000]);
+  assert.match(scaledNote(second.shot), /page pixels 4096 to 8192/);
+  assert.match(scaledNote(second.shot), /fromPx: 8192/);
+  const rows2 = decodePng(Buffer.from(second.shot.base64, "base64"))!;
+  assert.deepEqual([rows2.width, rows2.height], [64, TALL_PX]);
+  assert.deepEqual([rows2.data[0], rows2.data[1]], [(4096 >>> 8) & 255, (4096 >>> 8) & 255], "the second part starts at page row 4096");
+
+  const third = fitPng(slice(8192), { width: 64, height: 808, pageWidth: 64, pageHeight: 9000, fromPx: 8192 });
+  assert.ok(third.ok, third.ok ? "" : third.why);
+  if (!third.ok) return;
+  assert.deepEqual([third.shot.fromPx, third.shot.topPx, third.shot.pageHeight], [8192, 808, 9000]);
+  const lastNote = scaledNote(third.shot);
+  assert.match(lastNote, /page pixels 8192 to 9000/);
+  assert.doesNotMatch(lastNote, /next part|fromPx: 9000/);
+  const rows3 = decodePng(Buffer.from(third.shot.base64, "base64"))!;
+  assert.deepEqual([rows3.width, rows3.height], [64, 808]);
+  assert.deepEqual([rows3.data[0], rows3.data[1]], [(8192 >>> 8) & 255, (8192 >>> 8) & 255], "the last part starts at page row 8192");
+});
+
+// the browser side of the same page: it captures from fromPx and reports the whole page's size
+function pageRig(png: string, width: number, height: number) {
+  const full = decodePng(Buffer.from(png, "base64"))!;
+  const calls: BrowserToolCall[] = [];
+  const stored: string[] = [];
+  const part = (fromPx: number) => {
+    const start = Math.max(0, Math.min(height - 1, Math.round(fromPx)));
+    const h = Math.min(height - start, 16_000);
+    const data = full.data.subarray(start * width * 4, (start + h) * width * 4);
+    return {
+      png: Buffer.from(encodePng({ width, height: h, data })).toString("base64"),
+      width,
+      height: h,
+      pageWidth: width,
+      pageHeight: height,
+    };
+  };
+  const sb = {
+    async available() {
+      return true;
+    },
+    async profiles() {
+      return { profiles: [], maxRunning: 6 };
+    },
+    async health() {
+      return { ok: true };
+    },
+    async tool(a: BrowserToolCall): Promise<BrowserAnswer> {
+      calls.push(a);
+      if (a.tool === "chrome_screenshot") return part(Number(a.args["fromPx"] ?? 0));
+      return {
+        url: "https://www.harborquotes.com/",
+        title: "Harbor",
+        tree: "- page [e1]",
+        truncated: false,
+        ok: true,
+        tabId: "t1",
+        loading: false,
+      };
+    },
+    async screenshot() {
+      return { bytes: Buffer.from(png, "base64"), width, height };
+    },
+  } as unknown as SpaceBrowser;
+  bindSpaceBrowser(sb);
+  const h = harness({
+    principal: { kind: "agent", id: "agt_dex" },
+    actingFor: DANA,
+    respond: {
+      "files.create": (i: Record<string, unknown>) => {
+        const base64 = String((i["content"] as { base64: string }).base64);
+        const bytes = Buffer.from(base64, "base64").length;
+        if (bytes > SHOT_LIMIT_BYTES)
+          throw Object.assign(new Error("This file is over the size limit for a direct write."), {
+            code: "validation.too_large",
+          });
+        stored.push(base64);
+        return { file: { fileId: `fil_shot${stored.length}` } };
+      },
+    },
+  });
+  return { h, stored, calls };
+}
+
+test("chrome_screenshot gives the second and last part of a tall page when asked with fromPx", async () => {
+  const png = stripedPage(64, 9000);
+  const { h, stored, calls } = pageRig(png, 64, 9000);
+  try {
+    const first = await tool["computers.chrome.screenshot"]!(h.ctx, { fullPage: true });
+    assert.equal(first.height, TALL_PX);
+    assert.equal(first.pageHeight, 9000);
+    assert.match(first.note ?? "", /only the top 4096 px of the page/);
+    assert.match(first.note ?? "", /fromPx: 4096/);
+    const second = await tool["computers.chrome.screenshot"]!(h.ctx, { fullPage: true, fromPx: 4096 });
+    assert.equal(second.height, TALL_PX);
+    assert.equal(second.pageHeight, 9000);
+    assert.match(second.note ?? "", /page pixels 4096 to 8192/);
+    assert.match(second.note ?? "", /fromPx: 8192/);
+    const third = await tool["computers.chrome.screenshot"]!(h.ctx, { fullPage: true, fromPx: 8192 });
+    assert.equal(third.height, 808);
+    assert.match(third.note ?? "", /page pixels 8192 to 9000/);
+    assert.doesNotMatch(third.note ?? "", /next part/);
+    assert.deepEqual(
+      calls.filter((c) => c.tool === "chrome_screenshot").map((c) => c.args["fromPx"]),
+      [undefined, 4096, 8192],
+    );
+    const rows = stored.map((b) => decodePng(Buffer.from(b, "base64"))!);
+    assert.deepEqual(rows.map((r) => r.height), [4096, 4096, 808]);
+    assert.deepEqual([rows[1]!.data[0], rows[1]!.data[1]], [(4096 >>> 8) & 255, (4096 >>> 8) & 255]);
+    assert.deepEqual([rows[2]!.data[0], rows[2]!.data[1]], [(8192 >>> 8) & 255, (8192 >>> 8) & 255]);
+  } finally {
+    resetAgentInfo();
+    bindSpaceBrowser(null);
+  }
+});
+
+test("a fromPx past the end of a page is clamped to its last pixel, so the page numbers stay true", async () => {
+  const full = stripedPage(64, 9000);
+  const img = decodePng(Buffer.from(full, "base64"))!;
+  const row = (y: number) =>
+    Buffer.from(encodePng({ width: 64, height: 1, data: img.data.subarray(y * 64 * 4, (y + 1) * 64 * 4) })).toString("base64");
+  const past = fitPng(row(8999), { width: 64, height: 1, pageWidth: 64, pageHeight: 9000, fromPx: 99999 });
+  assert.ok(past.ok, past.ok ? "" : past.why);
+  if (!past.ok) return;
+  assert.deepEqual([past.shot.fromPx, past.shot.topPx, past.shot.pageHeight], [8999, 1, 9000]);
+  const note = scaledNote(past.shot);
+  assert.match(note, /page pixels 8999 to 9000/);
+  assert.doesNotMatch(note, /99999|100000|fromPx: 9000|next part/);
+  const off = await fitPngOffLoop(row(8999), { width: 64, height: 1, pageWidth: 64, pageHeight: 9000, fromPx: 99999 });
+  assert.ok(off.ok && off.shot.fromPx === 8999 && off.shot.topPx === 1, off.ok ? "" : off.why);
+  // a shorter page with a position well past its end
+  const short = stripedPage(64, 5000);
+  const shortImg = decodePng(Buffer.from(short, "base64"))!;
+  const lastRow = Buffer.from(
+    encodePng({ width: 64, height: 1, data: shortImg.data.subarray(4999 * 64 * 4, 5000 * 64 * 4) }),
+  ).toString("base64");
+  const far = fitPng(lastRow, { width: 64, height: 1, pageWidth: 64, pageHeight: 5000, fromPx: 8192 });
+  assert.ok(far.ok, far.ok ? "" : far.why);
+  if (!far.ok) return;
+  assert.deepEqual([far.shot.fromPx, far.shot.topPx, far.shot.pageHeight], [4999, 1, 5000]);
+  assert.match(scaledNote(far.shot), /page pixels 4999 to 5000/);
+});
+
+test("chrome_screenshot ignores fromPx when a ref is given: an element's picture is not a part of the page", async () => {
+  const png = stripedPage(64, 9000);
+  const { h, calls } = pageRig(png, 64, 9000);
+  try {
+    const byRef = await tool["computers.chrome.screenshot"]!(h.ctx, { fullPage: true, ref: "e1", fromPx: 4096 });
+    const shot = calls.filter((c) => c.tool === "chrome_screenshot").at(-1);
+    assert.equal(shot?.args["fromPx"], undefined);
+    assert.equal(shot?.args["ref"], "e1");
+    assert.equal(byRef.fromPx, undefined);
+    assert.doesNotMatch(byRef.note ?? "", /page pixels 4096/);
+  } finally {
+    resetAgentInfo();
+    bindSpaceBrowser(null);
+  }
+});

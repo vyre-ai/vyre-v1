@@ -1,4 +1,5 @@
 // Markup for the shell's panels: the account menu, the need-you panel, search, and the history list. Pure functions; every value from data goes through esc().
+import { stillReading } from "../still-reading.ts";
 import { clockIn, dayWord, deviceZone } from "../../../../lib/zones.ts";
 import type { Older, OlderId } from "../older.ts";
 import { missedHtml } from "./missed.ts";
@@ -122,6 +123,7 @@ export interface PaletteOpts { only?: boolean | undefined; failed?: boolean | un
   q: string;
   hits: Hit[];
   sel: number;
+  reading?: number | undefined;
 }
 /** Search (Cmd K): ask anyone or go anywhere. Return takes the lit row; a typed sentence can always be asked. */
 export function paletteHtml(o: PaletteOpts): string {
@@ -132,7 +134,7 @@ export function paletteHtml(o: PaletteOpts): string {
   const none = !o.only || o.hits.length ? "" : `<p class="pal-none dim">${o.failed ? "Your chats could not be read. Close this and try again." : o.q.trim() ? "No chat is called that." : "No chats yet."}</p>`;
   const lost = o.only && o.oldFailed ? `<p class="pal-none dim">Imported chats could not be read.</p>` : "";
   const ask = o.q.trim() && !o.only ? `<button class="pal-r ask" data-act="pal-ask">${ic("up")}<b>Ask: ${esc(o.q)}</b></button>` : "";
-  return `<div class="scrim" data-act="pal-close" data-testid="pal-veil"></div><div class="pal" role="dialog" aria-label="${o.only ? "Chats" : "Search"}"><label class="pal-f">${ic("search")}<input class="x7-palq" placeholder="${o.only ? "Search chats" : "Ask anyone, or go anywhere"}" value="${esc(o.q)}" autocomplete="off" aria-label="${o.only ? "Search chats" : "Search"}"></label><div class="pal-l" role="listbox">${rows}${none}${lost}${ask}</div></div>`;
+  return `<div class="scrim" data-act="pal-close" data-testid="pal-veil"></div><div class="pal" role="dialog" aria-label="${o.only ? "Chats" : "Search"}"><label class="pal-f">${ic("search")}<input class="x7-palq" placeholder="${o.only ? "Search chats" : "Ask anyone, or go anywhere"}" value="${esc(o.q)}" autocomplete="off" aria-label="${o.only ? "Search chats" : "Search"}"></label><div class="pal-l" role="listbox">${o.reading ? `<p class="pal-none dim" role="status">${esc(stillReading(o.reading))}</p>` : ""}${rows}${none}${lost}${ask}</div></div>`;
 }
 
 /** The last places looked at, under the back or forward arrow. */

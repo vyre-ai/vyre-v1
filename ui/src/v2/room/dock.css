@@ -29,11 +29,9 @@
 /* with room for both, the chat moves over; narrower than that the view lies over its edge */
 @media (min-width: 1200px) {
   .v2-room .wk-panel { box-shadow: inset 1px 0 0 var(--line); }
-  .v2-room .rm.has-work { padding-right: 392px; }
 }
 @media (min-width: 900px) and (max-width: 1199px) {
   .v2-room .wk-panel { width: 340px; box-shadow: inset 1px 0 0 var(--line); }
-  .v2-room .rm.has-work { padding-right: 340px; }
 }
 :is(.v2-room, .v2-phone) .wk-head { flex: none; display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 0 8px 0 18px; }
 :is(.v2-room, .v2-phone) .wk-head b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }

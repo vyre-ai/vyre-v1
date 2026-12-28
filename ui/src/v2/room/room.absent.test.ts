@@ -66,7 +66,7 @@ test("an agent you called that is not in the chat gets one line with Add, and Ad
   await t.room.act("choose", { kind: "add-absent" });
   await settle();
   assert.deepEqual(t.writes[0], { cap: "channels.agents.add", input: { channelId: "ch_1", agentId: "agt_clara" } });
-  assert.doesNotMatch(t.page(), /in this chat/);
+  assert.doesNotMatch(t.page(), /isn.t in this chat/);
 });
 test("the agent you add is asked to answer the message that named it, and nobody else is", async () => {
   const t = await open({ calls: ["agt_clara", "agt_dex"] });
@@ -85,7 +85,7 @@ test("in a project's chat Add puts the agent on the project, not only in the cha
   const { projectId, principal, role } = t.writes[0]!.input;
   assert.deepEqual([t.writes[0]!.cap, projectId, principal, role], ["projects.members.set", "prj_1", "agt_clara", "member"]);
   assert.deepEqual(t.writes.slice(1).map((w) => w.cap), ["chat.post"], "then it answers");
-  assert.doesNotMatch(t.page(), /in this project/);
+  assert.doesNotMatch(t.page(), /isn.t in this project/);
 });
 test("who may manage the chat but not the project's people gets no Add there", async () => {
   const t = await open({ calls: ["agt_clara"], project: "edit", manages: true });
@@ -103,11 +103,11 @@ test("someone who may not add people here gets the line without Add", async () =
   assert.doesNotMatch(t.page(), /add-absent/);
 });
 test("no line for an agent who is here, your own Assistant, or somebody else's message", async () => {
-  for (const o of [{ calls: ["agt_dex"] }, { calls: ["agt_mine"] }, { calls: ["agt_clara"], by: "usr_ben" }]) assert.doesNotMatch((await open(o)).page(), /in this chat/);
+  for (const o of [{ calls: ["agt_dex"] }, { calls: ["agt_mine"] }, { calls: ["agt_clara"], by: "usr_ben" }]) assert.doesNotMatch((await open(o)).page(), /isn.t in this chat/);
 });
 test("your own Assistant gets no line under the names the shell gives it: Assistant, or one you chose", async () => {
   for (const name of ["Assistant", "Ari"]) {
     const principals = [{ id: "agt_mine", name, kind: "agent", assistant: true }, ...PEOPLE.slice(1)];
-    assert.doesNotMatch((await open({ calls: ["agt_mine"], principals })).page(), /in this chat/, name);
+    assert.doesNotMatch((await open({ calls: ["agt_mine"], principals })).page(), /isn.t in this chat/, name);
   }
 });

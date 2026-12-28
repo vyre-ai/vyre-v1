@@ -21,7 +21,7 @@ export interface JournalEntry {
   summary?: string;
   /** the input kept had a secret taken out of it (see scrubInput): a call like that cannot be asked again, because the input that would be sent is no longer the one that was */
   scrubbed?: boolean;
-  /** the call came from an engine that runs its own tools (a block, not a call this engine ran): it can never be asked again */
+  /** the call came from an engine that runs its own tools (a block, not a call this engine ran): Vyre never asks it again; the agent looks first whether it happened (ownUnsure) */
   own?: boolean;
   at: number;
   endedAt?: number;
@@ -50,7 +50,7 @@ export function createMemoryJournal(): JournalStore {
 export interface ResumePlan {
   resumable: boolean;
   /** why not, in a word a log can carry */
-  why?: "no_record" | "own_tool" | "unsafe_in_flight" | "held";
+  why?: "no_record" | "own_tool" | "unsafe_in_flight" | "held" | "cut_too_often";
   /** the call that stopped it, when that is why */
   tool?: string;
   done: JournalEntry[];
@@ -58,16 +58,35 @@ export interface ResumePlan {
   replay: JournalEntry[];
 }
 
+/** Cut off this often within an hour, the work is not started again by itself: the step may be what stops the server, so a person decides. */
+export const MAX_CUTS = 5;
+/** A connected tool the engine called itself (mcp__server__tool) and that may have changed something outside: only a person can say whether it happened. */
+const ownUnsafe = (e: JournalEntry): boolean => e.own === true && e.name.startsWith("mcp__") && e.safety === "unsafe";
+/** A step of the engine's own (a command, an edit) that was cut off: the agent goes on in the same folder and can look there before it does it again. */
+const ownUnsure = (e: JournalEntry): boolean => e.state === "started" && e.own === true && !ownUnsafe(e);
+/** How often the work was cut off in a step of the engine's own in the hour before the last step began. Finished steps in between do not count it down: an agent that looks first finishes one every time. */
+function cutsLately(entries: readonly JournalEntry[]): number {
+  const last = Math.max(...entries.map((e) => e.at));
+  const at = entries.filter((e) => e.own === true && e.summary === MAY_BE_DONE && (e.endedAt ?? 0) > last - 60 * 60_000).map((e) => e.endedAt);
+  return new Set(at).size + 1;
+}
+
 export function planResume(entries: readonly JournalEntry[]): ResumePlan {
   if (entries.length === 0) return { resumable: false, why: "no_record", done: [], replay: [] };
   const done = entries.filter((e) => e.state === "done" || e.state === "failed");
   const flight = entries.filter((e) => e.state === "started");
-  const own = entries.find((e) => e.own === true);
+  const own = flight.find(ownUnsafe);
   if (own) return { resumable: false, why: "own_tool", tool: own.name, done, replay: [] };
   if (entries.some((e) => e.state === "held")) return { resumable: false, why: "held", done, replay: [] };
-  const bad = flight.find((e) => e.safety === "unsafe" || e.scrubbed === true);
+  const bad = flight.find((e) => e.own !== true && (e.safety === "unsafe" || e.scrubbed === true));
   if (bad) return { resumable: false, why: "unsafe_in_flight", tool: bad.name, done, replay: [] };
-  return { resumable: true, done, replay: flight };
+  const cut = flight.find(ownUnsure);
+  if (cut && cutsLately(entries) >= MAX_CUTS) return { resumable: false, why: "cut_too_often", tool: cut.name, done, replay: [] };
+  return {
+    resumable: true,
+    done: entries.filter((e) => e.state !== "started" || e.own === true).map((e) => takenOver(e)),
+    replay: flight.filter((e) => e.own !== true),
+  };
 }
 
 // names that mean a credential; not "tokens" (a count), "sealed" (a flag) or "cookie_count"
@@ -107,11 +126,11 @@ export const mayBeDone = (content: unknown): boolean =>
   "may_have_taken_effect";
 /**
  * A step as the next try takes it over. A call is named to the server by its turn, so one that never answered cannot be asked again from another turn: it would go out under a new name and be done twice.
- * It is kept as one that may be done. An unsafe one stays as it is, and goes to a person.
+ * It is kept as one that may be done, and so is a step of the engine's own that was cut off. An unsafe one stays as it is, and goes to a person. `at` is when it was cut off.
  */
-export const takenOver = (e: JournalEntry): JournalEntry =>
-  e.state === "started" && e.safety === "keyed" && e.own !== true && e.scrubbed !== true
-    ? { ...e, state: "failed", summary: MAY_BE_DONE }
+export const takenOver = (e: JournalEntry, at?: number): JournalEntry =>
+  ownUnsure(e) || (e.state === "started" && e.safety === "keyed" && e.own !== true && e.scrubbed !== true)
+    ? { ...e, state: "failed", summary: MAY_BE_DONE, ...(at === undefined ? {} : { endedAt: at }) }
     : e;
 const told = (e: JournalEntry): string =>
   `Done: ${e.name} ${e.state === "failed" ? "failed" : "answered"}: ${e.summary ?? ""}`.trim();
@@ -174,14 +193,12 @@ export function resumeNote(
 
 /** What a turn is told that goes on after an account limit stopped the try before it. */
 export function limitNote(entries: readonly JournalEntry[]): string {
-  // an engine that runs its own tools reports only the start of a call; the limit came from the model afterwards, so the call had ended
-  const open = (e: JournalEntry): boolean => isOpen(e) && !(e.state === "started" && e.own === true);
   return [
     "You were working on this when the AI account's limit or a budget stopped you. You can go on now, and you are continuing the same request. Do not repeat what is already done.",
     ...(entries.length === 0
       ? ["The list of what you did is not there. Check what is done before you do anything again."]
       : []),
-    ...stepLines(entries, (e) => (e.state === "started" ? `Done: ${e.name}` : told(e)), open),
+    ...stepLines(entries, told),
     "Carry on from here.",
   ].join("\n");
 }

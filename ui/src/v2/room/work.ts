@@ -9,6 +9,9 @@ export function lasted(secs: number): string {
   return min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`;
 }
 
+/** The time that counts while something runs, short: "23 s", then as lasted says it. */
+export const ticked = (secs: number): string => (secs < 60 ? `${secs} s` : lasted(secs));
+
 /** "Worked 14 sec", "Worked 4 min"; plain "Worked" when the time was not measured. */
 export const workedFor = (secs: number): string => (secs <= 0 ? "Worked" : "Worked " + lasted(secs));
 

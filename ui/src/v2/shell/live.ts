@@ -352,7 +352,9 @@ export async function foundOf(answer: unknown, input: unknown, _also: unknown, c
     }),
   );
   const shown = opened.filter((h): h is Hit => h !== null);
-  return call ? foldProjects(shown, call) : shown;
+  const out = call ? await foldProjects(shown, call) : shown;
+  const reading = num(rec(answer).reading);
+  return reading > 0 ? Object.assign(out, { reading }) : out;
 }
 
 /** home.digest to the catch-up: what agents decided for the person (each can be undone) first, then what else changed. What still waits is the asks, which the shell already has. */

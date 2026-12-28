@@ -190,6 +190,8 @@ const SCHEMA = [
   "0037_agent_hello.sql",
   "0038_wake_ask.sql",
   "0039_pressed_message.sql",
+  "0041_keep_steps.sql",
+  "0042_own_command.sql",
 ]
   .map((f) => readFileSync(new URL(`./migrations/${f}`, import.meta.url), "utf8"))
   .join("\n")
@@ -237,6 +239,8 @@ export function ensure(db: Db): void {
     db.all("SELECT folded_into FROM engine_thread_queue WHERE thread_id = ?", "probe");
     db.all("SELECT held_until, told_until, turn_id, own_clock, about FROM engine_thread_queue WHERE thread_id = ?", "probe");
     db.all("SELECT agent_id FROM engine_hello WHERE agent_id = ?", "probe");
+    db.all("SELECT told_base FROM engine_keep WHERE thread_id = ?", "probe");
+    db.all("SELECT command FROM engine_own_subagent WHERE thread_id = ?", "probe");
   } catch {
     // a database that has most of the tables (an older build) runs the whole list again: an ALTER that was already applied says "duplicate column" and is not a failure
     for (const stmt of SCHEMA) {
@@ -291,13 +295,17 @@ function messageOf(r: Row): StoredMessage {
 }
 
 // The id the next appended message must carry. The chat bridge sets it around engine.receive so a person's message is stored under the id chat gave it: one id for one message in both tables.
+// `writtenAt` is when chat saved it: the copy is made a moment later, and a Stop can come in between.
 let forcedId: string | null = null;
-export function withMessageId<T>(id: string, fn: () => T): T {
+let forcedAt: number | undefined;
+export function withMessageId<T>(id: string, fn: () => T, writtenAt?: number): T {
   forcedId = id;
+  forcedAt = writtenAt;
   try {
     return fn();
   } finally {
     forcedId = null;
+    forcedAt = undefined;
   }
 }
 
@@ -306,7 +314,9 @@ export function sqlMessages(db: Db, now: () => number = Date.now): MessageStore 
   return {
     append(given) {
       const msg = forcedId === null ? given : { ...given, id: forcedId };
+      const at = forcedAt ?? now();
       forcedId = null;
+      forcedAt = undefined;
       // The sequence is taken in the same statement as the insert; two hosts racing for one number lose on the unique index and retry.
       for (let attempt = 0; ; attempt++) {
         try {
@@ -321,7 +331,7 @@ export function sqlMessages(db: Db, now: () => number = Date.now): MessageStore 
             JSON.stringify(msg.mentions),
             msg.depth,
             msg.body,
-            now(),
+            at,
           );
           break;
         } catch (e) {

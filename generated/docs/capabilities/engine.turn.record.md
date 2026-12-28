@@ -73,6 +73,7 @@ type In = {
         endedAt?: number;
         ok?: boolean;
         held?: string;
+        mark?: string;
       }>;
     switches: Array<{
         at: number;
@@ -184,6 +185,7 @@ type Out = {
           "endedAt": 1760000000000,
           "held": "tsk_a1b2c3",
           "id": "example",
+          "mark": "example",
           "name": "example",
           "ok": true,
           "startedAt": 1760000000000

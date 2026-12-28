@@ -90,3 +90,20 @@ test("the list opens the table it is told, and goes back to the list", async () 
   await go(h, { view: "", id: "leads" });
   await h.page.locator(".v2-data [data-a=tab]").first().waitFor();
 });
+
+// A phone keeps one screen: a table that could not be read gives way to the list on Back, and pressing it again reads it.
+test("on a phone, Back from a table that could not be read shows the list, and pressing it again reads it", async () => {
+  const h = await openSurface(import.meta.dirname, { view: "tables", size: { width: 390, height: 844 } });
+  await h.ready();
+  await h.page.evaluate("(() => { const p = window.__v2.provider; const get = p.get.bind(p); p.get = (q, i) => window.__lost ? Promise.reject(new Error('lost')) : get(q, i); })()");
+  await lose(h, true);
+  await go(h, { view: "", id: "leads" });
+  await again(h).waitFor();
+  await go(h, { view: "", id: "" });
+  assert.equal(await h.page.locator(".dt-blank").count(), 0, "the list is back");
+  assert.match(await h.page.locator(".v2-data").innerText(), /Leads/);
+  await lose(h, false);
+  await go(h, { view: "", id: "leads" });
+  await h.page.locator(".v2-data [data-a=tab]").first().waitFor({ timeout: 5000 });
+  assert.match(await h.page.locator(".v2-data").innerText(), /of \d+ leads/);
+});

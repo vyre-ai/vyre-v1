@@ -15,7 +15,7 @@ What level the caller holds on each of up to 200 things, in one call: none, view
 | Idempotency | natural |
 | Offline | online |
 | Audit | none |
-| Team Space only | yes |
+| Team Space only | no |
 | HTTP | POST /v1/access/reach |
 | MCP tool | access_reach (meta) |
 | CLI | none |
@@ -49,7 +49,6 @@ type Out = {
 
 - internal.unexpected
 - permission.above_clearance
-- permission.needs_team
 - permission.no_grant
 - validation.bad_input
 

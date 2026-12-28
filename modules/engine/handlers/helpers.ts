@@ -6,6 +6,7 @@ import type { EngineCtx } from "../projections.ts";
 import { readsJob } from "./in-the-chat.ts";
 import { liveTurns } from "./bridge.ts";
 import { stopRunning } from "./control.ts";
+import { dropSteps } from "../keep-on.ts";
 import { stopBackground } from "../background.ts";
 
 type Row = Record<string, unknown>;
@@ -33,6 +34,12 @@ export interface HelperStatus {
   tokensOut: number;
   costMicros: number;
 }
+
+/** What the turns cost the caller: each person reads their own spending, never another's. */
+export const ownCost = (ctx: EngineCtx, turns: readonly Row[]): number => {
+  const me = ctx.actingFor ?? ctx.principal.id;
+  return turns.reduce((n, t) => (t["asker"] === me ? n + num(t["cost_micros"]) : n), 0);
+};
 
 export type WaitingMsg = {
   author?: { kind?: string };
@@ -76,7 +83,7 @@ export async function helpersStatus(ctx: EngineCtx, input: { threadId: string })
   const out: HelperStatus[] = [];
   for (const h of listed.helpers) {
     const turns = ctx.db.all(
-      "SELECT model, state, started_at, ended_at, tokens_in, tokens_out, cost_micros FROM engine_turns WHERE thread_id = ? ORDER BY started_at, rowid",
+      "SELECT model, state, started_at, ended_at, tokens_in, tokens_out, cost_micros, asker FROM engine_turns WHERE thread_id = ? ORDER BY started_at, rowid",
       h.threadId,
     ) as Row[];
     const last = turns.at(-1);
@@ -196,14 +203,15 @@ export async function helpersStatus(ctx: EngineCtx, input: { threadId: string })
       elapsedMs: Math.max(0, (endedAt ?? now) - startedAt),
       tokensIn: turns.reduce((n, t) => n + num(t["tokens_in"]), 0),
       tokensOut: turns.reduce((n, t) => n + num(t["tokens_out"]), 0),
-      costMicros: turns.reduce((n, t) => n + num(t["cost_micros"]), 0),
+      costMicros: ownCost(ctx, turns),
     });
   }
   return { helpers: out };
 }
 
-/** Stop every helper still working under a chat. */
+/** Stop every helper still working under a chat. Pressed by a person it means stop, so the agent is not started again for its open steps either; an agent that stops its own helpers goes on. */
 export async function helpersStopAll(ctx: EngineCtx, input: { threadId: string }): Promise<{ stopped: number }> {
+  if (ctx.principal.kind !== "agent") dropSteps(ctx.db, input.threadId, {});
   const { helpers } = await helpersStatus(ctx, input);
   let stopped = 0;
   for (const h of helpers)

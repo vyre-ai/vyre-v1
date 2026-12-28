@@ -108,6 +108,17 @@ test("a main chat that cannot be read says why, and nothing opens", async () => 
   await f.p.close();
 });
 
+test("a project's main chat with no row yet says the project's name once, not Chat", async () => {
+  const f = await phone();
+  await f.go("thread", MAIN);
+  await words(f, "thr_main_of_chn_prj_1");
+  const cap = f.p.locator(".at-top .cap-t");
+  await cap.waitFor();
+  assert.equal(await cap.innerText(), "New site");
+  assert.equal(await f.p.locator(".at-top .cap small").count(), 0);
+  await f.p.close();
+});
+
 test("who went back while the chat was looked for is not pulled into it", async () => {
   const f = await phone();
   await f.p.evaluate("window.slow = true");

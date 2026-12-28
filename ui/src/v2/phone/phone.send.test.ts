@@ -53,6 +53,18 @@ test('words typed on a project page start a chat in that project', async () => {
   assert.deepEqual(w.opened, [{ kind: 'thread', id: 'gol_1:thr_2' }]);
 });
 
+test('a send that failed because the sign-in ran out says the same plain words as on the computer', async () => {
+  const w = host('thread', 'gol_1:thr_2', { 'phone.say': Object.assign(new Error('x'), { code: 'auth.unauthenticated', sentence: 'auth.unauthenticated' }) });
+  await sendWords(w.h, 'Hello');
+  assert.deepEqual(w.failed, [{ text: 'Hello', why: 'You are signed out. Sign in again to go on.' }]);
+});
+
+test('a slow server says it took too long, not that the connection failed', async () => {
+  const w = host('thread', 'gol_1:thr_2', { 'phone.say': Object.assign(new Error('x'), { code: 'timeout.deadline', sentence: 'The call took longer than its deadline.' }) });
+  await sendWords(w.h, 'Hello');
+  assert.deepEqual(w.failed, [{ text: 'Hello', why: 'That took too long and stopped. Try again.' }]);
+});
+
 test('a send that fails in a chat keeps the words and says why', async () => {
   const w = host('thread', 'gol_1:thr_2', { 'phone.say': Object.assign(new Error('x'), { sentence: 'Couldn’t reach Vyre.' }) });
   await sendWords(w.h, 'Hello');
@@ -65,7 +77,7 @@ test('your own messages are yours, others have names, and no code is shown', () 
   assert.match(html, /class="ms me"><div class="ms-t">mine/);
   assert.match(html, /<b>Quill<\/b>/);
   assert.match(html, /<b>Someone<\/b>/);
-  assert.match(html, /Ask or tell Quill/);
+  assert.match(html, /placeholder="Message the team"/);
   assert.doesNotMatch(html.replace(/data-[a-z]+="[^"]*"/g, ''), /(usr|agt|gol)_/);
 });
 

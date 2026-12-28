@@ -41,6 +41,7 @@ const CASES: Array<[string, Record<string, unknown>]> = [
   ["computers.chrome.fill", { fields: [{ ref: "e3", value: "hello" }] }],
   ["computers.chrome.open", { url: "https://example.com/form" }],
   ["computers.chrome.tabs", { action: "list" }],
+  ["computers.chrome.size", { width: 390, height: 844 }],
   ["computers.chrome.wait", { until: "load" }],
   ["computers.chrome.screenshot", { fullPage: true }],
   ["computers.chrome.eval", { expression: "document.title" }],
@@ -85,9 +86,9 @@ const CASES: Array<[string, Record<string, unknown>]> = [
   ["computers.files.delete", { path: "work/old.md" }],
 ];
 
-test("the 41 tools are 28 Chrome, 8 Screen and 5 Files, each with a handler in the module's table", () => {
-  assert.equal(mine.length, 41);
-  assert.equal(mine.filter((c) => c.name.startsWith("computers.chrome.")).length, 28);
+test("the 42 tools are 29 Chrome, 8 Screen and 5 Files, each with a handler in the module's table", () => {
+  assert.equal(mine.length, 42);
+  assert.equal(mine.filter((c) => c.name.startsWith("computers.chrome.")).length, 29);
   assert.equal(mine.filter((c) => c.name.startsWith("computers.screen.")).length, 8);
   assert.equal(mine.filter((c) => c.name.startsWith("computers.files.")).length, 5);
   for (const c of mine) assert.equal(typeof (handlers as Record<string, unknown>)[c.name], "function", c.name);

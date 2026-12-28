@@ -5,7 +5,7 @@ import { oneLine } from "../../../lib/plain-words.ts";
 import { testsOf } from "../helper-tests.ts";
 import { ensure } from "../projections.ts";
 import type { EngineCtx } from "../projections.ts";
-import { helpersStatus } from "./helpers.ts";
+import { helpersStatus, ownCost } from "./helpers.ts";
 import { jobOut } from "./crew.ts";
 import { readsJob } from "./in-the-chat.ts";
 import { liveTurns } from "./bridge.ts";
@@ -106,7 +106,7 @@ export async function crewStatus(ctx: EngineCtx, input: { threadId: string }) {
   ) as Row[]) {
     const j = jobOut(r);
     const turns = ctx.db.all(
-      "SELECT model, account_ref, tokens_in, tokens_out, cost_micros FROM engine_turns WHERE thread_id = ? ORDER BY started_at, rowid",
+      "SELECT model, account_ref, tokens_in, tokens_out, cost_micros, asker FROM engine_turns WHERE thread_id = ? ORDER BY started_at, rowid",
       j.threadId,
     ) as Row[];
     const last = turns.at(-1);
@@ -151,7 +151,7 @@ export async function crewStatus(ctx: EngineCtx, input: { threadId: string }) {
       merged: j.state === "merged",
       tokensIn: turns.reduce((n, t) => n + num(t["tokens_in"]), 0),
       tokensOut: turns.reduce((n, t) => n + num(t["tokens_out"]), 0),
-      costMicros: turns.reduce((n, t) => n + num(t["cost_micros"]), 0),
+      costMicros: ownCost(ctx, turns),
     });
   }
   // the subagents a command-line engine started in its own turns: one row each, read as the helpers are

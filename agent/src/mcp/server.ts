@@ -6,6 +6,9 @@
 // Nothing here decides access. A tool being listed grants nothing.
 import { heldAct, isBuiltinAct } from "../tools/home-gate.ts";
 import { safeContent } from "../tools/model-error.ts";
+import { splitPictures } from "../tools/result-pictures.ts";
+import { TOOL_PICTURE_UNSEEN_LINE } from "../engine/lines.ts";
+import { IMAGE_MAX_BASE64, IMAGE_TYPES } from "../../../lib/images.ts";
 
 import { WAITS_FOR_YES } from "../../../lib/asked-elsewhere.ts";
 import { PROBE_MESSAGE, probeIn } from "../../../lib/probe.ts";
@@ -156,6 +159,7 @@ export const ENGINE_LISTED: readonly string[] = [
   "vault_connect", // only offered while the connect card is on
   "message_person", "people_status",
   "task_submit", "task_ask", "models_for_helpers", "helper_note",
+  "steps_keep", // a step left open starts the agent again (modules/engine/keep-on.ts)
 ];
 
 interface Session {
@@ -461,6 +465,51 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
     };
   };
 
+  /**
+   * A tool result for a caller: the internal `pictures` marker never reaches it. A CLI engine's model gets each saved picture as an MCP image content block beside the text; a picture
+   * that cannot be read, or any caller that reads text only, gets the unseen line instead.
+   */
+  const picturedResult = async (
+    s: Session,
+    content: unknown,
+    engineTool: string | undefined,
+  ): Promise<Record<string, unknown>> => {
+    const split = splitPictures(content);
+    if (split.pictures.length === 0) return textResult(split.value, false, split.value, engineTool);
+    const images: Array<{ type: "image"; data: string; mimeType: string }> = [];
+    let missed = false;
+    for (const id of split.pictures) {
+      if (s.caller.kind !== "driver") {
+        missed = true;
+        continue;
+      }
+      const got = await readFor(s, "files_read", { fileId: id, as: "base64" }, false);
+      const data = got?.data;
+      const record =
+        data !== null && typeof data === "object" && !Array.isArray(data) ? (data as Record<string, unknown>) : null;
+      const rawMime = record?.["mime"];
+      const mime = typeof rawMime === "string" ? (rawMime.split(";")[0]?.trim().toLowerCase() ?? "") : "";
+      const bytes = record?.["base64"];
+      if (
+        record !== null &&
+        record["truncated"] !== true &&
+        IMAGE_TYPES.has(mime) &&
+        typeof bytes === "string" &&
+        bytes !== "" &&
+        bytes.length <= IMAGE_MAX_BASE64
+      )
+        images.push({ type: "image", data: bytes, mimeType: mime });
+      else missed = true;
+    }
+    const base = textResult(split.value, false, split.value, engineTool);
+    const parts = base["content"] as Array<Record<string, unknown>>;
+    const first = parts[0];
+    const firstText = first?.["text"];
+    if (missed && first && typeof firstText === "string" && !firstText.includes(TOOL_PICTURE_UNSEEN_LINE))
+      parts[0] = { ...first, text: `${TOOL_PICTURE_UNSEEN_LINE}\n\n${firstText}` };
+    return { ...base, content: [...parts, ...images] };
+  };
+
   async function callTool(
     s: Session,
     params: unknown,
@@ -629,7 +678,7 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
         ...(typeof job?.threadId === "string" ? { threadId: job.threadId } : {}),
         card: workCardOf(t.cap, args, c.data),
       });
-      return { result: textResult(c, false, c, s.caller.kind === "driver" ? t.name : undefined) };
+      return { result: await picturedResult(s, c, s.caller.kind === "driver" ? t.name : undefined) };
     }
     if (out.kind === "held") {
       deps.onCall?.(s.caller, t.name, "held", {

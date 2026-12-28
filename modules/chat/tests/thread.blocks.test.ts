@@ -258,3 +258,18 @@ test("an answer is sent to the agent as the person's own message, naming each pi
   await answer(hn.ctx, t, q.blockId, { keys: ["a", "c"], text: "and D" });
   assert.equal(posts.length, 1, "the same answer again sends nothing new");
 });
+
+test("an answered card names the message its answer went out in, and when: a question, an approved plan and a plan sent back", async () => {
+  let n = 0;
+  const hn = harness({ calls: { "chat.post": () => ({ message: { messageId: `msg_said_${++n}` } }) } });
+  const t = await chat(hn);
+  const cards = (): unknown[] =>
+    (hn.ctx.db.all("SELECT blocks FROM chat_message WHERE thread = ? ORDER BY threadSeq", t) as Array<{ blocks: string }>)
+      .flatMap((r) => JSON.parse(r.blocks) as Array<{ data: Record<string, unknown> }>)
+      .flatMap((b) => (b.data["answerMessageId"] === undefined ? [] : [[b.data["answerMessageId"], typeof b.data["answeredAt"]]]));
+  const q = hn.seedQuestion(t, { mode: "multi", options: OPTS });
+  await answer(hn.ctx, t, q.blockId, { keys: ["a"] });
+  await h["chat.approve_plan"]!(hn.ctx, { threadId: t, planId: hn.seedPlan(t).planId });
+  await h["chat.plan.reject"]!(hn.ctx, { threadId: t, planId: hn.seedPlan(t).planId });
+  assert.deepEqual(cards(), [["msg_said_1", "number"], ["msg_said_2", "number"], ["msg_said_3", "number"]]);
+});

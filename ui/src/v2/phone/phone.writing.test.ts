@@ -2,6 +2,7 @@
 // Playwright click() is too short to see a button that is redrawn under the finger: the press here is held while the chat redraws.
 // @reads /ui/src/v2/phone/index.ts
 // @reads /ui/src/v2/phone/writing.ts
+// @reads /ui/src/v2/phone/work-sheet.ts
 // @reads /ui/src/v2/morph.ts
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -10,15 +11,10 @@ import type { Opened } from '../harness/browser.ts';
 import { createLiveProvider } from '../provider/live.ts';
 import { createTestClock } from '../clock.ts';
 import { maps } from './live.ts';
+import { READ, mouse, working } from './tests/working-kit.ts';
 
 after(closeBrowser);
 
-interface Mouse {
-  move(x: number, y: number): Promise<void>;
-  down(): Promise<void>;
-  up(): Promise<void>;
-}
-const mouse = (s: Opened): Mouse => (s.page as unknown as { mouse: Mouse }).mouse;
 const open = async (id = 'calls:v3'): Promise<Opened> => {
   const s = await openSurface('phone', { view: 'thread', id, size: { width: 390, height: 844 } });
   await s.waitFor('.cm textarea');
@@ -176,27 +172,6 @@ test('a failure with the agent at work again under it says Trying again, and off
   assert.deepEqual(s.errors(), []);
   await s.close();
 });
-
-/** A chat on the phone whose agent takes the steps the test sends, one frame at a time. */
-const working = async (inChat = ['mira', 'jordan']): Promise<{ s: Opened; frame: (f: object) => Promise<void> }> => {
-  const s = await openSurface('phone', { view: 'home', size: { width: 390, height: 844 } });
-  await s.page.evaluate(`(() => {
-    const p = window.__v2.provider, stream = p.stream.bind(p);
-    p.stream = (name, input, on) => (name === 'session.turns' ? ((window.__frame = on.frame), { send: () => {}, close: () => {} }) : stream(name, input, on));
-    const get = p.get.bind(p), watch = p.watch.bind(p), seat = (name, v) => (name === 'phone.thread' ? { ...v, thread: { ...v.thread, who: ${JSON.stringify(inChat)} } } : v);
-    p.get = async (name, input) => seat(name, await get(name, input));
-    p.watch = (name, input, on, ...more) => watch(name, input, (v) => on(seat(name, v)), ...more);
-    window.__v2.surface.update({ view: 'thread', id: 'calls:v3' });
-  })()`);
-  await s.waitFor('.cm textarea');
-  // the line is drawn on the page's own clock, which only the test moves
-  const frame = async (f: object): Promise<void> => {
-    await s.page.evaluate(`window.__frame(${JSON.stringify({ turnId: 't', ...f })})`);
-    await s.advance(100);
-  };
-  return { s, frame };
-};
-const READ = { id: 'a', name: 'Read', state: 'done', detail: 'plan.md' };
 
 test('on the phone the steps stand above the box, not in the chat, and open over it', async () => {
   const { s, frame } = await working();

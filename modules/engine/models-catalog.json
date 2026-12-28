@@ -1,6 +1,6 @@
 {
   "about": "The models each subscription engine offers out of the box, shipped with the release so a fresh install with no network still shows current ones. Each list is what the pinned CLI itself answered, signed out (agent/src/drivers/cli/models.ts names the call): refresh it with every engine pin bump. A signed-in account's live list replaces it.",
-  "pins": { "codex": "0.166.0", "claude_code": "2.1.316", "grok": "1.0.70" },
+  "pins": { "codex": "0.166.0", "claude_code": "2.1.358", "grok": "1.0.70" },
   "codex": [
     { "id": "gpt-6.1-sol", "title": "GPT-6.1-Sol", "isDefault": true, "efforts": ["low", "medium", "high", "xhigh", "max", "ultra"], "defaultEffort": "low" },
     { "id": "gpt-6-astra", "title": "GPT-6-Astra", "efforts": ["low", "medium", "high", "xhigh", "max", "ultra"], "defaultEffort": "low" },
@@ -13,9 +13,9 @@
     { "id": "gpt-5.5", "title": "GPT-5.5", "efforts": ["low", "medium", "high", "xhigh"], "defaultEffort": "medium" }
   ],
   "claude_code": [
-    { "id": "claude-opus-5-5", "title": "Opus 5.5", "alias": "opus", "isDefault": true, "efforts": ["low", "medium", "high", "xhigh", "max"] },
-    { "id": "claude-fable-5-1", "title": "Fable 5.1", "alias": "fable", "efforts": ["low", "medium", "high", "xhigh", "max"] },
-    { "id": "claude-sonnet-5-5", "title": "Sonnet 5.5", "alias": "sonnet", "efforts": ["low", "medium", "high", "xhigh", "max"] },
+    { "id": "claude-opus-5-6", "title": "Opus 5.6", "alias": "opus", "isDefault": true, "efforts": ["low", "medium", "high", "xhigh", "max"] },
+    { "id": "claude-fable-5-2", "title": "Fable 5.2", "alias": "fable", "efforts": ["low", "medium", "high", "xhigh", "max"] },
+    { "id": "claude-sonnet-5-6", "title": "Sonnet 5.6", "alias": "sonnet", "efforts": ["low", "medium", "high", "xhigh", "max"] },
     { "id": "claude-haiku-5-5", "title": "Haiku 5.5", "alias": "haiku", "efforts": ["low", "medium", "high", "xhigh", "max"] }
   ],
   "grok": [

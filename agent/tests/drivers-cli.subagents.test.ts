@@ -54,7 +54,7 @@ test("a subagent's words and usage are not the agent's: they are told on their o
     },
     { type: "tool", phase: "said", id: "sub_m1", parent: "toolu_a", text: "Pine is 3,820" },
     { type: "tool", phase: "call", id: "tu_1", name: "Bash", parent: "toolu_a" },
-    { type: "tool", phase: "result", id: "tu_1", ok: true, parent: "toolu_a" },
+    { type: "tool", phase: "result", id: "tu_1", ok: true, mark: "a5f0562a", parent: "toolu_a" },
   ]);
   assert.equal(JSON.stringify(out).includes("private thoughts"), false, "its thinking is never kept");
 });
@@ -248,6 +248,7 @@ test("a helper launched in the background is launched, not finished: its result 
     id: "toolu_bg",
     ok: true,
     launched: true,
+    mark: "c68e6f73",
     name: "Agent",
     detail: "Research batch 1",
   });

@@ -530,6 +530,22 @@ export class VectorIndex {
 // generation counter in search_meta: a vector written or dropped anywhere bumps it, and the next reader reloads only when its own copy is behind.
 const caches = new Map<string, { index: VectorIndex; gen: string | null }>();
 
+/** The sequence of the last event the full text consumer handled: null until it has handled its first watched event (a fresh Space has nothing to warn about). */
+export function ftsSeqOf(db: Db): number | null {
+  const r = rowsOf(db, "SELECT v FROM search_meta WHERE k = 'fts_seq'")[0];
+  const n = r ? Number(r["v"]) : NaN;
+  return Number.isInteger(n) && n >= 0 ? n : null;
+}
+
+/** Remember how far the full text consumer has read; an out-of-order older event never moves it back. */
+export function saveFtsSeq(db: Db, seq: number): void {
+  if (!Number.isInteger(seq) || seq < 0) return;
+  db.run(
+    "INSERT INTO search_meta (k, v) VALUES ('fts_seq', ?) ON CONFLICT (k) DO UPDATE SET v = CASE WHEN CAST(excluded.v AS INTEGER) > CAST(search_meta.v AS INTEGER) THEN excluded.v ELSE search_meta.v END",
+    String(seq),
+  );
+}
+
 const genOf = (db: Db): string | null => {
   const r = rowsOf(db, "SELECT v FROM search_meta WHERE k = 'vec_gen'")[0];
   return r ? str(r["v"]) : null;

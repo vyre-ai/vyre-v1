@@ -88,7 +88,7 @@ export const brain: LiveMap = {
     return {
       agent: agentId,
       models: models.map(rowOf),
-      accounts: listed.map((a) => ({ id: a.ref, name: a.title, sub: a.name && a.name !== a.title ? a.name : a.mine ? "Yours" : "Everyone", driver: a.driver, ...(a.provider ? { provider: a.provider } : {}), ...(a.usable === false && a.code ? { code: a.code, why: a.why ?? "" } : a.status === "expired" || a.status === "failed" ? { code: a.status } : {}) })),
+      accounts: listed.map((a) => ({ id: a.ref, name: a.title, sub: a.name && a.name !== a.title ? a.name : a.mine ? "Yours" : "Everyone", driver: a.driver, ...(a.provider ? { provider: a.provider } : {}), ...(a.providerId ? { providerId: a.providerId } : {}), ...(a.usable === false && a.code ? { code: a.code, why: a.why ?? "" } : a.status === "expired" || a.status === "failed" ? { code: a.status } : {}) })),
       // the pick, else the account's own default, else what last answered here; never a guess
       model: row(picked?.model) ?? picked?.model ?? models.find((m) => m.isDefault)?.model ?? row(picked?.ran) ?? "",
       account,

@@ -156,7 +156,7 @@ const step = t.opt(t.str({ maxLength: 64, description: "Name of this step in a s
 const applyIn = {
   ...chromeWhere,
   tabId,
-  tool: t.str({ description: "The acting tool this does: chrome_act, chrome_click, chrome_type, chrome_fill, chrome_open, chrome_eval, chrome_eval_net, chrome_api, screen_click, screen_drag, screen_type or screen_key" }),
+  tool: t.str({ description: "The acting tool this does: chrome_act, chrome_click, chrome_type, chrome_fill, chrome_open, chrome_eval, chrome_eval_net, chrome_api, chrome_size, screen_click, screen_drag, screen_type or screen_key" }),
   args: t.rec(),
   page: t.opt(t.str({ maxLength: 200, description: "The page the act was aimed at (origin and path), for the ledger" })),
   judged: t.opt(t.str({ maxLength: 10, description: "What the act was judged to be (none, send, pay, delete), for the ledger; it decides nothing" })),
@@ -886,6 +886,22 @@ export default defineManifest({
         ...local({ mcpName: "chrome_tabs", idem: "none", gate: READS_ONLY }),
       },
     ),
+    write(
+      "computers.chrome.size",
+      "Set one tab's page width, height and zoom (width and height 200 to 4000, zoom 25 to 500 percent), or reset it to the default size",
+      {
+        in: {
+          ...chromeWhere,
+          tabId,
+          width: t.opt(t.int({ minimum: 200, maximum: 4000, description: "Page width in logical pixels" })),
+          height: t.opt(t.int({ minimum: 200, maximum: 4000, description: "Page height in logical pixels" })),
+          zoom: t.opt(t.int({ minimum: 25, maximum: 500, description: "Zoom percent" })),
+          reset: t.opt(t.bool({ description: "Go back to the default width, height and 100% zoom" })),
+        },
+        out: { ...reopenOut, width: t.int(), height: t.int(), zoom: t.int() },
+        ...local({ mcpName: "chrome_size", risk: "low", gate: JUDGED }),
+      },
+    ),
     write("computers.chrome.wait", "Wait for a load, text, selector, network idle or a time", {
       in: {
         ...chromeWhere,
@@ -897,8 +913,8 @@ export default defineManifest({
       out: { ...reopenOut, ok: t.bool(), waitedMs: t.int(), downloads: downloadsOut },
       ...local({ mcpName: "chrome_wait", idem: "none", risk: "low", gate: READS_ONLY }),
     }),
-    read("computers.chrome.screenshot", "Screenshot of the tab or an element, saved in the agent folder", {
-      in: { ...chromeWhere, tabId, ref: t.opt(ref), fullPage: t.opt(t.bool()) },
+    read("computers.chrome.screenshot", "Screenshot of the tab or element", {
+      in: { ...chromeWhere, tabId, ref: t.opt(ref), fullPage: t.opt(t.bool()), fromPx: t.opt(t.int()) },
       // width and height are the picture's; when it was made smaller (or is only the top of a tall page) pageWidth, pageHeight and scale say what the page is: chrome_click's x and y are in page pixels, a point on the picture times 1 / scale
       out: {
         ...reopenOut,

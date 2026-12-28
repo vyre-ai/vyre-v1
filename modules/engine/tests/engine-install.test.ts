@@ -106,7 +106,7 @@ const tree = (root: string): string[] =>
 
 test("the pins: Claude Code, Codex and Grok at one version each, the versions the server image pinned, with a checked build for every computer Vyre runs on, from the vendor's own host", () => {
   assert.deepEqual(Object.keys(ENGINE_PINS), ["claude", "codex", "grok"]);
-  assert.equal(ENGINE_PINS.claude.version, "2.1.316", "the version images/vyred pinned before");
+  assert.equal(ENGINE_PINS.claude.version, "2.1.358", "the version images/vyred pinned before");
   assert.equal(ENGINE_PINS.codex.version, "0.166.0", "the version images/vyred pinned before");
   assert.equal(ENGINE_PINS.grok.version, "1.0.70", "the Grok Build the driver's flags were checked against");
   for (const pin of Object.values(ENGINE_PINS)) {
@@ -161,13 +161,13 @@ test("the engines folder: on a Mac under the desktop app's folder in Application
   assert.equal(enginePlatform("win32", "arm64", false), "win32-arm64");
   assert.equal(
     ownedProgram("/e", "claude", "win32"),
-    "/e/claude/2.1.316/claude.exe",
+    "/e/claude/2.1.358/claude.exe",
     "Windows runs a program named .exe",
   );
   assert.equal(enginePlatform("linux", "ia32", false), null);
   assert.equal(ownedProgram("/e", "codex"), "/e/codex/0.166.0/codex");
   assert.equal(ownedProgram("/e", "node"), null, "only the pinned engines");
-  assert.deepEqual(ownedProgramDirs("/e"), ["/e/claude/2.1.316", "/e/codex/0.166.0", "/e/grok/1.0.70"]);
+  assert.deepEqual(ownedProgramDirs("/e"), ["/e/claude/2.1.358", "/e/codex/0.166.0", "/e/grok/1.0.70"]);
 });
 
 test("an install downloads from the vendor (following its redirect), checks the file and the program against the pins, and renames the folder into place executable", async () => {

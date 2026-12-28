@@ -29,6 +29,11 @@ async function takeBack(call: Call, taskId: string): Promise<void> {
   await call("tasks.withdraw", { taskId, note: "Stopped before it was answered." });
 }
 
+/** The question a stopped answer waits on, or left behind, goes back in its chat. It is taken back for a person: an agent has no access of its own, so a call as the agent is refused. */
+export async function takeBackQuestion(call: (cap: string, input: unknown, as?: string) => Promise<unknown>, q: { threadId: string; blockId: string }, person: string): Promise<void> {
+  await call("chat.question.withdraw", { threadId: q.threadId, blockId: q.blockId }, person);
+}
+
 /** The agent's next answer in this chat has begun: cards from here on are its own. */
 export function noteNextAnswer(threadId: string, agentId: string, startedAt: number): void {
   const s = stopped.get(keyOf(threadId, agentId));

@@ -1,6 +1,6 @@
 // What a question or a plan waits on (DESIGN-chat-system, the rule: every thing waiting on a person is a task). The block in the message is the card; the task is what reaches Needs you, the badges and the
 // notifications. The block holds the task's id, a reference, never a copy of its state. Either door decides: the card here, or tasks.act anywhere else, which comes through the same handlers.
-import { askerOf, messageBy } from "../projections.ts";
+import { askerOf, messageBy, patchBlockInMessage } from "../projections.ts";
 import type { BlockRec, ChatCtx, ThreadRec } from "../projections.ts";
 
 /** What a stale press hears, here and in tasks.act: somebody decided already. */
@@ -85,12 +85,16 @@ export async function tellAgent(
   if (!ctx.call) return;
   const author = messageBy(ctx.db, block.message)?.author;
   try {
-    await ctx.call("chat.post", {
+    const said = (await ctx.call("chat.post", {
       threadId: t.id,
       body,
       ...(author?.startsWith("agt_") ? { mentions: [{ kind: "agent", id: author }] } : {}),
       idempotencyKey: `answer_${block.id}`,
-    });
+    })) as { message?: { messageId?: string } } | undefined;
+    // the card names the message its answer went out in: the line stands in the person's name, and nothing else tells it from new words of theirs
+    const answerMessageId = said?.message?.messageId;
+    if (answerMessageId !== undefined)
+      patchBlockInMessage(ctx.db, block.message, block.id, (b) => ({ ...b, data: { answeredAt: ctx.now(), ...(b["data"] as Record<string, unknown>), answerMessageId } }));
   } catch (e) {
     ctx.log.warn("the agent could not be told what was decided", {
       threadId: t.id,

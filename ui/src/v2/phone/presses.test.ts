@@ -77,8 +77,45 @@ test("the message box has no button that does nothing", () => {
 test("words from a chat name an agent once the names are there, and never an agent this person may not call", () => {
   const thread = { project: { id: "c", n: "" }, thread: { id: "thr_1", n: "Website", who: ["agt_anna", "agt_mira"], line: "", at: "", st: "active", q: "", asks: [], live: null, only: null }, messages: [] } as unknown as Thread;
   const names = { agt_anna: "Anna's Assistant", agt_mira: "Mira" };
-  assert.match(viewThread(thread, {}, "", { me: "usr_ben", names, closed: ["agt_anna"] }), /placeholder="Ask or tell Mira"/);
-  assert.match(viewThread(thread, {}, "", { me: "usr_ben", names, closed: ["agt_anna", "agt_mira"] }), /placeholder="Ask or tell the team"/);
+  assert.match(viewThread(thread, {}, "", { me: "usr_ben", names, closed: ["agt_anna"] }), /placeholder="Message Mira"/);
+  assert.match(viewThread(thread, {}, "", { me: "usr_ben", names, closed: ["agt_anna", "agt_mira"] }), /placeholder="Message the team"/);
+});
+
+const soloThread = (who: string[], extra: Record<string, unknown> = {}, messages: Thread["messages"] = []): Thread => ({
+  project: { id: "c", n: "" },
+  thread: { id: "thr_1", n: "Website", who, line: "", at: "", st: "active", q: "", asks: [], live: null, only: null, ...extra },
+  messages,
+});
+const boxWords = (t: Thread, open: Record<string, boolean> = {}, closed: string[] = [], names: Record<string, string> = { agt_anna: "Anna's Assistant", agt_mira: "Mira", agt_otto: "Otto", usr_priya: "Priya Sharma" }): string => {
+  const html = viewThread(t, open, "", { me: "usr_ben", names, closed });
+  const m = /placeholder="([^"]*)"/.exec(html);
+  assert.ok(m, "the box has a placeholder");
+  return m[1]!;
+};
+const cutWord = (text: string, at: number): string => (text.length > at ? text.slice(0, at - 1).trimEnd() + "\u2026" : text);
+
+test("the box says what the computer says: the lead, who is in the chat, its work and its topic", () => {
+  const said = [{ k: "m" as const, by: "usr_ben", at: "", t: "Hello" }];
+  // a project chat is for the team; a solo chat names its lead, else its only open agent, else the team
+  assert.equal(boxWords({ ...soloThread(["agt_mira"]), project: { id: "prj_1", n: "Calls" } }), "Message the team");
+  assert.equal(boxWords(soloThread(["agt_anna", "agt_mira"])), "Message the team");
+  assert.equal(boxWords(soloThread(["agt_anna", "agt_mira"], { lead: "agt_mira" })), "Message Mira");
+  assert.equal(boxWords(soloThread(["agt_anna", "agt_mira", "agt_otto"], { lead: "agt_anna" }), {}, ["agt_anna"]), "Message the team");
+  assert.equal(boxWords(soloThread(["agt_anna", "agt_mira"]), {}, ["agt_anna"]), "Message Mira");
+  assert.equal(boxWords(soloThread(["agt_anna", "agt_mira"]), {}, ["agt_anna", "agt_mira"]), "Message the team");
+  // while it works the box says so
+  assert.equal(boxWords(soloThread(["agt_mira"], { lead: "agt_mira" }, said), { "atwork:mira": true }), "Tell Mira something while it works");
+  // a chat with words goes on with its topic, unless the topic is just its name or a new chat
+  assert.equal(boxWords(soloThread(["agt_mira"], { n: "Version 3 copy" }, said)), "Go on with Version 3 copy");
+  assert.equal(boxWords(soloThread(["agt_mira"], { n: "Version 3 copy" }, [])), "Message Mira");
+  assert.equal(boxWords(soloThread(["agt_mira"], { n: "Mira" }, said)), "Message Mira");
+  assert.equal(boxWords(soloThread(["agt_mira"], { n: "New chat" }, said)), "Message Mira");
+  const longTopic = "A very long topic name that will be cut at forty characters or so";
+  assert.equal(boxWords(soloThread(["agt_mira"], { n: longTopic }, said)), "Go on with " + cutWord(longTopic, 40));
+  // a very long agent name is cut with dots, and a person is called by their first name
+  const longName = "Use for recording transactions, reconciling accounts and keeping the books";
+  assert.equal(boxWords(soloThread(["agt_mira"], { lead: "agt_mira" }), {}, [], { agt_mira: longName }), "Message " + cutWord(longName, 30));
+  assert.equal(boxWords({ ...soloThread([], { n: "Lunch", people: ["usr_ben", "usr_priya"] }, said) }), "Message Priya");
 });
 
 test("the Assistant has the same face as on the computer: the one saved for it", () => {

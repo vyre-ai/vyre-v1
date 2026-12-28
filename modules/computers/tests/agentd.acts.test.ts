@@ -137,3 +137,54 @@ test("D: the facts a repeat key is made from come with every judgement: the page
   assert.match(String(a["path"]), /^\/page\//);
   assert.match(String(a["stable"]), /button#go$/);
 });
+
+const viewOf = async (tabId?: string): Promise<{ w: number; h: number; dpr: number }> => {
+  const out = (await tool("chrome_eval", {
+    ...(tabId ? { tabId } : {}),
+    expression: "({ w: innerWidth, h: innerHeight, dpr: devicePixelRatio })",
+  })) as { result: { w: number; h: number; dpr: number } };
+  return out.result;
+};
+
+test("G: chrome_size sets a phone width, zooms, and reset goes back", async () => {
+  await open(`<meta name="viewport" content="width=device-width, initial-scale=1"><p>size</p>`);
+  assert.deepEqual(await tool("chrome_size", { width: 390, height: 844 }), { width: 390, height: 844, zoom: 100 });
+  assert.deepEqual(await viewOf(), { w: 390, h: 844, dpr: 1 });
+  assert.deepEqual(await tool("chrome_size", { zoom: 200 }), { width: 390, height: 844, zoom: 200 });
+  assert.deepEqual(await viewOf(), { w: 195, h: 422, dpr: 2 });
+  assert.deepEqual(await tool("chrome_size", { reset: true }), { width: 1280, height: 800, zoom: 100 });
+  assert.deepEqual(await viewOf(), { w: 1280, h: 800, dpr: 1 });
+});
+
+test("G: a size belongs to one tab and stays on it across calls", async () => {
+  const a = (await tool("chrome_open", { url: k.serve("<p>A</p>"), newTab: true })) as { tabId: string };
+  const b = (await tool("chrome_open", { url: k.serve("<p>B</p>"), newTab: true })) as { tabId: string };
+  await tool("chrome_size", { tabId: a.tabId, width: 390, height: 844 });
+  assert.deepEqual(await viewOf(a.tabId), { w: 390, h: 844, dpr: 1 });
+  assert.deepEqual(await viewOf(b.tabId), { w: 1280, h: 800, dpr: 1 });
+  await tool("chrome_size", { tabId: b.tabId, width: 1024, height: 768 });
+  assert.deepEqual(await viewOf(a.tabId), { w: 390, h: 844, dpr: 1 });
+  assert.deepEqual(await viewOf(b.tabId), { w: 1024, h: 768, dpr: 1 });
+  await tool("chrome_size", { tabId: a.tabId, reset: true });
+  assert.deepEqual(await viewOf(a.tabId), { w: 1280, h: 800, dpr: 1 });
+  assert.deepEqual(await viewOf(b.tabId), { w: 1024, h: 768, dpr: 1 });
+});
+
+test("G: chrome_size refuses values outside its limits with clear words", async () => {
+  await open("<p>size</p>");
+  const bad: Array<[Record<string, unknown>, RegExp]> = [
+    [{ width: 199 }, /width.*200.*4000/i],
+    [{ height: 4001 }, /height.*200.*4000/i],
+    [{ zoom: 24 }, /zoom.*25.*500/i],
+    [{ zoom: 501 }, /zoom.*25.*500/i],
+    [{ width: 390.5 }, /width.*whole/i],
+    [{ reset: true, width: 390 }, /reset/i],
+    [{}, /give a width/i],
+  ];
+  for (const [args, word] of bad) {
+    await assert.rejects(tool("chrome_size", args), (e: Error) => {
+      assert.match(e.message, word, JSON.stringify(args));
+      return true;
+    });
+  }
+});

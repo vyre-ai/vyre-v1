@@ -96,6 +96,7 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "engine.spend.resume_all": Handler<"engine.spend.resume_all", X>;
   "engine.spend.used": Handler<"engine.spend.used", X>;
   "engine.step_turn": Handler<"engine.step_turn", X>;
+  "engine.steps.keep": Handler<"engine.steps.keep", X>;
   "engine.stop": Handler<"engine.stop", X>;
   "engine.stop_all": Handler<"engine.stop_all", X>;
   "engine.subagent.stop": Handler<"engine.subagent.stop", X>;
@@ -121,4 +122,5 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "engine.usage.query": Handler<"engine.usage.query", X>;
   "engine.use_policy.export": Handler<"engine.use_policy.export", X>;
   "engine.warm": Handler<"engine.warm", X>;
+  "engine.work.view": Handler<"engine.work.view", X>;
 }

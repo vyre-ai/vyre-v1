@@ -53,7 +53,9 @@ ui/src/v2/run/index.ts automation:
 
 ui/src/v2/run/views.ts automation:
 
-ui/src/v2/settings/parts-pages.ts ai
+ui/src/v2/settings/ai-page.ts ai
+
+ui/src/v2/settings/ai-page.ts models
 
 ui/src/v2/settings/parts-pages.ts ai-see
 
@@ -74,8 +76,6 @@ ui/src/v2/settings/parts-pages.ts export
 ui/src/v2/settings/parts-pages.ts general x2
 
 ui/src/v2/settings/parts-pages.ts keys
-
-ui/src/v2/settings/parts-pages.ts models
 
 ui/src/v2/settings/parts-pages.ts notifications
 

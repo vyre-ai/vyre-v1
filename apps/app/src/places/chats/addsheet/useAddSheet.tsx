@@ -4,7 +4,7 @@
 // person's own access so a viewer can give viewing only), turns the picks into calls with the sheet's own addCalls, runs them in order and says the result in one line.
 // It also owns the people menu of a chat and the response-settings popover of one agent (How, When, Style), because both are the same settings the sheet's gear edits.
 import { lastPressWins } from "../../../../../../ui/src/WhoOpens/send.ts";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactElement } from "react";
 import { useWindowDimensions } from "react-native";
 import {
@@ -46,6 +46,7 @@ import {
 } from "./model.ts";
 import type { AddOpen, AddSheetDeps, ThreadAgentRow, ThreadRow } from "./model.ts";
 import { isPhoneWidth } from "../../../../../../ui/src/SidePane/layout.ts";
+import { usePickModels } from "../conversation/live-models.ts";
 
 type Out<K extends keyof CapMap> = CapMap[K]["out"];
 
@@ -65,8 +66,6 @@ interface Loaded {
   /** A project: its record, and who can open it and its files. */
   opens?: { recordId: string; value: "space" | "added" | "me"; saving?: boolean; canChange: boolean };
 }
-
-const MODELS: readonly string[] = ["Opus 5.5", "Sonnet 5.5", "Haiku 5.5", "GPT-5 Codex"];
 
 async function tryCall<T>(deps: AddSheetDeps, cap: string, input: unknown): Promise<T | null> {
   try {
@@ -425,6 +424,19 @@ export function useAddSheet(
   d.current = deps;
   const o = useRef(opts);
   o.current = opts;
+  const pickModels = usePickModels(
+    useCallback((cap: string, input: unknown) => d.current.call(cap, input), []),
+    surface?.k === "sheet" || surface?.k === "pick",
+  );
+  const modelOptions = useMemo(
+    () =>
+      pickModels.rows.map((m) => ({
+        id: m.id,
+        title: m.title,
+        ...(m.allowed === false ? { unavailable: true } : {}),
+      })),
+    [pickModels.rows],
+  );
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
   const flush = useRef<(() => void) | null>(null);
   useEffect(
@@ -583,7 +595,7 @@ export function useAddSheet(
             }
           : {})}
         agentSettings={r.agentSettings}
-        models={MODELS}
+        models={modelOptions}
         earlierMessages={r.target.kind === "chat" || r.target.kind === "thread"}
         {...(r.earlierRule !== undefined ? { earlierRule: r.earlierRule } : {})}
         {...(r.maxLevel !== undefined ? { maxLevel: r.maxLevel } : {})}
@@ -634,7 +646,7 @@ export function useAddSheet(
         target={r.target}
         directory={r.directory}
         here={r.here}
-        models={MODELS}
+        models={modelOptions}
         earlierMessages={false}
         {...(r.link ? { link: r.link } : {})}
         testID="add-sheet"

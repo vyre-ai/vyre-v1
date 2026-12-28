@@ -8,9 +8,9 @@
   "modelsSource": "engine",
   "engine": "claude-code",
   "models": [
-    "claude-opus-5-5",
-    "claude-fable-5-1",
-    "claude-sonnet-5-5",
+    "claude-opus-5-6",
+    "claude-fable-5-2",
+    "claude-sonnet-5-6",
     "claude-haiku-5-5"
   ],
   "instruction": "Press Sign in with Claude. Vyre starts Claude's own sign-in and gives you its link. Approve it in your browser and the account is saved in your Mine folder."

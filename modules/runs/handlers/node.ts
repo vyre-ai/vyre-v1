@@ -582,8 +582,9 @@ export async function messageListCap(ctx: RunsCtx, input: In): Promise<unknown> 
 export async function treeFind(ctx: RunsCtx, input: In): Promise<unknown> {
   const out: Array<Record<string, unknown>> = [];
   const seen = new Set<string>();
-  for (const n of nodesOfThread(ctx.db, input.threadId, input.active === true, Math.min(100, input.limit ?? 30) * 3)) {
-    if (seen.has(n.rootRun)) continue; // one line per tree: the newest node of it that ran here
+  for (const n of nodesOfThread(ctx.db, input.threadId, input.active === true, Math.min(100, input.limit ?? 30) * 3, input.kind)) {
+    // one line per tree: the newest node of it that ran here. Asked for one kind, every node of that kind
+    if (input.kind === undefined && seen.has(n.rootRun)) continue;
     seen.add(n.rootRun);
     await askAboutNode(ctx, n.id);
     try {
@@ -596,6 +597,7 @@ export async function treeFind(ctx: RunsCtx, input: In): Promise<unknown> {
         startedAt: n.startedAt,
         ...(n.endedAt === undefined ? {} : { endedAt: n.endedAt }),
         full,
+        ...(full && input.kind !== undefined ? { ...(n.name === undefined ? {} : { name: n.name }), ...(n.whoId === undefined ? {} : { whoId: n.whoId }) } : {}),
       });
     } catch {
       /* not theirs to see */

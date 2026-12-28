@@ -5,6 +5,7 @@
 import { readFileSync } from "node:fs";
 import type { LiveModel } from "../../agent/src/drivers/cli/models.ts";
 import type { OpenAccount } from "../../agent/src/drivers/open/opener.ts";
+import { ENGINE_PINS } from "./engine-pins.ts";
 import { ensure, isClosedDb } from "./projections.ts";
 import type { Db, EngineCtx } from "./projections.ts";
 
@@ -28,6 +29,11 @@ const CATALOG = JSON.parse(readFileSync(new URL("./models-catalog.json", import.
   LiveDriver,
   LiveModel[]
 > & { pins: Record<LiveDriver, string> };
+/** The engine version whose answer a saved subscription list is, or undefined for an API key driver (its list comes from the provider, not the engine). */
+function engineVersion(driver: string): string | undefined {
+  if (!LIVE_DRIVERS.has(driver)) return undefined;
+  return ENGINE_PINS[driver === "claude_code" ? "claude" : (driver as "codex" | "grok")].version;
+}
 /** The list shipped with this release for an engine (the pinned CLI's own answer, signed out). */
 export function shippedModels(driver: string): LiveModel[] {
   return LIVE_DRIVERS.has(driver)
@@ -45,23 +51,38 @@ interface Saved {
 function saved(db: Db, ref: string): Saved | null {
   ensure(db);
   const r = db.all(
-    "SELECT models_json, fetched_at, tried_at, error FROM engine_model_cache WHERE account_ref = ?",
+    "SELECT driver, models_json, fetched_at, tried_at, error FROM engine_model_cache WHERE account_ref = ?",
     ref,
   )[0] as
-    | { models_json: string | null; fetched_at: number | null; tried_at: number | null; error: string | null }
+    | {
+        driver: string;
+        models_json: string | null;
+        fetched_at: number | null;
+        tried_at: number | null;
+        error: string | null;
+      }
     | undefined;
   if (!r) return null;
   let models: LiveModel[] = [];
+  let listedBy: string | undefined;
   try {
     const v: unknown = JSON.parse(r.models_json ?? "[]");
-    if (Array.isArray(v))
-      models = v.filter(
-        (m): m is LiveModel =>
-          typeof m === "object" && m !== null && typeof (m as LiveModel).id === "string" && (m as LiveModel).id !== "",
-      );
+    const wrap =
+      typeof v === "object" && v !== null && !Array.isArray(v)
+        ? (v as { engine?: unknown; models?: unknown })
+        : null;
+    listedBy = typeof wrap?.engine === "string" ? wrap.engine : undefined;
+    const list: unknown[] = Array.isArray(v) ? v : Array.isArray(wrap?.models) ? (wrap.models as unknown[]) : [];
+    models = list.filter(
+      (m): m is LiveModel =>
+        typeof m === "object" && m !== null && typeof (m as LiveModel).id === "string" && (m as LiveModel).id !== "",
+    );
   } catch {
     models = [];
   }
+  // a list the engine that is installed now did not give is not this engine's list: ask again at the first look
+  if (r.models_json !== null && listedBy !== engineVersion(r.driver))
+    return { models: [], fetchedAt: null, triedAt: r.tried_at, error: r.error };
   return { models, fetchedAt: r.fetched_at, triedAt: r.tried_at, error: r.error };
 }
 
@@ -79,7 +100,7 @@ function write(
       ON CONFLICT(account_ref) DO UPDATE SET driver = excluded.driver, models_json = excluded.models_json, fetched_at = excluded.fetched_at, tried_at = excluded.tried_at, error = NULL`,
       ref,
       driver,
-      JSON.stringify(got.models),
+      JSON.stringify(engineVersion(driver) ? { engine: engineVersion(driver), models: got.models } : got.models),
       at,
       at,
     );

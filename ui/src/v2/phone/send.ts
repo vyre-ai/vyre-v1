@@ -1,5 +1,6 @@
 // What happens when the person sends words from a phone screen. Words are only cleared from the box once they are on their way; if they cannot be sent they stay, with one line saying why.
 import { NO_AGENT_LINE } from "../../../../lib/agent-kind.ts";
+import { NOT_SENT, notSentReason } from '../send-why.ts';
 import { again, alsoIn, deliver, forget, keep, keyFor, newKey, onItsWay, replace, resend, takeOld } from '../outbox.ts';
 import type { Unsent } from '../outbox.ts';
 import { fromHome, homeSaid, NO_AI } from '../home-say.ts';
@@ -69,9 +70,8 @@ export function catchUp(h: SendHost): string {
   return old.join(' ');
 }
 
-const NOT_SENT = 'Not sent. Try again.';
 const NO_LEAD = 'No agent leads this project yet. Pick one on a computer.';
-const why = (e: unknown): string => (e as { sentence?: string } | null)?.sentence ?? NOT_SENT;
+const why = (e: unknown): string => notSentReason(e, NOT_SENT);
 
 /** The project's main chat, as an address of the phone's chat screen. A read that fails says why. */
 export async function mainChat(ctx: SurfaceCtx, projectId: string): Promise<string> {

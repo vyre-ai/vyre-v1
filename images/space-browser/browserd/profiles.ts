@@ -231,6 +231,24 @@ export interface Profile {
   personSeenAt: number;
   /** The start of the browser each person last saw, by person: one who takes over a browser reopened since they last saw it is told its page was reloaded. */
   seenBy: Map<string, string>;
+  /** Vault values are being typed or a sign-in is being sent through the browser tools: the agent's DevTools line is paused while this is above zero. */
+  vaultBusy: number;
+  /** Vault-filled values still present in this browser since it started (value -> expiry and start): the DevTools gate withholds them. Never logged or written. */
+  secrets: Map<string, { exp: number; startId: string }>;
+}
+
+const SECRET_TTL_MS = 15 * 60_000;
+
+/** Remember one Vault-filled value for the DevTools gate while this browser start lives. Never logged or written to disk. */
+function rememberSecret(p: Profile, value: string, at: number): void {
+  if (typeof value !== "string" || value.length < 3) return;
+  for (const [k, s] of p.secrets) if (s.exp <= at || s.startId !== p.startId) p.secrets.delete(k);
+  while (p.secrets.size >= 64) {
+    const first = p.secrets.keys().next().value;
+    if (first === undefined) break;
+    p.secrets.delete(first);
+  }
+  p.secrets.set(value, { exp: at + SECRET_TTL_MS, startId: p.startId });
 }
 
 export interface ProfileRow {
@@ -250,6 +268,10 @@ export interface ProfileRow {
 }
 
 export interface ProfileManager {
+  /** The clock (kernel time). */
+  now(): number;
+  /** Remember one Vault-filled value for the DevTools gate while this browser start lives. Never logged or written to disk. */
+  rememberSecret(id: string, value: string): void;
   /** The profile's record (made on first mention; no browser starts). */
   get(id: string): Profile;
   /** Start the profile's browser if it is not running, making room first. */
@@ -342,6 +364,8 @@ export function createProfileManager(o: ProfileManagerOptions): ProfileManager {
         agentName: undefined,
         spaceId: spaceOnDisk(dir),
         startId: "",
+        vaultBusy: 0,
+        secrets: new Map(),
         starting: null,
         importingUntil: 0,
         dl: { active: new Set(), begunAt: 0, doneAt: 0 },
@@ -561,8 +585,15 @@ export function createProfileManager(o: ProfileManagerOptions): ProfileManager {
     // busy from here (seventh look): while the Vault is asked for a value the browser is in use, so neither the idle sweep nor another Space's close_other closes it under the call
     p.state.busy += 1;
     p.lastActiveAt = now();
+    let vaulting = false;
     try {
       const filled = typing ? await (a.channel ?? p.vault).fillArgs(a.args) : { args: a.args, used: [] };
+      // the line is paused while the Vault fills, and while a held action (a sign-in the Vault prepared) is sent outward
+      if (filled.used.length > 0 || name === "chrome_send") {
+        vaulting = true;
+        p.vaultBusy += 1;
+        for (const u of filled.used) rememberSecret(p, u.value, now());
+      }
       const prof = await ensure(p.id);
       const c = prof.chrome as Chrome;
       // and checked again once the browser is there: had it been closed and started again meanwhile, its page was reloaded, and nothing is typed into it
@@ -598,6 +629,7 @@ export function createProfileManager(o: ProfileManagerOptions): ProfileManager {
         o.onPage?.(p.id, out["url"], typeof out["title"] === "string" ? out["title"] : "");
       return out;
     } finally {
+      if (vaulting) p.vaultBusy = Math.max(0, p.vaultBusy - 1);
       p.state.busy -= 1;
       p.lastActiveAt = now();
     }
@@ -611,9 +643,13 @@ export function createProfileManager(o: ProfileManagerOptions): ProfileManager {
   }
 
   return {
+    now,
     get,
     ensure,
     tool,
+    rememberSecret(id, value) {
+      rememberSecret(get(id), value, now());
+    },
     takeover(id, personId) {
       if (!personId) throw badInput("Say which person takes over.");
       const p = get(id);

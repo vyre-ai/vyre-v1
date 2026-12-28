@@ -1,6 +1,7 @@
 // The chat's approval card on another screen. The screen leaves an empty `data-askcard="<message id>"` place; the card drawn into it is the room's own, with the same words and the same answers.
 import { face as drawFace, faceStack as drawStack } from "../faces/index.ts";
 import type { SurfaceCtx } from "../surface.ts";
+import { askNav } from "./ask-dock.ts";
 import { createAsks } from "./asks.ts";
 import type { Message, Person } from "./queries.ts";
 import { atEnd } from "./atend.ts";
@@ -9,6 +10,7 @@ import type { BriefMessage } from "./job-brief.ts";
 import { jobView, pressJob } from "./job.ts";
 import type { JobMessage, JobPress } from "./job.ts";
 import { copyCode } from "./copy.ts";
+import { readGate } from "./read-gate.ts";
 import { invitedViews } from "./invited.ts";
 import { putSecrets, takeSecret } from "./needs.ts";
 import { askView, face as faceOf, firstName, icon } from "./view.ts";
@@ -34,9 +36,32 @@ export function createCards(root: HTMLElement, ctx: () => SurfaceCtx): Cards {
   let thread = "";
   let alive = true;
   const open = new Set<string>();
+  /** The request in view where several wait together. */
+  let openAsk = "";
+  const gate = readGate(root, () => ctx().now());
   const faces = (el: HTMLElement, d: Exclude<Draw, Own>): void => {
     if (d.kind === "face") drawFace(el, d.id, d.size, { ...(d.name ? { name: d.name } : {}), ...(d.state ? { state: d.state } : {}) });
     else drawStack(el, d.ids, d.size, d.names ? { names: d.names } : {});
+  };
+  /** Several waiting requests stand in one place and show one at a time. An answered one has no card left, only its line, which stays. */
+  const page = (): void => {
+    const group = root.querySelector<HTMLElement>("[data-askgroup]");
+    if (!group) return;
+    // the cards stand over the end of the chat, so the chat makes room for them
+    const room = (): void => {
+      const dock = group.parentElement;
+      const chat = root.querySelector<HTMLElement>(".at.thr");
+      if (dock?.classList.contains("cm-dock") && chat) chat.style.paddingBottom = `${dock.offsetHeight + 64}px`;
+    };
+    group.querySelector(".rm-asknav")?.remove();
+    const slots = Array.from(group.querySelectorAll<HTMLElement>("[data-askcard]"));
+    const waiting = slots.filter((slot) => slot.querySelector(".askc"));
+    const at = Math.max(0, waiting.findIndex((slot) => slot.dataset["askcard"] === openAsk));
+    for (const slot of slots) slot.hidden = waiting.length > 1 && waiting.includes(slot) && slot !== waiting[at];
+    if (waiting.length < 2) return room();
+    openAsk = waiting[at]!.dataset["askcard"]!;
+    group.prepend(materialize(root.ownerDocument, askNav(waiting.map((slot) => slot.dataset["askcard"]!), at), faces));
+    room();
   };
   /** Draws the cards again. `stay`: the reader pressed Show all, so the chat stays at the words they were reading instead of going to its end, past them. */
   const fill = (stay = false): void => {
@@ -71,11 +96,19 @@ export function createCards(root: HTMLElement, ctx: () => SurfaceCtx): Cards {
       if (back && typing?.at != null) back.setSelectionRange(typing.at, typing.at);
     }
     for (const place of Array.from(root.querySelectorAll<HTMLElement>("[data-asklinks]"))) place.replaceChildren(...invitedViews(state.links, thread).map((n) => materialize(root.ownerDocument, n, faces)));
+    page();
+    gate.check();
     if (chat && end && !stay) chat.scrollTop = chat.scrollHeight;
   };
   // the screen's first context gives the data; the clock is the same on every later one
   let asks: ReturnType<typeof createAsks> | null = null;
   const onClick = (e: Event): void => {
+    const go = (e.target as HTMLElement).closest<HTMLElement>("[data-askgroup] [data-act=askopen]");
+    if (go) {
+      openAsk = go.dataset["id"] ?? "";
+      fill(true);
+      return root.querySelector<HTMLElement>("#" + go.id)?.focus({ preventScroll: true });
+    }
     const l = (e.target as HTMLElement).closest<HTMLElement>("[data-asklinks] [data-act]");
     if (l?.dataset["act"] === "copy-code") return copyCode(l, ctx());
     if (l?.dataset["act"] === "invited-done") {
@@ -152,6 +185,7 @@ export function createCards(root: HTMLElement, ctx: () => SurfaceCtx): Cards {
     },
     stop() {
       alive = false;
+      gate.stop();
       asks?.stop();
       root.removeEventListener("click", onClick);
       root.removeEventListener("input", onInput);

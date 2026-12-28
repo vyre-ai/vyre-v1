@@ -1,6 +1,4 @@
 // The message box: the words on top, one row of tools under them. One box for a private chat, a group, a project and a side thread (../composer.css).
-import { atWork, leftRunning, opened } from "./at-work.ts";
-import { dockView } from "./dock.ts";
 import { COLOURS, recipe } from "../faces/shapes.ts";
 import { chipOf, sizeWords } from "../file-chips.ts";
 import { aiButton, aiMenu } from "./ai-menu.ts";
@@ -12,11 +10,11 @@ import { quoteLine } from "./msg-view.ts";
 import { openAsks } from "./model.ts";
 import { nowView } from "./side.ts";
 import { draftView, pausedView } from "./start.ts";
-import { crewView } from "./crew.ts";
 import { face, firstName, icon, iconButton, nameOf } from "./view.ts";
 import type { RoomState } from "./view.ts";
 import { h } from "./vnode.ts";
 import type { VNode } from "./vnode.ts";
+import { ringView } from "./ring.ts";
 
 export function placeholderFor(s: RoomState): string {
   if (s.project) return "Message the team";
@@ -102,7 +100,8 @@ function popView(s: RoomState): VNode | null {
 function box(s: RoomState): VNode | null {
   const c = s.composer;
   if (!c) return null;
-  const working = !!(s.view?.live ?? s.live);
+  // helpers go on after the reply that sent them has ended, so Stop stays while one works
+  const working = !!(s.view?.live ?? s.live) || (!s.guest && !!s.crew?.working);
   const thread = s.view?.thread.id ?? "";
   const files = s.files[thread] ?? [];
   const sending = !!s.sending[thread];
@@ -114,6 +113,7 @@ function box(s: RoomState): VNode | null {
   return h(
     "div",
     { cls: "rm-comp v-box" },
+    ringView(s),
     files.length ? filesRow(files, s.upload[thread], sending) : null,
     quoteLine(s),
     h(
@@ -144,14 +144,12 @@ export function composerView(s: RoomState): VNode {
   return h(
     "footer",
     { cls: "rm-foot", data: { name: String(s.compName) } },
-    dockView(atWork(s), opened(s)?.id ?? null, leftRunning(s)),
-    s.notice ? h("div", { cls: "rm-notice", attrs: { role: "status" } }, s.notice) : null,
+    s.notice ? h("div", { cls: "rm-notice", attrs: { role: "status" } }, s.notice, s.sendFailed && s.notice === s.failedNotice ? h("button", { cls: "undo", act: "send", attrs: { type: "button" } }, "Try again") : null) : null,
     pausedView(s),
     draftView(s, s.own ?? ""),
     asks.length || links.length ? h("div", { cls: "rm-asks" }, links, askCards(s, asks)) : null,
     nowView(s),
     compactingLine(s),
-    crewView(s),
     asideView(s),
     s.shorter ? h("div", { cls: "rm-shorter" }, h("button", { cls: "ql", act: "shorter", data: { id: s.shorter.id, name: s.shorter.to }, attrs: { type: "button" } }, "Rename to " + s.shorter.to)) : null,
     box(s),

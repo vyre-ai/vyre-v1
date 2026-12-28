@@ -2247,6 +2247,9 @@ export async function run(ctx: TermCtx, a: RunInput) {
         ...(yes !== null ? { clean: true } : {}),
         env,
         ...(edge.length > 0 ? { edge } : {}),
+        ...(ctx.principal.kind === "agent" && s.host === "agent_computer" && s.agentId === ctx.principal.id
+          ? { browserDoor: true as const }
+          : {}),
         ...(ctx.thread !== undefined ? { threadId: ctx.thread } : {}),
         asker: owner,
         timeoutMs: leftMs,

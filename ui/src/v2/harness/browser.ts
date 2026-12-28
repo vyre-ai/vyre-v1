@@ -9,13 +9,14 @@ import { build } from "./build.ts";
 
 interface PwPage {
   goto(url: string): Promise<unknown>;
-  waitForFunction(fn: () => unknown, arg?: unknown, o?: { timeout?: number }): Promise<unknown>;
+  waitForFunction<A = undefined>(fn: (arg: A) => unknown, arg?: A, o?: { timeout?: number }): Promise<unknown>;
   waitForSelector(sel: string, o?: { timeout?: number }): Promise<unknown>;
   click(sel: string, o?: { timeout?: number }): Promise<void>;
   tap(sel: string): Promise<void>;
   fill(sel: string, text: string): Promise<void>;
   press(sel: string, key: string): Promise<void>;
   evaluate<T>(fn: (() => T) | string): Promise<T>;
+  evaluate<T, A>(fn: (arg: A) => T, arg: A): Promise<T>;
   innerText(sel: string): Promise<string>;
   textContent(sel: string): Promise<string | null>;
   locator(sel: string): { count(): Promise<number> };

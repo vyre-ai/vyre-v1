@@ -215,7 +215,7 @@ const installing =
       install: async (program, o) => {
         await new Promise((r) => setTimeout(r, 30));
         if (fail) throw new EngineInstallError("offline", "the vendor could not be reached");
-        const at = path.join(o.root, program, "2.1.316", program);
+        const at = path.join(o.root, program, "2.1.358", program);
         fs.mkdirSync(path.dirname(at), { recursive: true });
         fs.writeFileSync(at, "#!/bin/sh\n", { mode: 0o755 });
         return at;

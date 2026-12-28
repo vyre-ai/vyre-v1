@@ -3,7 +3,7 @@
 import { atEnd } from "./atend.ts";
 import { icon, iconButton } from "./view.ts";
 import { h, type VNode } from "./vnode.ts";
-import { lasted } from "./work.ts";
+import { lasted, ticked } from "./work.ts";
 
 export type StepState = "live" | "done" | "failed" | "waiting" | "stopped";
 
@@ -42,17 +42,17 @@ export interface WorkRun {
 }
 
 /** A command that goes on without its agent. */
-export interface LeftRun { id: string; name: string; /** null: the viewer is not told whose it is */ face: VNode | null; began: number; secs: number; mayStop: boolean }
+export interface LeftRun { id: string; name: string; /** null: the viewer is not told whose it is */ face: VNode | null; began: number; secs: number; mayStop: boolean; what?: string }
 
 const going = (r: WorkRun): boolean => r.state === "working" || r.state === "waiting" || r.state === "needs";
 
-const whose = (r: WorkRun): Record<string, string> => ({ id: r.id, agent: r.by, ...(r.thread ? { thread: r.thread } : {}) });
+export const whose = (r: WorkRun): Record<string, string> => ({ id: r.id, agent: r.by, ...(r.thread ? { thread: r.thread } : {}) });
 
 const stopButton = (r: WorkRun): VNode | null =>
   r.mayStop && going(r) ? h("button", { cls: "wk-stop", act: "work-stop", data: whose(r), attrs: { type: "button", "aria-label": "Stop " + r.name } }, "Stop") : null;
 
 /** Only while a command runs. It keeps its place from the start and shows after a few seconds (dock.css), so quick commands do not make the line jump. */
-const moveButton = (r: WorkRun): VNode | null => {
+export const moveButton = (r: WorkRun): VNode | null => {
   const cmd = r.mayStop && r.mayMove && going(r) ? r.flow.find((e) => e.k === "step" && e.state === "live" && e.cmd) : undefined;
   return cmd ? h("button", { cls: "wk-stop wk-move", act: "queued-move", data: { ...whose(r), key: "move:" + cmd.id }, attrs: { type: "button", title: "Ctrl+B", "aria-label": `Move to background: ${r.name}` } }, "Move to background") : null;
 };
@@ -112,6 +112,17 @@ const entry = (e: Flow, said: WorkRun["said"]): VNode => {
 /** A step that is running and says what the line says is not written twice. */
 const saidAlready = (r: WorkRun): boolean => r.flow.some((e) => e.k === "step" && e.state === "live" && e.label === r.now);
 
+/** What happened so far, what happens now and what comes next. */
+export function workBody(r: WorkRun): VNode {
+  return h(
+    "div",
+    { cls: "wk-did" },
+    h("ol", { cls: "wk-list" }, r.flow.map((e) => entry(e, r.said))),
+    going(r) && !saidAlready(r) ? h("p", { cls: "wk-at", data: { key: "at:" + r.now } }, h("span", null, r.now)) : null,
+    going(r) && r.next?.length ? h("div", { cls: "wk-next", data: { key: "next" } }, h("h3", null, "Next"), h("ul", null, r.next.map((n) => h("li", null, n)))) : null,
+  );
+}
+
 /** The view beside the chat. It follows the newest until the reader scrolls up (holdFollow). */
 export function workPanel(r: WorkRun): VNode {
   const title = "What " + r.name + (going(r) ? " is doing" : " did");
@@ -127,13 +138,7 @@ export function workPanel(r: WorkRun): VNode {
       stopButton(r),
       iconButton("work-close", "Close", "close"),
     ),
-    h(
-      "div",
-      { cls: "wk-body" },
-      h("ol", { cls: "wk-list" }, r.flow.map((e) => entry(e, r.said))),
-      going(r) && !saidAlready(r) ? h("p", { cls: "wk-at", data: { key: "at:" + r.now } }, h("span", null, r.now)) : null,
-      going(r) && r.next?.length ? h("div", { cls: "wk-next", data: { key: "next" } }, h("h3", null, "Next"), h("ul", null, r.next.map((n) => h("li", null, n)))) : null,
-    ),
+    h("div", { cls: "wk-body" }, workBody(r)),
   );
 }
 
@@ -151,7 +156,8 @@ export function holdFollow(root: Element): () => void {
 export function keepTime(root: ParentNode, now: () => number, later: (ms: number, fn: () => void) => () => void): () => void {
   const tick = (): void => {
     for (const el of Array.from(root.querySelectorAll(".wk-time[data-began]") as ArrayLike<HTMLElement>)) {
-      const next = lasted(Math.max(0, Math.round((now() - Number(el.dataset["began"])) / 1000)));
+      const secs = Math.max(0, Math.round((now() - Number(el.dataset["began"])) / 1000));
+      const next = el.dataset["short"] ? ticked(secs) : lasted(secs);
       if (el.textContent !== next) el.textContent = next;
     }
     off = later(1000, tick);

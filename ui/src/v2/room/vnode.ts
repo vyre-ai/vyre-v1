@@ -121,7 +121,7 @@ export function materialize(doc: Document, n: VNode | string, draw?: (el: HTMLEl
   }
   for (const [k, v] of Object.entries(n.vars ?? {})) {
     const c = safeColor(v);
-    if (/^--[a-z-]+$/.test(k) && c) (el as HTMLElement).style.setProperty(k, c);
+    if (/^--[a-z][a-z0-9-]*$/.test(k) && c) (el as HTMLElement).style.setProperty(k, c);
   }
   for (const [k, v] of Object.entries(n.data ?? {})) if (NAME.test(k)) el.setAttribute("data-" + k, v);
   if (n.act) el.setAttribute("data-act", n.act);

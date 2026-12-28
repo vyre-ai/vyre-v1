@@ -7,7 +7,7 @@ import { atEnd } from '../room/atend.ts';
 import { guestMay } from '../room/guest.ts';
 import { createLive, rowsOf } from '../room/turns.ts';
 import { h, materialize, type VNode } from '../room/vnode.ts';
-import { dockView, holdFollow, keepTime, workPanel, type WorkRun } from '../room/dock.ts';
+import { dockView, holdFollow, keepTime, type WorkRun } from '../room/dock.ts';
 import { runOf } from '../room/runs.ts';
 import { mdNodes } from '../md.ts';
 import { POLL_MS } from '../room/watches.ts';
@@ -21,6 +21,7 @@ import { isAgent, keepNames, named, nameOf, who } from './threads.ts';
 import type { People } from './threads.ts';
 import type { Thread } from './types.ts';
 import { NOT_DONE } from './watched.ts';
+import { createWorkSheet, sheetPanel } from './work-sheet.ts';
 
 export interface WritingHost {
   ctx(): SurfaceCtx;
@@ -50,6 +51,14 @@ export function createWriting(el: HTMLElement, host: WritingHost): Writing {
   let line: LiveNow | null = null;
   /** whose work stands open over the chat */
   let work: string | null = null;
+  let leaveFrom = 0;
+  const sheet = createWorkSheet(doc, {
+    close(fromY) {
+      leaveFrom = fromY;
+      work = null;
+      repaint();
+    },
+  });
   // the seconds on the lines above the box move without the chat being drawn again
   const offTime = keepTime(el, () => host.ctx().now(), (ms, fn) => host.ctx().later(ms, fn));
   /** Stop is not offered until it is known who asks: a guest may not stop. */
@@ -89,7 +98,7 @@ export function createWriting(el: HTMLElement, host: WritingHost): Writing {
 
   /** One part of the work, drawn into `home`: changed where it stands, added before `before`, or taken away. */
   const place = (home: Element, cls: string, part: VNode | null, before: Element | null): void => {
-    const was = home.querySelector(':scope > .' + cls);
+    const was = home.querySelector(`:scope > .${cls}:not(.wk-leaving)`); // a sheet on its way out is not the real one
     if (!part) return was?.remove();
     const now = materialize(doc, part) as HTMLElement;
     for (const face of Array.from(now.querySelectorAll('.wk-mine') as ArrayLike<HTMLElement>)) face.innerHTML = who(face.dataset['by'] ?? '', 22, 'thinking', host.people()); // standard-ok: the app's own face drawing
@@ -113,10 +122,36 @@ export function createWriting(el: HTMLElement, host: WritingHost): Writing {
     const box = root.querySelector('.cm');
     const runs = atWork();
     const open = runs.find((r) => r.id === work);
+    // the work the sheet was open for has ended: it stays shut until the work line is tapped again
+    if (work && !open) {
+      work = null;
+      sheet.stop();
+    }
+    /** focus was inside the sheet that is closing now, so it goes back to that agent work line */
+    let restore = false;
+    let closedId: string | undefined;
     const screen = root.querySelector('.sc');
-    if (screen) place(screen, 'wk-panel', open ? workPanel(open) : null, null);
+    if (screen) {
+      const was = screen.querySelector(':scope > .wk-panel:not(.wk-leaving)');
+      closedId = was?.getAttribute('data-id') ?? undefined;
+      restore = !!was && root === el && !!doc.activeElement && was.contains(doc.activeElement);
+      place(screen, 'wk-panel', open ? sheetPanel(open) : null, null);
+      if (open && !was && root === el) {
+        screen.querySelector(':scope > .wk-leaving')?.remove();
+        const panel = screen.querySelector(':scope > .wk-panel:not(.wk-leaving)');
+        if (panel) {
+          sheet.enter(panel);
+          panel.querySelector<HTMLElement>('.wk-sheet')?.focus({ preventScroll: true });
+        }
+      } else if (!open && was && root === el) sheet.leave(was, screen, leaveFrom);
+      if (root === el) leaveFrom = 0;
+    }
     if (!box) return;
     if (box.parentElement?.classList.contains('cm-dock')) place(box.parentElement, 'wk-dock', dockView(runs, open?.id ?? null), box);
+    if (restore && !open && root === el) {
+      const lines = Array.from(screen?.querySelectorAll<HTMLElement>('.wk-open') ?? []);
+      (lines.find((b) => b.dataset['id'] === closedId) ?? lines[0])?.focus({ preventScroll: true });
+    }
     const on = !!line && may;
     box.classList.toggle('working', on);
     const button = box.querySelector('.stp');
@@ -140,6 +175,7 @@ export function createWriting(el: HTMLElement, host: WritingHost): Writing {
     const stayAtEnd = holdFollow(el);
     paint(el);
     stayAtEnd();
+    sheet.reapply();
     if (scroller && end) scroller.scrollTop = scroller.scrollHeight;
   };
 
@@ -163,6 +199,7 @@ export function createWriting(el: HTMLElement, host: WritingHost): Writing {
   /** Listens to one chat, as the computer chat does: the words as they come, what was already being written when it opened, and a gentle re-read where nothing pushes. */
   const follow = (thread: string): void => {
     if (thread === at) return;
+    sheet.stop();
     for (const o of off.splice(0)) o();
     live.reset();
     [at, line, may] = [thread, null, false];
@@ -217,7 +254,19 @@ export function createWriting(el: HTMLElement, host: WritingHost): Writing {
       });
   };
 
+  const onPointerDown = (e: PointerEvent): void => {
+    if (work && at) sheet.down(e);
+  };
+
   const press = (e: Event): void => {
+    if (work && at && el.querySelector('.wk-sheet') && (e.target as Element | null)?.closest('[data-a="back"]')) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      sheet.stop();
+      work = null;
+      repaint();
+      return;
+    }
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-a="stop"], [data-act^="work-"]');
     if (!b || !at) return;
     const act = b.dataset['act'];
@@ -228,7 +277,23 @@ export function createWriting(el: HTMLElement, host: WritingHost): Writing {
     // a refusal is said on the screen, as for every other press on the phone
     void host.ctx().data.act('room.stop', { thread: at, ...(b.dataset['agent'] ? { agent: b.dataset['agent'] } : {}) }).catch((err: unknown) => host.refused((err as { sentence?: string }).sentence ?? NOT_DONE));
   };
+  const onKey = (e: KeyboardEvent): void => {
+    if (!work || !at) return;
+    const box = el.querySelector<HTMLElement>('.wk-sheet');
+    if (!box) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      sheet.stop();
+      work = null;
+      repaint();
+      return;
+    }
+    if (e.key === 'Tab') sheet.keepTab(box, e);
+  };
   el.addEventListener('click', press);
+  el.addEventListener('pointerdown', onPointerDown);
+  doc.addEventListener('keydown', onKey);
 
   return {
     draw(html: string, chat: string): void {
@@ -243,6 +308,7 @@ export function createWriting(el: HTMLElement, host: WritingHost): Writing {
         const stayAtEnd = holdFollow(el);
         morph(el, next.content);
         stayAtEnd();
+        sheet.reapply();
         settle();
         // a box that was typed in does not follow the words it is drawn with
         const box = el.querySelector<HTMLTextAreaElement>('textarea[data-in="draft"]');
@@ -262,6 +328,8 @@ export function createWriting(el: HTMLElement, host: WritingHost): Writing {
       follow('');
       offTime();
       el.removeEventListener('click', press);
+      el.removeEventListener('pointerdown', onPointerDown);
+      doc.removeEventListener('keydown', onKey);
     },
   };
 }

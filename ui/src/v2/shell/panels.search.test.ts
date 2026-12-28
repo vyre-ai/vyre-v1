@@ -88,6 +88,33 @@ t("search: a sentence can always be asked; Esc puts it away", () =>
     assert.equal(await h.page.$$eval(".pal", (e) => e.length), 0);
   }));
 
+t("search: while files are still being read the list is asked for again, and the lit row stays the one the arrows chose", () =>
+  withShell(async (h) => {
+    await h.page.evaluate(() => {
+      const data = window.__shell.data;
+      const get = data.get.bind(data);
+      data.get = (async (q: string, i: never) => {
+        if (q !== "shell.search") return get(q, i);
+        const row = (id: string, title: string) => ({ id, kind: "chat", title, sub: "" });
+        const rows = [row("th_a", "Harbor one"), row("th_b", "Harbor two"), row("th_c", "Harbor three")];
+        // a file that has been read since comes in above
+        return Object.assign(document.body.dataset["read"] ? [row("th_n", "Harbor new"), ...rows] : rows, { reading: 3 });
+      }) as typeof data.get;
+    });
+    await h.page.keyboard.press("Control+k");
+    await h.page.keyboard.type("harbor");
+    await h.page.waitForFunction(() => document.querySelectorAll(".pal-r").length >= 3 && document.querySelector(".pal-r.on b")?.textContent === "Harbor one");
+    await h.page.keyboard.press("ArrowDown");
+    const lit = () => h.page.$eval(".pal-r.on b", (e) => e.textContent);
+    assert.equal(await lit(), "Harbor two");
+    await h.page.evaluate(() => {
+      document.body.dataset["read"] = "1";
+      window.__shell.clock.advance(1000);
+    });
+    await h.page.waitForFunction(() => [...document.querySelectorAll(".pal-r b")].some((e) => e.textContent === "Harbor new"));
+    assert.equal(await lit(), "Harbor two", "still the row the person chose");
+  }));
+
 /* ---------- Away ---------- */
 t("Away: the menu's Away line starts it; the top line says since when, the count of waiting things steps aside, work is not stopped", () =>
   withShell(async (h) => {

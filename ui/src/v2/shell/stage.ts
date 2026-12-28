@@ -130,7 +130,7 @@ export function paneFor(t: Target, projects: Project[]): Pane | null {
     surface,
     id: t.id,
     view,
-    title: base.title,
+    title: t.kind === "settings" && t.id === "ai" ? "AI accounts" : base.title,
     icon: base.icon,
     col: base.col,
     conv: false,

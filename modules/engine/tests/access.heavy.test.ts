@@ -252,7 +252,7 @@ for (const folders of [[], [home]])
     `own computer, ${folders.length ? "the whole home" : "no folder"} added: an AI program Vyre installed inside its data folder starts, cannot be changed, and sees nothing else there`,
     { skip },
     async () => {
-      const program = path.join(engines, "claude", "2.1.316", "claude");
+      const program = path.join(engines, "claude", "2.1.358", "claude");
       fs.mkdirSync(path.dirname(program), { recursive: true });
       fs.writeFileSync(
         program,

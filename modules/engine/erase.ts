@@ -73,6 +73,12 @@ export const CONTENT: Readonly<Record<string, Entry>> = {
       void run(db, "DELETE FROM engine_held_notes WHERE thread_id = ? AND agent_id = ?", w.threadId, w.agentId),
     chat: (db, threadId) => void run(db, "DELETE FROM engine_held_notes WHERE thread_id = ?", threadId),
   },
+  engine_keep: {
+    holds: "the open steps an agent keeps of what a person asked, in its own words",
+    conversation: (db, w) =>
+      void run(db, "DELETE FROM engine_keep WHERE thread_id = ? AND agent_id = ?", w.threadId, w.agentId),
+    chat: (db, threadId) => void run(db, "DELETE FROM engine_keep WHERE thread_id = ?", threadId),
+  },
   engine_wait_held: {
     holds: "the note a paused agent left itself, until it is turned on again",
     conversation: (db, w) =>

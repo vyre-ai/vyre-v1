@@ -124,9 +124,9 @@ test("a person's message sits on the right, the last one shows who has seen it",
 
 test("the live line shows while an agent works; the composer then offers stop beside send", async () => {
   const { room, sample } = await boot();
-  assert.equal(q(room, "wk-line").length, 0);
+  assert.equal(q(room, "wr-line").length, 0);
   await room.act("thread", { id: "list" });
-  assert.match(textOf(q(room, "wk-line")[0] as VNode), /Sage.*Checking 94 new emails, 61 done/);
+  assert.match(textOf(q(room, "wr-line")[0] as VNode), /Sage is checking 94 new emails, 61 done/);
   assert.equal(acts(room, "stop").length, 1);
   assert.equal(acts(room, "send").length, 1);
   room.input("field", "wait");
@@ -135,7 +135,7 @@ test("the live line shows while an agent works; the composer then offers stop be
   room.input("field", "");
   await room.act("stop");
   assert.ok(sample.log.some((l) => l.a === "room.stop"));
-  assert.equal(q(room, "wk-line").length, 0);
+  assert.equal(q(room, "wr-line").length, 0);
   assert.equal(acts(room, "send").length, 1);
 });
 
@@ -147,7 +147,7 @@ test("the decision card is one form: the question, what happens, two buttons, a 
   assert.match(t, /Send version 3 to 120 dental clinics\?/);
   assert.match(t, /Nothing goes out until you approve/);
   assert.match(t, /Sending costs about \$3/);
-  assert.deepEqual(findAll(card, (v) => v.tag === "button").map(textOf), ["Approve", "Not yet"]);
+  assert.deepEqual(findAll(card, (v) => v.tag === "button" && v.attrs?.["hidden"] === undefined).map(textOf), ["Approve", "Not yet"]);
   await room.act("thread", { id: "replies" });
   assert.doesNotMatch(textOf(q(room, "askc")[0] as VNode), /costs about/, "no real money, no price line (the email's own words may mention one)");
 });

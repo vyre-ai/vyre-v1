@@ -1695,15 +1695,15 @@ export async function helpersList(ctx: ChatCtx, input: { threadId: string }) {
     if (!lead) continue;
     // Status comes from the helper block in the parent chat (whoever runs the helper sets it live, done or error), else from the thread being closed.
     const line = h.parentMessageId !== undefined ? messageBy(ctx.db, h.parentMessageId) : null;
-    const state = line?.blocks.find(
-      (b) => b["type"] === "helper" && (b["data"] as Row | undefined)?.["helperThreadId"] === h.id,
-    )?.["state"];
+    const block = line?.blocks.find((b) => b["type"] === "helper" && (b["data"] as Row | undefined)?.["helperThreadId"] === h.id);
+    const state = block?.["state"];
     const status = state === "error" ? "failed" : state === "done" || h.closedAt !== undefined ? "done" : "running";
-    const pick = line?.blocks.find(
-      (b) => b["type"] === "helper" && (b["data"] as Row | undefined)?.["helperThreadId"] === h.id,
-    )
-      ? ((line.blocks.find((b) => b["type"] === "helper")?.["data"] as Row | undefined)?.["pick"] as Row | undefined)
-      : undefined;
+    let pick = (block?.["data"] as Row | undefined)?.["pick"] as Row | undefined;
+    // the account is the asker's: nobody else in the chat reads which one it is
+    if (pick && h.starter !== askerOf(ctx)) {
+      const { accountRef: _ref, accountLabel: _label, ...rest } = pick;
+      pick = rest;
+    }
     helpers.push({
       threadId: h.id,
       // the title is the job's own words: it is for whoever may open the job's chat

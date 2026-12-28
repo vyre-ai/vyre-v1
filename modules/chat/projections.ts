@@ -1124,6 +1124,15 @@ function stepList(m: MessageRec, viewer?: string): { steps?: TurnStep[] } {
   return steps.length > 0 ? { steps } : {};
 }
 
+/** A helper's line without the account it runs on: everybody in the chat reads the line, the account is its owner's. The helper list names it, to the person the helper works for. */
+const withoutAccount = (blocks: MessageRec["blocks"]): MessageRec["blocks"] =>
+  blocks.map((b) => {
+    const data = b["data"] as Record<string, unknown> | undefined;
+    if (b["type"] !== "helper" || !data?.["pick"]) return b;
+    const { accountRef: _ref, accountLabel: _label, ...pick } = data["pick"] as Record<string, unknown>;
+    return { ...b, data: { ...data, pick } };
+  });
+
 export function messageOut(m: MessageRec, enc: number, viewer?: string): Record<string, unknown> {
   const mine = viewer === undefined || (m.askedBy ?? m.paidBy) === viewer;
   const card = jobCardFor(m.body, m.blocks, mine);
@@ -1134,7 +1143,7 @@ export function messageOut(m: MessageRec, enc: number, viewer?: string): Record<
     author: refOf(m.author),
     kind: m.kind,
     body: card.body,
-    blocks: viewer === undefined ? card.blocks : stepsFor(card.blocks, mine),
+    blocks: withoutAccount(viewer === undefined ? card.blocks : stepsFor(card.blocks, mine)),
     ...stepList(m, viewer),
     ...(m.replyTo !== undefined ? { replyTo: m.replyTo } : {}),
     ...(m.via !== undefined ? { via: m.via } : {}),

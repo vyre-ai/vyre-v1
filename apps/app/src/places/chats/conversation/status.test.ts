@@ -388,6 +388,42 @@ test("a missing sign-in's button names the account it opens", () => {
   assert.deepEqual(v.block.data.next, [{ key: "sign_in:Claude_Code", label: "Sign in again" }]);
 });
 
+test("a refused key names the account and offers Replace the key at that account, with Try again after the repair", () => {
+  const v = statusView(
+    block({
+      state: "failed",
+      turnId: "t",
+      code: "provider.auth_failed",
+      account: "Claude_Anthropic",
+      accountKind: "api_key",
+      accountName: "Claude Work key",
+      providerId: "prv_key1",
+      retryable: false,
+    }),
+  ) as { block: { data: { message: string; next: Array<{ key: string; label: string }>; retryable: boolean } } };
+  assert.equal(v.block.data.message, "The key of Claude Work key was refused.");
+  assert.deepEqual(v.block.data.next, [{ key: "replace_key:prv_key1", label: "Replace the key" }]);
+  assert.equal(v.block.data.retryable, true);
+});
+
+test("an expired sign-in names the account and offers Sign in again at that account, with Try again after the repair", () => {
+  const v = statusView(
+    block({
+      state: "failed",
+      turnId: "t",
+      code: "engine.signin_missing",
+      account: "Claude_Pro",
+      accountKind: "subscription",
+      accountName: "Claude Pro",
+      providerId: "prv_sub1",
+      retryable: false,
+    }),
+  ) as { block: { data: { message: string; next: Array<{ key: string; label: string }>; retryable: boolean } } };
+  assert.equal(v.block.data.message, "The sign-in of Claude Pro expired.");
+  assert.deepEqual(v.block.data.next, [{ key: "sign_in:prv_sub1", label: "Sign in again" }]);
+  assert.equal(v.block.data.retryable, true);
+});
+
 test("an engine that cannot run here says why in the connect card's own words, and a sign-in names its account", () => {
   const data = (b: ReturnType<typeof statusView>): { message: string; next?: Array<{ key: string; label: string }> } =>
     (b as { block: { data: never } }).block.data;

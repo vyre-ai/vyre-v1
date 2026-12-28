@@ -946,6 +946,26 @@ export function createDockerSpaceBrowser(o: DockerSpaceBrowserOptions): SpaceBro
         ...(a.agentName ? { agentName: a.agentName } : {}),
       });
     },
+    async cdpTicket(a) {
+      const r = (await call("cdp_ticket", { profileId: a.profileId, wsBase: a.wsBase })) as {
+        ticket?: unknown;
+        address?: unknown;
+        port?: unknown;
+      };
+      if (
+        typeof r.ticket !== "string" ||
+        r.ticket.length < 16 ||
+        typeof r.address !== "string" ||
+        r.address.length === 0 ||
+        r.address.length > 255 ||
+        typeof r.port !== "number" ||
+        !Number.isInteger(r.port) ||
+        r.port < 1 ||
+        r.port > 65535
+      )
+        throw new ToolError("unavailable", "The Space browser did not hand out a DevTools doorway.");
+      return { ticket: r.ticket, address: r.address, port: r.port };
+    },
     async keepAlive() {
       // only a container that already runs is asked (this never starts one), and not more than every few minutes: it is what tells browserd its daemon is still here
       if (clock() - lastKeep < KEEP_MS) return;

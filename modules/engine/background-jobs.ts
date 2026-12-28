@@ -3,9 +3,19 @@
 // tab: the process lives in tmux, only our wait for it is gone. Nothing here runs a command or touches a tab.
 import type { BackgroundPort } from "../../agent/src/tools/call.ts";
 import { BACKGROUND_GRACE_MS } from "../../agent/src/tools/call.ts";
+import { redact } from "../../lib/secret-scrub.ts";
+import { visibleText } from "../../lib/visible-text.ts";
 
 type Call = (cap: string, input: unknown, as?: string) => Promise<unknown>;
 export const BEAT_MS = 5_000;
+const NAME_MAX = 80;
+
+/** What the row is called: the first line of the command itself. Secrets go before anything is cut, so half of one is never left; a character that hides itself shows as its code. */
+function nameOf(input: unknown): string {
+  const command = (input as { command?: unknown } | null | undefined)?.command;
+  const line = typeof command === "string" ? redact(command).text.split(/[\r\n]+/).map((l) => l.trim()).find((l) => l !== "") : undefined;
+  return line === undefined ? "A command in the terminal" : visibleText(line, NAME_MAX);
+}
 
 export function createBackgroundPort(
   h: { call: Call; log?: ((msg: string, attrs?: Record<string, unknown>) => void) | undefined },
@@ -17,10 +27,10 @@ export function createBackgroundPort(
   return {
     graceMs,
     running: () => beats.size,
-    async begin(ctx, t) {
+    async begin(ctx, t, input) {
       const started = (await h.call("runs.node.start", {
         kind: "terminal",
-        name: "A command in the terminal",
+        name: nameOf(input),
         owner: ctx.asker,
         ...(ctx.thread.threadId ? { threadId: ctx.thread.threadId, parentThread: ctx.thread.threadId } : {}),
         whoKind: "agent",

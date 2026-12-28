@@ -584,7 +584,7 @@ export default defineManifest({
       "runs.tree.find",
       "The trees of agent work that ran in a chat or in a helper's own thread, newest first, with the root of each (only those the person may see; full says whether they see all of it or only that it goes on)",
       {
-        in: { threadId: id.thread, active: t.opt(t.bool()), limit: t.opt(t.int({ minimum: 1, maximum: 100 })) },
+        in: { threadId: id.thread, active: t.opt(t.bool()), kind: t.opt(nodeKind), limit: t.opt(t.int({ minimum: 1, maximum: 100 })) },
         out: {
           roots: t.arr(
             t.obj({
@@ -595,6 +595,8 @@ export default defineManifest({
               startedAt: t.ts(),
               endedAt: t.opt(t.ts()),
               full: t.bool(),
+              name: t.opt(t.str()),
+              whoId: t.opt(t.str()),
             }),
           ),
         },

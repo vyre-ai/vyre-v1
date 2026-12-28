@@ -10,8 +10,10 @@ import { useMenu } from "../../../../../../ui/src/Menu/index.tsx";
 import type { MenuEntry } from "../../../../../../ui/src/Menu/index.tsx";
 import { Row } from "../../../../../../ui/src/Row/index.tsx";
 import { useReviewData } from "./data.tsx";
-import { MODEL_CHOICES, formValue, humanKey, parseToml, rawFromForm, setTomlValue, tomlKind } from "./model.ts";
-import type { TomlEntry } from "./model.ts";
+import { formValue, humanKey, parseToml, rawFromForm, setTomlValue, tomlKind } from "./model.ts";
+import type { Choice, TomlEntry } from "./model.ts";
+import { usePickModels } from "../../chats/conversation/live-models.ts";
+import type { MenuModel } from "../../chats/conversation/live-models.ts";
 import { PickerButton, TextField, anchorOf } from "./parts.tsx";
 import { Switch } from "../../../../../../ui/src/Switch/index.tsx";
 import {
@@ -21,7 +23,6 @@ import {
   isNumberText,
   listItems,
   listRaw,
-  modelLabel,
   pickLabel,
   rawFor,
   tablesNamed,
@@ -102,15 +103,38 @@ function TextBox({ slot, shared, label }: { slot: Slot; shared: Shared; label: s
   );
 }
 
+/** A model row in the form's menu: the engine's id and name, or a saved id the engine no longer lists. */
+interface ModelChoice extends Choice {
+  unavailable?: boolean;
+}
+
+/** The model menu for one key: the engine's models by their names, and any saved id the engine no longer lists, marked not available. */
+function modelChoices(rows: readonly MenuModel[], loaded: boolean, saved: readonly string[]): ModelChoice[] {
+  const out: ModelChoice[] = rows.map((m) => ({
+    id: m.id,
+    label: m.title,
+    ...(m.allowed === false ? { unavailable: true } : {}),
+  }));
+  if (loaded)
+    for (const id of saved)
+      if (id && !out.some((c) => c.id === id))
+        out.push({ id, label: `${id} (not available)`, unavailable: true });
+  return out;
+}
+
 /** The control of one key. */
 function Control({
   slot,
   shared,
   people,
+  engineModels,
+  modelsLoaded,
 }: {
   slot: Slot;
   shared: Shared;
   people: readonly { id: string; name: string }[];
+  engineModels: readonly MenuModel[];
+  modelsLoaded: boolean;
 }): ReactElement {
   const { field, entry } = slot;
   const { element, show } = useMenu();
@@ -170,17 +194,24 @@ function Control({
     );
   }
   if (field.kind === "model") {
+    const choices = modelChoices(engineModels, modelsLoaded, value ? [value] : []);
     const items: MenuEntry[] = [
       { head: "Model" },
-      ...MODEL_CHOICES.map(
-        (c): MenuEntry => ({ label: c.label, checked: c.id === value, onSelect: () => write(`"${c.id}"`) }),
+      ...choices.map(
+        (c): MenuEntry => ({
+          label: c.label,
+          checked: c.id === value,
+          ...(c.unavailable
+            ? { disabled: true, reason: "Not available" }
+            : { onSelect: () => write(`"${c.id}"`) }),
+        }),
       ),
     ];
     return (
       <>
         <PickerButton
           label={label}
-          shown={entry && value ? modelLabel(value) : "Not set"}
+          shown={entry && value ? pickLabel(choices, value) : "Not set"}
           onPress={open(items)}
           testID={tid}
         />
@@ -190,19 +221,26 @@ function Control({
   }
   if (field.kind === "models") {
     const have = entry ? listItems(raw) : [];
+    const choices = modelChoices(engineModels, modelsLoaded, have);
     const toggle = (id: string): void =>
       write(listRaw(have.includes(id) ? have.filter((x) => x !== id) : [...have, id]));
     const items: MenuEntry[] = [
       { head: "Tried in order if the main model fails" },
-      ...MODEL_CHOICES.map(
-        (c): MenuEntry => ({ label: c.label, checked: have.includes(c.id), onSelect: () => toggle(c.id) }),
+      ...choices.map(
+        (c): MenuEntry => ({
+          label: c.label,
+          checked: have.includes(c.id),
+          ...(c.unavailable && !have.includes(c.id)
+            ? { disabled: true, reason: "Not available" }
+            : { onSelect: () => toggle(c.id) }),
+        }),
       ),
     ];
     return (
       <>
         <PickerButton
           label={label}
-          shown={have.length ? have.map(modelLabel).join(", ") : "None"}
+          shown={have.length ? have.map((id) => pickLabel(choices, id)).join(", ") : "None"}
           onPress={open(items)}
           testID={tid}
         />
@@ -285,6 +323,7 @@ function Hints({ issues, line }: { issues: readonly TomlIssue[]; line: number | 
 
 export function TomlForm({ text, onChange, readOnly = false, issues = [] }: TomlFormProps): ReactElement {
   const data = useReviewData();
+  const { rows: engineModels, loaded: modelsLoaded } = usePickModels(data.call, true);
   const [width, setWidth] = useState(0);
   const found = parseToml(text);
   if (!found.length)
@@ -332,7 +371,18 @@ export function TomlForm({ text, onChange, readOnly = false, issues = [] }: Toml
             const idn = `${g.section}${g.multi ? `#${ti + 1}` : ""}.${f.key}`;
             const slot: Slot = { field: f, entry, table: t, section: g.section, id: entry ? String(entry.line) : idn };
             rows.push(
-              line(`toml:${slot.id}`, f.label, <Control slot={slot} shared={shared} people={people} />, entry?.line),
+              line(
+                `toml:${slot.id}`,
+                f.label,
+                <Control
+                  slot={slot}
+                  shared={shared}
+                  people={people}
+                  engineModels={engineModels}
+                  modelsLoaded={modelsLoaded}
+                />,
+                entry?.line,
+              ),
             );
           });
           if (t)

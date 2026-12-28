@@ -181,7 +181,7 @@ test("turning one on with nothing to pay its AI step says why, and Connect opens
   assert.match(words(el), /Step 2, summarise: no Space AI account pays for automations\. Nothing was turned on\./);
   assert.doesNotMatch(words(el), /Could not change that/);
   press(el, "connectai");
-  assert.deepEqual(k.opens, [{ kind: "sys", id: "ai" }]);
+  assert.deepEqual(k.opens, [{ kind: "settings", id: "ai" }]);
 });
 
 /** An old address: an automation's id, with no word for which page. */

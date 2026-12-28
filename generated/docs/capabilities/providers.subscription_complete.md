@@ -46,6 +46,7 @@ type Out = {
     itemName?: string;
     handle?: string;
     agentsUsing: Array<string>;
+    chatsUsing: Array<string> | null;
     usage: {
       tokens: number;
       costCents: number;
@@ -112,6 +113,9 @@ type Out = {
       ],
       "capCents": 1,
       "capped": true,
+      "chatsUsing": [
+        "thr_a1b2c3"
+      ],
       "connection": "subscription",
       "displayName": "Claude Code, dana@example.com",
       "engine": "claude-code",

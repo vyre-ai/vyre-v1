@@ -72,7 +72,7 @@ t("no AI account: it says so plainly, keeps the words in the bar, sends nothing,
       assert.equal((await acts(h)).some((a) => /^shell\.(chat|home)\./.test(a.a)), false, "nothing was said");
       assert.equal(await h.page.$$eval(".sg-pane", (e) => e.length), 0);
       await h.page.click(".x7-askn-b");
-      assert.ok((await keys(h)).includes("ai"), "AI accounts opened");
+      assert.ok((await keys(h)).includes("settings.ai"), "AI accounts opened");
     },
     { reads: { "shell.accounts": { count: 0 } } },
   ));

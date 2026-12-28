@@ -17,6 +17,7 @@ import { placeOf, targetOf } from "./place.ts";
 import { newStage } from "./stage.ts";
 import type { Target } from "./stage.ts";
 import type { Ask, CatchUp, Counts, Hit, Project, Screen, Space, SpaceRef } from "./types.ts";
+import type { HitList } from "./queries.ts";
 import { findProject, known, NOT_HERE, unlisted, remember } from "./find-project.ts";
 import { CHECK_STEPS } from "./home.ts";
 import { noOldWork } from "./old-work.ts";
@@ -80,6 +81,10 @@ export function installActions(app: App): Actions {
     const pane = [...S.stage.panes, ...S.stage.shelf].find((x) => x.key === p.key);
     if (pane && t.kind === "forum" && t.at) Object.assign(pane, { at: p.at, target: p.target });
     if (pane && t.kind === "team" && t.id && t.view) Object.assign(pane, { at: p.at, view: p.view, target: p.target });
+    /* Settings, AI accounts: a window already open is told which account to open, or the plain list */
+    const settingsAi = t.kind === "settings" && t.id === "ai";
+    const accountAt = settingsAi && t.at ? t.at : undefined;
+    if (pane && settingsAi) Object.assign(pane, { at: p.at, target: p.target });
     const thread = p.surface === "room" && p.project && t.view ? { view: t.view } : undefined;
     if (pane && thread) Object.assign(pane, { view: p.view, target: p.target });
     openPane(S.stage, p);
@@ -87,6 +92,7 @@ export function installActions(app: App): Actions {
     /* a window that was open already is shown the thing inside it that was pressed */
     const inside = thread ?? (p.spot ? { spot: p.spot } : t.kind === "forum" ? t.at && { id: t.at } : t.kind === "team" && t.id && t.view && { id: t.id, view: t.view });
     if (was && inside) app.live.get(p.key)?.surface?.update(inside);
+    if (was && settingsAi) app.live.get(p.key)?.surface?.update({ id: accountAt ?? "ai" });
     if (t.begin) app.live.get(p.key)?.surface?.begin?.(t.begin);
     /* Team chosen again while it shows a profile goes back to everyone */
     if (t.kind === "team" && !t.id) app.live.get(p.key)?.surface?.update({ id: "" });
@@ -295,15 +301,36 @@ export function installActions(app: App): Actions {
     const [chats, people, old] = await Promise.all([app.get("shell.chats"), app.get("shell.people"), only ? app.get("shell.old_chats").catch(() => "failed" as const) : null]);
     S.pal = { q: "", sel: 0, hits: [], only, failed: !chats, chats: chats ?? [], old: old === "failed" ? [] : old ?? [], oldFailed: old === "failed", people: people ?? {} };
     S.pal.hits = await searchHits("");
+    S.pal.reading = palReading;
     app.renderTop();
     app.renderLayers();
+    recheckReading();
   };
+  /** While the index is behind, ask again on the surface clock so the warning goes away by itself when reading catches up. */
+  let palReadTimer: () => void = () => undefined;
+  const recheckReading = (): void => {
+    palReadTimer();
+    palReadTimer = () => undefined;
+    const pal = S.pal;
+    if (!pal || !pal.reading) return;
+    const q = pal.q;
+    const at = palSeq;
+    palReadTimer = app.ctx.later(1000, () => {
+      if (!S.pal || S.pal.q !== q || palSeq !== at || !S.pal.reading) return;
+      void palQuery(q, true);
+    });
+  };
+  let palReading = 0;
   /** Search through the product when it can, else over the projects and the places the shell knows. */
   const searchHits = async (q: string): Promise<Hit[]> => {
+    palReading = 0;
     if (S.pal?.only) return [...lineHits(q), ...oldHits(q)];
     const latest = q.trim() ? [] : chatHits("").slice(0, LATEST);
     /* a search of the moved chats that fails hides those rows only; only a Personal space has any */
-    const [got, moved] = await Promise.all([app.get("shell.search", { q }), q.trim() ? app.get("shell.search_old", { q }).catch(() => null) : null]);
+    const [gotRaw, moved] = await Promise.all([app.get("shell.search", { q }), q.trim() ? app.get("shell.search_old", { q }).catch(() => null) : null]);
+    const got = gotRaw as HitList | null;
+    const wait = got && typeof got === "object" ? (got as { reading?: unknown }).reading : 0;
+    palReading = typeof wait === "number" && Number.isInteger(wait) && wait > 0 ? wait : 0;
     const old = movedRows(moved ?? []).map((h): Hit => ({ ...h, sub: "Imported", group: undefined }));
     /* what is called what was typed comes first; the rest keep the server's order */
     const n = q.trim().toLowerCase();
@@ -317,15 +344,20 @@ export function installActions(app: App): Actions {
     return [...latest, ...all.filter((h) => !n || (h.title + " " + h.sub).toLowerCase().includes(n)).slice(0, 8), ...old];
   };
   let palSeq = 0;
-  const palQuery = async (q: string): Promise<void> => {
+  /** `again`: the same words asked once more by the shell itself, so the row the person chose stays lit wherever it stands now. */
+  const palQuery = async (q: string, again = false): Promise<void> => {
     if (!S.pal) return;
     S.pal.q = q;
-    S.pal.sel = 0;
+    if (!again) S.pal.sel = 0;
     const seq = ++palSeq;
     const hits = await searchHits(q);
     if (seq !== palSeq || !S.pal) return; // a newer keystroke has already asked
+    const lit = again ? S.pal.hits[S.pal.sel] : undefined;
+    if (lit) S.pal.sel = Math.max(0, hits.findIndex((h) => h.kind === lit.kind && h.id === lit.id));
     S.pal.hits = hits;
+    S.pal.reading = palReading;
     app.drawPalette(true);
+    recheckReading();
   };
   /* with an agent: your one main chat, which the product finds or makes. With a person: your one direct chat */
   let opens = 0;
@@ -543,6 +575,7 @@ export function installActions(app: App): Actions {
     },
     "open-tool": (b) => {
       if (b.dataset["k"] === "chats") return void openPalette(true);
+      if (b.dataset["k"] === "ai") return app.go({ kind: "settings", id: "ai" });
       const old = b.dataset["p"] ? undefined : OLD_SECTIONS[b.dataset["k"] ?? ""];
       if (!old) return app.go({ kind: b.dataset["k"] ?? "", ...(b.dataset["p"] ? { id: b.dataset["p"] } : {}) });
       app.closeLayers();

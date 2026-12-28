@@ -238,12 +238,12 @@ test("a failed turn says which account it ran on, so the chat can open that sign
     openSession: p.openSession,
     resolveAccount: async () => account(),
   });
-  const failed: Array<{ account?: { ref: string; driver: string } }> = [];
+  const failed: Array<{ account?: { ref: string; driver: string; kind?: string } }> = [];
   engine.subscribe((e) => {
     if (e.type === "turn.failed") failed.push(e as never);
   });
   engine.openThread(thread());
   engine.receive({ threadId: "T", author: person, body: "hi" });
   await engine.idle("T");
-  assert.deepEqual(failed[0]?.account, { ref: "#A", driver: "anthropic" });
+  assert.deepEqual(failed[0]?.account, { ref: "#A", driver: "anthropic", kind: "api_key" });
 });

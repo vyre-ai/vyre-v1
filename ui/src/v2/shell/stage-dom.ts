@@ -156,45 +156,50 @@ export function installStage(app: App): void {
   const projectOf = (id?: string) => S.projects.find((p) => p.id === id);
   // the part of Settings the address asked for: the first Settings window opens there, once
   const asked = (ctx.start ?? []).filter((t) => t.startsWith("page="));
-  const surfCtx = (p: Pane): SurfaceCtx => ({
-    view: p.view ?? "home",
-    ...(p.id ? { id: p.id } : {}),
-    theme: S.theme,
-    start: p.surface === "settings" ? asked.splice(0) : [],
-    data: ctx.data,
-    now: () => ctx.now(),
-    later: (ms, fn) => ctx.later(ms, fn),
-    speechSocket: ctx.speechSocket,
-    voiceSetup: ctx.voiceSetup,
-    askAgent: (text) => void app.ask(text),
-    onAction: (a) => {
-      if (a.type === "away") return app.setAway(Boolean(a["on"]));
-      // a page that is written into through the one box: the cursor goes there, if that page's window is the one in use
-      if (a.type === "type-here") return void (S.stage.panes[S.stage.focus ?? 0]?.key === p.key && app.field.focus());
-      if (a.type === "failed") return noticeFor(app, p, a);
-      if (a.type === "sent") return dropNotice(app, p.key, String(a["what"] ?? ""));
-      if (a.type === "thread") return nameChat(app, p, a);
-      if (a.type === "crumbs") {
-        // the open letter is part of the address too
-        if (p.kind === "mail") moveWithin(app, p.key, (a["steps"] as Array<{ id: string }> | undefined)?.at(-1)?.id ?? "");
-        return wayIn(app, p, a["steps"]);
-      }
-      // an open page of Settings is part of the address, so a reload keeps it and Back closes it
-      if (a.type === "page" && p.kind === "settings") return moveWithin(app, p.key, a["id"] === "home" ? "" : String(a["id"] ?? ""));
-      if (a.type === "went") return wentTo(app, p, a);
-      if (a.type === "under") return underChat(app, p, a);
-      if (a.type === "with") return withChat(app, p, a);
-      if (a.type === "renamable") return renamableChat(app, p, String(a["id"] ?? ""));
-      if (a.type === "title") return nameWindow(app, p.key, String(a["title"] ?? ""));
-      if (a.type === "unsent") return giveBack(app, `${p.key} ${[...S.stage.panes, ...S.stage.shelf].find((x) => x.key === p.key)?.at ?? ""}`, String(a["text"] ?? ""));
-      if (a.type === "at") return moveWithin(app, p.key, String(a["id"] ?? ""), a["view"] === "work" ? "work" : undefined);
-      ctx.onAction(a);
-    },
-    onOpen: (t) => {
-      if (p.surface === "data" && t.kind === "files") backToFiles(S.stage, p.key);
-      app.go(t);
-    },
-  });
+  /* Settings, AI accounts with one account open: the surface id is the provider id, not the page id */
+  const surfaceId = (p: Pane): string | undefined => (p.kind === "settings" && p.id === "ai" && p.at ? p.at : p.id);
+  const surfCtx = (p: Pane): SurfaceCtx => {
+    const sid = surfaceId(p);
+    return {
+      view: p.view ?? "home",
+      ...(sid ? { id: sid } : {}),
+      theme: S.theme,
+      start: p.surface === "settings" ? asked.splice(0) : [],
+      data: ctx.data,
+      now: () => ctx.now(),
+      later: (ms, fn) => ctx.later(ms, fn),
+      speechSocket: ctx.speechSocket,
+      voiceSetup: ctx.voiceSetup,
+      askAgent: (text) => void app.ask(text),
+      onAction: (a) => {
+        if (a.type === "away") return app.setAway(Boolean(a["on"]));
+        // a page that is written into through the one box: the cursor goes there, if that page's window is the one in use
+        if (a.type === "type-here") return void (S.stage.panes[S.stage.focus ?? 0]?.key === p.key && app.field.focus());
+        if (a.type === "failed") return noticeFor(app, p, a);
+        if (a.type === "sent") return dropNotice(app, p.key, String(a["what"] ?? ""));
+        if (a.type === "thread") return nameChat(app, p, a);
+        if (a.type === "crumbs") {
+          // the open letter is part of the address too
+          if (p.kind === "mail") moveWithin(app, p.key, (a["steps"] as Array<{ id: string }> | undefined)?.at(-1)?.id ?? "");
+          return wayIn(app, p, a["steps"]);
+        }
+        // an open page of Settings is part of the address, so a reload keeps it and Back closes it
+        if (a.type === "page" && p.kind === "settings") return moveWithin(app, p.key, a["id"] === "home" ? "" : String(a["id"] ?? ""));
+        if (a.type === "went") return wentTo(app, p, a);
+        if (a.type === "under") return underChat(app, p, a);
+        if (a.type === "with") return withChat(app, p, a);
+        if (a.type === "renamable") return renamableChat(app, p, String(a["id"] ?? ""));
+        if (a.type === "title") return nameWindow(app, p.key, String(a["title"] ?? ""));
+        if (a.type === "unsent") return giveBack(app, `${p.key} ${[...S.stage.panes, ...S.stage.shelf].find((x) => x.key === p.key)?.at ?? ""}`, String(a["text"] ?? ""));
+        if (a.type === "at") return moveWithin(app, p.key, String(a["id"] ?? ""), a["view"] === "work" ? "work" : undefined);
+        ctx.onAction(a);
+      },
+      onOpen: (t) => {
+        if (p.surface === "data" && t.kind === "files") backToFiles(S.stage, p.key);
+        app.go(t);
+      },
+    };
+  };
   const ensureLive = (p: Pane): Live => {
     const have = app.live.get(p.key);
     if (have) {
@@ -215,7 +220,7 @@ export function installStage(app: App): void {
     if (surface) mountEl.classList.add("v2-sf");
     if (!surface) setHtml(mountEl, `<p class="x7-scre x7-quiet">${esc(p.surface)}</p>`);
     /* mounted on the whole of it first, so that Back inside the window has somewhere to go */
-    if (p.at) surface?.update({ id: p.at, ...(p.view === "work" ? { view: p.view } : {}) });
+    if (p.at && p.at !== surfaceId(p)) surface?.update({ id: p.at, ...(p.view === "work" ? { view: p.view } : {}) });
     if (p.spot) surface?.update({ spot: p.spot });
     const l: Live = { pane: p, article, mount: mountEl, surface };
     app.live.set(p.key, l);

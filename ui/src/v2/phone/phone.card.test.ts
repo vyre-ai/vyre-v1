@@ -13,3 +13,11 @@ test("a waiting request leaves a place for its card, not only a line that says i
   assert.match(viewThread(t, {}, ""), /data-askcard="m2"/);
   assert.match(viewThread({ ...t, messages: [] }, {}, ""), /data-asklinks/, "and the link of an invitation has its place when the request is gone");
 });
+
+test("waiting requests stand above the writing box, together, with no second line pinned over them", () => {
+  const two = [msgOf({ ...ask, id: "m2" } as Parameters<typeof msgOf>[0]), msgOf({ ...ask, id: "m3", task: "tk_2" } as Parameters<typeof msgOf>[0])];
+  const t: Thread = { project: { id: "c", n: "Chat" }, thread: { id: "th", n: "Fee", who: [], line: "", at: "", st: "needsYou", q: "", asks: [], live: null, only: false } as unknown as Thread["thread"], messages: two, ask: { id: "a", q: "Send the fee?" } as Thread["ask"] };
+  const html = viewThread(t, {}, "");
+  assert.match(html, /<div class="cm-dock"><div data-askgroup><div data-askcard="m2"><\/div><div data-askcard="m3"><\/div><\/div>/);
+  assert.doesNotMatch(html, /pca pin/);
+});

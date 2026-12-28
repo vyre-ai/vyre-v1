@@ -1,0 +1,81 @@
+/* The work of a chat: the line under the last message, its rows, and the same rows at the side. */
+.v2-room .wr { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 12px; }
+.v2-room .wr button { font: inherit; color: inherit; cursor: pointer; }
+.v2-room .wr-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 0 14px; border: 0; background: none; text-align: left; }
+.v2-room .wr-line > .wr-top > .wr-row { min-height: 40px; padding: 0; }
+.v2-room .wr-face { display: grid; place-items: center; flex: none; width: 24px; }
+.v2-room .wr-face svg.i { width: 18px; height: 18px; color: var(--ink2); }
+.v2-room .wr-said { flex: 1; min-width: 0; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.v2-room .wr-count { flex: none; font-size: 13px; color: var(--ink3); font-variant-numeric: tabular-nums; }
+.v2-room .wr-line.needs_you .wr-said, .v2-room .wr-item.needs_you .wr-what { color: var(--amber); }
+.v2-room .wr-item.failed .wr-what { color: var(--red); }
+.v2-room .wr-list { list-style: none; margin: 0 0 0 36px; padding: 0; border: 1px solid var(--line); border-radius: 22px; overflow: hidden; }
+.v2-room .wr-side .wr-list { margin: 0; }
+.v2-room .wr-item { position: relative; }
+.v2-room .wr-top { display: flex; align-items: center; gap: 4px; }
+.v2-room .wr-top > .wr-row { flex: 1; min-width: 0; width: auto; }
+.v2-room .wr-item > .wr-top > .wk-stop { margin-right: 10px; }
+/* the line between two rows starts where the words do */
+.v2-room .wr-item + .wr-item::before { content: ""; position: absolute; top: 0; left: 50px; right: 14px; border-top: 1px solid var(--line); }
+.v2-room .wr-item > .wr-top > button.wr-row:hover { background: var(--hover); }
+.v2-room .wr-text { display: flex; flex-direction: column; flex: 1; min-width: 0; line-height: 1.35; }
+.v2-room .wr-name, .v2-room .wr-what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v2-room .wr-name { font-weight: 600; }
+.v2-room .wr-what { font-size: 13px; color: var(--ink3); }
+.v2-room .wr-when { flex: none; font-size: 13px; color: var(--ink2); font-variant-numeric: tabular-nums; }
+.v2-room .wr-go { flex: none; width: 13px; height: 13px; color: var(--ink3); transition: transform .2s; }
+.v2-room .wr-row[aria-expanded="true"] .wr-go { transform: rotate(90deg); }
+.v2-room .wr-line .wr-in { padding: 4px 0 0 36px; }
+.v2-room .wr-item .wr-in { padding: 0 14px 12px 50px; }
+.v2-room .wr-in .wk-list li { animation: none; }
+.v2-room .wr-acts { display: flex; gap: 8px; margin-top: 8px; }
+.v2-room .wr-act { min-height: 34px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r-10); background: none; font-size: 13px; font-weight: 600; color: var(--ink2); }
+.v2-room .wr-act:hover { background: var(--hover); }
+.v2-room .wr-task { margin: 0; font-size: 13px; color: var(--ink2); overflow-wrap: anywhere; }
+.v2-room .wr-none { margin: 0; color: var(--ink3); }
+@media (prefers-reduced-motion: reduce) { .v2-room .wr-go { transition: none; } }
+/* a row on its way to the side or back (flight.ts): over everything, pressed by nothing */
+.v2-room.wr-flight { position: fixed; z-index: 60; height: auto; margin: 0; background: none; pointer-events: none; }
+.v2-room.wr-flight .wr, .v2-room.wr-flight .wr-list { margin: 0; border: 0; border-radius: 0; overflow: visible; }
+/* in the air a row carries its own ground, so the words under it do not run through its words */
+.v2-room.wr-flight .wr-item, .v2-room.wr-flight .wr-line { background: var(--main); border-radius: var(--r-10); box-shadow: 0 0 0 1px var(--line); }
+/* The line that says what is being done now: the agent's colour, a light passing over the words. Both rest under reduced motion. */
+.v2-room .wr-sign { flex: none; width: 17px; height: 17px; margin-right: -6px; color: color-mix(in srgb, var(--walk, var(--ink2)) 68%, var(--ink)); }
+.v2-room .wr-sign path { stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; transform-origin: 9px 9px; animation: wr-ray 1.8s ease-in-out infinite; }
+.v2-room .wr-sign path:nth-child(2) { animation-delay: -.6s; }
+.v2-room .wr-sign path:nth-child(3) { animation-delay: -1.2s; }
+@keyframes wr-ray { 0%, 100% { transform: scale(.66); opacity: .6; } 50% { transform: none; opacity: 1; } }
+.v2-room .wr-shine { --c1: color-mix(in srgb, var(--walk, var(--ink2)) 68%, var(--ink)); background: linear-gradient(100deg, var(--c1) 40%, color-mix(in srgb, var(--c1) 42%, var(--main)) 50%, var(--c1) 60%) 100% 0 / 280% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: wr-shine 2.8s linear infinite; }
+@keyframes wr-shine { to { background-position: -40% 0; } }
+/* the side: the one who leads is the heading, and there is more room on a wide screen */
+.v2-room .wr-side { background: var(--screen2); }
+.v2-room .wr-side .wr-list { background: var(--main); }
+.v2-room .wr-side .wr-head { background: none; gap: 13px; padding: 16px 14px 8px 26px; }
+.v2-room .wr-side .wr-head .wr-title { min-width: 0; margin: 0; font-size: 22px; font-weight: 620; letter-spacing: -.025em; line-height: 1.2; overflow-wrap: anywhere; }
+.v2-room .wr-side .wk-body { padding: 8px 26px 24px; }
+.v2-room .wr-done { margin: 8px 0 0; padding: 0 0 0 36px; font-size: 13px; color: var(--ink2); }
+.v2-room .wr-done.open, .v2-room .wr-away { color: var(--amber); }
+.v2-room .wr-away { margin: 8px 0 0; padding: 0 0 0 36px; font-size: 13px; }
+.v2-room .wr-side .wr-done, .v2-room .wr-side .wr-away { margin: 0 0 12px; padding: 0; }
+/* the side stands below the chat head: 56% at the right on a computer, over the chat on a phone */
+.v2-room .rm > .wr-side { top: 46px; bottom: 0; }
+@media (min-width: 901px) {
+  .v2-room .rm > .wr-side { position: absolute; z-index: 20; left: auto; right: 0; width: 56%; box-shadow: inset 1px 0 0 var(--line); animation: wr-in .5s cubic-bezier(.32,.72,0,1) both; }
+  .v2-room .rm.has-side > .wr-side { width: calc(56% - 150.08px); }
+  .v2-room .rm > .rm-foot { width: auto; }
+  .v2-room .rm > .rm-scroll, .v2-room .rm > .rm-foot { transition: margin-right .5s cubic-bezier(.32,.72,0,1); }
+  .v2-room .rm.has-work > .rm-scroll, .v2-room .rm.has-work > .rm-find { margin-right: 56%; }
+  .v2-room .rm.has-work > .rm-foot { margin-right: 56%; }
+}
+@media (max-width: 900px) {
+  .v2-room .rm > .wr-side { position: absolute; z-index: 20; left: 0; right: 0; width: auto; box-shadow: none; animation: wr-sheet .5s cubic-bezier(.32,.72,0,1) both; }
+  .v2-room .wr-side .wr-head .wr-title { font-size: 20px; }
+}
+@keyframes wr-in { from { transform: translateX(100%); } }
+@keyframes wr-sheet { from { transform: translateY(102%); } }
+/* the side's old surface fading out after a close, over everything and pressed by nothing */
+.v2-room.wr-leave { position: fixed; z-index: 59; overflow: hidden; pointer-events: none; background: none; }
+@media (prefers-reduced-motion: reduce) {
+  .v2-room .rm > .wr-side { animation: none; }
+  .v2-room .wr-sign path, .v2-room .wr-shine { animation: none; }
+}

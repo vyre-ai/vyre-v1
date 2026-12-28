@@ -31,7 +31,7 @@ test("on the phone the link shows after Allow, stays when the request is gone, i
   const s = await openSurface("room", { view: "room", id: "c:th_key" });
   const { outputFiles } = await build({ stdin: { contents: page, resolveDir: import.meta.dirname, loader: "js" }, bundle: true, write: false, format: "iife" });
   await s.page.evaluate(outputFiles[0]!.text);
-  await s.click("[data-askcard] .do");
+  await s.click("[data-askcard] [data-answer=yes]");
   await s.waitFor("[data-asklinks] code");
   await s.page.evaluate(`draw("th", [])`);
   assert.match(await s.text("[data-asklinks]"), /ann@example\.com is invited/, "still there when the chat is drawn again without the request");
@@ -42,6 +42,49 @@ test("on the phone the link shows after Allow, stays when the request is gone, i
   await s.page.evaluate(`draw("th", [])`);
   await s.click("[data-asklinks] [data-act=invited-done]");
   assert.equal(await s.count("[data-asklinks] code"), 0, "gone after Done");
+  assert.deepEqual(s.errors(), []);
+  await s.close();
+});
+
+const several = `
+import { createCards } from "./card.ts";
+const w = window;
+const root = document.createElement("div");
+document.querySelector(".v2").replaceChildren(root);
+const done = new Set();
+const ctx = { now: () => 0, later: () => () => undefined, data: {
+  get: async (name, i) => ({ title: "Send " + (i.id ?? i.taskId) + "?", blocks: [], digest: "d", closed: done.has(i.id ?? i.taskId) }), watch: () => () => undefined,
+  act: async () => ({}),
+} };
+const cards = createCards(root, () => ctx);
+const asks = [1, 2, 3].map((n) => ({ k: "ask", id: "m" + n, by: "agt_a", question: "Question " + n + "?", what: "", task: "tk_" + n, yes: "Allow", no: "Deny" }));
+w.draw = () => {
+  root.innerHTML = "<div class=\\"at thr\\"><div data-askgroup>" + asks.map((a) => "<div data-askcard=\\"" + a.id + "\\"></div>").join("") + "</div></div>";
+  cards.draw("th", asks, "usr_me", {});
+};
+w.draw();
+`;
+
+test("on the phone several requests show one at a time, with arrows and a count, also after the chat is drawn again", async () => {
+  const s = await openSurface("room", { view: "room", id: "c:th_key", size: { width: 390, height: 800 } });
+  const { outputFiles } = await build({ stdin: { contents: several, resolveDir: import.meta.dirname, loader: "js" }, bundle: true, write: false, format: "iife" });
+  await s.page.evaluate(outputFiles[0]!.text);
+  await s.waitFor("[data-askgroup] .rm-asknav");
+  const seen = (): Promise<string> =>
+    s.page.evaluate(() => {
+      const cards = [...document.querySelectorAll("[data-askgroup] .askc")].filter((e) => e.getClientRects().length > 0);
+      return `${cards.length}: ${cards[0]?.closest("[data-askcard]")?.getAttribute("data-askcard")} (${document.querySelector("[data-askgroup] .rm-asknav .n")?.textContent})`;
+    });
+  assert.equal(await seen(), "1: m1 (1 of 3)");
+  await s.page.screenshot({ path: "/root/wt/screens/shots-dock/phone-asks.png" });
+  await s.click("#rm-asknext");
+  assert.equal(await seen(), "1: m2 (2 of 3)");
+  await s.page.evaluate(`draw()`);
+  assert.equal(await seen(), "1: m2 (2 of 3)", "it stays where the person was");
+  await s.click("#rm-askprev");
+  await s.click("#rm-askprev");
+  assert.equal(await seen(), "1: m3 (3 of 3)", "it goes round");
+  assert.ok(await s.page.evaluate(() => document.querySelector("#rm-askprev")!.getBoundingClientRect().height >= 44), "a finger can hit the arrow");
   assert.deepEqual(s.errors(), []);
   await s.close();
 });

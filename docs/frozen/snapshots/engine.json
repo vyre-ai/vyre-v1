@@ -92,6 +92,7 @@
     "engine.spend.resume_all@1": "d811005ddc34a1c9f596332c263f22673cf8379507379f110f2b40dffb62cdca",
     "engine.spend.used@1": "7db1fb3595c7068b26221a078b9648d9bc2ee0226afd208c49a5870eec0816b6",
     "engine.step_turn@1": "e3924b66b2f67ea6b0a5e978fc5ba6c046cbff77416a1ee9f1ab4d938167c4c6",
+    "engine.steps.keep@1": "27c288bdd937697e79101ffe9de57da2ff5fe2580de0424d3b46893ad0d48725",
     "engine.stop@1": "4efef1f64c93bafd345da216dbbf53cd52cb6dc274741339755416453ea523ac",
     "engine.stop_all@1": "407738e06293c55739e73a985b25f880d368fa43d9f60bb502f4762d0eec7ae4",
     "engine.subagent.stop@1": "bc4461fa784a3c1d8be96354e79edda252940aaf8786e025b92cf6b652c76405",
@@ -106,7 +107,7 @@
     "engine.turn.finish@1": "6e2d2dd7753b2d33e7ba49b6b8d89e60d822ea5bed8cd00ad444d1a9e8142b46",
     "engine.turn.get@1": "8ac031f520a80389c9717fbbeb8bb671b3a39e8099d1a0dea941057119c9635c",
     "engine.turn.of_message@1": "a83829511aaf4f375ae192c56d33fa3451c20b639bb9ee3dbe1f188a6b8a56ff",
-    "engine.turn.record@1": "0f6ab4c15bca2798751389262262b0346689332eda7a51128d139d14fd13d7c8",
+    "engine.turn.record@1": "82e400e543fcd36d31d1ab1fe2d3c8b8fcb35e21a26c7403d74f9befea90d3c9",
     "engine.turn.record_usage@1": "9fbdfa372eea7b8d35bb376fa50f642768334aab740572d31d2728b857472fe6",
     "engine.turn.retry@1": "a22d1b7bb084c2e9ac509cbeae8cd2d828d24cc47b3b2b22eca4a3a4515531d8",
     "engine.turn.start@1": "e33af93e0670f97cb95219afdc7acf5dbfa29866f56559d8b4b478e52a257574",
@@ -116,7 +117,8 @@
     "engine.usage.get@1": "2d9f09fa733454b9b077bf56174f62922a3a159267da2342d6c6438181fd0594",
     "engine.usage.query@1": "b20cc4b23f6c386d362c03387c0d7986a9080b7d9822f9b47cb5618abe2a9dea",
     "engine.use_policy.export@1": "69b76b247ccaca761662386c6abcc8c4b8c0224511ce7f800451e41448030684",
-    "engine.warm@1": "57f2deb856c25df196a900692f891a2544972931e223327e2a576f4132bad75b"
+    "engine.warm@1": "57f2deb856c25df196a900692f891a2544972931e223327e2a576f4132bad75b",
+    "engine.work.view@1": "6f7e0fd628bf68b7e7b82c9ac5fe67f6cefd9b6c1d1e3b9db9fabec4289c939c"
   },
   "events": {
     "agent.blocked": "9978a28f1aa699556aca1121df82d0c47e59245be8b1f373fbac79f005ba63e2",

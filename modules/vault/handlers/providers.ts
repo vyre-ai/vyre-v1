@@ -31,7 +31,7 @@ import type { SigninPort } from "./use.ts";
 import { readFileSync } from "node:fs";
 import { addressProblem, builtinDefs } from "./provider-defs.ts";
 import { addressMoved, MOVED } from "./key-address.ts";
-import { forget as forgetSpaceKey, spaceKeyModels, spaceKeyProviderId } from "./space-key.ts";
+import { forget as forgetSpaceKey, mayManage as mayManageSpaceKey, spaceKeyModels, spaceKeyProviderId } from "./space-key.ts";
 import { dropUses, isSpaceAccount, keepModels, keepsNothingOf, setKeepsNothing, setUses, spaceFields } from "./space-accounts.ts";
 import type { CatalogEntry } from "./provider-defs.ts";
 import { identityOfFields } from "../../../host/src/seams/signin-identity.ts";
@@ -153,6 +153,7 @@ function rowOut(
   used?: { tokens: number; costCents: number },
   spaceKey = spaceKeyProviderId(ctx),
   older = olderOf(ctx, str(p, "owner")),
+  using?: { agents: string[]; chats: string[] | null },
 ): Record<string, unknown> {
   const c = entry(ctx, str(p, "providerKey"));
   const item = itemOf(ctx, str(p, "itemId"));
@@ -185,7 +186,8 @@ function rowOut(
     itemId: str(p, "itemId"),
     ...(item && str(item, "name") ? { itemName: str(item, "name") } : {}),
     ...(item && str(item, "handle") ? { handle: str(item, "handle") } : {}),
-    agentsUsing: [],
+    agentsUsing: using?.agents ?? [],
+    chatsUsing: using ? using.chats : null,
     usage: { tokens: used?.tokens ?? 0, costCents: used?.costCents ?? 0, periodStart: monthStart(ctx.now()) },
     engine: c?.engine ?? str(p, "providerKey"),
     spaceMayUse: num(p, "spaceMayUse") === 1,
@@ -204,6 +206,11 @@ function rowOut(
 
 /** The provider the caller may see, or a not-found: a Mine provider is its owner's alone. */
 function mayAct(ctx: VaultCtx, p: Row, need: "use" | "manage"): void {
+  // the Space AI key is the Spaces, not its setters: having set it once counts for nothing after the role is gone
+  if (spaceKeyProviderId(ctx) === str(p, "id")) {
+    if (!mayManageSpaceKey(ctx)) denied(ctx, "Only an owner or admin changes the Space AI key.");
+    return;
+  }
   if (str(p, "scope") === "mine") {
     if (str(p, "owner") !== me(ctx))
       throw fail("validation.not_found", ctx.trace.traceId, { message: "That provider is not in this Vault." });
@@ -254,6 +261,132 @@ async function usageThisMonth(ctx: VaultCtx, itemId: string): Promise<{ tokens: 
   }
 }
 
+const CHAT_CAP = 20;
+const THREAD_KINDS = ["chat", "channel", "thread", "ask", "run", "helper", "console"];
+type AgentUse = { uses: string[]; runsOn: string[] };
+
+function refsOf(ctx: VaultCtx, p: Row, older: Map<string, string>): string[] {
+  const refs = new Set<string>([str(p, "itemId")]);
+  const item = itemOf(ctx, str(p, "itemId"));
+  if (item && str(item, "handle")) refs.add(str(item, "handle"));
+  for (const h of aliasesOf(ctx, str(p, "id"))) refs.add(h);
+  for (const q of rowsOf(ctx.db.all(`SELECT * FROM vault_provider`))) {
+    if (older.get(str(q, "id")) !== str(p, "id")) continue;
+    refs.add(str(q, "itemId"));
+    const qm = first(ctx.db.all(`SELECT * FROM vault_meta WHERE id = ?`, str(q, "itemId")));
+    if (qm && str(qm, "handle")) refs.add(str(qm, "handle"));
+  }
+  return [...refs];
+}
+
+function agentUseOf(a: Record<string, unknown>): AgentUse {
+  const uses: string[] = [];
+  const runsOn: string[] = [];
+  const key = a["accountKey"];
+  if (a["accountPolicy"] === "key" && typeof key === "string") {
+    uses.push(key);
+    runsOn.push(key);
+  }
+  for (const k of ["workKey", "memoryKey"]) {
+    const v = a[k];
+    if (typeof v === "string") uses.push(v);
+  }
+  const fb = a["accountFallback"];
+  if (Array.isArray(fb)) for (const x of fb) if (typeof x === "string") uses.push(x);
+  return { uses, runsOn };
+}
+
+/** Which agents and chats the caller may see use each provider: bounded, and unknown (null) when the engine cannot tell. */
+async function usageByProvider(
+  ctx: VaultCtx,
+  shown: Row[],
+  older: Map<string, string>,
+): Promise<Map<string, { agents: string[]; chats: string[] | null }>> {
+  const refTo = new Map<string, string>();
+  for (const p of shown) {
+    const id = str(p, "id");
+    for (const r of refsOf(ctx, p, older)) if (!refTo.has(r)) refTo.set(r, id);
+  }
+  const result = new Map<string, { agents: string[]; chats: string[] | null }>();
+  for (const p of shown) result.set(str(p, "id"), { agents: [], chats: null });
+  let agentRows: Array<Record<string, unknown>> | null = null;
+  try {
+    const r = (await ctx.call("agents.list", { limit: 500, teammates: "include" })) as {
+      agents?: unknown;
+      next?: string;
+    } | null;
+    if (r && Array.isArray(r.agents) && r.next === undefined && r.agents.length < 500)
+      agentRows = r.agents as Array<Record<string, unknown>>;
+  } catch {
+    agentRows = null;
+  }
+  const agents = new Map<string, AgentUse>();
+  if (agentRows) {
+    for (const a of agentRows) {
+      const id = a["agentId"];
+      if (typeof id !== "string") continue;
+      const use = agentUseOf(a);
+      agents.set(id, use);
+      for (const ref of use.uses) {
+        const pid = refTo.get(ref);
+        if (!pid) continue;
+        const got = result.get(pid)!;
+        if (!got.agents.includes(id)) got.agents.push(id);
+      }
+    }
+  }
+  let threads: Array<Record<string, unknown>> | null = null;
+  try {
+    const r = (await ctx.call("threads.list", {
+      kind: THREAD_KINDS,
+      limit: 500,
+      order: "latest",
+    })) as { threads?: unknown; next?: string } | null;
+    if (r && Array.isArray(r.threads) && r.next === undefined && r.threads.length < 500)
+      threads = r.threads as Array<Record<string, unknown>>;
+  } catch {
+    threads = null;
+  }
+  if (threads !== null) {
+    for (const got of result.values()) got.chats = [];
+    let seatsUnknown = false;
+    for (const t of threads) {
+      const tid = t["threadId"];
+      if (typeof tid !== "string") continue;
+      const seats = t["agents"];
+      if (!Array.isArray(seats)) {
+        seatsUnknown = true;
+        continue;
+      }
+      const hits = new Set<string>();
+      for (const raw of seats) {
+        if (!raw || typeof raw !== "object") continue;
+        const seat = raw as Record<string, unknown>;
+        const aref = seat["accountRef"];
+        const aid = seat["agentId"];
+        if (typeof aref === "string" && aref !== "") {
+          const pid = refTo.get(aref);
+          if (pid) hits.add(pid);
+        } else if (typeof aid === "string") {
+          const use = agents.get(aid);
+          if (!use) seatsUnknown = true;
+          else for (const ref of use.runsOn) {
+            const pid = refTo.get(ref);
+            if (pid) hits.add(pid);
+          }
+        }
+      }
+      for (const pid of hits) {
+        const got = result.get(pid)!;
+        const chats = got.chats;
+        if (chats && !chats.includes(tid) && chats.length < CHAT_CAP) chats.push(tid);
+      }
+    }
+    if (seatsUnknown) for (const got of result.values()) got.chats = null;
+  }
+  return result;
+}
+
 export async function list(ctx: VaultCtx, _input: Record<string, never>) {
   ensureProviders(ctx);
   const out: Record<string, unknown>[] = [];
@@ -266,24 +399,26 @@ export async function list(ctx: VaultCtx, _input: Record<string, never>) {
     /* the list still answers */
   }
   const older = olderOf(ctx, me(ctx));
-  for (const p of rowsOf(ctx.db.all(`SELECT * FROM vault_provider`))
+  const shown = rowsOf(ctx.db.all(`SELECT * FROM vault_provider`))
     .filter(live)
-    .sort((a, b) => num(a, "createdAt") - num(b, "createdAt") || str(a, "id").localeCompare(str(b, "id")))) {
-    if (!itemOf(ctx, str(p, "itemId"))) continue;
-    if (str(p, "scope") === "mine") {
-      if (str(p, "owner") !== me(ctx)) continue;
-    }
-    // a Space AI account (uses set by an owner or admin) is every member's to reach through its uses, like the Space AI key: listed for all (a handle and a name, never a value)
-    else if (
-      str(p, "owner") !== me(ctx) &&
-      str(p, "id") !== spaceKey &&
-      !isSpaceAccount(ctx, str(p, "id")) &&
-      !atLeast(levelOn(ctx, "vault_item", str(p, "itemId")), "use")
-    )
-      continue;
+    .filter((p) => {
+      if (!itemOf(ctx, str(p, "itemId"))) return false;
+      if (str(p, "scope") === "mine") return str(p, "owner") === me(ctx);
+      // a Space AI account (uses set by an owner or admin) is every member's to reach through its uses, like the Space AI key: listed for all (a handle and a name, never a value)
+      return (
+        str(p, "owner") === me(ctx) ||
+        str(p, "id") === spaceKey ||
+        isSpaceAccount(ctx, str(p, "id")) ||
+        atLeast(levelOn(ctx, "vault_item", str(p, "itemId")), "use")
+      );
+    })
+    .sort((a, b) => num(a, "createdAt") - num(b, "createdAt") || str(a, "id").localeCompare(str(b, "id")));
+  // the engine asks for this list on every turn to pick an account: it does not need who uses what, so skip the scan there
+  const using = ctx.callerModule === "engine" ? new Map<string, { agents: string[]; chats: string[] | null }>() : await usageByProvider(ctx, shown, older);
+  for (const p of shown) {
     const used = await usageThisMonth(ctx, str(p, "itemId"));
     out.push({
-      ...rowOut(ctx, p, used, spaceKey, older),
+      ...rowOut(ctx, p, used, spaceKey, older, using.get(str(p, "id"))),
       ...(await spaceFields(ctx, p, used.costCents, str(p, "id") === spaceKey ? spaceKeyModels(ctx) : undefined)),
     });
   }

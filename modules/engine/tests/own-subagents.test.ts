@@ -373,7 +373,7 @@ test("a member whose node is failed or stopped is not working, whatever its own 
   const run = async (status: string) => {
     const h = harness();
     h.ctx.db.run(
-      "CREATE TABLE IF NOT EXISTS engine_turns (thread_id TEXT, model TEXT, state TEXT, started_at INTEGER, ended_at INTEGER, tokens_in INTEGER, tokens_out INTEGER, cost_micros INTEGER)",
+      "CREATE TABLE IF NOT EXISTS engine_turns (thread_id TEXT, model TEXT, state TEXT, started_at INTEGER, ended_at INTEGER, tokens_in INTEGER, tokens_out INTEGER, cost_micros INTEGER, asker TEXT)",
     );
     const ctx = {
       ...h.ctx,

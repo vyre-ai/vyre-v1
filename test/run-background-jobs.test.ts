@@ -95,3 +95,21 @@ test("when the claim does not come back the node is not left queued for ever: it
     [["stopped", "not_started"]],
   );
 });
+
+test("the row is called what the command says: its first line, short, with secrets cut out before it is shortened and hidden characters shown", async () => {
+  const w = world();
+  let n = 0;
+  const named = async (input?: unknown): Promise<string> => {
+    const a = (await w.port.begin({ ...(tctx as object), callId: `n${++n}` } as never, tool, input))!;
+    await w.port.end(a.runId, { ok: true, summary: "Finished, exit 0." });
+    return (w.h.sqlite.prepare("SELECT name FROM runs_node WHERE run_id = ?").get(a.runId) as { name: string }).name;
+  };
+  assert.equal(await named({ command: "\n  npm run build\nnpm test" }), "npm run build");
+  const key = "sk-ant-api03-" + "Ab3dEf7h".repeat(8);
+  const secret = await named({ command: `${"x ".repeat(28)}ANTHROPIC_API_KEY=${key} node go.mjs` });
+  assert.doesNotMatch(secret, /Ab3dEf7h/, "a cut in the middle of a secret leaves no half of it");
+  assert.match(secret, /redacted|\[/);
+  assert.equal(await named({ command: "echo a\u202eb" }), "echo a\\u202eb");
+  assert.equal([...(await named({ command: "y".repeat(300) }))].length, 80);
+  for (const none of [undefined, null, {}, { command: 7 }, { command: " \n " }]) assert.equal(await named(none), "A command in the terminal");
+});

@@ -108,6 +108,8 @@ export interface TerminalHost {
       env: Readonly<Record<string, string>>;
       /** Keys this command may use without holding them: the host gives it placeholders and a proxy for the length of the command (edge.ts). Never in `env`. */
       edge?: readonly EdgeKey[];
+      /** The command runs in this agent's own workspace: open a one-command DevTools doorway to its own Space browser (agentcdp.ts). Never a person's own Chrome. */
+      browserDoor?: true;
       /** The chat this command is for: what the money it costs is recorded under. */
       threadId?: string;
       /** The person the command is for: whose key the proxy asks the Vault for again when it watches a run. */

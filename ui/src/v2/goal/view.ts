@@ -263,7 +263,7 @@ function planTab(d: Data, ui: Ui): string {
   const s = d.snap;
   const team = s.team.map((r) => `<div class="g-trow">${face(r.id, 28, "idle", r.name)}<span class="tr-t"><button class="tr-n" ${act("agent", r.id)}><b>${esc(r.name)}</b></button><span>${esc(r.what)}</span>${r.lane ? `<span class="tr-lane">${esc(r.name)} ${esc(r.lane)}</span>` : ""}${notesLink(d, ui, r.id)}${notesBlock(d, ui, r.id)}</span>${r.model ? `<span class="tr-m">${esc(r.model)}<br><span class="dim">${esc(r.account)}</span></span>` : ""}</div>`).join("");
   const access = s.access.map((r) => `<button class="g-arow" data-ga="open" data-kind="learn" data-k="${esc(r.id)}"><b>${esc(r.name)}</b><span class="ar-h">${esc(r.how)}</span><span class="ar-w">${esc(r.what)}</span></button>`).join("");
-  const runs = s.runs.map(([n, w], i) => `<button class="g-rrow" data-ga="open" data-kind="sys" data-k="ai"><i>${i + 1}</i><b>${esc(n)}</b><span class="dim">${esc(w)}</span></button>`).join("");
+  const runs = s.runs.map(([n, w], i) => `<button class="g-rrow" data-ga="open" data-kind="settings" data-k="ai"><i>${i + 1}</i><b>${esc(n)}</b><span class="dim">${esc(w)}</span></button>`).join("");
   const lead = whoName(s.lead, s.names[s.lead]);
   const folds = [
     s.team.length ? pfold(ui, "team", "Team", teamLine(lead, s.team.filter((r) => r.id !== s.lead).map((r) => r.name)), team) : "",

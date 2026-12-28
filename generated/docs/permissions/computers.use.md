@@ -35,6 +35,7 @@ Area: agents. Risk: medium. Applies to: computer.
 - computers.chrome.send
 - computers.chrome.send_delete
 - computers.chrome.send_pay
+- computers.chrome.size
 - computers.chrome.snapshot
 - computers.chrome.sources
 - computers.chrome.state

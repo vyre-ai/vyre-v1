@@ -239,7 +239,7 @@ test("pasting a key: named, added to AI accounts, and the value never lands in t
   assert.equal(sent.value, KEY);
   assert.ok(!r.el.innerHTML.includes("ZZZZ"));
   await press(r, "aiopen");
-  assert.deepEqual(r.opened.at(-1), { kind: "sys", id: "ai" });
+  assert.deepEqual(r.opened.at(-1), { kind: "settings", id: "ai" });
   assert.ok(r.actions.some((a) => a["type"] === "added"));
 });
 

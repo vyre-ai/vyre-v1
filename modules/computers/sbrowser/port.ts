@@ -1,3 +1,4 @@
+import { bindBrowserDoor } from "../../../lib/browser-door-port.ts";
 // The Space browser as a port (owner decision 6 Nov, DESIGN-agent-workspaces.md): one browser service per Space host, a persistent Chrome profile per agent and per person's Assistant. The module asks this
 // port; the server binds the Docker adapter (docker.ts). No process starts and no socket opens here. A profile is named by the agent's id: its cookies, logins and tabs are its own.
 export type BrowserAnswer = Record<string, unknown>;
@@ -119,6 +120,11 @@ export interface SpaceBrowser {
     profileId: string;
     personId?: string;
   }): Promise<{ transport: "mjpeg"; url: string; ws?: string; width?: number; height?: number }>;
+  /**
+   * A one-use DevTools ticket for this profile's own browser, bound to the workspace gateway address (`ws://<gateway ip>:<port>`) the agent's shell reaches. Returns browserd's address and port for the
+   * gateway listener to forward raw TCP to. Never for a person's own Chrome.
+   */
+  cdpTicket?(a: { profileId: string; wsBase: string }): Promise<{ ticket: string; address: string; port: number }>;
   /** Replace the profile's Chrome data with a tar whose root entry is the folder `chrome` (the old computer's Chrome user-data). The profile's browser is stopped first. */
   importChrome(profileId: string, tar: Uint8Array): Promise<{ bytes: number }>;
   /** The sites the profile holds cookies for (starts its browser when it is asleep). */
@@ -147,8 +153,15 @@ export interface SpaceBrowser {
 }
 
 let bound: SpaceBrowser | null = null;
+const AGENT_PROFILE_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{2,79}$/;
 /** The host binds the Space browser here; unbound, the chrome_* tools keep using the agent's own computer (or the person's Chrome). */
 export function bindSpaceBrowser(b: SpaceBrowser | null): void {
   bound = b;
+  const cdp = b?.cdpTicket;
+  bindBrowserDoor(
+    b && cdp
+      ? async (a) => (AGENT_PROFILE_ID.test(a.agentId) ? cdp.call(b, { profileId: a.agentId, wsBase: a.wsBase }) : null)
+      : null,
+  );
 }
 export const spaceBrowser = (): SpaceBrowser | null => bound;

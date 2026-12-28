@@ -732,6 +732,7 @@ const SAID: Readonly<Record<string, string>> = {
   "providers.set_keeps_nothing": "changed whether an AI account keeps chats",
   "providers.uses.set": "chose what a shared AI account may pay for",
   "providers.space_key.set": "set the Space AI key",
+  "providers.space_key.rename": "renamed the Space AI key",
   "providers.space_key.remove": "removed the Space AI key",
   "providers.space_key.use": "let an agent use the Space AI key",
   "providers.custom_add": "added an AI endpoint",

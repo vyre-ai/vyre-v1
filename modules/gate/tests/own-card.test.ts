@@ -18,6 +18,13 @@ test("the question names the goal and the automation, by what is stored", async 
   assert.match(await titleOf("automations.promote", { automationId: "aut_1" }, ["automations.get", () => ({ automation: { name: "Daily report" } })]), /share the automation “Daily report” with the Space/);
 });
 
+test("a report and new work say which goal they are for", async () => {
+  const win: [string, () => unknown] = ["goals.get", () => ({ goal: { title: "Win the lab" } })];
+  assert.match(await titleOf("goals.report", { goalId: "gol_1", summary: "Named by the agent" }, win), /^Pixel wants to report on the goal “Win the lab”$/);
+  assert.match(await titleOf("goals.plan", { goalId: "gol_1" }, win), /^Pixel wants to add work to the goal “Win the lab”$/);
+  assert.equal(await titleOf("goals.report", { goalId: "gol_1" }, ["goals.get", () => { throw new Error("unreadable"); }]), "Pixel wants to report on a goal");
+});
+
 test("a goal that can not be read still gets its question, in plain words", async () => {
   const title = await titleOf("goals.stop", { goalId: "gol_1" }, ["goals.get", () => { throw new Error("unreadable"); }]);
   assert.match(title, /^Pixel wants to stop a goal for good/);

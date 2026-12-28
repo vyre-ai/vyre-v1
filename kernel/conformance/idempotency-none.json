@@ -61,6 +61,7 @@
     "terminal.input": "keystrokes into a live shell are under the terminal's own rules: a command that sends or deletes is classified and held when it runs (modules/terminal/risk.ts, tested in modules/terminal/tests/risk.test.ts and hold.test.ts); a key for a restart in the middle of typing is the b2-secrets lane's, noted here as open and not a reason to skip the rules",
     "terminal.interrupt": "keystrokes into a live shell are under the terminal's own rules: a command that sends or deletes is classified and held when it runs (modules/terminal/risk.ts, tested in modules/terminal/tests/risk.test.ts and hold.test.ts); a key for a restart in the middle of typing is the b2-secrets lane's, noted here as open and not a reason to skip the rules",
     "terminal.stream": "keystrokes into a live shell are under the terminal's own rules: a command that sends or deletes is classified and held when it runs (modules/terminal/risk.ts, tested in modules/terminal/tests/risk.test.ts and hold.test.ts); a key for a restart in the middle of typing is the b2-secrets lane's, noted here as open and not a reason to skip the rules",
+    "providers.space_key.rename": "a rename written twice leaves the same name and changes nothing else",
     "threads.poke": "asks for one turn now; a repeat is one more turn, and only one turn runs on a thread at a time (the thread lease), each turn metered and stopped at a limit by engine.turn.record_usage"
   }
 }

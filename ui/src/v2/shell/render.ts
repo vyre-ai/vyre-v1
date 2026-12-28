@@ -138,7 +138,7 @@ export function installRender(app: App): void {
       sg.querySelectorAll(".scrim, .pal").forEach((n) => n.remove());
       return;
     }
-    const html = paletteHtml({ q: S.pal.q, hits: S.pal.hits, sel: S.pal.sel, only: S.pal.only, failed: S.pal.failed, oldFailed: S.pal.oldFailed });
+    const html = paletteHtml({ q: S.pal.q, hits: S.pal.hits, sel: S.pal.sel, only: S.pal.only, failed: S.pal.failed, oldFailed: S.pal.oldFailed, reading: S.pal.reading });
     if (have && keepInput) {
       const tmp = document.createElement("div");
       setHtml(tmp, html);

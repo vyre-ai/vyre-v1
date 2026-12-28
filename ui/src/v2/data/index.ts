@@ -221,7 +221,8 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): DataSurface {
       const view = next.view && next.view !== o.view ? viewFor(next.view, next.id ?? o.id) : moved ? viewFor(undefined, next.id) : o.view;
       const viewed = view !== o.view;
       o.view = view;
-      if (moved && view !== "table") o.id = next.id ?? "";
+      // leaving the table for the list or the mounts clears the old table id, so pressing the same table again opens it
+      if (view !== "table" && (moved || viewed)) o.id = "";
       const asked = next.id && o.view === "table" && next.id !== (wanted ?? o.id) ? next.id : null;
       if (!V.LOADED_ALL) {
         // the first read is still on its way and opens what is asked for by then; when it failed, asking for something reads again

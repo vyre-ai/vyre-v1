@@ -14,6 +14,8 @@ import { COMPANY_FOLDER, SEALED_FOLDER, isCompanyKey } from "../../../lib/compan
 import { isHostService } from "../../../lib/trust.ts";
 import { fail } from "../../../host/src/routes/errors.ts";
 import { followAddress, keyWouldTravel } from "./key-address.ts";
+import { addressProblem } from "./provider-defs.ts";
+import { hostOf } from "./use.ts";
 import {
   ENC_MINE,
   ENC_MINE_SEALED,
@@ -746,7 +748,9 @@ export async function itemUpdate(
   },
   /** The access the change needs. A connection's own housekeeping (itemRotateField) needs only the use the connection already holds. */
   level: "edit" | "use" = "edit",
-) {
+  /** How often this change already started over because another one was saved first. */
+  again = 0,
+): Promise<{ item: ReturnType<typeof metaOut> }> {
   ensure(ctx);
   const r = reachable(ctx, input.itemId, level);
   // a caller that read the item at updatedAt N is refused when it has changed since (F50); nothing is checked without it
@@ -827,8 +831,12 @@ export async function itemUpdate(
   if (set.length || remove.length) {
     let have: Field[];
     let replaced = false;
+    const hostsRead = JSON.stringify(hostsOf(ctx, str(r, "id")));
+    let read = sealedOf(ctx, str(r, "id"));
     try {
       have = await openFields(ctx, r);
+      // opening a value sealed to its owner's public key saves it again under their own key: that is not another change
+      if (read.enc === ENC_MINE_SEALED) read = sealedOf(ctx, str(r, "id"));
     } catch (e) {
       if (input.replaceUnopenable === true && isUnopenable(e) && remove.length === 0 && set.length > 0) {
         have = [];
@@ -843,13 +851,33 @@ export async function itemUpdate(
     const notRetyped = have.some((f) => f.secret === true && !set.some((g) => g.key === f.key));
     if (keyWouldTravel(have, next, set, remove) || (websiteAdded && notRetyped))
       bad(ctx, "Enter the key again too: a saved key is never sent to a new address.");
-    const rev = sealedOf(ctx, str(r, "id")).rev + 1;
-    const sealed = await sealFor(ctx, str(r, "id"), str(r, "scope"), str(r, "owner"), next, rev);
-    // the awaits above let another change land: the same check again, in the same step as the write
-    if (
-      input.expectedUpdatedAt !== undefined &&
-      input.expectedUpdatedAt !== num(reachable(ctx, input.itemId, level), "updatedAt")
-    )
+    // an AI account address changed here goes through the same check as adding one: no key in the address, https for a key, and the host guard
+    if (set.some((f) => f.key === "address") || remove.includes("address")) {
+      const addr = next.find((f) => f.key === "address")?.value.trim() ?? "";
+      let hasAccount = false;
+      try {
+        hasAccount = rowsOf(ctx.db.all(`SELECT "id" FROM vault_provider WHERE "itemId" = ?`, str(r, "id"))).length > 0;
+      } catch {
+        // no AI account was ever added in this Space yet, so its table is not made and no account follows this item
+        hasAccount = false;
+      }
+      if (hasAccount && addr !== "") {
+        const hasKey = next.some((f) => f.secret === true);
+        const refuse = hostOf()?.refuse;
+        const caller = ctx.actingFor ?? ctx.principal.id;
+        const why = addressProblem(addr, hasKey) ?? (refuse ? await refuse({ address: addr, caller }) : null);
+        if (why) bad(ctx, why);
+      }
+    }
+    const sealed = await sealFor(ctx, str(r, "id"), str(r, "scope"), str(r, "owner"), next, read.rev + 1);
+    // the awaits above let another change land: the same checks again, in the same step as the write
+    const now = reachable(ctx, input.itemId, level);
+    // writing what was read before would put the real key back beside a website the other change added, so this one starts over from what is saved now
+    const overtaken =
+      sealedOf(ctx, str(r, "id")).rev !== read.rev || JSON.stringify(hostsOf(ctx, str(r, "id"))) !== hostsRead;
+    if (overtaken && input.expectedUpdatedAt === undefined && again < 5)
+      return itemUpdate(ctx, input, level, again + 1);
+    if (overtaken || (input.expectedUpdatedAt !== undefined && input.expectedUpdatedAt !== num(now, "updatedAt")))
       throw fail("validation.version_conflict", ctx.trace.traceId, {
         message: "This changed after it was read, so this change was not saved. Read it again and redo the change.",
       });
@@ -954,9 +982,16 @@ export async function itemMove(ctx: VaultCtx, input: { itemId: string; folderId:
   if (to !== str(r, "scope")) {
     // crossing Mine and Shared: open under the old key, seal under the new one. A Mine item can only be opened by its owner, so only they can send it across.
     if (str(r, "owner") !== ctx.principal.id) refuse(ctx, "Only the owner can move a Mine item to a Shared folder.");
+    let read = sealedOf(ctx, str(r, "id"));
     const fields = await openFields(ctx, r);
-    const rev = sealedOf(ctx, str(r, "id")).rev + 1;
-    storeSealed(ctx, str(r, "id"), await sealFor(ctx, str(r, "id"), to, str(r, "owner"), fields, rev));
+    if (read.enc === ENC_MINE_SEALED) read = sealedOf(ctx, str(r, "id"));
+    const sealed = await sealFor(ctx, str(r, "id"), to, str(r, "owner"), fields, read.rev + 1);
+    // a change saved meanwhile may have put a new website beside another key: the key read before must not go back beside it
+    if (sealedOf(ctx, str(reachable(ctx, input.itemId, "manage"), "id")).rev !== read.rev)
+      throw fail("validation.version_conflict", ctx.trace.traceId, {
+        message: "This item changed while it was being moved, so it was not moved. Try again.",
+      });
+    storeSealed(ctx, str(r, "id"), sealed);
   }
   const from = str(r, "folderId");
   patchMeta(ctx, str(r, "id"), { folderId: str(target, "id"), scope: to });

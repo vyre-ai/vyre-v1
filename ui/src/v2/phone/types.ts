@@ -99,6 +99,8 @@ export interface ThreadRow {
   /** When it last moved. */
   at: string;
   st: 'needsYou' | 'active' | 'done' | string;
+  /** Who leads it, when the log names one. */
+  lead?: string;
   /** The question, when one waits on the person. */
   q: string;
   asks: string[];
@@ -340,6 +342,8 @@ export interface FindResult {
   chats?: boolean;
   /** Something that could not be read, said under what could. */
   note?: string;
+  /** How many things the index has not read yet; absent when it has caught up. */
+  reading?: number;
   /** Results grouped by kind, the kinds in a fixed order; three of a kind when nothing was typed, eight when something was. */
   groups: Array<{ kind: string; items: Found[] }>;
 }

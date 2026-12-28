@@ -55,6 +55,7 @@ type Out = {
   tookMs: number;
   next?: string;
   total?: number;
+  reading?: number;
 };
 ```
 
@@ -98,6 +99,7 @@ type Out = {
       }
     ],
     "next": "example",
+    "reading": 1,
     "tookMs": 1,
     "total": 1
   }

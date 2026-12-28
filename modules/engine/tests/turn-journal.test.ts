@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { harness } from "../fixtures/harness.ts";
 import { sqlJournal, sqlQueue } from "../projections.ts";
-import { planResume, untoldKey } from "../../../agent/src/turn-engine/journal.ts";
+import { MAX_CUTS, planResume, takenOver, untoldKey } from "../../../agent/src/turn-engine/journal.ts";
 
 const entry = (over: Record<string, unknown> = {}) => ({
   threadId: "thr_a",
@@ -57,9 +57,9 @@ test("drop removes a turn's rows and no one else's; a row a day old is swept whe
   assert.equal(j.list("trn_3").length, 1);
 });
 
-test("held and own-tool calls say why the turn is not resumed", () => {
+test("a held call and a connected tool the engine called itself say why the turn is not resumed", () => {
   assert.equal(planResume([entry({ state: "held" })]).why, "held");
-  assert.equal(planResume([entry({ own: true, safety: "unsafe" })]).why, "own_tool");
+  assert.equal(planResume([entry({ own: true, safety: "unsafe", name: "mcp__mail__send" })]).why, "own_tool");
   assert.equal(planResume([]).why, "no_record");
   const ok = planResume([entry({ state: "done" }), entry({ callId: "c2", state: "started", safety: "keyed" })]);
   assert.equal(ok.resumable, true);
@@ -118,4 +118,27 @@ test("what an agent still has to be told of a cut request is kept longer than a 
   assert.equal(j.list(key).length, 1);
   j.drop(key);
   assert.equal(j.list(key).length, 0);
+});
+
+/** The list as a next server reads it, after a command was cut off `times` times, `apart` ms from each other. The agent finishes a look around in between, as it is told to. */
+function cutOff(times: number, apart: number) {
+  const h = harness();
+  const j = sqlJournal(h.ctx.db, () => 1_000);
+  let list: ReturnType<typeof j.list> = [];
+  for (let n = 1, at = 10_000; n <= times; n++, at += apart) {
+    list.forEach((e, i) => j.put({ ...takenOver(e, at - 5), turnId: `trn_${n}`, callId: `before:${i}` }));
+    j.put(entry({ turnId: `trn_${n}`, callId: "look", name: "Read", own: true, safety: "unsafe", state: "done", at: at + 1 }));
+    j.put(entry({ turnId: `trn_${n}`, callId: "run", name: "Bash", own: true, safety: "unsafe", at: at + 2 }));
+    list = j.list(`trn_${n}`);
+  }
+  return planResume(list);
+}
+
+test("work cut off again and again in a short time goes to a person; the same number of stops over a long day does not", () => {
+  assert.equal(cutOff(MAX_CUTS - 1, 60_000).resumable, true);
+  const often = cutOff(MAX_CUTS, 60_000);
+  assert.equal(often.resumable, false);
+  assert.equal(often.why, "cut_too_often");
+  assert.equal(often.tool, "Bash");
+  assert.equal(cutOff(MAX_CUTS + 3, 2 * 3_600_000).resumable, true);
 });

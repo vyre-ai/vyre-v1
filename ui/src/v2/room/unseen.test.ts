@@ -106,7 +106,7 @@ test("tools an agent has off are turned on from the chat, and the card goes", as
   const card = q(room, "askc")[0] as VNode;
   assert.match(textOf(card), /Turn on Mira's tools\?.*Mira could not send mail\./s);
   assert.doesNotMatch(textOf(card), /Pressing Done/);
-  const buttons = findAll(card, (v) => v.tag === "button");
+  const buttons = findAll(card, (v) => v.tag === "button" && v.attrs?.["hidden"] === undefined);
   assert.deepEqual(buttons.map(textOf), ["Turn on"]);
   await room.act("answer", buttons[0]!.data as Record<string, string>);
   await settle();

@@ -56,7 +56,7 @@ test("the new chat card offers the yes only after a folded text is opened", () =
   assert.equal(buttons()[0]!.act, "unfold");
   assert.ok(!textOf(askView(s, ask)).includes(END));
   s.unfolded!["tsk_1"] = true;
-  assert.deepEqual(buttons().map(textOf), ["Approve", "Not yet"]);
+  assert.deepEqual(buttons().filter((b) => !("hidden" in (b.attrs ?? {}))).map(textOf), ["Approve", "Not yet"]); // the hidden one reads on, in Approve's place
   assert.ok(textOf(askView(s, ask)).includes(END));
 });
 

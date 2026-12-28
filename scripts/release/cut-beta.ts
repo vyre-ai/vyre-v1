@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { WHATS_NEW_MAX, splitFragment, whatsNewProblems } from "../changelog/assemble.ts";
 import { leftBehind } from "./carried.ts";
+import { MOST_DAYS, oldEngines } from "./engine-age.ts";
 import { releaseCounter, tagVersion } from "./version.ts";
 
 export const BETA_LINE = "This is a beta: an early version, with changes that are still being tested.";
@@ -131,7 +132,7 @@ function publishedTags(root: string): Map<string, string> {
   return tags;
 }
 
-function main(argv: string[]): number {
+async function main(argv: string[]): Promise<number> {
   const root = process.cwd();
   const arg = (name: string): string | undefined => {
     const i = argv.indexOf(name);
@@ -171,6 +172,13 @@ function main(argv: string[]): number {
   if (card.silent.length > 0) console.log(`== nothing to say on the card: ${card.silent.join(", ")}`);
   if (argv.includes("--notes-only")) return 0;
 
+  // new models come only with a new engine copy: one that fell behind does not go out (engine-age.ts)
+  const old = await oldEngines(git(root, ["show", `${source}:modules/engine/engine-pins.ts`]), process.env["VYRE_ENGINE_REGISTRY"]);
+  if (old.length > 0) {
+    console.error(`cut: an engine copy is more than ${MOST_DAYS} days behind, or that could not be seen. No beta.\n  ${old.join("\n  ")}`);
+    return 1;
+  }
+
   // a new company never shows what an old one does: beta 6 passed every test and did not start at a customer (test/upgrade-1-to-2/chain.ts)
   const past = spawnSync("sh", ["test/upgrade-1-to-2/before-tag.sh", source, process.env["VYRE_OLD_COMPANIES"] ?? OLD_COMPANIES, process.env["VYRE_RELEASED"] ?? RELEASED], { cwd: root, encoding: "utf8", maxBuffer: 1 << 26 });
   console.log(`${past.stdout ?? ""}${past.stderr ?? ""}`);
@@ -206,4 +214,4 @@ function main(argv: string[]): number {
   return 0;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) process.exit(main(process.argv.slice(2)));
+if (import.meta.url === `file://${process.argv[1]}`) process.exit(await main(process.argv.slice(2)));

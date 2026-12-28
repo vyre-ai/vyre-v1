@@ -214,7 +214,7 @@ export function createEngineApiTools(d: EngineApiToolsDeps): ApiTools {
     const th = thread?.thread;
     const scope = th?.scopeType && th.scopeId ? { type: th.scopeType, id: th.scopeId } : undefined;
     // who is in and a message to a teammate are listed in every chat, without a tool_search (owner ruling 3 Nov, lane l-agentdm)
-    session.preload(t.threadId, ["run_script"]);
+    session.preload(t.threadId, ["run_script", "steps_keep"]);
     session.preload(t.threadId, TEAMMATE_TOOLS);
     session.preload(t.threadId, CORE_READ_TOOLS);
     session.preload(t.threadId, FORUM_TOOLS);

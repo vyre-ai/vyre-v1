@@ -19,6 +19,7 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "providers.set_space_use": Handler<"providers.set_space_use", X>;
   "providers.space_key.get": Handler<"providers.space_key.get", X>;
   "providers.space_key.remove": Handler<"providers.space_key.remove", X>;
+  "providers.space_key.rename": Handler<"providers.space_key.rename", X>;
   "providers.space_key.set": Handler<"providers.space_key.set", X>;
   "providers.space_key.use": Handler<"providers.space_key.use", X>;
   "providers.subscription_complete": Handler<"providers.subscription_complete", X>;

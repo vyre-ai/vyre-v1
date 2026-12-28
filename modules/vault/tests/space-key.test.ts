@@ -252,3 +252,50 @@ test("replacing keeps one key; removing it takes it away from everyone, and the 
   assert.equal(((await sk.get(h.ctx, {})) as Json).set, false);
   done(h);
 });
+
+
+test("a second admin who manages the space renames the company key; a member cannot", async () => {
+  const { h } = space();
+  await sk.set(h.ctx, { providerKey: "opencode-go", apiKey: KEY, idempotencyKey: idem() });
+  // ROB is not the person who entered the key, but manages the company and the Vault: the same check replace and remove use
+  h.allow(ROB, "policy.manage");
+  h.grant(ROB, "spc_vault", "manage");
+  h.actAs("person", ROB);
+  const renamed = (await sk.rename(h.ctx, { name: "OpenCode Go team key" })) as Json;
+  assert.deepEqual(shape("providers.space_key.rename", renamed), []);
+  assert.equal(renamed.set, true);
+  const item = h.rows(`SELECT * FROM vault_meta WHERE "deleted_at" IS NULL AND "kind" = ?`, "api_key")[0];
+  assert.equal(item?.["name"], "OpenCode Go team key");
+  const listed = ((await p.list(h.ctx, {})) as { providers: Json[] }).providers.find((x) => x["spaceKey"] === true);
+  assert.equal(listed?.["itemName"], "OpenCode Go team key");
+  h.actAs("person", MAYA);
+  assert.match(await refusedWith(sk.rename(h.ctx, { name: "Mine now" })), /^permission\./);
+  done(h);
+});
+
+test("whoever set the key and no longer manages the Space cannot change it, and an agent never can", async () => {
+  const { h } = space();
+  const row = (await sk.set(h.ctx, { providerKey: "opencode-go", apiKey: KEY, idempotencyKey: idem() })) as Json;
+  const providerId = String(row.providerId);
+  // Maya set nothing by hand here: the row and the item are made hers, as they are for an admin who later lost the role
+  h.ctx.db.run(`UPDATE vault_provider SET "owner" = ? WHERE "id" = ?`, MAYA, providerId);
+  h.ctx.db.run(`UPDATE vault_meta SET "owner" = ? WHERE "kind" = ?`, MAYA, "api_key");
+  h.grant(ADMIN, String(h.rows(`SELECT * FROM vault_provider WHERE "id" = ?`, providerId)[0]!.itemId), "manage");
+  const refusedAll = async (): Promise<void> => {
+    assert.equal(await refusedWith(p.setSpaceUse(h.ctx, { providerId, allow: false })), "permission.no_grant");
+    assert.equal(await refusedWith(p.test(h.ctx, { providerId })), "permission.no_grant");
+    assert.equal(await refusedWith(p.remove(h.ctx, { providerId })), "permission.no_grant");
+    assert.equal(await refusedWith(sk.rename(h.ctx, { name: "Mine" })), "permission.no_grant");
+  };
+  h.actAs("person", MAYA);
+  await refusedAll();
+  h.allow(AGENT, "policy.manage");
+  h.grant(AGENT, "spc_vault", "manage");
+  h.actAs("agent", AGENT);
+  await refusedAll();
+  h.actAs("person", ADMIN);
+  assert.equal(((await sk.get(h.ctx, {})) as Json).set, true, "the key is still there");
+  await p.remove(h.ctx, { providerId });
+  assert.equal(((await sk.get(h.ctx, {})) as Json).set, false, "who manages today removes it");
+  done(h);
+});

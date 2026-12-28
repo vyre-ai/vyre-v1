@@ -87,7 +87,8 @@ export function spaceKeyModels(ctx: VaultCtx): string[] {
 }
 
 const me = (ctx: VaultCtx): string => ctx.actingFor ?? ctx.principal.id;
-const mayManage = (ctx: VaultCtx): boolean =>
+/** Who may change the Space AI key: a person who manages the Space today, never an agent and never only the one who once set it. */
+export const mayManage = (ctx: VaultCtx): boolean =>
   ctx.principal.kind === "person" &&
   ctx.authorize({ perm: "policy.manage", level: "view" }, { type: "space", id: ctx.space }).effect === "allow";
 
@@ -286,6 +287,31 @@ export async function set(ctx: VaultCtx, input: { providerKey: string; apiKey: s
 export function forget(ctx: VaultCtx, providerId: string): void {
   ensureSpaceKey(ctx);
   ctx.db.run(`DELETE FROM vault_space_key WHERE "id" = ? AND "providerId" = ?`, ROW, providerId);
+}
+
+/** An owner or admin renames the Space AI key account; the item keeps its handle and its secret. */
+export async function rename(ctx: VaultCtx, input: { name: string }) {
+  if (ctx.principal.kind !== "person" || !mayManage(ctx))
+    return denied(ctx, "Only an owner or admin can rename the Space AI key.");
+  const s = current(ctx);
+  if (!s) return bad(ctx, "There is no Space AI key to rename.");
+  const name = typeof input.name === "string" ? input.name.trim() : "";
+  if (name === "" || name.length > 200) return bad(ctx, "An account name is 1 to 200 characters.");
+  const folderId = str(s.item, "folderId");
+  const taken = rowsOf(ctx.db.all(`SELECT * FROM vault_meta WHERE "folderId" = ?`, folderId)).some(
+    (r) => live(r) && str(r, "id") !== str(s.item, "id") && str(r, "name").toLowerCase() === name.toLowerCase(),
+  );
+  if (taken) return bad(ctx, "This folder already has an item with that name.");
+  const itemId = str(s.item, "id");
+  patchMeta(ctx, itemId, { name });
+  record(ctx, itemId, "edited", { detail: "name" });
+  ctx.emit(
+    "vault.item_updated",
+    `vault_item/${itemId}`,
+    { itemId, fieldsChanged: [], settingsChanged: ["name"], kind: str(s.item, "kind") },
+    { vis: "participants" },
+  );
+  return out(ctx, current(ctx));
 }
 
 export async function remove(ctx: VaultCtx, _input: Record<string, never>) {

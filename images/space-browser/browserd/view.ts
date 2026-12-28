@@ -7,6 +7,7 @@
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
+import type { Duplex } from "node:stream";
 import type { Cdp } from "../../agent-computer/agentd/cdp.ts";
 import { sleep } from "../../agent-computer/agentd/errors.ts";
 import { acceptWebSocket } from "../../agent-computer/agentd/ws.ts";
@@ -328,6 +329,11 @@ export interface ViewDeps {
   seen?(profileId: string, personId: string): void;
   /** The control line on the same port (control.ts): true when the request was its own and has been answered. */
   control?(req: IncomingMessage, res: ServerResponse): boolean;
+  /** The agent DevTools doorway on the same port (agentcdp.ts): true when the request or upgrade was its own and has been answered. */
+  agentCdp?: {
+    http(req: IncomingMessage, res: ServerResponse, url: URL): boolean;
+    upgrade(req: IncomingMessage, socket: Duplex, head: Buffer, url: URL): boolean;
+  };
 }
 
 export function startViewServer(d: ViewDeps): ViewServer {
@@ -361,6 +367,7 @@ export function startViewServer(d: ViewDeps): ViewServer {
     }
     if (d.control?.(req, res)) return;
     const url = safeUrl(req.url, "http://browserd");
+    if (d.agentCdp?.http(req, res, url)) return;
     if (url.pathname === "/stream") {
       const got = open(url.searchParams.get("t"));
       if (!got) {
@@ -402,6 +409,7 @@ export function startViewServer(d: ViewDeps): ViewServer {
       return;
     }
     const url = safeUrl(req.url, "http://browserd");
+    if (d.agentCdp?.upgrade(req, socket, head, url)) return;
     const got = url.pathname === "/ws" ? open(url.searchParams.get("t")) : null;
     if (!got) {
       socket.end("HTTP/1.1 401 Unauthorized\r\nconnection: close\r\n\r\n");

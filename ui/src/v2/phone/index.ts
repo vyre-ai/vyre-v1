@@ -38,7 +38,9 @@ import { cardsOf } from './threads.ts';
 export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
   /** How many times something was opened from here: a page that opens over this screen leaves its address as it was. */
   let opens = 0;
-  let ctx: SurfaceCtx = { ...ctx0, onOpen: (t) => (opens++, spot.from(t), ctx0.onOpen(t)) };
+  /** Any press that opens something makes a screen still loading let go of it, even before the new screen is drawn. */
+  let epoch = 0;
+  let ctx: SurfaceCtx = { ...ctx0, onOpen: (t) => (epoch++, opens++, spot.from(t), ctx0.onOpen(t)) };
   const ac = new AbortController();
   let alive = true;
   let off: () => void = () => undefined;
@@ -197,10 +199,34 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
   let goalIn = '';
   /** When this page was asked for. A new try after a lost answer keeps it, so it stays the same request. */
   let askedAt = 0;
+  /** While the index is behind, ask again on the surface clock so the warning goes away by itself when reading catches up. */
+  let findTick: () => void = () => undefined;
+  const armFind = (only: boolean, q: string, at: () => boolean): void => {
+    findTick();
+    findTick = () => undefined;
+    if (!alive || !D.find?.reading) return;
+    findTick = ctx.later(1000, () => {
+      if (!alive || !at() || view() !== 'find' || u.q !== q) return;
+      void findPage(ctx.data, D.chats, q, only, ctx.now()).then((r) => {
+        if (!alive || !at() || view() !== 'find' || u.q !== q) return;
+        D.find = r;
+        render();
+        armFind(only, q, at);
+      });
+    });
+  };
+  let reads = 0;
   const read = async (): Promise<void> => {
+    const my = ++reads;
     if (view() === 'work') return render();
     const at = place();
-    const still = (): boolean => alive && place() === at;
+    const epochAt = epoch;
+    /** still on this screen, whether or not something was opened over it since: its live watches keep it true */
+    const here = (): boolean => alive && place() === at;
+    /** still loading this screen, and nothing was opened over it since */
+    const still = (): boolean => here() && epoch === epochAt;
+    /** Let go because something was opened, but this is still the page (a chat pressed twice): it is read once more, or it would load for ever. */
+    const letGo = (): void => void ctx.later(0, () => { if (here() && my === reads) void load(); });
     if (view() === 'talk') {
       render();
       const goal = ctx.id?.startsWith('project:');
@@ -208,8 +234,8 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
       return openTalk({ ctx: () => to, still, failed: (why) => { lost = ''; u.note = why; render(); } });
     }
     // an answer that comes after the person went on belongs to the screen they left: it is dropped, and moves them nowhere
-    const mineOnly = new Proxy(D, { set: (d, k, x) => !still() || Reflect.set(d, k, x) });
-    const from: SurfaceCtx = { ...ctx, onOpen: (t) => void (still() && ctx.onOpen(t)) };
+    const mineOnly = new Proxy(D, { set: (d, k, x) => !here() || Reflect.set(d, k, x) });
+    const from: SurfaceCtx = { ...ctx, onOpen: (t) => void (here() && ctx.onOpen(t)) };
     const setOff = (fn: () => void): void => {
       if (!still()) return fn();
       const prev = off;
@@ -218,14 +244,15 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     try {
       await loadScreen(view(), { ctx: () => from, tokens, D: mineOnly, u, render, setOff, shut: (why) => void (still() && shut(why)) });
     } catch (e) {
-      if (!still()) return;
+      if (!still()) return letGo();
       if (troubleOf(e) !== null) throw e;
       return showLost(goneLine(view()));
     }
-    if (!still()) return;
+    if (!still()) return letGo();
     lost = '';
     const old = catchUp({ ctx: () => ctx, view, failed: () => undefined, ...mine });
     if (old && !u.draft) u.draft = old;
+    if (view() === 'find') armFind(D.find?.chats === true, u.q, still);
     render();
     // a chat this person may only read has no box to begin in
     if (goalIn === at && el.querySelector('textarea[data-in=draft]')) writeInBox(el, u, startInBox('goal', u.draft), render);
@@ -339,6 +366,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
           if (r.q !== u.q) return; // an answer to words that were typed over since
           D.find = r;
           render();
+          armFind(r.chats === true, u.q, () => alive && view() === 'find');
           if (gate.picking()) return;
           const f = el.querySelector<HTMLInputElement>('input[data-in=find]');
           f?.focus();
@@ -429,6 +457,8 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
         return;
       }
       if (before !== place()) {
+        findTick();
+        findTick = () => undefined;
         gate.drop();
         if (goalIn !== place()) goalIn = '';
         drafts.set(before, u.draft);
@@ -457,6 +487,8 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
       writing.stop();
       child = null;
       cancelHud();
+      findTick();
+      findTick = () => undefined;
       joins.stop();
       ac.abort();
       offAt();

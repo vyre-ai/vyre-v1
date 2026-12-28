@@ -3,29 +3,15 @@
 import { checkIn, d_s_0a70adf1b7, d_s_f3add3544d, d_s_f34c269949, L0, L1, L3, L41, lf, typeOf } from './core.ts';
 import type { Check } from './core.ts';
 
-function c586_in(v: unknown, p: string, e: string[]): void {
+function c587_in(v: unknown, p: string, e: string[]): void {
 {
-const x3012 = v;
-const g3012 = typeOf(x3012);
-const b3012: string[] = []; lf(x3012, p, b3012, L0); if (b3012.length) e.push(...b3012);
-if (g3012 === "object") {
-if (g3012 === 'object') { const o3012 = x3012 as Record<string, unknown>;
-if (!("remoteId" in o3012)) e.push(p + "/remoteId" + ': required');
-if ("remoteId" in o3012) lf(o3012["remoteId"], p + "/remoteId", e, L1);
-}
-}
-}
-}
-
-function c586_out(v: unknown, p: string, e: string[]): void {
-{
-const x3013 = v;
-const g3013 = typeOf(x3013);
-const b3013: string[] = []; lf(x3013, p, b3013, L0); if (b3013.length) e.push(...b3013);
-if (g3013 === "object") {
-if (g3013 === 'object') { const o3013 = x3013 as Record<string, unknown>;
-if (!("cancelled" in o3013)) e.push(p + "/cancelled" + ': required');
-if ("cancelled" in o3013) lf(o3013["cancelled"], p + "/cancelled", e, L3);
+const x3016 = v;
+const g3016 = typeOf(x3016);
+const b3016: string[] = []; lf(x3016, p, b3016, L0); if (b3016.length) e.push(...b3016);
+if (g3016 === "object") {
+if (g3016 === 'object') { const o3016 = x3016 as Record<string, unknown>;
+if (!("remoteId" in o3016)) e.push(p + "/remoteId" + ': required');
+if ("remoteId" in o3016) lf(o3016["remoteId"], p + "/remoteId", e, L1);
 }
 }
 }
@@ -33,57 +19,19 @@ if ("cancelled" in o3013) lf(o3013["cancelled"], p + "/cancelled", e, L3);
 
 function c587_out(v: unknown, p: string, e: string[]): void {
 {
-const x3014 = v;
-const g3014 = typeOf(x3014);
-const b3014: string[] = []; lf(x3014, p, b3014, L0); if (b3014.length) e.push(...b3014);
-if (g3014 === "object") {
-if (g3014 === 'object') { const o3014 = x3014 as Record<string, unknown>;
-if (!("remoteId" in o3014)) e.push(p + "/remoteId" + ': required');
-if ("remoteId" in o3014) lf(o3014["remoteId"], p + "/remoteId", e, L1);
-}
-}
-}
-}
-
-function c588_in(v: unknown, p: string, e: string[]): void {
-{
-const x3015 = v;
-const g3015 = typeOf(x3015);
-const b3015: string[] = []; lf(x3015, p, b3015, L0); if (b3015.length) e.push(...b3015);
-if (g3015 === "object") {
-if (g3015 === 'object') { const o3015 = x3015 as Record<string, unknown>;
-if (!("remoteId" in o3015)) e.push(p + "/remoteId" + ': required');
-if ("remoteId" in o3015) lf(o3015["remoteId"], p + "/remoteId", e, L1);
+const x3017 = v;
+const g3017 = typeOf(x3017);
+const b3017: string[] = []; lf(x3017, p, b3017, L0); if (b3017.length) e.push(...b3017);
+if (g3017 === "object") {
+if (g3017 === 'object') { const o3017 = x3017 as Record<string, unknown>;
+if (!("cancelled" in o3017)) e.push(p + "/cancelled" + ': required');
+if ("cancelled" in o3017) lf(o3017["cancelled"], p + "/cancelled", e, L3);
 }
 }
 }
 }
 
 function c588_out(v: unknown, p: string, e: string[]): void {
-{
-const x3016 = v;
-const g3016 = typeOf(x3016);
-const b3016: string[] = []; lf(x3016, p, b3016, L0); if (b3016.length) e.push(...b3016);
-if (g3016 === "object") {
-if (g3016 === 'object') { const o3016 = x3016 as Record<string, unknown>;
-if (!("fileId" in o3016)) e.push(p + "/fileId" + ': required');
-if ("fileId" in o3016) lf(o3016["fileId"], p + "/fileId", e, L41);
-}
-}
-}
-}
-
-function c589_in(v: unknown, p: string, e: string[]): void {
-{
-const x3017 = v;
-const g3017 = typeOf(x3017);
-const b3017: string[] = []; lf(x3017, p, b3017, L0); if (b3017.length) e.push(...b3017);
-if (g3017 === "object") {
-}
-}
-}
-
-function c590_in(v: unknown, p: string, e: string[]): void {
 {
 const x3018 = v;
 const g3018 = typeOf(x3018);
@@ -97,26 +45,78 @@ if ("remoteId" in o3018) lf(o3018["remoteId"], p + "/remoteId", e, L1);
 }
 }
 
-function c590_out(v: unknown, p: string, e: string[]): void {
+function c589_in(v: unknown, p: string, e: string[]): void {
 {
 const x3019 = v;
 const g3019 = typeOf(x3019);
 const b3019: string[] = []; lf(x3019, p, b3019, L0); if (b3019.length) e.push(...b3019);
 if (g3019 === "object") {
 if (g3019 === 'object') { const o3019 = x3019 as Record<string, unknown>;
-if (!("status" in o3019)) e.push(p + "/status" + ': required');
-if ("status" in o3019) lf(o3019["status"], p + "/status", e, L1);
+if (!("remoteId" in o3019)) e.push(p + "/remoteId" + ': required');
+if ("remoteId" in o3019) lf(o3019["remoteId"], p + "/remoteId", e, L1);
+}
+}
+}
+}
+
+function c589_out(v: unknown, p: string, e: string[]): void {
+{
+const x3020 = v;
+const g3020 = typeOf(x3020);
+const b3020: string[] = []; lf(x3020, p, b3020, L0); if (b3020.length) e.push(...b3020);
+if (g3020 === "object") {
+if (g3020 === 'object') { const o3020 = x3020 as Record<string, unknown>;
+if (!("fileId" in o3020)) e.push(p + "/fileId" + ': required');
+if ("fileId" in o3020) lf(o3020["fileId"], p + "/fileId", e, L41);
+}
+}
+}
+}
+
+function c590_in(v: unknown, p: string, e: string[]): void {
+{
+const x3021 = v;
+const g3021 = typeOf(x3021);
+const b3021: string[] = []; lf(x3021, p, b3021, L0); if (b3021.length) e.push(...b3021);
+if (g3021 === "object") {
+}
+}
+}
+
+function c591_in(v: unknown, p: string, e: string[]): void {
+{
+const x3022 = v;
+const g3022 = typeOf(x3022);
+const b3022: string[] = []; lf(x3022, p, b3022, L0); if (b3022.length) e.push(...b3022);
+if (g3022 === "object") {
+if (g3022 === 'object') { const o3022 = x3022 as Record<string, unknown>;
+if (!("remoteId" in o3022)) e.push(p + "/remoteId" + ': required');
+if ("remoteId" in o3022) lf(o3022["remoteId"], p + "/remoteId", e, L1);
+}
+}
+}
+}
+
+function c591_out(v: unknown, p: string, e: string[]): void {
+{
+const x3023 = v;
+const g3023 = typeOf(x3023);
+const b3023: string[] = []; lf(x3023, p, b3023, L0); if (b3023.length) e.push(...b3023);
+if (g3023 === "object") {
+if (g3023 === 'object') { const o3023 = x3023 as Record<string, unknown>;
+if (!("status" in o3023)) e.push(p + "/status" + ': required');
+if ("status" in o3023) lf(o3023["status"], p + "/status", e, L1);
 }
 }
 }
 }
 
 export const validators: Record<string, { in: Check; out: Check }> = {
-  "documenso.cancel@1": { in: c586_in, out: c586_out },
-  "documenso.create@1": { in: d_s_f3add3544d, out: c587_out },
-  "documenso.fetch_signed@1": { in: c588_in, out: c588_out },
-  "documenso.health@1": { in: c589_in, out: d_s_0a70adf1b7 },
-  "documenso.status@1": { in: c590_in, out: c590_out },
+  "documenso.cancel@1": { in: c587_in, out: c587_out },
+  "documenso.create@1": { in: d_s_f3add3544d, out: c588_out },
+  "documenso.fetch_signed@1": { in: c589_in, out: c589_out },
+  "documenso.health@1": { in: c590_in, out: d_s_0a70adf1b7 },
+  "documenso.status@1": { in: c591_in, out: c591_out },
 };
 
 export const eventValidators: Record<string, Check> = {

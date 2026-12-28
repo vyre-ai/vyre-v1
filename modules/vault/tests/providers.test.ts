@@ -9,6 +9,7 @@ import * as u from "../handlers/use.ts";
 import * as p from "../handlers/providers.ts";
 import { MAYA, ROB, SECRET, contractErrors, harness, refusedWith } from "../fixtures/harness.ts";
 import type { Harness } from "../fixtures/harness.ts";
+import type { VaultCtx } from "../projections.ts";
 
 type Json = Record<string, unknown>;
 const out = (x: unknown): Json => x as Json;
@@ -844,4 +845,60 @@ test("a custom endpoint whose key it refuses is not connected and its definition
     u.configureVault(null);
     h.cleanup();
   }
+});
+
+test("providers.list names the visible agents and chats that use an account, keyed by provider id, and is unknown when it cannot tell", async () => {
+  const h = harness();
+  const folder = await sharedFolder(h);
+  const row = out(
+    out(
+      await p.add(h.ctx, {
+        providerKey: "anthropic",
+        connection: "api_key",
+        scope: "shared",
+        apiKey: SECRET,
+        folderId: folder,
+        idempotencyKey: key(),
+      }),
+    ).provider,
+  );
+  const handle = String(row.handle);
+  const original = h.ctx.call.bind(h.ctx);
+  let threadsFail = false;
+  const ctx: VaultCtx = {
+    ...h.ctx,
+    call: async (cap, input) => {
+      if (cap === "agents.list")
+        return {
+          agents: [
+            { agentId: "agt_visible", name: "Dex", accountPolicy: "key", accountKey: handle, accountFallback: [] },
+            { agentId: "agt_other", name: "Other", accountPolicy: "key", accountKey: "#Other", accountFallback: [] },
+          ],
+          total: 2,
+        };
+      if (cap === "threads.list") {
+        if (threadsFail) throw new Error("threads are not readable now");
+        return {
+          threads: [
+            { threadId: "thr_visible", title: "Tax chat", agents: [{ agentId: "agt_x", mode: "lead", accountRef: handle }] },
+            { threadId: "thr_agent", title: "Dex chat", agents: [{ agentId: "agt_visible", mode: "lead" }] },
+            { threadId: "thr_other", title: "Elsewhere", agents: [{ agentId: "agt_x", mode: "lead", accountRef: "#Other" }] },
+          ],
+          total: 3,
+        };
+      }
+      return original(cap, input);
+    },
+  };
+  const listed = out(await p.list(ctx, {}));
+  assert.deepEqual(contractErrors("providers.list", "out", listed), []);
+  const got = (listed.providers as Json[]).find((x) => x.id === row.id)!;
+  assert.deepEqual(got.agentsUsing, ["agt_visible"], "the agent on the account is named");
+  assert.deepEqual(got.chatsUsing, ["thr_visible", "thr_agent"], "the chat on the account and the chat whose agent is on it are named");
+  threadsFail = true;
+  const unknown = out(await p.list(ctx, {}));
+  assert.deepEqual(contractErrors("providers.list", "out", unknown), []);
+  const gotUnknown = (unknown.providers as Json[]).find((x) => x.id === row.id)!;
+  assert.equal(gotUnknown.chatsUsing, null, "when the engine cannot tell, the chats are unknown, never none");
+  h.cleanup();
 });

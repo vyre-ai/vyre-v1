@@ -4,7 +4,7 @@ Lane L2. Kind module. Version 0.1.0.
 
 Requires: nothing.
 
-## Capabilities (116)
+## Capabilities (118)
 
 - [engine.account.resolve](../capabilities/engine.account.resolve.md): Resolve the account that pays for a turn: a pin (the chat's account, the agent's key, the step's key), the person's own, the Space AI accounts whose uses cover the turn (cheapest that fits, not capped), the backups, else an Unblock
 - [engine.accounts.list](../capabilities/engine.accounts.list.md): Accounts the caller can run on: API keys by handle and subscription sign-ins (Mine), with status. With a place (chat, automation, agent, space) each says if it can run there and why not
@@ -97,6 +97,7 @@ Requires: nothing.
 - [engine.spend.resume_all](../capabilities/engine.spend.resume_all.md): Resume AI spend after a pause
 - [engine.spend.used](../capabilities/engine.spend.used.md): What a scope has really spent in the Space's month a time falls in, or since fromMs when given, keys and paid tools together (the budget door's call)
 - [engine.step_turn](../capabilities/engine.step_turn.md): Run one AI turn for an automation step: on the owner's own account (Personal) or a Space-shared key (Space), optionally as an agent, with no tools. A repeat of the same key returns the first answer.
+- [engine.steps.keep](../capabilities/engine.steps.keep.md): Keep your list of steps of what the person asked, whole each time. A step left open starts you again when your answer ends, a waiting one does not. An empty list takes it away
 - [engine.stop](../capabilities/engine.stop.md): Stop one agent in a thread
 - [engine.stop_all](../capabilities/engine.stop_all.md): Stop every agent working in a thread (Stop all in the conversation header)
 - [engine.subagent.stop](../capabilities/engine.subagent.stop.md): Ask one subagent of a command-line engine to stop: its next call is refused and it ends (the node that stands for it in the run tree)
@@ -122,6 +123,7 @@ Requires: nothing.
 - [engine.usage.query](../capabilities/engine.usage.query.md): Usage by day, person, agent or model; people see their own, managers their agents, admins all
 - [engine.use_policy.export](../capabilities/engine.use_policy.export.md): Export the AI use policy (models, providers, label rules, limits, accounts) as a file
 - [engine.warm](../capabilities/engine.warm.md): Hint that a thread was opened or the composer got focus: warm the engine session (drivers pool, prefix cache)
+- [engine.work.view](../capabilities/engine.work.view.md): The work beside a chat, in one read: who is at work and how each one stands, what is still missing, the plan and the measured numbers, now or at a past moment. `done` is true only when nothing is open, nothing failed or was stopped, and every source could be read
 
 ## Events (31)
 

@@ -20,7 +20,6 @@ HTTP 403. Retryable: no.
 - access.policies.reset
 - access.policies.set
 - access.propose_change
-- access.reach
 - access.request
 - access.requests.approve
 - access.requests.decline
@@ -31,3 +30,4 @@ HTTP 403. Retryable: no.
 - access.unshare
 - access.view_as
 - audit.archives.list
+- audit.checkpoints.list

@@ -9,6 +9,7 @@ import type { ToolRunner } from "../../turn-engine/engine.ts";
 import type { SessionSpec, TurnInput } from "../../turn-engine/types.ts";
 import type { SessionContext } from "../api/session.ts";
 import type { ApiTool, ImagePart, SystemBlock } from "../api/types.ts";
+import { splitPictures } from "../../tools/result-pictures.ts";
 
 export interface ApiToolsDeps {
   session: ToolSession;
@@ -143,16 +144,26 @@ export function createApiTools(d: ApiToolsDeps): ApiTools {
       }),
     );
     const results: Record<string, unknown> = {};
+    const pictures: string[] = [];
     settled.forEach((s, i) => {
       const id = s.status === "fulfilled" ? s.value[0] : String(i + 1);
-      results[id] = s.status === "fulfilled" ? s.value[1] : { ok: false, content: { error: "That read failed." } };
+      if (s.status !== "fulfilled") {
+        results[id] = { ok: false, content: { error: "That read failed." } };
+        return;
+      }
+      const part = splitPictures(s.value[1].content);
+      for (const one of part.pictures) pictures.push(one);
+      results[id] = { ...s.value[1], content: part.value };
     });
     if (Array.isArray(asked) && asked.length > BATCH_MAX)
       results["_skipped"] = {
         ok: false,
         content: { error: `Only the first ${BATCH_MAX} requests ran. Ask for the rest in another call.` },
       };
-    return { kind: "result", result: { ok: true, content: { data: { results } } } };
+    return {
+      kind: "result",
+      result: { ok: true, content: { data: { results }, ...(pictures.length > 0 ? { pictures } : {}) } },
+    };
   };
   return {
     async context(spec, input) {

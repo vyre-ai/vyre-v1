@@ -416,6 +416,13 @@ export async function errorAction(
     else say("Open Settings > Your AI and sign in again.");
     return;
   }
+  if (key.startsWith("replace_key:")) {
+    const ref = key.slice(12);
+    if (data.nav.openAiAccount) data.nav.openAiAccount(ref);
+    else if (data.nav.openAiSetup) data.nav.openAiSetup();
+    else say("Open Settings > Your AI and replace the key.");
+    return;
+  }
   if (key === "connect_ai" || key === "open_vault") {
     if (data.nav.openAiSetup) data.nav.openAiSetup();
     else say("Open the Vault and add an AI account.");

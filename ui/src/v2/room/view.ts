@@ -15,6 +15,7 @@ import { questionView } from "./question.ts";
 import { repliesLine, type Replies } from "./replies.ts";
 import type { HeadFit } from "./model.ts";
 import type { Block, Composer, Message, Person, ProjectInfo, RoomHead, Thread, ThreadView, LiveNow, Crew, Running } from "./queries.ts";
+import type { WorkTruth } from "./work-truth.ts";
 import type { GuestLevel } from "./guest.ts";
 import type { HoldView } from "./hold.ts";
 import { accessView } from "./access.ts";
@@ -28,8 +29,7 @@ import type { CameOver } from "./came-over.ts";
 import { kidsView, sideView, unaskedView, unledView } from "./side.ts";
 import { goalButtons } from "./start.ts";
 import { composerView } from "./composer.ts";
-import { opened } from "./at-work.ts";
-import { workPanel } from "./dock.ts";
+import { sideOpen, sidePanel, underChat } from "./work-side.ts";
 import { SHUT } from "../provider/shut.ts";
 import { emptyView } from "./empty.ts";
 import type { Aside } from "./aside.ts";
@@ -52,7 +52,6 @@ import { withOlder, type Back, type Find } from "./find.ts";
 import type { Spot } from "./spot.ts";
 import type { VNode } from "./vnode.ts";
 import { workedHead, workedView, writingDots } from "./work.ts";
-import { crewView } from "./crew.ts";
 
 export interface RoomState {
   chat: ChatUi | null;
@@ -86,8 +85,9 @@ export interface RoomState {
   /** the AI menu while it is open: the account shown open, the models of the others, and how much of each limit is used */
   ai?: { open: string; lists: Record<string, Composer["models"] | "failed">; used: Record<string, { pct: number; resetsAt?: number }> };
   openNotes: Record<string, boolean>;
-  /** whose work stands open beside the chat, and in which chat */
-  atWork?: { thread: string; id: string } | null;
+  /** the chats whose work stands at the side (kept on this device), and the rows that stand unfolded */
+  sides?: Map<string, string>;
+  rowsOpen?: Set<string>;
   /** what is typed in the model menu and whether "All models" was pressed; gone when it closes */
   picker?: { find: string; all: boolean };
   /** with two or more requests above the box: the one that is open, by ask */
@@ -117,6 +117,10 @@ export interface RoomState {
   sending: Record<string, boolean>;
   /** one plain sentence when an action was refused or failed; gone at the next action */
   notice: string | null;
+  /** the last send did not go through, so the notice goes with Try again */
+  sendFailed?: boolean;
+  /** the exact notice from that failed send, so Try again never shows beside a different one */
+  failedNotice?: string | null;
   /** what is open on a message: its menu, an edit, the one being answered, the ones just deleted */
   msg?: MsgUi;
   /** the project's pause; null or absent for a chat with no project */
@@ -131,6 +135,10 @@ export interface RoomState {
   /** who works in the replies under this chat's messages: apart from `live`, because this chat itself is free to be written in */
   under?: LiveNow[];
   crew?: Crew | null;
+  /** what the log says about the work of the open chat (engine.work.view): every row and number comes from it */
+  work?: WorkTruth | null;
+  /** the server could not be reached on the last check: nothing here is known to be running */
+  workAway?: boolean;
   /** commands that go on in the background of the open chat */
   running?: Running[];
   /** what each held approval asks, by its task id, read when the card first shows */
@@ -169,6 +177,7 @@ const ICONS: Record<string, string[]> = {
   next: ["M9 6l6 6-6 6"],
   copy: ["M11 8.500h6a2.500 2.500 0 0 1 2.500 2.500v6a2.500 2.500 0 0 1-2.500 2.500h-6a2.500 2.500 0 0 1-2.500-2.500v-6A2.500 2.500 0 0 1 11 8.500z", "M15.500 8.500V7A2.500 2.500 0 0 0 13 4.500H7A2.500 2.500 0 0 0 4.500 7v6A2.500 2.500 0 0 0 7 15.500h1.500"],
   close: ["M6 6l12 12", "M18 6L6 18"],
+  side: ["M5 5h14a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z", "M14.500 5v14"],
   up1: ["M6 15l6-6 6 6"],
   plus: ["M12 5v14", "M5 12h14"],
   up: ["M12 19V5", "M5 12l7-7 7 7"],
@@ -256,7 +265,7 @@ export function headView(s: RoomState): VNode {
     fit.state && hd.state ? h("span", { cls: "rm-state" }, hd.state) : null,
     fit.number && hd.number ? h("span", { cls: "rm-num" }, hd.number) : null,
     ),
-    h("div", { cls: "rm-right" }, s.view && !s.gone ? iconButton("cmopen", "Chat options", "more", { attrs: { "aria-expanded": String(!!s.chat) } }) : null, chatPanel(s.chat), s.pause?.may && s.pause.live ? h("button", { cls: "rm-hud", act: "pause", attrs: { type: "button", title: "Nothing new starts until it carries on" } }, "Pause") : null, s.head ? iconButton("copyctx", "Copy context", "copy", { cls: "rm-copy" }) : null, s.view ? h("button", { cls: "rm-hud", act: "huddle", attrs: { type: "button", "aria-label": "Huddle", title: "Huddle" } }, huddleSign()) : null),
+    h("div", { cls: "rm-right" }, s.view && !s.gone ? iconButton("cmopen", "Chat options", "more", { attrs: { "aria-expanded": String(!!s.chat) } }) : null, chatPanel(s.chat), s.pause?.may && s.pause.live ? h("button", { cls: "rm-hud", act: "pause", attrs: { type: "button", title: "Nothing new starts until it carries on" } }, "Pause") : null, s.head ? iconButton("copyctx", "Copy context", "copy", { cls: "rm-copy" }) : null, s.view ? iconButton("work-side", "Work in this chat", "side", { attrs: { "aria-pressed": String(sideOpen(s)) } }) : null, s.view ? h("button", { cls: "rm-hud", act: "huddle", attrs: { type: "button", "aria-label": "Huddle", title: "Huddle" } }, huddleSign()) : null),
     s.menu.open ? menuView(s) : null,
   );
 }
@@ -400,7 +409,7 @@ export function msgView(s: RoomState, m: Message, lastMineId: string | null, cho
       // the try that is on its way: asked for here, or (after a reload) the agent is at work again under its newest failure
       if (m.turn && (s.retried?.includes(m.turn) || (m.by !== undefined && rowsOf(s.view?.live ?? s.live).some((r) => r.by === m.by) && s.view?.messages.at(-1)?.id === m.id)))
         return h("div", { cls: "failc", attrs: { role: "status" } }, h("span", { cls: "ft" }, "Trying again"));
-      return h("div", { cls: "failc", attrs: { role: "alert" } }, h("span", { cls: "ft" }, m.text, m.why ? h("span", { cls: "fw" }, " " + m.why) : null), m.ai ? h("button", { cls: "undo", act: "ai", attrs: { type: "button" } }, "AI accounts") : null, m.turn ? h("button", { cls: "undo", act: "retry", data: { turn: m.turn }, attrs: { type: "button" } }, "Try again") : null, m.fix === s.me ? h("button", { cls: "undo", act: "license", attrs: { type: "button" } }, "Enter the code") : null, m.ask && m.ask !== s.me ? h("button", { cls: "undo", act: "askowner", data: { person: m.ask }, attrs: { type: "button" } }, "Ask " + ((m.askName ?? "").split(" ")[0] || "the owner")) : null);
+      return h("div", { cls: "failc", attrs: { role: "alert" } }, h("span", { cls: "ft" }, m.text, m.why ? h("span", { cls: "fw" }, " " + m.why) : null), m.go ? h("button", { cls: "undo", act: "ai", data: { at: m.go.at, go: m.go.key }, attrs: { type: "button" } }, m.go.label) : m.ai ? h("button", { cls: "undo", act: "ai", attrs: { type: "button" } }, "AI accounts") : null, m.turn ? h("button", { cls: "undo", act: "retry", data: { turn: m.turn }, attrs: { type: "button" } }, "Try again") : null, m.fix === s.me ? h("button", { cls: "undo", act: "license", attrs: { type: "button" } }, "Enter the code") : null, m.ask && m.ask !== s.me ? h("button", { cls: "undo", act: "askowner", data: { person: m.ask }, attrs: { type: "button" } }, "Ask " + ((m.askName ?? "").split(" ")[0] || "the owner")) : null);
     case "line":
       if (m.again) return againLine(m.id, m.text);
       if (m.post) return h("div", { cls: "ref quiet" }, h("em", null, nameOf(s, m.post.by) + " " + m.text + (m.post.back ? ". Taken back." : "")), h("button", { cls: "undo", act: "post-take", data: { id: m.post.id, on: m.post.back ? "" : "1" }, attrs: { type: "button" } }, m.post.back ? "Put back" : "Take back"));
@@ -452,7 +461,7 @@ export function listView(s: RoomState): VNode {
     if (said(v, s.me, e.text) > (e.had ?? 0)) continue;
     out.push(h("div", { cls: "msg mine", data: { mk: "unsent-" + e.key } }, h("div", null, h("div", { cls: "bub" }, textWithLinks(e.text)), h("div", { cls: "tm", attrs: { role: "status" } }, "Sending\u2026"))));
   }
-  // what an agent is doing stands above the box (dock.ts); in the chat is only the reply being written
+  // the reply being written; what else an agent does stands under it (work-side.ts)
   const working = rowsOf(v.live ?? s.live);
   for (const live of working) {
     if (!live.words) continue;
@@ -463,7 +472,8 @@ export function listView(s: RoomState): VNode {
     out.push(h("div", { cls: "msg live", data: { agent: live.by }, attrs: { role: "status" } }, who, h("div", { cls: "bd" }, name, words, many ? null : h("div", { cls: "livew" }, writingDots()))));
   }
   const shown = cut < 0 ? out : [h("div", { cls: "fr-old" }, out.slice(0, cut)), out[cut]!, h("div", { cls: "fr-now" }, out.slice(cut + 1))];
-  return h("div", { cls: "rm-conv" }, out.length ? shown : emptyView(s));
+  const work = underChat(s);
+  return h("div", { cls: "rm-conv" }, out.length ? shown : work ? null : emptyView(s), work);
 }
 
 /* ---------------- the decision card and the composer ---------------- */
@@ -517,10 +527,15 @@ export function askView(s: CardState, a0: Extract<Message, { k: "ask" }>): VNode
       "div",
       null,
       h("b", null, asQuestion(a.question)),
-      a.what || a.price ? h("span", null, a.what + (a.what && a.price ? " " : "") + (a.price ?? "")) : null,
-      detail?.node ?? null,
-      a.plan ? h("ol", { cls: "plan" }, a.plan.steps.map((t) => h("li", null, t))) : null,
-      h("div", { cls: "prb" }, first, a.no ? h("button", { cls: "undo", act: "answer", data: { id: a.id, answer: "no" }, attrs: { type: "button" } }, a.no) : null),
+      h(
+        "div",
+        { cls: "askwords", attrs: { tabindex: "0" } },
+        a.what || a.price ? h("span", null, a.what + (a.what && a.price ? " " : "") + (a.price ?? "")) : null,
+        detail?.node ?? null,
+        a.plan ? h("ol", { cls: "plan" }, a.plan.steps.map((t) => h("li", null, t))) : null,
+      ),
+      // shown by read-gate.ts in Allow's place while words are still below
+      h("div", { cls: "prb" }, first, h("button", { cls: "do", data: { readon: "1" }, attrs: { type: "button", hidden: "" } }, "Read to the end"), a.no ? h("button", { cls: "undo", act: "answer", data: { id: a.id, answer: "no" }, attrs: { type: "button" } }, a.no) : null),
     ),
   );
 }
@@ -544,8 +559,7 @@ export function findView(s: RoomState): VNode | null {
 }
 
 export function roomView(s: RoomState): VNode {
-  const work = opened(s);
-  return h("div", { cls: "rm" + (s.side ? " has-side" : "") + (work ? " has-work" : "") }, headView(s), findView(s), s.side ? sideView(s) : null, h("div", { cls: "rm-scroll", attrs: { id: "rm-scroll" } }, listView(s)), s.lost === SHUT ? null : composerView(s), work ? workPanel(work) : null);
+  return h("div", { cls: "rm" + (s.side ? " has-side" : "") + (sideOpen(s) ? " has-work" : "") }, headView(s), findView(s), s.side ? sideView(s) : null, h("div", { cls: "rm-scroll", attrs: { id: "rm-scroll" } }, listView(s)), s.lost === SHUT ? null : composerView(s), sidePanel(s));
 }
 
 export { COMPOSER_NAME_AT, rowOrder };

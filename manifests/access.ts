@@ -993,7 +993,6 @@ export default defineManifest({
           ),
         },
         tool: "meta",
-        team: true,
       },
     ),
 

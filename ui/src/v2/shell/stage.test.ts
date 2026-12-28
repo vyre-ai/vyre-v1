@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { registry } from "../registry.ts";
+import { placeOf, targetOf } from "./place.ts";
 import { backToFiles, closePane, fill, isSolo, newStage, openPane, paneFor, SCREENS, shelvePane, swapIn, toggleWall, unshelve } from "./stage.ts";
 import type { Pane, Stage } from "./stage.ts";
 import { createSampleProvider } from "../provider/sample.ts";
@@ -186,6 +187,19 @@ test("a thing with no screen opens no window, and the two that have one under an
   const ai = paneFor({ kind: "sys", id: "ai" }, projects);
   assert.deepEqual([ai?.surface, ai?.view], ["settings", "ai"]);
   assert.equal(paneFor({ kind: "ledger" }, projects)?.view, "ledger");
+});
+
+test("Settings, AI accounts opens from the chat card, on the list or on one account, in the address too", () => {
+  const plain = paneFor({ kind: "settings", id: "ai" }, projects);
+  assert.deepEqual([plain?.key, plain?.surface, plain?.id, plain?.at], ["settings.ai", "settings", "ai", undefined]);
+  assert.equal(placeOf(plain), "w/settings/ai");
+  const p = paneFor({ kind: "settings", id: "ai", at: "prv_key1" }, projects);
+  assert.deepEqual([p?.key, p?.surface, p?.view, p?.id, p?.at], ["settings.ai", "settings", undefined, "ai", "prv_key1"]);
+  assert.equal(placeOf(p), "w/settings/ai/at/prv_key1");
+  const again = targetOf("w/settings/ai/at/prv_key1");
+  assert.deepEqual([again?.kind, again?.id, again?.at], ["settings", "ai", "prv_key1"]);
+  const back = paneFor(again!, projects);
+  assert.deepEqual([back?.key, back?.surface, back?.view, back?.id, back?.at], ["settings.ai", "settings", undefined, "ai", "prv_key1"]);
 });
 
 test("the shell's list of screens is the registry's", () => {

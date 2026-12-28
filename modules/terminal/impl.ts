@@ -1,6 +1,7 @@
 import path from "node:path";
 import { EdgeUnavailable } from "./edge.ts";
 import type { EdgeProvider, EdgeRun } from "./edge.ts";
+import { browserDoorTicket } from "../../lib/browser-door-port.ts";
 import { eraseCmdLogsOfAgent, eraseCmdLogsOfPerson, expireCmdLogs } from "./cmdlog.ts";
 import { tryAll, tryRun } from "../../lib/erase-agent.ts";
 import { ensure as ensureTerminalTables, forgetAgentSecrets, sessionBy } from "./projections.ts";
@@ -108,6 +109,17 @@ export interface ExecResult {
  *  `timeoutMs` and `tail` are for a program that is a whole command (yes-run.ts): how long it may run, and that of a long output the last `tail` bytes are kept rather than the run failing. */
 export type Exec = (argv: readonly string[], o?: { stdin?: string; timeoutMs?: number; tail?: number }) => Promise<ExecResult>;
 
+/** The DevTools doorway for one command: the environment variable that carries the address, and the end of the doorway when the command ends. */
+export interface BrowserDoorRun {
+  env: Readonly<Record<string, string>>;
+  close(): Promise<void>;
+}
+
+/** Makes one DevTools doorway for one command, or null when the browser cannot be reached from this workspace. */
+export interface BrowserDoorProvider {
+  open(): Promise<BrowserDoorRun | null>;
+}
+
 export interface TmuxOptions {
   exec: Exec;
   /** A control-mode client for live frames: runs `tmux -C attach -t <session>` and calls `onLine` for every line it prints. Returns the function that stops it. */
@@ -139,6 +151,8 @@ export interface TmuxOptions {
   mark?: string;
   /** The provider of keys at the network edge for this host's commands (edge.ts), or null when this host cannot give them. Read at each run. */
   edge?: () => EdgeProvider | null;
+  /** The doorway to this agent's own Space browser (agentcdp.ts), or null when this host cannot give one. Read at each run. */
+  browser?: () => BrowserDoorProvider | null;
 }
 
 /**
@@ -337,8 +351,13 @@ export function createTmuxHost(o: TmuxOptions): TmuxHost {
   async function approved(r: Parameters<TmuxHost["run"]>[1]): ReturnType<TmuxHost["run"]> {
     const t0 = now();
     const edgeRun = await openEdge(r);
+    const browserRun = r.browserDoor ? await openBrowser() : null;
     try {
-      const done = await runApproved(o.exec, { ...r, env: { ...r.env, ...(edgeRun?.env ?? {}) }, ...(edgeRun ? { setup: edgeRun.setup } : {}) }, o.home);
+      const done = await runApproved(
+        o.exec,
+        { ...r, env: { ...r.env, ...(edgeRun?.env ?? {}), ...(browserRun?.env ?? {}) }, ...(edgeRun ? { setup: edgeRun.setup } : {}) },
+        o.home,
+      );
       if (done.late) throw Object.assign(new Error("the command did not finish in time"), { code: "timeout" });
       const truncated = done.output.length > maxOutput;
       return {
@@ -349,8 +368,19 @@ export function createTmuxHost(o: TmuxOptions): TmuxHost {
         full: done.output.slice(-FULL_MAX),
       };
     } finally {
+      await closeBrowser(browserRun);
       await closeEdge(edgeRun);
     }
+  }
+  /** The DevTools doorway for one command: fail closed, the command runs without the variable. */
+  async function openBrowser(): Promise<BrowserDoorRun | null> {
+    const provider = o.browser?.() ?? null;
+    if (provider === null) return null;
+    return provider.open().catch(() => null);
+  }
+  async function closeBrowser(run: BrowserDoorRun | null): Promise<void> {
+    if (run === null) return;
+    await run.close().catch(() => null);
   }
   /** Keys at the edge: the command's own proxy is made now and ends with it; its environment holds placeholders and no value. */
   async function openEdge(r: Parameters<TmuxHost["run"]>[1]): Promise<EdgeRun | null> {
@@ -838,7 +868,8 @@ export function createTmuxHost(o: TmuxOptions): TmuxHost {
       // Without variables the command runs in braces so `cd` and exports persist like typing it.
       const edgeKeys = r.edge ?? [];
       if (edgeKeys.length > 0 && (o.edge?.() ?? null) === null) throw Object.assign(new EdgeUnavailable(), {});
-      const withValues = Object.keys(r.env).length > 0 || edgeKeys.length > 0;
+      const withValues =
+        Object.keys(r.env).length > 0 || edgeKeys.length > 0 || (r.browserDoor === true && (o.browser?.() ?? null) !== null);
       // Every run waits for the tab's shell to own its terminal (shellAtPrompt) before anything is typed (review 12 Nov, 3): after a restart this process knows nothing of what runs there, and a
       // person's own program (npm run dev) in the tab would take the line as its input. It waits within the command's own time, then answers what runs there and what to do instead.
       const t0 = now();
@@ -871,10 +902,13 @@ export function createTmuxHost(o: TmuxOptions): TmuxHost {
         if (!(await shellAtPrompt(o.exec, session))) throw Object.assign(new Error(BUSY), { code: "busy" });
       }
       const edgeRun = await openEdge(r);
-      const runEnv: Record<string, string> = { ...r.env, ...(edgeRun?.env ?? {}) };
       running.add(session);
-      const buffer = withValues ? `${own}${rnd(16)}` : null;
+      let browserRun: BrowserDoorRun | null = null;
+      let buffer: string | null = null;
       try {
+        browserRun = r.browserDoor === true ? await openBrowser() : null;
+        const runEnv: Record<string, string> = { ...r.env, ...(edgeRun?.env ?? {}), ...(browserRun?.env ?? {}) };
+        buffer = edgeRun !== null || Object.keys(runEnv).length > 0 ? `${own}${rnd(16)}` : null;
         if (buffer !== null) {
           const script =
             (edgeRun ? `${edgeRun.setup}\n` : "") +
@@ -899,6 +933,7 @@ export function createTmuxHost(o: TmuxOptions): TmuxHost {
         return await runLine(session, line, beg, end, leftMs, rcOption, r.signal);
       } finally {
         running.delete(session);
+        await closeBrowser(browserRun);
         await closeEdge(edgeRun);
         if (buffer !== null) {
           await o.exec(["tmux", "delete-buffer", "-b", buffer]).catch(() => undefined);
@@ -1427,7 +1462,13 @@ export function buildWorkspaces(c: WorkspaceConfig): WorkspaceManager {
     ? unixSocketHttp(c.runner.socket, undefined, () => ({ authorization: `Bearer ${c.runner!.token()}` }))
     : unixSocketHttp(c.socketPath);
   const { socketPath: _s, runner, nodes: _n, ...rest } = c;
-  return buildWorkspaceManager({ ...rest, uses: useClock, http, ...(runner ? { runner: true } : {}) } as Omit<WorkspaceOptions, "api">);
+  return buildWorkspaceManager({
+    ...rest,
+    uses: useClock,
+    http,
+    // The DevTools ticket for this machine's Space browser: a browserd on another machine (a runner) gets none, so that fails closed.
+    ...(runner ? { runner: true } : { browserCdp: browserDoorTicket }),
+  } as Omit<WorkspaceOptions, "api">);
 }
 
 /** The managers of every machine an agent's workspace may live on, as the one the terminal sees: the Space's own runtime and each server that joined. */

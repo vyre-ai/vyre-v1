@@ -199,6 +199,15 @@ test('Find: a channel opens its own chat on the phone too', async () => {
   assert.deepEqual(r.groups[0]!.items[0]!.open, { kind: 'chat', id: 'thr_main' });
 });
 
+test('Find keeps the shell\'s reading count while files wait to be read', async () => {
+  const w = world({ 'search.query': () => ({ hits: [{ kind: 'project', id: 'g1', title: 'Book 10 demo calls' }], reading: 4 }) });
+  const r = (await w.p.get('phone.find', { q: 'book' })) as import('./types.ts').FindResult;
+  assert.equal(r.reading, 4);
+  const clear = world({ 'search.query': () => ({ hits: [] }) });
+  const gone = (await clear.p.get('phone.find', { q: 'none' })) as import('./types.ts').FindResult;
+  assert.equal(gone.reading, undefined);
+});
+
 test('Away and the catch-up are the shell\'s own reads; reading marks the digest seen; ending Away clears it', async () => {
   const w = world();
   assert.deepEqual(await w.p.get('phone.away', { away: false }), { away: true });

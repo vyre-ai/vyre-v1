@@ -24,10 +24,10 @@ HTTP 504. Retryable: yes.
 - computers.chrome.send
 - computers.chrome.send_delete
 - computers.chrome.send_pay
+- computers.chrome.size
 - computers.chrome.snapshot
 - computers.chrome.sources
 - computers.chrome.state
 - computers.chrome.status
 - computers.chrome.stop
 - computers.chrome.tabs
-- computers.chrome.type

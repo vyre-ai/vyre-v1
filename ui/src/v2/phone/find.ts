@@ -2,6 +2,7 @@
 import { castName } from '../cast.ts';
 import { esc } from '../esc.ts';
 import { I } from './icons.ts';
+import { stillReading } from '../still-reading.ts';
 import type { FindResult } from './types.ts';
 
 const E = esc;
@@ -17,6 +18,6 @@ export function viewFind(d: FindResult, q: string, space: string): string {
   const title = d.chats ? 'Chats' : 'Find anything';
   const hint = d.chats ? 'Search chats' : `Find anything in ${here}`;
   const none = d.chats ? (q ? 'No chat is called that.' : 'No chats yet.') : `Nothing in ${here} is called that.`;
-  return `<div class="sc"><div class="edge"></div><div class="at pg fd">${rows || `<p class="dim">${none}</p>`}${d.note ? `<p class="dim">${E(d.note)}</p>` : ''}</div><div class="at-top"><button class="rbtn vg vg-btn" data-a="back" aria-label="Back" title="Back">${I.back}</button><span class="cap vg vg-cap">${title}</span><span class="rbtn"></span></div>
+  return `<div class="sc"><div class="edge"></div><div class="at pg fd">${d.reading ? `<p class="dim" role="status">${E(stillReading(d.reading))}</p>` : ''}${rows || `<p class="dim">${none}</p>`}${d.note ? `<p class="dim">${E(d.note)}</p>` : ''}</div><div class="at-top"><button class="rbtn vg vg-btn" data-a="back" aria-label="Back" title="Back">${I.back}</button><span class="cap vg vg-cap">${title}</span><span class="rbtn"></span></div>
     <div class="cm cm-find vg vg-cap${q ? ' has' : ''}"><span class="cm-f ph">${I.search}</span><input data-in="find" type="text" placeholder="${hint}" value="${E(q)}" autocomplete="off" aria-label="${hint}"></div></div>`;
 }

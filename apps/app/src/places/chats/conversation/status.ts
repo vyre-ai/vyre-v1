@@ -598,7 +598,27 @@ export function statusView(
           };
   }
   // a missing sign-in opens Settings > Your AI at that account, not the generic connect flow
-  if ((str(d.code) === "engine.signin_missing" || str(d.code) === "provider.auth_failed") && str(d.account) !== "")
+  const authFailed =
+    str(d.code) === "engine.signin_missing" ||
+    str(d.code) === "engine.signin_unopenable" ||
+    str(d.code) === "provider.auth_failed";
+  // a failure that names the account says which account is wrong and what happened to it: a key is replaced, a sign-in is done again
+  const accountName = str(d.accountName).replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
+  const accountKind = str(d.accountKind);
+  const accountTarget = str(d.providerId) !== "" ? str(d.providerId) : str(d.account);
+  if (authFailed && accountName !== "" && accountKind === "api_key" && accountTarget !== "")
+    w = {
+      message: `The key of ${accountName} was refused.`,
+      next: [{ key: `replace_key:${accountTarget}`, label: "Replace the key" }],
+      retryable: true,
+    };
+  else if (authFailed && accountName !== "" && accountKind === "subscription" && accountTarget !== "")
+    w = {
+      message: `The sign-in of ${accountName} expired.`,
+      next: [{ key: `sign_in:${accountTarget}`, label: "Sign in again" }],
+      retryable: true,
+    };
+  else if ((str(d.code) === "engine.signin_missing" || str(d.code) === "provider.auth_failed") && str(d.account) !== "")
     w = { ...w, next: [{ key: `sign_in:${str(d.account)}`, label: "Sign in again" }] };
   if (str(d.code) === "engine.vault_unreadable" && str(d.reason) !== "")
     w = { ...w, cause: `The Vault answered: ${str(d.reason)}.` };

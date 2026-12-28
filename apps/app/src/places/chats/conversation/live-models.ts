@@ -2,6 +2,8 @@
 // asks each subscription engine (Codex, Claude Code, Grok) for its list behind it. When a refresh is running the menu asks once more with `wait` and swaps in the fresh list, so a model the
 // vendor just added shows up as its own row, named the way the vendor names it. The menu never waits on that second answer, and says how fresh the list is in one quiet line.
 
+import { useEffect, useRef, useState } from "react";
+
 /** A row of engine.models.list as the menu reads it. */
 export interface ListedModel {
   model: string;
@@ -121,7 +123,7 @@ export function pickUnavailable(out: ModelsOut | undefined, pick: string | null 
 export async function loadMenuModels(
   call: Call,
   input: Record<string, unknown>,
-  show: (models: MenuModel[], line: string | undefined) => void,
+  show: (models: MenuModel[], line: string | undefined, failed?: boolean) => void,
   alive: () => boolean,
   now: () => number = Date.now,
 ): Promise<void> {
@@ -129,7 +131,7 @@ export async function loadMenuModels(
   try {
     first = (await Promise.resolve(call("engine.models.list", { ...input, refresh: true }))) as ModelsOut | undefined;
   } catch {
-    if (alive()) show([], undefined);
+    if (alive()) show([], undefined, true);
     return;
   }
   if (!alive()) return;
@@ -144,4 +146,46 @@ export async function loadMenuModels(
   } catch {
     /* the saved list stays */
   }
+}
+
+export interface PickModels {
+  /** The engine's rows, with signed-out providers left out. */
+  rows: readonly MenuModel[];
+  /** True once the first answer came back, so a saved id missing from rows is one the engine no longer has. */
+  loaded: boolean;
+}
+
+/**
+ * The engine's one model list for a menu outside the composer (the Add agent view, the agent.toml Form): asked when active turns true, dropped when it turns false.
+ * A provider that is not connected is left out: a signed-out engine is not a choice for a new agent or a saved file.
+ */
+export function usePickModels(call: Call, active: boolean): PickModels {
+  const [state, setState] = useState<PickModels>({ rows: [], loaded: false });
+  const latest = useRef(call);
+  useEffect(() => {
+    latest.current = call;
+  });
+  useEffect(() => {
+    if (!active) {
+      setState({ rows: [], loaded: false });
+      return;
+    }
+    let alive = true;
+    void loadMenuModels(
+      (cap, input) => latest.current(cap, input),
+      {},
+      (rows, _line, failed) => {
+        if (alive)
+          setState({
+            rows: rows.filter((m) => !(m.allowed === false && m.reason === "Not connected")),
+            loaded: failed !== true,
+          });
+      },
+      () => alive,
+    );
+    return () => {
+      alive = false;
+    };
+  }, [active]);
+  return state;
 }

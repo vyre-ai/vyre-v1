@@ -5,6 +5,7 @@
 // The pure contract builders (the capability inputs) live in model.ts, so the hosts and the sheet cannot drift.
 
 import type { CapMap } from "../../../generated/types.ts";
+import type { ModelOption } from "./model.ts";
 
 /** The kinds of resource access.share takes. */
 export type ShareResourceType = CapMap["access.share"]["in"]["resource"]["type"];
@@ -216,8 +217,8 @@ interface CommonProps {
   onAgentSettings?(agentId: string, settings: AgentSettings): void;
   /** Add mode: take an outside agent out of the chat. Shown as an x on its Here now row; the host calls threads.outside_agent.remove. */
   onRemoveHere?(entry: AccessEntry): void;
-  /** The models the New agent view offers. */
-  models?: readonly string[];
+  /** The models the New agent view offers, from the engine list. */
+  models?: readonly ModelOption[];
   link?: LinkInfo;
   /** The most the person can give: levels above it are greyed with "(you do not have this)". Left out: everything. */
   maxLevel?: ShareLevel;
@@ -314,7 +315,12 @@ export const frozenAddSheetProps = {
     outside: [{ id: "out_cc", name: "Claude Code", sub: "On this Mac", kind: "outside" }],
   },
   here: [{ id: "agt_mira", name: "Mira", sub: "Project teammate", kind: "agent" }],
-  models: ["Opus 5.5", "Sonnet 5.5", "Haiku 5.5", "GPT-5 Codex"],
+  models: [
+    { id: "model-opus", title: "Opus 5.5" },
+    { id: "model-sonnet", title: "Sonnet 5.5" },
+    { id: "model-haiku", title: "Haiku 5.5" },
+    { id: "model-codex", title: "GPT-5 Codex" },
+  ],
   link: { command: "claude mcp add --transport http vyre https://northwind.vyre.run/mcp" },
   onClose: () => undefined,
   onPoke: () => undefined,

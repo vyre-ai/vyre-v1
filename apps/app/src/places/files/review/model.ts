@@ -852,18 +852,10 @@ export interface Choice {
   label: string;
 }
 
-export const MODEL_CHOICES: readonly Choice[] = [
-  { id: "claude-opus-4-7", label: "Claude Opus 4.7" },
-  { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5" },
-  { id: "claude-haiku-4-5", label: "Claude Haiku 4.5" },
-  { id: "gpt-5", label: "GPT-5" },
-  { id: "kimi-k2", label: "Kimi K2" },
-];
-
-/** Keys of agent.toml that are a pick from a short list, not free text. A list key (fallback) is a list of one pick. */
+/** Keys of agent.toml that are a pick from a short list, not free text. A list key (fallback) is a list of one pick. The model keys (primary, fallback) ask the engine's list instead (usePickModels). */
 export const TOML_CHOICES: Readonly<Record<string, readonly Choice[]>> = {
-  primary: MODEL_CHOICES,
-  fallback: MODEL_CHOICES,
+  primary: [],
+  fallback: [],
   effort: [
     { id: "light", label: "Light" },
     { id: "balanced", label: "Balanced" },

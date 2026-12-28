@@ -21,11 +21,15 @@ export const CHECKED: ReadonlySet<string> = new Set([
   // proven by Guard: a colleague who may not open the source read the words there
   "goals.update", "goals.report", "projects.stages.set", "notes.update", "email_builder.snippets.save", "notifications.send", "engine.incident.open", "chat.open_tab", "numbers.suggest", "numbers.type",
   "vault.folders.create", "projects.links.link",
+  // the Space AI key account name is read by every member in AI providers
+  "providers.space_key.rename",
   "goals.board.add", "goals.mark_stuck",
   "meetings.schedule",
   "goals.criteria.set",
   // pages of a project, read by everybody who can open it
   "sessions.import_folder",
+  // a step names what the agent works on, and the line that says it is stuck shows those words to the chat's people
+  "engine.steps.keep",
 ]);
 
 // "checks": the action itself refuses words from something that not everyone who will read them may open. "person": what it writes reaches only the person the agent works for, whatever the input.

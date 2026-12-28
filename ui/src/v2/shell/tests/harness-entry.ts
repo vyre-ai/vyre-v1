@@ -110,6 +110,7 @@ window.vyreShell = {
           update: (n) => {
             if (n.view !== undefined) log.push(`update ${name} view=${n.view}`);
             if (n.id !== undefined) log.push(`update ${name} id=${n.id}`);
+            if (n.start !== undefined) log.push(`update ${name} start=${n.start.join(",")}`);
             if (n.ownBox !== undefined) log.push(`update ${name} ownBox=${n.ownBox}`);
           },
           say: (text, files) => {

@@ -7,6 +7,19 @@ export interface Cdp {
   close(): void;
 }
 
+/** A raw DevTools message stream over the pipe, for an agent's own CDP connection. Requests carry a caller's id, which is mapped to a fresh pipe id and back on the answer. */
+export interface CdpTap {
+  /** Send one JSON-RPC request with its own id. False when the pipe or tab tap is closed, or the message is not a request. */
+  send(msg: Record<string, unknown>): boolean;
+  /** See every browser event and every answer to a request sent through this tap. Returns the function that stops it. */
+  onMessage(f: (m: Record<string, unknown>) => void): () => void;
+  /** The pipe closed or the browser exited. Returns the function that stops it. */
+  onClose(f: () => void): () => void;
+  closed(): boolean;
+  /** Stop listening and drop answers still in flight for this tap. */
+  close(): void;
+}
+
 export function connectCdp(url: string, timeoutMs = 10_000): Promise<Cdp> {
   return new Promise<Cdp>((resolve, reject) => {
     const ws = new WebSocket(url);
@@ -114,6 +127,8 @@ export interface CdpPipe {
   closed(): boolean;
   /** Events of the browser target (not of a session), such as Target.targetCreated. */
   onBrowser(event: string, f: (params: Record<string, unknown>) => void): void;
+  /** A raw DevTools stream over this pipe, for one external CDP client; null when the pipe is closed. */
+  tap(): CdpTap | null;
 }
 
 const PIPE_MAX = 256 * 1024 * 1024;
@@ -145,6 +160,21 @@ export function connectPipe(write: NodeJS.WritableStream, read: NodeJS.ReadableS
         pending.delete(id);
       }
   };
+  type TapState = { hooks: Set<(m: Record<string, unknown>) => void>; closeHooks: Set<() => void>; closed: boolean };
+  const taps = new Set<TapState>();
+  const rawPending = new Map<number, { ext: unknown; tap: TapState }>();
+  const deliverTap = (tap: TapState, m: Record<string, unknown>): void => {
+    for (const f of [...tap.hooks]) f(m);
+  };
+  const closeTap = (tap: TapState): void => {
+    if (tap.closed) return;
+    tap.closed = true;
+    taps.delete(tap);
+    for (const [id, r] of rawPending) if (r.tap === tap) rawPending.delete(id);
+    for (const f of [...tap.closeHooks]) f();
+    tap.hooks.clear();
+    tap.closeHooks.clear();
+  };
 
   const send = <T>(session: string, method: string, params: Record<string, unknown> = {}, ms = 30_000): Promise<T> => {
     const id = ++next;
@@ -166,7 +196,7 @@ export function connectPipe(write: NodeJS.WritableStream, read: NodeJS.ReadableS
   let size = 0;
   const onMessage = (text: string): void => {
     let m: {
-      id?: number;
+      id?: unknown;
       result?: unknown;
       error?: { message?: string };
       method?: string;
@@ -179,16 +209,28 @@ export function connectPipe(write: NodeJS.WritableStream, read: NodeJS.ReadableS
       return;
     }
     if (m.id !== undefined) {
-      const w = pending.get(m.id);
-      if (!w) return;
-      pending.delete(m.id);
-      clearTimeout(w.timer);
-      if (m.error) w.fail(new AgentError("bad_input", `the browser refused: ${m.error.message ?? "unknown"}`));
-      else w.ok((m.result ?? {}) as never);
+      if (typeof m.id === "number") {
+        const raw = rawPending.get(m.id);
+        if (raw) {
+          rawPending.delete(m.id);
+          const out: Record<string, unknown> = { ...m, id: raw.ext };
+          deliverTap(raw.tap, out);
+          return;
+        }
+        const w = pending.get(m.id);
+        if (!w) return;
+        pending.delete(m.id);
+        clearTimeout(w.timer);
+        if (m.error) w.fail(new AgentError("bad_input", `the browser refused: ${m.error.message ?? "unknown"}`));
+        else w.ok((m.result ?? {}) as never);
+        return;
+      }
       return;
     }
     if (!m.method) return;
     const session = m.sessionId ?? "";
+    const wire: Record<string, unknown> = { ...m };
+    for (const tap of [...taps]) deliverTap(tap, wire);
     for (const f of handlers.get(session)?.get(m.method) ?? []) f(m.params ?? {});
     // a page that closed or crashed: what its sessions waited for ends now
     if (m.method === "Target.detachedFromTarget" && typeof m.params?.["sessionId"] === "string") {
@@ -217,6 +259,9 @@ export function connectPipe(write: NodeJS.WritableStream, read: NodeJS.ReadableS
   });
   const end = (): void => {
     gone = true;
+    rawPending.clear();
+    for (const tap of [...taps]) closeTap(tap);
+    taps.clear();
     failSession(null, "the browser connection closed");
   };
   read.on("end", end);
@@ -253,5 +298,37 @@ export function connectPipe(write: NodeJS.WritableStream, read: NodeJS.ReadableS
     },
     closed: () => gone,
     onBrowser: (event, f) => on("", event, f),
+    tap() {
+      if (gone) return null;
+      const tap: TapState = { hooks: new Set(), closeHooks: new Set(), closed: false };
+      taps.add(tap);
+      return {
+        send(msg) {
+          if (gone || tap.closed) return false;
+          if (msg["id"] === undefined || typeof msg["method"] !== "string") return false;
+          const id = ++next;
+          rawPending.set(id, { ext: msg["id"], tap });
+          write.write(`${JSON.stringify({ ...msg, id })}\0`);
+          return true;
+        },
+        onMessage(f) {
+          if (tap.closed) return () => undefined;
+          tap.hooks.add(f);
+          return () => tap.hooks.delete(f);
+        },
+        onClose(f) {
+          if (tap.closed) {
+            f();
+            return () => undefined;
+          }
+          tap.closeHooks.add(f);
+          return () => tap.closeHooks.delete(f);
+        },
+        closed: () => gone || tap.closed,
+        close() {
+          closeTap(tap);
+        },
+      };
+    },
   };
 }

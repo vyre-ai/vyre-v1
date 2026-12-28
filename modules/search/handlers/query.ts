@@ -9,6 +9,7 @@ import {
   docOf,
   embed,
   ensure,
+  ftsSeqOf,
   matchText,
   rowsOf,
   scrubHidden,
@@ -19,6 +20,7 @@ import {
 import type { DocRow, Kind, SearchCtx } from "../projections.ts";
 import { agentBound } from "../../../lib/redact.ts";
 import { fieldWords } from "../fields.ts";
+import { WATCHED, indexEventOf, targetsOf } from "../watched.ts";
 
 export interface Hit {
   kind: Kind;
@@ -588,10 +590,45 @@ export function keywordCandidates(ctx: SearchCtx, input: QueryInput, cap: number
   return out.slice(0, cap);
 }
 
+/** How many distinct things watched events after the full text consumer's cursor still point at. 0 when there is no cursor yet or the event log cannot be read: a warning that is not sure stays quiet. */
+async function readingOf(ctx: SearchCtx): Promise<number> {
+  const after = ftsSeqOf(ctx.db);
+  if (after === null) return 0;
+  try {
+    const page = (await ctx.call("events.since", {
+      after,
+      types: Object.keys(WATCHED),
+      limit: 1000,
+    })) as { events?: unknown };
+    const rows = Array.isArray(page.events) ? page.events : [];
+    const seen = new Set<string>();
+    for (const raw of rows) {
+      if (raw === null || typeof raw !== "object") continue;
+      const r = raw as Record<string, unknown>;
+      const subj = r["subject"];
+      const subject = subj !== null && typeof subj === "object" ? (subj as { type?: unknown; id?: unknown }) : null;
+      const payload = r["payload"] !== null && typeof r["payload"] === "object" ? (r["payload"] as Record<string, unknown>) : {};
+      // events.since carries no enc: sealed rows say payload sealed, private agents say payload private
+      if (payload["sealed"] === true || payload["private"] === true) continue;
+      const e = indexEventOf({
+        name: typeof r["type"] === "string" ? r["type"] : "",
+        seq: typeof r["seq"] === "number" ? r["seq"] : 0,
+        payload,
+        ...(typeof subject?.id === "string" && typeof subject.type === "string" ? { subject: `${subject.type}/${subject.id}` } : {}),
+      });
+      for (const t of targetsOf(e)) seen.add(`${t.entity}\u0000${t.id}`);
+    }
+    return seen.size;
+  } catch (e) {
+    ctx.log.warn("search pending count could not be read", { error: e instanceof Error ? e.message : String(e) });
+    return 0;
+  }
+}
+
 export async function query(
   ctx: SearchCtx,
   input: QueryInput,
-): Promise<{ hits: Hit[]; tookMs: number; next?: string; total?: number }> {
+): Promise<{ hits: Hit[]; tookMs: number; next?: string; total?: number; reading?: number }> {
   const t0 = performance.now();
   ensure(ctx.db);
   const limit = input.limit ?? 20;
@@ -660,10 +697,12 @@ export async function query(
   }
   const shown = hits.slice(offset, offset + limit);
   const page = [...shown, ...(await federated(ctx, input, new Map(shown.map((h) => [`${h.kind}:${h.id}`, h]))))];
+  const reading = await readingOf(ctx);
   return {
     hits: page,
     tookMs: Math.max(0, Math.round(performance.now() - t0)),
     ...(more ? { next: String(offset + limit) } : {}),
+    ...(reading > 0 ? { reading } : {}),
   };
 }
 

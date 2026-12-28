@@ -640,6 +640,7 @@ export function stubs(ctx: CallCtx) {
         send: call("computers.chrome.send"),
         send_delete: call("computers.chrome.send_delete"),
         send_pay: call("computers.chrome.send_pay"),
+        size: call("computers.chrome.size"),
         snapshot: call("computers.chrome.snapshot"),
         sources: call("computers.chrome.sources"),
         state: call("computers.chrome.state"),
@@ -1053,6 +1054,9 @@ export function stubs(ctx: CallCtx) {
         used: call("engine.spend.used"),
       },
       step_turn: call("engine.step_turn"),
+      steps: {
+        keep: call("engine.steps.keep"),
+      },
       stop: call("engine.stop"),
       stop_all: call("engine.stop_all"),
       subagent: {
@@ -1090,6 +1094,9 @@ export function stubs(ctx: CallCtx) {
         export: call("engine.use_policy.export"),
       },
       warm: call("engine.warm"),
+      work: {
+        view: call("engine.work.view"),
+      },
     },
     esign: {
       cancel: call("esign.cancel"),
@@ -2563,6 +2570,7 @@ export function stubs(ctx: CallCtx) {
       space_key: {
         get: call("providers.space_key.get"),
         remove: call("providers.space_key.remove"),
+        rename: call("providers.space_key.rename"),
         set: call("providers.space_key.set"),
         use: call("providers.space_key.use"),
       },

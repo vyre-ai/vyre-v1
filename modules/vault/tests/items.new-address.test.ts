@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import * as v from "../handlers/index.ts";
 import * as u from "../handlers/use.ts";
 import * as p from "../handlers/providers.ts";
-import { SECRET, harness, refusedWith } from "../fixtures/harness.ts";
+import { ADMIN, MAYA, SECRET, harness, refusedWith } from "../fixtures/harness.ts";
 import type { Harness } from "../fixtures/harness.ts";
 
 type Json = Record<string, unknown>;
@@ -90,6 +90,102 @@ test("an AI key whose address was changed behind it is not sent, and works again
   await v.itemUpdate(h.ctx, { itemId, fieldsSet: [{ key: "api_key", value: SECRET, secret: true }, { key: "address", value: "https://new.example.org", secret: false }] });
   assert.equal(out(await p.test(h.ctx, { providerId: String(row["id"]) }))["ok"], true);
   assert.equal(out(sent[0])["address"], "https://new.example.org");
+  u.configureVault(null);
+  h.cleanup();
+});
+
+
+test("changing an AI account address on update runs the same address check as adding one", async () => {
+  const h = harness();
+  const made = out(
+    await p.customAdd(h.ctx, {
+      name: "Acme gateway",
+      baseUrl: "https://llm.acme.test/v1",
+      apiKey: SECRET,
+      scope: "mine",
+      idempotencyKey: key(),
+    }),
+  );
+  const itemId = String(out(made.provider).itemId);
+  const setAddr = (address: string) =>
+    v.itemUpdate(h.ctx, {
+      itemId,
+      fieldsSet: [
+        { key: "address", value: address, secret: false },
+        { key: "api_key", value: SECRET, secret: true },
+      ],
+    });
+  assert.match(await refusedWith(setAddr("http://user:pw@llm.acme.test/v1")), /^validation\./);
+  assert.match(await refusedWith(setAddr("http://169.254.169.254/v1")), /^validation\./);
+  await setAddr("https://new.acme.test/v1");
+  const extra = h.rows(`SELECT * FROM vault_provider_extra WHERE "providerId" = ?`, String(out(made.provider).id))[0];
+  assert.equal(extra?.["address"], "https://new.acme.test/v1");
+  h.cleanup();
+});
+
+
+test("an item whose address is edited on a Space that never added an AI account does not touch the account table", async () => {
+  const h = harness();
+  assert.throws(() => h.rows(`SELECT "id" FROM vault_provider`), /no table vault_provider/);
+  const made = out(
+    await v.itemPut(h.ctx, {
+      folderId: await folder(h),
+      name: "Office router",
+      kind: "other",
+      fields: [{ key: "address", value: "https://old.example.test/admin", secret: false }],
+      idempotencyKey: key(),
+    }),
+  );
+  const itemId = String(out(made.item).id);
+  await v.itemUpdate(h.ctx, {
+    itemId,
+    fieldsSet: [{ key: "address", value: "https://new.example.test/admin", secret: false }],
+  });
+  const shown = out(await v.itemReveal(h.ctx, { itemId, fields: ["address"] }));
+  assert.deepEqual(shown["fields"], [{ key: "address", value: "https://new.example.test/admin" }]);
+  assert.throws(() => h.rows(`SELECT "id" FROM vault_provider`), /no table vault_provider/);
+  h.cleanup();
+});
+
+test("the host address guard hears the person making the edit, not the owner of the item", async () => {
+  const h = harness();
+  const made = out(
+    await p.customAdd(h.ctx, {
+      name: "Acme gateway",
+      baseUrl: "https://llm.acme.test/v1",
+      apiKey: SECRET,
+      scope: "shared",
+      folderId: await folder(h),
+      idempotencyKey: key(),
+    }),
+  );
+  const itemId = String(out(made.provider).itemId);
+  assert.equal(h.rows(`SELECT "owner" FROM vault_meta WHERE "id" = ?`, itemId)[0]?.["owner"], MAYA);
+  h.actAs("person", ADMIN);
+  h.grant(ADMIN, itemId, "edit");
+  const callers: string[] = [];
+  u.configureVault({
+    sinks: {},
+    refuse: async ({ address, caller }) => {
+      callers.push(caller);
+      return caller === ADMIN && address.includes("internal.example") ? "That address is not allowed here." : null;
+    },
+  });
+  const edit = () =>
+    v.itemUpdate(h.ctx, {
+      itemId,
+      fieldsSet: [
+        { key: "address", value: "https://internal.example/v1", secret: false },
+        { key: "api_key", value: SECRET, secret: true },
+      ],
+    });
+  assert.match(await refusedWith(edit()), /^validation\./);
+  assert.deepEqual(callers, [ADMIN]);
+  // the owner can still save the same address: the guard is told who is editing
+  h.actAs("person", MAYA);
+  await edit();
+  const extra = h.rows(`SELECT * FROM vault_provider_extra WHERE "providerId" = ?`, String(out(made.provider).id))[0];
+  assert.equal(extra?.["address"], "https://internal.example/v1");
   u.configureVault(null);
   h.cleanup();
 });

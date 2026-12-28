@@ -57,9 +57,9 @@ function endWith(port: BackgroundPort, runId: string, pending: ReturnType<Invoke
 }
 
 /** The model asked to leave it running. The row is made first and names the call (seed.run), so a Stop on it reaches the command. */
-export async function runLeft(port: BackgroundPort, ctx: ToolCtx, t: ToolDef, start: Start): Promise<Ran> {
-  const node = await port.begin(ctx, t).catch(() => null);
-  if (!node) return runMovable(port, ctx, t, start);
+export async function runLeft(port: BackgroundPort, ctx: ToolCtx, t: ToolDef, start: Start, input?: unknown): Promise<Ran> {
+  const node = await port.begin(ctx, t, input).catch(() => null);
+  if (!node) return runMovable(port, ctx, t, start, input);
   noteLeft(node.runId);
   const pending = start({ run: node.runId });
   const finish = (): void => forgetLeft(node.runId);
@@ -79,7 +79,7 @@ export async function runLeft(port: BackgroundPort, ctx: ToolCtx, t: ToolDef, st
 }
 
 /** An ordinary command: waited for to its end, unless a person moves it first. */
-export async function runMovable(port: BackgroundPort, ctx: ToolCtx, t: ToolDef, start: Start): Promise<Ran> {
+export async function runMovable(port: BackgroundPort, ctx: ToolCtx, t: ToolDef, start: Start, input?: unknown): Promise<Ran> {
   // a mark of its own: the commands of one turn share a trace, and a Stop must reach this one only
   const span = randomHex(8);
   const pending = start({ trace: { traceId: ctx.trace?.traceId ?? randomHex(16), spanId: span } });
@@ -92,7 +92,7 @@ export async function runMovable(port: BackgroundPort, ctx: ToolCtx, t: ToolDef,
   let tellMoved!: (runId: string) => void;
   const moved = new Promise<string>((ok) => (tellMoved = ok));
   const begin = async (): Promise<string | null> => {
-    const node = await port.begin(ctx, t).catch(() => null);
+    const node = await port.begin(ctx, t, input).catch(() => null);
     if (!node) return null;
     endWith(port, node.runId, pending);
     if (over) return null; // it ended while its row was made: the agent has its result

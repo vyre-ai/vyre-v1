@@ -21,6 +21,9 @@ import type { ContainerConfig, DockerApi, DockerHttp, DockerResponse } from "../
 import { createTmuxHost, HISTORY_ENV } from "./impl.ts";
 import { createEdgeProvider } from "./edge.ts";
 import type { EdgeProvider } from "./edge.ts";
+import type { BrowserDoorProvider } from "./impl.ts";
+import { createBrowserDoor } from "./browser-door.ts";
+import { browserDoorOn } from "../../lib/browser-door-port.ts";
 import { START_SCRIPT, READ_SCRIPT, STOP_SCRIPT, SWEEP_SCRIPT, parseRead, streamFile } from "./stream-log.ts";
 import { ensureCommand, grantCommand, SQUATTED } from "./asker.ts";
 import type { AskerPlace } from "./asker.ts";
@@ -200,6 +203,8 @@ export interface WorkspaceOptions {
   runner?: boolean;
   /** The key helper's socket on a Vyre server: saved keys are held there while a command uses them (sandbox/src/key-helper). */
   keyHelper?: string;
+  /** A one-use DevTools ticket for the agent's own Space browser, bound to the gateway listener's ws:// address. Omitted: no doorway. */
+  browserCdp?: (a: { agentId: string; wsBase: string }) => Promise<{ ticket: string; address: string; port: number } | null>;
   /**
    * Room on the host (modules/computers/capacity.ts, reached by the daemon as host calls, since this module cannot import that one). `claim` is asked before a container starts: running means start,
    * waiting means do not, and the line is shown as the reason. `release` is told when one stops or is removed. A waiting workspace is started by the daemon when room opens (`ensure`).
@@ -309,6 +314,8 @@ export interface WorkspaceManager {
   edgeClient?(agentId: string): Promise<string | null>;
   /** The key helper's socket, when this server has one (WorkspaceOptions.keyHelper). */
   keyHelper?: string;
+  /** The one-use DevTools ticket for this agent's own Space browser (WorkspaceOptions.browserCdp). */
+  browserCdp?: (a: { agentId: string; wsBase: string }) => Promise<{ ticket: string; address: string; port: number } | null>;
   /** With more than one machine (fleet.ts): the key helper of the machine this agent's workspace is on. */
   keyHelperOf?(agentId: string): Promise<string | undefined>;
   /** The base blocks of the address pools Docker was configured with (`default-address-pools`): empty when Docker answered with none, null when it did not answer. */
@@ -2137,6 +2144,7 @@ export function createWorkspaceManager(o: WorkspaceOptions): WorkspaceManager {
       return poolsOf(dec.decode(r.body));
     },
     ...(o.keyHelper ? { keyHelper: o.keyHelper } : {}),
+    ...(o.browserCdp ? { browserCdp: o.browserCdp } : {}),
     edgeClient: async (agentId) => {
       // behind the runner this process cannot listen on the agent's network; the helper, on the server's own, can
       if (o.runner && !o.keyHelper) return null;
@@ -2634,6 +2642,15 @@ export function createWorkspaceTerminalHost(w: WorkspaceTerminalOptions): Worksp
     };
   }
 
+  /** The DevTools doorway to this agent's own Space browser, for one command: a listener on the workspace network gateway that serves only this workspace's container. */
+  function browserOf(agentId: string): BrowserDoorProvider {
+    return createBrowserDoor({
+      address: () => m.edgeAddress(agentId),
+      client: () => (m.edgeClient ? m.edgeClient(agentId) : Promise.resolve(null)),
+      ticket: async (a) => (m.browserCdp ? m.browserCdp({ agentId, wsBase: a.wsBase }) : null),
+    });
+  }
+
   /** The tmux host of a workspace, or of one person's tmux server in it (a person who uses the shared agent without owning it, asker.ts). */
   function tmuxFor(agentId: string, place?: AskerPlace): TmuxHost {
     const key = place === undefined ? agentId : `${agentId}\u0000${place.person}`;
@@ -2661,6 +2678,7 @@ export function createWorkspaceTerminalHost(w: WorkspaceTerminalOptions): Worksp
         control: control(agentId, place),
         prefix,
         edge: () => edgeOf(agentId),
+        ...(place === undefined ? { browser: () => (browserDoorOn() ? browserOf(agentId) : null) } : {}),
       });
       tmuxHosts.set(key, h);
       // the first use of this workspace in this process: what a run left before a restart is removed before anyone reads (review 12 Nov, 3b); every use waits for it (third look)

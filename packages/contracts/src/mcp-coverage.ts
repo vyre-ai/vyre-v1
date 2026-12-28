@@ -579,6 +579,7 @@ const PROVIDER_CALLS: readonly string[] = [
   "ms.user.send_message",
   "ms.user.start",
   "providers.mark_signin_needed",
+  "providers.space_key.rename",
   "providers.space_key.remove",
   "providers.space_key.use",
   "resend.domains.create",
@@ -649,6 +650,7 @@ const OWN_MODEL =
   "A person's own choice of the model their account pays for with one agent. Only the person makes it; an agent is refused.";
 
 export const NO_TOOL: ReadonlyArray<readonly [RegExp, string]> = [
+  [/^engine\.work\.view$/, "the picture of the work beside a chat, for the person who looks at it: an agent reads its helpers with engine.crew.status and keeps its own list of steps"],
   [
     /^terminal\.key\.allow$/,
     "terminal.run asks this itself when a command of an agent needs a saved key that no rule covers: the person says yes on the card, and the agent has nothing to call",

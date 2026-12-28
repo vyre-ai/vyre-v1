@@ -76,7 +76,13 @@ export default defineManifest({
           recordType: t.opt(id.recordType),
           ...pageIn,
         },
-        out: { hits: t.arr(hit), tookMs: t.int(), ...pageOut },
+        out: {
+          hits: t.arr(hit),
+          tookMs: t.int(),
+          ...pageOut,
+          // things the full text index has not read yet after an import; absent once it is caught up
+          reading: t.opt(t.int({ minimum: 1 })),
+        },
         label: "filter",
         tool: "meta",
         cli: "vyre search",

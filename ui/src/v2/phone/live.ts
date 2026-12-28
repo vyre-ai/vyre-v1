@@ -113,7 +113,7 @@ const askOf = (a: Ask, kind?: string): AskFull => ({
     : {}),
 });
 
-const rowOf = (t: RoomThread): ThreadRow => ({ id: t.id, n: t.name, who: t.faces, ...(t.people ? { people: t.people } : {}), line: t.state, at: t.moved, st: t.status === 'done' ? 'done' : t.status === 'needs' ? 'needsYou' : 'active', q: t.question ?? '', asks: [], live: null, only: null });
+const rowOf = (t: RoomThread): ThreadRow => ({ id: t.id, n: t.name, who: t.faces, ...(t.people ? { people: t.people } : {}), ...(t.lead ? { lead: t.lead } : {}), line: t.state, at: t.moved, st: t.status === 'done' ? 'done' : t.status === 'needs' ? 'needsYou' : 'active', q: t.question ?? '', asks: [], live: null, only: null });
 
 const filesOf = (m: Message): { files?: { name: string; meta: string; id?: string; src?: string }[] } => {
   const files = m.k === 'm' ? (m.blocks ?? []).flatMap((b) => (b.kind === 'file' ? [{ name: b.name, meta: b.meta, ...(b.id ? { id: b.id } : {}), ...(b.src ? { src: b.src } : {}) }] : [])) : [];
@@ -199,7 +199,8 @@ const findOf = (q: string, hits: Hit[]): FindResult => {
     const items = hits.filter((h) => h.kind === k).map((h) => ({ t: h.title, r: h.sub || KIND_WORDS[k]![1], open: h.open ?? { kind: k, id: h.id } }));
     if (items.length) groups.push({ kind: KIND_WORDS[k]![0], items });
   }
-  return { q, groups };
+  const wait = (hits as { reading?: unknown }).reading;
+  return { q, groups, ...(typeof wait === 'number' && Number.isInteger(wait) && wait > 0 ? { reading: wait } : {}) };
 };
 
 /** Sending work back carries a reason; the server asks for one. */

@@ -104,7 +104,7 @@ const failsWith = (reason: string) => (e: unknown) => {
 const READS = ["computers.chrome.tabs", "computers.chrome.wait", "computers.chrome.plan", "computers.screen.move", "computers.screen.scroll", "computers.screen.wait"];
 const ACTS = [
   "computers.chrome.act", "computers.chrome.click", "computers.chrome.type", "computers.chrome.fill", "computers.chrome.open", "computers.chrome.eval", "computers.chrome.eval_net", "computers.chrome.batch",
-  "computers.screen.click", "computers.screen.drag", "computers.screen.type", "computers.screen.key",
+  "computers.chrome.size", "computers.screen.click", "computers.screen.drag", "computers.screen.type", "computers.screen.key",
 ];
 
 // ---- the classification of every act (A)

@@ -31,6 +31,10 @@ RUN set -eu; \
     rm -rf /tmp/gh.tgz "/tmp/gh_${GH_VERSION}_linux_${a}"; \
     gh --version
 
+# playwright-core for the agent's own scripts: they connect to its own Space browser through VYRE_BROWSER_CDP without downloading a browser of their own.
+RUN npm install --global --no-audit --no-fund playwright-core@1.64.1 \
+ && rm -rf /root/.npm
+
 # No setuid or setgid program is left (no-new-privileges stops them at run time; this removes them from the image).
 RUN find / -xdev \( -perm -4000 -o -perm -2000 \) -type f -exec chmod a-s {} +
 
@@ -63,7 +67,8 @@ COPY tmux.conf /etc/tmux.conf
 ENV HOME=/home/agent \
     LANG=en_US.UTF-8 \
     TERM=xterm-256color \
-    NODE_ENV=development
+    NODE_ENV=development \
+    NODE_PATH=/usr/local/lib/node_modules
 
 USER 10001:10001
 WORKDIR /home/agent

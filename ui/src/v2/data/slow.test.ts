@@ -19,7 +19,8 @@ const holding = (slow: string): string => `
       const get = made.get.bind(made);
       made.get = async (q, i) => {
         const what = q === "data.table.rows" ? i.id : q;
-        if (window.__slow === what) await new Promise((r) => { (window.__hold[what] ||= []).push(r); });
+        const waits = window.__slow === "*" ? q === "data.table.rows" : window.__slow === what;
+        if (waits) await new Promise((r) => { (window.__hold[what] ||= []).push(r); });
         return get(q, i);
       };
       provider = made;
@@ -39,6 +40,9 @@ const arrive = (h: Harness, what: string): Promise<unknown> =>
   h.page.evaluate(`(() => { window.__slow = ""; window.__hold[${JSON.stringify(what)}].splice(0).forEach((f) => f()); return new Promise((r) => setTimeout(() => requestAnimationFrame(() => r(0)), 100)); })()`);
 const text = (h: Harness): Promise<string> => h.page.locator(".v2-data").innerText();
 const tabs = (h: Harness): Promise<number> => h.page.locator(".v2-data [data-a=tab]").count();
+const held = (h: Harness, what: string): Promise<unknown> => h.page.waitForFunction(`(window.__hold[${JSON.stringify(what)}] || []).length > 0`);
+const settle = (h: Harness): Promise<unknown> => h.page.evaluate("new Promise((r) => setTimeout(() => requestAnimationFrame(() => r(0)), 100))");
+const release = (h: Harness, what: string): Promise<unknown> => h.page.evaluate(`(window.__hold[${JSON.stringify(what)}] || []).splice(0).forEach((f) => f())`);
 
 test("phone: Back before the first table is there shows the list, and the same table opens when pressed", async () => {
   const h = await start({ view: "table", id: "leads", phone: true }, "leads");
@@ -67,4 +71,50 @@ test("a table pressed before even the list of tables is there is the one that op
   await arrive(h, "data.list");
   await h.ready();
   assert.match(await text(h), /of \d+ leads/);
+});
+
+test("phone: Back told as the tables view alone, then the same table pressed, opens it", async () => {
+  const h = await start({ view: "table", id: "leads", phone: true }, "leads");
+  await go(h, { view: "tables" });
+  await h.ready();
+  assert.match(await text(h), /Leads/, "the list does not wait for the table");
+  await arrive(h, "leads");
+  assert.equal(await tabs(h), 0, "the late table does not take the list's place");
+  await go(h, { id: "leads" });
+  await h.page.locator(".v2-data [data-a=tab]").first().waitFor({ timeout: 5000 });
+  assert.match(await text(h), /of \d+ leads/);
+});
+
+test("phone: Back while a table pressed from the list is still read, then the same table opens when pressed again", async () => {
+  const h = await openSurface(import.meta.dirname, { view: "tables", size: { width: 390, height: 844 } });
+  await h.page.addInitScript(holding("leads"));
+  await h.page.reload();
+  await h.ready();
+  await go(h, { view: "", id: "leads" });
+  await held(h, "leads");
+  await go(h, { view: "", id: "" });
+  await arrive(h, "leads");
+  assert.equal(await tabs(h), 0, "the late table does not take the list's place");
+  await go(h, { view: "", id: "leads" });
+  await h.page.locator(".v2-data [data-a=tab]").first().waitFor({ timeout: 5000 });
+  assert.match(await text(h), /of \d+ leads/);
+});
+
+test("computer: two tables pressed one after the other, the second stays when the first answer comes last", async () => {
+  const h = await openSurface(import.meta.dirname, { view: "table", id: "customers" });
+  await h.page.addInitScript(holding(""));
+  await h.page.reload();
+  await h.ready();
+  await h.page.evaluate(`window.__slow = "*"`);
+  await go(h, { id: "leads" });
+  await held(h, "leads");
+  await go(h, { id: "deals" });
+  await held(h, "deals");
+  await release(h, "deals");
+  await settle(h);
+  assert.match(await text(h), /of \d+ deals/, "the second table is open");
+  await h.page.evaluate(`window.__slow = ""`);
+  await release(h, "leads");
+  await settle(h);
+  assert.match(await text(h), /of \d+ deals/, "the first answer does not take its place");
 });

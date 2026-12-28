@@ -111,6 +111,7 @@ test("codex: a command that ran tests carries its command and its summary lines,
       phase: "result",
       id: "item_3",
       ok: false,
+      mark: "2625126c",
       output: "✖ date is Thursday (2ms)\nℹ pass 1\nℹ fail 1",
     },
   ]);
@@ -146,7 +147,7 @@ test("claude: a tool call shows as activity once, its result as ok, and the answ
     MCP_OK,
     { type: "thinking", text: "Look at the record types." },
     { type: "tool", phase: "call", id: "toolu_01", name: "mcp__vyre__schema_describe" },
-    { type: "tool", phase: "result", id: "toolu_01", ok: true },
+    { type: "tool", phase: "result", id: "toolu_01", ok: true, mark: "5465b825" },
     { type: "text", text: "Found the types." },
     usage(80, 19, { cacheReadTokens: 0, cacheWriteTokens: 0, model: "claude-sonnet-5-5", contextTokens: 60 }),
     { type: "end" },
@@ -159,7 +160,7 @@ test("claude: a tool the MCP server refused arrives as a result that is not ok",
     events.filter((e) => e.type === "tool"),
     [
       { type: "tool", phase: "call", id: "toolu_01", name: "mcp__vyre__schema_describe" },
-      { type: "tool", phase: "result", id: "toolu_01", ok: false },
+      { type: "tool", phase: "result", id: "toolu_01", ok: false, mark: "5465b825" },
     ],
   );
   assert.deepEqual(
@@ -198,7 +199,7 @@ test("codex: reasoning and messages arrive whole, an MCP call is started and fin
   assert.deepEqual(decode("codex-tool", createCodexDecoder()), [
     S1,
     { type: "tool", phase: "call", id: "item_0", name: "vyre.schema_describe" },
-    { type: "tool", phase: "result", id: "item_0", ok: true },
+    { type: "tool", phase: "result", id: "item_0", ok: true, mark: "1a1ade3e" },
     { type: "text", text: "Found the types." },
     usage(2400, 40, { cacheReadTokens: 2000 }),
     { type: "end" },
@@ -207,7 +208,7 @@ test("codex: reasoning and messages arrive whole, an MCP call is started and fin
     decode("codex-tool-denied", createCodexDecoder()).filter((e) => e.type === "tool"),
     [
       { type: "tool", phase: "call", id: "item_0", name: "vyre.schema_describe" },
-      { type: "tool", phase: "result", id: "item_0", ok: false },
+      { type: "tool", phase: "result", id: "item_0", ok: false, mark: "1a1ade3e" },
     ],
   );
 });
@@ -245,7 +246,7 @@ test("grok: the same schema as Claude Code, read by the same decoder", () => {
     decode("grok-tool", adapter.decoder()).filter((e) => e.type === "tool"),
     [
       { type: "tool", phase: "call", id: "toolu_01", name: "mcp__vyre__schema_describe" },
-      { type: "tool", phase: "result", id: "toolu_01", ok: true },
+      { type: "tool", phase: "result", id: "toolu_01", ok: true, mark: "5465b825" },
     ],
   );
 });

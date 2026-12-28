@@ -217,10 +217,10 @@ export function makeClick(h: Host, a: Actions, one: { press(what: string, key: s
         R();
         break;
       case 'connectai':
-        open({ kind: 'sys', id: 'ai' });
+        open({ kind: 'settings', id: 'ai' });
         break;
       case 'share':
-        open({ kind: 'sys', id: 'ai' });
+        open({ kind: 'settings', id: 'ai' });
         break;
       case 'rest': {
         const v = b.dataset['v'] ?? '';

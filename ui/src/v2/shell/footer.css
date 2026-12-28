@@ -136,8 +136,8 @@
 /* In a narrower window the path stays on the top line with its buttons after it: the agent keeps its name, the topic is what is cut. */
 @container roomv (min-width:480.1px) and (max-width:760px){
 .v2-shell .sg-pane:has(.x7-ofchat) .x7-roomv.x7-roomv .v2-room.v2-room .rm-head{height:72px;margin:-16px -20px 0 0;justify-content:flex-end;align-items:center;padding:0 var(--x7-head-r,52px) 14px 0}
-.v2-shell .sg-pane:has(.x7-ofchat) .x7-roomv.x7-roomv .x7-capslot{--x7-btns:100px}
-.v2-shell .sg-pane:has(.x7-ofchat) .x7-roomv.x7-roomv:has(.rm-hud[data-act="pause"]) .x7-capslot{--x7-btns:160px}
+.v2-shell .sg-pane:has(.x7-ofchat) .x7-roomv.x7-roomv .x7-capslot{--x7-btns:130px}
+.v2-shell .sg-pane:has(.x7-ofchat) .x7-roomv.x7-roomv:has(.rm-hud[data-act="pause"]) .x7-capslot{--x7-btns:190px}
 }
 /* A phone has no room for both: the buttons take the line under the path, at the right where they stand on a wide screen. */
 @container roomv (max-width:480px){

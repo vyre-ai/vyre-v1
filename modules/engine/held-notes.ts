@@ -25,6 +25,11 @@ export function bindHeldNotes(d: Db | null, now: () => number = () => 0): void {
   } catch {
     d.run("ALTER TABLE engine_held_notes ADD COLUMN qseq INTEGER"); // the queue row whose turn was given the note; none: still waiting
   }
+  try {
+    d.all("SELECT own_row FROM engine_held_notes WHERE thread_id = ?", "probe");
+  } catch {
+    d.run("ALTER TABLE engine_held_notes ADD COLUMN own_row INTEGER"); // 1: for that one row and no other (noteForRow)
+  }
 }
 // A note is for the turn of the person whose held call or review it answers (lib/agent-asker.ts): another person who writes to the same agent in the same chat must not receive what the first one's held
 // call gave back. A routine's or a watcher's note belongs to nobody and goes to whoever's turn is next.
@@ -43,6 +48,15 @@ export function queueHeldNote(threadId: string, agentId: string, text: string, p
   }
   const k = key(threadId, agentId, person);
   pending.set(k, [...(pending.get(k) ?? []), text].slice(-50));
+}
+
+/** A note for one queued turn only. When that turn is stopped before it begins, or fails, the note goes with it: the person's next message must not be told to do what they stopped. */
+export function noteForRow(threadId: string, agentId: string, text: string, person: string, qseq: number): void {
+  if (!db) return queueHeldNote(threadId, agentId, text, person);
+  db.run(
+    "INSERT INTO engine_held_notes (thread_id, agent_id, person, text, at, qseq, own_row) VALUES (?, ?, ?, ?, ?, ?, 1)",
+    threadId, agentId, person, text, clock(), qseq,
+  );
 }
 
 /** The notes waiting for this agent in this chat for this asker, and the ones for nobody, taken (each is given once). With no asker (the server waking the agent): every note.
@@ -78,7 +92,7 @@ export function takeHeldNotes(threadId: string, agentId: string, asker?: string,
 /** The turn could not be served: its notes wait for the next try, of this row or another. */
 function giveBack(input: TurnInput, notes: readonly string[]): void {
   if (db && input.qseq !== undefined) {
-    db.run("UPDATE engine_held_notes SET qseq = NULL WHERE thread_id = ? AND agent_id = ? AND qseq = ?", input.threadId, input.agent.id, input.qseq);
+    db.run("UPDATE engine_held_notes SET qseq = NULL WHERE thread_id = ? AND agent_id = ? AND qseq = ? AND own_row IS NULL", input.threadId, input.agent.id, input.qseq);
     return;
   }
   for (const n of notes) queueHeldNote(input.threadId, input.agent.id, n, input.asker);

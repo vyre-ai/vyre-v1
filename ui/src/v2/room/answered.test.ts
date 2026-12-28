@@ -125,6 +125,12 @@ test("the phone says the same", async () => {
   assert.ok(got.messages.some((m) => m.t === "Denied: Create an agent"), JSON.stringify(got.messages));
 });
 
+test("an answered request to make a note says what it was, as allowed or denied", async () => {
+  const note = held("notes.create", { title: "Harbor rates" });
+  assert.deepEqual((await open({ ...ALLOWED, asks: note })).lines(), ['Allowed: Create a note, "Harbor rates"']);
+  assert.deepEqual((await open({ ...DENIED, asks: note })).lines(), ['Denied: Create a note, "Harbor rates"']);
+});
+
 test("the name of the thing is on the line, in quotes, and hides nothing", async () => {
   const named = held("agents.create", { name: "Bookkeeper\u202e", role: "Keeps the books" }, "create an agent");
   assert.deepEqual((await open({ ...DENIED, asks: named })).lines(), ['Denied: Create an agent, "Bookkeeper\\u202e"']);

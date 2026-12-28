@@ -1,6 +1,9 @@
 // The engine runtime on a booted daemon (P-L2_23): built the first time a handler or the periodic job runs with the module's database, bound so the control handlers reach it, and told
 // to recover the threads a dead host left mid-turn. Everything it needs from outside arrives through `EngineHostSeam` (host/src/seams/engine.ts): a way to call capabilities as a
 // person, and the opener of real sessions. The turn engine itself stays in agent/src/turn-engine and knows nothing about modules.
+import { keepOn } from "./keep-on.ts";
+import type { KeepOnDeps } from "./keep-on.ts";
+import { waitChat } from "./handlers/wait-ended.ts";
 import { helloOwed } from "./handlers/hello.ts";
 import { HELLO } from "../../agent/src/turn-engine/hello.ts";
 import fs from "node:fs";
@@ -41,7 +44,7 @@ import { dropStopCards, raiseBrakeAsk, unaskedStops } from "./handlers/brake-ask
 import { raiseCheckpointAsk, rememberAsk } from "./handlers/checkpoint.ts";
 import { dueAgain } from "./key-back.ts";
 import { bindHeldNotes } from "./held-notes.ts";
-import { noteNextAnswer, takeBackCards } from "./stop-cards.ts";
+import { noteNextAnswer, takeBackCards, takeBackQuestion } from "./stop-cards.ts";
 import { bindScriptHost } from "./script-host.ts";
 import { activeSubNodes } from "./sub-nodes.ts";
 import { createSpendGate, holdOff } from "./spend-hold.ts";
@@ -247,6 +250,7 @@ interface AccountRow {
   ref: string;
   driver: string;
   kind: "api_key" | "subscription";
+  providerId?: string;
   mine?: boolean;
   base?: string;
   keyless?: boolean;
@@ -463,6 +467,7 @@ export async function resolveOne(
     driver: row.driver,
     provider: providerOfDriver(row.driver),
     kind: row.kind,
+    ...(row.providerId ? { providerId: row.providerId } : {}),
     payer: res.payer,
     reason: res.reason,
     ...(row.mine ? {} : { shared: true }),
@@ -1563,9 +1568,9 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
       onQuestionsLeft: async (turn, blocks) => {
         for (const blockId of blocks) {
           try {
-            await h.call("chat.question.withdraw", { threadId: turn.threadId, blockId }, turn.agentId);
-          } catch {
-            /* it stays in its chat */
+            await takeBackQuestion(h.call, { threadId: turn.threadId, blockId }, turn.asker);
+          } catch (err) {
+            h.log?.("the question of a stopped turn was not taken back", { blockId, error: err instanceof Error ? err.message : String(err) }); // it stays in its chat
           }
         }
       },
@@ -1743,6 +1748,11 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
       if (phase !== "started")
         void done.then(() => {
           if (recording.get(turnId) === done) recording.delete(turnId);
+          // the answer is saved: is a step of what was asked still open? (keep-on.ts)
+          // every caller of ensureRuntime gives its whole context, as the wake above needs too
+          keepOn(keepOnDeps(ctx as EngineCtx, engine, h), turn.threadId).catch((err: unknown) =>
+            h.log?.("open steps could not be looked at after a turn", { threadId: turn.threadId, error: err instanceof Error ? err.message : String(err) }),
+          );
         });
     };
     // the chats waiting for a computer, so the line is said once per wait and the right ones start when a computer links
@@ -1835,7 +1845,11 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
       // a stopped turn's card goes back, so a yes pressed after Stop does nothing
       if (ev.type === "turn.cancelled" && ev.heldTaskId !== undefined) {
         const taskId = ev.heldTaskId;
-        void h.call("tasks.withdraw", { taskId, note: "Stopped before it was answered." }).catch((err: unknown) =>
+        // a turn that waits for the answer to its question waits on the question itself: that goes back in its chat, for the person who pressed Stop
+        const back = taskId.startsWith("blk_")
+          ? takeBackQuestion(h.call, { threadId: ev.threadId, blockId: taskId }, ev.stoppedBy?.id.startsWith("usr_") ? ev.stoppedBy.id : (ev.asker ?? ""))
+          : h.call("tasks.withdraw", { taskId, note: "Stopped before it was answered." });
+        void back.catch((err: unknown) =>
           h.log?.("the card of a stopped turn was not taken back", { taskId, error: err instanceof Error ? err.message : String(err) }),
         );
       }
@@ -2278,6 +2292,15 @@ async function shutOut(h: EngineHostSeam, q: { threadId: string; asker: string; 
 /** Said in the chat, and on the turn, when work does not go on because its person is not in the chat any more. */
 export const ASKER_OUT = "The agent did not go on, because the person who asked for this can no longer open this chat.";
 
+/** Says that line in the chat when its person can not open it any more. True when it was said. */
+export const tellShutOut =
+  (h: EngineHostSeam) =>
+  async (threadId: string, person: string): Promise<boolean> => {
+    if (h.readsChat?.([person], { type: "thread", id: threadId }) !== false) return false;
+    await h.call("chat.rule_line", { threadId, body: ASKER_OUT });
+    return true;
+  };
+
 type MovedBy = { id: string; kind: string; actingFor?: string };
 
 /** The person answered an Unblock (the task is done): wake the agent that had no account, in the same thread. */
@@ -2316,3 +2339,13 @@ export async function wakeAfterUnblock(ctx: EngineCtx, taskId: string, by?: Move
 }
 
 bindRuntimeApi({ engineHost, completerOf, ensureRuntime });
+
+/** What keep-on.ts needs of this host. */
+export const keepOnDeps = (ctx: EngineCtx, engine: TurnEngine, host: EngineHostSeam): KeepOnDeps => ({
+  ctx,
+  engine,
+  call: (cap, input, as) => host.call(cap, input, as),
+  chat: { ...waitChat(host, (threadId, person) => openAs(ctx, threadId, person)), tellShutOut: tellShutOut(host) },
+  ...(host.postAs ? { postAs: host.postAs } : {}),
+  ...(host.log ? { log: host.log } : {}),
+});

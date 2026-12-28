@@ -204,7 +204,9 @@ export function createKeyPort(deps: KeyPortDeps): ModelPort {
           status: res.status,
           code: c.code,
           message:
-            plainRefusal(res.status, text, { pictures: req.messages.some((m) => m.role === "user" && (m.images?.length ?? 0) > 0) }) ??
+            plainRefusal(res.status, text, {
+              pictures: req.messages.some((m) => (m.role === "user" || m.role === "tool") && (m.images?.length ?? 0) > 0),
+            }) ??
             `The provider answered ${res.status}: ${text.slice(0, 200)}`,
           ...(after !== undefined ? { retryAfterMs: after } : {}),
         };

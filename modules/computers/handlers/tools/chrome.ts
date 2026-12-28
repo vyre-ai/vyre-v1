@@ -18,7 +18,7 @@ import { cardDigest } from "../../../../lib/chrome-card-digest.ts";
 import type { CompCtx } from "../../projections.ts";
 import { MY_CHROME, pageOf, call, clip, defined, keepShot, prepare, run, shape, siteOf, whereOf } from "./common.ts";
 import { turnMessageAgeMs } from "./my-chrome-ask.ts";
-import { guarded, openAbout, specFor } from "./guard.ts";
+import { guarded, openAbout, sizeAbout, specFor } from "./guard.ts";
 import type { ToolAnswer, ToolArgs, ToolSpec } from "./common.ts";
 
 interface Base {
@@ -46,12 +46,16 @@ export async function snapshot(ctx: CompCtx, input: Base & { selector?: string; 
   return shape(ctx, "chrome_snapshot", out, { url: "s", title: "s", tree: "s", truncated: "b" });
 }
 
-export async function screenshot(ctx: CompCtx, input: Base & { ref?: string; fullPage?: boolean }) {
+export async function screenshot(ctx: CompCtx, input: Base & { ref?: string; fullPage?: boolean; fromPx?: number }) {
   const spec: ToolSpec = { name: "chrome_screenshot", caption: null };
+  // a picture of one element (with a ref) is that element's own rectangle: fromPx only moves the start of a whole-page picture
+  const fromPx = input.fullPage === true && input.ref === undefined && typeof input.fromPx === "number" ? input.fromPx : undefined;
   const r = await prepare(ctx, whereOf(input), spec);
   if (!r) raise(ctx, "validation.bad_input", "The computer is asleep.");
-  const out = await call(ctx, r, spec, defined({ tabId: input.tabId, ref: input.ref, fullPage: input.fullPage }));
-  const kept = await keepShot(ctx, r.computer, "chrome_screenshot", out);
+  const out = await call(ctx, r, spec, defined({ tabId: input.tabId, ref: input.ref, fullPage: input.fullPage, fromPx }));
+  const kept = await keepShot(ctx, r.computer, "chrome_screenshot", out, {
+    ...(fromPx !== undefined ? { fromPx } : {}),
+  });
   // the first answer after the browser was reopened says so (browserStep) and so does the first call in a person's own profile; a picture scaled to fit says so too
   const notes = [typeof out["note"] === "string" ? out["note"] : "", kept.note ?? ""].filter((x) => x !== "").join(" ");
   const { note: _scaled, ...shot } = kept; // the page size and scale stay in the answer
@@ -419,6 +423,43 @@ export async function tabs(
   return got;
 }
 
+
+export async function size(
+  ctx: CompCtx,
+  input: Base & { width?: number; height?: number; zoom?: number; reset?: boolean },
+) {
+  const validate = (): void => {
+    const given = [input.width, input.height, input.zoom].filter((v) => v !== undefined).length;
+    if (input.reset === true && given > 0)
+      raise(ctx, "validation.bad_input", "To reset, leave out width, height and zoom.");
+    if (input.reset !== true && given === 0)
+      raise(ctx, "validation.bad_input", "Give a width, a height, or a zoom, or reset to go back.");
+    const check = (name: string, v: number | undefined, lo: number, hi: number): void => {
+      if (v === undefined) return;
+      if (!Number.isInteger(v)) raise(ctx, "validation.bad_input", `${name} must be a whole number.`);
+      if (v < lo || v > hi) raise(ctx, "validation.bad_input", `Use ${name} from ${lo} to ${hi}.`);
+    };
+    check("width", input.width, 200, 4000);
+    check("height", input.height, 200, 4000);
+    check("zoom", input.zoom, 25, 500);
+  };
+  const out = await guarded(
+    ctx,
+    input,
+    "chrome_size",
+    defined({
+      tabId: input.tabId,
+      width: input.width,
+      height: input.height,
+      zoom: input.zoom,
+      reset: input.reset,
+    }),
+    sizeAbout(),
+    validate,
+  );
+  return shape(ctx, "chrome_size", out, { width: "n", height: "n", zoom: "n" });
+}
+
 export async function wait(ctx: CompCtx, input: Base & { until: string; value?: string; timeoutMs?: number }) {
   if ((input.until === "text" || input.until === "selector") && !input.value)
     raise(ctx, "validation.bad_input", `Say which ${input.until} to wait for.`);
@@ -575,6 +616,7 @@ const BATCHABLE: Readonly<Record<string, StepFn>> = {
   fill,
   open,
   tabs,
+  size,
   wait,
   screenshot,
   console: consoleMessages,

@@ -9,6 +9,7 @@ import type {
   StreamDecoder,
   Usage,
   WireRequest,
+  ImagePart,
 } from "./types.ts";
 
 /** Gemini takes an OpenAPI subset: no $schema, additionalProperties, or $ref. Anything it cannot read is dropped, never rewritten. */
@@ -41,20 +42,29 @@ function wireContents(req: CallRequest): unknown[] {
     if (last && last.role === role) last.parts.push(part);
     else out.push({ role, parts: [part] });
   };
+  let toolImages: ImagePart[] = [];
+  const flushToolImages = (): void => {
+    for (const i of toolImages) push("user", { inlineData: { mimeType: i.mediaType, data: i.data } });
+    toolImages = [];
+  };
   for (const m of req.messages) {
     if (m.role === "user") {
+      flushToolImages();
       for (const i of m.images ?? []) push("user", { inlineData: { mimeType: i.mediaType, data: i.data } });
       push("user", { text: m.text });
-    } else if (m.role === "tool")
+    } else if (m.role === "tool") {
       push("user", {
         functionResponse: { name: m.name, response: m.ok ? { result: m.content } : { error: m.content } },
       });
-    else {
+      if (m.images && m.images.length > 0) toolImages.push(...m.images);
+    } else {
+      flushToolImages();
       if (m.text) push("model", { text: m.text });
       for (const c of m.calls) push("model", { functionCall: { name: c.name, args: c.input ?? {} } });
       if (!m.text && m.calls.length === 0) push("model", { text: "(no reply)" });
     }
   }
+  flushToolImages();
   if (req.operator) push("user", { text: operatorBlock(req.operator, req.operatorTag) });
   return out;
 }

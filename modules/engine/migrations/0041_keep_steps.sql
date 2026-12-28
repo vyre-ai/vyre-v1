@@ -1,0 +1,2 @@
+-- The open steps an agent keeps for one person in one chat, whole, as it last wrote them. qseq is the queue row it wrote them in, told_base the request whose stop was already said in the chat.
+CREATE TABLE IF NOT EXISTS engine_keep (thread_id TEXT NOT NULL, agent_id TEXT NOT NULL, person TEXT NOT NULL, steps TEXT NOT NULL, qseq INTEGER NOT NULL, at INTEGER NOT NULL, told_base INTEGER, PRIMARY KEY (thread_id, agent_id, person));

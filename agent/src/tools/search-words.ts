@@ -94,4 +94,11 @@ export const SEARCH_WORDS: Readonly<Record<string, string>> = {
   settings_set: "dark light mode theme look switch preference",
   connections_create: "hook software talks integrate link service",
   vault_items_list: "password wifi login where secret code",
+  // browser (Vyre for Chrome): the whole set shares "browser" so one search brings open, look, click, type, script and size
+  chrome_open: "browser web website site url link visit navigate go page internet",
+  chrome_screenshot: "browser look see capture picture image view screenshot page",
+  chrome_click: "browser press tap button link element mouse page",
+  chrome_type: "browser enter text field input write fill form page typing",
+  chrome_eval: "browser script javascript evaluate eval expression execute run js code page",
+  chrome_size: "browser window size resize zoom viewport phone mobile width height dimensions page",
 };

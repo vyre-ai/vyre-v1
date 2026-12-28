@@ -6,6 +6,10 @@ import { ifShut, isShut } from "../provider/shut.ts";
 import type { SurfaceCtx } from "../surface.ts";
 import type { Crew, Running } from "./queries.ts";
 import type { Under } from "./under.ts";
+import type { WorkTruth } from "./work-truth.ts";
+import { truthOf } from "./work-truth.ts";
+import { lostOnTheWay } from "../provider/lost.ts";
+import type { DataError } from "../provider/types.ts";
 
 export const POLL_MS = 4000;
 /** How often the open chat says it is on screen. */
@@ -20,6 +24,10 @@ export interface Heard {
   view(v: unknown): void;
   crew(c: Crew | null): void;
   running(all: Running[]): void;
+  /** what the log says about the work of the chat (engine.work.view) */
+  work?(w: WorkTruth | null): void;
+  /** true when the server could not be reached: nothing here is known to be running */
+  away?(v: boolean): void;
   /** something is working here: the helpers are asked for again at each tick */
   busy(): boolean;
   threads(v: unknown[]): void;
@@ -32,8 +40,45 @@ export interface Heard {
 export function watchThread(ctx: SurfaceCtx, list: { name: string; input: unknown }, id: string, ok: () => boolean, h: Heard): (() => void)[] {
   // these stand before the stream: it can hand over what it kept, an end too, before it returns
   let stopped = false;
+  // the work is read from the log; a read that never arrives, or a stream that falls, means the server is not there now
+  let away = false;
+  const noteAway = (v: boolean): void => {
+    if (away === v) return;
+    away = v;
+    h.away?.(v);
+  };
+  const readWork = (): Promise<void> =>
+    h.guest
+      ? Promise.resolve()
+      : ctx.data.get("room.work", { thread: id }).then(
+          (w) => {
+            if (stopped || !ok()) return;
+            noteAway(false);
+            h.work?.(truthOf(w));
+          },
+          (e: unknown) => {
+            if (!stopped && ok() && lostOnTheWay(e as DataError)) noteAway(true);
+          },
+        );
   const readRunning = (): Promise<void> => (h.guest ? Promise.resolve() : ctx.data.get("room.running", { thread: id }).then((r) => void (!stopped && ok() && h.running((r ?? []) as Running[])), () => undefined));
-  const stream = ctx.data.stream("session.turns", { thread: id }, { frame: (f) => { if (!ok()) return; h.frame(f); if ((f as { type?: string } | null)?.type === "end") void readRunning(); }, state: () => undefined });
+  const stream = ctx.data.stream("session.turns", { thread: id }, {
+    frame: (f) => {
+      if (!ok()) return;
+      h.frame(f);
+      if ((f as { type?: string } | null)?.type === "end") {
+        void readRunning();
+        void readWork();
+      }
+    },
+    state: (st) => {
+      if (stopped || !ok()) return;
+      if (st === "reconnecting") noteAway(true);
+      else if (st === "open" && away) {
+        noteAway(false);
+        void readWork();
+      }
+    },
+  });
   // somebody is shown as writing: the reply can end without this page being told, so that is asked again at each tick
   let writing = false;
   const live = (v: unknown): void => {
@@ -51,6 +96,7 @@ export function watchThread(ctx: SurfaceCtx, list: { name: string; input: unknow
   let cancel = (): void => undefined;
   let looked = false;
   void readRunning();
+  void readWork();
   const refused = (e: unknown): void =>
     ifShut(e, () => ctx.data.get("room.thread", { thread: id }), () => {
       if (!stopped && ok()) h.shut();
@@ -59,7 +105,7 @@ export function watchThread(ctx: SurfaceCtx, list: { name: string; input: unknow
     cancel = ctx.later(POLL_MS, () => {
       if (stopped || !ok()) return;
       if (looked && ctx.data.follows) {
-        if (h.busy()) void Promise.all([readCrew(), readRunning()]);
+        if (h.busy()) void Promise.all([readCrew(), readRunning(), readWork()]);
         if (writing) void ctx.data.get("room.live", { thread: id, replies: true }).then((l) => !stopped && ok() && l && live(l), refused);
         tick();
         return;
@@ -69,7 +115,7 @@ export function watchThread(ctx: SurfaceCtx, list: { name: string; input: unknow
         if (stopped || !ok()) return;
         if (v) h.view(v);
         if (l) live(l);
-        if (h.busy()) void Promise.all([readCrew(), readRunning()]);
+        if (h.busy()) void Promise.all([readCrew(), readRunning(), readWork()]);
         tick();
       });
     });
@@ -80,6 +126,17 @@ export function watchThread(ctx: SurfaceCtx, list: { name: string; input: unknow
     () => stream.close(),
     ctx.data.watch("room.live", { thread: id, replies: true }, (v) => ok() && live(v)),
     ...(h.guest ? [] : [ctx.data.watch("room.crew", { thread: id }, crew)]),
+    ...(h.guest
+      ? []
+      : [
+          ctx.data.watch("room.work", { thread: id }, (v) => {
+            if (!ok()) return;
+            const w = truthOf(v);
+            if (!w) return;
+            noteAway(false);
+            h.work?.(w);
+          }),
+        ]),
     ctx.data.watch("room.thread", { thread: id }, (v) => ok() && (isShut(v) ? h.shut() : h.view(v))),
     ctx.data.watch(list.name, list.input, (v) => ok() && Array.isArray(v) && h.threads(v)),
     () => {

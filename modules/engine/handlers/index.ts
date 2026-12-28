@@ -1,3 +1,4 @@
+import { stepsKeep } from "../keep-on.ts";
 import { myModelGet, myModelSet } from "./my-model.ts";
 import { liveTurns } from "./bridge.ts";
 import { helpersChangeModel, helpersStatus, helpersStopAll } from "./helpers.ts";
@@ -57,6 +58,7 @@ import { pauseAll, raiseLimit, recordUsage, resumeAll, setLimits, spendGet, usag
 import { agentGate } from "./spend-gate.ts";
 import { limitsOf } from "./spend-scopes.ts";
 import { timeConvert } from "./time-convert.ts";
+import { workView } from "./work-view.ts";
 import { hello } from "./hello.ts";
 
 export const handlers = {
@@ -77,6 +79,7 @@ export const handlers = {
   "engine.live_turns": liveTurns,
   "engine.helpers.status": inTheChat("view", helpersStatus),
   "engine.crew.status": inTheChat("view", crewStatus),
+  "engine.work.view": workView,
   "engine.round.get": inTheChat("view", roundGet),
   "engine.rewind.points": inTheChat("view", rewindPoints),
   "engine.rewind.to": inTheChat("use", rewind),
@@ -126,6 +129,7 @@ export const handlers = {
   "engine.crew.list": inTheChat("view", crewList),
   "engine.crew.workspace": inTheChat("view", crewWorkspace),
   "engine.crew.wait": inTheChat("use", crewWait),
+  "engine.steps.keep": inTheChat("use", stepsKeep),
   "engine.crew.message": inTheJobsChat(crewMessage),
   "engine.crew.stop": inTheJobsChat(crewStop),
   "engine.crew.merge": inTheJobsChat(crewMerge),

@@ -73,6 +73,7 @@ const FOR_READERS = [
   "engine.turn.of_message",
   "engine.turns.list",
   "engine.usage.get",
+  "engine.work.view",
 ];
 /** Another part of Vyre makes these after a check of its own (whoever runs a workflow stops its step). */
 const FOR_INSIDE_CALLS = ["engine.set_mode", "engine.stop", "engine.stop_all"];

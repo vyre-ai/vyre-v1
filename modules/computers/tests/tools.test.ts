@@ -482,6 +482,18 @@ test("a batch runs its steps in order against one computer and stops at the firs
   bindHost(null);
 });
 
+test("a batch runs chrome_size and passes the size back", async () => {
+  const w = await world();
+  const out = await tool["computers.chrome.batch"]!(w.agent().ctx, {
+    steps: [{ tool: "chrome_size", args: { width: 390, height: 844 } }],
+  });
+  const rows = (out.results as Array<{ tool: string; ok: boolean; result?: unknown }>).map((r) => [r.tool, r.ok, r.result]);
+  assert.deepEqual(rows, [["size", true, { width: 390, height: 844, zoom: 100 }]]);
+  assert.equal(w.d.calls[0]?.tool, "chrome_size");
+  assert.deepEqual(w.d.calls[0]?.args, { width: 390, height: 844 });
+  bindHost(null);
+});
+
 test("a batch cannot do what its parts could not do alone: send, api, eval, stop, resume and a nested batch are refused before anything runs", async () => {
   const w = await world();
   const agent = w.agent();

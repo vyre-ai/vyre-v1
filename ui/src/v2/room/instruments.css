@@ -1,0 +1,28 @@
+/* The four instruments beside a chat and their pages (instruments.ts). Colours from tokens.css only. */
+.v2-room .in-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(148px, 1fr)); gap: 10px; }
+.v2-room .in-tile { display: flex; flex-direction: column; height: 126px; min-width: 0; padding: 12px 14px 13px; border: 1px solid var(--line); border-radius: 18px; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.v2-room .in-tile:hover { border-color: var(--ink3); }
+.v2-room .in-name { margin-bottom: auto; font-size: 13px; color: var(--ink3); }
+.v2-room .in-num { font-size: 23px; font-weight: 600; letter-spacing: -.03em; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.v2-room .in-num small { margin-left: 4px; font-size: 12px; font-weight: 400; letter-spacing: 0; color: var(--ink3); }
+.v2-room .in-list { display: grid; grid-template-columns: minmax(0, 1fr) auto; row-gap: 4px; column-gap: 8px; margin-top: 6px; font-size: 13px; color: var(--ink2); font-variant-numeric: tabular-nums; }
+.v2-room .in-of { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v2-room .in-bar { display: block; grid-column: 1 / -1; height: 4px; margin-top: 2px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.v2-room .in-tile > .in-bar { margin-top: 9px; }
+.v2-room .in-bar i { display: block; width: var(--in-pct); height: 100%; border-radius: 4px; background: var(--ink); }
+.v2-room .in-bar i.in-hot { background: var(--amber); }
+.v2-room .in-val.in-hot { color: var(--amber); }
+.v2-room .in-spark { display: block; width: 100%; margin-bottom: 4px; }
+.v2-room .in-spark .in-area { fill: var(--line); stroke: none; }
+.v2-room .in-spark .in-line { fill: none; stroke: var(--ink2); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.v2-room .in-page { display: flex; flex-direction: column; gap: 12px; }
+.v2-room .in-head { display: flex; align-items: center; gap: 8px; }
+.v2-room .in-head h2 { margin: 0; font-size: 18px; }
+.v2-room .in-back { width: 34px; height: 34px; border: 0; border-radius: var(--r-10); background: none; font: inherit; font-size: 20px; color: var(--ink2); cursor: pointer; }
+.v2-room .in-back:hover { background: var(--hover); }
+.v2-room .in-card { padding: 16px 18px 18px; border: 1px solid var(--line); border-radius: 18px; }
+.v2-room .in-card h3 { margin: 0 0 8px; font-size: 15px; font-weight: 600; }
+.v2-room .in-card p { margin: 3px 0 8px; font-size: 14px; color: var(--ink2); }
+.v2-room .in-bigs { display: flex; flex-wrap: wrap; gap: 16px 28px; margin-bottom: 8px; }
+.v2-room .in-bigs .in-num { display: block; font-size: 28px; }
+.v2-room .in-under { display: block; font-size: 13px; color: var(--ink3); }

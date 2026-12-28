@@ -35,7 +35,16 @@ function wireMessages(req: CallRequest): unknown[] {
       pendingResults.push({
         type: "tool_result",
         tool_use_id: m.callId,
-        content: m.content,
+        content:
+          m.images && m.images.length > 0
+            ? [
+                { type: "text", text: m.content },
+                ...m.images.map((i) => ({
+                  type: "image",
+                  source: { type: "base64", media_type: i.mediaType, data: i.data },
+                })),
+              ]
+            : m.content,
         ...(m.ok ? {} : { is_error: true }),
       });
       continue;

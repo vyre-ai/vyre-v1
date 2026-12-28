@@ -8,6 +8,7 @@
 //                   worked and <program>-tool-denied.jsonl when the MCP server refused it
 //   authfail, maxturns, mcpfail   replay the matching failure stream
 //   slow [ms]       waits, then replays text (a turn that takes a while)
+//   command <ms>    (claude only) runs a command of its own that says nothing for that long, then replays text
 //   hang            starts, says nothing more, never ends
 //   die             writes to stderr and exits 3 with no result
 //   bg <ms> <ms>... [noself] [lag <ms>] [tail <ms>]  (claude only) launches one background helper per number, each finishing that many ms later (task_started now, task_progress half way, task_notification at the end), says "I am waiting"
@@ -482,6 +483,12 @@ async function run(prompt) {
       break; // a turn that reads a mid-turn message at a step boundary and answers it inside the same turn
     case "slow":
       await sleep(Number(words[1] ?? 400));
+      replay("text");
+      break;
+    case "command": // the engine runs a command of its own that says nothing until it ends
+      out(JSON.stringify({ type: "assistant", message: { role: "assistant", content: [{ type: "tool_use", id: "tu_long", name: "Bash", input: { command: "build" } }] } }));
+      await sleep(Number(words[1] ?? 400));
+      out(JSON.stringify({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "tu_long", content: "built" }] } }));
       replay("text");
       break;
     case "hang":

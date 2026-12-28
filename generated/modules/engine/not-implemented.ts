@@ -96,6 +96,7 @@ export const handlers: Handlers<HandlerCtx> = {
   "engine.spend.resume_all": async (ctx) => { throw new VyreErr(notImplemented("engine.spend.resume_all", ctx.trace)); },
   "engine.spend.used": async (ctx) => { throw new VyreErr(notImplemented("engine.spend.used", ctx.trace)); },
   "engine.step_turn": async (ctx) => { throw new VyreErr(notImplemented("engine.step_turn", ctx.trace)); },
+  "engine.steps.keep": async (ctx) => { throw new VyreErr(notImplemented("engine.steps.keep", ctx.trace)); },
   "engine.stop": async (ctx) => { throw new VyreErr(notImplemented("engine.stop", ctx.trace)); },
   "engine.stop_all": async (ctx) => { throw new VyreErr(notImplemented("engine.stop_all", ctx.trace)); },
   "engine.subagent.stop": async (ctx) => { throw new VyreErr(notImplemented("engine.subagent.stop", ctx.trace)); },
@@ -121,4 +122,5 @@ export const handlers: Handlers<HandlerCtx> = {
   "engine.usage.query": async (ctx) => { throw new VyreErr(notImplemented("engine.usage.query", ctx.trace)); },
   "engine.use_policy.export": async (ctx) => { throw new VyreErr(notImplemented("engine.use_policy.export", ctx.trace)); },
   "engine.warm": async (ctx) => { throw new VyreErr(notImplemented("engine.warm", ctx.trace)); },
+  "engine.work.view": async (ctx) => { throw new VyreErr(notImplemented("engine.work.view", ctx.trace)); },
 };

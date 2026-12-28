@@ -268,7 +268,9 @@ export async function loadScreen(v: string, env: Env): Promise<void> {
     const name = (x: Thread, shown?: string): Thread => {
       if (x.thread.n && x.project.n !== x.project.id) return x;
       const project = x.project.n === x.project.id ? title || (pid === 'c' ? '' : 'Project') : x.project.n;
-      return { ...x, project: { ...x.project, n: project }, thread: { ...x.thread, n: x.thread.n || shown || row?.n || '', who: x.thread.who.length ? x.thread.who : (row?.who ?? []), ...(row?.people ? { people: row.people } : {}) } };
+      // a chat whose row is not read yet still says its project, never the generic Chat
+      const named = x.thread.n || shown || row?.n || (pid !== 'c' && project !== 'Project' ? project : '');
+      return { ...x, project: { ...x.project, n: project }, thread: { ...x.thread, n: named, who: x.thread.who.length ? x.thread.who : (row?.who ?? []), ...(row?.people ? { people: row.people } : {}) } };
     };
     D.thread = name((await ctx.data.get('phone.thread', { id })) as Thread);
     // the chat is on screen: say so, and open what an agent opens "here" from now on (as the computer's chat does)

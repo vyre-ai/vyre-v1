@@ -43,7 +43,17 @@ export type Msg =
       images?: ImagePart[];
     }
   | { role: "assistant"; text: string; calls: ToolCall[] }
-  | { role: "tool"; callId: string; name: string; content: string; ok: boolean };
+  | {
+      role: "tool";
+      callId: string;
+      name: string;
+      content: string;
+      ok: boolean;
+      /** File ids of pictures this result carries (a screenshot, a picture read from Files): kept in the log as ids, never bytes. */
+      pictures?: string[];
+      /** The pictures above, read for this send only (agent/src/engine/rows.ts withImages). */
+      images?: ImagePart[];
+    };
 
 /** A picture as a provider takes it inline: its type and its bytes in base64. */
 export interface ImagePart {

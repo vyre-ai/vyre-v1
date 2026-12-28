@@ -27,6 +27,7 @@ The trees of agent work that ran in a chat or in a helper's own thread, newest f
 type In = {
   threadId: string;
   active?: boolean;
+  kind?: "turn" | "subagent" | "helper" | "crew" | "handoff" | "ask" | "routine" | "wait" | "watcher" | "terminal" | "job" | "mcp" | "other";
   limit?: number;
 };
 ```
@@ -43,6 +44,8 @@ type Out = {
       startedAt: number;
       endedAt?: number;
       full: boolean;
+      name?: string;
+      whoId?: string;
     }>;
 };
 ```
@@ -61,6 +64,7 @@ type Out = {
   "name": "example",
   "input": {
     "active": true,
+    "kind": "turn",
     "limit": 1,
     "threadId": "thr_a1b2c3"
   },
@@ -70,10 +74,12 @@ type Out = {
         "endedAt": 1760000000000,
         "full": true,
         "kind": "turn",
+        "name": "example",
         "rootRun": "run_a1b2c3",
         "runId": "run_a1b2c3",
         "startedAt": 1760000000000,
-        "status": "queued"
+        "status": "queued",
+        "whoId": "example"
       }
     ]
   }

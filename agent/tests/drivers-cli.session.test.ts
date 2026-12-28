@@ -238,6 +238,17 @@ test("a process that goes quiet is cut off after the idle time with engine.timeo
   await session.close();
 });
 
+test("a command that runs long and says nothing is not taken for a hang, and one that never ends is cut off later", async () => {
+  const session = await claude(newSpy(), { idleMs: 200, toolIdleMs: 20_000 }).open(specOf());
+  const events = await collect(session.send(turnOf("command 700")));
+  assert.equal(events.at(-1)?.type, "done");
+  await session.close();
+  const stuck = await claude(newSpy(), { idleMs: 200, toolIdleMs: 500 }).open(specOf());
+  const cut = await collect(stuck.send(turnOf("command 60000")));
+  assert.deepEqual(cut.at(-1), { type: "error", code: "engine.timeout", message: "The engine stopped answering." });
+  await stuck.close();
+});
+
 test("a process that never says anything is ended at the first-token deadline, before the idle limit, and logged", async () => {
   const spy = newSpy();
   const seen: Array<{ provider: string; waitedMs: number }> = [];

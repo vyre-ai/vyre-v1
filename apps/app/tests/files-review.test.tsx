@@ -734,7 +734,10 @@ test("Form view: the keys of each table as Row lines, a switch for true and fals
     has(out, 'data-testid="row-toml:4"') && has(tag(out, "toml-select:4"), 'aria-haspopup="menu"'),
     "primary is a dropdown",
   );
-  assert.ok(has(text(out), "Claude Sonnet 5.5") && has(text(out), "Claude Haiku 4.5"), "model ids read as names");
+  assert.ok(
+    has(text(out), "claude-sonnet-5-5") && has(text(out), "claude-haiku-4-5"),
+    "before the engine's list arrives a saved model reads as its id",
+  );
   assert.ok(has(out, 'data-testid="toml-field:6"'), "a number stays a text box");
   assert.ok(has(text(out), "Daily budget") && has(text(out), "Ask before send"), "keys read as words");
   const sw = out.match(/<[^>]*role="switch"[^>]*>/);
@@ -1410,8 +1413,8 @@ test("agent.toml form: the groups in the prototype's order, a Row per key, Ident
   );
   for (const label of [
     "Status: Active",
-    "Primary: Claude Sonnet 5.5",
-    "Fallback: Claude Haiku 4.5",
+    "Primary: claude-sonnet-5-5",
+    "Fallback: claude-haiku-4-5",
     "Effort: Balanced",
     "Mode: Whoever asks",
     "Scheduled runs pay as: The owner",

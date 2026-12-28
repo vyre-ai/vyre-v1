@@ -88,8 +88,12 @@ function picturesIn(wire: KeyWire, body: any): Array<{ type: string; bytes: numb
   const bytes = (b64: string): number[] => [...Buffer.from(b64, "base64")];
   if (wire === "anthropic")
     for (const m of body.messages)
-      for (const c of Array.isArray(m.content) ? m.content : [])
+      for (const c of Array.isArray(m.content) ? m.content : []) {
         if (c.type === "image") out.push({ type: c.source.media_type, bytes: bytes(c.source.data) });
+        if (c.type === "tool_result" && Array.isArray(c.content))
+          for (const b of c.content)
+            if (b.type === "image") out.push({ type: b.source.media_type, bytes: bytes(b.source.data) });
+      }
   if (wire === "openai")
     for (const m of body.messages)
       for (const c of Array.isArray(m.content) ? m.content : [])
@@ -388,4 +392,271 @@ test("a refusal is read as about pictures only when the request carried them, an
   assert.match(await refusal('{"error":{"type":"request_too_large","message":"Request exceeds the maximum size"}}', [ASK], 413), /were too large/);
   // and a model that cannot see still says so
   assert.match(await refusal('{"error":{"message":"This model does not support image input."}}', [ASK]), /turned the pictures away: it cannot see them/);
+});
+
+
+test("a picture a tool returns reaches the model as its own bytes, on every key port, and the log keeps only the file id", async () => {
+  const look: FakeStep = {
+    calls: [{ id: "call_1", name: "records_list", input: {} }],
+    inputTokens: 1800,
+    outputTokens: 5,
+  };
+  const shot = { mediaType: "image/png", data: B64 };
+  for (const p of PORTS) {
+    const store = createMemoryStore();
+    const first = open(p.adapter, p.model, (_r, n) => keyWire(p.wire, n === 0 ? look : ANSWER), {
+      store,
+      images: { fil_shot1: shot },
+    });
+    for await (const e of first.session.send(turnInput(p.model, [msg(1, "dana", "Look at the page.")]))) {
+      if (e.type === "tool_wait")
+        first.session.sendToolResult("call_1", {
+          ok: true,
+          content: { data: { fileId: "fil_shot1", width: 640, height: 4096 }, pictures: ["fil_shot1"] },
+        });
+    }
+    assert.equal(first.requests.length, 2, p.wire);
+    assert.deepEqual(first.reads, ["fil_shot1"], p.wire);
+    assert.deepEqual(picturesIn(p.wire, first.requests[1]?.body), [{ type: "image/png", bytes: [...PNG] }], p.wire);
+    const body = JSON.stringify(first.requests[1]?.body);
+    assert.ok(!body.includes("\"pictures\""), `${p.wire}: the marker is not sent to the model`);
+    assert.ok(body.includes("fil_shot1"), `${p.wire}: the file id stays in the answer the model reads`);
+    assert.ok(!body.includes(UNSEEN_PAGE_LINE), `${p.wire}: no unseen line when the picture was sent`);
+    const row = JSON.stringify([...store.rows.values()]);
+    assert.ok(row.includes("fil_shot1"), p.wire);
+    assert.ok(!row.includes(B64), `${p.wire}: no bytes in the log`);
+    // after a restart the result row still carries the picture, read again from its id
+    const second = open(p.adapter, p.model, () => keyWire(p.wire, ANSWER), { store, images: { fil_shot1: shot } });
+    await run(second.session, p.model, [
+      msg(1, "dana", "Look at the page."),
+      msg(2, "intake", "A chart.", "agent"),
+      msg(3, "dana", "What was on it?"),
+    ]);
+    assert.deepEqual(second.reads, ["fil_shot1"], `${p.wire}: read again after a restart`);
+    assert.deepEqual(picturesIn(p.wire, second.requests[0]?.body), [{ type: "image/png", bytes: [...PNG] }], p.wire);
+  }
+});
+
+test("a picture a tool returns is not read or sent for a model that cannot see pictures", async () => {
+  const look: FakeStep = {
+    calls: [{ id: "call_1", name: "records_list", input: {} }],
+    inputTokens: 1800,
+    outputTokens: 5,
+  };
+  const { session, requests, reads } = open(local, "m-1", (_r, n) => keyWire("openai", n === 0 ? look : ANSWER), {
+    images: { fil_shot1: { mediaType: "image/png", data: B64 } },
+  });
+  for await (const e of session.send(turnInput("m-1", [msg(1, "dana", "Look at the page.")]))) {
+    if (e.type === "tool_wait")
+      session.sendToolResult("call_1", {
+        ok: true,
+        content: { data: { fileId: "fil_shot1", width: 640, height: 4096 }, pictures: ["fil_shot1"] },
+      });
+  }
+  assert.deepEqual(reads, []);
+  assert.deepEqual(picturesIn("openai", requests[1]?.body), []);
+  assert.ok(JSON.stringify(requests[1]?.body).includes("fil_shot1"));
+});
+
+const UNSEEN_PAGE_LINE = "You have not seen this page. Say so, or look another way.";
+
+test("a tool picture that cannot be given to the model says in plain words that the page was not seen", async () => {
+  const look: FakeStep = {
+    calls: [{ id: "call_1", name: "records_list", input: {} }],
+    inputTokens: 1800,
+    outputTokens: 5,
+  };
+  const sendShot = async (
+    host: ReturnType<typeof open>,
+    model: string,
+  ): Promise<void> => {
+    for await (const e of host.session.send(turnInput(model, [msg(1, "dana", "Look at the page.")]))) {
+      if (e.type === "tool_wait")
+        host.session.sendToolResult("call_1", {
+          ok: true,
+          content: { data: { fileId: "fil_shot1", width: 640, height: 4096 }, pictures: ["fil_shot1"] },
+        });
+    }
+  };
+  // a model that takes no pictures
+  const blind = open(local, "m-1", (_r, n) => keyWire("openai", n === 0 ? look : ANSWER), {
+    images: { fil_shot1: { mediaType: "image/png", data: B64 } },
+  });
+  await sendShot(blind, "m-1");
+  assert.deepEqual(blind.reads, []);
+  assert.equal(blind.requests.length, 2, "blind: the turn went on after the tool");
+  assert.ok(JSON.stringify(blind.requests[1]?.body).includes(UNSEEN_PAGE_LINE), "blind: the tool says the page was not seen");
+  // a picture that failed to load on a model that takes pictures
+  for (const p of PORTS) {
+    const failed = open(p.adapter, p.model, (_r, n) => keyWire(p.wire, n === 0 ? look : ANSWER), { images: {} });
+    await sendShot(failed, p.model);
+    assert.deepEqual(failed.reads, ["fil_shot1"], p.wire);
+    assert.deepEqual(picturesIn(p.wire, failed.requests[1]?.body), [], p.wire);
+    assert.ok(JSON.stringify(failed.requests[1]?.body).includes(UNSEEN_PAGE_LINE), `${p.wire}: the tool says the page was not seen`);
+  }
+});
+
+test(`a tool picture dropped only because the request is full keeps its line and gets no unseen line`, async () => {
+  const count = MAX_IMAGES + 1;
+  const ids = Array.from({ length: count }, (_, i) => `fil_shot_${i + 1}`);
+  const images = Object.fromEntries(ids.map((id) => [id, { mediaType: "image/png", data: B64 }]));
+  const step = (n: number): FakeStep => ({
+    calls: [{ id: `call_${n + 1}`, name: "records_list", input: { page: n + 1 } }],
+    inputTokens: 100,
+    outputTokens: 2,
+  });
+  const { session, requests } = open(anthropic, MODELS.anthropic, (_r, n) => keyWire("anthropic", n < count ? step(n) : ANSWER), {
+    images,
+  });
+  let sent = 0;
+  for await (const e of session.send(turnInput(MODELS.anthropic, [msg(1, "dana", "Look at the pages.")]))) {
+    if (e.type === "tool_wait") {
+      sent += 1;
+      const id = ids[sent - 1]!;
+      session.sendToolResult(`call_${sent}`, { ok: true, content: { data: { fileId: id }, pictures: [id] } });
+    }
+  }
+  assert.equal(sent, count);
+  const last = requests.at(-1);
+  assert.ok(last);
+  assert.equal(picturesIn("anthropic", last.body).length, MAX_IMAGES);
+  const body = JSON.stringify(last.body);
+  assert.ok(body.includes(ids[0]!), "the oldest result still names its file");
+  assert.ok(!body.includes(UNSEEN_PAGE_LINE), "the oldest picture was seen in an earlier step: no unseen line");
+});
+
+test("a batch of tool pictures over the limit says the oldest page was not seen", async () => {
+  const sendBatch = async (ids: readonly string[], images: Record<string, ImagePart | null>) => {
+    const calls = ids.map((id, i) => ({ id: `call_${i + 1}`, name: "records_list", input: { page: i + 1 } }));
+    const batch: FakeStep = { calls, inputTokens: 100, outputTokens: 2 };
+    const host = open(anthropic, MODELS.anthropic, (_r, n) => keyWire("anthropic", n === 0 ? batch : ANSWER), { images });
+    for await (const e of host.session.send(turnInput(MODELS.anthropic, [msg(1, "dana", "Look at the pages.")]))) {
+      if (e.type === "tool_wait")
+        ids.forEach((id, i) => host.session.sendToolResult(`call_${i + 1}`, { ok: true, content: { data: { fileId: id }, pictures: [id] } }));
+    }
+    return host;
+  };
+  const unseenCount = (body: unknown): number => JSON.stringify(body).split(UNSEEN_PAGE_LINE).length - 1;
+  const shot = (id: string): ImagePart => ({ mediaType: "image/png", data: B64 });
+  const many = Array.from({ length: MAX_IMAGES + 1 }, (_, i) => `fil_shot_${i + 1}`);
+  // 21 results in one step: the oldest is over the 20-picture limit and was never sent
+  const overCount = await sendBatch(many, Object.fromEntries(many.map((id) => [id, shot(id)])));
+  assert.equal(overCount.requests.length, 2);
+  assert.equal(picturesIn("anthropic", overCount.requests[1]?.body).length, MAX_IMAGES);
+  assert.equal(unseenCount(overCount.requests[1]?.body), 1, "count limit: only the oldest says the page was not seen");
+  assert.ok(JSON.stringify(overCount.requests[1]?.body).includes(many[0]!), "the oldest still names its file");
+  // the dropped oldest could not be read at all: still says so
+  const missing = await sendBatch(many, Object.fromEntries(many.slice(1).map((id) => [id, shot(id)])));
+  assert.equal(unseenCount(missing.requests[1]?.body), 1, "unreadable oldest: the oldest says the page was not seen");
+  // two results over the 12 MB budget in one step: the older one was never sent
+  const big = Math.floor(IMAGE_BUDGET_BASE64 * 0.6);
+  const two = ["fil_big_1", "fil_big_2"];
+  const overBytes = await sendBatch(two, {
+    fil_big_1: { mediaType: "image/png", data: "A".repeat(big) },
+    fil_big_2: { mediaType: "image/png", data: "A".repeat(big) },
+  });
+  assert.equal(picturesIn("anthropic", overBytes.requests[1]?.body).length, 1);
+  assert.equal(unseenCount(overBytes.requests[1]?.body), 1, "budget limit: only the older says the page was not seen");
+  assert.ok(JSON.stringify(overBytes.requests[1]?.body).includes(two[0]!), "the older still names its file");
+});
+
+test("a tool picture bigger than the whole request budget says the page was not seen", async () => {
+  const look: FakeStep = {
+    calls: [{ id: "call_1", name: "records_list", input: {} }],
+    inputTokens: 100,
+    outputTokens: 2,
+  };
+  const { session, requests } = open(anthropic, MODELS.anthropic, (_r, n) => keyWire("anthropic", n === 0 ? look : ANSWER), {
+    images: { fil_big: { mediaType: "image/png", data: "A".repeat(IMAGE_BUDGET_BASE64 + 1) } },
+  });
+  for await (const e of session.send(turnInput(MODELS.anthropic, [msg(1, "dana", "Look at the page.")]))) {
+    if (e.type === "tool_wait")
+      session.sendToolResult("call_1", { ok: true, content: { data: { fileId: "fil_big" }, pictures: ["fil_big"] } });
+  }
+  assert.equal(requests.length, 2);
+  assert.deepEqual(picturesIn("anthropic", requests[1]?.body), []);
+  assert.ok(JSON.stringify(requests[1]?.body).includes(UNSEEN_PAGE_LINE));
+});
+
+test("a tool result with several pictures says the page was not seen when any one of them was left out", async () => {
+  const shot = (): ImagePart => ({ mediaType: "image/png", data: B64 });
+  const unseenCount = (body: unknown): number => JSON.stringify(body).split(UNSEEN_PAGE_LINE).length - 1;
+  const stepWith = (ids: readonly string[]): FakeStep => ({
+    calls: ids.map((_, i) => ({ id: `call_${i + 1}`, name: "records_list", input: { page: i + 1 } })),
+    inputTokens: 100,
+    outputTokens: 2,
+  });
+  // one step: the first call's result carries `pictures`; the optional newer calls each carry one of their own
+  const sendGroup = async (
+    pictures: readonly string[],
+    images: Record<string, ImagePart | null>,
+    newer: readonly string[] = [],
+  ) => {
+    const batch = stepWith(["pair", ...newer]);
+    const host = open(anthropic, MODELS.anthropic, (_r, n) => keyWire("anthropic", n === 0 ? batch : ANSWER), { images });
+    for await (const e of host.session.send(turnInput(MODELS.anthropic, [msg(1, "dana", "Look at the pages.")]))) {
+      if (e.type !== "tool_wait") continue;
+      host.session.sendToolResult("call_1", { ok: true, content: { data: { results: {} }, pictures } });
+      newer.forEach((id, i) => host.session.sendToolResult(`call_${i + 2}`, { ok: true, content: { data: { fileId: id }, pictures: [id] } }));
+    }
+    return host;
+  };
+
+  // two pictures in one result over the 12 MB budget: the first is shown, the second was never sent
+  const big = Math.floor(IMAGE_BUDGET_BASE64 * 0.6);
+  const overBudget = await sendGroup(
+    ["fil_big_a", "fil_big_b"],
+    { fil_big_a: { mediaType: "image/png", data: "A".repeat(big) }, fil_big_b: { mediaType: "image/png", data: "A".repeat(big) } },
+  );
+  assert.equal(overBudget.requests.length, 2);
+  assert.equal(picturesIn("anthropic", overBudget.requests[1]?.body).length, 1);
+  assert.equal(unseenCount(overBudget.requests[1]?.body), 1, "over budget: the result says a picture was not seen");
+
+  // two pictures in one result and the second cannot be read: the first is shown, the result says so
+  const unreadable = await sendGroup(["fil_a", "fil_b"], { fil_a: shot(), fil_b: null });
+  assert.equal(unreadable.requests.length, 2);
+  assert.equal(picturesIn("anthropic", unreadable.requests[1]?.body).length, 1);
+  assert.equal(unseenCount(unreadable.requests[1]?.body), 1, "unreadable second: the result says a picture was not seen");
+
+  // one picture slot left when the two-picture result is read: the first is shown, the second was never sent
+  const newer = Array.from({ length: MAX_IMAGES - 1 }, (_, i) => `fil_new_${i + 1}`);
+  const all = [...newer, "fil_pair_a", "fil_pair_b"];
+  const oneSlot = await sendGroup(
+    ["fil_pair_a", "fil_pair_b"],
+    Object.fromEntries(all.map((id) => [id, shot()])),
+    newer,
+  );
+  assert.equal(oneSlot.requests.length, 2);
+  assert.equal(picturesIn("anthropic", oneSlot.requests[1]?.body).length, MAX_IMAGES);
+  assert.equal(unseenCount(oneSlot.requests[1]?.body), 1, "one slot left: the older result says a picture was not seen");
+
+  // both pictures attach: no unseen line now, and the result stays quiet after newer pictures push it out
+  const next = Array.from({ length: MAX_IMAGES }, (_, i) => `fil_next_${i + 1}`);
+  const bothIds = ["fil_pair_a", "fil_pair_b", ...next];
+  const both = open(
+    anthropic,
+    MODELS.anthropic,
+    (_r, n) =>
+      keyWire(
+        "anthropic",
+        n === 0 ? stepWith(["pair"]) : n === 1 ? stepWith(next) : ANSWER,
+      ),
+    { images: Object.fromEntries(bothIds.map((id) => [id, shot()])) },
+  );
+  let waits = 0;
+  for await (const e of both.session.send(turnInput(MODELS.anthropic, [msg(1, "dana", "Look at the pages.")]))) {
+    if (e.type !== "tool_wait") continue;
+    waits += 1;
+    if (waits === 1)
+      both.session.sendToolResult("call_1", { ok: true, content: { data: { results: {} }, pictures: ["fil_pair_a", "fil_pair_b"] } });
+    else
+      next.forEach((id, i) =>
+        both.session.sendToolResult(`call_${i + 1}`, { ok: true, content: { data: { fileId: id }, pictures: [id] } }),
+      );
+  }
+  assert.equal(both.requests.length, 3);
+  assert.equal(picturesIn("anthropic", both.requests[1]?.body).length, 2);
+  assert.ok(!JSON.stringify(both.requests[1]?.body).includes(UNSEEN_PAGE_LINE), "both pictures attached: no unseen line");
+  assert.equal(picturesIn("anthropic", both.requests[2]?.body).length, MAX_IMAGES);
+  assert.equal(unseenCount(both.requests[2]?.body), 0, "both pictures were seen earlier: the pushed-out result stays quiet");
 });

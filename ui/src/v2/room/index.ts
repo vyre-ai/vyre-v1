@@ -8,11 +8,14 @@ import { picksAWord } from '../keys.ts';
 import { onRightClick } from "../../Menu/right-click.ts";
 import { createRoom } from "./room.ts";
 import { putSecrets } from "./needs.ts";
+import { readGate } from "./read-gate.ts";
 import type { Surface, SurfaceCtx } from "../surface.ts";
 import { face as drawFace, faceStack as drawStack } from "../faces/index.ts";
 import { materialize } from "./vnode.ts";
 import { createMarks } from "./mark.ts";
 import { morph } from "../morph.ts";
+import { holdFlight } from "./flight.ts";
+import { sideOpen, sidePanel, underChat } from "./work-side.ts";
 import { holdFold } from "./fold.ts";
 import { holdFollow, keepTime } from "./dock.ts";
 import { fitMenu, focusMenu, menuPress } from "./ai-menu.ts";
@@ -30,6 +33,8 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
   el.appendChild(root);
 
   let shownThread: string | null = null;
+  /** The work beside the chat is being opened or closed: only the side and its rows change, not the whole chat. */
+  let fastSide = false;
   /** The chat whose box was last given the cursor: once per chat opened. */
   let aimed = "";
   /** what the window was last told about who this chat is with */
@@ -61,6 +66,7 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     if (at.top < box.top + 8 || at.bottom > box.bottom - 8) sc.scrollTop += at.top - box.top - box.height / 2;
   };
 
+  const gate = readGate(root, () => ctx.now());
   let shownSpot: object | null = null;
   /** Marks the message the chat was opened at, and brings it into view once: from then on the reader is left where they are. */
   const lightSpot = (): void => {
@@ -93,13 +99,78 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     lastTop = sc.scrollTop;
   };
 
+  let pinToken = 0;
+  /** Holds the newest message at the bottom on every frame while the side changes the chat's width, not only once it ends. */
+  const pinDuring = (sc: HTMLElement): void => {
+    const view = doc.defaultView;
+    if (!view) return;
+    const token = ++pinToken;
+    let frames = 0;
+    const pin = (): void => {
+      if (token !== pinToken || !sc.isConnected) return;
+      if (follow) {
+        if (sc.scrollHeight - sc.scrollTop - sc.clientHeight > 0.5) sc.scrollTop = sc.scrollHeight;
+        lastTop = sc.scrollTop;
+      }
+      const moving = sc.getAnimations().some((a) => a instanceof CSSTransition && a.transitionProperty === "margin-right" && a.playState !== "finished" && a.playState !== "idle");
+      frames++;
+      if (moving || frames < 2) view.requestAnimationFrame(pin);
+    };
+    view.requestAnimationFrame(pin);
+  };
+
   /** Faces come from the shared faces module, never from text in the tree. */
   const drawFaces = (el: HTMLElement, d: Exclude<Draw, Own>): void => {
     if (d.kind === "face") drawFace(el, d.id, d.size, { ...(d.name ? { name: d.name } : {}), ...(d.state ? { state: d.state } : {}) });
     else drawStack(el, d.ids, d.size, d.names ? { names: d.names } : {});
   };
 
+  /** Opens or closes the side without drawing the chat again: a chat of thousands of messages must answer at once. */
+  const drawSide = (): void => {
+    const thread = room.state.view?.thread.id ?? "";
+    const fly = holdFlight(root, thread);
+    const sc = root.querySelector<HTMLElement>("#rm-scroll");
+    const top = sc?.scrollTop ?? 0;
+    const atEnd = sc ? sc.scrollHeight - sc.scrollTop - sc.clientHeight < 2 : false;
+    const open = sideOpen(room.state);
+    const rm = root.querySelector<HTMLElement>(".rm");
+    const wasOpen = rm ? rm.classList.contains("has-work") : false;
+    if (rm) rm.classList.toggle("has-work", open);
+    const btn = root.querySelector<HTMLElement>('[data-act="work-side"]');
+    if (btn) btn.setAttribute("aria-pressed", String(open));
+    const oldSide = root.querySelector<HTMLElement>(".rm > .wr-side");
+    const nextSide = sidePanel(room.state);
+    const sideEl = nextSide ? materialize(doc, nextSide, drawFaces) : null;
+    if (oldSide && sideEl) oldSide.replaceWith(sideEl);
+    else if (oldSide) oldSide.remove();
+    else if (sideEl && rm) rm.appendChild(sideEl);
+    const conv = root.querySelector<HTMLElement>(".rm-conv");
+    if (conv) {
+      const oldWr = Array.from(conv.children).find((c): c is HTMLElement => c instanceof HTMLElement && c.classList.contains("wr")) ?? null;
+      const wr = underChat(room.state);
+      const wrEl = wr ? materialize(doc, wr, drawFaces) : null;
+      if (oldWr && wrEl) oldWr.replaceWith(wrEl);
+      else if (oldWr) oldWr.remove();
+      else if (wrEl) conv.appendChild(wrEl);
+    }
+    if (sc) {
+      sc.scrollTop = atEnd ? sc.scrollHeight : top;
+      follow = atEnd;
+      lastTop = sc.scrollTop;
+      if (wasOpen !== open) {
+        if (atEnd) pinDuring(sc);
+        else pinToken++;
+      }
+    }
+    fly();
+  };
+
   const paint = (): void => {
+    if (fastSide) {
+      fastSide = false;
+      drawSide();
+      return;
+    }
     const active = doc.activeElement as HTMLElement | null;
     const keep = active && root.contains(active) ? active.id : "";
     const sel = active instanceof HTMLTextAreaElement || active instanceof HTMLInputElement ? [active.selectionStart, active.selectionEnd] : null;
@@ -114,6 +185,7 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     next.appendChild(materialize(doc, room.tree(), drawFaces));
     const settle = holdFold(root);
     const stayAtEnd = holdFollow(root);
+    const fly = holdFlight(root, room.state.view?.thread.id ?? "");
     morph(root, next);
     const colour = chatColour(room.state);
     const agent = room.state.head?.solo ? room.state.composer?.lead ?? "" : "";
@@ -129,6 +201,8 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     stayAtEnd();
     settle(); // before the reader is placed: the end of the chat counts the held height
     putSecrets(root, room.state);
+    gate.check();
+    fly(); // last: the rows are where the reader will see them
 
     const field = root.querySelector<HTMLTextAreaElement>("#rm-field");
     // a value that is already right is left alone: setting it again would move the cursor and break a half-typed character
@@ -239,7 +313,11 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
         if ((e as MouseEvent).detail === 0) room.talk.press();
       } else if (b.dataset["act"] === "copy-code") copyCode(b, ctx);
       else if (b.dataset["act"] === "copyctx") void room.copyContext(b);
-      else void room.act(b.dataset["act"] ?? "", { ...b.dataset } as Record<string, string>);
+      else if (b.dataset["act"] === "work-side" || b.dataset["act"] === "work-close") {
+        fastSide = true;
+        void room.act(b.dataset["act"] ?? "", { ...b.dataset } as Record<string, string>);
+        fastSide = false;
+      } else void room.act(b.dataset["act"] ?? "", { ...b.dataset } as Record<string, string>);
       if (b.dataset["act"] === "askopen") showOpened();
       return;
     }
@@ -382,6 +460,7 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     },
     unmount() {
       ro?.disconnect();
+      gate.stop();
       offTime();
       away.abort();
       marks.clear();

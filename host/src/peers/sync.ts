@@ -114,7 +114,7 @@ export type CreateCells = (
  *  holds: copied, another computer's engine would take a turn that is already running here (a chat message itself travels; the turn it started stays where it was sent). The access store's
  *  cursor (access_local_cursor) is a sequence number of this computer's own log: copied, it made the other computer skip its own access events at or below it. */
 const LOCAL =
-  /^(host_|health_|logs_|sync_|search_|access_local_|network_(phone|endpoint|config|command|result|dns|cert|peer_request|peer_self|peer_conflict|peer_invite|peer_blob_seen)|engine_(thread_queue|thread_lease|waits|crew_job|crew_wait|capture_state))/;
+  /^(host_|health_|logs_|sync_|search_|access_local_|network_(phone|endpoint|config|command|result|dns|cert|peer_request|peer_self|peer_conflict|peer_invite|peer_blob_seen)|engine_(thread_queue|thread_lease|waits|crew_job|crew_wait|keep|capture_state))/;
 export const denyModules = (t: string): boolean => LOCAL.test(t);
 export const DENY_COLUMNS: Readonly<Record<string, readonly string[]>> = { network_peer: ["last_seen_at"] };
 

@@ -1,4 +1,4 @@
-// Who works under a chat: faces and one line above the box, a press opens that helper chat, Stop ends them.
+// Who works under a chat: a row for each helper; a press opens its chat, its own Stop ends it, and the box's Stop ends them all.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createSampleData } from "./sample.ts";
@@ -34,33 +34,56 @@ async function withCrew(crew: Crew | null) {
   return { ...booted, acted };
 }
 
-test("with nothing running under a chat there is no line", async () => {
+const stops = (v: VNode): VNode[] => findAll(v, (n) => n.act === "stop");
+
+test("with nothing running under a chat there are no helper rows and no Stop on the box", async () => {
   const { room } = await withCrew(null);
-  assert.equal(q(room, "rm-crew").length, 0);
+  assert.equal(q(room, "wr-item").length, 0);
+  assert.equal(stops(room.tree()).length, 0);
 });
 
-test("who works is one line with their faces and how far they are", async () => {
+test("each helper is a row called Helper with what it does under it, and no line above them", async () => {
   const { room } = await withCrew(CREW);
-  const line = q(room, "rm-crew")[0] as VNode;
-  assert.match(textOf(line), /2 helpers working, 1 of 4 done, 1 needs you/);
-  const faces = findAll(line, (v) => v.act === "thread");
-  assert.deepEqual(faces.map((f) => f.data?.["id"]), ["h1", "h2"], "a helper with its own chat can be opened; one without cannot");
-  assert.equal(faces[0]?.attrs?.["aria-label"], "Read the contracts: Reading Harbor.pdf");
-  assert.equal(faces[1]?.attrs?.["aria-label"], "Check the prices: needs you");
+  assert.equal(q(room, "rm-crew").length, 0);
+  assert.deepEqual(q(room, "wr-name").map(textOf), ["Helper", "Helper", "Helper"]);
+  assert.deepEqual(q(room, "wr-what").map(textOf), ["Reading Harbor.pdf", "Needs you", "Search the web"]);
 });
 
-test("pressing a face opens that helper chat", async () => {
+test("an agent asked in to help keeps its own name", async () => {
+  const { room } = await withCrew({ ...CREW, members: [{ id: "t1", agent: "otto", title: "Otto", state: "working", step: "Checking the prices", chat: true, mate: true }] });
+  assert.deepEqual(q(room, "wr-name").map(textOf), ["Otto"]);
+});
+
+test("a helper with a chat of its own is stopped from its row", async () => {
+  const sample = createSampleData();
+  const acted: unknown[] = [];
+  const data: SurfaceCtx["data"] = { ...sample.data, get: async (name, i) => (name === "room.crew" ? CREW : sample.data.get(name, i)), act: async (a, i) => (a === "room.stop" ? (acted.push(i), { ok: true }) : sample.data.act(a, i)) };
+  const { room } = await boot({ data });
+  await settle();
+  await room.act("row-unfold", { id: "h1" });
+  const stop = findAll(room.tree(), (v) => v.act === "work-stop" && !!v.cls?.includes("wr-act"))[0] as VNode;
+  await room.act("work-stop", stop.data as Record<string, string>);
+  assert.deepEqual(acted, [{ thread: "h1" }]);
+});
+
+test("an unfolded helper row opens that helper chat; one without a chat offers none", async () => {
   const { room, opened } = await withCrew(CREW);
+  await room.act("row-unfold", { id: "s1" });
+  assert.equal(findAll(room.tree(), (v) => v.act === "thread" && !!v.cls?.includes("wr-act")).length, 0);
+  await room.act("row-unfold", { id: "h1" });
+  const open = findAll(room.tree(), (v) => v.act === "thread" && !!v.cls?.includes("wr-act"));
+  assert.deepEqual(open.map((v) => [textOf(v), v.data?.["id"]]), [["Open its chat", "h1"]]);
   await room.act("thread", { id: "h1" });
   assert.deepEqual(opened, [{ kind: "chat", id: "h1" }]);
 });
 
-test("Stop ends the helpers of this chat and the line goes", async () => {
+test("the box's Stop stays while only helpers work, and ends them", async () => {
   const { room, acted } = await withCrew(CREW);
-  await room.act("crew-stop");
+  assert.equal(stops(room.tree()).length, 1);
+  await room.act("stop");
   await settle();
   assert.deepEqual(acted, [{ a: "room.crew.stop", i: { thread: "v3" } }]);
-  assert.equal(q(room, "rm-crew").length, 0);
+  assert.equal(q(room, "wr-item").length, 0);
 });
 
 test("Stop pressed and the chat changed at once: the old chat's helpers never show in the new one", async () => {
@@ -74,12 +97,12 @@ test("Stop pressed and the chat changed at once: the old chat's helpers never sh
   };
   const { room } = await boot({ data });
   await settle();
-  assert.equal(q(room, "rm-crew").length, 1);
-  const stopping = room.act("crew-stop");
+  assert.equal(q(room, "wr-item").length, 3);
+  const stopping = room.act("stop");
   await room.act("thread", { id: "replies" });
   await settle();
   release();
   await stopping;
   await settle();
-  assert.equal(q(room, "rm-crew").length, 0);
+  assert.equal(q(room, "wr-item").length, 0);
 });

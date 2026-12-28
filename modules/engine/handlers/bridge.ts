@@ -772,6 +772,19 @@ export function createBridge(o: BridgeOptions): Bridge {
         ? (named ??
           (e.account?.ref && /^[\w.#-]{1,60}$/.test(e.account.ref) ? e.account.ref.replace(/^#/, "") : undefined))
         : undefined;
+      // which account failed and what kind it is, so the card names it and sends the person to that account
+      const accountKind =
+        needsSignin && e.account && (e.account.kind === "api_key" || e.account.kind === "subscription")
+          ? e.account.kind
+          : undefined;
+      const accountName =
+        needsSignin && typeof e.account?.name === "string"
+          ? e.account.name.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80)
+          : "";
+      const providerId =
+        needsSignin && typeof e.account?.providerId === "string" && /^[\w-]{1,80}$/.test(e.account.providerId)
+          ? e.account.providerId
+          : undefined;
       // the same plain reasons the connect card shows (engine.providers.list, cliTrouble): the program is not on this computer, or its sign-in needs doing again
       const cliProgram = e.account
         ? ({ claude_code: "claude", codex: "codex", grok: "grok" } as Record<string, string>)[e.account.driver]
@@ -809,6 +822,9 @@ export function createBridge(o: BridgeOptions): Bridge {
             : {}),
           ...(e.waits === undefined ? {} : { waits: e.waits }),
           ...(account ? { account } : {}),
+          ...(accountKind ? { accountKind } : {}),
+          ...(accountName !== "" ? { accountName } : {}),
+          ...(providerId ? { providerId } : {}),
           ...(trouble ? { cli: trouble.program, cliMissing: trouble.missing } : {}),
         },
       };
@@ -1497,6 +1513,7 @@ export function createBridge(o: BridgeOptions): Bridge {
     messageId: string;
     threadSeq?: number;
     author: { kind: string; id: string };
+    createdAt?: number;
     /** the agent that wrote it, when an automation posted it in the author's name */ filledBy?: string;
     body: string;
     depth?: number;
@@ -1783,7 +1800,7 @@ export function createBridge(o: BridgeOptions): Bridge {
           const { first } = (await ctx.call("chat.talk", { threadId, messageId })) as { first?: string };
           const recent = (
             (await ask("chat.messages.list", { threadId, limit: 30 })) as {
-              messages: Array<Row & { createdAt?: number }>;
+              messages: Row[];
             }
           ).messages;
           // a first message that is not among these is older than all of them
@@ -2063,6 +2080,7 @@ export function createBridge(o: BridgeOptions): Bridge {
         ...(minutes === undefined ? {} : { minutes }),
         ...(p["home"] === true ? { about: HOME } : from ? { about: jobAbout(from.threadId, from.messageId) } : {}),
       }),
+      got.message.createdAt,
     );
     // held: look again shortly, because the last two helpers can end together and each sees the other still working; the lead is woken once, for the latest held result, when nobody works any more
     // kept in the chat; one that waited for work that did not finish is looked at slowly (a Retry of that work puts it back to waiting, and it then starts when that is done)

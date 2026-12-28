@@ -132,10 +132,12 @@ export async function grantOnProject(ctx: ProjectsCtx, projectId: string): Promi
     const roles = async (): Promise<void> => {
       for (const m of membersOf(ctx.db, projectId)) {
         if (matrix.kind === "personal" && m.principal === me(ctx)) continue;
-        await share({ type: "project", id: projectId }, subjectOf(m), LEVEL_OF[m.role]);
-        // a project that was a channel: its people are in the chat already, and its maker gave themselves the rest
-        if (!move || m.principal === maker) continue;
-        for (const r of things) if (r.type !== "project") await share(r, subjectOf(m), LEVEL_OF[m.role]);
+        await unlessPersonalAgent(m, async () => {
+          await share({ type: "project", id: projectId }, subjectOf(m), LEVEL_OF[m.role]);
+          // a project that was a channel: its people are in the chat already, and its maker gave themselves the rest
+          if (!move || m.principal === maker) return;
+          for (const r of things) if (r.type !== "project") await share(r, subjectOf(m), LEVEL_OF[m.role]);
+        });
       }
     };
     // once it is done its people decide who it is open to, and the same event told twice changes nothing of that
@@ -347,8 +349,22 @@ async function replaceRole(
   now: Member | undefined,
 ): Promise<void> {
   if (now && member.kind === "agent")
-    await call(ctx, "access.unshare", { resource: r, subject: subjectOf(member), source: sourceTag(p.projectId) });
+    await unlessPersonalAgent(member, () => call(ctx, "access.unshare", { resource: r, subject: subjectOf(member), source: sourceTag(p.projectId) }));
   await shareRole(ctx, p, r, member, member.role);
+}
+
+/**
+ * A Personal Space shares with nobody, and lets only the person give their own agents a grant. When an agent is the one asking (it made the project, or it changes a role after a yes), the grant is
+ * refused. Nothing is lost by leaving it out: in a Personal Space an agent already holds Edit on the whole Space.
+ */
+const isPersonalAgent = (member: Member, e: unknown): boolean => member.kind === "agent" && codeOf(e) === "permission.needs_team";
+
+async function unlessPersonalAgent(member: Member, grant: () => Promise<unknown>): Promise<void> {
+  try {
+    await grant();
+  } catch (e) {
+    if (!isPersonalAgent(member, e)) throw e;
+  }
 }
 
 /**
@@ -373,6 +389,7 @@ export async function shareRole(
     );
   } catch (e) {
     const code = codeOf(e);
+    if (isPersonalAgent(member, e)) return;
     if (code !== "permission.not_contained" && code !== "permission.no_grant") throw e;
     if (member.kind === "person" && (await ownsResource(ctx, r, member.principal))) return;
     throw e;

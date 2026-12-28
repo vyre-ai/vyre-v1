@@ -28,6 +28,9 @@ export function stuckLine(v: StuckVerdict): string {
       : `The agent made the same step 4 times within its last 12 (${what}) and was stopped.`;
 }
 
+/** Said in a tool result whose picture cannot be given to the model: the model must not guess from the file number alone. */
+export const TOOL_PICTURE_UNSEEN_LINE = "You have not seen this page. Say so, or look another way.";
+
 /** Said before anything is sent when the person attached pictures and this account cannot show them to the model: the pictures go as their names only. */
 export const NO_PICTURES_LINE =
   "The model on this chat cannot be shown pictures, so it reads only the names of the pictures attached. To have them looked at, pick a model that can see them in the chat's model menu.";

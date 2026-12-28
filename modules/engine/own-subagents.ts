@@ -19,12 +19,19 @@ interface Step {
   launched?: boolean;
 }
 
+interface Live {
+  agentId: string;
+  asker: string;
+  startedAt: number;
+  /** its last sign of life: it started, or was on a step */
+  seenAt: number;
+}
 /**
  * Background helpers and jobs that are running now, by chat and the call that started each. Memory only: a server that restarts has none running (the engine's process went with it), so a row still
  * marked working is then read as stopped. A background row is settled by its own end, never by the end of its turn.
  */
-const bgLive = new Map<string, Map<string, { agentId: string; asker: string; startedAt: number }>>();
-const bgKey = (threadId: string): Map<string, { agentId: string; asker: string; startedAt: number }> =>
+const bgLive = new Map<string, Map<string, Live>>();
+const bgKey = (threadId: string): Map<string, Live> =>
   bgLive.get(threadId) ?? bgLive.set(threadId, new Map()).get(threadId)!;
 
 /** The chats that have background work running now, with who started it, how many and since when. */
@@ -44,6 +51,9 @@ export function backgroundNow(): Array<{
   return out;
 }
 export const backgroundCount = (threadId: string): number => bgLive.get(threadId)?.size ?? 0;
+/** Does work this agent started in the background for this person still run in the chat, with a sign of life since `from`? */
+export const backgroundOf = (threadId: string, agentId: string, person: string, from: number): boolean =>
+  [...(bgLive.get(threadId)?.values() ?? [])].some((j) => j.agentId === agentId && j.asker === person && j.seenAt > from);
 
 /** The names a CLI engine gives the call that starts a subagent. */
 export const SUBAGENT_CALL = /^(Agent|Task)$/;
@@ -66,7 +76,7 @@ export function noteOwn(
       // a shell job launched in the background: a row of its own (a helper's row was made at its call)
       ensure(db);
       db.run(
-        "INSERT INTO engine_own_subagent (thread_id, call_id, agent_id, turn_id, asker, started_at, title, background) VALUES (?, ?, ?, ?, ?, ?, ?, 1) ON CONFLICT(thread_id, call_id) DO NOTHING",
+        "INSERT INTO engine_own_subagent (thread_id, call_id, agent_id, turn_id, asker, started_at, title, background, command) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 1) ON CONFLICT(thread_id, call_id) DO UPDATE SET command = 1",
         e.threadId,
         id,
         e.agentId,
@@ -75,7 +85,7 @@ export function noteOwn(
         now,
         typeof s.detail === "string" && s.detail !== "" ? s.detail : "A job in the background",
       );
-      bgKey(e.threadId).set(id, { agentId: e.agentId, asker: e.asker ?? "", startedAt: now });
+      bgKey(e.threadId).set(id, { agentId: e.agentId, asker: e.asker ?? "", startedAt: now, seenAt: now });
       continue;
     }
     if (s.phase === "call") {
@@ -104,7 +114,7 @@ export function noteOwn(
         e.threadId,
         id,
       );
-      bgKey(e.threadId).set(id, { agentId: e.agentId, asker: e.asker ?? "", startedAt: now });
+      bgKey(e.threadId).set(id, { agentId: e.agentId, asker: e.asker ?? "", startedAt: now, seenAt: now });
     } else if (s.phase === "result") {
       running.get(e.turnId)?.delete(id);
       const found = typeof s.result === "string" ? s.result.trim() : "";
@@ -185,10 +195,10 @@ export function noteTask(
       callId,
     );
   if (t.state !== "end") {
-    bgKey(e.threadId).set(
-      callId,
-      bgLive.get(e.threadId)?.get(callId) ?? { agentId: e.agentId, asker: e.asker, startedAt: now },
-    );
+    bgKey(e.threadId).set(callId, {
+      ...(bgLive.get(e.threadId)?.get(callId) ?? { agentId: e.agentId, asker: e.asker, startedAt: now }),
+      seenAt: now,
+    });
     db.run(
       "UPDATE engine_own_subagent SET background = 1 WHERE thread_id = ? AND call_id = ? AND state = 'working'",
       e.threadId,

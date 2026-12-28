@@ -210,6 +210,15 @@ test("Find: search.query with the typed words and a short page; people and agent
   assert.deepEqual(out[4]?.open, { kind: "settings", id: "s_1" });
 });
 
+test("Find carries the server's reading count only while files wait to be read", async () => {
+  const waits = world({ "search.query": () => ({ ...hits, reading: 3 }) });
+  const both = (await waits.p.get("shell.search", { q: "sam" })) as Hit[] & { reading?: number };
+  assert.equal(both.reading, 3);
+  assert.equal(both.length, 5);
+  const clear = (await world({ "search.query": () => ({ ...hits, reading: 0 }) }).p.get("shell.search", { q: "sam" })) as Hit[] & { reading?: number };
+  assert.equal(clear.reading, undefined);
+});
+
 test("Account: the role in this Space comes from spaces.switcher", async () => {
   const w = world({ "spaces.switcher": () => ({ name: "Harbor Dental", kind: "team", role: "Owner", unread: 0 }) });
   assert.deepEqual(await w.p.get("shell.account"), { role: "Owner", kind: "team" });

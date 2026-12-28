@@ -174,6 +174,8 @@ export interface ToolTrace {
   endedAt?: number;
   ok?: boolean;
   held?: string;
+  /** A short hash of what it was asked, so the same call again is known without keeping its words. Never shown. */
+  mark?: string;
 }
 /** The turn left one account for another (or tried the same one again when the vendor was busy): from and to are account refs. */
 export interface TurnSwitch {
@@ -299,6 +301,9 @@ export type EngineEvent =
       /** the account the turn ran on (its reference and engine), so the chat can say which sign-in needs doing */ account?: {
         ref: string;
         driver: string;
+        kind?: AccountKind;
+        name?: string;
+        providerId?: string;
       };
       /** a turn a dead host left (code host_lost): its queue row and whom it ran for */ qseq?: number;
       asker?: string;
@@ -467,6 +472,8 @@ export interface ResolvedAccount {
   payer: string;
   reason: ResolveReason;
   itemId?: string;
+  /** The account's id in Settings (prv_...), so a failed turn opens that account in AI accounts. */
+  providerId?: string;
   /** The account's name as its owner sees it (Details: Paid by). */
   name?: string;
   /** Which rule chose it (the Chat key, the chat's pick, an own-work account, a step's account, a Space account, a backup); absent for the asker's own. */

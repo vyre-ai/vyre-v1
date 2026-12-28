@@ -8,6 +8,7 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
+import type { Browser } from "playwright-core";
 import { createAgentControl } from "../src/agent/index.js";
 import { createDecoder, encode } from "../src/worker/framing.js";
 import { runHost } from "../src/worker/native/host.js";
@@ -141,12 +142,12 @@ const giveBack = async (r: any) => {
   await new Promise((res) => setTimeout(res, 300));
 };
 
-async function rig(browser: any, colorScheme: "light" | "dark", opts: { idleMs?: number } = {}) {
-  const context = await browser.newContext({
-    viewport: { width: 1100, height: 720 },
-    deviceScaleFactor: 2,
-    colorScheme,
-  });
+async function rig(browser: Browser, colorScheme: "light" | "dark", opts: { idleMs?: number; natural?: boolean } = {}) {
+  const context = await browser.newContext(
+    opts.natural
+      ? { viewport: null, colorScheme }
+      : { viewport: { width: 1100, height: 720 }, deviceScaleFactor: 2, colorScheme },
+  );
   const regs = new Map<number, { page: any; cdp: any; port: any }>();
   const listeners: any[] = [];
   const connectListeners: any[] = [];
@@ -533,6 +534,37 @@ test(
       assert.equal((await r.call("chrome_send", { heldId: batch.results[1].heldId })).sent, true);
       for (let waited = 0; srv.counts.logins < 1 && waited < 3000; waited += 50) await new Promise((res) => setTimeout(res, 50));
       assert.equal(srv.counts.logins, 1, "the yes signs in once");
+    } finally {
+      await r.close();
+      await browser.close();
+      await srv.close();
+    }
+  },
+);
+
+test(
+  "chrome_size sets a page 390 wide to really report 390, zooms one tab, and reset goes back",
+  { skip: !found && !mustRun && "no Chromium on this machine" },
+  async () => {
+    const srv = await serve();
+    const browser = await found!.chromium.launch({
+      executablePath: found!.exe,
+      args: ["--no-sandbox", "--disable-gpu"],
+    });
+    const r = await rig(browser, "light", { natural: true });
+    try {
+      await r.page.goto(`${srv.url}/`);
+      const view = () => r.page.evaluate(() => ({ w: innerWidth, h: innerHeight, dpr: devicePixelRatio }));
+      const before = await view();
+      assert.ok(before.w > 200 && before.h > 200, "the tab has its own size");
+      assert.deepEqual(await r.call("chrome_size", { width: 390, height: 844 }), { width: 390, height: 844, zoom: 100 });
+      assert.deepEqual(await view(), { w: 390, h: 844, dpr: 1 });
+      assert.deepEqual(await r.call("chrome_size", { zoom: 200 }), { width: 390, height: 844, zoom: 200 });
+      assert.deepEqual(await view(), { w: 195, h: 422, dpr: 2 });
+      assert.match(String((await r.call("chrome_snapshot")).tree), /Acme Portal/);
+      assert.deepEqual(await r.call("chrome_size", { reset: true }), { width: before.w, height: before.h, zoom: 100 });
+      assert.deepEqual(await view(), before);
+      await assert.rejects(r.call("chrome_size", { width: 199 }), (e: unknown) => (e as { code?: string }).code === "bad_input");
     } finally {
       await r.close();
       await browser.close();

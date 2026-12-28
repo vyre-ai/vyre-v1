@@ -41,6 +41,7 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "computers.chrome.send": Handler<"computers.chrome.send", X>;
   "computers.chrome.send_delete": Handler<"computers.chrome.send_delete", X>;
   "computers.chrome.send_pay": Handler<"computers.chrome.send_pay", X>;
+  "computers.chrome.size": Handler<"computers.chrome.size", X>;
   "computers.chrome.snapshot": Handler<"computers.chrome.snapshot", X>;
   "computers.chrome.sources": Handler<"computers.chrome.sources", X>;
   "computers.chrome.state": Handler<"computers.chrome.state", X>;

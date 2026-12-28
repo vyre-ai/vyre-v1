@@ -144,6 +144,7 @@ export type CliEvent =
        * The text of such a result is never passed on. `name` is the tool, `detail` what it touches, when the decoder knew.
        */
       launched?: boolean;
+      /** a short hash of the call's input */ mark?: string;
       name?: string;
       detail?: string;
     }

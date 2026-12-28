@@ -53,6 +53,7 @@ Area: space. Risk: high. Applies to: space.
 - plugins.connections.policy_set
 - providers.set_keeps_nothing
 - providers.space_key.remove
+- providers.space_key.rename
 - providers.space_key.set
 - providers.uses.set
 - records.purge

@@ -108,7 +108,7 @@ export function cap(text: string, max: number): string {
 
 export function msgTokens(m: Msg): number {
   if (m.role === "user") return tokens(m.text) + 4 + (m.images?.length ?? 0) * IMAGE_TOKENS;
-  if (m.role === "tool") return tokens(m.content) + 8;
+  if (m.role === "tool") return tokens(m.content) + 8 + (m.images?.length ?? 0) * IMAGE_TOKENS;
   return (
     tokens(m.text) + 4 + m.calls.reduce((n, c) => n + tokens(c.name) + tokens(JSON.stringify(c.input ?? {})) + 8, 0)
   );

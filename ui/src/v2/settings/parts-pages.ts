@@ -1,7 +1,7 @@
 import { CastName, castName } from '../cast.ts';
 import type { Dyn } from "./dyn.ts";
 import { esc as E } from "./esc.ts";
-import { keyShareHtml, keyWhoHtml } from "../key-who.ts";
+import { makeAiPage } from "./ai-page.ts";
 import type { Surface } from "../surface.ts";
 void (null as unknown as Surface);
 
@@ -184,6 +184,7 @@ function policyBlock() {
 }
 
 const GRIP = P('<path d="M3 5.5h10M3 10.5h10"/>', 1.6);
+const { pAI } = makeAiPage({ ...c, GRIP, policyBlock });
 
 function addAcct(prov: Dyn) {
   const a = S.ai, p = AIPROV.find((x: Dyn) => x.n === prov); if (!p) return;
@@ -203,27 +204,6 @@ function ntPanel() {
   return `<div class="vs-sec">${L(`Now: ${pw(nt.away ? 'Away since ' + nt.since : 'Here', 'naway')}. Away on a schedule: ${mword('nt-sched', { label: ({ none: 'never', nights: '22:00 to 07:00', 'nights and weekends': '22:00 to 07:00 and weekends', custom: 'custom hours' } as Dyn)[S.vals['nt-sched']] })}.`)}<p class="vs-sub">Urgent means</p><div class="vs-srl">${rows}</div>${nt.hint ? L('Say it, like: anything from Tidewater is urgent.', 'g') : ''}</div>`;
 }
 
-function pAI() {
-  const a = S.ai, A = a.accts;
-  const rows = a.order.map((id: Dyn) => {
-    const x = A[id], open = !!S.open['acc-' + id];
-    const d = open ? `<div class="vs-d">${x.models.length ? L(`Models: ${joinAnd(x.models)}.`) : ''}${a.may.ask && x.isKey ? keyShareHtml(x.shared, 'aishare', id, x.spaceKey) : ''}${L(`${E(x.kind)}, ${x.own === 'Yours' ? 'yours' : `${E(SPACE)}’s`}.${x.signed ? ` Signed in ${E(x.signed)}.` : ''}`)}${a.conf === id ? L(`Agents stop using it. ${pw('Remove', 'airmgo', `data-id="${id}"`)}${cancelW('aiconfx')}`) : L(pw('Remove', 'airm', `data-id="${id}"`, 'q'))}</div>` : '';
-    return `<div class="vs-ar" data-id="${id}">${SAMPLE ? `<button class="vs-grip" data-a="aigrip" data-id="${id}" aria-label="Move ${E(x.n)}. Up and down arrows reorder." title="Drag to reorder">${GRIP}</button>` : '<span class="vs-grip" aria-hidden="true"></span>'}<button class="vs-arm" data-a="acc" data-id="${id}"><b>${E(x.n)}</b><span class="g">${E(x.kind)}</span><span class="g">${E(x.own)}</span><span class="g">${E(x.week)}</span></button></div>${d}`;
-  }).join('');
-  let flow = '';
-  if (a.add) {
-    const p = AIPROV.find((x: Dyn) => x.n === a.prov);
-    const list = `<div class="vs-plist">${AIPROV.map((x: Dyn) => `<button class="vs-pi${a.prov === x.n ? ' on' : ''}" data-a="aiprov" data-v="${x.n}">${x.n}</button>`).join('')}</div>`;
-    const step = p ? L(`${p.sign ? `${btn('Sign in', 'aisign', '', 'pri')} ${E(p.n === 'Google' ? 'with Google' : 'with ' + p.n)}, or paste a key: ` : (p.addr ? `Its address: ${inp('aiaddr', 'https://models.example.com/v1', a.addr)} Its key: ` : 'Paste a key: ')}${inp('aikey', 'Key', a.key, 'password')} ${btn('Add', 'aiaddgo', '', p.sign ? '' : 'pri')}`) : '';
-    flow = `<div class="vs-d">${list}${step}${p && !p.addr ? keyWhoHtml(a.may, a.who, 'aiwho') : ''}${L(pw('Cancel', 'aiaddx', '', 'q'))}</div>`;
-  }
-  const allModels = [].concat(...a.order.map((id: Dyn) => A[id].models)).filter((m: Dyn, i: Dyn, arr: Dyn) => arr.indexOf(m) === i);
-  const use = S.open.usage ? a.order.map((id: Dyn) => L(`${E(A[id].n)}: ${E(A[id].week)}.`)).join('') : '';
-  return { state: '', body: `<div class="vs-sec">${a.note ? L(E(a.note), 'g') : ''}${a.models ? allModels.length ? L(`You have ${joinAnd(allModels)}.`) : oldLine('ai', 'See your models') : ''}${use}${SAMPLE || a.order.length ? '' : L(AIREAD ? 'No AI accounts connected yet.' : 'AI accounts could not be loaded.')}<div class="vs-alist" data-alist>${rows}</div><button class="vs-ar add" data-a="aiadd">${I.plus}<b>Add an account</b></button>${flow}
-    ${S.focus === 'policy' ? policyBlock() : ''}${L(pw('All accounts', 'allacc'), 'g')}
-    ${SAMPLE ? L(`Everyday work uses ${mword('m-day')}, hard thinking ${mword('m-hard')}, quick checks ${mword('m-quick')}.`) : oldLine('models', 'Choose which models may be used', 'Choose which models may be used on a computer.')}
-    ${SAMPLE ? L(`A goal stops at its budget: ${pw(S.tg.budget ? 'on' : 'off', 'tg', 'data-k="budget"')}. Vyre tells you at 85% of a plan: ${pw(S.tg.tell ? 'on' : 'off', 'tg', 'data-k="tell"')}.`) : ''}${S.vals['lt-space'] ? L(`Long tasks stop and ask you ${mword('lt-space')}.`) : ''}${S.ckNote ? L(E(S.ckNote), 'g') : ''}${LONG_PROJECTS.map(([id, n]: Dyn) => L(`In ${E(n)} they ask ${mword('lt-p-' + id)}.`, 'g')).join('')}${S.focus === 'policy' ? '' : policyBlock()}</div>` };
-}
 
 function rmBlock(id: Dyn) {
   const x = S.x, d = (RMDATA as Dyn)[id], key = (k: Dyn) => `rm-${k}-${id}`, cur2 = (k: Dyn, def: Dyn) => S.vals[key(k)] || def, w2 = (k: Dyn, def: Dyn) => mword(key(k), { items: d.to, cur: cur2(k, def) });

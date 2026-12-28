@@ -11,6 +11,7 @@ import { slimTool } from "../drivers/api/slim.ts";
 import { windowFor } from "../transcript/windows.ts";
 import type { DriverEvent, SessionSpec, StoredMessage, ToolResult, TurnInput } from "../turn-engine/types.ts";
 import { shortResult } from "../tools/short-result.ts";
+import { splitPictures } from "../tools/result-pictures.ts";
 import { askedNow, cap, compact, compactTrigger, fixedTokens, IMAGE_TOKENS, neutraliseMessages, threadMessages } from "../drivers/api/messages.ts";
 import { mintId } from "../../../lib/ids.ts";
 import { speaker, splitOperator } from "../turn-engine/context.ts";
@@ -29,7 +30,7 @@ import { stepSpeed } from "../speed.ts";
 import { checkpointEvents, conversationId, freshTokens, stuckEvents, usageEvent, zero, NO_MODEL_LINE, NO_PICTURES_LINE, OPERATOR_PREFACE, operatorTagLine, WINDOW_TOO_SMALL_LINE } from "./lines.ts";
 import type { LoopDeps, LoopSession, SessionStats } from "./loop-types.ts";
 export { conversationId } from "./lines.ts";
-export { CHECKPOINT_CODE, freshTokens, NO_MODEL_LINE, NO_PICTURES_LINE, STUCK_CODE, stuckLine, WINDOW_TOO_SMALL_LINE } from "./lines.ts";
+export { CHECKPOINT_CODE, freshTokens, NO_MODEL_LINE, NO_PICTURES_LINE, STUCK_CODE, stuckLine, TOOL_PICTURE_UNSEEN_LINE, WINDOW_TOO_SMALL_LINE } from "./lines.ts";
 export type { LoopDeps, LoopSession, SessionContext, SessionStats } from "./loop-types.ts";
 export { chatRows, IMAGE_BUDGET_BASE64, MAX_IMAGES, ownFiles, picturesAhead, SCREEN_MAX, screenFor, withheldLine, withheldStepLine, withheldSummaryLine } from "./rows.ts";
 export type { Rebuilt } from "./rows.ts";
@@ -168,6 +169,7 @@ export function createLoopSession(port: ModelPort, deps: LoopDeps, spec: Session
       const modelSees = ctx.sees?.(model, port.id) !== false;
       const pictures = port.caps.images && read && modelSees ? (id: string) => read(id) : undefined;
       const seen = new Map<string, ImagePart | null>();
+      const shownTools = new Map<string, Set<string>>();
       // pictures the asker attached to the message this turn answers, and an account that cannot be shown them: the chat says so before the model is asked
       const withPicture = askedNow(input).some(
         (m) => m.author.kind === "person" && m.author.id === input.asker && attachedPictures(m.body).length > 0,
@@ -210,7 +212,7 @@ export function createLoopSession(port: ModelPort, deps: LoopDeps, spec: Session
           model,
           system,
           tools: ctx.tools,
-          messages: neutraliseMessages(pictures ? await withImages(messages, pictures, seen) : messages),
+          messages: neutraliseMessages(await withImages(messages, pictures, seen, shownTools)),
           ...(operator !== "" ? { operator, operatorTag } : {}),
           maxOutputTokens: ctx.maxOutputTokens ?? port.defaultMaxOutput,
           prefixHash: hash,
@@ -301,11 +303,23 @@ export function createLoopSession(port: ModelPort, deps: LoopDeps, spec: Session
           for (const p of pending) {
             const r = await waitFor(p.id, ac.signal);
             if (r === null) return;
-            const raw = typeof r.content === "string" ? r.content : JSON.stringify(r.content ?? null);
+            const split = splitPictures(r.content);
+            const raw = typeof split.value === "string" ? split.value : JSON.stringify(split.value ?? null);
             const content = shortResult(p.name, raw);
             // the stuck watch compares whole results: two that differ only in the part cut out are not the same
             answers.push(raw);
-            log.push({ kind: "msg", msg: { role: "tool", callId: p.id, name: p.name, ok: r.ok, content }, asker: input.asker });
+            log.push({
+              kind: "msg",
+              msg: {
+                role: "tool",
+                callId: p.id,
+                name: p.name,
+                ok: r.ok,
+                content,
+                ...(split.pictures.length > 0 ? { pictures: split.pictures } : {}),
+              },
+              asker: input.asker,
+            });
           }
           for (const p of pending) lastTools.push(p.name);
           if (lastTools.length > 12) lastTools.splice(0, lastTools.length - 12);

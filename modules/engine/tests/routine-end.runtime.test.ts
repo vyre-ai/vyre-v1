@@ -40,13 +40,13 @@ interface Play {
   page?: number;
 }
 /** The routine starts on the real runtime, and the runs it ended are kept in the order they were told. */
-async function play(p: Play): Promise<{ clock: { t: number }; ended: unknown[]; dropped: unknown[]; engine: TurnEngine; ctx: EngineCtx; host: RoutineHost }> {
+async function play(p: Play, started?: (engine: TurnEngine) => void): Promise<{ clock: { t: number }; ended: unknown[]; dropped: unknown[]; engine: TurnEngine; ctx: EngineCtx; host: RoutineHost }> {
   bindEngine(null);
   const h = harness({ threads: [THREAD] });
   const ended: unknown[] = [];
   const dropped: unknown[] = [];
   let engine: TurnEngine | undefined;
-  const answers: Record<string, (input: never) => unknown> = {
+  const answers: Record<string, (input: never, as?: string) => unknown> = {
     "gate.holds.list": (i: { cursor?: string }) => {
       const from = Number(i.cursor ?? 0);
       const to = from + (p.page ?? (p.holds ?? []).length);
@@ -57,6 +57,7 @@ async function play(p: Play): Promise<{ clock: { t: number }; ended: unknown[]; 
     },
     "gate.holds.chat": (i: { holdId: string }) => ({ threadId: p.holds?.find((x) => x.id === i.holdId)?.threadId }),
     "tasks.withdraw": (i: { taskId: string }) => dropped.push(i.taskId),
+    "chat.question.withdraw": (i: { threadId: string; blockId: string }, as?: string) => dropped.push([i.threadId, i.blockId, as]),
     "threads.get": () => ({ thread: THREAD }),
     "agents.status": () => ({ status: "awake" }),
     "agents.routines.list": () => ({ routines: [ROUTINE] }),
@@ -84,7 +85,7 @@ async function play(p: Play): Promise<{ clock: { t: number }; ended: unknown[]; 
       p.invoke ??
       (async () =>
         p.heldElsewhere ? { status: "held", taskId: "tsk_ann", traceId: "trace_1" } : { ok: true, status: 200, body: {} }),
-    call: async (cap: string, input: unknown) => {
+    call: async (cap: string, input: unknown, as?: string) => {
       if (cap === "engine.spend.agent_gate") return {}; // no limit is used up
       if (cap === "engine.turn.record") {
         await p.recording?.();
@@ -92,12 +93,13 @@ async function play(p: Play): Promise<{ clock: { t: number }; ended: unknown[]; 
       }
       const answer = answers[cap];
       if (!answer) throw new Error(`unexpected ${cap}`);
-      return answer(input as never);
+      return answer(input as never, as);
     },
     postAs: async () => ({}),
   } as unknown as EngineHostSeam;
   hostSeams.setEngineHost(host);
   const running = (engine = (await ensureRuntime(h.ctx))!);
+  started?.(running);
   const open = async (): Promise<void> =>
     running.openThread({
       id: THREAD.threadId,
@@ -237,6 +239,37 @@ test("Stop on the whole chat, as the chat's button sends it, lets a waiting answ
   await rounds(100);
   assert.deepEqual(dropped, ["tsk_ask"]);
   assert.deepEqual(engine.waiting(THREAD.threadId), []);
+});
+
+test("Stop while the agent waits for the answer to its question takes the question back, in the chat it was asked in", async () => {
+  const { dropped, engine } = await play({
+    script: [{ type: "tool_call", id: "call_1", name: "ask_question", input: { prompt: "Which price?", mode: "single", options: [{ key: "a", label: "29" }, { key: "b", label: "35" }] } }, { type: "done" }],
+    invoke: async () => ({ status: "ok", output: { blockId: "blk_ask", messageId: "msg_ask" }, traceId: "tr_1" }),
+  });
+  await engine.idle(THREAD.threadId);
+  assert.deepEqual(engine.waiting(THREAD.threadId).map((w) => w.taskId), ["blk_ask"], "it waits for the answer");
+  await engine.stop(THREAD.threadId, { clearQueue: true, by: { id: "usr_dana", kind: "person" } });
+  await rounds(100);
+  assert.deepEqual(dropped, [["thr_est", "blk_ask", "usr_dana"]], "for a person: the server refuses an agent that acts for nobody");
+  assert.deepEqual(engine.waiting(THREAD.threadId), []);
+});
+
+test("Stop while the agent's question is still being written takes it back for the person it works for", async () => {
+  let stopping: Promise<unknown> | undefined;
+  let running: TurnEngine | undefined;
+  const { dropped, engine } = await play({
+    script: [{ type: "tool_call", id: "call_1", name: "ask_question", input: { prompt: "Which price?", mode: "single", options: [{ key: "a", label: "29" }, { key: "b", label: "35" }] } }, { type: "done" }],
+    invoke: async () => {
+      await until(() => running !== undefined);
+      stopping = running!.stop(THREAD.threadId, { clearQueue: true, by: { id: "usr_dana", kind: "person" } });
+      await rounds(5);
+      return { status: "ok", output: { blockId: "blk_late", messageId: "msg_ask" }, traceId: "tr_1" };
+    },
+  }, (e) => (running = e));
+  await engine.idle(THREAD.threadId);
+  await stopping;
+  await rounds(100);
+  assert.deepEqual(dropped, [["thr_est", "blk_late", "usr_dana"]]);
 });
 
 test("a guest's Stop on the whole chat leaves the card of somebody else's answer, and takes back their own", async () => {

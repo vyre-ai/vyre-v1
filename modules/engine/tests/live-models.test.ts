@@ -8,6 +8,7 @@ import { recordModelLimit } from "../handlers/usage.ts";
 import { DAY_MS, RETRY_GAP_MS, bindModelLister, refreshModels, resetLiveModels, resolvePick, shippedModels } from "../live-models.ts";
 import type { LiveModel, ModelLister } from "../live-models.ts";
 import { contractErrors, harness } from "../fixtures/harness.ts";
+import { ENGINE_PINS } from "../engine-pins.ts";
 import type { EngineCtx } from "../projections.ts";
 
 const sub = (o: Record<string, unknown>) => ({
@@ -325,4 +326,112 @@ test("a list that comes after the server stopped is dropped quietly; any other f
     bindModelLister(null);
     resetLiveModels();
   }
+});
+
+test("after an engine update the list the old engine gave is gone at the first look, and the new engine is asked at once", async () => {
+  const { h, ctx } = setup([CLAUDE]);
+  // a read that starts nothing, so the table is there; then a list saved the way Vyre saved it before it noted which engine version gave it
+  await modelsList(ctx, { accountRef: "#Dana_Claude" });
+  h.db.run(
+    "INSERT INTO engine_model_cache (account_ref, driver, models_json, fetched_at, tried_at, error) VALUES (?, ?, ?, ?, ?, NULL)",
+    "#Dana_Claude",
+    "claude_code",
+    JSON.stringify([{ id: "claude-opus-5-5", title: "Opus 5.5", alias: "opus" }]),
+    h.clock.t,
+    h.clock.t - RETRY_GAP_MS - 1,
+  );
+  const f = fakeLister({ claude_code: [{ id: "claude-opus-6", title: "Opus 6", alias: "opus" }] });
+  bindModelLister(f.lister);
+  try {
+    f.hold();
+    const first = await modelsList(ctx, { accountRef: "#Dana_Claude" });
+    assert.deepEqual(
+      first.models.map((m) => m.model),
+      shippedModels("claude_code").map((m) => m.id),
+    );
+    assert.deepEqual(first.listed, { source: "shipped", refreshing: true, failed: false });
+    f.release();
+    const next = await modelsList(ctx, { accountRef: "#Dana_Claude", wait: true });
+    assert.deepEqual(
+      next.models.map((m) => m.model),
+      ["claude-opus-6"],
+    );
+    const later = await modelsList(ctx, { accountRef: "#Dana_Claude" });
+    assert.deepEqual(
+      later.models.map((m) => m.model),
+      ["claude-opus-6"],
+      "what this engine said is kept",
+    );
+    assert.equal(f.runs.length, 1);
+  } finally {
+    bindModelLister(null);
+  }
+});
+
+test("a list saved under another engine version is ignored too", async () => {
+  const { h, ctx } = setup([CLAUDE]);
+  await modelsList(ctx, { accountRef: "#Dana_Claude" });
+  h.db.run(
+    "INSERT INTO engine_model_cache (account_ref, driver, models_json, fetched_at, tried_at, error) VALUES (?, ?, ?, ?, ?, NULL)",
+    "#Dana_Claude",
+    "claude_code",
+    JSON.stringify({ engine: "0.0.1-old", models: [{ id: "claude-opus-4", title: "Opus 4" }] }),
+    h.clock.t,
+    h.clock.t - RETRY_GAP_MS - 1,
+  );
+  bindModelLister(fakeLister({ claude_code: [{ id: "claude-opus-6", title: "Opus 6" }] }).lister);
+  try {
+    const first = await modelsList(ctx, { accountRef: "#Dana_Claude", refresh: true, wait: true });
+    assert.deepEqual(
+      first.models.map((m) => m.model),
+      ["claude-opus-6"],
+      "another engine version's saved list is not shown, and this engine is asked",
+    );
+  } finally {
+    bindModelLister(null);
+  }
+});
+
+test("an old engine version's saved list that cannot be refreshed says the refresh failed, and keeps saying so", async () => {
+  const { h, ctx } = setup([CLAUDE]);
+  await modelsList(ctx, { accountRef: "#Dana_Claude" });
+  h.db.run(
+    "INSERT INTO engine_model_cache (account_ref, driver, models_json, fetched_at, tried_at, error) VALUES (?, ?, ?, ?, ?, NULL)",
+    "#Dana_Claude",
+    "claude_code",
+    JSON.stringify({ engine: "0.0.1-old", models: [{ id: "claude-opus-4", title: "Opus 4" }] }),
+    h.clock.t,
+    h.clock.t - RETRY_GAP_MS - 1,
+  );
+  const f = fakeLister({ claude_code: new Error("engine refused") });
+  bindModelLister(f.lister);
+  try {
+    const first = await modelsList(ctx, { accountRef: "#Dana_Claude", refresh: true, wait: true });
+    assert.deepEqual(
+      first.models.map((m) => m.model),
+      shippedModels("claude_code").map((m) => m.id),
+      "the old engine's list is not shown",
+    );
+    assert.equal(first.listed?.source, "shipped");
+    assert.equal(first.listed?.failed, true, "the refresh the old list forced failed and says so");
+    assert.equal(f.runs.length, 1);
+    const second = await modelsList(ctx, { accountRef: "#Dana_Claude" });
+    assert.equal(second.listed?.failed, true, "the failed refresh is still reported on the next look");
+    assert.equal(f.runs.length, 1, "the retry gap keeps a second run from starting");
+  } finally {
+    bindModelLister(null);
+  }
+});
+
+test("the shipped list was taken from the engine versions this release installs, and offers the newest Claude models", () => {
+  const catalog = JSON.parse(readFileSync(new URL("../models-catalog.json", import.meta.url), "utf8")) as {
+    pins: Record<string, string>;
+  };
+  assert.deepEqual(catalog.pins, {
+    codex: ENGINE_PINS.codex.version,
+    claude_code: ENGINE_PINS.claude.version,
+    grok: ENGINE_PINS.grok.version,
+  });
+  const ids = shippedModels("claude_code").map((m) => m.id);
+  assert.ok(ids.includes("claude-opus-5-6") && ids.includes("claude-sonnet-5-6"), ids.join(", "));
 });

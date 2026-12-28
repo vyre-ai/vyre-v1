@@ -130,7 +130,7 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
             break;
           }
           render();
-          h.ctx().onOpen(to === 'members' ? { kind: 'settings', view: 'members' } : { kind: to });
+          h.ctx().onOpen(to === 'members' ? { kind: 'settings', view: 'members' } : to === 'ai' ? { kind: 'settings', id: 'ai' } : { kind: to });
           break;
         }
         case 'begin': {

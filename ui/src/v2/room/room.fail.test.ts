@@ -23,7 +23,7 @@ async function failed(data: Record<string, unknown>, after: string = "") {
   return chat([msg, ...(after ? [{ ...msg, messageId: "m3", threadSeq: 2, body: after, blocks: [] }] : [])]);
 }
 
-async function chat(messages: unknown[], writing: boolean = false) {
+async function chat(messages: unknown[], writing: boolean = false, onRetry?: () => void) {
   const sent: unknown[] = [];
   const opened: SurfaceTarget[] = [];
   const client: LiveClient = {
@@ -33,7 +33,7 @@ async function chat(messages: unknown[], writing: boolean = false) {
       if (cap === "threads.list") return Promise.resolve({ threads: [{ threadId: "th_c", kind: "chat", title: "Fee", agents: [{ agentId: "agt_a", mode: "lead" }], members: [], createdAt: NOW }] });
       if (cap === "chat.messages.list") return Promise.resolve({ messages, hasMore: false });
       if (cap === "engine.live_turns") return Promise.resolve({ turns: writing ? [{ turnId: "tr_9", agentId: "agt_a" }] : [] });
-      if (cap === "engine.turn.retry") return (sent.push(input), Promise.resolve({}));
+      if (cap === "engine.turn.retry") return (sent.push(input), onRetry?.(), Promise.resolve({}));
       return Promise.reject(new Error("unexpected " + cap));
     },
   };
@@ -57,9 +57,64 @@ test("a refused AI sign-in offers the AI accounts and Try again", async () => {
   const c = await failed({ code: "provider.auth_failed", message: "Your AI account needs you to sign in again.", retryable: false });
   assert.deepEqual(c.buttons(), ["AI accounts", "Try again"]);
   await c.press("ai");
-  assert.deepEqual(c.opened, [{ kind: "sys", id: "ai" }]);
+  assert.deepEqual(c.opened, [{ kind: "settings", id: "ai" }]);
   await c.press("retry");
   assert.deepEqual(c.sent, [{ turnId: "tr_1" }]);
+});
+
+test("a refused key names its account and opens that account in Settings, AI accounts", async () => {
+  const c = await failed({
+    code: "provider.auth_failed",
+    message: "Your AI account needs you to sign in again.",
+    account: "Claude_Anthropic",
+    accountKind: "api_key",
+    accountName: "Claude Work key",
+    providerId: "prv_key1",
+    retryable: false,
+  });
+  assert.ok(c.cards()[0]!.includes("The key of Claude Work key was refused."));
+  assert.deepEqual(c.buttons(), ["Replace the key", "Try again"]);
+  await c.press("ai");
+  assert.deepEqual(c.opened, [{ kind: "settings", id: "ai", at: "prv_key1" }]);
+  await c.press("retry");
+  assert.deepEqual(c.sent, [{ turnId: "tr_1" }]);
+});
+
+test("an expired sign-in names its account and opens that account in Settings, AI accounts", async () => {
+  const c = await failed({
+    code: "engine.signin_missing",
+    message: "Your sign-in has expired.",
+    account: "Claude_Pro",
+    accountKind: "subscription",
+    accountName: "Claude Pro",
+    providerId: "prv_sub1",
+    retryable: false,
+  });
+  assert.ok(c.cards()[0]!.includes("The sign-in of Claude Pro expired."));
+  assert.deepEqual(c.buttons(), ["Sign in again", "Try again"]);
+  await c.press("ai");
+  assert.deepEqual(c.opened, [{ kind: "settings", id: "ai", at: "prv_sub1" }]);
+  await c.press("retry");
+  assert.deepEqual(c.sent, [{ turnId: "tr_1" }]);
+});
+
+test("after the account is repaired, Try again shows the new reply at once without a reload", async () => {
+  const messages: unknown[] = [
+    person(0),
+    fail(1, {
+      code: "provider.auth_failed",
+      account: "Claude_Anthropic",
+      accountKind: "api_key",
+      accountName: "Claude Work key",
+      providerId: "prv_key1",
+      retryable: false,
+    }),
+  ];
+  const c = await chat(messages, false, () => messages.push(answer(2)));
+  assert.deepEqual(c.buttons(), ["Replace the key", "Try again"]);
+  await c.press("retry");
+  assert.deepEqual(c.sent, [{ turnId: "tr_1" }]);
+  assert.deepEqual(c.cards(), []);
 });
 
 test("a failure that has nothing to do with the AI account offers only what it can do", async () => {

@@ -40,6 +40,7 @@ export const handlers: Handlers<HandlerCtx> = {
   "computers.chrome.send": async () => ({"downloads":[{"fileId":"fil_a1b2c3","name":"example","note":"example","path":"Downloads/report.pdf"}],"note":"example","reopened":true,"result":{},"sent":true,"taskId":"tsk_a1b2c3"} as unknown) as never,
   "computers.chrome.send_delete": async () => ({"downloads":[{"fileId":"fil_a1b2c3","name":"example","note":"example","path":"Downloads/report.pdf"}],"note":"example","reopened":true,"result":{},"sent":true,"taskId":"tsk_a1b2c3"} as unknown) as never,
   "computers.chrome.send_pay": async () => ({"downloads":[{"fileId":"fil_a1b2c3","name":"example","note":"example","path":"Downloads/report.pdf"}],"note":"example","reopened":true,"result":{},"sent":true,"taskId":"tsk_a1b2c3"} as unknown) as never,
+  "computers.chrome.size": async () => ({"height":1,"note":"example","reopened":true,"width":1,"zoom":1} as unknown) as never,
   "computers.chrome.snapshot": async () => ({"note":"example","reopened":true,"title":"example","tree":"example","truncated":true,"url":"example"} as unknown) as never,
   "computers.chrome.sources": async () => ({"endpoints":[{"method":"example","shape":{},"url":"example"}],"note":"example","reopened":true,"scripts":["example"]} as unknown) as never,
   "computers.chrome.state": async () => ({"downloads":[{"fileId":"fil_a1b2c3","name":"example","note":"example","path":"Downloads/report.pdf"}],"loading":true,"note":"example","reopened":true,"title":"example","url":"example"} as unknown) as never,

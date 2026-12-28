@@ -1,6 +1,6 @@
 // The fields of agent.toml as the Form view shows them (vyre-v1.html FORM and LBL): the groups in the prototype's order, each key with its label and the kind of control it gets, and the small readers and
 // writers the form needs on top of the line reader in model.ts: the tables of a file with the line each starts on, a value as the form shows it, and a key that is not in the file yet written into its table.
-import { MODEL_CHOICES, formValue, parseToml, setTomlValue, tomlKind } from "./model.ts";
+import { formValue, parseToml, setTomlValue, tomlKind } from "./model.ts";
 import type { Choice, TomlEntry } from "./model.ts";
 
 export type FieldKind = "text" | "number" | "bool" | "list" | "enum" | "owner" | "model" | "models";
@@ -323,11 +323,6 @@ export function rawFor(field: FormField, value: string, entry?: TomlEntry): stri
 /** The label of a pick: the choice's words, or the stored id when it is not one of the picks. */
 export function pickLabel(choices: readonly Choice[], id: string): string {
   return choices.find((c) => c.id === id)?.label ?? id;
-}
-
-/** The words of a model id. */
-export function modelLabel(id: string): string {
-  return pickLabel(MODEL_CHOICES, id);
 }
 
 /**

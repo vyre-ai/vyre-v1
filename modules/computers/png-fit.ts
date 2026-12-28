@@ -2,6 +2,7 @@
 // (modules/files/handlers/tree.ts MAX_INLINE, 256 KB), and the agent was left with no picture (13 Nov 2026). fitPng makes the picture fit and says what it did, so a page always comes back usable:
 //   - the target size is worked out once from the picture's bytes and pixels (area), and the picture is scaled once; a second and third pass only correct a poor guess;
 //   - a very tall page is returned as its top part (TALL_PX), with the part it shows said, never refused;
+//   - fromPx asks for the next part of the page, so the whole tall page can be read part by part;
 //   - the work runs in a worker thread (fitPngOffLoop), so a long page does not stop the server's other calls.
 // The codec is lib/png.ts, shared with modules/previews; a PNG it cannot read is left as it is.
 import { Worker } from "node:worker_threads";
@@ -29,29 +30,73 @@ export interface Fitted {
   pageHeight: number;
   /** Picture pixels per page pixel; 1 when the picture is the page as it is. */
   scale: number;
-  /** Present when only the top of a very tall page is shown: the page pixels shown. */
+  /** Present when only the top of a very tall page is shown: the page pixels shown in this picture. */
   topPx?: number;
+  /** Present when this picture starts below the top of the page (fromPx): the page pixel it starts at. */
+  fromPx?: number;
+}
+
+export interface FitSize {
+  width: number;
+  height: number;
+  /** The whole page's size when the browser reported it, else `width` and `height`. */
+  pageWidth?: number;
+  pageHeight?: number;
+  /** The page pixel this picture starts at (a later part of a tall page). */
+  fromPx?: number;
 }
 
 export type Fit = { ok: true; shot: Fitted } | { ok: false; why: string };
 
 const kb = (n: number): string => `${Math.round(n / 1024)} KB`;
+const pageStart = (fromPx: number | undefined): number =>
+  Math.max(0, Math.round(typeof fromPx === "number" && Number.isFinite(fromPx) ? fromPx : 0));
 
 /**
- * The picture as it is when it fits `limit` bytes; else its top part (when very tall) scaled down until it does. `size` is the page's size as the browser said it (the picture of a full page is the page).
+ * The picture as it is when it fits `limit` bytes and is not a tall page's part; else its top part (when very tall) scaled down until it does. `size` is the page's size as the browser said it
+ * (the picture of a full page is the page), and `pageWidth`/`pageHeight` are the whole page when the picture is only a part of it.
  * A picture this cannot read, or cannot make small enough, is `ok: false` with the words to give the agent.
  */
-export function fitPng(base64: string, size: { width: number; height: number }, limit: number = SHOT_LIMIT_BYTES): Fit {
+export function fitPng(base64: string, size: FitSize, limit: number = SHOT_LIMIT_BYTES): Fit {
   const bytes = Buffer.from(base64, "base64");
-  const asIs: Fitted = {
-    base64,
-    width: size.width,
-    height: size.height,
-    pageWidth: size.width,
-    pageHeight: size.height,
-    scale: 1,
-  };
-  if (bytes.length <= limit) return { ok: true, shot: asIs };
+  const knownPageWidth = typeof size.pageWidth === "number" && size.pageWidth > 0 ? size.pageWidth : size.width;
+  const knownPageHeight = typeof size.pageHeight === "number" && size.pageHeight > 0 ? size.pageHeight : size.height;
+  const knownStart =
+    knownPageHeight > 0
+      ? Math.min(pageStart(size.fromPx), Math.max(0, knownPageHeight - 1))
+      : pageStart(size.fromPx);
+  if (size.width > 0 && size.height > 0 && knownPageHeight > 0) {
+    const available = Math.max(1, knownPageHeight - knownStart);
+    const shownPageRows = Math.max(1, Math.min(Math.min(size.height, available), TALL_PX));
+    const partial = knownStart > 0 || knownStart + shownPageRows < knownPageHeight;
+    if (bytes.length <= limit && shownPageRows === size.height)
+      return {
+        ok: true,
+        shot: {
+          base64,
+          width: size.width,
+          height: size.height,
+          pageWidth: knownPageWidth,
+          pageHeight: knownPageHeight,
+          scale: 1,
+          ...(knownStart > 0 ? { fromPx: knownStart } : {}),
+          ...(partial ? { topPx: shownPageRows } : {}),
+        },
+      };
+  }
+  if (bytes.length <= limit && !(size.width > 0 && size.height > 0))
+    return {
+      ok: true,
+      shot: {
+        base64,
+        width: size.width,
+        height: size.height,
+        pageWidth: knownPageWidth,
+        pageHeight: knownPageHeight,
+        scale: 1,
+        ...(knownStart > 0 ? { fromPx: knownStart } : {}),
+      },
+    };
   const limitWords = `the ${kb(limit)} limit for a picture kept in Files`;
   const decoded = decodePng(new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.length));
   if (!decoded)
@@ -59,17 +104,26 @@ export function fitPng(base64: string, size: { width: number; height: number }, 
       ok: false,
       why: `The picture is ${kb(bytes.length)}, over ${limitWords}, and it is not one that can be made smaller here. Ask for a smaller part of the page (a ref), or without fullPage.`,
     };
-  const pageWidth = size.width > 0 ? size.width : decoded.width;
-  const pageHeight = size.height > 0 ? size.height : decoded.height;
-  // a very tall page: its top part, cut from the rows (the picture is the page at its own scale, so a row of it is a row of the page)
-  const shownRows = Math.min(decoded.height, TALL_PX);
+  const pageWidth = knownPageWidth > 0 ? knownPageWidth : decoded.width;
+  const pageHeight = knownPageHeight > 0 ? knownPageHeight : decoded.height;
+  const startPx = Math.min(pageStart(size.fromPx), Math.max(0, pageHeight - 1));
+  const available = Math.max(1, pageHeight - startPx);
+  const sourceHeight = size.height > 0 ? Math.min(size.height, available) : available;
+  const shownPageRows = Math.max(1, Math.min(sourceHeight, TALL_PX));
+  const ratio = decoded.height / sourceHeight;
+  const shownRows = Math.min(decoded.height, Math.max(1, Math.round(shownPageRows * ratio)));
+  // a very tall page: its part, cut from the rows (the picture is that part at its own scale, so a row of it is a row of the page)
   const first: Raster =
     shownRows < decoded.height
       ? { width: decoded.width, height: shownRows, data: decoded.data.subarray(0, decoded.width * shownRows * 4) }
       : decoded;
   // size follows the pixels: aim a little under the limit from the share of the bytes the shown rows hold, once
   const share = bytes.length * (first.height / decoded.height);
-  let width = Math.min(first.width, Math.max(MIN_WIDTH, Math.floor(first.width * Math.sqrt((limit * 0.7) / share))));
+  let width =
+    bytes.length <= limit
+      ? first.width
+      : Math.min(first.width, Math.max(MIN_WIDTH, Math.floor(first.width * Math.sqrt((limit * 0.7) / share))));
+  const partial = startPx > 0 || startPx + shownPageRows < pageHeight;
   for (let pass = 0; pass <= CORRECTIONS; pass++) {
     const r = width >= first.width ? first : scaleRaster(first, width);
     const out = encodePng(r);
@@ -84,7 +138,8 @@ export function fitPng(base64: string, size: { width: number; height: number }, 
           pageWidth,
           pageHeight,
           scale: Math.round(scale * 1000) / 1000,
-          ...(shownRows < decoded.height ? { topPx: Math.round(shownRows / (decoded.height / pageHeight)) } : {}),
+          ...(startPx > 0 ? { fromPx: startPx } : {}),
+          ...(partial ? { topPx: shownPageRows } : {}),
         },
       };
     }
@@ -98,13 +153,17 @@ export function fitPng(base64: string, size: { width: number; height: number }, 
   };
 }
 
-/** fitPng in a worker thread: the picture is decoded, scaled and encoded off the server's event loop. A picture already within the limit never starts one. */
+/** fitPng in a worker thread: the picture is decoded, scaled and encoded off the server's event loop. A picture already within the limit and not a tall page's part never starts one. */
 export function fitPngOffLoop(
   base64: string,
-  size: { width: number; height: number },
+  size: FitSize,
   limit: number = SHOT_LIMIT_BYTES,
 ): Promise<Fit> {
-  if (Buffer.byteLength(base64, "base64") <= limit) return Promise.resolve(fitPng(base64, size, limit));
+  const pageHeight = typeof size.pageHeight === "number" && size.pageHeight > 0 ? size.pageHeight : size.height;
+  const startPx = pageHeight > 0 ? Math.min(pageStart(size.fromPx), pageHeight - 1) : pageStart(size.fromPx);
+  const shown = Math.max(1, Math.min(Math.max(1, size.height), Math.max(1, pageHeight - startPx)));
+  const tall = shown > TALL_PX || pageHeight - startPx > TALL_PX;
+  if (Buffer.byteLength(base64, "base64") <= limit && !tall) return Promise.resolve(fitPng(base64, size, limit));
   return new Promise<Fit>((resolve) => {
     let done = false;
     const finish = (f: Fit): void => {
@@ -139,10 +198,20 @@ export function scaledNote(s: Fitted): string {
   if (s.scale === 1 && s.topPx === undefined) return "";
   const parts: string[] = [];
   parts.push(`The picture is ${s.width} x ${s.height} and the page is ${s.pageWidth} x ${s.pageHeight}.`);
-  if (s.topPx !== undefined)
-    parts.push(`It shows only the top ${s.topPx} px of the page; use a ref or scroll for the rest.`);
+  if (s.topPx !== undefined) {
+    const start = s.fromPx ?? 0;
+    const end = start + s.topPx;
+    if (start === 0) {
+      const next = end < s.pageHeight ? ` Call chrome_screenshot with fullPage: true and fromPx: ${end} for the next part.` : "";
+      parts.push(`It shows only the top ${s.topPx} px of the page; use a ref or scroll for the rest.${next}`);
+    } else {
+      const next = end < s.pageHeight ? ` Call chrome_screenshot with fullPage: true and fromPx: ${end} for the next part.` : " That is the end of the page.";
+      parts.push(`It shows page pixels ${start} to ${end} of the ${s.pageHeight} px page.${next}`);
+    }
+  }
+  const offset = s.fromPx !== undefined && s.fromPx > 0 ? ` Its page y adds ${s.fromPx}.` : "";
   parts.push(
-    `Click coordinates are in page pixels: a point on this picture is multiplied by ${Math.round((1 / s.scale) * 1000) / 1000} (1 / scale ${s.scale}).`,
+    `Click coordinates are in page pixels: a point on this picture is multiplied by ${Math.round((1 / s.scale) * 1000) / 1000} (1 / scale ${s.scale}).${offset}`,
   );
   return parts.join(" ");
 }
