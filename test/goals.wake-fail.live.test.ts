@@ -4,7 +4,18 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { boot, call, clock, connect, hostLog, newAgent, seededDir, waitFor } from "./memory-live-kit.ts";
+import {
+  boot,
+  call,
+  clock,
+  connect,
+  hostLog,
+  newAgent,
+  personKey,
+  seededDir,
+  signIn,
+  waitFor,
+} from "./memory-live-kit.ts";
 import type { Daemon } from "../host/src/daemon/daemon.ts";
 import type { DriverEvent, EngineSession, OpenSession, TurnInput } from "../agent/src/turn-engine/types.ts";
 
@@ -109,6 +120,16 @@ const tickClock = async (d: Daemon, ms = 2_500): Promise<void> => {
   await pause(ms);
 };
 
+/** The owner locks their Vault: this server no longer holds their key. */
+const lockVault = async (d: Daemon): Promise<void> => {
+  const r = await fetch(`${d.url}/local/vault/key/lock`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${d.token}` },
+    body: "{}",
+  });
+  assert.equal(r.status, 204, `lock: ${r.status}`);
+};
+
 const TITLE = "5 registrations for Lab 9";
 const told = async (d: Daemon): Promise<number> => (await needsYou(d)).filter((x) => x.title.includes(TITLE)).length;
 const heldRow = (d: Daemon): unknown => JSON.stringify(wakeRows(d));
@@ -120,7 +141,8 @@ const waitHeld = (d: Daemon): Promise<true> =>
   );
 /** A goal with a daily check-in at 09:00, its lead well for the start. `nextDay` moves the clock to the next check-in and returns it. */
 async function dailyGoal(w: { d: Daemon }) {
-  await connect(w.d);
+  const key = personKey();
+  await connect(w.d, key);
   const desk = await newAgent(w.d, "Dex");
   const made = await ok(w.d, "goals.create", {
     title: TITLE,
@@ -157,6 +179,7 @@ async function dailyGoal(w: { d: Daemon }) {
   return {
     goalId,
     turnsBefore,
+    key,
     nextDay: async (): Promise<number> => {
       const g = await goalOf(w.d, goalId);
       clock.t = g.nextCheckinAt + 1_000;
@@ -174,6 +197,7 @@ test(
     try {
       const g = await dailyGoal(w);
       m.mode.fail = { code: "engine.vault_locked", message: "Your Vault is locked on this computer." };
+      await lockVault(w.d);
       await g.nextDay();
       await tickClock(w.d, 0);
       await waitHeld(w.d);
@@ -248,8 +272,9 @@ test(
       ).catch(() => undefined);
       assert.equal((await goalOf(w.d, g.goalId)).turns, g.turnsBefore, "turns that failed are not turns of the budget");
 
-      // the cause clears: the lead's turn runs, reports, and everything held lets go
+      // the owner unlocks their Vault, and that alone is enough: the lead's turn runs, reports, and everything held lets go
       m.mode.fail = null;
+      await signIn(w.d, g.key);
       const after = await waitFor(
         async () => {
           await tickClock(w.d, 1_000);
