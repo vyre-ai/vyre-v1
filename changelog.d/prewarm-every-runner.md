@@ -1,0 +1,1 @@
+The prewarm matrix now lists every runner in ci/fleet/labels.json, including the 16 vyre-ci-us runners that were in the v1 pool but never prewarmed, and a test fails when the matrix, its copy under ci/fleet and labels.json differ.
