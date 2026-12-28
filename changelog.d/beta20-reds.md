@@ -1,0 +1,2 @@
+- In a chat with several people, an agent that searched while the search was still reading imported things sent its answer to you alone. It answers in the chat again.
+- The owner of a Space no longer gets a notice when a colleague answers a private question from an agent.

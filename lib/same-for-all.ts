@@ -55,6 +55,8 @@ export const LINE_IS: Readonly<Record<string, { field: string; type: string }>> 
 export const LEFT_OF: Readonly<Record<string, (answer: unknown) => unknown>> = {
   // `how` is our own explanation of which way a message goes
   "chat.people_status": (answer) => ({ ...(answer as object), how: undefined }),
+  // `reading` is only how many things the index has yet to read, whatever was searched for
+  "search.query": (answer) => (typeof (answer as { reading?: unknown } | null)?.reading === "number" ? { ...(answer as object), reading: undefined } : answer),
   "memory.page.get": (answer) => {
     const a = (answer ?? {}) as { page?: { layer?: unknown; title?: unknown; projectId?: unknown }; facts?: Array<{ layer?: unknown }>; backlinks?: Array<{ ref?: unknown }> };
     const { layer, title, projectId } = a.page ?? {};

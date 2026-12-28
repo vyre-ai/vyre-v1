@@ -76,7 +76,6 @@ test("on the phone several requests show one at a time, with arrows and a count,
       return `${cards.length}: ${cards[0]?.closest("[data-askcard]")?.getAttribute("data-askcard")} (${document.querySelector("[data-askgroup] .rm-asknav .n")?.textContent})`;
     });
   assert.equal(await seen(), "1: m1 (1 of 3)");
-  await s.page.screenshot({ path: "/root/wt/screens/shots-dock/phone-asks.png" });
   await s.click("#rm-asknext");
   assert.equal(await seen(), "1: m2 (2 of 3)");
   await s.page.evaluate(`draw()`);

@@ -59,6 +59,9 @@ test("a card for two people: the owner and an admin meet nothing of it, before a
     for (const action of ["approve", "reject"]) assert.notEqual((await press(who, id, action)).status, 200, `${who} can not ${action} it`);
   assert.ok((await meets("member", id, "owner-ibis")).includes(`tasks.get {"taskId":"${id}"}`), "who is asked reads it");
   assert.equal((await press("member", id)).status, 200, "and says yes");
+  // a notice comes a moment after the yes
+  await r.d.hooks?.pump?.();
+  await new Promise((done) => setTimeout(done, 1_500));
   for (const who of ["owner", "usr_adam"]) assert.deepEqual(await meets(who, id, id), [], `${who}: the card stays closed after the yes, though the task it made is an ordinary one`);
 });
 

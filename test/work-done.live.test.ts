@@ -164,6 +164,8 @@ test("a question stands, another request to the same agent fails, then the quest
   await answer(c, price);
   await replies(c, 1);
   await rests(c);
+  // for a moment the answered question still counts as going on; it is never done meanwhile
+  await waitFor(async () => { const w = await standing(c); assert.equal(w.done, false, "said done too early"); return /"waiting"/.test(w.missing) ? null : true; }, 20_000);
   await notDone(c, [/"failed"/, /Otto/], [/Which price/]);
 });
 

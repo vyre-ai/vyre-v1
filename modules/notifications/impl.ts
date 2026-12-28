@@ -213,7 +213,8 @@ async function planTask(ctx: NotifCtx, e: Ev): Promise<SendIn[]> {
   }
   if (e.name === "task.completed") {
     const t = await taskOf(ctx, taskId);
-    const creator = t?.createdBy;
+    // the Gate makes its question in the name of whoever owns the Space: they did not ask it, and may not even read it
+    const creator = t?.source?.kind === "gate" ? undefined : t?.createdBy;
     if (!creator || !creator.startsWith("usr_") || creator === by) return [];
     return [
       {

@@ -145,3 +145,11 @@ test("who is in is the same for every colleague; a mute or a limit is only the a
   assert.deepEqual(gave("chat.people_status", { people: [{ ...noah, wouldGo: "not now: Noah gets no more agent messages today" }], how }), ["*"]);
   assert.deepEqual(gave("chat.people_status", { people: [], how, note: "Cedar pays 310k" }), ["*"]);
 });
+
+test("how much the search has yet to read holds no answer back; anything else beside the hits still does", () => {
+  const hits = [{ kind: "task", id: "tsk_1aaaa", title: "Order tile samples" }];
+  assert.deepEqual(gave("search.query", { hits, tookMs: 3, reading: 12 }), ["task:tsk_1aaaa"]);
+  assert.deepEqual(gave("search.query", { hits, tookMs: 3, reading: "Cedar pays 310k" }), ["*", "task:tsk_1aaaa"]);
+  assert.deepEqual(gave("search.query", { hits, tookMs: 3, reading: 12, note: "Cedar pays 310k" }), ["*", "task:tsk_1aaaa"]);
+  assert.deepEqual(gave("tasks.list", { tasks: [], reading: 12 }), ["*"], "only for the search");
+});
