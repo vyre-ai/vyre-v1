@@ -288,3 +288,12 @@ test("the placeholder guard reads the full shape on every tool that shows only a
     "the SyncSpec has a legal choice the guard would take for a placeholder: this is the class the test holds",
   );
 });
+
+test("chrome_open takes a web address or the agent's own page file, and no other kind of address", async () => {
+  const { s } = session();
+  s.preload("thr_1", ["chrome_open"]);
+  for (const url of ["https://acme.test/plan", "file:///home/agent/a.html", "./site/a.html", "~/a.html", "/home/agent/a.html", "report.html"])
+    assert.notEqual((await s.call(c(), "chrome_open", { url })).kind, "error", url);
+  for (const url of ["javascript:alert(1)//a.html", "data:text/html,a.html", "file:a.html", "chrome://settings"])
+    assert.equal((await s.call(c(), "chrome_open", { url })).kind, "error", url);
+});

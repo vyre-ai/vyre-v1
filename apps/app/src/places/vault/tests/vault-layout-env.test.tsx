@@ -288,3 +288,54 @@ test("an account whose saved item cannot be opened reads 'Can't be opened, sign 
   assert.equal(stateWords("needs_sign_in", true), "Can't be opened, sign in again");
   assert.equal(stateWords("needs_sign_in"), "Needs you to sign in again");
 });
+
+test("a key over many lines stays one field, and one odd line does not turn the file into a note", () => {
+  const text = [
+    "A_API_KEY=made-up-000000000001",
+    "B_URL=https://x.example",
+    "C_TOKEN=made-up-000000000002",
+    'PEM="-----BEGIN MADE UP-----',
+    "bGluZTE=",
+    '-----END MADE UP-----"',
+    "D_TOKEN=made-up-000000000003",
+    "source ~/.other",
+  ].join("\n");
+  const u = understandPaste(text);
+  assert.equal(u.shape, "env");
+  assert.deepEqual(u.fields.map((f) => f.key), ["A_API_KEY", "B_URL", "C_TOKEN", "PEM", "D_TOKEN"]);
+  assert.equal(u.fields[3]!.value, "-----BEGIN MADE UP-----\nbGluZTE=\n-----END MADE UP-----");
+  assert.equal(u.note, "Read a .env: 5 keys. Left out line 8");
+  assert.equal(textToRows(rowsToText(u.fields), u.fields)[3]!.value, u.fields[3]!.value);
+});
+
+test("a quote that never closes takes no other line with it, and prose with one equals sign stays a note", () => {
+  assert.deepEqual(parseEnv('A="open\nB=two').fields.map((f) => f.key), ["A", "B"]);
+  assert.equal(parseEnv('SA={\n"a": 1\n}').fields.length, 0);
+  assert.equal(understandPaste("dear Sam\nx=1\nsee you soon").shape, "text");
+});
+
+test("an unquoted private key is one hidden value: no line of it can become a name or show", () => {
+  // the header is put together here, so the tree's key scan does not take a made-up block for a real one
+  const mark = (word: string) => ["", `${word} PRIVATE KEY`, ""].join("-".repeat(5));
+  const block = [mark("BEGIN"), "bWFkZXVwbGluZW9uZQ", "bGFzdGxpbmU=", mark("END")].join("\n");
+  const { fields } = parseEnv(`A_KEY=1\nPEM=${block}\nB_HOST=x`);
+  assert.deepEqual(fields.map((f) => [f.key, f.secret]), [["A_KEY", true], ["PEM", true], ["B_HOST", false]]);
+  assert.equal(fields[1]!.value, block);
+  // with no KEY= in front it is left out whole, and without its END line nothing after BEGIN is read as a name
+  assert.deepEqual(parseEnv(`A_KEY=1\n${block}\nB_HOST=x`).fields.map((f) => f.key), ["A_KEY", "B_HOST"]);
+  const cut = parseEnv(`A_KEY=1\nPEM=${mark("BEGIN")}\nbWFkZXVw\nbGFzdGxpbmU=`).fields;
+  assert.deepEqual(cut.map((f) => [f.key, f.secret]), [["A_KEY", true], ["PEM", true]]);
+});
+
+test("a value over several lines is always hidden, whatever its name", () => {
+  const [f] = parseEnv('APP_NAME="madeup\nAPI_KEY=madeup-value"').fields;
+  assert.equal(f!.secret, true);
+  const json = understandPaste(JSON.stringify({ app_name: "one\ntwo" })).fields;
+  assert.equal(json[0]!.secret, true);
+});
+
+test("Edit: a value over several lines with both kinds of quotes is read back as it was", () => {
+  const value = "it's the \"first\"\nand 'second' line";
+  const rows = [{ key: "A_NOTE", value, secret: true }, { key: "B_HOST", value: "x", secret: false }];
+  assert.deepEqual(textToRows(rowsToText(rows), rows), rows);
+});

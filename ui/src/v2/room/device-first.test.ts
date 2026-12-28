@@ -9,6 +9,8 @@ import { createTestClock } from "../clock.ts";
 import { textOf } from "./vnode.ts";
 import { settle } from "./test-boot.ts";
 import type { SurfaceCtx } from "../surface.ts";
+import { keep, keepIn } from "../outbox.ts";
+import { createSampleData } from "./sample.ts";
 
 const message = (body: string) => ({ messageId: "msg_1", threadId: "thr_1", threadSeq: 1, kind: "user", author: { kind: "person", id: "usr_adam" }, body, attachments: [], blocks: [], mentions: [], createdAt: 1 });
 const row = { threadId: "thr_1", kind: "chat", title: "Pricing", agents: [], members: [{ type: "person", id: "usr_adam" }], createdAt: 1, listed: true, planMode: false, scopeId: "c:thr_1" };
@@ -34,6 +36,30 @@ const open = (recall: (cap: string) => unknown, id = "c:thr_1") => {
   room.setWidth(1440);
   return { room, answer: () => answer(), client };
 };
+
+test("words waiting for this chat show before the Space answers, once the signed-in person is known", async () => {
+  const held = new Map<string, string>();
+  keepIn({ getItem: (k) => held.get(k) ?? null, setItem: (k, v) => void held.set(k, v) });
+  keep({ key: "k1", me: "jordan", thread: "thr_1", text: "Call them on Monday", at: 1000, offline: true });
+  const sample = createSampleData();
+  const stuck = {
+    ...sample.data,
+    get: (q: string, i?: unknown) => {
+      if (q === "room.thread") return new Promise<never>(() => undefined);
+      if (q === "room.head") return Promise.resolve({ project: { id: "", name: "", short: "" }, faces: [], number: "", state: "", trend: [], thread: { id: "thr_1", name: "Pricing" } });
+      return sample.data.get(q, i);
+    },
+  };
+  const clock = createTestClock();
+  const ctx: SurfaceCtx = { view: "thr_1", id: "c:thr_1", theme: "light", data: stuck, now: clock.now, later: clock.later, onAction: () => undefined, onOpen: () => undefined };
+  const room = createRoom(ctx, () => undefined);
+  await settle();
+  await settle();
+  assert.equal(room.state.me, "jordan");
+  assert.match(textOf(room.tree()), /Call them on Monday/);
+  room.destroy();
+  keepIn(null);
+});
 
 test("the messages saved on this device are drawn before the Space answers anything, and its answer replaces them", async () => {
   const o = open((cap) => saved[cap]);

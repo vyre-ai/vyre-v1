@@ -203,3 +203,18 @@ test("a waiting list that can not be read leaves the chat as it is", async () =>
   assert.ok(got.room.state.view);
   assert.equal(q(got.room, "rm-waits").length, 0);
 });
+
+test("Escape stops the work from anywhere in the chat once nothing else is open", async () => {
+  const got = await atWork();
+  await got.room.act("menu");
+  assert.equal(got.room.key("filter", "Escape"), true);
+  assert.equal(got.room.state.menu.open, false, "the open list closes first");
+  await settle();
+  assert.equal(did(got, "room.stop").length, 0, "closing the list does not stop the work");
+  assert.equal(got.room.key("menu", "Escape", { repeat: true }), true, "a held Escape is still the chat's key");
+  await settle();
+  assert.equal(did(got, "room.stop").length, 0, "a held Escape does not stop");
+  assert.equal(got.room.key("menu", "Escape"), true, "Escape on a button or anywhere else in the chat still stops");
+  await settle();
+  assert.equal(did(got, "room.stop").length, 1);
+});

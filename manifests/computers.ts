@@ -861,10 +861,10 @@ export default defineManifest({
         ...local({ mcpName: "chrome_fill", risk: "medium", gate: JUDGED }),
       },
     ),
-    write("computers.chrome.open", "Open a URL, reusing the open tab by default (never one tab per step)", {
+    write("computers.chrome.open", "Open a URL or your own .html file", {
       in: {
         ...chromeWhere,
-        url: t.str({ pattern: "^https?://", examples: ["https://example.com"] }),
+        url: t.str({ pattern: "^https?://|^(file://|[~./])|^[^:]+\\.html?$", examples: ["https://example.com"] }),
         newTab: t.opt(t.bool()),
         step,
       },

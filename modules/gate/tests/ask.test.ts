@@ -148,6 +148,7 @@ test("only the person it runs as releases it, by their own press: not an admin, 
     taskId: p.taskId,
     capName: "members.sso.set",
     askedBy: bot,
+    actingFor: alice.id, // the agent goes on for the person it asked
     by: alice.id,
   });
   await refused(release(h, p), "validation.precondition_failed", "not_held");
@@ -169,6 +170,7 @@ test("declined, the agent's ask is closed and the event names it", async () => {
     taskId: p.taskId,
     capName: "members.sso.set",
     askedBy: bot,
+    actingFor: alice.id, // the agent goes on for the person it asked
     by: alice.id,
     mode: "send_back",
     note: "Not yet",

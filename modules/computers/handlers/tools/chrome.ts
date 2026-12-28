@@ -4,6 +4,8 @@
 // Held items: agentd holds a send, a post or a payment instead of doing it and answers `heldId`. Only chrome_send releases it, and that capability is behind the Gate (the person approves).
 // chrome_batch therefore refuses every tool the Gate or the risk class would treat differently from a plain step (send, api, eval, batch itself, stop, resume): a batch can never do what its parts
 // could not do alone. #Handle.field references go to agentd untouched; it substitutes them on the computer and reports the values it used, which are scrubbed from every answer (common.ts).
+import type { ComputerRow } from "../../projections.ts";
+import { onPreview, pagePath, PREVIEW_TAB } from "../../sbrowser/preview-host.ts";
 import { documentNetwork } from "../../../../lib/document-network.ts";
 import { LIMIT, PROVIDERS, createLimiter, readPage, searchWeb } from "../../../../lib/web-read.ts";
 import type { Provider } from "../../../../lib/web-read.ts";
@@ -50,10 +52,19 @@ export async function screenshot(ctx: CompCtx, input: Base & { ref?: string; ful
   const spec: ToolSpec = { name: "chrome_screenshot", caption: null };
   // a picture of one element (with a ref) is that element's own rectangle: fromPx only moves the start of a whole-page picture
   const fromPx = input.fullPage === true && input.ref === undefined && typeof input.fromPx === "number" ? input.fromPx : undefined;
-  const r = await prepare(ctx, whereOf(input), spec);
-  if (!r) raise(ctx, "validation.bad_input", "The computer is asleep.");
-  const out = await call(ctx, r, spec, defined({ tabId: input.tabId, ref: input.ref, fullPage: input.fullPage, fromPx }));
-  const kept = await keepShot(ctx, r.computer, "chrome_screenshot", out, {
+  const args = defined({ tabId: input.tabId, ref: input.ref, fullPage: input.fullPage, fromPx });
+  let computer: ComputerRow;
+  let out: ToolAnswer;
+  if (input.tabId === PREVIEW_TAB) {
+    out = await onPreview(ctx, input, spec.name, args);
+    computer = { computerId: ctx.principal.id, agentId: ctx.principal.id } as unknown as ComputerRow;
+  } else {
+    const r = await prepare(ctx, whereOf(input), spec);
+    if (!r) raise(ctx, "validation.bad_input", "The computer is asleep.");
+    computer = r.computer;
+    out = await call(ctx, r, spec, args);
+  }
+  const kept = await keepShot(ctx, computer, "chrome_screenshot", out, {
     ...(fromPx !== undefined ? { fromPx } : {}),
   });
   // the first answer after the browser was reopened says so (browserStep) and so does the first call in a person's own profile; a picture scaled to fit says so too
@@ -378,11 +389,22 @@ export async function open(
   ctx: CompCtx,
   input: { computerId?: string | undefined; inMyChrome?: boolean | undefined; url: string; newTab?: boolean; step?: string | undefined },
 ) {
+  const path = typeof input.url === "string" && ctx.principal.kind === "agent" ? pagePath(input.url) : null;
+  if (path !== null) {
+    const page = shape(ctx, "chrome_open", await onPreview(ctx, input, "chrome_open", {}, { path }), { tabId: "s?", url: "s?", title: "s?" });
+    return { ...page, note: PREVIEW_NOTE };
+  }
   if (typeof input.url !== "string" || !HTTP.test(input.url))
     raise(ctx, "validation.bad_input", "Open an http or https address.");
   const out = await guarded(ctx, input, "chrome_open", defined({ url: input.url, newTab: input.newTab }), openAbout(input.url));
-  return shape(ctx, "chrome_open", out, { tabId: "s?", url: "s?", title: "s?", heldId: "s?", act: "s?", downloads: "a?" });
+  const opened = shape(ctx, "chrome_open", out, { tabId: "s?", url: "s?", title: "s?", heldId: "s?", act: "s?", downloads: "a?" });
+  // the browser answers a failed load with its own error page, which says nothing of why: a server on the agent's computer is the case that sent agents to install a browser of their own
+  return String(opened.url ?? "").startsWith("chrome-error:") ? { ...opened, note: NOT_LOADED } : opened;
 }
+const PREVIEW_NOTE =
+  'A private preview of your own file, with no network and no sign-ins. Look and try it with the browser tools and tabId "preview". Open the file again after you change it.';
+const NOT_LOADED =
+  "The page did not load. Check the address. Your browser runs apart from your own computer: it can't reach localhost or a server you started there. To look at a page of your own, open its .html file by path. If you could not look at the page, say so.";
 
 export async function tabs(
   ctx: CompCtx,

@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { WHATS_NEW_MAX, splitFragment, whatsNewProblems } from "../changelog/assemble.ts";
 import { leftBehind } from "./carried.ts";
-import { MOST_DAYS, oldEngines } from "./engine-age.ts";
+import { oldEngines, refusal } from "./engine-age.ts";
 import { releaseCounter, tagVersion } from "./version.ts";
 
 export const BETA_LINE = "This is a beta: an early version, with changes that are still being tested.";
@@ -175,7 +175,7 @@ async function main(argv: string[]): Promise<number> {
   // new models come only with a new engine copy: one that fell behind does not go out (engine-age.ts)
   const old = await oldEngines(git(root, ["show", `${source}:modules/engine/engine-pins.ts`]), process.env["VYRE_ENGINE_REGISTRY"]);
   if (old.length > 0) {
-    console.error(`cut: an engine copy is more than ${MOST_DAYS} days behind, or that could not be seen. No beta.\n  ${old.join("\n  ")}`);
+    console.error(refusal(old));
     return 1;
   }
 

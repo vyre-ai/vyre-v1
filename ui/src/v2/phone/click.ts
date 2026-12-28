@@ -31,7 +31,7 @@ export interface Host {
   /** Sends the box, or the option of a reply that was pressed. */
   send(picked?: string): void;
   /** The files waiting on the message box: chosen with the plus, taken off one at a time. */
-  files: { pick(): Promise<void>; drop(i: number): void };
+  files: { pick(camera?: boolean): Promise<void>; drop(i: number): void };
   /** A search result that has to be looked up before it opens. */
   hit(to: { kind?: unknown; id?: unknown }): void;
   /** A new chat in a project: it opens, or the screen says why not. */
@@ -172,6 +172,9 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
           break;
         case 'plus':
           void h.files.pick();
+          break;
+        case 'photo':
+          void h.files.pick(true);
           break;
         case 'dropfile':
           h.files.drop(Number(b.dataset['k']));

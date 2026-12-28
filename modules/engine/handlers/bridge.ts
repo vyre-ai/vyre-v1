@@ -17,7 +17,7 @@ import { attachedLine } from "../../../agent/src/turn-engine/attached.ts";
 import { askedIn, callsOff, isGoAhead, proposedIn, stoppedIn } from "../../../lib/asked.ts";
 import { changedIn, endsIn, namedIn, smallTalk } from "../../../lib/named.ts";
 import { withFiling } from "../filing-asks.ts";
-import { withLetter } from "../../../lib/letter-asked.ts";
+import { formAsked, withLetter } from "../../../lib/letter-asked.ts";
 import { answeredMessages, noteAnswered } from "../answered-message.ts";
 import { one } from "../context.ts";
 import { fileBase, stepClass, stepWords, testCounts } from "../../../lib/plain-words.ts";
@@ -1842,9 +1842,13 @@ export function createBridge(o: BridgeOptions): Bridge {
         const asks = await withTeammates(ask, [...own, ...yes]);
         // an answer to another message, or one with a file, says more than its words: no yes to open a task is read from it
         const alone = !got.message.replyTo && (got.message.attachments ?? []).length === 0;
+        const forms =
+          alone && formAsked(str(got.message.body))
+            ? ((await ask("vault.requests.list", { state: "waiting", threadId, limit: 100 })) as { requests: { id: string; loginHere?: boolean }[] }).requests.filter((r) => r.loginHere).map((r) => r.id)
+            : [];
         grantArgs = {
           messageId,
-          asked: alone ? withLetter(str(got.message.body), await withFiling(ask, threadId, str(got.message.body), asks)) : asks,
+          asked: alone ? withLetter(str(got.message.body), await withFiling(ask, threadId, str(got.message.body), asks), forms) : asks,
           links: linksIn(str(got.message.body)),
           stopped: stoppedIn(str(got.message.body)),
           named: namedIn(str(got.message.body)),

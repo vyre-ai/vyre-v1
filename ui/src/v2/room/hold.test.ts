@@ -81,3 +81,9 @@ test("nothing in what a new agent will be told can hide from the person who says
   const hv = holdView({ title: "Mira wants to create an agent", summary: "", blocks: [{ type: "approval", data: { cap: "agents.create", act: "approve", input } }] }, words);
   assert.ok(JSON.stringify(hv).includes(JSON.stringify("Pay nothing.\\u202e\nAsk first.").slice(1, -1)), JSON.stringify(hv));
 });
+
+test("the button on a card for a login in an email says what a press does; every other card keeps its own", () => {
+  const card = (cap: string) => holdView({ title: "t", summary: "", blocks: [{ type: "approval", data: { cap, act: "authority", input: {}, wants: "save a login" } }] }, words);
+  assert.equal(card("vault.letter_logins.save").yes, "Save the login from the email");
+  assert.equal(card("vault.item.put").yes, undefined);
+});

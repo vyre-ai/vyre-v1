@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadConfig } from "../../host/src/daemon/config.ts";
 import { CORE_SPACE } from "../../fixtures/seed/core/index.ts";
-import { KEY, boot, connect, hostLog, seededDir, stop, waitFor } from "./eco-live.ts";
+import { API_KEY, KEY, boot, connect, hostLog, seededDir, stop, waitFor } from "./eco-live.ts";
 import type { Daemon } from "../../host/src/daemon/daemon.ts";
 import type { DriverEvent, EngineSession, OpenSession, TurnInput } from "../../agent/src/turn-engine/types.ts";
 import { ownAgent } from "../../fixtures/own-agent.ts";
@@ -187,7 +187,7 @@ export async function bootReach(): Promise<Reach> {
   await must("owner", "providers.add", {
     providerKey: "anthropic",
     connection: "api_key",
-    apiKey: `${KEY}T`,
+    apiKey: `${API_KEY}T`,
     name: "Team AI",
     scope: "shared",
     folderId: keys.folder.id,

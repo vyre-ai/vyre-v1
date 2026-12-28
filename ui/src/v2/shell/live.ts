@@ -299,11 +299,36 @@ export function hitsOf(answer: unknown, input?: unknown): Hit[] {
     if (kind === "goal") return { kind: "project", id, title, sub: "Project", icon: "proj" };
     if (kind === "project") return { kind: "place", id, title, sub: "Project", icon: "proj", open: { kind: "project", id } };
     if (kind === "agent") return { kind: "agent", id, title, sub: "Agent", agent: { id, name: title } };
-    if (kind === "chat") return { kind: "place", id, title, sub: "Chat", icon: "room", open: { kind: "chat", id, ...(str(h.messageId) ? { at: str(h.messageId), find: typed } : {}) } };
+    const link = str(h.link);
+    if (kind === "chat" && link.startsWith("vyre://imported/")) {
+      const chatId = link.slice("vyre://imported/".length) || id;
+      const words = readable(str(h.snippet));
+      return {
+        kind: "place",
+        id: chatId,
+        title,
+        sub: words ? `Imported \u00b7 ${words}` : "Imported",
+        icon: "room",
+        moved: true,
+        open: { kind: "imported", id: chatId, ...(str(h.messageId) ? { at: "old:" + str(h.messageId), find: typed } : {}) },
+      };
+    }
+    if (kind === "chat") {
+      const words = readable(str(h.snippet));
+      return {
+        kind: "place",
+        id,
+        title,
+        sub: words && words !== title ? `Chat \u00b7 ${words}` : "Chat",
+        icon: "room",
+        open: { kind: "chat", id, ...(str(h.messageId) ? { at: str(h.messageId), find: typed } : {}) },
+      };
+    }
     // a post opens on the Forum, at that post
     if (kind === "post") return { kind: "place", id, title, sub: readable(str(h.snippet)) || "Forum post", icon: ICON.post!, open: { kind: "forum", id: "", at: id } };
     const words = readable(str(h.snippet));
-    const sub = str(h.path) || (words === title ? "" : words) || (KIND[kind] ?? "");
+    const path = str(h.path);
+    const sub = path ? (words && words !== title && words !== path ? `${path} \u00b7 ${words}` : path) : words && words !== title ? words : (KIND[kind] ?? "");
     // a record is one row of its table, so the Data window needs both; a channel and a task are opened by foundOf
     const open = kind === "record" ? { kind: "data", id: `${str(h.recordType)}~${id}` } : { kind: OPENS[kind] ?? (READ[kind] ? kind : "library"), id };
     return { kind: "place", id, title, sub, icon: ICON[kind] ?? "proj", open };

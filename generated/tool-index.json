@@ -1857,7 +1857,7 @@
     {
       "deferred": false,
       "name": "chrome_open",
-      "summary": "Open a URL, reusing the open tab by default (never one tab per step)",
+      "summary": "Open a URL or your own .html file",
       "toolset": "computer"
     },
     {
@@ -8805,7 +8805,7 @@
     {
       "deferred": false,
       "name": "sessions_list",
-      "summary": "List the owner's private imported chats in this Personal Space; any other Space gives an empty list and personalOnly true. `q` keeps chats with every word in the name or in what was said, `projectId` those in that project",
+      "summary": "List the owner's private imported chats; any other Space gives an empty list and personalOnly true. `q` keeps chats with every word in the name or what was said, with that sentence; `projectId` those in that project",
       "toolset": "chats"
     },
     {
@@ -11013,7 +11013,7 @@
     {
       "deferred": false,
       "name": "vault_letter_logins_save",
-      "summary": "Save the logins written in a letter into the person's own Vault, each for its own site. Call it when they ask to save them; never copy a password yourself. What is not plain comes back as unclear, with a number: work out its site and user name from the letter and call again with login",
+      "summary": "Save the logins in a letter in the person's own Vault; never copy a password. Unclear ones come back numbered: call again with login",
       "toolset": "vault"
     },
     {

@@ -1,8 +1,8 @@
 // What happens when the person sends words from a phone screen. Words are only cleared from the box once they are on their way; if they cannot be sent they stay, with one line saying why.
 import { NO_AGENT_LINE } from "../../../../lib/agent-kind.ts";
-import { NOT_SENT, notSentReason } from '../send-why.ts';
-import { again, alsoIn, deliver, forget, keep, keyFor, newKey, onItsWay, replace, resend, takeOld } from '../outbox.ts';
-import type { Unsent } from '../outbox.ts';
+import { BACK_GOAHEAD, BACK_OLD, NOT_SENT, noLine, notSentReason } from '../send-why.ts';
+import { again, alsoIn, deliver, forget, keep, keyFor, newKey, onItsWay, replace, resend, takeOld, waitingHere } from '../outbox.ts';
+import type { Resent, Unsent } from '../outbox.ts';
 import { fromHome, homeSaid, NO_AI } from '../home-say.ts';
 import { leadOfProject } from '../room/project-data.ts';
 import type { SurfaceCtx } from '../surface.ts';
@@ -21,6 +21,8 @@ export interface SendHost {
   /** This browser cannot keep the words: put them back in the box until they have arrived, and take them out then. */
   unkept?(text: string): void;
   arrived?(text: string): void;
+  /** No line: the words wait in this box, to go out by themselves when the line is back. */
+  waiting?(text: string): void;
 }
 
 const here = (h: SendHost): boolean => h.still?.() !== false;
@@ -55,19 +57,50 @@ async function say(h: SendHost, thread: string, text: string, typed?: Unsent, pr
     h.unkept?.(text);
     if (onItsWay(e)) return forget(e.key), null;
   }
-  const ok = await deliver(e, post(ctx, thread));
+  // in an open chat or on Home a lost line keeps the message there, to send by itself
+  const ok = await deliver(e, post(ctx, thread), { line: safe && (h.view() === 'thread' || h.view() === 'home') });
+  if (!ok && waitingHere(e.from ?? e.thread, me)) h.waiting?.(text);
   if (!safe && ok) h.arrived?.(text);
   return ok ? e : null;
 }
 
+/** What happened to messages that were waiting for the line, for the box on screen. */
+export interface RetryResult {
+  /** Words back in the box, with the line to show above them. */
+  back: Array<{ box: string; text: string; why: string }>;
+  /** Boxes where a message still waits for the line. */
+  waiting: string[];
+  /** Chats where a Home message has just arrived. */
+  home: string[];
+}
+
+const noNews = (): RetryResult => ({ back: [], waiting: [], home: [] });
+
+const collect = (r: RetryResult): ((n: Resent) => void) => (n) => {
+  if (n.kind === "old") r.back.push({ box: n.e.from ?? n.e.thread, text: n.e.text, why: n.e.why ?? BACK_OLD });
+  else if (n.kind === "goahead") r.back.push({ box: n.e.from ?? n.e.thread, text: n.e.text, why: n.e.why ?? BACK_GOAHEAD });
+  else if (n.kind === "held") r.back.push({ box: n.e.from ?? n.e.thread, text: n.e.text, why: n.why });
+  else if (n.kind === "waiting") r.waiting.push(n.e.from ?? n.e.thread);
+  else if (fromHome(n.e) && n.e.thread) r.home.push(n.e.thread);
+};
+
 /** What a weak line or a reload cut off goes out again. Words too old to send by themselves come back, for the box of the chat on screen. */
-export function catchUp(h: SendHost): string {
+export function catchUp(h: SendHost, done?: (r: RetryResult) => void): string {
   const ctx = h.ctx();
   const me = h.me?.() ?? '';
   const box = boxOf(h.view(), ctx.id ?? '');
   const old = box === null ? [] : takeOld(box, me, ctx.now());
-  void resend(me, ctx.now(), post(ctx, ''));
+  const result = noNews();
+  void resend(me, ctx.now(), post(ctx, ''), collect(result)).then(() => done?.(result));
   return old.join(' ');
+}
+
+/** The line came back: every message kept in a chat on this device goes out again. */
+export async function retry(h: SendHost): Promise<RetryResult> {
+  const ctx = h.ctx();
+  const result = noNews();
+  await resend(h.me?.() ?? '', ctx.now(), post(ctx, ''), collect(result));
+  return result;
 }
 
 const NO_LEAD = 'No agent leads this project yet. Pick one on a computer.';
@@ -118,6 +151,14 @@ export async function sendFiles(h: SendHost, message: { text: string; key: strin
     await ctx.data.act('phone.say', { ...message, thread: ctx.id ?? '' });
     return;
   }
+  // from a project's list of chats the files start a chat there, as the words do
+  if (h.view() === 'threads') {
+    const project = (ctx.id ?? '').split(':')[0] ?? '';
+    const thread = `${project}:${await newProjectChat(ctx, project)}`;
+    await ctx.data.act('phone.say', { ...message, thread });
+    if (here(h)) ctx.onOpen({ kind: 'thread', id: thread });
+    return;
+  }
   await assistantChat(ctx);
   const said = homeSaid(await ctx.data.act('phone.homeSay', message));
   if (here(h)) ctx.onOpen({ kind: 'thread', id: `c:${said.threadId}` });
@@ -141,9 +182,17 @@ async function startChat(h: SendHost, text: string): Promise<void> {
     return;
   }
   // the chat is found first: if the answer to the words gets lost, the chat they went to is known and can tell Home when they arrive
-  const main = await assistantChat(ctx);
-  const sent = await say(h, `c:${main}`, text, first);
-  if (sent && here(h)) ctx.onOpen({ kind: 'thread', id: `c:${sent.thread}` });
+  try {
+    const main = await assistantChat(ctx);
+    const sent = await say(h, `c:${main}`, text, first);
+    if (sent && here(h)) ctx.onOpen({ kind: 'thread', id: `c:${sent.thread}` });
+  } catch (e) {
+    // on Home with no line the first question waits in this box, to go out by itself when the line is back
+    if (h.view() !== 'home' || !noLine(e)) throw e;
+    const waiting: Unsent = { key: first.key, me, thread: box, text, at: first.at, from: box, offline: true };
+    if (replace(waiting)) h.waiting?.(text);
+    else h.unkept?.(text);
+  }
 }
 
 export async function sendWords(h: SendHost, text: string, pressed = false): Promise<void> {
@@ -167,7 +216,7 @@ export async function openNewChat(h: SendHost, project: string): Promise<void> {
 }
 
 /** A search result that takes a read before it can open: an agent or a person is your chat with them, a goal is its question if it waits for you, else its own page. Every press ends somewhere or says why not. */
-export async function openHit(h: SendHost, hit: { kind?: unknown; id?: unknown }): Promise<void> {
+export async function openHit(h: SendHost, hit: { kind?: unknown; id?: unknown; at?: string; find?: string }): Promise<void> {
   const ctx = h.ctx();
   const id = String(hit.id ?? '');
   try {
@@ -182,7 +231,7 @@ export async function openHit(h: SendHost, hit: { kind?: unknown; id?: unknown }
       if (!who) throw Object.assign(new Error('no assistant'), { sentence: NO_AGENT_LINE });
       const chat = (await ctx.data.act('phone.oldContinue', { conversationId: id, spaceId: space.id, agentId: who.agentId })) as { threadId?: string } | null;
       if (!chat?.threadId) throw new Error('no thread');
-      if (here(h)) ctx.onOpen({ kind: 'chat', id: chat.threadId });
+      if (here(h)) ctx.onOpen({ kind: 'chat', id: chat.threadId, ...(hit.at ? { at: hit.at, ...(hit.find ? { find: hit.find } : {}) } : {}) });
       return;
     }
     if (hit.kind === 'project') {

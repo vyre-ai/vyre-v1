@@ -9,6 +9,7 @@ import type { EraseInput, Footprint } from "../../lib/erase-agent.ts";
 type EraseDb = { run(sql: string, ...a: unknown[]): { changes: number }; all(sql: string, ...a: unknown[]): unknown[] };
 import { handlers as table } from "./handlers/index.ts";
 import { followSchemaChange } from "./handlers/graph.ts";
+import { followDeletedMessage } from "./handlers/taken-back.ts";
 import type { MemCtx } from "./projections.ts";
 import { handedWords } from "./handed-words.ts";
 import { memoryReaders } from "./readers.ts";
@@ -44,6 +45,13 @@ export const consumers = {
       event: { name?: string; type?: string; seq: number; payload: Record<string, unknown> },
     ) => {
       await followSchemaChange(ctx as MemCtx, event);
+    },
+  },
+  /** A person deleted a message of theirs: what was learned from it goes, also when the server stopped before the chat module could ask for it (handlers/taken-back.ts). */
+  "memory.message_deleted": {
+    on: ["message.deleted"],
+    run: async (ctx: unknown, event: { actor?: string; seq: number; payload: Record<string, unknown> }) => {
+      await followDeletedMessage(ctx as MemCtx, event);
     },
   },
   /** A chat erased or a person removed: what agents were told there, or for them, goes too (told.ts). An agent's goes in memory.erase_agent. */

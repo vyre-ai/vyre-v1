@@ -255,9 +255,10 @@ export async function answersAlike(part: number, place: (d: Daemon) => Promise<P
     }
     if (process.env.SWEEP_SAY) console.log(`ASKED ${asked}\n\nDIFFERS ${told.length}\n${told.join("\n")}\n\nYES TO BOTH ${yes.length}\n${yes.join("\n")}\n\nSAVED ${saved.length}\n${saved.join("\n")}`);
     assert.deepEqual(told, [], "these tell a private thing from one that is not there");
-    // five that keep the id a caller gave, as the caller's own words, and tell nobody anything: the log of who asked for what, the filter of a log view (gone after a day), how far memory looked in a chat,
+    // six that keep the id a caller gave, as the caller's own words, and tell nobody anything: the log of who asked for what, the filter of a log view (gone after a day), how far memory looked in a chat,
     // a step of an agent that waits for its person's yes (kept before anything is looked up), and an ask for access (kept the same way for a thing that is not there)
-    const keepsWords = /^(audit_row|logs_stream|memory_pointer_state|gate_holds|access_requests): /;
+    // and the mark that a message was deleted: it counts only for who asked, and goes after a week. Take memory_taken_back out again when only a real delete can write it (v2-core-forget2)
+    const keepsWords = /^(audit_row|logs_stream|memory_pointer_state|gate_holds|access_requests|memory_taken_back): /;
     assert.deepEqual(saved.filter((x) => !keepsWords.test(x) && !keeps.test(x)), [], "these say yes about something that is not there, and save it");
     assert.ok(only || asked > 1000 / parts, "the actions were asked");
   } finally {

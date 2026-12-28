@@ -14326,7 +14326,7 @@
       "blocks": [],
       "cap": "computers.chrome.open",
       "deferred": false,
-      "description": "Open a URL, reusing the open tab by default (never one tab per step)",
+      "description": "Open a URL or your own .html file",
       "effects": "write",
       "inputSchema": {
         "properties": {
@@ -14353,7 +14353,7 @@
             "examples": [
               "https://example.com"
             ],
-            "pattern": "^https?://",
+            "pattern": "^https?://|^(file://|[~./])|^[^:]+\\.html?$",
             "type": "string"
           }
         },
@@ -60906,7 +60906,7 @@
       "blocks": [],
       "cap": "sessions.list",
       "deferred": false,
-      "description": "List the owner's private imported chats in this Personal Space; any other Space gives an empty list and personalOnly true. `q` keeps chats with every word in the name or in what was said, `projectId` those in that project",
+      "description": "List the owner's private imported chats; any other Space gives an empty list and personalOnly true. `q` keeps chats with every word in the name or what was said, with that sentence; `projectId` those in that project",
       "effects": "read",
       "inputSchema": {
         "properties": {
@@ -77628,15 +77628,37 @@
       "blocks": [],
       "cap": "vault.letter_logins.save",
       "deferred": false,
-      "description": "Save the logins written in a letter into the person's own Vault, each for its own site. Call it when they ask to save them; never copy a password yourself. What is not plain comes back as unclear, with a number: work out its site and user name from the letter and call again with login",
+      "description": "Save the logins in a letter in the person's own Vault; never copy a password. Unclear ones come back numbered: call again with login",
       "effects": "write",
       "inputSchema": {
         "properties": {
+          "app": {
+            "enum": [
+              "google",
+              "microsoft"
+            ],
+            "type": "string"
+          },
+          "as": {
+            "type": "string"
+          },
+          "connectionId": {
+            "examples": [
+              "con_a1b2c3"
+            ],
+            "pattern": "^con_[a-z0-9]+$",
+            "type": "string"
+          },
+          "form": {
+            "examples": [
+              "vrq_a1b2c3"
+            ],
+            "pattern": "^vrq_[a-z0-9]+$",
+            "type": "string"
+          },
           "login": {
             "properties": {
               "n": {
-                "description": "Its number in unclear",
-                "maximum": 50,
                 "minimum": 1,
                 "type": "integer"
               },
@@ -77644,14 +77666,9 @@
                 "examples": [
                   "crm.example.com"
                 ],
-                "maxLength": 253,
                 "type": "string"
               },
               "user": {
-                "examples": [
-                  "dana@example.com"
-                ],
-                "maxLength": 200,
                 "type": "string"
               }
             },
@@ -77663,10 +77680,7 @@
             "type": "object"
           },
           "messageId": {
-            "examples": [
-              "eml_a1b2c3"
-            ],
-            "pattern": "^eml_[a-z0-9]+$",
+            "maxLength": 500,
             "type": "string"
           }
         },
@@ -78029,6 +78043,13 @@
               "declined",
               "canceled"
             ],
+            "type": "string"
+          },
+          "threadId": {
+            "examples": [
+              "thr_a1b2c3"
+            ],
+            "pattern": "^thr_[a-z0-9]+$",
             "type": "string"
           }
         },

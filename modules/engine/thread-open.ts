@@ -14,6 +14,7 @@ export type RosterAgent = {
   name?: string;
   mode: "lead" | "listen";
   model?: string;
+  effort?: string;
   accountRef?: string;
   watches?: unknown;
   plain?: boolean;
@@ -35,7 +36,11 @@ export type ThreadGet = {
     agents: RosterAgent[];
   };
 };
-export type Saved = { mode: string | null; model: string | null; accountRef: string | null } | null;
+export type Saved = { mode: string | null; model: string | null; effort: string | null; accountRef: string | null } | null;
+
+const EFFORTS: ReadonlySet<string> = new Set(["low", "medium", "high", "max"]);
+const isEffort = (v: string | null | undefined): v is NonNullable<EngineAgent["effort"]> =>
+  typeof v === "string" && EFFORTS.has(v);
 type Read = (cap: string, input: unknown) => Promise<unknown>;
 
 export const peopleOf = (g: ThreadGet): string[] | undefined =>
@@ -99,6 +104,8 @@ export async function engineThreadOf(o: {
     const mode = (s?.mode || a.mode) === "lead" ? "lead" : "listen";
     // a plain Claude or ChatGPT seat is not the agent sitting in it: the agent's own model is not the chat's
     const model = s?.model || a.model || (a.plain ? undefined : own.get(a.agentId)) || undefined;
+    const wantEffort = s?.effort || a.effort;
+    const effort = isEffort(wantEffort) ? wantEffort : undefined;
     const accountRef = s?.accountRef || a.accountRef || undefined;
     return {
       id: a.agentId,
@@ -106,6 +113,7 @@ export async function engineThreadOf(o: {
       mode,
       ...(taskLead === a.agentId ? { taskLead: true as const } : {}),
       ...(model ? { model } : {}),
+      ...(effort ? { effort } : {}),
       ...(accountRef ? { accountRef } : {}),
       ...(a.watches !== undefined && a.watches !== false ? { watching: true } : {}),
       ...(outside.has(a.agentId) ? { outside: true } : {}),

@@ -2,6 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { messagesOf } from "./live.ts";
+import { oldWordsFromMessages, oldView } from "./old-words.ts";
 import { msgView } from "./view.ts";
 import type { RoomState } from "./view.ts";
 import { findAll, hasCls, textOf } from "./vnode.ts";
@@ -60,4 +61,18 @@ test("nobody can make up answers of an AI for someone else: another person's old
   assert.equal(theirs.flatMap((n) => findAll(n, (v) => hasCls(v, "rm-old"))).length, 0);
   assert.match(words(theirs), /imported session/);
   assert.deepEqual(messagesOf(row(body, ME, 7)).map((m) => m.k), ["m"]);
+});
+
+test("the full old chat keeps each message's id, so a search can open the one it found", () => {
+  const full = oldWordsFromMessages([
+    { messageId: "im_1", role: "user", text: "first" },
+    { messageId: "im_2", role: "assistant", text: "answer", tools: [{ name: "Read", summary: "Read build.log" }, { name: "Test", summary: "", ok: false }] },
+    { messageId: "im_3", role: "assistant", text: "" },
+  ]);
+  assert.equal(full.turns.length, 2);
+  assert.equal(full.cut, false);
+  const v = oldView("m1", full, true);
+  const markers = findAll(v, (n) => typeof n.data?.["old-mk"] === "string").map((n) => n.data?.["old-mk"]);
+  assert.deepEqual(markers, ["im_1", "im_2"]);
+  assert.match(words([v]), /Read build\.log, Test, failed/);
 });

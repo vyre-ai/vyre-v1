@@ -2,6 +2,7 @@ import { chatOfSource } from "../reach/space-link.ts";
 import { QUIET_MS, createChatHold, isOwnAction, isTyping } from "./quiet-reads.ts";
 import { createRoundCoalescer } from "./round-coalesce.ts";
 import { createSharedReads } from "./shared-reads.ts";
+import type { PageOpen } from "./page-open.ts";
 import { setLinkOrigin } from "../../share/rows.ts";
 import { judge, needsJudging, noAccessLine } from "../reach/target.ts";
 import { MAKES_A_THREAD, noteMade, threadOfStart } from "./just-made.ts";
@@ -63,6 +64,8 @@ import { GATE, hiddenPlaces } from "./gates.ts";
 const LOST_AFTER_MS = 1_500;
 /** A first live link that needed longer than this reads the page again: what changed while it connected was announced to nobody. */
 const SLOW_CONNECT_MS = 2_000;
+/** Page answers that settled before the lock gate opened, or longer ago than this when the session starts, are read again. */
+export const PAGE_FRESH_MS = 2_000;
 
 export interface OpenSessionOptions {
   /** The sign-in name this device typed, when it did. */
@@ -108,6 +111,8 @@ export interface OpenSessionOptions {
   bootFromKept?: boolean;
   /** The page is 2.0: what only the old screens show (their first lists, the marks on their tabs, the names of agents that are gone) is not asked for. */
   v2?: boolean;
+  /** The reads already started for this page's first screen (page-open.ts), and the write that marks a chat or project read when it opens. */
+  pageOpen?: PageOpen;
   /** Start loading a place's code (the shell knows how): a row that leads there is being pointed at or pressed. */
   warmPlace?(place: PlaceId): void;
   /** The facts the session opened from are out of date (the person's roles, the Space's name, kind, Kit or image changed since they were kept): the shell opens the session again from the new ones. */
@@ -291,6 +296,8 @@ function bootShape(b: Boot): string {
 }
 
 export async function openRealSession(o: OpenSessionOptions): Promise<RealSession> {
+  const clock = o.scheduler ?? realScheduler;
+  const openedAt = clock.now();
   let token: string | null = o.token;
   let reachable = true;
   let closed = false;
@@ -354,6 +361,20 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
     if (reads === null) await readsKnown;
     return shared.read(cap, input, opts);
   };
+  // the person passed the lock gate: the writes that come with opening the Space (marking its chat read, last seen) start now, beside any first read still on its way
+  o.pageOpen?.pass();
+  if (reads === null) await readsKnown;
+  const pageAnswers = o.pageOpen ? await o.pageOpen.answers : null;
+  // Only answers fetched after the gate opened, and not long ago, are the page now; anything older is read again.
+  const pageAt = o.pageOpen?.answersAt;
+  const pagePassedAt = o.pageOpen?.passedAt;
+  const pageFresh =
+    pageAnswers !== null &&
+    (pageAt === undefined ||
+      pageAt === null ||
+      (pagePassedAt !== undefined && pagePassedAt !== null && pageAt >= pagePassedAt && clock.now() - pageAt <= PAGE_FRESH_MS));
+  if (pageFresh && pageAnswers !== null) shared.seed(pageAnswers);
+  const openedPromise = o.pageOpen ? o.pageOpen.opened : Promise.resolve<string | null>(null);
 
   // The facts a session opens from. Kept from the last launch (r41), the session is there at once and the Space is asked behind the first screen; otherwise the Space is asked first, as on a sign-in.
   const keptBoot = o.bootFromKept === true ? bootOf(o.kept?.boot() ?? null) : null;
@@ -364,9 +385,18 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
         read("spaces.get", {}) as Promise<Out<"spaces.get">>,
         read("spaces.switcher", {}).catch(() => null) as Promise<Out<"spaces.switcher"> | null>,
         (o.screens ?? loadScreens)(),
-        reach("settings.kit.get", {}).catch(() => null) as Promise<Out<"settings.kit.get"> | null>,
+        read("settings.kit.get", {}).catch(() => null) as Promise<Out<"settings.kit.get"> | null>,
       ]);
   const space = spaceOut.space;
+  // opening the page marked its chat or project main chat read up to the last message it fetched; the chat screen may skip that mark only while it shows no newer message
+  const openedThread = await openedPromise;
+  const openedUpto = o.pageOpen?.markedUpto ?? null;
+  let unclaimedOpened: string | null = openedThread;
+  const claimOpenedRead = (threadId: string, upto?: number): boolean => {
+    if (unclaimedOpened === null || unclaimedOpened !== threadId) return false;
+    unclaimedOpened = null;
+    return upto === undefined || openedUpto === null || upto <= openedUpto;
+  };
   const deferred = createDeferred(
     who.deferred,
     (who as typeof who & { deferredModules?: readonly string[] }).deferredModules,
@@ -418,6 +448,7 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
     ...(o.kept ? { kept: o.kept } : {}),
     refused: refusedBySpace,
   });
+  if (pageFresh && pageAnswers !== null) hooks.seed(pageAnswers);
   hooks.onInvalidate(() => shared.drop());
   const stopPerms = livePerms ? hooks.onInvalidate((_work, _now, typed) => (typed ? undefined : rereadPerms())) : (): void => undefined;
   // While the window is hidden a change re-reads the screen at most every HIDDEN_REFRESH_MS; showing it again re-reads at once whatever is waiting.
@@ -494,7 +525,43 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
     }
   };
 
+  // The page open already told the server this chat is being viewed; its first bare viewing heartbeat is skipped once.
+  let openedViewed = false;
+  const bareThread = (input: unknown, id: string): boolean => {
+    if (typeof input !== "object" || input === null || Array.isArray(input)) return false;
+    const keys = Object.keys(input);
+    return keys.length === 1 && keys[0] === "threadId" && (input as { threadId?: unknown }).threadId === id;
+  };
+  // The newest message sequence each chat list call returned: a bare read mark from the screen may only cover what the screen loaded, not a newer message on the server.
+  const listedSeq = new Map<string, number>();
+  const noteListed = (input: unknown, output: unknown): void => {
+    if (typeof input !== "object" || input === null || Array.isArray(input)) return;
+    const threadId = (input as { threadId?: unknown }).threadId;
+    if (typeof threadId !== "string" || threadId === "") return;
+    if (typeof output !== "object" || output === null || Array.isArray(output)) return;
+    const messages = (output as { messages?: unknown }).messages;
+    if (!Array.isArray(messages)) return;
+    let max = 0;
+    for (const message of messages) {
+      if (typeof message !== "object" || message === null || Array.isArray(message)) continue;
+      const seq = (message as { threadSeq?: unknown }).threadSeq;
+      if (typeof seq === "number" && Number.isInteger(seq) && seq > max) max = seq;
+    }
+    if (max > 0) listedSeq.set(threadId, max);
+  };
   const once: CapCall = async (cap, input, opts) => {
+    if (cap === "threads.mark_read" && unclaimedOpened !== null && bareThread(input, unclaimedOpened)) {
+      const threadId = unclaimedOpened;
+      unclaimedOpened = null;
+      const shown = listedSeq.get(threadId);
+      // The opening mark already covers what the page fetched; only a message the screen loaded past it still needs telling to the server.
+      if (shown !== undefined && (openedUpto === null || shown > openedUpto)) return once(cap, { threadId, upto: shown }, opts);
+      return { unread: 0 };
+    }
+    if (cap === "sites.chat_viewing" && !openedViewed && openedThread !== null && bareThread(input, openedThread)) {
+      openedViewed = true;
+      return { ok: true };
+    }
     if (reads === null) await readsKnown;
     // a read the page makes itself comes before the shell's re-read round (round-coalesce.ts page first)
     const endPage = reads?.has(cap) ? hooks.pageRead() : (): void => undefined;
@@ -512,6 +579,7 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
     } finally {
       endPage();
     }
+    if (cap === "chat.messages.list") noteListed(input, r);
     // a read a page makes itself (not through the screen hooks) is kept for the next launch as well, when it is one of the reads that may be: the page starts from it with `recall`
     if (
       o.kept &&
@@ -559,8 +627,6 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
   // The link was live and has not been for LOST_AFTER_MS: the title bar says the app is reconnecting. A blip shorter than that shows nothing, and neither does a first connect.
   let linkLost = false;
   let lostTimer: (() => void) | null = null;
-  const clock = o.scheduler ?? realScheduler;
-  const openedAt = clock.now();
   const turns = createTurnStreams();
   const frameListeners = new Set<(f: { t: string; [k: string]: unknown }) => void>();
   let sendFrame: (f: unknown) => boolean = () => false;
@@ -574,9 +640,11 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
     ...(o.onDeviceRestart ? { onRestart: o.onDeviceRestart } : {}),
     registryHash: o.registryHash ?? BUILD_REGISTRY_HASH,
     onChange: refresh,
+    ...(o.pageOpen ? { ticketFor: o.pageOpen.ticketFor } : {}),
     onStatus: (s) => {
-      // back after a drop (the server restarted or deployed): hand the kept key back through the key door before anything needs it, so the next turn runs on the person's own account
-      if (handOnLive(live, s, door)) void rehandKey(o.baseUrl, token ?? "").catch(() => false);
+      // back after a drop (the server restarted or deployed): hand the kept key back through the key door before anything needs it, so the next turn runs on the person's own account.
+      // The first live after opening needs no second hand: the launch gate checked the key just before.
+      if (handOnLive(live, s, door) && everLive) void rehandKey(o.baseUrl, token ?? "").catch(() => false);
       live = s;
       if (s === "live") {
         // nothing replays what changed in a chat while there was no link, so the page is read once now
@@ -625,15 +693,21 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
   // Last seen follows what the person does here (devices.touch, at most once a minute): opening the Space, a press, a key, the window showing again. Never a timer, so an idle window
   // goes quiet and teammates see the dot clear. Coming back after a long absence answers `back`, and the re-read brings the While you were away row.
   let touchedAt = -Infinity;
+  let pageTouch: Promise<unknown> | null = o.pageOpen ? o.pageOpen.touch : null;
   const touch = (): void => {
     if (closed || token === null) return;
     const t = (o.now ?? Date.now)();
     if (t - touchedAt < TOUCH_EVERY_MS) return;
     touchedAt = t;
-    void reach(
-      "devices.touch",
-      typeof who.deviceId === "string" && who.deviceId.startsWith("dev_") ? { deviceId: who.deviceId } : {},
-    ).then(
+    const startedTouch = pageTouch;
+    pageTouch = null;
+    const sent =
+      startedTouch ??
+      reach(
+        "devices.touch",
+        typeof who.deviceId === "string" && who.deviceId.startsWith("dev_") ? { deviceId: who.deviceId } : {},
+      );
+    void sent.then(
       (out) => {
         if ((out as { back?: boolean } | null)?.back === true && !closed) hooks.invalidate();
       },
@@ -741,7 +815,7 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
       consoleRead =
         space.kind === "personal" || (who.roles.length > 0 && plainRoleOnly(who.roles, space.kind))
           ? Promise.resolve(new Set<string>())
-          : (reach("console.nav", {}) as Promise<Parameters<typeof adminPages>[0]>).then(
+          : (read("console.nav", {}) as Promise<Parameters<typeof adminPages>[0]>).then(
               (out) => adminPages(out),
               () => new Set<string>(),
             );
@@ -791,13 +865,13 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
   const face = keptBoot
     ? keptBoot.face
     : space.logoFileId
-      ? await (reach("spaces.image", {}) as Promise<{ logoFileId?: string; image?: string }>).catch(() => null)
+      ? await (read("spaces.image", {}) as Promise<{ logoFileId?: string; image?: string }>).catch(() => null)
       : null;
   // whoever holds console.access gets the rail button: the same answer as opening the Console by its address
   const consoleOk = keptBoot
     ? keptBoot.console
     : await railConsole(who.roles, () =>
-        reach("console.nav", {}).then(
+        read("console.nav", {}).then(
           () => true,
           () => false,
         ),
@@ -846,6 +920,7 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
     },
     typing,
     call: (cap, input) => call(cap, input),
+    ...(openedThread !== null ? { claimOpenedRead } : {}),
     callIn: async (spaceId, cap, input) => {
       // another Space this device is signed in to: its own address and its own token, never this Space's
       const other = readStoredSessions().find((x) => x.def.spaceId === spaceId);
@@ -956,13 +1031,13 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
         const [sp, sw, kit] = await Promise.all([
           read("spaces.get", {}) as Promise<Out<"spaces.get">>,
           read("spaces.switcher", {}).catch(() => null) as Promise<Out<"spaces.switcher"> | null>,
-          reach("settings.kit.get", {}).catch(() => null) as Promise<Out<"settings.kit.get"> | null>,
+          read("settings.kit.get", {}).catch(() => null) as Promise<Out<"settings.kit.get"> | null>,
         ]);
         const img = sp.space.logoFileId
-          ? await (reach("spaces.image", {}) as Promise<{ logoFileId?: string; image?: string }>).catch(() => null)
+          ? await (read("spaces.image", {}) as Promise<{ logoFileId?: string; image?: string }>).catch(() => null)
           : null;
         const con = await railConsole(w.roles, () =>
-          reach("console.nav", {}).then(
+          read("console.nav", {}).then(
             () => true,
             () => false,
           ),

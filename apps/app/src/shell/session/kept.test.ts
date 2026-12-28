@@ -114,6 +114,16 @@ test("a Space on this computer is the same record on whatever port it answers; a
   );
 });
 
+test("the facts a launch opens from are written at once, before the batch wait", async () => {
+  const a = keeper();
+  a.k.session(ILIAN).saveBoot(BOOT);
+  await tick();
+  assert.equal(a.k.has(ILIAN), true, "the first screen is marked kept without waiting for the batch");
+  const b = keeper({ store: a.store, local: a.local });
+  await b.k.warm(ILIAN);
+  assert.deepEqual((b.k.session(ILIAN).boot() as { who: unknown }).who, BOOT.who);
+});
+
 test("forgetting takes effect at once: the record is void before the stored copy is deleted, and a session opened before it writes nothing more", async () => {
   const a = keeper();
   const s = a.k.session(ILIAN);

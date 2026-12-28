@@ -4,6 +4,7 @@ import test from "node:test";
 import { findPage, readChats } from "./chat-find.ts";
 import { viewFind } from "./find.ts";
 import { openHit } from "./send.ts";
+import { knowFaces } from "../faces/shapes.ts";
 import type { SurfaceCtx } from "../surface.ts";
 
 const ROWS = [{ id: "ch_1", title: "Launch plan", at: 2, agents: [], people: [] }];
@@ -54,4 +55,13 @@ test("a chat with something new is marked in Chats, a read one is not", async ()
   assert.match(html, /class="row2 fr ch un"[^>]*><span class="r2t"><b>Launch plan[^]*?aria-label="New"/);
   assert.match(html, /class="row2 fr ch"[^>]*><span class="r2t"><b>Price list/);
   assert.equal(html.match(/aria-label="New"/g)?.length, 1);
+});
+
+test("a chat with one agent shows their face and name in its row, whatever the title", async () => {
+  knowFaces([{ agentId: "agt_rio", name: "Rio" }]);
+  const d = data({ "phone.chats": [{ id: "ch_1", title: "Day Question Answer", at: 2, agents: ["agt_rio"], people: [] }], "phone.old_chats": [] });
+  const page = await findPage(d, await readChats(d, true), "", true, 3);
+  const html = viewFind(page, "", "");
+  assert.match(html, /data-agent="agt_rio"/);
+  assert.match(html, /Rio \u00b7 /);
 });

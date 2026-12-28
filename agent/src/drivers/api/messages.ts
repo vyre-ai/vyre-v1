@@ -4,7 +4,7 @@ import { speaker } from "../../turn-engine/context.ts";
 import { attachedFiles } from "../../turn-engine/attached.ts";
 import type { StoredMessage, TurnInput } from "../../turn-engine/types.ts";
 import { neutralise } from "./prefix.ts";
-import { shortResult } from "../../tools/short-result.ts";
+import { answeredCall } from "../../tools/short-result.ts";
 import type { ApiTool, Msg, SystemBlock } from "./types.ts";
 
 /**
@@ -71,10 +71,9 @@ export function threadMessages(input: TurnInput): Msg[] {
   if (first && first.role === "assistant") out[0] = { role: "user", text: `(earlier reply) ${first.text}` };
   if (input.resumed) {
     const r = input.resumed;
-    const body = typeof r.result.content === "string" ? r.result.content : JSON.stringify(r.result.content ?? null);
     pushMerged(out, {
       role: "user",
-      text: `(tool ${r.toolName} ${r.approved ? "was approved" : "was declined"}; ${r.result.ok ? "result" : "error"}: ${shortResult(r.toolName, body)})`,
+      text: answeredCall(r),
     });
   }
   // a note a hook left for the model (the hooks layer, lane l-hooks): read with the message it is about

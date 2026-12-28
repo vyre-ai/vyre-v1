@@ -6,7 +6,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { CORE_SPACE } from "../fixtures/seed/core/index.ts";
-import { KEY, boot, connect, hostLog, scriptedModel, seededDir, stop, waitFor } from "./support/eco-live.ts";
+import { API_KEY, boot, connect, hostLog, scriptedModel, seededDir, stop, waitFor } from "./support/eco-live.ts";
 import type { Daemon } from "../host/src/daemon/daemon.ts";
 
 const as =
@@ -93,7 +93,7 @@ test("Team: an agent's bulk_upsert changes an existing contact only where the ag
       idempotencyKey: "ua-acct",
       providerKey: "anthropic",
       connection: "api_key",
-      apiKey: `${KEY}A`,
+      apiKey: `${API_KEY}A`,
       name: "Team AI",
       scope: "shared",
       folderId: keys.data.folder.id,

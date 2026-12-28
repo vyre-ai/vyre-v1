@@ -65,6 +65,8 @@ export interface ShellRuntime extends RuntimeBase {
    * with `call` and keeps the answer in its own state: start from this, and make the read as before. Undefined when there is none, and always for a read that is never kept (the Vault, keys).
    */
   recall?<T = unknown>(cap: string, input?: Record<string, unknown>): T | undefined;
+  /** True once when opening the page already marked this chat (or its project main chat) read up to at least `upto`, so its first catch-up does not mark it again. */
+  claimOpenedRead?(threadId: string, upto?: number): boolean;
   /**
    * The pointer rests on something that opens `target`, or it has the focus, or (`pressed`) it is being pressed: the code of the place it leads to and what its page reads first are started
    * now, so they are there when the press is let go (r41). Bounded by the session (a few reads at once, nothing asked twice in a moment), and the Vault is never read ahead. Absent where there is no live Space.

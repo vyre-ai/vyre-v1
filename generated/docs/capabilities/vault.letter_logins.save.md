@@ -1,6 +1,6 @@
 # vault.letter_logins.save
 
-Save the logins written in a letter into the person's own Vault, each for its own site. Call it when they ask to save them; never copy a password yourself. What is not plain comes back as unclear, with a number: work out its site and user name from the letter and call again with login
+Save the logins in a letter in the person's own Vault; never copy a password. Unclear ones come back numbered: call again with login
 
 | | |
 |---|---|
@@ -19,13 +19,17 @@ Save the logins written in a letter into the person's own Vault, each for its ow
 | HTTP | POST /v1/vault/letter_logins/save |
 | MCP tool | vault_letter_logins_save (vault) |
 | CLI | none |
-| Emits | none |
+| Emits | vault.request_fulfilled |
 
 ## Input
 
 ```ts
 type In = {
   messageId: string;
+  app?: "google" | "microsoft";
+  connectionId?: string;
+  as?: string;
+  form?: string;
   login?: {
     n: number;
     site: string;
@@ -49,6 +53,7 @@ type Out = {
       site: string;
       user: string;
     }>;
+  closedForm?: boolean;
   unclear: Array<{
       n: number;
       site?: string;
@@ -72,12 +77,16 @@ type Out = {
 {
   "name": "example",
   "input": {
+    "app": "google",
+    "as": "example",
+    "connectionId": "con_a1b2c3",
+    "form": "vrq_a1b2c3",
     "login": {
       "n": 1,
       "site": "crm.example.com",
-      "user": "dana@example.com"
+      "user": "example"
     },
-    "messageId": "eml_a1b2c3"
+    "messageId": "example"
   },
   "output": {
     "already": [
@@ -86,6 +95,7 @@ type Out = {
         "user": "example"
       }
     ],
+    "closedForm": true,
     "saved": [
       {
         "fields": [

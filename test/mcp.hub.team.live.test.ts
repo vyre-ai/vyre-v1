@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { createGuardedFetch } from "../lib/net-guard.ts";
 import { CORE_SPACE } from "../fixtures/seed/core/index.ts";
-import { KEY, boot, connect, hostLog, scriptedModel, seededDir, stop, waitFor } from "./support/eco-live.ts";
+import { API_KEY, boot, connect, hostLog, scriptedModel, seededDir, stop, waitFor } from "./support/eco-live.ts";
 import type { Daemon } from "../host/src/daemon/daemon.ts";
 import { fileHubKey } from "../apps/app/src/hubs/hub-key.ts";
 
@@ -139,7 +139,7 @@ test("Team: the admin connects with a Shared key; each member's agent runs on th
       idempotencyKey: "team-ai",
       providerKey: "anthropic",
       connection: "api_key",
-      apiKey: `${KEY}T`,
+      apiKey: `${API_KEY}T`,
       name: "Team AI",
       scope: "shared",
       folderId: keys.data.folder.id,
@@ -337,7 +337,7 @@ test("Team: the hub card files the key where every member's call can use it (a S
       idempotencyKey: "kf-ai",
       providerKey: "anthropic",
       connection: "api_key",
-      apiKey: `${KEY}K`,
+      apiKey: `${API_KEY}K`,
       name: "Team AI",
       scope: "shared",
       folderId: keys.folder.id,

@@ -46,6 +46,8 @@ const signInStart: LiveMap = {
   out: (a) => { const f = asIn(a); return { flowId: f.flowId, url: f.url, userCode: f.userCode, needsCode: f.needsCode === true }; },
 };
 
+const talkKey = (i: unknown) => { const x = asIn(i); return { provider: String(x.provider ?? ""), fields: [{ key: "api_key", value: String(x.key ?? ""), secret: true }], idempotencyKey: String(x.idempotencyKey ?? "") }; };
+
 export const maps: LiveMaps = {
   get: {
     "settings.providers": { cap: "providers.list" },
@@ -54,6 +56,7 @@ export const maps: LiveMaps = {
     "settings.may-share": mayShare,
     "sys.may-share": mayShare,
     "sys.accounts": { cap: "providers.list", out: (a) => accountsFromProviders(a) },
+    "sys.talk": { cap: "talk.status", input: () => ({}) },
     "settings.people": { cap: "access.principals.list", input: (i) => ({ kind: "person", status: "active", ...wholeList(i) }) },
     "settings.roles": { cap: "access.roles.list", input: () => ({ limit: 500 }) },
     "settings.teams": { cap: "access.groups.list", input: () => ({ limit: 500 }) },
@@ -115,6 +118,8 @@ export const maps: LiveMaps = {
     "settings.share-account": share,
     "sys.share-account": share,
     "sys.key-add": { cap: "providers.add", input: addKey },
+    "sys.talk-key": { cap: "talk.connect", input: talkKey },
+    "sys.talk-key-everyone": { cap: "talk.space.connect", input: talkKey },
     "settings.remove-account": { cap: "providers.remove", input: (i) => ({ providerId: String(asIn(i).providerId ?? "") }) },
     "settings.rename-account": { cap: "vault.item.update", input: (i) => { const x = asIn(i); return { itemId: String(x.itemId ?? ""), name: String(x.name ?? "") }; } },
     "settings.rename-space-key": { cap: "providers.space_key.rename", input: (i) => ({ name: String(asIn(i).name ?? "") }) },

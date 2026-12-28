@@ -17,7 +17,8 @@ export interface PhoneFilesHost extends SendHost {
 }
 
 export interface PhoneFiles {
-  pick(): Promise<void>;
+  /** `camera`: take one picture now. Otherwise choose any files. */
+  pick(camera?: boolean): Promise<void>;
   drop(i: number): void;
   any(): boolean;
   /** Puts the waiting files into the message box that was just drawn. */
@@ -58,11 +59,11 @@ export function createPhoneFiles(h: PhoneFilesHost): PhoneFiles {
   }
 
   return {
-    async pick() {
+    async pick(camera = false) {
       const at = h.place();
       const ask = h.ctx().pickFile;
       if (!ask) return (h.say('Files cannot be chosen here.'), h.render());
-      const chosen = await ask({ multiple: true }).catch(() => null);
+      const chosen = await ask(camera ? { accept: 'image/*', capture: 'environment' } : { multiple: true }).catch(() => null);
       if (!chosen?.length) return;
       waiting.set(at, [...(waiting.get(at) ?? []), ...chosen]);
       h.say('');

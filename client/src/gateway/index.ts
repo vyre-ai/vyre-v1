@@ -52,7 +52,21 @@ const OPENS_A_CHAT = new Set(["threads.get", "chat.messages.list"]);
 /** The longest any other read waits for those two (a chat that is slow to load holds the rest of the app back this long at most, never more). */
 const HOLD_MS = 400;
 
-const loadRoutes = (): Promise<readonly RouteRow[]> => import("../../../generated/routes.ts").then((m) => m.routes);
+let routesLoad: Promise<readonly RouteRow[]> | null = null;
+
+/** The route table, loaded once and shared: a page can wait for it so all its first calls start in the same round. A failed load is not kept. */
+export const loadRoutes = (): Promise<readonly RouteRow[]> => {
+  if (routesLoad === null) {
+    routesLoad = import("../../../generated/routes.ts").then(
+      (m) => m.routes,
+      (err: unknown) => {
+        routesLoad = null;
+        throw err;
+      },
+    );
+  }
+  return routesLoad;
+};
 
 /** Latest version of each capability's route. */
 export function indexByCap(routes: readonly RouteRow[]): Map<string, RouteRow> {

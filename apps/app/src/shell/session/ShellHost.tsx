@@ -14,7 +14,7 @@ import { subscribeUpdates, updateState, updateWaiting } from "../../startup/upda
 import { ConsoleAlone, onConsoleHost } from "../console-host.ts";
 import { speed } from "../../speed/recorder.ts";
 import { PressProbe } from "../../../../../ui/src/theme/pending.ts";
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { lazyPart } from "../../../../../ui/src/Lazy/index.tsx";
 import { currentPathname, isV2Path } from "../../v2/path.ts";
 import type { ReactElement } from "react";
@@ -52,7 +52,10 @@ import { PlaceHost, routeIdOf } from "./PlaceHost.tsx";
 import { loadPlace } from "../../startup/places.ts";
 import { OnboardingHost } from "../../onboarding/OnboardingHost.tsx";
 import { revokeToken } from "./revoke-token.ts";
+import { openRealSession } from "./session.ts";
 import type { OpenSessionOptions, RealSession } from "./session.ts";
+import { primePageOpen } from "./page-open.ts";
+import { UnderKeyGate } from "./page-open-context.ts";
 import { browserStore, readStored, rewriteStored, verifyStoredSession, writeStored, readStoredSessions } from "./stored.ts";
 import { waitingDeletes } from "./unsent-box.ts";
 import { kept as keeper } from "./kept.ts";
@@ -137,6 +140,7 @@ export function ShellHost({
   const phoneGo = useRef<((p: PlaceId, hash: string) => void) | null>(null);
   // 2.0 draws its own lists: what only the old screens show (their rail, tabs, dots and search) is not asked for there
   const v2 = isV2Path(currentPathname());
+  const underKeyGate = useContext(UnderKeyGate);
   const shellOs = useMemo(() => osShell(), []);
   const width = useWindowDimensions().width;
   const narrow = width > 0 && width < PHONE_BELOW;
@@ -274,10 +278,16 @@ export function ShellHost({
       );
       signedOutRef.current();
     };
+    const pageOpen = underKeyGate && v2 && open === openRealSession
+      ? primePageOpen({ baseUrl: stored.baseUrl, token: stored.token, pathname: currentPathname() }, { fresh: attempt > 0 })
+      : null;
+    // the shell is only here once the lock gate passed: start the page open's writes before the kept-record wait below
+    pageOpen?.pass();
     const options: OpenSessionOptions = {
       baseUrl: stored.baseUrl,
       token: stored.token,
       v2,
+      ...(pageOpen ? { pageOpen } : {}),
       ...(stored.username ? { username: stored.username } : {}),
       spaceCards: catalogue.map((item) => item.def),
       ...(stored.syncEpoch !== undefined ? { syncEpoch: stored.syncEpoch } : {}),

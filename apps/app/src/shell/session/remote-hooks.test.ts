@@ -33,3 +33,20 @@ test("when only work moved, what the person set up is not read again, and everyt
   assert.deepEqual(read.sort(), ["connections.list", "tasks.needs_you"]);
   for (const off of offs) off();
 });
+
+test("a change drops shared answers before any live query reads again", async () => {
+  const order: string[] = [];
+  const hooks = createRemoteScreenHooks({
+    screens: new Map(),
+    read: async (cap) => (order.push(`read ${cap}`), {}),
+  });
+  const offQuery = hooks.capQuery("files.list").subscribe(() => undefined);
+  await new Promise((r) => setTimeout(r, 0));
+  order.length = 0;
+  const off = hooks.onInvalidate(() => order.push("drop shared"));
+  hooks.invalidate();
+  await new Promise((r) => setTimeout(r, 0));
+  off();
+  offQuery();
+  assert.deepEqual(order, ["drop shared", "read files.list"]);
+});

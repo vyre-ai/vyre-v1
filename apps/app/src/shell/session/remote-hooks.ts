@@ -63,6 +63,8 @@ export interface RemoteHooks extends ScreenHooks {
   prefetch(screenId: string, name: string, state?: Record<string, unknown>): void;
   /** The last answer held for a read, without reading: this session's own, else what the device kept. Undefined when there is none. */
   peek(cap: string, input?: Record<string, unknown>): unknown;
+  /** Put answers already read for this page's open under the queries that would read them: a watched query shows them at once and does not ask until something changes. */
+  seed(items: readonly { cap: string; input?: Record<string, unknown>; data: unknown }[]): void;
   /** Warm one capability read the same way. */
   prefetchCap(cap: string, input?: Record<string, unknown>): void;
   /**
@@ -390,7 +392,28 @@ export function createRemoteScreenHooks(opts: RemoteHooksOptions): RemoteHooks {
     pump();
   };
 
+  const seed = (items: readonly { cap: string; input?: Record<string, unknown>; data: unknown }[]): void => {
+    if (closed) return;
+    for (const item of items) {
+      const e = entryFor(item.cap, item.input ?? {});
+      const json = stableJson(item.data);
+      const changed = e.snap.status !== "ready" || json !== e.json || e.patches.length > 0;
+      e.patches.length = 0;
+      e.base = null;
+      e.inflight = false;
+      e.dirty = false;
+      e.stale = false;
+      e.kept = false;
+      e.answeredAt = now();
+      e.staleFail = null;
+      e.json = json;
+      e.snap = { status: "ready", data: item.data };
+      if (changed) notify(e);
+    }
+  };
+
   return {
+    seed,
     query(screenId, name, state = {}) {
       const screen = opts.screens.get(screenId);
       if (!screen) throw new Error(`unknown screen ${screenId}`);
@@ -430,6 +453,8 @@ export function createRemoteScreenHooks(opts: RemoteHooksOptions): RemoteHooks {
       };
     },
     invalidate(o) {
+      // whoever shares answers drops them before any query reads again, so a read sent now never gets the answer from before the change
+      for (const l of [...followers]) l(o?.work === true, o?.now === true, o?.typed === true);
       for (const e of entries.values()) {
         if (e.listeners.size === 0) {
           e.stale = true;
@@ -456,7 +481,6 @@ export function createRemoteScreenHooks(opts: RemoteHooksOptions): RemoteHooks {
         }
         fetchEntry(e);
       }
-      for (const l of [...followers]) l(o?.work === true, o?.now === true, o?.typed === true);
     },
     onInvalidate(listener) {
       followers.add(listener);

@@ -5,6 +5,8 @@
 import type { DriverEvent, EngineSession, OpenSession, TurnInput } from "../../agent/src/turn-engine/types.ts";
 import { answeredNote } from "./answered-message.ts";
 import type { Db } from "./projections.ts";
+import { inQuotes, startOf } from "../../lib/in-quotes.ts";
+import { cutHidden } from "../../lib/visible-text.ts";
 
 const pending = new Map<string, string[]>();
 // With a database bound the notes are rows, so a restart between the answer and the agent's next turn does not lose them (engine_held_notes, erased with the chat: erase.ts). Without one
@@ -139,20 +141,24 @@ export function withHeldNotes(open: OpenSession): OpenSession {
   };
 }
 
+/** The most characters of a person's reason an agent is told. */
+export const REASON = 1000;
+
 /** The note an agent is given. `result` is what the held call answered (cut short); `note` is why it was declined. */
 export function heldNote(o: { approved: boolean; cap: string; by: string; result?: unknown; note?: string }): string {
   const what = o.cap.replace(/[._]/g, " ");
+  const by = inQuotes(o.by, 200);
   if (!o.approved)
-    return `Your held call ${what} was declined by ${o.by}${o.note ? `: ${o.note}` : ""}. It did not run. Go on without it.`;
+    return `Your held call ${what} was declined by ${by}${o.note ? `: ${inQuotes(o.note, REASON)}` : ""}. It did not run. Go on without it.`;
   let said = "";
   if (o.result !== undefined && o.result !== null) {
     try {
-      said = JSON.stringify(o.result);
+      said = cutHidden(JSON.stringify(o.result)).replace(/\n/g, " ");
     } catch {
       said = "";
     }
   }
-  return `Your held call ${what} was approved by ${o.by} and ran${said ? `: ${said.length > 600 ? `${said.slice(0, 600)}...` : said}` : ""}. Carry on from there.`;
+  return `Your held call ${what} was approved by ${by} and ran${said ? `: ${said.length > 600 ? `${startOf(said, 600)}...` : said}` : ""}. Carry on from there.`;
 }
 
 /** The chat a held call came from, asked of the Gate as the server. Undefined when there is none, or when the hold is gone because its agent was erased: then nobody is left to wake. */

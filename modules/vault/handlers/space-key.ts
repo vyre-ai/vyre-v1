@@ -22,7 +22,7 @@ import {
 } from "../projections.ts";
 import type { Row, VaultCtx } from "../projections.ts";
 import { live, openFields } from "./items.ts";
-import { ensureProviders, entry } from "./providers.ts";
+import { OWN_TOKEN, ensureProviders, entry, isSetupToken } from "./providers.ts";
 import type { CatalogEntry } from "./providers.ts";
 import { hostOf, touch } from "./use.ts";
 import { keepSpaceKey, useSpaceAccount } from "./space-accounts.ts";
@@ -213,6 +213,7 @@ export async function set(ctx: VaultCtx, input: { providerKey: string; apiKey: s
     return bad(ctx, "Choose a provider that takes an API key.");
   const value = typeof input.apiKey === "string" ? input.apiKey.trim() : "";
   if (value === "") return bad(ctx, "Paste the key.");
+  if (isSetupToken(value)) return bad(ctx, OWN_TOKEN);
   // checked first: nothing is written for a key the provider refuses
   const r = await probe(ctx, def, value);
   if (r === null)

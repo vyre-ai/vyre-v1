@@ -4,7 +4,7 @@
 // an agent wrote allows the targets it names, so a Run reaching another raises a task. Approving that task adds the one target it reached.
 // A person's own message asks for an act this turn: the engine reads the words with lib/asked.ts and writes single-use rows here, as that person. No model output reaches this path. A row follows the request
 // through wakes, Jobs and plan approval because it is matched on the thread and the threads above it, and the Gate spends it at the moment the act happens.
-import { LETTER_LOGINS } from "../../../lib/letter-asked.ts";
+import { LETTER_FORM, LETTER_LOGINS } from "../../../lib/letter-asked.ts";
 import { isExact } from "../../../lib/asked.ts";
 import { ANY_TARGET, heldAfterOutside, namedCovers, normalLink, targetsOf } from "../../../lib/grants.ts";
 import { isInChat } from "../../../lib/in-chat.ts";
@@ -221,7 +221,7 @@ function turnSpent(
   const t = taintOf(ctx, turn.threads);
   // the one exception: the logins of a letter. The agent opens the letter before it can save them, so the mark that reading leaves does not end this one yes. The call holds no value and no site: a stranger's
   // words can at worst choose which letter is taken, once, and get a login of their own saved, also for somebody else's site; what is there already stays. Not in a chat an Automation started: there a stranger may have picked the letter
-  const letter = act === "authority" && targets.length === 1 && targets[0] === LETTER_LOGINS && !taintOf(ctx, turn.threads, "automation:").any;
+  const letter = act === "authority" && targets.length === 1 && (targets[0] === LETTER_LOGINS || targets[0]!.startsWith(LETTER_FORM)) && !taintOf(ctx, turn.threads, "automation:").any;
   if (t.marked && !letter) return [];
   const taint = t.any ? [1] : [];
   const others = notItsOrders(ctx, turn.threads);
@@ -236,7 +236,7 @@ function turnSpent(
   // giving access: only the very thing the person named, never a request that named nothing, and never in a chat that read a stranger's words
   const exact = act === "authority";
   if (exact && ((t.any && !letter) || targets.length === 0)) return [];
-  const named = targets.map((t) => rows.find((r) => r.target !== "" && (exact ? r.target === t : namedCovers(r.target, t))));
+  const named = targets.map((t) => rows.find((r) => r.target !== "" && (exact ? r.target === t || (letter && r.target === LETTER_LOGINS) : namedCovers(r.target, t))));
   const orders = orderedTo(ctx, turn.person, turn.threads, [...new Set(named.flatMap((r) => (r && isAddress(act, r.target) ? [r.target] : [])))]);
   // outside words were read: an address counts only when the person plainly ordered it, and a name is not enough for a send: a stranger can pick an address with that name in it
   if (t.any && (orders === null || (act === "send" && named.some((r) => r !== undefined && !isExact(r.target))))) return [];

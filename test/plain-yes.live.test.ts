@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { CORE_SPACE } from "../fixtures/seed/core/index.ts";
-import { KEY, boot, connect, hostLog, scriptedModel, seededDir, stop, waitFor } from "./support/eco-live.ts";
+import { API_KEY, boot, connect, hostLog, scriptedModel, seededDir, stop, waitFor } from "./support/eco-live.ts";
 import type { Daemon } from "../host/src/daemon/daemon.ts";
 
 const WHO = ["usr_olivia", "usr_adam", "usr_mia", "usr_noah"];
@@ -74,7 +74,7 @@ test("Team: 'yes' to the proposal lets that act through with no card, even after
       idempotencyKey: "py-acct",
       providerKey: "anthropic",
       connection: "api_key",
-      apiKey: `${KEY}A`,
+      apiKey: `${API_KEY}A`,
       name: "Team AI",
       scope: "shared",
       folderId: keys.data.folder.id,

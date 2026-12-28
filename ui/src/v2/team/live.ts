@@ -90,9 +90,10 @@ const PICKABLE: ReadonlySet<string> = new Set(["checking", "not_checked", "slow"
 
 /** The models an agent can be given: of the one account it always runs on, else of the accounts the Space holds, else (none) of the person's own. */
 async function modelsOf(answer: unknown, input: unknown, _also: unknown, call?: LiveCall): Promise<{ models: Model[] }> {
-  const { agent } = (await call!("agents.get", who(input))) as CapMap["agents.get"]["out"];
+  // an agent still being made has no account of its own yet
+  const agent = (input as { id: string }).id ? ((await call!("agents.get", who(input))) as CapMap["agents.get"]["out"]).agent : undefined;
   const ready = (answer as CapMap["engine.accounts.list"]["out"]).accounts.filter((x) => (x.status === "ok" || x.status === "untested") && x.usable !== false);
-  const pin = agent.accountPolicy === "key" ? agent.accountKey : undefined;
+  const pin = agent?.accountPolicy === "key" ? agent.accountKey : undefined;
   const shared = ready.filter((x) => !x.mine);
   const from = pin ? ready.filter((x) => x.ref === pin || x.aliases?.includes(pin)) : shared.length ? shared : ready;
   const reads = await Promise.allSettled(from.map((x) => call!("engine.models.list", { accountRef: x.ref })));

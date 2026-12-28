@@ -16,7 +16,7 @@ const THREADS = [
     threadId: THREAD,
     kind: "chat",
     starter: "usr_dana",
-    agents: [{ agentId: "agt_intake", mode: "lead" as const, model: "claude-sonnet-5-5" }],
+    agents: [{ agentId: "agt_intake", mode: "lead" as const, model: "claude-sonnet-5-5", effort: "high" }],
   },
 ];
 const turnOut: DriverEvent[] = [
@@ -68,6 +68,7 @@ test("a CLI turn's usage, price and steps reach the turn record, and the posted 
   });
   const engine = (await ensureRuntime(h.ctx))!;
   await handlers["engine.stop"]!(h.ctx as never, { threadId: THREAD } as never).catch(() => undefined); // opens the thread in the engine, as the runtime test does
+  assert.equal(engine.agents(THREAD).find((a) => a.id === "agt_intake")?.effort, "high");
   engine.receive({ threadId: THREAD, author: { kind: "person", id: "usr_dana" }, body: "Read the brief" });
   await engine.idle(THREAD);
   await until(
@@ -79,6 +80,8 @@ test("a CLI turn's usage, price and steps reach the turn record, and the posted 
     handlers as unknown as Record<string, (c: never, i: never) => Promise<{ turn: Record<string, any> }>>
   )["engine.turn.of_message"]!(h.ctx as never, { threadId: THREAD, messageId: posts[0]! } as never);
   assert.equal(turn["model"], "claude-sonnet-5-5");
+  assert.equal(p.specs.at(-1)?.agent.effort, "high");
+  assert.equal(turn["effort"], "high");
   assert.deepEqual(turn["tokens"], { in: 5000, out: 120, cacheRead: 4000, cacheWrite: 600 });
   assert.deepEqual(
     turn["tools"].map((x: any) => [x.name, x.args, x.ok]),

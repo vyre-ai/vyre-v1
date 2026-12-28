@@ -1,8 +1,15 @@
 // What a person does to one message (heart, edit, delete, pin, task, forward) and what has happened to it since it was said, mapped to chat.*.
 import type { CapMap } from "../../../../generated/types.ts";
-import type { LiveMap, LiveMaps } from "../provider/types.ts";
+import { chatReadership } from "../../../../lib/audience.ts";
+import type { LiveCall, LiveMap, LiveMaps } from "../provider/types.ts";
+import type { ForwardTarget } from "./queries.ts";
 
 type Row = CapMap["chat.messages.list"]["out"]["messages"][number];
+type ReachLevel = CapMap["access.reach"]["out"]["items"][number]["level"];
+type Candidate = { id: string; name: string };
+
+const REACH_MAX = 200;
+const CAN_WRITE: ReadonlySet<ReachLevel> = new Set<ReachLevel>(["use", "edit", "manage"]);
 
 const obj = (x: unknown): Record<string, unknown> => (x && typeof x === "object" ? (x as Record<string, unknown>) : {});
 const str = (x: unknown): string => (typeof x === "string" ? x : "");
@@ -20,15 +27,47 @@ const onMessage = (cap: string, more: (i: Record<string, unknown>) => Record<str
   out: () => ({ ok: true }),
 });
 
-/** Every chat and channel the sidebar lists for this person, once each. */
+/** Every chat and channel the sidebar lists for this person, once each, that they may write in and that is open; with who can read each one there. */
 const forwardTo: LiveMap = {
   cap: "chats.sidebar",
   input: () => ({}),
-  out: (raw) => {
+  // who reads a chat, by id: lib/audience.ts reads the one audience rule, people and agents together
+  out: async (raw, _input, _also, call, client) => {
+    if (!call || !client) throw new Error("forward needs a live session to check access");
     const out = raw as CapMap["chats.sidebar"]["out"];
     const rows = [out.pinned, out.chats, out.channels, out.team, out.goals].flatMap((s) => s?.rows ?? []);
-    return [...new Map(rows.flatMap((r) => (r.threadId ? [[r.threadId, { id: r.threadId, name: r.title }] as const] : []))).values()];
+    const candidates: Candidate[] = [];
+    const seenIds = new Set<string>();
+    for (const r of rows) {
+      if (!r.threadId || seenIds.has(r.threadId)) continue;
+      seenIds.add(r.threadId);
+      candidates.push({ id: r.threadId, name: r.title });
+    }
+    const me = str(obj(client.session?.read("me"))["id"]);
+    const allowed = new Set<string>();
+    for (let i = 0; i < candidates.length; i += REACH_MAX) {
+      const chunk = candidates.slice(i, i + REACH_MAX);
+      const ans = (await call("access.reach", { items: chunk.map((c) => ({ type: "thread", id: c.id })) })) as CapMap["access.reach"]["out"];
+      for (const item of ans.items) if (item.type === "thread" && CAN_WRITE.has(item.level)) allowed.add(item.id);
+    }
+    const targets = await Promise.all(candidates.filter((c) => allowed.has(c.id)).map((c) => forwardTarget(call, c, me)));
+    return targets.filter((t): t is ForwardTarget => t !== null);
   },
+};
+
+const openTarget = (c: Candidate, open: "space" | "project"): ForwardTarget => ({ id: c.id, name: c.name, readers: [], open });
+const privateTarget = (c: Candidate, readers: readonly string[], me: string): ForwardTarget => {
+  const rest = [...new Set(readers)].filter((id) => id !== "" && id !== me).sort();
+  return { id: c.id, name: c.name, readers: me !== "" ? [me, ...rest] : rest };
+};
+
+const forwardTarget = async (call: LiveCall, c: Candidate, me: string): Promise<ForwardTarget | null> => {
+  const read = await chatReadership(call, c.id);
+  const t = read.thread;
+  if (!t || t.threadId !== c.id || t.closedAt !== undefined) return null;
+  if (read.audience.space) return openTarget(c, "space");
+  if (read.audience.project !== undefined) return openTarget(c, "project");
+  return privateTarget(c, read.readers, me);
 };
 
 export const messageMaps: LiveMaps = {

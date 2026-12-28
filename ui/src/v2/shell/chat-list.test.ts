@@ -34,3 +34,10 @@ test("the talk before this one stands under its chat, opens where it began, and 
   assert.deepEqual(lines("dinner"), [["c1", "Autumn dinner", undefined]]);
   assert.deepEqual(namedChats(rows, {}, "").map((c) => c.title), ["Autumn dinner", "Launch"], "Home's few rows stay chats only");
 });
+
+test("a chat with one agent keeps saying who it is with, under whatever title", () => {
+  knowFaces([{ agentId: "agt_r", name: "Rio" }]);
+  const rows = chatRows({ today: [row("c1", "Day Question Answer", 4, { agents: ["agt_r"] }), row("c2", "New chat", 3, { agents: ["agt_r"] }), row("c3", "Plan", 2, { agents: ["agt_r", "agt_m"] }), row("c4", "Launch", 1, { agents: ["agt_r"], projectId: "prj_1" })] });
+  assert.deepEqual(namedChats(rows, {}, "").map((c) => c.with), [{ id: "agt_r", name: "Rio" }, { id: "agt_r", name: "Rio" }, undefined, undefined]);
+  assert.deepEqual(chatLines(rows, {}, "day").map((c) => c.with?.name), ["Rio"]);
+});

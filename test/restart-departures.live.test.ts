@@ -6,7 +6,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { CORE_SPACE } from "../fixtures/seed/core/index.ts";
-import { KEY } from "./support/eco-live.ts";
+import { API_KEY, KEY } from "./support/eco-live.ts";
 import { boot, call, clock, connect, hostLog, newAgent, seededDir, waitFor } from "./memory-live-kit.ts";
 import { hostSeams } from "../modules/engine/impl.ts";
 import type { Daemon } from "../host/src/daemon/daemon.ts";
@@ -164,7 +164,7 @@ test(
       const acct = await as(owner.token, "providers.add", {
         providerKey: "anthropic",
         connection: "api_key",
-        apiKey: `${KEY}A`,
+        apiKey: `${API_KEY}A`,
         name: "Team AI",
         scope: "shared",
         folderId: keysFolder.folder.id,

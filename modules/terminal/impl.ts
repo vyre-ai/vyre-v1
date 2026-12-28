@@ -1,4 +1,5 @@
 import path from "node:path";
+import { readPage } from "./page-files.ts";
 import { EdgeUnavailable } from "./edge.ts";
 import type { EdgeProvider, EdgeRun } from "./edge.ts";
 import { browserDoorTicket } from "../../lib/browser-door-port.ts";
@@ -1911,6 +1912,8 @@ export const periodic = {
  * inside its per-project queue): the agent's workspace stops mounting and mirroring the project now; the consumer on project.member_removed is the backstop.
  */
 export const hostCalls = {
+  /** The files of a page an agent made, for its own look at it (page-files.ts). The host names the agent and the person its turn is for. */
+  "terminal.page_files": (ctx: TermCtx, i: { agentId: string; person: string; path: string }) => readPage(ctx, i),
   /**
    * Delete for good (F77): the agent's terminals and their commands, tabs, keys and holds go; its workspace container and both volumes (its home, and its Files with every person's own place on it, with the
    * terminals' tmux state, browser profile files and downloads that live there) are removed from every machine. A machine that does not answer fails the step, so the job tries again; none is skipped.

@@ -1594,6 +1594,8 @@ export function stubs(ctx: CallCtx) {
       digest: call("home.digest"),
       dismiss_checklist: call("home.dismiss_checklist"),
       mark_digest_seen: call("home.mark_digest_seen"),
+      opened: call("home.opened"),
+      page: call("home.page"),
       routines_today: call("home.routines_today"),
       undo_item: call("home.undo_item"),
       write_digest: call("home.write_digest"),

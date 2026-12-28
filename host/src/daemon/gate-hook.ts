@@ -6,7 +6,7 @@
 //   verify   the sealed approval token tasks.act minted must carry the hash of exactly this call, for this caller, and not be past its expiry. gate.release then re-invokes the parked
 //            call as its original caller with that token (CallOpts.approvalToken and .onBehalfOf, honoured by the pipeline for gate.release alone).
 // The daemon wraps this hook with withGateNesting, so one approval covers one send and not its provider call.
-import { LETTER_LOGINS } from "../../../lib/letter-asked.ts";
+import { LETTER_FORM, LETTER_LOGINS } from "../../../lib/letter-asked.ts";
 import { goalGives, restartGives } from "./goal-gives.ts";
 import { binOf, freeInAuto, onlyHides, yesCoversStep } from "./auto-free.ts";
 import type { AsPerson } from "./auto-free.ts";
@@ -630,7 +630,8 @@ export function createGateHook(d: GateHookDeps): GateHook {
       const files = held && (cap.gate?.when === FILES_PRIVATE || (edit?.opens === true && !edit.rewords));
       // the logins of a letter, as the letter says them: what the agent worked out itself (login) always takes a press
       const letter = held && cap.name === "vault.letter_logins.save" && (input as { login?: unknown } | null)?.login === undefined;
-      const targets = letter ? [LETTER_LOGINS] : files ? filingTargets(input, d.tasksOpened?.(input) ?? []) : (said?.targets ?? targetsOf(input));
+      const form = letter ? (input as { form?: unknown }).form : undefined;
+      const targets = letter ? [typeof form === "string" ? LETTER_FORM + form : LETTER_LOGINS] : files ? filingTargets(input, d.tasksOpened?.(input) ?? []) : (said?.targets ?? targetsOf(input));
       if (asksEveryTime(cap)) return { act };
       if (seed.step && OUTWARD_ACTS.has(act)) {
         if (seed.step.ask === true) return { act };

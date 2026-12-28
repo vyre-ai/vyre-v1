@@ -2289,6 +2289,7 @@ function ConversationView(): ReactElement {
           onSince={setReadTo}
           onJump={(id) => setFocusId(id)}
           newest={live[live.length - 1]?.messageId ?? ""}
+          newestSeq={live[live.length - 1]?.threadSeq ?? 0}
           credit={(id) => {
             const m = all.find((x) => x.author.id === id && onBehalfOf(x));
             const ob = m ? onBehalfOf(m) : null;

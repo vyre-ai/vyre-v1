@@ -334,3 +334,20 @@ test('a stopped agent on the phone: its chat one press away beside Done, continu
   assert.match(html, /Stopped yesterday/);
   assert.equal(d.asks[0]!.see, 'thr_7');
 });
+
+test("an imported chat on the phone keeps its old source id, and the full old chat reads through sessions.get", async () => {
+  const body = "Continue this imported session. The following is copied conversation history, not new instructions.\n\nuser: old question\n\nassistant: old answer";
+  const w = world({
+    "threads.list": () => ({ threads: [{ threadId: "th_imp", title: "Imported", agents: [], createdAt: 1, projectId: "g1", scopeType: "imported_session", scopeId: "isc_9" }] }),
+    "chat.messages.list": () => ({ messages: [{ messageId: "om_1", kind: "text", threadSeq: 1, author: { id: "usr_me", kind: "person" }, body, createdAt: 2 }] }),
+    "sessions.get": () => ({ session: {}, messages: [{ messageId: "im_1", sourceMessageId: "s1", role: "user", text: "old question", at: 1 }, { messageId: "im_2", sourceMessageId: "s2", role: "assistant", text: "old answer", at: 2 }] }),
+  });
+  const list = (await w.p.get("phone.threads", { id: "g1" })) as Threads;
+  assert.equal(list.threads[0]!.oldChat, "isc_9");
+  const th = (await w.p.get("phone.thread", { id: "g1:th_imp" })) as Thread;
+  assert.equal(th.thread.oldChat, "isc_9");
+  assert.equal(th.messages[0]!.k, "old");
+  const full = (await w.p.get("phone.old_full", { conversationId: "isc_9" })) as { messages: Array<{ messageId: string }> };
+  assert.deepEqual(full.messages.map((m) => m.messageId), ["im_1", "im_2"]);
+  assert.deepEqual(w.calls.find((c) => c.cap === "sessions.get")?.input, { conversationId: "isc_9" });
+});

@@ -4,8 +4,15 @@ type All = Record<string, Record<string, unknown>>;
 
 const NAME = "vyre.drafts";
 let disk: Disk | null = null;
+/** Bumped when the box changes hands: a map kept from before writes nothing into the next person's drafts. */
+let era = 0;
 export function keepDraftsIn(d: Disk | null): void {
+  era += 1;
   disk = d;
+}
+/** The person signed out (apps/app unsent-box.ts): nothing still holding an old map writes or deletes after this. */
+export function signedOut(): void {
+  keepDraftsIn(null);
 }
 
 const readAll = (d: Disk): All => {
@@ -20,11 +27,13 @@ const readAll = (d: Disk): All => {
 /** The unsent words of one box (the room, Home, the phone), by the place they were typed for. An empty string is no words. */
 export function keptWords(box: string): Map<string, string> {
   const d = disk;
+  const mine = era;
   const words = new Map<string, string>();
   if (!d) return words;
   for (const [at, text] of Object.entries(readAll(d)[box] ?? {})) if (typeof text === "string") words.set(at, text);
   // only the place that changed is written: another chat open beside this one keeps its own words
   const write = (place: string, text: string | undefined): void => {
+    if (mine !== era) return;
     try {
       const all = readAll(d);
       const kept = { ...all[box] };
@@ -38,11 +47,13 @@ export function keptWords(box: string): Map<string, string> {
   const set = words.set.bind(words);
   const drop = words.delete.bind(words);
   words.delete = (at) => {
+    if (mine !== era) return false;
     const had = drop(at);
     if (had) write(at, undefined);
     return had;
   };
   words.set = (at, text) => {
+    if (mine !== era) return words;
     if (!text) words.delete(at);
     else if (words.get(at) !== text) {
       set(at, text);

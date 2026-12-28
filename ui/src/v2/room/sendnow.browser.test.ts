@@ -31,6 +31,32 @@ test("Ctrl+Enter sends the words and has them read now; Ctrl+B moves what runs",
   await s.close();
 });
 
+test("Escape stops the work while the focus is on a button, not only in the box", async () => {
+  const s = await open();
+  await s.press("[data-act=stop]", "Escape");
+  await s.page.waitForSelector("[data-act=stop]", { state: "detached" });
+  assert.equal(await did(s, "room.stop"), 1);
+  assert.deepEqual(s.errors(), []);
+  await s.close();
+});
+
+test("Escape stops the work after clicking a message, where the page itself has the focus", async () => {
+  const s = await open();
+  await s.page.evaluate(`(() => { const i = document.createElement("input"); i.id = "outside-field"; document.body.append(i); })()`);
+  await s.page.focus("#outside-field");
+  await s.page.keyboard.press("Escape");
+  assert.equal(await did(s, "room.stop"), 0, "Escape in a field outside the room does not stop the work");
+  await s.page.evaluate(`document.querySelector("#outside-field").remove()`);
+  await s.page.click(".msg");
+  const active = await s.page.evaluate("document.activeElement?.tagName");
+  assert.equal(active, "BODY", "clicking a message leaves the focus on the page");
+  await s.page.keyboard.press("Escape");
+  await s.page.waitForSelector("[data-act=stop]", { state: "detached" });
+  assert.equal(await did(s, "room.stop"), 1);
+  assert.deepEqual(s.errors(), []);
+  await s.close();
+});
+
 test("Ctrl+X then Ctrl+S sends now, and with words selected Ctrl+X is still a cut", async () => {
   const s = await open();
   await s.fill(F, "use the new plan");

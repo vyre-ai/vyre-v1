@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { CORE_SPACE } from "../fixtures/seed/core/index.ts";
-import { KEY, boot, connect, hostLog, scriptedModel, seededDir, stop, waitFor, listAll, startChat } from "./support/eco-live.ts";
+import { API_KEY, boot, connect, hostLog, scriptedModel, seededDir, stop, waitFor, listAll, startChat } from "./support/eco-live.ts";
 import type { Daemon } from "../host/src/daemon/daemon.ts";
 
 const WHO = ["usr_olivia", "usr_mia"];
@@ -63,7 +63,7 @@ test("Team: in a channel a search leaves out what only the asker may open, answe
       idempotencyKey: "aa-acct",
       providerKey: "anthropic",
       connection: "api_key",
-      apiKey: `${KEY}D`,
+      apiKey: `${API_KEY}D`,
       name: "Team AI",
       scope: "shared",
       folderId: keys.data.folder.id,

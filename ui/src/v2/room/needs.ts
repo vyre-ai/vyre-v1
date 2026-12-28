@@ -25,15 +25,15 @@ export function needMessage(block: { type: string; data?: unknown }, base: Base,
 
 /** A request that was posted again is one card, at its newest place. */
 export function newestNeeds(messages: Message[]): Message[] {
-  const last = new Map(messages.flatMap((m, i) => (m.k === "ask" && (m.need || m.connect) ? [[m.id, i] as const] : [])));
-  return messages.filter((m, i) => !(m.k === "ask" && (m.need || m.connect)) || last.get(m.id) === i);
+  const last = new Map(messages.flatMap((m, i) => (m.k === "ask" && (m.need || m.connect || m.voice) ? [[m.id, i] as const] : [])));
+  return messages.filter((m, i) => !(m.k === "ask" && (m.need || m.connect || m.voice)) || last.get(m.id) === i);
 }
 
 const plainOf = (ask: Ask) => ({ question: ask.question, what: "", to: [], rows: [] });
 
 /** For somebody who may answer nothing here: each missing key, each service to connect and each ask for access is the quiet line, and the server is not asked. */
 export function needLines(state: CardState, v: { messages: Message[] } | null): void {
-  for (const m of v?.messages ?? []) if (m.k === "ask" && (m.need || m.connect || m.access) && m.task) state.holds[m.task] = { ...plainOf(m), closed: true, result: m.question };
+  for (const m of v?.messages ?? []) if (m.k === "ask" && (m.need || m.connect || m.access || m.voice) && m.task) state.holds[m.task] = { ...plainOf(m), closed: true, result: m.question };
 }
 
 export interface Needs {

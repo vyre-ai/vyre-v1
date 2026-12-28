@@ -40,6 +40,19 @@ const FORK_SCHEMA = readFileSync(new URL("../migrations/0003_fork.sql", import.m
   .split(";")
   .map((x) => x.trim())
   .filter((x) => x.length > 0);
+const SEARCH_SCHEMA = readFileSync(new URL("../migrations/0024_search_newest.sql", import.meta.url), "utf8")
+  .split("\n")
+  .filter((l) => !l.trimStart().startsWith("--"))
+  .join("\n")
+  .split(";")
+  .map((x) => x.trim())
+  .filter((x) => x.length > 0);
+const searchReady = new WeakSet<object>();
+function ensureSearch(db: ChatCtx["db"]): void {
+  if (searchReady.has(db)) return;
+  for (const stmt of SEARCH_SCHEMA) db.run(stmt);
+  searchReady.add(db);
+}
 const forkReady = new WeakSet<object>();
 export function ensureFork(db: ChatCtx["db"]): void {
   if (forkReady.has(db)) return;
@@ -246,6 +259,7 @@ export async function search(
 ) {
   ensure(ctx.db);
   ensurePrivate(ctx.db);
+  ensureSearch(ctx.db);
   const t0 = ctx.now();
   const query = input.q.trim().slice(0, 500);
   const words = wordsOf(query);
@@ -291,7 +305,7 @@ export async function search(
       const marks = words.map(() => `${said} LIKE ? ESCAPE '\\'`).join(` ${joiner} `);
       const chunk = readable.slice(0, 500);
       return ctx.db.all(
-        `SELECT m.* FROM chat_message m WHERE m.deleted_at IS NULL AND (m.kind IN ('text', 'agent') OR (m.kind = 'system' AND m.author LIKE 'usr_%' AND m.body LIKE '${NAMED}%')) AND m.thread IN (${chunk.map(() => "?").join(",")}) AND (${marks}) ORDER BY m.createdAt DESC LIMIT ?`,
+        `SELECT m.* FROM chat_message m INDEXED BY "chat_message__created" WHERE m.deleted_at IS NULL AND (m.kind IN ('text', 'agent') OR (m.kind = 'system' AND m.author LIKE 'usr_%' AND m.body LIKE '${NAMED}%')) AND m.thread IN (${chunk.map(() => "?").join(",")}) AND (${marks}) ORDER BY m.createdAt DESC, m.rowid ASC LIMIT ?`,
         ...chunk,
         ...words.map((w) => `%${esc(w)}%`),
         SCAN,

@@ -82,6 +82,7 @@ import { waitingNote } from "../../capacity.ts";
 import { moveOf, settleMove } from "../../migrate.ts";
 import { fitPngOffLoop, scaledNote } from "../../png-fit.ts";
 import { takeOverCount } from "../../live-views.ts";
+import { onPreview, PREVIEW_TAB } from "../../sbrowser/preview-host.ts";
 
 /** A step that was running when a person took the controls: its answer may show what they did, so it is dropped, and the agent is told that the step may have happened. */
 function cutOff(ctx: CompCtx, id: string, tool: string): never {
@@ -1290,6 +1291,7 @@ export async function run(
   spec: ToolSpec,
   args: ToolArgs,
 ): Promise<ToolAnswer> {
+  if (args["tabId"] === PREVIEW_TAB) return onPreview(ctx, input, spec.name, args);
   const r = await prepare(ctx, whereOf(input), spec).catch(notRun);
   if (!r) return spec.asleep ?? {};
   return call(ctx, r, spec, args);

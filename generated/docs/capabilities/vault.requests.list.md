@@ -27,6 +27,7 @@ Key requests I made, or waiting on me as a folder manager
 type In = {
   mine?: boolean;
   state?: "waiting" | "fulfilled" | "declined" | "canceled";
+  threadId?: string;
   cursor?: string;
   limit?: number;
 };
@@ -56,6 +57,7 @@ type Out = {
       at: number;
       decidedAt?: number;
       askedYou?: boolean;
+      loginHere?: boolean;
     }>;
   next?: string;
   total?: number;
@@ -78,7 +80,8 @@ type Out = {
     "cursor": "example",
     "limit": 1,
     "mine": true,
-    "state": "waiting"
+    "state": "waiting",
+    "threadId": "thr_a1b2c3"
   },
   "output": {
     "next": "example",
@@ -94,6 +97,7 @@ type Out = {
         "forRun": "run_a1b2c3",
         "id": "vrq_a1b2c3",
         "itemId": "vit_a1b2c3",
+        "loginHere": true,
         "name": "Dana_Lawmatics",
         "note": "example",
         "placeholder": true,

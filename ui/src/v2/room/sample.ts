@@ -124,6 +124,12 @@ const COMPOSER: Composer = {
   model: "auto",
   account: "work",
 };
+// the sample's real models know the engine's four thinking levels
+for (const m of COMPOSER.models) {
+  if (!m.id.includes("-")) continue;
+  m.efforts = ["low", "medium", "high", "max"];
+  m.defaultEffort = "high";
+}
 
 export interface SampleData {
   data: SurfaceCtx["data"];
@@ -140,7 +146,7 @@ export function createSampleData(): SampleData {
   let n = 0;
   let running: Running[] = [];
   /* what was picked under the message box */
-  const picked: { model?: string; account?: string } = {};
+  const picked: { model?: string; account?: string; effort?: string } = {};
   const log: SampleData["log"] = [];
   const service = sampleConnect();
   const key: KeyNeed = { name: "Stripe", reason: "To add up last month's payments.", by: "mira", fields: ["value"], state: "waiting", own: true, mine: true, folder: "vf_team" };
@@ -198,6 +204,8 @@ export function createSampleData(): SampleData {
         return snapshot(view(i["thread"]));
       case "room.older":
         return { messages: [], before: null };
+      case "room.old_full":
+        return { messages: [] };
       case "room.brief":
         return "# A chat, from Vyre\n\n## The job\n> The sample has no real chat to copy.";
       case "room.hold":
@@ -223,8 +231,9 @@ export function createSampleData(): SampleData {
       case "room.running":
         return running;
       case "room.live":
-      case "room.crew":
       case "room.work":
+        return null;
+      case "room.crew":
         return null;
       // no voice is set up in the sample company
       case "room.talk":
@@ -237,12 +246,19 @@ export function createSampleData(): SampleData {
       case "room.last":
         return last;
       case "room.forward_to":
-        return threads.map((t) => ({ id: t.id, name: t.name }));
+        return threads.map((t) => ({ id: t.id, name: t.name, readers: [...new Set([ME, ...t.faces])] }));
       case "room.full":
         return null;
       case "room.brain": {
         const { lead: _who, ...lists } = COMPOSER;
         return copy({ ...lists, ...picked });
+      }
+      case "room.wrote": {
+        const v = view(i["thread"]);
+        const m = v.messages.find((x) => x.k === "m" && x.id === String(i["messageId"]));
+        const model = COMPOSER.models.find((x) => (x.efforts ?? []).length);
+        if (!m || !model) return null;
+        return { model: model.id, effort: "high" };
       }
       case "room.ai.models":
         return copy(i["account"] === "openai" ? [{ id: "openai/gpt-5", name: "GPT-5" }, { id: "openai/gpt-5-mini", name: "GPT-5 mini" }] : COMPOSER.models);
@@ -453,6 +469,7 @@ export function createSampleData(): SampleData {
             case "room.brain.set":
               if (i["model"]) picked.model = String(i["model"]);
               if (i["account"]) picked.account = String(i["account"]);
+              if (i["effort"]) picked.effort = String(i["effort"]);
               return { ok: true };
             case "room.lead":
               return { ok: true };
@@ -478,7 +495,7 @@ export function createSampleData(): SampleData {
   return sample;
 }
 
-const QUERY_NAMES = ["room.waits", "room.running", "room.crew", "room.work", "room.forward_to", "chatmenu.chat", "room.goal", "room.record", "room.channel", "room.team", "room.old_chats", "room.filecount", "room.project.threads", "room.hold", "room.need.key", "room.need.connect", "room.connect.told", "room.need.access", "room.hold.key", "room.hold.bind", "room.hold.text", "room.live", "room.pause", "room.head", "room.threads", "room.thread", "room.brief", "room.brain", "room.ai.models", "room.ai.used", "room.full", "room.composer", "room.people", "room.last", "room.skills"];
+const QUERY_NAMES = ["room.waits", "room.running", "room.crew", "room.work", "room.forward_to", "chatmenu.chat", "room.goal", "room.record", "room.channel", "room.team", "room.old_chats", "room.filecount", "room.project.threads", "room.hold", "room.need.key", "room.need.connect", "room.connect.told", "room.need.access", "room.hold.key", "room.hold.bind", "room.hold.text", "room.live", "room.pause", "room.head", "room.threads", "room.thread", "room.old_full", "room.brief", "room.brain", "room.wrote", "room.ai.models", "room.ai.used", "room.full", "room.composer", "room.people", "room.last", "room.skills"];
 const ACTION_NAMES = ["room.message.heart", "room.message.edit", "room.message.delete", "room.message.pin", "room.message.unpin", "room.message.task", "room.message.forward", "room.lead", "room.key.give", "room.key.no", "room.connect.give", "room.connect.ask", "room.connect.again", "room.access.give", "room.access.no", "room.brain.set", "room.compact", "room.old_chat.continue", "room.send", "room.home.say", "room.talk.session", "room.talk.end", "room.read_aloud", "room.aside.ask", "room.aside.keep", "room.aside.close", "room.now", "room.background", "room.running.stop", "room.unqueue", "room.unsay", "room.stop", "room.warm", "room.crew.stop", "room.answer", "room.thread.new", "room.thread.fork", "room.thread.continue", "room.seen", "room.viewing", "room.retry", "room.pause", "room.resume", "room.goal.start", "chatmenu.rename"];
 
 /** The same answers as a SampleSet, for the shared harness and provider (ui/src/v2/provider). One state per page load. */

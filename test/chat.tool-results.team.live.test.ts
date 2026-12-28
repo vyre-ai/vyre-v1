@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { CORE_SPACE } from "../fixtures/seed/core/index.ts";
-import { KEY, boot, connect, hostLog, scriptedModel, seededDir, stop, waitFor, listAll } from "./support/eco-live.ts";
+import { API_KEY, boot, connect, hostLog, scriptedModel, seededDir, stop, waitFor, listAll } from "./support/eco-live.ts";
 import type { Daemon } from "../host/src/daemon/daemon.ts";
 
 const WHO = ["usr_olivia", "usr_mia"];
@@ -56,7 +56,7 @@ test("Team: in a public channel, Mia cannot read what Olivia's agent turn got ba
       idempotencyKey: "tr-acct",
       providerKey: "anthropic",
       connection: "api_key",
-      apiKey: `${KEY}R`,
+      apiKey: `${API_KEY}R`,
       name: "Team AI",
       scope: "shared",
       folderId: keys.data.folder.id,

@@ -1035,7 +1035,16 @@ export default defineManifest({
           folderId: t.opt(id.vaultFolder),
         },
         out: { provider: providerRow },
-        emits: ["provider.added", "vault.item_created", "vault.folder_created"],
+        // a Claude setup token pasted here is signed in instead of kept as a key, so this may also refresh and fold sign-ins
+        emits: [
+          "provider.added",
+          "provider.updated",
+          "provider.removed",
+          "vault.item_created",
+          "vault.item_updated",
+          "vault.item_deleted",
+          "vault.folder_created",
+        ],
         audit: "sensitive",
         tool: "vault",
         offline: "online",

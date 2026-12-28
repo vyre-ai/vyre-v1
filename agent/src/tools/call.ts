@@ -1,7 +1,8 @@
 // callTool (ARCH 6.7): every tool call is one capability invoke, as the agent acting for the asker. Nothing here decides access, Gate or audit; the invoke pipeline does,
 // and no mode (Ask, Allow, Auto) or plan state can make this module skip it. We only (a) refuse what was never offered this turn, (b) route the answer back as a tool result.
 import { heldAct, isAct } from "./home-gate.ts";
-import { SAVE_FILES_NEXT, SAVE_FILES_TOOL, hasMailFiles, nextReads } from "./next.ts";
+import { SAVE_FILES_NEXT, SAVE_FILES_TOOL, SAVE_LOGIN_CONNECTED, SAVE_LOGIN_NEXT, SAVE_LOGIN_TOOL, hasMailFiles, nextReads } from "./next.ts";
+import { hasLogin } from "../../../lib/letter-text.ts";
 import { HostError, makeError } from "../../../host/src/routes/errors.ts";
 import type { CtxSeed, Invoke } from "../../../host/src/invoke.ts";
 import { heldCard, heldCardNamed, recordWork, workCardOf } from "./work-cards.ts";
@@ -707,6 +708,13 @@ export function createToolSession(deps: CallDeps): ToolSession {
         if ([...set.listed, ...set.searchable].some((x) => x.name === SAVE_FILES_TOOL)) {
           loadedSet(ctx.thread.threadId).add(SAVE_FILES_TOOL);
           content.next = SAVE_FILES_NEXT;
+        }
+      }
+      if (hasLogin(t.cap, res.output)) {
+        const set = toolsFor(deps, ctx);
+        if ([...set.listed, ...set.searchable].some((x) => x.name === SAVE_LOGIN_TOOL)) {
+          loadedSet(ctx.thread.threadId).add(SAVE_LOGIN_TOOL);
+          content.next = [content.next, SAVE_LOGIN_NEXT, t.cap.startsWith("mail.") ? "" : SAVE_LOGIN_CONNECTED].filter(Boolean).join(" ");
         }
       }
       if (hookNotes.length > 0) (content as { hookNotes?: string[] }).hookNotes = hookNotes;

@@ -69,7 +69,7 @@ import type { Json, Row, VaultCtx } from "../projections.ts";
 
 const FIELD_KEY = /^[A-Za-z][A-Za-z0-9_]*$/;
 const MAX_VALUE = 64 * 1024;
-const MAX_FIELDS = 200;
+const MAX_FIELDS = 500;
 export const live = (r: Row): boolean => r["deleted_at"] === null || r["deleted_at"] === undefined;
 
 // ---- sealed values

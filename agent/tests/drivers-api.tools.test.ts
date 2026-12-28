@@ -381,7 +381,7 @@ test("a resumed turn tells the model how the held tool call was answered", async
   );
   const last = (f.requests[0]?.body as any).messages.at(-1);
   assert.equal(last.role, "user");
-  assert.match(last.content, /email_send was approved; result: sent/);
+  assert.match(last.content, /email_send was approved; result: "sent"/);
 });
 
 test("close ends a send that is waiting on the provider", async () => {

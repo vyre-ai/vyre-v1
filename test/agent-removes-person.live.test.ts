@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { KEY } from "./support/eco-live.ts";
+import { API_KEY, KEY } from "./support/eco-live.ts";
 import { boot, call, connect, hostLog, newAgent, say, seededDir, waitFor } from "./memory-live-kit.ts";
 import { api, join, ok } from "./member-key-kit.ts";
 
@@ -44,7 +44,7 @@ for (const cap of ["members.suspend", "members.remove"] as const)
       if (cap === "members.remove") {
         // the agent answers Dana on the company's AI account: Dana has none
         const folder = (await ok(d, d.token, "vault.folders.create", { name: "AI accounts", scope: "shared" })).folder.id;
-        const ai = (await ok(d, d.token, "providers.add", { providerKey: "anthropic", connection: "api_key", apiKey: `${KEY}A`, name: "Team AI", scope: "shared", folderId: folder })).provider.handle;
+        const ai = (await ok(d, d.token, "providers.add", { providerKey: "anthropic", connection: "api_key", apiKey: `${API_KEY}A`, name: "Team AI", scope: "shared", folderId: folder })).provider.handle;
         await ok(d, d.token, "agents.update", { agentId: agent.id, patch: { accountPolicy: "key", accountKey: ai } });
         const box = (await ok(d, d.token, "mail.mailbox.create", { kind: "shared", address: "hello@acme.test", title: "Hello", privacy: "space" })).mailbox.id;
         await ok(d, d.token, "access.audience_set", { resource: { type: "agent", id: agent.id }, audience: "space" });

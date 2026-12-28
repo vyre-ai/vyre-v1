@@ -47,7 +47,7 @@ export interface HarnessOptions {
   threads?: ThreadSpec[];
   /** The accounts and model rows the switch reads (engine.accounts.list, engine.models.list). Absent: they cannot be read. */
   accounts?: Array<{ ref: string; driver: string; status?: string }>;
-  modelRows?: Array<{ model: string; allowed: boolean; alias?: string }>;
+  modelRows?: Array<{ model: string; provider?: string; allowed: boolean; alias?: string; efforts?: string[]; defaultEffort?: string }>;
   /** The caller may manage AI spend (ai.spend). Default true. */
   manager?: boolean;
   /** tasks.create fails (the tasks module is down). */

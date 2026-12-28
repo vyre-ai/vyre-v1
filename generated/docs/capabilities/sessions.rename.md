@@ -45,6 +45,9 @@ type Out = {
     projectId?: string;
     continuedThreadId?: string;
     archived?: boolean;
+    snippet?: string;
+    messageId?: string;
+    messageAt?: number;
   };
 };
 ```
@@ -73,8 +76,11 @@ type Out = {
       "continuedThreadId": "thr_a1b2c3",
       "conversationId": "isc_a1b2c3",
       "importedAt": 1760000000000,
+      "messageAt": 1760000000000,
+      "messageId": "example",
       "projectId": "prj_a1b2c3",
       "provider": "codex",
+      "snippet": "example",
       "sourceKey": "example",
       "sourceSessionId": "example",
       "startedAt": 1760000000000,

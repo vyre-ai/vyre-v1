@@ -13,6 +13,10 @@ import {
   serverKeyState,
 } from "../../../../../client/src/gateway/local-key.ts";
 import { rehandKey, restoreKey } from "../../../../../client/src/gateway/key-keeper.ts";
+import { passPageOpen, primePageOpen } from "./page-open.ts";
+import { loadRoutes } from "./caps.ts";
+import { UnderKeyGate } from "./page-open-context.ts";
+import { currentPathname } from "../../v2/path.ts";
 import { OFFLINE_OWN, SESSION_OVER, WRONG_PASSWORD, passwordKeyState, unlockWithPassword } from "./key-unlock.ts";
 import { askVaultUnlock, vaultPromptMounted } from "./vault-gate.ts";
 export { hasPasswordKey, passwordKeyState, unlockWithPassword } from "./key-unlock.ts";
@@ -102,11 +106,22 @@ export function KeyGate({
   // a Space server reached over https holds the key while a signed-in device hands it over, so the app hands it over at launch
   const remote = !own && keyDoor(baseUrl) !== null;
   const [state, setState] = useState<GateState>((own || remote) && drawnBefore !== true ? "checking" : "open");
+  // the page's first reads start beside the key check, so both finish in the same round
+  useEffect(() => {
+    primePageOpen({ baseUrl, token, pathname: currentPathname() });
+    if (state === "open") passPageOpen();
+  }, [baseUrl, token, state]);
   useEffect(() => {
     if (!own && !remote) return undefined;
     let live = true;
     void (async () => {
-      const restored = await restoreKey(token);
+      const [restored] = await Promise.all([
+        restoreKey(token),
+        loadRoutes().then(
+          () => undefined,
+          () => undefined,
+        ),
+      ]);
       // a node still starting does not answer yet: ask again for a few seconds, never read silence as "no key"
       for (let i = 0; i < (own ? WAIT_TRIES : 1) && live; i++) {
         const next = await gateState({
@@ -123,18 +138,23 @@ export function KeyGate({
         });
         if (!live) return;
         if (next === "ask") {
+          passPageOpen();
           setState("open");
           void askForKey(baseUrl, token, { live: () => live });
           return;
         }
         if (next !== "wait") {
-          // a shell that is already drawn stays: the note about an account with no password belongs to the first time in, and that was before this device kept anything
+          // the no password notice is not yet past the gate: its writes wait for Continue (or a shell already drawn stays on screen with its own reason)
+          if (next === "open") passPageOpen();
           setState((was) => (was === "open" ? was : next));
           return;
         }
         await new Promise<void>((r) => setTimeout(r, WAIT_MS));
       }
-      if (live) setState("open"); // it never answered: the shell shows its own offline state; the app is not held behind a blank screen
+      if (live) {
+        passPageOpen();
+        setState("open"); // it never answered: the shell shows its own offline state; the app is not held behind a blank screen
+      }
     })();
     return () => {
       live = false;
@@ -153,12 +173,22 @@ export function KeyGate({
   }, [own, remote, state, baseUrl, token]);
   if (state === "checking") return <Opening testID="lock-checking" />;
   if (state === "nopassword")
-    return <NoPasswordKey onContinue={() => setState("open")} {...(onSignOut ? { onSignOut } : {})} />;
+    return (
+      <NoPasswordKey
+        onContinue={() => {
+          passPageOpen();
+          setState("open");
+        }}
+        {...(onSignOut ? { onSignOut } : {})}
+      />
+    );
   return (
-    <View style={{ flex: 1 }}>
-      <HoldUntilUsable />
-      <View style={{ flex: 1 }}>{children}</View>
-    </View>
+    <UnderKeyGate.Provider value={true}>
+      <View style={{ flex: 1 }}>
+        <HoldUntilUsable />
+        <View style={{ flex: 1 }}>{children}</View>
+      </View>
+    </UnderKeyGate.Provider>
   );
 }
 

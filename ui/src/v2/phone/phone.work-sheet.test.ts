@@ -1,4 +1,4 @@
-// The work sheet on the phone: it opens over the chat from the bottom, closes once, keeps the focus, and never takes the reader away from the place. In a real browser.
+// The work sheet on the phone: it opens from the bottom, closes by a swipe, Back or Escape, and keeps the place and the focus, in a real browser.
 // @reads /ui/src/v2/phone/index.ts
 // @reads /ui/src/v2/phone/writing.ts
 // @reads /ui/src/v2/phone/work-sheet.ts
@@ -6,7 +6,7 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { closeBrowser } from '../harness/browser.ts';
-import { READ, mouse, working } from './tests/working-kit.ts';
+import { mouse, open, working, READ } from './tests/writing-kit.ts';
 
 after(closeBrowser);
 
@@ -98,42 +98,6 @@ test('the work sheet slides down as it closes, and the way out catches no press'
   assert.equal(await s.count('.wk-panel:not(.wk-leaving)'), 0);
   assert.equal(await s.count('.wk-leaving'), 1, 'Back lets the sheet slide away too');
   await gone();
-  assert.deepEqual(s.errors(), []);
-  await s.close();
-});
-
-test('a closed work sheet leaves once while words keep coming, and opened again at once it stays and can be pressed', async () => {
-  const { s, frame } = await working(['mira', 'jordan'], {}, true);
-  const steps = (n: number): object => ({ type: 'step', steps: Array.from({ length: n }, (_, i) => ({ ...READ, id: 's' + i, state: 'live' })) });
-  await frame({ type: 'start', agentId: 'mira' });
-  await frame(steps(1));
-  await s.waitFor('.wk-line');
-  await s.click('.wk-open');
-  await s.waitFor('.wk-panel .wk-sheet');
-  // closed, and more of the work arrives, all in one go: no time passes in which the sheet could have left by itself
-  const same = await s.page.evaluate<boolean>(`(() => {
-    document.querySelector('.wk-panel [data-act="work-close"]').click();
-    const first = document.querySelector('.wk-leaving');
-    window.__frame(${JSON.stringify({ turnId: 't', ...steps(2) })});
-    window.__v2.clock.advance(100);
-    const now = document.querySelectorAll('.wk-leaving');
-    return !!first && now.length === 1 && now[0] === first;
-  })()`);
-  assert.equal(same, true, 'the sheet on its way out is not started again');
-  await s.page.waitForFunction(() => !document.querySelector('.wk-leaving'), undefined, { timeout: 2500 });
-  await s.click('.wk-open');
-  await s.waitFor('.wk-panel .wk-sheet');
-  const again = await s.page.evaluate<{ panels: number; inert: boolean }>(`(() => {
-    document.querySelector('.wk-panel [data-act="work-close"]').click();
-    document.querySelector('.wk-open').click();
-    const open = document.querySelectorAll('.wk-panel:not(.wk-leaving)');
-    return { panels: open.length, inert: !!open[0]?.hasAttribute('inert') };
-  })()`);
-  assert.deepEqual(again, { panels: 1, inert: false }, 'the sheet opened again is a real one');
-  await s.page.waitForFunction(() => !document.querySelector('.wk-leaving'), undefined, { timeout: 2500 });
-  assert.equal(await s.count('.wk-panel'), 1, 'it does not go away with the old one');
-  await s.click('.wk-sheet [data-act="work-close"]');
-  assert.equal(await s.count('.wk-panel:not(.wk-leaving)'), 0);
   assert.deepEqual(s.errors(), []);
   await s.close();
 });
@@ -241,6 +205,42 @@ test('closing the sheet for a second working agent returns focus to that agent w
   await s.press('.wk-panel [data-act="work-close"]', 'Escape');
   assert.equal(await s.count('.wk-panel'), 0);
   assert.equal(await s.page.evaluate(`document.activeElement?.dataset?.id`), 'sage', 'focus comes back to the work line of the agent whose sheet was closed');
+  assert.deepEqual(s.errors(), []);
+  await s.close();
+});
+
+test('a closed work sheet leaves once while words keep coming, and opened again at once it stays and can be pressed', async () => {
+  const { s, frame } = await working(['mira', 'jordan'], {}, true);
+  const steps = (n: number): object => ({ type: 'step', steps: Array.from({ length: n }, (_, i) => ({ ...READ, id: 's' + i, state: 'live' })) });
+  await frame({ type: 'start', agentId: 'mira' });
+  await frame(steps(1));
+  await s.waitFor('.wk-line');
+  await s.click('.wk-open');
+  await s.waitFor('.wk-panel .wk-sheet');
+  // closed, and more of the work arrives, all in one go: no time passes in which the sheet could have left by itself
+  const same = await s.page.evaluate<boolean>(`(() => {
+    document.querySelector('.wk-panel [data-act="work-close"]').click();
+    const first = document.querySelector('.wk-leaving');
+    window.__frame(${JSON.stringify({ turnId: 't', ...steps(2) })});
+    window.__v2.clock.advance(100);
+    const now = document.querySelectorAll('.wk-leaving');
+    return !!first && now.length === 1 && now[0] === first;
+  })()`);
+  assert.equal(same, true, 'the sheet on its way out is not started again');
+  await s.page.waitForFunction(() => !document.querySelector('.wk-leaving'), undefined, { timeout: 2500 });
+  await s.click('.wk-open');
+  await s.waitFor('.wk-panel .wk-sheet');
+  const again = await s.page.evaluate<{ panels: number; inert: boolean }>(`(() => {
+    document.querySelector('.wk-panel [data-act="work-close"]').click();
+    document.querySelector('.wk-open').click();
+    const open = document.querySelectorAll('.wk-panel:not(.wk-leaving)');
+    return { panels: open.length, inert: !!open[0]?.hasAttribute('inert') };
+  })()`);
+  assert.deepEqual(again, { panels: 1, inert: false }, 'the sheet opened again is a real one');
+  await s.page.waitForFunction(() => !document.querySelector('.wk-leaving'), undefined, { timeout: 2500 });
+  assert.equal(await s.count('.wk-panel'), 1, 'it does not go away with the old one');
+  await s.click('.wk-sheet [data-act="work-close"]');
+  assert.equal(await s.count('.wk-panel:not(.wk-leaving)'), 0);
   assert.deepEqual(s.errors(), []);
   await s.close();
 });

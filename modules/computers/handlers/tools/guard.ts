@@ -4,6 +4,7 @@
 //
 // The person's own Chrome is not free: its extension judges every press with the one classifier (apps/chrome/src/agent/judge.js), holds a send, a payment, a deletion, a script and anything it cannot
 // read, and answers with a held id that only chrome_send, chrome_send_pay or chrome_send_delete releases, each behind its own gate act. A call for the person's Chrome goes straight to the extension.
+import { onPreview, PREVIEW_TAB } from "../../sbrowser/preview-host.ts";
 import { NoEffect } from "../../../../kernel/src/idempotency/index.ts";
 import { raise, sha256 } from "../../projections.ts";
 import type { CompCtx } from "../../projections.ts";
@@ -223,6 +224,7 @@ export async function actKey(ctx: CompCtx, tool: string, about: About, args: Too
  */
 export async function guarded(ctx: CompCtx, input: Where, tool: string, args: ToolArgs, told?: About, check?: () => void): Promise<ToolAnswer> {
   if (!ACTING.has(tool)) raise(ctx, "validation.bad_input", `${tool} is not an act.`);
+  if (args["tabId"] === PREVIEW_TAB) return onPreview(ctx, input, tool, args);
   const spec = specFor(tool, args);
   // the person's own Chrome goes straight to its extension, which judges and holds; it answers with a held id that chrome_send, chrome_send_pay or chrome_send_delete releases
   const first = await prepare(ctx, whereOf(input), spec);

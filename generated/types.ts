@@ -25370,6 +25370,28 @@ export type HomeMarkDigestSeenIn = {
 export type HomeMarkDigestSeenOut = {
   ok: boolean;
 };
+export type HomeOpenedIn = {
+  threadId?: string;
+  projectId?: string;
+  upto?: number;
+};
+export type HomeOpenedOut = {
+  ok: boolean;
+  threadId?: string;
+};
+export type HomePageIn = {
+  page: "home" | "chat" | "project";
+  threadId?: string;
+  projectId?: string;
+  tzOffsetMin?: number;
+};
+export type HomePageOut = {
+  answers: Array<{
+      cap: string;
+      input: unknown;
+      data: unknown;
+    }>;
+};
 export type HomeRoutinesTodayIn = Record<string, unknown>;
 export type HomeRoutinesTodayOut = {
   routines: Array<{
@@ -42683,8 +42705,12 @@ export type SessionsGetOut = {
     projectId?: string;
     continuedThreadId?: string;
     archived?: boolean;
+    snippet?: string;
+    messageId?: string;
+    messageAt?: number;
   };
   messages: Array<{
+      messageId: string;
       sourceMessageId: string;
       role: "user" | "assistant";
       text: string;
@@ -42810,6 +42836,9 @@ export type SessionsListOut = {
       projectId?: string;
       continuedThreadId?: string;
       archived?: boolean;
+      snippet?: string;
+      messageId?: string;
+      messageAt?: number;
     }>;
   next?: string;
   personalOnly?: boolean;
@@ -42846,6 +42875,9 @@ export type SessionsRenameOut = {
     projectId?: string;
     continuedThreadId?: string;
     archived?: boolean;
+    snippet?: string;
+    messageId?: string;
+    messageAt?: number;
   };
 };
 export type SessionsSettleWorkIn = {
@@ -56310,6 +56342,10 @@ export type VaultKeyUsedOut = {
 };
 export type VaultLetterLoginsSaveIn = {
   messageId: string;
+  app?: "google" | "microsoft";
+  connectionId?: string;
+  as?: string;
+  form?: string;
   login?: {
     n: number;
     site: string;
@@ -56328,6 +56364,7 @@ export type VaultLetterLoginsSaveOut = {
       site: string;
       user: string;
     }>;
+  closedForm?: boolean;
   unclear: Array<{
       n: number;
       site?: string;
@@ -56409,6 +56446,7 @@ export type VaultRequestOut = {
     at: number;
     decidedAt?: number;
     askedYou?: boolean;
+    loginHere?: boolean;
   };
 };
 export type VaultRequestsCancelIn = {
@@ -56455,6 +56493,7 @@ export type VaultRequestsFulfilOut = {
     at: number;
     decidedAt?: number;
     askedYou?: boolean;
+    loginHere?: boolean;
   };
 };
 export type VaultRequestsGetIn = {
@@ -56481,11 +56520,13 @@ export type VaultRequestsGetOut = {
     at: number;
     decidedAt?: number;
     askedYou?: boolean;
+    loginHere?: boolean;
   };
 };
 export type VaultRequestsListIn = {
   mine?: boolean;
   state?: "waiting" | "fulfilled" | "declined" | "canceled";
+  threadId?: string;
   cursor?: string;
   limit?: number;
 };
@@ -56510,6 +56551,7 @@ export type VaultRequestsListOut = {
       at: number;
       decidedAt?: number;
       askedYou?: boolean;
+      loginHere?: boolean;
     }>;
   next?: string;
   total?: number;
@@ -58276,6 +58318,8 @@ export interface CapMap {
   "home.digest": { in: HomeDigestIn; out: HomeDigestOut };
   "home.dismiss_checklist": { in: HomeDismissChecklistIn; out: HomeDismissChecklistOut };
   "home.mark_digest_seen": { in: HomeMarkDigestSeenIn; out: HomeMarkDigestSeenOut };
+  "home.opened": { in: HomeOpenedIn; out: HomeOpenedOut };
+  "home.page": { in: HomePageIn; out: HomePageOut };
   "home.routines_today": { in: HomeRoutinesTodayIn; out: HomeRoutinesTodayOut };
   "home.undo_item": { in: HomeUndoItemIn; out: HomeUndoItemOut };
   "home.write_digest": { in: HomeWriteDigestIn; out: HomeWriteDigestOut };

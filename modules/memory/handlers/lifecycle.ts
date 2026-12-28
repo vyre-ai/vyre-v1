@@ -86,7 +86,7 @@ export function trashFact(ctx: MemCtx, f: Fact, o: TrashOpts): boolean {
 }
 
 /** Put a trashed or archived fact back as it was before it was trashed. */
-function untrash(ctx: MemCtx, f: Fact, from: "trash" | "archive", who: Who, source?: string): Fact {
+export function untrash(ctx: MemCtx, f: Fact, from: "trash" | "archive", who: Who, source?: string): Fact {
   const row = rowsOf(ctx.db, "SELECT prev_status, prev_valid_to FROM memory_facts WHERE id = ?", f.id)[0];
   const prev = str(row?.["prev_status"]);
   const status = prev === "proposed" || prev === "closed" ? prev : "current";

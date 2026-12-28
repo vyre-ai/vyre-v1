@@ -34,6 +34,7 @@ import {
 } from "./desktop.ts";
 import type { DesktopDeepLink } from "./desktop.ts";
 import type { KeyValueStore } from "./stored.ts";
+import type { PageOpen } from "./page-open.ts";
 
 const ROUTES: RouteRow[] = [
   { method: "POST", path: "/v1/identity/whoami", cap: "identity.whoami", v: 1 },
@@ -556,6 +557,189 @@ test("session: a read a page asks for twice as it opens is sent once, and sent a
   await s.runtime.call("files.rename", { id: "f1", name: "b.docx" });
   await s.runtime.call("files.list", { folder: "a" });
   assert.equal(reads, 2);
+  s.close();
+});
+
+test("session: when the Space changes, the first refresh does not get the page's old seeded answer", async () => {
+  let reads = 0;
+  const gw = sessionGateway({
+    "GET /v1/files/list": () => {
+      reads++;
+      return { body: { data: { items: [{ name: "fresh" }] } } };
+    },
+  });
+  const pageOpen: PageOpen = {
+    page: "home",
+    answers: Promise.resolve([{ cap: "files.list", input: { folder: "root" }, data: { items: [{ name: "kept" }] } }]),
+    opened: Promise.resolve(null),
+    ticketFor: async () => "ticket",
+    touch: Promise.resolve(null),
+    pass: () => undefined,
+  };
+  const s = await openRealSession({
+    baseUrl: "http://s.test",
+    token: "t",
+    fetch: gw.fetch,
+    routes: async () => ROUTES,
+    screens: async () => SCREENS,
+    dial: fakeServer().dial,
+    pollMs: 1_000_000,
+    pageOpen,
+  });
+  const q = s.runtime.screens.query("files.list", "items", { folder: "root" });
+  const off = q.subscribe(() => undefined);
+  assert.deepEqual((q.getSnapshot() as { data: unknown }).data, { items: [{ name: "kept" }] });
+  s.hooks.invalidate();
+  await wait(20);
+  assert.equal(reads, 1, "the refresh asks the Space again");
+  assert.deepEqual((q.getSnapshot() as { data: unknown }).data, { items: [{ name: "fresh" }] });
+  off();
+  s.close();
+});
+
+test("session: opening a chat skips only the mark the page open already sent, never a later mark or one that changes unread", async () => {
+  const marks: Record<string, unknown>[] = [];
+  const views: Record<string, unknown>[] = [];
+  const routes: RouteRow[] = [
+    ...ROUTES,
+    { method: "POST", path: "/v1/threads/mark_read", cap: "threads.mark_read", v: 1 },
+    { method: "POST", path: "/v1/sites/chat_viewing", cap: "sites.chat_viewing", v: 1 },
+  ];
+  const gw = sessionGateway({
+    "POST /v1/threads/mark_read": (seen) => {
+      marks.push(seen.body as Record<string, unknown>);
+      return { body: { data: { unread: 0 } } };
+    },
+    "POST /v1/sites/chat_viewing": (seen) => {
+      views.push(seen.body as Record<string, unknown>);
+      return { body: { data: { ok: true } } };
+    },
+  });
+  const pageOpen: PageOpen = {
+    page: "chat",
+    answers: Promise.resolve(null),
+    opened: Promise.resolve("thr_open"),
+    ticketFor: async () => "ticket",
+    touch: Promise.resolve(null),
+    pass: () => undefined,
+  };
+  const s = await openRealSession({
+    baseUrl: "http://s.test",
+    token: "t",
+    fetch: gw.fetch,
+    routes: async () => routes,
+    screens: async () => SCREENS,
+    dial: fakeServer().dial,
+    pollMs: 1_000_000,
+    pageOpen,
+  });
+  assert.equal(s.runtime.claimOpenedRead?.("thr_open"), true);
+  assert.equal(s.runtime.claimOpenedRead?.("thr_open"), false, "only one opening skip");
+  await s.runtime.call("threads.mark_read", { threadId: "thr_open" });
+  await s.runtime.call("threads.mark_read", { threadId: "thr_open", unread: true });
+  assert.deepEqual(
+    marks,
+    [{ threadId: "thr_open" }, { threadId: "thr_open", unread: true }],
+    "the opening mark and Mark as Unread both reach the server",
+  );
+  await s.runtime.call("sites.chat_viewing", { threadId: "thr_open", extra: 1 });
+  await s.runtime.call("sites.chat_viewing", { threadId: "thr_open" });
+  await s.runtime.call("sites.chat_viewing", { threadId: "thr_open" });
+  await s.runtime.call("sites.chat_viewing", { threadId: "thr_other" });
+  assert.deepEqual(
+    views,
+    [{ threadId: "thr_open", extra: 1 }, { threadId: "thr_open" }, { threadId: "thr_other" }],
+    "only the first bare viewing of the opened chat is skipped",
+  );
+  s.close();
+});
+
+test("session: opening a chat skips the screen's first mark even when the screen does not claim it", async () => {
+  const marks: Record<string, unknown>[] = [];
+  const routes: RouteRow[] = [
+    ...ROUTES,
+    { method: "POST", path: "/v1/threads/mark_read", cap: "threads.mark_read", v: 1 },
+  ];
+  const gw = sessionGateway({
+    "POST /v1/threads/mark_read": (seen) => {
+      marks.push(seen.body as Record<string, unknown>);
+      return { body: { data: { unread: 0 } } };
+    },
+  });
+  const pageOpen: PageOpen = {
+    page: "chat",
+    answers: Promise.resolve(null),
+    opened: Promise.resolve("thr_open"),
+    ticketFor: async () => "ticket",
+    touch: Promise.resolve(null),
+    pass: () => undefined,
+  };
+  const s = await openRealSession({
+    baseUrl: "http://s.test",
+    token: "t",
+    fetch: gw.fetch,
+    routes: async () => routes,
+    screens: async () => SCREENS,
+    dial: fakeServer().dial,
+    pollMs: 1_000_000,
+    pageOpen,
+  });
+  assert.deepEqual(
+    await s.runtime.call("threads.mark_read", { threadId: "thr_open" }),
+    { unread: 0 },
+    "the opening mark answers without a request",
+  );
+  assert.equal(s.runtime.claimOpenedRead?.("thr_open"), false, "the one opening skip is used up");
+  await s.runtime.call("threads.mark_read", { threadId: "thr_open" });
+  await s.runtime.call("threads.mark_read", { threadId: "thr_open", unread: true });
+  await s.runtime.call("threads.mark_read", { threadId: "thr_other" });
+  assert.deepEqual(
+    marks,
+    [{ threadId: "thr_open" }, { threadId: "thr_open", unread: true }, { threadId: "thr_other" }],
+    "only the first bare mark of the opened chat is skipped",
+  );
+  s.close();
+});
+
+test("session: a chat whose screen shows a newer message than the page marked is not skipped as read", async () => {
+  const marks: Record<string, unknown>[] = [];
+  const routes: RouteRow[] = [
+    ...ROUTES,
+    { method: "POST", path: "/v1/threads/mark_read", cap: "threads.mark_read", v: 1 },
+  ];
+  const gw = sessionGateway({
+    "POST /v1/threads/mark_read": (seen) => {
+      marks.push(seen.body as Record<string, unknown>);
+      return { body: { data: { unread: 0 } } };
+    },
+  });
+  const pageOpen: PageOpen = {
+    page: "chat",
+    answers: Promise.resolve(null),
+    opened: Promise.resolve("thr_open"),
+    markedUpto: 5,
+    ticketFor: async () => "ticket",
+    touch: Promise.resolve(null),
+    pass: () => undefined,
+  };
+  const s = await openRealSession({
+    baseUrl: "http://s.test",
+    token: "t",
+    fetch: gw.fetch,
+    routes: async () => routes,
+    screens: async () => SCREENS,
+    dial: fakeServer().dial,
+    pollMs: 1_000_000,
+    pageOpen,
+  });
+  assert.equal(s.runtime.claimOpenedRead?.("thr_open", 6), false, "a message newer than the page mark is not read yet");
+  assert.equal(s.runtime.claimOpenedRead?.("thr_open"), false, "the opening skip is used up");
+  await s.runtime.call("threads.mark_read", { threadId: "thr_open", upto: 6 });
+  assert.deepEqual(
+    marks,
+    [{ threadId: "thr_open", upto: 6 }],
+    "the screen's mark reaches the server with its last shown message",
+  );
   s.close();
 });
 

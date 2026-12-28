@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import * as v from "../handlers/index.ts";
 import * as u from "../handlers/use.ts";
 import * as p from "../handlers/providers.ts";
+import * as sk from "../handlers/space-key.ts";
 import { registry } from "../../../generated/registry.ts";
 import { MAYA, contractErrors, harness } from "../fixtures/harness.ts";
 import type { Harness } from "../fixtures/harness.ts";
@@ -571,4 +572,91 @@ test("a provider that could not be asked just now keeps the sign-in: the same co
   const again = () => p.subscriptionComplete(h.ctx, { flowId: String(flow.flowId), code: "CODE#STATE" });
   await assert.rejects(again(), (e: { error?: { code?: string } }) => e.error?.code === "provider.network");
   assert.ok(out(out(await again()).provider).id);
+});
+
+test("a Claude setup token pasted where an API key goes is signed in as the person's own account, not kept as a key", async () => {
+  const token = "sk-ant-oat01-pasted-in-a-key-box-0123456789"; // secret-scan: fake
+  const h = harness();
+  u.configureVault({ sinks: {}, signin: port([claude(token)]) });
+  try {
+  const got = out(await p.add(h.ctx, { providerKey: "anthropic", connection: "api_key", scope: "mine", apiKey: `  ${token.slice(0, 30)}\n${token.slice(30)} `, idempotencyKey: key() }));
+  assert.deepEqual(contractErrors("providers.add", "out", got), []);
+  const row = out(got.provider);
+  assert.deepEqual([row.providerKey, row.connection, row.scope], ["claude-code", "subscription", "mine"]);
+  assert.equal(await secretOf(h, String(row.handle)), token);
+  assert.equal(live(h).length, 1);
+  const declared = registry.capabilities.find((c) => c.name === "providers.add")!.emits;
+  for (const e of h.emitted) assert.ok((declared as readonly string[] | undefined)?.includes(e.name), e.name);
+  } finally {
+    u.configureVault({ sinks: {} });
+  }
+});
+
+test("a Claude setup token is never made everyone's key", async () => {
+  const token = "sk-ant-oat01-offered-to-all-0123456789"; // secret-scan: fake
+  const h = harness();
+  u.configureVault({ sinks: {}, signin: port([claude(token)]) });
+  try {
+  await assert.rejects(
+    async () => p.add(h.ctx, { providerKey: "anthropic", connection: "api_key", scope: "shared", apiKey: token, idempotencyKey: key() }),
+    /your own account/,
+  );
+  await assert.rejects(async () => sk.set(h.ctx, { providerKey: "anthropic", apiKey: token, idempotencyKey: key() }), /your own account/);
+  assert.equal(live(h).length, 0);
+  } finally {
+    u.configureVault({ sinks: {} });
+  }
+});
+
+test("an API key pasted where Claude's sign-in code goes is added as a key", async () => {
+  const api = "sk-ant-api03-pasted-in-the-code-box-0123456789"; // secret-scan: fake
+  const h = harness();
+  u.configureVault({ sinks: {}, signin: port([{ state: "done", fields: [] }]) });
+  try {
+  const started = out(await p.subscriptionStart(h.ctx, { providerKey: "claude-code", idempotencyKey: key() }));
+  const done = out(await p.subscriptionComplete(h.ctx, { flowId: String(started.flowId), code: api }));
+  assert.deepEqual(contractErrors("providers.subscription_complete", "out", done), []);
+  const row = out(done.provider);
+  assert.deepEqual([row.providerKey, row.connection, row.scope], ["anthropic", "api_key", "mine"]);
+  assert.equal(await secretOf(h, String(row.handle)), api);
+  } finally {
+    u.configureVault({ sinks: {} });
+  }
+});
+
+test("an API key sent twice from the sign-in code box makes one account", async () => {
+  const api = "sk-ant-api03-sent-twice-from-the-code-box-0123456789"; // secret-scan: fake
+  const h = harness();
+  u.configureVault({ sinks: {}, signin: port([{ state: "done", fields: [] }]) });
+  try {
+    const started = out(await p.subscriptionStart(h.ctx, { providerKey: "claude-code", idempotencyKey: key() }));
+    const send = async () => out(await p.subscriptionComplete(h.ctx, { flowId: String(started.flowId), code: api }));
+    // a double press, then a retry
+    const [a, b] = await Promise.all([send(), send()]);
+    const c = await send();
+    assert.deepEqual([out(b.provider).id, out(c.provider).id], [out(a.provider).id, out(a.provider).id]);
+    const list = out(await p.list(h.ctx, {})).providers as { providerKey: string }[];
+    assert.equal(list.filter((r) => r.providerKey === "anthropic").length, 1);
+  } finally {
+    u.configureVault({ sinks: {} });
+  }
+});
+
+test("a different API key in a code box that already saved one is refused, not reported as saved", async () => {
+  const first = "sk-ant-api03-first-key-in-the-code-box-0123456789"; // secret-scan: fake
+  const second = "sk-ant-api03-second-key-in-the-code-box-012345678"; // secret-scan: fake
+  const h = harness();
+  u.configureVault({ sinks: {}, signin: port([{ state: "done", fields: [] }]) });
+  try {
+    const started = out(await p.subscriptionStart(h.ctx, { providerKey: "claude-code", idempotencyKey: key() }));
+    const send = (code: string) => p.subscriptionComplete(h.ctx, { flowId: String(started.flowId), code });
+    // at once, then afterwards
+    const [one, other] = await Promise.allSettled([send(first), send(second)]);
+    assert.deepEqual([one.status, other.status], ["fulfilled", "rejected"]);
+    await assert.rejects(send(second), /already saved a key/);
+    const list = out(await p.list(h.ctx, {})).providers as { providerKey: string }[];
+    assert.equal(list.filter((r) => r.providerKey === "anthropic").length, 1);
+  } finally {
+    u.configureVault({ sinks: {} });
+  }
 });

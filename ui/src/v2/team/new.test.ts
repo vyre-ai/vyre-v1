@@ -366,3 +366,26 @@ test("the box on the page goes again when the chat beside it is closed", async (
   assert.equal(await shown(s, ".nw0 .need"), false);
   await s.close();
 });
+
+test("a name written in the description is the one offered", async () => {
+  const s = await boot();
+  await s.page.evaluate("(() => { const e = document.querySelector('.nw0 .need'); e.value = 'a developer named Rio'; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); })()");
+  await s.waitFor(".nm2");
+  assert.equal(await s.page.locator(".v2 .nm2").inputValue(), "Rio");
+  assert.equal(await s.text('[data-a="add"]'), "Add Rio");
+  await s.close();
+});
+
+test("its model can be picked while it is made, and the usual one sends none", async () => {
+  const s = await boot();
+  await toName(s);
+  assert.equal(await s.text('.w[data-k="model"]'), "the usual model");
+  await s.click('.w[data-k="model"]');
+  await s.waitFor('.mn [data-v="claude-opus-5-5"]');
+  await s.click('.mn [data-v="claude-opus-5-5"]');
+  assert.match(await s.text('.w[data-k="model"]'), /Opus/);
+  await s.click('[data-a="add"]');
+  await made1(s);
+  assert.equal((await creates(s))[0]!["model"], "claude-opus-5-5");
+  await s.close();
+});

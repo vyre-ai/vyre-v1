@@ -1647,8 +1647,16 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
     // A turn parked because the person's Vault is locked runs once when this host holds their key (the Unlock a person presses lands here): one look at the keys every few seconds, no turn is started to find out.
     if (h.keyOpen ?? h.keyHeld) {
       const held = (h.keyOpen ?? h.keyHeld)!;
+      // One try per turn for as long as the key stays: a key that opens nothing would otherwise fail the same turn every few seconds for ever.
+      const tried = new Map<string, string>();
       const timer = setInterval(() => {
-        for (const p of engine.parkedLocked()) if (held(p.asker)) engine.resumeLocked(p.asker);
+        for (const [park, asker] of tried) if (!held(asker)) tried.delete(park);
+        for (const p of engine.parkedLocked()) {
+          const park = `${p.threadId}|${p.agentId}|${p.messageId ?? ""}`;
+          if (tried.has(park) || !held(p.asker)) continue;
+          for (const q of engine.parkedLocked()) if (q.asker === p.asker) tried.set(`${q.threadId}|${q.agentId}|${q.messageId ?? ""}`, q.asker);
+          engine.resumeLocked(p.asker);
+        }
         // signing in also starts what waits for a full plan or for a yes to a paid key, without waiting for its hour
         const back = dueAgain(ctx.db, held, closed, ctx.now());
         if (!back.length) return;

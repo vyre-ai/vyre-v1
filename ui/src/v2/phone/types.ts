@@ -108,6 +108,8 @@ export interface ThreadRow {
   only: string[] | null;
   /** Said first in amber when the question cannot wait: "window closes 17:00". */
   urgent?: string;
+  /** The imported conversation this chat went on from, when it came from another tool. */
+  oldChat?: string;
 }
 export interface Threads {
   project: { id: string; n: string };
@@ -332,9 +334,11 @@ export interface Found {
   t: string;
   /** What kind of thing, in the person's words: Project, File, Table, App, Keys and logins, Automation. */
   r: string;
-  open: { kind: string; id?: string; at?: string };
+  open: { kind: string; id?: string; at?: string; find?: string };
   /** The talk before the one of now, a small line under its chat. */
   before?: true;
+  /** The one agent a chat is with: their face stands in front of the row. */
+  face?: string;
 }
 export interface FindResult {
   q: string;

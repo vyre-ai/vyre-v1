@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { renderToStaticMarkup } from "react-dom/server";
+import { act } from "react";
+import { createRoot } from "test-renderer";
+import { find, flush, installDom, press, textOf } from "../../../../../ui/src/testing/dom.ts";
+import type { Node as TreeNode } from "../../../../../ui/src/testing/dom.ts";
 import { KeyGate, NOTICE_LINE, NoPasswordKey, SHEET_LINE } from "./KeyGate.tsx";
 import { lockName } from "./stored.ts";
 import { forgetKey, keepKey, keyIsKept, rehandKey } from "../../../../../client/src/gateway/key-keeper.ts";
@@ -348,6 +352,56 @@ test("the hand-over after a password sign-in says why it failed instead of hidin
     { ok: true },
   );
   assert.equal(kept, 1);
+});
+
+test("the no password notice holds the page writes until Continue, not while it is shown", async () => {
+  const realFetch = globalThis.fetch;
+  const realLocation = (globalThis as { location?: unknown }).location;
+  const calls: string[] = [];
+  const responded = (path: string): unknown =>
+    path === "/local/vault/key/status"
+      ? { held: false }
+      : path === "/v1/identity/keys_get"
+        ? { data: { keys: {} } }
+        : { data: {} };
+  (globalThis as { location?: unknown }).location = { pathname: "/v2/c/thr_1" };
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    const path = new URL(String(input)).pathname;
+    calls.push(path);
+    return new Response(JSON.stringify(responded(path)), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  }) as typeof fetch;
+  const restore = installDom();
+  forgetKey();
+  const root = createRoot();
+  try {
+    await act(async () => {
+      root.render(
+        <KeyGate baseUrl="http://127.0.0.1:59999" token="no-password-test" name="Ilian">
+          <p>the shell</p>
+        </KeyGate>,
+      );
+    });
+    await flush();
+    await flush();
+    const tree: TreeNode = root.container;
+    assert.match(textOf(tree), /No password here/, "the notice is shown");
+    assert.equal(calls.includes("/v1/home/opened"), false, "no opening write before Continue");
+    assert.equal(calls.includes("/v1/devices/touch"), false, "no device touch before Continue");
+    await press(find(tree, "lock-continue"));
+    await flush();
+    await flush();
+    assert.equal(calls.filter((p) => p === "/v1/home/opened").length, 1, "opening write goes on Continue");
+    assert.equal(calls.filter((p) => p === "/v1/devices/touch").length, 1, "device touch goes on Continue");
+  } finally {
+    await act(async () => root.unmount());
+    forgetKey();
+    restore();
+    globalThis.fetch = realFetch;
+    (globalThis as { location?: unknown }).location = realLocation;
+  }
 });
 
 test("a server that refuses the key (Docker reached as localhost) opens the app at the first look, and the key is not sent to it", async () => {

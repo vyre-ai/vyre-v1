@@ -113,6 +113,7 @@ export const sample: SampleSet = {
   "settings.license-activate": { ok: true },
   "settings.providers": null,
   "sys.accounts": null,
+  "sys.talk": null,
   "settings.people": null,
   "settings.join-link": null,
   "settings.asking": null,

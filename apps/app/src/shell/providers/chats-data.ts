@@ -268,6 +268,7 @@ export function conversationData(
   return {
     screens: rt.screens,
     call: rt.call,
+    ...(rt.claimOpenedRead ? { claimOpenedRead: rt.claimOpenedRead } : {}),
     connection: rt.connection,
     ...(rt.changes ? { changes: rt.changes } : {}),
     threadId,

@@ -3,6 +3,7 @@ import { castName } from '../cast.ts';
 import { esc } from '../esc.ts';
 import { I } from './icons.ts';
 import { stillReading } from '../still-reading.ts';
+import { who } from './threads.ts';
 import type { FindResult } from './types.ts';
 
 const E = esc;
@@ -12,7 +13,7 @@ export function viewFind(d: FindResult, q: string, space: string): string {
   const flat = d.groups.flatMap((g) => g.items);
   let n = -1;
   const rows = d.groups
-    .map((g) => `<h4>${E(g.kind)}</h4>${g.items.map((o) => { n++; const chat = o.open?.kind === 'chat' && !o.before; return `<button class="row2 fr${o.before ? ' bef' : ''}${chat ? ' ch' : ''}${o.unread ? ' un' : ''}" data-a="fopen" data-n="${n}"><span class="r2t"><b>${E(o.t)}</b><span>${E(o.r)}</span></span>${o.unread ? '<i class="fr-new" role="img" aria-label="New"></i>' : ''}${I.chev}</button>`; }).join('')}`)
+    .map((g) => `<h4>${E(g.kind)}</h4>${g.items.map((o) => { n++; const chat = o.open?.kind === 'chat' && !o.before; return `<button class="row2 fr${o.before ? ' bef' : ''}${chat ? ' ch' : ''}${o.unread ? ' un' : ''}" data-a="fopen" data-n="${n}">${o.face ? `<span class="r2l">${who(o.face, 28)}</span>` : ''}<span class="r2t"><b>${E(o.t)}</b><span>${E(o.r)}</span></span>${o.unread ? '<i class="fr-new" role="img" aria-label="New"></i>' : ''}${I.chev}</button>`; }).join('')}`)
     .join('');
   void flat;
   const title = d.chats ? 'Chats' : 'Find anything';

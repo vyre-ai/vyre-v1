@@ -211,6 +211,41 @@ export default defineManifest({
       tool: "meta",
       offline: "queue",
     }),
+    read(
+      "home.page",
+      "Everything the first screen of Home, one chat or one project reads, gathered in one call for a slow connection",
+      {
+        in: {
+          page: t.enm("home", "chat", "project"),
+          threadId: t.opt(id.thread),
+          projectId: t.opt(id.project),
+          tzOffsetMin: t.opt(t.int({ minimum: -840, maximum: 840 })),
+        },
+        out: {
+          answers: t.arr(
+            t.obj({
+              cap: t.str(),
+              input: t.json(),
+              data: t.json(),
+            }),
+          ),
+        },
+        agent: false,
+      },
+    ),
+    write(
+      "home.opened",
+      "Mark the chat or project main chat I just opened as read and viewing, once, on the server",
+      {
+        in: { threadId: t.opt(id.thread), projectId: t.opt(id.project), upto: t.opt(t.int()) },
+        out: { ok: t.bool(), threadId: t.opt(id.thread) },
+        level: "view",
+        risk: "low",
+        idem: "natural",
+        agent: false,
+        offline: "online",
+      },
+    ),
   ],
   screens: [
     screen("home.needs-you-top3", "home", "ui:NeedsYouTop3", {

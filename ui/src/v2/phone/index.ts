@@ -14,12 +14,14 @@ import { askRename } from './chatmenu.ts';
 import type { ShellCtx } from '../shell/types.ts';
 import { makeClick } from './click.ts';
 import { createPhoneFiles } from './chat-files.ts';
-import { CANNOT_KEEP, letGo, onArrived } from '../outbox.ts';
+import { CANNOT_KEEP, backWhy, letGo, onArrived, waitingAny } from '../outbox.ts';
 import { createAgain, troubleOf } from '../room/again.ts';
 import { createCards } from '../room/card.ts';
 import { watched } from './watched.ts';
 import { phoneWindow, putMore } from './more.ts';
-import { boxOf, catchUp, NO_AI, openHit, openNewChat, sendWords } from './send.ts';
+import { boxOf, catchUp, NO_AI, openHit, openNewChat, retry, sendWords } from './send.ts';
+import type { RetryResult } from './send.ts';
+import { WAITING_LINE } from '../send-why.ts';
 import { openTalk } from './talk.ts';
 import { VIEWS, bodyOf, emptyData, loadScreen } from './screens.ts';
 import type { Ui } from './screens.ts';
@@ -100,6 +102,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     D.asks = withJoins(D.asks, joins.asks());
     if (v === 'home') D.fileLine = files.read();
     const chat = v === 'thread' && D.thread && !lost ? spot.whole(D.thread) : null;
+    if (chat && spot.oldOpen()) for (const m of chat.messages) if (m.k === 'old' && m.id) u.open[m.id] = true;
     const body = lost ? viewLost(v, lost) : bodyOf(v, chat ? { ...D, thread: chat } : D, u, () => ctx.now());
     if (!body) return;
     el.classList.add('v2', 'v2-phone', 'v2-faces');
@@ -114,8 +117,8 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     drawnAt = place();
     // which question the ask showed, so the next one starts at its top
     const asked = askShown(before);
-    // a chat stays at its end when a message arrives; one that was not on the screen opens there
-    const end = !before?.classList.contains('thr') || atEnd(before);
+    // a chat stays at its end when a message arrives; one that was not on the screen opens there; a spot still placing its message holds it
+    const end = !spot.holding(chat?.thread.id ?? '') && (!before?.classList.contains('thr') || atEnd(before));
     // a redraw while the person types (a message arriving) must not take the cursor away
     const typing = el.ownerDocument.activeElement as HTMLInputElement | null;
     const field = typing && el.contains(typing) ? typing.dataset['in'] : undefined;
@@ -242,7 +245,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
       off = () => { prev(); fn(); };
     };
     try {
-      await loadScreen(view(), { ctx: () => from, tokens, D: mineOnly, u, render, setOff, shut: (why) => void (still() && shut(why)) });
+      await loadScreen(view(), { ctx: () => from, tokens, D: mineOnly, u, render, setOff, back: wake, shut: (why) => void (still() && shut(why)) });
     } catch (e) {
       if (!still()) return letGo();
       if (troubleOf(e) !== null) throw e;
@@ -250,8 +253,13 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     }
     if (!still()) return letGo();
     lost = '';
-    const old = catchUp({ ctx: () => ctx, view, failed: () => undefined, ...mine });
-    if (old && !u.draft) u.draft = old;
+    const box = boxOf(view(), ctx.id ?? '');
+    const old = catchUp({ ctx: () => ctx, view, failed: () => undefined, ...mine }, (r) => applyRetry(r));
+    if (old) {
+      if (!u.draft) u.draft = old;
+      const why = box === null ? '' : backWhy(box, D.people.me);
+      if (why && u.draft.trim() === old.trim()) u.note = why;
+    }
     if (view() === 'find') armFind(D.find?.chats === true, u.q, still);
     render();
     // a chat this person may only read has no box to begin in
@@ -282,6 +290,8 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
 
   /** Unsent words stay with the screen they were typed on. */
   const drafts = keptWords('phone');
+  /** Why words kept for another screen came back, until the person returns to that box. */
+  const cameBack = new Map<string, string>();
   const place = (): string => `${ctx.view}:${ctx.id ?? ''}`;
   /** Says, later, whether the person is still where they are now. */
   const staying = (): (() => boolean) => {
@@ -299,6 +309,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
       if (words.trim() === e.text && here(v, id.join(':'))) drafts.delete(at);
     }
     if (u.draft.trim() === e.text && here(view(), ctx.id ?? '')) (u.draft = ''), render();
+    else if (alive) render();
   });
   /** `picked`: an option the agent offered. What is half-written stays in the box. */
   const attached = createPhoneFiles({ ctx: () => ctx, view, place, words: () => u.draft, say: (why) => { u.note = why; }, render: () => alive && render(), failed: () => undefined, me: () => D.people.me,
@@ -317,7 +328,11 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
       if (gate.picking()) return gate.after(() => failed(words, why));
       // what was typed since is kept after the words that did not go
       const both = (typed: string): string => (typed.trim() && typed.trim() !== words ? `${words} ${typed}` : words);
-      if (place() !== at) return void drafts.set(at, both(drafts.get(at) ?? ''));
+      if (place() !== at) {
+        drafts.set(at, both(drafts.get(at) ?? ''));
+        cameBack.set(at, why);
+        return;
+      }
       u.draft = both(u.draft);
       keep();
       u.note = why;
@@ -326,20 +341,60 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     // words this browser cannot keep go back into the box until they have arrived
     const unkept = (words: string): void => {
       if (picked !== undefined) return void (u.note = CANNOT_KEEP);
-      if (place() !== at) return void drafts.set(at, words);
+      if (place() !== at) {
+        drafts.set(at, words);
+        cameBack.set(at, CANNOT_KEEP);
+        return;
+      }
       u.draft = words;
       u.note = CANNOT_KEEP;
       render();
     };
     const arrived = (words: string): void => {
-      if (place() !== at) return void (drafts.get(at) === words && drafts.delete(at));
+      if (place() !== at) {
+        if (drafts.get(at) === words) (drafts.delete(at), cameBack.delete(at));
+        return;
+      }
       if (u.draft.trim() === words) u.draft = '';
       keep();
       if (u.note === CANNOT_KEEP) u.note = '';
       render();
     };
-    void sendWords({ ctx: () => ctx, view, failed, unkept, arrived, still, ...mine }, text, picked !== undefined).then(() => alive && render());
+    const waiting = (): void => {
+      if (view() !== 'home' || place() !== at) return;
+      u.note = WAITING_LINE;
+      render();
+    };
+    void sendWords({ ctx: () => ctx, view, failed, unkept, arrived, waiting, still, ...mine }, text, picked !== undefined).then(() => alive && render());
     render();
+  };
+
+  /** Words that came back to the box go in front of what was typed since, with the line that says why. A Home message that arrived opens its chat. */
+  const applyRetry = (r: RetryResult): void => {
+    if (!alive) return;
+    const box = boxOf(view(), ctx.id ?? '');
+    const back = box === null ? [] : r.back.filter((b) => b.box === box);
+    if (back.length) {
+      const words = back.map((b) => b.text).join(' ');
+      const typed = u.draft.trim();
+      u.draft = typed && typed !== words ? `${words} ${typed}` : words;
+      keep();
+      u.note = back.at(-1)?.why ?? '';
+    }
+    if (box !== null && r.waiting.includes(box) && !back.length && view() === 'home') u.note = WAITING_LINE;
+    if (r.home.length && view() === 'home') {
+      if (u.note === WAITING_LINE) u.note = '';
+      render();
+      ctx.onOpen({ kind: 'thread', id: `c:${r.home[0] ?? ''}` });
+      return;
+    }
+    render();
+  };
+
+  /** The server answered something again, or the page came back to the screen: send what still waits for the line. */
+  const wake = (): void => {
+    if (!alive || !waitingAny(mine.me())) return;
+    void retry({ ctx: () => ctx, view, failed: () => undefined, ...mine }).then((r) => applyRetry(r));
   };
 
   el.classList.add('v2', 'v2-phone', 'v2-faces');
@@ -356,6 +411,11 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
   const said = () => ({ ctx: () => ctx, view, still: staying(), failed: (_words: string, why: string): void => { u.note = why; render(); } });
   el.addEventListener('click', () => { u.oops = ''; el.querySelector('.oops')?.remove(); }, { signal: ac.signal, capture: true });
   el.addEventListener('click', makeClick({ el, ctx: () => watched(ctx, (why) => { u.oops = why; render(); }), D, u, undoCancel, render, view, reloadAsks, send, files: attached, hit: (to) => void openHit(said(), to), newChat: (project) => void openNewChat(said(), project), staying, off: () => off(), setOff: (fn) => (off = fn) }), { signal: ac.signal });
+  const win = el.ownerDocument.defaultView;
+  win?.addEventListener('online', wake, { signal: ac.signal });
+  win?.addEventListener('focus', wake, { signal: ac.signal });
+  win?.addEventListener('pageshow', wake, { signal: ac.signal });
+  el.ownerDocument.addEventListener('visibilitychange', () => { if (!el.ownerDocument.hidden) wake(); }, { signal: ac.signal });
   el.addEventListener(
     'input',
     (e) => {
@@ -462,8 +522,10 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
         gate.drop();
         if (goalIn !== place()) goalIn = '';
         drafts.set(before, u.draft);
+        cameBack.delete(before);
         u.draft = drafts.get(place()) ?? '';
-        u.note = '';
+        u.note = cameBack.get(place()) ?? '';
+        cameBack.delete(place());
         off();
         off = () => undefined;
         void load();

@@ -127,6 +127,7 @@
     "engine": "spend.agent_gate compact complete crew.start crew.wait drop_queued helpers.change_model helpers.stop_all interrupt lease.acquire lease.heartbeat lease.release move_to_background pause placement.set resume_paused reviewer.set rewind.to set_mode set_model spend.ask_raise spend.charge spend.record_tool stop stop_all subagent.stop switch turn.enqueue turn.record turn.start warm steps.keep",
     "gate": "allow.set grants.ask grants.goal grants.take left.add left.done park taint.mark",
     "goals": "create",
+    "home": "opened",
     "google": "gmail.create_draft gmail.send_message user.send_message",
     "hooks": "allow_always allow_once ask_admin deny fire pause remove set",
     "huddles": "start",

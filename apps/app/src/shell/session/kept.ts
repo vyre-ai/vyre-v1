@@ -485,6 +485,12 @@ export function createKept(o: KeptOptions = {}): Kept {
           if (!mine()) return;
           record(key).boot = { ...b, at: now() };
           touch(key);
+          // the facts a next launch opens from are written now, not after the batch wait: a quick reload finds them
+          const cancel = dirty.get(key);
+          if (cancel) {
+            cancel();
+            write(key);
+          }
         },
         read(cap, input) {
           if (!mine()) return undefined;

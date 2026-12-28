@@ -177,6 +177,64 @@ withSpace(
   },
 );
 
+for (const action of ["approve", "reject"])
+  withSpace(`an answer (${action}) goes to the outside agent alone: Vyre starts no turn in its place`, async (s, owner) => {
+    const c = new Client(`${s.d.url}/mcp`);
+    const { agentId } = await signIn(s, c, owner);
+    await c.rpc("initialize", INIT);
+    const vf = expectStatus(
+      await s.call("vault.folders.create", owner, { idempotencyKey: "out-folder", name: "Sign-in", scope: "shared" }),
+      200,
+      "vault.folders.create",
+    ).folder.id as string;
+    expectStatus(
+      await s.call("vault.item.put", owner, {
+        folderId: vf,
+        name: "Google_Client_Secret",
+        kind: "api_key",
+        fields: [{ key: "value", value: "GOCSPX-test-value", secret: true }],
+        idempotencyKey: "out-put",
+      }),
+      200,
+      "vault.item.put",
+    );
+    const threadId = expectStatus(
+      await s.call("chat.start", owner, { kind: "chat", agentIds: [agentId], idempotencyKey: "out-chat" }),
+      200,
+      "chat.start",
+    ).thread.threadId as string;
+    expectStatus(
+      await s.call("chat.post", owner, {
+        threadId,
+        body: "@Claude Code set up the sign-in",
+        mentions: [{ kind: "agent", id: agentId }],
+        idempotencyKey: "out-ask",
+      }),
+      200,
+      "chat.post",
+    );
+    assert.equal((await nextJob(s, c))?.threadId, threadId, "the agent works in this chat");
+    const held = (await c.tool("use_tool", { name: "members_sso_set", arguments: { provider: google() } })).json.result
+      .structuredContent;
+    assert.equal(held.held, true, JSON.stringify(held));
+    const chat = async (): Promise<string[]> =>
+      (
+        expectStatus(await s.call("chat.messages.list", owner, { threadId, limit: 50 }), 200, "chat.messages.list")
+          .messages as Json[]
+      ).map((m) => m.messageId as string);
+    const before = await chat();
+    expectStatus(
+      await s.call("tasks.act", owner, { taskId: held.taskId, action, ...(action === "reject" ? { note: "No" } : {}) }),
+      200,
+      "tasks.act",
+    );
+    assert.equal((await nextJob(s, c))?.kind, "answer");
+    for (let i = 0; i < 20; i++) await s.d.hooks?.pump?.();
+    assert.equal(s.d.db!.all("SELECT turn_id FROM engine_turns WHERE agent_id = ?", agentId).length, 0, "no turn here");
+    assert.deepEqual(await chat(), before, "no new line in the chat");
+    assert.equal((await c.tool("agents_next")).json.result.structuredContent.data.job, null, "answered once");
+  });
+
 withSpace(
   "declined, it does not run and the agent hears why; a person without the role is not asked at all",
   async (s, owner) => {

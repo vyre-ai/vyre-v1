@@ -186,9 +186,11 @@ export function createLiveProvider(client: LiveClient, maps: LiveMaps, clock: Cl
               const v = await run(m, input);
               if (!live) return;
               fromSaved = false;
+              const wasLost = lost > 0;
               lost = 0;
               const s = fingerprint(v);
-              if (s !== last) {
+              // after a lost read the screen has heard nothing yet: an answer now tells it the server is back, even when the answer did not change
+              if (s !== last || wasLost) {
                 last = s;
                 on(v);
               }

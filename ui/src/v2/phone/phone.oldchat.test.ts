@@ -2,6 +2,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { messagesOf } from "../room/live.ts";
+import { oldWordsFromMessages } from "../room/old-words.ts";
+import { oldChat } from "./old.ts";
 import { msgOf } from "./live.ts";
 import { viewThread } from "./threads.ts";
 import type { Thread } from "./types.ts";
@@ -47,4 +49,15 @@ test("old words are only text, and another person's old chat stays their own pla
   assert.equal(said(theirs).length, 1);
   assert.match(theirs, /Yes, all of it\./);
   assert.doesNotMatch(theirs, /ms-old/);
+});
+
+test("each old message on a phone keeps its import id, tools on their own line when there are no words", () => {
+  const old = oldWordsFromMessages([
+    { messageId: "im_1", role: "user", text: "first" },
+    { messageId: "im_2", role: "assistant", text: "", tools: [{ name: "Bash", summary: "Run npm test", ok: false }] },
+  ]);
+  const html = oldChat("m1", old, true);
+  assert.match(html, /<div class="ms me" data-old-mk="im_1">/);
+  assert.match(html, /<div class="nt" data-old-mk="im_2">Run npm test, failed<\/div>/);
+  assert.equal((html.match(/data-old-mk=/g) || []).length, 2);
 });

@@ -117,6 +117,8 @@ const NOT_SHOWN: Readonly<Record<string, readonly string[]>> = {
   // the Gate writes the goal as the question showed it, whatever the model sent
   "goals.confirm": ["shown"],
   "goals.resume": ["shown"],
+  // the server names the chat when it reads as the person (vault.requests.list)
+  "vault.requests.list": ["threadId"],
   // agents can not attach files in the Forum
   "forum.post": ["files"],
   "forum.reply": ["files"],

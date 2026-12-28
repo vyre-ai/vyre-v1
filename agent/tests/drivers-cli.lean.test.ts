@@ -70,6 +70,9 @@ test("codex lean: ephemeral, no user config, rules, AGENTS.md or skills, our ins
     "skills.bundled.enabled=false",
     'sandbox_mode="read-only"',
     'approval_policy="never"',
+    // 0.180 offers a lean call sub-agent tools and a question tool unless these say no
+    "agents.enabled=false",
+    "tools.experimental_request_user_input.enabled=false",
   ])
     assert.ok(c.includes(k), k);
   const disabled = argv.flatMap((a, i) => (a === "--disable" ? [argv[i + 1]!] : []));
@@ -84,6 +87,7 @@ test("codex lean: ephemeral, no user config, rules, AGENTS.md or skills, our ins
     "skill_search",
     "image_generation",
     "hooks",
+    "sleep_tool",
   ])
     assert.ok(disabled.includes(f), f);
   assert.equal(

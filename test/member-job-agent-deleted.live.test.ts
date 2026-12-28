@@ -2,7 +2,7 @@
 // the place goes to the member, and the owner still opens neither the task nor its chat. A real server; the model is a stand-in.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { KEY, boot, connect, hostLog, makeAgent, scriptedModel, seededDir, stop, waitFor } from "./support/eco-live.ts";
+import { API_KEY, boot, connect, hostLog, makeAgent, scriptedModel, seededDir, stop, waitFor } from "./support/eco-live.ts";
 import { as, join } from "./support/people.ts";
 type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -39,7 +39,7 @@ for (const who of ["worker", "reviewer"] as const)
         return r.data;
       };
       const folderId = (await ok(O, "vault.folders.create", { name: "AI accounts", scope: "shared" })).folder.id;
-      const team = (await ok(O, "providers.add", { providerKey: "anthropic", connection: "api_key", apiKey: `${KEY}D`, name: "Team AI", scope: "shared", folderId })).provider;
+      const team = (await ok(O, "providers.add", { providerKey: "anthropic", connection: "api_key", apiKey: `${API_KEY}D`, name: "Team AI", scope: "shared", folderId })).provider;
       for (const agentId of [agent, zed]) await ok(O, "agents.update", { agentId, patch: { accountPolicy: "key", accountKey: team.handle, captureMode: "off" } });
       const reviewer = who === "worker" ? { kind: "person", id: mia.id } : { kind: "agent", id: zed };
       before = async (taskId) => void (await ok(M, "tasks.assign", { taskId, slot: "reviewer", to: reviewer }));

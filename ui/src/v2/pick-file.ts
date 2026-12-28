@@ -6,6 +6,8 @@ export interface PickOptions {
   /** The kinds of file offered, as an input's accept list: ".lic,.txt", "image/*". */
   accept?: string;
   multiple?: boolean;
+  /** Open the camera rather than a file list: "environment" is the back one, "user" the front. */
+  capture?: "environment" | "user";
 }
 export type PickFile = (o?: PickOptions) => Promise<File[] | null>;
 
@@ -20,6 +22,9 @@ export interface PickInput {
   type: string;
   accept: string;
   multiple: boolean;
+  /** Set only when the camera is asked for. */
+  capture?: string;
+  setAttribute?(name: string, value: string): void;
   hidden: boolean;
   files: ArrayLike<File> | null;
   click(): void;
@@ -56,6 +61,10 @@ export function createPickFile(env: PickEnv = browserEnv()): PickFile {
       input.type = "file";
       input.accept = o.accept ?? "";
       input.multiple = o.multiple === true;
+      if (o.capture) {
+        if (input.setAttribute) input.setAttribute("capture", o.capture);
+        else input.capture = o.capture;
+      }
       input.hidden = true;
       const done = (v: File[] | null): void => {
         choosing = false;

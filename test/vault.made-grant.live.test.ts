@@ -4,7 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { CORE_SPACE } from "../fixtures/seed/core/index.ts";
-import { KEY, boot, connect, hostLog, scriptedModel, seededDir, stop, waitFor } from "./support/eco-live.ts";
+import { API_KEY, boot, connect, hostLog, scriptedModel, seededDir, stop, waitFor } from "./support/eco-live.ts";
 import { giveYes, goesOn } from "./support/give-yes.ts";
 import type { Daemon } from "../host/src/daemon/daemon.ts";
 
@@ -92,7 +92,7 @@ test("an agent makes a shared folder and a key for its person and uses it; what 
       idempotencyKey: "am-acct",
       providerKey: "anthropic",
       connection: "api_key",
-      apiKey: `${KEY}A`,
+      apiKey: `${API_KEY}A`,
       name: "Team AI",
       scope: "shared",
       folderId: ai.data.folder.id,

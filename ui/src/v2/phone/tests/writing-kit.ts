@@ -1,13 +1,22 @@
-// For the phone tests: a chat whose agent takes the steps the test sends, and a finger that can press, hold and swipe.
+// What the phone tests of a reply being written share: a chat opened on a phone, and one whose agent takes the steps the test sends.
 import { openSurface } from '../../harness/browser.ts';
 import type { Opened } from '../../harness/browser.ts';
 
-export interface Mouse {
+interface Mouse {
   move(x: number, y: number): Promise<void>;
   down(): Promise<void>;
   up(): Promise<void>;
 }
 export const mouse = (s: Opened): Mouse => (s.page as unknown as { mouse: Mouse }).mouse;
+export const open = async (id = 'calls:v3'): Promise<Opened> => {
+  const s = await openSurface('phone', { view: 'thread', id, size: { width: 390, height: 844 } });
+  await s.waitFor('.cm textarea');
+  return s;
+};
+export const stopped = async (s: Opened): Promise<number> => (await s.calls()).filter((c) => c.kind === 'act' && c.name === 'room.stop').length;
+/** What a person can see of the Stop button. */
+export const stopSeen = (s: Opened): Promise<boolean> => s.page.evaluate(`(() => { const b = document.querySelector('.cm [aria-label=Stop]'); return !!b && b.getBoundingClientRect().width > 0; })()`);
+export const row = async (s: Opened): Promise<string> => (await s.text('.ms.live')).replace(/\s+/g, ' ').trim();
 
 /** A chat on the phone whose agent takes the steps the test sends, one frame at a time. */
 export const working = async (inChat = ['mira', 'jordan'], chat: { messages?: object[]; topic?: string } = {}, moving = false): Promise<{ s: Opened; frame: (f: object) => Promise<void> }> => {

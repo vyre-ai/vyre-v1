@@ -14,8 +14,23 @@ export const closeOwn = async (): Promise<void> => {
 };
 
 export type Ev = { action?: Record<string, unknown>; open?: Record<string, unknown> };
+declare global {
+  interface Window {
+    __pick: string[];
+    __pickOpts: unknown[];
+    __acts: Array<{ name: string; input: { text?: string; files?: File[]; key?: string; thread?: string } }>;
+    __fail?: string;
+    __failCode?: string;
+    __net?: boolean;
+    __now?: number;
+    __id: string;
+    __view: string;
+    __ev: Ev[];
+    __surface?: { update(n: Partial<{ view: string; id: string }>): void; unmount(): void };
+  }
+}
 export type Home = { needs: number; messages: number; awaySince?: string; cards: Array<{ id: string; n: string; spend?: string; ask?: unknown }> };
-type X = { mount: (el: HTMLElement, c: object) => { unmount(): void }; createSampleProvider: (s: unknown) => { get: (q: string, i?: unknown) => Promise<unknown>; watch: (q: string, i: unknown, on: (v: unknown) => void) => () => void }; sample: unknown };
+type X = { mount: (el: HTMLElement, c: object) => { update(n: Partial<{ view: string; id: string }>): void; unmount(): void }; createSampleProvider: (s: unknown) => { get: (q: string, i?: unknown) => Promise<unknown>; watch: (q: string, i: unknown, on: (v: unknown) => void) => () => void }; sample: unknown; createPickFile: () => (o?: { accept?: string; capture?: string; multiple?: boolean }) => Promise<File[] | null> };
 export type W = typeof globalThis & { __X: X; __v2: { events: Ev[]; surface: { say?(t: string): boolean } } };
 
 export const text = (p: Page, sel: string): Promise<string> => p.locator(sel).first().innerText();
@@ -24,7 +39,7 @@ export const text = (p: Page, sel: string): Promise<string> => p.locator(sel).fi
 let script: Promise<string> | null = null;
 const phoneScript = (): Promise<string> =>
   build({
-    stdin: { contents: `import { mount } from './index.ts'; import { createSampleProvider } from '../provider/sample.ts'; import { sample } from './sample.ts'; (globalThis as unknown as { __X: unknown }).__X = { mount, createSampleProvider, sample };`, resolveDir: here, loader: 'ts' },
+    stdin: { contents: `import { mount } from './index.ts'; import { createPickFile } from '../pick-file.ts'; import { createSampleProvider } from '../provider/sample.ts'; import { sample } from './sample.ts'; Object.assign(globalThis, { __X: { mount, createSampleProvider, sample, createPickFile } });`, resolveDir: here, loader: 'ts' },
     bundle: true,
     format: 'iife',
     write: false,
@@ -33,7 +48,7 @@ const phoneScript = (): Promise<string> =>
   }).then((r) => r.outputFiles[0]!.text);
 
 /** A page of its own, with the Home the test hands in (the shared harness only holds the sample). */
-export async function withHome(change: (h: Home) => void, over: Record<string, unknown> = {}, view = 'home', id = ''): Promise<Page> {
+export async function withHome(change: (h: Home) => void, over: Record<string, unknown> = {}, view = 'home', id = '', realPick = false): Promise<Page> {
   const css = fs.readFileSync(path.join(here, '../tokens.css'), 'utf8') + fs.readFileSync(path.join(here, 'phone.css'), 'utf8');
   own ??= await chromium.launch({ args: ['--no-sandbox', '--disable-gpu'] });
   const p = await own.newPage({ viewport: { width: 390, height: 844 } });
@@ -41,7 +56,7 @@ export async function withHome(change: (h: Home) => void, over: Record<string, u
   await p.setContent(`<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0}${css}</style></head><body><div id="host" style="width:390px;height:844px"></div></body></html>`);
   await p.addScriptTag({ content: await (script ??= phoneScript()) });
   await p.evaluate(`window.__view = ${JSON.stringify(view)}; window.__id = ${JSON.stringify(id)}`);
-  await p.evaluate(`(${((fn: (h: Home) => void, o: Record<string, unknown>) => {
+  await p.evaluate(`(${((fn: (h: Home) => void, o: Record<string, unknown>, realPick = false) => {
     const x = (window as unknown as W).__X;
     const data = x.createSampleProvider({ ...(x.sample as object), ...o });
     const get = data.get.bind(data);
@@ -63,16 +78,19 @@ export async function withHome(change: (h: Home) => void, over: Record<string, u
       }));
     (window as unknown as { __ev: Ev[] }).__ev = [];
     // what the phone's own chooser would hand back, and every write, so a test can see and refuse them
-    const w = window as unknown as { __pick: string[]; __acts: Array<{ name: string; input: { text?: string; files?: File[] } }>; __fail?: string; __id?: string };
+    const w = window;
     w.__acts = [];
+    w.__pickOpts = [];
     const act = (data as unknown as { act: (n: string, i: unknown) => Promise<unknown> }).act.bind(data);
     (data as unknown as { act: unknown }).act = async (n: string, i: never) => {
       w.__acts.push({ name: n, input: i });
+      if (w.__failCode) throw Object.assign(new Error('x'), { code: w.__failCode });
       if (w.__fail) throw Object.assign(new Error('x'), { sentence: w.__fail });
+      if (w.__net) throw Object.assign(new Error('x'), { code: 'network' });
       return act(n, i);
     };
-    x.mount(document.getElementById('host')!, { id: w.__id, pickFile: async () => (w.__pick ?? []).map((name) => new File(['abc'], name)), view: (window as unknown as { __view: string }).__view, theme: 'light', data, now: () => Date.now(), later: (ms: number, fn: () => void) => { const t = setTimeout(fn, ms); return () => clearTimeout(t); }, onAction: (a: Record<string, unknown>) => (window as unknown as { __ev: Ev[] }).__ev.push({ action: a }), onOpen: (o: Record<string, unknown>) => (window as unknown as { __ev: Ev[] }).__ev.push({ open: o }) });
-  }).toString()})(${change.toString()}, ${JSON.stringify(over)})`);
+    w.__surface = x.mount(document.getElementById('host')!, { id: w.__id, pickFile: realPick ? x.createPickFile() : async (opts?: unknown) => { w.__pickOpts!.push(opts ?? {}); return (w.__pick ?? []).map((name) => new File(['abc'], name)); }, view: w.__view, theme: 'light', data, now: () => w.__now ?? Date.now(), later: (ms: number, fn: () => void) => { const t = setTimeout(fn, ms); return () => clearTimeout(t); }, onAction: (a: Record<string, unknown>) => w.__ev.push({ action: a }), onOpen: (o: Record<string, unknown>) => w.__ev.push({ open: o }) });
+  }).toString()})(${change.toString()}, ${JSON.stringify(over)}, ${JSON.stringify(realPick)})`);
   await p.waitForSelector(view === 'home' ? '.hm' : '.sc');
   return p;
 }

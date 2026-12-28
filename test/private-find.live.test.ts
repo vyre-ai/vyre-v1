@@ -4,7 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { CORE_SPACE } from "../fixtures/seed/core/index.ts";
-import { KEY, boot, connect, hostLog, scriptedModel, seededDir, stop, waitFor, listAll } from "./support/eco-live.ts";
+import { API_KEY, boot, connect, hostLog, scriptedModel, seededDir, stop, waitFor, listAll } from "./support/eco-live.ts";
 import type { Daemon } from "../host/src/daemon/daemon.ts";
 
 /** whatever the server answered */
@@ -133,7 +133,7 @@ test("what an agent finds by searching or listing is held back like what it open
       idempotencyKey: "aa-acct",
       providerKey: "anthropic",
       connection: "api_key",
-      apiKey: `${KEY}D`,
+      apiKey: `${API_KEY}D`,
       name: "Team AI",
       scope: "shared",
       folderId: keys.data.folder.id,

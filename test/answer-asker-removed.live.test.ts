@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { boot, connect, hostLog, newAgent, seededDir, waitFor } from "./memory-live-kit.ts";
-import { KEY } from "./support/eco-live.ts";
+import { API_KEY, KEY } from "./support/eco-live.ts";
 import { ok, okAs, PEOPLE } from "./vault-turn-asker-kit.ts";
 import type { Daemon } from "../host/src/daemon/daemon.ts";
 import type { DriverEvent, EngineSession, OpenSession } from "../agent/src/turn-engine/types.ts";
@@ -77,7 +77,7 @@ test("the one who asked is gone mid-answer: the chat says so once, and the answe
     const pip = await newAgent(d, "Pip");
     // none of them has an AI account of their own: the agent answers on one the company shares
     const { folder } = await ok(d, "vault.folders.create", { name: "AI accounts", scope: "shared" });
-    const { provider } = await ok(d, "providers.add", { providerKey: "anthropic", connection: "api_key", apiKey: `${KEY}T`, name: "Team AI", scope: "shared", folderId: folder.id });
+    const { provider } = await ok(d, "providers.add", { providerKey: "anthropic", connection: "api_key", apiKey: `${API_KEY}T`, name: "Team AI", scope: "shared", folderId: folder.id });
     await ok(d, "agents.update", { agentId: pip.id, patch: { accountPolicy: "key", accountKey: provider.handle } });
     for (const { how, person, go, back } of GONE) {
       const { thread } = await ok(d, "threads.start", { kind: "chat", agentIds: [pip.id], title: how });

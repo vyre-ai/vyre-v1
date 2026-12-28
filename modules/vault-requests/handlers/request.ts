@@ -7,6 +7,7 @@
 // DECISION (owner ruling 3 Nov): an agent's ask for a person that names no folder is that person's own key: they may add it from their card into their own Mine, where only they and an agent working
 // for them reach it (no Use is shared). The owners and admins it went to may still add it for the team. A request that names a Shared or team folder, a company key, or a key an outside agent
 // asked for by name only goes to the owners and admins alone.
+import { isLoginForm } from "../../../lib/letter-asked.ts";
 import { agentStanding } from "../../../lib/agent-asker.ts";
 import { COMPANY_FOLDER, isCompanyKey } from "../../../lib/company-keys.ts";
 import { THROUGH_AGENT, THROUGH_ANYONE } from "../../../lib/through-agent.ts";
@@ -341,6 +342,14 @@ export function askerDecides(row: RequestRow, me: string | null): boolean {
   );
 }
 
+const askedIn = (r: RequestRow, thread: string): boolean => r.thread_id === thread || Object.hasOwn(reasonsOf(r), thread);
+
+/** A form for a login that waits for this person in this chat. */
+const loginFormHere = (ctx: VaultReqCtx, r: RequestRow, thread = ctx.thread): boolean =>
+  r.state === "waiting" && !!thread && askedIn(r, thread) && askerDecides(r, personOf(ctx)) && isLoginForm({ name: r.name, fields: idsOf(r.fields_json), service: r.service ?? null });
+export const loginFormsHere = (ctx: VaultReqCtx): RequestRow[] =>
+  !ctx.thread ? [] : (ctx.db.all(`SELECT * FROM ${TABLE} WHERE state = ?`, "waiting") as RequestRow[]).filter((r) => loginFormHere(ctx, r));
+
 /** A request the caller made, or may decide. Anyone else gets "not found". */
 export function visible(
   ctx: VaultReqCtx,
@@ -356,7 +365,7 @@ export function visible(
 
 export async function requestsList(
   ctx: VaultReqCtx,
-  input: { mine?: boolean; state?: State; cursor?: string; limit?: number },
+  input: { mine?: boolean; state?: State; threadId?: string; cursor?: string; limit?: number },
 ) {
   const me = personOf(ctx);
   const all = (ctx.db.all(`SELECT * FROM ${TABLE}`) as RequestRow[])
@@ -366,8 +375,10 @@ export async function requestsList(
       return input.mine === true ? mine : input.mine === false ? toDecide : mine || toDecide;
     })
     .filter((r) => !input.state || r.state === input.state)
+    // it only narrows what this person sees anyway
+    .filter((r) => !input.threadId || askedIn(r, input.threadId))
     .sort((a, b) => b.at - a.at || (a.id < b.id ? -1 : 1))
-    .map((r) => requestFor(ctx, r));
+    .map((r) => ({ ...requestFor(ctx, r), ...(loginFormHere(ctx, r, input.threadId) ? { loginHere: true } : {}) }));
   const p = page(all, input.cursor, input.limit);
   return { requests: p.rows, total: p.total, ...(p.next ? { next: p.next } : {}) };
 }
@@ -708,7 +719,8 @@ export async function finishFulfil(
   ctx: VaultReqCtx,
   decided: { row: RequestRow; me: string },
   stored: Stored,
-  extra: { connectionId?: string; tested?: string } = {},
+  /** inTurn: the agent itself did this in its own turn, so nobody has to tell it to carry on */
+  extra: { connectionId?: string; tested?: string; inTurn?: boolean } = {},
 ) {
   const { row, me } = decided;
   const { itemId, handle, own } = stored;
@@ -733,7 +745,7 @@ export async function finishFulfil(
     ...(row.service ? { service: row.name.replace(/_+/g, " ") } : {}),
     ...(row.for_run ? { forRun: row.for_run } : {}),
     ...agentOf(row),
-    ...(chat
+    ...(chat && extra.inTurn !== true
       ? {
           threadId: chat.threadId,
           ...(chat.agentId ? { agentId: chat.agentId } : {}),

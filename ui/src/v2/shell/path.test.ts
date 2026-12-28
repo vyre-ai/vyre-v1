@@ -33,6 +33,16 @@ test("a chat with an agent says the agent, then the topic", () => {
   assert.deepEqual(names(pane({ withAgent: who, title: "Otto" })), ["Otto"]);
 });
 
+test("a chat without a name ends at the agent: no arrow with nothing after it", () => {
+  const who = { id: "agt_o", name: "Otto" };
+  for (const title of ["Otto", "New chat"]) {
+    const c = convPath(pane({ withAgent: who, title }), undefined, 0);
+    const html = pathHtml(c.steps, c.after, true);
+    assert.equal(html.split("x7-sep").length - 1, 1, html);
+    assert.ok(html.endsWith("</button></nav>") && html.includes("Otto</bdi></button></nav>"), html);
+  }
+});
+
 const facts: RowFacts = {
   projects: [project],
   chats: [

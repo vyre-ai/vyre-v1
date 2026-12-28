@@ -1,12 +1,14 @@
 // New agent: "Who is joining?", then one page to name them and add them. Ported from the approved prototype; everything shown comes from agents.draft and the team list.
 import { faceSeed, newFace, recipeOf } from "../../../../lib/faces.ts";
-import { suggestName } from "../../../../lib/words/agent-name.ts";
+import { namedIn, suggestName } from "../../../../lib/words/agent-name.ts";
 import { esc, setText } from "../esc.ts";
 import { COLOURS } from "../faces/shapes.ts";
 import { bigFace, face } from "./face.ts";
 import type { SurfaceCtx } from "../surface.ts";
 import { nameFor } from "./live.ts";
-import type { Draft, Member, NewAgent } from "./queries.ts";
+import { readModels } from "./model.ts";
+import { modelLabels } from "./profile.ts";
+import type { Draft, Member, Model, NewAgent } from "./queries.ts";
 
 export interface Child {
   say(text: string): boolean;
@@ -29,6 +31,8 @@ interface Person {
   seed: string;
   instructions: string;
   onlyMe: boolean;
+  /** the model picked; "" is the usual one */
+  model: string;
   drafted: boolean;
   /** the sentence they were described with, for Back */
   said: string;
@@ -72,7 +76,9 @@ export function mountNew(box: HTMLElement, ctx: SurfaceCtx, o: { members: readon
   let failed = false;
   /** the sentence being read, or the one a failed draft left behind */
   let kept = "";
-  let menu: "team" | "share" | null = null;
+  let menu: "team" | "share" | "model" | null = null;
+  /** read when the list is first opened */
+  let models: Model[] | "failed" | undefined;
 
   const q = <T extends HTMLElement>(sel: string): T | null => box.querySelector<T>(sel);
   const shownName = (p: Person): string => p.name || "New agent";
@@ -115,11 +121,36 @@ export function mountNew(box: HTMLElement, ctx: SurfaceCtx, o: { members: readon
 
   const similar = (p: Person): string => (p.similar.length ? `<p class="similar ds">Someone like this is already here: ${esc(listed(p.similar.map((s) => s.name)))}.</p>` : "");
 
-  const word = (k: "team" | "share", text: string): string => `<button class="w" data-a="menu" data-k="${k}" aria-haspopup="true" aria-expanded="${menu === k}">${esc(text)}</button>`;
+  const word = (k: "team" | "share" | "model", text: string): string => `<button class="w" data-a="menu" data-k="${k}" aria-haspopup="true" aria-expanded="${menu === k}">${esc(text)}</button>`;
   const choice = (k: string, v: string, title: string, sub: string, on: boolean): string =>
     `<button data-a="pick" data-k="${k}" data-v="${esc(v)}" class="${on ? "on" : ""}" aria-pressed="${on}"><span><b>${esc(title)}</b>${sub ? `<i>${esc(sub)}</i>` : ""}</span></button>`;
 
+  const modelWord = (p: Person): string => {
+    const at = models && models !== "failed" ? models.findIndex((m) => m.id === p.model) : -1;
+    return at < 0 || !models || models === "failed" ? "the usual model" : modelLabels(models)[at]!;
+  };
+
+  function modelRows(p: Person): string {
+    const say = (text: string): string => `<p class="who">${text}</p>`;
+    const usual = choice("model", "", "The usual model", "", !p.model);
+    if (models === "failed") return usual + say("The models could not be read.");
+    if (!models) return usual + say("Looking for models.");
+    const names = modelLabels(models);
+    return usual + models.map((m, i) => choice("model", m.id, names[i]!, "", p.model === m.id)).join("");
+  }
+
+  /** The list opens at once and fills when it is read. A read that failed is tried again on the next press. */
+  async function listModels(): Promise<void> {
+    if (models && models !== "failed") return;
+    models = undefined;
+    const got = await readModels(ctx.data, "");
+    if (gone) return;
+    models = got;
+    if (menu === "model") draw(".mn button");
+  }
+
   function menuRows(p: Person): string {
+    if (menu === "model") return modelRows(p);
     if (menu === "share") return choice("share", "all", "Everyone here", "Each person keeps their own access and private notes", !p.onlyMe) + choice("share", "me", "Only you", "Nobody else sees this agent", p.onlyMe);
     const teams = [...new Set([...o.members.map((m) => m.team ?? ""), p.team].filter(Boolean))];
     return teams.map((t) => choice("team", t, t, "", p.team === t)).join("") + choice("team", "", "No team", "", !p.team);
@@ -132,7 +163,7 @@ export function mountNew(box: HTMLElement, ctx: SurfaceCtx, o: { members: readon
     const inst = p.instructions ? `<p class="bt">Instructions</p><div><p>${ed("instructions", "Instructions", "")}</p></div>` : "";
     const field = `<input class="nm2" value="${esc(p.name)}" maxlength="${MAX_NAME}" placeholder="Name" aria-label="Name" spellcheck="false" autocomplete="off" enterkeyhint="done"${busy ? " readonly" : ""}>`;
     const acts = `<div class="acts go"><button class="b1" data-a="add"${busy ? " disabled" : ""}>${esc(addLabel(p))}</button><button class="lk sm" data-a="again">Back</button></div>`;
-    return `<div class="on mk"><aside><span class="big">${bigFace(faceOf(p, o.members), 220, "awake")}</span></aside><div class="pg">${field}<h1 class="say2"><span class="nl"${jobIsName(p) ? " hidden" : ""}><bdi class="who">${esc(shownName(p))}</bdi>, </span>${ed("role", "Role", " ink")}.</h1>${alert()}${acts}<p class="bt">Colour</p>${swatches(p)}<p class="colr">${esc(colourLine(p))}</p><div class="set"><p class="bt">Team</p><p>${word("team", p.team || "No team")}</p><p class="bt">Shared with</p><div><p>${word("share", p.onlyMe ? "Only you" : "Everyone here")}</p><p class="ds">${p.onlyMe ? "You can share it later" : "One agent for everyone here. Private chats and notes stay private"}</p></div>${inst}</div>${similar(p)}</div></div>`;
+    return `<div class="on mk"><aside><span class="big">${bigFace(faceOf(p, o.members), 220, "awake")}</span></aside><div class="pg">${field}<h1 class="say2"><span class="nl"${jobIsName(p) ? " hidden" : ""}><bdi class="who">${esc(shownName(p))}</bdi>, </span>${ed("role", "Role", " ink")}.</h1>${alert()}${acts}<p class="bt">Colour</p>${swatches(p)}<p class="colr">${esc(colourLine(p))}</p><div class="set"><p class="bt">Team</p><p>${word("team", p.team || "No team")}</p><p class="bt">Thinks with</p><p>${word("model", modelWord(p))}</p><p class="bt">Shared with</p><div><p>${word("share", p.onlyMe ? "Only you" : "Everyone here")}</p><p class="ds">${p.onlyMe ? "You can share it later" : "One agent for everyone here. Private chats and notes stay private"}</p></div>${inst}</div>${similar(p)}</div></div>`;
   }
 
   function draw(focus?: string): void {
@@ -216,9 +247,9 @@ export function mountNew(box: HTMLElement, ctx: SurfaceCtx, o: { members: readon
     try {
       const d = (await ctx.data.act("team.draft", { sentence })) as Draft;
       if (gone) return;
-      // a role nobody drafted is the sentence itself, which is never a name
-      const name = suggestName(`${sentence} ${d.role}`, o.members.map((m) => m.name), d.drafted ? d.role : "");
-      x = { seed: "", name, role: d.role, team: d.team ?? "", colour: "", instructions: d.instructions ?? "", onlyMe: false, drafted: d.drafted, similar: d.similar, said: sentence, key: newKey(ctx.now()) };
+      // a name the person wrote wins; a role nobody drafted is the sentence itself, which is never a name
+      const name = namedIn(sentence) || suggestName(`${sentence} ${d.role}`, o.members.map((m) => m.name), d.drafted ? d.role : "");
+      x = { seed: "", name, role: d.role, team: d.team ?? "", colour: "", instructions: d.instructions ?? "", onlyMe: false, model: "", drafted: d.drafted, similar: d.similar, said: sentence, key: newKey(ctx.now()) };
       x.seed = nameFor(x);
       busy = false;
       kept = "";
@@ -245,7 +276,7 @@ export function mountNew(box: HTMLElement, ctx: SurfaceCtx, o: { members: readon
     error = "";
     failed = false;
     draw();
-    const input: NewAgent = { name: p.name, role: p.role, face: faceOf(p, o.members), ...(p.team ? { team: p.team } : {}), ...(p.instructions ? { instructions: p.instructions } : {}), ...(p.onlyMe ? { onlyMe: true } : {}), key: p.key };
+    const input: NewAgent = { name: p.name, role: p.role, face: faceOf(p, o.members), ...(p.team ? { team: p.team } : {}), ...(p.instructions ? { instructions: p.instructions } : {}), ...(p.onlyMe ? { onlyMe: true } : {}), ...(p.model ? { model: p.model } : {}), key: p.key };
     try {
       const made = (await ctx.data.act("team.create", input)) as { id: string };
       if (!gone) o.made(made.id, input.name);
@@ -280,14 +311,16 @@ export function mountNew(box: HTMLElement, ctx: SurfaceCtx, o: { members: readon
       x.colour = b.dataset["v"] ?? "";
       draw(`.pks button[data-v="${x.colour}"]`);
     }
-    else if (a === "menu" && (k === "team" || k === "share") && !busy) {
+    else if (a === "menu" && (k === "team" || k === "share" || k === "model") && !busy) {
       menu = menu === k ? null : k;
+      if (menu === "model") void listModels();
       draw(menu ? ".mn button" : `.w[data-k="${k}"]`);
     } else if (a === "pick" && x) {
       if (k === "team") {
         x.team = b.dataset["v"] ?? "";
         x.colour = ""; // the new team's colour, as the line under the swatches said
-      } else x.onlyMe = b.dataset["v"] === "me";
+      } else if (k === "model") x.model = b.dataset["v"] ?? "";
+      else x.onlyMe = b.dataset["v"] === "me";
       menu = null;
       draw(`.w[data-k="${k}"]`);
     }

@@ -7,9 +7,22 @@ import type { VNode } from "./vnode.ts";
 
 /** One thing said in the old chat. `did`: what the AI used while it answered, in short. */
 export interface OldTurn {
+  /** the import message id this old line came from, when the full old chat is known */
+  id?: string;
   mine: boolean;
   text: string;
   did: string[];
+}
+export interface OldArchiveTool {
+  name: string;
+  summary?: string;
+  ok?: boolean;
+}
+export interface OldArchiveMessage {
+  messageId: string;
+  role: string;
+  text: string;
+  tools?: readonly OldArchiveTool[];
 }
 export interface OldWords {
   turns: OldTurn[];
@@ -32,6 +45,20 @@ function turnOf(role: string, said: string): OldTurn {
   return { mine, text: (mine ? lines : lines.filter((l) => !TOOL.test(l))).join("\n").trim(), did };
 }
 
+/** The whole old chat from its archive, each line keeping the import message id a search can name. */
+export function oldWordsFromMessages(messages: readonly OldArchiveMessage[], next = ""): OldWords {
+  const turns: OldTurn[] = [];
+  for (const m of messages) {
+    const mine = m.role === "user";
+    const did = mine
+      ? []
+      : (m.tools ?? []).map((t) => `${t.summary || t.name}${t.ok === false ? ", failed" : ""}`).filter((line) => line !== "");
+    const text = m.text.trim();
+    if (text !== "" || did.length > 0) turns.push({ id: m.messageId, mine, text, did });
+  }
+  return { turns, cut: false, next };
+}
+
 /** The old chat in such a message; undefined for every other message. */
 export function oldWords(body: string): OldWords | undefined {
   const start = body.indexOf("\n\n");
@@ -45,18 +72,19 @@ export function oldWords(body: string): OldWords | undefined {
   return said.length ? { turns: said, cut: before.trim() !== "", next: at < 0 ? "" : all.slice(at + NEXT.length).trim() } : undefined;
 }
 
-const quiet = (words: string): VNode => h("div", { cls: "ref quiet" }, h("em", null, words));
+const quiet = (words: string, id?: string): VNode => h("div", { cls: "ref quiet", ...(id ? { data: { "old-mk": id } } : {}) }, h("em", null, words));
 /** What the AI used for an answer, in one short line. */
 export const used = (did: string[]): string => did.slice(0, 3).join(", ") + (did.length > 3 ? ` and ${did.length - 3} more` : "");
 
 function turnView(t: OldTurn): VNode[] {
-  if (t.mine) return [h("div", { cls: "msg mine" }, h("div", null, h("div", { cls: "bub" }, textWithLinks(t.text))))];
-  const words = t.text ? [h("div", { cls: "msg" }, h("div", { cls: "bd" }, h("div", { cls: "md" }, mdNodes(t.text))))] : [];
-  return t.did.length ? [...words, quiet(used(t.did))] : words;
+  const mark = t.id ? { data: { "old-mk": t.id } } : {};
+  if (t.mine) return [h("div", { cls: "msg mine", ...mark }, h("div", null, h("div", { cls: "bub" }, textWithLinks(t.text))))];
+  const words = t.text ? [h("div", { cls: "msg", ...mark }, h("div", { cls: "bd" }, h("div", { cls: "md" }, mdNodes(t.text))))] : [];
+  return t.did.length ? [...words, quiet(used(t.did), t.text ? undefined : t.id)] : words;
 }
 
 /** The last few things said; the rest opens where it was pressed. */
-export function oldView(id: string, old: OldWords, open: boolean): VNode {
+export function oldView(id: string, old: OldWords, open: boolean, day: string): VNode {
   const more = old.turns.length - SHOWN;
   const fold =
     more > 0
@@ -69,6 +97,7 @@ export function oldView(id: string, old: OldWords, open: boolean): VNode {
     old.cut && (open || more <= 0) ? quiet(CUT) : null,
     (open ? old.turns : old.turns.slice(-SHOWN)).flatMap(turnView),
     h("div", { cls: "rm-oldend" }, h("span", null, GOES_ON)),
+    old.next ? h("div", { cls: "day" }, day) : null,
     old.next ? turnView({ mine: true, text: old.next, did: [] }) : null,
   );
 }

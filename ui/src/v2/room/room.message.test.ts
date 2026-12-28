@@ -135,7 +135,8 @@ test("Up in an empty box edits your last message; saving keeps the new words", a
   await room.act("editsave");
   await settle();
   assert.equal(sent(log, "room.message.edit")[0].text, "A new sentence");
-  assert.match(textOf(row(room, m.id)), /A new sentence.*edited/);
+  assert.match(textOf(row(room, m.id)), /A new sentence.*Edited/);
+  assert.doesNotMatch(textOf(row(room, m.id)), /\bedited\b/);
   assert.equal(q(room, "rm-edit").length, 0);
 });
 
@@ -278,13 +279,26 @@ test("pin, make a task and forward go to the server", async () => {
   assert.ok(menu(room).includes("Unpin"));
 });
 
-test("a guest who may write can heart, reply and edit their own; never pin, forward or make a task", () => {
-  for (const a of ["mcopy", "heart", "reply", "msgmenu", "msgedit", "editsave"])
+test("forward shows the chat's name and who can read it there before the message goes", async () => {
+  const { room } = await open();
+  const m = said(room, false);
+  await room.act("msgforward", { id: m.id });
+  await settle();
+  const rows = findAll(q(room, "rm-mmenu")[0]!, (v) => v.act === "msgsend");
+  const byName = new Map(rows.map((r) => [r.data?.["name"], textOf(r)]));
+  assert.equal(byName.has("Version 3 copy"), false, "the chat it is already in is not offered");
+  assert.match(byName.get("Replies and bookings") ?? "", /Read by You, Mira, Otto and Sage/);
+  assert.match(byName.get("List of 94 new clinics") ?? "", /Read by You and Sage/);
+  assert.match(byName.get("Day 3 follow-up") ?? "", /Read by You, Mira and Otto/);
+  assert.match(byName.get("Bounce cleanup") ?? "", /Read by You, Sage and Rook/);
+});
+
+test("a guest who may write can heart, reply, edit and delete their own; never pin, forward or make a task", () => {
+  for (const a of ["mcopy", "heart", "reply", "msgmenu", "msgedit", "editsave", "msgdel", "msgundo"])
     assert.equal(guestMay(a, "reply"), true, a);
-  // no Delete for now: the server refuses a guest that, so it is not offered until it works
-  for (const a of ["msgdel", "msgundo", "msgpin", "msgtask", "msgforward", "msgsend", "continue"])
+  for (const a of ["msgpin", "msgtask", "msgforward", "msgsend", "continue"])
     assert.equal(guestMay(a, "reply"), false, a);
-  for (const a of ["heart", "reply", "msgedit", "msgdel"]) assert.equal(guestMay(a, "view"), false, a);
+  for (const a of ["heart", "reply", "msgedit", "msgdel", "msgundo"]) assert.equal(guestMay(a, "view"), false, a);
   assert.equal(guestMay("mcopy", "view"), true);
 });
 

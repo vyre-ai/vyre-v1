@@ -24,7 +24,7 @@ import { LESSON, lessonsThatFit } from "../lessons.ts";
 import { meaningScores } from "../meaning.ts";
 import { carryPlace } from "../profile.ts";
 import { UNCONFIRMED, outsideOf, unconfirmedOf } from "../outside.ts";
-import { postNoted, writeShared } from "../shared.ts";
+import { postNoted, writeShared, writeSharedWith } from "../shared.ts";
 import { kindOf, placeOf, privateIntent } from "../place.ts";
 import { reviewRequired } from "../policy.ts";
 import { trail, whoIs } from "../trail.ts";
@@ -35,6 +35,7 @@ import { emitAccepted, emitLearned, emitProposed, insertFact, normal } from "../
 import { loadPage, readPage } from "../pages.ts";
 import { canSee, touchIfTrashed, trashFact } from "./lifecycle.ts";
 import { closeTask, endRequests } from "./requests.ts";
+import { takenBack } from "./taken-back.ts";
 import { erasePage } from "./pages.ts";
 import { factItems, pageItem, withCopies } from "../holds.ts";
 import { refuseHeld } from "../../../packages/contracts/src/legal-hold.ts";
@@ -2068,8 +2069,11 @@ export async function capture(
     };
     let f: Fact;
     let note: { replaced?: Fact; disputedWith?: Fact; questionId?: string } = {};
-    if (layer !== "person") {
-      const w = await writeShared(ctx, { ...base, threadId: input.threadId, heard });
+    const place = layer !== "person" ? await placeOf(ctx, input.threadId) : null;
+    // asked last, with nothing to wait for before the write: the person may have deleted the message while it was being read
+    if (takenBack(ctx, c.messageId, c.person)) continue;
+    if (place) {
+      const w = writeSharedWith(ctx, { ...base, threadId: input.threadId, heard }, place);
       if (w.deduped) continue;
       f = w.fact;
       note = w;

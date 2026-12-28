@@ -3,7 +3,7 @@
 // open socket as frames and nobody else's; the characters are asked of the meter under the request id; and a member who calls the speech capability directly is refused.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { KEY, boot, connect, hostLog, lastAgentReply, makeAgent, scriptedModel, seededDir, stop, waitFor } from "./support/eco-live.ts";
+import { API_KEY, boot, connect, hostLog, lastAgentReply, makeAgent, scriptedModel, seededDir, stop, waitFor } from "./support/eco-live.ts";
 import { join } from "./member-key-kit.ts";
 import { SPEECH_VOICES, fromBase64 } from "../lib/speech.ts";
 import type { Daemon } from "../host/src/daemon/daemon.ts";
@@ -94,7 +94,7 @@ test("Team: an agent speaks in a huddle; the audio reaches the people in it over
       idempotencyKey: "v-acct",
       providerKey: "anthropic",
       connection: "api_key",
-      apiKey: `${KEY}A`,
+      apiKey: `${API_KEY}A`,
       name: "Team AI",
       scope: "shared",
       folderId: dig(keys.data, "folder.id"),
@@ -179,7 +179,7 @@ test("Team: an agent opens and reads the huddle of the chat it works in with no 
       idempotencyKey: "v-acct",
       providerKey: "anthropic",
       connection: "api_key",
-      apiKey: `${KEY}A`,
+      apiKey: `${API_KEY}A`,
       name: "Team AI",
       scope: "shared",
       folderId: dig(keys.data, "folder.id"),
@@ -218,7 +218,7 @@ test("Team: what a person says reaches the agent, its written answer is spoken i
     await connect(d);
     const agentId = await makeAgent(d, "Dex", "You help the team.");
     const keys = await api(d.token, "vault.folders.create", { idempotencyKey: "v-ai", name: "AI accounts", scope: "shared" });
-    const acct = await api(d.token, "providers.add", { idempotencyKey: "v-acct", providerKey: "anthropic", connection: "api_key", apiKey: `${KEY}A`, name: "Team AI", scope: "shared", folderId: dig(keys.data, "folder.id") });
+    const acct = await api(d.token, "providers.add", { idempotencyKey: "v-acct", providerKey: "anthropic", connection: "api_key", apiKey: `${API_KEY}A`, name: "Team AI", scope: "shared", folderId: dig(keys.data, "folder.id") });
     await api(d.token, "agents.update", { agentId, patch: { accountPolicy: "key", accountKey: dig(acct.data, "provider.handle") }, idempotencyKey: "v-upd" });
     await api(d.token, "talk.space.connect", { provider: "elevenlabs", fields: [{ key: "api_key", value: EL_KEY, secret: true }], idempotencyKey: "el-space" });
     const chosen = SPEECH_VOICES[3]!.id;

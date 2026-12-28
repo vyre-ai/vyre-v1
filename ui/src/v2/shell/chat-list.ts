@@ -22,7 +22,7 @@ export function chatRows(answer: unknown): ChatRow[] {
 }
 
 /** A chat brought over from another tool that nobody has gone on with yet (chat.recent does not have it). */
-export interface OldChat { id: string; title: string; at: number }
+export interface OldChat { id: string; title: string; at: number; snippet?: string; messageId?: string; messageAt?: number }
 
 /** Every page of sessions.list as one list; the continued and the put away are left out. `only` goes with every page: the project they are asked for. */
 export async function oldChats(first: unknown, call?: (cap: string, input: unknown) => Promise<unknown>, only: { projectId?: string } = {}): Promise<OldChat[]> {
@@ -31,7 +31,14 @@ export async function oldChats(first: unknown, call?: (cap: string, input: unkno
   for (let n = 0; n < 20; n++) {
     for (const r of (Array.isArray(page["sessions"]) ? page["sessions"] : []) as Record<string, unknown>[]) {
       if (r["continuedThreadId"] || r["archived"] || !r["conversationId"]) continue;
-      out.push({ id: String(r["conversationId"]), title: String(r["title"]), at: Number(r["startedAt"] ?? r["importedAt"] ?? 0) });
+      out.push({
+        id: String(r["conversationId"]),
+        title: String(r["title"]),
+        at: Number(r["startedAt"] ?? r["importedAt"] ?? 0),
+        ...(typeof r["snippet"] === "string" && r["snippet"] ? { snippet: r["snippet"] } : {}),
+        ...(typeof r["messageId"] === "string" && r["messageId"] ? { messageId: r["messageId"] } : {}),
+        ...(typeof r["messageAt"] === "number" ? { messageAt: r["messageAt"] } : {}),
+      });
     }
     if (!page["next"] || !call) break;
     page = (await call("sessions.list", { ...only, limit: 100, cursor: page["next"] })) as Record<string, unknown>;
@@ -40,19 +47,28 @@ export async function oldChats(first: unknown, call?: (cap: string, input: unkno
   return out.sort((x, y) => y.at - x.at);
 }
 
+/** The one agent a chat is with: its row keeps their face and name, whatever the chat is called. A project's chat is the project's. */
+export interface With { id: string; name: string }
+function withOne(r: ChatRow): With | undefined {
+  const id = !r.projectId && r.agents.length === 1 ? r.agents[0] : undefined;
+  const name = id ? knownName(id) : undefined;
+  return id && name ? { id, name } : undefined;
+}
+
 /** Each chat with the name a person knows it by (else who is in it), narrowed to the words typed. */
-export function namedChats(rows: readonly ChatRow[], people: Readonly<Record<string, string>>, q: string): Array<{ id: string; title: string; at: number; mainOf?: string; before?: Before; unread?: boolean }> {
+export function namedChats(rows: readonly ChatRow[], people: Readonly<Record<string, string>>, q: string): Array<{ id: string; title: string; at: number; mainOf?: string; before?: Before; unread?: boolean; with?: With }> {
   const n = q.trim().toLowerCase();
   return rows
     .map((r) => {
       const who = [...r.agents.map((id) => knownName(id)), ...r.people.map((id) => people[id])].filter(Boolean).join(", ");
-      return { id: r.id, title: r.title === UNNAMED && who ? who : r.title, at: r.at, ...(r.mainOf ? { mainOf: r.mainOf } : {}), ...(r.before ? { before: r.before } : {}), ...(r.unread ? { unread: true } : {}) };
+      const one = withOne(r);
+      return { ...(one ? { with: one } : {}), id: r.id, title: r.title === UNNAMED && who ? who : r.title, at: r.at, ...(r.mainOf ? { mainOf: r.mainOf } : {}), ...(r.before ? { before: r.before } : {}), ...(r.unread ? { unread: true } : {}) };
     })
     .filter((c) => !n || c.title.toLowerCase().includes(n));
 }
 
 /** One line of "Chats": a chat, or under it the talk before the one of now, which opens at its first message. */
-export interface ChatLine { id: string; title: string; at: number; mainOf?: string; from?: string; unread?: boolean }
+export interface ChatLine { id: string; title: string; at: number; mainOf?: string; from?: string; unread?: boolean; with?: With }
 
 /** The lines of "Chats", narrowed to the words typed: each line is found by its own name. */
 export function chatLines(rows: readonly ChatRow[], people: Readonly<Record<string, string>>, q: string): ChatLine[] {

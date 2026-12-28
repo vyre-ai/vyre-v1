@@ -162,13 +162,13 @@ test("PATH for a CLI engine: the CLIs inside the ChatGPT and Claude apps are nev
     "/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin",
     cc,
     `${cc}/2.1.10/a2/claude.app/Contents/MacOS`,
-    "/vyre/engines/codex/0.166.0",
+    "/vyre/engines/codex/0.180.0",
   ]);
   const list = (p: string): string[] => (p === cc ? ["2.1.10"] : p === `${cc}/2.1.10` ? ["a2"] : []);
   const got = enginePath({ PATH: "/usr/bin:/bin" }, home, "darwin", (p) => there.has(p), list, [
-    "/vyre/engines/codex/0.166.0",
+    "/vyre/engines/codex/0.180.0",
   ]).split(":");
-  assert.deepEqual(got, ["/usr/bin", "/bin", "/Users/dana/.local/bin", "/vyre/engines/codex/0.166.0"]);
+  assert.deepEqual(got, ["/usr/bin", "/bin", "/Users/dana/.local/bin", "/vyre/engines/codex/0.180.0"]);
   const app = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex";
   assert.equal(
     findProgram("codex", {

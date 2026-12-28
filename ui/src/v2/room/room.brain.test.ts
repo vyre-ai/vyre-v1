@@ -13,10 +13,10 @@ import { settle } from "./test-boot.ts";
 
 const NOW = 1797498000000;
 
-function fake(before?: (runs: { model: string; accountRef: string; paying?: string }) => void): { client: LiveClient; calls: { cap: string; input: unknown }[] } {
+function fake(before?: (runs: { model: string; accountRef: string; paying?: string; effort?: string }) => void): { client: LiveClient; calls: { cap: string; input: unknown }[] } {
   const calls: { cap: string; input: unknown }[] = [];
-  const member = { agentId: "agt_mira", mode: "lead" };
-  const runs: { model: string; accountRef: string; paying?: string } = { model: "opus", accountRef: "acc_work" };
+  const member: { agentId: string; mode: string; effort?: string } = { agentId: "agt_mira", mode: "lead" };
+  const runs: { model: string; accountRef: string; paying?: string; effort?: string } = { model: "opus", accountRef: "acc_work" };
   const row = { threadId: "th_1", kind: "chat", title: "Pricing page", agents: [member], members: [], createdAt: NOW - 3_600_000, lastMessageAt: NOW - 600_000, unread: 0, scopeType: "project", scopeId: "calls", listed: true, planMode: false };
   const accounts = [
     { ref: "acc_work", provider: "anthropic", driver: "claude_code", title: "Claude", name: "Work", kind: "subscription", mine: true, status: "ok" },
@@ -26,7 +26,7 @@ function fake(before?: (runs: { model: string; accountRef: string; paying?: stri
   ];
   const lists: Record<string, unknown[]> = {
     acc_work: [
-      { provider: "anthropic", model: "opus", title: "Opus", allowed: true },
+      { provider: "anthropic", model: "opus", title: "Opus", allowed: true, efforts: ["low", "medium", "high", "xhigh", "max"], defaultEffort: "high" },
       { provider: "anthropic", model: "sonnet", title: "Sonnet", allowed: true, isDefault: true },
       { provider: "anthropic", model: "banned", title: "Not allowed here", allowed: false },
     ],
@@ -36,6 +36,7 @@ function fake(before?: (runs: { model: string; accountRef: string; paying?: stri
     ],
   };
   before?.(runs);
+  if (runs.effort) member.effort = runs.effort;
   const session = {
     read: (k: "me" | "space" | "principals"): unknown => (k === "me" ? { id: "usr_me", name: "Jordan" } : k === "principals" ? [{ id: "usr_me", name: "Jordan", kind: "person" }, { id: "agt_mira", name: "Mira", kind: "agent" }] : { id: "sp_1", kind: "team", name: "Demo" }),
     subscribe: () => () => {},
@@ -44,7 +45,7 @@ function fake(before?: (runs: { model: string; accountRef: string; paying?: stri
     session,
     call: (cap, input) => {
       calls.push({ cap, input });
-      const i = input as { accountRef?: string; model?: string; provider?: string; agentId?: string };
+      const i = input as { accountRef?: string; model?: string; provider?: string; agentId?: string; effort?: string };
       if (cap === "threads.list") return Promise.resolve({ threads: [row] });
       if (cap === "threads.get") return Promise.resolve({ thread: row });
       if (cap === "chat.messages.list") return Promise.resolve({ messages: [], hasMore: false });
@@ -56,6 +57,10 @@ function fake(before?: (runs: { model: string; accountRef: string; paying?: stri
       if (cap === "engine.set_model") {
         if (i.model) runs.model = i.model;
         if (i.accountRef) runs.accountRef = i.accountRef;
+        if (i.effort) {
+          runs.effort = i.effort;
+          member.effort = i.effort;
+        }
         return Promise.resolve({ model: runs.model, provider: i.provider });
       }
       return Promise.resolve({});
@@ -294,4 +299,49 @@ test("the way to add an AI account closes the menu behind it", async () => {
   await room.act("ai", {});
   assert.deepEqual(opened, [{ kind: "settings", id: "ai" }]);
   assert.equal(menu(room.tree()), undefined, "the menu does not stay open over the page that opened");
+});
+
+const effortButtons = (tree: VNode): VNode[] => findAll(menu(tree), (v) => v.act === "choose-effort");
+
+test("how hard it thinks is offered where the model knows it, only levels the engine runs, its default ticked", async () => {
+  const { room } = await open();
+  await room.act("pop", { kind: "ai" });
+  const levels = effortButtons(room.tree());
+  assert.deepEqual(levels.map(textOf), ["Low", "Medium", "High", "Max"]);
+  assert.equal(levels.find((v) => textOf(v) === "High")?.attrs?.["aria-checked"], "true");
+});
+
+test("an effort picked is written for this chat, read back after a restart, and shown on the button", async () => {
+  const { room, calls } = await open();
+  await room.act("pop", { kind: "ai" });
+  await room.act("choose-effort", { effort: "low" });
+  assert.deepEqual(sets(calls), [{ threadId: "th_1", agentId: "agt_mira", model: "opus", provider: "anthropic", accountRef: "acc_work", effort: "low" }]);
+  assert.equal(room.state.effort, "low");
+  assert.match(String(button(room.tree()).attrs?.["aria-label"]), /Low/);
+  assert.equal(effortButtons(room.tree()).find((v) => textOf(v) === "Low")?.attrs?.["aria-checked"], "true");
+  const restarted = await open((runs) => (runs.effort = "max"));
+  assert.match(String(button(restarted.room.tree()).attrs?.["aria-label"]), /Max/);
+  await restarted.room.act("pop", { kind: "ai" });
+  assert.equal(effortButtons(restarted.room.tree()).find((v) => textOf(v) === "Max")?.attrs?.["aria-checked"], "true");
+});
+
+test("a model that does not know effort shows none, and an account at its limit says so before a message is sent", async () => {
+  const resetsAt = NOW + 2 * 3_600_000;
+  let usageAsked = 0;
+  const { room } = await open(undefined, (client) => {
+    const call = client.call;
+    client.call = (cap, input) => {
+      if (cap !== "engine.usage.get") return call(cap, input);
+      usageAsked++;
+      return Promise.resolve({ session: { pct: 100, resetsAt } });
+    };
+  });
+  assert.ok(usageAsked > 0, "how much is used is read when the chat opens");
+  assert.match(String(button(room.tree()).attrs?.["aria-label"]), /Claude Work.*full until /);
+  assert.match(textOf(button(room.tree())), /Full until /);
+  await room.act("pop", { kind: "ai" });
+  assert.match(textOf(accounts(room.tree())[0] as VNode), /Full until /);
+  await room.act("choose", { kind: "ai", id: "sonnet", account: "acc_work" });
+  await room.act("pop", { kind: "ai" });
+  assert.equal(effortButtons(room.tree()).length, 0);
 });

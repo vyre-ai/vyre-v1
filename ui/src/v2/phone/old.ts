@@ -5,8 +5,9 @@ import { CUT, GOES_ON, SHOWN, used } from '../room/old-words.ts';
 import type { OldTurn, OldWords } from '../room/old-words.ts';
 
 const bubble = (t: OldTurn): string => {
-  const words = t.text ? `<div class="ms${t.mine ? ' me' : ''}">${t.mine ? `<div class="ms-t">${E(t.text)}</div>` : `<div class="ms-t md">${mdHtml(t.text)}</div>`}</div>` : '';
-  return words + (t.did.length ? `<div class="nt">${E(used(t.did))}</div>` : '');
+  const mark = t.id ? ` data-old-mk="${E(t.id)}"` : '';
+  const words = t.text ? `<div class="ms${t.mine ? ' me' : ''}"${mark}>${t.mine ? `<div class="ms-t">${E(t.text)}</div>` : `<div class="ms-t md">${mdHtml(t.text)}</div>`}</div>` : '';
+  return words + (t.did.length ? `<div class="nt"${t.text ? '' : mark}>${E(used(t.did))}</div>` : '');
 };
 
 export function oldChat(id: string, old: OldWords, open: boolean): string {

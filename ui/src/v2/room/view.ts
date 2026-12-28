@@ -14,11 +14,13 @@ import { COMPOSER_NAME_AT, groupThreads, initial, layout, mainOf, openAsks, rowO
 import { questionView } from "./question.ts";
 import { repliesLine, type Replies } from "./replies.ts";
 import type { HeadFit } from "./model.ts";
-import type { Block, Composer, Message, Person, ProjectInfo, RoomHead, Thread, ThreadView, LiveNow, Crew, Running } from "./queries.ts";
+import type { Block, Composer, Message, Person, ProjectInfo, RoomHead, Thread, ThreadView, LiveNow, Crew, Running, Wrote, SigninWho } from "./queries.ts";
 import type { WorkTruth } from "./work-truth.ts";
+import { stampWords } from "./wrote.ts";
 import type { GuestLevel } from "./guest.ts";
 import type { HoldView } from "./hold.ts";
 import { accessView } from "./access.ts";
+import { talkKeyView } from "./talk-key.ts";
 import type { InvitedLinks } from "./invited.ts";
 import { againLine, connectView } from "./connect.ts";
 import { needView } from "./needs.ts";
@@ -29,7 +31,8 @@ import type { CameOver } from "./came-over.ts";
 import { kidsView, sideView, unaskedView, unledView } from "./side.ts";
 import { goalButtons } from "./start.ts";
 import { composerView } from "./composer.ts";
-import { sideOpen, sidePanel, underChat } from "./work-side.ts";
+import { sideOpen, sidePanel, sideRing, underChat } from "./work-side.ts";
+import type { Instrument } from "./instruments.ts";
 import { SHUT } from "../provider/shut.ts";
 import { emptyView } from "./empty.ts";
 import type { Aside } from "./aside.ts";
@@ -39,6 +42,7 @@ import { rowsOf } from "./turns.ts";
 import { waitingForLead } from "./unled.ts";
 import type { ShortName } from "../shorter.ts";
 import { oldView } from "./old-words.ts";
+import type { OldWords } from "./old-words.ts";
 import { briefView } from "./job-brief.ts";
 import { editBox, editing, goneRow, msgBar, quoted } from "./msg-view.ts";
 import type { MsgUi } from "./msg.ts";
@@ -51,6 +55,7 @@ import { chatPanel, type ChatUi } from "./chatmenu.ts";
 import { withOlder, type Back, type Find } from "./find.ts";
 import type { Spot } from "./spot.ts";
 import type { VNode } from "./vnode.ts";
+import { liveLine } from "./signin.ts";
 import { workedHead, workedView, writingDots } from "./work.ts";
 
 export interface RoomState {
@@ -58,11 +63,15 @@ export interface RoomState {
   find?: Find | null;
   /** the message a search result opened the chat at, while it is marked */
   spot?: Spot | null;
+  /** the whole old chat of the open imported chat, when it was read, and the message it shows as */
+  oldFull?: { id: string; words: OldWords } | null;
   /** older messages read for finding, kept after the bar is closed */
   back?: Back | null;
   /** The chat whose title may be pressed to rename it. */
   renamable?: string;
   me: string;
+  /** The person's own space: no team is there to write to, so the box names who answers. */
+  personal?: boolean;
   people: Map<string, Person>;
   head: RoomHead | null;
   threads: Thread[];
@@ -99,6 +108,8 @@ export interface RoomState {
   /** choices pressed and words typed on a question card, by ask, until it is sent */
   picked?: Record<string, string[]>;
   typed?: Record<string, string>;
+  /** a sign-in card: who may take over that computer, by ask, once it is known */
+  signin?: Record<string, SigninWho>;
   /** what is typed for a key, by request and field. Never drawn, never sent anywhere but the Vault */
   secrets?: Map<string, string>;
   draft: string;
@@ -139,6 +150,8 @@ export interface RoomState {
   work?: WorkTruth | null;
   /** the server could not be reached on the last check: nothing here is known to be running */
   workAway?: boolean;
+  /** the page open in the side: the plan, or one of the instruments */
+  workPage?: "plan" | Instrument;
   /** commands that go on in the background of the open chat */
   running?: Running[];
   /** what each held approval asks, by its task id, read when the card first shows */
@@ -149,6 +162,12 @@ export interface RoomState {
   checking: Record<string, true>;
   model: string;
   account: string;
+  /** how hard the agent thinks in this chat, when its model knows (effort.ts); empty for the model's own default */
+  effort: string;
+  /** how much of the account in use is used, read when the chat opens, so a full one is said before a message is sent */
+  accountUsed?: { account: string; pct: number; resetsAt?: number } | null;
+  /** what each agent reply says wrote it, by message, from the recorded turn; "loading" until read, null when none is recorded */
+  stamps?: Record<string, Wrote | null | "loading">;
   /** how full the chat is, in percent; unknown until the server has said */
   full?: number | null;
   /** the chats being compacted now */
@@ -214,7 +233,7 @@ export function iconButton(act: string, label: string, name: string, extra?: { c
 
 /** A name for an id, never the id: an id the room has no name for reads as a plain word ("Someone", "An agent"). Short names such as the sample's stay as they are. */
 /** What a card reads of the room: enough for another screen to draw the same card. */
-export type CardState = Pick<RoomState, "me" | "people" | "holds" | "checking" | "unfolded" | "picked" | "typed" | "secrets" | "links">;
+export type CardState = Pick<RoomState, "me" | "people" | "holds" | "checking" | "unfolded" | "picked" | "typed" | "signin" | "secrets" | "links">;
 
 export const nameOf = (s: CardState, id: string): string => (id === "" ? "Someone" : id === s.me ? "You" : whoName(id, s.people.get(id)?.name));
 /** What a person is called in a line: a person by their first name. An agent's name is whole, since half of it is another name ("Ivan's Assistant"). */
@@ -265,7 +284,7 @@ export function headView(s: RoomState): VNode {
     fit.state && hd.state ? h("span", { cls: "rm-state" }, hd.state) : null,
     fit.number && hd.number ? h("span", { cls: "rm-num" }, hd.number) : null,
     ),
-    h("div", { cls: "rm-right" }, s.view && !s.gone ? iconButton("cmopen", "Chat options", "more", { attrs: { "aria-expanded": String(!!s.chat) } }) : null, chatPanel(s.chat), s.pause?.may && s.pause.live ? h("button", { cls: "rm-hud", act: "pause", attrs: { type: "button", title: "Nothing new starts until it carries on" } }, "Pause") : null, s.head ? iconButton("copyctx", "Copy context", "copy", { cls: "rm-copy" }) : null, s.view ? iconButton("work-side", "Work in this chat", "side", { attrs: { "aria-pressed": String(sideOpen(s)) } }) : null, s.view ? h("button", { cls: "rm-hud", act: "huddle", attrs: { type: "button", "aria-label": "Huddle", title: "Huddle" } }, huddleSign()) : null),
+    h("div", { cls: "rm-right" }, s.view && !s.gone ? iconButton("cmopen", "Chat options", "more", { attrs: { "aria-expanded": String(!!s.chat) } }) : null, chatPanel(s.chat), s.pause?.may && s.pause.live ? h("button", { cls: "rm-hud", act: "pause", attrs: { type: "button", title: "Nothing new starts until it carries on" } }, "Pause") : null, s.head ? iconButton("copyctx", "Copy context", "copy", { cls: "rm-copy" }) : null, s.view ? sideRing(s, iconButton("work-side", "Work in this chat", "side", { attrs: { "aria-pressed": String(sideOpen(s)) } })) : null, s.view ? h("button", { cls: "rm-hud", act: "huddle", attrs: { type: "button", "aria-label": "Huddle", title: "Huddle" } }, huddleSign()) : null),
     s.menu.open ? menuView(s) : null,
   );
 }
@@ -370,17 +389,19 @@ export function msgView(s: RoomState, m: Message, lastMineId: string | null, cho
       const bar = msgBar(s, m, (mine || m.sentFor === s.me) && !waits);
       const box = editing(s, m) ? editBox(s.msg?.edit?.why) : null;
       const to = m.replyTo ? quoted(s, m.replyTo) : null;
-      const marks = [m.sentFor ? sentForLine(m.sentFor, s.me, (id) => nameOf(s, id)) : "", m.edited ? "edited" : "", m.pinned ? "pinned" : ""].filter(Boolean).join(", ");
+      const marks = [m.sentFor ? sentForLine(m.sentFor, s.me, (id) => nameOf(s, id)) : "", m.edited ? "Edited" : "", m.pinned ? "Pinned" : ""].filter(Boolean).join(", ");
       const mark = marks ? h("span", { cls: "rm-mark" }, marks) : null;
       if (mine) {
         const seen = m.id === lastMineId && m.seenBy && m.seenBy.length ? h("span", { cls: "seen" }, "Seen by", m.seenBy.map((i) => face(s, i, 14))) : null;
         return h("div", { cls: "msg mine", data: { mk: m.id }, attrs: { tabindex: "-1" } }, h("div", null, to, box ?? (m.text ? h("div", { cls: "bub" }, textWithLinks(m.text)) : null), m.blocks?.map(blockView), h("div", { cls: "tm" }, bar, h("span", { cls: "rm-at" }, m.at), mark, seen), waits));
       }
+      const stamp = s.stamps?.[m.id];
+      const wrote = stamp && stamp !== "loading" ? stamp : null;
       return h(
         "div",
         { cls: "msg", data: { mk: m.id, agent: m.by } },
         face(s, m.by, 32),
-        h("div", { cls: "bd" }, h("div", { cls: "hd" }, h("b", null, nameOf(s, m.by)), h("span", null, m.at), mark, m.work ? workedHead(m.id, m.work, !!s.openNotes["work:" + m.id]) : null, bar), to, m.work ? workedView(m.id, m.work, !!s.openNotes["work:" + m.id], (id) => firstName(s, id)) : null, h("div", { cls: "md" }, mdNodes(m.text, { code: diagramCode, copy: true, open: true, choose, name: refName(s) })), m.goal ? goalButtons(s, m.goal) : null, m.blocks?.map(blockView)),
+        h("div", { cls: "bd" }, h("div", { cls: "hd" }, h("b", null, nameOf(s, m.by)), h("span", null, m.at), wrote ? h("span", { cls: "rm-model" }, stampWords(wrote)) : null, mark, m.work ? workedHead(m.id, m.work, !!s.openNotes["work:" + m.id]) : null, bar), to, m.work ? workedView(m.id, m.work, !!s.openNotes["work:" + m.id], (id) => firstName(s, id)) : null, h("div", { cls: "md" }, mdNodes(m.text, { code: diagramCode, copy: true, open: true, choose, name: refName(s) })), m.goal ? goalButtons(s, m.goal) : null, m.blocks?.map(blockView)),
       );
     }
     case "note": {
@@ -398,7 +419,7 @@ export function msgView(s: RoomState, m: Message, lastMineId: string | null, cho
     case "old":
       // old answers cannot be checked, so to everyone else they are what this person wrote, under this person's name
       if (m.by !== s.me) return msgView(s, { k: "m", id: m.id, day: m.day, at: m.at, ...(m.ts !== undefined ? { ts: m.ts } : {}), by: m.by, text: m.text }, lastMineId);
-      return oldView(m.id, m.old, !!s.openNotes[m.id]);
+      return oldView(m.id, s.oldFull?.id === m.id ? s.oldFull.words : m.old, !!s.openNotes[m.id] || !!s.spot?.at.startsWith("old:"), m.day);
     case "brief":
       return briefView(m, h("span", { cls: "jic" }, icon("hold")), !!s.openNotes[m.id]);
     case "job":
@@ -411,6 +432,7 @@ export function msgView(s: RoomState, m: Message, lastMineId: string | null, cho
         return h("div", { cls: "failc", attrs: { role: "status" } }, h("span", { cls: "ft" }, "Trying again"));
       return h("div", { cls: "failc", attrs: { role: "alert" } }, h("span", { cls: "ft" }, m.text, m.why ? h("span", { cls: "fw" }, " " + m.why) : null), m.go ? h("button", { cls: "undo", act: "ai", data: { at: m.go.at, go: m.go.key }, attrs: { type: "button" } }, m.go.label) : m.ai ? h("button", { cls: "undo", act: "ai", attrs: { type: "button" } }, "AI accounts") : null, m.turn ? h("button", { cls: "undo", act: "retry", data: { turn: m.turn }, attrs: { type: "button" } }, "Try again") : null, m.fix === s.me ? h("button", { cls: "undo", act: "license", attrs: { type: "button" } }, "Enter the code") : null, m.ask && m.ask !== s.me ? h("button", { cls: "undo", act: "askowner", data: { person: m.ask }, attrs: { type: "button" } }, "Ask " + ((m.askName ?? "").split(" ")[0] || "the owner")) : null);
     case "line":
+      if (m.live) return liveLine(s, m);
       if (m.again) return againLine(m.id, m.text);
       if (m.post) return h("div", { cls: "ref quiet" }, h("em", null, nameOf(s, m.post.by) + " " + m.text + (m.post.back ? ". Taken back." : "")), h("button", { cls: "undo", act: "post-take", data: { id: m.post.id, on: m.post.back ? "" : "1" }, attrs: { type: "button" } }, m.post.back ? "Put back" : "Take back"));
       if (m.open) return h("button", { cls: "ref", act: "open-ref", data: { id: m.open.id, title: m.open.title ?? "" }, attrs: { type: "button" } }, icon(m.open.kind === "task" ? "check" : "file"), h("em", null, m.text));
@@ -512,8 +534,9 @@ export function askView(s: CardState, a0: Extract<Message, { k: "ask" }>): VNode
   const hold = a0.task ? s.holds[a0.task] : undefined;
   if (hold?.need) return needView(s, a0, hold.need, firstName(s, hold.need.by), face(s, hold.need.by, 28, "needs"));
   if (hold?.connect) return connectView(s, a0, hold.connect, firstName(s, hold.connect.by), hold.connect.admin ? nameOf(s, hold.connect.admin) : "", face(s, hold.connect.by, 28, "needs"));
+  if (hold?.voice) return talkKeyView(a0, hold.voice, firstName(s, a0.by), face(s, a0.by, 28, "needs"));
   if (hold?.access) return accessView(a0, hold.access, firstName(s, hold.access.by), face(s, hold.access.by, 28, "needs"));
-  const a = hold ? { ...a0, question: hold.question, what: hold.what } : a0;
+  const a = hold ? { ...a0, question: hold.question, what: hold.what, yes: hold.yes ?? a0.yes } : a0;
   const detail = hold ? holdDetail(hold, !!(a.task && s.unfolded?.[a.task])) : null;
   // the yes is offered only once everything it covers can be read; until then the same place opens it
   const first = detail?.hidden && a.task

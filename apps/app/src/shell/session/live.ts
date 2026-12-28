@@ -44,6 +44,8 @@ export interface LiveLinkOptions {
    * session may drop what it kept for the device (its epoch) and, if it can, sign this device in again for a new device id (that is the session's to do: a socket cannot change who it is).
    */
   onRestart?(): void;
+  /** Asks for a one-time ticket to dial with; a page open starts this early so it shares the page's first round. */
+  ticketFor?: (baseUrl: string, token: string) => Promise<string>;
   /** Injectable for tests. */
   dial?: Dial;
   scheduler?: Scheduler;
@@ -186,7 +188,7 @@ export function createLiveLink(o: LiveLinkOptions): LiveLink {
       conn = createConnection({
         space: o.baseUrl,
         endpoints: [endpoint("direct", socketBase(o.baseUrl))],
-        dial: o.dial ?? webSocketDial(o.token),
+        dial: o.dial ?? webSocketDial(o.token, o.ticketFor ?? liveTicket),
         // a page redialing a link that is cut young waits 2 s, then 4, 8 ... up to 30 s, not two seconds for as long as it is open
         flapBackoffMs: WEB_FLAP_BACKOFF_MS,
         hello: () => ({

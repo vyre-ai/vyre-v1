@@ -20,7 +20,7 @@ export async function readChats(data: SurfaceCtx['data'], only: boolean): Promis
 
 export async function findPage(data: SurfaceCtx['data'], chats: Chats, q: string, only: boolean, now: number): Promise<FindResult> {
   const lines: ChatLine[] = only ? chatLines(chats.rows, chats.people, q) : namedChats(chats.rows, chats.people, '');
-  const items = (n: number): Found[] => lines.slice(0, n).map((c) => ({ t: c.title, r: dayOf(c.at, now), ...(c.from ? { before: true } : {}), ...(c.unread ? { unread: true } : {}), open: { kind: 'chat', id: c.id, ...(c.from ? { at: c.from } : {}) } }));
+  const items = (n: number): Found[] => lines.slice(0, n).map((c) => ({ t: c.title, r: [c.with && c.with.name !== c.title ? c.with.name : '', dayOf(c.at, now)].filter(Boolean).join(' \u00b7 '), ...(c.with && !c.from ? { face: c.with.id } : {}), ...(c.from ? { before: true } : {}), ...(c.unread ? { unread: true } : {}), open: { kind: 'chat', id: c.id, ...(c.from ? { at: c.from } : {}) } }));
   const group = (n: number): FindResult['groups'] => (items(n).length ? [{ kind: 'Chats', items: items(n) }] : []);
   if (only) {
     const n = q.trim().toLowerCase();

@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { CORE_SPACE } from "../fixtures/seed/core/index.ts";
-import { KEY, boot, connect, hostLog, scriptedModel, seededDir, stop, waitFor } from "./support/eco-live.ts";
+import { API_KEY, boot, connect, hostLog, scriptedModel, seededDir, stop, waitFor } from "./support/eco-live.ts";
 import type { Daemon } from "../host/src/daemon/daemon.ts";
 
 const SECRET = "fth_team_FAKEsecretVALUE0123456789abcdef"; // secret-scan: fake
@@ -83,7 +83,7 @@ test("Team: a member's agent asks for a key in her chat; the admin adds it; the 
       idempotencyKey: "ta-acct",
       providerKey: "anthropic",
       connection: "api_key",
-      apiKey: `${KEY}A`,
+      apiKey: `${API_KEY}A`,
       name: "Team AI",
       scope: "shared",
       folderId: keys.data.folder.id,

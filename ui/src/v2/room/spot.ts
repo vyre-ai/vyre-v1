@@ -37,8 +37,10 @@ export function createSpot(d: SpotDeps) {
     // not while the chat is still opening: what stands there may be what this device saved
     if (!spot || spot.thread || !thread || state.opening) return;
     spot.thread = thread;
-    // older messages that can not be read leave the chat as it was, at its end
-    const found = await d.reach(spot.at, () => state.spot !== spot).catch(() => false);
+    // an old chat is one message on screen until it is read: the words hold its place, and it is already drawn
+    const found = spot.at.startsWith("old:")
+      ? true
+      : await d.reach(spot.at, () => state.spot !== spot).catch(() => false);
     if (state.spot !== spot) return;
     if (!found) state.spot = null;
     else {

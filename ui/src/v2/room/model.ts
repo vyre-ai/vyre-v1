@@ -47,6 +47,11 @@ export function layout(view: Pick<ThreadView, "messages" | "since">): Laid[] {
     if (m.k === "ask" && !m.answered) return;
     // the line of a fresh start belongs to no day: the day is said under it, by the first message there
     if (m.k === "note" && m.fresh) return void out.push({ kind: "item", key: m.id, msg: m });
+    // a chat brought in from another tool is posted today, but its old words were not said today: no day over them. With a first request the day stands under them (old-words.ts)
+    if (m.k === "old") {
+      if (m.old.next) day = m.day;
+      return void out.push({ kind: "item", key: m.id, msg: m });
+    }
     if (m.day !== day) {
       day = m.day;
       out.push({ kind: "day", key: "day:" + m.id, label: m.day });

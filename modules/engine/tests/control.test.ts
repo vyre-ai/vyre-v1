@@ -392,18 +392,52 @@ test("set_model keeps the provider, effort and account, and tells the thread", a
   assert.deepEqual(contractErrors("engine.set_model", "out", out), []);
   assert.equal(engine.agents(THREAD).find((a) => a.id === "agt_intake")?.model, "gpt-5");
   assert.equal(engine.agents(THREAD).find((a) => a.id === "agt_intake")?.accountRef, "#Team_OpenAI_Key");
+  assert.equal(engine.agents(THREAD).find((a) => a.id === "agt_intake")?.effort, "high");
   // Only the effort changes next: the rest stays as saved.
   const next = await setModel(h.ctx, { threadId: THREAD, agentId: "agt_intake", effort: "low" });
   assert.deepEqual(next, { model: "gpt-5", provider: "openai", effort: "low", accountRef: "#Team_OpenAI_Key" });
-  // the picked account reaches the chat row, where the paying side reads it; a change of effort alone writes nothing there
+  assert.equal(engine.agents(THREAD).find((a) => a.id === "agt_intake")?.effort, "low");
+  // the picked account and the effort both reach the chat row, which the engine reads before every turn (also after a restart)
   assert.deepEqual(
-    h.called.filter((c) => c.cap === "threads.agent.configure").map((c) => c.input["accountRef"]),
-    ["#Team_OpenAI_Key"],
+    h.called.filter((c) => c.cap === "threads.agent.configure").map((c) => c.input),
+    [
+      { threadId: THREAD, agentId: "agt_intake", accountRef: "#Team_OpenAI_Key", model: "gpt-5", provider: "openai", effort: "high" },
+      { threadId: THREAD, agentId: "agt_intake", effort: "low" },
+    ],
   );
   assert.equal(h.named("agent.model_changed").length, 2);
   assert.deepEqual(assertEventsConform(h), []);
   const none = await setModel(h.ctx, { threadId: THREAD, agentId: "agt_docs", effort: "low" }).catch((e: unknown) => e);
   assert.equal(codeOf(none), "validation.precondition_failed", "an agent with no model yet needs one named");
+});
+
+test("picking another model settles effort to what the new model knows, and clears it when it knows none", async () => {
+  const h = harness({
+    threads: [THREAD_SPEC],
+    modelRows: [
+      { model: "claude-opus-5-6", provider: "anthropic", allowed: true, efforts: ["low", "medium", "high", "xhigh", "max"] },
+      { model: "gpt-5.5", provider: "openai", allowed: true, efforts: ["low", "medium", "high", "xhigh"], defaultEffort: "medium" },
+      { model: "grok-4.6", provider: "xai", allowed: true },
+    ],
+  });
+  const engine = h.runtime({ openSession: scriptedProvider({ script: done }).openSession, schedule: NO_BEAT });
+  const at = (): EngineAgent | undefined => engine.agents(THREAD).find((a) => a.id === "agt_intake");
+  const saved = (): unknown =>
+    h.rows("SELECT effort FROM engine_agent_state WHERE thread_id = ? AND agent_id = ?", THREAD, "agt_intake")[0]?.["effort"];
+  await setModel(h.ctx, { threadId: THREAD, agentId: "agt_intake", model: "claude-opus-5-6", effort: "max", accountRef: "#Team" });
+  assert.equal(at()?.effort, "max");
+  const limited = await setModel(h.ctx, { threadId: THREAD, agentId: "agt_intake", model: "gpt-5.5" });
+  assert.equal(limited.effort, "medium");
+  assert.equal(at()?.effort, "medium");
+  assert.equal(saved(), "medium");
+  assert.equal(h.calls("threads.agent.configure").at(-1)?.input["effort"], "medium");
+  await setModel(h.ctx, { threadId: THREAD, agentId: "agt_intake", model: "claude-opus-5-6", effort: "max" });
+  const cleared = await setModel(h.ctx, { threadId: THREAD, agentId: "agt_intake", model: "grok-4.6" });
+  assert.deepEqual(cleared, { model: "grok-4.6", provider: "xai", accountRef: "#Team" });
+  assert.equal(at()?.effort, undefined);
+  assert.equal(saved(), null);
+  assert.equal(h.calls("threads.agent.configure").at(-1)?.input["effort"], null);
+  assert.deepEqual(contractErrors("engine.set_model", "out", cleared), []);
 });
 
 test("the model list says what an agent of the chat runs on: what it started with, then what was picked", async () => {

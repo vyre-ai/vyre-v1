@@ -48,3 +48,12 @@ test("two agents and the second leads: the box names the lead", () => {
   s.threads = [{ ...s.threads[0]!, ...row, id: "th_1" }];
   assert.deepEqual(box(s), { lead: "agt_iris", says: "Message Iris" });
 });
+
+test("a project in your own space names who answers; a team space's project says the team", () => {
+  const s = state(["agt_own"], ["usr_anna"]);
+  s.project = { lead: "agt_own", team: ["agt_own"] } as unknown as RoomState["project"];
+  s.composer = { lead: "agt_own", models: [], accounts: [], model: "", account: "" };
+  assert.equal(placeholderFor(s), "Message the team");
+  s.personal = true;
+  assert.equal(placeholderFor(s), "Message Assistant");
+});

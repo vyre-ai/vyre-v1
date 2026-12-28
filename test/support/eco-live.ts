@@ -22,6 +22,8 @@ const caddyFetch: FetchFn = () =>
     text: () => Promise.resolve('{"apps":{"http":{}}}'),
   });
 export const KEY = "sk-ant-oat01-TESTsecretVALUE0123456789abcdefXYZ"; // secret-scan: fake
+// KEY is a personal setup token; a key added under Anthropic as an API key is shaped like one
+export const API_KEY = "sk-ant-api03-TESTsecretVALUE0123456789abcdefXYZ"; // secret-scan: fake
 
 export function seededDir(): string {
   const core = bootCore();

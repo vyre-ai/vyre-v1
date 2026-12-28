@@ -39,6 +39,8 @@ export interface LiveDeps {
   page?(p: PageAt): void;
   /** Which tabs are open, when the view opens and after every change. */
   tabs?(list: RealTab[]): void;
+  /** Tab goes to the page, for typing into a form there; Shift with Tab and Escape still leave the view. */
+  tab?: boolean;
   /** No move is on its way any more: the browser took the last one and said where the page is, or it was refused or lost. */
   settled?(): void;
 }
@@ -63,10 +65,11 @@ const isMove = (m: Record<string, unknown>): boolean => m["t"] === "go" || m["t"
 /** The keys the agent's browser knows, by its names for them. */
 const KEY_NAMES: Record<string, string> = { Enter: "Enter", Backspace: "Backspace", Delete: "Delete", Home: "Home", End: "End", ArrowLeft: "Left", ArrowRight: "Right", ArrowUp: "Up", ArrowDown: "Down", PageUp: "Page_Up", PageDown: "Page_Down" };
 
-/** What a key sends: a letter or digit alone is text; a key the browser knows by name is a press and release; any other key is nothing. Tab and Escape are how a person leaves the view. */
-export function keyMessages(e: { key: string; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean }): Array<Record<string, unknown>> {
-  if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) return [{ t: "type", text: e.key }];
-  const name = Object.hasOwn(KEY_NAMES, e.key) ? KEY_NAMES[e.key]! : null;
+/** What a key sends: a letter or digit alone is text; a key the browser knows by name is a press and release; any other key is nothing. Tab and Escape are how a person leaves the view, unless `tab` gives Tab to the page. A sign that Option or AltGr makes (@) is text. */
+export function keyMessages(e: { key: string; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean; shiftKey?: boolean }, tab = false): Array<Record<string, unknown>> {
+  const sign = e.altKey ? !/^[a-z0-9]$/i.test(e.key) : !e.ctrlKey;
+  if (e.key.length === 1 && !e.metaKey && sign) return [{ t: "type", text: e.key }];
+  const name = Object.hasOwn(KEY_NAMES, e.key) ? KEY_NAMES[e.key]! : tab && e.key === "Tab" && !e.shiftKey ? "Tab" : null;
   if (!name) return [];
   return [
     { t: "key", name, down: true },
@@ -212,7 +215,7 @@ export function createLiveView(deps: LiveDeps): LiveHandle {
   };
   const onKey = (e: KeyboardEvent): void => {
     if (!control && !expected) return;
-    const out = keyMessages(e);
+    const out = keyMessages(e, deps.tab);
     if (out.length === 0) return;
     e.preventDefault();
     e.stopPropagation();

@@ -12,6 +12,9 @@ import { queueHeldNote } from "../held-notes.ts";
 import { ensureExtra } from "./extra/schema.ts";
 import { ASKED_ELSEWHERE_CODE } from "../../../lib/asked-elsewhere.ts";
 import { safeReason } from "../../../lib/engine-said.ts";
+import { inQuotes, startOf } from "../../../lib/in-quotes.ts";
+import { cutHidden } from "../../../lib/visible-text.ts";
+import { quote } from "../../../agent/src/transcript/rollover.ts";
 
 type Obj = Record<string, unknown>;
 export interface RoutineRunEvent {
@@ -46,17 +49,20 @@ export function instructionIn(note: string): string {
   return at < 0 ? "" : note.slice(at + mark.length);
 }
 
+/** The most characters of a name or a title in the two notes below. */
+const NAME = 200;
+
 /** What the agent is told when its routine is due: what to do, and that nobody is waiting in the chat for an answer to a question. */
 export function routineNote(r: { title: string; prompt: string }): string {
-  return `Your routine "${r.title}" is due now. Do what it says and post the result here. Nobody asked this in the chat; ${ITS_OWN}${r.prompt}`;
+  return `Your routine ${inQuotes(r.title, NAME)} is due now. Do what it says and post the result here. Nobody asked this in the chat; ${ITS_OWN}${r.prompt}`;
 }
 
-/** What a watcher's agent is told: the new message that woke it, who wrote it, and the routine's instructions for it. It answers in that thread, once. */
+/** What a watcher's agent is told: the new message that woke it, who wrote it, and the routine's instructions for it. It answers in that thread, once. Anybody may have written the message, so every line of it is marked as quoted. */
 export function watcherNote(
   r: { title: string; prompt: string },
   m: { who: string; body: string; where: string },
 ): string {
-  return `Your watcher "${r.title}" was woken by a new message in ${m.where} from ${m.who}:\n"""\n${m.body.slice(0, 4000)}\n"""\nDo what the watcher says for this message and ${FOR_THIS}${r.prompt}`;
+  return `Your watcher ${inQuotes(r.title, NAME)} was woken by a new message in ${inQuotes(m.where, NAME)} from ${inQuotes(m.who, NAME)}:\n${quote(startOf(cutHidden(m.body), 4000))}\nDo what the watcher says for this message and ${FOR_THIS}${r.prompt}`;
 }
 
 /** The routine's chat: the channel it posts to, else one chat with the agent for this routine, made once and kept. */

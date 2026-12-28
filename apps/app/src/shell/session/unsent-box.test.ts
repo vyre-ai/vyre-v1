@@ -1,9 +1,10 @@
 // Words still on their way are one person's: nobody else who uses this device sees or sends them, and signing out empties them.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { doom, doomed, keep, keepIn, resend, spare, takeOld } from "../../../../../ui/src/v2/outbox.ts";
+import { deliver, doom, doomed, keep, keepIn, pending, resend, spare, takeOld } from "../../../../../ui/src/v2/outbox.ts";
 import { clearStored, writeStored } from "./stored.ts";
 import { unsentBox, waitingDeletes } from "./unsent-box.ts";
+import { keepDraftsIn, keptWords } from "../../../../../ui/src/v2/kept-words.ts";
 
 const device = () => {
   const m = new Map<string, string>();
@@ -82,4 +83,77 @@ test("the deletes that wait for Undo are read for sign-out, for this person only
   unsentBox(store, "spc", "per_a")?.setItem("vyre.deleting", JSON.stringify([{ me: "per_a", thread: "t1", id: "m1" }, { me: "per_a", text: "words" }]));
   assert.deepEqual(waitingDeletes(store, "spc", "per_a"), [{ threadId: "t1", messageId: "m1" }]);
   assert.deepEqual(waitingDeletes(store, "spc", "per_b"), []);
+});
+
+test("a chat window shows only the signed-in person's words on their way", () => {
+  const d = device();
+  keepIn(unsentBox(d, "spc_1", "usr_a"));
+  keep({ key: "a1", me: "usr_a", thread: "thr_1", text: "Ana's message", at: 1000, offline: true });
+  assert.deepEqual(pending("thr_1", "usr_a").map((e) => e.text), ["Ana's message"]);
+  assert.deepEqual(pending("thr_1", "usr_b"), []);
+  keepIn(null);
+});
+
+test("a send that fails after a sign-out writes nothing back", async () => {
+  const d = device();
+  writeStored({ baseUrl: "http://s", token: "t", personId: "usr_a", marker: "m", def: { spaceId: "spc_1", name: "A" } as never }, d);
+  keepIn(unsentBox(d, "spc_1", "usr_a"));
+  let release = (): void => undefined;
+  const gate = new Promise<void>((r) => (release = r));
+  const one = deliver(
+    { key: "d1", me: "usr_a", thread: "thr_1", text: "Call them", at: 1000 },
+    async () => {
+      await gate;
+      throw Object.assign(new Error("no line"), { code: "network" });
+    },
+    { line: true },
+  );
+  clearStored(d);
+  keepIn(unsentBox(d, "spc_1", "usr_b"));
+  release();
+  await assert.rejects(one);
+  assert.equal(words(d), false);
+  assert.deepEqual(pending("thr_1", "usr_b"), []);
+  keepIn(null);
+});
+
+test("a draft write after a sign-out does not bring old words back or delete the next person's draft", () => {
+  const d = device();
+  writeStored({ baseUrl: "http://s", token: "t", personId: "usr_a", marker: "m", def: { spaceId: "spc_1", name: "A" } as never }, d);
+  keepDraftsIn(unsentBox(d, "spc_1", "usr_a", "drafts"));
+  const a = keptWords("phone");
+  a.set("thr_1", "A secret");
+  a.delete("thr_1");
+  clearStored(d);
+  keepDraftsIn(unsentBox(d, "spc_1", "usr_b", "drafts"));
+  const b = keptWords("phone");
+  b.set("thr_1", "B draft");
+  // the failed send of A lands late and writes its words back through the map it kept
+  a.set("thr_1", "A secret");
+  a.delete("thr_1");
+  // a reload for B still finds B's draft
+  keepDraftsIn(unsentBox(d, "spc_1", "usr_b", "drafts"));
+  assert.equal(keptWords("phone").get("thr_1"), "B draft");
+  keepDraftsIn(null);
+});
+
+test("a retry that fails after a sign-out writes nothing back", async () => {
+  const d = device();
+  writeStored({ baseUrl: "http://s", token: "t", personId: "usr_a", marker: "m", def: { spaceId: "spc_1", name: "A" } as never }, d);
+  keepIn(unsentBox(d, "spc_1", "usr_a"));
+  keep({ key: "r1", me: "usr_a", thread: "thr_1", text: "Call them", at: 1000, offline: true });
+  let release = (): void => undefined;
+  const gate = new Promise<void>((r) => (release = r));
+  const going = resend("usr_a", 2000, async () => {
+    await gate;
+    throw Object.assign(new Error("no line"), { code: "network" });
+  });
+  clearStored(d);
+  keepIn(unsentBox(d, "spc_1", "usr_b"));
+  release();
+  await going;
+  assert.equal(words(d), false);
+  assert.deepEqual(pending("thr_1", "usr_b"), []);
+  assert.deepEqual(pending("thr_1", "usr_a"), []);
+  keepIn(null);
 });

@@ -13,6 +13,7 @@ import type { FetchFn } from "../host/src/platform/probes.ts";
 import { loadConfig } from "../host/src/daemon/config.ts";
 import { CODE_ROOT, startDaemon } from "../host/src/daemon/daemon.ts";
 import type { Daemon } from "../host/src/daemon/daemon.ts";
+import { API_KEY } from "./support/eco-live.ts";
 
 const caddyFetch: FetchFn = () =>
   Promise.resolve({
@@ -191,7 +192,7 @@ test("profile live: private only in Olivia's own chats, public everywhere, share
       idempotencyKey: "pl-shared",
       providerKey: "anthropic",
       connection: "api_key",
-      apiKey: KEY,
+      apiKey: API_KEY,
       scope: "shared",
       folderId: folder.folder.id,
     });

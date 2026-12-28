@@ -1,4 +1,4 @@
-// The list of a project's chats has no message box. A new chat that cannot start there still says why, on the screen.
+// A new chat that cannot start from a project's list of chats still says why, on the screen.
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";

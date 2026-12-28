@@ -5,8 +5,10 @@ import { atWork, helperLook, leftRunning } from "./at-work.ts";
 import { moveButton, workBody, type WorkRun } from "./dock.ts";
 import { AWAY_WORD, doneLine, hasWorking, rowsOfTruth } from "./work-truth.ts";
 import { liveLine, rowsView, saying, type RowLook, type WorkRow } from "./rows.ts";
-import { face, iconButton, type RoomState } from "./view.ts";
+import { instrumentPage, instrumentTiles } from "./instruments.ts";
+import { face, firstName, iconButton, type RoomState } from "./view.ts";
 import { h, type VNode } from "./vnode.ts";
+import { planOf, stepWords, type PlanView } from "./work-plan.ts";
 
 const thread = (s: RoomState): string => s.view?.thread.id ?? "";
 
@@ -57,7 +59,7 @@ const helpers = (s: RoomState): WorkRow[] =>
   });
 
 /** A helper's own face. It is not one of the company's agents, so it is named for what it is. */
-const helperFace = (r: WorkRow): VNode => h("span", { cls: "face", draw: { kind: "face", id: helperLook(r.id, r.agentId), size: 24, name: "Helper" }, attrs: { title: "Helper" } });
+const helperFace = (r: WorkRow): VNode => h("span", { cls: "face", draw: { kind: "face", id: helperLook(r.id, r.agentId), size: 28, name: "Helper" }, attrs: { title: "Helper" } });
 
 /** The helper's own chat, only when the log says it has one this person may open. */
 const chatOf = (s: RoomState): ((id: string) => string | undefined) => {
@@ -100,7 +102,7 @@ function parts(s: RoomState): { runs: WorkRun[]; rows: WorkRow[]; look: RowLook 
       if (found) return moveButton(found);
       return stops.has(r.id) ? h("button", { cls: "wk-stop", act: "bg-stop", data: { id: r.id }, attrs: { type: "button", "aria-label": `Stop what ${r.name} left running` } }, "Stop") : null;
     },
-    face: (r) => runFor(r)?.face ?? (r.kind === "helper" ? helperFace(r) : face(s, r.agentId, 22, r.state === "needs_you" ? "needs" : "thinking")),
+    face: (r) => runFor(r)?.face ?? (r.kind === "helper" ? helperFace(r) : face(s, r.agentId, 28, r.state === "needs_you" ? "needs" : "thinking")),
     body: (r) => {
       const found = runFor(r);
       // the job a helper was given, when the row shows the step it is on instead
@@ -144,21 +146,73 @@ export function underChat(s: RoomState): VNode | null {
   return h("div", { cls: "wr", data: { key: "wr" } }, away, lead ? liveLine(lead, look) : null, end, list);
 }
 
+const going = (rows: WorkRow[]): boolean => rows.some((r) => r.state === "working" || r.state === "waiting" || r.state === "needs_you");
+
+/** "Step 1 of 4, find the cause". A word written in capitals keeps them. */
+const stepOf = (p: PlanView): string => {
+  const text = p.steps[p.at - 1]?.text ?? "";
+  const said = /^[A-Z][a-z ]/.test(text) ? text[0]!.toLowerCase() + text.slice(1) : text;
+  return `Step ${p.at} of ${p.total}` + (said ? ", " + said : "");
+};
+
+/** How much of the step it is on stands filled, in the bars (beside.css) and the ring. */
+const PART = 0.45;
+
+/** How far the plan is, as a ring around the side's button, while somebody is at it. */
+export function sideRing(s: RoomState, button: VNode): VNode {
+  const plan = planOf(s.work);
+  if (!s.view || !plan || !going(parts(s).rows)) return button;
+  const circle = (cls: string, more: Record<string, string> = {}): VNode => h("circle", { svg: true, cls, attrs: { cx: "18", cy: "18", r: "16", fill: "none", pathLength: "100", ...more } });
+  const ring = h("svg", { svg: true, cls: "wr-ring", attrs: { viewBox: "0 0 36 36", "aria-hidden": "true" } }, circle("wr-ring-of"), circle("wr-ring-done", { "stroke-dasharray": `${Math.round(((plan.done + (plan.steps[plan.at - 1]?.state === "open" ? PART : 0)) / plan.total) * 100)} 100` }));
+  return h("span", { cls: "wr-ringed", data: { key: "wr-ringed" } }, button, ring);
+}
+
+const bars = (p: PlanView): VNode =>
+  h(
+    "div",
+    { cls: "wr-bars", data: { key: "wr-bars" }, attrs: { role: "img", "aria-label": `${p.done} of ${p.total} steps done` } },
+    // the step it is on stands part filled, as long as it is not done itself
+    p.steps.map((step, i) => h("i", { cls: "wr-bar " + step.state + (i === p.at - 1 && step.state === "open" ? " now" : "") })),
+  );
+
+const planPage = (p: PlanView, rows: WorkRow[]): VNode => {
+  const words = stepWords(p, (id) => rows.find((r) => r.kind === "agent" && r.agentId === id)?.state);
+  return h(
+    "div",
+    { cls: "in-page", data: { key: "in-page:plan" } },
+    h("header", { cls: "in-head" }, h("button", { cls: "in-back", act: "instrument-back", attrs: { type: "button", "aria-label": "Back" } }, "\u2039"), h("h2", null, "Plan")),
+    h("ol", { cls: "wr-steps" }, p.steps.map((step, i) => h("li", { cls: step.state }, h("span", null, step.text), h("small", null, words[i]!)))),
+  );
+};
+
 export function sidePanel(s: RoomState): VNode | null {
   if (!sideOpen(s)) return null;
   const { runs, rows, look } = parts(s);
   // the one who leads is the heading; everyone else stands under it
+  // the one who leads is the heading; everyone else stands under it
   const lead = leading(s, runs, rows);
-  const rest = rows.filter((r) => r !== lead);
-  const list = rowsView(rest, look);
+  const list = rowsView(rows.filter((r) => r !== lead), look);
   // the side always says when the server can not be reached, even with no row to show
   const away = awayNote(s, rows, true);
   const end = endLine(s);
-  const empty = !away && !end && !list && !lead ? h("p", { cls: "wr-none" }, "Nothing is running in this chat.") : null;
+  const read = s.work;
+  const plan = planOf(read);
+  const title = lead ? (s.workAway ? lead.name + ": not known" : saying(lead)) : !s.workAway && going(rows) ? "Still working" : "Work in this chat";
+  const front = lead?.agentId ?? read?.top?.agentId ?? s.view?.thread.lead ?? "";
+  const page = s.workPage === "plan" ? plan && planPage(plan, rows) : s.workPage ? instrumentPage(s.workPage, read?.numbers, (id) => firstName(s, id), s.now ?? 0, front) : null;
+  const empty = !away && !end && !list && !lead && !read ? h("p", { cls: "wr-none" }, "Nothing is running in this chat.") : null;
   return h(
     "aside",
     { cls: "wk-panel wr-side", data: { key: "wr-side:" + thread(s) }, attrs: { "aria-label": "Work in this chat" } },
-    h("header", { cls: "wk-head" + (lead ? " wr-head" : "") }, lead ? [face(s, lead.agentId, 40, lead.state === "needs_you" ? "needs" : "thinking"), h("h2", { cls: "wr-title" }, s.workAway ? lead.name + ": not known" : saying(lead))] : h("b", null, "Work in this chat"), h("span", { cls: "wk-gap" }), iconButton("work-close", "Close", "close")),
-    h("div", { cls: "wk-body" }, away, end, list, empty),
+    h(
+      "header",
+      { cls: "wk-head" + (lead ? " wr-head" : "") },
+      lead ? face(s, lead.agentId, 40, lead.state === "needs_you" ? "needs" : "thinking") : null,
+      h("div", { cls: "wr-heading" }, lead ? h("h2", { cls: "wr-title" }, title) : h("b", null, title), plan ? h("small", null, stepOf(plan)) : null),
+      h("span", { cls: "wk-gap" }),
+      plan && !page ? h("button", { cls: "wr-act", act: "work-plan", attrs: { type: "button" } }, "Plan") : null,
+      iconButton("work-close", "Close", "close"),
+    ),
+    h("div", { cls: "wk-body" }, page ?? [away, end, plan ? bars(plan) : null, list ?? empty, instrumentTiles(read?.numbers, front)]),
   );
 }

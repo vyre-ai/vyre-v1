@@ -73,6 +73,8 @@ export async function makeSpaceBrowserNetwork(http: DockerHttp, name: string): P
 export const browserNetworkOf = (name: string | undefined): string =>
   name === undefined || name === "vyre-sbrowser" ? BROWSER_NETWORK : `${name}net`;
 const MAX_ARG = 125_000;
+/** How much of a page's file goes in one call, leaving room for the rest of it. */
+const PIECE = 100_000;
 
 // ---- the open line to browserd (lane r42-computer, 19 Nov 2026) ----
 // One `docker exec` plus a new Node process for `ctl` cost 131 ms before a call did anything (box C, Bengaluru; perf/computer/measure-browser.ts). With `channel` on, the adapter asks `ctl channel`
@@ -932,6 +934,20 @@ export function createDockerSpaceBrowser(o: DockerSpaceBrowserOptions): SpaceBro
         ...(a.seenFrom !== undefined ? { seenFrom: a.seenFrom } : {}),
         ...(a.agent ? { agentName: a.agent.name, ...(a.agent.faceSvg ? { faceSvg: a.agent.faceSvg } : {}) } : {}),
       });
+    },
+    async pageTool(a) {
+      let opening: { upload: string; entry: string } | undefined;
+      if (a.files !== undefined && a.entry !== undefined) {
+        const upload = crypto.randomUUID();
+        for (const [name, data] of Object.entries(a.files))
+          for (let at = 0; at === 0 || at < data.length; at += PIECE)
+            await call("pagePut", { key: a.key, upload, name, data: data.slice(at, at + PIECE) });
+        opening = { upload, entry: a.entry };
+      }
+      return call("page", { key: a.key, tool: a.tool, args: a.args, timeoutMs: a.timeoutMs, ...opening });
+    },
+    async pageEnd(key) {
+      await call("pageEnd", { key });
     },
     async pointer(profileId) {
       const r = await call("pointer", { profileId });

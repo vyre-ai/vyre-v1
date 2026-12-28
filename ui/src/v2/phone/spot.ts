@@ -13,6 +13,8 @@ interface Spot {
   /** what was read back to, and what has slid out of the chat as read since */
   older: Msg[];
   last: Msg[];
+  /** the old chat's shape when last drawn, so a partial or restored one is positioned again */
+  lastOld: string;
   state: "wanted" | "seeking" | "ready" | "shown" | "done";
 }
 
@@ -23,6 +25,16 @@ export interface PhoneSpotDeps {
 }
 
 const idOf = (m: Msg): string => ("id" in m ? (m.id ?? "") : "");
+
+/** Enough of the old chat's shape to know when it was replaced by a longer or shorter copy. */
+const oldShape = (messages: Msg[]): string =>
+  messages
+    .flatMap((m) =>
+      m.k === "old"
+        ? [m.t.length + ":" + m.old.turns.map((t) => (t.id ?? "") + "/" + t.text.length + "/" + t.did.length).join(",")]
+        : [],
+    )
+    .join("|");
 
 export function createPhoneSpot(d: PhoneSpotDeps) {
   let spot: Spot | null = null;
@@ -36,7 +48,7 @@ export function createPhoneSpot(d: PhoneSpotDeps) {
 
   async function seek(s: Spot, before: number | undefined, now: Msg[]): Promise<void> {
     s.state = "seeking";
-    const holds = (): boolean => [...s.older, ...now].some((m) => idOf(m) === s.at);
+    const holds = (): boolean => s.at.startsWith("old:") || [...s.older, ...now].some((m) => idOf(m) === s.at);
     while (spot === s && before !== undefined && !holds()) {
       // older messages that can not be read leave the chat as it was, at its end
       const page = await (d.ctx().data.get("phone.older", { thread: s.thread, before }) as Promise<{ messages: Msg[]; before: number | null }>).catch(() => null);
@@ -51,10 +63,18 @@ export function createPhoneSpot(d: PhoneSpotDeps) {
   }
 
   return {
+    /** The words sit in an old chat, which draws as one section: open all of it so nothing is folded away. */
+    oldOpen(): boolean {
+      return !!spot?.at.startsWith("old:");
+    },
+    /** A spot in an old chat still placing its message keeps the chat from following its end, so restoring the old chat does not jump to the bottom. */
+    holding(thread: string): boolean {
+      return !!spot && spot.thread === thread && spot.at.startsWith("old:") && spot.state !== "done";
+    },
     /** Something was opened from here. */
     from(t: SurfaceTarget): void {
       drop();
-      if (t.kind === "chat" && t.id && t.at) spot = { thread: t.id, at: t.at, q: t.find ?? "", older: [], last: [], state: "wanted" };
+      if (t.kind === "chat" && t.id && t.at) spot = { thread: t.id, at: t.at, q: t.find ?? "", older: [], last: [], lastOld: "", state: "wanted" };
     },
     /** The chat as it is to be drawn: what was read, with what was read back to in front. */
     whole(read: Thread): Thread {
@@ -63,6 +83,13 @@ export function createPhoneSpot(d: PhoneSpotDeps) {
       const first = read.messages.findIndex((m) => idOf(m));
       const was = s.last.findIndex((m) => first >= 0 && idOf(m) === idOf(read.messages[first]!));
       if (was > first) s.older = [...s.older, ...s.last.slice(0, was - first)];
+      const shape = oldShape(read.messages);
+      if (s.state === "shown" && s.at.startsWith("old:") && shape !== s.lastOld) {
+        off?.();
+        off = undefined;
+        s.state = "ready";
+      }
+      s.lastOld = shape;
       s.last = read.messages;
       if (s.state === "wanted") void seek(s, read.older, read.messages);
       const here = new Set(read.messages.map(idOf));
@@ -75,7 +102,7 @@ export function createPhoneSpot(d: PhoneSpotDeps) {
       if (!s) return;
       if (s.thread !== thread) return s.state === "wanted" ? undefined : drop();
       if (s.state !== "ready" && s.state !== "shown") return;
-      const message = d.el.querySelector<HTMLElement>(`[data-mk="${CSS.escape(s.at)}"]`);
+      const message = d.el.querySelector<HTMLElement>(s.at.startsWith("old:") ? `.ms-old [data-old-mk="${CSS.escape(s.at.slice(4))}"]` : `[data-mk="${CSS.escape(s.at)}"]`);
       if (!message) return;
       const range = marks.spot(message, s.q);
       if (s.state === "shown") return;

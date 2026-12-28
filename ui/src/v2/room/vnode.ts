@@ -120,7 +120,8 @@ export function materialize(doc: Document, n: VNode | string, draw?: (el: HTMLEl
     else setAttr(el, k, v);
   }
   for (const [k, v] of Object.entries(n.vars ?? {})) {
-    const c = safeColor(v);
+    // a colour, or a share of a whole for a bar (instruments.ts)
+    const c = /^(100|[1-9]?\d)%$/.test(v) ? v : safeColor(v);
     if (/^--[a-z][a-z0-9-]*$/.test(k) && c) (el as HTMLElement).style.setProperty(k, c);
   }
   for (const [k, v] of Object.entries(n.data ?? {})) if (NAME.test(k)) el.setAttribute("data-" + k, v);

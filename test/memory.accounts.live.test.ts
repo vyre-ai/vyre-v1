@@ -13,6 +13,7 @@ import type { FetchFn } from "../host/src/platform/probes.ts";
 import { loadConfig } from "../host/src/daemon/config.ts";
 import { CODE_ROOT, startDaemon } from "../host/src/daemon/daemon.ts";
 import type { Daemon } from "../host/src/daemon/daemon.ts";
+import { API_KEY } from "./support/eco-live.ts";
 
 const caddyFetch: FetchFn = () =>
   Promise.resolve({
@@ -173,7 +174,7 @@ async function sharedKeys(d: Daemon, names: string[]): Promise<Record<string, st
       idempotencyKey: `ac-${n}`,
       providerKey: "anthropic",
       connection: "api_key",
-      apiKey: `${KEY}${n}`,
+      apiKey: `${API_KEY}${n}`,
       name: `Team ${n}`,
       scope: "shared",
       folderId: folder.data.folder.id,

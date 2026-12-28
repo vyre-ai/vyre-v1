@@ -14,6 +14,7 @@ export type Queries = {
   /** Whether this person may give a key to the whole company. */
   "settings.may-share": { in: void; out: { mayShare: boolean; spaceKeyId: string } };
   "sys.may-share": { in: void; out: { mayShare: boolean; spaceKeyId: string } };
+  "sys.talk": { in: void; out: { provider: string; source: string; spaceOn: boolean; mayManage: boolean } };
 };
 
 /** What the person did. Each is also told to the shell as onAction, with the same payload. */

@@ -8,6 +8,8 @@ import type { SurfaceCtx } from "../surface.ts";
 import { createAccess } from "./access.ts";
 import { createConnects } from "./connect.ts";
 import { createNeeds } from "./needs.ts";
+import { createSignins } from "./signin.ts";
+import { createTalkKeys } from "./talk-key.ts";
 
 export interface Asks {
   read(v: Pick<ThreadView, "messages"> | null): void;
@@ -15,6 +17,10 @@ export interface Asks {
   answer(thread: string, ask: Extract<Message, { k: "ask" }>, yes: boolean): Promise<string | null>;
   /** A press on a choice of a question (`key`), or on its Answer button. Returns like `answer`. */
   question(thread: string, ask: Extract<Message, { k: "ask" }>, key?: string): Promise<string | null>;
+  /** Opens the place to sign in for a sign-in card; `ended` runs once Done went through. */
+  signin(thread: string, ask: Extract<Message, { k: "ask" }>, ended: () => void): void;
+  /** Opens the live browser a line shows. */
+  watch(thread: string, agentId: string): void;
   stop(): void;
 }
 
@@ -28,6 +34,8 @@ export function createAsks(ctx: SurfaceCtx, state: CardState, agentName: (id: st
   const needs = createNeeds(ctx, state, agentName, repaint, alive);
   const connects = createConnects(ctx, state, (id) => state.people.get(id)?.name ?? "somebody", repaint, alive);
   const access = createAccess(ctx, state, repaint, alive);
+  const signins = createSignins(ctx, state, repaint, alive);
+  const voices = createTalkKeys(ctx, state, repaint, alive);
   /** One press at a time for a card: a second one while the first is away does nothing. */
   const once = async (id: string, run: () => Promise<string | null>): Promise<string | null> => {
     if (busy.has(id)) return null;
@@ -54,9 +62,10 @@ export function createAsks(ctx: SurfaceCtx, state: CardState, agentName: (id: st
   return {
     read(v) {
       for (const m of v?.messages ?? []) {
+        if (m.k === "ask" || m.k === "line") signins.read(m);
         if (m.k !== "ask" || !m.task || following.has(m.task)) continue;
-        if (m.need || m.connect || m.access) {
-          (m.need ? needs : m.connect ? connects : access).read(m);
+        if (m.need || m.connect || m.access || m.voice) {
+          (m.need ? needs : m.connect ? connects : m.voice ? voices : access).read(m);
           continue;
         }
         const task = m.task;
@@ -103,8 +112,11 @@ export function createAsks(ctx: SurfaceCtx, state: CardState, agentName: (id: st
         });
       }
     },
+    signin: (thread, ask, ended) => signins.open(thread, ask, ended),
+    watch: (thread, agentId) => signins.watch(thread, agentId),
     async question(thread, ask, key) {
       const { id, q } = ask;
+      if (ask.voice) return once(id, () => voices.give(ask));
       if (ask.need || ask.connect) return once(id, () => (ask.need ? needs : connects).pick(ask, key));
       if (!q || busy.has(id)) return null;
       if (key !== undefined && q.mode === "multi") {
@@ -126,6 +138,7 @@ export function createAsks(ctx: SurfaceCtx, state: CardState, agentName: (id: st
     },
     async answer(thread, ask, yes) {
       const { id, task } = ask;
+      if (ask.voice) return once(id, () => voices.give(ask));
       if (ask.need || ask.connect || ask.access) return once(id, () => (ask.need ? needs : ask.connect ? connects : access).answer(ask, yes));
       // one answer at a time: a second press while the first is away does nothing
       if (busy.has(id)) return null;
@@ -180,6 +193,8 @@ export function createAsks(ctx: SurfaceCtx, state: CardState, agentName: (id: st
       needs.stop();
       connects.stop();
       access.stop();
+      signins.stop();
+      voices.stop();
     },
   };
 }

@@ -1594,6 +1594,8 @@ export function createClient(transport: Transport) {
       digest: call("home.digest", 1),
       dismiss_checklist: call("home.dismiss_checklist", 1),
       mark_digest_seen: call("home.mark_digest_seen", 1),
+      opened: call("home.opened", 1),
+      page: call("home.page", 1),
       routines_today: call("home.routines_today", 1),
       undo_item: call("home.undo_item", 1),
       write_digest: call("home.write_digest", 1),

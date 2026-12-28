@@ -7,6 +7,7 @@ import { repliesLine } from '../room/replies.ts';
 import { DRAFT_LINE, draftStrip, startAllows } from '../start.ts';
 import type { Drafts } from '../start.ts';
 import { said, unsent } from '../outbox.ts';
+import { WAITING_LINE } from '../send-why.ts';
 import { whoName } from "../../../../lib/who.ts";
 import { COPY_ICON } from '../copy-context.ts';
 import { esc } from '../esc.ts';
@@ -68,7 +69,7 @@ export const top = (title: string, small: string, right: string, press: { goal?:
   return `<div class="at-top"><button class="rbtn vg vg-btn" data-a="back" aria-label="Back" title="Back">${I.back}</button><${tag} class="cap vg vg-cap${act}>${sub ? `<small>${E(sub)}</small>` : ''}<span class="cap-t">${E(title)}</span>${press.goal ? I.chev : ''}</${tag}>${right}</div>`;
 };
 
-export function viewThreads(t: Threads, doneOpen: boolean, asks: (row: ThreadRow) => string, p: People = NOBODY): string {
+export function viewThreads(t: Threads, doneOpen: boolean, asks: (row: ThreadRow) => string, p: People = NOBODY, draft = ''): string {
   const need = t.threads.filter((x) => x.st === 'needsYou');
   const act = t.threads.filter((x) => x.st !== 'needsYou' && x.st !== 'done');
   const done = t.threads.filter((x) => x.st === 'done');
@@ -77,7 +78,7 @@ export function viewThreads(t: Threads, doneOpen: boolean, asks: (row: ThreadRow
   const dn = done.length
     ? `<button class="row2 th dn" data-a="done" aria-expanded="${doneOpen}"><span class="r2t"><b>Done</b></span><span class="r2r">${done.length}</span>${I.chev}</button>${doneOpen ? done.map(row).join('') : ''}`
     : '';
-  return `<div class="sc"><div class="edge"></div><div class="at pg"><div class="tl3">${t.missing ? '<p class="wempty">This project was not found.</p>' : ''}${need.map(row).join('')}${act.map(row).join('')}${dn}${t.more ? '<p class="wempty">Only the newest chats are listed here.</p>' : ''}</div></div>${top(t.project.n, '', t.missing ? '' : `<button class="rbtn vg vg-btn" data-a="newthread" data-id="${E(t.project.id)}" aria-label="New thread" title="New thread">${I.plus}</button>`, t.missing || !t.goal ? {} : { goal: t.goal })}</div>`;
+  return `<div class="sc"><div class="edge"></div><div class="at pg"><div class="tl3">${t.missing ? '<p class="wempty">This project was not found.</p>' : ''}${need.map(row).join('')}${act.map(row).join('')}${dn}${t.more ? '<p class="wempty">Only the newest chats are listed here.</p>' : ''}</div></div>${top(t.project.n, '', t.missing ? '' : `<button class="rbtn vg vg-btn" data-a="newthread" data-id="${E(t.project.id)}" aria-label="New thread" title="New thread">${I.plus}</button>`, t.missing || !t.goal ? {} : { goal: t.goal })}${t.missing ? '' : `<div class="cm-dock">${composer('Message the team', draft)}</div>`}</div>`;
 }
 
 /** Start of a goal that is still a draft. */
@@ -209,7 +210,7 @@ export function viewThread(t: Thread, open: Record<string, boolean>, draft: stri
   // words this person wrote that the server does not have yet
   const going = unsent(t.thread.id, p.me)
     .filter((e) => said({ messages: t.messages.map((m) => (m.k === 'm' ? { k: m.k, by: m.by, text: m.t } : m)) }, p.me, e.text) <= (e.had ?? 0))
-    .map((e) => `<div class="ms me"><div class="ms-t">${E(e.text)}</div><div class="ms-m" role="status">Sending\u2026</div></div>`)
+    .map((e) => `<div class="ms me"><div class="ms-t">${E(e.text)}</div><div class="ms-m" role="status">${e.offline ? WAITING_LINE : 'Sending\u2026'}</div></div>`)
     .join('');
   const pick = optionsIn(t.messages, going !== '');
   const pinned = a ? `<button class="pca pin" data-a="ask" data-id="${E(a.id)}" data-job="${E(t.project.id)}">${a.urgent ? '<em class="urg">Urgent</em> ' : ''}${E(a.q)}${a.urgent ? ` <span class="urg-w">${E(a.urgent.charAt(0).toUpperCase() + a.urgent.slice(1))}</span>` : ''}</button>` : '';

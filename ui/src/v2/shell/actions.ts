@@ -285,14 +285,25 @@ export function installActions(app: App): Actions {
     S.screen = 0;
     await app.load();
   };
-  /** A chat as a row of search, with when it last moved. */
+  /** Under the title: who the chat is with, when the title does not say it, and when it last moved. */
+  const chatSub = (c: { title: string; at: number; with?: { name: string } }): string => [c.with && c.with.name !== c.title ? c.with.name : "", dayOf(c.at, app.ctx.now())].filter(Boolean).join(" \u00b7 ");
+  /** A chat as a row of search. */
   const chatHits = (q: string): Hit[] =>
-    namedChats(S.pal?.chats ?? [], S.pal?.people ?? {}, q).map((c): Hit => ({ kind: "place", id: c.id, title: c.title, sub: dayOf(c.at, app.ctx.now()), icon: "room", open: { kind: "chat", id: c.id, mainOf: c.mainOf } }));
+    namedChats(S.pal?.chats ?? [], S.pal?.people ?? {}, q).map((c): Hit => ({ kind: "place", id: c.id, title: c.title, sub: chatSub(c), ...(c.with ? { agent: c.with } : {}), icon: "room", open: { kind: "chat", id: c.id, mainOf: c.mainOf } }));
   /** Every line of "Chats": the chats, and under an agent's chat the talk before the one of now. */
   const lineHits = (q: string): Hit[] =>
-    chatLines(S.pal?.chats ?? [], S.pal?.people ?? {}, q).map((c): Hit => ({ kind: "place", id: c.id, title: c.title, sub: dayOf(c.at, app.ctx.now()), icon: "room", ...(c.from ? { before: true } : {}), open: { kind: "chat", id: c.id, mainOf: c.mainOf, at: c.from } }));
+    chatLines(S.pal?.chats ?? [], S.pal?.people ?? {}, q).map((c): Hit => ({ kind: "place", id: c.id, title: c.title, sub: chatSub(c), ...(c.with ? { agent: c.with } : {}), icon: "room", ...(c.from ? { before: true } : {}), open: { kind: "chat", id: c.id, mainOf: c.mainOf, at: c.from } }));
   const movedRows = (list: readonly OldChat[]): Hit[] =>
-    list.map((c): Hit => ({ kind: "place", id: c.id, title: c.title, sub: dayOf(c.at, app.ctx.now()), icon: "room", group: "Imported", moved: true }));
+    list.map((c): Hit => ({
+      kind: "place",
+      id: c.id,
+      title: c.title,
+      sub: c.snippet ? `Imported \u00b7 ${c.snippet}` : "Imported",
+      icon: "room",
+      group: "Imported",
+      moved: true,
+      open: { kind: "imported", id: c.id, ...(c.messageId ? { at: "old:" + c.messageId, find: S.pal?.q ?? "" } : {}) },
+    }));
   /** The moved chats of "Chats", narrowed to the words typed. */
   const oldHits = (q: string): Hit[] => movedRows((S.pal?.old ?? []).filter((c) => c.title.toLowerCase().includes(q.trim().toLowerCase())));
   /** Search. From "Chats" it lists every chat; else the latest few come first, before anything is typed. */
@@ -331,7 +342,8 @@ export function installActions(app: App): Actions {
     const got = gotRaw as HitList | null;
     const wait = got && typeof got === "object" ? (got as { reading?: unknown }).reading : 0;
     palReading = typeof wait === "number" && Number.isInteger(wait) && wait > 0 ? wait : 0;
-    const old = movedRows(moved ?? []).map((h): Hit => ({ ...h, sub: "Imported", group: undefined }));
+    const movedIds = new Set((got ?? []).filter((h) => h.moved).map((h) => h.id));
+    const old = movedRows(moved ?? []).filter((h) => !movedIds.has(h.id)).map((h): Hit => ({ ...h, group: undefined }));
     /* what is called what was typed comes first; the rest keep the server's order */
     const n = q.trim().toLowerCase();
     const named = (h: Hit): boolean => h.title.toLowerCase().startsWith(n);
@@ -401,7 +413,7 @@ export function installActions(app: App): Actions {
     } catch (e) {
       return notice(app, (e as { sentence?: string }).sentence ?? "Couldn't open the chat. Try again.");
     }
-    if (still()) app.go({ kind: "chat", id, title: h.title });
+    if (still()) app.go({ kind: "chat", id, title: h.title, ...(h.open?.at ? { at: h.open.at, ...(h.open.find ? { find: h.open.find } : {}) } : {}) });
   };
   const palPick = (h: Hit): void => {
     S.pal = null;

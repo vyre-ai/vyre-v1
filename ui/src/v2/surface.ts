@@ -79,7 +79,7 @@ export interface SurfaceCtx {
   /** Where the shell is, as an address ("" is Home, "p/<project>", "p/<project>/t/<thread>", "c/<id>", "w/<kind>[/<id>]"). Only the shell reads it; the host keeps it in the browser's address. */
   place?: string;
   /** Ask the person for a file. Host-owned: it works only on a person's gesture (a press or key that is still fresh) and rejects without one; resolves the files, or null when they cancel. */
-  pickFile?: ((o?: { accept?: string; multiple?: boolean }) => Promise<File[] | null>) | undefined;
+  pickFile?: ((o?: { accept?: string; multiple?: boolean; capture?: "environment" | "user" }) => Promise<File[] | null>) | undefined;
   /** Host-owned: a socket to a speech service, on the short-lived address talk.session gave out (never a path of this Space, which is what `data` is for). Absent: nothing can listen. */
   speechSocket?: ((url: string, protocols: string[]) => import("../Composer/talk.ts").TalkSocket) | undefined;
   /** Host-owned: open the sheet where a voice key is added; true once one is saved. Call it from a person's press. Absent where there is no such sheet. */

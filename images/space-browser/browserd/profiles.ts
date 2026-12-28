@@ -122,6 +122,8 @@ export function cpuLimit(
   return Math.max(1, total());
 }
 /** The container's process and thread cap (cgroup pids.max), or null when there is none. A headless Chromium counts about PIDS_PER_BROWSER tasks (its processes and their threads). */
+/** The browser service has no kernel clock of its own; this is its one default. */
+export const wallNow: () => number = Date.now;
 export const PIDS_PER_BROWSER = 120;
 const BASE_PIDS = 100;
 export function pidsLimit(read: (f: string) => string = (f) => readFileSync(f, "utf8")): number | null {
@@ -163,7 +165,7 @@ const QUIET_FLAGS = [
   "--metrics-recording-only",
   "--no-pings",
 ];
-const realLaunch: LaunchFn = (dir, ext, log, o) =>
+export const realLaunch: LaunchFn = (dir, ext, log, o) =>
   launchChrome(null, dir, ext, log, {
     headless: true,
     size: { width: VIEWPORT.width, height: VIEWPORT.height + BAR_PX },
@@ -341,7 +343,7 @@ export interface ProfileManager {
 }
 
 export function createProfileManager(o: ProfileManagerOptions): ProfileManager {
-  const now = o.now ?? Date.now;
+  const now = o.now ?? wallNow;
   const launch = o.launch ?? realLaunch;
   const maxRunning = o.maxRunning ?? 6;
   const idleMs = o.idleMs ?? 10 * 60_000;

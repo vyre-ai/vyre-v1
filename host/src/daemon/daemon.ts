@@ -7730,6 +7730,9 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                   const comp = loaded.moduleExports.get("computers") as
                     | {
                         bindWorkspaceStart?: (f: ((agentId: string) => Promise<void>) | null) => void;
+                        bindPageReader?: (
+                          f: (a: { agentId: string; person: string; path: string }) => Promise<{ files: Record<string, string>; entry: string }>,
+                        ) => void;
                         bindMigrationPort?: (
                           k: "ensureWorkspace",
                           f: (
@@ -7753,6 +7756,8 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                   comp.bindWorkspaceStart?.(async (agentId) => {
                     await term.boundWorkspaces?.()?.ensure(agentId);
                   });
+                  // an agent's look at its own page: the terminal module reads the folder from its workspace
+                  comp.bindPageReader?.((a) => call("terminal.page_files", a) as Promise<{ files: Record<string, string>; entry: string }>);
                   comp.bindMigrationPort?.("ensureWorkspace", async (_ctx, a) => {
                     const m = term.boundWorkspaces?.();
                     if (!m) throw new Error("This Space has no agent workspaces.");

@@ -9,6 +9,7 @@ import { cleanDeep, esc as E } from "./esc.ts";
 import type { SysLoad } from "./sys-sample.ts";
 import { clockOf } from "./clock.ts";
 import { emptySys } from "./overlay.ts";
+import { createVoice } from './voice.ts';
 import { keyShareHtml, keyWhoHtml, mayShareKey, whoUnsaid, type MayShare } from "../key-who.ts";
 const P = (d: Dyn, w = 1.6) => `<svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const I = {
@@ -43,6 +44,8 @@ export function mountSys(el: Dyn, ctx0: SurfaceCtx): Surface {
   const on = (type: string, fn: (e: Dyn) => void) => el.addEventListener(type, fn, { signal: ac.signal });
   const clock = clockOf(ctx0); const later = (fn: () => void, ms: number) => void clock.after(ms, fn);
   const still = (): boolean => stillBase() || (opts.start || []).includes("still");
+  let redraw = (): void => {};
+  const voice = createVoice(ctx.data, idem, () => redraw(), () => el.querySelector('[data-in=voicekey]'));
   const run = (D: SysLoad, may: MayShare) => {
   const { ACCTS, MORE, RUN, DEVICES, KEPT, FAILS } = D;
 /* ---------- state, kept in the module ---------- */
@@ -131,7 +134,7 @@ const viewAI = () => {
     <div class="sy-glab"><span>Add an account</span></div><div class="sy-list sy-add">
       <button class="sy-addrow" data-a="signin" data-p="claude">${I.user}<span class="sy-t"><b>Sign in with Claude</b></span><span class="sy-chev">${I.chev}</span></button>
       <button class="sy-addrow" data-a="signin" data-p="chatgpt">${I.user}<span class="sy-t"><b>Sign in with ChatGPT</b></span><span class="sy-chev">${I.chev}</span></button>
-      <button class="sy-addrow" data-a="paste">${I.key}<span class="sy-t"><b>Paste a key</b></span><span class="sy-chev">${I.chev}</span></button>${keyPane}</div></div>${sheet()}`;
+      <button class="sy-addrow" data-a="paste">${I.key}<span class="sy-t"><b>Paste a key</b></span><span class="sy-chev">${I.chev}</span></button>${keyPane}</div>${voice.html(I.key, I.chev)}</div>${sheet()}`;
 };
 const kindOf = (v: Dyn) => { v = v.trim(); if (!v) return null;
   if (/^sk-ant/.test(v)) return { n: 'Anthropic key', a: 'an', models: ['Claude Opus', 'Claude Sonnet'], used: 'Claude work when the subscriptions are full.' };
@@ -215,6 +218,7 @@ applyStart(opts);
 cur = { el, opts };
 render(el, opts);
 const O = () => opts, R = () => { cur = { el, opts: O() }; render(el, O()); };
+redraw = R;
 /** Closing the window puts the focus back on the row that opened it. */
 const shut = () => { const sh = S.ai.sheet as Dyn; if (!sh) return; S.ai.sheet = null; R(); const row = el.querySelector(`[data-a=signin][data-p=${sh.prov}]`); if (row) row.focus(); };
   /* what is wrong with the key in the field, said under it; the field keeps what was pasted */
@@ -224,6 +228,7 @@ const shut = () => { const sh = S.ai.sheet as Dyn; if (!sh) return; S.ai.sheet =
     const b = e.target.closest('[data-a]'); if (!b || !el.contains(b)) return;
     const a = b.dataset.a, id = b.dataset.id, o = O(), s = S.ai;
     if (a === 'scrim') { if (e.target === b) shut(); return; }
+    if (voice.press(a, b.dataset.v)) return;
     if (a === 'grip') return;
     if (a === 'tip') { (S.tips as Dyn)[b.dataset.k] = !(S.tips as Dyn)[b.dataset.k]; R(); }
     else if (a === 'undoRm') { if (s.rmd) { s.order.splice(Math.min((s.rmd as Dyn).i, s.order.length), 0, (s.rmd as Dyn).id); s.rmd = null; R(); } }
@@ -284,11 +289,13 @@ const shut = () => { const sh = S.ai.sheet as Dyn; if (!sh) return; S.ai.sheet =
     else if (a === 'xgo') { S.storage.xdone = true; emit(o, { type: 'export' }); R(); }
     else if (a === 'unpack') { S.storage.packed = true; R(); }
   });
-  on('input', (e: Dyn) => { if (e.target.dataset.in === 'box') S.install.name = e.target.value;
+  on('input', (e: Dyn) => { if (e.target.dataset.in === 'voicekey') voice.type(e.target.value);
+    if (e.target.dataset.in === 'box') S.install.name = e.target.value;
     if (e.target.dataset.in === 'ename') { const was = /dana/i.test(S.storage.ename); S.storage.ename = e.target.value; const now = /dana/i.test(e.target.value); if (was !== now || e.target.value.trim().length <= 3) { const p = el.scrollTop; R(); const i = el.querySelector('[data-in=ename]'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } el.scrollTop = p; } }
     if (e.target.dataset.in === 'sheetcode' && S.ai.sheet) S.ai.sheet.code = e.target.value;
     if (e.target.dataset.in === 'key') { S.ai.keyVal = e.target.value; S.ai.keyErr = ''; const f = el.querySelector('[data-found]'); if (f) f.textContent = keyMsg(S.ai.keyVal); } });
   on('keydown', (e: Dyn) => {
+    if (e.target.dataset && e.target.dataset.in === 'voicekey' && e.key === 'Enter') { voice.press('voiceadd', undefined); return; }
     if (e.target.dataset && e.target.dataset.in === 'key' && e.key === 'Enter') { const b = el.querySelector('[data-a=keyadd]'); b && b.click(); return; }
     if (e.key === 'Escape' && S.ai.sheet) { shut(); return; }
     const g = e.target.closest && e.target.closest('[data-a=grip]');
@@ -362,7 +369,7 @@ api = {
   hint: () => hint(opts),
 };
   };
-  Promise.all([ctx.data.get('sys.load').catch(() => null), ctx.data.get('sys.accounts').catch(() => null), ctx.data.get('session.space').catch(() => null), mayShareKey(ctx.data, 'sys.may-share')]).then(([load, accts, space, may]) => {
+  Promise.all([ctx.data.get('sys.load').catch(() => null), ctx.data.get('sys.accounts').catch(() => null), ctx.data.get('session.space').catch(() => null), mayShareKey(ctx.data, 'sys.may-share'), voice.load()]).then(([load, accts, space, may]) => {
     if (gone) return;
     const base = cleanDeep(load ?? emptySys()) as Dyn;
     const named = (space as { name?: unknown } | null)?.name;

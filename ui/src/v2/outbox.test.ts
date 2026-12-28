@@ -1,7 +1,7 @@
 // A message is never lost on a weak line: it is kept until the server has it, and sent again with the same key after a reload.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { deliver, keep, keepIn, keyFor, letGo, onItsWay, resend, takeOld, unsent } from "./outbox.ts";
+import { backWhy, deliver, keep, keepIn, keyFor, letGo, onItsWay, resend, takeOld, unsent } from "./outbox.ts";
 import type { Unsent } from "./outbox.ts";
 
 const disk = () => {
@@ -171,4 +171,17 @@ test("pressed words stay a press after a second failure, when only the person's 
   await send("Message Noah half a thought");
   assert.match(keyFor("usr_a", "th", "Message Noah and be quick"), /^pick_/);
   assert.doesNotMatch(keyFor("usr_a", "th", "Something of my own"), /^pick_/);
+});
+
+
+test("a refused pressed option kept on retry comes back with its note", async () => {
+  const d = disk();
+  keepIn(d);
+  const key = keyFor("usr_a", "th", "Message Noah", true);
+  keep(one({ key, text: "Message Noah", picked: "Message Noah", offline: true }));
+  const no = Object.assign(new Error("no"), { code: "permission.denied" });
+  await resend("usr_a", 2000, async () => { throw no; });
+  keepIn(d);
+  assert.deepEqual(takeOld("th", "usr_a", 2000), ["Message Noah"]);
+  assert.match(backWhy("th", "usr_a"), /access/i);
 });

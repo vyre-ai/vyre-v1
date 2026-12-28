@@ -113,7 +113,7 @@ const askOf = (a: Ask, kind?: string): AskFull => ({
     : {}),
 });
 
-const rowOf = (t: RoomThread): ThreadRow => ({ id: t.id, n: t.name, who: t.faces, ...(t.people ? { people: t.people } : {}), ...(t.lead ? { lead: t.lead } : {}), line: t.state, at: t.moved, st: t.status === 'done' ? 'done' : t.status === 'needs' ? 'needsYou' : 'active', q: t.question ?? '', asks: [], live: null, only: null });
+const rowOf = (t: RoomThread): ThreadRow => ({ id: t.id, n: t.name, who: t.faces, ...(t.people ? { people: t.people } : {}), ...(t.lead ? { lead: t.lead } : {}), ...(t.oldChat ? { oldChat: t.oldChat } : {}), line: t.state, at: t.moved, st: t.status === 'done' ? 'done' : t.status === 'needs' ? 'needsYou' : 'active', q: t.question ?? '', asks: [], live: null, only: null });
 
 const filesOf = (m: Message): { files?: { name: string; meta: string; id?: string; src?: string }[] } => {
   const files = m.k === 'm' ? (m.blocks ?? []).flatMap((b) => (b.kind === 'file' ? [{ name: b.name, meta: b.meta, ...(b.id ? { id: b.id } : {}), ...(b.src ? { src: b.src } : {}) }] : [])) : [];
@@ -299,12 +299,15 @@ export const maps: LiveMaps = {
     'room.live': get(roomMaps, 'room.live'),
     'room.hold': get(roomMaps, 'room.hold'),
     'room.need.key': get(roomMaps, 'room.need.key'),
+    'room.voice': get(roomMaps, 'room.voice'),
     'room.need.connect': get(roomMaps, 'room.need.connect'),
     'room.connect.told': get(roomMaps, 'room.connect.told'),
     'room.need.access': get(roomMaps, 'room.need.access'),
     'room.hold.text': get(roomMaps, 'room.hold.text'),
     'room.hold.key': get(roomMaps, 'room.hold.key'),
     'room.hold.bind': get(roomMaps, 'room.hold.bind'),
+    'room.signin.who': get(roomMaps, 'room.signin.who'),
+    'room.signin.term': get(roomMaps, 'room.signin.term'),
     ...absentMaps.get,
     'phone.goal': get(roomMaps, 'room.goal'),
     'phone.pause': get(roomMaps, 'room.pause'),
@@ -369,6 +372,7 @@ export const maps: LiveMaps = {
     'phone.find': { ...get(shellMaps, 'shell.search'), out: async (raw, i, also, call) => findOf(str(rec(i)['q']), (await through(get(shellMaps, 'shell.search'), raw, i, also, call)) as Hit[]) },
     'phone.chats': get(shellMaps, 'shell.chats'),
     'phone.old_chats': get(shellMaps, 'shell.old_chats'),
+    'phone.old_full': get(roomMaps, 'room.old_full'),
     'phone.people': get(shellMaps, 'shell.people'),
     // Running is the desktop board's own map
     'run.board': get(runMaps, 'run.board'),
@@ -406,6 +410,8 @@ export const maps: LiveMaps = {
     'room.key.give': act(roomMaps, 'room.key.give'),
     'room.key.no': act(roomMaps, 'room.key.no'),
     'room.connect.give': act(roomMaps, 'room.connect.give'),
+    'room.voice.mine': act(roomMaps, 'room.voice.mine'),
+    'room.voice.space': act(roomMaps, 'room.voice.space'),
     'room.connect.ask': act(roomMaps, 'room.connect.ask'),
     'room.connect.again': act(roomMaps, 'room.connect.again'),
     'room.key.folder': act(roomMaps, 'room.key.folder'),
@@ -414,6 +420,11 @@ export const maps: LiveMaps = {
     'room.turnon': roomMaps.act!['room.turnon']!,
     ...jobActs,
     'room.stop': act(roomMaps, 'room.stop'),
+    'room.signin.take': act(roomMaps, 'room.signin.take'),
+    'room.signin.give': act(roomMaps, 'room.signin.give'),
+    'room.signin.term.take': act(roomMaps, 'room.signin.term.take'),
+    'room.signin.term.give': act(roomMaps, 'room.signin.term.give'),
+    'room.signin.input': act(roomMaps, 'room.signin.input'),
     'room.viewing': act(roomMaps, 'room.viewing'),
     'room.seen': act(roomMaps, 'room.seen'),
     'room.plan.approve': roomMaps.act!['room.plan.approve']!,
@@ -456,6 +467,7 @@ export const maps: LiveMaps = {
       out: () => ({ ok: true }),
     },
   },
+  stream: { ...roomMaps.stream },
 };
 
 void threadOf;

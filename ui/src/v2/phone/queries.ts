@@ -4,6 +4,7 @@ import type { HomeSaid, HomeSayIn } from '../home-say.ts';
 import type { Made } from '../begin.ts';
 import type { PauseState } from '../pause.ts';
 import type { OldChat } from '../shell/chat-list.ts';
+import type { OldArchiveMessage } from '../room/old-words.ts';
 import type { Account, Asks, Away, CatchUp, Door, FindResult, Home, LicenseLine, Knows, Lock, Mail, Huddle, Ring, Board3, Piece, ProjectState, Settings, Spent, Thread, Threads, Usage } from './types.ts';
 
 /** What a send carries: the message, who and what, and the row's own send details. */
@@ -57,6 +58,8 @@ export interface Queries {
   'phone.find': { in: { q: string }; out: FindResult };
   /** Chats brought over from another tool and not gone on with yet. */
   'phone.old_chats': { in: Record<string, never>; out: OldChat[] | null };
+  /** The whole old chat of an imported conversation, each message keeping its import id. */
+  'phone.old_full': { in: { conversationId: string }; out: { messages: OldArchiveMessage[] } };
   /** Settings: the page of sentences and every sheet under it. */
   'phone.settings': { in: Record<string, never>; out: Settings };
   /** Whether the person is away. */

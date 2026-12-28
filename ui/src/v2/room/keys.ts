@@ -48,6 +48,11 @@ export function createKeys(d: KeyDeps): Room["key"] {
       repaint();
       return true;
     }
+    // Esc stops the work from anywhere in the chat once it has closed what was in front of it
+    if (key === "Escape" && !mods.composing && !state.menu.open && !state.chat && !state.msg?.menu && (state.view?.live ?? state.live)) {
+      if (!mods.repeat) d.stop();
+      return true;
+    }
     if (!state.menu.open) return false;
     if (key === "Escape") {
       state.menu.open = false;

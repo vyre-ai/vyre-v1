@@ -1,7 +1,7 @@
 // The rows of a session's log as one turn reads them (DESIGN-one-engine part 8): the chat as rows, the picture budget, what another person's steps and results stand as in this person's view
 // (screenFor), whose results a summary was made from, and whether a stored log can be gone on from. Pure functions of rows and the turn's input; the loop (loop.ts) owns the turn.
 import { stableJson } from "../../../lib/stuck-rule.ts";
-import { shortResult } from "../tools/short-result.ts";
+import { answeredCall } from "../tools/short-result.ts";
 import { askedNow, cap, chatOf } from "../drivers/api/messages.ts";
 import { speaker } from "../turn-engine/context.ts";
 import { attachedFiles, attachedPictures } from "../turn-engine/attached.ts";
@@ -175,12 +175,11 @@ export function chatRows(input: TurnInput, stored?: readonly LogRow[]): LogRow[]
   }
   if (input.resumed) {
     const r = input.resumed;
-    const body = typeof r.result.content === "string" ? r.result.content : JSON.stringify(r.result.content ?? null);
     out.push({
       kind: "msg",
       msg: {
         role: "user",
-        text: `(tool ${r.toolName} ${r.approved ? "was approved" : "was declined"}; ${r.result.ok ? "result" : "error"}: ${shortResult(r.toolName, body)})`,
+        text: answeredCall(r),
       },
       join: true,
       // the answer to a call a person approved carries what the call read: it is that person's, like a tool result

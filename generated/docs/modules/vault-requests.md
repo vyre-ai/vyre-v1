@@ -15,7 +15,7 @@ Requires: nothing.
 - [vault.connect_card.options](../capabilities/vault.connect_card.options.md): Where the key can be kept: Mine, the shared folders an agent can use, and those it cannot
 - [vault.connect_card.reopen](../capabilities/vault.connect_card.reopen.md): Open a card the person folded with Not now
 - [vault.connect_card.submit](../capabilities/vault.connect_card.submit.md): Try the key, connect the service and keep the key; nothing is kept unless the key works. The values are in this call only
-- [vault.letter_logins.save](../capabilities/vault.letter_logins.save.md): Save the logins written in a letter into the person's own Vault, each for its own site. Call it when they ask to save them; never copy a password yourself. What is not plain comes back as unclear, with a number: work out its site and user name from the letter and call again with login
+- [vault.letter_logins.save](../capabilities/vault.letter_logins.save.md): Save the logins in a letter in the person's own Vault; never copy a password. Unclear ones come back numbered: call again with login
 - [vault.request](../capabilities/vault.request.md): Ask for a missing key: a task for the folder's managers and the status; a manager gets an empty item at once
 - [vault.requests.cancel](../capabilities/vault.requests.cancel.md): Withdraw my own key request
 - [vault.requests.decline](../capabilities/vault.requests.decline.md): Decline a key request with a note

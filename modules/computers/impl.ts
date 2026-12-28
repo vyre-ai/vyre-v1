@@ -57,6 +57,7 @@ import "./sbrowser/migrate.ts";
 import { browserStreamInput, browserStreamOpen, browserStreamSees } from "./sbrowser/handlers.ts";
 import "./sbrowser/room.ts";
 import { bindSpaceBrowser, spaceBrowser } from "./sbrowser/port.ts";
+import { endPreviews } from "./sbrowser/preview-host.ts";
 import type { SpaceBrowser } from "./sbrowser/port.ts";
 import { createDockerSpaceBrowser, DEFAULT_BROWSER_IMAGE } from "./sbrowser/docker.ts";
 import { browserNameFor } from "./sbrowser/names.ts";
@@ -82,6 +83,7 @@ export { sleepIdle, awaken } from "./handlers/lifecycle.ts";
 export { createHomeSync } from "./handlers/home.ts";
 /** What the daemon binds for the agent workspaces: how a waiting one starts, and the workspace half of the one-time move of a computer. */
 export { bindWorkspaceStart, bindMigration, bindMigrationPort };
+export { bindPageReader } from "./sbrowser/preview-host.ts";
 /** The reader of the tar the Engine's archive call returns, for the agent workspaces (the terminal module cannot import this module, so the daemon hands it over). */
 export { readTar } from "./handlers/home-fs.ts";
 export { maskEvents, maskHar } from "./handlers/record.ts";
@@ -1119,6 +1121,8 @@ export const consumers = {
     ): Promise<void> => {
       const a = event.payload.agentId,
         t = event.payload.turnId;
+      // a page preview lasts for the turn that opened it (not a turn that only waits)
+      if (["turn.completed", "turn.failed", "turn.cancelled", "thread.closed"].includes(event.name)) await endPreviews(String(event.payload.threadId), (m, more) => ctx.log.warn(m, more));
       if (event.name === "thread.closed") {
         ensureSchema(ctx.db);
         for (const done of chatClosed(ctx.db, String(event.payload.threadId))) if (!inTurn(ctx.space, done, ctx.now())) personalChrome()?.jobDone(done);

@@ -1001,8 +1001,10 @@ test("saving the logins of a letter: the words of the person still count after t
   assert.equal(await granted(take(h, [logins], ["thr_chat"], "authority")), false, "still once after the next letter");
   const s = harness();
   await reads(s, "thr_chat", `automation:aut_0123456789abcdef0123456789abcdef:webhook:${alice.id}`);
-  await ask(s, "msg_1", [{ act: "authority", target: logins }]);
-  assert.equal(await granted(take(s, [logins], ["thr_chat"], "authority")), false, "a stranger started this chat");
+  for (const [i, target] of [logins, "letter:form:vrq_a"].entries()) {
+    await ask(s, `msg_${i}`, [{ act: "authority", target }]);
+    assert.equal(await granted(take(s, [target], ["thr_chat"], "authority")), false, `a stranger started this chat: ${target}`);
+  }
 });
 
 test("a step an agent wrote that names no receiver gets no lasting yes; a person's own step stays as it was", async () => {

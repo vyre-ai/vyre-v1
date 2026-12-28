@@ -1,6 +1,6 @@
-// Memory by place (MEMORY-RULES 1, 3, 9): the Knows tab list of what Vyre remembers in a place, what happens to memory when a message in it is deleted, and when the place is archived or deleted.
+// Memory by place (MEMORY-RULES 1, 3, 9): the Knows tab list of what Vyre remembers in a place, and what happens to memory when the place is archived or deleted. A deleted message: taken-back.ts.
 import { forgetTold } from "../told.ts";
-import { actorOf, ensure, makeAccess, orNull, raise, readFact, rowsOf, str } from "../projections.ts";
+import { actorOf, ensure, makeAccess, raise, readFact, rowsOf, str } from "../projections.ts";
 import type { Fact, MemCtx } from "../projections.ts";
 import { PLACE_KINDS, diffValue, kindOf, stateOf } from "../place.ts";
 import { trashFact } from "./lifecycle.ts";
@@ -104,63 +104,6 @@ export async function placeList(ctx: MemCtx, input: { placeKind: string; placeId
     ))
       await row(readFact(ctx, m), "space", { kind: input.placeKind, id: input.placeId });
   return { facts: rows };
-}
-
-/**
- * A message was deleted: what was derived from it goes (state source_removed, then dropped to Trash). A fact it replaced is current again. Only the person the words came from, someone who may edit
- * the memory, or an admin may do this; the chat module calls it for the person who deleted their own message.
- */
-export async function sourceRemoved(ctx: MemCtx, input: { threadId: string; messageId: string }) {
-  ensure(ctx.db);
-  const me = actorOf(ctx);
-  const access = makeAccess(ctx, { write: true });
-  const rows = rowsOf(
-    ctx.db,
-    "SELECT * FROM memory_facts WHERE msg_id = ? AND trashed_at IS NULL",
-    input.messageId,
-  ).map((r) => readFact(ctx, r));
-  let dropped = 0;
-  for (const f of rows) {
-    if (
-      !(
-        f.sourcePerson === me ||
-        access.isAdmin() ||
-        (f.layer !== "person" && (await access.can(f.layer, f.ownerRef, f.agentId, f.projectId, "edit")))
-      )
-    )
-      continue;
-    ctx.db.run("UPDATE memory_facts SET state = 'source_removed' WHERE id = ?", f.id);
-    trashFact(ctx, f, { reason: "source removed", action: "delete", source: `message:${input.messageId}` });
-    await endRequests(ctx, [f.id], "Its message was deleted");
-    dropped++;
-    // the statement it replaced was true until then: it holds again
-    if (f.replaces) {
-      const old = rowsOf(ctx.db, "SELECT status FROM memory_facts WHERE id = ?", f.replaces)[0];
-      if (old && str(old["status"]) === "closed")
-        ctx.db.run(
-          "UPDATE memory_facts SET status = 'current', valid_to = NULL, closed_at = NULL WHERE id = ?",
-          f.replaces,
-        );
-    }
-    // an open question that named it is moot, and the other side of a dispute is no longer disputed
-    for (const q of rowsOf(
-      ctx.db,
-      "SELECT * FROM memory_questions WHERE status = 'open' AND (fact_a = ? OR fact_b = ?)",
-      f.id,
-      f.id,
-    )) {
-      const other = str(q["fact_a"]) === f.id ? orNull(q["fact_b"]) : str(q["fact_a"]);
-      ctx.db.run(
-        "UPDATE memory_questions SET status = 'resolved', resolved_at = ?, resolved_by = ?, resolution = 'drop' WHERE id = ?",
-        ctx.now(),
-        me,
-        str(q["id"]),
-      );
-      if (other) ctx.db.run("UPDATE memory_facts SET state = NULL WHERE id = ? AND state = 'disputed'", other);
-    }
-  }
-  if (dropped > 0) ctx.emit("memory.removed", me, { factIds: rows.map((f) => f.id), by: me });
-  return { dropped };
 }
 
 /** The place was archived (its memory is archived with it) or deleted (its memory is deleted). Whoever may edit the place's memory, or an admin. */

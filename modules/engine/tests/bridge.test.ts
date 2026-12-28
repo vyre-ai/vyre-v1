@@ -1214,7 +1214,7 @@ test("while the agent writes, nothing rests on screen of what is closed to the p
         { type: "thinking", text: "The mail says 310k." },
         { type: "block", kind: "tool_call", payload: { id: "t1", name: "Bash" } },
         { type: "block", kind: "tool_input", payload: { id: "t1", detail: "echo 310k" } },
-        { type: "block", kind: "tool_result", payload: { id: "t1", ok: true, detail: "310 passed" } },
+        { type: "block", kind: "tool_result", payload: { id: "t1", ok: true, detail: "310k passed" } },
         { type: "text", text: "The deal is at 310k." },
         { type: "done" },
       ];
@@ -1222,7 +1222,7 @@ test("while the agent writes, nothing rests on screen of what is closed to the p
   });
   b = s.bridge;
   await s.say("where is the deal?");
-  assert.doesNotMatch(JSON.stringify([seen, mid]), /310/);
+  assert.doesNotMatch(JSON.stringify([seen, mid]), /310k/);
   assert.ok(seen.some((e) => e.kind === "step" && e.phase === "call"), "that it works is still shown");
 });
 
@@ -1262,7 +1262,7 @@ test("whoever opens the chat while the agent writes sees no words of what was cl
   assert.match(mid.open![0]!, /at 310k/);
   assert.match(mid.open![1]!, /offer-310k/);
   assert.equal(mid.closed!.filter((x) => x.includes("turnId")).length, 2, "that it works is still shown");
-  assert.doesNotMatch(mid.closed!.join(), /310/);
+  assert.doesNotMatch(mid.closed!.join(), /310k/);
 });
 
 test("the same words show live while the thing is still open to the person asking", async (t) => {

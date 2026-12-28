@@ -1,11 +1,15 @@
 // Where this device keeps words that are still on their way (ui/src/v2/outbox.ts): one box per Space, holding one person's. Another person signing in finds it removed, and so
 // does a sign-out (stored.ts). Null: there is no storage, so nothing can be kept.
+import { signedOut } from "../../../../../ui/src/v2/outbox.ts";
+import { signedOut as draftsSignedOut } from "../../../../../ui/src/v2/kept-words.ts";
 import type { KeyValueStore } from "./stored.ts";
 
 /** Seven boxes: your chat with the Assistant, messages on their way, deletes that wait for Undo (all ui/src/v2/outbox.ts), words typed and not sent (ui/src/v2/kept-words.ts), the models picked lately (ui/src/v2/recent-models.ts), how far the old chats came in (ui/src/v2/welcome/bring.ts), and the folders used lately (ui/src/v2/files/folder-memory.ts). */
 type Kind = "unsent" | "deleting" | "drafts" | "main" | "models" | "chats" | "folders";
 const name = (spaceId: string, kind: Kind): string => `vyre.${kind}.${spaceId}`;
 export const dropUnsent = (store: KeyValueStore | undefined, spaceId: string): void => {
+  signedOut();
+  draftsSignedOut();
   store?.removeItem(name(spaceId, "unsent"));
   store?.removeItem(name(spaceId, "deleting"));
   store?.removeItem(name(spaceId, "drafts"));

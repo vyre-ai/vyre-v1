@@ -22,6 +22,8 @@ interface Chat {
   folder: string;
   at: number;
   says: string[];
+  /** The Vyre chat that goes on from this one. */
+  goesOn?: string;
 }
 interface Work {
   name: string;
@@ -41,11 +43,12 @@ const line = (v: unknown, max: number): string =>
   typeof v === "string" ? sanitizeImportedText(v).replace(/\s+/g, " ").trim().slice(0, max).trim() : "";
 
 const MINE =
-  "SELECT c.conversationId, c.provider, c.identityKey, (SELECT MAX(m.at) FROM import_message m WHERE m.conversationId = c.conversationId) AS at FROM import_conversation c WHERE c.spaceId = ? AND c.owner = ? AND c.destinationScope = 'personal' AND c.deletedAt IS NULL AND EXISTS (SELECT 1 FROM import_message m WHERE m.conversationId = c.conversationId AND m.role = 'user')";
+  "SELECT c.conversationId, c.provider, c.identityKey, c.continuedThreadId, (SELECT MAX(m.at) FROM import_message m WHERE m.conversationId = c.conversationId) AS at FROM import_conversation c WHERE c.spaceId = ? AND c.owner = ? AND c.destinationScope = 'personal' AND c.deletedAt IS NULL AND EXISTS (SELECT 1 FROM import_message m WHERE m.conversationId = c.conversationId AND m.role = 'user')";
 interface Row {
   conversationId: string;
   provider: string;
   identityKey: string | null;
+  continuedThreadId: string | null;
   at: number;
 }
 /** A chat with the first words the owner wrote in it. */
@@ -54,6 +57,7 @@ const opened = (ctx: ImportCtx, r: Row): Chat => ({
   provider: r.provider,
   folder: r.identityKey?.split("|")[1] ?? "",
   at: r.at,
+  ...(r.continuedThreadId ? { goesOn: r.continuedThreadId } : {}),
   says: (
     ctx.db.all(
       "SELECT text FROM import_message WHERE conversationId = ? AND role = 'user' ORDER BY at, rowid LIMIT ?",
@@ -152,6 +156,21 @@ function askOnce(ctx: ImportCtx, set: string, chats: readonly Chat[]): Promise<U
   return now;
 }
 
+/** When something was last said in the chat that goes on from an old one. Undefined when it was only opened: its one message is the old chat itself. */
+async function wentOnAt(ctx: ImportCtx, threadId: string): Promise<number | undefined> {
+  try {
+    const { thread } = await call<{ thread: { replyCount?: number; lastMessageAt?: number } }>(ctx, "threads.get", { threadId });
+    return (thread.replyCount ?? 0) > 1 ? thread.lastMessageAt : undefined;
+  } catch (e) {
+    if (codeOf(e) === "validation.not_found") return undefined; // that chat was deleted: the old dates still hold
+    throw e;
+  }
+}
+
+/** A chat is as new as the newest thing said in it, here or in the chat that goes on from it. */
+const upToDate = (ctx: ImportCtx, chats: readonly Chat[]): Promise<Chat[]> =>
+  Promise.all(chats.map(async (c) => (c.goesOn ? { ...c, at: Math.max(c.at, (await wentOnAt(ctx, c.goesOn)) ?? 0) } : c)));
+
 /** Each piece of work with the chats that are still there. The dates and the counts are Vyre's own. */
 function counted(ctx: ImportCtx, work: readonly Work[], chats: readonly Chat[]) {
   return work
@@ -190,7 +209,7 @@ export async function sessionsLearn(ctx: ImportCtx, _input: In): Promise<unknown
       JSON.stringify(k),
       ctx.now(),
     );
-  const work = counted(ctx, k.work, chats);
+  const work = counted(ctx, k.work, await upToDate(ctx, chats));
   const offer = work.some((w) => w.name === k.offer?.work && w.quiet) ? k.offer : undefined;
   return clean({ about: k.about, work, offer, read: chats.length, total });
 }
@@ -212,7 +231,7 @@ export async function sessionsOldWork(ctx: ImportCtx, _input: In): Promise<unkno
   const ids = open.flatMap((w) => w.chats);
   if (ids.length === 0) return { work: [] };
   const rows = ctx.db.all(`${MINE} AND c.conversationId IN (${ids.map(() => "?").join(",")}) ORDER BY at DESC, c.conversationId`, ctx.space, me(ctx), ...ids) as Row[];
-  return { work: counted(ctx, open, rows.map((r) => opened(ctx, r))) };
+  return { work: counted(ctx, open, await upToDate(ctx, rows.map((r) => opened(ctx, r)))) };
 }
 
 /** The owner made a project of these chats, or does not want to see them as work. */

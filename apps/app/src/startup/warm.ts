@@ -6,6 +6,7 @@ import { kept } from "../shell/session/kept.ts";
 import { isPlace, loadPlace, resolveLastPlace } from "./places.ts";
 import { loadShellHost } from "./shell-load.ts";
 import { webUiStateStore } from "./persisted.ts";
+import { loadRoutes } from "../shell/session/caps.ts";
 
 /** The place the address names (its first segment), else the last one opened, else Chats. */
 export function placeToWarm(path: string, last: string | null | undefined): string {
@@ -33,6 +34,8 @@ const real = (): WarmDeps => ({
     if (s) void kept().warm({ baseUrl: s.baseUrl, personId: s.personId, spaceId: s.def.spaceId });
     // the screens' own list is what a session opens with: its file is asked for now as well
     void import("../../../../generated/screens.ts").catch(() => undefined);
+    // the route table is needed before the page's first calls, so it loads beside the shell
+    void loadRoutes().catch(() => null);
   },
   loadShell: () => loadShellHost(),
   loadPlace: (id) => loadPlace(id),

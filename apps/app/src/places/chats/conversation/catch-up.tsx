@@ -85,6 +85,7 @@ export function CatchUpLine({
   onJump,
   onSince,
   newest,
+  newestSeq,
   credit,
 }: {
   onJump: (messageId: string) => void;
@@ -92,28 +93,36 @@ export function CatchUpLine({
     since: number,
   ) => void;
   /** the last message on screen: a new one moves the read cursor again */ newest: string;
+  /** the sequence number of that last message: the read mark goes no further than it */ newestSeq?: number;
   /** an agent that wrote here for its person goes by "<Person> (Agent)", never its own name (lane l-agentdm) */ credit?: (
     id: string,
   ) => string | undefined;
 }): ReactElement | null {
   const data = useConversationData();
   const [c, setC] = useState<CatchUp | null>(null);
-  const read = useRef({ opened: false, marked: "", newest });
+  const read = useRef({ opened: false, marked: "", newest, newestSeq: 0, claimedFor: "", claim: false });
   read.current.newest = newest;
+  read.current.newestSeq = newestSeq ?? 0;
   const mark = useRef((): void => undefined);
   mark.current = (): void => {
     const r = read.current;
     if (!r.opened || !showing() || r.marked === r.newest) return;
     const was = r.marked;
     r.marked = r.newest;
-    Promise.resolve(data.call("threads.mark_read", { threadId: data.threadId })).catch(() => {
+    const input = r.newestSeq > 0 ? { threadId: data.threadId, upto: r.newestSeq } : { threadId: data.threadId };
+    Promise.resolve(data.call("threads.mark_read", input)).catch(() => {
       r.marked = was;
     });
   };
   useEffect(() => {
     let live = true;
-    read.current.opened = false;
-    read.current.marked = "";
+    const r = read.current;
+    if (r.claimedFor !== data.threadId) {
+      r.claimedFor = data.threadId;
+      r.claim = data.claimOpenedRead?.(data.threadId, r.newestSeq > 0 ? r.newestSeq : undefined) === true;
+    }
+    r.opened = false;
+    r.marked = r.claim ? r.newest : "";
     setC(null);
     const opened = (): void => {
       if (live) {

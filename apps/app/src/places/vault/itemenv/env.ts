@@ -35,38 +35,72 @@ export function guessSecret(key: string): boolean {
 export interface ParsedEnv {
   fields: Field[];
   skipped: number;
+  /** The numbers of the lines left out. Numbers only: a left out line may be part of a key. */
+  skippedLines: number[];
+}
+
+// a private key or certificate pasted without quotes: everything from BEGIN to END is one thing, and no line of it is ever read as a name
+const BLOCK_BEGIN = /^["']?-----BEGIN [A-Z0-9 ]+-----/;
+const BLOCK_END = /-----END [A-Z0-9 ]+-----/;
+
+/** The last line of a key block that opens on line `from`. Without its END line it is the last line of the paste: a cut-off key is hidden whole. */
+function blockEnd(lines: readonly string[], from: number): number {
+  for (let i = from; i < lines.length; i++) if (BLOCK_END.test(lines[i]!)) return i;
+  return lines.length - 1;
 }
 
 function unquote(v: string): string {
   const t = v.trim();
-  if (t.length >= 2 && ((t.startsWith('"') && t.endsWith('"')) || (t.startsWith("'") && t.endsWith("'"))))
+  // backticks only around several lines (the Edit sheet writes them when a value has both quotes): on one line they may be part of the value
+  if (t.length >= 2 && ((t.startsWith('"') && t.endsWith('"')) || (t.startsWith("'") && t.endsWith("'")) || (t.startsWith("`") && t.endsWith("`") && t.includes("\n"))))
     return t.slice(1, -1);
   // an unquoted value ends at a trailing comment: KEY=value # note
   const hash = t.search(/\s#/);
   return hash >= 0 ? t.slice(0, hash).trim() : t;
 }
 
-/** One field per KEY=value line. Blank lines and # comments are ignored; `export ` is allowed; a later line with the same key wins. */
+/** Where a value that opens a quote and does not close it on its own line ends, or -1 when it never does. A key file is written over many lines this way. */
+function closingLine(lines: readonly string[], from: number, first: string): number {
+  const quote = first[0];
+  if ((quote !== '"' && quote !== "'" && quote !== "`") || first.indexOf(quote, 1) >= 0) return -1;
+  for (let i = from + 1; i < lines.length; i++) {
+    const at = lines[i]!.indexOf(quote);
+    if (at >= 0) return /^\s*(#.*)?$/.test(lines[i]!.slice(at + 1)) ? i : -1;
+  }
+  return -1;
+}
+
+/** One field per KEY=value line, or per quoted value over many lines. Blank lines and # comments are ignored; `export ` is allowed; a later line with the same key wins. */
 export function parseEnv(text: string): ParsedEnv {
   const byKey = new Map<string, Field>();
-  let skipped = 0;
-  for (const raw of text.split(/\r?\n/)) {
-    const line = raw.trim();
+  const skippedLines: number[] = [];
+  const lines = text.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!.trim();
     if (!line || line.startsWith("#")) continue;
     const m = /^(?:export\s+)?([^=\s]+)\s*=\s*(.*)$/.exec(line);
-    if (!m) {
-      skipped++;
+    const block = BLOCK_BEGIN.test(m ? m[2]! : line) && closingLine(lines, i, m ? m[2]! : line) < 0;
+    // a JSON value over many lines without quotes cannot be told from the lines after it: it is left out, never kept as "{"
+    if (!m || !KEY_PATTERN.test(m[1]!) || m[2] === "{" || m[2] === "[") {
+      skippedLines.push(i + 1);
+      if (block) i = blockEnd(lines, i);
       continue;
     }
     const key = m[1]!;
-    if (!KEY_PATTERN.test(key)) {
-      skipped++;
-      continue;
+    let raw = m[2]!;
+    const end = block ? blockEnd(lines, i) : closingLine(lines, i, raw);
+    if (block) {
+      raw = [raw, ...lines.slice(i + 1, end + 1)].join("\n").trim().replace(/^["']/, "");
+      i = end;
+    } else if (end >= 0) {
+      const whole = [raw, ...lines.slice(i + 1, end + 1)].join("\n");
+      raw = whole.slice(0, whole.lastIndexOf(raw[0]!) + 1);
+      i = end;
     }
-    const value = unquote(m[2]!);
-    byKey.set(key, { key, value, secret: guessSecret(key) || /:\/\/[^/\s:]*:[^/\s@]*@/.test(value) });
+    const value = block ? raw : unquote(raw);
+    byKey.set(key, { key, value, secret: guessSecret(key) || value.includes("\n") || BLOCK_BEGIN.test(value) || /:\/\/[^/\s:]*:[^/\s@]*@/.test(value) });
   }
-  return { fields: [...byKey.values()], skipped };
+  return { fields: [...byKey.values()], skipped: skippedLines.length, skippedLines };
 }
 
 /** The .env block text. With `values` a field shows its value, otherwise the mask (so nothing unrevealed is ever printed). */
@@ -261,6 +295,7 @@ function fromJson(obj: Record<string, unknown>): Understood {
     const key = normalizeKey(k);
     if (!key) continue;
     const secret =
+      String(v).includes("\n") ||
       /(PRIVATE|SECRET|TOKEN|PASSWORD|KEY)/.test(key) && key !== "PRIVATE_KEY_ID"
         ? true
         : key === "PRIVATE_KEY_ID"
@@ -299,15 +334,18 @@ export function understandPaste(raw: string): Understood {
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter((l) => l && !l.startsWith("#"));
-  if (lines.length > 0 && lines.every((l) => /^(?:export\s+)?[A-Za-z][A-Za-z0-9_]*\s*=/.test(l))) {
-    const { fields } = parseEnv(text);
+  const { fields, skippedLines } = parseEnv(text);
+  // one odd line (a `source`, a dashed name) must not turn a whole file of keys into one note: a file that is mostly KEY=value is a .env, and what was left out is said
+  if (fields.length > 0 && (skippedLines.length === 0 || (fields.length >= 3 && skippedLines.length * 4 <= fields.length))) {
+    const left = skippedLines.length;
+    const where = left === 0 ? "" : `. Left out ${left === 1 ? "line" : "lines"} ${skippedLines.slice(0, 8).join(", ")}${left > 8 ? " and more" : ""}`;
     const prefix = commonPrefix(fields.map((f) => f.key));
     return {
       shape: "env",
       itemKind: "env",
       ...(prefix ? { name: titleCase(prefix.toLowerCase()) } : {}),
       fields,
-      note: `Read a .env: ${fields.length} ${fields.length === 1 ? "key" : "keys"}`,
+      note: `Read a .env: ${fields.length} ${fields.length === 1 ? "key" : "keys"}${where}`,
     };
   }
   if (lines.length === 1 && /^[a-z][a-z0-9+.-]*:\/\/\S+$/i.test(text)) {
@@ -395,11 +433,18 @@ export function mergeFields(current: readonly Field[], add: readonly Field[]): F
 
 /* ---------- the Edit sheet's two views of one list ---------- */
 
+/** A value over many lines goes back in quotes, so it is read back as one. */
+const written = (v: string): string => {
+  if (!v.includes("\n")) return v;
+  const quote = !v.includes('"') ? '"' : !v.includes("'") ? "'" : "`";
+  return `${quote}${v}${quote}`;
+};
+
 /** The rows as .env text. A value the person has not typed is the mask. */
 export function rowsToText(rows: readonly Field[]): string {
   return rows
     .filter((r) => r.key)
-    .map((r) => `${r.key}=${r.value === "" ? MASK : r.value}`)
+    .map((r) => `${r.key}=${r.value === "" ? MASK : written(r.value)}`)
     .join("\n");
 }
 

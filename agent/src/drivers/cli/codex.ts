@@ -10,15 +10,15 @@
 //   error            message
 // CHECKED against OpenAI's Codex docs (30 Oct 2026): `codex exec --json` JSONL with thread.started, turn.started, turn.completed (usage input_tokens, cached_input_tokens, output_tokens, reasoning_output_tokens), turn.failed, item.* and error;
 // `codex exec resume <SESSION_ID>`; prompt on stdin with `-`; `--skip-git-repo-check`; `CODEX_API_KEY`; config.toml mcp_servers stdio keys command/args/env/env_vars and HTTP keys url/bearer_token_env_var.
-// STILL NEEDS A REAL ACCOUNT to prove: that `-c mcp_servers.vyre.*` overrides on the command line (the docs show only config.toml), the exact item field names (server, tool, exit_code), flag order before `resume`,
-// and a ChatGPT sign-in (auth.json) through the sandbox. The docs give no complete schema for every event.
+// CHECKED against codex-cli 0.180.0 with a stand-in model server: the `-c mcp_servers.vyre.*` overrides on the command line, the item field names, and the flags before `resume`.
+// STILL NEEDS A REAL ACCOUNT to prove: a ChatGPT sign-in (auth.json) through the sandbox. The docs give no complete schema for every event.
 // Codex does not stream deltas: a message arrives whole when it is done.
 import { testLines } from "./test-lines.ts";
 import { num, obj, parseLine, str } from "./json.ts";
 import { canonical, shortHash } from "../../tools/fill.ts";
+import { codexEffort, codexLean, codexSandbox } from "./codex-args.ts";
 import type { Json } from "./json.ts";
 import { classifyCli, plainCli } from "./errors.ts";
-import type { Effort } from "../../turn-engine/types.ts";
 import type { CliAdapter, CliDecoder, CliEvent, CommandOptions } from "./types.ts";
 import { TOKEN_ENV } from "./types.ts";
 
@@ -217,82 +217,7 @@ export function createCodexDecoder(): CliDecoder {
   };
 }
 
-/**
- * The chat mode as Codex's own settings. CHECKED against codex-cli 0.164 (`codex exec --help`, `codex --help`): `-s/--sandbox` takes read-only, workspace-write, danger-full-access; the approval policy is
- * `-a/--ask-for-approval` (on-request, never) but only on the interactive command, so `exec` takes it as the config key `approval_policy` through `-c`, the way the sandbox already is. A headless run cannot
- * stop and ask, so Ask first and Plan both run read-only (the model describes a change and the person says yes in the chat, or picks Auto); Auto runs workspace-write when a work folder was granted.
- * Codex has no plan mode in `exec`: Plan is read-only plus the plan instruction the engine puts in the turn context, and Vyre's own tools refuse writes in plan mode on the MCP side.
- * Nothing here is ever danger-full-access or --dangerously-bypass-approvals-and-sandbox. The one place that says it is Vyre's own sandbox wrapper (modules/engine/sandbox.ts codexInWall), and only where Codex's
- * sandbox cannot start inside Vyre's (a Mac, Linux as root): the run is then still entirely inside Vyre's wall.
- */
-export function codexSandbox(
-  o: Pick<CommandOptions, "mode" | "planMode" | "workFolder" | "noTools">,
-): "workspace-write" | "read-only" {
-  const mode = o.mode ?? (o.planMode ? "plan" : "auto"); // no mode: the older rule, writable inside a granted folder unless plan mode
-  return o.workFolder !== null && (mode === "auto" || mode === "never") && o.noTools !== true ? "workspace-write" : "read-only";
-}
-/**
- * The leanest Codex call (a memory learning pass): ephemeral, no user config, rules, AGENTS.md, environment, permission, app, collaboration or skill text, no shell, web search, agents, goals,
- * images, apps, plugins or hooks, and `instructions` replacing Codex's own instructions. CHECKED against codex-cli 0.166 with a recording endpoint: about 1,550 characters (some 500 tokens) besides
- * our instructions and message, of which 1,357 are the request_user_input tool no switch removes; without these flags about 37,000 (some 11,000 tokens). `base_instructions` is ignored by this
- * version and `model_instructions_file` needs a real file, so the instructions go in through `instructions`.
- */
-export function codexLean(o: Pick<CommandOptions, "model" | "system">): string[] {
-  const toml = (v: string): string => JSON.stringify(v);
-  const off = [
-    "shell_tool",
-    "unified_exec",
-    "multi_agent",
-    "goals",
-    "view_image",
-    "apps",
-    "plugins",
-    "skill_search",
-    "image_generation",
-    "hooks",
-    "shell_snapshot",
-  ];
-  return [
-    "codex",
-    "exec",
-    "--json",
-    "--skip-git-repo-check",
-    "--ephemeral",
-    "--ignore-user-config",
-    "--ignore-rules",
-    "-c",
-    `sandbox_mode=${toml("read-only")}`,
-    "-c",
-    `approval_policy=${toml("never")}`,
-    "-c",
-    `instructions=${toml(o.system ?? "")}`,
-    "-c",
-    "include_environment_context=false",
-    "-c",
-    "include_permissions_instructions=false",
-    "-c",
-    "include_apps_instructions=false",
-    "-c",
-    "include_collaboration_mode_instructions=false",
-    "-c",
-    "project_doc_max_bytes=0",
-    "-c",
-    `web_search=${toml("disabled")}`,
-    "-c",
-    "skills.include_instructions=false",
-    "-c",
-    "skills.bundled.enabled=false",
-    "-c",
-    `model_reasoning_effort=${toml("low")}`,
-    ...off.flatMap((f) => ["--disable", f]),
-    ...(o.model !== null ? ["-m", o.model] : []),
-    "-",
-  ];
-}
-
-/** `model_reasoning_effort` is the config key Codex itself writes (low, medium, high are the values its config files show); max is high, as xhigh is not proven on every account. */
-export const codexEffort = (e: Effort | null | undefined): string | null =>
-  e === undefined || e === null ? null : e === "max" ? "high" : e;
+export { codexEffort, codexLean, codexSandbox };
 
 const SECRET_REF = /^\$\{([A-Za-z_][A-Za-z0-9_]*)\}$/;
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -400,7 +325,8 @@ export const codex: CliAdapter = {
       ...(codexEffort(o.effort) !== null ? ["-c", `model_reasoning_effort=${toml(codexEffort(o.effort)!)}`] : []),
       // Codex's stdio server block takes command, args, env (plain values) and env_vars (names of variables passed on from Codex's environment). CHECKED against codex-cli 0.166 (a real run on a build box,
       // 3 Nov 2026): a plugin server started from these overrides saw its secret under its own name and its plain value, and neither Vyre's name for the secret nor Codex's own key. The HTTP form
-      // (url, bearer_token_env_var) is still unproven.
+      // (url, bearer_token_env_var) is CHECKED against 0.180.0 and a stand-in model server.
+      // default_tools_approval_mode="approve" for Vyre's own server only: a headless run has nobody to ask, and Vyre's server holds what needs a person itself. Never for a plugin server: Codex asks Vyre nothing before it, so Plan and company rules would not stop it.
       ...(o.noTools === true
         ? []
         : o.mcpStdio
@@ -411,12 +337,16 @@ export const codex: CliAdapter = {
               `mcp_servers.vyre.args=[${o.mcpStdio.args.map(toml).join(", ")}]`,
               "-c",
               `mcp_servers.vyre.env_vars=[${toml(TOKEN_ENV)}]`,
+              "-c",
+              `mcp_servers.vyre.default_tools_approval_mode=${toml("approve")}`,
             ]
           : [
               "-c",
               `mcp_servers.vyre.url=${toml(o.mcpUrl)}`,
               "-c",
               `mcp_servers.vyre.bearer_token_env_var=${toml(TOKEN_ENV)}`,
+              "-c",
+              `mcp_servers.vyre.default_tools_approval_mode=${toml("approve")}`,
             ]),
       // installed plugin MCP servers: a plain value is set in the server's env, a secret reaches it through codexServer below; the host fills the secret from the Vault into Codex's environment
       ...Object.entries(o.plugins?.mcpServers ?? {}).flatMap(([n, m0]) => {

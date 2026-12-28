@@ -1,7 +1,7 @@
 // Speaking aloud in a huddle is writing into its chat: the same readers, the same question. A booted daemon with the real door; the model and ElevenLabs are stand-ins.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { KEY, boot, connect, hostLog, makeAgent, scriptedModel, seededDir, stop, waitFor } from "./support/eco-live.ts";
+import { API_KEY, boot, connect, hostLog, makeAgent, scriptedModel, seededDir, stop, waitFor } from "./support/eco-live.ts";
 import { join } from "./member-key-kit.ts";
 import type { Daemon } from "../host/src/daemon/daemon.ts";
 
@@ -51,7 +51,7 @@ test("an agent speaks in a huddle without a question, and asks before it says wo
     await connect(d);
     const agentId = await makeAgent(d, "Dex", "You help the team.");
     const folder = dig(await api(d.token, "vault.folders.create", { idempotencyKey: "v-ai", name: "AI accounts", scope: "shared" }), "folder.id");
-    const acct = await api(d.token, "providers.add", { idempotencyKey: "v-acct", providerKey: "anthropic", connection: "api_key", apiKey: `${KEY}A`, name: "Team AI", scope: "shared", folderId: folder });
+    const acct = await api(d.token, "providers.add", { idempotencyKey: "v-acct", providerKey: "anthropic", connection: "api_key", apiKey: `${API_KEY}A`, name: "Team AI", scope: "shared", folderId: folder });
     await api(d.token, "agents.update", { agentId, patch: { accountPolicy: "key", accountKey: dig(acct, "provider.handle") }, idempotencyKey: "v-upd" });
     await api(d.token, "talk.space.connect", { provider: "elevenlabs", fields: [{ key: "api_key", value: EL_KEY, secret: true }], idempotencyKey: "el-space" });
 

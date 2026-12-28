@@ -4,14 +4,14 @@ import assert from "node:assert/strict";
 import { firstName, placeholderFor } from "./view.ts";
 import { boot } from "./test-boot.ts";
 
-test("an agent's own chat: go on with its topic, tell it something while it works, message it when it is new", async () => {
+test("an agent's own chat: go on with its topic, message it while it works and when it is new", async () => {
   const { room } = await boot({ id: "c:v3" });
   const view = room.state.view!;
   delete view.live;
   delete (room.state as { live?: unknown }).live;
   assert.equal(placeholderFor(room.state), "Go on with Version 3 copy");
   view.live = { by: room.state.composer!.lead } as NonNullable<typeof view.live>;
-  assert.equal(placeholderFor(room.state), "Tell Mira something while it works");
+  assert.equal(placeholderFor(room.state), "Message Mira");
   delete view.live;
   view.messages = [];
   assert.equal(placeholderFor(room.state), "Message Mira");
@@ -25,7 +25,7 @@ test("a name of more than one word is said whole, and only a very long one is cu
   const named = (name: string) => room.state.people.set(lead, { ...room.state.people.get(lead)!, name });
   named("Ivan\u2019s Assistant");
   view.live = { by: lead } as NonNullable<typeof view.live>;
-  assert.equal(placeholderFor(room.state), "Tell Ivan\u2019s Assistant something while it works");
+  assert.equal(placeholderFor(room.state), "Message Ivan\u2019s Assistant");
   delete view.live;
   view.messages = [];
   assert.equal(placeholderFor(room.state), "Message Ivan\u2019s Assistant");

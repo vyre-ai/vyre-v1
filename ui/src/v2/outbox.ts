@@ -3,6 +3,7 @@
 import { isGoAhead } from "../../../lib/asked.ts";
 import { PICKED } from "../../../lib/choices.ts";
 import { refused } from "./forum/outbox.ts";
+import { BACK_GOAHEAD, BACK_OLD, NOT_SENT, noLine, notSentReason } from "./send-why.ts";
 
 export interface Unsent {
   key: string;
@@ -27,6 +28,10 @@ export interface Unsent {
   replyTo?: string;
   /** the words in it that came from a pressed option: the agent's, whatever is written beside them */
   picked?: string;
+  /** kept because there was no line: it sends by itself when the line is back */
+  offline?: boolean;
+  /** why the words came back to the box, shown beside them until they are sent or let go */
+  why?: string;
 }
 type Disk = { getItem(k: string): string | null; setItem(k: string, v: string): void };
 
@@ -55,8 +60,20 @@ const page = globalThis as { addEventListener?: (n: string, f: () => void) => vo
 page.addEventListener?.("pagehide", () => (leaving = true));
 page.addEventListener?.("pageshow", () => (leaving = false));
 
+/** Bumped when the box changes hands (a sign-out, or another person signing in): nothing an earlier send still holds is written back. */
+let era = 0;
+
+/** The person signed out (apps/app unsent-box.ts): what was on its way does not come back under the next person. */
+export function signedOut(): void {
+  era += 1;
+  disk = memory();
+  only = null;
+  justSent.clear();
+}
+
 /** The app says where this person's words are kept on this device (apps/app unsent-box.ts). Null: this browser cannot keep them. */
 export function keepIn(d: Disk | null): void {
+  era += 1;
   disk = d;
   only = null;
   leaving = false;
@@ -89,10 +106,11 @@ function save(list: Unsent[]): boolean {
 
 export const unsent = (thread: string, me: string): Unsent[] => all().filter((e) => e.thread === thread && e.me === me && !e.held);
 /** The words on their way to a chat, for a window drawn before anything is known of it. This device holds one person's box only. */
-export const pending = (thread: string): Unsent[] => {
-  const sent = justSent.get(thread);
-  justSent.delete(thread);
-  return [...(sent ? [sent] : []), ...all().filter((e) => e.thread === thread && !e.held)];
+export const pending = (thread: string, me: string): Unsent[] => {
+  const key = me + "\0" + thread;
+  const sent = justSent.get(key);
+  justSent.delete(key);
+  return [...(sent ? [sent] : []), ...all().filter((e) => e.thread === thread && e.me === me && !e.held)];
 };
 /** Gone from the box and not yet read back: the chat that is drawn next still shows it, once. */
 const justSent = new Map<string, Unsent>();
@@ -123,13 +141,33 @@ export const forget = (key: string): void => void save(all().filter((e) => e.key
 
 /** The words for the box: one message that did not get through, or waited too long to send by itself. It stays kept. */
 export function takeOld(thread: string, me: string, now: number): string[] {
-  for (const e of unsent(thread, me)) if (!going.has(e.key) && now - e.at > FRESH_MS) keep({ ...e, held: true });
+  for (const e of all()) {
+    if (e.me !== me || e.held || going.has(e.key) || !(e.thread === thread || e.from === thread)) continue;
+    if (now - e.at > FRESH_MS) keep(heldCopy(e, BACK_OLD));
+  }
   const text = shown(thread, me)?.text;
   return text ? [text] : [];
 }
 
-/** Saves it, or saves what is now known about it (the chat it goes to). */
-export const keep = (e: Unsent): boolean => save([...all().filter((x) => x.key !== e.key), marked(e)]);
+/** A message that came back to the box: no longer on its way by itself. */
+const heldCopy = (e: Unsent, why?: string): Unsent => {
+  const back: Unsent = { ...e, held: true, ...(why ? { why } : {}) };
+  if (!why) delete back.why;
+  delete back.offline;
+  return back;
+};
+
+/** True while a message typed in this box is kept for a lost line, to go out by itself. */
+export const waitingHere = (box: string, me: string): boolean =>
+  all().some((e) => e.me === me && e.offline === true && !e.held && (e.from ?? e.thread) === box);
+
+/** Saves it, or saves what is now known about it (the chat it goes to), keeping its place in the queue. */
+export const keep = (e: Unsent): boolean => {
+  const list = all();
+  const at = list.findIndex((x) => x.key === e.key);
+  const m = marked(e);
+  return save(at < 0 ? [...list, m] : list.map((x, n) => (n === at ? m : x)));
+};
 /** A press remembers which words were the option's, also when it takes the place of one that did not get through. */
 const marked = (e: Unsent): Unsent =>
   e.picked || !e.key.startsWith(PICKED) ? e : { ...e, picked: all().find((x) => x.me === e.me && x.thread === e.thread && x.picked && e.text.includes(x.picked))?.picked ?? e.text };
@@ -147,6 +185,8 @@ const shown = (box: string, me: string): Unsent | undefined => {
   const all = waiting(box, me);
   return all.find((e) => (e.from ?? e.thread) === box) ?? all[0];
 };
+/** Why the words waiting back in this box came back, if they did. */
+export const backWhy = (box: string, me: string): string => shown(box, me)?.why ?? "";
 /** The same words waiting in this box: sending them again is the same message. */
 export const again = (me: string, box: string, text: string): Unsent | undefined => waiting(box, me).find((e) => e.text === text);
 /** Words that also wait in another box (typed on Home, sent from the chat) stay one message there, so that box hears when it arrives. */
@@ -176,24 +216,35 @@ export const isPress = (me: string, box: string, text: string): boolean => waiti
 export const keyFor = (me: string, thread: string, text: string, pressed = false): string =>
   again(me, thread, text)?.key ?? (pressed || isPress(me, thread, text) ? PICKED : "") + newKey();
 
+export interface DeliverOptions {
+  /** True where a lost line should keep the message in the chat to send by itself, instead of handing the words back to the person. */
+  line?: boolean;
+}
+
 /** Keeps the message, sends it, and forgets it once the server has answered (a refusal too: then the words go back to the box). */
-export async function deliver(e: Unsent, post: (e: Unsent) => Promise<boolean>): Promise<boolean> {
+export async function deliver(e: Unsent, post: (e: Unsent) => Promise<boolean>, opts: DeliverOptions = {}): Promise<boolean> {
+  const turn = era;
   replace(e);
   going.add(e.key);
   const box = e.from ?? e.thread; // a new chat gets its number while it is sent; the box it was typed in does not
   try {
     const ok = await post(e);
+    if (turn !== era) return ok;
     forget(e.key);
-    if (ok) justSent.set(e.thread, e);
+    if (ok) justSent.set(e.me + "\0" + e.thread, e);
     if (ok) arrivedNow({ ...e, from: box });
     return ok;
   } catch (err) {
+    if (turn !== era) throw err;
     if (refused(err)) {
       const m = marked(e);
       forget(e.key);
       // back in the box they are still the agent's words: written down as a press that has not been sent
-      if (m.picked) keep({ ...m, key: PICKED + newKey(), held: true });
-    } else if (!leaving) keep({ ...e, ...(e.thread === box ? {} : { from: box }), held: true });
+      if (m.picked) keep({ ...m, key: PICKED + newKey(), held: true, why: notSentReason(err, NOT_SENT) });
+    } else if (opts.line && noLine(err)) {
+      if (!leaving) keep({ ...e, ...(e.thread === box ? {} : { from: box }), offline: true });
+      return false;
+    } else if (!leaving) keep({ ...e, ...(e.thread === box ? {} : { from: box }), held: true, why: notSentReason(err, NOT_SENT) });
     stopped.forEach((f) => f(e));
     throw err;
   } finally {
@@ -201,24 +252,113 @@ export async function deliver(e: Unsent, post: (e: Unsent) => Promise<boolean>):
   }
 }
 
-/** What a reload cut off goes out again. One that fails stays for the next try. */
-export async function resend(me: string, now: number, post: (e: Unsent) => Promise<boolean>): Promise<void> {
+/** What happened to a message that was waiting for a lost line, for the screen that is showing. */
+export type Resent =
+  | { kind: "old"; e: Unsent }
+  | { kind: "goahead"; e: Unsent }
+  | { kind: "held"; e: Unsent; why: string }
+  | { kind: "waiting"; e: Unsent }
+  | { kind: "arrived"; e: Unsent };
+
+/** True while a message of this person is still waiting to go out, not handed back to the box. */
+export const waitingAny = (me: string): boolean => all().some((e) => e.me === me && !e.held);
+
+/** What a reload cut off goes out again. One that fails stays for the next try, and the ones after it wait in their place. */
+export async function resend(me: string, now: number, post: (e: Unsent) => Promise<boolean>, news?: (n: Resent) => void): Promise<void> {
   if (!me) return;
-  for (const e of all()) {
-    if (e.me !== me || e.held || going.has(e.key) || now - e.at > FRESH_MS) continue;
-    // a late "yes" could press a card that came up meanwhile: it goes back to the box, to be sent after looking
-    if (isGoAhead(e.text)) {
-      keep({ ...e, held: true });
+  const turn = era;
+  /** keys already dealt with in this round: skipped or moved back to a box */
+  const handled = new Set<string>();
+  /** chats whose message failed this round: the rest of that chat waits its turn, other chats still go out */
+  const blocked = new Set<string>();
+  const chatOf = (e: Unsent): string => e.thread || e.from || e.project || "";
+  for (;;) {
+    // a sign-out or another person signing in: nothing of theirs goes out or back into this box
+    if (turn !== era) return;
+    // look again at what still waits before each step: one dealt with meanwhile never comes back
+    const queue = all();
+    // chats where a message of this person came back to the box and still waits anywhere in the queue: what comes after it stays behind it across rounds
+    const heldChat = new Set<string>();
+    for (const e of queue) if (e.me === me && e.held) heldChat.add(chatOf(e));
+    const waiting = queue.filter((e) => e.me === me && !e.held && !handled.has(e.key) && !blocked.has(chatOf(e)) && !heldChat.has(chatOf(e)));
+    if (!waiting.length) return;
+    // a message already on its way from another round keeps its place: nothing after it goes before it
+    let behind = false;
+    let next: Unsent | undefined;
+    for (const e of waiting) {
+      if (going.has(e.key)) {
+        behind = true;
+        continue;
+      }
+      next = e;
+      break;
+    }
+    if (!next) return;
+    const e = next;
+    if (now - e.at > FRESH_MS) {
+      // only a message kept for a lost line has promised to go by itself; it no longer can
+      if (!e.offline) {
+        handled.add(e.key);
+        continue;
+      }
+      const back = heldCopy(e, BACK_OLD);
+      keep(back);
+      news?.({ kind: "old", e: back });
+      handled.add(e.key);
       continue;
     }
+    // a late "yes" could press a card that came up meanwhile: it goes back to the box, to be sent after looking
+    if (isGoAhead(e.text)) {
+      const back = e.offline ? heldCopy(e, BACK_GOAHEAD) : { ...e, held: true, why: BACK_GOAHEAD };
+      keep(back);
+      news?.({ kind: "goahead", e: back });
+      handled.add(e.key);
+      continue;
+    }
+    if (behind) return; // a message earlier in the queue is still going out: this one waits its turn
     going.add(e.key);
-    // one that is still not through stays written down for the next try
-    const arrived = await post(e).then(
-      (ok) => ok,
-      () => false,
-    );
-    if (arrived) forget(e.key), arrivedNow(e);
-    going.delete(e.key);
+    try {
+      const ok = await post(e);
+      if (turn !== era) return;
+      if (ok) {
+        forget(e.key);
+        arrivedNow(e);
+        if (e.offline) news?.({ kind: "arrived", e });
+        continue;
+      }
+      if (e.offline) news?.({ kind: "waiting", e });
+      blocked.add(chatOf(e));
+      continue;
+    } catch (err) {
+      if (turn !== era) return;
+      if (noLine(err)) {
+        if (e.offline && !leaving && all().some((x) => x.key === e.key)) {
+          keep({ ...e, offline: true });
+          news?.({ kind: "waiting", e });
+        }
+        return;
+      }
+      if (e.offline && !leaving && all().some((x) => x.key === e.key)) {
+        if (refused(err)) {
+          const m = marked(e);
+          const why = notSentReason(err, NOT_SENT);
+          // back in the box they are still the agent's words: written down as a press that has not been sent
+          const back = m.picked ? { ...heldCopy(m, why), key: PICKED + newKey() } : heldCopy(e, why);
+          if (m.picked) forget(e.key);
+          keep(back);
+          news?.({ kind: "held", e: back, why });
+        } else {
+          const why = notSentReason(err, NOT_SENT);
+          const back = heldCopy(e, why);
+          keep(back);
+          news?.({ kind: "held", e: back, why });
+        }
+      }
+      blocked.add(chatOf(e));
+      continue;
+    } finally {
+      going.delete(e.key);
+    }
   }
 }
 

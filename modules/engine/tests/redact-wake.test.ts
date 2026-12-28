@@ -133,7 +133,7 @@ test("Done wakes the agent in that chat with a note to read the redacted version
   assert.deepEqual(done, ["rrq_1"], logs.join("\n"));
   assert.deepEqual(woke, [`${THREAD}:agt_intake`]);
   assert.equal(notes.length, 1);
-  assert.match(notes[0]!, /Ilian Ibarra reviewed Rivera retainer\.pdf/);
+  assert.match(notes[0]!, /"Ilian Ibarra" reviewed "Rivera retainer\.pdf"/);
   assert.match(notes[0]!, /\[REDACTED\]/);
   assert.match(notes[0]!, /Do not guess/);
   assert.deepEqual(posts.at(-1)!.post.blocks, [

@@ -27,6 +27,8 @@ const requestRow = t.obj({
   decidedAt: t.opt(t.ts()),
   /** true when the caller is the person the agent asked and may add the key into their own keys (vault.requests.get only) */
   askedYou: t.opt(t.bool()),
+  /** true when it is a form for a login that waits for the caller in the chat they are in, or the one they name (vault.requests.list only) */
+  loginHere: t.opt(t.bool()),
 });
 
 /** One connect card (b-connect, 14 Nov 2026): the whole of its state, read from the server, never guessed on the screen. Names, never a value. */
@@ -164,7 +166,7 @@ export default defineManifest({
     ),
     read("vault.requests.list", "Key requests I made, or waiting on me as a folder manager", {
       ...V,
-      in: { mine: t.opt(t.bool()), state: t.opt(t.enm("waiting", "fulfilled", "declined", "canceled")), ...pageIn },
+      in: { mine: t.opt(t.bool()), state: t.opt(t.enm("waiting", "fulfilled", "declined", "canceled")), threadId: t.opt(id.thread), ...pageIn },
       out: { requests: t.arr(requestRow), ...pageOut },
       tool: "vault",
     }),
@@ -199,30 +201,36 @@ export default defineManifest({
     // the call names the letter and never holds a password (lead, 27 Dec 2026): the server reads the letter and saves into the person's own Vault. `login` is one the letter does not say plainly: the person presses for it.
     write(
       "vault.letter_logins.save",
-      "Save the logins written in a letter into the person's own Vault, each for its own site. Call it when they ask to save them; never copy a password yourself. What is not plain comes back as unclear, with a number: work out its site and user name from the letter and call again with login",
+      "Save the logins in a letter in the person's own Vault; never copy a password. Unclear ones come back numbered: call again with login",
       {
         ...V,
         gate: { act: "authority", scope: "keys", when: "gate.by_actor(input)" },
         in: {
-          messageId: t.id("eml"),
+          messageId: t.str({ maxLength: 500 }),
+          // a mail read in a connected account: which one, as that read was called
+          app: t.opt(t.enm("google", "microsoft")),
+          connectionId: t.opt(id.connection),
+          as: t.opt(t.str()),
+          form: t.opt(t.id("vrq")),
           login: t.opt(
             t.obj({
-              n: t.int({ minimum: 1, maximum: 50, description: "Its number in unclear" }),
-              site: t.str({ maxLength: 253, examples: ["crm.example.com"] }),
-              user: t.str({ maxLength: 200, examples: ["dana@example.com"] }),
+              n: t.int({ minimum: 1 }),
+              site: t.str({ examples: ["crm.example.com"] }),
+              user: t.str(),
             }),
           ),
         },
         out: {
           saved: t.arr(savedLogin),
           already: t.arr(t.obj({ site: t.str(), user: t.str() }), {
-            description: "Not saved: the Vault has one of that name and it is left as it is. Its password may be another than the one in the letter; tell the person",
+            description: "Not saved: the Vault has one of that name, left as it is. Its password may differ from the letter's; tell the person",
           }),
+          closedForm: t.opt(t.bool()),
           unclear: t.arr(
             t.obj({ n: t.int(), site: t.opt(t.str()), user: t.opt(t.str()), byHand: t.opt(t.bool({ description: "The password itself is not plain: the person adds this one themselves" })) }),
           ),
         },
-        emits: [],
+        emits: ["vault.request_fulfilled"],
         audit: "always",
         tool: "vault",
         offline: "online",

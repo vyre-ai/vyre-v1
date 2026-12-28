@@ -73,6 +73,7 @@ test("agent-optout is exactly the automation plumbing and the provider check, an
   // how long one turn may run before it stops to ask is a person's rule, never an agent's (engine/handlers/checkpoint.ts)
   // the quiet "Merged" line is left by the person who merged, from the merge record (l-crews), never by an agent
   // what Watchdog keeps an eye on is a person's rule: an agent may read the rules, never add or remove one
+  // the shell gathers a page's first reads and marks a chat open on its own, so those calls are not agent tools
   assert.deepEqual([...optedOut].sort(), [
     "access.agents_can_call.set",
     "access.connector_builder.grant",
@@ -123,6 +124,8 @@ test("agent-optout is exactly the automation plumbing and the provider check, an
     "goals.project_budgets",
     // asked by the notices, to know whether a night question may ring
     "goals.quiet_until",
+    "home.opened",
+    "home.page",
     "home.undo_item",
     "huddles.beat",
     "huddles.guest_act",

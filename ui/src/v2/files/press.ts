@@ -10,6 +10,8 @@ export function heldPress(o: {
   later(ms: number, fn: () => void): () => void;
   fire(tile: HTMLElement, at: { x: number; y: number }): void;
   signal: AbortSignal;
+  /** When given, only a press this accepts opens the thing. */
+  allow?(target: Element, tile: HTMLElement): boolean;
 }): void {
   const { el, signal } = o;
   let stop: (() => void) | undefined;
@@ -25,8 +27,10 @@ export function heldPress(o: {
     (e) => {
       cancel();
       held = false;
-      const tile = (e.target as HTMLElement).closest<HTMLElement>(o.selector);
-      if (!tile || e.pointerType === "mouse") return;
+      const target = e.target instanceof Element ? e.target : null;
+      if (!target) return;
+      const tile = target.closest<HTMLElement>(o.selector);
+      if (!tile || (o.allow && !o.allow(target, tile)) || e.pointerType === "mouse") return;
       from = { x: e.clientX, y: e.clientY };
       stop = o.later(HELD_MS, () => {
         stop = undefined;

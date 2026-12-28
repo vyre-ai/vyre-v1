@@ -6,6 +6,7 @@ import { filesIn } from "../drop-files.ts";
 import { atList, atNames } from "../at-list.ts";
 import { picksAWord } from '../keys.ts';
 import { onRightClick } from "../../Menu/right-click.ts";
+import { heldPress } from "../files/press.ts";
 import { createRoom } from "./room.ts";
 import { putSecrets } from "./needs.ts";
 import { readGate } from "./read-gate.ts";
@@ -72,7 +73,7 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
   const lightSpot = (): void => {
     const s = room.state.spot;
     const sc = root.querySelector<HTMLElement>("#rm-scroll");
-    const message = s?.ready && sc ? sc.querySelector<HTMLElement>(`.msg[data-mk="${CSS.escape(s.at)}"]`) : null;
+    const message = s?.ready && sc ? sc.querySelector<HTMLElement>(s.at.startsWith("old:") ? `.rm-old [data-old-mk="${CSS.escape(s.at.slice(4))}"]` : `.msg[data-mk="${CSS.escape(s.at)}"]`) : null;
     if (!s || !sc || !message) return marks.unspot();
     const range = marks.spot(message, s.q);
     if (shownSpot === s) return;
@@ -355,10 +356,11 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     if (e.relatedTarget instanceof Element && e.relatedTarget.closest(".rm-chat")) return;
     void room.act("cmleft");
   });
-  onRightClick(root, (t) => {
-    const id = t.closest<HTMLElement>(".msg[data-mk]")?.dataset["mk"];
-    // a link, a box and selected words keep the browser's own menu
-    if (!id || t.closest("a, textarea") || doc.getSelection()?.toString()) return false;
+  // a link, a box and selected words keep the browser's own menu
+  const msgMenuAt = (t: Element): string => (t.closest("a, textarea") || doc.getSelection()?.toString() ? "" : (t.closest<HTMLElement>(".msg[data-mk]")?.dataset["mk"] ?? ""));
+  const offRightClick = onRightClick(root, (t) => {
+    const id = msgMenuAt(t);
+    if (!id) return false;
     void room.act("msgmenu", { id });
     return true;
   });
@@ -412,11 +414,31 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
   });
   // Escape closes the chat's menu, an open list and a message's menu wherever the focus is, also outside the room
   const away = new AbortController();
+  heldPress({
+    el: root,
+    selector: ".msg[data-mk]",
+    later: (ms, fn) => ctx.later(ms, fn),
+    signal: away.signal,
+    allow: (target) => msgMenuAt(target) !== "",
+    fire: (tile) => {
+      const id = tile.dataset["mk"];
+      if (id) void room.act("msgmenu", { id });
+    },
+  });
   doc.defaultView?.addEventListener("resize", () => fitMenu(root), { signal: away.signal });
   // the button is drawn anew while it is held, so letting go is heard on the whole page
   for (const up of ["pointerup", "pointercancel"]) doc.addEventListener(up, () => room.talk.up(), { signal: away.signal });
   doc.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !e.defaultPrevented && (room.state.chat || room.state.pop || room.state.msg?.menu) && !root.contains(e.target as Node)) room.key("menu", "Escape");
+    if (e.key !== "Escape" || e.defaultPrevented || root.contains(e.target as Node)) return;
+    if (room.state.chat || room.state.pop || room.state.msg?.menu) {
+      room.key("menu", "Escape");
+      return;
+    }
+    // clicking a message leaves the focus on the page, outside the room; Esc there still stops the work
+    const t = e.target;
+    const editing = t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || (t instanceof HTMLElement && t.isContentEditable);
+    if (editing || !root.getClientRects().length || !room.state.view) return;
+    if (room.key("menu", "Escape", { repeat: e.repeat, composing: picksAWord(e) })) e.preventDefault();
   }, { signal: away.signal });
 
   // Cmd F (Ctrl F) finds in this chat, when the chat is what is in front
@@ -462,6 +484,7 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
       ro?.disconnect();
       gate.stop();
       offTime();
+      offRightClick();
       away.abort();
       marks.clear();
       marks.unspot();

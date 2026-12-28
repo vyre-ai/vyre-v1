@@ -280,3 +280,13 @@ test("meaning comes from the memory module's ranker: only messages this person m
   const kw = await run(hn, "chat.search", hn.ctx, { q: "lunch", mode: "keyword" });
   assert.equal(kw.meaning, false);
 });
+
+test("two messages written in the same moment are found in the order they were said", async () => {
+  const hn = harness();
+  const id = await chat(hn);
+  const asked = await say(hn.ctx, id, "the Rivera estate, please");
+  const answered = await say(hn.ctx, id, "the Rivera estate is done");
+  const out = await run(hn, "chat.search", hn.ctx, { q: "rivera estate", mode: "keyword" });
+  assert.equal(new Set(out.hits.map((h: { at: number }) => h.at)).size, 1, "both carry the same time");
+  assert.deepEqual(out.hits.map((h: { messageId: string }) => h.messageId), [asked, answered]);
+});

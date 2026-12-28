@@ -55,6 +55,7 @@ const MESSAGES = [
 async function open(level: string | null, guest = true, drafts?: Map<string, string>, sends = true) {
   const asked: string[] = [];
   const posted: string[] = [];
+  const deleted: { threadId: string; messageId: string }[] = [];
   let now = level;
   let title = "partners";
   const heard = new Set<() => void>();
@@ -88,6 +89,8 @@ async function open(level: string | null, guest = true, drafts?: Map<string, str
           threads: [{ threadId: "th_c", kind: "chat", title, agents: [], members: [], createdAt: NOW }],
         });
       if (cap === "chat.post" && sends) return (posted.push(String(input["body"])), Promise.resolve({ message: {} }));
+      if (cap === "chat.delete_message")
+        return (deleted.push({ threadId: String(input["threadId"] ?? ""), messageId: String(input["messageId"] ?? "") }), Promise.resolve({ ok: true }));
       return Promise.reject(new Error("refused " + cap));
     },
   } as unknown as LiveClient;
@@ -110,6 +113,11 @@ async function open(level: string | null, guest = true, drafts?: Map<string, str
     room,
     asked,
     posted,
+    deleted,
+    advance: async (ms: number) => {
+      clock.advance(ms);
+      await settle();
+    },
     acts: () => [...new Set(findAll(room.tree(), (v) => v.act !== undefined).map((v) => v.act))].sort(),
     has: (cls: string) => findAll(room.tree(), (v) => hasCls(v, cls)),
     box: () => findAll(room.tree(), (v) => v.tag === "textarea").length === 1,
@@ -151,7 +159,24 @@ test("a guest has More only on their own message: on anybody else's it would ope
   assert.equal(c.has("rm-mmenu").length, 0, "nor by a right click");
   await c.room.act("msgmenu", { id: "m5" });
   const rows = findAll(c.has("rm-mmenu")[0]!, (v) => v.tag === "button").map(textOf);
-  assert.deepEqual(rows, ["Edit"], "no Delete: the server refuses a guest that today");
+  assert.deepEqual(rows, ["Edit", "Delete"]);
+});
+
+test("a guest may delete their own message with Undo, and the server is told only once the Undo has passed", async () => {
+  const c = await open("use");
+  await c.room.act("msgmenu", { id: "m5" });
+  await c.room.act("msgdel", { id: "m5" });
+  assert.equal(c.has("rm-mmenu").length, 0);
+  assert.doesNotMatch(c.text(), /Thanks, both\./);
+  assert.equal(c.has("rm-undo").length, 1);
+  await c.room.act("msgundo", { id: "m5" });
+  assert.match(c.text(), /Thanks, both\./);
+  await c.advance(10_000);
+  assert.deepEqual(c.deleted, [], "Undo put it back without telling the server");
+  await c.room.act("msgdel", { id: "m5" });
+  await c.advance(10_000);
+  assert.deepEqual(c.deleted, [{ threadId: "th_c", messageId: "m5" }]);
+  assert.equal(c.has("rm-undo").length, 0);
 });
 
 test("a guest sees the chat's own name, and the box does not name one agent as the one who gets it", async () => {

@@ -33,6 +33,8 @@ import type { SettingsUi } from './settings.ts';
 import { keepNames, person, viewThread, viewThreads } from './threads.ts';
 import type { People } from './threads.ts';
 import { findAbsent } from '../room/absent.ts';
+import { oldWordsFromMessages } from '../room/old-words.ts';
+import type { OldArchiveMessage } from '../room/old-words.ts';
 import { followName } from './renamed.ts';
 import type { PauseState } from '../pause.ts';
 import { goalsIn, noteDraft, readDrafts } from '../start.ts';
@@ -47,13 +49,34 @@ const orNull = (e: unknown): null => {
 };
 
 /** Which read lists this project's chats: by its project where it has one, else the chats that carry this id. */
-async function chatsOf(ctx: SurfaceCtx, id: string): Promise<{ name: string; input: Record<string, unknown>; goal: string }> {
-  const goal = id.startsWith('c:') || id.startsWith('prj_') ? null : ((await ctx.data.get('phone.goal', { id }).catch(orNull)) as { projectId?: string } | null);
+interface ChatsRead {
+  name: string;
+  input: Record<string, unknown>;
+  goal: string;
+  /** The list itself: already on its way when the id was not known to be a project. */
+  list: () => Promise<unknown>;
+}
+
+async function chatsOf(ctx: SurfaceCtx, id: string): Promise<ChatsRead> {
+  const plain = id.startsWith('c:') || id.startsWith('prj_');
+  // the chats that carry a plain id are read while the id is still checked for being a goal, so the common case does not wait for two reads in turn
+  const read = plain ? null : (ctx.data.get('phone.threads', { id }) as Promise<unknown>);
+  // the read is kept as a result so a project id that loses the race leaves no rejection behind
+  const guess = read ? read.then((value) => ({ ok: true as const, value }), (error: unknown) => ({ ok: false as const, error })) : null;
+  const goal = plain ? null : ((await ctx.data.get('phone.goal', { id }).catch(orNull)) as { projectId?: string } | null);
   // a project with no goal is named by its own id, and its chats are asked for the same way
   const projectId = goal?.projectId ?? (id.startsWith('prj_') ? id : '');
-  return projectId
-    ? { name: 'phone.projectThreads', input: { id, projectId, tzOffsetMin: offsetMinAt(ctx.now(), deviceZone()) }, goal: goal ? id : '' }
-    : { name: 'phone.threads', input: { id }, goal: goal ? id : '' };
+  if (projectId) {
+    const input = { id, projectId, tzOffsetMin: offsetMinAt(ctx.now(), deviceZone()) };
+    return { name: 'phone.projectThreads', input, goal: goal ? id : '', list: () => ctx.data.get('phone.projectThreads', input) as Promise<unknown> };
+  }
+  const list = async (): Promise<unknown> => {
+    if (!guess) return ctx.data.get('phone.threads', { id });
+    const r = await guess;
+    if (!r.ok) throw r.error;
+    return r.value;
+  };
+  return { name: 'phone.threads', input: { id }, goal: goal ? id : '', list };
 }
 
 export const VIEWS = ['threads', 'thread', 'ask', 'lock', 'account', 'settings', 'mail', 'find', 'running', 'skills', 'work', 'huddle', 'ring', 'usage', 'door', 'project', 'spent', 'talk'];
@@ -158,7 +181,7 @@ export function bodyOf(v: string, D: Data, u: Ui, clock: () => number = () => 0)
   if (v === 'account') return D.home && D.account ? home + viewAccount(D.away?.away && D.away.since ? { ...D.account, awaySince: D.away.since } : D.account) : '';
   if (v === 'ask') return D.asks ? viewAsk(withStarts(D.asks, D.starts)!, u.ask, clock) : '';
   if (v === 'lock') return D.lock ? viewLock(D.lock, u.lockOpen) : '';
-  if (v === 'threads') return D.threads ? viewThreads(D.threads, u.doneOpen, askLine, D.people) : '';
+  if (v === 'threads') return D.threads ? viewThreads(D.threads, u.doneOpen, askLine, D.people, u.draft) : '';
   if (v === 'thread') return D.thread ? viewThread(D.thread, u.open, u.draft, D.people, u.renamable === D.thread.project.id + ':' + D.thread.thread.id, u.shorter?.thread === D.thread.thread.id ? u.shorter : null) + viewChatMenu(u.menu, D.thread.project.id + ':' + D.thread.thread.id) : '';
   return home;
 }
@@ -174,6 +197,8 @@ export interface Env {
   /** the open chat is not this person's to read any more */
   /** The screen in view is not this person's to read any more: the chat's sentence unless another is given. */
   shut(why?: string): void;
+  /** The server has answered again: what waited for the line may go now. */
+  back?(): void;
 }
 
 const nameIn = (x: unknown): string => {
@@ -190,15 +215,18 @@ const peopleOf = (me: string, all: unknown): People => {
   return { me, names: Object.fromEntries(rows.map((p) => [p.id, p.name])), closed: rows.filter((p) => p.private || p.hidden).map((p) => p.id) };
 };
 
+/** Home, read once for a screen: the chats and the project's name both look in it. */
+const readHome = (ctx: SurfaceCtx, away: { away: boolean }): Promise<Home | null> => ctx.data.get('phone.home', away).catch(orNull) as Promise<Home | null>;
+
 /** A project's own name, from the Home cards; "" for a chat with no project or a project Home does not show. */
-async function projectTitle(ctx: SurfaceCtx, id: string, away: { away: boolean }): Promise<string> {
-  const h = (await ctx.data.get('phone.home', away).catch(orNull)) as Home | null;
+async function projectTitle(ctx: SurfaceCtx, id: string, away: { away: boolean }, home?: Promise<Home | null>): Promise<string> {
+  const h = await (home ?? readHome(ctx, away));
   return h?.cards.find((c) => c.id === id || c.projectId === id)?.n ?? '';
 }
 
 /** The project's name. Home shows no card for a project with nothing in it, so the project itself is asked before it is called missing. */
-async function titleOf(ctx: SurfaceCtx, pid: string, list: Record<string, unknown>, away: { away: boolean }): Promise<string> {
-  const card = await projectTitle(ctx, pid, away);
+async function titleOf(ctx: SurfaceCtx, pid: string, list: Record<string, unknown>, away: { away: boolean }, home?: Promise<Home | null>): Promise<string> {
+  const card = await projectTitle(ctx, pid, away, home);
   if (card || pid === 'c') return card;
   const projectId = String(list['projectId'] ?? pid);
   // a goal with no project carries its own name: asking for a project by a goal's id is always refused
@@ -220,21 +248,33 @@ export async function loadScreen(v: string, env: Env): Promise<void> {
   const { D, u } = env;
   const ctx = env.ctx();
   const tokens = env.tokens();
-  const watch = (q: string, input: unknown, on: (x: unknown) => void): void => env.setOff(ctx.data.watch(q, input, on));
+  const watch = (q: string, input: unknown, on: (x: unknown) => void): void =>
+    env.setOff(ctx.data.watch(q, input, (x) => {
+      on(x);
+      env.back?.();
+    }));
   const away = { away: tokens.includes('away') };
   // the person and the space are the host's own reads; a surface on sample data has neither
-  const [me, space, all] = await Promise.all(['session.me', 'session.space', 'session.principals'].map((q) => ctx.data.get(q).catch(() => null)));
-  D.me = nameIn(me);
-  D.space = nameIn(space);
-  D.people = peopleOf(String((me as { id?: unknown } | null)?.id ?? ''), all);
+  const sessionP = Promise.all(['session.me', 'session.space', 'session.principals'].map((q) => ctx.data.get(q).catch(() => null)));
+  const who = async (): Promise<void> => {
+    const [me, space, all] = await sessionP;
+    D.me = nameIn(me);
+    D.space = nameIn(space);
+    D.people = peopleOf(String((me as { id?: unknown } | null)?.id ?? ''), all);
+  };
+  // the chats and the chat read their project, Home and the session together: a slow line is not made slower by waiting in turn
+  if (v !== 'threads' && v !== 'thread') await who();
   if (v === 'threads') {
     const id = ctx.id ?? 'calls';
     const pid = id.split(':')[0] ?? '';
-    const list = await chatsOf(ctx, id);
-    // Home shows no card for a project with nothing in it: ask the project itself before calling it missing
-    const title = await titleOf(ctx, pid, list.input, away);
+    const homeP = readHome(ctx, away);
+    const fromP = chatsOf(ctx, id);
+    // the list and its project's name are read together, while Home and the session may still be coming
+    const listP = fromP.then((l) => l.list() as Promise<Threads>);
+    const titleP = fromP.then((l) => titleOf(ctx, pid, l.input, away, homeP));
+    const [list, title, t0] = await Promise.all([fromP, titleP, listP, who()]);
     const shown = (x: Threads): Threads => ({ ...titled(x, title), ...(list.goal ? { goal: list.goal } : {}) });
-    const t = shown((await ctx.data.get(list.name, list.input)) as Threads);
+    const t = shown(t0);
     D.threads = t;
     if (t.straightTo && !u.straightDone && !tokens.includes('list')) {
       u.straightDone = true;
@@ -260,10 +300,17 @@ export async function loadScreen(v: string, env: Env): Promise<void> {
     const id = ctx.id ?? 'calls:v3';
     // the messages alone do not say what the chat or its project is called
     const [pid = '', tid = ''] = id.split(':');
-    const from = await chatsOf(ctx, pid === 'c' ? `c:${tid}` : pid);
-    const list = (await ctx.data.get(from.name, from.input).catch(orNull)) as Threads | null;
+    const homeP = readHome(ctx, away);
+    const threadP = ctx.data.get('phone.thread', { id }) as Promise<Thread>;
+    const fromP = chatsOf(ctx, pid === 'c' ? `c:${tid}` : pid);
+    // the chat, its list and its name are read together, while Home and the session may still be coming
+    const listP = fromP.then((f) => f.list().catch(orNull) as Promise<Threads | null>);
+    const titleP = fromP.then((f) => titleOf(ctx, pid, f.input, away, homeP));
+    // coming from the list, its row is already here: the chat draws without waiting for the list to be read again
+    const cached = D.threads?.project.id === pid ? D.threads.threads.find((r) => r.id === tid) : undefined;
+    const [from, title, raw] = await Promise.all([fromP, titleP, threadP, who()]);
+    const list = cached ? D.threads : ((await listP) as Threads | null);
     const row = list?.threads.find((r) => r.id === tid);
-    const title = await titleOf(ctx, pid, from.input, away);
     /* shown: what the screen calls this chat now, which a rename has changed since the list was read */
     const name = (x: Thread, shown?: string): Thread => {
       if (x.thread.n && x.project.n !== x.project.id) return x;
@@ -272,7 +319,28 @@ export async function loadScreen(v: string, env: Env): Promise<void> {
       const named = x.thread.n || shown || row?.n || (pid !== 'c' && project !== 'Project' ? project : '');
       return { ...x, project: { ...x.project, n: project }, thread: { ...x.thread, n: named, who: x.thread.who.length ? x.thread.who : (row?.who ?? []), ...(row?.people ? { people: row.people } : {}) } };
     };
-    D.thread = name((await ctx.data.get('phone.thread', { id })) as Thread);
+    /** The whole old chat of an imported conversation, so a word found anywhere in it has its message to open. */
+    let oldFull: { key: string; messages: OldArchiveMessage[] } | null = null;
+    const askedOld = new Set<string>();
+    const applyOld = async (t: Thread): Promise<Thread> => {
+      const source = t.thread.oldChat;
+      if (!source || !t.messages.some((m) => m.k === 'old' && m.by === D.people.me)) return t;
+      const key = t.thread.id + ':' + source;
+      if (!oldFull || oldFull.key !== key) {
+        if (askedOld.has(key)) return t;
+        askedOld.add(key);
+        const got = (await ctx.data.get('phone.old_full', { conversationId: source }).catch(() => null)) as { messages?: OldArchiveMessage[] } | null;
+        if (env.ctx().id !== id) return t;
+        if (!got?.messages?.length) {
+          askedOld.delete(key);
+          return t;
+        }
+        oldFull = { key, messages: got.messages };
+      }
+      const full = oldFull.messages;
+      return { ...t, messages: t.messages.map((m) => (m.k === 'old' && m.by === D.people.me ? { ...m, old: oldWordsFromMessages(full, m.old.next) } : m)) };
+    };
+    D.thread = await applyOld(name(raw));
     // the chat is on screen: say so, and open what an agent opens "here" from now on (as the computer's chat does)
     // only a host with a clock can keep saying it, and one said once would soon be wrong
     if (ctx.later) env.setOff(keepViewing(() => ctx.data.act('room.viewing', { thread: tid }).catch((e: unknown) => {
@@ -289,9 +357,15 @@ export async function loadScreen(v: string, env: Env): Promise<void> {
       const fresh = goalsIn(pid, t.messages).filter((g) => !goals.has(g));
       for (const g of fresh) {
         goals.add(g);
+        let seen: PauseState | null | undefined;
         watch('phone.pause', { project: g }, (x) => {
           if (env.ctx().id !== id || !D.thread) return;
-          D.thread = { ...D.thread, drafts: noteDraft(D.thread.drafts ?? {}, g, x as PauseState | null) };
+          const p = x as PauseState | null;
+          const first = seen === undefined;
+          seen = p;
+          // a chat drawn from its own list of drafts keeps them until a pause read changes them: an empty first read does not erase it
+          if (first && p === null && g in (D.thread.drafts ?? {})) return;
+          D.thread = { ...D.thread, drafts: noteDraft(D.thread.drafts ?? {}, g, p) };
           env.render();
         });
       }
@@ -299,7 +373,10 @@ export async function loadScreen(v: string, env: Env): Promise<void> {
       const drafts = await readDrafts(ctx.data, 'phone.pause', fresh);
       if (env.ctx().id === id && D.thread) D.thread = { ...D.thread, drafts: { ...D.thread.drafts, ...drafts } };
     };
-    await follow(D.thread);
+    // the pause line above the box is read alongside the first draw: a slow line does not hold the chat back for it
+    void follow(D.thread).then(() => {
+      if (env.ctx().id === id) env.render();
+    });
     // not read: no line, and the next look at the chat asks again
     const lineFor = async (t: Thread): Promise<void> => {
       const found = await findAbsent(ctx.data, D.people.me, (k) => k.startsWith('agt_'), tid, t.messages).catch(() => null);
@@ -312,11 +389,19 @@ export async function loadScreen(v: string, env: Env): Promise<void> {
     watch('phone.thread', { id }, (x) => {
       if (isShut(x)) return env.shut();
       const t = keepNames(name(x as Thread, D.thread?.thread.n), D.thread);
-      D.thread = { ...t, ...(D.thread?.absent ? { absent: D.thread.absent } : {}) };
+      const base = { ...t, ...(D.thread?.absent ? { absent: D.thread.absent } : {}) };
+      D.thread = base;
       env.render();
-      openNew(t);
-      void follow(t).then(env.render);
-      void lineFor(t);
+      void applyOld(base).then((full) => {
+        if (env.ctx().id !== id || !D.thread || D.thread.thread.id !== full.thread.id) return;
+        if (full !== base) {
+          D.thread = { ...D.thread, messages: full.messages };
+          env.render();
+        }
+        openNew(full);
+        void follow(full).then(env.render);
+        void lineFor(full);
+      });
     });
   } else if (v === 'spent') {
     const id = ctx.id ?? 'calls';

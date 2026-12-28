@@ -37,7 +37,9 @@ import { chooseLead, loadProject, mainRow, plainComposer, plainHead, threadsQuer
 import { SIDE_AT, SIDE_PX } from "./side.ts";
 import { createTidy } from "./tidy.ts";
 import { composerShowsName, groupThreads, headFit, pickInitial, rowOrder, viewSig } from "./model.ts";
-import type { Composer, Crew, RoomHead, Thread, ThreadView } from "./queries.ts";
+import type { Composer, Crew, Message, RoomHead, Thread, ThreadView } from "./queries.ts";
+import { oldWordsFromMessages } from "./old-words.ts";
+import type { OldArchiveMessage } from "./old-words.ts";
 import type { SurfaceCtx } from "../surface.ts";
 import { readPeople } from "./people.ts";
 import { createAgain, troubleOf } from "./again.ts";
@@ -47,16 +49,18 @@ import type { GuestLevel } from "./guest.ts";
 import { createChatMenu } from "./chatmenu.ts";
 import { createFind } from "./find.ts";
 import { setSide, sideOpen, unfoldRow } from "./work-side.ts";
+import type { Instrument } from "./instruments.ts";
 import { createSpot } from "./spot.ts";
 import { factsOf, mayRename } from "../chatmenu/chatmenu.ts";
-import { brainAfterSaid, chooseBrain, openAccount, openAi, readBrain } from "./brain.ts";
+import { brainAfterSaid, chooseBrain, chooseEffort, openAccount, openAi, readBrain } from "./brain.ts";
+import { readWrote } from "./wrote.ts";
 import { readMine } from "./empty.ts";
 import { goOnHere, readCameOver } from "./came-over.ts";
 import { compactNow, readFull } from "./full.ts";
 import { readShorter } from "../shorter.ts";
 import { createLive } from "./turns.ts";
 import { createUnder } from "./under.ts";
-import { alsoIn, CANNOT_KEEP, deliver, forget, keep, keyFor, letGo, lostFiles, onHeld, onItsWay, pending, resend, said, takeOld, unsent } from "../outbox.ts";
+import { alsoIn, CANNOT_KEEP, deliver, forget, keep, keyFor, letGo, lostFiles, onHeld, onItsWay, pending, resend, said, takeOld, unsent, waitingAny } from "../outbox.ts";
 import type { Unsent } from "../outbox.ts";
 import { createMsgActions } from "./msg.ts";
 import { firstName, placeholderFor, roomView } from "./view.ts";
@@ -114,6 +118,8 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
   /** The newest message already told to the Space as read. */
   let seen = "";
   let gen = 0;
+  /** the imported chat whose whole old archive was already asked for, and by which chat */
+  let oldFullAsked = "";
 
   const state: RoomState = {
     chat: null, me: "",
@@ -122,6 +128,7 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
     head: null,
     threads: [],
     view: null,
+    oldFull: null,
     gone: false,
     lost: null,
     composer: { lead: "", models: [], accounts: [], model: "", account: "" },
@@ -145,13 +152,19 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
     checking: {},
     model: "",
     account: "",
+    effort: "",
+    stamps: {},
     project: null,
     side: false,
     sideDone: false,
   };
   /* a chat drawn before it is read: what was just said to it stands there at once. "c:new" is the chat whose number is not known yet */
   const aim = project.startsWith("c:") ? (project === "c:new" ? "" : project.slice(2)) : null;
-  if (aim !== null) state.first = pending(aim).map((e) => e.text);
+  /** Words waiting for this chat from an earlier try, drawn once the signed-in person is known. */
+  const drawFirst = (): void => {
+    if (aim !== null) state.first = pending(aim, state.me).map((e) => e.text);
+  };
+  drawFirst();
   const unheld = onHeld((e) => {
     if (!alive || e.thread !== (state.view?.thread.id ?? aim)) return;
     state.first = [];
@@ -200,12 +213,36 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
   const spot = createSpot({ state, reach: (id, dropped) => find.reach(id, dropped), later: (ms, fn) => ctx.later(ms, fn), repaint: () => repaint() });
   /* what an agent opened "here" while this chat was on screen */
   const opened = createOpened(() => ctx.now(), (t) => ctx.onOpen(t));
+  /** The whole old chat of an imported conversation, so a word found anywhere in it has its message to open. */
+  const readOldFull = (v: ThreadView | null): void => {
+    const source = v?.thread.oldChat;
+    const old = v?.messages.find((m): m is Extract<Message, { k: "old" }> => m.k === "old" && m.by === state.me);
+    if (!v || !source || !old) return;
+    const asked = v.thread.id + ":" + source;
+    if (oldFullAsked === asked) return;
+    oldFullAsked = asked;
+    const my = gen;
+    void ctx.data
+      .get("room.old_full", { conversationId: source })
+      .then((raw) => {
+        if (!alive || my !== gen || state.view?.thread.id !== v.thread.id) return;
+        const got = raw as { messages?: OldArchiveMessage[] } | null;
+        if (!got?.messages?.length) return;
+        state.oldFull = { id: old.id, words: oldWordsFromMessages(got.messages, old.old.next) };
+        repaint();
+      })
+      .catch(() => {
+        if (my === gen) oldFullAsked = "";
+      });
+  };
   const setView = (v: ThreadView | null): void => {
     if (v && state.view?.thread.id === v.thread.id) find.keep(state.view.messages, v.messages);
     state.view = v;
+    readOldFull(v);
     live.saved(v?.messages ?? []);
     void queued.fill();
     opened(v, state.me);
+    if (v) void readWrote(ctx.data, state, repaint);
     // a guest answers no request and starts no goal, so neither is asked for; a missing key is only its line
     if (state.guest) return needLines(state, v);
     asks.read(v);
@@ -277,6 +314,8 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
 
   async function loadThread(id: string): Promise<void> {
     const my = ++gen;
+    oldFullAsked = "";
+    state.oldFull = null;
     state.live = null;
     if (state.find?.thread !== id) state.find = null;
     if (state.back?.thread !== id) state.back = null;
@@ -285,6 +324,7 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
     state.work = null;
     state.workAway = false;
     delete state.running;
+    delete state.workPage;
     live.reset();
     for (const u of unwatch) u();
     unwatch = [() => (under.reset(), delete state.under)];
@@ -296,6 +336,7 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
         if (!tv) return;
         tidy.resetSince();
         state.view = tv;
+        readOldFull(tv);
         state.head = plainHead(state.project, project, state.threads.find((t) => t.id === id) ?? tv.thread);
         repaint();
       });
@@ -348,6 +389,9 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
             repaint();
           }
           markSeen(); // also when nothing is new: the window may only now be looked at
+          // the server answered again after being away: waiting messages go out, though the chat did not change
+          const openId = state.view?.thread.id;
+          if (openId && waitingAny(state.me)) catchUp(openId);
         },
         guest: !!state.guest,
         shut,
@@ -505,6 +549,7 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
     if (!got || !alive || !state.opening || state.view) return;
     state.project = got.project;
     ({ people: state.people, me: state.me } = got.people);
+    drawFirst();
     if (got.people.guest) state.guest = "asking";
     state.threads = tidy.threads(withMain(got.project, got.threads));
     state.view = tidy.view(got.view);
@@ -522,8 +567,10 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
     const [info, composer, last] = await Promise.all([loadProject(ctx.data, project), ctx.data.get("room.composer", { project }), ctx.data.get("room.last", { project })]);
     state.project = info;
     goals.read(state.view);
-    const who = await readPeople(ctx.data, project);
+    const [who, space] = await Promise.all([readPeople(ctx.data, project), info ? ctx.data.get("session.space").catch(() => null) : null]);
     ({ people: state.people, me: state.me } = who);
+    state.personal = (space as { kind?: string } | null)?.kind === "personal";
+    drawFirst();
     if (!alive) return;
     if (who.guest) {
       state.guest = "asking";
@@ -538,6 +585,8 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
     if (state.guest) state.composer = { ...state.composer, lead: "" };
     state.model = state.composer.model;
     state.account = state.composer.account;
+    state.effort = "";
+    state.accountUsed = null;
     // the frame names a thread of the address in the view; a host that opens the room alone says "thread:<id>"
     const asked = (ctx.start ?? []).find((t) => t.startsWith("thread:"))?.slice(7) ?? ctx.view;
     // a chat that belongs to no project is opened alone, as "c:<thread>"
@@ -865,6 +914,12 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
       state.notice = held;
       return repaint();
     }
+    case "signopen": {
+      const v = state.view;
+      const ask = v?.messages.find((m) => m.k === "ask" && m.id === data["id"]);
+      if (v && ask?.k === "ask") asks.signin(v.thread.id, ask, () => void reread(v.thread.id));
+      return;
+    }
     case "qpick":
     case "qsend": {
       const v = state.view;
@@ -929,6 +984,16 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
       return repaint();
     case "work-close":
       setSide(state, false);
+      delete state.workPage;
+      return repaint();
+    case "work-plan":
+      state.workPage = "plan";
+      return repaint();
+    case "instrument":
+      if (data["id"]) state.workPage = data["id"] as Instrument;
+      return repaint();
+    case "instrument-back":
+      delete state.workPage;
       return repaint();
     case "work-stop":
     case "stop": {
@@ -950,6 +1015,9 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
       }
       return queued.stopped(v, data["agent"]);
     }
+    case "choose-effort":
+      focus = "picker";
+      return chooseEffort(ctx.data, state, data["effort"] ?? "", repaint);
     case "pop": {
       const k = data["kind"];
       if (k === "ai" || k === "lead" || k === "first-lead") state.pop = state.pop === k ? null : k;
@@ -1031,6 +1099,8 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
       return send(state.draft);
     case "drop-file":
       return files.drop(Number(data["k"]));
+    case "looklive":
+      return void (state.view && asks.watch(state.view.thread.id, String(data["agent"] ?? "")));
     case "open-ref": {
       const kind = opensAs(data["id"] ?? "");
       return kind ? ctx.onOpen({ kind, id: data["id"] ?? "", ...(data["title"] ? { title: data["title"] } : {}) }) : undefined;

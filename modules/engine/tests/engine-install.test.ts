@@ -40,12 +40,12 @@ const PLATFORMS: EnginePlatform[] = [
 /** A pin for a tiny program (a shell script that prints its version), served zstd-compressed from a vendor host. */
 function fakePin(
   program = "codex",
-  body = '#!/bin/sh\necho "codex-cli 0.166.0"\n',
+  body = '#!/bin/sh\necho "codex-cli 0.180.0"\n',
 ): { pins: Record<string, EnginePin>; packed: Buffer; program: Buffer } {
   const bin = Buffer.from(body);
   const packed = zstd(bin);
   const build = {
-    url: "https://github.com/openai/codex/releases/download/rust-v0.166.0/codex-x86_64-unknown-linux-musl.zst",
+    url: "https://github.com/openai/codex/releases/download/rust-v0.180.0/codex-x86_64-unknown-linux-musl.zst",
     size: packed.length,
     sha256: sha(packed),
     binarySize: bin.length,
@@ -55,7 +55,7 @@ function fakePin(
     pins: {
       [program]: {
         program: program as EnginePin["program"],
-        version: "0.166.0",
+        version: "0.180.0",
         hosts: ["github.com", "release-assets.githubusercontent.com"],
         builds: { "linux-x64": build },
       },
@@ -107,8 +107,8 @@ const tree = (root: string): string[] =>
 test("the pins: Claude Code, Codex and Grok at one version each, the versions the server image pinned, with a checked build for every computer Vyre runs on, from the vendor's own host", () => {
   assert.deepEqual(Object.keys(ENGINE_PINS), ["claude", "codex", "grok"]);
   assert.equal(ENGINE_PINS.claude.version, "2.1.358", "the version images/vyred pinned before");
-  assert.equal(ENGINE_PINS.codex.version, "0.166.0", "the version images/vyred pinned before");
-  assert.equal(ENGINE_PINS.grok.version, "1.0.70", "the Grok Build the driver's flags were checked against");
+  assert.equal(ENGINE_PINS.codex.version, "0.180.0", "the version images/vyred pinned before");
+  assert.equal(ENGINE_PINS.grok.version, "1.0.116", "the Grok Build the driver's flags were checked against");
   for (const pin of Object.values(ENGINE_PINS)) {
     for (const p of PLATFORMS) {
       const b = pin.builds[p];
@@ -165,9 +165,9 @@ test("the engines folder: on a Mac under the desktop app's folder in Application
     "Windows runs a program named .exe",
   );
   assert.equal(enginePlatform("linux", "ia32", false), null);
-  assert.equal(ownedProgram("/e", "codex"), "/e/codex/0.166.0/codex");
+  assert.equal(ownedProgram("/e", "codex"), "/e/codex/0.180.0/codex");
   assert.equal(ownedProgram("/e", "node"), null, "only the pinned engines");
-  assert.deepEqual(ownedProgramDirs("/e"), ["/e/claude/2.1.358", "/e/codex/0.166.0", "/e/grok/1.0.70"]);
+  assert.deepEqual(ownedProgramDirs("/e"), ["/e/claude/2.1.358", "/e/codex/0.180.0", "/e/grok/1.0.116"]);
 });
 
 test("an install downloads from the vendor (following its redirect), checks the file and the program against the pins, and renames the folder into place executable", async () => {
@@ -183,17 +183,17 @@ test("an install downloads from the vendor (following its redirect), checks the 
     fetch: net.fetch,
     onProgress: (done) => seen.push(done),
   });
-  assert.equal(at, path.join(root, "codex", "0.166.0", "codex"));
+  assert.equal(at, path.join(root, "codex", "0.180.0", "codex"));
   assert.deepEqual(fs.readFileSync(at), f.program);
   assert.equal(fs.statSync(at).mode & 0o111, 0o111, "executable");
   assert.deepEqual(
     tree(root),
-    ["codex", "codex/0.166.0", "codex/0.166.0/codex"],
+    ["codex", "codex/0.180.0", "codex/0.180.0/codex"],
     "only the program: no download, no hidden folder",
   );
   assert.equal(seen.at(-1), f.packed.length, "progress reaches the whole file");
   assert.deepEqual(net.asked, [f.pins.codex!.builds["linux-x64"]!.url, asset]);
-  assert.equal(execFileSync(at, ["--version"], { encoding: "utf8" }).trim(), "codex-cli 0.166.0");
+  assert.equal(execFileSync(at, ["--version"], { encoding: "utf8" }).trim(), "codex-cli 0.180.0");
   // a second install answers the program that is there, without a download
   const again = fakeFetch({});
   assert.equal(await installEngine("codex", { root, platform: "linux-x64", pins: f.pins, fetch: again.fetch }), at);
@@ -214,8 +214,8 @@ test("Windows: the pinned builds are the vendors' .exe files, and an install put
     pins,
     fetch: fakeFetch({ [build.url]: f.packed }).fetch,
   });
-  assert.equal(at, path.join(root, "codex", "0.166.0", "codex.exe"));
-  assert.deepEqual(tree(root), ["codex", "codex/0.166.0", "codex/0.166.0/codex.exe"]);
+  assert.equal(at, path.join(root, "codex", "0.180.0", "codex.exe"));
+  assert.deepEqual(tree(root), ["codex", "codex/0.180.0", "codex/0.180.0/codex.exe"]);
   const installer = createEngineInstaller({ root, platform: "win32-x64", pins });
   assert.equal(installer.supported("codex"), true);
   assert.equal(installer.installed("codex"), at);
@@ -350,7 +350,7 @@ test("a computer with no build is told so before anything is fetched; a hidden f
     pins: f.pins,
     fetch: fakeFetch({ [f.pins.codex!.builds["linux-x64"]!.url]: f.packed }).fetch,
   });
-  assert.deepEqual(tree(root), ["codex", "codex/0.166.0", "codex/0.166.0/codex"]);
+  assert.deepEqual(tree(root), ["codex", "codex/0.180.0", "codex/0.180.0/codex"]);
 });
 
 test("the installer: one install per program however many ask, its progress, a failure remembered for a while and forgotten when a person presses Install", async () => {
@@ -398,7 +398,7 @@ test("the installer: one install per program however many ask, its progress, a f
   fail = false;
   const c = inst.ensure("codex");
   release();
-  assert.equal(await c, path.join(root, "codex", "0.166.0", "codex"));
+  assert.equal(await c, path.join(root, "codex", "0.180.0", "codex"));
   assert.equal(inst.installed("codex"), await c);
   assert.equal(inst.state("codex").phase, "ready");
   assert.equal(await inst.ensure("codex"), await c, "there now: no second install");
@@ -410,7 +410,7 @@ test("lookup order: a person's own install first, then Vyre's engines folder; a 
   const root = `${home}/Library/Application Support/ai.vyre.desktop/engines`;
   const own = `${home}/.local/bin/codex`,
     app = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex",
-    vyre = `${root}/codex/0.166.0/codex`;
+    vyre = `${root}/codex/0.180.0/codex`;
   const dirs = (files: string[]) => new Set(files.flatMap((f) => [f, path.dirname(f)]));
   const probe = (files: string[]) => {
     const there = dirs(files);
@@ -439,7 +439,7 @@ test("lookup order: a person's own install first, then Vyre's engines folder; a 
     () => [],
     ownedProgramDirs(root),
   ).split(":");
-  assert.deepEqual(path_.slice(-1), [`${root}/codex/0.166.0`], "Vyre's folders come last on the engine's PATH");
+  assert.deepEqual(path_.slice(-1), [`${root}/codex/0.180.0`], "Vyre's folders come last on the engine's PATH");
   const lin = "/data/engines";
   const linux = (files: string[]) => {
     const there = dirs(files);
@@ -451,20 +451,20 @@ test("lookup order: a person's own install first, then Vyre's engines folder; a 
     };
   };
   assert.equal(
-    findProgram("grok", linux(["/usr/local/bin/grok", `${lin}/grok/1.0.70/grok`])),
+    findProgram("grok", linux(["/usr/local/bin/grok", `${lin}/grok/1.0.116/grok`])),
     "/usr/local/bin/grok",
     "the image's baked copy wins on a server",
   );
   assert.equal(
-    findProgram("grok", linux([`${lin}/grok/1.0.70/grok`])),
-    `${lin}/grok/1.0.70/grok`,
+    findProgram("grok", linux([`${lin}/grok/1.0.116/grok`])),
+    `${lin}/grok/1.0.116/grok`,
     "a server whose image lacks Grok runs the one Vyre installed",
   );
 });
 
 test("an engine Vyre installed is started by its full path (a sandbox's PATH never holds the engines folder); a person's own is started by name as before", () => {
   const root = tmp();
-  const at = path.join(root, "grok", "1.0.70", "grok");
+  const at = path.join(root, "grok", "1.0.116", "grok");
   fs.mkdirSync(path.dirname(at), { recursive: true });
   fs.writeFileSync(at, "#!/bin/sh\n", { mode: 0o755 });
   const empty = tmp();

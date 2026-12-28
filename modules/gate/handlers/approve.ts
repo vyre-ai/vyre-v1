@@ -93,6 +93,11 @@ function settle(ctx: GateCtx, h: Hold, state: "approved" | "denied" | "expired",
   saveHold(ctx.db, h);
 }
 
+// The person the agent works for. A call only a person may make is held as that person's own, with the agent as the one who asked, and nobody stands in actingFor: without this the answer names no person,
+// and a wake that names nobody does not run. Always the one it was asked of, never the one who answered.
+const personOf = (h: Hold): string | undefined =>
+  h.actingFor ?? (h.askedBy?.kind === "agent" && h.principal.kind === "person" ? h.principal.id : undefined);
+
 // The agent that made the held call, so an answer wakes it (modules/engine held-notes.ts). Never the chat it came from: the people on the card may not be in that chat, and the note would tell them it is there.
 // The server asks gate.holds.chat for it
 const payloadOf = (h: Hold, extra: Record<string, unknown>): Record<string, unknown> => ({
@@ -102,7 +107,7 @@ const payloadOf = (h: Hold, extra: Record<string, unknown>): Record<string, unkn
   capName: h.capName,
   ...(h.askedBy ? { askedBy: h.askedBy } : {}),
   ...(h.principal.kind === "agent" ? { agentId: h.principal.id } : {}),
-  ...(h.actingFor ? { actingFor: h.actingFor } : {}),
+  ...(personOf(h) ? { actingFor: personOf(h) } : {}),
   ...extra,
 });
 const emitGate = (ctx: GateCtx, name: string, h: Hold, extra: Record<string, unknown>): void => {

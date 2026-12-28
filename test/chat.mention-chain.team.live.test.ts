@@ -4,7 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { CORE_SPACE } from "../fixtures/seed/core/index.ts";
-import { KEY, boot, connect, hostLog, seededDir, stop, waitFor, listAll } from "./support/eco-live.ts";
+import { API_KEY, boot, connect, hostLog, seededDir, stop, waitFor, listAll } from "./support/eco-live.ts";
 import type { Daemon } from "../host/src/daemon/daemon.ts";
 import type { DriverEvent, EngineSession, OpenSession, TurnInput } from "../agent/src/turn-engine/types.ts";
 
@@ -81,7 +81,7 @@ test("Team: Mia asks X in Olivia's channel, X @mentions Y; Y runs for Mia and ca
       idempotencyKey: "chain-team",
       providerKey: "anthropic",
       connection: "api_key",
-      apiKey: `${KEY}T`,
+      apiKey: `${API_KEY}T`,
       name: "Team AI",
       scope: "shared",
       folderId: keys.data.folder.id,

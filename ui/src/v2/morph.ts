@@ -2,7 +2,7 @@
 // Parts are matched by data-key; everything else by tag, first class and what a press on it would do, in order among its siblings.
 
 /** What tells two parts of one kind apart: a row's button must never become the next row's button under the finger. */
-const MARKS = ["data-act", "data-id", "data-mk", "data-own", "data-secret", "id"];
+const MARKS = ["data-act", "data-id", "data-mk", "data-old-mk", "data-own", "data-secret", "id"];
 const idOf = (el: Element): string =>
   el.getAttribute("data-key") ?? [el.tagName, (el.getAttribute("class") ?? "").split(" ")[0], ...MARKS.map((m) => el.getAttribute(m) ?? "")].join("|");
 

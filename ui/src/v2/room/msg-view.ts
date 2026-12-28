@@ -2,7 +2,7 @@
 import { withOlder } from "./find.ts";
 import { h, outline } from "./vnode.ts";
 import type { VNode } from "./vnode.ts";
-import type { Message } from "./queries.ts";
+import type { ForwardTarget, Message } from "./queries.ts";
 import { icon, nameOf } from "./view.ts";
 import type { RoomState } from "./view.ts";
 
@@ -19,6 +19,28 @@ const button = (act: string, label: string, glyph: string, id: string, extra = "
 const named = (v: VNode, id: string): VNode => ({ ...v, attrs: { ...v.attrs, id } });
 const opt = (act: string, label: string, data: Record<string, string>): VNode =>
   h("button", { cls: "opt", act, data, attrs: { type: "button", role: "menuitem" } }, label);
+
+const listNames = (names: string[]): string =>
+  names.length <= 1 ? (names[0] ?? "") : names.length === 2 ? `${names[0]} and ${names[1]}` : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+
+/** Who can open the chat this message would land in. */
+function forwardWho(s: RoomState, c: ForwardTarget): string {
+  if (c.open === "space") return "Everyone in the company can read it";
+  if (c.open === "project") return "Everyone in the project can read it";
+  const ids = [...new Set([s.me, ...c.readers].filter((id) => id !== ""))];
+  if (ids.length <= 1) return "Only you can read it";
+  return "Read by " + listNames(ids.map((id) => nameOf(s, id)));
+}
+
+const forwardRow = (s: RoomState, id: string, c: ForwardTarget): VNode => {
+  const who = forwardWho(s, c);
+  return h(
+    "button",
+    { cls: "opt rm-fwd", act: "msgsend", data: { id, to: c.id, name: c.name }, attrs: { type: "button", role: "menuitem", "aria-label": c.name + ": " + who } },
+    h("span", { cls: "rm-fwdname" }, c.name),
+    h("span", { cls: "rm-fwdwho" }, who),
+  );
+};
 
 function menu(s: RoomState, m: Said, mine: boolean): VNode {
   const chats = s.msg?.menu?.chats;
@@ -37,7 +59,7 @@ function menu(s: RoomState, m: Said, mine: boolean): VNode {
       : chats === null
         ? [outline(3)]
         : chats.length
-          ? chats.map((c) => opt("msgsend", c.name, { id, to: c.id, name: c.name }))
+          ? chats.map((c) => forwardRow(s, id, c))
           : [h("p", { cls: "rm-empty" }, "No other chats yet.")];
   // each line has a name of its own, so the focus stays on it when the chat redraws
   const lines = rows.filter((r): r is VNode => r !== null).map((r, i) => (r.act ? { ...r, attrs: { ...r.attrs, id: "rm-mi-" + i } } : r));

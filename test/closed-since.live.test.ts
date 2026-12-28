@@ -2,7 +2,7 @@
 // was stopped and started. Opened to her again, it answers again. Something thrown away is not closed to anybody: the chat goes on.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { KEY, boot, connect, hostLog, makeAgent, scriptedModel, seededDir, stop, waitFor } from "./support/eco-live.ts";
+import { API_KEY, boot, connect, hostLog, makeAgent, scriptedModel, seededDir, stop, waitFor } from "./support/eco-live.ts";
 import { mailArrives } from "./mail-arrives-kit.ts";
 import { as, join } from "./support/people.ts";
 import { NOT_ANY_MORE } from "../modules/engine/answer-audience.ts";
@@ -47,7 +47,7 @@ test("what is closed to the person who asked is closed in the agent's answers to
     };
     // an AI account the whole company may use: Mia asks, so Olivia's own can not pay
     const keys = (await did("owner", "vault.folders.create", { name: "AI accounts", scope: "shared" })).folder.id as string;
-    const team = (await did("owner", "providers.add", { providerKey: "anthropic", connection: "api_key", apiKey: `${KEY}D`, name: "Team AI", scope: "shared", folderId: keys })).provider;
+    const team = (await did("owner", "providers.add", { providerKey: "anthropic", connection: "api_key", apiKey: `${API_KEY}D`, name: "Team AI", scope: "shared", folderId: keys })).provider;
     await did("owner", "agents.update", { agentId: agent, patch: { accountPolicy: "key", accountKey: team.handle } });
     const chats: Record<string, string> = {};
     /** Mia asks, and what the agent answers her. */

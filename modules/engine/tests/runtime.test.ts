@@ -1088,3 +1088,31 @@ test("a connected AI account closes the old no-account item even when it is past
   assert.deepEqual(canceled, ["tsk_old"]);
   hostSeams.setEngineHost(null);
 });
+
+test("a turn that still fails as locked after the key arrived is tried once more, not every 5 seconds", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  bindEngine(null);
+  const h = harness({ threads: THREADS });
+  const p = scriptedProvider({ script: [{ type: "error", code: "engine.vault_locked", message: "Your Vault is locked on this computer." }] });
+  const f: Fake = { calls: [], haveKey: true, accountsDown: false };
+  let held = false;
+  hostSeams.setEngineHost({ ...hostFor(p, f), keyHeld: () => held });
+  const engine = (await ensureRuntime(h.ctx))!;
+  engine.openThread({ id: THREAD, kind: "chat", starter: "usr_dana", agents: [{ id: "agt_intake", mode: "lead" }] });
+  engine.receive({ threadId: THREAD, author: { kind: "person", id: "usr_dana" }, body: "hello" });
+  await engine.idle(THREAD);
+  assert.equal(engine.parkedLocked().length, 1, "parked once");
+  held = true; // the key arrives, and it is the wrong one
+  for (let i = 0; i < 6; i++) {
+    t.mock.timers.tick(5_000);
+    await engine.idle(THREAD);
+  }
+  assert.equal(p.sessions.length, 2, "the first turn and one retry");
+  held = false; // taken away and handed over again: one more try
+  t.mock.timers.tick(5_000);
+  held = true;
+  t.mock.timers.tick(5_000);
+  await engine.idle(THREAD);
+  assert.equal(p.sessions.length, 3, "a key handed over again is tried again");
+  hostSeams.setEngineHost(null);
+});

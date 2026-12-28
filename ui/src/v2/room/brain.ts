@@ -3,6 +3,7 @@ import { usedModel } from "../recent-models.ts";
 import type { SurfaceData } from "../surface.ts";
 import type { Brain, Composer } from "./queries.ts";
 import type { RoomState } from "./view.ts";
+import { isEffort, levelsOf } from "./effort.ts";
 
 /** The agent the menu is about: the one written to, else who answers when nobody leads. */
 export const whose = (state: RoomState): string => {
@@ -27,11 +28,15 @@ export async function readBrain(data: SurfaceData, state: RoomState, redraw: () 
   if (!got) {
     // nobody here to choose for any more: what was shown was about somebody else
     if (state.composer.agent) state.composer = { ...state.composer, agent: "", models: [], accounts: [] };
+    state.effort = "";
+    state.accountUsed = null;
     return redraw();
   }
   state.composer = { ...state.composer, ...(got.agent ? { agent: got.agent, agentFor: agent ?? "" } : {}), models: got.models, accounts: got.accounts };
   state.model = got.model;
   state.account = got.account;
+  state.effort = isEffort(got.effort) ? got.effort : "";
+  state.accountUsed = got.used ? { account: got.account, ...got.used } : null;
   redraw();
 }
 
@@ -56,6 +61,7 @@ export async function openAi(data: SurfaceData, state: RoomState, redraw: () => 
       const used = (await data.get("room.ai.used", { thread, agent, account: a.id }).catch(() => null)) as { pct: number; resetsAt?: number } | null;
       if (!used || state.ai !== menu) return;
       menu.used[a.id] = used;
+      if (a.id === state.account) state.accountUsed = { account: a.id, ...used };
       redraw();
     }),
   );
@@ -94,6 +100,30 @@ export async function chooseBrain(data: SurfaceData, state: RoomState, model: st
   const provider = models.find((m) => m.id === model)?.provider;
   try {
     await data.act("room.brain.set", { thread, agent, model, ...(account ? { account } : {}), ...(provider ? { provider } : {}) });
+  } finally {
+    await readBrain(data, state, redraw);
+  }
+}
+
+
+/** One press picks how hard the model thinks in this chat, and nothing else: written for this chat only, then read back from the server. */
+export async function chooseEffort(data: SurfaceData, state: RoomState, effort: string, redraw: () => void): Promise<void> {
+  const thread = state.view?.thread.id;
+  const agent = whose(state);
+  const model = state.composer?.models.find((m) => m.id === state.model);
+  if (!isEffort(effort) || !model || !levelsOf(model).includes(effort)) return;
+  state.effort = effort;
+  redraw();
+  if (!thread) return;
+  try {
+    await data.act("room.brain.set", {
+      thread,
+      agent,
+      model: model.id,
+      ...(state.account ? { account: state.account } : {}),
+      ...(model.provider ? { provider: model.provider } : {}),
+      effort,
+    });
   } finally {
     await readBrain(data, state, redraw);
   }

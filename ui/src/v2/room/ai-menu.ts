@@ -7,6 +7,7 @@ import type { Composer } from "./queries.ts";
 import { icon } from "./view.ts";
 import type { RoomState } from "./view.ts";
 import { h } from "./vnode.ts";
+import { chosenEffort, effortWord, levelsOf } from "./effort.ts";
 import type { VNode } from "./vnode.ts";
 
 export type AiAccount = Composer["accounts"][number];
@@ -32,12 +33,20 @@ export function aiButton(s: RoomState): VNode | null {
   const driver = account?.driver ?? model?.provider ?? "";
   const pct = nearlyFull(s);
   const full = pct === null ? "" : `${pct}% full`;
-  const label = ["Model: " + words, account ? account.name + " " + account.sub : "", full ? "this chat is " + full : ""].filter(Boolean).join(", ");
+  const effort = chosenEffort(s.effort, model);
+  const word = effort ? effortWord(effort) : "";
+  // an account at its limit says so, and until when, before anything is sent
+  const used = s.accountUsed && s.accountUsed.account === s.account ? s.accountUsed : null;
+  const limit = used && used.pct >= 100 ? (used.resetsAt ? "Full until " + resetWhen(used.resetsAt, s.now ?? 0) : "Full") : "";
+  const lowerLimit = limit ? limit.charAt(0).toLowerCase() + limit.slice(1) : "";
+  const label = ["Model: " + words, account ? account.name + " " + account.sub : "", word ? word + " effort" : "", lowerLimit, full ? "this chat is " + full : ""].filter(Boolean).join(", ");
   return h(
     "button",
     { cls: "ai-btn" + (s.pop === "ai" ? " on" : ""), act: "pop", data: { kind: "ai" }, attrs: { type: "button", "aria-label": label, title: label, "aria-haspopup": "menu", "aria-expanded": String(s.pop === "ai") } },
     sign(driver, account?.name ?? words),
     h("span", { cls: "ai-name" }, words),
+    word ? h("span", { cls: "ai-effort" }, word) : null,
+    limit ? h("span", { cls: "ai-full" }, limit) : null,
     full ? h("span", { cls: "ai-full" }, full) : null,
     icon("down"),
   );
@@ -50,14 +59,31 @@ export const resetWhen = (at: number, now: number): string =>
 export function accountWords(s: RoomState, a: AiAccount): string {
   if (a.code === "expired") return "Signed out";
   if (a.code === "failed") return "Not working";
+  const used = s.ai?.used[a.id] ?? (s.accountUsed && s.accountUsed.account === a.id ? s.accountUsed : undefined);
+  if (used && used.pct >= 100) return used.resetsAt ? "Full until " + resetWhen(used.resetsAt, s.now ?? 0) : "Full";
   if (a.why) return a.why;
-  const used = s.ai?.used[a.id];
   if (!used) return "";
-  if (used.pct < 100) return `${Math.round(used.pct)}% used`;
-  return used.resetsAt ? "Full until " + resetWhen(used.resetsAt, s.now ?? 0) : "Full";
+  return `${Math.round(used.pct)}% used`;
 }
 
 const modelsOf = (s: RoomState, id: string): Models | "failed" | undefined => (id === s.account && s.composer?.models.length ? s.composer.models : s.ai?.lists[id]);
+
+/** How hard the chosen model should think in this chat, offered only where the model knows levels the engine runs. */
+function effortBlock(s: RoomState, a: AiAccount): VNode | null {
+  if (a.id !== s.account) return null;
+  const model = s.composer?.models.find((m) => m.id === s.model);
+  const levels = levelsOf(model);
+  if (!levels.length) return null;
+  const current = chosenEffort(s.effort, model);
+  return h(
+    "div",
+    { cls: "v2-model-picker ai-effort", attrs: { role: "group", "aria-label": "How hard it should think" } },
+    h("p", { cls: "mp-head" }, "How hard it should think"),
+    levels.map((e) =>
+      h("button", { cls: "opt", act: "choose-effort", data: { effort: e }, attrs: { type: "button", role: "menuitemradio", "aria-checked": String(e === current) } }, effortWord(e), e === current ? icon("check") : null),
+    ),
+  );
+}
 
 function inside(s: RoomState, a: AiAccount): VNode {
   const models = modelsOf(s, a.id);
@@ -69,7 +95,7 @@ function inside(s: RoomState, a: AiAccount): VNode {
     { models, current, recent: recentModels(), find: s.picker?.find ?? "", all: s.picker?.all ?? false },
     { findId: "rm-find", menu: true, pick: (id) => ({ act: "choose", data: { kind: "ai", id, account: a.id } }), all: { act: "allmodels" }, allWord: "More" },
   );
-  return h("div", { cls: "ai-models" }, list);
+  return h("div", { cls: "ai-models" }, list, effortBlock(s, a));
 }
 
 function row(s: RoomState, a: AiAccount, open: boolean, only: boolean): VNode {

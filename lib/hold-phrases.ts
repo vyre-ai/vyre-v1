@@ -57,6 +57,7 @@ export const HOLD_PHRASES: Readonly<Record<string, string>> = {
   "hooks.remove": "remove a hook",
   "members.invites.guest": "invite a guest",
   "members.invites.revoke": "cancel an invitation",
+  "engine.steps.keep": "note down its list of steps, with words from something private",
   "skills.remove": "remove a skill",
   "skills.set_enabled": "turn a skill on or off",
   "skills.shared.decide": "decide on a skill someone shared",

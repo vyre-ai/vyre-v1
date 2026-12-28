@@ -717,6 +717,7 @@
     "home.away_digest": "Write my While you were away digest for the time since I was last here (home.away_digest): one person's own digest or checklist",
     "home.dismiss_checklist": "Dismiss the first-run checklist (home.dismiss_checklist): one person's own digest or checklist",
     "home.mark_digest_seen": "Mark the digest seen so it resets (home.mark_digest_seen): one person's own digest or checklist",
+    "home.opened": "marks the person's own chat read and viewing when they open it, the same ordinary steps threads.mark_read and sites.chat_viewing make, and it changes no one's reach",
     "home.undo_item": "undoes one item of the person's own While you were away digest: the handler refuses every principal that is not a person (permission.role_lacks_permission), and it only calls runs.undo with an input built from the run id alone, never the input the digest item carries; runs.undo and the inverse writes it makes meet their own checks and holds under the same identity, so this opens nothing runs.undo does not",
     "home.write_digest": "Store a digest the assistant wrote for a person (home.write_digest): one person's own digest or checklist",
     "hooks.ask_admin": "Ask the Space admins about a hook that stopped something (hooks.ask_admin): runs a hook that already exists, or asks the admins about one; it changes no rule",

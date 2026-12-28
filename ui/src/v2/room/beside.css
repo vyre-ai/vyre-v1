@@ -1,0 +1,51 @@
+/* The side of a chat: how far the plan is, what is still missing, and the ring on the side's button. */
+.v2-room .wr-heading { display: flex; flex-direction: column; min-width: 0; }
+.v2-room .wr-heading > * { overflow-wrap: anywhere; }
+.v2-room .wr-heading small { font-size: 13px; color: var(--ink3); font-variant-numeric: tabular-nums; }
+.v2-room .wr-missing { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.v2-room .wr-missing li { padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--r-10); color: var(--ink2); overflow-wrap: anywhere; }
+.v2-room .wr-side .wr-act { font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.v2-room .wr-bars { display: flex; flex: none; gap: 4px; margin: 0 0 12px; }
+.v2-room .wr-bar { position: relative; flex: 1; min-width: 2px; height: 4px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.v2-room .wr-bar::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 4px; background: var(--ink); transition: width .8s; }
+.v2-room .wr-bar.done::before { width: 100%; }
+.v2-room .wr-bar.now::before { width: 45%; }
+.v2-room .wr-bar.waiting::before { width: 45%; background: var(--amber); }
+.v2-room .wr-steps { list-style: none; margin: 0; padding: 0; }
+.v2-room .wr-steps li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.v2-room .wr-steps small { flex: none; font-size: 13px; color: var(--ink3); }
+.v2-room .wr-steps .done span { color: var(--ink3); }
+.v2-room .wr-steps .waiting small { color: var(--amber); }
+/* the tiles follow right under the rows, white on the side's grey like them */
+.v2-room .wr-side .wk-body { display: flex; flex-direction: column; }
+.v2-room .wr-side .wk-body > * { flex: none; }
+.v2-room .wr-side .in-tiles { padding-top: 12px; }
+.v2-room .wr-side .in-tile { padding-inline: 11px; background: var(--main); }
+.v2-room .wr-side .in-list { column-gap: 6px; }
+/* in a window of the app the chat has space around it: the side reaches over it to the card's own edges, which round its corners */
+.v2-room:is(.x7-roomv *) .wr-side { top: -16px; right: -20px; bottom: -20px; }
+@media (min-width: 900px) { .v2-room:is(.x7-roomv *) .rm.has-work:has(> .wr-side) { padding-right: calc(var(--wr-side, 340px) - 20px); } }
+@media (max-width: 899px) {
+  .v2-room:is(.x7-roomv *) .wr-side { left: -20px; }
+  /* the Vyre mark sits in the card's top corner: the heading starts under it */
+  .v2-room:is(.x7-roomv *) .wr-side.wk-panel .wr-head { padding-top: calc(var(--notch-h, 0px) + 8px); }
+}
+.v2-room .wr-ringed { position: relative; display: inline-grid; }
+.v2-room .wr-ring { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; transform: rotate(-90deg); }
+.v2-room .wr-ring circle { stroke-width: 2; }
+.v2-room .wr-ring-of { stroke: var(--line); }
+.v2-room .wr-ring-done { stroke: var(--ink2); transition: stroke-dasharray .4s; }
+@media (prefers-reduced-motion: reduce) { .v2-room .wr-bar::before, .v2-room .wr-ring-done { transition: none; } }
+/* on a phone the rows use the whole width, and what one is doing is said whole */
+@media (max-width: 499px) {
+  .v2-room .wr-list { margin-left: 0; }
+  .v2-room .wr-what { white-space: normal; overflow-wrap: anywhere; }
+}
+/* on a phone the heading keeps its room: less space around it, so a long line takes two rows, not four */
+@media (max-width: 499px) {
+  .v2-room .wr-side.wk-panel .wr-head { gap: 8px; padding: 14px 6px 8px 14px; }
+  .v2-room .wr-side.wk-panel .wr-head .wr-title { font-size: 18px; }
+  .v2-room .wr-side.wk-panel .wr-head .wk-gap { margin-left: -8px; }
+  .v2-room .wr-side.wk-panel .wr-head .wr-act { padding-inline: 8px; }
+  .v2-room .wr-side.wk-panel .wk-body { padding-inline: 14px; }
+}

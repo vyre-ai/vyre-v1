@@ -87,3 +87,20 @@ test("the gesture is checked at every call: a pick that was allowed does not all
   f.set(false);
   await assert.rejects(() => pick(), { message: NEEDS_GESTURE });
 });
+
+test("a picture asks for the camera with accept and capture; any other file has neither capture nor a narrow list", async () => {
+  const f = fakeEnv(true);
+  const pick = createPickFile(f.env);
+  const a = pick({ accept: "image/*", capture: "environment" });
+  const i = f.inputs[0]!;
+  assert.deepEqual([i.accept, i.capture, i.multiple], ["image/*", "environment", false]);
+  i.files = [file("garden.jpg")];
+  i.fire("change");
+  assert.deepEqual((await a)!.map((x) => x.name), ["garden.jpg"]);
+  const b = pick({ multiple: true });
+  const j = f.inputs[1]!;
+  assert.equal(j.accept, "");
+  assert.equal(j.capture, undefined);
+  j.fire("cancel");
+  await b;
+});

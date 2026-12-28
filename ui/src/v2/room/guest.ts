@@ -18,6 +18,8 @@ const WRITES: ReadonlySet<string> = new Set([
   "msgedit",
   "editsave",
   "editcancel",
+  "msgdel",
+  "msgundo",
 ]);
 
 export const guestMay = (act: string, level: GuestLevel): boolean =>

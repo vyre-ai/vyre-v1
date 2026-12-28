@@ -211,6 +211,27 @@ test("old work for Home is what was understood once: it never asks the AI, also 
   assert.equal(h.only("engine.complete").length, 1);
 });
 
+test("work you went on with is as new as what you last wrote there, not only as its old chats", async () => {
+  const h = harness();
+  const ids = await bring(h, THREE);
+  ai(h);
+  await learn(h);
+  const went = (threadId: string, conversationId: string): void => void h.db.run("UPDATE import_conversation SET continuedThreadId = ? WHERE conversationId = ?", threadId, conversationId);
+  went("thr_web", ids[1]!);
+  const said = { thr_web: { replyCount: 1, lastMessageAt: NOW } };
+  h.world.handlers["threads.get"] = (i) => ({ thread: said[i.threadId as "thr_web"] });
+  const web = async () => (await old(h)).work.find((w) => w.name === "Website move")!;
+  // only opened: the one message there is the old chat itself
+  assert.deepEqual([(await web()).quiet, (await web()).last], [true, NOW - 9 * DAY + 1]);
+  said.thr_web.replyCount = 2;
+  assert.deepEqual([(await web()).quiet, (await web()).last], [false, NOW]);
+  // the new chat was deleted: the old dates still hold
+  h.world.handlers["threads.get"] = () => {
+    throw Object.assign(new Error("gone"), { error: { code: "validation.not_found", message: "gone" } });
+  };
+  assert.equal((await web()).last, NOW - 9 * DAY + 1);
+});
+
 test("work that was settled stays away, also when the AI reads again and gives it another name", async () => {
   const h = harness();
   const ids = await bring(h, THREE);

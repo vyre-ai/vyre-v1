@@ -20,6 +20,7 @@ import type { Socket } from "node:net";
 import { networkInterfaces } from "node:os";
 import type { Cdp } from "../../agent-computer/agentd/cdp.ts";
 import { badInput } from "../../agent-computer/agentd/errors.ts";
+import { createPreviews } from "./preview.ts";
 import { createRecentSites, startStartServer } from "./start.ts";
 import type { StartServer } from "./start.ts";
 import { createControl, refusalOf } from "./control.ts";
@@ -27,7 +28,7 @@ import { createBridgeHub } from "./bridge.ts";
 import type { BridgeHub } from "./bridge.ts";
 import { createAgentCdp } from "./agentcdp.ts";
 import type { AdoptReport } from "./adopt.ts";
-import { createProfileManager, checkProfileId, memoryLimitMb, pidsLimit, slotsFor } from "./profiles.ts";
+import { createProfileManager, checkProfileId, memoryLimitMb, pidsLimit, slotsFor, realLaunch } from "./profiles.ts";
 import { createCdpInput, createScreencastHub, startViewServer } from "./view.ts";
 import type { Hub, ViewOf } from "./view.ts";
 import { createTabMoves } from "./tabs.ts";
@@ -47,6 +48,7 @@ const MAX_RUNNING = slotsFor(memoryLimitMb(), Number(env["VYRE_BROWSER_MAX_RUNNI
 let bridges: BridgeHub | null = null;
 let starts: StartServer | null = null;
 const recentOf = (id: string) => createRecentSites(manager.get(id).dir);
+const previews = createPreviews({ launch: realLaunch, log: (m) => log(m) });
 const manager = createProfileManager({
   root: ROOT,
   extensionDir: existsSync("/opt/vyre-chrome") ? "/opt/vyre-chrome" : null,
@@ -296,6 +298,20 @@ async function dispatch(action: string, a: Args): Promise<Args> {
     // the tabs the agent opened: a look, so it starts no browser
     case "tabs":
       return { tabs: await manager.tabs(checkProfileId(a["profileId"])) };
+    // an agent's look at a page it wrote (preview.ts): its own throwaway browser, no profile, no network
+    case "pagePut":
+      previews.put(String(a["key"] ?? ""), String(a["upload"] ?? ""), String(a["name"] ?? ""), String(a["data"] ?? ""));
+      return {};
+    case "page":
+      return previews.tool({
+        key: String(a["key"] ?? ""),
+        tool: String(a["tool"] ?? ""),
+        args: (typeof a["args"] === "object" && a["args"] !== null ? a["args"] : {}) as Args,
+        ...(typeof a["upload"] === "string" && typeof a["entry"] === "string" ? { upload: a["upload"], entry: a["entry"] } : {}),
+      });
+    case "pageEnd":
+      await previews.end(String(a["key"] ?? ""));
+      return {};
     case "tool": {
       // The Vault channel of this profile's agent rides the call that may type a handle, held in memory for this profile only.
       const pid = checkProfileId(a["profileId"]);
@@ -543,6 +559,7 @@ async function main(): Promise<void> {
   orphan.unref();
   const sweeper = setInterval(
     () => {
+      void previews.sweep();
       manager.sweep().then(
         (s) => {
           for (const id of s) {
@@ -567,6 +584,7 @@ async function main(): Promise<void> {
     control.close();
     // every browser is closed properly (cookies and logins reach the volume) before the process ends; Docker waits 10 s
     const began = Date.now();
+    void previews.endAll();
     void manager.stopAll().finally(() => {
       console.error(`browserd: every browser closed in ${Date.now() - began} ms`);
       process.exit(0);

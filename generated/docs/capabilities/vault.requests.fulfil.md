@@ -60,6 +60,7 @@ type Out = {
     at: number;
     decidedAt?: number;
     askedYou?: boolean;
+    loginHere?: boolean;
   };
 };
 ```
@@ -101,6 +102,7 @@ type Out = {
       "forRun": "run_a1b2c3",
       "id": "vrq_a1b2c3",
       "itemId": "vit_a1b2c3",
+      "loginHere": true,
       "name": "Dana_Lawmatics",
       "note": "example",
       "placeholder": true,

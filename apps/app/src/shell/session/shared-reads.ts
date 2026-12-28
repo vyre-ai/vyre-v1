@@ -13,7 +13,11 @@ export function createSharedReads(o: {
   /** Only a capability known to change nothing is shared. */
   isRead(cap: string): boolean;
   now?: () => number;
-}): { read(cap: string, input?: unknown, opts?: Opts): Promise<unknown>; drop(): void } {
+}): {
+  read(cap: string, input?: unknown, opts?: Opts): Promise<unknown>;
+  seed(items: readonly { cap: string; input?: Record<string, unknown>; data: unknown }[]): void;
+  drop(): void;
+} {
   const now = o.now ?? deviceNow;
   const held = new Map<string, { answer: Promise<unknown>; until: number }>();
   return {
@@ -32,6 +36,15 @@ export function createSharedReads(o: {
         },
       );
       return entry.answer;
+    },
+    seed(items) {
+      for (const item of items) {
+        if (!o.isRead(item.cap)) continue;
+        held.set(item.cap + stableJson(item.input ?? {}), {
+          answer: Promise.resolve(item.data),
+          until: now() + HOLD_MS,
+        });
+      }
     },
     drop: () => held.clear(),
   };

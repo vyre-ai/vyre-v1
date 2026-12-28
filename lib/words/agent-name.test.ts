@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { agentOfName, assistantName, markedAgent, namesItsPerson, looksLikeDescription, shortName, suggestName } from "./agent-name.ts";
+import { agentOfName, assistantName, markedAgent, namesItsPerson, looksLikeDescription, namedIn, shortName, suggestName } from "./agent-name.ts";
 
 test("a person's Assistant is named by their first name, the way the agents module names it; an outside agent is credited to its person", () => {
   assert.equal(assistantName("Maya Lin"), "Maya’s Assistant");
@@ -60,4 +60,15 @@ test("a job line that says what the agent does is never offered as its name", ()
 
 test("a job title whose first word ends in s is still offered as a name", () => {
   for (const title of ["Sales rep", "News editor", "Press officer"]) assert.equal(suggestName("A hand with everything", [], title), title);
+});
+
+test("a name written in the description is the name, and a word that is not a name is left alone", () => {
+  assert.equal(namedIn("a developer named Rio"), "Rio");
+  assert.equal(namedIn("a developer named rio to look after our website"), "Rio");
+  assert.equal(namedIn("Someone called Mary Jane who does the books"), "Mary Jane");
+  assert.equal(namedIn("a bookkeeper, call her Ada."), "Ada");
+  assert.equal(namedIn("a helper named 'Night Desk'"), "Night Desk");
+  assert.equal(namedIn("Someone who keeps the named ranges in our spreadsheets"), "");
+  assert.equal(namedIn("Someone to follow up cold called leads"), "");
+  assert.equal(namedIn("A developer to support the dev team"), "");
 });

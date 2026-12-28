@@ -248,7 +248,7 @@ export function writeLesson(ctx: MemCtx, l: LessonIn): Fact | null {
       ...l.audience,
     ],
     ...(l.threadId && l.messageId
-      ? { sourceLink: `/chats/${l.threadId}#${l.messageId}` }
+      ? { sourceLink: `/chats/${l.threadId}#${l.messageId}`, msgId: l.messageId }
       : l.threadId
         ? { sourceLink: `/chats/${l.threadId}` }
         : {}),

@@ -97,6 +97,10 @@ export interface SpaceBrowser {
   available(): Promise<boolean>;
   /** One browser tool for one profile. Starts the service and the profile's browser when they are not running. Throws an error with a `code` (timeout, paused, not_found, bad_input, held, unavailable). */
   tool(a: BrowserToolCall): Promise<BrowserAnswer>;
+  /** An agent's look at a page it wrote, in a throwaway browser with no profile and no network (browserd preview.ts). `files` (path to base64) with `entry` opens it; without, the call acts on the page
+   * already shown. `key` names the one job it is for. */
+  pageTool?(a: { key: string; tool: string; args: Record<string, unknown>; files?: Record<string, string>; entry?: string; timeoutMs: number }): Promise<BrowserAnswer>;
+  pageEnd?(key: string): Promise<void>;
   /** Finished downloads waiting in the profile's folder (needs no running browser). */
   downloads(profileId: string): Promise<DownloadRow[]>;
   downloadRead(profileId: string, name: string): Promise<Uint8Array>;

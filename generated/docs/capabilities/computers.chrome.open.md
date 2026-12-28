@@ -1,6 +1,6 @@
 # computers.chrome.open
 
-Open a URL, reusing the open tab by default (never one tab per step)
+Open a URL or your own .html file
 
 | | |
 |---|---|

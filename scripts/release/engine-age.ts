@@ -1,5 +1,6 @@
 // No beta goes out with an old engine: the cut stops when a copy of Claude Code, Codex or Grok that the version pins came out over seven days ago and its maker has a newer one.
 // New models reach a person only through a new engine copy. In Dec 2026 ours was two months old, and the newest models were not in the menu.
+import fs from "node:fs";
 import { realClock } from "../../kernel/src/clock/index.ts";
 
 export const MOST_DAYS = 7;
@@ -45,4 +46,20 @@ export async function oldEngines(source: string, registry = REGISTRY, now = real
     }),
   );
   return lines.filter((l) => l !== "");
+}
+
+/** The words the cut stops with; empty when every engine may go out. */
+export const refusal = (old: readonly string[]): string =>
+  old.length === 0 ? "" : `cut: an engine copy is more than ${MOST_DAYS} days behind, or that could not be seen. No beta.\n  ${old.join("\n  ")}`;
+
+// run by itself: node scripts/release/engine-age.ts [engine-pins.ts]. The public copy script does this, so a copy made by hand is stopped too.
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const pins = fs.readFileSync(process.argv[2] ?? "modules/engine/engine-pins.ts", "utf8");
+  const said = refusal(await oldEngines(pins, process.env["VYRE_ENGINE_REGISTRY"]));
+  if (said !== "") {
+    console.error(said);
+    process.exit(1);
+  }
+  // the public copy script waits for this line: a version of this file that checks nothing says nothing
+  process.stdout.write("engines: none is behind\n");
 }

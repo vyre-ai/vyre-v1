@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import { build } from "esbuild";
-import { KEY, boot, connect, hostLog, makeAgent, scriptedModel, seededDir, stop, waitFor } from "../../../../test/support/eco-live.ts";
+import { API_KEY, boot, connect, hostLog, makeAgent, scriptedModel, seededDir, stop, waitFor } from "../../../../test/support/eco-live.ts";
 import { join } from "../../../../test/member-key-kit.ts";
 import { fullChromium } from "../../../../test/support/full-chromium.ts";
 import type { Daemon } from "../../../../host/src/daemon/daemon.ts";
@@ -105,7 +105,7 @@ test("chromium: I talk, the agent answers out loud, I talk over it, and leaving 
     await connect(d);
     const agentId = await makeAgent(d, "Dex", "You help the team.");
     const keys = await api(d.token, "vault.folders.create", { idempotencyKey: "v-ai", name: "AI accounts", scope: "shared" });
-    const acct = await api(d.token, "providers.add", { idempotencyKey: "v-acct", providerKey: "anthropic", connection: "api_key", apiKey: `${KEY}A`, name: "Team AI", scope: "shared", folderId: keys.data.folder!.id });
+    const acct = await api(d.token, "providers.add", { idempotencyKey: "v-acct", providerKey: "anthropic", connection: "api_key", apiKey: `${API_KEY}A`, name: "Team AI", scope: "shared", folderId: keys.data.folder!.id });
     await api(d.token, "agents.update", { agentId, patch: { accountPolicy: "key", accountKey: acct.data.provider!.handle }, idempotencyKey: "v-upd" });
     assert.equal((await api(d.token, "talk.space.connect", { provider: "elevenlabs", fields: [{ key: "api_key", value: EL_KEY, secret: true }], idempotencyKey: "el-space" })).status, 200);
     const ana = await join(d, "ana");

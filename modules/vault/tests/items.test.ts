@@ -935,3 +935,12 @@ test("a connection's housekeeping: a member at Use rotates one existing secret f
     "validation.bad_input",
   );
 });
+
+test("an item holds a whole .env: 500 fields are saved, 501 are refused", async () => {
+  const h = harness();
+  const mine = await folder(h, "mine", "My env");
+  const many = (n: number) => Array.from({ length: n }, (_, i) => ({ key: `MADE_UP_KEY_${i}`, value: `v${i}`, secret: true }));
+  const id = await put(h, mine, "Big", { kind: "env", fields: many(500) });
+  assert.equal(((await reveal(h, id)).fields as unknown[]).length, 500);
+  assert.ok(await refusedWith(put(h, mine, "Too big", { kind: "env", fields: many(501) })), "501 is refused");
+});

@@ -16,6 +16,8 @@ export interface HoldView {
   connect?: ConnectNeed;
   /** somebody asks for access, and this person may decide */
   access?: AccessNeed;
+  /** Talk has no voice key, and whether this person may add it */
+  voice?: { provider: string; scope: "mine" | "space"; canAdd: boolean };
   /** already decided: the card is not shown */
   closed?: boolean;
   /** the one line that stays in the chat once it is answered */
@@ -24,6 +26,8 @@ export interface HoldView {
   again?: true;
   /** the card's first line: who wants to do what */
   question: string;
+  /** what its button says, when Allow is not plain enough */
+  yes?: string;
   what: string;
   /** who it goes to, by name or address */
   to: string[];
@@ -112,6 +116,7 @@ function readHold(raw: RawHold, w: HoldWords): HoldView {
   const keyKind = held.cap === "automations.try_read" ? "read" : held.cap === "connections.create" || held.cap === "connections.set_secret" ? "bind" : null;
   const view: HoldView = {
     ...base,
+    ...(held.cap === "vault.letter_logins.save" ? { yes: "Save the login from the email" } : {}),
     question: held.what ? askLine(w.agent, held.what) : held.plain ? `${w.agent} asks: ${raw.title}` : held.wants ? `${w.agent} wants to ${held.wants}` : wantsLine(w.agent, held.cap, held.input),
     to: [],
     rows: held.plain ? (held.detail ? [{ label: "Detail", text: held.detail }] : []) : (held.rows ?? excerptLines(held.input, held.cap)),

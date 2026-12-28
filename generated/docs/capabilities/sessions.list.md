@@ -1,6 +1,6 @@
 # sessions.list
 
-List the owner's private imported chats in this Personal Space; any other Space gives an empty list and personalOnly true. `q` keeps chats with every word in the name or in what was said, `projectId` those in that project
+List the owner's private imported chats; any other Space gives an empty list and personalOnly true. `q` keeps chats with every word in the name or what was said, with that sentence; `projectId` those in that project
 
 | | |
 |---|---|
@@ -47,6 +47,9 @@ type Out = {
       projectId?: string;
       continuedThreadId?: string;
       archived?: boolean;
+      snippet?: string;
+      messageId?: string;
+      messageAt?: number;
     }>;
   next?: string;
   personalOnly?: boolean;
@@ -81,8 +84,11 @@ type Out = {
         "continuedThreadId": "thr_a1b2c3",
         "conversationId": "isc_a1b2c3",
         "importedAt": 1760000000000,
+        "messageAt": 1760000000000,
+        "messageId": "example",
         "projectId": "prj_a1b2c3",
         "provider": "codex",
+        "snippet": "example",
         "sourceKey": "example",
         "sourceSessionId": "example",
         "startedAt": 1760000000000,

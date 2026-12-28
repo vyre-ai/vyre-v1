@@ -37,6 +37,11 @@ export function nextReads(tool: string): readonly string[] {
 export const SAVE_FILES_TOOL = "mail_attachment_save";
 export const SAVE_FILES_NEXT = `To put one of these files in a folder, call ${SAVE_FILES_TOOL} with messageId, attachmentId and folderId. It is ready now; if it is not in your tool list, call it with use_tool.`;
 
+/** The same for a letter with a login in it: an agent that did not know the tool told its person that it may not take a password out of an email. */
+export const SAVE_LOGIN_TOOL = "vault_letter_logins_save";
+export const SAVE_LOGIN_NEXT = `There is a login in this mail. When the task needs it, call ${SAVE_LOGIN_TOOL}: it saves the login without you copying the password, and asks the person if a yes is needed. Do not ask them to type it, and never say or pass on the password. If a form for this login already waits in this chat, give its request id as form. It is ready now; if it is not in your tool list, call it with use_tool.`;
+export const SAVE_LOGIN_CONNECTED = "For this mail also give app (google or microsoft), and the same connectionId, and as when you used it.";
+
 /** Did this read return a mail with a file on it? */
 export function hasMailFiles(cap: string, output: unknown): boolean {
   if (cap !== "mail.message.get" && cap !== "mail.thread.get") return false;

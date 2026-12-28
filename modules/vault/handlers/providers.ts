@@ -513,6 +513,13 @@ export async function spaceFolder(ctx: VaultCtx, idem: string): Promise<string> 
   return id;
 }
 
+export const OWN_TOKEN = "A Claude setup token is your own account, so it cannot be a key for everyone. Add it as your own, or paste an API key.";
+export const isSetupToken = (pasted: string): boolean => /^sk-ant-oat/.test(pasted.trim());
+
+/** waiting: a sign-in that is not finished yet, which a pasted setup token passes through */
+type Made = { provider: ReturnType<typeof rowOut> };
+type Added = Made | { waiting: boolean };
+
 export async function add(
   ctx: VaultCtx,
   input: {
@@ -524,7 +531,7 @@ export async function add(
     folderId?: string;
     idempotencyKey: string;
   },
-) {
+): Promise<Added> {
   ensureProviders(ctx);
   const c = entry(ctx, input.providerKey);
   if (!c) return bad(ctx, "That provider is not known.");
@@ -534,6 +541,13 @@ export async function add(
   if (input.scope !== "mine" && input.scope !== "shared") return bad(ctx, "A provider is Mine or Shared.");
   if (input.connection === "api_key" && (typeof input.apiKey !== "string" || input.apiKey.trim() === ""))
     return bad(ctx, "Paste the key.");
+  // a Claude setup token pasted where a key goes is the person's own Claude account: it is signed in, never kept as an API key
+  if (c.key === "anthropic" && input.connection === "api_key" && isSetupToken(input.apiKey!)) {
+    if (input.scope !== "mine") return bad(ctx, OWN_TOKEN);
+    const flow = await subscriptionStart(ctx, { providerKey: "claude-code", idempotencyKey: input.idempotencyKey });
+    // a terminal breaks a long token over two lines, and a paste brings the break along
+    return subscriptionComplete(ctx, { flowId: flow.flowId, code: input.apiKey!.replace(/\s+/g, "") });
+  }
   // a custom endpoint carries its own address; a local model is told one
   const address = c.custom ? c.base : input.address;
   if (input.connection === "local_model" && (typeof address !== "string" || !/^https?:\/\//.test(address)))
@@ -785,6 +799,31 @@ export async function subscriptionStart(
   };
 }
 
+/** Sends still being checked, by sign-in: a double press waits for the first one. */
+const keySends = new Map<string, { digest: string; send: Promise<Added> }>();
+
+function keyFromCodeBox(ctx: VaultCtx, f: Row, apiKey: string): Promise<Added> {
+  const flowId = str(f, "id");
+  const digest = sha256Hex(apiKey);
+  const taken = () => bad(ctx, "This sign-in already saved a key. Start again to add another one.");
+  const sent = keySends.get(flowId);
+  if (sent) return sent.digest === digest ? sent.send : taken();
+  // finished some other way, or before a restart: nothing says this is the same key, so it is not reported as saved
+  if (f["doneAt"] !== null) return taken();
+  const send = add(ctx, { providerKey: "anthropic", connection: "api_key", scope: "mine", apiKey, idempotencyKey: `${flowId}:key` })
+    .then((made) => {
+      ctx.db.run(`UPDATE vault_provider_flow SET "doneAt" = ? WHERE "id" = ?`, ctx.now(), flowId);
+      hostOf()?.signin?.cancel(flowId);
+      return made;
+    })
+    .catch((error: unknown) => {
+      keySends.delete(flowId); // a refused key can be tried again
+      throw error;
+    });
+  keySends.set(flowId, { digest, send });
+  return send;
+}
+
 export async function subscriptionComplete(ctx: VaultCtx, input: { flowId: string; code?: string }) {
   ensureProviders(ctx);
   if (!isId("sub", input.flowId)) bad(ctx, "Flow id is not valid.");
@@ -793,6 +832,9 @@ export async function subscriptionComplete(ctx: VaultCtx, input: { flowId: strin
     throw fail("validation.not_found", ctx.trace.traceId, { message: "That sign-in was not started by you." });
   if (ctx.principal.kind === "agent") return bad(ctx, "Signing in is something a person does.");
   const providerKey = str(f, "providerKey");
+  // and the other way round: an API key pasted where Claude's sign-in code goes is added as a key
+  const apiKey = input.code?.trim() ?? "";
+  if (providerKey === "claude-code" && apiKey.startsWith("sk-ant-api")) return keyFromCodeBox(ctx, f, apiKey);
   if (f["doneAt"] !== null) {
     // Done pressed again: the account this sign-in saved or refreshed (the one touched last)
     const again = liveSignins(ctx, me(ctx), providerKey).sort(
@@ -1254,16 +1296,17 @@ export async function customAdd(
       null,
     );
   }
-  let added: Awaited<ReturnType<typeof add>>;
+  let added: Made;
   try {
-    added = await add(ctx, {
+    // only the anthropic key can turn into a sign-in that is still waiting, so here an account always comes back
+    added = (await add(ctx, {
       providerKey: key,
       connection: hasKey ? "api_key" : "local_model",
       scope: input.scope,
       ...(hasKey ? { apiKey: input.apiKey! } : {}),
       ...(input.folderId ? { folderId: input.folderId } : {}),
       idempotencyKey: input.idempotencyKey,
-    });
+    })) as Made;
   } catch (e) {
     // a key the endpoint refuses leaves nothing behind, not even the endpoint's definition made a moment ago
     if (!sameBase) ctx.db.run(`DELETE FROM vault_provider_def WHERE "key" = ?`, key);

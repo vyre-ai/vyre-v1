@@ -90,6 +90,12 @@ const box = (kind: "role" | "team" | "rule", value: string, label: string, teams
 
 const option = (id: string, label: string, on: boolean): string => `<button data-a="model" data-id="${esc(id)}" aria-pressed="${on}">${esc(label)}</button>`;
 
+/** What each model is called in a list. Two that still read the same (a model and a dated copy of it) are told apart by their ids. */
+export function modelLabels(models: readonly Model[]): string[] {
+  const names = models.map((m) => modelName(m.id));
+  return models.map((m, i) => (names.indexOf(names[i]!) === names.lastIndexOf(names[i]!) ? names[i]! : m.id));
+}
+
 /** The model line. Whoever may look after the agent presses it, and the list opens under it. */
 function thinks(w: Sheet["who"], l: Look): string {
   if (w.outside) return `<p>Works from another program and joined this Space itself.</p>`;
@@ -101,10 +107,8 @@ function thinks(w: Sheet["who"], l: Look): string {
   if (!l.models) return `${line}<div class="mods"><p class="bd">Looking for models.</p></div>`;
   if (!l.models.length) return `${line}<div class="mods"><p class="bd">No AI account here has a model to pick.</p></div>`;
   const is = (m: Model): boolean => m.id === w.model || (!!m.alias && m.alias === w.model);
-  // Two that still read the same (a model and a dated copy of it) are told apart by their ids.
-  const names = l.models.map((m) => modelName(m.id));
-  const label = (m: Model, i: number): string => (names.indexOf(names[i]!) === names.lastIndexOf(names[i]!) ? names[i]! : m.id);
-  return `${line}<div class="mods" role="group" aria-label="Models">${option("", "The usual model", !w.model)}${l.models.map((m, i) => option(m.id, label(m, i), is(m))).join("")}</div>`;
+  const names = modelLabels(l.models);
+  return `${line}<div class="mods" role="group" aria-label="Models">${option("", "The usual model", !w.model)}${l.models.map((m, i) => option(m.id, names[i]!, is(m))).join("")}</div>`;
 }
 
 function about(sheet: Sheet, everyone: Everyone, l: Look): string {

@@ -105,7 +105,7 @@ t("search: while files are still being read the list is asked for again, and the
     await h.page.keyboard.type("harbor");
     await h.page.waitForFunction(() => document.querySelectorAll(".pal-r").length >= 3 && document.querySelector(".pal-r.on b")?.textContent === "Harbor one");
     await h.page.keyboard.press("ArrowDown");
-    const lit = () => h.page.$eval(".pal-r.on b", (e) => e.textContent);
+    const lit = () => h.page.textContent(".pal-r.on b");
     assert.equal(await lit(), "Harbor two");
     await h.page.evaluate(() => {
       document.body.dataset["read"] = "1";

@@ -21,6 +21,7 @@
 .v2 .v-box .ai-btn{color:var(--ink2)}
 .v2 .v-box .ai-name{overflow:hidden;text-overflow:ellipsis;max-width:200px}
 .v2 .v-box .ai-full{flex:none;color:var(--amber);font-size:13px}
+.v2 .v-box .ai-effort{flex:none;color:var(--ink3);font-size:13px}
 .v2 .v-box .send{flex:none;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:var(--act);color:var(--act-ink)}
 .v2 .v-box .send.off{background:none;box-shadow:inset 0 0 0 1px var(--line2);color:var(--ink3);cursor:default}
 .v2 .v-box .send svg.i{width:18px;height:18px;stroke-width:2}
@@ -46,5 +47,6 @@
 .v2 .rm-pop.ai .ai-acc.open .ai-head>svg.i{transform:rotate(180deg)}
 .v2 .rm-pop.ai .ai-fix{flex:none;height:28px;padding:0 12px;border-radius:var(--r-pill);background:var(--hover);font-size:13px;font-weight:600}
 .v2 .rm-pop.ai .ai-models{padding:0 0 6px 26px}
+.v2 .rm-pop.ai .ai-effort{border-top:1px solid var(--line);margin-top:4px;padding-top:2px}
 .v2 .rm-pop.ai .ai-note{margin:0;padding:6px 10px;font-size:13px;color:var(--ink3)}
 .v2 .rm-pop.ai .ai-add{margin-top:4px;color:var(--ink2)}

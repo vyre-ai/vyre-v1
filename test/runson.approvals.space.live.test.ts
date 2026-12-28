@@ -25,7 +25,7 @@ test(
       );
       assert.ok((await hostSpawns(s)) >= 1, "it ran on the server");
       const no = await heldThenAnswered(s, threadId, agentId, "Delete everything", "reject");
-      assert.match(no.after, /declined by .+: Not this one\. It did not run/, no.after);
+      assert.match(no.after, /declined by .+: "Not this one"\. It did not run/, no.after);
     } finally {
       await s.stop();
     }

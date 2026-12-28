@@ -83,6 +83,7 @@ test("codex: exec --json, its own sandbox read-only unless a work folder was gra
     "sandbox_workspace_write.network_access=true",
     'mcp_servers.vyre.url="http://127.0.0.1:4100/mcp"',
     `mcp_servers.vyre.bearer_token_env_var="${TOKEN_ENV}"`,
+    'mcp_servers.vyre.default_tools_approval_mode="approve"',
   ]);
   assert.equal(argv.includes("resume"), false);
   const folder = CLI_ADAPTERS.codex
@@ -93,6 +94,20 @@ test("codex: exec --json, its own sandbox read-only unless a work folder was gra
     .command({ ...BASE, workFolder: "/work/acme", planMode: true })
     .filter((_, i, a) => a[i - 1] === "-c")[0];
   assert.equal(plan, 'sandbox_mode="read-only"', "plan mode never writes");
+});
+
+// Real codex-cli (0.166.0 and 0.180.0, 28 Dec 2026): under approval_policy="never" a call to an MCP tool marked outward or destructive is refused ("MCP tool call requires approval, but approval policy is
+// never") and never reaches the server. Vyre's server holds what needs a person itself. A plugin server is never approved: Codex does not ask Vyre before it, so Plan and company rules would not stop it.
+test("codex: only the calls of Vyre's own server are approved for Codex, over either transport, never a plugin server's; none of it without tools", () => {
+  const key = (n: string) => `mcp_servers.${n}.default_tools_approval_mode="approve"`;
+  const plugins = { mcpServers: { crm: { command: "node", args: ["s.js"], env: {} } }, dirs: [] };
+  for (const mcpStdio of [undefined, { command: "node", args: ["/h"] }]) {
+    const argv = CLI_ADAPTERS.codex.command({ ...BASE, mode: "ask", plugins, ...(mcpStdio ? { mcpStdio } : {}) });
+    assert.ok(argv.includes(key("vyre")));
+    assert.equal(argv.includes(key("plugin_crm")), false, "a plugin tool would run past Plan and the rules");
+  }
+  const none = CLI_ADAPTERS.codex.command({ ...BASE, noTools: true });
+  assert.equal(none.some((a) => a.includes("default_tools_approval_mode")), false);
 });
 
 test("codex: a later turn continues the thread with resume <id>, ahead of the prompt marker", () => {

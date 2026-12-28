@@ -43,6 +43,7 @@ import type { Who } from "../trail.ts";
 import { actorOf, autoMergeKinds, bm25, ensure, mintId, num, raise, readFact, rowsOf } from "../projections.ts";
 import type { Fact, FactStatus, Layer, MemCtx, SourceKind } from "../projections.ts";
 import { heuristicExtract } from "./facts.ts";
+import { takenBack } from "./taken-back.ts";
 import { kindOf, placeOf, privateIntent } from "../place.ts";
 import type { Place } from "../place.ts";
 import { postNoted, writeSharedWith } from "../shared.ts";
@@ -403,6 +404,7 @@ export async function learnTurn(ctx: MemCtx, input: LearnIn): Promise<LearnOut> 
     const spotted = keepLessons && agentId ? lessonRules(w, lines, tally, from >= 0) : new Map<string, string>();
     for (const c of heuristicExtract(mineOnly)) {
       // "No, I always want the number first." is one thing the person said: kept as a lesson, it is not kept a second time as a preference
+      if (takenBack(ctx, c.messageId, asker)) continue;
       if (spotted.get(c.messageId)?.includes(normal(bareOf(c.text)).slice(0, 180))) continue;
       // in a place others read, the asker's own lines of every kind become the place's memory (the kinds a model keeps are the model's call); elsewhere only what they say about themselves
       if (shared && !place && !SELF_KINDS.has(c.kind)) continue;
@@ -490,6 +492,7 @@ async function modelPass(
   for (const op of ops) {
     const line = byLine.get(op.line);
     if (!line?.mine) continue; // a fact comes from something the asker said, never from an agent's reply or another person
+    if (takenBack(ctx, line.m.messageId, p.asker)) continue; // deleted while the model was reading it
     const key = `${input.threadId}:${line.m.messageId}:learn`;
     if (op.op === "lesson") {
       if (p.w.lessons)
@@ -616,13 +619,15 @@ function write(
     how: "learn" as const,
     who: w.who,
     reads: readIn(w.threadId, w.agentId),
+    msgId: f.messageId,
+    span: f.text,
   };
   let fact: Fact;
   if (w.place && w.heard && !f.replaces) {
     // what a person says in a place others read goes through the one door: replace by subject, dispute a clash, keep its place and message
     const out = writeSharedWith(
       ctx,
-      { ...base, threadId: w.threadId, heard: w.heard, msgId: f.messageId, span: f.text },
+      { ...base, threadId: w.threadId, heard: w.heard },
       w.place,
     );
     fact = out.fact;
@@ -638,8 +643,6 @@ function write(
             place: { kind: w.place.kind, id: w.place.id, ...(w.place.parent ? { parent: w.place.parent } : {}) },
             placeThread: w.threadId,
             audience: w.heard,
-            msgId: f.messageId,
-            span: f.text,
           }
         : {}),
     });
@@ -721,7 +724,7 @@ function lessonRules(w: Writer, lines: Line[], tally: Tally, hadBefore: boolean)
   lines.forEach((l, i) => {
     // straight after the agent's line; the first line of a pass follows whatever an earlier pass read, which is the agent's last word when the chat had one
     const afterAgent = i === 0 ? hadBefore : lines[i - 1]?.mine === false;
-    if (!l.mine || !afterAgent) return;
+    if (!l.mine || !afterAgent || takenBack(w.ctx, l.m.messageId, actorOf(w.ctx))) return;
     const spot = correctionOf(l.m.body);
     if (!spot) return;
     addLesson(

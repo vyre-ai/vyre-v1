@@ -6,13 +6,13 @@ import { waiting } from "./queued.ts";
 import { messageAddress } from "../message-link.ts";
 import { refused } from "../forum/outbox.ts";
 import type { SurfaceCtx } from "../surface.ts";
-import type { Message } from "./queries.ts";
+import type { ForwardTarget, Message } from "./queries.ts";
 import type { Focus } from "./room.ts";
 import type { RoomState } from "./view.ts";
 
 export interface MsgUi {
   /** the message whose "more" is open; `chats` is there while Forward is choosing (null until the list is back) */
-  menu?: { id: string; chats?: { id: string; name: string }[] | null };
+  menu?: { id: string; chats?: ForwardTarget[] | null };
   /** `why`: it was saved and did not get through, so it is open again with the words still in it */
   edit?: { thread: string; id: string; text: string; why?: string };
   /** the message the box is answering */
@@ -145,7 +145,7 @@ export function createMsgActions(d: MsgDeps): MsgActions {
     ui().menu = { id, chats: null };
     repaint();
     const from = here();
-    const all = (await d.ctx().data.get("room.forward_to", {}).catch(() => null)) as { id: string; name: string }[] | null;
+    const all = (await d.ctx().data.get("room.forward_to", {}).catch(() => null)) as ForwardTarget[] | null;
     const menu = ui().menu;
     if (!menu || menu.id !== id || menu.chats === undefined) return;
     menu.chats = (all ?? []).filter((c) => c.id !== from);

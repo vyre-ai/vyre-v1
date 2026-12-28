@@ -78,6 +78,17 @@ test("Send now while a command runs: the command goes on and the message is read
   await w.over();
 });
 
+test("Move to background lets a message that waited be read next, and the command keeps running", async () => {
+  const w = await world(true);
+  w.wait("use the new plan");
+  assert.deepEqual(await moveToBackground(w.as(DANA.id, false), { threadId: w.THREAD }), { how: "moved", moved: 1 });
+  await w.engine.idle(w.THREAD);
+  assert.equal(w.ended(), 0, "the command still runs");
+  assert.deepEqual(w.p.sessions.flatMap((s) => s.injected.map((m) => m.body)), ["use the new plan"]);
+  assert.deepEqual(w.engine.turns(w.THREAD).map((t) => t.state), ["completed"], "one turn, not cut");
+  await w.over();
+});
+
 test("Move to background without a message: the agent goes on, and pressing again moves nothing twice", async () => {
   const w = await world(true);
   const press = () => moveToBackground(w.as(DANA.id, false), { threadId: w.THREAD });

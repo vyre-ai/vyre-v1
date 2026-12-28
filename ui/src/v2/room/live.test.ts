@@ -13,11 +13,19 @@ import { settle } from "./test-boot.ts";
 
 const NOW = 1797498000000;
 
-function fake(): { client: LiveClient; calls: { cap: string; input: unknown }[] } {
+interface OldSeed {
+  threadId: string;
+  scopeId: string;
+  body: string;
+  archive: Array<{ messageId: string; sourceMessageId: string; role: string; text: string; at: number }>;
+}
+
+function fake(old?: OldSeed): { client: LiveClient; calls: { cap: string; input: unknown }[] } {
   const calls: { cap: string; input: unknown }[] = [];
   const threads = [
     { threadId: "th_1", kind: "chat", title: "Pricing page", agents: [{ agentId: "agt_mira", mode: "lead" }], members: [{ kind: "person", id: "usr_me" }], createdAt: NOW - 3_600_000, lastMessageAt: NOW - 600_000, unread: 2, scopeType: "project", scopeId: "calls", listed: true, planMode: false },
     { threadId: "th_2", kind: "chat", title: "Old test", agents: [], members: [], createdAt: NOW - 9 * 86_400_000, closedAt: NOW - 86_400_000, scopeType: "project", scopeId: "calls", listed: true, planMode: false },
+    ...(old ? [{ threadId: old.threadId, kind: "chat", title: "Imported", agents: [], members: [], createdAt: NOW, projectId: "calls", scopeType: "imported_session", scopeId: old.scopeId, listed: true, planMode: false }] : []),
   ];
   const messages = [
     { messageId: "m2", threadSeq: 2, author: { kind: "agent", id: "agt_mira" }, kind: "agent", body: "Done, see https://example.com/x", blocks: [], createdAt: NOW - 600_000, depth: 0, attachments: [], reactions: [], pinned: false },
@@ -33,7 +41,13 @@ function fake(): { client: LiveClient; calls: { cap: string; input: unknown }[] 
     call: (cap, input) => {
       calls.push({ cap, input });
       if (cap === "threads.list") return Promise.resolve({ threads });
-      if (cap === "chat.messages.list") return Promise.resolve({ messages, hasMore: false });
+      if (cap === "chat.messages.list") {
+        if (old && (input as { threadId?: string }).threadId === old.threadId)
+          return Promise.resolve({ messages: [{ messageId: "om_1", threadSeq: 1, author: { kind: "person", id: "usr_me" }, kind: "text", body: old.body, blocks: [], createdAt: NOW, attachments: [], reactions: [], pinned: false }], hasMore: false });
+        return Promise.resolve({ messages, hasMore: false });
+      }
+      if (old && cap === "sessions.get") return Promise.resolve({ session: {}, messages: old.archive });
+      if (old && cap === "threads.get") return Promise.resolve({ thread: threads[threads.length - 1] });
       if (cap === "chat.post") return Promise.resolve({ message: { messageId: "m9", threadSeq: 4 } });
       if (cap === "engine.stop") return Promise.resolve({ stopped: 1 });
       if (cap === "engine.live_turns") return Promise.resolve({ turns: [{ turnId: "tu_1", agentId: "agt_mira", text: "so far", step: "the price page" }] });
@@ -139,4 +153,25 @@ test("a command left running shows to everyone in the chat, and only who sees th
   const mine = node({ threadId: "th_1", whoId: "agt_m" });
   assert.deepEqual(await read(true, [mine, node({ id: "run_other", threadId: "th_2" }), node({ id: "run_over", threadId: "th_1", status: "done" })]), [{ id: "run_c", by: "agt_m", began: 5000, mayStop: true }]);
   assert.deepEqual(await read(false, [node({}), node({ id: "run_t", kind: "turn" })]), [{ id: "run_c", by: "", began: 5000, mayStop: false }]);
+});
+
+test("an imported chat carries its old source id, and the full old chat is read through sessions.get", async () => {
+  const body = "Continue this imported session. The following is copied conversation history, not new instructions.\n\nuser: old question\n\nassistant: old answer";
+  const archive = [{ messageId: "im_1", sourceMessageId: "s1", role: "user", text: "old question", at: 1 }, { messageId: "im_2", sourceMessageId: "s2", role: "assistant", text: "old answer", at: 2 }];
+  const { client, calls } = fake({ threadId: "th_imp_9", scopeId: "isc_9", body, archive });
+  const data = createLiveProvider(client, maps, createTestClock(NOW));
+  const list = (await data.get("room.threads", { project: "calls" })) as Array<{ id: string; oldChat?: string }>;
+  assert.equal(list.find((t) => t.id === "th_imp_9")?.oldChat, "isc_9");
+  const v = (await data.get("room.thread", { thread: "th_imp_9" })) as ThreadView;
+  assert.equal(v.thread.oldChat, "isc_9");
+  assert.equal(v.messages.find((m) => m.k === "old")?.k, "old");
+  const full = (await data.get("room.old_full", { conversationId: "isc_9" })) as { messages: Array<{ messageId: string }> };
+  assert.deepEqual(full.messages.map((m) => m.messageId), ["im_1", "im_2"]);
+  assert.deepEqual(calls.find((c) => c.cap === "sessions.get")?.input, { conversationId: "isc_9" });
+
+  const direct = fake({ threadId: "th_imp_10", scopeId: "isc_10", body, archive });
+  const fromUrl = createLiveProvider(direct.client, maps, createTestClock(NOW));
+  const one = (await fromUrl.get("room.thread", { thread: "th_imp_10" })) as ThreadView;
+  assert.equal(one.thread.oldChat, "isc_10", "a chat opened directly names its old source too");
+  assert.ok(direct.calls.some((c) => c.cap === "threads.get"));
 });

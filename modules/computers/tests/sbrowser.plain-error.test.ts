@@ -142,3 +142,25 @@ test("a refusal with its own words is not retried, and a failure that outlasts t
   );
   assert.equal(m, 3);
 });
+
+test("a page that did not load says so, and that the agent's own computer is out of the browser's reach", async () => {
+  const sb = browser();
+  sb.tool = (async (call: { args: { url?: string } }) => ({
+    tabId: "t1",
+    url: call.args.url?.includes("localhost") ? "chrome-error://chromewebdata/" : "https://acme.test/",
+    title: "",
+  })) as unknown as SpaceBrowser["tool"];
+  resetAgentInfo();
+  try {
+    const dex = harness({ principal: { kind: "agent", id: "agt_dex" }, actingFor: DANA }).ctx;
+    const failed = (await tool["computers.chrome.open"]!(dex, { url: "http://localhost:8765/a.html" })) as { note?: string };
+    assert.match(failed.note ?? "", /did not load/);
+    assert.match(failed.note ?? "", /can't reach localhost/);
+    assert.match(failed.note ?? "", /open its \.html file by path/);
+    const loaded = (await tool["computers.chrome.open"]!(dex, { url: "https://acme.test/" })) as { note?: string };
+    assert.equal(loaded.note, undefined);
+  } finally {
+    bindSpaceBrowser(null);
+    resetAgentInfo();
+  }
+});

@@ -8,7 +8,8 @@ import path from "node:path";
 import assert from "node:assert/strict";
 import { CORE_SPACE } from "../fixtures/seed/core/index.ts";
 import {
-  KEY,
+  API_KEY,
+ 
   boot,
   call,
   connect,
@@ -314,7 +315,7 @@ test("Team: a member is sent to an admin by name, the admin connects it from her
       idempotencyKey: "tc-acct",
       providerKey: "anthropic",
       connection: "api_key",
-      apiKey: `${KEY}A`,
+      apiKey: `${API_KEY}A`,
       name: "Team AI",
       scope: "shared",
       folderId: ai.data.folder.id,

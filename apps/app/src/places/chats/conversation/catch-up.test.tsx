@@ -112,6 +112,36 @@ test("an open chat is read: what you missed is taken first, then the cursor move
   assert.equal(calls.filter((c) => c === "threads.mark_read").length, 2, "a reply that lands on an open chat is read");
 });
 
+test("a chat the page already marked read is not marked again on open, but still follows each new reply", async () => {
+  installDom();
+  const calls: string[] = [];
+  let claims = 0;
+  const data = {
+    ...chat(calls, base),
+    claimOpenedRead: (id: string) => {
+      claims++;
+      return id === "thr_1";
+    },
+  };
+  const r = createRoot();
+  const line = (newest: string) => (
+    <ConversationDataProvider value={data as never}>
+      <CatchUpLine onJump={() => undefined} newest={newest} />
+    </ConversationDataProvider>
+  );
+  await act(async () => {
+    r.render(line(""));
+  });
+  await flush();
+  assert.deepEqual(calls, ["chat.catch_up"], "the page open already marked the empty chat read");
+  assert.equal(claims, 1);
+  await act(async () => {
+    r.render(line("msg_1"));
+  });
+  await flush();
+  assert.deepEqual(calls, ["chat.catch_up", "threads.mark_read"], "a reply that lands after opening is marked read");
+});
+
 test("a chat in a window that is not showing stays unread until the window is back", async () => {
   installDom();
   const page = globalThis as unknown as { document: { visibilityState?: string } };

@@ -11,6 +11,8 @@ import { bwrapOfflineCommand, SandboxError, seatbeltCommand } from "../../sandbo
 import type { Roots, SandboxSpec } from "../../sandbox/src/index.ts";
 import { layoutRoots, workFolder } from "./sandbox.ts";
 import type { SandboxPlan } from "./sandbox.ts";
+import { REASON } from "./held-notes.ts";
+import { inQuotes } from "../../lib/in-quotes.ts";
 
 export interface ScriptHostDeps {
   /** The data folder that holds work folders and saved runs; undefined when this host has none. */
@@ -172,7 +174,7 @@ export function bindScriptHost(d: ScriptHostDeps, now: () => number): void {
 export function noteScriptAnswer(taskId: string, approved: boolean, result?: unknown, note?: string): string | undefined {
   const reply: ScriptReply = approved
     ? { ok: true, data: result ?? null }
-    : { ok: false, error: `A person did not approve this${note ? `: ${note}` : "."}` };
+    : { ok: false, error: `A person did not approve this${note ? `: ${inQuotes(note, REASON)}` : "."}` };
   const id = bound?.answered(taskId, reply);
   return id ? `This was a step of your script. Run run_script with {"resume":"${id}"} to go on; finished steps are not done again.` : undefined;
 }

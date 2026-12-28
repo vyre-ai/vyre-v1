@@ -86,6 +86,19 @@ export function suggestName(about: string, taken: readonly string[], role = ""):
   return own && !does && own.length <= 14 && free(own) ? own.charAt(0).toUpperCase() + own.slice(1) : "";
 }
 
+// "a developer named Rio", "call it Rio", "someone called 'Night Desk'": the words that say a name is coming, then the name.
+const NAMING = String.raw`\b(?:[Nn]amed|[Cc]alled|[Nn]ame (?:is|it|them|her|him)|[Cc]all (?:it|them|her|him))\s+`;
+const QUOTED = new RegExp(NAMING + String.raw`["“‘']([^"”’']{1,40})["”’']`, "u");
+const CAPITALS = new RegExp(NAMING + String.raw`(\p{Lu}[\p{L}\p{N}’'-]*(?:\s+\p{Lu}[\p{L}\p{N}’'-]*)*)`, "u");
+// typed without a capital, a word is a name only where no other reading is left: "named rio", never "named ranges in" or "cold called leads"
+const SMALL = /\b(?:named|name (?:is|it|them|her|him)|call (?:it|them|her|him)|(?:a|an|someone) (?:\w+ )?called)\s+(\p{Ll}[\p{L}\p{N}’'-]*)(?=\s*(?:$|[.,;:!?]|(?:who|to|that|for|and)\b))/u;
+
+/** The name a person wrote in their description ("a developer named Rio" gives "Rio"), or "". It beats any name we would offer. */
+export function namedIn(about: string): string {
+  const found = (QUOTED.exec(about) ?? CAPITALS.exec(about) ?? SMALL.exec(about))?.[1]?.trim() ?? "";
+  return found.charAt(0).toUpperCase() + found.slice(1);
+}
+
 /** Is this name a description that was cut into a name ("Use for recording transactions, reconciling accounts and kee")? */
 export function looksLikeDescription(name: string, about: string): boolean {
   const n = name.trim().toLowerCase();

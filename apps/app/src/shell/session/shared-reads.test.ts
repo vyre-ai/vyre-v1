@@ -46,6 +46,18 @@ test("shared reads: after a change a read is sent again, also while the old one 
   assert.equal(r.sent.length, 2);
 });
 
+test("shared reads: a seeded answer is shared for a moment, then the Space is asked again", async () => {
+  const r = rig();
+  r.s.seed([{ cap: "files.get", input: { fileId: "f" }, data: 1 }]);
+  assert.equal(await r.s.read("files.get", { fileId: "f" }), 1);
+  assert.equal(r.sent.length, 0);
+  r.at(900);
+  const asked = r.s.read("files.get", { fileId: "f" });
+  assert.equal(r.sent.length, 1);
+  r.waiting[0]!.ok(2);
+  assert.equal(await asked, 2);
+});
+
 test("shared reads: a failure is not kept, a change is never shared, nor a read that can be cancelled", async () => {
   const r = rig();
   const a = r.s.read("files.get", {});

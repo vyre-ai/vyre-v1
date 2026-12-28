@@ -4,6 +4,9 @@ import { IMPORTED_PREAMBLE } from "../../../../lib/recall-intent.ts";
 import { contextPrompt, speaker } from "../../turn-engine/context.ts";
 import type { TurnContext } from "../../turn-engine/context.ts";
 import { recallText } from "../../turn-engine/recall.ts";
+import { quote } from "../../transcript/rollover.ts";
+import { inQuotes } from "../../../../lib/in-quotes.ts";
+import { cutHidden } from "../../../../lib/visible-text.ts";
 import type { StoredMessage, TurnInput } from "../../turn-engine/types.ts";
 
 const MAX_MESSAGES = 40;
@@ -45,7 +48,7 @@ export function defaultPrompt(
     // a declined call carries the person's reason in the result's message; the agent reads it
     const why =
       !r.approved && typeof (r.result.content as { message?: unknown } | null)?.message === "string"
-        ? ` ${(r.result.content as { message: string }).message}`
+        ? ` The answer: ${inQuotes((r.result.content as { message: string }).message, 1100)}`
         : "";
     parts.push(`(${r.toolName} was ${r.approved ? "approved" : "declined"}.${why})`);
   }
@@ -55,7 +58,7 @@ export function defaultPrompt(
     const said =
       h.said.trim() === ""
         ? ""
-        : ` You had already written: """${h.said.length > 4000 ? `...${h.said.slice(-4000)}` : h.said}"""`;
+        : ` You had already written:\n${quote(cutHidden(h.said.length > 4000 ? `...${h.said.slice(-4000).toWellFormed()}` : h.said))}\n`;
     const steps =
       h.steps.length === 0
         ? " You had not used any tool yet."

@@ -48,11 +48,14 @@ export interface Federated {
   cap: string;
   /** What to send the capability, when it is not `{ q, limit }`. */
   input?(q: string): Record<string, unknown>;
+  /** How many found hits this provider may add on its own (not just what the capability was asked for). */
+  limit?: number;
   hits(out: unknown, q: string, ctx?: SearchCtx): Omit<Hit, "score">[];
 }
 type AgentHit = { agentId?: string; name?: unknown; role?: unknown; updatedAt?: unknown };
 type FolderHit = { folderId?: string; name?: unknown; path?: unknown; updatedAt?: unknown };
 type ChatHit = { threadId?: string; messageId?: unknown; snippet?: unknown; at?: unknown; thread?: { kind?: string; title?: unknown } };
+type OldChatHit = { conversationId?: unknown; title?: unknown; snippet?: unknown; messageId?: unknown; messageAt?: unknown; importedAt?: unknown };
 type PostHit = { postId?: unknown; body?: unknown; more?: unknown; createdAt?: unknown; latest?: { body?: unknown; more?: unknown }[] };
 type NoteHit = { noteId?: unknown; title?: unknown; snippet?: unknown; updatedAt?: unknown };
 type TitledHit = { id?: string; projectId?: string; title?: unknown; summary?: unknown; outcome?: unknown; updatedAt?: unknown };
@@ -218,6 +221,28 @@ export const FEDERATED: readonly Federated[] = [
     },
   },
   {
+    // Chats that came over from other tools are private history: sessions.list answers as the asker, so only the owner of a Personal Space finds them, with the sentence that matched and the message to open at.
+    kind: "chat",
+    cap: "sessions.list",
+    limit: 20,
+    input: (q) => ({ q: q.slice(0, 200), limit: 20 }),
+    hits: (out) => {
+      const list = ((out as { sessions?: OldChatHit[] } | null)?.sessions ?? []).filter((x) => typeof x.conversationId === "string");
+      const at = (x: OldChatHit): number => (typeof x.messageAt === "number" ? x.messageAt : typeof x.importedAt === "number" ? x.importedAt : 0);
+      return list
+        .sort((a, b) => at(b) - at(a))
+        .map((x) => ({
+          kind: "chat" as const,
+          id: x.conversationId as string,
+          title: typeof x.title === "string" && x.title ? x.title : "Imported chat",
+          ...(typeof x.snippet === "string" && x.snippet ? { snippet: x.snippet } : {}),
+          link: `vyre://imported/${x.conversationId as string}`,
+          ...(typeof x.messageId === "string" ? { messageId: x.messageId } : {}),
+          ...(typeof x.messageAt === "number" ? { updatedAt: x.messageAt } : typeof x.importedAt === "number" ? { updatedAt: x.importedAt } : {}),
+        }));
+    },
+  },
+  {
     // Forum posts are never in the shared index: forum.feed answers as the asker, so a post for one person, one project or some people is found by exactly those who may read it
     kind: "post",
     cap: "forum.feed",
@@ -243,13 +268,14 @@ async function federated(ctx: SearchCtx, input: QueryInput, have: ReadonlyMap<st
   for (const p of FEDERATED) {
     if (input.types && input.types.length > 0 && !input.types.includes(p.kind)) continue;
     try {
-      const found = p.hits(await ctx.call(p.cap, p.input ? p.input(input.q) : { q: input.q, limit: FEDERATED_LIMIT }), input.q, ctx);
+      const lim = p.limit ?? FEDERATED_LIMIT;
+      const found = p.hits(await ctx.call(p.cap, p.input ? p.input(input.q) : { q: input.q, limit: lim }), input.q, ctx);
       // the line the index already has stays, and learns which message was found
       for (const h of found) {
         const line = have.get(`${h.kind}:${h.id}`);
         if (line && h.messageId !== undefined) line.messageId = h.messageId;
       }
-      const got = found.filter((h) => !have.has(`${h.kind}:${h.id}`)).slice(0, FEDERATED_LIMIT);
+      const got = found.filter((h) => !have.has(`${h.kind}:${h.id}`)).slice(0, lim);
       got.forEach((h, i) => out.push({ ...h, score: 1 / (RRF + i) }));
     } catch {
       ctx.log.warn("search provider did not answer", { cap: p.cap });

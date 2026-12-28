@@ -3,7 +3,7 @@
 // from the screen is private to the person who opened it.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { audienceText, chatAudience, othersRead, within } from "../audience.ts";
+import { audienceText, chatAudience, chatReadership, othersRead, within } from "../audience.ts";
 
 const person = (id: string) => ({ kind: "person", id });
 const agent = { kind: "agent", id: "agt_a" };
@@ -118,4 +118,47 @@ test("a chat open to its whole project is read by more than the people in it, an
     assert.equal(audienceText(a), audienceText(alone), "memory from it is kept for the people in it, never for the Space");
   }
   assert.deepEqual(await chatAudience(call, "thr_n"), alone, "narrowed to some people, it is theirs");
+});
+
+test("readership keeps the same rule and lists people and agents by id", async () => {
+  const call = world(
+    {
+      thr_dm: {
+        threadId: "thr_dm",
+        kind: "chat",
+        starter: "usr_dana",
+        members: [person("usr_dana"), { kind: "agent", id: "agt_a" }],
+        agents: [{ agentId: "agt_b" }],
+      },
+      thr_child: {
+        threadId: "thr_child",
+        kind: "thread",
+        parentThreadId: "thr_dm",
+        members: [person("usr_maya"), { kind: "agent", id: "agt_c" }],
+        agents: [{ agentId: "agt_d" }],
+      },
+      thr_inv: { threadId: "thr_inv", kind: "channel", channelId: "chn_inv", members: [] },
+    },
+    {
+      chn_inv: {
+        visibility: "invite",
+        members: [person("usr_sam"), { kind: "agent", id: "agt_e" }],
+        agents: [{ agentId: "agt_f" }],
+      },
+    },
+  );
+  const dm = await chatReadership(call, "thr_dm");
+  assert.deepEqual(dm.audience, { space: false, people: ["usr_dana"] });
+  assert.deepEqual(dm.readers, ["usr_dana", "agt_a", "agt_b"]);
+  assert.equal(dm.thread?.threadId, "thr_dm");
+  const child = await chatReadership(call, "thr_child");
+  assert.deepEqual(child.audience, { space: false, people: ["usr_maya", "usr_dana"] });
+  assert.deepEqual(child.readers, ["usr_maya", "agt_c", "agt_d", "usr_dana", "agt_a", "agt_b"]);
+  const inv = await chatReadership(call, "thr_inv");
+  assert.deepEqual(inv.audience, { space: false, people: ["usr_sam"], invite: true });
+  assert.deepEqual(inv.readers, ["usr_sam", "agt_e", "agt_f"]);
+  const gone = await chatReadership(world({}), "thr_gone");
+  assert.equal(gone.thread, undefined);
+  assert.equal(gone.audience.space, true);
+  assert.deepEqual(gone.readers, []);
 });

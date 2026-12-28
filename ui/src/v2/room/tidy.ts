@@ -14,7 +14,7 @@ export function createTidy(state: { me: string; threads: Thread[]; people: Map<s
       if (!raw) return null;
       const v = localizeView(raw as ThreadView, now(), zone);
       const row = state.threads.find((t) => t.id === v.thread.id);
-      const thread = row ?? (v.thread.name ? v.thread : { ...v.thread, name: state.project?.name || "Thread" });
+      const thread = row ? (v.thread.oldChat && !row.oldChat ? { ...row, oldChat: v.thread.oldChat } : row) : (v.thread.name ? v.thread : { ...v.thread, name: state.project?.name || "Thread" });
       if (!sinceFor || sinceFor.thread !== thread.id) sinceFor = { thread: thread.id, id: v.since ?? firstUnread(v.messages, row?.unread) };
       const { since: _drop, ...rest } = v;
       return { ...rest, thread, ...(sinceFor.id ? { since: sinceFor.id } : {}) };

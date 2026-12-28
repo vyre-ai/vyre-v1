@@ -70,7 +70,8 @@ import { onGoalEvent } from "./handlers/goal-wake.ts";
 import { markLostJobs, ownerChanged, resumeAgent, stopAgent, stopAgentIn, stopPerson } from "./handlers/departures.ts";
 import type { EngineCtx } from "./projections.ts";
 import { installOnConnect } from "./engine-setup.ts";
-import { chatOfHold, heldNote, queueHeldNote } from "./held-notes.ts";
+import { chatOfHold, heldNote, queueHeldNote, REASON } from "./held-notes.ts";
+import { inQuotes } from "../../lib/in-quotes.ts";
 import { BRIDGE_PREFIX } from "./handlers/bridge.ts";
 import { repairOldMateRoles } from "./old-mate-roles.ts";
 
@@ -606,7 +607,7 @@ export const consumers = keptWhileStopping({
       const text =
         event.name === "access.granted"
           ? "My access came through. Carry on."
-          : `My access was declined${p.note ? `: ${p.note}` : "."}`;
+          : `My access was declined${p.note ? `. The reason given: ${inQuotes(p.note, REASON)}` : "."}`;
       try {
         await host.call(
           "chat.post",
@@ -707,6 +708,12 @@ export const consumers = keptWhileStopping({
         }
       }
       const goOn = noteScriptAnswer(p.taskId, approved, result, p.note);
+      // an agent that runs outside Vyre gets the answer in its own queue (mcp.hold_answered); a turn here would be a second worker with the same answer
+      const outside = await host.call("agents.get", { agentId }).then(
+        (r) => (r as { agent?: { runtime?: string } } | null)?.agent?.runtime === "outside",
+        () => false,
+      );
+      if (outside) return [];
       queueHeldNote(
         threadId,
         agentId,
@@ -864,7 +871,7 @@ export const consumers = keptWhileStopping({
       queueHeldNote(
         p.threadId,
         p.agentId,
-        `${by} reviewed ${p.name} (file ${p.fileId}). Read it again now: you get the redacted version, with [REDACTED] where a part is hidden. Do not guess what a redacted part says; if you need it, say so and ask ${by} to un-redact it.`,
+        `${inQuotes(by, 200)} reviewed ${inQuotes(p.name, 200)} (file ${p.fileId}). Read it again now: you get the redacted version, with [REDACTED] where a part is hidden. Do not guess what a redacted part says; if you need it, say so and ask ${inQuotes(by, 200)} to un-redact it.`,
         p.actingFor,
       );
       if (host.postAs) {

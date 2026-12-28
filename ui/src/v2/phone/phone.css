@@ -91,8 +91,8 @@ html[data-vf-still] .ak-gone:is(.v2-phone *){animation:none} .at:is(.v2-phone *)
 .hm[data-s="2"]:is(.v2-phone *) .pc-n,.hm[data-s="2"]:is(.v2-phone *) .lr-t b{font-size:22px} .hm[data-s="1"]:is(.v2-phone *) .pc-d,.hm[data-s="1"]:is(.v2-phone *) .pc-sv{font-size:15px} .hm[data-s="2"]:is(.v2-phone *) .pc-d,.hm[data-s="2"]:is(.v2-phone *) .pc-sv{font-size:16px} .hm.tune:is(.v2-phone *){padding-bottom:420px}
 .lr-t:is(.v2-phone *) .am{font-style:normal;color:var(--amber)} .lr-t:is(.v2-phone *) i.am{width:7px;height:7px;border-radius:50%;background:var(--amber);display:block;flex:none} .one:is(.v2-phone *) .pc{margin-top:8px} .cm:is(.v2-phone *){padding:0 6px 0 6px;gap:2px}
 .cm-f:is(.v2-phone *){width:44px;height:44px;border-radius:50%;display:grid;place-items:center;flex:none;position:relative} .cm-f:is(.v2-phone *) .vf{display:inline-flex} .cm-f:is(.v2-phone *) .stk{margin-left:4px}
-.cm-f:is(.v2-phone *) .ld{position:absolute;right:3px;bottom:3px;width:9px;height:9px;border-radius:50%;background:var(--ink);box-shadow:0 0 0 2px var(--vg-fill,var(--main));display:none} .cm-f.note:is(.v2-phone *){background:var(--ink);color:var(--main)} .cm-f:is(.v2-phone *) .ic{width:20px;height:20px} .cm-p:is(.v2-phone *){width:36px;height:44px;display:grid;place-items:center;flex:none;color:var(--vg-ink2)}
-.cm-p:is(.v2-phone *) .ic{width:20px;height:20px;transition:transform .2s} .cm-p.on:is(.v2-phone *) .ic{transform:rotate(45deg)} .cm.listen:is(.v2-phone *) .cm-f,.cm.listen:is(.v2-phone *) .cm-p{opacity:.5} :is(.rm-foot,.cm-dock):is(.v2-phone *) .cm{position:relative;left:auto;right:auto;bottom:auto}
+.cm-f:is(.v2-phone *) .ld{position:absolute;right:3px;bottom:3px;width:9px;height:9px;border-radius:50%;background:var(--ink);box-shadow:0 0 0 2px var(--vg-fill,var(--main));display:none} .cm-f.note:is(.v2-phone *){background:var(--ink);color:var(--main)} .cm-f:is(.v2-phone *) .ic{width:20px;height:20px} :is(.cm-p,.cm-pic):is(.v2-phone *){width:36px;height:44px;display:grid;place-items:center;flex:none;color:var(--vg-ink2)}
+:is(.cm-p,.cm-pic):is(.v2-phone *) .ic{width:20px;height:20px;transition:transform .2s} .cm-p.on:is(.v2-phone *) .ic{transform:rotate(45deg)} .cm.listen:is(.v2-phone *) .cm-f,.cm.listen:is(.v2-phone *) :is(.cm-p,.cm-pic){opacity:.5} :is(.rm-foot,.cm-dock):is(.v2-phone *) .cm{position:relative;left:auto;right:auto;bottom:auto}
 .pkw:empty:is(.v2-phone *){display:none} .hm:is(.v2-phone *)>.pkw,.sc:is(.v2-phone *)>.pkw{position:absolute;left:12px;right:12px;bottom:96px;z-index:7} .plm:is(.v2-phone *) .ic{width:22px;height:22px;color:var(--ink2)} .att:is(.v2-phone *) span .ic{width:16px;height:16px;color:var(--ink3)}
 .att:is(.v2-phone *) button .ic{width:14px;height:14px} .rm-hd:is(.v2-phone *) .rm-top{position:static;left:auto;right:auto;top:auto} .rbtn.on:is(.v2-phone *){background:var(--ink);color:var(--main)} .ms:is(.v2-phone *){display:block}
 .ms:is(.v2-phone *) .vf,.ms:is(.v2-phone *) .vfp{margin-top:0} .ms-m:is(.v2-phone *){display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink3);margin-bottom:5px;line-height:1.2} .ms-m:is(.v2-phone *) b{margin-right:0} .ms-m:is(.v2-phone *) .via{color:var(--ink3)}
@@ -166,7 +166,7 @@ html[data-vf-still] .ak-gone:is(.v2-phone *){animation:none} .at:is(.v2-phone *)
 .bs-h.h2:is(.v2-phone *)>b{font-size:22px} .hint.foot2:is(.v2-phone *){padding:10px 10px 4px;border-top:1px solid var(--line);margin-top:6px} .hm-line:is(.v2-phone *){display:block;width:100%;text-align:left;font-size:15px;color:var(--ink3);padding:0 4px;height:30px;margin-top:-2px;font-variant-numeric:tabular-nums} .pc-sv:is(.v2-phone *){display:flex;gap:12px}
 .pc-sv:is(.v2-phone *) span{font-size:13px;color:var(--ink3);line-height:1;font-variant-numeric:tabular-nums} .sn:is(.v2-phone *) .w{border-bottom-color:var(--ink2)} .hm:is(.v2-phone *){padding:calc(var(--top) + 4px) 0 0;display:flex;flex-direction:column;overflow:hidden;-webkit-mask-image:none;mask-image:none} .hm-h:is(.v2-phone *){margin:0 20px;padding:0;flex:none}
 .scn:is(.v2-phone *){display:flex;align-items:baseline;gap:12px;margin:2px 20px 4px;flex:none;flex-wrap:wrap} .scn:is(.v2-phone *) h1{margin:0;font-size:28px;font-weight:600;letter-spacing:-.03em;line-height:1.15} .hm-line:is(.v2-phone *){display:inline;width:auto;padding:0;height:auto;margin:0;font-size:14px} .scrs:is(.v2-phone *){flex:1;min-height:0;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none}
-.scrs:is(.v2-phone *)::-webkit-scrollbar{display:none} .scr:is(.v2-phone *){flex:0 0 100%;scroll-snap-align:start;scroll-snap-stop:always;overflow-y:auto;overflow-x:hidden;padding:8px 16px 200px;scrollbar-width:none} .scr:is(.v2-phone *)::-webkit-scrollbar{display:none} .hm.tune:is(.v2-phone *) .scr{padding-bottom:440px}
+.scrs:is(.v2-phone *)::-webkit-scrollbar{display:none} .scr:is(.v2-phone *){flex:0 0 100%;scroll-snap-align:start;scroll-snap-stop:always;overflow-y:auto;overflow-x:hidden;padding:8px 16px 200px;scrollbar-width:none;scroll-padding-bottom:160px} .scr:is(.v2-phone *)::-webkit-scrollbar{display:none} .hm.tune:is(.v2-phone *) .scr{padding-bottom:440px}
 .wgrid:is(.v2-phone *){display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:stretch} .wg:is(.v2-phone *){min-width:0;border-radius:20px;position:relative} .wg.sz-s:is(.v2-phone *){grid-column:span 1} .wg.sz-m:is(.v2-phone *),.wg.sz-l:is(.v2-phone *),.wg.wide:is(.v2-phone *),.wide:is(.v2-phone *){grid-column:span 2}
 .wg.sz-l:is(.v2-phone *){min-height:230px} .wg:is(.v2-phone *) .pc{margin:0} .wg.p.sz-m:is(.v2-phone *) .pc{margin:0} .wg.lift:is(.v2-phone *){z-index:5;transform:scale(1.03);box-shadow:var(--shadow2);transition:transform .18s}
 .wg.lift:is(.v2-phone *) .pc,.wg.lift:is(.v2-phone *) .pcs{box-shadow:none} button.wg:is(.v2-phone *),div.wg.wk:is(.v2-phone *){background:var(--main);box-shadow:var(--card-sh);padding:14px 16px;text-align:left;display:flex;flex-direction:column;gap:3px;min-height:132px} .wg:is(.v2-phone *) .l{font-size:13px;color:var(--ink3);display:flex;align-items:center;gap:6px} .wg:is(.v2-phone *)>b{font-size:34px;font-weight:600;letter-spacing:-.035em;line-height:1.1;font-variant-numeric:tabular-nums}
@@ -279,7 +279,7 @@ html[data-vf-still] .ak-gone:is(.v2-phone *){animation:none} .at:is(.v2-phone *)
 .x7-pm:is(.v2-phone *,.x7-pmw *) .x7-moreoff{margin:0;padding:8px 12px;font-size:13px;color:var(--ink2)}
 /* a person with no picture yet is their first letter in a circle */
 .vf:is(.v2-phone *):not([data-agent]):not(:has(svg)){display:inline-grid;place-items:center;width:var(--s);height:var(--s);border-radius:50%;background:var(--field);color:var(--ink);font-weight:600;font-size:calc(var(--s) * .42);flex:none}
-.hm-h:is(.v2-phone *){position:relative} .hm-mx:is(.v2-phone *){position:fixed;inset:0;z-index:8;background:none;border:0;padding:0} .hm-mm:is(.v2-phone *){position:absolute;top:100%;right:-6px;z-index:9;min-width:200px;padding:6px;border-radius:18px;background:var(--main);box-shadow:var(--pop);display:flex;flex-direction:column} .hm-mm:is(.v2-phone *) button{height:48px;padding:0 14px;border-radius:12px;text-align:left;font-size:17px;color:var(--ink)}
+.hm-h:is(.v2-phone *){position:relative} .hm-mx:is(.v2-phone *){position:fixed;inset:0;z-index:8;background:none;border:0;padding:0;margin:0} .hm-mm:is(.v2-phone *){position:absolute;top:100%;right:-6px;z-index:9;min-width:200px;padding:6px;border-radius:18px;background:var(--main);box-shadow:var(--pop);display:flex;flex-direction:column} .hm-mm:is(.v2-phone *) button{height:48px;padding:0 14px;border-radius:12px;text-align:left;font-size:17px;color:var(--ink)}
 .v2-phone .pca.pca-start{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .v2-phone .pca-go{flex:none;padding:8px 20px;border-radius:999px;background:var(--ink);color:var(--main);font-size:15px;font-weight:600}
 .ak-plan:is(.v2-phone *){margin:18px 0 0;padding-left:22px;display:flex;flex-direction:column;gap:8px;font-size:16px;color:var(--ink)}
@@ -317,12 +317,12 @@ html[data-vf-still] .ak-gone:is(.v2-phone *){animation:none} .at:is(.v2-phone *)
 .v2-phone .cm.v-box{z-index:6;padding:14px 8px 8px 16px}
 .v2-phone .cm.v-box .field{font-size:17px}
 .v2-phone .cm.v-box .field:focus-visible{outline:0}
-.v2-phone .cm.v-box .cm-p,.v2-phone .cm.v-box .snd,.v2-phone .cm.v-box .stp{width:44px;height:44px;border-radius:50%}
+.v2-phone .cm.v-box :is(.cm-p,.cm-pic),.v2-phone .cm.v-box .snd,.v2-phone .cm.v-box .stp{width:44px;height:44px;border-radius:50%}
 .v2-phone .cm.v-box .snd{display:grid;background:var(--act);color:var(--act-ink);place-items:center}
 .v2-phone .cm.v-box:not(.has) .snd{background:none;color:var(--ink3)}
 .v2-phone .cm.v-box.working:not(.has) .snd{display:none}
 .v2-phone .cm.v-box.working.has .stp{display:grid;background:var(--hover);color:var(--ink)}
-.v2-phone .cm.v-box .cm-p{display:grid;place-items:center}
+.v2-phone .cm.v-box :is(.cm-p,.cm-pic){display:grid;place-items:center}
 /* a long word without a space breaks inside its card */
 .v2-phone :is(.pc-n,.pc-s,.pca){overflow-wrap:anywhere}
 /* the line an agent walks: what is pressed is a thumb high, and the face has no foot under it, so it needs no room to stand on the line */
@@ -331,6 +331,7 @@ html[data-vf-still] .ak-gone:is(.v2-phone *){animation:none} .at:is(.v2-phone *)
 /* Chats: a chat with something new is bold with a dot; a read one is in the normal weight */
 .row2.ch:is(.v2-phone *) .r2t b{font-weight:400} .row2.ch.un:is(.v2-phone *) .r2t b{font-weight:700} .fr-new:is(.v2-phone *){flex:none;width:8px;height:8px;border-radius:50%;background:var(--ink)}
 /* the work lines stand on the box, over the chat, which makes room for them */
+.v2-phone .at.pg:has(~ .cm-dock){padding-bottom:200px}
 .v2-phone .cm-dock>.wk-dock{margin:0;padding:2px 6px;border-radius:14px;background:var(--main)}
 .v2-phone .at.thr:has(~ .cm-dock > .wk-dock){padding-bottom:200px}
 .v2-phone .pca.pin:has(+ .cm-dock > .wk-dock){bottom:160px}

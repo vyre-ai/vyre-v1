@@ -16,6 +16,8 @@ import { accessMessage } from "./access.ts";
 import { accessActs, needAccess } from "./access-live.ts";
 import { connectActs, connectTold, needConnect } from "./connect-live.ts";
 import { needMessage, newestNeeds } from "./needs.ts";
+import { talkKeyMessage } from "./talk-key.ts";
+import { voice, voiceActs } from "./talk-key-live.ts";
 import { needActs, needKey } from "./needs-live.ts";
 import { unseenLine } from "./unseen.ts";
 import { SHUT, filesOf, madeLine, madeOf } from "./made.ts";
@@ -29,7 +31,7 @@ import { storeOnce } from "../chat-upload.ts";
 import { sizeWords as size } from "../file-chips.ts";
 import type { CapMap } from "../../../../generated/types.ts";
 import type { LiveCall, LiveClient, LiveMap, LiveMaps } from "../provider/types.ts";
-import { aiModels, aiUsed, answering, brain, brainSet } from "./brain-maps.ts";
+import { aiModels, aiUsed, answering, brain, brainSet, wrote } from "./brain-maps.ts";
 import { compact, full } from "./full-maps.ts";
 import { afterOf, messageMaps } from "./msg-maps.ts";
 import { oldWords } from "./old-words.ts";
@@ -37,6 +39,7 @@ import { chatMenuMaps } from "../chatmenu/live.ts";
 import { absentMaps } from "./absent-live.ts";
 import { statusView, wordsFor } from "../../../../apps/app/src/places/chats/conversation/status.ts";
 import { workOf } from "../../stream/work.ts";
+import { maps as signinMaps } from "./signin-live.ts";
 import { truthOf } from "./work-truth.ts";
 import { savedLines, withWritten } from "./saved-steps.ts";
 import type { Running, Block, Message, Thread, ThreadView, Worked } from "./queries.ts";
@@ -118,7 +121,7 @@ export function messagesOf(r: Row): Message[] {
     if (b.type === "plan") out.push(planMessage(b, { id: r.messageId, day: "", at: "", ts: r.createdAt }, r.author.id));
     if (b.type === "question") out.push(questionMessage(b, { id: r.messageId, day: "", at: "", ts: r.createdAt }, r.author.id));
     const at = { id: r.messageId, day: "", at: "", ts: r.createdAt };
-    const need = needMessage(b, at, r.author.id) ?? accessMessage(b, at, r.author.id);
+    const need = needMessage(b, at, r.author.id) ?? accessMessage(b, at, r.author.id) ?? talkKeyMessage(b, at, r.author.id);
     if (need) {
       out.push(need);
       continue;
@@ -135,7 +138,7 @@ export function messagesOf(r: Row): Message[] {
       const request = requestIn(b);
       // a line of Vyre's own already says it in its words; the same thing twice in one message is said once
       const written = r.kind !== "agent" && r.kind !== "text" && r.body.trim() !== "";
-      if (line && !written && !out.some((m) => m.k === "line" && m.text === line && m.request === request)) out.push({ k: "line", id: r.messageId + ":" + b.id, day: "", at: "", ts: r.createdAt, text: line, ...(request ? { request } : {}), ...(b.type === "tab_opened" ? openedOf(obj(b.data)) : {}) });
+      if (line && !written && !out.some((m) => m.k === "line" && m.text === line && m.request === request)) out.push({ k: "line", id: r.messageId + ":" + b.id, day: "", at: "", ts: r.createdAt, text: line, ...(request ? { request } : {}), ...(b.type === "browser_screenshot" && obj(b.data)["live"] === true && str(obj(b.data)["agentId"]) ? { live: str(obj(b.data)["agentId"]) } : {}), ...(b.type === "tab_opened" ? openedOf(obj(b.data)) : {}) });
       continue;
     }
     const base = { id: r.messageId + ":" + b.id, day: "", at: "", ts: r.createdAt };
@@ -165,8 +168,26 @@ export function messagesOf(r: Row): Message[] {
   return out;
 }
 
+/** The imported conversation each chat went on from, once any read named it. */
+const oldSources = new Map<string, string>();
+
+function rememberOldChat(t: ThreadRow): string {
+  const oldChat = t.scopeType === "imported_session" && t.scopeId ? t.scopeId : (oldSources.get(t.threadId) ?? "");
+  oldSources.set(t.threadId, oldChat);
+  return oldChat;
+}
+
+async function oldChatFor(threadId: string, call: LiveCall): Promise<string> {
+  const known = oldSources.get(threadId);
+  if (known !== undefined) return known;
+  const got = (await call("threads.get", { threadId }).catch(() => null)) as { thread?: ThreadRow } | null;
+  if (!got?.thread) return "";
+  return threadOf(got.thread).oldChat ?? "";
+}
+
 export function threadOf(t: ThreadRow): Thread {
   const done = t.closedAt !== undefined;
+  const oldChat = rememberOldChat(t);
   const last = t.lastMessageAt ?? t.createdAt;
   const lead = t.agents.find((a) => a.mode === "lead")?.agentId;
   return {
@@ -181,6 +202,7 @@ export function threadOf(t: ThreadRow): Thread {
     moved: "",
     movedTs: last,
     startedTs: t.createdAt,
+    ...(oldChat ? { oldChat } : {}),
     ...(t.unread ? { unread: t.unread } : {}),
     ...(done ? { closedTs: t.closedAt as number } : {}),
     ...(t.parentThreadId && t.parentMessageId ? { from: { thread: t.parentThreadId, message: t.parentMessageId } } : {}),
@@ -288,12 +310,22 @@ const thread: LiveMap = {
     if (!call) return view;
     // read side by side: a chat opens no later for it
     const rows = byTime(raw);
-    const own = ownAsk(call, str(obj(i)["thread"]), shown(rows), [...questionTasks(rows), ...planTasks(rows)]);
-    return Promise.all([view, own, posted(call, str(obj(i)["thread"]))]).then(([v, o, p]) => {
+    const tid = str(obj(i)["thread"]);
+    const own = ownAsk(call, tid, shown(rows), [...questionTasks(rows), ...planTasks(rows)]);
+    return Promise.all([view, own, posted(call, tid)]).then(([v, o, p]) => {
       const t = v as ThreadView;
-      return { ...t, messages: [...placed(t.messages, p, t.older !== undefined), ...o] };
+      const done: ThreadView = { ...t, messages: [...placed(t.messages, p, t.older !== undefined), ...o] };
+      if (!t.messages.some((m) => m.k === "old")) return done;
+      return oldChatFor(tid, call).then((oldChat) => (oldChat ? { ...done, thread: { ...done.thread, oldChat } } : done));
     });
   },
+};
+
+/** The whole old chat of an imported conversation, from the archive of the messages that kept each id. */
+const oldFull: LiveMap = {
+  cap: "sessions.get",
+  input: (i) => ({ conversationId: str(obj(i)["conversationId"]) }),
+  out: (raw) => ({ messages: (raw as CapMap["sessions.get"]["out"]).messages }),
 };
 
 /** A page further back, made the same way as the newest one. */
@@ -501,12 +533,14 @@ const aside: LiveMap = {
 };
 
 export const maps: LiveMaps = {
-  get: { ...chatMenuMaps.get, ...absentMaps.get, ...messageMaps.get, "room.pause": pause, "room.brain": brain, "room.answering": answering, "room.ai.models": aiModels, "room.ai.used": aiUsed, "room.full": full, "room.brief": brief, "room.level": level, "room.row": own, "room.agent": { cap: "agents.get", input: (i) => ({ agentId: str(obj(i)["id"]) }), out: (a) => (a as CapMap["agents.get"]["out"]).agent }, "room.role": { cap: "spaces.switcher", input: () => ({}), out: (a) => (a as CapMap["spaces.switcher"]["out"]).role }, "room.assistant": { cap: "agents.list", input: () => ({ section: "personal", limit: 100 }), out: assistantOf }, "room.talk": talk, "room.skills": skillsMap, "room.speaks": speaks, "room.goal": goal, "room.record": record, "room.channel": channel, "room.team": team, "room.old_chats": { cap: "sessions.list", input: (i) => ({ projectId: str(obj(i)["projectId"]), limit: 100 }), out: (a, i, _also, call) => oldChats(a, call, { projectId: str(obj(i)["projectId"]) }) }, "room.filecount": fileCount, "room.project.threads": projectThreads, "room.threads": threads, "room.thread": thread, "room.older": older, "room.live": live, "room.waits": waits, "room.crew": crew, "room.work": work, "room.running": running, "room.aside": aside, "room.hold": hold, "room.need.key": needKey, "room.need.connect": needConnect, "room.connect.told": connectTold, "room.need.access": needAccess, "room.hold.text": holdText, "room.hold.key": holdKey, "room.hold.bind": holdBind },
+  get: { ...chatMenuMaps.get, ...absentMaps.get, ...messageMaps.get, ...signinMaps.get, "room.pause": pause, "room.brain": brain, "room.wrote": wrote, "room.answering": answering, "room.ai.models": aiModels, "room.ai.used": aiUsed, "room.full": full, "room.brief": brief, "room.level": level, "room.row": own, "room.agent": { cap: "agents.get", input: (i) => ({ agentId: str(obj(i)["id"]) }), out: (a) => (a as CapMap["agents.get"]["out"]).agent }, "room.role": { cap: "spaces.switcher", input: () => ({}), out: (a) => (a as CapMap["spaces.switcher"]["out"]).role }, "room.assistant": { cap: "agents.list", input: () => ({ section: "personal", limit: 100 }), out: assistantOf }, "room.talk": talk, "room.skills": skillsMap, "room.speaks": speaks, "room.goal": goal, "room.record": record, "room.channel": channel, "room.team": team, "room.old_chats": { cap: "sessions.list", input: (i) => ({ projectId: str(obj(i)["projectId"]), limit: 100 }), out: (a, i, _also, call) => oldChats(a, call, { projectId: str(obj(i)["projectId"]) }) }, "room.filecount": fileCount, "room.project.threads": projectThreads, "room.threads": threads, "room.thread": thread, "room.older": older, "room.old_full": oldFull, "room.live": live, "room.waits": waits, "room.crew": crew, "room.work": work, "room.running": running, "room.aside": aside, "room.hold": hold, "room.need.key": needKey, "room.need.connect": needConnect, "room.connect.told": connectTold, "room.need.access": needAccess, "room.voice": voice, "room.hold.text": holdText, "room.hold.key": holdKey, "room.hold.bind": holdBind },
   act: {
     ...chatMenuMaps.act,
     ...absentMaps.act,
     ...messageMaps.act,
+    ...signinMaps.act,
     ...jobActs,
+    ...voiceActs,
     "room.brain.set": brainSet,
     "room.compact": compact,
     "room.old_chat.continue": goOnMap,
@@ -594,4 +628,5 @@ export const maps: LiveMaps = {
       out: (raw) => ({ ok: true, ...invitedOf(raw) }),
     },
   },
+  stream: { ...signinMaps.stream },
 };

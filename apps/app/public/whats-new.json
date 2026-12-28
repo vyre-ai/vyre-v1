@@ -1,11 +1,11 @@
 {
-  "version": "2.0.1-beta.20",
+  "version": "2.0.1-beta.21",
   "lines": [
     "This is a beta: an early version, with changes that are still being tested.",
-    "An agent keeps a list of the open steps of a job and goes on by itself while some are left. Stop ends it at once.",
-    "Beside a chat you see who is working, what is left, the plan, and the measured speed, context, accounts and computers.",
-    "In Settings you can repair, rename or remove an AI account. Only today's company managers can change its AI key.",
-    "Agents now see pictures of the web pages they open, and can change the size and zoom of a browser tab.",
-    "On a phone, the work of a chat opens from the bottom. A message that was not sent says why, with Try again."
+    "On a message you can copy, reply, edit, delete with Undo, pin, forward, or make a task from it.",
+    "One search finds things in all your chats, files and mail. In a chat you can pick its model and how hard it thinks.",
+    "On a phone you can send a photo from the camera, and messages written without a connection go out later.",
+    "Words from another person can no longer pass for an instruction to an agent.",
+    "Pages open faster. Claude Code's keyboard shortcuts work here. In a Personal company an agent can now create a project."
   ]
 }

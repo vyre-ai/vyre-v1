@@ -479,7 +479,11 @@ export async function sessionsContinue(ctx: ImportCtx, input: In): Promise<unkno
         ok: number | null;
       }>
     )
-      .map((t) => `[tool ${t.summary || t.name}${t.ok === 0 ? ", failed" : ""}]`)
+      .map((t) => {
+        const name = sanitizeImportedText(String(t.name ?? ""));
+        const summary = sanitizeImportedText(String(t.summary ?? ""));
+        return `[tool ${summary || name}${t.ok === 0 ? ", failed" : ""}]`;
+      })
       .join("\n");
   const first = oldChatText(
     String(row["conversationId"]),
@@ -514,11 +518,50 @@ export async function sessionsContinue(ctx: ImportCtx, input: In): Promise<unkno
   return { threadId, linkedFrom: String(row["conversationId"]) };
 }
 
-/** The name an old session goes by: the one its owner gave it in Vyre, else the one it came with. */
-const titleOf = (row: Record<string, unknown>): string => String(row["shownTitle"] ?? row["title"] ?? "Imported session");
+/** The name an old session goes by: the one its owner gave it in Vyre, else the one it came with; an older import may hold a key, so it is cleaned before it is shown. */
+const titleOf = (row: Record<string, unknown>): string =>
+  sanitizeImportedText(String(row["shownTitle"] ?? row["title"] ?? "Imported session"));
+
+/** The sentence around the first word found in an old chat message, cut at a word edge. */
+function oldSnippet(text: string, words: readonly string[]): string {
+  // an older import may hold a key: clean the whole message before the sentence is cut from it, so no piece slips through at the edge
+  const flat = sanitizeImportedText(text).replace(/\s+/g, " ").trim();
+  const lower = flat.toLowerCase();
+  let at = -1;
+  for (const w of words) {
+    const i = lower.indexOf(w);
+    if (i >= 0 && (at < 0 || i < at)) at = i;
+  }
+  const start = at <= 40 ? 0 : flat.indexOf(" ", at - 40) + 1 || at - 40;
+  const cut = flat.slice(start, start + 180);
+  return `${start > 0 ? "…" : ""}${cut}${start + 180 < flat.length ? "…" : ""}`;
+}
+
+/** The newest message of one old chat that holds the most of the words asked for. */
+function matchOf(
+  ctx: ImportCtx,
+  conversationId: unknown,
+  words: readonly string[],
+): { snippet: string; messageId: string; messageAt: number } | undefined {
+  if (words.length === 0) return undefined;
+  const likes = words.map((w) => `%${w.replace(/[\\%_]/g, "\\$&")}%`);
+  const any = likes.map(() => "text LIKE ? ESCAPE '\\'").join(" OR ");
+  const score = likes.map(() => "(CASE WHEN text LIKE ? ESCAPE '\\' THEN 1 ELSE 0 END)").join(" + ");
+  const row = (
+    ctx.db.all(
+      `SELECT messageId, text, at FROM import_message WHERE conversationId = ? AND (${any}) ORDER BY (${score}) DESC, at DESC, rowid DESC LIMIT 1`,
+      conversationId,
+      ...likes,
+      ...likes,
+    ) as Array<Record<string, unknown>>
+  )[0];
+  if (!row) return undefined;
+  return { snippet: oldSnippet(String(row["text"] ?? ""), words), messageId: String(row["messageId"]), messageAt: Number(row["at"]) };
+}
 
 /** One archive row as the owner sees it: the title they gave it in Vyre, else the source title; `archived` only when it is in their Archived list. */
-function archiveRow(row: Record<string, unknown>): Record<string, unknown> {
+function archiveRow(row: Record<string, unknown>, words: readonly string[] = [], ctx?: ImportCtx): Record<string, unknown> {
+  const match = ctx ? matchOf(ctx, row["conversationId"], words) : undefined;
   return clean({
     conversationId: row.conversationId,
     provider: row.provider,
@@ -530,6 +573,9 @@ function archiveRow(row: Record<string, unknown>): Record<string, unknown> {
     projectId: row.projectId ?? undefined,
     continuedThreadId: row.continuedThreadId ?? undefined,
     archived: row.archivedAt != null ? true : undefined,
+    snippet: match?.snippet,
+    messageId: match?.messageId,
+    messageAt: match?.messageAt,
   });
 }
 
@@ -557,8 +603,9 @@ export async function sessionsList(ctx: ImportCtx, input: In): Promise<unknown> 
     limit + 1,
     offset,
   ) as Array<Record<string, unknown>>;
+  const lower = words.map((w) => w.toLowerCase());
   return clean({
-    sessions: rows.slice(0, limit).map(archiveRow),
+    sessions: rows.slice(0, limit).map((row) => archiveRow(row, lower, ctx)),
     next: rows.length > limit ? String(offset + limit) : undefined,
   });
 }
@@ -589,10 +636,11 @@ export async function sessionsGet(ctx: ImportCtx, input: In): Promise<unknown> {
     "SELECT messageId, sourceMessageId, role, text, at FROM import_message WHERE conversationId = ? ORDER BY at, rowid",
     input.conversationId,
   ) as Array<Record<string, unknown>>;
-  // A page is for an agent: cleaned like the words it goes on from (an older import may have kept a key), without what a tool printed.
+  // An older import may have kept a key: every message is cleaned before it is shown. A page is for an agent, so it also leaves out what a tool printed.
   const paged = input.before !== undefined;
-  const whole = ({ messageId, ...m }: Record<string, unknown>): Record<string, unknown> => {
-    if (paged) m["text"] = sanitizeImportedText(String(m["text"]));
+  const whole = (m: Record<string, unknown>): Record<string, unknown> => {
+    const messageId = m["messageId"];
+    m["text"] = sanitizeImportedText(String(m["text"]));
     const tools = (
       ctx.db.all(
         "SELECT toolId, name, summary, ok, output FROM import_message_tool WHERE messageId = ? ORDER BY ord",
@@ -601,10 +649,10 @@ export async function sessionsGet(ctx: ImportCtx, input: In): Promise<unknown> {
     ).map((t) =>
       clean({
         id: t["toolId"],
-        name: t["name"],
-        summary: t["summary"],
+        name: sanitizeImportedText(String(t["name"] ?? "")),
+        summary: sanitizeImportedText(String(t["summary"] ?? "")),
         ok: t["ok"] === null ? undefined : t["ok"] === 1,
-        output: paged ? undefined : (t["output"] ?? undefined),
+        output: paged ? undefined : typeof t["output"] === "string" ? sanitizeImportedText(t["output"]) : (t["output"] ?? undefined),
       }),
     );
     return tools.length > 0 ? { ...m, tools } : m;

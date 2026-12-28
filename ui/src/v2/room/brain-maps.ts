@@ -4,12 +4,13 @@ import type { LiveCall, LiveMap } from "../provider/types.ts";
 import { route } from "../../../../lib/route.ts";
 import { assistantOf } from "../shell/assistant.ts";
 import type { Brain } from "./queries.ts";
+import { isEffort, levelsOf } from "./effort.ts";
 
 type Model = CapMap["engine.models.list"]["out"]["models"][number];
 interface Here {
   kind?: string;
   projectId?: string;
-  agents?: { agentId: string; mode?: string; quiet?: boolean }[];
+  agents?: { agentId: string; mode?: string; quiet?: boolean; effort?: string }[];
 }
 
 const obj = (x: unknown): Record<string, unknown> => (x && typeof x === "object" ? (x as Record<string, unknown>) : {});
@@ -18,7 +19,25 @@ const str = (x: unknown): string => (typeof x === "string" ? x : "");
 const modelsFor = async (call: LiveCall, threadId: string, accountRef: string, refresh: boolean): Promise<Model[]> =>
   ((await call("engine.models.list", { threadId, ...(accountRef ? { accountRef } : {}), ...(refresh ? { refresh: true } : {}) })) as CapMap["engine.models.list"]["out"]).models.filter((m) => m.allowed);
 
-const rowOf = (m: Model) => ({ id: m.model, name: m.title, provider: m.provider, ...(m.isDefault ? { isDefault: true } : {}) });
+const rowOf = (m: Model) => {
+  const levels = levelsOf(m);
+  return {
+    id: m.model,
+    name: m.title,
+    provider: m.provider,
+    ...(m.isDefault ? { isDefault: true } : {}),
+    ...(levels.length ? { efforts: levels } : {}),
+    ...(levels.length && isEffort(m.defaultEffort) && levels.includes(m.defaultEffort) ? { defaultEffort: m.defaultEffort } : {}),
+  };
+};
+
+/** The fuller of the two usage windows is the one that stops the work, cut to what the screen uses. */
+const usedOf = (raw: unknown): { pct: number; resetsAt?: number } | null => {
+  const u = raw as CapMap["engine.usage.get"]["out"] | null;
+  if (!u) return null;
+  const w = [u.session, u.week].filter((x) => !!x).sort((a, b) => b!.pct - a!.pct)[0];
+  return w ? { pct: w.pct, ...(w.resetsAt === undefined ? {} : { resetsAt: w.resetsAt }) } : null;
+};
 
 export const aiModels: LiveMap = {
   cap: "engine.models.list",
@@ -29,11 +48,7 @@ export const aiModels: LiveMap = {
 export const aiUsed: LiveMap = {
   cap: "engine.usage.get",
   input: (i) => ({ threadId: str(obj(i)["thread"]), agentId: str(obj(i)["agent"]), accountRef: str(obj(i)["account"]) }),
-  out: (raw) => {
-    // the fuller of the two windows is the one that stops the work
-    const u = raw as CapMap["engine.usage.get"]["out"];
-    return [u.session, u.week].filter((w) => !!w).sort((a, b) => b!.pct - a!.pct)[0] ?? null;
-  },
+  out: (raw) => usedOf(raw),
 };
 
 /** Somebody else's own Assistant: the server says "not found" for it, and it answers nobody but its person. */
@@ -69,7 +84,8 @@ export const brain: LiveMap = {
   input: (i) => ({ threadId: str(obj(i)["thread"]) }),
   out: async (raw, i, _also, call): Promise<Brain | null> => {
     if (!call) return null;
-    const agentId = await answers((raw as { thread: Here }).thread, str(obj(i)["agent"]), call);
+    const thread = (raw as { thread: Here }).thread;
+    const agentId = await answers(thread, str(obj(i)["agent"]), call);
     // nobody in the chat who could be set: no buttons
     if (!agentId) return null;
     // every account this person can use here; one that is signed out, broken or at its cap stays in the list and says so
@@ -83,6 +99,10 @@ export const brain: LiveMap = {
     // nothing would pay, or it is not one this person can pick: what was picked, else their first account
     const account = (accounts.find((a) => a.ref === paying) ?? accounts.find((a) => a.ref === picked?.accountRef) ?? accounts[0])?.ref ?? "";
     const models = await modelsFor(call, threadId, account, true);
+    // how much of the account is used, read when the chat opens so a full one is said before a message is sent
+    const used = account ? usedOf(await call("engine.usage.get", { threadId, agentId, accountRef: account }).catch(() => null)) : null;
+    // the thinking level saved for this chat, only when the engine runs it
+    const savedEffort = thread.agents?.find((a) => a.agentId === agentId)?.effort ?? "";
     // a pick may be saved under the short name (sonnet) of the row it runs
     const row = (id?: string): string | undefined => (id === undefined ? undefined : models.find((m) => m.model === id || m.alias === id)?.model);
     return {
@@ -92,6 +112,8 @@ export const brain: LiveMap = {
       // the pick, else the account's own default, else what last answered here; never a guess
       model: row(picked?.model) ?? picked?.model ?? models.find((m) => m.isDefault)?.model ?? row(picked?.ran) ?? "",
       account,
+      ...(isEffort(savedEffort) ? { effort: savedEffort } : {}),
+      used,
     };
   },
 };
@@ -103,13 +125,26 @@ export const brainSet: LiveMap = {
     const threadId = str(q["thread"]);
     const accountRef = str(q["account"]);
     const provider = str(q["provider"]);
+    const effort = str(q["effort"]);
     let model = str(q["model"]);
     // another account: a model of the old one's maker would not run there, so it gets that account's own
     if (!model && call) {
       const has = await modelsFor(call, threadId, accountRef, false);
       model = (has.find((m) => m.isDefault) ?? has[0])?.model ?? "";
     }
-    return { threadId, agentId: str(q["agent"]), ...(model ? { model } : {}), ...(provider ? { provider } : {}), ...(accountRef ? { accountRef } : {}) };
+    return { threadId, agentId: str(q["agent"]), ...(model ? { model } : {}), ...(provider ? { provider } : {}), ...(accountRef ? { accountRef } : {}), ...(isEffort(effort) ? { effort } : {}) };
   },
   out: () => ({ ok: true }),
+};
+
+export const wrote: LiveMap = {
+  cap: "engine.turn.of_message",
+  input: (i) => ({ threadId: str(obj(i)["thread"]), messageId: str(obj(i)["messageId"]) }),
+  out: (raw) => {
+    const turn = (raw as CapMap["engine.turn.of_message"]["out"]).turn as { model?: unknown; effort?: unknown } | null | undefined;
+    const model = str(turn?.model);
+    if (!model) return null;
+    const effort = str(turn?.effort);
+    return { model, ...(isEffort(effort) ? { effort } : {}) };
+  },
 };

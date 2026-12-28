@@ -15,6 +15,7 @@ import { CODE_ROOT, startDaemon } from "../../host/src/daemon/daemon.ts";
 import type { Daemon } from "../../host/src/daemon/daemon.ts";
 import { fakeMailProviders } from "./fake-mail-providers.ts";
 import type { FakeMailProviders } from "./fake-mail-providers.ts";
+import { API_KEY } from "./eco-live.ts";
 
 const caddyFetch: FetchFn = () =>
   Promise.resolve({
@@ -323,7 +324,7 @@ export async function connectClaude(w: MailWorld): Promise<string> {
   const added = await w.owner.ok("providers.add", {
     providerKey: "anthropic",
     connection: "api_key",
-    apiKey: CLAUDE_KEY,
+    apiKey: API_KEY,
     name: "Team Claude",
     scope: "shared",
     folderId: folder.folder.id,

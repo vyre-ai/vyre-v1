@@ -94,8 +94,8 @@ test("a watcher's run wakes its agent in the thread the message came in, with th
   const notes = takeHeldNotes("thr_intake", ROUTINE.agentId);
   assert.equal(notes.length, 1);
   assert.match(notes[0]!, /Greet new leads/);
-  assert.match(notes[0]!, /#intake from Pat Lee/);
-  assert.match(notes[0]!, /car accident last week/, "the triggering message is in the input");
+  assert.match(notes[0]!, /"#intake" from "Pat Lee"/);
+  assert.match(notes[0]!, /^ {2}\| Hi, I was in a car accident last week\.$/m, "the triggering message is in the input");
   assert.match(notes[0]!, /ask for their phone number/);
   assert.ok(!w.calls.some((c) => c.cap === "chat.post"), "nothing is posted in anyone's name");
   assert.deepEqual(

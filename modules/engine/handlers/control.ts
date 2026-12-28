@@ -126,7 +126,7 @@ export function forgetPicks(ctx: EngineCtx, i: { threadId: string; agentId: stri
     if (open)
       engine!.setAgent(i.threadId, i.agentId, {
         ...(open.accountRef !== undefined && i.accounts.includes(open.accountRef) ? { accountRef: null } : {}),
-        ...(open.model !== undefined && i.models.includes(open.model) ? { model: null } : {}),
+        ...(open.model !== undefined && i.models.includes(open.model) ? { model: null, effort: null } : {}),
       });
   } catch (e) {
     if (!(e instanceof RangeError)) throw e; // not open here: it opens from what is kept
@@ -436,6 +436,43 @@ export async function setMode(
   return { mode: input.mode, leadAgentId: agents.find((a) => a.mode === "lead")?.id ?? null };
 }
 
+const EFFORTS = ["low", "medium", "high", "max"] as const;
+type ChosenEffort = (typeof EFFORTS)[number];
+const isChosenEffort = (v: unknown): v is ChosenEffort =>
+  typeof v === "string" && (EFFORTS as readonly string[]).includes(v);
+
+interface ModelEffortRow {
+  model?: string;
+  alias?: string;
+  provider?: string;
+  efforts?: string[];
+  defaultEffort?: string;
+}
+
+/** The levels the new model knows, and its default when that is one this UI can show. Reads the same list the menu shows, without starting a check. */
+async function effortsOfModel(
+  ctx: EngineCtx,
+  model: string,
+  provider: string | undefined,
+): Promise<{ levels: ChosenEffort[]; defaultEffort?: ChosenEffort } | null> {
+  try {
+    const out = (await ctx.call("engine.models.list", { probe: false })) as { models?: ModelEffortRow[] };
+    const rows = (out.models ?? []).filter((r) => r.model === model || r.alias === model);
+    const row = rows.find((r) => provider === undefined || r.provider === provider) ?? rows[0];
+    if (row === undefined) return null;
+    const levels = EFFORTS.filter((e) => (row.efforts ?? []).includes(e));
+    return {
+      levels,
+      ...(isChosenEffort(row.defaultEffort) && levels.includes(row.defaultEffort)
+        ? { defaultEffort: row.defaultEffort }
+        : {}),
+    };
+  } catch (e) {
+    ctx.log.warn("model efforts were not read", { model, error: e instanceof Error ? e.message : "unknown" });
+    return null;
+  }
+}
+
 function providerFor(model: string): string | undefined {
   const m = model.toLowerCase();
   if (m.startsWith("claude")) return "anthropic";
@@ -474,17 +511,37 @@ export async function setModel(
     input.provider ?? (input.model === undefined ? (saved?.provider ?? undefined) : undefined) ?? providerFor(model);
   if (provider === undefined)
     raise(ctx, "validation.precondition_failed", "Name the provider for this model.", { model });
-  const effort = input.effort ?? (saved?.effort as "low" | "medium" | "high" | "max" | null | undefined) ?? undefined;
+  const currentEffort = isChosenEffort(saved?.effort)
+    ? saved.effort
+    : isChosenEffort(agent.effort)
+      ? agent.effort
+      : undefined;
+  let effort: ChosenEffort | undefined;
+  if (input.effort !== undefined) effort = input.effort;
+  else if (input.model !== undefined) {
+    // A new model may not know the old level: keep it only when it does, else the model's own default, else none.
+    const known = await effortsOfModel(ctx, model, provider);
+    effort =
+      currentEffort !== undefined && known?.levels.includes(currentEffort)
+        ? currentEffort
+        : known?.defaultEffort;
+  } else effort = currentEffort;
+  const effortChanged = effort !== currentEffort;
   const accountRef = input.accountRef ?? saved?.accountRef ?? agent.accountRef;
-  // The account that pays is read from the chat row, so a picked one is written there too, with who picked it. First, so a refused pick is never shown as in use.
-  if (input.accountRef !== undefined)
+  // The chat row is what every turn reads (also after a restart): the account that pays, the model, and how hard it thinks are written there too, with who picked them. First, so a refused pick is never shown as in use.
+  if (input.accountRef !== undefined || input.model !== undefined || input.effort !== undefined)
     await ctx.call("threads.agent.configure", {
       threadId: input.threadId,
       agentId: input.agentId,
-      accountRef: input.accountRef,
+      ...(input.accountRef === undefined ? {} : { accountRef: input.accountRef }),
       ...(input.model === undefined ? {} : { model, provider }),
+      ...(input.effort !== undefined || effortChanged ? { effort: effort ?? null } : {}),
     });
-  engine.setAgent(input.threadId, input.agentId, { model, ...(accountRef === undefined ? {} : { accountRef }) });
+  engine.setAgent(input.threadId, input.agentId, {
+    model,
+    ...(accountRef === undefined ? {} : { accountRef }),
+    effort: effort ?? null,
+  });
   saveState(ctx, input.threadId, input.agentId, {
     model,
     provider,

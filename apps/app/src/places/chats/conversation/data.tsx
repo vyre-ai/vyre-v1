@@ -88,6 +88,8 @@ export interface ConversationData {
   };
   screens: ScreenHooks;
   call(cap: string, input: unknown): Promise<unknown>;
+  /** True once when opening the page already marked this chat (or its project main chat) read up to at least `upto`, so its first catch-up does not mark it again. */
+  claimOpenedRead?(threadId: string, upto?: number): boolean;
   /** The live stream's tick: a card reads its object again on it. Left out where nothing streams. */
   changes?: import("./use-follow.ts").Changes;
   connection: Connection;

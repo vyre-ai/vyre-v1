@@ -139,6 +139,7 @@ export function createCards(root: HTMLElement, ctx: () => SurfaceCtx): Cards {
       return fill(true);
     }
     notices.delete(ask.id);
+    if (b.dataset["act"] === "signopen") return asks.signin(thread, ask, () => fill());
     send(ask, b.dataset["act"] === "answer" ? asks.answer(thread, ask, b.dataset["answer"] === "yes") : asks.question(thread, ask, b.dataset["key"]));
   };
   const send = (ask: CardMessage, away: Promise<string | null>): void => {

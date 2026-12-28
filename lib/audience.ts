@@ -82,7 +82,15 @@ export function audienceFrom(text: unknown): Audience | null {
 }
 
 type Call = (cap: string, input: unknown) => Promise<unknown>;
+interface Member {
+  kind?: string;
+  id?: string;
+}
+interface Agent {
+  agentId?: string;
+}
 interface ThreadOut {
+  threadId?: string;
   kind?: string;
   starter?: string;
   channelId?: string;
@@ -90,53 +98,108 @@ interface ThreadOut {
   recordId?: string;
   projectId?: string;
   reach?: string;
-  members?: Array<{ kind?: string; id?: string }>;
+  closedAt?: number;
+  members?: Member[];
+  agents?: Agent[];
+}
+interface ChannelOut {
+  visibility?: string;
+  members?: Member[];
+  agents?: Agent[];
+}
+
+/** What one read of a chat says: the audience memory uses, and every reader by id, people and agents together. */
+export interface ChatRead {
+  audience: Audience;
+  /** People and agents known to read the chat, by id. */
+  readers: readonly string[];
+  /** The chat's own answer when it was found; undefined when it could not be read. */
+  thread: { threadId?: string; closedAt?: number } | undefined;
 }
 
 /**
- * An Ask whose answer posts into a shared place: a record comment's Ask (records.comments starts it with recordId set) answers with a comment on the record. Its one member is the person who was
- * mentioned, but the record's readers read what it writes, so it is as wide as the Space. An Ask pane opened on a record from the screen (scopeType record, no recordId) stays private.
+ * An Ask whose answer posts into a shared place: a record comment Ask (records.comments starts it with recordId set) answers with a comment on the record. Its one member is the person who was
+ * mentioned, but record readers read what it writes, so it is as wide as the Space. An Ask pane opened on a record from the screen (scopeType record, no recordId) stays private.
  */
 const postsShared = (t: ThreadOut): boolean => t.kind === "ask" && typeof t.recordId === "string" && t.recordId !== "";
 
-const people = (t: ThreadOut): string[] => [
-  ...(t.starter?.startsWith("usr_") ? [t.starter] : []),
-  ...(t.members ?? []).filter((m) => m.kind === "person" && typeof m.id === "string").map((m) => m.id as string),
-];
+function addThreadReaders(t: ThreadOut, people: Set<string>, readers: Set<string>): void {
+  if (t.starter?.startsWith("usr_")) {
+    people.add(t.starter);
+    readers.add(t.starter);
+  }
+  for (const m of t.members ?? []) {
+    if (typeof m.id !== "string" || m.id === "") continue;
+    if (m.kind === "person") {
+      people.add(m.id);
+      readers.add(m.id);
+    } else if (m.kind === "agent") readers.add(m.id);
+  }
+  for (const a of t.agents ?? []) if (typeof a.agentId === "string" && a.agentId !== "") readers.add(a.agentId);
+}
+
+function addChannelReaders(ch: ChannelOut, people: Set<string>, readers: Set<string>): void {
+  for (const m of ch.members ?? []) {
+    if (typeof m.id !== "string" || m.id === "") continue;
+    if (m.kind === "person") {
+      people.add(m.id);
+      readers.add(m.id);
+    } else if (m.kind === "agent") readers.add(m.id);
+  }
+  for (const a of ch.agents ?? []) if (typeof a.agentId === "string" && a.agentId !== "") readers.add(a.agentId);
+}
+
+/**
+ * Who reads a chat: the one rule for memory, the answer check and forwarding. Read as the caller (who is in it, so may read it). Anything that
+ * cannot be read makes it Space-wide and leaves the thread unknown. `readers` adds the agents who read it too.
+ */
+export async function chatReadership(call: Call, threadId: string): Promise<ChatRead> {
+  let initial: ThreadOut | undefined;
+  try {
+    const raw = ((await call("threads.get", { threadId })) as { thread?: ThreadOut }).thread;
+    if (!raw || (typeof raw.threadId === "string" && raw.threadId !== threadId)) {
+      return { audience: SPACE_WIDE, readers: [], thread: undefined };
+    }
+    initial = raw;
+    const people = new Set<string>();
+    const readers = new Set<string>();
+    let t = raw;
+    addThreadReaders(t, people, readers);
+    if (postsShared(t)) {
+      return { audience: { space: true, people: [...people], record: t.recordId! }, readers: [...readers], thread: initial };
+    }
+    for (let i = 0; i < 8 && t.parentThreadId && !t.channelId; i++) {
+      const up = ((await call("threads.get", { threadId: t.parentThreadId })) as { thread?: ThreadOut }).thread;
+      if (!up) return { audience: SPACE_WIDE, readers: [], thread: initial };
+      t = up;
+      addThreadReaders(t, people, readers);
+      if (postsShared(t)) {
+        return { audience: { space: true, people: [...people], record: t.recordId! }, readers: [...readers], thread: initial };
+      }
+    }
+    if (t.channelId || t.kind === "channel") {
+      if (!t.channelId) return { audience: { space: true, people: [...people] }, readers: [...readers], thread: initial };
+      const ch = ((await call("channels.get", { channelId: t.channelId })) as { channel?: ChannelOut }).channel;
+      if (!ch) return { audience: SPACE_WIDE, readers: [], thread: initial };
+      addChannelReaders(ch, people, readers);
+      const audience: Audience =
+        ch.visibility === "invite" ? { space: false, people: [...people], invite: true } : { space: true, people: [...people], channel: t.channelId };
+      return { audience, readers: [...readers], thread: initial };
+    }
+    const open = t.kind === "chat" && t.projectId !== undefined && t.reach === "project" ? t.projectId : undefined;
+    return {
+      audience: { space: false, people: [...people], ...(open !== undefined ? { project: open } : {}) },
+      readers: [...readers],
+      thread: initial,
+    };
+  } catch {
+    return { audience: SPACE_WIDE, readers: [], thread: initial };
+  }
+}
 
 /** The audience of a chat, read as the caller (who is in it, so may read it). Anything that cannot be read makes it Space-wide. */
 export async function chatAudience(call: Call, threadId: string): Promise<Audience> {
-  try {
-    const seen = new Set<string>();
-    let t = ((await call("threads.get", { threadId })) as { thread?: ThreadOut }).thread;
-    if (!t) return SPACE_WIDE;
-    for (const p of people(t)) seen.add(p);
-    if (postsShared(t)) return { space: true, people: [...seen], record: t.recordId! };
-    for (let i = 0; i < 8 && t.parentThreadId && !t.channelId; i++) {
-      const up: ThreadOut | undefined = (
-        (await call("threads.get", { threadId: t.parentThreadId })) as { thread?: ThreadOut }
-      ).thread;
-      if (!up) return SPACE_WIDE;
-      t = up;
-      for (const p of people(t)) seen.add(p);
-      if (postsShared(t)) return { space: true, people: [...seen], record: t.recordId! };
-    }
-    if (t.channelId || t.kind === "channel") {
-      if (!t.channelId) return { space: true, people: [...seen] };
-      const ch = (
-        (await call("channels.get", { channelId: t.channelId })) as {
-          channel?: { visibility?: string; members?: Array<{ kind?: string; id?: string }> };
-        }
-      ).channel;
-      if (!ch) return SPACE_WIDE;
-      for (const m of ch.members ?? []) if (m.kind === "person" && typeof m.id === "string") seen.add(m.id);
-      return ch.visibility === "invite" ? { space: false, people: [...seen], invite: true } : { space: true, people: [...seen], channel: t.channelId };
-    }
-    const open = t.kind === "chat" && t.projectId !== undefined && t.reach === "project" ? t.projectId : undefined;
-    return { space: false, people: [...seen], ...(open !== undefined ? { project: open } : {}) };
-  } catch {
-    return SPACE_WIDE;
-  }
+  return (await chatReadership(call, threadId)).audience;
 }
 
 /**

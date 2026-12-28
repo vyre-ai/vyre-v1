@@ -40,7 +40,7 @@ test(
       assert.equal(await hostSpawns(s), 0, "all of it ran on her computer");
 
       const no = await heldThenAnswered(s, threadId, agentId, "Delete everything", "reject");
-      assert.match(no.after, /Your held call tasks create was declined by .+: Not this one\. It did not run/, no.after);
+      assert.match(no.after, /Your held call tasks create was declined by .+: "Not this one"\. It did not run/, no.after);
       assert.ok((await lines(s, threadId)).some((l) => /^Declined by /.test(l.text)));
       const turns = (await s.as(null, "engine.turns.list", { threadId })).data.turns as Array<{ state: string }>;
       assert.ok(

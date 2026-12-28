@@ -48,6 +48,7 @@ import type {
   TurnInfo,
   TurnRow,
   AccountQuery,
+  Effort,
   ModelQuery,
   ResolvedAccount,
   StoppedBy,
@@ -496,9 +497,9 @@ export interface TurnEngine {
   unhide(threadId: string, afterSeq: number, upToSeq: number): void;
   /** Who a wake on this thread runs for (and whose account pays) when the thread was opened for someone else: a task thread is worked for the person who asked for the task. */
   setStarter(threadId: string, starter: string): void;
-  /** Change the model, engine or paying account an agent runs on in this thread, from its next turn. */
-  /** A model or account of null is taken out: the agent has none of its own here. */
-  setAgent(threadId: string, agentId: string, patch: { model?: string | null; accountRef?: string | null }): void;
+  /** Change the model, effort, engine or paying account an agent runs on in this thread, from its next turn. */
+  /** A model, effort or account of null is taken out: the agent has none of its own here. */
+  setAgent(threadId: string, agentId: string, patch: { model?: string | null; accountRef?: string | null; effort?: Effort | null }): void;
   /** Replace how and when an agent answers in this thread (Listening, When, topics, hours, style): a field left out is cleared. Used before a message is routed, so a change made in the chat is the engine's from the next message. */
   setSettings(
     threadId: string,
@@ -3105,10 +3106,16 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
       if (!st.thread.agents.some((a) => a.id === agentId)) throw new RangeError(`no agent ${agentId} in this thread`);
       st.thread.agents = st.thread.agents.map((a) => {
         if (a.id !== agentId) return a;
-        const { accountRef: oldRef, model: oldModel, ...rest } = a;
+        const { accountRef: oldRef, model: oldModel, effort: oldEffort, ...rest } = a;
         const accountRef = patch.accountRef === undefined ? oldRef : (patch.accountRef ?? undefined);
         const model = patch.model === undefined ? oldModel : (patch.model ?? undefined);
-        return { ...rest, ...(model === undefined ? {} : { model }), ...(accountRef === undefined ? {} : { accountRef }) };
+        const effort = patch.effort === undefined ? oldEffort : (patch.effort ?? undefined);
+        return {
+          ...rest,
+          ...(model === undefined ? {} : { model }),
+          ...(accountRef === undefined ? {} : { accountRef }),
+          ...(effort === undefined ? {} : { effort }),
+        };
       });
     },
     setSettings(threadId, agentId, x) {

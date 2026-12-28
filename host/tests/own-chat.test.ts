@@ -5,7 +5,10 @@ import { ownChat } from "../src/seams/own-chat.ts";
 
 const none = { callAs: async () => undefined, madeIn: () => undefined };
 const gone = ownChat(() => async () => { throw new Error("not yours any more"); }, () => true, {}, none);
-const looked = () => async () => ({ thread: { threadId: "thr_a", starter: "usr_mia" } });
+const looked = () => async (_cap: string, input: unknown) => {
+  const id = input !== null && typeof input === "object" && "threadId" in input && typeof input.threadId === "string" ? input.threadId : "thr_a";
+  return { thread: { threadId: id, starter: "usr_mia" } };
+};
 const mine = ownChat(looked, () => true, {}, none);
 const wasShared = ownChat(looked, () => false, {}, none);
 

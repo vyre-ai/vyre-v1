@@ -1,5 +1,5 @@
 // A booted daemon with a chat, an agent and two members, for the live huddle tests. Stand-ins: the model and ElevenLabs.
-import { KEY, boot, connect, hostLog, makeAgent, scriptedModel, seededDir, waitFor } from "./support/eco-live.ts";
+import { API_KEY, boot, connect, hostLog, makeAgent, scriptedModel, seededDir, waitFor } from "./support/eco-live.ts";
 import { join } from "./member-key-kit.ts";
 import type { Daemon } from "../host/src/daemon/daemon.ts";
 
@@ -66,7 +66,7 @@ export async function setup(script: Parameters<typeof scriptedModel>[0]) {
   await connect(d);
   const agent = await makeAgent(d, "Dex", "You help the team.");
   const folder = await api(d.token, "vault.folders.create", { idempotencyKey: "f", name: "AI accounts", scope: "shared" });
-  const account = await api(d.token, "providers.add", { idempotencyKey: "a", providerKey: "anthropic", connection: "api_key", apiKey: `${KEY}A`, name: "Team AI", scope: "shared", folderId: folder.data.folder!.id });
+  const account = await api(d.token, "providers.add", { idempotencyKey: "a", providerKey: "anthropic", connection: "api_key", apiKey: `${API_KEY}A`, name: "Team AI", scope: "shared", folderId: folder.data.folder!.id });
   await api(d.token, "agents.update", { agentId: agent, patch: { accountPolicy: "key", accountKey: account.data.provider!.handle }, idempotencyKey: "u" });
   await api(d.token, "talk.space.connect", { provider: "elevenlabs", fields: [{ key: "api_key", value: EL_KEY, secret: true }], idempotencyKey: "el" });
   const chat = (await api(mia.token, "chat.start", { kind: "chat", agentIds: [agent], idempotencyKey: "c" })).data.thread!.threadId;

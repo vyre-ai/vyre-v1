@@ -17,8 +17,8 @@ import type { VNode } from "./vnode.ts";
 import { ringView } from "./ring.ts";
 
 export function placeholderFor(s: RoomState): string {
-  if (s.project) return "Message the team";
   const c = s.composer;
+  if (s.project) return c?.lead && s.personal ? "Message " + sayName(s, c.lead) : "Message the team";
   const who = c?.to || c?.lead;
   if (!who) return c && !s.guest ? "Message the team" : "Message";
   const name = sayName(s, who);
@@ -32,7 +32,8 @@ const sayName = (s: RoomState, id: string): string => cut(firstName(s, id), 30);
 /** In an agent's own chat that has begun: what to say while it works, or what the chat is about. "" for a fresh one. */
 function goingOn(s: RoomState, full: string, name: string): string {
   if (!s.head?.solo) return "";
-  if (s.view?.live ?? s.live) return `Tell ${name} something while it works`;
+  // while it works the box says whom the words go to, and nothing more
+  if (s.view?.live ?? s.live) return "";
   const topic = s.head.thread.name;
   if (!s.view?.messages.length || topic === full || topic === "New chat") return "";
   return "Go on with " + cut(topic, 40);

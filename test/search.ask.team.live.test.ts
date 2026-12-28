@@ -6,7 +6,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { CORE_SPACE } from "../fixtures/seed/core/index.ts";
-import { KEY, boot, connect, hostLog, seededDir, stop, waitFor } from "./support/eco-live.ts";
+import { API_KEY, boot, connect, hostLog, seededDir, stop, waitFor } from "./support/eco-live.ts";
 import type { Daemon } from "../host/src/daemon/daemon.ts";
 import type { DriverEvent, EngineSession, OpenSession, TurnInput } from "../agent/src/turn-engine/types.ts";
 
@@ -80,7 +80,7 @@ test("Team: Ask the Space answers Mia from what she may read, with real citation
       idempotencyKey: "ask-team",
       providerKey: "anthropic",
       connection: "api_key",
-      apiKey: `${KEY}T`,
+      apiKey: `${API_KEY}T`,
       name: "Team AI",
       scope: "shared",
       folderId: keys.data.folder.id,

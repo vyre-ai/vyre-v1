@@ -24,6 +24,14 @@ const importedMessage = t.obj({
   at: t.ts(),
   tools: t.opt(t.arr(importedTool)),
 });
+const archivedMessage = t.obj({
+  messageId: t.str({ description: "The Vyre message id of this old message; sessions.list names the same id when a word matched here" }),
+  sourceMessageId: t.str(),
+  role: t.enm("user", "assistant"),
+  text: t.str(),
+  at: t.ts(),
+  tools: t.opt(t.arr(importedTool)),
+});
 const importedSession = t.obj({
   sourceSessionId: t.str(),
   title: t.opt(t.str()),
@@ -62,6 +70,9 @@ const archiveSession = t.obj({
   projectId: t.opt(id.project),
   continuedThreadId: t.opt(id.thread),
   archived: t.opt(t.bool()),
+  snippet: t.opt(t.str({ description: "When `q` matched something said: the sentence around it" })),
+  messageId: t.opt(t.str({ description: "When `q` matched something said: that message" })),
+  messageAt: t.opt(t.ts({ description: "When `q` matched something said: when it was said" })),
 });
 
 const column = t.obj({
@@ -350,7 +361,7 @@ export default defineManifest({
     }),
     read(
       "sessions.list",
-      "List the owner's private imported chats in this Personal Space; any other Space gives an empty list and personalOnly true. `q` keeps chats with every word in the name or in what was said, `projectId` those in that project",
+      "List the owner's private imported chats; any other Space gives an empty list and personalOnly true. `q` keeps chats with every word in the name or what was said, with that sentence; `projectId` those in that project",
       {
         in: { ...pageIn, q: t.opt(t.str()), projectId: t.opt(id.project) },
         out: { sessions: t.arr(archiveSession), next: t.opt(t.str()), personalOnly: t.opt(t.bool()) },
@@ -365,7 +376,7 @@ export default defineManifest({
       },
       out: {
         session: archiveSession,
-        messages: t.arr(importedMessage),
+        messages: t.arr(archivedMessage),
         before: t.opt(t.int({ description: "before for the next page; absent at the start" })),
       },
       perm: "chats.private",
