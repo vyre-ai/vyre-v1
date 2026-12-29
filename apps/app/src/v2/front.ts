@@ -101,6 +101,17 @@ export function toFront(): void {
   (globalThis as { location?: { replace(u: string): void } }).location?.replace("/v2");
 }
 
+/** After these waits the move is asked for again. Each is longer than the one before, so a slow line is not started over without end. */
+const AGAIN_MS = [1_000, 4_000, 15_000];
+
+/** To the front from a page that is still starting. Something else there may write the address at the same moment, and the browser then drops the move without a word: a guest
+ * was left on an empty page. So it is asked for again while this page is still here. Returns what stops it. */
+export function toFrontForSure(): () => void {
+  toFront();
+  const waits = AGAIN_MS.map((ms) => setTimeout(() => toFront(), ms));
+  return () => waits.forEach((w) => clearTimeout(w));
+}
+
 /** An old page is being shown where 2.0 has none. */
 function stayOld(): null {
   tab()?.setItem(KEPT, "page");

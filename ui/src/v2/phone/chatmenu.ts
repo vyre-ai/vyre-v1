@@ -5,6 +5,7 @@ import { I } from './icons.ts';
 import type { Host } from './click.ts';
 import { shape } from '../shape.ts';
 import { panelHtml, type PanelAbout } from './chat-panel.ts';
+import { limitCall } from '../files-open.ts';
 
 export interface MenuUi {
   /** The screen it was opened on; it is drawn nowhere else. */
@@ -87,6 +88,9 @@ export function makeChatMenuClick(h: Host): (e: MouseEvent) => void {
       m.agents = agentsOf(chat);
       if (!m.facts.threadId) m.err = 'This chat could not be read.';
       if (!m.facts.threadId) m.facts = null;
+      const shown = h.D.thread;
+      // your one chat with an agent carries the agent's name; a thread of it has a way back and may be renamed
+      if (m.facts) m.facts.oneChat = shown?.thread.id === m.facts.threadId && !!shown.of && !shown.of.back;
       if (m.facts) m.text = m.facts.name;
     } catch (e) {
       m.err = words(e);
@@ -146,6 +150,24 @@ export function makeChatMenuClick(h: Host): (e: MouseEvent) => void {
     if (gone) h.ctx().onOpen({ kind: 'back' });
   };
 
+  const limitFiles = async (m: MenuUi): Promise<void> => {
+    const files = m.facts?.project?.files;
+    if (m.busy || !files?.mayLimit) return;
+    m.busy = true;
+    m.err = '';
+    render();
+    try {
+      await send({ act: 'limitProject', input: limitCall(files.recordId) });
+      // a member's own answer is read again the next time the panel opens
+      files.limited = true;
+      files.mayLimit = false;
+    } catch (e) {
+      m.err = words(e);
+    }
+    m.busy = false;
+    render();
+  };
+
   const undo = async (m: MenuUi): Promise<void> => {
     if (m.busy || !m.done?.undo) return;
     m.busy = true;
@@ -185,6 +207,7 @@ export function makeChatMenuClick(h: Host): (e: MouseEvent) => void {
     const step = m.step === 'done' ? '' : m.step;
     if (a === 'cmx') return close();
     if (a === 'cmundo') return void undo(m);
+    if (a === 'cmfiles') return void limitFiles(m);
     if (a === 'cmthen') return void also(m);
     if (a === 'cmyes' && step) return void run(m, step);
     if (a === 'cmwho' && step) return void run(m, step, b.dataset['id'] ?? '');

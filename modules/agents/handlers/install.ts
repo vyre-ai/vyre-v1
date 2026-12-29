@@ -4,6 +4,8 @@
 //   install.check_update  read the same repo again; a newer commit gives an update plan with the diff, applied the same held way. Nothing updates by itself.
 //   skills.save / history / undo / grant: a skill is owned by a person or an agent; an agent can be given use, edit or manage of one; every save is a version and can be undone.
 // Third-party code never runs here: a skill is text; a plugin or a local MCP server is stored with its files and run by the plugin runtime in the sandbox; "Run it on the Space" deploys it on Sites.
+import { stamped } from "../../../lib/key-aim.ts";
+import type { Written } from "../../../lib/key-aim.ts";
 import { readPlugin } from "../../../lib/plugin-format.ts";
 import type { PluginContents } from "../../../lib/plugin-format.ts";
 import { parseSkill } from "../../../lib/skill-md.ts";
@@ -11,7 +13,7 @@ import { classifyLink, skillPerms, skillsInTree } from "../../../lib/skill-impor
 import type { FoundSkill } from "../../../lib/skill-import.ts";
 import { agentBy, askerOf, canSee, ensure, mintId, raise } from "../projections.ts";
 import type { AgentsCtx } from "../projections.ts";
-import { checkFiles, checkPolicy, isAdmin, ownById, ownOf } from "./skill-scopes.ts";
+import { checkFiles, checkPolicy, isAdmin, noteBeforeRewrite, ownById, ownOf } from "./skill-scopes.ts";
 import type { Own } from "./skill-scopes.ts";
 import { mineAdd, spaceInstall } from "./skill-scopes.ts";
 import { treeOf } from "./plugins.ts";
@@ -109,6 +111,7 @@ export function saveFor(
       ).map(ownOf)[0] ?? null);
   const id = was?.id ?? mintId("sko", now);
   if (was) {
+    noteBeforeRewrite(ctx, was);
     ctx.db.run(
       "UPDATE agents_skill_own SET name = ?, description = ?, text = ?, files_json = ?, source = ?, version = ?, perms_json = ?, updated_at = ? WHERE id = ?",
       parsed.skill.name,
@@ -136,6 +139,12 @@ export function saveFor(
       JSON.stringify(o.agents ?? ["*"]),
       now,
       now,
+    );
+    // never left without a record: a skill with none counts as its owner's own writing, and its keys would go
+    ctx.db.run(
+      "UPDATE agents_skill_own SET writer_keys_json = ? WHERE id = ?",
+      JSON.stringify(stamped({}, {}, o.files)),
+      id,
     );
   }
   const rev = Number((revsOf(ctx, id)[0] ?? {})["rev"] ?? 0) + 1;
@@ -297,6 +306,7 @@ export async function skillsUndo(ctx: AgentsCtx, input: In) {
   const parsed = parseSkill(text);
   if (!parsed.ok) raise(ctx, "validation.bad_input", parsed.problem);
   const now = ctx.now();
+  noteBeforeRewrite(ctx, o);
   ctx.db.run(
     "UPDATE agents_skill_own SET name = ?, description = ?, text = ?, files_json = ?, perms_json = ?, updated_at = ? WHERE id = ?",
     (parsed as { ok: true; skill: { name: string; description: string } }).skill.name,
@@ -918,6 +928,17 @@ export async function checkUpdate(ctx: AgentsCtx, input: In) {
 const sourceOf = (p: Plan): string => `github:${p.repo}@${p.commit}${p.path ? `/${p.path}` : ""}`;
 const short = (c: string): string => c.slice(0, 7);
 
+/** An update approves nothing: note how an older plugin was, so the new files show. */
+function notePluginBeforeRewrite(ctx: AgentsCtx, id: string): void {
+  const r = ctx.db.all("SELECT config_json, files_json, writer_keys_json FROM agents_plugins WHERE id = ?", id)[0] as
+    | Record<string, unknown>
+    | undefined;
+  if (!r) return;
+  const had = JSON.parse(String(r["writer_keys_json"] || "{}")) as Written;
+  const w = stamped(had, JSON.parse(String(r["config_json"] || "{}")), JSON.parse(String(r["files_json"] || "{}")));
+  if (w !== had) ctx.db.run("UPDATE agents_plugins SET writer_keys_json = ? WHERE id = ?", JSON.stringify(w), id);
+}
+
 function insertPlugin(
   ctx: AgentsCtx,
   o: {
@@ -932,7 +953,7 @@ function insertPlugin(
 ): string {
   const id = mintId("plg", ctx.now());
   ctx.db.run(
-    "INSERT INTO agents_plugins (id, name, marketplace_id, marketplace, scope, agent_id, version, description, contents_json, files_json, config_json, enabled, author, at) VALUES (?, ?, 'mkt_link', ?, ?, ?, ?, ?, ?, ?, '{}', 1, ?, ?)",
+    "INSERT INTO agents_plugins (id, name, marketplace_id, marketplace, scope, agent_id, version, description, contents_json, files_json, config_json, enabled, author, at, writer_keys_json) VALUES (?, ?, 'mkt_link', ?, ?, ?, ?, ?, ?, ?, '{}', 1, ?, ?, ?)",
     id,
     o.name,
     o.label,
@@ -944,6 +965,8 @@ function insertPlugin(
     JSON.stringify(o.files),
     me(ctx),
     ctx.now(),
+    // from a link: nobody has approved a key for it yet
+    JSON.stringify(stamped({}, {}, o.files)),
   );
   ctx.emit("plugin.installed", id, {
     pluginId: id,
@@ -1054,6 +1077,7 @@ export async function apply(ctx: AgentsCtx, input: In) {
         wait: false,
       });
     } else if (was["pluginId"]) {
+      notePluginBeforeRewrite(ctx, String(was["pluginId"]));
       ctx.db.run(
         "UPDATE agents_plugins SET version = ?, contents_json = ?, files_json = ? WHERE id = ?",
         p.version ?? short(p.commit),

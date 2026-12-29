@@ -116,6 +116,16 @@ export const skillScopeCapabilities: CapabilityDef[] = [
     },
   ),
   read(
+    "skills.key_sends",
+    "System: which saved key a skill's tool servers would be given by these picks, and where each would go, for the words of the approval. Only the server may ask",
+    {
+      in: { skillId: skoId, setup: t.rec(t.str()) },
+      out: { sends: t.arr(t.obj({ key: t.str(), host: t.opt(t.str()), program: t.opt(t.str()) })) },
+      level: "member",
+      agent: false,
+    },
+  ),
+  read(
     "skills.view",
     "The full text and files of one skill: your own, one shared with you (before you add it, too), a Space one or a built-in one",
     {
@@ -231,6 +241,7 @@ export const skillScopeCapabilities: CapabilityDef[] = [
         enabled: t.opt(t.bool()),
         agents: t.opt(agentsPick),
         setup: t.opt(t.rec(t.str({ description: "A Vault handle such as #Notion_key.api_key" }))),
+        filesMark: t.opt(t.str({ description: "Set by Vyre on a call that waits for a yes. Leave it out." })),
       },
       out: { skillId: skoId, enabled: t.bool(), agents: agentsPick, setup: t.rec(t.str()), needs: t.arr(t.str()) },
       perm: null,
@@ -240,7 +251,7 @@ export const skillScopeCapabilities: CapabilityDef[] = [
       emits: ["skill.mine_changed"],
       tool: "agents",
       mcpName: "skills_mine_set",
-      errors: ["validation.not_found", "validation.bad_input"],
+      errors: ["validation.not_found", "validation.bad_input", "validation.precondition_failed"],
     },
   ),
   write("skills.mine.remove", "Remove one of your skills (and its shares), or take a shared one off your list", {

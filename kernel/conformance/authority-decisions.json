@@ -472,6 +472,7 @@
     "chat.plan.step_done": "Mark one plan step done so the plan block ticks it (chat.plan.step_done): an ordinary chat write by someone already in the chat; it gives no one new reach",
     "chat.post": "Post a message in a thread or channel (chat.post): an ordinary chat write by someone already in the chat; it gives no one new reach",
     "chat.question.ask": "Ask the person a structured question (chat.question.ask): an ordinary chat write by someone already in the chat; it gives no one new reach",
+    "chat.question.put_away": "Put a question card away (chat.question.put_away): a person already in the chat closes a card in it and no agent is woken; it gives no one new reach",
     "chat.question.withdraw": "Take back a question (chat.question.withdraw): an ordinary chat write by someone already in the chat; it gives no one new reach",
     "chat.react": "Add or remove a reaction (chat.react): an ordinary chat write by someone already in the chat; it gives no one new reach",
     "chat.remember": "Remember a message as a fact in the memory of the project this chat belongs to (chat.remember): an ordinary chat write by someone already in the chat; it gives no one new reach",

@@ -727,7 +727,9 @@ export function createToolSession(deps: CallDeps): ToolSession {
           .catch(() => undefined);
       else if (deps.hooks?.after)
         void Promise.resolve(deps.hooks.after(ctx, t, input, { ok: true, output: res.output })).catch(() => undefined);
-      const asked = WAITS_ON_CARD.has(t.cap) ? (res.output as { blockId?: unknown } | null)?.blockId : undefined;
+      const card = res.output as { blockId?: unknown; offer?: unknown } | null;
+      // an offer is on the card and nothing waits for it: the turn goes on
+      const asked = WAITS_ON_CARD.has(t.cap) && card?.offer !== true ? card?.blockId : undefined;
       return {
         kind: "result",
         traceId: res.traceId,

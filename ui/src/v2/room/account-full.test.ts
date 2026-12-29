@@ -45,7 +45,7 @@ async function full(spare: number = 20) {
   await settle();
   await settle();
   const card = (): VNode | undefined => q(room, "askc")[0] as VNode | undefined;
-  const options = (): VNode[] => (card() ? findAll(card() as VNode, (v) => v.tag === "button") : []);
+  const options = (): VNode[] => (card() ? findAll(card() as VNode, (v) => v.tag === "button" && v.act !== "qaway") : []); // the answers: the cross every card has is not one
   const press = async (label: string): Promise<void> => {
     const b = options().find((v) => textOf(v).startsWith(label)) as VNode;
     await room.act(b.act as string, (b.data ?? {}) as Record<string, string>);

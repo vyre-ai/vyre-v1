@@ -8,7 +8,7 @@
 //   panel.models   the live models for the person's account (engine.models.list, lane l-livemodels)
 //   panel.send     one message: chat.ask with what the chips still carry; the reply streams to the panel's port as "delta"
 //   panel.call     one allow-listed capability for the Vyre 2.0 panel (v2.html), as the person
-//   panel.search / panel.thread / panel.open / panel.space / panel.pick / panel.site
+//   panel.search / panel.thread / panel.main / panel.open / panel.space / panel.pick / panel.site
 //
 // The panel keeps a port named "vyre.panel" open; the worker pushes reply deltas, Selected chip changes and tab switches down it.
 
@@ -263,6 +263,7 @@ export function createPanel({ ext, bridge, store, privacy, context, views = new 
           agentId: str(msg.agentId || pick.agent, 80) || null,
           model: str(msg.model || pick.model, 120) || null,
           threadId: msg.threadId ? str(msg.threadId, 80) : null,
+          ...(msg.thread === "new" ? { thread: "new" } : {}),
           ...body,
           from: "chrome",
         });
@@ -326,11 +327,14 @@ export function createPanel({ ext, bridge, store, privacy, context, views = new 
         const may = await privacy.of(tab);
         const out = await bridge.op("chat.search", {
           q: str(msg.q, 200),
+          agentId: str(msg.agentId, 80),
           host: may.read && page ? page.host : null,
           limit: 40,
         });
         return { data: { threads: Array.isArray(out && out.threads) ? out.threads : [] } };
       }
+      case "panel.main":
+        return { data: await bridge.op("chat.main", { agentId: str(msg.agentId, 80) }) };
       case "panel.thread":
         return { data: await bridge.op("chat.thread", { threadId: str(msg.threadId, 80) }) };
       case "panel.openArtifact": {

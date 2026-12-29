@@ -92,7 +92,7 @@ export async function holdsRevise(ctx: GateCtx, input: In): Promise<unknown> {
     if (saved) await saveDraft(ctx, before.input as Record<string, unknown>, `revise:${h.id}:back:${at}`).catch(() => ctx.db.run("UPDATE gate_holds SET error = ? WHERE id = ?", "The draft kept the edited words. Read it again before you allow it.", h.id));
     throw e;
   }
-  ctx.db.run("UPDATE gate_holds SET stands = ? WHERE id = ?", stands.mark, h.id);
+  ctx.db.run("UPDATE gate_holds SET stands = ?, edited = 1 WHERE id = ?", stands.mark, h.id);
   ctx.emit(
     "gate.revised",
     `task/${h.taskId}`,

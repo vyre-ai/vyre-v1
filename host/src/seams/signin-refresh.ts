@@ -157,7 +157,11 @@ export function readSignin(provider: string | null, files: ReadBack): SigninRead
   if (entries.some(([, t]) => t === null)) return { ok: false, why: "signed_out" };
   const texts = files as Readonly<Record<string, string>>;
   const which = provider ?? providerOfFiles(files);
-  return which === "codex" ? readCodex(texts) : which === "claude-code" ? readClaude(texts) : readGeneric(texts);
+  if (which === "codex") return readCodex(texts);
+  if (which === "claude-code") return readClaude(texts);
+  // `grok login` leaves empty lock files beside auth.json; only auth.json says whether this is a sign-in
+  const auth = texts[".grok/auth.json"];
+  return readGeneric(auth === undefined ? texts : { ".grok/auth.json": auth });
 }
 
 /** Above 0 when `a` is the newer sign-in, below 0 when it is older, 0 when the two cannot be told apart. The expiry decides first, the refresh time next. */

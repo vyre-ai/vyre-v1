@@ -1,6 +1,7 @@
 // The panel behind a chat's title: the name ready to change, who is in the chat, the files in it, and what can be done to it.
 import { esc as E } from '../esc.ts';
 import { actsFor, type ChatFacts } from '../chatmenu/chatmenu.ts';
+import { FILES_LIMIT, filesSentence } from '../files-open.ts';
 import { whoName } from '../../../../lib/who.ts';
 import { I } from './icons.ts';
 import { who, type People } from './threads.ts';
@@ -30,7 +31,9 @@ export function panelHtml(f: ChatFacts, agents: string[], text: string, about: P
   );
   const files = filesOf(about.messages).map((x) => press('msgfile', `data-id="${E(x.id)}" title="${E(x.name)}"`, `<span class="rw-l">${I.file}</span>`, x.name));
   const head = (label: string, rows: string): string => (rows ? `<h4>${label}</h4>${rows}` : '');
+  const open = f.project?.files;
+  const openLine = open ? `<p class="hint">${E(filesSentence(open))}</p>${open.mayLimit ? press('cmfiles', '', '', FILES_LIMIT) : ''}` : '';
   const rest = acts.filter((a) => a.k !== 'rename' && a.k !== 'add').map((a) => act(a.k)).join('');
   const name = `<label class="pname"><input data-in="cmname" value="${E(text)}" autocomplete="off" spellcheck="false" aria-label="Name of the chat">${I.pen}</label>`;
-  return `${name}${head('In this chat', inIt.join('') + act('add', `<span class="rw-l">${I.plus}</span>`))}${head('Files here', files.join(''))}${rest ? `<div class="pn-acts">${rest}</div>` : ''}`;
+  return `${name}${head('In this chat', inIt.join('') + act('add', `<span class="rw-l">${I.plus}</span>`))}${head('Files here', files.join('') + openLine)}${rest ? `<div class="pn-acts">${rest}</div>` : ''}`;
 }

@@ -11,7 +11,7 @@
 
 import { ARCHIVED_LINE, ARCHIVED_REASON } from "../../../lib/archived-line.ts";
 import { ONLY_ITS_OWNER_OPENS } from "../../../lib/site-live-words.ts";
-import { isViewing, noteViewing } from "../../../lib/chat-viewing.ts";
+import { awaitOpened, noteOpened, isViewing, noteViewing } from "../../../lib/chat-viewing.ts";
 import { addVersion, historyOf, writerModel } from "./artifact-history.ts";
 import type { PageVersion } from "./artifact-history.ts";
 import { onePage } from "./artifact-inline.ts";
@@ -1068,13 +1068,20 @@ async function artifactPublish(ctx: Ctx, input: unknown): Promise<Published> {
   // marked for them, so the app that has the chat open opens the tab. Anything less and the agent says it is published and the card has Open.
   const asker = askerOf(ctx);
   const openFor = asker !== null && ctx.thread && isViewing(asker, ctx.thread, ctx.now()) ? asker : undefined;
-  const posted = await announce(ctx, id, title, openFor);
+  const screen = openFor === undefined ? null : awaitOpened(openFor, id);
+  let shown = false;
+  try {
+    // "Opened" is only true when the screen itself says it opened the page.
+    if ((await announce(ctx, id, title, openFor)) && screen) shown = await screen.done();
+  } finally {
+    screen?.cancel();
+  }
   return {
     artifactId: id,
     ...(url ? { url } : {}),
     updatedAt: num(fresh.updated_at),
     updated,
-    opened: openFor !== undefined && posted,
+    opened: shown,
     ...(leftOut.length > 0 ? { leftOut } : {}),
   };
 }
@@ -1106,8 +1113,12 @@ function askerOf(ctx: Ctx): string | null {
 
 /** The app says this chat is open for the caller. Presence only, kept in memory a minute and a quarter. */
 function chatViewing(ctx: Ctx, input: unknown): { ok: boolean } {
-  const threadId = reqStr(ctx, rec(ctx, input), "threadId");
-  if (ctx.principal.kind === "person") noteViewing(ctx.principal.id, threadId, ctx.now());
+  const inp = rec(ctx, input);
+  const threadId = reqStr(ctx, inp, "threadId");
+  if (ctx.principal.kind === "person") {
+    noteViewing(ctx.principal.id, threadId, ctx.now());
+    if (typeof inp["opened"] === "string") noteOpened(ctx.principal.id, inp["opened"]);
+  }
   return { ok: true };
 }
 

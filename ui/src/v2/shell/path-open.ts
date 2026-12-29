@@ -7,13 +7,14 @@ import { placesHere } from "./panels.ts";
 import { pathRows, type RowFacts } from "./path-rows.ts";
 import { pathListHtml, pathMenuHtml } from "./path-menu.ts";
 
-const facts = (app: App, chats: RowFacts["chats"], working: RowFacts["working"]): RowFacts => {
+const facts = (app: App, chats: RowFacts["chats"], working: RowFacts["working"], theirs?: RowFacts["theirs"]): RowFacts => {
   const { S } = app;
   const front = S.stage.focus != null ? S.stage.panes[S.stage.focus] : undefined;
   return {
     projects: S.projects,
     chats,
     working,
+    theirs,
     asks: S.asks,
     visited: app.nav.list.flatMap((e) => (e.key ? [e.key] : [])),
     places: placesHere(),
@@ -35,6 +36,12 @@ export async function openPath(app: App, b: HTMLElement): Promise<void> {
   S.menu = { path: menu };
   app.renderLayers();
   if (!chats) return;
+  if (key.startsWith("with:")) {
+    const theirs = await app.get("shell.agent_threads", { agentId: key.slice(5) }).catch(() => null);
+    if (typeof S.menu !== "object" || S.menu === null || !("path" in S.menu) || S.menu.path !== menu) return;
+    menu.rows = pathRows(key, facts(app, [], [], theirs ?? undefined));
+    return app.renderLayers();
+  }
   const [list, working] = await Promise.all([app.get("shell.chats").catch(() => null), app.get("shell.working").catch(() => null)]);
   if (typeof S.menu !== "object" || S.menu === null || !("path" in S.menu) || S.menu.path !== menu) return;
   const all = [...(list ?? [])];

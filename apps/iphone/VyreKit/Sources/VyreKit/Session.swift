@@ -121,9 +121,11 @@ public actor Session {
   /// Returns as soon as the message is safe on the phone. Throws when it could not be kept; the words then have to stay in the box.
   @discardableResult
   public func send(
-    _ body: String, to threadId: String, replyTo: String? = nil, mentions: [Party] = [], agentNames: [String] = []
+    _ body: String, to threadId: String, replyTo: String? = nil, mentions: [Party] = [], agentNames: [String] = [],
+    files: [Chosen] = []
   ) async throws -> Unsent {
-    let item = try await outbox.add(body, to: threadId, replyTo: replyTo, mentions: mentions, agentNames: agentNames)
+    let item = try await outbox.add(
+      body, to: threadId, replyTo: replyTo, mentions: mentions, agentNames: agentNames, files: files)
     unsent = await outbox.unsent
     show(threadId)
     sendWaiting()
@@ -155,6 +157,20 @@ public actor Session {
     struct Done: Decodable {}
     let _: Done = try await call("threads.mark_read", Read(threadId: message.threadId, upto: message.threadSeq))
     refreshList()
+  }
+
+  /// Puts one sign on a message, or takes it back.
+  public func react(_ message: Message, _ emoji: String, on: Bool) async throws {
+    struct React: Encodable { var threadId: String; var messageId: String; var emoji: String; var remove: Bool }
+    struct Done: Decodable { var reactions: [Reaction] }
+    let was = age
+    let done: Done = try await call(
+      "chat.react", React(threadId: message.threadId, messageId: message.messageId, emoji: emoji, remove: !on))
+    // the chat was wiped meanwhile: nothing of it comes back
+    guard was == age else { return }
+    saved[message.threadId]?.react(message.messageId, done.reactions)
+    show(message.threadId)
+    refresh(message.threadId)
   }
 
   /// Any other call, with this sign-in.

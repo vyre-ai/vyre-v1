@@ -14,6 +14,16 @@ export const REACH_MAX = 200;
 
 const strOf = (v: unknown): string | undefined => (typeof v === "string" && v.length > 0 ? v : undefined);
 
+/** Closed to only the people added, itself or anything it lies in. A row keeps its natural parent after it is closed, so the walk goes up the whole way. */
+function closed(store: ReturnType<typeof storeOf>, id: string): boolean {
+  const seen = new Set<string>();
+  for (let r = store.resources.get(id); r && !seen.has(r.id); r = r.parentId === null ? undefined : store.resources.get(r.parentId)) {
+    seen.add(r.id);
+    if (r.row?.["audience"] === "added" || r.row?.["audience"] === "me") return true;
+  }
+  return false;
+}
+
 export async function reachBatch(ctx: AskCtx & AccessCtx, input: { items: ResourceRef[] }) {
   const store = storeOf(ctx);
   const me = personOf(ctx);
@@ -34,7 +44,9 @@ export async function reachBatch(ctx: AskCtx & AccessCtx, input: { items: Resour
         );
         if (d.effect === "allow") {
           const title = strOf(known?.row?.["name"]) ?? strOf(known?.row?.["title"]);
-          return { type: it.type, id: it.id, level, ...(title !== undefined ? { title } : {}) };
+          // told only to someone who can open it, so a screen never says "everyone" about something closed
+          const limited = closed(store, it.id);
+          return { type: it.type, id: it.id, level, ...(title !== undefined ? { title } : {}), ...(limited ? { limited } : {}) };
         }
       }
       return { type: it.type, id: it.id, level: "none" as const };

@@ -19,7 +19,7 @@ Read a file from the agent Files folder on the computer
 | HTTP | POST /v1/computers/files/read |
 | MCP tool | computer_files_read (computer) |
 | CLI | none |
-| Emits | none |
+| Emits | computer.started |
 
 ## Input
 

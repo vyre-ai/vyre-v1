@@ -119,3 +119,8 @@ test("naming a project: a name field and Start project, and what was typed is on
   assert.match(namingHtml({ name: "x", busy: true, error: "" }), /data-act="ck-start" disabled>Starting</);
   assert.match(namingHtml({ name: "x", busy: false, error: "A <b> name" }), /role="alert">A &lt;b&gt; name</);
 });
+
+test("naming a project in a company says who will be able to open its files, and a personal space says nothing", () => {
+  assert.match(namingHtml({ name: "", busy: false, error: "", shared: true }), /Everyone in the company will be able to open its files\. You can limit that inside the project\./);
+  assert.doesNotMatch(namingHtml({ name: "", busy: false, error: "" }), /open its files/);
+});

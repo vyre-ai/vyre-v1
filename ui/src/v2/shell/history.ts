@@ -5,7 +5,7 @@ import type { Entry, Vis } from "./nav.ts";
 import { placeOf, targetOf } from "./place.ts";
 import { findProject, known, unlisted } from "./find-project.ts";
 import { staying } from "./box.ts";
-import { focusPane, paneFor, swapIn, toggleWall } from "./stage.ts";
+import { allPanes, focusPane, paneFor, swapIn, toggleWall } from "./stage.ts";
 import type { Pane } from "./stage.ts";
 
 const WALL: Entry = { wall: true, title: "All projects" };
@@ -55,7 +55,7 @@ export function installHistory(app: App): void {
     const p = paneFor(t, known(app));
     if (!p) return app.renderStage();
     const at = S.stage.panes.findIndex((x) => x.key === p.key);
-    const have = [...S.stage.panes, ...S.stage.shelf].find((x) => x.key === p.key);
+    const have = allPanes(S.stage).find((x) => x.key === p.key);
     if (have && p.view !== have.view) {
       /* the same window at another thread, also when it was set aside */
       have.view = p.view;
@@ -82,7 +82,7 @@ export function installHistory(app: App): void {
       st.wallOver = false;
       return;
     }
-    const aside = st.shelf.find((p) => p.key === e.key);
+    const aside = allPanes(st).find((p) => p.key === e.key);
     const pane = aside ?? (e.target ? paneFor(e.target, known(app)) : null);
     if (pane) swapIn(st, pane);
   };

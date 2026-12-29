@@ -19,7 +19,7 @@ Open my main chat with an agent: the one we always use, made the first time
 | HTTP | POST /v1/threads/main |
 | MCP tool | none |
 | CLI | none |
-| Emits | thread.started, agent.engaged |
+| Emits | thread.started, agent.engaged, thread.updated |
 
 ## Input
 

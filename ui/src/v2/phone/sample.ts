@@ -170,6 +170,7 @@ export const sample: SampleSet = {
     if (needs.length === 1) out.straightTo = needs[0]!.id;
     return out;
   },
+  'phone.agentThreads': (input) => ({ project: { id: 'c', n: '' }, agent: String((input as { agentId: string }).agentId), threads: [] }),
   'phone.thread': (input) => {
     const key = String((input as { id: string }).id);
     const [pid = '', tid = ''] = key.split(':');
@@ -190,6 +191,7 @@ export const sample: SampleSet = {
   'phone.goalExtend': () => undefined,
   'phone.goalClose': () => undefined,
   'phone.pause': () => null,
+  'phone.agentChat': () => ({ threadId: 'v3' }),
   'phone.newThread': (input) => ({ id: 'new-' + String((input as { project: string }).project) }),
   'phone.home': (input) => {
     // a card that needs the person comes first

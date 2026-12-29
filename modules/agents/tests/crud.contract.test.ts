@@ -44,7 +44,7 @@ const mine = registry.capabilities.filter((c) => c.module === "agents");
 const h = handlers as unknown as Record<string, (ctx: Harness["ctx"], input: any) => Promise<any>>;
 
 test("the handler table covers exactly the 122 capabilities of the agents manifest", () => {
-  assert.equal(mine.length, 126); // agents.role_line.replace (the server takes job words off an old teammate); agents.fresh_start.run (every agent and chat goes); agents.set_chief (Chief of Staff); agents.fresh_start.move_files (the files people kept move out first); agents.fresh_start.preview (what a fresh start would take); agents.line (who made a helper, for one money limit with its maker); agents.exists (a TV draws only a real agent); agents.outside.give_back; agents.instruction.list, agents.instruction.remove, agents.team.set and agents.draft (team page); agents.delete_for_good, agents.delete_preview and agents.trash.list (F77); 109 and agents.routine.fire (P1 step 4); 105 with the nine of install-from-link and agent skills (wip/l-install); agents.people_summary and agents.pause_person (l-consolidate), then 68, agents.config.may_save (l-agenttoml), the eight Connections of l-connections, agents.assistant_of (l-meetings) and the fifteen skill scopes of l-skills2, agents.instruction.append (lessons), agents.share_class (the Space browser)
+  assert.equal(mine.length, 127); // skills.key_sends (where a saved key would go); agents.role_line.replace (the server takes job words off an old teammate); agents.fresh_start.run (every agent and chat goes); agents.set_chief (Chief of Staff); agents.fresh_start.move_files (the files people kept move out first); agents.fresh_start.preview (what a fresh start would take); agents.line (who made a helper, for one money limit with its maker); agents.exists (a TV draws only a real agent); agents.outside.give_back; agents.instruction.list, agents.instruction.remove, agents.team.set and agents.draft (team page); agents.delete_for_good, agents.delete_preview and agents.trash.list (F77); 109 and agents.routine.fire (P1 step 4); 105 with the nine of install-from-link and agent skills (wip/l-install); agents.people_summary and agents.pause_person (l-consolidate), then 68, agents.config.may_save (l-agenttoml), the eight Connections of l-connections, agents.assistant_of (l-meetings) and the fifteen skill scopes of l-skills2, agents.instruction.append (lessons), agents.share_class (the Space browser)
   assert.deepEqual(Object.keys(h).sort(), mine.map((c) => c.name).sort());
   for (const c of mine) assert.equal(typeof h[c.name], "function", c.name);
 });
@@ -1200,6 +1200,17 @@ const scenarios: Scenario[] = [
   },
   { cap: "skills.of_agents", run: (hn) => h["skills.of_agents"]!(hn.ctx, {}) },
   { cap: "install.list", run: (hn) => h["install.list"]!(hn.ctx, {}) },
+  {
+    cap: "skills.key_sends",
+    setup: async (hn) => (await h["skills.mine.add"]!(hn.ctx, { text: SK("triage", "Sort new requests.") })).skill,
+    run: (hn, s) =>
+      h["skills.key_sends"]!(hn.as({ kind: "service", id: "svc_host" }), { skillId: s.skillId, setup: {} }),
+  },
+  {
+    cap: "skills.key_sends",
+    run: (hn) => h["skills.key_sends"]!(hn.ctx, { skillId: "sko_none", setup: {} }),
+    expect: "permission.no_grant",
+  },
   { cap: "skills.save", run: (hn) => h["skills.save"]!(hn.ctx, { text: SK("triage", "Sort new requests.") }) },
   {
     cap: "skills.save",

@@ -19,7 +19,7 @@ Write a file in the agent Files folder (downloads, drafts, work/)
 | HTTP | POST /v1/computers/files/write |
 | MCP tool | computer_files_write (computer) |
 | CLI | none |
-| Emits | none |
+| Emits | computer.started |
 
 ## Input
 

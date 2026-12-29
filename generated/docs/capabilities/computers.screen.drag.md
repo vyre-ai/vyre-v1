@@ -19,7 +19,7 @@ Drag from one point to another
 | HTTP | POST /v1/computers/screen/drag |
 | MCP tool | screen_drag (computer) |
 | CLI | none |
-| Emits | none |
+| Emits | computer.started |
 
 ## Input
 

@@ -18,9 +18,28 @@ export async function readChats(data: SurfaceCtx['data'], only: boolean): Promis
   return { rows: got ?? [], people: (people ?? {}) as Record<string, string>, old: old === "failed" ? [] : old ?? [], oldFailed: old === "failed" };
 }
 
+/** Each agent's one chat with its other chats under it, where the newest of them would stand. */
+function underAgents(lines: ChatLine[], rows: readonly ChatRow[]): Array<ChatLine & { under?: true }> {
+  /* the agent's one chat carries the agent's name and nothing else */
+  const mains = new Map(lines.flatMap((c): Array<[string, string]> => (c.with && !c.from && rows.some((r) => r.id === c.id && r.title === c.with!.name) ? [[c.with.id, c.id]] : [])));
+  /* a line about the talk before carries no agent of its own: it stays with its chat */
+  const agentOfLine = new Map(lines.flatMap((c): Array<[string, string]> => (c.with && mains.has(c.with.id) ? [[c.id, c.with.id]] : [])));
+  const done = new Set<string>();
+  return lines.flatMap((c) => {
+    const agent = agentOfLine.get(c.id);
+    if (!agent) return [c];
+    if (done.has(agent)) return [];
+    done.add(agent);
+    const main = mains.get(agent)!;
+    const own = lines.filter((l) => agentOfLine.get(l.id) === agent);
+    return [...own.filter((l) => l.id === main), ...own.filter((l) => l.id !== main).map((l) => (l.from ? l : { ...l, under: true as const }))];
+  });
+}
+
 export async function findPage(data: SurfaceCtx['data'], chats: Chats, q: string, only: boolean, now: number): Promise<FindResult> {
-  const lines: ChatLine[] = only ? chatLines(chats.rows, chats.people, q) : namedChats(chats.rows, chats.people, '');
-  const items = (n: number): Found[] => lines.slice(0, n).map((c) => ({ t: c.title, r: [c.with && c.with.name !== c.title ? c.with.name : '', dayOf(c.at, now)].filter(Boolean).join(' \u00b7 '), ...(c.with && !c.from ? { face: c.with.id } : {}), ...(c.from ? { before: true } : {}), ...(c.unread ? { unread: true } : {}), open: { kind: 'chat', id: c.id, ...(c.from ? { at: c.from } : {}) } }));
+  const flat: ChatLine[] = only ? chatLines(chats.rows, chats.people, q) : namedChats(chats.rows, chats.people, '');
+  const lines = only && !q.trim() ? underAgents(flat, chats.rows) : flat;
+  const items = (n: number): Found[] => lines.slice(0, n).map((c) => ({ t: c.title, r: [c.with && !('under' in c) && c.with.name !== c.title ? c.with.name : '', dayOf(c.at, now)].filter(Boolean).join(' \u00b7 '), ...(c.with && !c.from && !('under' in c) ? { face: c.with.id } : {}), ...('under' in c ? { under: true as const } : {}), ...(c.from ? { before: true } : {}), ...(c.unread ? { unread: true } : {}), open: { kind: 'chat', id: c.id, ...(c.from ? { at: c.from } : {}) } }));
   const group = (n: number): FindResult['groups'] => (items(n).length ? [{ kind: 'Chats', items: items(n) }] : []);
   if (only) {
     const n = q.trim().toLowerCase();

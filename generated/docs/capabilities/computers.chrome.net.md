@@ -19,7 +19,7 @@ Read the tab's network requests with timing; bodies are masked
 | HTTP | POST /v1/computers/chrome/net |
 | MCP tool | chrome_net (computer) |
 | CLI | none |
-| Emits | none |
+| Emits | computer.started |
 
 ## Input
 

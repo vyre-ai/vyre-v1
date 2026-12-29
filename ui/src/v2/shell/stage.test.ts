@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { registry } from "../registry.ts";
 import { placeOf, targetOf } from "./place.ts";
-import { backToFiles, closePane, fill, isSolo, newStage, openPane, paneFor, SCREENS, shelvePane, swapIn, toggleWall, unshelve } from "./stage.ts";
+import { backToFiles, closePane, closeTab, fill, isSolo, newStage, openPane, paneFor, SCREENS, swapIn, toggleSide, toggleWall } from "./stage.ts";
 import type { Pane, Stage } from "./stage.ts";
 import { createSampleProvider } from "../provider/sample.ts";
 import { sample } from "./sample.ts";
@@ -16,6 +16,7 @@ const open = (st: Stage, kind: string, id?: string) => {
   return openPane(st, p);
 };
 const keys = (st: Stage) => st.panes.map((p) => p.key);
+const tabs = (st: Stage) => st.tabs.map((p) => p.key);
 
 test("a project opens as one conversation window with the focus", () => {
   const st = newStage();
@@ -34,22 +35,27 @@ test("a tool opens beside the conversation: chat on the left, the resource on th
   assert.equal(st.panes[1]?.project, "calls");
 });
 
-test("never more than two windows: the third opens beside the conversation and the older tool is set aside, not closed", () => {
+test("never more than two windows: a third thing is a tab on the right, beside the chat, and the one before it stays a tab", () => {
   const st = newStage();
   open(st, "project", "calls");
   open(st, "work", "calls");
   open(st, "mail");
   assert.deepEqual(keys(st), ["room.calls", "mail"]);
-  assert.deepEqual(st.shelf.map((p) => p.key), ["work.calls"]);
+  assert.deepEqual(tabs(st), ["work.calls", "mail"]);
+  assert.deepEqual(st.shelf.map((p) => p.key), []);
 });
 
-test("opening another conversation sets both windows aside and shows only that one", () => {
+test("another conversation has its own tabs, and going back brings the first one's back as they were", () => {
   const st = newStage();
   open(st, "project", "calls");
   open(st, "work", "calls");
   open(st, "project", "ads");
   assert.deepEqual(keys(st), ["room.ads"]);
-  assert.deepEqual(st.shelf.map((p) => p.key), ["room.calls", "work.calls"]);
+  assert.deepEqual(tabs(st), []);
+  assert.deepEqual(st.shelf.map((p) => p.key), ["room.calls"]);
+  open(st, "project", "calls");
+  assert.deepEqual(keys(st), ["room.calls", "work.calls"]);
+  assert.deepEqual(tabs(st), ["work.calls"]);
 });
 
 test("opening what is already open focuses it and adds nothing", () => {
@@ -61,27 +67,54 @@ test("opening what is already open focuses it and adds nothing", () => {
   assert.equal(st.focus, 0);
 });
 
-test("a set-aside window comes back where it was asked for, and leaves the shelf", () => {
+test("hiding the right side keeps its tabs, and showing it brings back the one that was in front", () => {
   const st = newStage();
   open(st, "project", "calls");
   open(st, "work", "calls");
   open(st, "mail");
-  unshelve(st, 0);
+  open(st, "work", "calls");
+  toggleSide(st);
+  assert.deepEqual(keys(st), ["room.calls"]);
+  assert.deepEqual(tabs(st), ["work.calls", "mail"]);
+  toggleSide(st);
   assert.deepEqual(keys(st), ["room.calls", "work.calls"]);
-  assert.deepEqual(st.shelf.map((p) => p.key), ["mail"]);
 });
 
-test("minimise sets a window aside; closing the last one shows the wall", () => {
+test("closing a tab shows its neighbour; closing the last one gives the chat the whole width", () => {
   const st = newStage();
   open(st, "project", "calls");
+  open(st, "work", "calls");
   open(st, "mail");
-  shelvePane(st, 1);
+  closeTab(st, "mail");
+  assert.deepEqual(keys(st), ["room.calls", "work.calls"]);
+  closePane(st, 1);
   assert.deepEqual(keys(st), ["room.calls"]);
-  assert.equal(st.shelf.length, 1);
+  assert.deepEqual(tabs(st), []);
   closePane(st, 0);
   assert.equal(st.panes.length, 0);
   assert.equal(st.focus, null);
   assert.equal(st.wallOver, false);
+});
+
+test("what an agent opens while the person reads something waits as a tab marked new", () => {
+  const st = newStage();
+  open(st, "project", "calls");
+  open(st, "work", "calls");
+  assert.equal(openPane(st, paneFor({ kind: "mail" }, projects) as Pane, { agent: true }), -1);
+  assert.deepEqual(keys(st), ["room.calls", "work.calls"]);
+  assert.deepEqual(st.tabs.map((p) => [p.key, p.fresh === true]), [["work.calls", false], ["mail", true]]);
+  open(st, "mail");
+  assert.deepEqual(keys(st), ["room.calls", "mail"]);
+  assert.equal(st.tabs.some((p) => p.fresh), false);
+});
+
+test("an agent's thing shows when nothing is beside the chat, and waits when the person hid the side", () => {
+  const st = newStage();
+  open(st, "project", "calls");
+  assert.equal(openPane(st, paneFor({ kind: "mail" }, projects) as Pane, { agent: true }), 1);
+  toggleSide(st);
+  assert.equal(openPane(st, paneFor({ kind: "work", id: "calls" }, projects) as Pane, { agent: true }), -1);
+  assert.deepEqual(keys(st), ["room.calls"]);
 });
 
 test("either side can fill the stage; the other goes aside and comes back in the same order", () => {
@@ -137,15 +170,15 @@ test("a chat with a person or an agent is a conversation window with its own key
   assert.equal(paneFor({ kind: "chat" }, projects), null);
 });
 
-test("back to a window that was closed or set aside: it comes in the place of the one being left, which goes aside", () => {
+test("back to a thing that is not on screen: it comes to the front on the right, beside the chat", () => {
   const st = newStage();
   open(st, "project", "calls");
   open(st, "mail");
   const calls = paneFor({ kind: "project", id: "calls" }, projects);
   assert.ok(calls);
   swapIn(st, paneFor({ kind: "work", id: "calls" }, projects) as Pane);
-  assert.deepEqual(keys(st), ["room.calls", "work.calls"], "mail was in front and is replaced");
-  assert.deepEqual(st.shelf.map((p) => p.key), ["mail"]);
+  assert.deepEqual(keys(st), ["room.calls", "work.calls"]);
+  assert.deepEqual(tabs(st), ["mail", "work.calls"]);
   swapIn(st, calls);
   assert.equal(st.focus, 0, "one that is on screen just gets the focus");
   assert.equal(st.panes.length, 2);

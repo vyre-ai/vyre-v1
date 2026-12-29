@@ -255,8 +255,8 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
   const tell = (): void => ctx.onAction({ type: "at", id: path[path.length - 1]?.id ?? "" });
 
   function open(kind: string, id: string, name: string): void {
-    if (kind === "file" || kind === "page") return ctx.onOpen({ kind: "file", id });
-    if (kind === "list") return ctx.onOpen({ kind: "data", view: "table", id });
+    if (kind === "file" || kind === "page") return void ctx.onOpen({ kind: "file", id });
+    if (kind === "list") return void ctx.onOpen({ kind: "data", view: "table", id });
     const step = path[path.length - 1];
     if (step) step.scroll = el.scrollTop;
     else if (!find) frontScroll = el.scrollTop;

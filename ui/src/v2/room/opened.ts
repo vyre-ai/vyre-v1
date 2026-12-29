@@ -30,9 +30,9 @@ export interface Opening {
   title?: string;
 }
 
-type Line = { id?: string; open?: Opening; for?: string; ts?: number };
+type Line = { id?: string; open?: Opening; for?: string; ts?: number; offer?: { page?: boolean } };
 
-export function createOpened(now: () => number, open: (t: Opening) => void): (v: { thread: { id: string }; messages: readonly object[] } | null, me: string) => void {
+export function createOpened(now: () => number, open: (t: Opening) => boolean | void | Promise<boolean>, shown: (thread: string, id: string) => void): (v: { thread: { id: string }; messages: readonly object[] } | null, me: string) => void {
   const known = new Map<string, Set<string>>();
   return (v, me) => {
     if (!v) return;
@@ -44,9 +44,17 @@ export function createOpened(now: () => number, open: (t: Opening) => void): (v:
     if ((globalThis as { document?: { visibilityState?: string } }).document?.visibilityState === "hidden") return;
     for (const m of lines) {
       const key = v.thread.id + " " + m.id;
-      if (had.has(m.id) || done.has(key) || !me || m.for !== me || Math.abs(now() - (m.ts ?? 0)) > RECENT_MS) continue;
+      if (had.has(m.id) || done.has(key) || !me || m.for !== me || (m.offer && !m.offer.page) || Math.abs(now() - (m.ts ?? 0)) > RECENT_MS) continue;
       done.add(key);
-      open({ ...m.open });
+      // the agent says it is open only after this: a screen that could not open it says nothing
+      const thread = v.thread.id;
+      const id = m.open.id;
+      const there = (ok: boolean | void): void => {
+        if (ok !== false) shown(thread, id);
+      };
+      const got = open({ ...m.open });
+      if (got instanceof Promise) void got.then(there, () => undefined);
+      else there(got);
     }
   };
 }

@@ -19,7 +19,7 @@ Stop everything Chrome is doing until the person answers
 | HTTP | POST /v1/computers/chrome/stop |
 | MCP tool | chrome_stop (computer) |
 | CLI | none |
-| Emits | none |
+| Emits | computer.started |
 
 ## Input
 

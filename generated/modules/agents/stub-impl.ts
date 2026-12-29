@@ -108,6 +108,7 @@ export const handlers: Handlers<HandlerCtx> = {
   "skills.grant": async () => ({"grants":[{"agentId":"agt_a1b2c3","at":1760000000000,"by":"example","level":"use"}]} as unknown) as never,
   "skills.grants": async () => ({"grants":[{"agentId":"agt_a1b2c3","at":1760000000000,"by":"example","level":"use"}],"owner":"example","ownerKind":"person"} as unknown) as never,
   "skills.history": async () => ({"revisions":[{"at":1760000000000,"authorKind":"person","by":"example","rev":1,"summary":"example","undoOf":1,"version":"example"}]} as unknown) as never,
+  "skills.key_sends": async () => ({"sends":[{"host":"example","key":"example","program":"example"}]} as unknown) as never,
   "skills.list": async () => ({"skills":[{"agentId":"agt_a1b2c3","broken":"example","bytes":1,"description":"example","enabled":true,"hash":"example","label":"example","name":"deploy-checks","note":"example","shadowedBy":"builtin","source":"upload","system":true,"tier":"builtin","updatedAt":1760000000000}]} as unknown) as never,
   "skills.load": async () => ({"skill":{"agentId":"agt_a1b2c3","body":"example","description":"example","fileId":"example","files":[{"fileId":"fil_a1b2c3","path":"example","text":"example"}],"hash":"example","name":"example","own":true,"source":"example","text":"example","tier":"builtin"}} as unknown) as never,
   "skills.members": async () => ({"skills":[{"name":"example","owner":"example","ownerName":"example","shared":true,"skillId":"sko_a1b2c3","toSpace":true}]} as unknown) as never,

@@ -25,6 +25,7 @@ import { g24bHandlers } from "./g24b.ts";
 import { g24cHandlers } from "./g24c.ts";
 import { g24dHandlers } from "./g24d.ts";
 import { noteOfferHandlers } from "./note-offer.ts";
+import { questionPutAway } from "./put-away.ts";
 import { crewLineHandlers, hookLineHandlers } from "./hook-line.ts";
 import { connectLine } from "./connect-line.ts";
 import { waitingLine } from "./waiting-line.ts";
@@ -108,6 +109,7 @@ const all = {
   ...addsheetHandlers,
   ...g24bHandlers,
   ...g24cHandlers,
+  "chat.question.put_away": questionPutAway,
   ...g24dHandlers,
   "chat.title_make": titleMake,
   ...noteOfferHandlers,

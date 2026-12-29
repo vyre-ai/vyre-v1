@@ -53,7 +53,7 @@ export function installAsk(app: App): void {
   onArrived((e) => {
     if ((e.from ?? e.thread) === "" && field.value === e.text) field.value = "";
   });
-  const toChat = (id: string, title: string): void => app.go({ kind: "chat", id, title });
+  const toChat = (id: string, title: string): void => void app.go({ kind: "chat", id, title });
   /** No AI account: it says so, with the way to set one up. */
   const noAccount = (): void => notice(app, NO_AI, { act: "open-tool", k: "ai", label: "Set up an AI account" });
   const refusedFor = (err: unknown, other: string): void => {

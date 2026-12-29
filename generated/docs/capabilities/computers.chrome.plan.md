@@ -19,7 +19,7 @@ Tell the person the browser steps before taking them
 | HTTP | POST /v1/computers/chrome/plan |
 | MCP tool | chrome_plan (computer) |
 | CLI | none |
-| Emits | none |
+| Emits | computer.started |
 
 ## Input
 

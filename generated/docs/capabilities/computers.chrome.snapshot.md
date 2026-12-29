@@ -19,7 +19,7 @@ Read the page as an accessibility tree with element refs; prefer this over scree
 | HTTP | POST /v1/computers/chrome/snapshot |
 | MCP tool | chrome_snapshot (computer) |
 | CLI | none |
-| Emits | none |
+| Emits | computer.started |
 
 ## Input
 

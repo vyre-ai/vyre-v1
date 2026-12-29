@@ -57,6 +57,17 @@ export interface SurfaceTarget {
   begin?: string;
 }
 
+export interface SideHost {
+  el: HTMLElement;
+  /** Activity is the tab in front. */
+  shown: boolean;
+  /** How many tabs the right side holds. */
+  tabs: number;
+  /** Bring Activity to the front, or hide the side. */
+  ask(open: boolean): void;
+  /** The panel button: hide the right side, or show it. */
+  toggle(): void;
+}
 export interface SurfaceCtx {
   /** which screen of the module */
   view: string;
@@ -65,6 +76,8 @@ export interface SurfaceCtx {
   /** one message to show and mark, with the words that found it (a search result) */
   spot?: { at: string; q: string };
   theme: "light" | "dark";
+  /** Given by a host that has a place beside the chat: the chat's Activity panel is drawn there, and the panel button asks the host. */
+  side?: SideHost | null;
   /** Words waiting in the message box when the surface opens: the goal typed during setup. */
   draft?: string | undefined;
   /** Half-written messages by chat, kept by a host that opens each chat as a new surface, so they are there on return. */
@@ -104,7 +117,8 @@ export interface SurfaceCtx {
   welcome?: import("./welcome/types.ts").Env | undefined;
   /** tell the shell (open, away, count changed) */
   onAction(a: SurfaceAction): void;
-  onOpen(target: SurfaceTarget): void;
+  /** `agent`: an agent asks, so nothing the person has in front is taken away. The answer says whether it is there now (shown, or waiting as a tab). */
+  onOpen(target: SurfaceTarget, how?: { agent?: boolean }): void | boolean | Promise<boolean>;
   /** Given by the host to a surface that holds other surfaces (the shell's windows): mount a registered surface by name into an element. Answers at once; null when the name is not registered. */
   mountSurface?: ((name: string, el: HTMLElement, ctx: SurfaceCtx) => Surface | null) | undefined;
 }

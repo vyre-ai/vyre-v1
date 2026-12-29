@@ -231,7 +231,7 @@ export function nextFor(db: Db, k: Kept): Next | null {
 interface Said {
   author: { id: string };
   createdAt: number;
-  blocks?: Array<{ type: string; state?: string }>;
+  blocks?: Array<{ type: string; state?: string; data?: { offer?: unknown } }>;
 }
 /** The cards a person answers. Whatever the agent did after it asked, it waits for them. Once they wrote again, in the card or in words, the agent's own list says what is still open. */
 const ASKS = new Set(["question", "plan"]);
@@ -247,7 +247,7 @@ async function waitsForMore(db: Db, now: number, call: Call, k: Kept, since: num
     call("gate.holds.list", { states: ["held"], limit: 200 }, k.person) as Promise<{ holds: Array<{ id: string; principal: { id: string }; actingFor?: string }> }>,
     call("chat.messages.list", { threadId: k.threadId, limit: 200 }, k.person) as Promise<{ messages: Said[] }>,
   ]);
-  if (said.messages.some((m) => m.author.id === k.agentId && m.createdAt >= since && (m.blocks ?? []).some((b) => ASKS.has(b.type) && b.state === "waiting"))) return true;
+  if (said.messages.some((m) => m.author.id === k.agentId && m.createdAt >= since && (m.blocks ?? []).some((b) => ASKS.has(b.type) && b.data?.offer !== true && b.state === "waiting"))) return true;
   if (helpers.helpers.some((h) => h.status === "running") || runs.runs.some((r) => r.threadId === k.threadId)) return true;
   for (const h of holds.holds)
     if (h.principal.id === k.agentId && h.actingFor === k.person && (await chatOfHold((cap, i) => call(cap, i as Record<string, unknown>, k.person), h.id)) === k.threadId) return true;

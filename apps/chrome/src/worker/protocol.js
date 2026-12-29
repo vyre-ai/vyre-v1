@@ -78,6 +78,7 @@ export const BRIDGE_OPS = Object.freeze({
   "goal.brief":
     "one goal as this person sees it (goals.get and the project's real money), for the side panel's Overview; read only; a goal this person cannot open is not found",
   "chat.thread": "one chat's messages, to show it in the side panel",
+  "chat.main": "the person's one chat with an agent, to show it in the side panel when that agent is picked",
   "people.list":
     "the people and channels the signed-in person may pick to tell or to share with (their own view of the Space, nothing more)",
   "goals.pick": "the signed-in person's own open goals that have a number, for Counts toward a goal",

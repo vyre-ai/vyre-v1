@@ -811,7 +811,7 @@ export default defineManifest({
       {
         in: { ...chromeWhere, tabId, selector: t.opt(t.str()), format: t.opt(t.enm("tree", "text")) },
         out: { ...reopenOut, url: t.str(), title: t.str(), tree: t.str(), truncated: t.bool() },
-        ...local({ mcpName: "chrome_snapshot", agent: { planMode: "allowed" } }),
+        ...local({ emits: ["computer.started"], mcpName: "chrome_snapshot", agent: { planMode: "allowed" } }),
       },
     ),
     write(
@@ -827,7 +827,7 @@ export default defineManifest({
           step,
         },
         out: { ...reopenOut, ok: t.bool(), heldId: t.opt(t.str()), act: t.opt(t.str()), snapshot: t.opt(t.str()), downloads: downloadsOut },
-        ...local({ mcpName: "chrome_act", risk: "medium", gate: JUDGED }),
+        ...local({ emits: ["computer.started"], mcpName: "chrome_act", risk: "medium", gate: JUDGED }),
       },
     ),
     write("computers.chrome.click", "Click an element by ref or by coordinates", {
@@ -841,7 +841,7 @@ export default defineManifest({
         step,
       },
       out: { ...reopenOut, ok: t.bool(), heldId: t.opt(t.str()), act: t.opt(t.str()), downloads: downloadsOut },
-      ...local({ mcpName: "chrome_click", risk: "medium", gate: JUDGED }),
+      ...local({ emits: ["computer.started"], mcpName: "chrome_click", risk: "medium", gate: JUDGED }),
     }),
     write(
       "computers.chrome.type",
@@ -849,7 +849,7 @@ export default defineManifest({
       {
         in: { ...chromeWhere, tabId, ref: t.opt(ref), text: t.str(), submit: t.opt(t.bool()), step },
         out: { ...reopenOut, ok: t.bool(), heldId: t.opt(t.str()), act: t.opt(t.str()), downloads: downloadsOut },
-        ...local({ mcpName: "chrome_type", risk: "medium", gate: JUDGED }),
+        ...local({ emits: ["computer.started"], mcpName: "chrome_type", risk: "medium", gate: JUDGED }),
       },
     ),
     write(
@@ -858,7 +858,7 @@ export default defineManifest({
       {
         in: { ...chromeWhere, tabId, fields: t.arr(t.obj({ ref, value: t.str() }), { minItems: 1 }), step },
         out: { ...reopenOut, ok: t.bool(), filled: t.int() },
-        ...local({ mcpName: "chrome_fill", risk: "medium", gate: JUDGED }),
+        ...local({ emits: ["computer.started"], mcpName: "chrome_fill", risk: "medium", gate: JUDGED }),
       },
     ),
     write("computers.chrome.open", "Open a URL or your own .html file", {
@@ -869,7 +869,7 @@ export default defineManifest({
         step,
       },
       out: { ...reopenOut, tabId: t.opt(t.str()), url: t.opt(t.str()), title: t.opt(t.str()), heldId: t.opt(t.str()), act: t.opt(t.str()), downloads: downloadsOut },
-      ...local({ mcpName: "chrome_open", gate: JUDGED }),
+      ...local({ emits: ["computer.started"], mcpName: "chrome_open", gate: JUDGED }),
     }),
     write(
       "computers.chrome.tabs",
@@ -883,7 +883,7 @@ export default defineManifest({
           site: t.opt(t.str({ description: "find only: an address or host" })),
         },
         out: { ...reopenOut, tabs: t.opt(t.arr(t.obj({ tabId: t.str(), url: t.str(), title: t.str(), active: t.bool() }))), heldId: t.opt(t.str()), act: t.opt(t.str()), why: t.opt(t.str()) },
-        ...local({ mcpName: "chrome_tabs", idem: "none", gate: READS_ONLY }),
+        ...local({ emits: ["computer.started"], mcpName: "chrome_tabs", idem: "none", gate: READS_ONLY }),
       },
     ),
     write(
@@ -899,7 +899,7 @@ export default defineManifest({
           reset: t.opt(t.bool({ description: "Go back to the default width, height and 100% zoom" })),
         },
         out: { ...reopenOut, width: t.int(), height: t.int(), zoom: t.int() },
-        ...local({ mcpName: "chrome_size", risk: "low", gate: JUDGED }),
+        ...local({ emits: ["computer.started"], mcpName: "chrome_size", risk: "low", gate: JUDGED }),
       },
     ),
     write("computers.chrome.wait", "Wait for a load, text, selector, network idle or a time", {
@@ -911,7 +911,7 @@ export default defineManifest({
         timeoutMs: t.opt(t.int({ minimum: 100, maximum: 120000 })),
       },
       out: { ...reopenOut, ok: t.bool(), waitedMs: t.int(), downloads: downloadsOut },
-      ...local({ mcpName: "chrome_wait", idem: "none", risk: "low", gate: READS_ONLY }),
+      ...local({ emits: ["computer.started"], mcpName: "chrome_wait", idem: "none", risk: "low", gate: READS_ONLY }),
     }),
     read("computers.chrome.screenshot", "Screenshot of the tab or element", {
       in: { ...chromeWhere, tabId, ref: t.opt(ref), fullPage: t.opt(t.bool()), fromPx: t.opt(t.int()) },
@@ -925,7 +925,7 @@ export default defineManifest({
         pageHeight: t.opt(t.int()),
         scale: t.opt(t.num()),
       },
-      ...local({ mcpName: "chrome_screenshot", agent: { planMode: "allowed", blocks: ["screenshot"] } }),
+      ...local({ emits: ["computer.started"], mcpName: "chrome_screenshot", agent: { planMode: "allowed", blocks: ["screenshot"] } }),
     }),
     write(
       "computers.chrome.eval",
@@ -933,7 +933,7 @@ export default defineManifest({
       {
         in: { ...chromeWhere, tabId, expression: t.str(), step },
         out: { ...reopenOut, result: t.opt(t.json()), heldId: t.opt(t.str()), act: t.opt(t.str()) },
-        ...local({ mcpName: "chrome_eval", risk: "high", gate: JUDGED, audit: "sensitive" }),
+        ...local({ emits: ["computer.started"], mcpName: "chrome_eval", risk: "high", gate: JUDGED, audit: "sensitive" }),
       },
     ),
     write(
@@ -943,7 +943,7 @@ export default defineManifest({
         in: { ...chromeWhere, tabId, expression: t.str(), step },
         out: { ...reopenOut, result: t.opt(t.json()), heldId: t.opt(t.str()), act: t.opt(t.str()) },
         // found with tool_search, not in the short default list: the plain chrome_eval is what an agent reaches for
-        ...local({ mcpName: "chrome_eval_net", risk: "high", gate: JUDGED, audit: "sensitive", deferred: true }),
+        ...local({ emits: ["computer.started"], mcpName: "chrome_eval_net", risk: "high", gate: JUDGED, audit: "sensitive", deferred: true }),
       },
     ),
     read("computers.chrome.console", "Read the page console messages", {
@@ -954,7 +954,7 @@ export default defineManifest({
         limit: t.opt(t.int({ minimum: 1, maximum: 500 })),
       },
       out: { ...reopenOut, messages: t.arr(t.obj({ level: t.str(), text: t.str(), at: t.ts() })) },
-      ...local({ mcpName: "chrome_console" }),
+      ...local({ emits: ["computer.started"], mcpName: "chrome_console" }),
     }),
     read("computers.chrome.net", "Read the tab's network requests with timing; bodies are masked", {
       in: {
@@ -970,17 +970,17 @@ export default defineManifest({
           t.obj({ method: t.str(), url: t.str(), status: t.opt(t.int()), ms: t.opt(t.int()), body: t.opt(t.str()) }),
         ),
       },
-      ...local({ mcpName: "chrome_net" }),
+      ...local({ emits: ["computer.started"], mcpName: "chrome_net" }),
     }),
     read("computers.chrome.inspect", "Inspect one element: attributes, computed text, box and role", {
       in: { ...chromeWhere, tabId, ref },
       out: { ...reopenOut, element: t.rec() },
-      ...local({ mcpName: "chrome_inspect" }),
+      ...local({ emits: ["computer.started"], mcpName: "chrome_inspect" }),
     }),
     read("computers.chrome.state", "URL, title and load state of a tab", {
       in: { ...chromeWhere, tabId },
       out: { ...reopenOut, url: t.str(), title: t.str(), loading: t.bool(), downloads: downloadsOut },
-      ...local({ mcpName: "chrome_state" }),
+      ...local({ emits: ["computer.started"], mcpName: "chrome_state" }),
     }),
     read(
       "computers.chrome.status",
@@ -988,7 +988,7 @@ export default defineManifest({
       {
         in: { ...chromeWhere },
         out: { ...reopenOut, connected: t.bool(), paused: t.bool(), held: t.arr(t.str()) },
-        ...local({ mcpName: "chrome_status" }),
+        ...local({ emits: ["computer.started"], mcpName: "chrome_status" }),
       },
     ),
     // The open cards in the person's own Chrome, for the side panel. Not an agent tool and not bound to a computer: a person sees every card in their own Chrome, an agent only its own. No body, no header.
@@ -1021,18 +1021,18 @@ export default defineManifest({
     write("computers.chrome.stop", "Stop everything Chrome is doing until the person answers", {
       in: { ...chromeWhere, reason: t.opt(t.str()) },
       out: { ...reopenOut, stopped: t.bool() },
-      ...local({ mcpName: "chrome_stop", idem: "natural", risk: "low" }),
+      ...local({ emits: ["computer.started"], mcpName: "chrome_stop", idem: "natural", risk: "low" }),
     }),
     write("computers.chrome.resume", "Resume after a stop or an Esc press once the person has answered", {
       in: { ...chromeWhere },
       out: { ...reopenOut, resumed: t.bool() },
-      ...local({ mcpName: "chrome_resume", idem: "natural", risk: "low" }),
+      ...local({ emits: ["computer.started"], mcpName: "chrome_resume", idem: "natural", risk: "low" }),
     }),
     outward("computers.chrome.send", "Send a held send, post or payment: the person approves it first (Gate)", {
       in: { ...chromeWhere, heldId: t.str() },
       out: sendOut,
       gate: "send",
-      ...local({ mcpName: "chrome_send", agent: { planMode: "blocked" } }),
+      ...local({ emits: ["computer.started"], mcpName: "chrome_send", agent: { planMode: "blocked" } }),
     }),
     write("computers.chrome.batch", "Run several Chrome steps in one call; stops at the first held item", {
       in: {
@@ -1042,12 +1042,12 @@ export default defineManifest({
       },
       out: { results: t.arr(t.obj({ tool: t.str(), ok: t.bool(), result: t.opt(t.json()), heldId: t.opt(t.str()) })) },
       // it does nothing itself: each step is one of the acting tools above, judged, keyed and held on its own
-      ...local({ mcpName: "chrome_batch", risk: "medium", gate: JUDGED }),
+      ...local({ emits: ["computer.started"], mcpName: "chrome_batch", risk: "medium", gate: JUDGED }),
     }),
     write("computers.chrome.plan", "Tell the person the browser steps before taking them", {
       in: { ...chromeWhere, goal: t.str(), steps: t.opt(t.arr(t.str())) },
       out: { ...reopenOut, ok: t.bool() },
-      ...local({ mcpName: "chrome_plan", idem: "none", risk: "low", gate: READS_ONLY }),
+      ...local({ emits: ["computer.started"], mcpName: "chrome_plan", idem: "none", risk: "low", gate: READS_ONLY }),
     }),
     outward(
       "computers.chrome.api",
@@ -1062,7 +1062,7 @@ export default defineManifest({
         },
         out: { ...reopenOut, status: t.opt(t.int()), headers: t.opt(t.rec(t.str())), body: t.opt(t.json()), heldId: t.opt(t.str()), act: t.opt(t.str()) },
         gate: { act: "post", when: "input.method != 'GET'" },
-        ...local({ mcpName: "chrome_api", agent: { planMode: "blocked" } }),
+        ...local({ emits: ["computer.started"], mcpName: "chrome_api", agent: { planMode: "blocked" } }),
       },
     ),
     // ---- the four capabilities that do an act on a page or a screen (modules/computers/handlers/tools/guard.ts). Not tools: the acting tools above call them, after the browser side has said what the act is.
@@ -1073,19 +1073,19 @@ export default defineManifest({
       in: applyIn,
       out: applyOut,
       idem: "key",
-      ...internal({ risk: "medium" }),
+      ...internal({ emits: ["computer.started"], risk: "medium" }),
     }),
     outward("computers.chrome.send_pay", "Release a held payment in your own Chrome: the person approves it first (Gate, the pay act)", {
       in: { ...chromeWhere, heldId: t.str() },
       out: sendOut,
       gate: "pay",
-      ...local({ mcpName: "chrome_send_pay", agent: { planMode: "blocked" }, deferred: true }),
+      ...local({ emits: ["computer.started"], mcpName: "chrome_send_pay", agent: { planMode: "blocked" }, deferred: true }),
     }),
     outward("computers.chrome.send_delete", "Release a held deletion in your own Chrome: the person approves it first (Gate, the delete act)", {
       in: { ...chromeWhere, heldId: t.str() },
       out: sendOut,
       gate: "delete",
-      ...local({ mcpName: "chrome_send_delete", agent: { planMode: "blocked" }, deferred: true }),
+      ...local({ emits: ["computer.started"], mcpName: "chrome_send_delete", agent: { planMode: "blocked" }, deferred: true }),
     }),
     read(
       "computers.chrome.sources",
@@ -1103,7 +1103,7 @@ export default defineManifest({
             }),
           ),
         },
-        ...local({ mcpName: "chrome_sources" }),
+        ...local({ emits: ["computer.started"], mcpName: "chrome_sources" }),
       },
     ),
 
@@ -1154,7 +1154,7 @@ export default defineManifest({
     read("computers.screen.screenshot", "Screenshot of the whole desktop", {
       in: { ...optComp },
       out: { fileId: id.file, width: t.int(), height: t.int() },
-      ...local({ mcpName: "screen_screenshot", agent: { planMode: "allowed", blocks: ["screenshot"] } }),
+      ...local({ emits: ["computer.started"], mcpName: "screen_screenshot", agent: { planMode: "allowed", blocks: ["screenshot"] } }),
     }),
     write("computers.screen.click", "Click at screen coordinates", {
       in: {
@@ -1166,37 +1166,37 @@ export default defineManifest({
         step,
       },
       out: { ok: t.bool() },
-      ...local({ mcpName: "screen_click", risk: "medium", gate: JUDGED }),
+      ...local({ emits: ["computer.started"], mcpName: "screen_click", risk: "medium", gate: JUDGED }),
     }),
     write("computers.screen.move", "Move the pointer", {
       in: { ...optComp, x: t.int(), y: t.int() },
       out: { ok: t.bool() },
-      ...local({ mcpName: "screen_move", idem: "none", risk: "low", gate: READS_ONLY }),
+      ...local({ emits: ["computer.started"], mcpName: "screen_move", idem: "none", risk: "low", gate: READS_ONLY }),
     }),
     write("computers.screen.drag", "Drag from one point to another", {
       in: { ...optComp, fromX: t.int(), fromY: t.int(), toX: t.int(), toY: t.int(), step },
       out: { ok: t.bool() },
-      ...local({ mcpName: "screen_drag", risk: "medium", gate: JUDGED }),
+      ...local({ emits: ["computer.started"], mcpName: "screen_drag", risk: "medium", gate: JUDGED }),
     }),
     write("computers.screen.type", "Type text on the desktop; secrets only as #Handle.field references", {
       in: { ...optComp, text: t.str(), step },
       out: { ok: t.bool() },
-      ...local({ mcpName: "screen_type", risk: "medium", gate: JUDGED }),
+      ...local({ emits: ["computer.started"], mcpName: "screen_type", risk: "medium", gate: JUDGED }),
     }),
     write("computers.screen.key", "Press a key or combination", {
       in: { ...optComp, combo: t.str({ examples: ["ctrl+l"] }), step },
       out: { ok: t.bool() },
-      ...local({ mcpName: "screen_key", risk: "medium", gate: JUDGED }),
+      ...local({ emits: ["computer.started"], mcpName: "screen_key", risk: "medium", gate: JUDGED }),
     }),
     write("computers.screen.scroll", "Scroll at a point", {
       in: { ...optComp, x: t.int(), y: t.int(), dx: t.opt(t.int()), dy: t.int() },
       out: { ok: t.bool() },
-      ...local({ mcpName: "screen_scroll", idem: "none", risk: "low", gate: READS_ONLY }),
+      ...local({ emits: ["computer.started"], mcpName: "screen_scroll", idem: "none", risk: "low", gate: READS_ONLY }),
     }),
     write("computers.screen.wait", "Wait a number of milliseconds", {
       in: { ...optComp, ms: t.int({ minimum: 50, maximum: 60000 }) },
       out: { ok: t.bool() },
-      ...local({ mcpName: "screen_wait", idem: "none", risk: "low", gate: READS_ONLY }),
+      ...local({ emits: ["computer.started"], mcpName: "screen_wait", idem: "none", risk: "low", gate: READS_ONLY }),
     }),
 
     // ---- Files tools (the agent Files folder is mounted as ~/Vyre; one copy, no sync)
@@ -1207,12 +1207,12 @@ export default defineManifest({
           t.obj({ name: t.str(), kind: t.enm("file", "folder"), size: t.opt(t.int()), modifiedAt: t.opt(t.ts()) }),
         ),
       },
-      ...local({ mcpName: "computer_files_list" }),
+      ...local({ emits: ["computer.started"], mcpName: "computer_files_list" }),
     }),
     read("computers.files.read", "Read a file from the agent Files folder on the computer", {
       in: { ...optComp, path: t.str(), maxBytes: t.opt(t.int({ minimum: 1, maximum: 5000000 })) },
       out: { content: t.str(), encoding: t.enm("utf8", "base64"), truncated: t.bool() },
-      ...local({ mcpName: "computer_files_read", label: "check" }),
+      ...local({ emits: ["computer.started"], mcpName: "computer_files_read", label: "check" }),
     }),
     write("computers.files.write", "Write a file in the agent Files folder (downloads, drafts, work/)", {
       in: {
@@ -1223,17 +1223,17 @@ export default defineManifest({
         mode: t.opt(t.enm("create", "overwrite", "append")),
       },
       out: { ok: t.bool(), versionId: t.opt(id.version) },
-      ...local({ mcpName: "computer_files_write", idem: "none", risk: "medium" }),
+      ...local({ emits: ["computer.started"], mcpName: "computer_files_write", idem: "none", risk: "medium" }),
     }),
     write("computers.files.move", "Move or rename a file in the agent Files folder", {
       in: { ...optComp, from: t.str(), to: t.str() },
       out: { ok: t.bool() },
-      ...local({ mcpName: "computer_files_move", idem: "none", risk: "medium" }),
+      ...local({ emits: ["computer.started"], mcpName: "computer_files_move", idem: "none", risk: "medium" }),
     }),
     write("computers.files.delete", "Delete a file from the agent Files folder; always asks outside work/", {
       in: { ...optComp, path: t.str() },
       out: { ok: t.bool() },
-      ...local({
+      ...local({ emits: ["computer.started"],
         mcpName: "computer_files_delete",
         idem: "none",
         risk: "high",

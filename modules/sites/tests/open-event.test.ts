@@ -8,7 +8,7 @@ import fs from "node:fs";
 import { VyreErr } from "../../../packages/contracts/src/errors.ts";
 import { registry } from "../../../generated/registry.ts";
 import { configureRoutes } from "../handlers/route.ts";
-import { forgetViewing, VIEWING_MS } from "../../../lib/chat-viewing.ts";
+import { forgetViewing, setOpenWait, VIEWING_MS } from "../../../lib/chat-viewing.ts";
 import { handlers } from "../impl.ts";
 import { harness as base } from "../fixtures/world.ts";
 
@@ -24,16 +24,20 @@ function world() {
     all: (sql: string, ...a: unknown[]) => db.prepare(sql).all(...(a as never[])),
     run: (sql: string, ...a: unknown[]) => ({ changes: Number(db.prepare(sql).run(...(a as never[])).changes) }),
   };
+  const screen = { says: true };
   const call = async (cap: string, input: unknown): Promise<unknown> => {
     if (cap === "chat.post") {
       posted.push(input as never);
+      // the open chat on the person's screen: it opens a card marked for them, and says so
+      const d = (input as { threadId: string; blocks: { data: Record<string, unknown> }[] }).blocks[0]!.data;
+      if (screen.says && d["openFor"]) await h["sites.chat_viewing"]!(person, { threadId: (input as { threadId: string }).threadId, opened: d["artifactId"] });
       return { message: { messageId: "msg_1" } };
     }
     return w.ctx.call(cap as never, input as never);
   };
   const person = { ...w.ctx, principal: { kind: "person", id: "usr_noah" }, db: dbx, call };
   const agent = { ...person, principal: { kind: "agent", id: "agt_a" }, actingFor: "usr_noah", thread: "thr_1" };
-  return { w, person, agent, posted, call };
+  return { w, person, agent, posted, call, screen };
 }
 const host = {
   origin: () => ({ origin: "https://harbor.vyre.run", relay: true }),
@@ -51,6 +55,23 @@ test("the app says the chat is open; the agent's publish marks the card for the 
     assert.equal(out.opened, true);
     assert.deepEqual(posted[0]!.blocks[0]!.data, { artifactId: out.artifactId, title: "Numbers", openFor: "usr_noah" });
   } finally {
+    configureRoutes(null);
+  }
+});
+
+test("a screen that never says it opened the page: opened is false", async () => {
+  forgetViewing();
+  const { person, agent, posted, screen } = world();
+  configureRoutes(host as never);
+  try {
+    await h["sites.chat_viewing"]!(person, { threadId: "thr_1" });
+    screen.says = false;
+    setOpenWait(1);
+    const out = await h["sites.artifact_publish"]!(agent, { title: "Numbers", html: "<p>hi</p>" });
+    assert.equal(out.opened, false);
+    assert.equal(posted[0]!.blocks[0]!.data["openFor"], "usr_noah", "the card is still marked, so a slow screen can open it");
+  } finally {
+    forgetViewing();
     configureRoutes(null);
   }
 });

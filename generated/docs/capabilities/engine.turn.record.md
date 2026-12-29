@@ -19,7 +19,7 @@ Record a turn the in-process engine ran for a chat (started, then completed, fai
 | HTTP | POST /v1/engine/turn/record |
 | MCP tool | none |
 | CLI | none |
-| Emits | turn.started, turn.completed, turn.failed, turn.cancelled, agent.task_finished |
+| Emits | turn.started, turn.completed, turn.failed, turn.cancelled, agent.task_finished, agent.blocked |
 
 ## Input
 

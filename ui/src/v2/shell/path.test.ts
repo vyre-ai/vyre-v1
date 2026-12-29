@@ -43,6 +43,11 @@ test("a chat without a name ends at the agent: no arrow with nothing after it", 
   }
 });
 
+test("your one chat with an agent is only their name, with the list of its threads after it", () => {
+  const c = convPath(pane({ withAgent: { id: "agt_o", name: "Otto", main: true }, title: "Otto" }), undefined, 0);
+  assert.deepEqual([c.steps.map((x) => x.name), c.after], [["Otto"], "with:agt_o"]);
+});
+
 const facts: RowFacts = {
   projects: [project],
   chats: [
@@ -52,6 +57,7 @@ const facts: RowFacts = {
   ] as unknown as RowFacts["chats"],
   working: ["c2"],
   asks: [],
+  theirs: { main: "d", threads: [{ id: "f", title: "Shipped", state: "done" }, { id: "o", title: "Idea", state: "open" }, { id: "n", title: "Pick a date", state: "needs" }, { id: "w", title: "Draft", state: "working" }] },
   visited: [],
   places: [{ kind: "files", name: "Files", icon: "folder" }],
   at: { project: "calls", chat: "c2" },
@@ -61,7 +67,9 @@ test("the arrows list what this person was given and nothing else, and mark wher
   assert.deepEqual(pathRows("in:calls", facts).map((r) => [r.name, r.view, r.here ?? false]), [["Main chat", "m", false], ["Old test", "c2", true]]);
   assert.deepEqual(pathRows("root", facts).map((r) => r.name), ["Book 10 demo calls", "Files"]);
   assert.deepEqual(pathRows("in:gone", facts), []);
-  assert.deepEqual(pathRows("with:agt_o", facts).map((r) => r.id), ["d"]);
+  const theirs = pathRows("with:agt_o", { ...facts, at: { chat: "c:o" } });
+  assert.deepEqual(theirs.map((r) => [r.id, r.group ?? "", r.here ?? false]), [["d", "", false], ["n", "", false], ["w", "", false], ["o", "", true], ["f", "Finished", false]]);
+  assert.deepEqual(pathRows("with:agt_o", { ...facts, theirs: undefined }), []);
 });
 
 test("a name from data is only words, and the last name is marked as where the person is", () => {

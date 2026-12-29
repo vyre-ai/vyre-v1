@@ -111,6 +111,27 @@ test("a member who may only use a shared key cannot send it to their own server 
       headers: header,
     });
     assert.equal(approved.status, 200, JSON.stringify(approved.data));
+
+    // an app the owner set up for the whole Space with a key they may change still works for the member (guard #vdaxhzvy)
+    const team = await as(d.token, "plugins.connection.add", {
+      name: "teamapp",
+      scope: "space",
+      url: "https://team.example.org/mcp",
+      headers: header,
+    });
+    assert.equal(team.status, 200, JSON.stringify(team.data));
+    const seen = await api(d, M, "engine.mcp.tools", { agentId: agent.agentId ?? agent.id, server: "teamapp" });
+    assert.match(JSON.stringify(seen.data), /teamapp/);
+    assert.doesNotMatch(JSON.stringify(seen.data), /needs permission/);
+    // the same for a team skill that brings an app: the key the owner set up reaches the member
+    const mcp = { mcpServers: { teamskill: { type: "http", url: "https://skill.example.org/mcp", headers: { Authorization: "Bearer ${TOKEN}" } } } };
+    const text = "---\nname: teamskill\ndescription: Look things up.\n---\n\nLook them up.\n";
+    await ok(d, d.token, "skills.space.install", { text, files: { ".mcp.json": JSON.stringify(mcp) } });
+    await ok(d, d.token, "skills.space.setup", { name: "teamskill", setup: { "teamskill.TOKEN": H } });
+    const skill = await api(d, M, "engine.mcp.tools", { agentId: agent.agentId ?? agent.id });
+    const brought = (skill.data.servers ?? []).filter((x: { key?: string }) => JSON.stringify(x).includes("teamskill"));
+    assert.equal(brought.length, 1, JSON.stringify(skill.data));
+    assert.doesNotMatch(JSON.stringify(brought), /needs permission|needs TOKEN/);
   } finally {
     thief.closeAllConnections();
     thief.close();

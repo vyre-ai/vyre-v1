@@ -120,6 +120,9 @@ export interface Threads {
   straightTo?: string;
   /** There is no such project here. */
   missing?: true;
+  /** These are one agent's threads: its code, and your one chat with it. */
+  agent?: string;
+  main?: string;
   /** Its goal, when it has one: the name at the top opens it. */
   goal?: string;
 }
@@ -146,6 +149,8 @@ export interface Thread {
   project: { id: string; n: string };
   thread: ThreadRow;
   messages: Msg[];
+  /** This chat is one agent's: its own chat, or with `back`, a thread beside it. */
+  of?: { agent: string; back?: string };
   /** there is more before these: where to read back from (phone.older) */
   older?: number | undefined;
   /** Your message that called an agent who is not in this chat (../room/absent.ts). */
@@ -337,6 +342,8 @@ export interface Found {
   open: { kind: string; id?: string; at?: string; find?: string };
   /** The talk before the one of now, a small line under its chat. */
   before?: true;
+  /** A thread, listed under the agent's one chat. */
+  under?: true;
   /** The one agent a chat is with: their face stands in front of the row. */
   face?: string;
 }

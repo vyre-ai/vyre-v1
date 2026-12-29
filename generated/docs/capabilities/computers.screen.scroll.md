@@ -19,7 +19,7 @@ Scroll at a point
 | HTTP | POST /v1/computers/screen/scroll |
 | MCP tool | screen_scroll (computer) |
 | CLI | none |
-| Emits | none |
+| Emits | computer.started |
 
 ## Input
 

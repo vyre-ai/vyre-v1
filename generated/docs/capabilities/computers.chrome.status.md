@@ -19,7 +19,7 @@ Status of Vyre for Chrome in this computer: connected, paused by Esc, held items
 | HTTP | POST /v1/computers/chrome/status |
 | MCP tool | chrome_status (computer) |
 | CLI | none |
-| Emits | none |
+| Emits | computer.started |
 
 ## Input
 

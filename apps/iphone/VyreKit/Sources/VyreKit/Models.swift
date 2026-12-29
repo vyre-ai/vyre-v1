@@ -24,6 +24,12 @@ public struct Party: Codable, Hashable, Sendable {
   }
 }
 
+/// One sign put on a message, and who put it there.
+public struct Reaction: Codable, Equatable, Sendable {
+  public var emoji: String
+  public var by: [String]
+}
+
 public struct Message: Codable, Equatable, Identifiable, Sendable {
   public var messageId: String
   public var threadId: String
@@ -36,6 +42,7 @@ public struct Message: Codable, Equatable, Identifiable, Sendable {
   public var editedAt: Double?
   public var replyTo: String?
   public var attachments: [String]?
+  public var reactions: [Reaction]?
   public var id: String { messageId }
 }
 

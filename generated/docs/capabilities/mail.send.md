@@ -19,7 +19,7 @@ Send an email (limits, Gate apply)
 | HTTP | POST /v1/mail/send |
 | MCP tool | mail_send (inbox) |
 | CLI | vyre mail send |
-| Emits | message.sent, message.suppressed, message.failed, mail_draft.saved |
+| Emits | message.sent, message.suppressed, message.failed, mail_draft.saved, message.bounced |
 
 ## Input
 

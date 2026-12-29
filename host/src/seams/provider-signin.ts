@@ -50,6 +50,13 @@ export interface ProviderSigninPort {
   grokMissing(): boolean;
 }
 
+/** Grok Build's own sign-in at xAI: the issuer and client it uses by default, and where a sign-in is renewed. */
+export const GROK = {
+  issuer: "https://auth.x.ai",
+  clientId: "b1a00492-073a-47ea-816f-4c329264a828",
+  tokenUrl: "https://auth.x.ai/oauth2/token",
+};
+
 // ---- the providers' addresses
 export const CLAUDE = {
   authorize: "https://claude.ai/oauth/authorize",

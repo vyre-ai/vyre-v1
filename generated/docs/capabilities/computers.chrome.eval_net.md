@@ -19,7 +19,7 @@ Run a JavaScript expression in the page with the network, in the page's own worl
 | HTTP | POST /v1/computers/chrome/eval_net |
 | MCP tool | chrome_eval_net (computer, deferred) |
 | CLI | none |
-| Emits | none |
+| Emits | computer.started |
 
 ## Input
 

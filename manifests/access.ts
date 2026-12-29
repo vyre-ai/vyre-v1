@@ -990,6 +990,7 @@ export default defineManifest({
               id: t.str(),
               level: t.enm("none", "view", "use", "edit", "manage"),
               title: t.opt(t.str()),
+              limited: t.opt(t.bool()),
             }),
           ),
         },

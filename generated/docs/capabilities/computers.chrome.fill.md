@@ -19,7 +19,7 @@ Fill form fields; values may be #Handle.field references the vault substitutes a
 | HTTP | POST /v1/computers/chrome/fill |
 | MCP tool | chrome_fill (computer) |
 | CLI | none |
-| Emits | none |
+| Emits | computer.started |
 
 ## Input
 

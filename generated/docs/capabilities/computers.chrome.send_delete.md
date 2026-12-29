@@ -19,7 +19,7 @@ Release a held deletion in your own Chrome: the person approves it first (Gate, 
 | HTTP | POST /v1/computers/chrome/send_delete |
 | MCP tool | chrome_send_delete (computer, deferred) |
 | CLI | none |
-| Emits | none |
+| Emits | computer.started |
 
 ## Input
 

@@ -70,6 +70,31 @@ import Testing
     #expect(Set(bodies).count == bodies.count, "nothing twice")
   }
 
+  @Test func aReplyAndASignOnAMessage() async throws {
+    let vyre = try TestVyre()
+    let thread = vyre.ready.threadId
+    let phone = Phone(root: vyre.dir.appendingPathComponent("phone"))
+    let session = try await phone.signIn(vyre)
+    await session.wake()
+    _ = try vyre.call("chat.post", ["threadId": thread, "body": "The first words", "idempotencyKey": "first"])
+
+    func saved(_ body: String, _ fits: @escaping @Sendable (Message) -> Bool = { _ in true }) async throws -> Message {
+      let chat = try await first(await session.chat(thread), body) { chat in
+        chat.rows.contains { if case .saved(let m) = $0 { m.body == body && fits(m) } else { false } }
+      }
+      return try #require(chat.rows.lazy.compactMap { if case .saved(let m) = $0, m.body == body { m } else { nil } }.first)
+    }
+    let words = try await saved("The first words")
+
+    try await session.send("About that", to: thread, replyTo: words.messageId)
+    _ = try await saved("About that") { $0.replyTo == words.messageId }
+
+    try await session.react(words, "+1", on: true)
+    _ = try await saved("The first words") { $0.reactions?.first { $0.emoji == "+1" }?.by == [session.account.personId] }
+    try await session.react(words, "+1", on: false)
+    _ = try await saved("The first words") { ($0.reactions ?? []).isEmpty }
+  }
+
   @Test func signedOutFromAfarAndInAgain() async throws {
     let vyre = try TestVyre()
     let thread = vyre.ready.threadId

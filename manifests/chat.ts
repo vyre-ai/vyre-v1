@@ -535,7 +535,7 @@ export default defineManifest({
       in: { agentId: id.agent },
       out: { thread: threadRow },
       perm: "chats.private",
-      emits: ["thread.started", "agent.engaged"],
+      emits: ["thread.started", "agent.engaged", "thread.updated"],
       agent: false,
       errors: ["validation.not_found", "validation.precondition_failed"],
     }),
@@ -651,19 +651,20 @@ export default defineManifest({
     ),
     read(
       "threads.list_with_state",
-      "The threads of a project, newest talk first, each with one line of state: done, waiting for you or someone, stopped and why, who is working on what, or when anyone last spoke. A thread you may not read is left out and not counted. threads.list stays as it was",
+      "The threads of a project, or of your chat with an agent, newest talk first, each with one line of state: done, waiting for you or someone, stopped and why, who is working on what, or when anyone last spoke. A thread you may not read is left out and not counted. threads.list stays as it was",
       {
         in: {
           projectId: t.opt(id.project),
           parentThreadId: t.opt(id.thread), // only the threads that carried on from this chat
+          agentId: t.opt(id.agent), // the threads of the caller's own chat with this agent; a person only, without projectId or parentThreadId
           state: t.opt(t.enm("open", "done", "all")),
           withLine: t.opt(t.bool({ description: "false leaves the line out, which is cheaper" })),
           tzOffsetMin: t.opt(t.int({ minimum: -840, maximum: 840, description: "Minutes east of UTC where the asker is" })),
           ...pageIn,
         },
-        out: { threads: t.arr(threadRow), ...pageOut },
+        out: { threads: t.arr(threadRow), ...pageOut, main: t.opt(id.thread) }, // main: with agentId, the chat they stand beside
         label: "filter",
-        errors: ["validation.bad_input"],
+        errors: ["validation.bad_input", "validation.precondition_failed"],
       },
     ),
     write("threads.update", "Rename a thread", {
@@ -1048,7 +1049,7 @@ export default defineManifest({
       out: { thread: threadRow },
       on: ["thread", "/threadId"],
       perm: "channels.agents",
-      emits: ["agent.engaged"],
+      emits: ["agent.engaged", "message.received"],
       tool: "chats",
       errors: ["validation.precondition_failed"],
     }),
@@ -1990,6 +1991,7 @@ export default defineManifest({
         tool: "chats",
         mcpName: "offer_note",
         agent: { planMode: "blocked", blocks: ["note_offer"] },
+        emits: ["message.received"],
         errors: ["validation.bad_input", "validation.not_found"],
       },
     ),
@@ -2143,8 +2145,22 @@ export default defineManifest({
       },
     ),
     write(
+      "chat.question.put_away",
+      "A person closes a question card with its cross. No message, no wake",
+      {
+        in: { ...threadT, blockId: id.block },
+        out: { putAway: t.bool() },
+        on: ["thread", "/threadId"],
+        level: "use",
+        emits: ["block.withdrawn"],
+        offline: "queue",
+        errors: ["validation.not_found", "validation.precondition_failed", "permission.no_grant"],
+        idem: "natural", // a card already put away answers putAway false and changes nothing
+      },
+    ),
+    write(
       "chat.question.ask",
-      "Ask the person a structured question (single, multi or free text); the turn parks until it is answered and makes no further model call; a question of fewer than three words, or only a test, is refused",
+      "Ask the person a question (single, multi or free text) and wait for the answer; offer true (or Want me to) waits on nothing; under three words or only a test is refused",
       {
         in: {
           ...threadT,
@@ -2152,6 +2168,8 @@ export default defineManifest({
           mode: t.enm("single", "multi", "free"),
           options: t.opt(t.arr(option)),
           allowOther: t.opt(t.bool()),
+          // something the agent can go on without ("Want me to ...?"): nobody is owed an answer and the turn does not wait
+          offer: t.opt(t.bool()),
           card: t.opt(
             t.obj({
               kind: t.enm("terminal", "signin"),
@@ -2167,7 +2185,7 @@ export default defineManifest({
           ),
         },
         // in a Never ask chat nobody is asked: no block, and notAsked says why and what to do
-        out: { blockId: t.opt(id.block), messageId: id.message, notAsked: t.opt(t.str()) },
+        out: { blockId: t.opt(id.block), messageId: id.message, notAsked: t.opt(t.str()), offer: t.opt(t.bool()) },
         on: ["thread", "/threadId"],
         level: "use",
         emits: ["message.received", "block.waiting", "thread.unarchived"],
@@ -2232,7 +2250,7 @@ export default defineManifest({
     }),
     write(
       "chat.open_tab",
-      "Open beside the chat. opened false: say press the name, not that you opened it. why: offer it",
+      "Open beside the chat; chat 'main' leaves a thread. why: offer only. opened false: not open",
       {
         in: { ...threadT, targetType: t.str({ examples: ["file"] }), targetId: t.str(), title: t.opt(t.str()), why: t.opt(t.str()) },
         out: { opened: t.bool(), reason: t.opt(t.enm("disabled_by_person", "no_device", "not_on_screen", "unknown_kind")) },
@@ -2523,6 +2541,7 @@ export default defineManifest({
           "message.mentioned",
           "thread.replied",
           "thread.unarchived",
+          "thread.updated",
         ],
         audit: "always",
         tool: "chats",
@@ -3159,8 +3178,9 @@ export default defineManifest({
       subject: ["thread", "/threadId"],
       vis: "participants",
     }),
-    ev("block.withdrawn", "A question was taken back by the agent that asked it; its task is closed", {
-      p: { threadId: id.thread, blockId: id.block },
+    ev("block.withdrawn", "A question was taken back by the agent that asked it, or put away by a person; its task is closed", {
+      // put away by a person: the agent that asked and what it reads at its next turn
+      p: { threadId: id.thread, blockId: id.block, agentId: t.opt(id.agent), note: t.opt(t.str()) },
       subject: ["thread", "/threadId"],
       vis: "participants",
     }),

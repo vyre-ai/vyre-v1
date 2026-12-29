@@ -34,7 +34,7 @@ test("one question in a chat with one agent is answered from the message box, an
   const c = await chat(true, question());
   assert.equal(c.room.hint(), "Or say it in your own words");
   assert.equal(findAll(c.card(), (v) => v.tag === "input").length, 0);
-  assert.deepEqual(findAll(c.card(), (v) => v.tag === "button").map(textOf), ["Snow"]);
+  assert.deepEqual(findAll(c.card(), (v) => v.tag === "button" && v.act !== "qaway").map(textOf), ["Snow"]);
   await c.type("Dark red, please");
   assert.deepEqual(c.sent("room.answer.question"), [{ thread: "v3", block: "b1", keys: [], text: "Dark red, please" }]);
   assert.equal(c.sent("room.send").length, 0, "not sent as a message too");

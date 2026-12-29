@@ -1,4 +1,3 @@
-// @reads /modules/chat/migrations/0002_private.sql
 // Sealing a private chat under its owner's key (spec 5 b7, ARCH 4.13, 5.10, 6.3). What is true today (decision 2 Nov, hole 14): no app seals a chat yet, so an ordinary chat is stored as plain text on the
 // Space's server and the claim "end to end" is retired. It could never hold for a chat with an agent in it, because an agent has to read what it answers. This is the machinery for a chat that has been sealed:
 // a private thread or Ask pane is enc=2, and the first envelope from its owner seals it under a key only the owner's devices hold.
@@ -15,36 +14,16 @@ import { aesUnwrap, aesWrap, hkdf32, openSeal, sealTo } from "../../../kernel/sr
 import type { Box } from "../../../kernel/src/seal/index.ts";
 import { fail } from "../../../host/src/routes/errors.ts";
 import type { NextStep } from "../../../packages/contracts/src/types.ts";
-import { readFileSync } from "node:fs";
-import { askerOf, encOf, ensure, lastMessages, mintId, raise, threadBy } from "../projections.ts";
+import { askerOf, encOf, lastMessages, mintId, raise, threadBy } from "../projections.ts";
 import type { ChatCtx, Db, MessageRec, ThreadRec } from "../projections.ts";
 import { post } from "./post.ts";
+import { ensurePrivate, sealedBy } from "./private-store.ts";
+import type { SealedRow } from "./private-store.ts";
 import { isDirect, rootOf } from "./may-read.ts";
 import type { PostInput } from "./post.ts";
 
-// ---- schema -----------------------------------------------------------------------------------------------------------------------------------------
-
-const SCHEMA = readFileSync(new URL("../migrations/0002_private.sql", import.meta.url), "utf8")
-  .split("\n")
-  .filter((l) => !l.trimStart().startsWith("--"))
-  .join("\n")
-  .split(";")
-  .map((s) => s.trim())
-  .filter((s) => s.length > 0);
-const ready = new WeakSet<object>();
-
-/** The tables of this packet. One cheap probe per handle. */
-export function ensurePrivate(db: Db): void {
-  ensure(db);
-  if (ready.has(db)) return;
-  try {
-    db.all("SELECT thread FROM chat_private WHERE thread = ?", "probe");
-    db.all("SELECT id FROM chat_private_turn WHERE id = ?", "probe");
-  } catch {
-    for (const stmt of SCHEMA) db.run(stmt);
-  }
-  ready.add(db);
-}
+export { ensurePrivate, sealedBy };
+export type { SealedRow };
 
 // ---- the envelope -----------------------------------------------------------------------------------------------------------------------------------
 
@@ -119,28 +98,6 @@ export function createRuntimeKeyring(runtimePrivateKey: string): RuntimeKeyring 
 }
 
 // ---- sealed threads ---------------------------------------------------------------------------------------------------------------------------------
-
-export interface SealedRow {
-  thread: string;
-  owner: string;
-  keyId: string;
-  sealedAt: number;
-}
-export function sealedBy(db: Db, thread: string): SealedRow | null {
-  const r = (
-    db.all("SELECT thread, owner, keyId, sealedAt FROM chat_private WHERE thread = ?", thread) as Array<
-      Record<string, unknown>
-    >
-  )[0];
-  return r
-    ? {
-        thread: String(r["thread"]),
-        owner: String(r["owner"]),
-        keyId: String(r["keyId"]),
-        sealedAt: Number(r["sealedAt"]),
-      }
-    : null;
-}
 
 /** Everything a stored value of a sealed thread may be: an envelope of the thread's key, or nothing (a block-only message has an empty body). */
 function sealedOk(v: unknown, keyId: string): boolean {

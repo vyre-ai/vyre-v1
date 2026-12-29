@@ -19,7 +19,7 @@ Delete a file from the agent Files folder; always asks outside work/
 | HTTP | POST /v1/computers/files/delete |
 | MCP tool | computer_files_delete (computer) |
 | CLI | none |
-| Emits | none |
+| Emits | computer.started |
 
 ## Input
 

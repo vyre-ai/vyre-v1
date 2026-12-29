@@ -54,6 +54,13 @@ type Out = {
       id: string;
     };
   };
+  offer?: {
+    agentId: string;
+    threadId: string;
+    act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "authority" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
+    target: string;
+    sender?: string;
+  };
 };
 ```
 
@@ -93,6 +100,13 @@ type Out = {
       "runId": "run_a1b2c3",
       "state": "held",
       "taskId": "tsk_a1b2c3"
+    },
+    "offer": {
+      "act": "send",
+      "agentId": "agt_a1b2c3",
+      "sender": "example",
+      "target": "example",
+      "threadId": "thr_a1b2c3"
     }
   }
 }

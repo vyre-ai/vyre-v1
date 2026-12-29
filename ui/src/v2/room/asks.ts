@@ -23,6 +23,8 @@ export interface Asks {
   answer(thread: string, ask: Extract<Message, { k: "ask" }>, yes: boolean): Promise<string | null>;
   /** A press on a choice of a question (`key`), or on its Answer button. Returns like `answer`. */
   question(thread: string, ask: Extract<Message, { k: "ask" }>, key?: string): Promise<string | null>;
+  /** The cross on a question card: it closes unanswered, and nobody is woken. */
+  putAway(thread: string, ask: Extract<Message, { k: "ask" }>): Promise<string | null>;
   /** Words from the message box: an answer of one's own, or what to change in a plan. Returns like `answer`. */
   say(thread: string, ask: Extract<Message, { k: "ask" }>, text: string): Promise<string | null>;
   /** Opens the place to sign in for a sign-in card; `ended` runs once Done went through. */
@@ -134,8 +136,8 @@ export function createAsks(ctx: SurfaceCtx, state: CardState, agentName: (id: st
       if (ask.voice) return once(id, () => voices.give(ask));
       if (ask.need || ask.connect) return once(id, () => (ask.need ? needs : connects).pick(ask, key));
       if (!q || busy.has(id)) return null;
-      if (q.command) return commands.press(thread, ask, key);
-      if (ctx.folders && key !== undefined && folderAsk(q)) return once(id, async () => (await pressFolder(ctx, thread, ask, key), null));
+      if (q.command) return commands.press(ask.in ?? thread, ask, key);
+      if (ctx.folders && key !== undefined && folderAsk(q)) return once(id, async () => (await pressFolder(ctx, ask.in ?? thread, ask, key), null));
       if (key !== undefined && q.mode === "multi") {
         const now = state.picked?.[id] ?? [];
         (state.picked ??= {})[id] = now.includes(key) ? now.filter((k) => k !== key) : [...now, key];
@@ -147,11 +149,16 @@ export function createAsks(ctx: SurfaceCtx, state: CardState, agentName: (id: st
       if (!keys.length && !text) return "Pick an answer or write one.";
       busy.add(id);
       try {
-        await ctx.data.act("room.answer.question", { thread, block: q.block, keys, ...(text ? { text } : {}) });
+        await ctx.data.act("room.answer.question", { thread: ask.in ?? thread, block: q.block, keys, ...(text ? { text } : {}) });
         return null;
       } finally {
         busy.delete(id);
       }
+    },
+    async putAway(thread, ask) {
+      const q = ask.q;
+      if (!q) return null;
+      return once(ask.id, async () => (await ctx.data.act("room.question.put_away", { thread: ask.in ?? thread, block: q.block }), null));
     },
     async say(thread, ask, text) {
       if (!ask.plan) {
@@ -159,7 +166,7 @@ export function createAsks(ctx: SurfaceCtx, state: CardState, agentName: (id: st
         return this.question(thread, ask);
       }
       const plan = ask.plan.id;
-      return once(ask.id, async () => (await ctx.data.act("room.plan.reject", { thread, plan, note: text }), null));
+      return once(ask.id, async () => (await ctx.data.act("room.plan.reject", { thread: ask.in ?? thread, plan, note: text }), null));
     },
     async answer(thread, ask, yes) {
       const { id, task } = ask;
@@ -172,7 +179,7 @@ export function createAsks(ctx: SurfaceCtx, state: CardState, agentName: (id: st
       busy.add(id);
       try {
         if (ask.plan) {
-          await ctx.data.act(yes ? "room.plan.approve" : "room.plan.reject", { thread, plan: ask.plan.id });
+          await ctx.data.act(yes ? "room.plan.approve" : "room.plan.reject", { thread: ask.in ?? thread, plan: ask.plan.id });
           return null;
         }
         // a yes is for words the person could read: a card whose first read failed is read now, and asks again

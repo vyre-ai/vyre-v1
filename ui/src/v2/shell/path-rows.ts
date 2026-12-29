@@ -19,9 +19,17 @@ export interface PathRow {
   here?: boolean | undefined;
 }
 
+/** The one chat with an agent and the threads beside it, as the server lists them. */
+export interface AgentThreads {
+  main?: string | undefined;
+  threads: ReadonlyArray<{ id: string; title: string; state: "needs" | "working" | "open" | "done" }>;
+}
+
 export interface RowFacts {
   projects: readonly Project[];
   chats: readonly ChatRow[];
+  /** The threads of the agent whose list was pressed. */
+  theirs?: AgentThreads | undefined;
   /** The chats an agent is working in right now. */
   working: readonly string[];
   asks: readonly Ask[];
@@ -50,6 +58,21 @@ function lastUsed(projects: readonly Project[], visited: readonly string[]): Pro
   return [...projects].sort((a, b) => when(b) - when(a));
 }
 
+/** The chat with the agent first, under their name; then what needs you, what is being worked on, the rest, and what is finished. */
+function agentRows(agent: string, f: RowFacts): PathRow[] {
+  const theirs = f.theirs;
+  if (!theirs) return [];
+  const row = (id: string, name: string): PathRow => ({ name, kind: "chat", id, icon: "compose", ...(f.at?.chat === id || f.at?.chat === "c:" + id ? { here: true } : {}) });
+  const rank = { needs: 0, working: 1, open: 2, done: 3 };
+  const rows = theirs.threads.filter((t) => t.id !== theirs.main).sort((a, b) => rank[a.state] - rank[b.state]).map((t): PathRow => ({
+    ...row(t.id, t.title || "New chat"),
+    ...(t.state === "working" ? { face: agent } : {}),
+    ...(t.state === "needs" ? { asks: true } : {}),
+    ...(t.state === "done" ? { group: "Finished" } : {}),
+  }));
+  return theirs.main ? [row(theirs.main, knownName(agent) ?? "Main chat"), ...rows] : rows;
+}
+
 export function pathRows(menu: string, f: RowFacts): PathRow[] {
   const at = menu.indexOf(":");
   const [of, id] = at < 0 ? [menu, ""] : [menu.slice(0, at), menu.slice(at + 1)];
@@ -63,11 +86,7 @@ export function pathRows(menu: string, f: RowFacts): PathRow[] {
       return main && f.at?.project === p.id && !f.at.chat ? { ...row, here: true } : row;
     });
   }
-  if (of === "with") {
-    return f.chats
-      .filter((c) => c.projectId === undefined && c.agents.includes(id))
-      .map((c) => chatRow(f, c, c.title === "New chat" ? (knownName(id) ?? c.title) : c.title, { kind: "chat", id: c.id }));
-  }
+  if (of === "with") return agentRows(id, f);
   if (of !== "root") return [];
   const projects = lastUsed(f.projects, f.visited).map((p): PathRow => ({
     name: p.title,

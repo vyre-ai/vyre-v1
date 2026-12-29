@@ -4,6 +4,7 @@
 // an agent wrote allows the targets it names, so a Run reaching another raises a task. Approving that task adds the one target it reached.
 // A person's own message asks for an act this turn: the engine reads the words with lib/asked.ts and writes single-use rows here, as that person. No model output reaches this path. A row follows the request
 // through wakes, Jobs and plan approval because it is matched on the thread and the threads above it, and the Gate spends it at the moment the act happens.
+import { KEEP_DAYS } from "./offer.ts";
 import { LETTER_FORM, LETTER_LOGINS } from "../../../lib/letter-asked.ts";
 import { isExact } from "../../../lib/asked.ts";
 import { ANY_TARGET, heldAfterOutside, namedCovers, normalLink, targetsOf } from "../../../lib/grants.ts";
@@ -156,6 +157,18 @@ function taintOf(ctx: GateCtx, threads: readonly string[], source?: string): { a
   return { any: mine.length > 0, marked: mine.some((t) => t.cleared_at === null) };
 }
 
+/** Were words from outside read in one of these chats since this person last wrote there? Somebody else writing does not end the wait for a yes this person gave. */
+function readSince(ctx: GateCtx, person: string, threads: readonly string[]): boolean {
+  if (threads.length === 0) return false;
+  return (
+    ctx.db.all(
+      `SELECT 1 AS x FROM gate_taint t WHERE t.thread_id IN (${threads.map(() => "?").join(", ")}) AND NOT EXISTS (SELECT 1 FROM gate_spoke s WHERE s.thread_id = t.thread_id AND s.person = ?)`,
+      ...threads,
+      person,
+    ).length > 0
+  );
+}
+
 /** The chats above this work whose orders are not for it: a job that left Home took its own order along, and what still waits on Home belongs to other jobs. */
 const notItsOrders = (ctx: GateCtx, threads: readonly string[]): ReadonlySet<string> =>
   new Set((ctx.db.all(`SELECT subject_id FROM gate_grants WHERE kind = 'job' AND thread_id IN (${threads.map(() => "?").join(", ")})`, ...threads) as unknown as { subject_id: string }[]).map((r) => r.subject_id));
@@ -282,7 +295,9 @@ function alwaysCovered(
   ctx: GateCtx,
   act: string,
   targets: readonly string[],
-  a: { person: string; agentId: string; threads: string[]; cap: string; scope?: string | undefined },
+  a: { person: string; agentId: string; threads: string[]; cap: string; scope?: string | undefined; sender?: string | undefined },
+  // a send that is more than plain words: a rule that names the recipient does not cover it (lib/grants.ts plainOnly)
+  more: boolean,
 ): boolean {
   // approving a hold is a person's act: no rule of any scope, and not the any-target rule, covers it (D7-2); the hook never asks for these, and this is the second layer
   if (NEVER_BY_RULE.has(a.cap)) return false;
@@ -290,22 +305,26 @@ function alwaysCovered(
   if (a.scope === "code") return false;
   // a goal's grants read the same way: rows for the goal's own chats, written from the owner's press, live while the goal runs
   const rows = ctx.db.all(
-    "SELECT target, agent_id, thread_id FROM gate_grants WHERE kind IN ('always', 'goal') AND person = ? AND act = ? AND expires_at > ?",
+    "SELECT kind, target, agent_id, thread_id, sender FROM gate_grants WHERE kind IN ('always', 'goal') AND person = ? AND act = ? AND expires_at > ?",
     a.person,
     act,
     ctx.now(),
-  ) as unknown as { target: string; agent_id: string | null; thread_id: string | null }[];
+  ) as unknown as { kind: string; target: string; agent_id: string | null; thread_id: string | null; sender: string | null }[];
+  // sending by itself still asks when a stranger was read since the person last spoke (TRUST-2.0): the words going out may be the stranger's, whoever receives them
+  const askAgain = (act === "send" || act === "post") && (taintOf(ctx, a.threads).marked || readSince(ctx, a.person, a.threads));
   // the rule of two: once outside words are in the chat, a rule counts only when it names who or what is reached
   const namedOnly = heldAfterOutside(act) && taintOf(ctx, a.threads).any;
   return rows.some(
     (r) =>
+      !(askAgain && r.kind === "always") &&
       (r.agent_id === null || r.agent_id === a.agentId) &&
       (r.thread_id === null || a.threads.includes(r.thread_id)) &&
       ((!namedOnly &&
         (r.target === ANY_TARGET ||
           r.target === a.cap ||
           (act === "authority" && a.scope !== undefined && r.target === `${SCOPE_PREFIX}${a.scope}`))) ||
-        (targets.length > 0 && targets.every((t) => namedCovers(r.target, t)))),
+        // and naming who receives it says nothing about another address or number it is sent as
+        (!(r.kind === "always" && (more || (r.sender ?? "") !== (a.sender ?? ""))) && targets.length > 0 && targets.every((t) => namedCovers(r.target, t)))),
   );
 }
 
@@ -408,7 +427,7 @@ export async function grantsTake(ctx: GateCtx, input: In): Promise<unknown> {
   if (input.bin) return binTake(ctx, input.bin);
   if (input.change) return { granted: changeCovered(ctx, input.act, targets, input.change) };
   if (input.outside && !taintOf(ctx, input.outside.threads as string[]).any) return { granted: true };
-  if (input.always && alwaysCovered(ctx, input.act, targets, input.always)) return { granted: true };
+  if (input.always && alwaysCovered(ctx, input.act, targets, input.always, (input.act === "send" || input.act === "post") && input.always.plain !== true)) return { granted: true };
   const spent = input.turn ? turnSpent(ctx, input.act, targets, input.turn) : [];
   if (spent.length > 0) return { granted: true, spent };
   const free = input.never ? neverCovered(ctx, input.act, targets, input.never) : null;
@@ -538,6 +557,22 @@ export async function allowSet(ctx: GateCtx, input: In): Promise<unknown> {
   if (input.threadId && !(await isInChat(ctx, input.threadId, "use")))
     raise(ctx, "permission.no_grant", "Only somebody who may write in this chat allows this for it.", { reason: "not_in_chat" });
   const now = ctx.now();
+  // "Keep asking": no rule, only that the offer is not made again in this chat for a while (handlers/offer.ts)
+  if (input.keepAsking === true) {
+    if (!toOne || !input.threadId) raise(ctx, "validation.bad_input", "Keep asking is for one agent, one recipient and one chat.");
+    ctx.db.run(
+      "INSERT INTO gate_grants (id, kind, person, act, target, agent_id, thread_id, expires_at, created_at) VALUES (?, 'keep', ?, ?, ?, ?, ?, ?, ?)",
+      newGrantId(),
+      ctx.principal.id,
+      input.act,
+      input.target,
+      input.agentId,
+      input.threadId,
+      now + KEEP_DAYS * DAY_MS,
+      now,
+    );
+    return {};
+  }
   const row: AllowRow = {
     id: newGrantId(),
     kind: "always",
@@ -551,7 +586,7 @@ export async function allowSet(ctx: GateCtx, input: In): Promise<unknown> {
     person: ctx.principal.id,
   };
   ctx.db.run(
-    "INSERT INTO gate_grants (id, kind, person, act, target, agent_id, thread_id, expires_at, created_at) VALUES (?, 'always', ?, ?, ?, ?, ?, ?, ?)",
+    "INSERT INTO gate_grants (id, kind, person, act, target, agent_id, thread_id, expires_at, created_at, sender) VALUES (?, 'always', ?, ?, ?, ?, ?, ?, ?, ?)",
     row.id,
     row.person,
     row.act,
@@ -560,6 +595,7 @@ export async function allowSet(ctx: GateCtx, input: In): Promise<unknown> {
     row.thread_id,
     row.expires_at,
     now,
+    input.sender ?? null,
   );
   return { rule: allowOut(row) };
 }
@@ -645,6 +681,7 @@ export async function taintMark(ctx: GateCtx, input: In): Promise<unknown> {
   if (!isHostService(ctx.principal) && !((ctx.origin === "gate" || ctx.origin === "engine") && (ctx.depth ?? 0) === 0))
     raise(ctx, "permission.role_lacks_permission", "Only the server marks this.", { reason: "system_only" });
   for (const t of input.threads as string[]) {
+    ctx.db.run("DELETE FROM gate_spoke WHERE thread_id = ?", t);
     // an uncleared Automation mark is never replaced by a later read's: a stranger's "first open this link" must not lift the holds the mark carries (runs-as review pass 4); the read's links
     // are still kept below, and the mark stays uncleared. A new Automation mark does replace it: when runs-as moves, the mark names the person the work now acts for, who can clear it (pass 4b)
     ctx.db.run(
@@ -687,6 +724,7 @@ export async function grantsAsk(ctx: GateCtx, input: In): Promise<unknown> {
       input.messageId,
       input.movedFrom,
     );
+    ctx.db.run("DELETE FROM gate_spoke WHERE thread_id = ? AND EXISTS (SELECT 1 FROM gate_taint WHERE thread_id = ?)", input.threadId, input.threadId);
     if (ctx.db.all("SELECT 1 FROM gate_grants WHERE kind = 'job' AND thread_id = ?", input.threadId).length === 0)
       ctx.db.run(
         "INSERT INTO gate_grants (id, kind, person, act, target, thread_id, subject_id, message_id, created_at) VALUES (?, 'job', ?, 'send', '', ?, ?, ?, ?)",
@@ -760,6 +798,7 @@ export async function grantsAsk(ctx: GateCtx, input: In): Promise<unknown> {
   keepNamed(ctx, input, person);
   newJob(ctx, person, input.threadId);
   await keepLinks(ctx, input.threadId, (input.links ?? []) as string[]);
+  ctx.db.run("INSERT OR IGNORE INTO gate_spoke (thread_id, person) VALUES (?, ?)", input.threadId, person);
   return { ok: true };
 }
 

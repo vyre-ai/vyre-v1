@@ -5,7 +5,7 @@ import { ownChat } from "../seams/own-chat.ts";
 import { strangersElsewhere } from "../gateway/chat-words.ts";
 import { insidePass } from "./pass-context.ts";
 import { outsideChats } from "../../../lib/text-from.ts";
-import { alsoShown, foldersOver, pagesShowing, showsOutside } from "../../../lib/page-files.ts";
+import { alsoShown, foldersOver, closedBut, pagesShowing, showsOutside } from "../../../lib/page-files.ts";
 import { fillMakers, makerReader } from "./makers.ts";
 import { sitesAsHost } from "../seams/sites-as-host.ts";
 import { WORK_WITHOUT_ASKING, chainMode, levelChain } from "../../../lib/chat-mode.ts";
@@ -4354,6 +4354,13 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         siteOpenToOthers: (id, person) => {
           const site = db!.all("SELECT access, owner FROM sites_site WHERE id = ?", id)[0] as { access?: string; owner?: string } | undefined;
           return site?.access !== "private" || (site.owner !== person && site.owner?.startsWith("usr_") === true) || everyone().some((p) => p !== person && saveReach.opens(p, { type: "site", id }));
+        },
+        theirsAlone: (id, person, agentId) => {
+          everyone(); // a list that is out of date is no answer
+          const others = [...access.snap.allPrincipals()].filter((p) => (p.kind === "person" || p.kind === "agent") && p.status === "active" && p.id !== person && p.id !== agentId);
+          // an agent on its own opens nothing, so a share with one is read from the shares themselves, on the thing and on what it is in
+          const sharedOn = (at: string): boolean => (access.snap.chain(at) ?? []).filter((r) => r.type !== "space").flatMap((r) => access.snap.grantsOn(r.id) ?? []).some((g) => now() < g.exp && now() >= g.nb && now() <= g.na && (g.row.subject_kind === "actor" ? g.row.subject_id !== person && g.row.subject_id !== agentId : others.some((p) => access.snap.info(p.id)?.keys.has(g.key))));
+          return closedBut(db!, id, person, (type, at) => !sharedOn(at) && !others.some((p) => saveReach.opens(p.id, { type, id: at })));
         },
         meant: (words) => everyone().filter((p) => mayMean(words, access.snap.info(p)?.p.name ?? "", p)),
         savedAutomation: (id) => savedAutomation(db!, id, everyone, (person) => authorize(access.snap, { principal: person, action: { perm: null, level: "view" }, resource: { type: "automation", id }, now: now() }).effect === "allow"),

@@ -109,6 +109,7 @@ import { skillsAdd, skillsList, skillsLoad, skillsRemove, skillsSetEnabled } fro
 import {
   mineAdd,
   mineRemove,
+  keySendsFor,
   mineSet,
   mineUpdate,
   policySet,
@@ -181,6 +182,7 @@ export const handlers = {
   "skills.set_enabled": skillsSetEnabled,
   "skills.page": skillsPage,
   "skills.view": skillsView,
+  "skills.key_sends": keySendsFor,
   "skills.preview": skillsPreview,
   "skills.members": skillsMembers,
   "skills.mine.add": mineAddShared,

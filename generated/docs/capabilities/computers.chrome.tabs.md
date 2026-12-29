@@ -19,7 +19,7 @@ List, find, use, open or close tabs. find: tabs already open for a site; a tab t
 | HTTP | POST /v1/computers/chrome/tabs |
 | MCP tool | chrome_tabs (computer) |
 | CLI | none |
-| Emits | none |
+| Emits | computer.started |
 
 ## Input
 

@@ -19,7 +19,7 @@ Type text on the desktop; secrets only as #Handle.field references
 | HTTP | POST /v1/computers/screen/type |
 | MCP tool | screen_type (computer) |
 | CLI | none |
-| Emits | none |
+| Emits | computer.started |
 
 ## Input
 

@@ -526,6 +526,7 @@ function repairOldJobCards(db: Db): void {
   for (const thread of renamed) {
     db.run("UPDATE chat_thread SET title = NULL, version = version + 1 WHERE id = ?", thread);
     if (rowsOrNone(db, 'SELECT 1 AS x FROM "chat_title_state" WHERE "thread" = ?', thread).length > 0) db.run('DELETE FROM "chat_title_state" WHERE "thread" = ?', thread);
+    if (rowsOrNone(db, 'SELECT 1 AS x FROM "chat_former_name" WHERE "thread" = ?', thread).length > 0) db.run('DELETE FROM "chat_former_name" WHERE "thread" = ?', thread);
   }
   // chapter titles and summaries the machine wrote may quote the old words: they are made again from the plain lines. A person's own title stays.
   for (const thread of touched) {

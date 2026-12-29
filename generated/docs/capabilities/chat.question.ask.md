@@ -1,6 +1,6 @@
 # chat.question.ask
 
-Ask the person a structured question (single, multi or free text); the turn parks until it is answered and makes no further model call; a question of fewer than three words, or only a test, is refused
+Ask the person a question (single, multi or free text) and wait for the answer; offer true (or Want me to) waits on nothing; under three words or only a test is refused
 
 | | |
 |---|---|
@@ -34,6 +34,7 @@ type In = {
       detail?: string;
     }>;
   allowOther?: boolean;
+  offer?: boolean;
   card?: {
     kind: "terminal" | "signin";
     command?: string;
@@ -54,6 +55,7 @@ type Out = {
   blockId?: string;
   messageId: string;
   notAsked?: string;
+  offer?: boolean;
 };
 ```
 
@@ -83,6 +85,7 @@ type Out = {
       "terminalId": "trm_a1b2c3"
     },
     "mode": "single",
+    "offer": true,
     "options": [
       {
         "detail": "example",
@@ -96,7 +99,8 @@ type Out = {
   "output": {
     "blockId": "blk_a1b2c3",
     "messageId": "msg_a1b2c3",
-    "notAsked": "example"
+    "notAsked": "example",
+    "offer": true
   }
 }
 ```

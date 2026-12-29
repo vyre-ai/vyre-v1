@@ -1,6 +1,6 @@
 # threads.list_with_state
 
-The threads of a project, newest talk first, each with one line of state: done, waiting for you or someone, stopped and why, who is working on what, or when anyone last spoke. A thread you may not read is left out and not counted. threads.list stays as it was
+The threads of a project, or of your chat with an agent, newest talk first, each with one line of state: done, waiting for you or someone, stopped and why, who is working on what, or when anyone last spoke. A thread you may not read is left out and not counted. threads.list stays as it was
 
 | | |
 |---|---|
@@ -27,6 +27,7 @@ The threads of a project, newest talk first, each with one line of state: done, 
 type In = {
   projectId?: string;
   parentThreadId?: string;
+  agentId?: string;
   state?: "open" | "done" | "all";
   withLine?: boolean;
   tzOffsetMin?: number;
@@ -111,6 +112,7 @@ type Out = {
     }>;
   next?: string;
   total?: number;
+  main?: string;
 };
 ```
 
@@ -120,6 +122,7 @@ type Out = {
 - permission.above_clearance
 - permission.no_grant
 - validation.bad_input
+- validation.precondition_failed
 
 ## Example
 
@@ -127,6 +130,7 @@ type Out = {
 {
   "name": "example",
   "input": {
+    "agentId": "agt_a1b2c3",
     "cursor": "example",
     "limit": 1,
     "parentThreadId": "thr_a1b2c3",
@@ -136,6 +140,7 @@ type Out = {
     "withLine": true
   },
   "output": {
+    "main": "thr_a1b2c3",
     "next": "example",
     "threads": [
       {

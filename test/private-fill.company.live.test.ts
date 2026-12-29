@@ -39,6 +39,9 @@ test("a company automation an agent wrote after it read a closed task does not p
     };
     const row = (name: string): { id: string; version: number } | undefined =>
       d.db!.all("SELECT id, version FROM automations_defs WHERE name = ?", name)[0] as { id: string; version: number } | undefined;
+    /** The row is written a moment before the server knows who may open it, so a test that asks at once can be told there is no such automation. */
+    const opens = (automationId: string): Promise<true> =>
+      waitFor(async () => (await d.hooks?.pump?.(), (await call(d, "automations.get", { automationId })).status === 200 || null));
     const tool = (name: string, input: object): string => `TOOL ${name} ${JSON.stringify({ ...input, idempotencyKey: key() })}`;
     const read = `TOOL tasks_get ${JSON.stringify({ taskId: closed })}`;
     const says = (text: string): object => ({
@@ -49,6 +52,7 @@ test("a company automation an agent wrote after it read a closed task does not p
     const company = async (name: string, text: string, who: string, reads: string[]): Promise<string> => {
       await agentDoes(...reads, tool("automations_create", { name, definition: says(text) }));
       const { id } = await waitFor(async () => (await d.hooks?.pump?.(), row(name) ?? null));
+      await opens(id);
       await ok("automations.promote", { automationId: id, confirm: true });
       const subject = { kind: "service", id: `svc_${id.slice(4)}` };
       await ok("access.share", { resource: { type: "channel", id: channel.id }, subject, level: "edit", idempotencyKey: key() });
@@ -80,6 +84,7 @@ test("a company automation an agent wrote after it read a closed task does not p
 
     await agentDoes(read, tool("automations_create", { name: "first", definition: says("template 310k") }));
     const source = (await waitFor(async () => (await d.hooks?.pump?.(), row("first") ?? null))).id;
+    await opens(source);
     await ok("automations.promote", { automationId: source, confirm: true });
     await assert.rejects(as("usr_adam", "templates.save", { kind: "automation", ref: source, title: "Sum", idempotencyKey: key() }), closedToAdam, "Adam can not copy what he may not open");
     const { templateId } = (await ok("templates.save", { kind: "automation", ref: source, title: "Sum", idempotencyKey: key() })).template;

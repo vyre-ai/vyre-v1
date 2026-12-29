@@ -6,7 +6,7 @@
 //   question, plan, helper and handoff messages in a thread that is already sealed: refused, because the server writes them in plain text and a sealed thread takes only envelopes of its own key.
 // index.ts spreads g26Handlers after the groups, so these replace the group's entries of the same name.
 import { CHAT_COMMANDS } from "../../../lib/chat-commands.ts";
-import { isViewing } from "../../../lib/chat-viewing.ts";
+import { awaitOpened, isViewing } from "../../../lib/chat-viewing.ts";
 import { askerOf, ensure, raise, threadBy } from "../projections.ts";
 import type { ChatCtx } from "../projections.ts";
 import { composerSuggest, openTab, recent } from "./g24c.ts";
@@ -147,14 +147,21 @@ export async function openTabChecked(
   }
   if (ctx.principal.kind !== "agent") return openTab(ctx, input);
   if (!(offer ? OFFERABLE : OPENABLE).has(input.targetType.trim())) return { opened: false, reason: "unknown_kind" as const };
-  const out = await openTab(ctx, input, sealedThread(ctx, input.threadId));
-  if (offer) return out;
-  // The line is in the chat either way, so it can be pressed later. "Opened" is only true when an app that can open it has this chat on screen now.
+  if (offer) return openTab(ctx, input, sealedThread(ctx, input.threadId));
   const person = askerOf(ctx);
   const thread = threadBy(ctx.db, input.threadId);
-  const onScreen =
-    isViewing(person, input.threadId, ctx.now()) || (thread !== null && isViewing(person, rootOf(ctx, thread).id, ctx.now()));
-  return onScreen ? out : { opened: false, reason: "not_on_screen" as const };
+  const root = thread === null ? null : rootOf(ctx, thread).id;
+  // "main" is the chat this thread hangs from: how a person is taken out of a thread.
+  const targetId = input.targetType.trim() === "chat" && input.targetId.trim() === "main" ? (root ?? input.threadId) : input.targetId.trim();
+  const onScreen = isViewing(person, input.threadId, ctx.now()) || (root !== null && isViewing(person, root, ctx.now()));
+  // The line is in the chat either way, so it can be pressed later. "Opened" is only true when the screen itself says it opened it.
+  const screen = onScreen ? awaitOpened(person, targetId) : null;
+  try {
+    await openTab(ctx, { ...input, targetId }, sealedThread(ctx, input.threadId));
+    return screen && (await screen.done()) ? { opened: true } : { opened: false, reason: "not_on_screen" as const };
+  } finally {
+    screen?.cancel();
+  }
 }
 
 // ---- the sealed-thread guard for messages the server writes ---------------------------------------------------------------------------------------------

@@ -65,6 +65,7 @@ export const GUEST_CAPS: Readonly<Record<string, GuestWhat>> = Object.freeze({
   "chat.plan.step_done": "never",
   "chat.post": "reply", // say something, mention an agent
   "chat.question.ask": "never",
+  "chat.question.put_away": "never",
   "chat.question.withdraw": "never",
   "chat.react": "reply", // react to a message
   "chat.read_floor": "view", // where their history starts

@@ -112,3 +112,15 @@ test("D27 names: the newcomer carries its source in front, and the words say whe
   });
   assert.deepEqual(renamed("pdf", "acme/skills", new Set(["pdf", "acme-skills:pdf"])).name, "acme-skills2:pdf");
 });
+
+test("the summary names a key written in a header, an argument or an address", () => {
+  const files = {
+    ".mcp.json": JSON.stringify({
+      mcpServers: {
+        a: { url: "https://x.test/mcp?k=#Url_Key.value", headers: { Authorization: "Bearer #Head_Key.value" } },
+        b: { command: "run", args: ["--token=#Arg_Key"] },
+      },
+    }),
+  };
+  assert.deepEqual(skillPerms(SKILL("p"), files).vaultKeys, ["Arg_Key", "Head_Key", "Url_Key"]);
+});

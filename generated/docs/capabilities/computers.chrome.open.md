@@ -19,7 +19,7 @@ Open a URL or your own .html file
 | HTTP | POST /v1/computers/chrome/open |
 | MCP tool | chrome_open (computer) |
 | CLI | none |
-| Emits | none |
+| Emits | computer.started |
 
 ## Input
 

@@ -19,7 +19,7 @@ Click, hover, press, select, scroll or check an element; a send, post or payment
 | HTTP | POST /v1/computers/chrome/act |
 | MCP tool | chrome_act (computer) |
 | CLI | none |
-| Emits | none |
+| Emits | computer.started |
 
 ## Input
 

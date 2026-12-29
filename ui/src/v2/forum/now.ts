@@ -65,7 +65,7 @@ export function createNow(el: HTMLElement, jobs: HTMLElement, ctx: () => Surface
   };
   const click = (e: Event): void => {
     const id = (e.target as HTMLElement).closest<HTMLElement>("button[data-id]")?.dataset["id"];
-    if (id) ctx().onOpen({ kind: "team", id, view: "work" });
+    if (id) ctx().onOpen({ kind: "agent", id, title: agents.find((a) => a.id === id)?.name ?? "" });
   };
   const take = (answer: unknown): void => {
     agents = (answer as AgentNow[] | null) ?? [];

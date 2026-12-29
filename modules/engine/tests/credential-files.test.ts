@@ -214,6 +214,10 @@ const codexAt = (access: string, at: string, account = "acct-1"): string =>
   });
 const idTok = (account: string): string =>
   `${Buffer.from('{"alg":"none"}').toString("base64url")}.${Buffer.from(JSON.stringify({ "https://api.openai.com/auth": { chatgpt_account_id: account, chatgpt_user_id: "u-1" } })).toString("base64url")}.sig`;
+const claudeAt = (access: string, at: string): string =>
+  JSON.stringify({ ".claude/.credentials.json": JSON.stringify({ claudeAiOauth: { accessToken: access, refreshToken: `rt-${access}`, expiresAt: Date.parse(at) } }) });
+const CLAUDE_AT = ".claude/.credentials.json";
+const accessOf = (text: string): string => (JSON.parse(text) as { claudeAiOauth: { accessToken: string } }).claudeAiOauth.accessToken;
 const grokAt = (access: string, at: string, account = "acct-1"): string =>
   JSON.stringify({
     ".grok/auth.json": JSON.stringify({ token: access, id_token: idTok(account).replace(/\.[^.]+\./, `.${Buffer.from(JSON.stringify({ sub: account })).toString("base64url")}.`), last_refresh: at }),
@@ -223,7 +227,7 @@ const NEW = `${ACCESS}-r1`;
 
 /** One turn of a stand-in CLI with its sign-in files, collecting what it hands back; settles every save before it answers. */
 async function turnBack(
-  cli: "codex" | "grok",
+  cli: "codex" | "grok" | "claude",
   files: string,
   prompt: string,
   back?: (f: Readonly<Record<string, string | null>>) => Promise<void>,
@@ -261,18 +265,16 @@ async function turnBack(
     text,
     code: exit.code,
     w,
-    file: path.join(engineHome(w.dir, w.cwd), cli === "codex" ? ".codex/auth.json" : ".grok/auth.json"),
+    file: path.join(engineHome(w.dir, w.cwd), cli === "codex" ? ".codex/auth.json" : cli === "grok" ? ".grok/auth.json" : CLAUDE_AT),
   };
 }
 
-test("a Grok turn that refreshes its token hands the refreshed file back before it is removed", async () => {
-  const filled = grokAt(ACCESS, OLD_AT);
-  const r = await turnBack("grok", filled, "authrefresh r1");
-  assert.match(r.text, new RegExp(`grok refreshed to ${NEW.length}:${NEW.slice(-4)}`));
+test("a Claude turn that refreshes its token hands the refreshed file back before it is removed", async () => {
+  const filled = claudeAt(ACCESS, OLD_AT);
+  const r = await turnBack("claude", filled, "authrefresh r1");
+  assert.match(r.text, new RegExp(`claude refreshed to ${NEW.length}:${NEW.slice(-4)}`));
   assert.equal(r.handed.length, 1, "handed back once");
-  const auth = JSON.parse(r.handed[0]![".grok/auth.json"]!) as { token: string; expires_at: string };
-  assert.equal(auth.token, NEW);
-  assert.ok(auth.expires_at, "with the later expiry the CLI wrote");
+  assert.equal(accessOf(r.handed[0]![CLAUDE_AT]!), NEW);
   assert.equal(r.text.includes(NEW), false, "the token is never in the output");
   assert.equal(fs.existsSync(r.file), false, "removed after the save settled");
   fs.rmSync(r.w.dir, { recursive: true, force: true });
@@ -287,39 +289,36 @@ test("a turn that leaves the files as they were hands nothing back", async () =>
 });
 
 test("a CLI that refreshes and then crashes mid-turn still hands its refreshed file back", async () => {
-  const r = await turnBack("grok", grokAt(ACCESS, OLD_AT), "authcrash r1");
+  const r = await turnBack("claude", claudeAt(ACCESS, OLD_AT), "authcrash r1");
   assert.equal(r.code, 3, "the stand-in died");
   assert.equal(r.handed.length, 1);
-  assert.equal(
-    (JSON.parse(r.handed[0]![".grok/auth.json"]!) as { token: string }).token,
-    NEW,
-  );
+  assert.equal(accessOf(r.handed[0]![CLAUDE_AT]!), NEW);
   assert.equal(fs.existsSync(r.file), false);
   fs.rmSync(r.w.dir, { recursive: true, force: true });
 });
 
 test("a sign-out reads back as a file that is gone; the host decides what to do with it", async () => {
-  const r = await turnBack("grok", grokAt(ACCESS, OLD_AT), "authlogout");
-  assert.deepEqual(r.handed, [{ ".grok/auth.json": null }]);
+  const r = await turnBack("claude", claudeAt(ACCESS, OLD_AT), "authlogout");
+  assert.deepEqual(r.handed, [{ [CLAUDE_AT]: null }]);
   fs.rmSync(r.w.dir, { recursive: true, force: true });
 });
 
 test("the files stay in place until the save has settled, then go", async () => {
   const w = plan();
-  const f = path.join(engineHome(w.dir, w.cwd), ".grok", "auth.json");
+  const f = path.join(engineHome(w.dir, w.cwd), ".claude", ".credentials.json");
   let during = false;
   const proc = await spawnCli(
     w.plan,
     {
-      argv: ["grok"],
-      env: { [CRED_FILES_ENV]: grokAt(ACCESS, OLD_AT) },
+      argv: ["claude"],
+      env: { [CRED_FILES_ENV]: claudeAt(ACCESS, OLD_AT) },
       cwd: w.cwd,
       signinBack: async () => {
         await new Promise((ok) => setTimeout(ok, 30));
         during = fs.existsSync(f);
       },
     },
-    ["grok"],
+    ["claude"],
     { wrapOf },
   );
   proc.write("authrefresh r1");
@@ -336,11 +335,11 @@ test("the files stay in place until the save has settled, then go", async () => 
 
 test("two turns of one account at once: the second keeps the newer file the first refreshed, and the file stays until the last one ends", () => {
   const w = plan();
-  const filled = grokAt(ACCESS, OLD_AT);
+  const filled = claudeAt(ACCESS, OLD_AT);
   const a = placeCredentialFiles(w.dir, w.cwd, filled);
-  const f = path.join(a.home, ".grok", "auth.json");
+  const f = path.join(a.home, ".claude", ".credentials.json");
   // the first turn's CLI refreshes (the Vault still holds the old sign-in)
-  const refreshed = JSON.parse(grokAt(NEW, "2026-10-01T11:00:00.000Z"))[".grok/auth.json"] as string;
+  const refreshed = JSON.parse(claudeAt(NEW, "2026-10-01T11:00:00.000Z"))[CLAUDE_AT] as string;
   fs.writeFileSync(f, refreshed);
   const b = placeCredentialFiles(w.dir, w.cwd, filled);
   assert.equal(
@@ -349,25 +348,22 @@ test("two turns of one account at once: the second keeps the newer file the firs
     "the second turn did not overwrite the newer sign-in with the Vault's older one",
   );
   assert.equal((fs.statSync(f).mode & 0o777).toString(8), "600");
-  assert.deepEqual(a.changed(), { ".grok/auth.json": refreshed });
+  assert.deepEqual(a.changed(), { [CLAUDE_AT]: refreshed });
   a.release();
   assert.equal(fs.readFileSync(f, "utf8"), refreshed, "the first to end leaves the file the second still runs on");
   assert.deepEqual(
     b.changed(),
-    { ".grok/auth.json": refreshed },
+    { [CLAUDE_AT]: refreshed },
     "the second hands back the newer file too, though it did not write it",
   );
   b.release();
   assert.equal(fs.existsSync(f), false, "removed when the last one ends");
-  // an older file, or another account's, is overwritten with what the Vault holds
-  for (const disk of [
-    grokAt(NEW, "2026-09-01T00:00:00.000Z"),
-    grokAt(NEW, "2026-10-02T00:00:00.000Z", "acct-other"),
-  ]) {
+  // an older file is overwritten with what the Vault holds (a Claude file names no account to compare)
+  for (const disk of [claudeAt(NEW, "2026-09-01T00:00:00.000Z")]) {
     fs.mkdirSync(path.dirname(f), { recursive: true });
-    fs.writeFileSync(f, JSON.parse(disk)[".grok/auth.json"] as string);
+    fs.writeFileSync(f, JSON.parse(disk)[CLAUDE_AT] as string);
     const c = placeCredentialFiles(w.dir, w.cwd, filled);
-    assert.equal(fs.readFileSync(f, "utf8"), JSON.parse(filled)[".grok/auth.json"]);
+    assert.equal(fs.readFileSync(f, "utf8"), JSON.parse(filled)[CLAUDE_AT]);
     assert.equal(c.changed(), null);
     c.release();
   }
@@ -377,15 +373,15 @@ test("two turns of one account at once: the second keeps the newer file the firs
 test("a newer sign-in a daemon left behind when it died mid-turn is kept and handed back at the end of the next turn", () => {
   const w = plan();
   const home = engineHome(w.dir, w.cwd);
-  const f = path.join(home, ".grok", "auth.json");
+  const f = path.join(home, ".claude", ".credentials.json");
   fs.mkdirSync(path.dirname(f), { recursive: true });
-  const left = JSON.parse(grokAt(NEW, "2026-10-01T11:00:00.000Z"))[".grok/auth.json"] as string;
+  const left = JSON.parse(claudeAt(NEW, "2026-10-01T11:00:00.000Z"))[CLAUDE_AT] as string;
   fs.writeFileSync(f, left, { mode: 0o644 });
   fs.writeFileSync(path.join(home, ".vyre-signin"), "no-1");
-  const p = placeCredentialFiles(w.dir, w.cwd, grokAt(ACCESS, OLD_AT), "no-1");
+  const p = placeCredentialFiles(w.dir, w.cwd, claudeAt(ACCESS, OLD_AT), "no-1");
   assert.equal(fs.readFileSync(f, "utf8"), left);
   assert.equal((fs.statSync(f).mode & 0o777).toString(8), "600");
-  assert.deepEqual(p.changed(), { ".grok/auth.json": left });
+  assert.deepEqual(p.changed(), { [CLAUDE_AT]: left });
   p.release();
   fs.rmSync(w.dir, { recursive: true, force: true });
 });
@@ -401,6 +397,28 @@ test("a sign-in file with a newer date and no number beside it is not used and n
   assert.equal(fs.readFileSync(f, "utf8"), JSON.parse(filled)[".codex/auth.json"]);
   assert.equal(p.changed(), null);
   p.release();
+  fs.rmSync(w.dir, { recursive: true, force: true });
+});
+
+test("nothing is read back from a Grok turn and nothing left in the folder is used: Vyre renews that sign-in itself", async () => {
+  for (const prompt of ["authrefresh r1", "authcrash r1", "authlogout"]) {
+    const r = await turnBack("grok", grokAt(ACCESS, OLD_AT), prompt);
+    assert.deepEqual(r.handed, [], prompt);
+    assert.equal(fs.existsSync(r.file), false, prompt);
+    fs.rmSync(r.w.dir, { recursive: true, force: true });
+  }
+  const w = plan();
+  const filled = grokAt(ACCESS, OLD_AT);
+  const a = placeCredentialFiles(w.dir, w.cwd, filled, "no-1");
+  const f = path.join(a.home, ".grok", "auth.json");
+  fs.writeFileSync(f, JSON.parse(grokAt(NEW, "2099-01-01T00:00:00.000Z"))[".grok/auth.json"] as string);
+  assert.equal(a.changed(), null);
+  const b = placeCredentialFiles(w.dir, w.cwd, filled, "no-1");
+  assert.equal(fs.readFileSync(f, "utf8"), JSON.parse(filled)[".grok/auth.json"], "the Vault's, also with the right number beside the forged file");
+  assert.equal(b.changed(), null);
+  a.release();
+  b.release();
+  assert.equal(fs.existsSync(f), false);
   fs.rmSync(w.dir, { recursive: true, force: true });
 });
 
@@ -430,11 +448,11 @@ test("a link left where a sign-in file was is removed, never followed: the file 
   const w = plan();
   const target = path.join(w.dir, "daemon-file.db");
   fs.writeFileSync(target, "precious");
-  const p = placeCredentialFiles(w.dir, w.cwd, grokAt(ACCESS, OLD_AT));
-  const f = path.join(p.home, ".grok", "auth.json");
+  const p = placeCredentialFiles(w.dir, w.cwd, claudeAt(ACCESS, OLD_AT));
+  const f = path.join(p.home, ".claude", ".credentials.json");
   fs.unlinkSync(f);
   fs.symlinkSync(target, f);
-  assert.deepEqual(p.changed(), { ".grok/auth.json": null }, "a link reads as no file");
+  assert.deepEqual(p.changed(), { [CLAUDE_AT]: null }, "a link reads as no file");
   p.release();
   assert.equal(fs.readFileSync(target, "utf8"), "precious", "the target is untouched");
   assert.throws(() => fs.lstatSync(f), "the link is gone");

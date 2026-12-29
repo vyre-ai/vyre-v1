@@ -3,7 +3,7 @@ import { commandOf, commandView } from "./command.ts";
 import { folderAsk, folderLine, folderView } from "./folder.ts";
 import type { Message, Question, Signin } from "./queries.ts";
 import { signinView } from "./signin.ts";
-import type { CardState } from "./view.ts";
+import { iconButton, type CardState } from "./view.ts";
 import { h } from "./vnode.ts";
 import type { VNode } from "./vnode.ts";
 
@@ -45,7 +45,7 @@ export function questionMessage(block: { id: string; data?: unknown; state?: str
   const mode = str(d["mode"]) === "single" || str(d["mode"]) === "multi" ? (str(d["mode"]) as "single" | "multi") : "free";
   const open = (block.state ?? "waiting") === "waiting";
   const signin = signinOf(d);
-  const said = open ? "" : d["withdrawn"] === true ? "Nobody needs to answer this any more." : saidOf(d);
+  const said = open ? "" : d["putAway"] === true ? "Put away, not answered." : d["withdrawn"] === true ? "Nobody needs to answer this any more." : saidOf(d);
   const command = commandOf(d);
   return {
     ...base, k: "ask", id: "q:" + block.id, by, question: str(d["prompt"]), what: "", yes: "", no: "",
@@ -65,7 +65,16 @@ export function plainAnswer(text: string, rows: Row[]): string {
   return questionBlocks(rows).flatMap((b) => optionsOf(b.data)).reduce((t, o) => t.split(`${o.label} (${o.key})`).join(o.label), text);
 }
 
+/** On a card that shows in the chat above: where it was asked, one press away. */
+export const threadLink = (thread: string): VNode => h("button", { cls: "qfrom", act: "thread", data: { id: thread }, attrs: { type: "button" } }, "Asked in a thread");
+
+/** Every question card, whichever kind, has the cross: it puts the card away without answering. */
 export function questionView(s: CardState, a: Ask, q: Question, face: VNode | string | null): VNode {
+  const card = cardOf(s, a, q, face);
+  return { ...card, children: [...card.children, iconButton("qaway", "Put away", "close", { cls: "qaway", data: { id: a.id } })] };
+}
+
+function cardOf(s: CardState, a: Ask, q: Question, face: VNode | string | null): VNode {
   if (q.signin) return signinView(s, a, q.signin, face);
   if (q.command) return commandView(s, a, q.command, face);
   if (s.folders && folderAsk(q)) return folderView(s, a, q, face);
@@ -87,6 +96,7 @@ export function questionView(s: CardState, a: Ask, q: Question, face: VNode | st
       "div",
       { cls: "qbody" },
       h("b", null, a.question),
+      a.in ? threadLink(a.in) : null,
       choices.length ? h("div", { cls: "qopts" + (q.mode === "multi" ? " many" : ""), attrs: { role: "group", "aria-label": a.question } }, choices) : null,
       own ? h("input", { cls: "qown", data: { own: a.id }, attrs: { type: "text", id: "rm-own-" + a.id, value: s.typed?.[a.id] ?? "", placeholder: choices.length ? "Your own answer" : "Your answer", "aria-label": "Your answer" } }) : null,
       own || q.mode === "multi" ? h("div", { cls: "prb" }, h("button", { cls: "do", act: "qsend", data: { id: a.id }, attrs: { type: "button", ...(none ? { disabled: "" } : {}) } }, send)) : null,

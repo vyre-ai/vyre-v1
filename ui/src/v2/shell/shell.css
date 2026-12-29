@@ -1001,3 +1001,28 @@
 /* one way here: where the window says the folders, the page does not say them again */
 .v2-shell .sg-pane:has(.sg-ph .x7-path) .v2-files .cr-path{display:none}
 .v2-shell .sg-pane:has(.sg-ph .x7-path) .v2-forum .f-here,.v2-shell .sg-pane:has(.sg-ph .x7-path) .v2-learn .bk,.v2-shell .sg-pane:has(.sg-ph .x7-path) .v2-ledger .l-back,.v2-shell .sg-pane:has(.sg-ph .x7-path) .lb-slot>[data-a="all"],.v2-shell .sg-pane:has(.sg-ph .x7-path) .lb-slot>.lb-lab,.v2-shell .sg-pane:has(.sg-ph .x7-path) .lb-slot>.lb-sep,.v2-shell .sg-pane:has(.sg-ph .x7-path) .lb-slot>[data-a="tables"]{display:none}
+/* the right side's tabs (vyre-panes.html) */
+.v2-shell .x7-tabs{flex:1;min-width:0;display:flex;align-items:center;overflow:hidden}
+.v2-shell .x7-tab{display:flex;align-items:center;flex:none;position:relative;height:38px;margin-right:2px;border-radius:10px;color:var(--ink3)}
+.v2-shell .x7-tab[hidden]{display:none}
+.v2-shell .x7-tab.on{color:var(--ink)}
+.v2-shell .x7-tab.on::after{content:"";position:absolute;left:10px;right:26px;bottom:-1px;height:2px;border-radius:2px;background:var(--ink)}
+.v2-shell .x7-tab>[data-act="tab"],.v2-shell .x7-tabmenu [data-act="tab"]{display:flex;align-items:center;gap:8px;height:38px;padding:0 26px 0 10px;border:0;background:none;color:inherit;font:inherit;cursor:pointer;border-radius:10px}
+.v2-shell .x7-tab svg.i,.v2-shell .x7-tabmenu svg.i{width:16px;height:16px;flex:none}
+.v2-shell .x7-nm{max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.v2-shell .x7-new{font-style:normal;font-size:13px;color:color-mix(in srgb,var(--c) 72%,var(--ink))}
+.v2-shell .x7-cl{position:absolute;right:2px;top:8px;width:22px;height:22px;display:grid;place-items:center;border:0;border-radius:7px;background:none;color:var(--ink3);opacity:0;cursor:pointer}
+.v2-shell .x7-cl svg.i{width:14px;height:14px}
+.v2-shell .x7-tab:hover .x7-cl,.v2-shell .x7-tab.on .x7-cl,.v2-shell .x7-cl:focus-visible{opacity:1}
+.v2-shell .x7-cl:hover{background:var(--hover);color:var(--ink)}
+.v2-shell .x7-tabmore{flex:none;height:38px;padding:0 10px;border:0;border-radius:10px;background:none;color:var(--ink3);font:inherit;white-space:nowrap;cursor:pointer}
+.v2-shell .x7-tabmore:hover{background:var(--hover);color:var(--ink)}
+.v2-shell .x7-tabmore .x7-new{margin-left:6px}
+.v2-shell .sg-ph:has(.x7-tabs){position:relative}
+.v2-shell .x7-tabmenu{position:absolute;z-index:30;top:50px;right:14px;display:flex;flex-direction:column;min-width:200px;padding:6px;border:1px solid var(--line);border-radius:14px;background:var(--main);box-shadow:var(--shadow2)}
+.v2-shell .x7-tabmenu[hidden]{display:none}
+.v2-shell .x7-acthost{position:relative;height:100%;min-height:0;background:transparent}
+.v2-shell .x7-acthost>.wr-side{position:absolute;inset:0;width:auto;background:transparent}
+.v2-shell .x7-acthost [data-act="work-close"]{display:none}
+/* a small window shows one side at a time */
+@media (max-width:884px){.v2-shell .sg-panes.x7-divs>.sg-pane:not(.focus),.v2-shell .sg-panes.x7-divs>.x7-div{display:none}.v2-shell .sg-panes.x7-divs>.sg-pane.focus{flex:1 1 0}.v2-shell .sg-panes.x7-divs>.sg-pane.sg-pane:not(:first-child).focus .sg-ph.sg-ph.sg-ph{padding-left:56px}}

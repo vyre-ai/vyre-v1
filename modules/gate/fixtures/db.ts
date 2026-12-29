@@ -22,6 +22,8 @@ const migration = [
   "0006_text_source.sql",
   "0007_hold_stands.sql",
   "0007_left.sql",
+  "0008_hold_edited.sql",
+  "0009_grant_sender.sql",
 ]
   .map((f) => readFileSync(new URL(`../migrations/${f}`, import.meta.url), "utf8"))
   .join("\n");

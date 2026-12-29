@@ -19,7 +19,7 @@ Send a held send, post or payment: the person approves it first (Gate)
 | HTTP | POST /v1/computers/chrome/send |
 | MCP tool | chrome_send (computer) |
 | CLI | none |
-| Emits | none |
+| Emits | computer.started |
 
 ## Input
 

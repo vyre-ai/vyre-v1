@@ -66,6 +66,8 @@ type In = {
     threads: Array<string>;
     cap: string;
     scope?: string;
+    plain?: boolean;
+    sender?: string;
   };
   outside?: {
     threads: Array<string>;
@@ -106,7 +108,9 @@ type Out = {
       "agentId": "example",
       "cap": "example",
       "person": "example",
+      "plain": true,
       "scope": "example",
+      "sender": "example",
       "threads": [
         "thr_a1b2c3"
       ]

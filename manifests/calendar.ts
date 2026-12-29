@@ -371,7 +371,7 @@ const manifest = defineManifest({
       in: { calendarId: calId },
       out: { runId: id.run },
       level: "use",
-      emits: ["calendar.synced"],
+      emits: ["calendar.synced", "calendar_event.created", "calendar_event.updated", "calendar_event.deleted"],
       run: { kind: "calendar_sync", stoppable: true },
       tool: "inbox",
       idem: "natural",

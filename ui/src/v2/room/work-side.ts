@@ -13,10 +13,12 @@ import { planOf, stepWords, type PlanView } from "./work-plan.ts";
 
 const thread = (s: RoomState): string => s.view?.thread.id ?? "";
 
-export const sideOpen = (s: RoomState): boolean => !!s.view && !!s.sides?.has(thread(s));
+/** Whether the side is drawn now. With another window beside the chat it is not, and it is still remembered as open. */
+export const sideOpen = (s: RoomState): boolean => !!s.view && (s.hosted ? s.hosted.shown : !s.crowded && !!s.sides?.has(thread(s)));
 
 /** Opens or closes the side for the chat on screen, and remembers it on this device. */
 export function setSide(s: RoomState, open: boolean): void {
+  if (s.hosted) return s.hosted.ask(open);
   if (!s.view || !s.sides) return;
   if (open) s.sides.set(thread(s), "side");
   else s.sides.delete(thread(s));
@@ -180,7 +182,7 @@ export function underChat(s: RoomState): VNode | null {
   const away = awayNote(s, rows);
   const end = endLine(s);
   if (!lead && !list && !fold && !end && !away) return null;
-  const long = !sideOpen(s) && runs.length > 1 && runs.some((r) => (s.now ?? 0) - (r.began ?? s.now ?? 0) > 60_000);
+  const long = !s.crowded && !sideOpen(s) && runs.length > 1 && runs.some((r) => (s.now ?? 0) - (r.began ?? s.now ?? 0) > 60_000);
   return h("div", { cls: "wr", data: { key: "wr" } }, away, lead ? leadLine(s, lead, runs, look) : null, end, list, fold, long ? h("button", { cls: "offer-watch", act: "work-side", attrs: { type: "button" } }, "Watch beside") : null);
 }
 

@@ -61,6 +61,7 @@ function cardsOf(m: Message): Question[] {
   return (m.blocks ?? []).flatMap((b) => {
     if (b.type !== "question" && b.type !== "plan") return [];
     const d = b.data ?? {};
+    if (d["offer"] === true) return []; // an offer is not work that waits for anyone
     const taskId = optStr(d["taskId"]);
     const answerId = optStr(d["answerMessageId"]);
     const c = (d["card"] ?? {}) as Record<string, unknown>;

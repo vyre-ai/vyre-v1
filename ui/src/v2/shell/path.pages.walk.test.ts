@@ -13,9 +13,7 @@ const said = async (s: Opened): Promise<string[] | undefined> =>
 const back = (s: Opened) => s.page.evaluate("window.__v2.surface.way('')");
 
 test("Team says whose page is open, and pressing Team goes back to everyone", async () => {
-  const s = await openSurface("team", { view: "", ...at });
-  await s.waitFor(".gr .ag");
-  await s.click('.ag[data-id="mira"]');
+  const s = await openSurface("team", { view: "", id: "mira", ...at });
   await s.waitFor(".thr");
   assert.deepEqual(await said(s), ["Mira"]);
   await back(s);

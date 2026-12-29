@@ -684,7 +684,7 @@ export const NO_TOOL: ReadonlyArray<readonly [RegExp, string]> = [
   [/^automations\.key_hosts\.pending|^access\.(automation_senders|tv_lists)$/, PRESS],
   [/^notes\.image$/, "The picture would reach an agent as a wall of code it can not look at; it reads the note with notes_get"],
   [
-    /^(engine\.spend\.by_(project|space)|chat\.agent_dm\.mute|memory\.chat_learning\.get|connectors\.check_key|plugins\.connections\.policy_set|backup\.restore|runs\.purge|goals\.number\.set|browser\.cards\.post|chat\.round\.discuss|chat\.question\.withdraw|memory\.learning\.today|settings\.public_of|conflicts\.assist|plugins\.hooks\.list|plugins\.connections\.policy|threads\.list_with_state|threads\.given_to|threads\.start|threads\.continue_from|threads\.read_summary|spaces\.mine|members\.list)$/,
+    /^(engine\.spend\.by_(project|space)|chat\.agent_dm\.mute|memory\.chat_learning\.get|connectors\.check_key|plugins\.connections\.policy_set|backup\.restore|runs\.purge|goals\.number\.set|browser\.cards\.post|chat\.round\.discuss|chat\.question\.(withdraw|put_away)|memory\.learning\.today|settings\.public_of|conflicts\.assist|plugins\.hooks\.list|plugins\.connections\.policy|threads\.list_with_state|threads\.given_to|threads\.start|threads\.continue_from|threads\.read_summary|spaces\.mine|members\.list)$/,
     LOW,
   ],
   [exact(PROVIDER_CALLS), PROVIDER],

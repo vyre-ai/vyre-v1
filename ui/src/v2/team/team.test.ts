@@ -61,8 +61,7 @@ test("a person shows the agents they made, and Escape goes back to everyone", as
 });
 
 test("Escape goes back to everyone right after a profile is opened", async () => {
-  const s = await boot();
-  await s.click('.ag[data-id="mira"]');
+  const s = await boot("mira");
   await s.waitFor(".thr");
   await s.page.evaluate(() => (document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
   await s.waitFor(".gr .ag");

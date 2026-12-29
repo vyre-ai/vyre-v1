@@ -19,7 +19,7 @@ Your page saying you are still in this huddle, every 20 seconds. When it stops f
 | HTTP | POST /v1/huddles/beat |
 | MCP tool | none |
 | CLI | none |
-| Emits | none |
+| Emits | huddle.speaking |
 
 ## Input
 

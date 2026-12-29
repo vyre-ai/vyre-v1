@@ -10,6 +10,8 @@ export const PEOPLE = ["Noah", "Mia", "Ben", "Ida", "Tom"];
 export const order = (n: number, who = "Noah"): string => `Message ${who} that light ${n} is on`;
 export const SENT = "Noah has it.";
 const WAITS = "It waits.";
+/** an order with this in it: the job asks a question instead of sending */
+export const ASKS = "ask which light";
 
 export async function home(people = 1) {
   const ids = new Map<string, string>();
@@ -31,6 +33,14 @@ export async function home(people = 1) {
         yield { type: "text", text: "On it. " };
         for (const body of many[1]!.split(" / ")) {
           await before.send?.(input.threadId, body);
+          if (body === "show me the plan") {
+            yield* run("plan_propose", { threadId: input.threadId, title: "Hall lights", steps: [{ text: "Buy bulbs" }], idempotencyKey: "home-job-plan" });
+            return;
+          }
+          if (body === ASKS) {
+            yield* run("ask_question", { threadId: input.threadId, prompt: "Which light?", mode: "single", options: [{ key: "a", label: "Green" }, { key: "b", label: "Blue" }], idempotencyKey: "home-job-ask" });
+            return;
+          }
           yield* run("message_person", { to: ids.get("Noah"), body, idempotencyKey: body.replace(/\W/g, "-") });
         }
         return yield { type: "text", text: "Finished." };

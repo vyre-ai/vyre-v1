@@ -64,6 +64,10 @@ struct Saved: Codable, Equatable, Sendable {
   /// What is kept on the phone: enough for the first look at the next start.
   var lastPage: Saved { messages.count <= 50 ? self : Saved(messages: Array(messages.suffix(50)), hasOlder: true) }
 
+  mutating func react(_ messageId: String, _ reactions: [Reaction]) {
+    if let at = messages.firstIndex(where: { $0.messageId == messageId }) { messages[at].reactions = reactions }
+  }
+
   mutating func add(_ message: Message) {
     messages.removeAll { $0.messageId == message.messageId }
     messages.append(message)

@@ -6784,6 +6784,25 @@ const routes1: Route[] = [
   },
   {
     "method": "POST",
+    "path": "/v1/chat/question/put_away",
+    "cap": "chat.question.put_away",
+    "v": 1,
+    "module": "chat",
+    "effects": "write",
+    "permission": null,
+    "level": "use",
+    "resource": {
+      "type": "thread",
+      "id": "/threadId"
+    },
+    "idempotency": "natural",
+    "risk": "medium",
+    "offline": "queue",
+    "teamOnly": false,
+    "gate": null
+  },
+  {
+    "method": "POST",
     "path": "/v1/chat/question/withdraw",
     "cap": "chat.question.withdraw",
     "v": 1,
@@ -11108,7 +11127,10 @@ const routes1: Route[] = [
     "offline": null,
     "teamOnly": true,
     "gate": "send"
-  },
+  }
+];
+
+const routes2: Route[] = [
   {
     "method": "POST",
     "path": "/v1/documenso/create",
@@ -11126,10 +11148,7 @@ const routes1: Route[] = [
     "offline": null,
     "teamOnly": true,
     "gate": "send"
-  }
-];
-
-const routes2: Route[] = [
+  },
   {
     "method": "POST",
     "path": "/v1/documenso/fetch_signed",
@@ -16653,7 +16672,10 @@ const routes2: Route[] = [
     "offline": null,
     "teamOnly": false,
     "gate": "authority"
-  },
+  }
+];
+
+const routes3: Route[] = [
   {
     "method": "POST",
     "path": "/v1/gate/allow/set",
@@ -16671,10 +16693,7 @@ const routes2: Route[] = [
     "offline": null,
     "teamOnly": false,
     "gate": "authority"
-  }
-];
-
-const routes3: Route[] = [
+  },
   {
     "method": "POST",
     "path": "/v1/gate/deny",
@@ -22136,7 +22155,10 @@ const routes3: Route[] = [
     "offline": "online",
     "teamOnly": false,
     "gate": "authority"
-  },
+  }
+];
+
+const routes4: Route[] = [
   {
     "method": "POST",
     "path": "/v1/identity/reset_complete",
@@ -22154,10 +22176,7 @@ const routes3: Route[] = [
     "offline": "online",
     "teamOnly": true,
     "gate": "authority"
-  }
-];
-
-const routes4: Route[] = [
+  },
   {
     "method": "POST",
     "path": "/v1/identity/reset_preview",
@@ -27616,7 +27635,10 @@ const routes4: Route[] = [
     "offline": null,
     "teamOnly": false,
     "gate": null
-  },
+  }
+];
+
+const routes5: Route[] = [
   {
     "method": "POST",
     "path": "/v1/memory/layout/save",
@@ -27634,10 +27656,7 @@ const routes4: Route[] = [
     "offline": "queue",
     "teamOnly": false,
     "gate": null
-  }
-];
-
-const routes5: Route[] = [
+  },
   {
     "method": "POST",
     "path": "/v1/memory/learned",
@@ -33112,7 +33131,10 @@ const routes5: Route[] = [
     "offline": null,
     "teamOnly": false,
     "gate": "authority"
-  },
+  }
+];
+
+const routes6: Route[] = [
   {
     "method": "POST",
     "path": "/v1/projects/members/set",
@@ -33131,10 +33153,7 @@ const routes5: Route[] = [
     "offline": null,
     "teamOnly": false,
     "gate": "admit"
-  }
-];
-
-const routes6: Route[] = [
+  },
   {
     "method": "POST",
     "path": "/v1/projects/open_task_thread",
@@ -38670,7 +38689,10 @@ const routes6: Route[] = [
     "offline": null,
     "teamOnly": false,
     "gate": "deploy"
-  },
+  }
+];
+
+const routes7: Route[] = [
   {
     "method": "POST",
     "path": "/v1/sites/preview_rebuild",
@@ -38689,10 +38711,7 @@ const routes6: Route[] = [
     "offline": null,
     "teamOnly": true,
     "gate": null
-  }
-];
-
-const routes7: Route[] = [
+  },
   {
     "method": "POST",
     "path": "/v1/sites/preview_remove",
@@ -39173,6 +39192,24 @@ const routes7: Route[] = [
     "effects": "read",
     "permission": null,
     "level": "view",
+    "resource": {
+      "type": "space"
+    },
+    "idempotency": "natural",
+    "risk": "low",
+    "offline": null,
+    "teamOnly": false,
+    "gate": null
+  },
+  {
+    "method": "POST",
+    "path": "/v1/skills/key_sends",
+    "cap": "skills.key_sends",
+    "v": 1,
+    "module": "agents",
+    "effects": "read",
+    "permission": null,
+    "level": "member",
     "resource": {
       "type": "space"
     },
@@ -44155,7 +44192,10 @@ const routes7: Route[] = [
     "offline": null,
     "teamOnly": false,
     "gate": "authority"
-  },
+  }
+];
+
+const routes8: Route[] = [
   {
     "method": "POST",
     "path": "/v1/threads/agent/configure",
@@ -44193,10 +44233,7 @@ const routes7: Route[] = [
     "offline": "online",
     "teamOnly": false,
     "gate": "authority"
-  }
-];
-
-const routes8: Route[] = [
+  },
   {
     "method": "POST",
     "path": "/v1/threads/agent_settings/set",

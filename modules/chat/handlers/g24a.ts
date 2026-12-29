@@ -1,6 +1,8 @@
 // Thread reads and housekeeping (spec 2.5, 3.2; ARCH 6.1): get, list, close, reopen, rename, agents, members, work folder, plan mode, read cursor.
 //   The pipeline has already checked the capability level on the thread. Here a private chat (or Ask pane) also answers to its members, so another person gets "not found", never "not yours".
 //   The read cursor lives in chat_thread_read (one row per thread and person). Channels count unread messages from it through unreadOf.
+import { isMainChat } from "./agent-main.ts";
+import { owedCards } from "./owed.ts";
 import { refuseClosedWords } from "./card-check.ts";
 import { broughtBack } from "./channel-agent-out.ts";
 import {
@@ -288,7 +290,7 @@ export async function close(ctx: ChatCtx, input: { threadId: string; how?: Closi
   if (t.closedAt !== undefined) return out(ctx, t.id);
   if (t.kind === "channel") raise(ctx, "validation.bad_input", "A channel is archived, not closed.");
   // work that is done settles what it asked itself; a person closing a thread with a question open has not answered it
-  if (how === "person" && ctx.db.all("SELECT 1 AS x FROM chat_block WHERE thread = ? AND state = 'waiting'", t.id).length > 0) {
+  if (how === "person" && owedCards(ctx.db.all("SELECT data FROM chat_block WHERE thread = ? AND state = 'waiting'", t.id)).length > 0) {
     raise(ctx, "validation.bad_input", "Something in this chat still waits for an answer. Answer it first.");
   }
   markDone(ctx, t, how, input.result);
@@ -312,6 +314,7 @@ export async function update(ctx: ChatCtx, input: { threadId: string; title: str
   if (title.length > MAX_TITLE) raise(ctx, "validation.bad_input", `A name can be at most ${MAX_TITLE} characters.`);
   if (t.kind === "channel") raise(ctx, "validation.bad_input", "A channel keeps its own name.");
   if (title === t.title) return out(ctx, t.id);
+  if (isMainChat(ctx.db, t)) raise(ctx, "validation.precondition_failed", "This is your chat with this agent. It keeps the agent's name.");
   touch(ctx, t.id, "title = ?", title);
   markRenamed(ctx, t.id);
   ctx.emit("thread.updated", t.id, { threadId: t.id, fields: ["title"] });

@@ -3,6 +3,7 @@
 //   threads.promote          list a chain as a thread of its own and leave one quiet line in the parent
 //   threads.settle_replies   walk every chain, a dry run first: how many fold, how many are promoted, how many wait for another pass
 // The rule itself is lib/thread-fold.ts. Every one of these is for the Space itself (a migration and a rule), never for a person or an agent. Nothing is deleted: a fold can be undone from movedFrom.
+import { owedCards } from "./owed.ts";
 import { chainVerdict } from "../../../lib/thread-fold.ts";
 import type { ChainFacts, ChainReason } from "../../../lib/thread-fold.ts";
 import { isHostService } from "../../../lib/trust.ts";
@@ -67,7 +68,7 @@ export async function factsOf(ctx: ChatCtx, r: ThreadRec, p: ThreadRec): Promise
   }
   return {
     messages: count('SELECT COUNT(*) AS n FROM chat_message WHERE "thread" = ? AND deleted_at IS NULL', r.id),
-    openBlocks: count("SELECT COUNT(*) AS n FROM chat_block WHERE thread = ? AND state = 'waiting'", r.id),
+    openBlocks: owedCards(ctx.db.all("SELECT data FROM chat_block WHERE thread = ? AND state = 'waiting'", r.id)).length,
     openWaits,
     openTurns,
     // a task or a goal ties its own thread by scope; the other modules' links are listed as a gap in the ledger

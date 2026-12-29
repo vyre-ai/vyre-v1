@@ -519,6 +519,7 @@ export function stubs(ctx: CallCtx) {
       post: call("chat.post"),
       question: {
         ask: call("chat.question.ask"),
+        put_away: call("chat.question.put_away"),
         withdraw: call("chat.question.withdraw"),
       },
       react: call("chat.react"),
@@ -2937,6 +2938,7 @@ export function stubs(ctx: CallCtx) {
       grant: call("skills.grant"),
       grants: call("skills.grants"),
       history: call("skills.history"),
+      key_sends: call("skills.key_sends"),
       list: call("skills.list"),
       load: call("skills.load"),
       members: call("skills.members"),

@@ -19,7 +19,7 @@ Call a site backend with the session of this browser; non-GET calls pass the Gat
 | HTTP | POST /v1/computers/chrome/api |
 | MCP tool | chrome_api (computer) |
 | CLI | none |
-| Emits | none |
+| Emits | computer.started |
 
 ## Input
 

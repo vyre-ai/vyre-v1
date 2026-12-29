@@ -19,7 +19,7 @@ Wait a number of milliseconds
 | HTTP | POST /v1/computers/screen/wait |
 | MCP tool | screen_wait (computer) |
 | CLI | none |
-| Emits | none |
+| Emits | computer.started |
 
 ## Input
 

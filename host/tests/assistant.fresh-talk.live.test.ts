@@ -178,10 +178,11 @@ test("words from Home reach the model without the older talk, and the chat goes 
     await say("home", "The lease of Pat Quill ends in May", "Noted, the zebra lease.");
     const goesOn = await say("chat", "And the rent?", "The rent is due.");
     assert.match(goesOn, /Pat Quill/, "words in the chat go on in the talk");
-    // the chat has a name from the older talk, as after any first real request
+    // this is the main chat with the agent: it is named for the agent, so no name can carry the older talk into the new one
     const named = await call(d, token, "threads.update", { threadId, title: "Moving the zebra lease", idempotencyKey: "as-name" });
-    assert.equal(named.status, 200, JSON.stringify(named.data));
-    assert.match(await say("chat", "And who signs?", "You sign."), /Moving the zebra lease/, "the talk it was named for knows the name");
+    assert.equal(named.status, 422, JSON.stringify(named.data));
+    assert.match(JSON.stringify(named.data), /keeps the agent's name/);
+    assert.match(await say("chat", "And who signs?", "You sign."), /Pat Quill/, "the talk goes on after the refused name");
     const fresh = await say("home", "Write a birthday card", "A card with balloons.");
     assert.match(fresh, /birthday card/);
     assert.deepEqual(older(fresh), [], "nothing of the older talk is sent");

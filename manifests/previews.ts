@@ -58,7 +58,7 @@ export default defineManifest({
     }),
     read("previews.thumbnails", "Thumbnails for a grid of files in one call", {
       in: { fileIds: t.arr(id.file, { minItems: 1, maxItems: 200 }), size: t.opt(size) },
-      out: { items: t.arr(thumb) },
+      emits: ["preview.ready", "preview.failed"], out: { items: t.arr(thumb) },
       tool: "files",
       label: "filter",
     }),

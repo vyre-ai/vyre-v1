@@ -125,6 +125,59 @@ export function linksIn(text: string, max = 200): string[] {
   return [...out];
 }
 
+// What may go by itself under a lasting yes (TRUST-2.0 "Sending by itself"): plain words, and nothing else. Every way of hiding something in a send is not chased: a call that is not on this
+// list, a field that is not named for it, any formatting and anything that looks like an address asks. A yes given on a mail card never lets a call or a calendar invite go.
+const MAIL = ["mailboxId", "senderId", "to", "cc", "bcc", "subject", "text", "contactId", "idempotencyKey"];
+const PLAIN_FIELDS: Readonly<Record<string, readonly string[]>> = {
+  "mail.send": [...MAIL, "route", "sendAt", "holdFor", "unsubscribe"],
+  "mail.send_as": MAIL,
+  "chat.message_person": ["to", "body", "timing", "at", "urgent", "idempotencyKey"],
+  "chat.post": ["threadId", "body", "clientId", "idempotencyKey"],
+  "telephony.send_sms": ["numberId", "senderId", "to", "body", "contactId", "sendAt", "transactional", "idempotencyKey"],
+  "twilio.sms.send": ["numberId", "from", "to", "body", "idempotencyKey"],
+};
+/** The fields a person reads as words. Every other listed field is an id, a time or a switch. */
+const WORDS = new Set(["subject", "text", "body"]);
+const RECIPIENT_KEYS = new Set(["address", "name", "contactId"]);
+/** Letters that are not seen (also variation selectors, fillers, private and unassigned ones): a send that carries one asks. */
+const UNSEEN = /[\p{Default_Ignorable_Code_Point}\p{Cf}\p{Co}\p{Cn}\u0000-\u0008\u000B\u000C\u000E-\u001F\u2800]/u;
+/** The one unseen sign ordinary words carry: the single "show as a picture" mark after an emoji or a keycap. */
+const EMOJI_MARK = /(?<=\p{Extended_Pictographic})\uFE0F|(?<=[0-9#*])\uFE0F(?=\u20E3)/gu;
+/** Formatting that can say one thing and open another: a tag, a Markdown link or picture, an HTML entity, a backslash escape. */
+const FORMATTING = /<[a-z!\/?]|\]\s*[(\[:]|&#?[a-z0-9]+;|\\[!-\/:-@]/i;
+/** Anything a reader of the message might open: a scheme, "//host", a name with a dot ending (a mail address too), four numbers. */
+const OPENS = /[a-z][a-z0-9+.-]*:\/\/|\b(?:https?|mailto|tel|sms|data|ftp|file|javascript|geo|magnet|facetime|skype|zoommtg|msteams|slack|whatsapp|tg):\S|\/\/[\p{L}\p{M}\p{N}\p{S}]|[\p{L}\p{M}\p{N}\p{S}_-]\.(?:\p{L}[\p{L}\p{M}]|xn--)|\[[0-9a-f]{0,4}(?::[0-9a-f.]{0,15}){2,}[\]%]|\b\d{1,3}(?:\.\d{1,3}){3}\b/iu;
+
+function plainWords(v: unknown): boolean {
+  if (typeof v !== "string") return false;
+  // wide letters and the other full stops read as the plain ones
+  const s = v.normalize("NFKC").replaceAll("\u3002", ".");
+  return !UNSEEN.test(v.replace(EMOJI_MARK, "")) && !FORMATTING.test(s) && !OPENS.test(s);
+}
+
+/** The fields that say which address, number or way a send leaves from. */
+const SENDER_KEYS = ["mailboxId", "senderId", "numberId", "from", "route"] as const;
+/** What this call is sent as, in one spelling; "" when the input names none (a chat message goes as the agent). A lasting yes holds for the sender it was given for. */
+export function senderOf(input: unknown): string {
+  if (!isObj(input)) return "";
+  return [...new Set(SENDER_KEYS.map((k) => input[k]).filter((v) => typeof v === "string" && v !== ""))].sort().join("|");
+}
+
+/** Is this call only words a person reads, in fields we know? What cannot be told counts as no. */
+export function plainOnly(cap: string, input: unknown): boolean {
+  const fields = PLAIN_FIELDS[cap];
+  if (!fields || !isObj(input)) return false;
+  return Object.entries(input).every(([key, value]) => {
+    // an empty field carries nothing
+    if (value === undefined || value === null || value === "" || (Array.isArray(value) && value.length === 0)) return true;
+    if (!fields.includes(key)) return false;
+    if (WORDS.has(key)) return plainWords(value);
+    // who it goes to is matched against the rule by itself; a name beside an address is shown to the reader, so it is words
+    if (Array.isArray(value)) return value.every((r) => isObj(r) && Object.keys(r).every((k) => RECIPIENT_KEYS.has(k)) && (r["name"] === undefined || plainWords(r["name"])));
+    return typeof value !== "object";
+  });
+}
+
 /** A link for a log line: never its query string, which is where a request carries data. */
 export function logLink(raw: string): string {
   try {

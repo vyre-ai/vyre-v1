@@ -30,7 +30,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
   const onClick = (e: Event): void => {
     const t = e.target as HTMLElement;
     const row = t.closest<HTMLElement>(".dm-r");
-    if (row) return ctx.onOpen({ kind: "item", id: row.dataset["id"] ?? "" });
+    if (row) return void ctx.onOpen({ kind: "item", id: row.dataset["id"] ?? "" });
     if (t.closest(".dm-pick"))
       return void ctx.pickFile({ accept: ".txt" }).then(
         (files) => files && ctx.onAction({ type: "picked", names: files.map((f) => f.name) }),

@@ -2,6 +2,8 @@
 // the hold lists, and the two things the module does on its own: recover() after a crash and rejectAllOf() when a person leaves.
 // gate.park is called by the invoke pipeline with the payload hash it computed; the Gate stores it with the decision id, writes both onto the task as reserved working notes
 // (tasks.working_notes.set decision_id and payload_hash, once each) and sets two timers: gate.expire at the timeout and one approval.backstop notification at the backstop hour.
+import { keySends, keySendWords, SENDS_SHOWN, type KeySend } from "../../../lib/skill-key-sends.ts";
+import { offerAfter } from "./offer.ts";
 import { ownNameOf } from "./hold-own.ts";
 import { NAMES_ITS_SITE } from "../../../lib/site-live-words.ts";
 import { theirsAlone } from "./theirs.ts";
@@ -159,6 +161,26 @@ async function routineChatOf(ctx: GateCtx, input: unknown): Promise<string | und
   }
 }
 
+/** The saved keys a call would give a skill, and where each would go. A new skill brings its files with it; for keys picked on a skill already there, the address is in the files the server has. */
+async function skillSends(ctx: GateCtx, cap: string, input: unknown): Promise<KeySend[]> {
+  const i = (input ?? {}) as { skillId?: unknown; setup?: Record<string, string>; files?: unknown };
+  if (cap === "skills.save" || cap === "skills.add" || cap === "skills.mine.add") return keySends((i.files ?? {}) as Record<string, string>, {});
+  if (cap !== "skills.mine.set" || typeof i.skillId !== "string" || !i.setup) return [];
+  try {
+    const r = (await ctx.call?.("skills.key_sends", { skillId: i.skillId, setup: i.setup })) as { sends?: KeySend[] } | null;
+    return r?.sends ?? [];
+  } catch {
+    return []; // the plain words stand
+  }
+}
+/** An agent's pick of keys as it is held. A read that fails makes no card. */
+async function pinnedPick(ctx: GateCtx, cap: string, input: unknown): Promise<{ input: Record<string, unknown>; sends: KeySend[] } | null> {
+  const i = (input ?? {}) as { skillId?: unknown; setup?: Record<string, string> };
+  if (cap !== "skills.mine.set" || typeof i.skillId !== "string" || !i.setup || !ctx.call) return null;
+  const r = (await ctx.call("skills.key_sends", { skillId: i.skillId, setup: i.setup })) as { sends: KeySend[]; mark?: string };
+  return { input: { ...i, filesMark: r.mark ?? "" }, sends: r.sends };
+}
+
 /** The names the hold's sentence needs, read as the Space: the person a message goes to (by id or by the handle the agent was given) and the file a share names. A name that cannot be read leaves a plain word. */
 export async function holdNamesOf(ctx: GateCtx, cap: string, input: unknown, asked?: string): Promise<HoldNames> {
   const out: HoldNames = {};
@@ -194,6 +216,8 @@ export async function holdNamesOf(ctx: GateCtx, cap: string, input: unknown, ask
     const n = await nameOf(ctx, { kind: "agent", id: erased }, "");
     if (n) out.erase = n;
   }
+  const sends = await skillSends(ctx, cap, input);
+  if (sends.length > 0) out.sends = sends;
   const o = outwardOf(cap, input);
   // every file a mail carries, by its name
   const carried = (input as { attachments?: unknown } | null)?.attachments;
@@ -368,6 +392,13 @@ export async function park(ctx: GateCtx, input: In): Promise<unknown> {
   // never held as it came: the card would then show other words than the ones Vyre writes out
   if (written && !writtenHash) raise(ctx, "internal.unavailable", "Approvals are not available right now.", { service: "payload_hash" });
   if (written) input = { ...input, input: written, payloadHash: writtenHash as string };
+  // a pick of keys is held with the mark of the skill its card is read from, and the card says what that same read found
+  const pick = await pinnedPick(ctx, input.capName, input.input);
+  if (pick) {
+    const hash = rehash(input.capName, input.capVersion, pick.input, input.principal as PrincipalRef, input.actingFor);
+    if (!hash) raise(ctx, "internal.unavailable", "Approvals are not available right now.", { service: "payload_hash" });
+    input = { ...input, input: pick.input, payloadHash: hash };
+  }
   if (!ctx.call) raise(ctx, "internal.unavailable", "Approvals are not available right now.", { service: "call" });
   const principal = input.principal as PrincipalRef;
   const a = actOf(input.act);
@@ -440,6 +471,11 @@ export async function park(ctx: GateCtx, input: In): Promise<unknown> {
       : ask && input.capName === "settings.set"
         ? await holdNamesOf(ctx, input.capName, input.input, principal.id)
         : {};
+  if (pick && pick.sends.length > 0) {
+    if ((keySendWords(pick.sends) ?? "").length > SENDS_SHOWN)
+      raise(ctx, "validation.precondition_failed", "That would send keys to more addresses than one approval can show, so nobody was asked. Pick the keys for one tool server at a time.", { reason: "too_many_addresses" });
+    names.sends = pick.sends;
+  }
   // the number the press is checked against is the number the card says
   if (tableStands?.empties) names.empties = tableStands.empties;
   const routineAgent = (input.input as { agentId?: unknown } | null)?.agentId;
@@ -485,7 +521,7 @@ export async function park(ctx: GateCtx, input: In): Promise<unknown> {
   const sentence = rest
     ? cut(`${agentSays || "An agent"} wants to delete the rest in this job. ${await soFar(ctx, rest)}`, 160)
     : agentSays
-    ? cut(holdSentence(agentSays, told.capName, told.input, names), routine ? 600 : names.tables ? 1000 : told.capName === "members.invites.create" ? 240 : 120 - whenSaid.length) + whenSaid
+    ? cut(holdSentence(agentSays, told.capName, told.input, names), routine ? 600 : names.sends ? SENDS_SHOWN + 200 : names.tables ? 1000 : told.capName === "members.invites.create" ? 240 : 120 - whenSaid.length) + whenSaid
     : ask && names.setting
     ? cut(holdSentence(agentName, told.capName, told.input, names), 160 - whenSaid.length) + whenSaid
     : names.site || names.raise || names.budget
@@ -698,7 +734,8 @@ export async function holdsChat(ctx: GateCtx, input: In): Promise<unknown> {
 export async function holdsGet(ctx: GateCtx, input: In): Promise<unknown> {
   const h = getHold(ctx, input.holdId);
   if (h.taskId === "" || !mayHandle(ctx, h)) raise(ctx, "permission.not_found", "That hold is not available.");
-  return { hold: holdOut(h) };
+  const offer = offerAfter(ctx, h);
+  return { hold: holdOut(h), ...(offer ? { offer } : {}) };
 }
 
 // ---- rules ----

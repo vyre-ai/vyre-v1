@@ -519,6 +519,7 @@ export function createClient(transport: Transport) {
       post: call("chat.post", 1),
       question: {
         ask: call("chat.question.ask", 1),
+        put_away: call("chat.question.put_away", 1),
         withdraw: call("chat.question.withdraw", 1),
       },
       react: call("chat.react", 1),
@@ -2937,6 +2938,7 @@ export function createClient(transport: Transport) {
       grant: call("skills.grant", 1),
       grants: call("skills.grants", 1),
       history: call("skills.history", 1),
+      key_sends: call("skills.key_sends", 1),
       list: call("skills.list", 1),
       load: call("skills.load", 1),
       members: call("skills.members", 1),

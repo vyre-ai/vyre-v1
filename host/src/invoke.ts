@@ -43,7 +43,7 @@ import { ANSWERED, CHECKED, GUEST_ANSWERED } from "./gateway/words-answered.ts";
 import { handsOn } from "./gateway/handed-on.ts";
 import type { HandedOn } from "./gateway/handed-on.ts";
 import { ONLY_ITS_OWNER_OPENS } from "../../lib/site-live-words.ts";
-import { accessGate, changesWhoOpens, letIn, liveAct, liveForOthers, putsLive } from "./gateway/gives-access.ts";
+import { accessGate, changesWhoOpens, letIn, liveAct, liveForOthers, pageForOne, putsLive } from "./gateway/gives-access.ts";
 import type { TaskShared, WordsVerdict } from "./gateway/task-shared.ts";
 import type { PageFilesGuard } from "./daemon/page-files-guard.ts";
 import { asksForItself, asksOwnSetting } from "./daemon/own-settings.ts";
@@ -474,6 +474,8 @@ export interface InvokeDeps {
   siteAccess?: (id: string) => string | undefined;
   /** May anybody but this person open the site now? */
   siteOpenToOthers?: (id: string, person: string | undefined) => boolean;
+  /** May nobody but this person, and the agent asking, open this page, or this folder of a page? A file shared on its own, or anything not known, is not theirs alone. */
+  theirsAlone?: (id: string, person: string, agentId: string) => boolean;
   /** The people a name or a handle can stand for. */
   meant?: (words: string) => readonly string[];
   /** what the agent of a call has read so far: a yes covers these, and a later one asks again */
@@ -1705,8 +1707,10 @@ export function createInvoke(deps: InvokeDeps): Invoke {
         let facts: { keys: readonly string[]; words: readonly string[] } = { keys: [], words: [] };
         // a page that is not there yet is made for its person alone: the facts are asked about when it is shared
         const newPage = c.name === "sites.artifact_publish" && on?.length === 0;
-        const compared = !newPage && (wrote.words || from !== undefined) ? { input, factsOnly, ...(from === undefined ? {} : { from }), ...(inChat === undefined ? {} : { inChat }), ...(checkedIn === undefined ? {} : { checkedIn }), ...(factsOnly && ANSWERED.has(c.name) ? { checkedBy: c.name } : {}), counted: (keys: readonly string[], words: readonly string[]) => void (facts = { keys, words }) } : {};
-        let verdict = asking ? await deps.carriedWordsShut(forPerson, { ...why, closed: why.closed && !factsOnly, ...compared, land, seen: [...seen, ...onlyFromLook(seed.lookedFirst, c.name, input), ...backIntoGoal(c.name, input, (goal) => deps.onlyOpened?.(forPerson, goal) ?? []), ...backInto(c.name, input, deps.shapes, deps.savedAutomation)], ...(c.name === "forum.post" || c.name === "forum.reply" || (factsOnly && c.name.startsWith("memory.")) ? { post: { cap: c.name, input, ...(widerPost === null ? {} : { readers: widerPost.readers }) } } : {}) }) : "open";
+        // a page only its person can open shows nobody anything new, so what was read is judged by who reads this chat, where its card and title are posted. It is judged again when the page is shared.
+        const forOne = seed.thread !== undefined && person !== undefined && pageForOne(c.name, input, on, (id) => deps.theirsAlone?.(id, person, seed.principal.id) === true);
+        const compared = !newPage && !forOne && (wrote.words || from !== undefined) ? { input, factsOnly, ...(from === undefined ? {} : { from }), ...(inChat === undefined ? {} : { inChat }), ...(checkedIn === undefined ? {} : { checkedIn }), ...(factsOnly && ANSWERED.has(c.name) ? { checkedBy: c.name } : {}), counted: (keys: readonly string[], words: readonly string[]) => void (facts = { keys, words }) } : {};
+        let verdict = asking ? await deps.carriedWordsShut(forPerson, { ...why, closed: why.closed && !factsOnly, ...compared, ...(forOne && seed.thread !== undefined ? { inChat: seed.thread } : {}), land, seen: [...seen, ...onlyFromLook(seed.lookedFirst, c.name, input), ...backIntoGoal(c.name, input, (goal) => deps.onlyOpened?.(forPerson, goal) ?? []), ...backInto(c.name, input, deps.shapes, deps.savedAutomation)], ...(c.name === "forum.post" || c.name === "forum.reply" || (factsOnly && c.name.startsWith("memory.")) ? { post: { cap: c.name, input, ...(widerPost === null ? {} : { readers: widerPost.readers }) } } : {}) }) : "open";
         // what the person ordered themselves is their yes, in every mode: the Gate still judges the send
         if (verdict === "ask" && (await deps.gate?.said?.(c, input, { ...forPerson, trace })) === true) verdict = "open";
         if (verdict !== "open") {

@@ -19,7 +19,7 @@ Release a held payment in your own Chrome: the person approves it first (Gate, t
 | HTTP | POST /v1/computers/chrome/send_pay |
 | MCP tool | chrome_send_pay (computer, deferred) |
 | CLI | none |
-| Emits | none |
+| Emits | computer.started |
 
 ## Input
 

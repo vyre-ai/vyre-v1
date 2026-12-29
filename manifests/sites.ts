@@ -807,9 +807,9 @@ export default defineManifest({
     ),
     write(
       "sites.chat_viewing",
-      "The app says a chat is open (every 30 s). An artifact an agent publishes opens in the person's app only while it does",
+      "The app says a chat is open (every 30 s), and what it opened for an agent",
       {
-        in: { threadId: id.thread },
+        in: { threadId: id.thread, opened: t.opt(t.str()) },
         out: { ok: t.bool() },
         on: ["thread", "/threadId"],
         level: "view",

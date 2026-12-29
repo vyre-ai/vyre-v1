@@ -2,7 +2,9 @@
 // was installed, maps the parts (skills to skills.add, commands to / commands, sub-agents to agent templates, MCP servers and hooks to the specs the engine runs in the sandbox), and keeps the
 // allowlist. Nothing here runs plugin code: the only things done with a plugin are reading its files and handing the engine a description of what to start.
 // A marketplace or plugin is fetched through the host seam (git over https, or a folder on this server); that code is the host's, so this module never touches the network or the disk.
-import { keyNotAimable } from "../../../lib/key-aim.ts";
+import { approvedBefore, keyNotAimable, keysMayChange, standing, writtenBy, typedNotPicked } from "../../../lib/key-aim.ts";
+import type { Written } from "../../../lib/key-aim.ts";
+import type { KeyHold } from "./skill-scopes.ts";
 import { expandVars, inside, parseMarketplace, readPlugin } from "../../../lib/plugin-format.ts";
 import type { MarketplaceEntry, PluginContents } from "../../../lib/plugin-format.ts";
 import { parseSkill, withSkillName } from "../../../lib/skill-md.ts";
@@ -139,6 +141,8 @@ interface Plug {
   contents: PluginContents;
   files: Record<string, string>;
   config: Record<string, string>;
+  written: Written;
+  author: string;
   enabled: boolean;
   at: number;
 }
@@ -163,6 +167,8 @@ const plugOf = (r: Row): Plug => ({
   }),
   files: parse<Record<string, string>>(r["files_json"], {}),
   config: parse<Record<string, string>>(r["config_json"], {}),
+  written: parse<Written>(r["writer_keys_json"], {}),
+  author: str(r["author"]),
   enabled: Number(r["enabled"]) === 1,
   at: Number(r["at"]),
 });
@@ -632,7 +638,7 @@ export async function install(
     throw e;
   }
   ctx.db.run(
-    "INSERT INTO agents_plugins (id, name, marketplace_id, marketplace, scope, agent_id, version, description, contents_json, files_json, config_json, enabled, author, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)",
+    "INSERT INTO agents_plugins (id, name, marketplace_id, marketplace, scope, agent_id, version, description, contents_json, files_json, config_json, enabled, author, at, writer_keys_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)",
     id,
     entry.name,
     m.id,
@@ -646,6 +652,8 @@ export async function install(
     JSON.stringify(config),
     by(ctx),
     now,
+    // only what the installer typed approves a key: a name written inside the plugin's own files does not
+    JSON.stringify(await writtenBy(ctx.call, config, files, { before: [], input: Object.values(config) })),
   );
   ctx.emit("plugin.installed", id, {
     pluginId: id,
@@ -733,7 +741,14 @@ export async function configSet(
   const p = plugBy(ctx, input.pluginId);
   const next = { ...p.config, ...checkConfig(ctx, p.contents, input.config) };
   for (const k of Object.keys(next)) if (next[k] === "") delete next[k];
-  ctx.db.run("UPDATE agents_plugins SET config_json = ? WHERE id = ?", JSON.stringify(next), p.id);
+  const before = approvedBefore(p.written, p.config, p.files, by(ctx) === p.author);
+  const written = await writtenBy(ctx.call, next, p.files, { before, input: Object.values(input.config) });
+  ctx.db.run(
+    "UPDATE agents_plugins SET config_json = ?, writer_keys_json = ? WHERE id = ?",
+    JSON.stringify(next),
+    JSON.stringify(written),
+    p.id,
+  );
   ctx.emit("plugin.changed", p.id, { pluginId: p.id, name: p.name, by: by(ctx) });
   return { plugin: plugOut(plugBy(ctx, p.id)) };
 }
@@ -916,9 +931,25 @@ export interface McpSpecOut {
   connectionId?: string;
 }
 
+const sentBy = (s: {
+  url?: string;
+  command?: string;
+  args?: readonly string[];
+  headers?: Readonly<Record<string, string>>;
+  env?: Readonly<Record<string, string>>;
+}): string[] => [
+  s.url ?? "",
+  s.command ?? "",
+  ...(s.args ?? []),
+  ...Object.values(s.headers ?? {}),
+  ...Object.values(s.env ?? {}),
+];
+
 export async function mcpServers(ctx: AgentsCtx, input: { agentId?: string }) {
   ensure(ctx.db);
   const out: McpSpecOut[] = [];
+  // who wrote each address, and the keys approved for it. No author: written for everyone, so nobody is its writer
+  const held = new Map<object, KeyHold>();
   for (const p of applicable(ctx, input.agentId)) {
     for (const m of p.contents.mcpServers) {
       const needs = new Set<string>();
@@ -944,6 +975,10 @@ export async function mcpServers(ctx: AgentsCtx, input: { agentId?: string }) {
         ...(m.url ? { url: f(m.url) } : {}),
       });
       out[out.length - 1]!.needs = [...needs];
+      held.set(
+        out[out.length - 1]!,
+        holdOf(p, [...Object.values(m.env), ...Object.values(m.headers), ...m.args, m.url ?? "", m.command ?? ""]),
+      );
     }
   }
   // a Mine connection is its owner's alone (their chats, their agents' turns for them); a Space one reaches everyone or the groups it is shared with; on one name, the nearest wins
@@ -953,7 +988,6 @@ export async function mcpServers(ctx: AgentsCtx, input: { agentId?: string }) {
     (a, b) => rank(str(a["scope"])) - rank(str(b["scope"])),
   );
   const taken = new Set<string>();
-  const mine = new Set<string>();
   const groups = await groupsOfAsker(ctx, rows);
   for (const r of rows) {
     const scope = str(r["scope"]),
@@ -963,7 +997,6 @@ export async function mcpServers(ctx: AgentsCtx, input: { agentId?: string }) {
     if (scope === "space" && !sharedWith(shareOf(r), groups)) continue;
     if (taken.has(str(r["name"]))) continue;
     taken.add(str(r["name"]));
-    if (scope === "mine") mine.add(str(r["id"]));
     out.push({
       key: str(r["name"]),
       name: str(r["name"]),
@@ -979,39 +1012,67 @@ export async function mcpServers(ctx: AgentsCtx, input: { agentId?: string }) {
       ...(str(r["hub"] ?? "") !== "" ? { hub: str(r["hub"]) } : {}),
       ...(str(r["auth"] ?? "") === "oauth" ? { oauth: true } : {}),
     });
+    const keys = parse<string[]>(r["writer_keys_json"], []);
+    held.set(out[out.length - 1]!, { author: str(r["author"]), keys, changed: false });
   }
   // the servers a skill brings: from the asker's own and added skills and the Space's, with the Vault handles set up for them
-  out.push(...skillServers(ctx, input.agentId));
-  // an address the asker chose (their own connection, their own or an added skill) gets a key only where they may send it; asked at every use, so a key made or shared later is covered
+  out.push(...skillServers(ctx, input.agentId, held));
+  // a key goes to an address only where the person who wrote that address may send it; asked at every use, so a key made or shared later is covered
   for (const s of out) {
-    const chosen =
-      s.from === "connection" ? mine.has(s.connectionId!) : s.key.startsWith("skill:") && !s.pluginId!.startsWith("skl_");
-    if (!chosen || !s.url) continue;
-    const stuck = await keyNotAimable(
-      ctx.call,
-      [s.url, ...Object.values(s.headers), ...Object.values(s.env)],
-      s.url,
-    );
+    const w = held.get(s)!;
+    // somebody else wrote it, or it was rewritten since: only what was approved goes
+    const others = w.author !== asker || w.changed;
+    if (w.unpicked?.length) {
+      const typed = await keyNotAimable(ctx.call, w.unpicked, s.url ?? "", [], []);
+      if (typed !== null) {
+        s.needs = [...s.needs, `permission to send ${typed} to this address`];
+        continue;
+      }
+    }
+    // your own program on this server may be given any key you may use
+    if (!s.url && !others) continue;
+    const stuck = await keyNotAimable(ctx.call, sentBy(s), s.url ?? "", [], others ? w.keys : undefined);
     if (stuck !== null) s.needs = [...s.needs, `permission to send ${stuck} to this address`];
   }
   return { servers: out };
 }
 
+/** Nobody wrote a plugin's setup for themselves, except one saved by an older version: that stays its installer's. */
+const holdOf = (p: Plug, typed: readonly string[]): KeyHold => ({
+  author: p.written.sum ? null : p.author,
+  ...standing(p.written, p.config, p.files),
+  ...(p.written.sum ? {} : { unpicked: typedNotPicked(typed, p.config) }),
+});
+
 export async function hooksList(ctx: AgentsCtx, input: { agentId?: string }) {
   ensure(ctx.db);
-  return {
-    hooks: applicable(ctx, input.agentId).flatMap((p) =>
-      p.contents.hooks.map((h) => ({
+  const asker = askerOf(ctx);
+  const hooks = [];
+  for (const p of applicable(ctx, input.agentId)) {
+    const w = holdOf(
+      p,
+      p.contents.hooks.flatMap((h) => [h.command, ...h.args]),
+    );
+    const others = w.author !== asker || w.changed;
+    for (const h of p.contents.hooks) {
+      const command = fill(h.command, p).text;
+      const args = h.args.map((a) => fill(a, p).text);
+      // a program can send a key anywhere, so there is no address to approve: one held back does not run
+      if (others && (await keyNotAimable(ctx.call, [command, ...args], "", [], w.keys)) !== null) continue;
+      const typed = typedNotPicked([h.command, ...h.args], p.config);
+      if (w.unpicked && typed.length > 0 && (await keyNotAimable(ctx.call, typed, "", [], [])) !== null) continue;
+      hooks.push({
         pluginId: p.id,
         plugin: p.name,
         event: h.event,
         matcher: h.matcher,
-        command: fill(h.command, p).text,
-        args: h.args.map((a) => fill(a, p).text),
+        command,
+        args,
         ...(h.timeoutSec ? { timeoutSec: h.timeoutSec } : {}),
-      })),
-    ),
-  };
+      });
+    }
+  }
+  return { hooks };
 }
 
 /** The files of a plugin, for the sandbox to be given. Plugin text, no secret: an option that is a secret is only ever a Vault handle. */
@@ -1185,10 +1246,21 @@ export async function addConnection(ctx: AgentsCtx, input: ConnectionIn) {
     ).length > 0
   )
     raise(ctx, "validation.duplicate", `A connection called ${name} already exists here.`);
+  // a connection others use: its writer may not aim a key they can only use, and which keys they could change is kept for the others
+  if (input.scope !== "mine") {
+    const stuck = await keyNotAimable(ctx.call, sentBy(input), input.url ?? "");
+    if (stuck !== null)
+      raise(
+        ctx,
+        "permission.no_grant",
+        `You may use ${stuck}, but only someone who can change it can choose where it is sent.`,
+      );
+  }
+  const writerKeys = input.scope === "mine" ? [] : await keysMayChange(ctx.call, sentBy(input));
   const now = ctx.now();
   const id = mintId("mcs", now);
   ctx.db.run(
-    "INSERT INTO agents_mcp_connections (id, name, scope, agent_id, transport, url, command, args_json, env_json, headers_json, enabled, author, at, hub, auth, owner, share_json, source, source_ref, title) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    "INSERT INTO agents_mcp_connections (id, name, scope, agent_id, transport, url, command, args_json, env_json, headers_json, enabled, author, at, hub, auth, owner, share_json, source, source_ref, title, writer_keys_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     id,
     name,
     input.scope,
@@ -1208,6 +1280,7 @@ export async function addConnection(ctx: AgentsCtx, input: ConnectionIn) {
     input.source ?? (hub ? "hub" : "hand"),
     (input.sourceRef ?? "").slice(0, 200),
     (input.title ?? "").trim().slice(0, 80),
+    JSON.stringify(writerKeys),
   );
   ctx.emit("plugin.connection_added", id, {
     connectionId: id,

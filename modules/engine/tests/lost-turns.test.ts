@@ -5,6 +5,7 @@ import { turnEnqueue, turnStart, turnsRunning } from "../handlers/extra/turns.ts
 import { asServer, assertEventsConform, harness } from "../fixtures/harness.ts";
 import { bindEngine, ensure, sqlWaits } from "../projections.ts";
 import { gateResumeConsumers } from "../handlers/gate-resume.ts";
+import { takeHeldNotes } from "../held-notes.ts";
 import { closeLostTurns, LOOK_AGAIN_MS } from "../lost-turns.ts";
 import { extraHandlers as H } from "../handlers/extra/index.ts";
 
@@ -237,4 +238,12 @@ test("an answer that comes while the engine is not up yet is kept, and the turn 
   w.clock.t += LOOK_AGAIN_MS;
   assert.equal(w.sweep(), 1);
   assert.equal(w.state(id), "completed");
+});
+
+test("a question card a person put away leaves a note for the agent's next turn and queues nothing", async () => {
+  const w = world();
+  const queued = (): number => w.h.db.all("SELECT qseq FROM engine_thread_queue").length;
+  await gateResumeConsumers["engine.question_release"].run(w.h.ctx as never, { name: "block.withdrawn", payload: { threadId: "thr_away", blockId: "blk_away", agentId: "agt_a", note: "A person put away what you asked here." } });
+  assert.equal(queued(), 0, "nothing wakes the agent");
+  assert.ok(takeHeldNotes("thr_away", "agt_a").join(" ").includes("put away what you asked"));
 });

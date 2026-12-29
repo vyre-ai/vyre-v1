@@ -76,8 +76,8 @@ function avatar(w: Who, p: Post, size: number): string {
   if (p.by.kind === "agent") {
     const face = `<span class="v2-faces" style="width:${size}px;height:${size}px">${faceSvg(p.by.id, size, "idle")}</span>`;
     const by = w.names.get(p.by.id);
-    // a face opens what this agent did; one who left, or whose page is not open to this person, has a face only
-    return by?.kind === "agent" && w.pages.has(by.id) ? `<button data-a="face" data-k="${esc(p.postId)}" aria-label="What ${esc(by.name)} did" title="What ${esc(by.name)} did">${face}</button>` : face;
+    // a face opens your chat with this agent; one who left, or whose page is not open to this person, has a face only
+    return by?.kind === "agent" && w.pages.has(by.id) ? `<button data-a="face" data-k="${esc(p.postId)}" aria-label="Chat with ${esc(by.name)}" title="Chat with ${esc(by.name)}">${face}</button>` : face;
   }
   return personHtml(personOf(p.by.id, nameOf(w, p.by.id)), size);
 }

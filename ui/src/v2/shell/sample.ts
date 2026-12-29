@@ -101,6 +101,11 @@ export const sample: SampleSet = {
     const rows = (await createSampleData().data.get("room.threads", { project })) as Array<{ id: string; name: string; status: string; faces: string[] }>;
     return rows.filter((t) => t.status !== "done").map((t): ChatRow => ({ id: t.id, title: t.name, at: 0, agents: t.faces, people: [], projectId: project }));
   },
+  "shell.agent_threads": (i, h) => {
+    const agent = String((i as { agentId: string }).agentId);
+    const mine = st(h).own ? [] : sampleChats().filter((c) => c.projectId === undefined && c.agents.includes(agent));
+    return { main: mine[0]?.id, threads: mine.map((c) => ({ id: c.id, title: c.title, state: "open" as const })) };
+  },
   "shell.old_chats": [],
   "shell.search_old": [],
   "shell.people": { per_s: "Sam Ortiz" },

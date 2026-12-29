@@ -109,6 +109,7 @@ export const handlers: Handlers<HandlerCtx> = {
   "skills.grant": async (ctx) => { throw new VyreErr(notImplemented("skills.grant", ctx.trace)); },
   "skills.grants": async (ctx) => { throw new VyreErr(notImplemented("skills.grants", ctx.trace)); },
   "skills.history": async (ctx) => { throw new VyreErr(notImplemented("skills.history", ctx.trace)); },
+  "skills.key_sends": async (ctx) => { throw new VyreErr(notImplemented("skills.key_sends", ctx.trace)); },
   "skills.list": async (ctx) => { throw new VyreErr(notImplemented("skills.list", ctx.trace)); },
   "skills.load": async (ctx) => { throw new VyreErr(notImplemented("skills.load", ctx.trace)); },
   "skills.members": async (ctx) => { throw new VyreErr(notImplemented("skills.members", ctx.trace)); },

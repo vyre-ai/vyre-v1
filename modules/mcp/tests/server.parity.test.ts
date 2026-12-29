@@ -146,6 +146,8 @@ test("agent-optout is exactly the automation plumbing and the provider check, an
     "sessions.learn", // what a person's old chats say about them is asked for by that person only
     "sessions.old_work", // the same answer, for their Home
     "sessions.settle_work", // and which of it they have dealt with is theirs to say
+    // the key and address an approval names when an agent picks a key for a skill: the server only
+    "skills.key_sends",
     "talk.connect",
     "talk.disconnect",
     "talk.read_aloud",

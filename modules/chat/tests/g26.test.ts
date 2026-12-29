@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { g26Handlers, sealedThread } from "../handlers/g26.ts";
 import { handlers } from "../handlers/index.ts";
 import { markRead } from "../handlers/g24a.ts";
-import { forgetViewing, noteViewing } from "../../../lib/chat-viewing.ts";
+import { forgetViewing, noteOpened, noteViewing, setOpenWait } from "../../../lib/chat-viewing.ts";
 import { ensurePrivate } from "../handlers/private.ts";
 import { DANA, INTAKE, MAYA, assertEventsConform, codeOf, contractErrors, harness } from "../fixtures/harness.ts";
 import type { Harness } from "../fixtures/harness.ts";
@@ -80,7 +80,10 @@ test("chat.open_tab opens when the setting is on and a device is online; the per
   const a = harness({ calls: base });
   const ta = await chatWith(a);
   noteViewing(DANA, ta, a.ctx.now());
-  const ok = await h["chat.open_tab"]!(a.agent(INTAKE, DANA), { threadId: ta, targetType: "file", targetId: "fil_1" });
+  const asked = h["chat.open_tab"]!(a.agent(INTAKE, DANA), { threadId: ta, targetType: "file", targetId: "fil_1" });
+  await new Promise((r) => setImmediate(r));
+  noteOpened(DANA, "fil_1");
+  const ok = await asked;
   assert.deepEqual(contractErrors("chat.open_tab", "out", ok), []);
   assert.equal(ok.opened, true);
   assert.equal(a.named("tab.opened").length, 1);
@@ -112,8 +115,11 @@ test("chat.open_tab opens when the setting is on and a device is online; the per
   const unreadable = harness({ calls: {} });
   const td = await chatWith(unreadable);
   noteViewing(DANA, td, unreadable.ctx.now());
+  const late = h["chat.open_tab"]!(unreadable.agent(INTAKE, DANA), { threadId: td, targetType: "file", targetId: "fil_1" });
+  await new Promise((r) => setImmediate(r));
+  noteOpened(DANA, "fil_1");
   assert.equal(
-    (await h["chat.open_tab"]!(unreadable.agent(INTAKE, DANA), { threadId: td, targetType: "file", targetId: "fil_1" }))
+    (await late)
       .opened,
     true,
     "settings and devices that cannot be read do not turn a tab away",
@@ -167,12 +173,28 @@ test("chat.open_tab says opened only when the person has that chat on screen; ot
   noteViewing(MAYA, t, hn.ctx.now());
   assert.equal((await open("file")).opened, false, "another person's screen is not theirs");
   noteViewing(DANA, t, hn.ctx.now());
-  assert.deepEqual(await open("file"), { opened: true });
+  setOpenWait(1);
+  assert.deepEqual(await open("file"), { opened: false, reason: "not_on_screen" }, "a screen that never says it opened it did not open it");
+  setOpenWait();
+  const asked = open("file");
+  await new Promise((r) => setImmediate(r));
+  noteOpened(MAYA, "fil_1");
+  noteOpened(DANA, "fil_1");
+  assert.deepEqual(await asked, { opened: true });
   const lines = hn.named("tab.opened").length;
   const no = await open("terminal");
   assert.deepEqual(no, { opened: false, reason: "unknown_kind" });
   assert.deepEqual(contractErrors("chat.open_tab", "out", no), []);
   assert.equal(hn.named("tab.opened").length, lines);
+  forgetViewing();
+});
+
+test("chat.open_tab of chat 'main' takes the person out of a thread, to the chat it hangs from", async () => {
+  forgetViewing();
+  const hn = harness({ calls: { "devices.mine": () => ({ devices: [{ id: "dev_1", lastSeenAt: NOW }] }) } });
+  const t = await chatWith(hn);
+  await h["chat.open_tab"]!(hn.agent(INTAKE, DANA), { threadId: t, targetType: "chat", targetId: "main" });
+  assert.equal(hn.named("tab.opened")[0]!.payload["targetId"], t);
   forgetViewing();
 });
 

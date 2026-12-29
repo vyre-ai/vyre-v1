@@ -1,6 +1,6 @@
 // chat module entry (lane L2). The host loads the generated stubs while host/modules.json says `status: 'stub'` and this file once it says `live` (ruling 25).
 import { dropOthersPicks, setModelHistory } from "./handlers/others-picks.ts";
-import { renameMains } from "./handlers/agent-main.ts";
+import { nameMains, renameMains } from "./handlers/agent-main.ts";
 import { freshStartChat, freshStartChatsLeft, freshStartClearChats } from "./handlers/fresh-start.ts";
 import { chatHeld } from "./handlers/holds.ts";
 import { wasOpen } from "./handlers/purge.ts";
@@ -74,6 +74,8 @@ export const periodic = {
       closePlaceholderQuestions(ctx);
     },
   },
+  /** Main chats an earlier version named for a topic take their agent's name. It changes nothing once they have. */
+  "chat.main_names": { everyMs: 86_400_000, immediate: true, run: (ctx: ChatCtx) => nameMains(ctx) },
   /** Once, on update: an AI account a colleague picked for somebody else's own agent no longer pays. */
   "chat.others_picks": { everyMs: 86_400_000, immediate: true, run: (ctx: ChatCtx) => dropOthersPicks(ctx) },
   /** Once, on update: a chat owner whom a task took out of their own chat is back in it. */

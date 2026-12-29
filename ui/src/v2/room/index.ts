@@ -1,4 +1,5 @@
 // The conversation surface: the head, the messages, the composer and the thread menu. Nothing global; two mounts share nothing.
+import { agentMain } from "./agent-side.ts";
 import { chatColour } from "./composer.ts";
 import { growField } from "../grow-field.ts";
 import { copyCode } from "./copy.ts";
@@ -8,6 +9,7 @@ import { picksAWord } from '../keys.ts';
 import { onRightClick } from "../../Menu/right-click.ts";
 import { heldPress } from "../files/press.ts";
 import { createRoom } from "./room.ts";
+import { createHosted } from "./hosted.ts";
 import { putSecrets } from "./needs.ts";
 import { bindEditor } from "./mail-edit.ts";
 import { readGate } from "./read-gate.ts";
@@ -135,14 +137,14 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     const sc = root.querySelector<HTMLElement>("#rm-scroll");
     const top = sc?.scrollTop ?? 0;
     const atEnd = sc ? sc.scrollHeight - sc.scrollTop - sc.clientHeight < 2 : false;
-    const open = sideOpen(room.state);
+    const open = sideOpen(room.state) && !hosted.el();
     const rm = root.querySelector<HTMLElement>(".rm");
     const wasOpen = rm ? rm.classList.contains("has-work") : false;
     if (rm) rm.classList.toggle("has-work", open);
     const btn = root.querySelector<HTMLElement>('[data-act="work-side"]');
     if (btn) btn.setAttribute("aria-pressed", String(open));
     const oldSide = root.querySelector<HTMLElement>(".rm > .wr-side");
-    const nextSide = sidePanel(room.state);
+    const nextSide = hosted.el() ? null : sidePanel(room.state);
     const sideEl = nextSide ? materialize(doc, nextSide, drawFaces) : null;
     if (oldSide && sideEl) oldSide.replaceWith(sideEl);
     else if (oldSide) oldSide.remove();
@@ -169,10 +171,18 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
   };
 
   const shown = createShown(root, () => ctx);
+  /* the Activity panel in the host's place beside the chat, when the host has one */
+  const hosted = createHosted(doc, () => ctx, () => sidePanel(room.state), drawFaces, (e) => press(e));
+  const takeSide = (side: SurfaceCtx["side"]): void => {
+    hosted.take(side ?? null);
+    room.state.hosted = side ? { shown: side.shown, tabs: side.tabs, ask: side.ask, toggle: side.toggle } : null;
+    paint();
+  };
   const paint = (): void => {
     if (fastSide) {
       fastSide = false;
       drawSide();
+      hosted.draw();
       shown.sync();
       return;
     }
@@ -195,9 +205,10 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     const colour = chatColour(room.state);
     const agent = room.state.head?.solo ? room.state.composer?.lead ?? "" : "";
     const agentName = agent ? room.state.people.get(agent)?.name ?? "" : "";
-    if (`${agent}|${agentName}` !== saidWith) {
-      saidWith = `${agent}|${agentName}`;
-      ctx.onAction({ type: "with", agent, name: agentName });
+    const main = agentMain(room.state.mate, room.state.threads, room.state.view?.thread.id ?? "");
+    if (`${agent}|${agentName}|${main}` !== saidWith) {
+      saidWith = `${agent}|${agentName}|${main}`;
+      ctx.onAction({ type: "with", agent, name: agentName, main });
     }
     root.classList.toggle("tinted", !!colour);
     if (colour) root.style.setProperty("--c", colour);
@@ -207,6 +218,7 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     settle(); // before the reader is placed: the end of the chat counts the held height
     putSecrets(root, room.state);
     shown.sync();
+    hosted.draw();
     gate.check();
     fly(); // last: the rows are where the reader will see them
 
@@ -310,10 +322,10 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
   paint();
   const offFiles = filesIn(root, (chosen) => room.addFiles(chosen), { over: () => room.filesOver(), say: (s) => room.filesSay(s) });
 
-  root.addEventListener("click", (e) => {
+  function press(e: Event): void {
     const t = e.target instanceof Element ? e.target : null;
     const b = t?.closest<HTMLElement>("[data-act]");
-    if (b && root.contains(b)) {
+    if (b && (root.contains(b) || hosted.el()?.contains(b))) {
       if (b.dataset["act"] === "cmtitle") titleAt = null;
       // the microphone answers to the pointer going down; a click with no pointer behind it is the keyboard
       if (b.dataset["act"] === "talk") {
@@ -329,7 +341,8 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
       return;
     }
     if (!t?.closest(".rm-menu, .rm-pop, .rm-mmenu")) void room.act("dismiss");
-  });
+  }
+  root.addEventListener("click", press);
   /** A request moved to is read from the top: the arrows stand at the start of the box and its card follows. */
   const showOpened = (): void => {
     const dock = root.querySelector<HTMLElement>(".rm-asks");
@@ -465,6 +478,8 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     ro = new ResizeObserver((entries) => {
       const w = entries[0]?.contentRect.width;
       if (w) room.setWidth(w);
+      // another window beside this chat's: the chat is narrower when it opens and wider when it goes, so this hears both
+      room.setCrowded((root.closest(".sg-panes")?.querySelectorAll(":scope > .sg-pane").length ?? 0) > 1);
     });
     ro.observe(root);
   }
@@ -474,8 +489,14 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
 
   return {
     update(next) {
-      if (next.theme) root.dataset["theme"] = next.theme;
-      room.setCtx(next);
+      if (next.theme) {
+        root.dataset["theme"] = next.theme;
+        const el = hosted.el();
+        if (el) el.dataset["theme"] = next.theme;
+      }
+      const { side, ...rest } = next;
+      if (side !== undefined) takeSide(side);
+      room.setCtx(rest);
       if (next.spot) room.spot(next.spot);
     },
     say: (text, files) => room.say(text, files),
@@ -496,6 +517,7 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
       marks.clear();
       marks.unspot();
       shown.stop();
+      hosted.leave();
       offAt();
       offFiles();
       room.destroy();

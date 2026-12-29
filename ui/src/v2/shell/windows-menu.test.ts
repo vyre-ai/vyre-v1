@@ -7,11 +7,12 @@ import { t, texts, withShell } from "./tests/shell-kit.ts";
 
 const chats = [{ id: "t9", title: "Fixing the printer", at: 9, agents: ["agt_mira"], people: [] }];
 const open = (h: Harness, target: Record<string, string>) => h.page.evaluate((x) => window.__shell.ctxOf["room"]?.onOpen(x), target);
-/* Book 10 demo calls (it waits for a yes), then a chat where an agent works, then two tools: two open, two set aside */
+/* Book 10 demo calls (it waits for a yes) set aside, then Mail alone, set aside by a chat where an agent works, with Library beside it: two open, two set aside */
 async function four(h: Harness): Promise<void> {
   await h.page.click('.x7-panel[data-id="calls"] .x7-pn');
-  await open(h, { kind: "chat", id: "t9", title: "Fixing the printer" });
+  await h.page.click('.sg-pane [data-act="shelve"]');
   await open(h, { kind: "mail" });
+  await open(h, { kind: "chat", id: "t9", title: "Fixing the printer" });
   await open(h, { kind: "library" });
 }
 const withFour = (fn: (h: Harness) => Promise<void>, width = 1280) =>
@@ -91,7 +92,9 @@ t("closing from the menu closes that window; the menu stays until nothing is set
 
 t("many windows scroll inside the menu, and it fits a narrow window", () =>
   withFour(async (h) => {
-    for (const kind of ["learn", "settings", "data", "forum", "tasks", "team", "files", "tv", "kits", "apps", "autos", "ledger"]) await open(h, { kind });
+    /* each other chat sets the one before it aside (a tool beside a chat is a tab, not a window of its own) */
+    for (let i = 10; i < 24; i++) await open(h, { kind: "chat", id: `t${i}`, title: `Side job ${i}` });
+    await open(h, { kind: "mail" });
     await h.page.click(".x7-ov");
     const box = await h.page.$eval(".x7-winm", (m) => { const r = m.getBoundingClientRect(); return { left: r.left, right: r.right, bottom: r.bottom, scrolls: m.scrollHeight > m.clientHeight }; });
     assert.ok(box.scrolls, "it scrolls");

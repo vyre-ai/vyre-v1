@@ -19,7 +19,7 @@ Move the pointer
 | HTTP | POST /v1/computers/screen/move |
 | MCP tool | screen_move (computer) |
 | CLI | none |
-| Emits | none |
+| Emits | computer.started |
 
 ## Input
 

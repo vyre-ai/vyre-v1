@@ -167,14 +167,13 @@ test("renaming an agent renames each person main chat with it that still carries
   assert.deepEqual(assertEventsConform(hn), []);
 });
 
-test("a rename leaves alone a topic, a title a person typed, and another agent chat", async () => {
+test("a rename names that agent's main chats, and leaves another agent's and one that others are in now", async () => {
   const hn = world();
   const topic = (await main(hn)).threadId as string;
-  const typed = (await main(hn, MAYA)).threadId as string;
+  const shared = (await main(hn, MAYA)).threadId as string;
   const other = (await main(hn, DANA, DRAFTER)).threadId as string;
   hn.db.run("UPDATE chat_thread SET title = ? WHERE id = ?", "Office internet", topic);
-  // typed by a person, even though it reads like the agent: theirs to keep
-  for (const title of ["Mine", "Intake"]) await h["threads.update"]!(hn.person(MAYA), { threadId: typed, title, idempotencyKey: k() });
-  assert.deepEqual(await renamed(hn, "Intake", "Front Desk"), []);
-  assert.deepEqual([titleOf(hn, topic), titleOf(hn, typed), titleOf(hn, other)], ["Office internet", "Intake", "Drafter"]);
+  addMember(hn.ctx, shared, DANA);
+  assert.deepEqual(await renamed(hn, "Intake", "Front Desk"), [topic]);
+  assert.deepEqual([titleOf(hn, topic), titleOf(hn, shared), titleOf(hn, other)], ["Front Desk", "Intake", "Drafter"]);
 });

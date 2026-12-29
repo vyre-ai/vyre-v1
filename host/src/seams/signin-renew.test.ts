@@ -128,9 +128,9 @@ test("a new sign-in replaces a renewal that was still waiting to be saved", asyn
   assert.equal(tokens(w.value)["refresh_token"], "rt-new");
 });
 
-test("a sign-in that is not Codex's is handed over as it is", async () => {
+test("a sign-in that is neither Codexs nor Groks is handed over as it is", async () => {
   const w = world();
-  w.value = JSON.stringify({ ".grok/auth.json": JSON.stringify({ refresh_token: "grok-1", expires_at: NOW }) });
+  w.value = JSON.stringify({ ".claude/.credentials.json": JSON.stringify({ claudeAiOauth: { refreshToken: "claude-1" } }) });
   const got = await w.start().hand("itm_1", w.read);
   assert.equal(got.value, w.value);
   assert.deepEqual(w.asked, []);

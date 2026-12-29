@@ -19,7 +19,7 @@ Run a JavaScript expression in the page and return the result, with no network a
 | HTTP | POST /v1/computers/chrome/eval |
 | MCP tool | chrome_eval (computer) |
 | CLI | none |
-| Emits | none |
+| Emits | computer.started |
 
 ## Input
 

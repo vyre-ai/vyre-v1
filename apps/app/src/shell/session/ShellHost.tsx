@@ -62,7 +62,7 @@ import { kept as keeper } from "./kept.ts";
 import type { StoredSession } from "./stored.ts";
 import { VaultUnlockHost } from "./VaultUnlockHost.tsx";
 import { BackToNew } from "../../v2/BackToNew.tsx";
-import { keepsOld, leaveOld, toFront } from "../../v2/front.ts";
+import { keepsOld, leaveOld, toFrontForSure } from "../../v2/front.ts";
 import { SignHost } from "./SignHost.tsx";
 import { teamActions } from "./team-actions.ts";
 import { openSpace } from "./open-space.ts";
@@ -866,9 +866,7 @@ export function ShellHost({
   // Nor is there one for a guest: its address opens what was shared with them, on 2.0. Not at the door above, which would open the Console again,
   // and not on 2.0 itself: the tab still remembers the Console there, and would load the front without end
   const guestConsole = !consoleDoor && !isV2Path(currentPathname()) && location.place === "console" && session?.runtime.me.guest === true;
-  useEffect(() => {
-    if (guestConsole) toFront();
-  }, [guestConsole]);
+  useEffect(() => (guestConsole ? toFrontForSure() : undefined), [guestConsole]);
   const renderPlace = (ctx: PlaceContext): ReactElement =>
     failed !== null && session === null ? (
       <States

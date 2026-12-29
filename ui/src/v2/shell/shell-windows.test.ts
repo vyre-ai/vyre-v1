@@ -62,19 +62,17 @@ t("a surface that is not registered yet shows its name quietly, and still gets a
     assert.deepEqual(await texts(h, ".sg-pane[data-kind=library] .sg-pt b"), ["Library"]);
   }));
 
-t("never more than two windows; the older tool is set aside and counted in the top line, not closed", () =>
+t("never more than two windows; the older tool stands behind the new one as a tab, not closed", () =>
   withShell(async (h) => {
     await openCalls(h);
     await h.page.click(".x7-wk");
     await surfaceOpen(h, { kind: "mail" });
     assert.equal(await h.page.$$eval(".sg-pane", (e) => e.length), 2);
-    assert.deepEqual(await texts(h, ".x7-ov"), ["1"]);
-    assert.equal(await h.page.getAttribute(".x7-ov", "title"), "1 minimized");
-    assert.equal((await log(h)).filter((l) => l.startsWith("unmount")).length, 0, "set aside is not closed");
-    await h.page.click(".x7-ov");
-    await h.page.click('.x7-winm [data-act="ov-un"]');
+    assert.equal(await h.page.$$eval(".x7-tab", (e) => e.length), 2);
+    assert.equal(await h.page.$$eval(".x7-ov", (e) => e.length), 0, "a tab is not a set aside window");
+    assert.equal((await log(h)).filter((l) => l.startsWith("unmount")).length, 0, "the tab behind is not closed");
+    await h.page.click('.x7-tab [data-act="tab"][data-key="work.calls"]');
     assert.deepEqual(await h.page.$$eval(".sg-pane", (e) => e.map((x) => (x as HTMLElement).dataset.key)), ["room.calls", "work.calls"]);
-    assert.equal(await h.page.$$eval(".x7-ov", (e) => e.length), 1, "mail is now the one set aside");
   }));
 
 t("close unmounts the surface; minimise keeps it; closing the last window shows the wall", () =>
@@ -115,7 +113,8 @@ t("the handle between two windows resizes them, and the widths stay", () =>
     const after = await h.page.$eval(".sg-pane", (e) => e.getBoundingClientRect().width);
     assert.ok(Math.abs(after - before) > 60, `the chat changed width: ${before} to ${after}`);
     await surfaceOpen(h, { kind: "mail" });
-    await h.page.click('.sg-pane[data-kind=mail] [data-act="close"]');
+    await h.page.click('[data-act="tab-x"][data-key="mail"]');
+    await h.page.click('.sg-pane[data-kind=work] [data-act="shelve"]');
     await h.page.click(".x7-wk");
     const again = await h.page.$eval(".sg-pane", (e) => e.getBoundingClientRect().width);
     assert.ok(Math.abs(again - after) < 4, "remembered per window");

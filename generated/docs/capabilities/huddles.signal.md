@@ -19,7 +19,7 @@ Pass one offer, answer, candidate or goodbye from you to another person in the h
 | HTTP | POST /v1/huddles/signal |
 | MCP tool | none |
 | CLI | none |
-| Emits | none |
+| Emits | huddle.speaking |
 
 ## Input
 

@@ -45,7 +45,7 @@ async function openPanelFor(r: any, pageUrlPrefix: string) {
 
 test(
   "the side panel opens on the page with its masked screenshot, a selection becomes the Selected chip, a reply streams in, and Save to Notes clips the selection",
-  { skip: !found, timeout: 30_000 },
+  { skip: !found, timeout: 45_000 },
   async () => {
     const s = await site({ "/contacts/c_8812": CONTACT });
     const r = await launch(found!, {
@@ -76,7 +76,25 @@ test(
             },
           ],
         }),
+        "chat.main": () => ({
+          threadId: "thr_1",
+          agentId: "agt_assist",
+          messages: [{ id: "msg_0", text: "The replay is ready.", at: Date.now() - 3600_000, author: { kind: "agent", name: "Assistant", assistant: true } }],
+        }),
         "chat.ask": () => ({ threadId: "thr_1", turnId: "msg_1" }),
+        "chat.thread": () => ({
+          threadId: "thr_1",
+          agentId: "agt_assist",
+          messages: [{ id: "msg_0", text: "The replay is ready.", at: Date.now() - 3600_000, author: { kind: "agent", name: "Assistant", assistant: true } }],
+        }),
+        "chat.search": () => ({
+          threads: [
+            { threadId: "thr_1", section: "main", title: "Assistant", agentName: "Assistant", assistant: true, host: null },
+            { threadId: "thr_2", section: "thread", title: "March invoices", snippet: "Which month?", agentName: "Assistant", updatedAt: Date.now() - 600_000, host: null },
+            { threadId: "thr_3", section: "thread", title: "Lab 7 replay", snippet: "Assistant is working", agentName: "Assistant", updatedAt: Date.now() - 3600_000, host: null },
+            { threadId: "thr_4", title: "Launch plan", agentName: "Scout", updatedAt: Date.now() - 86400_000, host: null },
+          ],
+        }),
       },
       caps: {
         "engine.models.list": () => ({
@@ -156,12 +174,17 @@ test(
       await r.shot(page, "page-selection-bubble");
       await r.shot(panel, "panel-selected-chip");
 
+      // the one chat with the picked agent is already on screen, with what was said before
+      await panel.waitForFunction(() => document.querySelector(".msg .txt")?.textContent === "The replay is ready.");
+      assert.equal(r.callsTo("chat.main")[0]!.input.agentId, "agt_assist");
+
       // send: chat.ask carries the page, its screenshot and the selection; the reply streams in
       await panel.fill("#q", "What should I say to her before Thursday's call?");
       await panel.click('[data-a="send"]');
       await r.waitFor(() => r.callsTo("chat.ask")[0], 5000, "chat.ask");
       const ask = r.callsTo("chat.ask")[0]!.input;
       assert.equal(ask.agentId, "agt_assist");
+      assert.equal(ask.threadId, "thr_1", "what is typed goes into that chat");
       assert.match(ask.page.shot, /^data:image\/jpeg;base64,/);
       assert.match(ask.selection.text, /^She said her team/);
       assert.equal(ask.from, "chrome");
@@ -171,11 +194,45 @@ test(
       await panel.waitForSelector(".caret");
       r.bridge.push({ type: "chat.delta", threadId: "thr_1", turnId: "msg_1", text: reply, done: true });
       await panel.waitForFunction(
-        () => !document.querySelector(".caret") && document.querySelectorAll(".msg").length === 2,
+        () => !document.querySelector(".caret") && document.querySelectorAll(".msg").length === 3,
       );
       assert.equal(await panel.$$eval(".msg .txt", (e) => e.at(-1)!.textContent), reply);
       assert.equal(await panel.$(".ch.selq"), null, "a selection is sent once");
       await r.shot(panel, "panel-reply-streamed");
+
+      // New thread leaves that chat: an empty one, and its first message asks for a chat of its own
+      await panel.click('[data-a="new"]');
+      await panel.waitForFunction(() => document.querySelectorAll(".msg").length === 0);
+      await panel.fill("#q", "A side job");
+      await panel.click('[data-a="send"]');
+      await r.waitFor(() => r.callsTo("chat.ask")[1], 5000, "the second chat.ask");
+      assert.equal(r.callsTo("chat.ask")[1]!.input.thread, "new");
+      assert.equal(r.callsTo("chat.ask")[1]!.input.threadId, null);
+
+      // the list of chats: the agent's one chat, then its threads, then the others
+      await panel.click('[data-a="history"]');
+      await panel.waitForSelector(".hrow");
+      assert.deepEqual(await panel.$$eval(".pconv.list > *", (e) => e.map((x) => x.querySelector(".grow .ell")?.textContent ?? x.textContent)), [
+        "Assistant",
+        "Threads",
+        "March invoices",
+        "Lab 7 replay",
+        "Earlier",
+        "Launch plan",
+      ]);
+      assert.equal(r.callsTo("chat.search").at(-1)!.input.agentId, "agt_assist");
+      await panel.emulateMedia({ colorScheme: "light" });
+      await r.shot(panel, "panel-list-light");
+      await panel.emulateMedia({ colorScheme: "dark" });
+      await r.shot(panel, "panel-list-dark");
+      await panel.click('.hrow >> nth=0');
+      await panel.waitForSelector(".msg");
+      await r.shot(panel, "panel-chat-dark");
+      await panel.emulateMedia({ colorScheme: "light" });
+      await r.shot(panel, "panel-chat-light");
+      // the Assistant's mark is drawn in the text colour: white on its pale tile cannot be seen in light
+      const inks = await panel.evaluate(() => [".msg .face.ag", "body"].map((q) => getComputedStyle(document.querySelector(q)!).color));
+      assert.equal(inks[0], inks[1]);
 
       // the bubble's Save to Notes clips the selection with a masked screenshot, and the page confirms with Open
       await page.mouse.move(qb.x + 2, qb.y + 6);

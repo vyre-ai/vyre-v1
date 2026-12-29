@@ -21,7 +21,7 @@ import { pageAudience, type PageAudience } from "../../../lib/page-audience.ts";
 import { CARRIES_MARK, GIVES_ACCESS_SET, GIVES_ACCESS_WHEN, HELD_FROM_AUTOMATION_SET } from "../../../lib/automation-content.ts";
 import { canonical, sha256b64 } from "../../../kernel/src/seal/index.ts";
 import { evalExpr, parseExpr } from "../../../lib/expr/expr.ts";
-import { OUTWARD_ACTS, heldAfterOutside, linksIn, targetsOf } from "../../../lib/grants.ts";
+import { OUTWARD_ACTS, heldAfterOutside, linksIn, plainOnly, senderOf, targetsOf } from "../../../lib/grants.ts";
 import { unknownFields } from "../../../lib/step-fields.ts";
 import { declaredOnly } from "./declared-input.ts";
 import { goalTerms } from "../../../lib/goal-terms.ts";
@@ -410,14 +410,17 @@ export function createGateHook(d: GateHookDeps): GateHook {
   const always = (
     cap: CapabilityDef,
     seed: CtxSeed,
+    input: unknown,
     scope: string | undefined = cap.gate?.scope,
-  ): { person: string; agentId: string; threads: string[]; cap: string; scope?: string } | undefined =>
+  ): { person: string; agentId: string; threads: string[]; cap: string; scope?: string; plain: boolean; sender?: string } | undefined =>
     seed.actingFor?.startsWith("usr_") && seed.principal.kind === "agent" && !approvesAHold(cap) && !isCodeScope(cap) && !asksEveryTime(cap)
       ? {
           person: seed.actingFor,
           agentId: seed.principal.id,
           threads: seed.thread ? threads(seed.thread) : [],
           cap: cap.name,
+          plain: plainOnly(cap.name, input),
+          ...(senderOf(input) ? { sender: senderOf(input) } : {}),
           // an authority capability names its scope, so a rule for one scope frees only that scope
           ...(cap.gate?.act === "authority" && scope ? { scope } : {}),
         }
@@ -500,7 +503,7 @@ export function createGateHook(d: GateHookDeps): GateHook {
       return ((await d.automationMarked?.(threads(seed.thread))) ?? null) !== null;
     },
     async allowed(cap, input, seed) {
-      const a = always(cap, seed, cap.gate?.when === UPDATE_ASKS ? editScope(await editAsks(cap, input, seed)) : undefined);
+      const a = always(cap, seed, input, cap.gate?.when === UPDATE_ASKS ? editScope(await editAsks(cap, input, seed)) : undefined);
       if (!a) return false;
       const g = (await d.call("gate.grants.take", {
         act: cap.gate?.act && cap.gate.act !== "none" ? cap.gate.act : "approve",
@@ -681,7 +684,7 @@ export function createGateHook(d: GateHookDeps): GateHook {
           turn && seed.chatMode === "never" && !seed.step && act === "send" && NEVER_ASK_SENDS.has(cap.name)
             ? turn
             : undefined;
-        const rule = always(cap, seed, edit && editScope(edit));
+        const rule = always(cap, seed, input, edit && editScope(edit));
         if (turn || rule || outside) {
           const g = (await d.call("gate.grants.take", {
             act,

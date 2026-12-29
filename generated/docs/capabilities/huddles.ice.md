@@ -19,7 +19,7 @@ The Space's own relay for your devices in this huddle: servers, a short-lived us
 | HTTP | POST /v1/huddles/ice |
 | MCP tool | none |
 | CLI | none |
-| Emits | none |
+| Emits | huddle.speaking |
 
 ## Input
 

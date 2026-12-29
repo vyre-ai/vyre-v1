@@ -19,7 +19,7 @@ Screenshot of the whole desktop
 | HTTP | POST /v1/computers/screen/screenshot |
 | MCP tool | screen_screenshot (computer) |
 | CLI | none |
-| Emits | none |
+| Emits | computer.started |
 
 ## Input
 

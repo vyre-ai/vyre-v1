@@ -11,7 +11,7 @@ import type { CapMap } from '../../../../generated/types.ts';
 import type { LiveMap, LiveMaps, LiveCall, LiveClient } from '../provider/types.ts';
 import { absentMaps } from '../room/absent-live.ts';
 import { jobActs } from '../room/job-live.ts';
-import { maps as roomMaps, messageOf, threadOf } from '../room/live.ts';
+import { maps as roomMaps, messageOf, projectThreadOf, threadOf } from '../room/live.ts';
 import type { Message, Thread as RoomThread, ThreadView } from '../room/queries.ts';
 import { maps as shellMaps } from '../shell/live.ts';
 import { CHECK_STEPS } from '../shell/home.ts';
@@ -328,6 +328,16 @@ export const maps: LiveMaps = {
         return { project: { id: str(rec(i)['id']), n: str(rec(i)['id']) }, threads: rows, ...(needs.length === 1 ? { straightTo: needs[0]!.id } : {}), ...(rows.length >= 100 ? { more: true } : {}) };
       },
     },
+    // one agent's threads, and your one chat with it, which is not among them
+    'phone.agentThreads': {
+      cap: 'threads.list_with_state',
+      input: (i) => ({ agentId: str(rec(i)['agentId']), state: 'all', tzOffsetMin: Number(rec(i)['tzOffsetMin']) || 0, limit: 100 }),
+      out: (raw, i): Threads => {
+        const o = raw as CapMap['threads.list_with_state']['out'] & { main?: string };
+        const rows = o.threads.map((t) => rowOf(projectThreadOf(t)));
+        return { project: { id: 'c', n: '' }, agent: str(rec(i)['agentId']), threads: rows, ...(o.main ? { main: o.main } : {}), ...(rows.length >= 100 ? { more: true } : {}) };
+      },
+    },
     // a project's pages: the goal surface's own maps
     'phone.project': { ...get(goalMaps, 'goal.snap'), out: async (raw, i, also, call) => projectOf(await through(get(goalMaps, 'goal.snap'), raw, i, also, call) as GoalSnap) },
     'phone.plan': { ...get(goalMaps, 'goal.pieces'), out: async (raw, i, also, call) => (await through(get(goalMaps, 'goal.pieces'), raw, i, also, call) as GPiece[]).map(pieceOf) },
@@ -413,6 +423,7 @@ export const maps: LiveMaps = {
     // a held act or request is answered with tasks.act; only a work hand-in is decided with tasks.decide (the click picks by the ask's kind)
     'room.answer': roomMaps.act!['room.answer']!,
     'room.answer.question': roomMaps.act!['room.answer.question']!,
+    'room.question.put_away': roomMaps.act!['room.question.put_away']!,
     'room.install.apply': act(roomMaps, 'room.install.apply'),
     'room.command.open': act(roomMaps, 'room.command.open'),
     'room.command.run': act(roomMaps, 'room.command.run'),
@@ -464,6 +475,11 @@ export const maps: LiveMaps = {
     },
     'phone.chatStart': act(shellMaps, 'shell.chat.start'),
     'phone.chatMain': act(shellMaps, 'shell.chat.main'),
+    'phone.agentChat': {
+      cap: 'chat.start',
+      input: (i) => ({ kind: 'chat', agentIds: [str(rec(i)['agentId'])], idempotencyKey: str(rec(i)['key']) }),
+      out: (raw) => ({ threadId: (raw as CapMap['chat.start']['out']).thread.threadId }),
+    },
     'phone.oldContinue': act(shellMaps, 'shell.old_work.continue'),
     ...absentMaps.act,
     'phone.retry': get({ get: roomMaps.act! }, 'room.retry'),

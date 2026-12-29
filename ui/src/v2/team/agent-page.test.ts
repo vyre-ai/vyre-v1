@@ -12,8 +12,7 @@ const boot = async (id?: string) => {
 type Opened = { open?: { kind: string; id?: string; view?: string; title?: string } };
 
 test("an agent opens on its threads, and a thread or Talk opens a chat", async () => {
-  const s = await boot();
-  await s.click('.ag[data-id="mira"]');
+  const s = await boot("mira");
   await s.waitFor(".thr");
   assert.equal(await s.page.locator(".thr").count(), 4);
   assert.deepEqual(await s.page.locator(".ths > p").allInnerTexts(), ["Only you", "Shared", "In projects"], "the main chat stands first, without a heading");

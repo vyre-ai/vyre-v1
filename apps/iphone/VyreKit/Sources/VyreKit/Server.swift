@@ -19,6 +19,25 @@ public struct Server: Sendable {
     try await post("v1/" + capability.replacingOccurrences(of: ".", with: "/"), JSONEncoder().encode(input))
   }
 
+  /// Bytes to a one-time upload address this Vyre gave out. The address is never followed anywhere else.
+  func put(_ address: String, _ bytes: Data) async throws {
+    guard address.hasPrefix("/"), !address.hasPrefix("//"), let url = URL(string: self.address.url.absoluteString + address)  // the server address has no path of its own
+    else { throw CallError.notVyre(status: 200) }
+    var request = URLRequest(url: url)
+    request.httpMethod = "PUT"
+    request.httpBody = bytes
+    request.setValue("application/octet-stream", forHTTPHeaderField: "content-type")
+    if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "authorization") }
+    let response: HTTPURLResponse
+    do {
+      response = try await transport.send(request).1
+    } catch {
+      if Task.isCancelled { throw CancellationError() }
+      throw CallError.unreachable
+    }
+    guard response.statusCode < 300 else { throw CallError.notVyre(status: response.statusCode) }
+  }
+
   /// A one-time ticket that opens the live socket. The sign-in itself never goes into an address, because addresses end up in logs.
   func liveTicket() async throws -> String {
     struct Ticket: Decodable { var ticket: String }
@@ -42,7 +61,10 @@ public struct Server: Sendable {
       throw CallError.unreachable
     }
     let status = response.statusCode
-    if status == 200, let answer = try? JSONDecoder().decode(Answer<Out>.self, from: data) { return answer.data }
+    if status == 200 {
+      let read = { try? JSONDecoder().decode(Answer<Out>.self, from: $0) }
+      if let answer = read(data) ?? read(HalfLetters.mended(data)) { return answer.data }
+    }
     guard status != 200, let said = try? JSONDecoder().decode(ErrorBody.self, from: data).error else {
       throw CallError.notVyre(status: status)
     }

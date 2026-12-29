@@ -917,6 +917,7 @@ export type AccessReachOut = {
       id: string;
       level: "none" | "view" | "use" | "edit" | "manage";
       title?: string;
+      limited?: boolean;
     }>;
 };
 export type AccessReachGrantIn = {
@@ -10374,6 +10375,7 @@ export type ChatQuestionAskIn = {
       detail?: string;
     }>;
   allowOther?: boolean;
+  offer?: boolean;
   card?: {
     kind: "terminal" | "signin";
     command?: string;
@@ -10389,6 +10391,14 @@ export type ChatQuestionAskOut = {
   blockId?: string;
   messageId: string;
   notAsked?: string;
+  offer?: boolean;
+};
+export type ChatQuestionPutAwayIn = {
+  threadId: string;
+  blockId: string;
+};
+export type ChatQuestionPutAwayOut = {
+  putAway: boolean;
 };
 export type ChatQuestionWithdrawIn = {
   threadId: string;
@@ -20391,9 +20401,11 @@ export type GateAllowSetIn = {
   threadId?: string;
   days?: number;
   recipient?: boolean;
+  keepAsking?: boolean;
+  sender?: string;
 };
 export type GateAllowSetOut = {
-  rule: {
+  rule?: {
     id: string;
     kind: "standing" | "always" | "goal";
     act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "authority" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
@@ -20552,6 +20564,8 @@ export type GateGrantsTakeIn = {
     threads: Array<string>;
     cap: string;
     scope?: string;
+    plain?: boolean;
+    sender?: string;
   };
   outside?: {
     threads: Array<string>;
@@ -20597,6 +20611,13 @@ export type GateHoldsGetOut = {
       kind: "person" | "agent" | "actor" | "service";
       id: string;
     };
+  };
+  offer?: {
+    agentId: string;
+    threadId: string;
+    act: "send" | "post" | "pay" | "delete" | "transfer" | "enroll_node" | "connection_change" | "push_protected" | "secret_export" | "site_promote" | "deploy" | "signature_send" | "spend_raise" | "signin_change" | "admit" | "authority" | "access" | "install" | "approve" | "github_approval" | "agent_erase";
+    target: string;
+    sender?: string;
   };
 };
 export type GateHoldsListIn = {
@@ -43447,6 +43468,7 @@ export type SitesBuildOut = {
 };
 export type SitesChatViewingIn = {
   threadId: string;
+  opened?: string;
 };
 export type SitesChatViewingOut = {
   ok: boolean;
@@ -44960,6 +44982,17 @@ export type SkillsHistoryOut = {
       at: number;
     }>;
 };
+export type SkillsKeySendsIn = {
+  skillId: string;
+  setup: Record<string, string>;
+};
+export type SkillsKeySendsOut = {
+  sends: Array<{
+      key: string;
+      host?: string;
+      program?: string;
+    }>;
+};
 export type SkillsListIn = {
   agentId?: string;
   includeOff?: boolean;
@@ -45067,6 +45100,7 @@ export type SkillsMineSetIn = {
   enabled?: boolean;
   agents?: Array<string>;
   setup?: Record<string, string>;
+  filesMark?: string;
   idempotencyKey: string;
 };
 export type SkillsMineSetOut = {
@@ -53635,6 +53669,7 @@ export type ThreadsListOut = {
 export type ThreadsListWithStateIn = {
   projectId?: string;
   parentThreadId?: string;
+  agentId?: string;
   state?: "open" | "done" | "all";
   withLine?: boolean;
   tzOffsetMin?: number;
@@ -53714,6 +53749,7 @@ export type ThreadsListWithStateOut = {
     }>;
   next?: string;
   total?: number;
+  main?: string;
 };
 export type ThreadsMainIn = {
   agentId: string;
@@ -57592,6 +57628,7 @@ export interface CapMap {
   "chat.plan.step_done": { in: ChatPlanStepDoneIn; out: ChatPlanStepDoneOut };
   "chat.post": { in: ChatPostIn; out: ChatPostOut };
   "chat.question.ask": { in: ChatQuestionAskIn; out: ChatQuestionAskOut };
+  "chat.question.put_away": { in: ChatQuestionPutAwayIn; out: ChatQuestionPutAwayOut };
   "chat.question.withdraw": { in: ChatQuestionWithdrawIn; out: ChatQuestionWithdrawOut };
   "chat.react": { in: ChatReactIn; out: ChatReactOut };
   "chat.read_floor": { in: ChatReadFloorIn; out: ChatReadFloorOut };
@@ -59357,6 +59394,7 @@ export interface CapMap {
   "skills.grant": { in: SkillsGrantIn; out: SkillsGrantOut };
   "skills.grants": { in: SkillsGrantsIn; out: SkillsGrantsOut };
   "skills.history": { in: SkillsHistoryIn; out: SkillsHistoryOut };
+  "skills.key_sends": { in: SkillsKeySendsIn; out: SkillsKeySendsOut };
   "skills.list": { in: SkillsListIn; out: SkillsListOut };
   "skills.load": { in: SkillsLoadIn; out: SkillsLoadOut };
   "skills.members": { in: SkillsMembersIn; out: SkillsMembersOut };
@@ -60265,6 +60303,8 @@ export type BlockWaitingPayload = {
 export type BlockWithdrawnPayload = {
   threadId: string;
   blockId: string;
+  agentId?: string;
+  note?: string;
 };
 export type BookingCancelledPayload = {
   bookingId: string;

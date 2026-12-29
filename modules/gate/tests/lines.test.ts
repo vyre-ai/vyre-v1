@@ -21,7 +21,7 @@ const lines = async (h: Harness): Promise<Record<string, { asks: boolean; locked
 const set = (h: Harness, act: string, asks: boolean, who: unknown = alice) => h.call("gate.agent_lines.set", { agentId: bot.id, act, asks }, who as never);
 /** what the Gate asks at the act: true when a grant lifts the default hold */
 const freed = async (h: Harness, act = "send"): Promise<boolean> =>
-  (await h.call("gate.grants.take", { act, targets: ["lee@acme.test"], always: { person: alice.id, agentId: bot.id, threads: ["thr_chat"], cap: "mail.send" } }, gate)).granted;
+  (await h.call("gate.grants.take", { act, targets: ["lee@acme.test"], always: { person: alice.id, agentId: bot.id, threads: ["thr_chat"], cap: "mail.send", plain: true } }, gate)).granted;
 
 test("a new agent asks before anything leaves, and one press each way changes what the Gate does", async () => {
   const h = admin();

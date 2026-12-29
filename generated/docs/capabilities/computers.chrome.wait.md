@@ -19,7 +19,7 @@ Wait for a load, text, selector, network idle or a time
 | HTTP | POST /v1/computers/chrome/wait |
 | MCP tool | chrome_wait (computer) |
 | CLI | none |
-| Emits | none |
+| Emits | computer.started |
 
 ## Input
 

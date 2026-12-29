@@ -1,4 +1,5 @@
 // Every piece of data the room reads and every action it takes. Text in these shapes comes from outside: the view sets it as text only.
+import type { FilesOpen } from "../files-open.ts";
 import type { CapMap } from "../../../../generated/types.ts";
 import type { SlashAction } from "../at-list.ts";
 
@@ -78,6 +79,8 @@ export interface ProjectInfo {
   files: number | null;
   /** the folder its files are in, when it is known: what Files opens */
   folderId?: string;
+  /** who can open its files, when it is known */
+  filesOpen?: FilesOpen;
   /** its main chat is refused to this person */
   shut?: true;
 }
@@ -114,7 +117,7 @@ export interface Item {
 export type Message =
   | (Item & { k: "m"; work?: Worked; by: string; /** the person whose automation sent it, when an agent wrote the words */ sentFor?: string; text: string; blocks?: Block[]; /** the drafted goal this message is about: it opens it, where Start is */ goal?: string; seenBy?: string[]; /** the answers in the thread under it */ replies?: Replies; /** the agents this message calls by name */ calls?: string[]; /** it reached somebody by name (the server names the writer's own Assistant on it when nobody leads), or is a copy from a thread */ taken?: boolean; /** who gave it a heart */ hearts?: string[]; pinned?: boolean; edited?: boolean; /** the message it answers */ replyTo?: string; /** its place in the chat, once the server has it: Read aloud asks by it */ seq?: number })
   | (Item & { k: "note"; by?: string; /** the line of a fresh start (../fresh.ts) */ fresh?: true; text: string; facts: { why: string; used: string; allowedBy: string; checked: string } })
-  | (Item & { k: "ask"; by: string; question: string; what: string; yes: string; no: string; price?: string; task?: string; answered?: "yes" | "no"; /** the question that turns an agent's tools on: its yes is `room.turnon` */ turnOn?: true; /** a key the agent is missing; `task` is the Vault's request */ need?: true; /** a service an agent wants to use; `task` is the Vault's request */ connect?: true; /** an app or skill to install; `task` is the plan */ install?: true; /** somebody asks for access; `task` is the server's request */ access?: true; /** held in the person own Chrome; `task` names the held item */ chrome?: import("./chrome-card.ts").Held; /** Talk has no voice key */ voice?: { provider: string; scope: "mine" | "space" }; q?: Question; /** a plan waiting for a yes: its steps */ plan?: { id: string; steps: string[] } })
+  | (Item & { k: "ask"; by: string; question: string; what: string; yes: string; no: string; price?: string; task?: string; answered?: "yes" | "no"; /** the question that turns an agent's tools on: its yes is `room.turnon` */ turnOn?: true; /** a key the agent is missing; `task` is the Vault's request */ need?: true; /** a service an agent wants to use; `task` is the Vault's request */ connect?: true; /** an app or skill to install; `task` is the plan */ install?: true; /** somebody asks for access; `task` is the server's request */ access?: true; /** held in the person own Chrome; `task` names the held item */ chrome?: import("./chrome-card.ts").Held; /** Talk has no voice key */ voice?: { provider: string; scope: "mine" | "space" }; q?: Question; /** a plan waiting for a yes: its steps */ plan?: { id: string; steps: string[] }; /** asked in this thread, under the chat that shows the card */ in?: string })
   | (Item & { k: "ref"; text: string; thread: string })
   /** a job an agent made here (job.ts); `status` is read now, and missing when it cannot be */
   | (Item & { k: "job"; by?: string; job: string; name: string; body: string; status?: "on" | "off" | "draft" | "paused" })
@@ -219,7 +222,8 @@ export interface Queries {
   "room.threads": { in: { project: string }; out: Thread[] };
   /** the project behind a window's id, and what hangs off it (project-data.ts) */
   "room.goal": { in: { id: string }; out: { projectId?: string; lead?: string } | null };
-  "room.record": { in: { projectId: string }; out: { name: string; channelId?: string; folderId?: string; lead?: string } | null };
+  "room.record": { in: { projectId: string }; out: { name: string; recordId?: string; channelId?: string; folderId?: string; lead?: string } | null };
+  "room.files_open": { in: { recordId: string; folderId: string }; out: FilesOpen | null };
   "room.talk": { in: undefined; out: boolean };
   /** is there a voice that speaks: Read aloud is offered only then */
   "room.speaks": { in: undefined; out: boolean };
@@ -235,6 +239,7 @@ export interface Queries {
   "room.old_chats": { in: { projectId: string }; out: OldChat[] };
   "room.team": { in: { projectId: string }; out: string[] | null };
   "room.filecount": { in: { folderId: string }; out: number | null };
+  "room.agent.threads": { in: { agentId: string; name: string; tzOffsetMin: number }; out: Thread[] };
   "room.project.threads": { in: { projectId: string; tzOffsetMin: number }; out: Thread[] };
   "room.aside": { in: { thread: string }; out: { answer?: string; failed?: boolean } };
   "room.thread": { in: { thread: string }; out: ThreadView };
@@ -331,6 +336,7 @@ export interface Actions {
   "room.chrome.drop": { in: { thread: string; agentId: string; heldId: string; summary: string }; out: { done: boolean } };
   "room.install.apply": { in: { planId: string; agentId?: string }; out: { ok: boolean } };
   "room.answer.question": { in: { thread: string; block: string; keys: string[]; text?: string }; out: { ok: boolean } };
+  "room.question.put_away": { in: { thread: string; block: string }; out: { ok: boolean } };
   "room.plan.approve": { in: { thread: string; plan: string }; out: { ok: boolean } };
   "room.plan.reject": { in: { thread: string; plan: string }; out: { ok: boolean } };
   "room.hold.edit": { in: { task: string; holdId: string; body: string; to?: string[]; cc?: string[]; subject?: string; html?: string }; out: { ok: boolean } };
@@ -352,6 +358,8 @@ export interface Actions {
   "room.thread.continue": { in: { thread: string; message: string }; out: { thread: string } };
   "room.lead": { in: { thread: string; agent: string }; out: { ok: boolean } };
   /** the agent leads the project, where nobody did */
+  /** only the people added to the project may open it and its files */
+  "room.files_limit": { in: { recordId: string }; out: { ok: boolean } };
   "room.project.lead": { in: { project: string; agent: string }; out: { ok: boolean } };
   /** the agent joins the project: its chat, its files and its page */
   "room.project.agent.add": { in: { project: string; agent: string }; out: { ok: boolean } };
@@ -370,7 +378,7 @@ export interface Actions {
   "room.read_aloud": { in: { threadId: string; messageId: string; seq: number; part: number }; out: { part: number; parts: number; audio: string; cut: boolean } };
   "room.seen": { in: { thread: string }; out: { ok: boolean } };
   "room.rename": { in: { id: string; name: string }; out: { ok: true } };
-  "room.viewing": { in: { thread: string }; out: { ok: boolean } };
+  "room.viewing": { in: { thread: string; opened?: string }; out: { ok: boolean } };
   "room.retry": { in: { thread: string; turn: string }; out: { ok: boolean } };
   "room.run_on_server": { in: { thread: string }; out: { ok: boolean } };
   "room.run_here": { in: { thread: string }; out: { ok: boolean } };

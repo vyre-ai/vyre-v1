@@ -1146,7 +1146,7 @@ export default defineManifest({
         ...V,
         in: { providerId: t.id("prv"), allow: t.bool() },
         out: { provider: providerRow },
-        emits: ["provider.updated", "vault.item_moved", "item.moved", "vault.item_updated"],
+        emits: ["provider.updated", "vault.item_moved", "item.moved", "vault.item_updated", "vault.folder_created"],
         audit: "always",
         tool: "vault",
         offline: "online",

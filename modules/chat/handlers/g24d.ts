@@ -14,6 +14,7 @@ import { questionBody } from "../../../lib/helper-result.ts";
 import { HELPER_ASKED } from "../../../lib/job-card.ts";
 import { lastJoin, readFloor } from "./floor.ts";
 import { pageCards } from "./page-cards.ts";
+import { looksLikeOffer } from "./owed.ts";
 import { pageTurns } from "./page-words.ts";
 import { callKey } from "../call-key.ts";
 import { buildPage, createTranscript, redact, refreshSummary, transcriptPath } from "../../../agent/src/transcript/index.ts";
@@ -625,6 +626,8 @@ interface Asked {
   blockId?: string;
   messageId: string;
   notAsked?: string;
+  /** The card only offers something: nobody is owed an answer and the turn does not wait. */
+  offer?: boolean;
 }
 
 export async function questionAsk(
@@ -636,6 +639,7 @@ export async function questionAsk(
     options?: Array<{ key: string; label: string; detail?: string }>;
     allowOther?: boolean;
     card?: ChatCard;
+    offer?: boolean;
     idempotencyKey?: string;
   },
 ): Promise<Asked> {
@@ -653,6 +657,7 @@ export async function questionIn(
     options?: Array<{ key: string; label: string; detail?: string }>;
     allowOther?: boolean;
     card?: ChatCard;
+    offer?: boolean;
   },
   by?: { id: string; kind: "agent" | "text"; extra?: Record<string, unknown> },
 ): Promise<Asked> {
@@ -692,6 +697,8 @@ export async function questionIn(
       input.card?.command ? "command" : "answer",
       [prompt, ...(input.card?.command ? [input.card.command] : options.map((o) => `- ${o.label}`))].join("\n"),
     );
+  // an offer is something the agent can go on without: it takes no place on anyone's list and nothing waits for it. A card a person has to act on is never one
+  const offer = input.card === undefined && (input.offer ?? looksLikeOffer(prompt));
   const blockId = mintId("blk", ctx.now());
   const data: Record<string, unknown> = {
     threadId: t.id,
@@ -700,6 +707,7 @@ export async function questionIn(
     mode: input.mode,
     options,
     allowOther: input.allowOther ?? false,
+    ...(offer ? { offer: true } : {}),
     ...(input.card ? { card: input.card } : {}),
     ...(by?.extra ?? {}),
   };
@@ -712,7 +720,7 @@ export async function questionIn(
   }
   const people = signin ? await signinPeople(ctx, data) : [];
   const usual = personFor(ctx, t);
-  if (people.length === 0 || people.includes(usual ?? "")) {
+  if (!offer && (people.length === 0 || people.includes(usual ?? ""))) {
     const taskId = await openAsk(ctx, t, ask);
     if (taskId !== undefined) data["taskId"] = taskId;
   }
@@ -727,10 +735,10 @@ export async function questionIn(
     });
     insertBlock(ctx, { id: blockId, thread: t.id, message: m.id, type: "question", data });
     deliver(ctx, t, m, [], by ? { kind: "agent", id: by.id } : author(ctx), { notify: false });
-    ctx.emit("block.waiting", t.id, { threadId: t.id, blockId, blockType: "question" });
+    if (!offer) ctx.emit("block.waiting", t.id, { threadId: t.id, blockId, blockType: "question" });
     return m;
   });
-  return { blockId, messageId: m.id };
+  return { blockId, messageId: m.id, ...(offer ? { offer: true } : {}) };
 }
 
 interface SigninCard {

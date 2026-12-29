@@ -1,6 +1,7 @@
 // A chat's own title (owner rule, 4 Nov 2026; lib/chat-name.ts has the whole rule). After a person's first real request in a chat the chat is named for it: 2 to 5 plain words from a cheap model on the
 // account that ran the turn (the Space key or the asker's own), or from the request's own words when no model is at hand. Never from a greeting or a test. A title made from a thin request is made again
 // once, from the first fuller one. A title a person gave, by renaming from the header or the sidebar, is never replaced: threads.update records it here.
+import { isMainChat } from "./agent-main.ts";
 import {
   TITLE_SYSTEM,
   directPerson,
@@ -112,6 +113,8 @@ export async function titleMake(
     }) !== null
   )
     return { made: false, why: "direct" };
+  // a main chat is named for its agent and nothing else (agent-main.ts)
+  if (isMainChat(ctx.db, t)) return { made: false, why: "has_title" };
   const state = stateOf(ctx.db, t.id);
   if (state?.source === "user") return { made: false, why: "renamed" };
   // a title set by some other route before this rule existed is someone's: leave it

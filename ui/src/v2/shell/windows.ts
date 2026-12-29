@@ -2,6 +2,7 @@
 import { pathHtml } from "./path.ts";
 import type { Pane, Stage } from "./stage.ts";
 import { isSolo, TOOLS } from "./stage.ts";
+import { tabsHtml } from "./tabs.ts";
 import type { Project } from "./types.ts";
 import { esc, ic } from "./util.ts";
 
@@ -26,9 +27,12 @@ export function headHtml(p: Pane, o: HeadOpts): string {
   /* a window called after what is open in it (an agent's page) starts its path with the place */
   const place = p.crumbs?.at(-1)?.name === p.title ? (TOOLS[p.kind]?.title ?? p.title) : p.title;
   const way = !p.conv && p.crumbs?.length ? pathHtml([{ name: place, menu: "root", act: "path-at", id: "" }, ...p.crumbs.map((c) => ({ name: c.name, act: "path-at", id: c.id }))]) : "";
-  const title = p.conv
+  const tabbed = o.i > 0 && o.stage.tabs.length > 1;
+  const title = tabbed
+    ? tabsHtml(o.stage)
+    : p.conv
     ? ""
     : way ? way
     : `<span class="sg-ic x7-ic">${ic(p.icon)}</span><div class="sg-pt"><b dir="auto">${esc(p.title)}</b>${p.state ? `<span>${esc(p.state)}</span>` : ""}</div>`;
-  return `<div class="sg-ph" data-act="focus" data-id="${o.i}">${title}<span class="sp"></span>${forum}${work}${fs}${o.more ? btn("more", o.i, "more", "More", "x7-mb") : ""}${btn("shelve", o.i, "minus", "Minimise")}${btn("close", o.i, "close", "Close")}</div>`;
+  return `<div class="sg-ph" data-act="focus" data-id="${o.i}">${title}${tabbed ? "" : `<span class="sp"></span>`}${forum}${work}${fs}${o.more ? btn("more", o.i, "more", "More", "x7-mb") : ""}${btn("shelve", o.i, "minus", "Minimise")}${tabbed ? "" : btn("close", o.i, "close", "Close")}</div>`;
 }

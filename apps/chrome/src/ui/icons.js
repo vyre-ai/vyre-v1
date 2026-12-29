@@ -166,7 +166,7 @@ export function face(who, z = 22) {
   if (who.assistant)
     return h(
       "span.face.ag",
-      { css: { ...size, background: "var(--sunk)", boxShadow: "inset 0 0 0 1px var(--line)" } },
+      { css: { ...size, color: "var(--ink)", background: "var(--sunk)", boxShadow: "inset 0 0 0 1px var(--line)" } },
       mark(Math.round(z * 0.72)),
     );
   if (who.kind !== "person") {

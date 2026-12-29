@@ -1,5 +1,6 @@
 // Every piece of data the shell reads and every action it takes, as typed names (surface contract, queries.ts).
 // The Space and the person are the runtime's own reads, session.space and session.me (never mapped in live.ts).
+import type { AgentThreads } from "./path-rows.ts";
 import type { SlashAction } from "../at-list.ts";
 import type { HomeSaid, HomeSayIn } from "../home-say.ts";
 import type { ChatRow, OldChat } from "./chat-list.ts";
@@ -43,6 +44,8 @@ export type Queries = {
   "shell.old_chats": { in: void; out: OldChat[] | null };
   /** The people here by id, to name a chat nobody named. Null: the person may not list them. */
   "shell.people": { in: void; out: Record<string, string> | null };
+  /** The one chat with an agent and the threads beside it. Null: the product cannot say. */
+  "shell.agent_threads": { in: { agentId: string }; out: AgentThreads | null };
   /** The chats an agent is working in right now. */
   "shell.working": { in: void; out: string[] | null };
   /** What happened while the person was away. Null: only the questions waiting. */

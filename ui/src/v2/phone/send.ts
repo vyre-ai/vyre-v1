@@ -1,4 +1,5 @@
 // What happens when the person sends words from a phone screen. Words are only cleared from the box once they are on their way; if they cannot be sent they stay, with one line saying why.
+import { newAgentThread } from './agent-chats.ts';
 import { NO_AGENT_LINE } from "../../../../lib/agent-kind.ts";
 import { BACK_GOAHEAD, BACK_OLD, NOT_SENT, noLine, notSentReason } from '../send-why.ts';
 import { again, alsoIn, deliver, forget, keep, keyFor, newKey, onItsWay, replace, resend, takeOld, waitingHere } from '../outbox.ts';
@@ -207,8 +208,9 @@ export async function sendWords(h: SendHost, text: string, pressed = false): Pro
 /** The plus on a project's page: a new chat that opens, or one line saying why it did not. */
 export async function openNewChat(h: SendHost, project: string): Promise<void> {
   try {
-    const made = await newProjectChat(h.ctx(), project);
-    if (here(h)) h.ctx().onOpen({ kind: 'thread', id: `${project}:${made}` });
+    // an agent's list of threads presses the same plus
+    const id = project.startsWith('agt_') ? `c:${await newAgentThread(h.ctx(), project)}` : `${project}:${await newProjectChat(h.ctx(), project)}`;
+    if (here(h)) h.ctx().onOpen({ kind: 'thread', id });
   } catch (e) {
     if (!here(h)) return;
     h.failed('', why(e) === NOT_SENT ? 'A new chat could not be started. Try again.' : why(e));
@@ -223,8 +225,8 @@ export async function openHit(h: SendHost, hit: { kind?: unknown; id?: unknown; 
     if (hit.kind === 'goal') {
       const asks = (await ctx.data.get('phone.asks', {})) as { asks: { id: string }[] } | null;
       if (!here(h)) return;
-      if (asks?.asks.some((a) => a.id === id)) return ctx.onOpen({ kind: 'ask', id });
-      return ctx.onOpen({ kind: 'goal', id });
+      if (asks?.asks.some((a) => a.id === id)) return void ctx.onOpen({ kind: 'ask', id });
+      return void ctx.onOpen({ kind: 'goal', id });
     }
     if (hit.kind === 'imported') {
       const [who, space] = (await Promise.all([ctx.data.get('phone.assistant', {}), ctx.data.get('session.space', {})])) as [{ agentId: string } | null, { id: string }];

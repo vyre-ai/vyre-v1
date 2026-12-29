@@ -19,7 +19,7 @@ Offer to save something from this chat as a note: a small card with a preview of
 | HTTP | POST /v1/chat/note_offer/make |
 | MCP tool | offer_note (chats) |
 | CLI | none |
-| Emits | none |
+| Emits | message.received |
 
 ## Input
 

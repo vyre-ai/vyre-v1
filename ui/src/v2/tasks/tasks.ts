@@ -160,7 +160,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
     try {
       const p = (await ctx.data.get("tasks.place", { id })) as Place | null;
       if (gone) return;
-      if (p?.open && go) return ctx.onOpen({ ...p.open, title: rowOf(id)?.title ?? "" });
+      if (p?.open && go) return void ctx.onOpen({ ...p.open, title: rowOf(id)?.title ?? "" });
       S.open.set(id, p?.text || "Nothing more was written about this task.");
     } catch (e) {
       S.said.set(id, sentenceOf(e));

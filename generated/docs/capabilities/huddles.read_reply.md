@@ -19,7 +19,7 @@ Read an agent's written reply aloud in the huddle, once.
 | HTTP | POST /v1/huddles/read_reply |
 | MCP tool | none |
 | CLI | none |
-| Emits | huddle.speaking |
+| Emits | huddle.speaking, huddle.left |
 
 ## Input
 

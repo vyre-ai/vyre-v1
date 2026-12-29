@@ -19,7 +19,7 @@ Inspect one element: attributes, computed text, box and role
 | HTTP | POST /v1/computers/chrome/inspect |
 | MCP tool | chrome_inspect (computer) |
 | CLI | none |
-| Emits | none |
+| Emits | computer.started |
 
 ## Input
 

@@ -199,8 +199,8 @@ export function placeCredentialFiles(dataDir: string, cwd: string, json: string,
       // the list still names files that are gone: the next start finds nothing there, and the turn's end does not fail on it
     }
   };
-  // Vyre renews a Codex sign-in itself and hands the engine no renewing key (host/src/seams/signin-renew.ts): whatever is in the folder is the agent's, never read back and never carried over
-  const ours = providerOfFiles(files) === "codex";
+  // Vyre renews a Codex or Grok sign-in itself and hands the engine no renewing key (host/src/seams/signin-renew.ts): whatever is in the folder is the agent's, never read back and never carried over
+  const ours = providerOfFiles(files) !== "claude-code";
   const changed = (): Record<string, string | null> | null => {
     if (me.mixed || ours) return null;
     const now: Record<string, string | null> = {};

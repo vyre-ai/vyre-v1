@@ -80,7 +80,7 @@ window.__boot = (o = {}) => {
     now: realClock.now,
     later: realClock.later,
     onAction: (a) => window.__log.push({ kind: "action", value: a }),
-    onOpen: (t) => window.__log.push({ kind: "open", value: t }),
+    onOpen: (t) => void window.__log.push({ kind: "open", value: t }),
   });
   // the sample's clock: it moves 100 ms each 100 ms, unless the picture is asked to stand still (the prototype's `still`)
   const clock = (o.start ?? []).includes("still") ? undefined : setInterval(() => void data.act("work.sample.tick", { ms: 100 }), 100);
@@ -124,7 +124,7 @@ window.__bootLive = (o) => {
     now: realClock.now,
     later: realClock.later,
     onAction: (a) => window.__log.push({ kind: "action", value: a }),
-    onOpen: (t) => window.__log.push({ kind: "open", value: t }),
+    onOpen: (t) => void window.__log.push({ kind: "open", value: t }),
   });
   cur = { s, sample, calls: () => [], stop: () => undefined };
 };

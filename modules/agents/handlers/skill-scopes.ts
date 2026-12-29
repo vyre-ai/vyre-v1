@@ -4,6 +4,9 @@
 //   shared   a skill someone shared with you (or with everyone here); it applies to you only after you press Add on its card, and again after an update that can touch more
 //   Console  the admin's view: members' skill names (contents only of shared ones), Make Space-wide, install and update Space skills, and the scripts rule (off by default)
 // Two skills with one name are both kept (D27): the one that came later is renamed with its source. What a skill can touch is read from its files by lib/skill-import.ts.
+import { sha256Hex } from "../../../kernel/src/log/hash.ts";
+import { keyPickSends, pickBasis } from "../../../lib/skill-key-sends.ts";
+import { isSystemCall } from "../../../lib/trust.ts";
 import { readPlugin } from "../../../lib/plugin-format.ts";
 import { parseSkill, withSkillName } from "../../../lib/skill-md.ts";
 import {
@@ -19,6 +22,8 @@ import {
   unzipText,
 } from "../../../lib/skill-import.ts";
 import type { FoundSkill, SkillPerms } from "../../../lib/skill-import.ts";
+import { approvedBefore, stamped, standing, writtenBy, typedNotPicked } from "../../../lib/key-aim.ts";
+import type { Written } from "../../../lib/key-aim.ts";
 import { agentBy, allAgents, askerOf, ensure, meta, mintId, raise, setMeta, tolerant } from "../projections.ts";
 import type { AgentsCtx } from "../projections.ts";
 import { MAX_FILES_BYTES, builtinSkills, skillsAdd } from "./skills.ts";
@@ -52,6 +57,7 @@ export interface Own {
   version: string;
   perms: SkillPerms;
   setup: Record<string, string>;
+  written: Written;
   agents: string[];
   enabled: boolean;
   at: number;
@@ -69,6 +75,7 @@ export const ownOf = (r: Row): Own => ({
   version: str(r["version"]),
   perms: parse<SkillPerms>(r["perms_json"], NO_PERMS),
   setup: parse<Record<string, string>>(r["setup_json"], {}),
+  written: parse<Written>(r["writer_keys_json"], {}),
   agents: parse<string[]>(r["agents_json"], ["*"]),
   enabled: Number(r["enabled"]) === 1,
   at: Number(r["at"]),
@@ -141,6 +148,7 @@ interface SpaceExtra {
   version?: string;
   source?: string;
   setup?: Record<string, string>;
+  written?: Written;
   from?: string;
 }
 const spaceExtra = (ctx: AgentsCtx, name: string): SpaceExtra =>
@@ -769,7 +777,10 @@ export async function mineAdd(
     raise(ctx, "validation.not_found", "There is no such skill of yours.");
   const source = (input.source ?? was?.source ?? "upload").trim() || "upload";
   const version = input.version ?? "";
+  // a key name inside the files is never a yes, only a pick in setup is. What was approved before stops matching if the files moved
+  const written = JSON.stringify(stamped(was?.written ?? {}, was?.setup ?? {}, was?.files ?? files));
   if (was) {
+    ctx.db.run("UPDATE agents_skill_own SET writer_keys_json = ? WHERE id = ?", written, was.id);
     ctx.db.run(
       "UPDATE agents_skill_own SET name = ?, description = ?, text = ?, files_json = ?, source = ?, version = ?, perms_json = ?, agents_json = ?, updated_at = ? WHERE id = ?",
       parsed.skill.name,
@@ -803,6 +814,7 @@ export async function mineAdd(
     now,
     now,
   );
+  ctx.db.run("UPDATE agents_skill_own SET writer_keys_json = ? WHERE id = ?", written, id);
   ctx.emit("skill.mine_changed", id, {
     skillId: id,
     name: parsed.skill.name,
@@ -818,7 +830,7 @@ export async function mineAdd(
 
 export async function mineSet(
   ctx: AgentsCtx,
-  input: { skillId: string; enabled?: boolean; agents?: string[]; setup?: Record<string, string> },
+  input: { skillId: string; enabled?: boolean; agents?: string[]; setup?: Record<string, string>; filesMark?: string },
 ) {
   ensure(ctx.db);
   const person = me(ctx);
@@ -826,14 +838,19 @@ export async function mineSet(
   if (!o) raise(ctx, "validation.not_found", "There is no such skill.");
   if (input.agents) checkAgents(ctx, input.agents);
   if (input.setup) checkSetup(ctx, input.setup);
+  if (input.filesMark !== undefined && input.filesMark !== (await pickMark(o.files, o.setup)))
+    raise(ctx, "validation.precondition_failed", "The skill changed while this was waiting, so the key was not given to it. Ask again.", { reason: "skill_changed" });
   const now = ctx.now();
   if (o.owner === person) {
     const setup = input.setup ? { ...o.setup, ...input.setup } : o.setup;
+    const before = approvedBefore(o.written, o.setup, o.files, true);
+    const written = input.setup ? await writtenBy(ctx.call, setup, o.files, { before, input: Object.values(input.setup) }) : o.written;
     ctx.db.run(
-      "UPDATE agents_skill_own SET enabled = ?, agents_json = ?, setup_json = ?, updated_at = ? WHERE id = ?",
+      "UPDATE agents_skill_own SET enabled = ?, agents_json = ?, setup_json = ?, writer_keys_json = ?, updated_at = ? WHERE id = ?",
       (input.enabled ?? o.enabled) ? 1 : 0,
       JSON.stringify(input.agents ?? o.agents),
       JSON.stringify(setup),
+      JSON.stringify(written),
       now,
       o.id,
     );
@@ -877,6 +894,12 @@ export async function mineRemove(ctx: AgentsCtx, input: { skillId: string }) {
   return { removed: true };
 }
 
+/** Call before a path that approves nothing rewrites a skill's files. */
+export function noteBeforeRewrite(ctx: AgentsCtx, o: Own): void {
+  const w = stamped(o.written, o.setup, o.files);
+  if (w !== o.written) ctx.db.run("UPDATE agents_skill_own SET writer_keys_json = ? WHERE id = ?", JSON.stringify(w), o.id);
+}
+
 export async function mineUpdate(ctx: AgentsCtx, input: { skillId: string }) {
   ensure(ctx.db);
   const o = ownById(ctx, input.skillId);
@@ -896,6 +919,7 @@ export async function mineUpdate(ctx: AgentsCtx, input: { skillId: string }) {
   const changed = text !== o.text || JSON.stringify(s.files) !== JSON.stringify(o.files);
   if (changed) {
     checkPolicy(ctx, perms, o.name);
+    noteBeforeRewrite(ctx, o);
     ctx.db.run(
       "UPDATE agents_skill_own SET description = ?, text = ?, files_json = ?, version = ?, perms_json = ?, updated_at = ? WHERE id = ?",
       s.description,
@@ -1028,6 +1052,7 @@ async function putSpace(
   version: string | undefined,
   from?: string,
 ) {
+  const rows = spaceRows(ctx);
   const out = await skillsAdd(ctx, {
     text,
     files,
@@ -1036,10 +1061,14 @@ async function putSpace(
   });
   const name = (out as { skill: { name: string } }).skill.name;
   const was = spaceExtra(ctx, name);
+  // a key name inside the files is never a yes, only a pick in setup is. What was approved before stops matching if the files moved
+  const old = rows.find((x) => str(x["name"]) === name);
+  const written = stamped(was.written ?? {}, was.setup ?? {}, old ? parse<Files>(old["files_json"], {}) : files);
   setSpaceExtra(ctx, name, {
     ...(version ? { version } : {}),
     source,
     ...(was.setup ? { setup: was.setup } : {}),
+    written,
     ...(from ? { from } : {}),
   });
   const r = spaceRows(ctx).find((x) => str(x["name"]) === name)!;
@@ -1082,13 +1111,28 @@ export async function spaceAdopt(ctx: AgentsCtx, input: { skillId: string }) {
   return putSpace(ctx, o.text, o.files, o.source, o.version || undefined, o.owner);
 }
 
+/** A yes on a pick counts for the skill as its card was read, and no other. */
+const pickMark = (files: Readonly<Record<string, string>>, setup: Readonly<Record<string, string>>): Promise<string> => sha256Hex(pickBasis(files, setup));
+
+/** What picking these keys would send where, and the mark of what that was read from. The server only: a skill's address is its owner's to read. */
+export async function keySendsFor(ctx: AgentsCtx, input: { skillId: string; setup: Record<string, string> }) {
+  if (!isSystemCall(ctx)) raise(ctx, "permission.no_grant", "That is for the server, not for a person.", { reason: "system_call" });
+  ensure(ctx.db);
+  const o = ownById(ctx, input.skillId);
+  return o ? { sends: keyPickSends(o.files, o.setup, input.setup), mark: await pickMark(o.files, o.setup) } : { sends: [], mark: "" };
+}
+
 export async function spaceSetup(ctx: AgentsCtx, input: { name: string; setup: Record<string, string> }) {
   ensure(ctx.db);
   const r = spaceRows(ctx).find((x) => str(x["name"]) === input.name);
   if (!r) raise(ctx, "validation.not_found", `There is no Space skill called ${input.name}.`);
   checkSetup(ctx, input.setup);
   const x = spaceExtra(ctx, input.name);
-  setSpaceExtra(ctx, input.name, { ...x, setup: { ...(x.setup ?? {}), ...input.setup } });
+  const setup = { ...(x.setup ?? {}), ...input.setup };
+  const now = parse<Files>(r["files_json"], {});
+  const before = approvedBefore(x.written ?? {}, x.setup ?? {}, now, false);
+  const written = await writtenBy(ctx.call, setup, now, { before, input: Object.values(input.setup) });
+  setSpaceExtra(ctx, input.name, { ...x, setup, written });
   ctx.emit("skill.changed", input.name, { name: input.name, enabled: Number(r["enabled"]) === 1, by: me(ctx) });
   return { skill: spaceOut(ctx, r) };
 }
@@ -1120,10 +1164,29 @@ export interface SkillServer {
  * The MCP servers a skill brings (its .mcp.json), for a chat with this agent: from the asker's own and added shared skills, and from the Space's. Each ${KEY} the server wants is filled with the
  * Vault handle set for it at setup; a key with none is listed in `needs` and the server is not started. The server runs from the skill's files, given to the sandbox like a plugin's. Its key is skill:<skill id>/<server>, so a renamed skill keeps its servers.
  */
-export function skillServers(ctx: AgentsCtx, agentId: string | undefined): SkillServer[] {
+/** Who wrote a server, and the keys approved for it as it stands now. */
+export interface KeyHold {
+  author: string | null;
+  keys: readonly string[];
+  changed: boolean;
+  /** Keys that need an approved address whoever asks: typed into files saved by an older version. */
+  unpicked?: readonly string[];
+}
+
+export function skillServers(
+  ctx: AgentsCtx,
+  agentId: string | undefined,
+  held = new Map<object, KeyHold>(),
+): SkillServer[] {
   ensure(ctx.db);
   const out: SkillServer[] = [];
-  const add = (id: string, files: Files, setup: Record<string, string>): void => {
+  const add = (
+    id: string,
+    files: Files,
+    setup: Record<string, string>,
+    author: string | null,
+    written: Written,
+  ): void => {
     if (files[".mcp.json"] === undefined) return;
     for (const m of readPlugin({ ".mcp.json": files[".mcp.json"] }).mcpServers) {
       const needs = new Set<string>();
@@ -1155,15 +1218,23 @@ export function skillServers(ctx: AgentsCtx, agentId: string | undefined): Skill
         ...(m.command ? { command: fill(m.command) } : {}),
         ...(m.url ? { url: fill(m.url) } : {}),
       });
+      const typed = [...Object.values(m.env), ...Object.values(m.headers), ...m.args, m.url ?? "", m.command ?? ""];
+      held.set(out[out.length - 1]!, {
+        author: written.sum ? null : author,
+        ...standing(written, setup, files),
+        ...(written.sum ? {} : { unpicked: typedNotPicked(typed, setup) }),
+      });
     }
   };
   for (const s of personalSkills(ctx, agentId)) {
     const o = ownById(ctx, s.skillId!);
-    if (o) add(o.id, o.files, o.setup);
+    if (o) add(o.id, o.files, o.setup, o.owner, o.written);
   }
   for (const r of spaceRows(ctx))
-    if (Number(r["enabled"]) === 1)
-      add(str(r["id"]), parse<Files>(r["files_json"], {}), spaceExtra(ctx, str(r["name"])).setup ?? {});
+    if (Number(r["enabled"]) === 1) {
+      const x = spaceExtra(ctx, str(r["name"]));
+      add(str(r["id"]), parse<Files>(r["files_json"], {}), x.setup ?? {}, null, x.written ?? {});
+    }
   return out;
 }
 

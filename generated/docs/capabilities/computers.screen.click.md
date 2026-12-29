@@ -19,7 +19,7 @@ Click at screen coordinates
 | HTTP | POST /v1/computers/screen/click |
 | MCP tool | screen_click (computer) |
 | CLI | none |
-| Emits | none |
+| Emits | computer.started |
 
 ## Input
 

@@ -240,9 +240,11 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
   function press(d: DOMStringMap): void {
     const id = at;
     switch (d["a"]) {
-      case "open":
       case "person":
         return go(d["id"] ?? "");
+      case "open":
+        /* pressing an agent opens your one chat with it; who it is opens from the name in that chat */
+        return void ctx.onOpen({ kind: "agent", id: d["id"] ?? "", title: everyone?.members.find((m) => m.id === d["id"])?.name ?? "" });
       case "new":
         return go("new");
       case "all":
@@ -250,17 +252,17 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
       case "retry":
         return void load();
       case "autos":
-        return ctx.onOpen({ kind: "autos" });
+        return void ctx.onOpen({ kind: "autos" });
       case "invite":
-        return ctx.onOpen({ kind: "settings", view: "team" });
+        return void ctx.onOpen({ kind: "settings", view: "team" });
       case "talk":
-        return ctx.onOpen({ kind: "agent", id, title: name() });
+        return void ctx.onOpen({ kind: "agent", id, title: name() });
       case "huddle":
         return void chats.huddle();
       case "message":
-        return ctx.onOpen({ kind: "person", id, title: person()?.name ?? "" });
+        return void ctx.onOpen({ kind: "person", id, title: person()?.name ?? "" });
       case "chat":
-        return ctx.onOpen({ kind: "chat", id: d["id"] ?? "", title: d["title"] ?? "" });
+        return void ctx.onOpen({ kind: "chat", id: d["id"] ?? "", title: d["title"] ?? "" });
       case "tab":
         tab = d["k"] as Tab;
         if (tab === "work") openWork();
@@ -270,11 +272,11 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
       case "work-more":
         return void half(d["k"], d["a"] === "work-more");
       case "project":
-        return ctx.onOpen({ kind: "project", id: d["id"] ?? "", title: d["title"] ?? "" });
+        return void ctx.onOpen({ kind: "project", id: d["id"] ?? "", title: d["title"] ?? "" });
       case "project-add":
         return void act(() => ctx.data.act("team.project_add", { id, project: d["id"] ?? "" }));
       case "post":
-        return ctx.onOpen({ kind: "forum", at: d["id"] ?? "" });
+        return void ctx.onOpen({ kind: "forum", at: d["id"] ?? "" });
       case "edit":
         if (d["k"] === "model" || d["k"] === "project") return void pick(d["k"]);
         editing = d["k"] as Look["editing"];

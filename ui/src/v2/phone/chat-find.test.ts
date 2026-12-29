@@ -65,3 +65,14 @@ test("a chat with one agent shows their face and name in its row, whatever the t
   assert.match(html, /data-agent="agt_rio"/);
   assert.match(html, /Rio \u00b7 /);
 });
+
+test("an agent's other chats stand under its one chat in Chats; typing finds each on its own", async () => {
+  knowFaces([{ agentId: "agt_9", name: "Juno" }] as never);
+  const chat = (id: string, title: string, at: number, agents: string[] = ["agt_9"]) => ({ id, title, at, agents, people: [] });
+  const d = data({ "phone.chats": [chat("ch_t", "Fix the invoice", 9), chat("ch_o", "Launch plan", 8, []), chat("ch_m", "Juno", 2), chat("ch_s", "Order paper", 1)], "phone.old_chats": [] });
+  const chats = await readChats(d, true);
+  const page = await findPage(d, chats, "", true, 10);
+  assert.deepEqual(page.groups[0]!.items.map((i) => [i.t, i.under ?? false]), [["Juno", false], ["Fix the invoice", true], ["Order paper", true], ["Launch plan", false]]);
+  assert.match(viewFind(page, "", "Northwind"), /class="row2 fr ch sub"[^>]*><span class="r2t"><b>Fix the invoice/);
+  assert.deepEqual((await findPage(d, chats, "paper", true, 10)).groups[0]!.items.map((i) => [i.t, i.under ?? false]), [["Order paper", false]]);
+});

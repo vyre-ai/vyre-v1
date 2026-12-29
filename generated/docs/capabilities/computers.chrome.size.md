@@ -19,7 +19,7 @@ Set one tab's page width, height and zoom (width and height 200 to 4000, zoom 25
 | HTTP | POST /v1/computers/chrome/size |
 | MCP tool | chrome_size (computer) |
 | CLI | none |
-| Emits | none |
+| Emits | computer.started |
 
 ## Input
 

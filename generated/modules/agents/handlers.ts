@@ -109,6 +109,7 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "skills.grant": Handler<"skills.grant", X>;
   "skills.grants": Handler<"skills.grants", X>;
   "skills.history": Handler<"skills.history", X>;
+  "skills.key_sends": Handler<"skills.key_sends", X>;
   "skills.list": Handler<"skills.list", X>;
   "skills.load": Handler<"skills.load", X>;
   "skills.members": Handler<"skills.members", X>;

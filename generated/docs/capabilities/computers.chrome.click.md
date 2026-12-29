@@ -19,7 +19,7 @@ Click an element by ref or by coordinates
 | HTTP | POST /v1/computers/chrome/click |
 | MCP tool | chrome_click (computer) |
 | CLI | none |
-| Emits | none |
+| Emits | computer.started |
 
 ## Input
 

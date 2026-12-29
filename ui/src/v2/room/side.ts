@@ -1,4 +1,5 @@
 // The project's own parts of the room: the list at the side, the threads under the message that started them, and who is at work.
+import { FILES_LIMIT, filesSentence } from "../files-open.ts";
 import { groupThreads } from "./model.ts";
 import type { Thread } from "./queries.ts";
 import { cameOverView } from "./came-over.ts";
@@ -26,6 +27,18 @@ function row(s: RoomState, t: Thread): VNode {
 
 const count = (n: number | null | undefined): VNode | null => (typeof n === "number" ? h("span", { cls: "n" }, String(n)) : null);
 
+/** Who can open the project's files, with the way to close them. A personal space and a guest are told nothing. */
+function filesLine(s: RoomState): VNode | null {
+  const f = s.project?.filesOpen;
+  if (!f || s.personal || s.guest) return null;
+  return h(
+    "div",
+    { cls: "rm-open" },
+    h("p", null, filesSentence(f)),
+    f.mayLimit ? h("button", { cls: "rm-link", act: "files-limit", attrs: { type: "button" } }, FILES_LIMIT) : null,
+  );
+}
+
 export function sideView(s: RoomState): VNode {
   const g = groupThreads(s.threads, "");
   const main = s.threads.find((t) => t.main);
@@ -34,7 +47,7 @@ export function sideView(s: RoomState): VNode {
     "nav",
     { cls: "rm-side", attrs: { "aria-label": "Threads" } },
     !main && s.opening ? h("button", { cls: "rm-main cur", attrs: { type: "button", disabled: "" } }, "Main chat") : null,
-    main ? h("button", { cls: "rm-main" + (cur === main.id ? " cur" : ""), act: "thread", data: { id: main.id }, attrs: { type: "button", id: "rm-side-" + main.id, ...(cur === main.id ? { "aria-current": "true" } : {}) } }, "Main chat") : null,
+    main ? h("button", { cls: "rm-main" + (cur === main.id ? " cur" : ""), act: "thread", data: { id: main.id }, attrs: { type: "button", id: "rm-side-" + main.id, ...(cur === main.id ? { "aria-current": "true" } : {}) } }, main.name || "Main chat") : null,
     h("div", { cls: "rm-sh" }, h("span", null, "Threads"), iconButton("thread-new", "New thread", "plus")),
     g.needs.map((t) => row(s, t)),
     g.active.map((t) => row(s, t)),
@@ -50,6 +63,7 @@ export function sideView(s: RoomState): VNode {
           h("button", { cls: "rm-link", act: "automations", attrs: { type: "button" } }, "Automations"),
         )
       : null,
+    filesLine(s),
   );
 }
 

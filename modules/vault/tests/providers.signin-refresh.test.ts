@@ -284,69 +284,42 @@ test("a key locked on this computer saves nothing and says why", async () => {
 
 // ---- files a crash left on the disk (signin-left.ts)
 
-// A left file is read back only for a CLI Vyre does not renew itself, so these use Grok (a Codex one is below).
+// Vyre renews Codex and Grok itself (host/src/seams/signin-renew.ts), and a Claude file names no account, so no file left in an agent's folder is ever saved.
 const gfiles = (access: string, at: string, account = "acct-1"): Record<string, string> => ({
   ".grok/auth.json": JSON.stringify({ token: access, id_token: jwt({ sub: account, email: "maya@example.com" }), last_refresh: at }),
 });
+const cfiles = (n: number): Record<string, string> => ({
+  ".claude/.credentials.json": JSON.stringify({ claudeAiOauth: { accessToken: `access-${n}`, refreshToken: `refresh-${n}`, expiresAt: 2_000_000_000_000 + n } }),
+});
 
-test("a left Codex file is saved nowhere, also with the right number and a newer time: Vyre renews Codex itself", async () => {
+test("a left Codex or Grok file is saved nowhere, also with the right number and a newer time: Vyre renews those itself", async () => {
+  for (const [provider, make] of [["codex", files], ["grok", gfiles]] as const) {
+    const h = harness();
+    try {
+      const value = JSON.stringify(make(ACCESS[0]!, T0));
+      const s = await signedIn(h, provider, { key: "credentials", value });
+      const refresh = rig(h);
+      assert.deepEqual(await refresh.left(MAYA, make(ACCESS[1]!, T2), signinNoOf(h.ctx.db as never, s.itemId)), { clear: true, reason: "renewed_by_vyre" });
+      assert.equal(await held(h, s.handle), value);
+    } finally {
+      u.configureVault(null);
+      h.cleanup();
+    }
+  }
+});
+
+test("a left Claude file is never saved: it names no account, so it waits while the person has a Claude sign-in and goes when they have none", async () => {
   const h = harness();
   try {
-    const value = JSON.stringify(files(ACCESS[0]!, T0));
-    const s = await signedIn(h, "codex", { key: "credentials", value });
     const refresh = rig(h);
-    assert.deepEqual(await refresh.left(MAYA, files(ACCESS[1]!, T2), signinNoOf(h.ctx.db as never, s.itemId)), { clear: true, reason: "renewed_by_vyre" });
+    assert.deepEqual(await refresh.left(MAYA, cfiles(2)), { clear: true, reason: "no_such_signin" });
+    const value = JSON.stringify(cfiles(1));
+    const s = await signedIn(h, "claude-code", { key: "credentials", value });
+    assert.deepEqual(await refresh.left(MAYA, cfiles(2), signinNoOf(h.ctx.db as never, s.itemId)), { clear: false, reason: "names_no_account" });
+    assert.deepEqual(await refresh.left(ROB, cfiles(2)), { clear: true, reason: "no_such_signin" }, "Rob's folder says nothing about Maya's sign-in");
+    assert.deepEqual(await refresh.left(MAYA, cfiles(2), ""), { clear: true, reason: "shared" });
+    assert.deepEqual(await refresh.left(MAYA, { ".claude/.credentials.json": null }), { clear: true, reason: "signed_out" });
     assert.equal(await held(h, s.handle), value);
-  } finally {
-    u.configureVault(null);
-    h.cleanup();
-  }
-});
-
-test("a sign-in file left by a crash that is newer than the Vault's is saved before it may go; the same or an older one may go and changes nothing", async () => {
-  const h = harness();
-  try {
-    const s = await signedIn(h, "grok", { key: "credentials", value: JSON.stringify(gfiles(ACCESS[0]!, T1)) });
-    const refresh = rig(h);
-    assert.deepEqual(await refresh.left(MAYA, gfiles(ACCESS[2]!, T0)), { clear: true, reason: "older" });
-    assert.deepEqual(await refresh.left(MAYA, gfiles(ACCESS[0]!, T1)), { clear: true, reason: "older" });
-    assert.equal(await held(h, s.handle), JSON.stringify(gfiles(ACCESS[0]!, T1)));
-    assert.deepEqual(await refresh.left(MAYA, gfiles(ACCESS[1]!, T2)), { clear: true, reason: "no_number" }, "a file with no sign-in number is never saved");
-    assert.deepEqual(await refresh.left(MAYA, gfiles(ACCESS[1]!, T2), signinNoOf(h.ctx.db as never, s.itemId)), { clear: true, reason: "refreshed" });
-    assert.equal(await held(h, s.handle), JSON.stringify(gfiles(ACCESS[1]!, T2)));
-    assert.equal(h.named("vault.item_updated").at(-1)?.payload["refreshed"], true);
-    for (const a of ACCESS) assert.equal(h.everything().includes(a), false, "no token in a row, event, call or log");
-  } finally {
-    u.configureVault(null);
-    h.cleanup();
-  }
-});
-
-test("a left file of another account, of nobody here or that is no sign-in may go and is saved nowhere; one that names no account stays", async () => {
-  const h = harness();
-  try {
-    const refresh = rig(h);
-    assert.deepEqual(await refresh.left(MAYA, gfiles(ACCESS[1]!, T2)), { clear: true, reason: "no_such_signin" });
-    const s = await signedIn(h, "grok", { key: "credentials", value: JSON.stringify(gfiles(ACCESS[0]!, T0)) });
-    assert.deepEqual(await refresh.left(MAYA, gfiles(ACCESS[1]!, T2, "acct-2")), { clear: true, reason: "other_account" });
-    assert.deepEqual(await refresh.left(ROB, gfiles(ACCESS[1]!, T2)), { clear: true, reason: "no_such_signin" }, "Rob's folder says nothing about Maya's sign-in");
-    assert.equal((await refresh.left(MAYA, { ".grok/auth.json": null })).clear, true);
-    const nameless = JSON.stringify({ token: ACCESS[1], last_refresh: T2 });
-    assert.deepEqual(await refresh.left(MAYA, { ".grok/auth.json": nameless }), { clear: false, reason: "names_no_account" });
-    assert.equal(await held(h, s.handle), JSON.stringify(gfiles(ACCESS[0]!, T0)));
-  } finally {
-    u.configureVault(null);
-    h.cleanup();
-  }
-});
-
-test("while the person's Vault is closed nobody can tell, so the answer is an error and never that the file may go", async () => {
-  const h = harness();
-  try {
-    await signedIn(h, "grok", { key: "credentials", value: JSON.stringify(gfiles(ACCESS[0]!, T0)) });
-    const refresh = rig(h);
-    setKeyPort({ personKey: async () => null });
-    await assert.rejects(refresh.left(MAYA, gfiles(ACCESS[1]!, T2)), (e) => (e as { error?: { code?: string } }).error?.code === "auth.unauthenticated");
     assert.deepEqual(await signinLeft(h.ctx, { ticket: "made-up", asker: MAYA }), { clear: false, reason: "gone" });
   } finally {
     u.configureVault(null);
@@ -354,65 +327,27 @@ test("while the person's Vault is closed nobody can tell, so the answer is an er
   }
 });
 
-const signedInAs = (h: Harness, id: string, account: string): void => setIdentity(h.ctx as never, id, { id: account });
-/** The account name the Vault reads out of a sign-in file. */
-const accountOf = (account: string): string => {
-  const r = readSignin("grok", gfiles(ACCESS[0]!, T0, account));
-  assert.ok(r.ok && r.identity !== null);
-  return r.identity;
-};
-
 test("a left file is judged only for the person whose folder it lay in, also when the call names somebody else", async () => {
   const h = harness();
   try {
-    const s = await signedIn(h, "grok", { key: "credentials", value: JSON.stringify(gfiles(ACCESS[0]!, T0)) });
     const refresh = createSigninRefresh({ call: (_name, input) => signinLeft(h.ctx, { ...(input as { ticket: string; asker: string }), asker: ROB }) });
     u.configureVault({ sinks: {}, refreshed: { take: (t, i) => refresh.take(t, i) } });
-    setKeyPort({ personKey: async (id) => (id === MAYA ? keyOfPerson(MAYA) : null) });
-    assert.deepEqual(await refresh.left(MAYA, gfiles(ACCESS[1]!, T2)), { clear: false, reason: "gone" });
-    assert.equal(await held(h, s.handle), JSON.stringify(gfiles(ACCESS[0]!, T0)));
+    assert.deepEqual(await refresh.left(MAYA, cfiles(2)), { clear: false, reason: "gone" });
   } finally {
     u.configureVault(null);
     h.cleanup();
   }
 });
 
-test("a sign-in known to be of another account is not opened for a left file, so a closed Vault does not hold the file back", async () => {
+test("a renewed Grok sign-in is saved even with the empty lock files Grok leaves beside it", async () => {
   const h = harness();
   try {
-    const s = await signedIn(h, "grok", { key: "credentials", value: JSON.stringify(gfiles(ACCESS[0]!, T0)) });
-    signedInAs(h, s.id, accountOf("acct-1"));
+    const login = (access: string, at: string): Record<string, string> => ({ ...gfiles(access, at), ".grok/auth.json.lock": "", ".grok/managed_config.lock": "" });
+    const filled = JSON.stringify(login(ACCESS[0]!, T0));
+    const s = await signedIn(h, "grok", { key: "credentials", value: filled });
     const refresh = rig(h);
-    setKeyPort({ personKey: async () => null });
-    assert.deepEqual(await refresh.left(MAYA, gfiles(ACCESS[1]!, T2, "acct-2")), { clear: true, reason: "other_account" });
-  } finally {
-    u.configureVault(null);
-    h.cleanup();
-  }
-});
-
-test("a saved sign-in whose own files name another account is never written over, whatever its row says", async () => {
-  const h = harness();
-  try {
-    const s = await signedIn(h, "grok", { key: "credentials", value: JSON.stringify(gfiles(ACCESS[0]!, T0, "acct-2")) });
-    signedInAs(h, s.id, accountOf("acct-1"));
-    const refresh = rig(h);
-    assert.notEqual((await refresh.left(MAYA, gfiles(ACCESS[1]!, T2, "acct-1"))).reason, "refreshed");
-    assert.equal(await held(h, s.handle), JSON.stringify(gfiles(ACCESS[0]!, T0, "acct-2")));
-  } finally {
-    u.configureVault(null);
-    h.cleanup();
-  }
-});
-
-test("a left file never reaches an item of somebody else, also when a row of the person points at it", async () => {
-  const h = harness();
-  try {
-    const s = await signedIn(h, "grok", { key: "credentials", value: JSON.stringify(gfiles(ACCESS[0]!, T0)) });
-    h.ctx.db.run(`UPDATE vault_provider SET "owner" = ? WHERE "id" = ?`, ROB, s.id);
-    const refresh = rig(h);
-    assert.deepEqual(await refresh.left(ROB, gfiles(ACCESS[1]!, T2)), { clear: true, reason: "other_account" });
-    assert.equal(await held(h, s.handle), JSON.stringify(gfiles(ACCESS[0]!, T0)));
+    assert.deepEqual(await refresh.save({ itemId: s.itemId, asker: MAYA, filled, files: login(ACCESS[1]!, T2) }), { saved: true, reason: "refreshed" });
+    assert.equal(await held(h, s.handle), JSON.stringify(login(ACCESS[1]!, T2)));
   } finally {
     u.configureVault(null);
     h.cleanup();
@@ -436,37 +371,3 @@ test("a Claude Code sign-in taken from this computer is saved over its item when
   }
 });
 
-test("after a left file is saved, a reply that starts from it can still save its own renewal", async () => {
-  const h = harness();
-  try {
-    const s = await signedIn(h, "grok", { key: "credentials", value: JSON.stringify(gfiles(ACCESS[0]!, T0)) });
-    const refresh = rig(h);
-    // what a finished sign-in also does: it starts the record of the versions a later renewal may come from
-    h.ctx.db.run(`INSERT INTO vault_signin_line ("itemId", "hashes") VALUES (?, ?)`, s.itemId, JSON.stringify([sha256Hex(JSON.stringify(gfiles(ACCESS[0]!, T0)))]));
-    assert.deepEqual(await refresh.left(MAYA, gfiles(ACCESS[1]!, T1), signinNoOf(h.ctx.db as never, s.itemId)), { clear: true, reason: "refreshed" });
-    const filled = JSON.stringify(gfiles(ACCESS[1]!, T1));
-    assert.deepEqual(await refresh.save({ itemId: s.itemId, asker: MAYA, filled, files: gfiles(ACCESS[2]!, T2) }), { saved: true, reason: "refreshed" });
-    assert.equal(await held(h, s.handle), JSON.stringify(gfiles(ACCESS[2]!, T2)));
-  } finally {
-    u.configureVault(null);
-    h.cleanup();
-  }
-});
-
-test("a left file of a sign-in the person has replaced since, or one two sign-ins shared, is saved nowhere", async () => {
-  const h = harness();
-  try {
-    const value = JSON.stringify(gfiles(ACCESS[0]!, T0));
-    const s = await signedIn(h, "grok", { key: "credentials", value });
-    const before = signinNoOf(h.ctx.db as never, s.itemId);
-    newSigninNo(h.ctx.db as never, s.itemId); // what a finished sign-in does
-    assert.notEqual(signinNoOf(h.ctx.db as never, s.itemId), before, "the person signed in again");
-    const refresh = rig(h);
-    assert.deepEqual(await refresh.left(MAYA, gfiles(ACCESS[1]!, T2), before), { clear: true, reason: "signed_in_since" });
-    assert.deepEqual(await refresh.left(MAYA, gfiles(ACCESS[1]!, T2), ""), { clear: true, reason: "shared" });
-    assert.equal(await held(h, s.handle), value);
-  } finally {
-    u.configureVault(null);
-    h.cleanup();
-  }
-});

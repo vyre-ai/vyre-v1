@@ -19,7 +19,7 @@ Read the page console messages
 | HTTP | POST /v1/computers/chrome/console |
 | MCP tool | chrome_console (computer) |
 | CLI | none |
-| Emits | none |
+| Emits | computer.started |
 
 ## Input
 

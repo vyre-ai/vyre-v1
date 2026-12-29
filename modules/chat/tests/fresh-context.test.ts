@@ -2,7 +2,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { handlers } from "../impl.ts";
-import { startFresh } from "../handlers/fresh-context.ts";
 import { titleMake } from "../handlers/title.ts";
 import { markRenamed } from "../handlers/title-state.ts";
 import { insertMessage } from "../projections.ts";
@@ -203,41 +202,27 @@ test("only the server asks where a talk starts", async () => {
 const titleOf = (hn: Harness, id: string): unknown => hn.rows("SELECT title FROM chat_thread WHERE id = ?", id)[0]?.["title"];
 const name = (w: ReturnType<typeof world>, threadId: string) => titleMake(w.hn.person(DANA), { threadId });
 
-test("a new talk from Home does not carry the old name; it is named from its own first request", async () => {
+const above = (w: ReturnType<typeof world>, id: string): unknown[] => w.hn.rows("SELECT body FROM chat_message WHERE thread = ? AND kind = 'system' ORDER BY threadSeq", id).map((l) => l["body"]);
+
+test("the main chat keeps the agent's name through every talk, and the line carries the older talk's name", async () => {
   const w = world();
   const { threadId } = await w.say("Fix Claude Code on my computer");
-  w.hn.ctx.db.run("UPDATE chat_thread SET title = ? WHERE id = ?", "Fixing Claude Code", threadId);
   w.answer(threadId, "done");
   await w.say("hi");
-  assert.equal(titleOf(w.hn, threadId), "Mira", "only the agent, as a chat with no topic yet");
-  assert.equal(w.hn.named("thread.updated").length > 0, true, "an open window is told");
-  w.answer(threadId, "hello");
-  assert.equal((await name(w, threadId)).made, false, "a greeting names nothing, and the older talk is not asked");
   assert.equal(titleOf(w.hn, threadId), "Mira");
-  await w.say("Plan the autumn dinner for the whole team", w.hn.person(DANA), "more");
-  assert.equal((await name(w, threadId)).made, true);
-  assert.match(String(titleOf(w.hn, threadId)), /autumn dinner/);
+  assert.deepEqual(above(w, threadId), ["Fresh context. Above: Fix Claude Code"]);
 });
 
-test("a name a person typed goes with its talk too, and is still found above it", async () => {
+test("a name the chat had from an earlier version gives way to the agent's, and is carried on the line", async () => {
   const w = world();
   const { threadId } = await w.say("Fix Claude Code on my computer");
   w.hn.ctx.db.run("UPDATE chat_thread SET title = ? WHERE id = ?", "My own name", threadId);
   markRenamed(w.hn.person(DANA), threadId);
   w.answer(threadId, "done");
-  await h["chat.post"]!(w.hn.person(DANA), { threadId, body: "thanks", idempotencyKey: "thanks" });
-  assert.equal(titleOf(w.hn, threadId), "My own name", "it stays as long as its talk goes on");
-  w.answer(threadId, "gladly");
   await w.say("hi");
-  assert.equal(titleOf(w.hn, threadId), "Mira", "only the agent, as a chat with no topic yet");
-  const lines = w.hn.rows("SELECT body FROM chat_message WHERE thread = ? AND kind = 'system'", threadId);
-  assert.deepEqual(lines.map((l) => l["body"]), ["Fresh context. Above: My own name"]);
-  w.answer(threadId, "hello");
-  assert.equal((await name(w, threadId)).made, false, "a greeting names nothing");
   assert.equal(titleOf(w.hn, threadId), "Mira");
-  await w.say("Plan the autumn dinner for the whole team", w.hn.person(DANA), "more");
-  assert.equal((await name(w, threadId)).made, true, "the old typed name does not stop the new talk from getting one");
-  assert.match(String(titleOf(w.hn, threadId)), /autumn dinner/);
+  assert.equal(w.hn.named("thread.updated").length > 0, true, "an open window is told");
+  assert.deepEqual(above(w, threadId), ["Fresh context. Above: My own name"]);
 });
 
 test("a name typed during the talk of now is not replaced by a made one", async () => {
@@ -250,18 +235,6 @@ test("a name typed during the talk of now is not replaced by a made one", async 
   w.answer(threadId, "sure");
   assert.equal((await name(w, threadId)).made, false);
   assert.equal(titleOf(w.hn, threadId), "My own name");
-});
-
-test("a name still being made for the older talk does not land on the new one", async () => {
-  let cut = (): void => {};
-  const w = world({ titling: () => cut() });
-  const { threadId } = await w.say("Plan the autumn dinner for the whole team");
-  w.hn.ctx.db.run("UPDATE chat_thread SET title = '' WHERE id = ?", threadId);
-  w.answer(threadId, "sure");
-  cut = () => startFresh(w.hn.person(DANA), threadId, DANA, "Mira");
-  const account = { ref: "#Dana_OpenRouter", driver: "openrouter" };
-  assert.equal((await titleMake(w.hn.person(DANA), { threadId, account })).made, false);
-  assert.equal(titleOf(w.hn, threadId), "Mira");
 });
 
 test("the older talk's name stays on the line between them, and search finds it there", async () => {
@@ -279,11 +252,12 @@ test("the older talk's name stays on the line between them, and search finds it 
   assert.deepEqual(await find("context above"), [], "the line's own words are not words to find");
 });
 
-test("the first request in a brand new main chat names it", async () => {
-  const w = world();
+test("nothing that is said names the main chat, and no model is asked to", async () => {
+  let asked = 0;
+  const w = world({ titling: () => asked++ });
   const { threadId } = await w.say("Plan the autumn dinner for the whole team");
-  assert.equal(titleOf(w.hn, threadId), "Mira");
   w.answer(threadId, "sure");
-  assert.equal((await name(w, threadId)).made, true);
-  assert.match(String(titleOf(w.hn, threadId)), /autumn dinner/);
+  const account = { ref: "#Dana_OpenRouter", driver: "openrouter" };
+  assert.equal((await titleMake(w.hn.person(DANA), { threadId, account })).made, false);
+  assert.deepEqual([titleOf(w.hn, threadId), asked], ["Mira", 0]);
 });

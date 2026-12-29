@@ -1,5 +1,5 @@
 // @ts-check
-// The Vyre side panel (approved 3 Nov): one top bar (Space tile and switcher; Search chats, New chat, More, Open in Vyre, Close), a quiet record line, two suggestions on an
+// The Vyre side panel (approved 3 Nov): one top bar (Space tile and switcher; Search chats, New thread, More, Open in Vyre, Close), a quiet record line, two suggestions on an
 // empty chat, and a composer with the page chip (title and a screenshot thumbnail toggle), a separate Selected chip, and the agent and live model pickers.
 // It talks only to the extension's worker (chrome.runtime messages "panel.*" and the "vyre.panel" port). The conversation is the same thread as Vyre Chats.
 // Everything is built node by node (ui/dom.js): page titles, messages and names are text, never markup.
@@ -48,6 +48,8 @@ const S = {
   }),
   conv: /** @type {Msg[]} */ ([]),
   threadId: /** @type {string | null} */ (null),
+  /** New thread was pressed: the next message starts its own chat, not the one chat with the agent. */
+  fresh: false,
   sending: false,
   view: "chat",
   hq: "",
@@ -129,7 +131,7 @@ function top() {
     ),
     h("span.grow"),
     ib("history", "search", "Search chats", { on: v === "history" }),
-    ib("new", "edit", "New chat"),
+    ib("new", "edit", "New thread"),
     ib("more", "more", "More", { on: v === "site", "aria-haspopup": "menu" }),
     ib("openVyre", "open", "Open in Vyre"),
     ib("close", "x", "Close"),
@@ -148,7 +150,7 @@ function msgView(m) {
           face: m.face ?? null,
           assistant: Boolean(m.assistant),
         };
-  const t = new Date(m.at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  const t = m.at ? new Date(m.at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }) : "";
   const att = m.att
     ? h(
         "div.att",
@@ -358,7 +360,9 @@ function chatView() {
 
 function historyView() {
   const host = S.page && S.page.privacy && S.page.privacy.read ? S.page.host : null;
-  const gr = groupThreads(S.threads, host);
+  const own = S.threads.filter((t) => t.section === "thread");
+  const main = S.threads.filter((t) => t.section === "main");
+  const gr = groupThreads(S.threads.filter((t) => !t.section), host);
   const row = (/** @type {any} */ t) =>
     h(
       "button.hrow",
@@ -377,7 +381,7 @@ function historyView() {
         "div.grow",
         null,
         h("div.ell", null, t.title),
-        h("div.xs.mut.ell", null, `${t.agentName || ""}${t.host ? ` · ${t.host}` : ""}`),
+        h("div.xs.mut.ell", null, t.section === "thread" ? t.snippet : `${t.agentName || ""}${t.host ? ` · ${t.host}` : ""}`),
       ),
       h("span.xs.mut", null, ago(t.updatedAt, Date.now())),
     );
@@ -387,6 +391,9 @@ function historyView() {
       : !S.threads.length
         ? [h("div.qline.pad", null, S.hq ? `No chats match "${S.hq}"` : "No chats yet")]
         : [
+            ...main.map(row),
+            own.length ? h("div.rlbl", null, "Threads") : null,
+            ...own.map(row),
             gr.here.length ? h("div.rlbl", null, "On this page") : null,
             ...gr.here.map(row),
             gr.earlier.length ? h("div.rlbl", null, "Earlier") : null,
@@ -704,7 +711,17 @@ async function loadState() {
     S.active = st.active;
     S.agents = st.agents;
     const keep = st.pick && S.agents.some((/** @type {any} */ a) => a.id === st.pick.agent);
-    S.agent = keep ? st.pick.agent : st.suggested ? st.suggested.id : S.agents[0] ? S.agents[0].id : "";
+    // with a chat on screen, a suggestion for this page never changes who it is with
+    const stays = S.threadId !== null && S.agents.some((/** @type {any} */ a) => a.id === S.agent);
+    S.agent = keep
+      ? st.pick.agent
+      : stays
+        ? S.agent
+        : st.suggested
+          ? st.suggested.id
+          : S.agents[0]
+            ? S.agents[0].id
+            : "";
     S.model = keep ? st.pick.model : "";
     const changedPage = !S.page || !st.page || S.page.tabId !== st.page.tabId || S.page.url !== st.page.url;
     S.page = st.page;
@@ -723,6 +740,7 @@ async function loadState() {
     if (S.status === "online" && !S.locked) {
       void loadPage();
       void loadRecords();
+      void showMain();
       if (!S.models) void loadModels();
     }
   } catch {
@@ -809,12 +827,16 @@ async function send(text = "") {
         agentId: a.id,
         model: S.model,
         threadId: S.threadId,
+        thread: S.fresh ? "new" : "",
         page: c.page,
         shot: c.page && S.shotOn,
         selection: c.selected ? S.selection : "",
       })
     );
-    if (r && r.threadId) S.threadId = r.threadId;
+    if (r && r.threadId) {
+      S.threadId = r.threadId;
+      S.fresh = false;
+    }
     if (r && r.turnId && !S.conv.some((m) => m.turnId === r.turnId))
       S.conv = withFace(
         applyDelta(S.conv, { turnId: r.turnId, text: "", done: false, error: null }, a.name, Date.now()),
@@ -837,24 +859,49 @@ async function send(text = "") {
 const withFace = (conv, turnId, a) =>
   conv.map((m) => (m.turnId === turnId && a ? { ...m, avatar: a.avatar ?? null, assistant: Boolean(a.assistant) } : m));
 
+/** A chat's messages as the panel draws them. @param {any} t */
+function messagesOf(t) {
+  return (Array.isArray(t.messages) ? t.messages : []).map((/** @type {any} */ m) => ({
+    id: String(m.id),
+    who: m.author && m.author.me ? "me" : String((m.author && m.author.name) || "Vyre"),
+    kind: m.author ? m.author.kind : "agent",
+    avatar: m.author ? (m.author.avatar ?? null) : null,
+    face: m.author ? (m.author.face ?? null) : null,
+    assistant: Boolean(m.author && m.author.assistant),
+    text: String(m.text ?? ""),
+    at: Date.parse(m.at) || 0,
+    artifacts: Array.isArray(m.artifacts)
+      ? m.artifacts.map((/** @type {any} */ a) => ({ id: String(a.id), title: String(a.title || "Artifact") }))
+      : [],
+  }));
+}
+
+/** The person's one chat with the picked agent, shown when nothing else is open. An answer that comes late, after they have done something else, is dropped. */
+async function showMain() {
+  const agent = S.agent;
+  const idle = () => S.agent === agent && S.threadId === null && !S.fresh && S.conv.length === 0;
+  if (!agent || !idle()) return;
+  try {
+    const t = /** @type {any} */ (await ask("panel.main", { agentId: agent }));
+    if (!t || !t.threadId || !idle()) return;
+    S.threadId = String(t.threadId);
+    S.conv = messagesOf(t);
+    render();
+  } catch (e) {
+    // what they type still goes into that chat
+    if (!idle()) return;
+    S.error = e instanceof Error ? e.message : "";
+    render();
+  }
+}
+
 async function openThread(/** @type {string} */ id) {
   try {
     const t = /** @type {any} */ (await ask("panel.thread", { threadId: id }));
     if (!t) return;
     S.threadId = String(t.threadId || id);
-    S.conv = (Array.isArray(t.messages) ? t.messages : []).map((/** @type {any} */ m) => ({
-      id: String(m.id),
-      who: m.author && m.author.me ? "me" : String((m.author && m.author.name) || "Vyre"),
-      kind: m.author ? m.author.kind : "agent",
-      avatar: m.author ? (m.author.avatar ?? null) : null,
-      face: m.author ? (m.author.face ?? null) : null,
-      assistant: Boolean(m.author && m.author.assistant),
-      text: String(m.text ?? ""),
-      at: Date.parse(m.at) || Date.now(),
-      artifacts: Array.isArray(m.artifacts)
-        ? m.artifacts.map((/** @type {any} */ a) => ({ id: String(a.id), title: String(a.title || "Artifact") }))
-        : [],
-    }));
+    S.conv = messagesOf(t);
+    S.fresh = false;
     if (t.agentId && S.agents.some((a) => a.id === t.agentId)) S.agent = t.agentId;
     S.view = "chat";
     S.pageRemoved = true;
@@ -871,7 +918,7 @@ async function search() {
   S.searching = true;
   render();
   try {
-    const r = /** @type {any} */ (await ask("panel.search", { q: S.hq }));
+    const r = /** @type {any} */ (await ask("panel.search", { q: S.hq, agentId: S.agent }));
     S.threads = r ? r.threads : [];
   } catch {
     S.threads = [];
@@ -882,10 +929,16 @@ async function search() {
 
 /** @param {string} agent @param {string} model */
 function pick(agent, model) {
+  if (agent !== S.agent) {
+    S.conv = [];
+    S.threadId = null;
+    S.fresh = false;
+  }
   S.agent = agent;
   S.model = model;
   void ask("panel.pick", { agent, model }).catch(() => {});
   render();
+  void showMain();
 }
 
 /** @param {{ mode?: string, records?: boolean }} change */
@@ -1042,6 +1095,7 @@ const A = /** @type {Record<string, (el: HTMLElement) => void | Promise<void>>} 
           await ask("panel.space", { id: s.id }).catch(() => {});
           S.conv = [];
           S.threadId = null;
+          S.fresh = false;
           S.models = null;
           await loadState();
         },
@@ -1072,6 +1126,7 @@ const A = /** @type {Record<string, (el: HTMLElement) => void | Promise<void>>} 
   new: () => {
     S.conv = [];
     S.threadId = null;
+    S.fresh = true;
     S.view = "chat";
     S.pageRemoved = null;
     S.shotOn = true;

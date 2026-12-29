@@ -19,7 +19,7 @@ Say this aloud in the huddle you are in.
 | HTTP | POST /v1/huddles/say |
 | MCP tool | huddles_say (chats) |
 | CLI | none |
-| Emits | huddle.speaking |
+| Emits | huddle.speaking, huddle.left, huddle.ended |
 
 ## Input
 

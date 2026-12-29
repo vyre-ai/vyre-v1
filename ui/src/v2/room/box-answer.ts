@@ -17,7 +17,8 @@ const held = (s: RoomState): Ask[] =>
 /** The card the box answers, and what the box says meanwhile; null when the box only sends messages. */
 export function boxAnswer(s: RoomState): { ask: Ask; hint: string } | null {
   if (!s.head?.solo || s.guest) return null;
-  const [ask, ...more] = waiting(s);
+  // a thread's card is answered on the card: words typed here are for this chat
+  const [ask, ...more] = waiting(s).filter((a) => !a.in);
   if (!ask || more.length) return null;
   const hint = hintFor(ask);
   return hint ? { ask, hint } : null;

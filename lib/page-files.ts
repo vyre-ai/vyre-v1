@@ -59,6 +59,25 @@ export function alsoShown(db: Reads, folderId: string): AlsoShown {
   return { pages, files: files.map((f) => f.id) };
 }
 
+/** Is this page, or this folder behind one, closed to everybody but `person`? `shut`: may nobody else (a person or an agent) open this? A folder is closed only when every page over it is and no file under it has a link that opens. A file shared on its own, or anything not known, is not closed. */
+export function closedBut(db: Reads, id: string, person: string, shut: (type: "site" | "folder", id: string) => boolean): boolean {
+  const mine = (page: { id: string; owner: string; access: string }): boolean =>
+    page.access === "private" && (page.owner === person || !page.owner.startsWith("usr_")) && shut("site", page.id);
+  if (id.startsWith("fil_")) return false;
+  if (!id.startsWith("fld_")) {
+    const page = db.all("SELECT id, owner, access FROM sites_site WHERE id = ?", id)[0] as { id: string; owner: string; access: string } | undefined;
+    return page !== undefined && mine(page);
+  }
+  if (!shut("folder", id) || !pagesShowing(db, id).every(mine)) return false;
+  if (!has(db, "files_external_link") || !has(db, "files_file")) return true;
+  const linked = db.all(
+    `WITH RECURSIVE t (id) AS (SELECT ? UNION SELECT c.id FROM files_folder c JOIN t ON c.parent_id = t.id)
+     SELECT 1 AS x FROM files_external_link l JOIN files_file f ON f.id = l.file_id WHERE l.revoked_at IS NULL AND f.folder_id IN (SELECT id FROM t)`,
+    id,
+  );
+  return linked.length === 0;
+}
+
 /** What publishing a page writes to: the page, which the call may name by its title alone, and when it brings words the folder behind it with the files shared on their own. A new page is none. Null when it cannot be read. */
 export function pageWritten(db: Reads, input: unknown, owners: readonly string[]): string[] | null {
   const i = (typeof input === "object" && input !== null ? input : {}) as Record<string, unknown>;

@@ -231,7 +231,7 @@ export default defineManifest({
         calendarId: t.opt(calId),
         agenda: t.opt(t.str()),
       },
-      out: { meetingId: id.record, eventId: cevId, joinUrl: t.opt(t.str()) },
+      emits: ["meeting.merged"], out: { meetingId: id.record, eventId: cevId, joinUrl: t.opt(t.str()) },
       perm: "records.create",
       idem: "key",
       gate: { act: "send", when: "actor.kind != 'person'" },

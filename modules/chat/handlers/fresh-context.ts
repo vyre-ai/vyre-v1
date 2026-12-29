@@ -4,6 +4,7 @@ import { firstRequest, titleFromRequest } from "../../../lib/chat-name.ts";
 import { isHostOwnService } from "../../../lib/trust.ts";
 import { ensure, insertMessage, lastMessages, messageBy, raise, threadBy } from "../projections.ts";
 import { dropName } from "./title-state.ts";
+import { dropKeptName, takeNameForLine } from "./former-name.ts";
 import type { ChatCtx } from "../projections.ts";
 
 /** Written by the server only: a person's own words are never of kind "system", whatever they say. */
@@ -52,6 +53,7 @@ function fromGoneWords(ctx: ChatCtx, threadId: string, name: string): boolean {
 export function followWords(ctx: ChatCtx, m: { id: string; thread: string; body: string }, now: string | null): void {
   const old = titleFromRequest(m.body);
   if (old === null) return;
+  dropKeptName(ctx.db, m.thread, old);
   const line = ctx.db.all(
     "SELECT id, body FROM chat_message WHERE thread = ? AND threadSeq > (SELECT threadSeq FROM chat_message WHERE id = ?) AND kind = 'system' AND (body = ? OR substr(body, 1, ?) = ?) AND author LIKE 'usr_%' ORDER BY threadSeq LIMIT 1",
     m.thread, m.id, LINE, NAMED.length, NAMED,
@@ -72,7 +74,7 @@ export function startFresh(ctx: ChatCtx, threadId: string, person: string, agent
   if (!said || said.kind === "system") return;
   if (said.author === person && ctx.now() - said.createdAt < SAME_BREATH_MS) return;
   const had = dropName(ctx, threadId, agentName);
-  const before = had !== null && !fromGoneWords(ctx, threadId, had) ? had : nameFromWords(ctx, threadId);
+  const before = had !== null && !fromGoneWords(ctx, threadId, had) ? had : (takeNameForLine(ctx.db, threadId, person) ?? nameFromWords(ctx, threadId));
   insertMessage(ctx, threadId, { author: person, kind: "system", body: before === null ? LINE : `${NAMED}${before}` });
 }
 

@@ -1,6 +1,6 @@
 # chat.open_tab
 
-Open beside the chat. opened false: say press the name, not that you opened it. why: offer it
+Open beside the chat; chat 'main' leaves a thread. why: offer only. opened false: not open
 
 | | |
 |---|---|

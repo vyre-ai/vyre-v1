@@ -174,3 +174,36 @@ test('the panel behind the title lists who is in the chat and its files, under t
   assert.match(html, /data-a="msgfile" data-id="f1"[\s\S]*&lt;b&gt;\.html/);
   assert.match(html, /data-a="cmx" aria-label="Close"/);
 });
+
+const inProject = (files: Record<string, unknown>) => ({ project: { id: 'g1', members: ['usr_me'], mayAdd: false, files } });
+
+test('the panel says who can open a project\'s files, and whoever manages it closes them there', async () => {
+  const p = phone(inProject({ recordId: 'rec_1', limited: false, mayLimit: true }));
+  await p.press('retitle');
+  assert.match(p.html(), /Everyone in the company can open its files\./);
+  await p.press('cmfiles');
+  assert.deepEqual(p.calls, ['chatmenu.limitProject {"resource":{"type":"record","id":"rec_1"},"audience":"added"}']);
+  assert.match(p.html(), /Only added people can open its files\./);
+  assert.doesNotMatch(p.html(), /data-a="cmfiles"/);
+});
+
+test('someone who does not manage the project reads the line and has no button, and a chat of no project says nothing', async () => {
+  const p = phone(inProject({ recordId: 'rec_1', limited: false, mayLimit: false }));
+  await p.press('retitle');
+  assert.match(p.html(), /Everyone in the company can open its files\./);
+  assert.doesNotMatch(p.html(), /data-a="cmfiles"/);
+  const q = phone({});
+  await q.press('retitle');
+  assert.doesNotMatch(q.html(), /can open its files/);
+});
+
+test("your one chat with an agent has no Rename in its menu, and a thread of it has", async () => {
+  const offered = async (of: { agent: string; back?: string }) => {
+    const p = phone({});
+    p.D.thread!.of = of;
+    await p.press("chatmenu");
+    return /data-k="rename"/.test(p.html());
+  };
+  assert.equal(await offered({ agent: "agt_zed" }), false);
+  assert.equal(await offered({ agent: "agt_zed", back: "m1" }), true);
+});

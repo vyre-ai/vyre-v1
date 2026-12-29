@@ -19,7 +19,7 @@ Screenshot of the tab or element
 | HTTP | POST /v1/computers/chrome/screenshot |
 | MCP tool | chrome_screenshot (computer) |
 | CLI | none |
-| Emits | none |
+| Emits | computer.started |
 
 ## Input
 

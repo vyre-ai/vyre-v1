@@ -73,7 +73,7 @@ const BY_MODULE: Record<string, string> = {
   sessions: "continue import rename",
   settings: "contact.verify_confirm copy_profile floor_set reset reset_space set",
   sheets: "delete_row",
-  sites: "artifact_thumb_set db_import domain_add domain_set env_set job_create job_update ops password_set preview_promote preview_remove service_add signin_link table_create table_promote webhook_set",
+  sites: "artifact_thumb_set chat_viewing db_import domain_add domain_set env_set job_create job_update ops password_set preview_promote preview_remove service_add signin_link table_create table_promote webhook_set",
   skills: "add remove set_enabled space.install space.setup",
   source_rules: "set",
   sources: "create ingest pause set_secret update",

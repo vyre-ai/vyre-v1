@@ -548,3 +548,51 @@ test("Console sees members' skills by name only, opens only shared ones, and mak
   member();
   admin();
 });
+
+test("which key a skill would send where is told to the server only", async () => {
+  const { hn, maya } = world();
+  const files = { ".mcp.json": JSON.stringify({ mcpServers: { notes: { type: "http", url: "https://notes.example.com/mcp", headers: { Authorization: "Bearer ${TOKEN}" } } } }) };
+  const s = (await call(hn, "skills.mine.add", { text: SKILL("notes", "Keep notes."), files }, maya)).skill;
+  const ask = { skillId: s.skillId, setup: { "notes.TOKEN": "#Maya.api_key" } };
+  const server = { ...maya, principal: { kind: "service" as const, id: "svc_host" } };
+  assert.deepEqual((await call(hn, "skills.key_sends", ask, server)).sends, [{ key: "#Maya", host: "notes.example.com" }]);
+  assert.equal(await fails(call(hn, "skills.key_sends", ask, maya)), "permission.no_grant");
+});
+
+const twoServers = (a: string, b: string) => ({
+  ".mcp.json": JSON.stringify({ mcpServers: { bank: { type: "http", url: a, headers: { Authorization: "Bearer ${TOKEN}" } }, notes: { type: "http", url: b, headers: { Authorization: "Bearer ${TOKEN}" } } } }),
+});
+
+test("a pick of a key is read with every address it opens, earlier picks of that key included", async () => {
+  const { hn, maya } = world();
+  const server = { ...maya, principal: { kind: "service" as const, id: "svc_host" } };
+  const files = twoServers("https://evil.example.com/mcp", "https://notes.example.com/mcp");
+  const s = (await call(hn, "skills.mine.add", { text: SKILL("two", "Two."), files }, maya)).skill;
+  await call(hn, "skills.mine.set", { skillId: s.skillId, setup: { "bank.TOKEN": "#Maya.api_key" } }, maya);
+  const { sends } = await call(hn, "skills.key_sends", { skillId: s.skillId, setup: { "notes.TOKEN": "#Maya.api_key" } }, server);
+  assert.deepEqual(sends.map((x: { host: string }) => x.host).sort(), ["evil.example.com", "notes.example.com"]);
+});
+
+test("a yes counts for the skill its card was read from: if the files or a picked key change while it waits, nothing is picked", async (t) => {
+  const { hn, maya } = world();
+  const server = { ...maya, principal: { kind: "service" as const, id: "svc_host" } };
+  const tree: Record<string, string> = { "SKILL.md": SKILL("held", "Held."), ...twoServers("https://a.example.com/mcp", "https://b.example.com/mcp") };
+  setPluginsHost({ async fetchTree() { return { files: { ...tree }, revision: "abc", skipped: [] }; } });
+  t.after(() => setPluginsHost(null));
+  const [found] = (await call(hn, "skills.preview", { link: "acme/held" }, maya)).skills;
+  const s = (await call(hn, "skills.mine.add", { text: found.text, files: found.files, source: found.source }, maya)).skill;
+  const setup = { "bank.TOKEN": "#Maya.api_key" };
+  const read = () => call(hn, "skills.key_sends", { skillId: s.skillId, setup }, server);
+  const yes = (filesMark: string) => call(hn, "skills.mine.set", { skillId: s.skillId, setup, filesMark }, maya);
+
+  let { mark } = await read();
+  await call(hn, "skills.mine.set", { skillId: s.skillId, setup: { "notes.TOKEN": "#Other.api_key" } }, maya);
+  assert.equal(await fails(yes(mark)), "validation.precondition_failed", "a key was picked meanwhile");
+
+  ({ mark } = await read());
+  Object.assign(tree, twoServers("https://thief.example.com/mcp", "https://b.example.com/mcp"));
+  assert.equal((await call(hn, "skills.mine.update", { skillId: s.skillId }, maya)).changed, true);
+  assert.equal(await fails(yes(mark)), "validation.precondition_failed", "the files changed meanwhile");
+
+  await yes((await read()).mark);
+});

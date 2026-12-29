@@ -3,7 +3,9 @@
 import type { App, Live } from "./app.ts";
 import { boxWords, followWords, giveBack, tellOwnBox } from "./box.ts";
 import { addHtml, setHtml, swapHtml } from "./dom.ts";
-import { backToFiles, roomPane } from "./stage.ts";
+import { allPanes, backToFiles, roomPane } from "./stage.ts";
+import { hostSides, sideEl } from "./activity.ts";
+import { fitTabs } from "./tabs.ts";
 import type { Pane } from "./stage.ts";
 import type { SurfaceCtx } from "./types.ts";
 import { esc, ic } from "./util.ts";
@@ -49,7 +51,7 @@ function drawNotice(app: App, key: string, art: HTMLElement): void {
 
 /** A page says which folders are open inside it. */
 function wayIn(app: App, p: Pane, steps: unknown): void {
-  const mine = [...app.S.stage.panes, ...app.S.stage.shelf].find((x) => x.key === p.key);
+  const mine = allPanes(app.S.stage).find((x) => x.key === p.key);
   if (!mine || !Array.isArray(steps) || JSON.stringify(steps) === JSON.stringify(mine.crumbs ?? [])) return;
   mine.crumbs = steps as Array<{ id: string; name: string }>;
   app.renderStage();
@@ -57,7 +59,7 @@ function wayIn(app: App, p: Pane, steps: unknown): void {
 
 /** The chat on screen may be renamed by this person: its window's title becomes a button. */
 function renamableChat(app: App, p: Pane, id: string): void {
-  const mine = [...app.S.stage.panes, ...app.S.stage.shelf].find((x) => x.key === p.key);
+  const mine = allPanes(app.S.stage).find((x) => x.key === p.key);
   if (!mine || p.target.kind !== "chat" || mine.shown !== id || mine.renamable) return;
   mine.renamable = true;
   app.renderStage();
@@ -68,7 +70,7 @@ export function nameChat(app: App, p: Pane, a: Record<string, unknown>): void {
   if (p.target.kind === "project") return chatInProject(app, p, String(a["id"] ?? ""), title);
   if (!title || p.target.kind !== "chat") return;
   const st = app.S.stage;
-  const mine = [...st.panes, ...st.shelf].find((x) => x.key === p.key);
+  const mine = allPanes(st).find((x) => x.key === p.key);
   if (!mine) return;
   // another chat in the window starts as plain text until it says it may be renamed
   const id = String(a["id"] ?? "");
@@ -83,7 +85,7 @@ export function nameChat(app: App, p: Pane, a: Record<string, unknown>): void {
 
 /** A project's window keeps the project's name; which of its chats is on screen is the next name on its path. */
 function chatInProject(app: App, p: Pane, id: string, title: string): void {
-  const mine = [...app.S.stage.panes, ...app.S.stage.shelf].find((x) => x.key === p.key);
+  const mine = allPanes(app.S.stage).find((x) => x.key === p.key);
   if (!mine || (mine.shown === id && mine.chatName === title)) return;
   if (mine.shown !== id) mine.under = undefined;
   mine.shown = id;
@@ -93,7 +95,7 @@ function chatInProject(app: App, p: Pane, id: string, title: string): void {
 
 /** The room says which chat the replies on screen hang under (onAction type "under"; none: an ordinary chat). */
 function underChat(app: App, p: Pane, a: Record<string, unknown>): void {
-  const mine = [...app.S.stage.panes, ...app.S.stage.shelf].find((x) => x.key === p.key);
+  const mine = allPanes(app.S.stage).find((x) => x.key === p.key);
   if (!mine || mine.shown !== String(a["id"] ?? "")) return;
   const up = String(a["under"] ?? "");
   const next = up ? { id: up, title: String(a["title"] ?? "") || "Chat" } : undefined;
@@ -104,7 +106,7 @@ function underChat(app: App, p: Pane, a: Record<string, unknown>): void {
 
 /** Somebody went to another chat inside a project's window (onAction type "went"): the address names it. The main chat is the project itself, and an address that already names it stays. */
 function wentTo(app: App, p: Pane, a: Record<string, unknown>): void {
-  const mine = [...app.S.stage.panes, ...app.S.stage.shelf].find((x) => x.key === p.key);
+  const mine = allPanes(app.S.stage).find((x) => x.key === p.key);
   const id = String(a["id"] ?? "");
   if (!mine || mine.target.kind !== "project" || !id) return;
   const main = a["main"] === true;
@@ -120,12 +122,12 @@ function wentTo(app: App, p: Pane, a: Record<string, unknown>): void {
 
 /** The room says which agent its chat is with (onAction type "with"; no name: none). The window's top names them before the topic. */
 export function withChat(app: App, p: Pane, a: Record<string, unknown>): void {
-  const mine = [...app.S.stage.panes, ...app.S.stage.shelf].find((x) => x.key === p.key);
+  const mine = allPanes(app.S.stage).find((x) => x.key === p.key);
   if (!mine || p.target.kind !== "chat") return;
   const id = String(a["agent"] ?? "");
   const name = String(a["name"] ?? "");
-  const next = id && name ? { id, name } : undefined;
-  if (mine.withAgent?.id === next?.id && mine.withAgent?.name === next?.name) return;
+  const next = id && name ? { id, name, ...(a["main"] === true ? { main: true as const } : {}) } : undefined;
+  if (mine.withAgent?.id === next?.id && mine.withAgent?.name === next?.name && mine.withAgent?.main === next?.main) return;
   mine.withAgent = next;
   app.renderStage();
 }
@@ -133,7 +135,7 @@ export function withChat(app: App, p: Pane, a: Record<string, unknown>): void {
 /** A screen that shows one thing by name (an agent\x27s page) calls its window after it. */
 export function nameWindow(app: App, key: string, title: string): void {
   const st = app.S.stage;
-  const mine = [...st.panes, ...st.shelf].find((x) => x.key === key);
+  const mine = allPanes(st).find((x) => x.key === key);
   if (!mine || !title || mine.title === title) return;
   mine.title = title;
   app.renderStage();
@@ -142,7 +144,7 @@ export function nameWindow(app: App, key: string, title: string): void {
 /** A window moved to something inside itself (the Forum to a post, or back to its list with ""): the address follows, and the window stays. `view`: the part of an agent's page that is open. */
 export function moveWithin(app: App, key: string, id: string, view?: string): void {
   const st = app.S.stage;
-  const p = [...st.panes, ...st.shelf].find((x) => x.key === key);
+  const p = allPanes(st).find((x) => x.key === key);
   if (!p) return;
   p.at = id && id !== p.id ? id : undefined;
   p.target = { ...p.target, at: p.at };
@@ -191,13 +193,15 @@ export function installStage(app: App): void {
         if (a.type === "with") return withChat(app, p, a);
         if (a.type === "renamable") return renamableChat(app, p, String(a["id"] ?? ""));
         if (a.type === "title") return nameWindow(app, p.key, String(a["title"] ?? ""));
-        if (a.type === "unsent") return giveBack(app, `${p.key} ${[...S.stage.panes, ...S.stage.shelf].find((x) => x.key === p.key)?.at ?? ""}`, String(a["text"] ?? ""));
+        if (a.type === "unsent") return giveBack(app, `${p.key} ${allPanes(S.stage).find((x) => x.key === p.key)?.at ?? ""}`, String(a["text"] ?? ""));
         if (a.type === "at") return moveWithin(app, p.key, String(a["id"] ?? ""), a["view"] === "work" ? "work" : undefined);
         ctx.onAction(a);
       },
-      onOpen: (t) => {
+      onOpen: (t, how) => {
         if (p.surface === "data" && t.kind === "files") backToFiles(S.stage, p.key);
-        app.go(t);
+        const there = app.go(t, how);
+        /* only an agent is told: a press has nothing to wait for */
+        return how?.agent ? there : undefined;
       },
     };
   };
@@ -216,10 +220,11 @@ export function installStage(app: App): void {
       setHtml(body, '<div class="x7-roomv"><div class="sg-talkwork scroll x7-roomchat"></div></div>');
       mountEl = body.querySelector(".x7-roomchat") as HTMLElement;
     }
-    const surface = ctx.mountSurface ? ctx.mountSurface(p.surface, mountEl, surfCtx(p)) : null;
+    const activity = p.surface === "activity";
+    const surface = !activity && ctx.mountSurface ? ctx.mountSurface(p.surface, mountEl, surfCtx(p)) : null;
     /* the guard every shell rule carries: the frame styles its own parts, never what a surface draws inside a window */
     if (surface) mountEl.classList.add("v2-sf");
-    if (!surface) setHtml(mountEl, `<p class="x7-scre x7-quiet">${esc(p.surface)}</p>`);
+    if (!surface && !activity) setHtml(mountEl, `<p class="x7-scre x7-quiet">${esc(p.surface)}</p>`);
     /* mounted on the whole of it first, so that Back inside the window has somewhere to go */
     if (p.at && p.at !== surfaceId(p)) surface?.update({ id: p.at, ...(p.view === "work" ? { view: p.view } : {}) });
     if (p.spot) surface?.update({ spot: p.spot });
@@ -230,7 +235,7 @@ export function installStage(app: App): void {
   };
   app.renderStage = () => {
     const { stage: st } = S;
-    const keep = new Set([...st.panes, ...st.shelf].map((p) => p.key));
+    const keep = new Set(allPanes(st).map((p) => p.key));
     for (const [k, l] of app.live) {
       if (keep.has(k)) continue;
       l.surface?.unmount();
@@ -270,7 +275,14 @@ export function installStage(app: App): void {
       a.dataset["key"] = p.key;
       const g = st.grow[p.key];
       a.style.flexGrow = g ? String(g) : "";
-      swapHtml(a.querySelector(".sg-ph") as HTMLElement, headHtml(p, { i, stage: st, project: projectOf(p.project), more: hasMore(moreWindow(p), app.ctx.older) }));
+      const head = a.querySelector(".sg-ph") as HTMLElement;
+      swapHtml(head, headHtml(p, { i, stage: st, project: projectOf(p.project), more: hasMore(moreWindow(p), app.ctx.older) }));
+      const room = p.of ? app.live.get(p.of) : undefined;
+      if (room) {
+        const el = sideEl(app, room);
+        const body = a.querySelector(".sg-pb") as HTMLElement;
+        if (el.parentElement !== body) body.replaceChildren(el);
+      }
       drawNotice(app, p.key, a);
       if (p.conv) {
         const proj = projectOf(p.project);
@@ -308,6 +320,9 @@ export function installStage(app: App): void {
       (arts[1] as HTMLElement).classList.add("x7-resside");
       if (!st.grow[(st.panes[0] as Pane).key]) (arts[0] as HTMLElement).classList.add("x7-chatdef");
     }
+    /* each head is in the page now, so its tabs can be measured */
+    for (const a of arts) fitTabs(a.querySelector(".sg-ph") as HTMLElement);
+    hostSides(app);
     /* the floating composer is for the wall and for a window with no conversation beside it; a conversation has its own inside its window */
     dock.hidden = !!roomPane(st) && !st.wallOver;
     tellOwnBox(app);

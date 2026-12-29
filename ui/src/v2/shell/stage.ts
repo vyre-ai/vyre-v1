@@ -1,6 +1,7 @@
 // The window model: what is open, what is set aside, what has the focus. Pure functions on one plain object, so the rules are tested without a browser.
-// Rules (COMPONENTS 0, kernel L50): two windows at most; opening a conversation leaves it alone; opening anything else goes beside the conversation
-// (or beside the window in front); whatever does not fit is set aside (minimised), never closed for the person; either side can fill the stage and be put back.
+// Rules (the panes drawing, prototype/vyre-panes.html; kernel L50): two things on screen at most, the chat left and one place right. Anything else opened is a tab
+// of that place; nothing is closed for the person; what an agent opens while they read something waits as a tab marked new. Each conversation keeps its own tabs.
+// Either side can fill the stage and be put back.
 import type { MoreWindow } from "../more.ts";
 import type { Project } from "./types.ts";
 
@@ -27,7 +28,7 @@ export interface Pane {
   renamable?: boolean | undefined;
   shown?: string | undefined;
   /** The agent this chat is with, as its room says; its name stands before the topic at the top. */
-  withAgent?: { id: string; name: string } | undefined;
+  withAgent?: { id: string; name: string; main?: boolean | undefined } | undefined;
   /** A project's window: the name of the chat on screen, and whether that is the main one (the breadcrumb). */
   chatName?: string | undefined;
   chatMain?: boolean | undefined;
@@ -39,12 +40,23 @@ export interface Pane {
   at?: string | undefined;
   /** A chat: the message to show and mark, when it was opened at one. */
   spot?: { at: string; q: string } | undefined;
+  /** The chat an Activity tab belongs to. */
+  of?: string | undefined;
+  /** A tab an agent added that the person has not looked at. */
+  fresh?: boolean | undefined;
   /** What opens it again (history uses this when the window was closed). */
   target: Target;
 }
 export interface Stage {
   panes: Pane[];
+  /** Conversations set aside. */
   shelf: Pane[];
+  /** The tabs of the right side, in order; the one on screen is panes[1]. */
+  tabs: Pane[];
+  /** Which tab was in front, for when the side is shown again. */
+  last: string | null;
+  /** The tabs of the conversations not on screen, by their key. */
+  kept: Record<string, { tabs: Pane[]; front: string | null }>;
   focus: number | null;
   /** When a window fills the stage, the one that went aside to make room (put back by "bring the others back"). */
   soloBack: Pane | null;
@@ -53,7 +65,7 @@ export interface Stage {
   /** The chosen widths of a two-up, by window key. */
   grow: Record<string, number>;
 }
-export const newStage = (): Stage => ({ panes: [], shelf: [], focus: null, soloBack: null, wallOver: false, grow: {} });
+export const newStage = (): Stage => ({ panes: [], shelf: [], tabs: [], last: null, kept: {}, focus: null, soloBack: null, wallOver: false, grow: {} });
 
 export interface Target {
   kind: string;
@@ -141,60 +153,142 @@ export function paneFor(t: Target, projects: Project[]): Pane | null {
   };
 }
 
+/** A chat's Activity panel as a tab. Its address is the chat's own. */
+export const activityPane = (room: Pane): Pane => ({ key: "activity." + room.key, kind: "activity", surface: "activity", of: room.key, title: "Activity", icon: "gauge", col: "read", conv: false, target: room.target });
+
 /** What "More" needs to know of a window. */
 export const moreWindow = (p: Pane): MoreWindow => ({ kind: p.kind, surface: p.surface, id: p.id });
 
 const isRoom = (p: Pane): boolean => p.conv;
 const find = (list: Pane[], key: string): number => list.findIndex((p) => p.key === key);
 
-/** Open a window. Returns the index it ends up at. */
-export function openPane(st: Stage, neu: Pane): number {
-  st.wallOver = false;
+/** Every window there is, on screen or not: their surfaces stay alive. */
+export function allPanes(st: Stage): Pane[] {
+  return [...new Set([...st.panes, ...st.tabs, ...st.shelf, ...Object.values(st.kept).flatMap((k) => k.tabs)])];
+}
+
+function setAside(st: Stage, p: Pane): void {
+  st.shelf.unshift(p);
+  while (st.shelf.length > 8) delete st.kept[(st.shelf.pop() as Pane).key];
+}
+/** A tab comes to the front of the right side. */
+function front(st: Stage, p: Pane): void {
+  delete p.fresh;
+  st.panes = [st.panes[0] as Pane, p];
+  st.last = p.key;
+  st.focus = 1;
+}
+/** Another conversation takes the screen: the tabs of the one leaving wait for it. */
+function turnTo(st: Stage, room: Pane): void {
+  const old = st.panes[0];
+  if (old) {
+    if (st.tabs.length) st.kept[old.key] = { tabs: st.tabs, front: st.panes[1]?.key ?? null };
+    setAside(st, old);
+  }
+  const had = st.kept[room.key];
+  delete st.kept[room.key];
+  st.tabs = had?.tabs ?? [];
+  const shown = st.tabs.find((p) => p.key === had?.front);
+  st.panes = shown ? [room, shown] : [room];
+  st.last = had?.front ?? null;
+  st.focus = 0;
+}
+/** A window filled the stage: the one that went aside comes back before anything else is opened. */
+function unsolo(st: Stage): void {
+  const back = st.soloBack;
   st.soloBack = null;
+  if (!back || st.panes.length !== 1 || !isRoom(back)) return;
+  const at = find(st.shelf, back.key);
+  if (at >= 0) st.shelf.splice(at, 1);
+  st.panes = [back, st.panes[0] as Pane];
+}
+
+/** Open a window. Returns the index it ends up at in `panes`, or -1 when an agent opened it and it waits as a tab. */
+export function openPane(st: Stage, neu: Pane, how: { agent?: boolean } = {}): number {
+  st.wallOver = false;
+  unsolo(st);
   const at = find(st.panes, neu.key);
   if (at >= 0) {
+    delete (st.panes[at] as Pane).fresh;
     st.focus = at;
     return at;
   }
   const sh = find(st.shelf, neu.key);
-  const pane = sh >= 0 ? (st.shelf.splice(sh, 1)[0] as Pane) : neu;
-  let keep: Pane[];
-  if (isRoom(pane)) keep = [pane];
-  else {
-    const main = st.panes.find((p) => isRoom(p)) ?? st.panes[st.focus ?? 0] ?? st.panes[0];
-    keep = main ? [main, pane] : [pane];
+  const pane = st.tabs[find(st.tabs, neu.key)] ?? (sh >= 0 ? (st.shelf.splice(sh, 1)[0] as Pane) : neu);
+  if (isRoom(pane)) {
+    turnTo(st, pane);
+    return 0;
   }
-  for (const p of st.panes.filter((q) => !keep.includes(q)).reverse()) st.shelf.unshift(p);
-  st.panes = keep;
-  while (st.shelf.length > 8) st.shelf.pop();
-  st.focus = keep.indexOf(pane);
-  return st.focus;
+  if (!st.panes.length) {
+    st.tabs = st.tabs.filter((p) => p !== pane);
+    st.panes = [pane];
+    st.focus = 0;
+    return 0;
+  }
+  if (!st.tabs.includes(pane)) st.tabs.push(pane);
+  if (how.agent && (st.panes.length > 1 || st.tabs.length > 1)) {
+    pane.fresh = true;
+    return -1;
+  }
+  front(st, pane);
+  return 1;
 }
 /** A list's way back: the list's window and any older Files window go, so the Files opened next takes their place. */
 export function backToFiles(st: Stage, from: string): void {
   const stays = (p: Pane): boolean => p.key !== from && p.kind !== "files";
   st.panes = st.panes.filter(stays);
+  st.tabs = st.tabs.filter((p) => stays(p) && p !== st.panes[0]);
   st.shelf = st.shelf.filter(stays);
   st.focus = st.panes.length ? 0 : null;
 }
-/** Close a window. With none left the wall shows. */
-export function closePane(st: Stage, i: number): void {
-  if (!st.panes[i]) return;
+/** Close one tab. Its neighbour comes to the front; with none left the chat has the whole width. */
+export function closeTab(st: Stage, key: string): void {
+  const at = find(st.tabs, key);
+  if (at < 0) return;
+  st.tabs.splice(at, 1);
+  if (st.panes[1]?.key !== key) return;
+  const next = st.tabs[Math.min(at, st.tabs.length - 1)];
+  if (next) front(st, next);
+  else {
+    st.panes = st.panes.slice(0, 1);
+    st.focus = 0;
+  }
+}
+/** Takes the window at `i` off the screen. When it is the chat's side of the screen, the tab beside it becomes the main window. */
+function drop(st: Stage, i: number): void {
   st.panes.splice(i, 1);
   st.soloBack = null;
+  const now = st.panes[0];
+  st.tabs = now ? st.tabs.filter((p) => p !== now) : [];
   st.focus = st.panes.length ? Math.min(i, st.panes.length - 1) : null;
+}
+/** Close a window. With none left the wall shows. */
+export function closePane(st: Stage, i: number): void {
+  const p = st.panes[i];
+  if (!p) return;
+  if (i > 0 && st.tabs.includes(p)) return closeTab(st, p.key);
+  drop(st, i);
   if (!st.panes.length) st.wallOver = false;
 }
-/** Set a window aside. */
+/** Set a window aside. The right side is only hidden: its tabs stay. */
 export function shelvePane(st: Stage, i: number): void {
   const p = st.panes[i];
   if (!p) return;
-  st.panes.splice(i, 1);
-  st.shelf.unshift(p);
-  st.soloBack = null;
-  st.focus = st.panes.length ? Math.min(i, st.panes.length - 1) : null;
+  if (i > 0 && st.tabs.includes(p)) {
+    st.panes = st.panes.slice(0, 1);
+    st.focus = 0;
+    return;
+  }
+  drop(st, i);
+  setAside(st, p);
 }
-/** Bring a set-aside window back, in place of the one in front when there are two. */
+/** Hide the right side, or show it with the tab that was in front. */
+export function toggleSide(st: Stage): void {
+  if (st.panes.length > 1) return shelvePane(st, 1);
+  const next = st.tabs.find((p) => p.key === st.last) ?? st.tabs.at(-1);
+  if (st.panes.length && next) front(st, next);
+}
+/** Bring a set-aside window back. */
 export function unshelve(st: Stage, j: number): void {
   const p = st.shelf[j];
   if (p) openPane(st, p);
@@ -207,14 +301,14 @@ export function fill(st: Stage, i: number): void {
     const back = st.soloBack;
     const at = find(st.shelf, back.key);
     if (at >= 0) st.shelf.splice(at, 1);
-    st.panes = i === 0 && !isRoom(p) && isRoom(back) ? [back, p] : [p, back];
+    st.panes = !isRoom(p) && isRoom(back) ? [back, p] : [p, back];
     st.soloBack = null;
     st.focus = st.panes.indexOf(p);
     return;
   }
   if (st.panes.length < 2) return;
   const other = st.panes[1 - i] as Pane;
-  st.shelf.unshift(other);
+  if (!st.tabs.includes(other)) setAside(st, other);
   st.panes = [p];
   st.soloBack = other;
   st.focus = 0;
@@ -227,7 +321,7 @@ export function focusPane(st: Stage, i: number): void {
 export function toggleWall(st: Stage, on?: boolean): void {
   st.wallOver = st.panes.length ? (on ?? !st.wallOver) : false;
 }
-/** Back and forward: a window that is not on screen comes in the place of the one being left, and that one is set aside. */
+/** Back and forward: a window that is not on screen comes in the place of the one being left. Beside a chat it is a tab; another chat takes the chat's place. */
 export function swapIn(st: Stage, neu: Pane): void {
   const at = find(st.panes, neu.key);
   if (at >= 0) {
@@ -235,20 +329,19 @@ export function swapIn(st: Stage, neu: Pane): void {
     st.wallOver = false;
     return;
   }
-  if (!st.panes.length) {
+  const main = st.panes[0];
+  if (!main || isRoom(neu) || isRoom(main) || (st.focus ?? 0) > 0) {
     openPane(st, neu);
     return;
   }
   const sh = find(st.shelf, neu.key);
-  const pane = sh >= 0 ? (st.shelf.splice(sh, 1)[0] as Pane) : neu;
-  const i = Math.min(st.focus ?? 0, st.panes.length - 1);
-  const old = st.panes[i] as Pane;
-  st.panes[i] = pane;
-  st.shelf.unshift(old);
-  while (st.shelf.length > 8) st.shelf.pop();
+  const pane = st.tabs[find(st.tabs, neu.key)] ?? (sh >= 0 ? (st.shelf.splice(sh, 1)[0] as Pane) : neu);
+  st.tabs = st.tabs.filter((p) => p !== pane);
+  st.panes[0] = pane;
+  setAside(st, main);
   st.soloBack = null;
   st.wallOver = false;
-  st.focus = i;
+  st.focus = 0;
 }
 /** The window that holds the conversation, if one is open. */
 export const roomPane = (st: Stage): Pane | undefined => st.panes.find(isRoom);

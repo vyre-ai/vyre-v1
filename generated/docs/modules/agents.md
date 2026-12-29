@@ -4,7 +4,7 @@ Lane L2. Kind module. Version 0.1.0.
 
 Requires: chat, engine, mcp, memory, notes, runs, terminal.
 
-## Capabilities (126)
+## Capabilities (127)
 
 - [agents.assistant_of](../capabilities/agents.assistant_of.md): A person's own Assistant, for the server's modules that work for them; only the server and the person themself are answered
 - [agents.builtin_skill.get](../capabilities/agents.builtin_skill.get.md): Read one built-in skill by name, the full SKILL.md: Working in Vyre, the focus skill of a place (focus-records, focus-files, focus-automations, focus-vault, focus-inbox, focus-apps, focus-console), agent-loops, agent-computer
@@ -110,6 +110,7 @@ Requires: chat, engine, mcp, memory, notes, runs, terminal.
 - [skills.grant](../capabilities/skills.grant.md): Give an agent use, edit or manage of a skill, or take it back (level null). Use puts it in the agent's list; edit lets it save versions; manage lets it share the skill on
 - [skills.grants](../capabilities/skills.grants.md): Who owns a skill and which agents hold it, at what level
 - [skills.history](../capabilities/skills.history.md): The versions of a skill, newest first, each with who saved it and what changed
+- [skills.key_sends](../capabilities/skills.key_sends.md): System: which saved key a skill's tool servers would be given by these picks, and where each would go, for the words of the approval. Only the server may ask
 - [skills.list](../capabilities/skills.list.md): Skills a chat with this agent can load: built-in, the Space library and its own skills/ folder, one line each. Of two with one name the unused is marked shadowedBy; a broken one, broken. No agentId: library and built-in
 - [skills.load](../capabilities/skills.load.md): Load the full text of one skill by name (SKILL.md body and its supporting files); agent skills win over Space ones, Space ones over built-in
 - [skills.members](../capabilities/skills.members.md): Console: the skills each member keeps for themselves, by name only; contents only of the ones they shared

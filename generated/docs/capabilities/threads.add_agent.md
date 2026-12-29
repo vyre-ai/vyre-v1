@@ -19,7 +19,7 @@ Add an agent to a thread as listening (or leading when it is the only agent)
 | HTTP | POST /v1/threads/add_agent |
 | MCP tool | threads_add_agent (chats) |
 | CLI | none |
-| Emits | agent.engaged |
+| Emits | agent.engaged, message.received |
 
 ## Input
 

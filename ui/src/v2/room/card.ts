@@ -128,6 +128,8 @@ export function createCards(root: HTMLElement, ctx: () => SurfaceCtx): Cards {
     const ask = shown.find((a) => a.id === id);
     if (!b || !ask || !asks) return;
     const act = b.dataset["act"] ?? "";
+    // the link on a thread's card opens that thread; it answers nothing
+    if (act === "thread") return void ctx().onOpen({ kind: "chat", id: b.dataset["id"] ?? "" });
     if (ask.k === "brief") {
       if (!open.delete(ask.id)) open.add(ask.id);
       return fill(true);
@@ -148,6 +150,7 @@ export function createCards(root: HTMLElement, ctx: () => SurfaceCtx): Cards {
     }
     notices.delete(ask.id);
     if (b.dataset["act"] === "signopen") return asks.signin(thread, ask, () => fill());
+    if (b.dataset["act"] === "qaway") return send(ask, asks.putAway(thread, ask));
     send(ask, b.dataset["act"] === "answer" ? asks.answer(thread, ask, b.dataset["answer"] === "yes") : asks.question(thread, ask, b.dataset["key"]));
   };
   const send = (ask: CardMessage, away: Promise<string | null>): void => {

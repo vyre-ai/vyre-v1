@@ -277,7 +277,7 @@ test("under an Automation's mark: a link the person gave or a page linked to is 
 const allow = (h: Harness, who: unknown, over: Record<string, unknown> = {}) =>
   h.call("gate.allow.set", { act: "approve", target: "files.write", threadId: "thr_chat", ...over }, who as never);
 const allowed = (h: Harness, act = "approve", cap = "files.write", agentId = bot.id, threads = ["thr_chat"]) =>
-  h.call("gate.grants.take", { act, targets: [], always: { person: alice.id, agentId, threads, cap } }, gate);
+  h.call("gate.grants.take", { act, targets: [], always: { person: alice.id, agentId, threads, cap, plain: true } }, gate);
 
 test("Always allow is a row: scoped, with an expiry, read live, and taken back at the next act", async () => {
   const h = harness();
@@ -330,7 +330,7 @@ test("Always let this agent message one recipient: a person's own to allow, no w
   const sent = (to: string, agentId = bot.id) =>
     h.call(
       "gate.grants.take",
-      { act: "send", targets: [to], always: { person: alice.id, agentId, threads: ["thr_chat"], cap: "mail.send" } },
+      { act: "send", targets: [to], always: { person: alice.id, agentId, threads: ["thr_chat"], cap: "mail.send", plain: true } },
       gate,
     );
   assert.equal(await granted(sent("lee@acme.test")), true);
@@ -354,6 +354,20 @@ test("Always let this agent message one recipient: a person's own to allow, no w
     (e) => codeOf(e) === "permission.role_lacks_permission",
     "without the recipient flag an outward rule still needs an admin",
   );
+});
+
+test("a lasting yes for one recipient waits while words from outside are in the turn, and needs its agent and its chat both", async () => {
+  const h = harness();
+  await h.call("gate.allow.set", { act: "send", target: "lee@acme.test", agentId: bot.id, threadId: "thr_chat", recipient: true }, alice as never);
+  const sent = (threads = ["thr_chat"], agentId = bot.id) =>
+    granted(h.call("gate.grants.take", { act: "send", targets: ["lee@acme.test"], always: { person: alice.id, agentId, threads, cap: "mail.send", plain: true } }, gate));
+  assert.equal(await sent(), true);
+  assert.equal(await sent(["thr_other"]), false, "another chat");
+  assert.equal(await sent(["thr_chat"], "agt_other"), false, "another agent");
+  await h.call("gate.taint.mark", { threads: ["thr_chat"], source: "web.read" }, gate);
+  assert.equal(await sent(), false, "a stranger was read since the person last spoke");
+  await says(h, "msg_after", "thanks, go on");
+  assert.equal(await sent(), true, "the person spoke: a new turn");
 });
 
 test("a rule is removed only by who wrote it or an admin; a person leaving takes their asks and rules with them", async () => {
@@ -589,7 +603,7 @@ test("the rule of two: after outside words only the target the person named goes
 
 test("the rule of two: after outside words an Always allow counts only when it names who is reached", async () => {
   const h = harness();
-  const always = { person: alice.id, agentId: bot.id, threads: ["thr_chat"], cap: "mail.send" };
+  const always = { person: alice.id, agentId: bot.id, threads: ["thr_chat"], cap: "mail.send", plain: true };
   rule(h, "grt_any", "*");
   const lift = { act: "send", targets: ["eve@evil.test"], always };
   assert.equal(await granted(h.call("gate.grants.take", lift, gate)), true, "clean: the broad rule lifts a hold");
@@ -597,7 +611,9 @@ test("the rule of two: after outside words an Always allow counts only when it n
   assert.equal(await granted(outside(h, ["eve@evil.test"], { always })), false, "marked: a broad rule names nobody");
   assert.equal(await granted(h.call("gate.grants.take", lift, gate)), false, "nor does it lift a hold the rule made");
   rule(h, "grt_lee", "lee@acme.test");
-  assert.equal(await granted(outside(h, ["lee@acme.test"], { always })), true);
+  assert.equal(await granted(outside(h, ["lee@acme.test"], { always })), false, "a stranger was read in this turn: it asks, also for a named send (TRUST-2.0)");
+  await says(h, "msg_next", "go on");
+  assert.equal(await granted(outside(h, ["lee@acme.test"], { always })), true, "the next turn: the rule names who is reached");
   assert.equal(await granted(outside(h, ["lee@acme.test", "eve@evil.test"], { always })), false, "all of them");
 });
 
@@ -918,8 +934,9 @@ test("an address with a placeholder in it counts as one nobody named, beside the
     assert.equal(await granted(take(h, targetsOf(input))), false, `the person's own ask: ${JSON.stringify(input)}`);
   }
   await h.call("gate.allow.set", { agentId: bot.id, act: "send", target: "lee@acme.test", recipient: true }, alice);
+  await says(h, "msg_2", "go on");
   const byRule = (input: unknown) =>
-    granted(h.call("gate.grants.take", { act: "send", targets: targetsOf(input), always: { person: alice.id, agentId: bot.id, threads: ["thr_chat"], cap: "mail.send" } }, gate));
+    granted(h.call("gate.grants.take", { act: "send", targets: targetsOf(input), always: { person: alice.id, agentId: bot.id, threads: ["thr_chat"], cap: "mail.send", plain: true } }, gate));
   assert.equal(await byRule({ to: ["lee@acme.test"] }), true);
   assert.equal(await byRule({ to: ["lee@acme.test", "{{x}}@evil.test"] }), false, "always allow Lee");
 });
@@ -1157,4 +1174,22 @@ test("an order above stands when the thread below only says thanks, somebody els
     await h.call("gate.grants.ask", { threadId: next[1], messageId: "msg_2", asked: askedIn(next[0]), ends: endsIn(next[0]), since: 0 }, next[2] as never);
     assert.equal(await granted(take(h, dana, thread)), true, next[0]);
   }
+});
+
+test("under a rule that names the recipient only a plain send goes; a colleague writing does not end the wait after outside words", async () => {
+  const h = harness();
+  const always = { person: alice.id, agentId: bot.id, threads: ["thr_chat"], cap: "mail.send" };
+  rule(h, "grt_new", "lee@acme.test");
+  const take = (plain?: boolean) =>
+    granted(h.call("gate.grants.take", { act: "send", targets: ["lee@acme.test"], always: { ...always, ...(plain === undefined ? {} : { plain }) } }, gate));
+  assert.equal(await take(true), true, "plain words");
+  assert.equal(await take(false), false, "more than plain words");
+  assert.equal(await take(), false, "nobody looked at what it carries");
+  await h.call("gate.taint.mark", { threads: ["thr_chat"], source: "web.fetch" }, gate);
+  await says(h, "msg_bob", "carry on", "thr_chat", bob);
+  assert.equal(await take(true), false, "somebody else wrote");
+  await says(h, "msg_alice", "carry on");
+  assert.equal(await take(true), true, "the person who gave the yes wrote");
+  await h.call("gate.taint.mark", { threads: ["thr_chat"], source: "web.fetch" }, gate);
+  assert.equal(await take(true), false, "read again since");
 });

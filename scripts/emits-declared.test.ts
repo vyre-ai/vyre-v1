@@ -19,12 +19,21 @@ const norm = (s: string): string => s.replaceAll("-", "_");
 /** "capability event" pairs that the static walk reports but that cannot happen, with why. */
 const SHARED_NAME =
   "the walk follows a function name that another capability's file also uses (a Map set, an import row), not this capability's own call";
+const NO_RETRY = "a test or replay is sent once with no retries, so it never gives up and switches the webhook off";
 const ALLOW: Record<string, string> = {
   "contacts.suppression.remove suppression.added": SHARED_NAME,
   "providers.own_people provider.added": SHARED_NAME,
   "providers.remove provider.added": SHARED_NAME,
   "providers.space_key.remove provider.added": SHARED_NAME,
   "vault.inject_env provider.added": SHARED_NAME,
+  "backup.verify backup.restored": SHARED_NAME,
+  "computers.record_start computer.slept": SHARED_NAME,
+  "logs.export client_log.uploaded": SHARED_NAME,
+  "logs.replay_start client_log.uploaded": SHARED_NAME,
+  "logs.settings_set client_log.uploaded": SHARED_NAME,
+  "logs.tail client_log.uploaded": SHARED_NAME,
+  "webhooks.replay_delivery webhook.disabled": NO_RETRY,
+  "webhooks.test webhook.disabled": NO_RETRY,
 };
 
 const KEYWORDS = new Set([
@@ -149,7 +158,11 @@ test("every event a capability's handler path emits is listed in that capability
       const entry = entryOf(cap.name);
       if (entry === undefined) continue;
       const found = new Set<string>(emitsOf(entry));
-      for (const c of calledNames(entry))
+      // a table that names its handler without calling it ("threads.main": threadsMain, or wrap(threadsMain)) reaches it all the same
+      const handed = [...entry.matchAll(/(?<=[:(,]\s*)(?:[A-Za-z_$][A-Za-z0-9_$]*\.)?([A-Za-z_$][A-Za-z0-9_$]*)(?=\s*(?:[,)]|\n|$))/g)]
+        .map((m) => m[1]!)
+        .filter((n) => fns.has(n) && !shared.has(n));
+      for (const c of [...calledNames(entry), ...handed])
         for (const e of reach(c)) {
           found.add(e);
           viaCap.set(`${cap.name} ${e}`, `${c} > ${via.get(`${c} ${e}`) ?? "?"}`);

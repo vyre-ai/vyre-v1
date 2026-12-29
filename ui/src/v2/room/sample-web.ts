@@ -43,7 +43,9 @@ export function webRead(q: string): unknown {
     case "room.goal":
       return { projectId: WEB, lead: "mira" };
     case "room.record":
-      return { name: "New site", channelId: "chn_web", folderId: "fld_web" };
+      return { name: "New site", recordId: "rec_web", channelId: "chn_web", folderId: "fld_web" };
+    case "room.files_open":
+      return { recordId: "rec_web", limited: false, mayLimit: true };
     case "room.channel":
       return { thread: MAIN, lead: "mira" };
     case "room.team":

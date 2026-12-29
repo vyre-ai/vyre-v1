@@ -332,7 +332,7 @@ export default defineManifest({
           never: t.opt(t.obj({ person: t.str(), threads: t.arr(id.thread, { minItems: 1 }) })),
           // a new address on a saved contact: granted while no outside words were read, else only when the person ordered it
           change: t.opt(t.obj({ person: t.str(), threads: t.arr(id.thread, { minItems: 1 }) })),
-          always: t.opt(t.obj({ person: t.str(), agentId: t.str(), threads: t.arr(id.thread), cap: t.str(), scope: t.opt(t.str()) })),
+          always: t.opt(t.obj({ person: t.str(), agentId: t.str(), threads: t.arr(id.thread), cap: t.str(), scope: t.opt(t.str()), plain: t.opt(t.bool()), sender: t.opt(t.str()) })),
           // the rule already said run: granted unless one of these threads read outside words (the rule of two)
           outside: t.opt(t.obj({ threads: t.arr(id.thread, { minItems: 1 }) })),
           // one more delete in a job (threadId, its topmost chat), made in the chat `from`: granted until there are many
@@ -387,8 +387,10 @@ export default defineManifest({
           threadId: t.opt(id.thread),
           days: t.opt(t.int({ minimum: 1, maximum: 90 })),
           recipient: t.opt(t.bool()),
+          keepAsking: t.opt(t.bool()),
+          sender: t.opt(t.str({ description: "The mailbox or number a rule for one recipient holds for, as the offer names it" })),
         },
-        out: { rule: allowRow },
+        out: { rule: t.opt(allowRow) },
         perm: null,
         level: "view",
         audit: "always",
@@ -738,7 +740,7 @@ export default defineManifest({
       perm: null,
       level: "view",
     }),
-    read("gate.holds.get", "Read one hold", { in: { holdId }, out: { hold: holdRow }, tool: "meta", label: "check" }),
+    read("gate.holds.get", "Read one hold", { in: { holdId }, out: { hold: holdRow, offer: t.opt(t.obj({ agentId: id.agent, threadId: id.thread, act: actKey, target: t.str(), sender: t.opt(t.str()) })) }, tool: "meta", label: "check" }),
   ],
   settings: [
     setting(

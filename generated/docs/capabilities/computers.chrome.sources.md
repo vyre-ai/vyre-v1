@@ -19,7 +19,7 @@ List scripts, requests and storage a page uses (to work out backend calls for a 
 | HTTP | POST /v1/computers/chrome/sources |
 | MCP tool | chrome_sources (computer) |
 | CLI | none |
-| Emits | none |
+| Emits | computer.started |
 
 ## Input
 

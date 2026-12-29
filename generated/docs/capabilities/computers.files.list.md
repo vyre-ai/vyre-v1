@@ -19,7 +19,7 @@ List a folder of the agent Files folder as seen on the computer
 | HTTP | POST /v1/computers/files/list |
 | MCP tool | computer_files_list (computer) |
 | CLI | none |
-| Emits | none |
+| Emits | computer.started |
 
 ## Input
 

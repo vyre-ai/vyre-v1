@@ -307,7 +307,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): TakesFiles {
       case "long": v.open.add(k); break;
       case "stamp": v.stamp = v.stamp === k ? "" : k; break;
       case "link": return go(k);
-      case "face": return ctx.onOpen({ kind: "team", id: authorOf(v, k), view: "work" });
+      case "face": return void ctx.onOpen({ kind: "agent", id: authorOf(v, k), title: v.who.names.get(authorOf(v, k))?.name ?? "" });
       case "like": return like(v.liking!, { send: (i) => ctx.data.act("forum.react", i), draw: () => draw(), beat: (id, is) => beat(body.querySelector(`[data-a="like"][data-k="${CSS.escape(id)}"] svg`), is), show, failed: (e) => void fail("like", e) }, k, on);
       case "pick": return pick(v, { send: (i) => ctx.data.act("forum.choose", i), draw: () => draw(), show, failed: (e) => void fail("pick", e) }, k, on);
       case "reply":

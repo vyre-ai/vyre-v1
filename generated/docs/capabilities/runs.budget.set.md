@@ -19,7 +19,7 @@ Set, raise or clear the limit of a node and everything under it (money, tokens o
 | HTTP | POST /v1/runs/budget/set |
 | MCP tool | none |
 | CLI | none |
-| Emits | none |
+| Emits | run.node_state |
 
 ## Input
 

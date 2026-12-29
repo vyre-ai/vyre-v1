@@ -29,6 +29,7 @@ type In = {
   enabled?: boolean;
   agents?: Array<string>;
   setup?: Record<string, string>;
+  filesMark?: string;
   idempotencyKey: string;
 };
 ```
@@ -52,6 +53,7 @@ type Out = {
 - permission.no_grant
 - validation.bad_input
 - validation.not_found
+- validation.precondition_failed
 
 ## Example
 
@@ -63,6 +65,7 @@ type Out = {
       "example"
     ],
     "enabled": true,
+    "filesMark": "example",
     "idempotencyKey": "idem_1",
     "setup": {},
     "skillId": "sko_a1b2c3"

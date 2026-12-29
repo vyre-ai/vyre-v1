@@ -19,7 +19,7 @@ Type text into the focused element or a ref; secrets only as #Handle.field refer
 | HTTP | POST /v1/computers/chrome/type |
 | MCP tool | chrome_type (computer) |
 | CLI | none |
-| Emits | none |
+| Emits | computer.started |
 
 ## Input
 

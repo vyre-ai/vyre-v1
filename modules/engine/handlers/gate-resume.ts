@@ -1,5 +1,6 @@
 // A chat turn parked at the Gate (turn.waiting { task }) goes on once the person answers: approved, with what the call answered (the Gate keeps it on the hold), or turned down. Without this the
 // turn would wait for ever, because the approval runs the held call but nothing told the engine. A host that does not hold the thread leaves it to the host that does (resume returns null).
+import { queueHeldNote } from "../held-notes.ts";
 import { boundEngine } from "../projections.ts";
 import { noteParked, sqlWaits } from "../projections.ts";
 import type { EngineCtx } from "../projections.ts";
@@ -29,9 +30,12 @@ export const gateResumeConsumers = {
     on: ["block.answered", "block.withdrawn"],
     run: async (
       ctx: EngineCtx,
-      event: { name: string; payload: { blockId?: string } },
+      event: { name: string; payload: { threadId?: string; blockId?: string; agentId?: string; note?: string } },
     ): Promise<{ skipped?: string; released?: boolean }> => {
       if (typeof event.payload.blockId !== "string") return { skipped: "no_block" };
+      // a person put the card away: nothing is queued, the agent reads it with whatever it is asked next
+      const { threadId, agentId, note } = event.payload;
+      if (threadId && agentId && note) queueHeldNote(threadId, agentId, note);
       let engine;
       try {
         engine = boundEngine(ctx);

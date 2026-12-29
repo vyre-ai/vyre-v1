@@ -18,7 +18,7 @@ Requires: nothing.
 - [sites.backup_restore](../capabilities/sites.backup_restore.md): Put a finished backup back, never losing data: the live database is backed up first (kept 7 days, else the restore is refused), the dump loads into a new database, and it is swapped in only if that worked
 - [sites.backups_list](../capabilities/sites.backups_list.md): The site's database backups and the database size
 - [sites.build](../capabilities/sites.build.md): Build the site from its repo (the agent runs in it); test, verify
-- [sites.chat_viewing](../capabilities/sites.chat_viewing.md): The app says a chat is open (every 30 s). An artifact an agent publishes opens in the person's app only while it does
+- [sites.chat_viewing](../capabilities/sites.chat_viewing.md): The app says a chat is open (every 30 s), and what it opened for an agent
 - [sites.create](../capabilities/sites.create.md): Create a site: where it runs (computer port or Files folder) or its source (repo, folder, zip). Nothing is served until published or deployed
 - [sites.db_import](../capabilities/sites.db_import.md): Copy a Postgres into the site: a pg_dump in Files, or a Vault key with the old connection string
 - [sites.delete](../capabilities/sites.delete.md): Delete a site and stop its container

@@ -1,5 +1,6 @@
 // What a chat or channel's own menu offers, the words it asks before acting, and what each press calls. Phone and computer draw it their own way; the list and the words are one.
 import { whoName } from "../../../../lib/who.ts";
+import type { FilesOpen } from '../files-open.ts';
 export interface Who {
   id: string;
   name: string;
@@ -13,12 +14,14 @@ export interface ChatFacts {
   joined: boolean;
   /** Whether I may rename or archive it and change who is in it. Only a channel is ever held back. */
   mayManage: boolean;
+  /** Your one chat with an agent: the server does not rename it. */
+  oneChat?: boolean | undefined;
   /** The other people in it. */
   people: Who[];
   /** People who could be added. */
   others: Who[];
   /** Set for a chat that belongs to a project: adding here adds to the project, so `add` is who is not in it yet, people first and then agents, and empty for someone who may not manage it. */
-  project?: { id: string; add: Who[]; /** Whether I manage it, so may rename and archive it. */ manage?: true; /** Its own name and record, read for someone who manages it. */ name?: string; recordId?: string; /** The whole company can open it. */ open?: true; lead?: string };
+  project?: { id: string; add: Who[]; /** Whether I manage it, so may rename and archive it. */ manage?: true; /** Its own name and record, read for someone who manages it. */ name?: string; recordId?: string; /** The whole company can open it. */ open?: true; lead?: string; /** Who can open its files, when that may be said. */ files?: FilesOpen };
 }
 
 export type ChatAct = 'rename' | 'add' | 'remove' | 'archive' | 'delete' | 'leave' | 'join' | 'closechannel' | 'renameproject' | 'archiveproject';
@@ -37,7 +40,7 @@ export interface Call {
 const ADD_PROJECT = 'Add people and agents';
 
 export function factsOf(row: unknown, who: { me: string; names: Record<string, string>; closed?: readonly string[] }): ChatFacts {
-  const t = (row ?? {}) as { threadId?: string; channelId?: string; kind?: string; title?: string; members?: { kind: string; id: string }[]; mayManage?: boolean; project?: { id: string; members: string[]; mayAdd: boolean; name?: string; recordId?: string; open?: boolean; lead?: string } };
+  const t = (row ?? {}) as { threadId?: string; channelId?: string; kind?: string; title?: string; members?: { kind: string; id: string }[]; mayManage?: boolean; project?: { id: string; members: string[]; mayAdd: boolean; name?: string; recordId?: string; open?: boolean; lead?: string; files?: FilesOpen } };
   const members = (t.members ?? []).filter((m) => m.kind === 'person').map((m) => m.id);
   const named = (id: string): Who => ({ id, name: whoName(id, who.names[id]) });
   const pool = Object.keys(who.names).filter((id) => id.startsWith('usr_') && id !== who.me);
@@ -54,7 +57,7 @@ export function factsOf(row: unknown, who: { me: string; names: Record<string, s
     mayManage: t.mayManage !== false,
     people: members.filter((id) => id !== who.me).map(named),
     others: listed(pool.filter((id) => !members.includes(id))),
-    ...(p ? { project: { id: p.id, add: p.mayAdd ? [...outside(pool), ...outside(agents)] : [], ...(p.mayAdd ? { manage: true as const } : {}), ...(p.recordId ? { name: p.name ?? '', recordId: p.recordId } : {}), ...(p.open ? { open: true as const } : {}), ...(p.lead ? { lead: p.lead } : {}) } } : {}),
+    ...(p ? { project: { id: p.id, add: p.mayAdd ? [...outside(pool), ...outside(agents)] : [], ...(p.mayAdd ? { manage: true as const } : {}), ...(p.recordId ? { name: p.name ?? '', recordId: p.recordId } : {}), ...(p.open ? { open: true as const } : {}), ...(p.lead ? { lead: p.lead } : {}), ...(p.files ? { files: p.files } : {}) } } : {}),
   };
 }
 
@@ -71,7 +74,7 @@ export function actsFor(f: ChatFacts): MenuItem[] {
   const own = item('rename', whole.length ? 'Rename chat' : 'Rename');
   if (f.channelId && !f.mayManage) return [...(f.project ? add : []), last('leave', 'Leave'), ...whole];
   if (f.channelId) return [own, ...add, ...remove, last('leave', 'Leave'), last('closechannel', shut), ...whole];
-  return [own, ...add, ...remove, item('archive', shut), f.people.length ? last('leave', 'Leave chat') : last('delete', 'Delete chat'), ...whole];
+  return [...(f.oneChat ? [] : [own]), ...add, ...remove, item('archive', shut), f.people.length ? last('leave', 'Leave chat') : last('delete', 'Delete chat'), ...whole];
 }
 
 /** Whether this person may give the chat a name: a guest never, an old shared room only when they may manage it. */

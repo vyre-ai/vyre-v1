@@ -19,7 +19,7 @@ Public, by a guest link: who the guest is in the room and the room, so the guest
 | HTTP | POST /v1/huddles/guest_view |
 | MCP tool | none |
 | CLI | none |
-| Emits | none |
+| Emits | huddle.speaking |
 
 ## Input
 

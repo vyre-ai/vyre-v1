@@ -64,6 +64,8 @@ export interface ShellState {
   checklistOpen: boolean;
   /** The first project is being named, under the checklist line. */
   naming: Naming | null;
+  /** The space has other people in it: not a personal one. */
+  shared: boolean;
   /** Work found in the person's old chats. */
   old: OldState;
   /** The Space that holds the person's old chats, from the moment Home says so until the app is opened again. */
@@ -91,6 +93,9 @@ export interface Live {
   article: HTMLElement;
   mount: HTMLElement;
   surface: Surface | null;
+  /** A chat: the place its Activity panel is drawn in, and what it was last told about it. */
+  side?: HTMLElement;
+  sideSaid?: string;
   /** what the window was last told about showing its own box */
   ownBox?: boolean;
 }
@@ -145,7 +150,8 @@ export interface App {
   render(): void;
   syncNav(): void;
   closeLayers(): void;
-  go(t: Target): void;
+  /** Opens a place. The answer says whether it is there now; see SurfaceCtx.onOpen. */
+  go(t: Target, how?: { agent?: boolean }): void | boolean | Promise<boolean>;
   setAway(on: boolean): void;
   goNav(dir: -1 | 1): boolean;
   goTo(j: number): void;
@@ -206,6 +212,7 @@ export function createApp(el: HTMLElement, ctx: ShellCtx): App {
     checklist: null,
     checklistOpen: false,
     naming: null,
+    shared: false,
     old: noOldWork(),
     chatsIn: "",
     chatsTold: false,

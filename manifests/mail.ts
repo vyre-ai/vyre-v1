@@ -711,7 +711,7 @@ const manifest = defineManifest({
       on: ["mailbox", "/mailboxId"],
       level: "use",
       gate: "send",
-      emits: ["message.sent", "message.suppressed", "message.failed", "mail_draft.saved"],
+      emits: ["message.sent", "message.suppressed", "message.failed", "mail_draft.saved", "message.bounced"],
       tool: "inbox",
       offline: "queue",
       cli: "vyre mail send",

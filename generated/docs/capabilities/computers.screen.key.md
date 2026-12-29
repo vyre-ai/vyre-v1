@@ -19,7 +19,7 @@ Press a key or combination
 | HTTP | POST /v1/computers/screen/key |
 | MCP tool | screen_key (computer) |
 | CLI | none |
-| Emits | none |
+| Emits | computer.started |
 
 ## Input
 

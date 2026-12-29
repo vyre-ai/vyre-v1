@@ -1,4 +1,5 @@
 // What a press does: the table of `data-act` handlers, opening a window, Away, search, switching Space, and reading the data in.
+import { oneSide } from "./activity.ts";
 import { needsOf } from "./live.ts";
 import { keep } from "./box.ts";
 import { startInBox } from "../begin.ts";
@@ -10,8 +11,9 @@ import { editedHere, newPlace } from "../more.ts";
 import { openPath, pathChat, pathHome, pathPick } from "./path-open.ts";
 import { speaksTo, staying } from "./box.ts";
 import type { App } from "./app.ts";
-import { closePane, fill, focusPane, openPane, paneFor, shelvePane, toggleWall, unshelve } from "./stage.ts";
+import { allPanes, closePane, closeTab, fill, focusPane, openPane, paneFor, shelvePane, toggleWall, unshelve } from "./stage.ts";
 import { clearAskNotice, notice } from "./ask.ts";
+import { openMore } from "./tabs.ts";
 import { placeOf, targetOf } from "./place.ts";
 import { newStage } from "./stage.ts";
 import type { Target } from "./stage.ts";
@@ -51,33 +53,36 @@ export function installActions(app: App): Actions {
   const { S, ctx, flIn } = app;
   const idOf = (b: HTMLElement): number => Number(b.dataset["id"]);
 
-  app.go = (t: Target) => {
+  app.go = (t: Target, how: { agent?: boolean } = {}) => {
     /* an agent or a person opens as the chat with them */
-    if ((t.kind === "agent" || t.kind === "person") && t.id) return void openChat({ kind: t.kind, id: t.id, title: t.title ?? "Chat" });
-    if (t.kind === "home") return app.goPlace("");
+    if ((t.kind === "agent" || t.kind === "person") && t.id) return openChat({ kind: t.kind, id: t.id, title: t.title ?? "Chat" }, staying(app), how);
+    if (t.kind === "home") return void app.goPlace("");
     /* a task has no window of its own: it opens where it is worked on */
     if (t.kind === "task" && t.id) {
       const still = staying(app);
-      return void app.get("shell.task", { taskId: t.id }).then((o) => void (still() && app.go(o ?? { kind: "tasks", id: t.id as string })), () => void (still() && app.lose()));
+      return app.get("shell.task", { taskId: t.id }).then((o) => (still() ? app.go(o ?? { kind: "tasks", id: t.id as string }, how) === true : false), () => missing(how, still));
     }
     /* a project's main chat opens in its project; who may read only the chat gets the chat */
     if (t.kind === "chat" && t.mainOf) {
       const { mainOf, ...alone } = t;
       const whole: Target = { kind: "project", id: mainOf, view: t.id };
-      if (!unlisted(whole, known(app))) return app.go(whole);
+      if (!unlisted(whole, known(app))) return app.go(whole, how);
       const still = staying(app);
-      return void findProject(app, mainOf).then((found) => void (still() && app.go(found ? whole : alone)));
+      return findProject(app, mainOf).then(async (found) => (still() ? (await app.go(found ? whole : alone, how)) === true : false));
     }
     if (unlisted(t, known(app))) {
       const still = staying(app);
-      return void findProject(app, t.id!).then((found) => void (still() && (found ? app.go(t) : app.lose())));
+      return findProject(app, t.id!).then(async (found) => (found && still() ? (await app.go(t, how)) === true : missing(how, still)));
     }
     const p = paneFor(t, known(app));
-    if (!p) return;
+    if (!p) return false;
+    /* an agent never changes which chat is in front: that line stays in the chat, to be pressed */
+    if (how.agent && p.conv && !S.stage.panes.some((x) => x.key === p.key)) return false;
     S.lost = "";
-    app.closeLayers();
+    /* a menu or the palette the person has open is not closed for an agent */
+    if (!how.agent) app.closeLayers();
     const was = app.live.has(p.key);
-    const pane = [...S.stage.panes, ...S.stage.shelf].find((x) => x.key === p.key);
+    const pane = allPanes(S.stage).find((x) => x.key === p.key);
     if (pane && t.kind === "forum" && t.at) Object.assign(pane, { at: p.at, target: p.target });
     if (pane && t.kind === "team" && t.id && t.view) Object.assign(pane, { at: p.at, view: p.view, target: p.target });
     /* Settings, AI accounts: a window already open is told which account to open, or the plain list */
@@ -86,7 +91,14 @@ export function installActions(app: App): Actions {
     if (pane && settingsAi) Object.assign(pane, { at: p.at, target: p.target });
     const thread = p.surface === "room" && p.project && t.view ? { view: t.view } : undefined;
     if (pane && thread) Object.assign(pane, { view: p.view, target: p.target });
-    openPane(S.stage, p);
+    const spot = openPane(S.stage, p, how);
+    /* a small window shows one side: what an agent opens waits behind the chat */
+    const behind = how.agent && spot === 1 && oneSide();
+    if (behind) {
+      S.stage.focus = 0;
+      const waits = S.stage.panes[1];
+      if (waits) waits.fresh = true;
+    }
     app.renderStage();
     /* a window that was open already is shown the thing inside it that was pressed */
     const inside = thread ?? (p.spot ? { spot: p.spot } : t.kind === "forum" ? t.at && { id: t.at } : t.kind === "team" && t.id && t.view && { id: t.id, view: t.view });
@@ -95,6 +107,12 @@ export function installActions(app: App): Actions {
     if (t.begin) app.live.get(p.key)?.surface?.begin?.(t.begin);
     /* Team chosen again while it shows a profile goes back to everyone */
     if (t.kind === "team" && !t.id) app.live.get(p.key)?.surface?.update({ id: "" });
+    return true;
+  };
+  /** A place that is not there: the person who pressed is told; an agent's request just fails, and the screen stays as it is. */
+  const missing = (how: { agent?: boolean }, still: () => boolean): false => {
+    if (!how.agent && still()) app.lose();
+    return false;
   };
   app.lose = () => {
     S.lost = NOT_HERE;
@@ -160,6 +178,7 @@ export function installActions(app: App): Actions {
     ]).then(([me, sp, goals, faces]) => {
       S.space = { name: sp?.name ?? "", me: personOf(me?.id ?? "", me?.name ?? "") } satisfies Space; // a read nothing answers (no map yet) is null: it counts as empty
       S.made = faces?.made ?? [];
+      S.shared = !!sp?.kind && sp.kind !== "personal";
       S.raw = S.projects = goals ?? [];
       return sp;
     });
@@ -372,16 +391,18 @@ export function installActions(app: App): Actions {
   };
   /* with an agent: your one main chat, which the product finds or makes. With a person: your one direct chat */
   let opens = 0;
-  const openChat = async (h: Pick<Hit, "kind" | "id" | "title">, still = staying(app)): Promise<void> => {
+  const openChat = async (h: Pick<Hit, "kind" | "id" | "title">, still = staying(app), how: { agent?: boolean } = {}, here = ""): Promise<boolean> => {
     let threadId: string | undefined;
     try {
       const got = h.kind === "person" ? await app.ctx.data.act("shell.chat.start", { personId: h.id, key: `open:${h.id}:${app.ctx.now()}:${++opens}` }) : await app.ctx.data.act("shell.chat.main", { agentId: h.id });
       threadId = (got as { threadId?: string } | null)?.threadId;
       if (!threadId) throw new Error("no thread");
     } catch (e) {
-      return notice(app, (e as { sentence?: string }).sentence ?? "Couldn't open the chat. Try again.");
+      if (!how.agent) notice(app, (e as { sentence?: string }).sentence ?? "Couldn't open the chat. Try again.");
+      return false;
     }
-    if (still()) app.go({ kind: "chat", id: threadId, title: h.title });
+    /* asked for from inside that very chat: the name there opens who they are */
+    return still() && (await app.go(threadId === here ? { kind: "team", id: h.id } : { kind: "chat", id: threadId, title: h.title }, how)) === true;
   };
   /* the key stays with the name, so a second press after a lost answer makes no second project */
   let projectKey = { name: "", key: "" };
@@ -479,7 +500,10 @@ export function installActions(app: App): Actions {
       if (b.dataset["key"] !== "meet_assistant") return app.go(t.open);
       /* which chat is theirs is the product's to say: there is none with the id "assistant" */
       const still = staying(app);
-      void app.get("shell.assistant").then((who) => (who ? openChat({ kind: "agent", id: who.agentId, title: who.name }, still) : notice(app, NO_AGENT_LINE)));
+      void app.get("shell.assistant").then((who) => {
+        if (who) void openChat({ kind: "agent", id: who.agentId, title: who.name }, still);
+        else notice(app, NO_AGENT_LINE);
+      });
     },
     /* the three presses of an empty Home */
     begin: (b) => {
@@ -805,6 +829,16 @@ export function installActions(app: App): Actions {
       closePane(S.stage, idOf(b));
       app.renderStage();
     },
+    tab: (b) => {
+      const p = S.stage.tabs.find((x) => x.key === b.dataset["key"]);
+      if (p) openPane(S.stage, p);
+      app.renderStage();
+    },
+    "tab-x": (b) => {
+      closeTab(S.stage, b.dataset["key"] ?? "");
+      app.renderStage();
+    },
+    "tab-more": (b) => openMore(b.closest(".sg-ph") as HTMLElement, b.getAttribute("aria-expanded") !== "true"),
     fill: (b) => {
       fill(S.stage, idOf(b));
       app.renderStage();
@@ -813,7 +847,10 @@ export function installActions(app: App): Actions {
       const p = S.stage.panes[idOf(b)];
       app.go({ kind: "work", id: p?.project ?? p?.withAgent?.id ?? p?.id });
     },
-    "crumb-agent": (b) => app.go({ kind: "team", id: b.dataset["id"] }),
+    "crumb-agent": (b) => {
+      const inside = [...app.live.values()].find((l) => l.article.contains(b))?.pane.target;
+      void openChat({ kind: "agent", id: b.dataset["id"] ?? "", title: b.textContent ?? "" }, staying(app), {}, inside?.kind === "chat" ? (inside.id ?? "") : "");
+    },
     "path-at": (b) => {
       for (const l of app.live.values()) {
         if (!l.article.contains(b)) continue;

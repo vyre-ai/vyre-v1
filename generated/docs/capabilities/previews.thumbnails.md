@@ -19,7 +19,7 @@ Thumbnails for a grid of files in one call
 | HTTP | POST /v1/previews/thumbnails |
 | MCP tool | previews_thumbnails (files) |
 | CLI | none |
-| Emits | none |
+| Emits | preview.ready, preview.failed |
 
 ## Input
 

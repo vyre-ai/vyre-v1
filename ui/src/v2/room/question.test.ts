@@ -45,3 +45,12 @@ test("a question taken back says that nobody needs to answer it any more", () =>
   assert.equal(gone.answered, "yes");
   assert.equal(gone.yes, "Nobody needs to answer this any more.");
 });
+
+test("every question card has the cross, and a card put away says so", () => {
+  const cross = (v: VNode) => findAll(v, (n) => n.act === "qaway");
+  assert.equal(cross(draw(ask("single"))).length, 1);
+  assert.equal(cross(draw(ask("multi"))).length, 1);
+  assert.equal(cross(draw(ask("single")))[0]!.attrs?.["aria-label"], "Put away");
+  const away = questionMessage({ id: "b1", state: "done", data: { mode: "free", prompt: "Which city?", withdrawn: true, putAway: true } }, base, "agt_a");
+  assert.equal(away.yes, "Put away, not answered.");
+});

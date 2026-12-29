@@ -613,10 +613,11 @@ function fakeApp(o: { signedIn?: boolean } = {}) {
   };
 }
 
-test("chat.ask starts the chat with the agent and model, posts the page and selection as blocks, and streams the reply back", async () => {
+test("chat.ask for a New thread starts a chat with the agent and model, posts the page and selection as blocks, and streams the reply back", async () => {
   const f = fakeApp();
   const r = await f.app.op("chat.ask", {
     agentId: "agt_a",
+    thread: "new",
     model: "anthropic/claude-opus-5-5",
     text: "What should I say?",
     page: {

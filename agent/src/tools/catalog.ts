@@ -109,6 +109,8 @@ function shortTimes(v: unknown): unknown {
 const NOT_SHOWN: Readonly<Record<string, readonly string[]>> = {
   "notes.update": ["image"],
   "chat.handoff": ["idempotencyKey"],
+  // the Gate writes this on a call that waits for a yes
+  "skills.mine.set": ["filesMark"],
   // an agent for a project is made with projects.teammates.create: only that puts it among the project's members.
   // A chat on an agent makes it that chat's helper, left off Team: a model filled in its own chat and the person's new agent was nowhere (beta 21). Helpers are made by the server (crew) or the person's own screen.
   "agents.create": ["projectId", "threadId"],

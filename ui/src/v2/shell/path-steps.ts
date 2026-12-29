@@ -29,6 +29,7 @@ export function convPath(p: Pane, project: Project | undefined, i: number): Conv
   if (!who) return { steps: [{ ...topic, menu: "root" }] };
   const agent: Step = { name: who.name, menu: "root", act: "crumb-agent", id: who.id };
   const theirs = "with:" + who.id;
+  if (who.main) return { steps: [agent], after: theirs };
   if (p.title === who.name || p.title === UNNAMED) return { steps: [agent] };
   return { steps: [agent, { ...topic, menu: theirs }] };
 }

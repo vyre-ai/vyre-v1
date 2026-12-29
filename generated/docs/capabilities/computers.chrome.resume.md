@@ -19,7 +19,7 @@ Resume after a stop or an Esc press once the person has answered
 | HTTP | POST /v1/computers/chrome/resume |
 | MCP tool | chrome_resume (computer) |
 | CLI | none |
-| Emits | none |
+| Emits | computer.started |
 
 ## Input
 

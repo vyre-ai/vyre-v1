@@ -19,7 +19,7 @@ Schedule a meeting: calendar event, provider link and Meeting record in one step
 | HTTP | POST /v1/meetings/schedule |
 | MCP tool | meetings_schedule (inbox) |
 | CLI | none |
-| Emits | none |
+| Emits | meeting.merged |
 
 ## Input
 

@@ -415,6 +415,11 @@ export const maps: LiveMaps = {
       out: (a, i) => list(rec(a).threads).map(rec).filter((t) => t.closedAt === undefined && t.parentThreadId === undefined).map((t) => ({ id: str(t.threadId), title: str(t.title), at: num(t.lastMessageAt), agents: list(t.agents).map((x) => str(rec(x).agentId)), people: [], projectId: str(rec(i).projectId) || str(rec(i).project) })),
     },
     "shell.old_chats": { cap: "sessions.list", input: () => ({ limit: 100 }), out: (a, _i, _also, call) => oldChats(a, call) },
+    "shell.agent_threads": {
+      cap: "threads.list_with_state",
+      input: (i) => ({ agentId: str(rec(i).agentId), state: "all", tzOffsetMin: 0, limit: 100 }),
+      out: (a) => ({ main: str(rec(a).main) || undefined, threads: list(rec(a).threads).map(rec).map((t) => ({ id: str(t.threadId), title: str(t.title), state: t.closedAt !== undefined ? "done" as const : t.lineKind === "asked" ? "needs" as const : t.working ? "working" as const : "open" as const })) }),
+    },
     "shell.working": { cap: "engine.now", out: (a) => list(rec(a).working).map((w) => str(rec(w).threadId)).filter(Boolean) },
     "shell.people": { cap: "access.principals.list", input: () => ({ kind: "person", status: "active", limit: 500 }), out: (a) => Object.fromEntries(list(rec(a).principals).map(rec).map((p) => [str(p.id), str(p.name)])) },
     "shell.old_work": { cap: "sessions.old_work", input: () => ({}), out: (a) => ({ work: list(rec(a).work) as OldWork[] }) },

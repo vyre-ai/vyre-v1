@@ -209,7 +209,7 @@ export async function answersAlike(part: number, place: (d: Daemon) => Promise<P
       body: JSON.stringify({ ...input, ...(cap === "channels.create" ? { name: `sweep${++n}` } : {}), ...("idempotencyKey" in input ? { idempotencyKey: `sweep${++n}` } : {}), ...("sinceIdx" in input ? { sinceIdx: ++n } : {}), ...(cap === "tasks.plan" ? { parent: { ...(input["parent"] as Json), title: `sweep${++n}` } } : {}), ...("providerRef" in input ? { providerRef: `sweep${++n}` } : {}) }),
       signal: AbortSignal.timeout(15_000),
     }).catch((e: Error) => ({ status: 0, text: async () => e.name }));
-    const text = (await r.text()).replaceAll(id, "<it>").replaceAll(other, "<it>").replace(/"traceId":"\w+"/g, "").replace(/\b1[789]\d{11}\b/g, "<time>").replace(/\b([a-z]{2,4})_[a-z0-9]{8}(-?[a-z0-9]{2,})+\b/g, "$1_<new>").replace(/sweep\d+/g, "<key>").replace(/"key":"[A-Z]+-\d+"/g, "key:<count>").replace(/"shortKey":"[A-Z]+-\d+"/g, "shortKey:<count>").replace(/"slug":"example(-\d+)?"/g, "slug:<count>").replace(/"tookMs":\d+/g, "");
+    const text = (await r.text()).replaceAll(id, "<it>").replaceAll(other, "<it>").replace(/"traceId":"\w+"/g, "").replace(/\b1[789]\d{11}\b/g, "<time>").replace(/\b([a-z]{2,4})_[a-z0-9]{8}(-?[a-z0-9]{2,})+\b/g, "$1_<new>").replace(/sweep\d+/g, "<key>").replace(/"key":"[A-Z]+-\d+"/g, "key:<count>").replace(/"shortKey":"[A-Z]+-\d+"/g, "shortKey:<count>").replace(/"slug":"example(-\d+)?"/g, "slug:<count>").replace(/"tookMs":\d+/g, "").replace(/("rev":"\d+\.<time>\.)\d+"/g, '$1<count>"'); // tasks.rev is one count for the whole Space, and it goes up between two questions when anything at all is written
     return `${r.status} ${text}`;
   };
   try {

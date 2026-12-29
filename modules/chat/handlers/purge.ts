@@ -60,6 +60,7 @@ function dropThread(ctx: ChatCtx, id: string): void {
     "chat_private",
     "chat_screen",
     "chat_agent_main",
+    "chat_former_name",
   ])
     ifTable(() => ctx.db.run(`DELETE FROM ${t} WHERE thread = ?`, id), { changes: 0 });
   ctx.db.run(`DELETE FROM chat_thread__fm WHERE id = ?`, id);

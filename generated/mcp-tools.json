@@ -4682,7 +4682,7 @@
       ],
       "cap": "chat.question.ask",
       "deferred": false,
-      "description": "Ask the person a structured question (single, multi or free text); the turn parks until it is answered and makes no further model call; a question of fewer than three words, or only a test, is refused",
+      "description": "Ask the person a question (single, multi or free text) and wait for the answer; offer true (or Want me to) waits on nothing; under three words or only a test is refused",
       "effects": "write",
       "inputSchema": {
         "properties": {
@@ -4755,6 +4755,9 @@
               "free"
             ],
             "type": "string"
+          },
+          "offer": {
+            "type": "boolean"
           },
           "options": {
             "items": {
@@ -51748,7 +51751,7 @@
       ],
       "cap": "chat.open_tab",
       "deferred": false,
-      "description": "Open beside the chat. opened false: say press the name, not that you opened it. why: offer it",
+      "description": "Open beside the chat; chat 'main' leaves a thread. why: offer only. opened false: not open",
       "effects": "write",
       "inputSchema": {
         "properties": {
@@ -61922,10 +61925,13 @@
       "blocks": [],
       "cap": "sites.chat_viewing",
       "deferred": false,
-      "description": "The app says a chat is open (every 30 s). An artifact an agent publishes opens in the person's app only while it does",
+      "description": "The app says a chat is open (every 30 s), and what it opened for an agent",
       "effects": "write",
       "inputSchema": {
         "properties": {
+          "opened": {
+            "type": "string"
+          },
           "threadId": {
             "examples": [
               "thr_a1b2c3"
@@ -63854,6 +63860,10 @@
           },
           "enabled": {
             "type": "boolean"
+          },
+          "filesMark": {
+            "description": "Set by Vyre on a call that waits for a yes. Leave it out.",
+            "type": "string"
           },
           "idempotencyKey": {
             "examples": [

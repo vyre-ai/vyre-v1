@@ -1,7 +1,8 @@
 // The chat's own menu on the computer: a panel under the head, one question before anything is taken away, and Undo after.
+import { agentMain } from "./agent-side.ts";
 import { actsFor, askFor, callFor, doneFor, factsOf, mayRename, pickFor, type Call, type ChatAct, type ChatFacts } from "../chatmenu/chatmenu.ts";
 import type { SurfaceData } from "../surface.ts";
-import type { Person } from "./queries.ts";
+import type { Person, Thread } from "./queries.ts";
 import { h, outline } from "./vnode.ts";
 import type { VNode } from "./vnode.ts";
 
@@ -17,7 +18,7 @@ export interface ChatUi {
 }
 
 export interface ChatMenuDeps {
-  state: { chat: ChatUi | null; me: string; people: Map<string, Person>; view: { thread: { id: string } } | null; menu: { open: boolean }; pop: unknown };
+  state: { chat: ChatUi | null; me: string; people: Map<string, Person>; view: { thread: { id: string } } | null; menu: { open: boolean }; pop: unknown; mate?: string | undefined; threads: readonly Thread[] };
   data(): SurfaceData;
   repaint(): void;
   /** The chat was renamed or its people changed: read it again. */
@@ -54,6 +55,7 @@ export function createChatMenu(d: ChatMenuDeps): ChatMenu {
       const names = Object.fromEntries([...state.people].map(([k, p]) => [k, p.name]));
       const row = await d.data().get("chatmenu.chat", { threadId: id });
       const f = factsOf(row, { me: state.me, names, closed: [...state.people.values()].filter((p) => p.closed).map((p) => p.id) });
+      f.oneChat = agentMain(state.mate, state.threads, id);
       if (f.threadId) {
         m.facts = f;
         m.text = f.name;

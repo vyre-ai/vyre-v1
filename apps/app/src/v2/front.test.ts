@@ -1,7 +1,7 @@
 // Which screens an address opens: 2.0 is the front, and an old address opens the same thing there or stays on its old page.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { frontAddress, leaveOld, PLACES } from "./front.ts";
+import { frontAddress, leaveOld, PLACES, toFrontForSure } from "./front.ts";
 import { PHONE_HOME, screenOfPlace } from "./phone-nav.ts";
 
 const go = (at: string): string | null => {
@@ -171,4 +171,28 @@ test("a saved link to the task list opens the new Tasks, one to the calendar the
 test("on a phone, reloading Automations, Team or Apps shows that screen again, not Home", () => {
   for (const [place, surface] of [["w/autos", "autos"], ["w/team", "team"], ["w/apps", "app"], ["w/apps/apps", "app"]] as const)
     assert.equal(screenOfPlace(place).surface, surface, place);
+});
+
+test("a move the browser dropped is asked for again, a few times and further apart, and not after the page has moved on", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const asked: string[] = [];
+  const g = globalThis as { location?: unknown };
+  const before = Object.getOwnPropertyDescriptor(g, "location");
+  Object.defineProperty(g, "location", { configurable: true, value: { replace: (u: string) => asked.push(u) } });
+  try {
+    const stop = toFrontForSure();
+    assert.deepEqual(asked, ["/v2"], "at once");
+    t.mock.timers.tick(1_000);
+    assert.equal(asked.length, 2, "the first was dropped");
+    t.mock.timers.tick(60_000);
+    assert.equal(asked.length, 4, "never without end");
+    stop();
+    const second = toFrontForSure();
+    second();
+    t.mock.timers.tick(60_000);
+    assert.equal(asked.length, 5, "stopped when the page goes elsewhere");
+  } finally {
+    if (before) Object.defineProperty(g, "location", before);
+    else delete g.location;
+  }
 });

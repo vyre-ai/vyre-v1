@@ -19,7 +19,7 @@ Change the model of one helper of a chat: it stops, then starts again on the acc
 | HTTP | POST /v1/engine/helpers/change_model |
 | MCP tool | engine_helpers_change_model (chats) |
 | CLI | none |
-| Emits | none |
+| Emits | turn.cancelled |
 
 ## Input
 

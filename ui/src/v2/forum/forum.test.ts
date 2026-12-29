@@ -365,12 +365,12 @@ test("on a wide screen the column of posts is as wide as the drawing has it", as
   await s.close();
 });
 
-test("an agent's face opens what it did, not the post, and a person's face does not", async () => {
+test("an agent's face opens your chat with it, not the post, and a person's face does not", async () => {
   const s = await open();
   await s.waitFor(".f-pt");
-  await s.click('[data-a="face"][aria-label="What Mira did"]');
+  await s.click('[data-a="face"][aria-label="Chat with Mira"]');
   const target = (await s.events()).map((e) => (e as { open?: Record<string, unknown> }).open).filter(Boolean);
-  assert.deepEqual(target, [{ kind: "team", id: "mira", view: "work" }]);
+  assert.deepEqual(target, [{ kind: "agent", id: "mira", title: "Mira" }]);
   assert.equal(await s.count(".f-rw.big"), 0, "the post stays closed");
   assert.equal(await s.count('[data-a="face"] .vfp'), 0);
   await s.close();
@@ -383,7 +383,7 @@ test("the face of an agent whose page is not open to you is only a picture", () 
     const who = { me: "usr_you", names, pages: new Set(pages), projects: new Map(), now: 0, scope: "" };
     return one({ who, at: "", posts: null, more: false, page: null, failed: "", open: new Set(), stamp: "", allReplies: false }, post);
   };
-  assert.match(drawn("otto"), /data-a="face"[^>]*aria-label="What Otto did"/);
+  assert.match(drawn("otto"), /data-a="face"[^>]*aria-label="Chat with Otto"/);
   assert.doesNotMatch(drawn("mira"), /data-a="face"/);
   assert.match(drawn("mira"), /class="v2-faces"/, "the face itself still shows");
 });
@@ -396,7 +396,7 @@ test("the faces above the posts show who is working, and a face opens that agent
   assert.deepEqual(await s.page.evaluate("[...document.querySelectorAll(\x27.f-now button\x27)].map((b) => b.getAttribute(\x27aria-label\x27))"), ["Otto, working", "Mira, here", "Sage, resting"]);
   await s.click(".f-now button");
   const target = (await s.events()).map((e) => (e as { open?: Record<string, unknown> }).open).filter(Boolean);
-  assert.deepEqual(target, [{ kind: "team", id: "otto", view: "work" }]);
+  assert.deepEqual(target, [{ kind: "agent", id: "otto", title: "Otto" }]);
   await s.close();
 });
 

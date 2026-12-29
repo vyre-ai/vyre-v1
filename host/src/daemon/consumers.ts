@@ -96,6 +96,8 @@ export const MODULE_PATH_CALL: Readonly<Record<string, readonly string[]>> = {
   "engine.open_turns": ["host.hook.periodic.agents.working_count"],
   // the names on a held card, chosen again for whoever it is passed on to
   "gate.card_for": ["tasks.assign", "tasks.delegate", "tasks.escalate"],
+  // which saved key a skill would send where, for the words on an approval card
+  "skills.key_sends": ["gate.park", "gate.card_for"],
   "terminal.workspace_revoke": ["projects.members.remove", "projects.teammates.remove"],
   // whoever is taken out of a project manages it no more, also when they made it
   "access.project_taken_out": ["projects.members.remove", "host.hook.consumer.projects.follow_chat"],

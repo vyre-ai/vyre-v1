@@ -155,5 +155,7 @@ export interface Actions {
   /** Undo something done while away. */
   'phone.undoDone': { in: { id: string }; out: { ok: true } };
   /** Start a new thread in a project. */
+  'phone.agentThreads': { in: { agentId: string; tzOffsetMin: number }; out: Threads };
+  'phone.agentChat': { in: { agentId: string; key: string }; out: { threadId: string } };
   'phone.newThread': { in: { project: string; lead?: string; real?: boolean }; out: { id: string } };
 }

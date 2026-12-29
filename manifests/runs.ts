@@ -670,6 +670,7 @@ export default defineManifest({
         out: { node: nodeRow, resumed: t.int({ minimum: 0 }) },
         on: ["run", "/runId"],
         level: "manage",
+        emits: ["run.node_state"],
         gate: { act: "spend_raise", when: "runs.budget_raise_gate(input)", reason: "Lets this work spend more" },
         offline: "online",
       },

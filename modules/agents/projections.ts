@@ -149,6 +149,7 @@ const SCHEMA = [
   "0024_left_behind.sql",
   "0025_chief.sql",
   "0026_fresh_start.sql",
+  "0027_key_writer.sql",
 ]
   .map((f) => readFileSync(new URL(`./migrations/${f}`, import.meta.url), "utf8"))
   .join("\n")
@@ -189,6 +190,7 @@ export function ensure(db: Db): void {
     db.all("SELECT state FROM agents_routine_ask WHERE routineId = ?", "probe");
     db.all("SELECT state FROM agents_left_behind WHERE agentId = ?", "probe");
     db.all("SELECT chiefAt, chiefMoves FROM agents_agent WHERE id = ?", "probe");
+    db.all("SELECT writer_keys_json FROM agents_mcp_connections WHERE id = ?", "probe");
   } catch {
     for (const stmt of SCHEMA) db.run(stmt);
   }

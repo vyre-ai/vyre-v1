@@ -19,7 +19,7 @@ Run several Chrome steps in one call; stops at the first held item
 | HTTP | POST /v1/computers/chrome/batch |
 | MCP tool | chrome_batch (computer) |
 | CLI | none |
-| Emits | none |
+| Emits | computer.started |
 
 ## Input
 

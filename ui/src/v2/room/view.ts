@@ -13,7 +13,7 @@ import { whoName } from "../../../../lib/who.ts";
 import { askVerb, asQuestion } from "./ask-title.ts";
 import { COMPOSER_NAME_AT, groupThreads, initial, layout, mainOf, openAsks, rowOrder, settled, sparkPoints } from "./model.ts";
 import { installView } from "./install.ts";
-import { questionView } from "./question.ts";
+import { questionView, threadLink } from "./question.ts";
 import { repliesLine, type Replies } from "./replies.ts";
 import type { HeadFit } from "./model.ts";
 import type { Block, Composer, Message, Person, ProjectInfo, RoomHead, Thread, ThreadView, LiveNow, Crew, Running, Wrote, SigninWho } from "./queries.ts";
@@ -106,6 +106,10 @@ export interface RoomState {
   openNotes: Record<string, boolean>;
   /** the chats whose work stands at the side (kept on this device), and the rows that stand unfolded */
   sides?: Map<string, string>;
+  /** another window of the app stands beside this chat */
+  crowded?: boolean;
+  /** The host's place beside the chat, when it has one. */
+  hosted?: { shown: boolean; tabs: number; ask(open: boolean): void; toggle(): void } | null;
   /** by chat, the thing shown large at the side; and the offers that were taken */
   shown?: Map<string, { id: string; title: string }>;
   taken?: Set<string>;
@@ -207,6 +211,8 @@ export interface RoomState {
   /** the chats of this project that came over from another tool (came-over.ts) */
   cameOver?: CameOver;
   sideDone: boolean;
+  /** The agent whose chat this is, or one of its threads: the list stands beside it as in a project. */
+  mate?: string | undefined;
 }
 
 const ICONS: Record<string, string[]> = {
@@ -305,7 +311,7 @@ export function headView(s: RoomState): VNode {
     fit.state && hd.state ? h("span", { cls: "rm-state" }, hd.state) : null,
     fit.number && hd.number ? h("span", { cls: "rm-num" }, hd.number) : null,
     ),
-    h("div", { cls: "rm-right" }, s.view && !s.gone ? iconButton("cmopen", "Chat options", "more", { attrs: { "aria-expanded": String(!!s.chat) } }) : null, chatPanel(s.chat), s.pause?.may && s.pause.live ? h("button", { cls: "rm-hud", act: "pause", attrs: { type: "button", title: "Nothing new starts until it carries on" } }, "Pause") : null, s.head ? iconButton("copyctx", "Copy context", "copy", { cls: "rm-copy" }) : null, s.view ? sideRing(s, iconButton("work-side", "Work in this chat", "side", { attrs: { "aria-pressed": String(sideOpen(s)) } })) : null, s.view ? h("button", { cls: "rm-hud", act: "huddle", attrs: { type: "button", "aria-label": "Huddle", title: "Huddle" } }, huddleSign()) : null),
+    h("div", { cls: "rm-right" }, s.view && !s.gone ? iconButton("cmopen", "Chat options", "more", { attrs: { "aria-expanded": String(!!s.chat) } }) : null, chatPanel(s.chat), s.pause?.may && s.pause.live ? h("button", { cls: "rm-hud", act: "pause", attrs: { type: "button", title: "Nothing new starts until it carries on" } }, "Pause") : null, s.head ? iconButton("copyctx", "Copy context", "copy", { cls: "rm-copy" }) : null, s.view && (s.hosted || !s.crowded) ? sideRing(s, iconButton("work-side", "Work in this chat", "side", { attrs: { "aria-pressed": String(sideOpen(s)) } })) : null, s.view ? h("button", { cls: "rm-hud", act: "huddle", attrs: { type: "button", "aria-label": "Huddle", title: "Huddle" } }, huddleSign()) : null),
     s.menu.open ? menuView(s) : null,
   );
 }
@@ -597,6 +603,7 @@ export function askView(s: CardState, a0: Extract<Message, { k: "ask" }>): VNode
         { cls: "askwords", attrs: { tabindex: "0" } },
         a.what || a.price ? h("span", null, a.what + (a.what && a.price ? " " : "") + (a.price ?? "")) : null,
         detail?.node ?? null,
+        a.in ? threadLink(a.in) : null,
         a.plan ? h("ol", { cls: "plan" }, a.plan.steps.map((t) => h("li", null, t))) : null,
       ),
       // shown by read-gate.ts in Allow's place while words are still below
@@ -624,7 +631,7 @@ export function findView(s: RoomState): VNode | null {
 }
 
 export function roomView(s: RoomState): VNode {
-  return h("div", { cls: "rm" + (s.side ? " has-side" : "") + (sideOpen(s) ? " has-work" : "") }, headView(s), findView(s), s.side ? sideView(s) : null, h("div", { cls: "rm-scroll", attrs: { id: "rm-scroll" } }, listView(s)), s.lost === SHUT ? null : composerView(s), sidePanel(s));
+  return h("div", { cls: "rm" + (s.side ? " has-side" : "") + (sideOpen(s) && !s.hosted ? " has-work" : "") }, headView(s), findView(s), s.side ? sideView(s) : null, h("div", { cls: "rm-scroll", attrs: { id: "rm-scroll" } }, listView(s)), s.lost === SHUT ? null : composerView(s), s.hosted ? null : sidePanel(s));
 }
 
 export { COMPOSER_NAME_AT, rowOrder };

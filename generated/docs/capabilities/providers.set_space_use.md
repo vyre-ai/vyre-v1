@@ -19,7 +19,7 @@ Let the Space run work on my subscription, or stop it (stopping ends my sandbox)
 | HTTP | POST /v1/providers/set_space_use |
 | MCP tool | providers_set_space_use (vault) |
 | CLI | none |
-| Emits | provider.updated, vault.item_moved, item.moved, vault.item_updated |
+| Emits | provider.updated, vault.item_moved, item.moved, vault.item_updated, vault.folder_created |
 
 ## Input
 

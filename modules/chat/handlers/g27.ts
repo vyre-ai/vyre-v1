@@ -3,6 +3,7 @@
 //   chat.search  the words and the meaning of messages across every chat and channel the asker is in, each hit naming its message
 // Both read only what the asker may read. A sealed chat is not the server's to read: fork refuses it, search leaves it out and says how many.
 import { NAMED } from "./fresh-context.ts";
+import { chatsOnceNamed } from "./former-name.ts";
 import { messageAsMe, readFloor } from "./floor.ts";
 import {
   agentsOf,
@@ -287,8 +288,8 @@ export async function search(
   const readable = threadIds.filter((id) => !sealed.has(id));
   const scope = new Set(readable);
 
-  const found = new Map<string, { m: MessageRec; keyword: number; meaning: number }>();
-  const take = (m: MessageRec): { m: MessageRec; keyword: number; meaning: number } => {
+  const found = new Map<string, { m: MessageRec; keyword: number; meaning: number; once?: string }>();
+  const take = (m: MessageRec): { m: MessageRec; keyword: number; meaning: number; once?: string } => {
     let f = found.get(m.id);
     if (!f) {
       f = { m, keyword: 0, meaning: 0 };
@@ -320,6 +321,14 @@ export async function search(
       const hit = words.filter((w) => lower.includes(w)).length;
       const exact = lower.includes(query.toLowerCase()) ? 0.25 : 0;
       take(m).keyword = Math.min(1, (hit / words.length) * 0.75 + exact);
+    }
+    // a main chat carries its agent's name, and is still found by a name it had before: the hit is its newest message
+    for (const [thread, once] of chatsOnceNamed(ctx.db, asker, scope, words)) {
+      const row = ctx.db.all("SELECT * FROM chat_message WHERE thread = ? AND kind IN ('text', 'agent') AND body <> '' AND deleted_at IS NULL ORDER BY threadSeq DESC LIMIT 1", thread)[0] as Row | undefined;
+      if (!row) continue;
+      const f = take(messageOf(row));
+      f.keyword = Math.max(f.keyword, 0.75);
+      f.once = once;
     }
   }
   let usedMeaning = false;
@@ -427,7 +436,7 @@ export async function search(
     threadId: f.m.thread,
     threadSeq: f.m.seq,
     author: refOf(f.m.author),
-    snippet: snippetOf(f.m.kind === "system" ? f.m.body.slice(NAMED.length) : f.m.body, words),
+    snippet: f.once ?? snippetOf(f.m.kind === "system" ? f.m.body.slice(NAMED.length) : f.m.body, words),
     at: f.m.createdAt,
     score: Math.round(Math.min(1, f.score) * 1000) / 1000,
     found: f.keyword > 0 && f.meaning > 0 ? "both" : f.meaning > 0 ? "meaning" : "keyword",

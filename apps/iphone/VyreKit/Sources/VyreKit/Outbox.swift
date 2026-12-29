@@ -34,6 +34,8 @@ public struct Unsent: Codable, Equatable, Identifiable, Sendable {
   /// It was on its way once, so the server may have it.
   var tried = false
   var trouble: Trouble?
+  /// What goes with the words. Nil for a message without files.
+  public internal(set) var files: [Attached]?
 
   /// Tries that failed while the server could be reached, so what is wrong may be this one message.
   struct Trouble: Codable, Equatable, Sendable {
@@ -79,6 +81,7 @@ public actor Outbox {
       nextPlace = max(nextPlace, (Int(name.prefix(12)) ?? 0) + 1)
     }
     items.sort { $0.place < $1.place }
+    Self.sweep(folder)
   }
 
   public var unsent: [Unsent] { items }
@@ -88,12 +91,17 @@ public actor Outbox {
   /// Throws when the message could not be kept. Then nothing was sent either, and the words must stay in the box the person typed them in.
   @discardableResult
   public func add(
-    _ body: String, to threadId: String, replyTo: String? = nil, mentions: [Party] = [], agentNames: [String] = []
+    _ body: String, to threadId: String, replyTo: String? = nil, mentions: [Party] = [], agentNames: [String] = [],
+    files: [Chosen] = []
   ) async throws -> Unsent {
     if closed { throw CancellationError() }
-    let item = Unsent(
+    var item = Unsent(
       id: "msg_" + Self.random(), threadId: threadId, body: body, replyTo: replyTo, mentions: mentions, writtenAt: now(),
-      place: nextPlace, isYes: isGoAhead(body, names: agentNames), key: Self.random(), askedAt: now())
+      // words said over a file are about that file, not a yes to something else
+      place: nextPlace, isYes: files.isEmpty && isGoAhead(body, names: agentNames), key: Self.random(), askedAt: now())
+    if !files.isEmpty { item.files = files.map { Attached(name: $0.name, mime: $0.mime) } }
+    // the files first: a message that is on the disk has all it needs
+    for (i, file) in files.enumerated() { try SafeFile.write(file.data, to: bytes(item, i)) }
     try keep(item)
     nextPlace += 1
     items.append(item)
@@ -194,9 +202,10 @@ public actor Outbox {
         try update(item)
       }
       do {
+        try await upload(&item, server)
         let input = Post(
           threadId: item.threadId, body: item.body, clientId: item.id, idempotencyKey: item.key, replyTo: item.replyTo,
-          mentions: item.mentions.isEmpty ? nil : item.mentions)
+          mentions: item.mentions.isEmpty ? nil : item.mentions, attachments: item.files?.compactMap(\.fileId))
         return try await server.call("chat.post", input, as: OneMessage.self).message
       } catch CallError.refused(let refusal) {
         // a try that was cut off in the middle: the server does not know how it ended, but the message id tells
@@ -249,6 +258,17 @@ public actor Outbox {
     return nil
   }
 
+  /// Puts what is not in Files yet there, one by one, and writes each id down before the next.
+  private func upload(_ item: inout Unsent, _ server: Server) async throws {
+    guard let files = item.files, files.contains(where: { $0.fileId == nil }) else { return }
+    let into = try await Uploads.folder(server)
+    for (i, file) in files.enumerated() where file.fileId == nil {
+      let data = try Data(contentsOf: bytes(item, i))
+      item.files?[i].fileId = try await Uploads.store(data, file, in: into, key: "\(item.key):\(i)", server)
+      try update(item)
+    }
+  }
+
   // the disk first, then the list: when the disk says no, the list still says what is true
   private func update(_ item: Unsent) throws {
     try keep(item)
@@ -257,14 +277,29 @@ public actor Outbox {
 
   private func drop(_ item: Unsent) throws {
     try SafeFile.remove(file(item))
+    for i in (item.files ?? []).indices { try? SafeFile.remove(bytes(item, i)) }
     items.removeAll { $0.id == item.id }
   }
 
   private func keep(_ item: Unsent) throws { try SafeFile.write(JSONEncoder().encode(item), to: file(item)) }
 
-  private func file(_ item: Unsent) -> URL {
-    let place = String(item.place)
-    return folder.appendingPathComponent(String(repeating: "0", count: max(0, 12 - place.count)) + place + ".json")
+  private func file(_ item: Unsent) -> URL { folder.appendingPathComponent(Self.stem(item.place) + ".json") }
+
+  private func bytes(_ item: Unsent, _ i: Int) -> URL { folder.appendingPathComponent("\(Self.stem(item.place)).\(i).bytes") }
+
+  private static func stem(_ place: Int) -> String {
+    let place = String(place)
+    return String(repeating: "0", count: max(0, 12 - place.count)) + place
+  }
+
+  /// Bytes whose message is gone or was never written: the app ended in between.
+  private static func sweep(_ folder: URL) {
+    let fm = FileManager.default
+    let names = (try? fm.contentsOfDirectory(atPath: folder.path)) ?? []
+    let kept = Set(names.filter { $0.hasSuffix(".json") }.map { $0.prefix(12) })
+    for name in names where name.hasSuffix(".bytes") && !kept.contains(name.prefix(12)) {
+      try? SafeFile.remove(folder.appendingPathComponent(name))
+    }
   }
 
   private static func random() -> String { UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased() }
@@ -277,4 +312,5 @@ private struct Post: Encodable {
   var idempotencyKey: String
   var replyTo: String?
   var mentions: [Party]?
+  var attachments: [String]?
 }

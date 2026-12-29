@@ -108,6 +108,7 @@ window.vyreShell = {
         box.innerHTML = `<div class="stub" data-stub="${name}">${name} ${c.id ?? ""}</div>`;
         return {
           update: (n) => {
+            if (n.side !== undefined) c.side = n.side;
             if (n.view !== undefined) log.push(`update ${name} view=${n.view}`);
             if (n.id !== undefined) log.push(`update ${name} id=${n.id}`);
             if (n.start !== undefined) log.push(`update ${name} start=${n.start.join(",")}`);

@@ -46,6 +46,13 @@ export function liveForOthers(cap: string, input: unknown, others: (siteId: stri
   return (access !== undefined && access !== "private") || others(siteId);
 }
 
+/** A publish that reaches the asking person alone: a new page made from the words in the call, or a page nobody else can open. `alone`: is this place, which the publish writes to, theirs alone. A page made from a file or a folder is not taken: it belongs to where that came from. */
+export function pageForOne(cap: string, input: unknown, on: readonly unknown[] | null, alone: (id: string) => boolean): boolean {
+  const i = rec(input);
+  if (cap !== "sites.artifact_publish" || on === null || i["fileId"] !== undefined || i["folderId"] !== undefined) return false;
+  return on.every((id) => typeof id === "string" && alone(id));
+}
+
 /** Does it change who may open a site that is there? `now`: who may open it today. The sites module refuses that to every agent, with a yes too, so asking first would be a question whose yes does nothing. */
 export function changesWhoOpens(cap: string, input: unknown, now: (siteId: string) => string | undefined): boolean {
   const { siteId, access } = rec(input);

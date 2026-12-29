@@ -8,6 +8,7 @@
 import { inflateRawSync } from "node:zlib";
 import { parseFrontMatter, parseSkill, skillText } from "./skill-md.ts";
 import { readPlugin } from "./plugin-format.ts";
+import { KEY_HANDLE } from "./key-target.ts";
 
 export type Files = Record<string, string>;
 
@@ -218,9 +219,10 @@ export function skillPerms(text: string, files: Readonly<Files>): SkillPerms {
       for (const [k, v] of Object.entries(m.env)) {
         for (const x of v.matchAll(PLACEHOLDER)) keys.add(x[1]!);
         if (v.trim() === "" && SECRETISH.test(k)) keys.add(k);
-        const h = /^#([A-Za-z0-9_]+)/.exec(v.trim());
-        if (h) vault.add(h[1]!);
       }
+      // every place a key is filled in at run time, so the summary names each one that could be sent
+      for (const v of [...Object.values(m.env), ...Object.values(m.headers), ...m.args, m.url ?? ""])
+        for (const x of v.match(KEY_HANDLE) ?? []) vault.add(x.slice(1).split(".")[0]!);
       for (const v of [...Object.values(m.headers), ...m.args, m.url ?? ""])
         for (const x of v.matchAll(PLACEHOLDER)) keys.add(x[1]!);
       if (m.url) {

@@ -19,7 +19,7 @@ URL, title and load state of a tab
 | HTTP | POST /v1/computers/chrome/state |
 | MCP tool | chrome_state (computer) |
 | CLI | none |
-| Emits | none |
+| Emits | computer.started |
 
 ## Input
 

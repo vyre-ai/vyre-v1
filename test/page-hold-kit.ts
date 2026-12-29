@@ -29,6 +29,18 @@ export async function pageWorld(t: TestContext, extra: Parameters<typeof boot>[3
     }
     throw new Error(`no table ${table}: a count of nothing would pass for nothing made`);
   };
+  const put = (sql: string, table: string, ...a: string[]): void => {
+    for (const f of fs.readdirSync(dir, { recursive: true }) as string[]) {
+      if (!f.endsWith(".db")) continue;
+      const db = new DatabaseSync(path.join(dir, f));
+      try {
+        if (db.prepare("SELECT 1 FROM sqlite_master WHERE name = ?").get(table)) return void db.prepare(sql).run(...a);
+      } finally {
+        db.close();
+      }
+    }
+    throw new Error(`no table ${table}`);
+  };
   let n = 0;
   const ok = async (cap: string, input: Record<string, unknown>): Promise<Row> => {
     const r = await call(d, cap, { idempotencyKey: `ph-${++n}`, ...input });
@@ -83,5 +95,5 @@ export async function pageWorld(t: TestContext, extra: Parameters<typeof boot>[3
   const root = /fld_[a-z0-9_]+/.exec(JSON.stringify((await call(d, "files.tree", {})).data))?.[0];
   assert.ok(root, "there is a folder to work in");
   const newFolder = async (name: string, parentId: string): Promise<string> => String((await ok("files.folder.create", { name, parentId }))["folder"].folderId);
-  return { d, agent, box, q, ok, mentions, start, holds, sites, writes, sayIn, publish, said, id, folderOf, fileOf, give, go, tess, noah, board, key, tool, root, newFolder };
+  return { d, agent, box, put, q, ok, mentions, start, holds, answers, sites, writes, sayIn, publish, said, id, folderOf, fileOf, give, go, tess, noah, board, key, tool, root, newFolder };
 }

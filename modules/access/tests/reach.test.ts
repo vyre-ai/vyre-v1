@@ -38,7 +38,7 @@ test("a thing that does not exist answers exactly as one the caller cannot see",
     ],
   } as never);
   assert.deepEqual(
-    out.items.map((x) => ({ level: x.level, title: x.title })),
+    out.items.map((x) => ({ level: x.level, title: "title" in x ? x.title : undefined })),
     [
       { level: "none", title: undefined },
       { level: "none", title: undefined },
@@ -68,4 +68,27 @@ test("a batch is capped, so one call cannot ask about everything", async () => {
   const items = Array.from({ length: REACH_MAX + 50 }, (_, i) => ({ type: "folder", id: `fld_${i}` }));
   const out = await handlers["access.reach"](h.as("usr_maya"), { items } as never);
   assert.equal(out.items.length, REACH_MAX);
+});
+
+test("a thing closed to the added people says so, and only to someone who can open it", async () => {
+  const { h, store } = world();
+  const folder = store.resources.get("fld_1")!;
+  store.resources.set("fld_1", { ...folder, row: { ...folder.row, audience: "added" } });
+  store.bump();
+  const ask = async (who: string) => (await handlers["access.reach"](h.as(who), { items: FOLDERS })).items.map((x) => ("limited" in x ? x.limited : false));
+  assert.deepEqual(await ask("usr_maya"), [true, false, false, false]);
+  assert.deepEqual(await ask("usr_other"), [false, false, false, false], "someone who cannot open it is told nothing about it");
+});
+
+test("a thing inside a closed one says so too, however deep it lies", async () => {
+  const { h, store } = world();
+  const top = store.resources.get("fld_1")!;
+  store.resources.set("fld_1", { ...top, row: { ...top.row, audience: "added" } });
+  store.resources.set("fld_kid", { ...top, id: "fld_kid", parentId: "fld_1", row: { name: "In between" } });
+  store.resources.set("fld_grand", { ...top, id: "fld_grand", parentId: "fld_kid", row: { name: "Project files" } });
+  store.bump();
+  const items = [{ type: "folder", id: "fld_grand" }] as never;
+  const [mine] = (await handlers["access.reach"](h.as("usr_mgr"), { items })).items;
+  assert.equal(mine!.level, "manage");
+  assert.equal(mine!.limited, true);
 });

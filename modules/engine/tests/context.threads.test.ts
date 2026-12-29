@@ -92,3 +92,9 @@ test("a chat with no thread beside it says nothing about threads", async () => {
   const c = await context({}, []);
   assert.doesNotMatch(c.loose + c.kept, /threads words/);
 });
+
+test("in a person's own chat with it, an agent is told to give a long job its own thread", async () => {
+  assert.match((await context({}, [])).kept, /longer job .* becomes a thread beside this chat/);
+  const shared = await context({ members: [person, { kind: "person", id: "usr_leo" }] }, []);
+  assert.doesNotMatch(shared.kept + shared.loose, /beside this chat/);
+});

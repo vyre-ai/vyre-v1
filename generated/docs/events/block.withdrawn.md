@@ -1,6 +1,6 @@
 # block.withdrawn
 
-A question was taken back by the agent that asked it; its task is closed
+A question was taken back by the agent that asked it, or put away by a person; its task is closed
 
 | | |
 |---|---|
@@ -20,5 +20,7 @@ A question was taken back by the agent that asked it; its task is closed
 type Payload = {
   threadId: string;
   blockId: string;
+  agentId?: string;
+  note?: string;
 };
 ```

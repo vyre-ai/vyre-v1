@@ -1,5 +1,6 @@
 // The end of a job typed on Home, said on Home: one line with the agent's closing words, which opens the job's thread. This decides what the line says; post.ts writes it in the same step as the answer it
 // is about, so a server that stops leaves both or none.
+import { owedCards } from "./owed.ts";
 import { excerpt } from "../../../lib/md.ts";
 import { threadBy } from "../projections.ts";
 import type { ChatCtx, MessageRec, ThreadRec } from "../projections.ts";
@@ -12,7 +13,7 @@ const OPTIONS = /```choices[\s\S]*?(?:```|$)/gi;
 /** The agent stopped to ask: a card waits for an answer, it offers options, or its last words are a question. */
 function asks(ctx: ChatCtx, job: ThreadRec, body: string): boolean {
   if (/```choices/i.test(body) || /\?["”’)*_]*\s*$/.test(body)) return true;
-  return ctx.db.all("SELECT 1 FROM chat_block WHERE thread = ? AND state = 'waiting' LIMIT 1", job.id).length > 0;
+  return owedCards(ctx.db.all("SELECT data FROM chat_block WHERE thread = ? AND state = 'waiting'", job.id)).length > 0;
 }
 
 export interface HomeResult {

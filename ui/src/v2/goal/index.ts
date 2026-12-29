@@ -196,7 +196,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): Surface {
   };
 
   /* ---------- doing ---------- */
-  const open = (t: SurfaceTarget): void => ctx.onOpen(t);
+  const open = (t: SurfaceTarget): void => void ctx.onOpen(t);
   const tell = (a: { type: string; [k: string]: unknown }): void => ctx.onAction(a);
   const act = async (name: string, input: Record<string, unknown>): Promise<void> => {
     try {

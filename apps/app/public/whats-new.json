@@ -1,11 +1,11 @@
 {
-  "version": "2.0.1-beta.23",
+  "version": "2.0.1-beta.24",
   "lines": [
     "This is a beta: an early version, with changes that are still being tested.",
-    "Pictures and files up to 25 MB can be sent in a chat. If the line drops, Vyre tries again by itself.",
-    "Your words show at once when you press Enter, also on a slow line.",
-    "Agents ask less when you asked for the work, and a question shows what each choice means. Sending, sharing and deleting still ask.",
-    "Calendar is a real page: a week on a computer, a list of days on a phone.",
-    "You can rename an agent and choose its colour and voice on its page. Write @Reviewer in a chat to have the work checked."
+    "Each agent has one chat with you. Press the agent anywhere and you can write at once. Other chats with it are threads under that chat.",
+    "At most two things are on screen: the chat on the left, one place on the right. Whatever else you open becomes a tab there.",
+    "A question or a plan from a thread shows in your main chat, and you can answer it there.",
+    "A project says who can open its files. Whoever manages it can limit them to the people added.",
+    "Saved keys are guarded more strictly. When an agent wants to use one for a skill, you see which key it is and where it would go."
   ]
 }

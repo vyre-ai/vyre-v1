@@ -1,4 +1,6 @@
 import type { FileLine } from '../shell/types.ts';
+import { nameOf } from './threads.ts';
+import { agentOf, ofChat } from './agent-chats.ts';
 import { initials } from '../welcome/you.ts';
 import type { ShortName } from '../shorter.ts';
 import { createOpened, keepViewing } from '../room/opened.ts';
@@ -59,6 +61,10 @@ interface ChatsRead {
 }
 
 async function chatsOf(ctx: SurfaceCtx, id: string): Promise<ChatsRead> {
+  if (id.startsWith('agt_')) {
+    const input = { agentId: id, tzOffsetMin: offsetMinAt(ctx.now(), deviceZone()) };
+    return { name: 'phone.agentThreads', input, goal: '', list: () => ctx.data.get('phone.agentThreads', input) as Promise<unknown> };
+  }
   const plain = id.startsWith('c:') || id.startsWith('prj_');
   // the chats that carry a plain id are read while the id is still checked for being a goal, so the common case does not wait for two reads in turn
   const read = plain ? null : (ctx.data.get('phone.threads', { id }) as Promise<unknown>);
@@ -227,6 +233,8 @@ async function projectTitle(ctx: SurfaceCtx, id: string, away: { away: boolean }
 
 /** The project's name. Home shows no card for a project with nothing in it, so the project itself is asked before it is called missing. */
 async function titleOf(ctx: SurfaceCtx, pid: string, list: Record<string, unknown>, away: { away: boolean }, home?: Promise<Home | null>): Promise<string> {
+  // an agent is no project: its list is named from the people already read
+  if (pid.startsWith('agt_')) return '';
   const card = await projectTitle(ctx, pid, away, home);
   if (card || pid === 'c') return card;
   const projectId = String(list['projectId'] ?? pid);
@@ -274,7 +282,7 @@ export async function loadScreen(v: string, env: Env): Promise<void> {
     const listP = fromP.then((l) => l.list() as Promise<Threads>);
     const titleP = fromP.then((l) => titleOf(ctx, pid, l.input, away, homeP));
     const [list, title, t0] = await Promise.all([fromP, titleP, listP, who()]);
-    const shown = (x: Threads): Threads => ({ ...titled(x, title), ...(list.goal ? { goal: list.goal } : {}) });
+    const shown = (x: Threads): Threads => (x.agent ? { ...x, project: { ...x.project, n: nameOf(x.agent, D.people) } } : { ...titled(x, title), ...(list.goal ? { goal: list.goal } : {}) });
     const t = shown(t0);
     D.threads = t;
     if (t.straightTo && !u.straightDone && !tokens.includes('list')) {
@@ -349,7 +357,7 @@ export async function loadScreen(v: string, env: Env): Promise<void> {
         if (env.ctx().id === id) env.shut();
       });
     }), (ms, fn) => ctx.later(ms, fn)));
-    const opened = createOpened(() => ctx.now(), (t) => ctx.onOpen(t));
+    const opened = createOpened(() => ctx.now(), (t) => ctx.onOpen(t), (thread, opened) => void ctx.data.act('room.viewing', { thread, opened }).catch(() => null)); // standard-ok: unsaid, the agent says it is not open
     const seen = keepSeen(ctx.data, tid);
     const openNew = (t: Thread): void => (seen(t.messages), opened({ thread: { id: tid }, messages: t.messages }, D.people.me));
     openNew(D.thread);
@@ -386,11 +394,20 @@ export async function loadScreen(v: string, env: Env): Promise<void> {
       env.render();
     };
     void lineFor(D.thread);
+    // whose chat this is, read beside the chat so it is not held back; not read, the bar stays as it was
+    let of: Thread['of'];
+    const agent = pid === 'c' ? agentOf(D.thread.thread.who, D.people.me) : '';
+    if (agent) void ofChat(ctx.data, tid, agent, offsetMinAt(ctx.now(), deviceZone())).then((found) => {
+      if (env.ctx().id !== id || !D.thread || !found) return;
+      of = found;
+      D.thread = { ...D.thread, of };
+      env.render();
+    }, () => {});
     watch(from.name, from.input, followName(D, tid, row?.n, env.render));
     watch('phone.thread', { id }, (x) => {
       if (isShut(x)) return env.shut();
       const t = keepNames(name(x as Thread, D.thread?.thread.n), D.thread);
-      const base = { ...t, ...(D.thread?.absent ? { absent: D.thread.absent } : {}) };
+      const base = { ...t, ...(D.thread?.absent ? { absent: D.thread.absent } : {}), ...(of ? { of } : {}) };
       D.thread = base;
       env.render();
       void applyOld(base).then((full) => {

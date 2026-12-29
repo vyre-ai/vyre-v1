@@ -13,6 +13,7 @@ import { placeShort, type HoldPlace } from "./hold-places.ts";
 import type { CardRow } from "./hold-rows.ts";
 import { validZone, zoneName } from "./zones.ts";
 import { outwardOf, posesAsAddress } from "./outward.ts";
+import { keySendWords, type KeySend } from "./skill-key-sends.ts";
 import { siteLiveWords, type SiteNames } from "./site-live-words.ts";
 import { KEY_HOST_CAPS, envHandles, keyReadHost, keySendOf } from "./key-target.ts";
 type Obj = Record<string, unknown>;
@@ -421,6 +422,8 @@ export interface HoldNames {
   empties?: Emptied;
   /** Who a change of members is about, and the chat, channel, group or project it is in. */
   place?: HoldPlace;
+  /** Which saved key a skill would be given and where it would go, read from the skill itself. */
+  sends?: KeySend[];
   /** What a new project or task is, field by field. */
   rows?: CardRow[];
 }
@@ -495,6 +498,9 @@ export function holdShort(cap: string, input: unknown, n: HoldNames = {}): strin
     return "add a calendar event";
   }
   if (n.opens) return `${cap === "files.copy" ? "copy" : cap === "files.restore" ? "bring back" : "move"} “${n.opens.name}” to where ${listNames(n.opens.to)} can ${n.opens.change ? "change" : "open"} it`;
+  // a saved key for a skill: the card names the key and where it would go, so nobody says yes to an address they were not shown
+  const sends = n.sends ? keySendWords(n.sends) : null;
+  if (sends) return sends;
   if (n.page) {
     const { name, seenBy } = n.page;
     const to = str(obj(input)["access"]);

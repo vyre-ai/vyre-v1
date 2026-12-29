@@ -19,7 +19,7 @@ Bring a person or agent into this chat's huddle (opened if none), or a guest by 
 | HTTP | POST /v1/huddles/bring |
 | MCP tool | huddles_bring (chats) |
 | CLI | none |
-| Emits | huddle.joined, huddle.invited |
+| Emits | huddle.joined, huddle.invited, huddle.speaking, huddle.started |
 
 ## Input
 

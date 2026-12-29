@@ -19,7 +19,7 @@ Move or rename a file in the agent Files folder
 | HTTP | POST /v1/computers/files/move |
 | MCP tool | computer_files_move (computer) |
 | CLI | none |
-| Emits | none |
+| Emits | computer.started |
 
 ## Input
 

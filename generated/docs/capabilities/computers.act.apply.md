@@ -19,7 +19,7 @@ Do an act on an agent's own computer: it runs, is logged, and is done once per k
 | HTTP | POST /v1/computers/act/apply |
 | MCP tool | none |
 | CLI | none |
-| Emits | none |
+| Emits | computer.started |
 
 ## Input
 

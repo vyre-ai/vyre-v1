@@ -1,6 +1,6 @@
 # sites.chat_viewing
 
-The app says a chat is open (every 30 s). An artifact an agent publishes opens in the person's app only while it does
+The app says a chat is open (every 30 s), and what it opened for an agent
 
 | | |
 |---|---|
@@ -26,6 +26,7 @@ The app says a chat is open (every 30 s). An artifact an agent publishes opens i
 ```ts
 type In = {
   threadId: string;
+  opened?: string;
 };
 ```
 
@@ -51,6 +52,7 @@ type Out = {
 {
   "name": "example",
   "input": {
+    "opened": "example",
     "threadId": "thr_a1b2c3"
   },
   "output": {

@@ -633,7 +633,7 @@
     {
       "deferred": false,
       "name": "ask_question",
-      "summary": "Ask the person a structured question (single, multi or free text); the turn parks until it is answered and makes no further model call; a question of fewer than three words, or only a test, is refused",
+      "summary": "Ask the person a question (single, multi or free text) and wait for the answer; offer true (or Want me to) waits on nothing; under three words or only a test is refused",
       "toolset": "chats"
     },
     {
@@ -7467,7 +7467,7 @@
     {
       "deferred": false,
       "name": "open_tab",
-      "summary": "Open beside the chat. opened false: say press the name, not that you opened it. why: offer it",
+      "summary": "Open beside the chat; chat 'main' leaves a thread. why: offer only. opened false: not open",
       "toolset": "chats"
     },
     {
@@ -8997,7 +8997,7 @@
     {
       "deferred": false,
       "name": "sites_chat_viewing",
-      "summary": "The app says a chat is open (every 30 s). An artifact an agent publishes opens in the person's app only while it does",
+      "summary": "The app says a chat is open (every 30 s), and what it opened for an agent",
       "toolset": "sites"
     },
     {

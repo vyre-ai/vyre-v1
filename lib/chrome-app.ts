@@ -11,9 +11,10 @@
 //   space.select   pick one of them
 //   whoami         identity.whoami in the picked Space: who the extension acts as
 //   agents.list    agents.list, with the Assistant marked and suggested, and each agent that has a computer marked (a watch or a recorded skill runs there when it can)
-//   chat.ask       chat.start (first message) or chat.post (later ones), the page as a web_page block and the selection as a quote; the reply streams back as chat.delta pushes
+//   chat.ask       chat.post into the person's one chat with the agent (threads.main), or into the chat named; New thread is chat.start, the page as a web_page block and the selection as a quote; the reply streams back as chat.delta pushes
 //   chat.search    chat.search (words) or chat.recent (empty search), one row per chat
 //   chat.thread    threads.get and chat.messages.list
+//   chat.main      threads.main, then the same as chat.thread: what opening an agent shows
 //   goal.brief     goals.get and engine.spend.by_project as this person: one goal for the panel's Overview (not found when this person cannot open it)
 //   records.match  search.query for the email addresses and phone numbers on the page, then search.related for the record's chats
 //   app.open       answered "not_available" here: the desktop app opens places itself; the extension then opens the web app
@@ -55,6 +56,7 @@ export const KEYED = Object.freeze([
   "vault.share",
   "chat.start",
   "chat.post",
+  "threads.main",
   "notes.clip",
   "skills.mine.add",
   "skills.mine.set",
@@ -241,6 +243,14 @@ export function createChromeApp(deps: ChromeAppDeps) {
     }, pollMs);
   }
 
+  /** The person's one chat with an agent: the Space finds it, or makes it, the same for every door that opens it. */
+  async function mainChat(agentId: string): Promise<string> {
+    const main = await call("threads.main", { agentId });
+    const threadId = String(main?.thread?.threadId ?? "");
+    if (!threadId) throw new AppError("internal", "The chat could not be opened.");
+    return threadId;
+  }
+
   async function chatAsk(input: Record<string, unknown>) {
     const text = str(input["text"], 20_000).trim();
     if (!text) throw new AppError("validation.bad_input", "Write a message first.");
@@ -273,8 +283,10 @@ export function createChromeApp(deps: ChromeAppDeps) {
       : [null, null];
     let threadId = typeof input["threadId"] === "string" && input["threadId"] ? input["threadId"] : null;
     const agentId = typeof input["agentId"] === "string" && input["agentId"] ? input["agentId"] : null;
-    if (!threadId) {
-      if (!agentId) throw new AppError("validation.bad_input", "Pick an agent to ask.");
+    // "new" is the panel's New thread: a separate chat beside the person's one chat with the agent
+    const fresh = !threadId && input["thread"] === "new";
+    if (!threadId && !agentId) throw new AppError("validation.bad_input", "Pick an agent to ask.");
+    if (fresh) {
       const started = await call("chat.start", {
         kind: "chat",
         agentIds: [agentId],
@@ -283,10 +295,12 @@ export function createChromeApp(deps: ChromeAppDeps) {
       });
       threadId = String(started?.thread?.threadId ?? "");
       if (!threadId) throw new AppError("internal", "The chat could not be started.");
-    } else if (agentId && modelName) {
-      await call("threads.agent.configure", { threadId, agentId, model: modelName, provider, scope: "chat" }).catch(
-        () => {},
-      );
+    } else {
+      threadId ??= await mainChat(agentId!);
+      if (agentId && modelName)
+        await call("threads.agent.configure", { threadId, agentId, model: modelName, provider, scope: "chat" }).catch(
+          () => {},
+        );
     }
     const posted = await call("chat.post", {
       threadId,
@@ -300,10 +314,36 @@ export function createChromeApp(deps: ChromeAppDeps) {
     return { threadId, turnId };
   }
 
+  /** The person's one chat with an agent, then its threads: what needs them, then what is running, then what is finished. A list that cannot be read leaves the plain list of chats. */
+  async function ofAgent(agentId: string, name: string): Promise<Record<string, unknown>[]> {
+    const tzOffsetMin = -new Date(now()).getTimezoneOffset();
+    const out = await call("threads.list_with_state", { agentId, state: "all", tzOffsetMin, limit: 100 }).catch(() => null);
+    if (!out) return [];
+    const rank = (t: Record<string, unknown>): number => (t.closedAt !== undefined ? 3 : t.lineKind === "asked" ? 0 : t.working ? 1 : 2);
+    const threads = (Array.isArray(out.threads) ? out.threads : [])
+      .slice()
+      .sort((a: Record<string, unknown>, b: Record<string, unknown>) => rank(a) - rank(b) || Number(b.lineAt ?? 0) - Number(a.lineAt ?? 0))
+      .map((t: Record<string, unknown>) => ({
+        threadId: String(t.threadId),
+        section: "thread",
+        title: t.title || "Thread",
+        snippet: String(t.line ?? ""),
+        updatedAt: t.lineAt ?? t.lastMessageAt ?? t.createdAt ?? null,
+        agentId,
+        host: null,
+      }));
+    const main = typeof out.main === "string" && out.main ? [{ threadId: out.main, section: "main", title: name || "Chat", agentId, host: null }] : [];
+    return [...main, ...threads];
+  }
+
   async function chatSearch(input: Record<string, unknown>) {
     const q = str(input["q"], 200).trim();
     const limit = Math.min(50, Math.max(1, Number(input["limit"] ?? 40) || 40));
     const rows = new Map<string, Record<string, unknown>>();
+    const agents = await agentsById();
+    const agentId = str(input["agentId"], 80);
+    // an agent's list is its one chat first, then its threads; the other chats follow (a search by words is one flat list)
+    if (!q && agentId) for (const r of await ofAgent(agentId, agents.get(agentId)?.name ?? "")) rows.set(String(r["threadId"]), r);
     if (q) {
       const out = await call("chat.search", { q, limit });
       for (const h of Array.isArray(out?.hits) ? out.hits : []) {
@@ -337,9 +377,8 @@ export function createChromeApp(deps: ChromeAppDeps) {
       };
       walk(out);
     }
-    const agents = await agentsById();
     return {
-      threads: [...rows.values()].slice(0, limit).map((r) => ({
+      threads: [...rows.values()].slice(0, Math.max(limit, 100)).map((r) => ({
         ...r,
         agentName: r["agentId"] ? (agents.get(String(r["agentId"]))?.name ?? "") : "",
         face: r["agentId"] ? (agents.get(String(r["agentId"]))?.face ?? "") : "",
@@ -660,6 +699,8 @@ export function createChromeApp(deps: ChromeAppDeps) {
           return chatSearch(input);
         case "chat.thread":
           return chatThread(input);
+        case "chat.main":
+          return chatThread({ threadId: await mainChat(str(input["agentId"], 80)) });
         case "goal.brief":
           return goalBrief(input);
         case "records.match":

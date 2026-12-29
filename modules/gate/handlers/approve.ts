@@ -248,7 +248,7 @@ export async function sameAsRead(ctx: GateCtx, h: Hold): Promise<{ files: Pin[];
     await ctx.call?.("tasks.held_revise", { taskId: h.taskId, blocks: withAbout(got?.task?.blocks ?? [], now.about, note), payloadHash: h.payloadHash });
   }
   // an unread look keeps the old mark, so that once it can be read it is compared with what the card showed
-  ctx.db.run("UPDATE gate_holds SET stands = ?, error = ? WHERE id = ? AND state = 'held'", unread ? (h.stands ?? null) : mark, note, h.id);
+  ctx.db.run("UPDATE gate_holds SET stands = ?, error = ?, edited = CASE WHEN ? THEN edited ELSE 1 END WHERE id = ? AND state = 'held'", unread ? (h.stands ?? null) : mark, note, unread ? 1 : 0, h.id);
   raise(ctx, "validation.precondition_failed", note, { reason: unread ? "unchecked" : "changed" });
 }
 

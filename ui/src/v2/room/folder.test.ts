@@ -18,7 +18,8 @@ function room(folders: SurfaceCtx["folders"]) {
   const buttons = (keys: string[]): VNode => questionView(state, card(keys), card(keys).q!, null);
   return { said, asks, buttons };
 }
-const labels = (v: VNode): string[] => findAll(v, (n) => n.tag === "button").map((n) => textOf(n));
+// the answers offered; the cross every card has is not one (question.test.ts holds it)
+const labels = (v: VNode): string[] => findAll(v, (n) => n.tag === "button" && n.act !== "qaway").map((n) => textOf(n));
 const folders = (computer: boolean, got: { name: string; folderId: string; shared: boolean } | null, asked: string[] = []): SurfaceCtx["folders"] => ({ computer, connect: async (source, agent) => (asked.push(`${source} ${agent}`), got) });
 
 test("a press connects the folder for the agent that asked and tells it where", async () => {

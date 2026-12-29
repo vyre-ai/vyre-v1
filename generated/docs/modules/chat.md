@@ -4,7 +4,7 @@ Lane L2. Kind module. Version 0.1.0.
 
 Requires: engine, hooks, mcp, members.
 
-## Capabilities (142)
+## Capabilities (143)
 
 - [channels.agent_watch.set](../capabilities/channels.agent_watch.set.md): Let an agent act unmentioned in a channel ("watches this channel"); every such act is logged like a routine
 - [channels.agents.add](../capabilities/channels.agents.add.md): Invite an agent into a channel; agents listen by default
@@ -64,7 +64,7 @@ Requires: engine, hooks, mcp, members.
 - [chat.note_offer.make](../capabilities/chat.note_offer.make.md): Offer to save something from this chat as a note: a small card with a preview of the note, Save and Not now. At most once per topic and rarely; says offered false with a reason when the person has it off or it is too soon
 - [chat.noted](../capabilities/chat.noted.md): The quiet line memory leaves in a place other people share when it remembers something: "Noted: decision, go with Harbor" with Undo. One link-card line; Undo is memory.undo on the fact
 - [chat.open_as_chat](../capabilities/chat.open_as_chat.md): Open an Ask pane as a normal chat so it appears in Recent
-- [chat.open_tab](../capabilities/chat.open_tab.md): Open beside the chat. opened false: say press the name, not that you opened it. why: offer it
+- [chat.open_tab](../capabilities/chat.open_tab.md): Open beside the chat; chat 'main' leaves a thread. why: offer only. opened false: not open
 - [chat.own_thread](../capabilities/chat.own_thread.md): The engine only: before the agent's first real act for words typed on Home, open the job's own thread, or say that it stays in the main chat
 - [chat.pace_of](../capabilities/chat.pace_of.md): How a teammate answers, for their profile: usual reply time over the last 30 days, and for one chat how they hear about it. Reads only chats you are in with them
 - [chat.people_status](../capabilities/chat.people_status.md): Your teammates as you see them: online, away or offline and when last seen, their local time and working hours, and when a message to them would go. Only people in this Space, never anything private
@@ -74,7 +74,8 @@ Requires: engine, hooks, mcp, members.
 - [chat.plan.reject](../capabilities/chat.plan.reject.md): Reject a plan with a note; the agent stays in plan mode
 - [chat.plan.step_done](../capabilities/chat.plan.step_done.md): Mark one plan step done so the plan block ticks it
 - [chat.post](../capabilities/chat.post.md): Post a message in a thread or channel; routes to the lead agent or @mentioned agents and records mentions
-- [chat.question.ask](../capabilities/chat.question.ask.md): Ask the person a structured question (single, multi or free text); the turn parks until it is answered and makes no further model call; a question of fewer than three words, or only a test, is refused
+- [chat.question.ask](../capabilities/chat.question.ask.md): Ask the person a question (single, multi or free text) and wait for the answer; offer true (or Want me to) waits on nothing; under three words or only a test is refused
+- [chat.question.put_away](../capabilities/chat.question.put_away.md): A person closes a question card with its cross. No message, no wake
 - [chat.question.withdraw](../capabilities/chat.question.withdraw.md): Take back a question: its turn ended without waiting for it. The card closes as withdrawn and its task leaves the Needs you list. Only the agent that asked, or a person in the chat
 - [chat.react](../capabilities/chat.react.md): Add or remove a reaction
 - [chat.read_floor](../capabilities/chat.read_floor.md): Where the caller's reading of one chat starts: the time they were added without Include earlier messages, or nothing when they read all of it. The engine tells an agent so before it answers them
@@ -122,7 +123,7 @@ Requires: engine, hooks, mcp, members.
 - [threads.invite_guest](../capabilities/threads.invite_guest.md): Invite someone by email as a guest of this channel chat only: no files folder, no records, no other chats. level view reads, reply also writes. Only the channel owner or a manager invites; a private chat becomes a channel first
 - [threads.leave](../capabilities/threads.leave.md): Leave a chat that has other people in it: I stop being a member, they keep it. A channel is left with channels.leave
 - [threads.list](../capabilities/threads.list.md): List threads by kind, folder, scope or record; or the threads I am in, newest reply first
-- [threads.list_with_state](../capabilities/threads.list_with_state.md): The threads of a project, newest talk first, each with one line of state: done, waiting for you or someone, stopped and why, who is working on what, or when anyone last spoke. A thread you may not read is left out and not counted. threads.list stays as it was
+- [threads.list_with_state](../capabilities/threads.list_with_state.md): The threads of a project, or of your chat with an agent, newest talk first, each with one line of state: done, waiting for you or someone, stopped and why, who is working on what, or when anyone last spoke. A thread you may not read is left out and not counted. threads.list stays as it was
 - [threads.main](../capabilities/threads.main.md): Open my main chat with an agent: the one we always use, made the first time
 - [threads.make_channel](../capabilities/threads.make_channel.md): Make a private chat into a channel with another person; the chat itself stays private
 - [threads.mark_read](../capabilities/threads.mark_read.md): Mark a thread read up to a sequence number, or unread again (the newest message from someone else counts as new)
@@ -156,7 +157,7 @@ Requires: engine, hooks, mcp, members.
 - [agent.handoff](../events/agent.handoff.md): An agent handed work to another agent, in a new linked thread
 - [block.answered](../events/block.answered.md): A waiting block was answered; the answer is queued as a wake
 - [block.waiting](../events/block.waiting.md): A question or plan block is waiting for an answer and the turn is parked
-- [block.withdrawn](../events/block.withdrawn.md): A question was taken back by the agent that asked it; its task is closed
+- [block.withdrawn](../events/block.withdrawn.md): A question was taken back by the agent that asked it, or put away by a person; its task is closed
 - [channel.agent_added](../events/channel.agent_added.md): An agent was invited into a channel
 - [channel.agent_removed](../events/channel.agent_removed.md): An agent was removed from a channel
 - [channel.agent_watch_changed](../events/channel.agent_watch_changed.md): An agent started or stopped watching a channel

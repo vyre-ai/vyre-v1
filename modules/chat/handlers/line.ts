@@ -1,6 +1,7 @@
-// threads.list_with_state (2.0 threads and data, slice T4): a project's threads, one line of state each.
+// threads.list_with_state (2.0 threads and data, slice T4): the threads of a project, or of a person's chat with an agent (agent-threads.ts), one line of state each.
 // The words come from lib/thread-line.ts (a pure function). This file only gathers what that function reads: the thread's own rows here, and the engine's turns by a read of its own, one thread at a time.
 // A thread the asker may not read is left out of the list and out of the count. A read that cannot be had leaves the line a little plainer ("Otto is working"); it never fails the list.
+import { owedCards } from "./owed.ts";
 import { threadLine } from "../../../lib/thread-line.ts";
 import type { LineAsk, LineEntries, LineTurn } from "../../../lib/thread-line.ts";
 import { askerOf, ensure, messageBy, raise, threadBy, threadOut } from "../projections.ts";
@@ -8,6 +9,7 @@ import type { ChatCtx, ThreadRec } from "../projections.ts";
 import { callCode } from "./call-code.ts";
 import { nameOf } from "./notify.ts";
 import { canSpeak } from "./may-read.ts";
+import { agentThreads } from "./agent-threads.ts";
 
 type Row = Record<string, unknown>;
 const DEFAULT_LIMIT = 50;
@@ -19,6 +21,8 @@ export interface ListStateInput {
   projectId?: string;
   /** The threads that carried on from this chat: what stands beside an agent's main chat. */
   parentThreadId?: string;
+  /** The threads of the asker's own chat with this agent. Not together with a project or a parent. */
+  agentId?: string;
   state?: "open" | "done" | "all";
   withLine?: boolean;
   /** Minutes east of UTC where the asker is, so "yesterday" and "7 PM" are theirs. */
@@ -75,10 +79,10 @@ async function chatEntries(ctx: ChatCtx, t: ThreadRec, name: (id: string) => Pro
   const e: LineEntries = { asks: [], turns: [], journal: [], waits: [], queued: [] };
   if (t.closedAt !== undefined) e.closed = { at: t.closedAt, ...(t.closedHow !== undefined ? { how: t.closedHow } : {}) };
   const blocks = ctx.db.all(
-    "SELECT type, message, createdAt FROM chat_block WHERE thread = ? AND state = 'waiting' ORDER BY createdAt",
+    "SELECT type, message, createdAt, data FROM chat_block WHERE thread = ? AND state = 'waiting' ORDER BY createdAt",
     t.id,
   ) as Row[];
-  for (const b of blocks) {
+  for (const b of owedCards(blocks)) {
     const m = messageBy(ctx.db, String(b["message"]));
     const of = [m?.askedBy, m?.paidBy, t.starter].find((x) => x !== undefined && x.startsWith("usr_"));
     const ask: LineAsk = { what: String(b["type"]) === "question" ? "answer" : "ok", at: Number(b["createdAt"] ?? 0) };
@@ -171,8 +175,17 @@ export async function listWithState(ctx: ChatCtx, input: ListStateInput) {
   const asker = askerOf(ctx);
   // a folded reply chain is a tombstone and a helper's thread is a line under its lead: neither is a thread of the project
   // beside a chat, the threads of jobs and replies count too, though no list of chats shows them
-  const where = ["t.deleted_at IS NULL", "t.foldedInto IS NULL", input.parentThreadId === undefined ? "t.listed = 1" : "(t.listed = 1 OR t.kind = 'thread')"];
+  // an agent's threads say for themselves which unlisted ones count (agent-threads.ts)
+  const listed = input.agentId !== undefined ? "1" : input.parentThreadId === undefined ? "t.listed = 1" : "(t.listed = 1 OR t.kind = 'thread')";
+  const where = ["t.deleted_at IS NULL", "t.foldedInto IS NULL", listed];
   const args: unknown[] = [];
+  if (input.agentId !== undefined && (input.projectId !== undefined || input.parentThreadId !== undefined))
+    raise(ctx, "validation.bad_input", "Ask for an agent's threads on their own.");
+  const own = input.agentId === undefined ? null : await agentThreads(ctx, input.agentId);
+  if (own) {
+    where.push(...own.where);
+    args.push(...own.args);
+  }
   if (input.projectId !== undefined) {
     // a private chat filed under a project (projects.file_chat: by hand, or a moved chat somebody went on with) carries only its folder. Who may read it is asked below, row by row, as for every thread
     where.push("(t.projectId = ? OR (t.projectId IS NULL AND t.kind = 'chat' AND (t.scopeType IS NULL OR t.scopeType = 'imported_session') AND t.folderId = ?))");
@@ -192,7 +205,7 @@ export async function listWithState(ctx: ChatCtx, input: ListStateInput) {
   const seen: ThreadRec[] = [];
   for (const r of rows) {
     const t = threadBy(ctx.db, String(r["id"]))!;
-    if (canSpeak(ctx, t)) seen.push(t);
+    if (canSpeak(ctx, t) && !own?.putAway.has(t.id)) seen.push(t);
   }
   let from = 0;
   if (input.cursor !== undefined) {
@@ -224,6 +237,7 @@ export async function listWithState(ctx: ChatCtx, input: ListStateInput) {
   return {
     threads,
     total: seen.length,
+    ...(own?.main ? { main: own.main } : {}),
     ...(from + limit < seen.length ? { next: page[page.length - 1]!.id } : {}),
   };
 }

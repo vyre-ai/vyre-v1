@@ -41,6 +41,7 @@ type Out = {
       id: string;
       level: "none" | "view" | "use" | "edit" | "manage";
       title?: string;
+      limited?: boolean;
     }>;
 };
 ```
@@ -70,6 +71,7 @@ type Out = {
       {
         "id": "example",
         "level": "none",
+        "limited": true,
         "title": "example",
         "type": "space"
       }

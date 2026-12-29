@@ -27,7 +27,47 @@ export function isViewing(person: string, thread: string, now: number): boolean 
   return true;
 }
 
+/** How long an agent waits for the screen to say it opened what was asked for. */
+export const OPEN_WAIT_MS = 8_000;
+let openWait = OPEN_WAIT_MS;
+const waiting = new Map<string, Set<(opened: boolean) => void>>();
+
+/** Waits for that person\x27s screen to report this thing open. Ask before the line that opens it is written, so a quick screen is not missed. */
+export function awaitOpened(person: string, target: string): { done: () => Promise<boolean>; cancel: () => void } {
+  const key = keyOf(person, target);
+  let answer: (opened: boolean) => void = () => undefined;
+  const said = new Promise<boolean>((res) => (answer = res));
+  const all = waiting.get(key) ?? new Set();
+  waiting.set(key, all.add(answer));
+  const cancel = (): void => {
+    all.delete(answer);
+    if (!all.size && waiting.get(key) === all) waiting.delete(key);
+    answer(false);
+  };
+  return {
+    cancel,
+    done: async () => {
+      AbortSignal.timeout(openWait).addEventListener("abort", cancel, { once: true });
+      const opened = await said;
+      cancel();
+      return opened;
+    },
+  };
+}
+
+/** That person\x27s screen has opened this thing. */
+export function noteOpened(person: string, target: string): void {
+  for (const answer of waiting.get(keyOf(person, target)) ?? []) answer(true);
+}
+
+/** Tests only: how long a wait lasts. */
+export function setOpenWait(ms: number = OPEN_WAIT_MS): void {
+  openWait = ms;
+}
+
 /** Tests only: forget everything. */
 export function forgetViewing(): void {
   seen.clear();
+  waiting.clear();
+  openWait = OPEN_WAIT_MS;
 }

@@ -19,7 +19,7 @@ Sync a calendar now
 | HTTP | POST /v1/calendar/sync_now |
 | MCP tool | calendar_sync_now (inbox) |
 | CLI | none |
-| Emits | calendar.synced |
+| Emits | calendar.synced, calendar_event.created, calendar_event.updated, calendar_event.deleted |
 
 ## Input
 
