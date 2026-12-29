@@ -114,7 +114,7 @@ export interface Item {
 export type Message =
   | (Item & { k: "m"; work?: Worked; by: string; /** the person whose automation sent it, when an agent wrote the words */ sentFor?: string; text: string; blocks?: Block[]; /** the drafted goal this message is about: it opens it, where Start is */ goal?: string; seenBy?: string[]; /** the answers in the thread under it */ replies?: Replies; /** the agents this message calls by name */ calls?: string[]; /** it reached somebody by name (the server names the writer's own Assistant on it when nobody leads), or is a copy from a thread */ taken?: boolean; /** who gave it a heart */ hearts?: string[]; pinned?: boolean; edited?: boolean; /** the message it answers */ replyTo?: string; /** its place in the chat, once the server has it: Read aloud asks by it */ seq?: number })
   | (Item & { k: "note"; by?: string; /** the line of a fresh start (../fresh.ts) */ fresh?: true; text: string; facts: { why: string; used: string; allowedBy: string; checked: string } })
-  | (Item & { k: "ask"; by: string; question: string; what: string; yes: string; no: string; price?: string; task?: string; answered?: "yes" | "no"; /** the question that turns an agent's tools on: its yes is `room.turnon` */ turnOn?: true; /** a key the agent is missing; `task` is the Vault's request */ need?: true; /** a service an agent wants to use; `task` is the Vault's request */ connect?: true; /** somebody asks for access; `task` is the server's request */ access?: true; /** Talk has no voice key */ voice?: { provider: string; scope: "mine" | "space" }; q?: Question; /** a plan waiting for a yes: its steps */ plan?: { id: string; steps: string[] } })
+  | (Item & { k: "ask"; by: string; question: string; what: string; yes: string; no: string; price?: string; task?: string; answered?: "yes" | "no"; /** the question that turns an agent's tools on: its yes is `room.turnon` */ turnOn?: true; /** a key the agent is missing; `task` is the Vault's request */ need?: true; /** a service an agent wants to use; `task` is the Vault's request */ connect?: true; /** an app or skill to install; `task` is the plan */ install?: true; /** somebody asks for access; `task` is the server's request */ access?: true; /** Talk has no voice key */ voice?: { provider: string; scope: "mine" | "space" }; q?: Question; /** a plan waiting for a yes: its steps */ plan?: { id: string; steps: string[] } })
   | (Item & { k: "ref"; text: string; thread: string })
   /** a job an agent made here (job.ts); `status` is read now, and missing when it cannot be */
   | (Item & { k: "job"; by?: string; job: string; name: string; body: string; status?: "on" | "off" | "draft" | "paused" })
@@ -177,7 +177,7 @@ export interface Crew {
 /** A finished reply's work: how long it took, and each step with what it did. */
 export interface Worked {
   secs: number;
-  steps: { title: string; did: string; /** who wrote it, when it is what a person wrote while it worked */ from?: string }[];
+  steps: { title: string; did: string; /** who wrote it, when it is what a person wrote while it worked */ from?: string; /** how many steps this one line stands for, when more than one */ n?: number; /** it did not work */ failed?: true }[];
 }
 
 export interface ThreadView {
@@ -263,6 +263,12 @@ export interface Queries {
   "room.forward_to": { in: Record<string, never>; out: ForwardTarget[] | null };
   /** what a held approval asks, from its task: the question and what happens; null when not available */
   "room.hold": { in: { task: string }; out: RawHold | null };
+  /** the computer a command an agent asks for would run on (command.ts); null when there is none */
+  /** what an agent asks to install, from its plan (install.ts) */
+  "room.install.plan": { in: { planId: string }; out: import("./install.ts").Plan };
+  "room.command.where": { in: { agent: string; host?: string | undefined }; out: import("./command.ts").Where | null };
+  /** what the terminal printed since the command began */
+  "room.command.tail": { in: { terminal: string; since: number }; out: { text: string } };
   /** a key an agent asked for, from the Vault; fails when this person may not read it */
   "room.need.key": { in: { id: string }; out: KeyNeed };
   /** a service an agent wants to use, from the Vault; fails for everybody the card is not for */
@@ -317,6 +323,11 @@ export interface Actions {
   "room.stop": { in: { thread: string; agent?: string }; out: { ok: boolean } };
   /** get the chat's agent ready while the person is still typing */
   "room.warm": { in: { thread: string }; out: { ok: boolean } };
+  "room.command.open": { in: { host: string; agent: string; device?: string | undefined }; out: { terminal: string; cursor: number } };
+  "room.command.run": { in: { terminal: string; command: string }; out: { exitCode: number | null; output: string } };
+  "room.command.type": { in: { terminal: string; data: string }; out: { ok: boolean } };
+  "room.command.stop": { in: { terminal: string }; out: { ok: boolean } };
+  "room.install.apply": { in: { planId: string; agentId?: string }; out: { ok: boolean } };
   "room.answer.question": { in: { thread: string; block: string; keys: string[]; text?: string }; out: { ok: boolean } };
   "room.plan.approve": { in: { thread: string; plan: string }; out: { ok: boolean } };
   "room.plan.reject": { in: { thread: string; plan: string }; out: { ok: boolean } };
@@ -469,7 +480,7 @@ export interface KeyBind {
 }
 
 /** An agent's question in a chat: its choices, and whether words of one's own are taken. */
-export interface Question { block: string; mode: "single" | "multi" | "free"; options: { key: string; label: string }[]; other: boolean; signin?: Signin }
+export interface Question { command?: import("./command.ts").Command; block: string; mode: "single" | "multi" | "free"; options: { key: string; label: string }[]; other: boolean; signin?: Signin }
 
 /** An agent waits for a person to sign in, in its browser or in one of its terminals. */
 export interface Signin { surface: "terminal" | "browser"; agentId: string; terminalId?: string; site?: string; signer?: string; /** not a sign-in: a look at the live browser, so Done answers nothing */ look?: true }

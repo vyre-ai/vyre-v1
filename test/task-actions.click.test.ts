@@ -18,6 +18,7 @@ const REVIEWED: Record<string, string> = {
   "modules/agents/routine-handed.ts": "Switch it on / Delete it: onAskPressed does it on the owner's press (test/routine.handed.live.test.ts)",
   "modules/agents/left-behind.ts": "Take it over: onLeftPressed does it on the asked person's press (host/tests/agent.left.behind.live.test.ts)",
   "modules/engine/handlers/spend-card.ts": "Raise once: the engine raises the limit when the task resolves (engine.limit_raised, spend-card.ts)",
+  "modules/engine/handlers/task-baton.ts": "Start again: the baton wakes the stopped agent when the card is done, and leaves it when it is not (modules/engine/tests/task-baton.leave.test.ts)",
   "modules/goals/handlers/shared-folder.ts": "Separate them: folderPress moves the goals on the owner's press (modules/goals/tests/shared-folder.test.ts)",
   "modules/goals/handlers/budget.ts": "Raise to $X: raiseFromCard raises the goal's budget on the owner's press (modules/goals/tests/budget-card.test.ts)",
 };

@@ -1,6 +1,6 @@
-/* Step 5, ai (ported from prototypes/next-onboarding): four accounts stand on the line, the way to sign in is under it. The frame moves the face out of their way. */
+/* Step 5, ai (ported from prototypes/next-onboarding): the accounts stand on the line, the way to sign in is under it. The frame moves the face out of their way. */
 .v2-welcome .wl-ai-ap{position:absolute;bottom:0;left:50%;width:92px;margin-left:-46px;transform:translateX(var(--x));display:flex;justify-content:center;align-items:flex-end;background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer}
-.v2-welcome .wl-ai-ap[data-k=claude]{--x:-50px;--n:-1.5}.v2-welcome .wl-ai-ap[data-k=gpt]{--x:52px;--n:-.5}.v2-welcome .wl-ai-ap[data-k=grok]{--x:154px;--n:.5}.v2-welcome .wl-ai-ap[data-k=key]{--x:256px;--n:1.5}
+.v2-welcome .wl-ai-ap[data-k=claude]{--x:1px;--n:-1}.v2-welcome .wl-ai-ap[data-k=gpt]{--x:103px;--n:0}.v2-welcome .wl-ai-ap[data-k=key]{--x:205px;--n:1}
 .v2-welcome .wl-ai-ap>i{width:57px;height:57px;margin-bottom:4px;border-radius:14px;display:grid;place-items:center;background:var(--raised);color:var(--ink);box-shadow:inset 0 0 0 1px var(--edge2);transform-origin:50% 100%;transition:transform .25s cubic-bezier(.3,1.5,.5,1),opacity .2s,filter .2s}
 .v2-welcome .wl-ai-ap>i svg{width:30px;height:30px}.v2-welcome .wl-ai-ap:hover>i{transform:scale(1.07)}.v2-welcome .wl-ai-ap:focus-visible{outline:none}.v2-welcome .wl-ai-ap:focus-visible>i{outline:2px solid var(--ink3);outline-offset:2px}
 .v2-welcome .wl-ai-t{position:absolute;top:calc(100% + 13px);width:112px;text-align:center;font-weight:500;font-size:14px;line-height:18px}.v2-welcome .wl-ai-t span{display:block;white-space:nowrap;font-weight:400;font-size:13px;color:var(--ink3)}

@@ -11,6 +11,13 @@ test("each kind of work has a card that names it and points at it", () => {
     title: "Call Dana",
     target: { type: "task", id: "tsk_1" },
   });
+  assert.deepEqual(workCardOf("agents.create", { name: "Rio" }, { agent: { agentId: "agt_rio", name: "Rio" } }), {
+    key: "agent:agt_rio",
+    icon: "agent",
+    lead: "Agent",
+    title: "Rio",
+    target: { type: "agent", id: "agt_rio" },
+  });
   assert.equal(workCardOf("automations.run", { name: "Lead sweep" }, { runId: "run_1" })!.lead, "Run");
   assert.equal(workCardOf("automations.test", {}, { runId: "run_2" })!.lead, "Test");
   const rec = workCardOf(

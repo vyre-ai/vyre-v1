@@ -153,7 +153,7 @@ test("what a step touched goes to the asker's frame only; every reader gets the 
   const others = JSON.stringify(forOthers);
   assert.equal(others.includes("notes.txt"), false, "the others' frame does not");
   assert.equal(others.includes("vault_use"), false, "nor the tool's own name");
-  assert.equal(others.includes("Working"), true, "it says a step ran, in plain words");
+  assert.equal(others.includes("Using a tool"), true, "it says a step ran, in plain words");
 });
 
 test("F51: a subagent's task line goes only in the asker's substeps frame, never in the steps frame every reader gets", () => {

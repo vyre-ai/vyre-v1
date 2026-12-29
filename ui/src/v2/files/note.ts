@@ -1,6 +1,7 @@
 // The one line that says what just happened on Files, with Undo where it can be taken back.
 import { esc } from "../esc.ts";
 import type { SurfaceCtx } from "../surface.ts";
+import { why } from "../why.ts";
 
 const UNDO_MS = 12_000;
 
@@ -12,9 +13,6 @@ export interface Note {
   /** The person went somewhere else: what was said no longer belongs on screen. */
   forget(): void;
 }
-
-/** The product's own words for a refusal. */
-export const sentence = (e: unknown): string => (e instanceof Error && e.message ? e.message : "That did not work.");
 
 export function createNote(o: { ctx(): SurfaceCtx; draw(): void; refresh(): Promise<void> }): Note {
   let text = "";
@@ -41,7 +39,7 @@ export function createNote(o: { ctx(): SurfaceCtx; draw(): void; refresh(): Prom
       if (!run) return;
       set("");
       void run()
-        .catch(sentence)
+        .catch((e: unknown) => why(e))
         .then((said) => {
           set(said);
           return o.refresh();

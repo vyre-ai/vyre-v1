@@ -54,21 +54,22 @@ test("the measured numbers are read field by field, and a shape the room does no
   assert.equal(truthOf({ done: true, missing: [], rows: [], plan: [], numbers: "junk" })?.numbers, undefined);
 });
 
-test("rows from the log are the rows the room draws: helper keeps the name Helper, tokens add up, a command runs in the background", () => {
+test("rows from the log are the rows the room draws: a helper is named by its job, the number is what was written, a command runs in the background", () => {
   const w = truth({
     rows: [
-      { ...ROW, state: "done", endedAt: 1000, tokensIn: 1200, tokensOut: 300 } as never,
+      { ...ROW, state: "done", endedAt: 1000, tokensIn: 1200, tokensOut: 300, answer: { workedMs: 60, tokensIn: 1200, tokensOut: 300 } } as never,
       { kind: "helper", id: "h1", agentId: "sage", name: "Check the prices", state: "stopped", startedAt: 900, endedAt: 950 } as never,
       { kind: "command", id: "c1", name: "npm test", state: "working", startedAt: 900 } as never,
       { kind: "teammate", id: "t1", agentId: "otto", name: "Otto", state: "working", step: "Reading the deck", startedAt: 900 } as never,
     ],
   });
   const rows = rowsOfTruth(w, (id) => (id === "h1" ? "h1" : undefined), () => "#123456");
-  assert.equal(rows[0]!.tokens, 1500);
+  assert.equal(rows[0]!.tokens, 300, "what was read again at every step is not in it");
+  assert.equal(rows[0]!.worked, 60);
   assert.equal(rows[0]!.colour, "#123456");
-  assert.equal(rows[1]!.name, "Helper");
+  assert.equal(rows[1]!.name, "Check the prices");
   assert.equal(rows[1]!.title, "Check the prices");
-  assert.equal(rows[1]!.doing, "Check the prices");
+  assert.equal(rows[1]!.doing, undefined, "the job is the name, so it is not said twice");
   assert.equal(rows[1]!.threadId, "h1");
   assert.equal(rows[2]!.doing, "Running in the background");
   assert.equal(rows[3]!.mate, true);

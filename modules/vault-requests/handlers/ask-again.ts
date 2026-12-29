@@ -4,6 +4,7 @@ import { TABLE, idsOf, requestById, requestOut } from "../projections.ts";
 import type { Ref, RequestRow, VaultReqCtx } from "../projections.ts";
 import { askMore } from "./ask-managers.ts";
 import { reasonFor, reasonTo, reasonsOf } from "./reason.ts";
+import { TERMS } from "../../../lib/words/terms.ts";
 
 /** "Dana_Lawmatics" reads "Dana Lawmatics key needed"; a name that already ends in key is not doubled. */
 export function neededTitle(name: string): string {
@@ -53,7 +54,7 @@ export async function askAgain(
     ...(threadId ? { notes: { thread: threadId } } : {}),
     source: { kind: "manual", id: waiting.id },
     blocks: [cardWith(a.reason)],
-    actions: [{ key: "cannot", label: "Deny", note: "optional" }],
+    actions: [{ key: "cannot", label: TERMS.deny.screen, note: "optional" }],
   });
   const reasons = { ...reasonsOf(waiting), [ctx.thread ?? ""]: a.reason };
   for (const p of asked) reasons[p] = a.reason;

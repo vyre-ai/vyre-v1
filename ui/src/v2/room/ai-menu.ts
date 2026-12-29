@@ -13,7 +13,7 @@ import type { VNode } from "./vnode.ts";
 export type AiAccount = Composer["accounts"][number];
 type Models = Composer["models"];
 
-const MARK_OF: Record<string, keyof typeof BRAND_MARKS> = { anthropic: "claude", claude_code: "claude", claude: "claude", openai: "openai", codex: "openai", xai: "grok", grok: "grok" };
+const MARK_OF: Record<string, keyof typeof BRAND_MARKS> = { anthropic: "claude", claude_code: "claude", claude: "claude", openai: "openai", codex: "openai" };
 
 /** The company's own mark where we have it, else the first letter of the account. */
 export function sign(driver: string, name: string): VNode {

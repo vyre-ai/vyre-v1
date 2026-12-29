@@ -324,13 +324,15 @@ test("Chats on the phone knows which chats have something new, in their messages
   assert.deepEqual(rows.map((r) => [r.id, !!r.unread]), [["a", true], ["b", true], ["c", false]]);
 });
 
-test('a stopped agent on the phone: its chat one press away beside Done, continue, and when it stopped in words', async () => {
-  const w = world({ 'tasks.needs_you': () => ({ items: [{ task: { id: 't1', kind: 'unblock', title: 'An agent stopped', createdBy: 'svc_engine', createdAt: 0, summary: 'The agent doing it stopped without passing the task on.', workingNotes: { thread: 'thr_7', 'baton.stopped_at': '0' } } }] }) });
+test('a stopped agent on the phone: Start again and Leave it at once, its chat behind the title, and when it stopped in words', async () => {
+  const w = world({ 'tasks.needs_you': () => ({ items: [{ task: { id: 't1', kind: 'unblock', title: 'Nova stopped before "Send the invoices" was finished.', createdBy: 'svc_engine', createdAt: 0, actions: [{ key: 'resolved', label: 'Start again' }, { key: 'cannot', label: 'Leave it' }], workingNotes: { thread: 'thr_7', 'baton.stopped_at': '0' } } }] }) });
   const d = (await w.p.get('phone.asks')) as Asks;
   const u = open();
   const html = viewAsk(d, u, () => 25 * 3_600_000);
-  assert.match(html, /data-a="asksee" data-id="t1"[^>]*>Open the chat</);
-  assert.match(html, /Done, continue/);
+  assert.match(html, /data-a="asksee" data-id="t1"[^>]*>Nova stopped before/);
+  assert.match(html, /data-a="approve" data-id="t1"[^>]*>Start again</);
+  assert.match(html, /data-a="later" data-id="t1"[^>]*>Leave it</);
+  assert.doesNotMatch(html, /data-a="pick"|Open the chat</, "nothing to pick first");
   assert.match(html, /Stopped yesterday/);
   assert.equal(d.asks[0]!.see, 'thr_7');
 });

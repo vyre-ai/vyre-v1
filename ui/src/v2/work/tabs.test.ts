@@ -23,6 +23,8 @@ let holder: string | undefined;
 let refuseTake = false;
 let takeAfter = 0;
 let takes = 0;
+/** How often the page asked for a line: each gets a ticket with its number. */
+let streams = 0;
 let warms = 0;
 let refuseWarm = false;
 let noBrowser = false;
@@ -47,7 +49,7 @@ test.before(async () => {
       case "terminal.read":
         return { text: "ready" };
       case "computers.browser.stream":
-        return { url: "/mjpeg", ws: `ws://127.0.0.1:${ws.port}/s?t=1`, width: 1280, height: 800, expiresAt: 1 };
+        return { url: "/mjpeg", ws: `ws://127.0.0.1:${ws.port}/s?t=${++streams}`, width: 1280, height: 800, expiresAt: 1 };
       case "computers.browser.warm":
         warms++;
         if (refuseWarm) throw new Error("no room");
@@ -105,7 +107,9 @@ async function open(held: boolean): Promise<Conn> {
   const n = ws.conns.length;
   await mount();
   await until(() => ws.conns.length > n, "the socket");
-  await ms(50);
+  // the page may open a line that only watches before it knows who holds the controls, and closes it again: the one that stays has the last ticket asked for
+  if (held) await page.waitForSelector("[data-a=whand][aria-pressed=true]");
+  await until(() => ws.conns.at(-1)!.ticket === String(streams), "the line that stays");
   return last();
 }
 

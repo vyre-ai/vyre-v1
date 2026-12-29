@@ -13,16 +13,16 @@ const GIVE_UP_MS = 15 * 60_000;
 /** How long the woken agent stays on screen before the next step. */
 const AWAKE_MS = 2_000;
 
-type Choice = "claude" | "gpt" | "grok" | "key";
+type Choice = "claude" | "gpt" | "key";
 type Account = Exclude<Choice, "key">;
-const CHOICES: readonly Choice[] = ["claude", "gpt", "grok", "key"];
-const NAME: Record<Choice, string> = { claude: "Claude", gpt: "ChatGPT", grok: "Grok", key: "Your key" };
-const PROVIDER: Record<Account, string> = { claude: "claude-code", gpt: "codex", grok: "grok" };
+const CHOICES: readonly Choice[] = ["claude", "gpt", "key"];
+const NAME: Record<Choice, string> = { claude: "Claude", gpt: "ChatGPT", key: "Your key" };
+const PROVIDER: Record<Account, string> = { claude: "claude-code", gpt: "codex" };
 
 const KEY_ICON = '<svg class="wl-ai-ki" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15.500" r="4"/><path d="M11 12.500L19.500 4M16 7.500l2.500 2.500"/></svg>';
-const mark = ([path, colour]: readonly [string, string], rule = "nonzero"): string =>
-  `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}" fill="${colour}" fill-rule="${rule}"/></svg>`;
-const ICON: Record<Choice, string> = { claude: mark(BRAND_MARKS.claude), gpt: mark(BRAND_MARKS.openai), grok: mark(BRAND_MARKS.grok, "evenodd"), key: KEY_ICON };
+const mark = ([path, colour]: readonly [string, string]): string =>
+  `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}" fill="${colour}"/></svg>`;
+const ICON: Record<Choice, string> = { claude: mark(BRAND_MARKS.claude), gpt: mark(BRAND_MARKS.openai), key: KEY_ICON };
 
 /** The code a person copies from the provider's page, as one word. Null when it is not that. */
 function pastedCode(text: string): string | null {
@@ -74,15 +74,12 @@ export const aiStep: Step = {
     const pc = c.env.place === "this computer" ? computerWords() : null;
     /** The computer Vyre runs on, where the sign-ins are looked for. */
     const home = pc ? pc.this : "your server";
-    const found: Record<Choice, boolean> = { claude: false, gpt: false, grok: false, key: false };
+    const found: Record<Choice, boolean> = { claude: false, gpt: false, key: false };
     let view: "pick" | "found" | "sign" = "pick";
     let chosen: Choice | null = null;
     let flow: Flow | null = null;
     let err = "", sent = "";
     let busy = false, opened = false, dead = false, finished = false;
-    // Grok signs in with its own command line; where the server has none, its tile takes a key instead
-    let noGrok = false;
-    const byKey = (k: Choice): boolean => k === "key" || (k === "grok" && noGrok);
     // every answer belongs to the run it was asked in; an older run's answer is dropped
     let run = 0;
 
@@ -97,7 +94,7 @@ export const aiStep: Step = {
 
     function drawFloor(): void {
       const tiles = CHOICES.map((k) => {
-        const sub = found[k] ? `On ${home}` : byKey(k) ? "Paste it" : "Sign in";
+        const sub = found[k] ? `On ${home}` : k === "key" ? "Paste it" : "Sign in";
         const dim = chosen && chosen !== k ? " wl-ai-dim" : "";
         return `<button type="button" class="wl-ai-ap${dim}" data-a="ai" data-k="${k}" aria-pressed="${chosen === k}"><i>${ICON[k]}</i><span class="wl-ai-t">${NAME[k]}<span>${sub}</span></span></button>`;
       });
@@ -117,20 +114,16 @@ export const aiStep: Step = {
 
     function signSteps(k: Choice): string {
       const off = busy ? " disabled" : "";
-      if (k === "key" || byKey(k)) {
-        const ask = k === "grok" ? "Paste your Grok key" : "Paste a key from any provider";
-        return step(1, `<input data-k="key" type="password" placeholder="${ask}" aria-label="Key" autocomplete="off" autocapitalize="none" spellcheck="false"${off}>`);
+      if (k === "key") {
+        return step(1, `<input data-k="key" type="password" placeholder="Paste a key from any provider" aria-label="Key" autocomplete="off" autocapitalize="none" spellcheck="false"${off}>`);
       }
       if (k === "claude") {
         const wait = busy || !flow || dead ? " disabled" : "";
         return step(1, opener(k)) + step(2, `<input data-k="code" placeholder="Paste the code it shows" aria-label="Code" autocomplete="off" autocapitalize="none" spellcheck="false"${wait}>`);
       }
       const code = flow?.userCode ? `<code>${E(flow.userCode)}</code>` : "";
-      if (k === "gpt") {
-        const first = code ? `Your code ${code}` : flow ? "" : "Getting your code";
-        return first ? step(1, first) + step(2, opener(k)) : step(1, opener(k));
-      }
-      return step(1, opener(k)) + step(2, code ? `Press Allow there. Code ${code}` : "Press Allow there");
+      const first = code ? `Your code ${code}` : flow ? "" : "Getting your code";
+      return first ? step(1, first) + step(2, opener(k)) : step(1, opener(k));
     }
 
     function drawUnder(): void {
@@ -198,7 +191,7 @@ export const aiStep: Step = {
       view = "sign";
       drawFloor();
       drawUnder();
-      if (k === "key" || byKey(k)) { focus("[data-k=key]"); return; }
+      if (k === "key") { focus("[data-k=key]"); return; }
       const r = run;
       begin(k, false).then(
         (out) => {
@@ -348,13 +341,10 @@ export const aiStep: Step = {
     call("providers.local_signins", {}).then(
       (x) => {
         if (finished || c.signal.aborted) return;
-        const has = x as { claudeCode?: unknown; codex?: unknown; grokSignIn?: unknown } | null;
-        noGrok = has?.grokSignIn === false;
+        const has = x as { claudeCode?: unknown; codex?: unknown } | null;
         found.claude = !!has?.claudeCode;
         found.gpt = !!has?.codex;
         drawFloor();
-        // Grok was pressed before the answer: its sign-in cannot run here, so the key box takes its place
-        if (noGrok && chosen === "grok" && view === "sign") { signIn("grok"); return; }
         // a sign-in already under way is not drawn over
         if (r === run) drawUnder();
       },

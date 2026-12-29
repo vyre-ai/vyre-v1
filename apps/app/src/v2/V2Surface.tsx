@@ -1,6 +1,6 @@
 // Mounts a registered Vyre 2.0 surface by name. Over a signed-in Space it reads and acts through that Space's runtime (the live provider); with no runtime every read is refused, so invented data can never show (the harness has the samples).
 // The surface draws into one element this component owns; React never renders inside it, and it is emptied when the surface goes.
-import { createElement, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, createElement, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactElement } from "react";
 import { TalkContext } from "../../../../ui/src/Composer/index.tsx";
 import { LOAD_PLACE } from "../../../../ui/src/v2/keep-loading.ts";
@@ -13,6 +13,7 @@ import type { SurfaceAction, SurfaceCtx, SurfaceTarget } from "../../../../ui/sr
 import { errorSentence } from "../errors/details.ts";
 import { refusedBySpace } from "../shell/session/kept.ts";
 import { useOptionalShellRuntime } from "../shell/providers/runtime.tsx";
+import { useFolderConnect } from "./folder-connect.tsx";
 import { createAppClock } from "./clock.ts";
 import { openSocket } from "./socket.ts";
 import { createSurfaceHost } from "./host.ts";
@@ -84,6 +85,7 @@ export function V2Surface(props: V2SurfaceProps): ReactElement {
   const [failure, setFailure] = useState<string | null>(null);
   const ref = useRef<HTMLDivElement | null>(null);
   const ctl = useRef<HostController | null>(null);
+  const folder = useFolderConnect(rt);
   const talk = useRef(useContext(TalkContext));
   talk.current = useContext(TalkContext);
   const latest = useRef(props);
@@ -121,6 +123,7 @@ export function V2Surface(props: V2SurfaceProps): ReactElement {
         ...(client && rt ? { may: (perm: string) => (rt.permissions ? rt.permissions.has(perm) : rt.plainRole !== true) } : {}),
         ...(client && rt ? { older: createOlder({ kind: rt.space.kind, permissions: rt.permissions, plain: rt.plainRole }) } : {}),
         allowStart: false,
+        ...(client && folder.folders ? { folders: folder.folders } : {}),
         ...(talk.current ? { voiceSetup: (only?: "space") => talk.current?.setup(only) ?? Promise.resolve(false) } : {}),
         providerFor: (r, c) => (p.provider ? p.provider(c) : createLiveProvider(client ? (r.client ? r.client(client) : client) : NO_SPACE, r.maps, c)),
         onState: (s: HostState, e) => {
@@ -167,7 +170,7 @@ export function V2Surface(props: V2SurfaceProps): ReactElement {
     });
   }, [theme, props.view, props.id, props.place, props.start]);
 
-  return createElement(
+  const shown = createElement(
     "div",
     {
       className: "v2",
@@ -184,4 +187,5 @@ export function V2Surface(props: V2SurfaceProps): ReactElement {
         )
       : null,
   );
+  return createElement(Fragment, null, shown, folder.sheet);
 }

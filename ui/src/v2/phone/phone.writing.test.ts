@@ -165,10 +165,12 @@ test('a failure with the agent at work again under it says Trying again, and off
 test('on the phone the steps stand above the box, not in the chat, and open over it', async () => {
   const { s, frame } = await working();
   await frame({ type: 'start', agentId: 'mira' });
-  await frame({ type: 'step', steps: [READ, { id: 'b', name: 'web_search', state: 'failed' }] });
+  await frame({ type: 'step', steps: [READ, { id: 'b', name: 'web_search', state: 'live' }] });
   await s.waitFor('.cm-dock .wk-line');
   assert.equal(await s.count('.ms.live'), 0, 'nothing of it is in the chat');
   assert.match(await s.text('.wk-line .wk-now'), /Searching the web/);
+  await frame({ type: 'step', steps: [READ, { id: 'b', name: 'web_search', state: 'failed' }] });
+  assert.doesNotMatch(await s.text('.wk-line .wk-now'), /web/, 'a step that failed is not what the agent does now');
   const tall = await s.page.evaluate<number>(`document.querySelector('.wk-open').getBoundingClientRect().height`);
   assert.ok(tall >= 44, 'big enough to press');
   await s.click('.wk-open');

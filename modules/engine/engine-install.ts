@@ -10,7 +10,7 @@ import { pipeline } from "node:stream/promises";
 import zlib from "node:zlib";
 import { randomHex, sha256Stream } from "../../kernel/src/log/hash.ts";
 import { ENGINE_PINS, pinOf } from "./engine-pins.ts";
-import type { EngineBuild, EnginePin, EnginePlatform } from "./engine-pins.ts";
+import type { EngineBuild, EngineFile, EnginePin, EnginePlatform } from "./engine-pins.ts";
 
 /** Why an install did not finish, in the few words the chat turns into a sentence: offline (the vendor could not be reached), checksum (the file was not the pinned one), unsupported (no build for this computer), disk (it could not be written), failed (anything else). */
 export type EngineInstallReason = "offline" | "checksum" | "unsupported" | "disk" | "failed";
@@ -105,6 +105,11 @@ const runnable = (p: string): boolean => {
   }
 };
 
+/** Is the build all there: the program, and the helper it cannot work without beside it? */
+const whole = (target: string, build: EngineBuild | undefined, platform: EnginePlatform | null): boolean =>
+  runnable(target) &&
+  (build?.helper === undefined || runnable(path.join(path.dirname(target), programFile(build.helper.program, platform))));
+
 export interface InstallOptions {
   /** The engines folder. */
   root: string;
@@ -132,7 +137,14 @@ export async function installEngine(program: string, o: InstallOptions): Promise
   const final = path.join(home, pin.version);
   const file = programFile(pin.program, platform);
   const target = path.join(final, file);
-  if (runnable(target)) return target;
+  if (whole(target, build, platform)) return target;
+  // the program from before its helper was pinned: only the helper is fetched, and the program itself is never moved (one that runs cannot be on Windows)
+  const add = build.helper !== undefined && runnable(target);
+  const files: Array<EngineFile & { program: string }> = [
+    ...(add ? [] : [{ ...build, program: pin.program }]),
+    ...(build.helper ? [build.helper] : []),
+  ];
+  const total = files.reduce((n, x) => n + x.size, 0);
 
   try {
     fs.mkdirSync(home, { recursive: true, mode: 0o755 });
@@ -144,18 +156,37 @@ export async function installEngine(program: string, o: InstallOptions): Promise
   const part = path.join(home, `.part-${process.pid}-${randomHex(4)}`);
   try {
     fs.mkdirSync(part, { mode: 0o700 });
-    const packed = path.join(part, `${file}.zst`);
-    await download(build, pin.hosts, packed, o);
-    const unpacked = path.join(part, file);
-    await unpack(packed, unpacked, build);
-    fs.rmSync(packed, { force: true });
-    fs.chmodSync(unpacked, 0o755);
+    let before = 0;
+    for (const x of files) {
+      const name = programFile(x.program, platform);
+      const packed = path.join(part, `${name}.zst`);
+      const from = before;
+      await download(x, pin.hosts, packed, { ...o, onProgress: (done) => o.onProgress?.(from + done, total) });
+      before += x.size;
+      const unpacked = path.join(part, name);
+      await unpack(packed, unpacked, x);
+      fs.rmSync(packed, { force: true });
+      fs.chmodSync(unpacked, 0o755);
+    }
     fs.chmodSync(part, 0o755);
+    const addHelper = (helper: { program: string }): string => {
+      const name = programFile(helper.program, platform);
+      try {
+        fs.renameSync(path.join(part, name), path.join(final, name));
+      } catch (e) {
+        // another Vyre on this computer put the same checked file there first, and it may be running
+        if (!whole(target, build, platform)) throw e;
+      }
+      return target;
+    };
+    if (add && build.helper) return addHelper(build.helper);
     try {
       fs.renameSync(part, final);
     } catch (e) {
       // another Vyre on this computer (the Mac runs up to three daemons) finished the same install first: theirs is the same checked file
-      if (runnable(target)) return target;
+      if (whole(target, build, platform)) return target;
+      // an older Vyre finished first, without the helper: its program may be running, so it stays and gets the helper
+      if (runnable(target) && build.helper) return addHelper(build.helper);
       // a version folder without its program (someone deleted the file) is not an install: it makes way for this one
       if (!fs.existsSync(final)) throw e;
       fs.rmSync(final, { recursive: true, force: true });
@@ -172,7 +203,7 @@ export async function installEngine(program: string, o: InstallOptions): Promise
 }
 
 /** Fetches the file, following redirects only to the pin's hosts, and writes it while counting and hashing; the size and SHA-256 must be the pinned ones. */
-async function download(build: EngineBuild, hosts: readonly string[], to: string, o: InstallOptions): Promise<void> {
+async function download(build: EngineFile, hosts: readonly string[], to: string, o: InstallOptions): Promise<void> {
   const get = o.fetch ?? fetch;
   const stallMs = o.stallMs ?? 60_000;
   const abort = new AbortController();
@@ -249,7 +280,7 @@ async function download(build: EngineBuild, hosts: readonly string[], to: string
 }
 
 /** Unpacks the checked file with zstd (Node's own), stopping at the pinned size; the program must hash to the pinned SHA-256. */
-async function unpack(from: string, to: string, build: EngineBuild): Promise<void> {
+async function unpack(from: string, to: string, build: EngineFile): Promise<void> {
   const hash = sha256Stream();
   let n = 0;
   const cap = new Transform({
@@ -342,6 +373,8 @@ export interface EngineInstaller {
   installed(program: string): string | null;
   /** Installs the program when it is not there; one install per program at a time, whoever asks. */
   ensure(program: string): Promise<string>;
+  /** Fetches what an earlier version of Vyre left out of a program that is already here (Codex's helper), without waiting for a turn to need it. */
+  complete(): void;
   /** Did the last try fail a short while ago? Then a turn does not wait for another try: another account answers when there is one. */
   failedRecently(program: string): boolean;
   state(program: string): EngineSetupState;
@@ -372,25 +405,40 @@ export function createEngineInstaller(o: InstallerOptions): EngineInstaller {
     const pin = pinFor(program);
     return pin ? path.join(o.root, pin.program, pin.version, programFile(pin.program, platform)) : null;
   };
+  const buildFor = (program: string): EngineBuild | undefined =>
+    platform === null ? undefined : pinFor(program)?.builds[platform];
+  const there = (program: string): string | null => {
+    const p = where(program);
+    return p !== null && whole(p, buildFor(program), platform) ? p : null;
+  };
   return {
     root: o.root,
-    supported: (program) => platform !== null && pinFor(program)?.builds[platform] !== undefined,
-    installed: (program) => {
-      const p = where(program);
-      return p !== null && runnable(p) ? p : null;
+    supported: (program) => buildFor(program) !== undefined,
+    installed: there,
+    complete() {
+      for (const program of Object.keys(all)) {
+        const p = where(program);
+        if (p !== null && runnable(p) && there(program) === null)
+          this.ensure(program).catch((e: unknown) =>
+            o.log?.("an engine is still missing a part; the first turn that needs it tries again", {
+              program,
+              reason: e instanceof EngineInstallError ? e.reason : "failed",
+            }),
+          );
+      }
     },
     ensure(program) {
       const running = inflight.get(program);
       if (running) return running;
-      const here = where(program);
-      if (here !== null && runnable(here)) {
+      const here = there(program);
+      if (here !== null) {
         states.set(program, { phase: "ready" });
         return Promise.resolve(here);
       }
       states.set(program, {
         phase: "installing",
         done: 0,
-        total: (platform !== null ? pinFor(program)?.builds[platform]?.size : undefined) ?? 0,
+        total: (buildFor(program)?.size ?? 0) + (buildFor(program)?.helper?.size ?? 0),
       });
       o.log?.("setting up an engine", { program, version: pinFor(program)?.version ?? null });
       const p = install(program, {
@@ -442,6 +490,7 @@ export function configureEngines(o: InstallerOptions | null): EngineInstaller | 
       : current !== null && current.root === o.root && o.install === undefined && o.fetch === undefined
         ? current
         : createEngineInstaller(o);
+  current?.complete();
   return current;
 }
 

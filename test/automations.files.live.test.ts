@@ -69,7 +69,7 @@ test("an agent that guesses a hidden cell of a table gets the same answer, right
   const rows = await says("sheets_read_rows", {}, false);
   assert.match(rows, /Dana/);
   assert.match(rows, /REDACTED/);
-  assert.ok(!rows.includes("4471"), rows);
+  assert.ok(!/\b4471\b/.test(rows), rows);
   for (const guess of ["4471", "4472"]) {
     assert.match(await says("sheets_read_rows", { where: { Owes: guess } }, false), /has cells hidden from AI/, `a filter, ${guess}`);
     const changes: [string, object][] = [

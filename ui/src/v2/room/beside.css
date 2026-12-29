@@ -2,8 +2,6 @@
 .v2-room .wr-heading { display: flex; flex-direction: column; min-width: 0; }
 .v2-room .wr-heading > * { overflow-wrap: anywhere; }
 .v2-room .wr-heading small { font-size: 13px; color: var(--ink3); font-variant-numeric: tabular-nums; }
-.v2-room .wr-missing { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.v2-room .wr-missing li { padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--r-10); color: var(--ink2); overflow-wrap: anywhere; }
 .v2-room .wr-side .wr-act { font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .v2-room .wr-bars { display: flex; flex: none; gap: 4px; margin: 0 0 12px; }
 .v2-room .wr-bar { position: relative; flex: 1; min-width: 2px; height: 4px; border-radius: 4px; background: var(--line); overflow: hidden; }
@@ -16,15 +14,20 @@
 .v2-room .wr-steps small { flex: none; font-size: 13px; color: var(--ink3); }
 .v2-room .wr-steps .done span { color: var(--ink3); }
 .v2-room .wr-steps .waiting small { color: var(--amber); }
-/* the tiles follow right under the rows, white on the side's grey like them */
+/* the tiles follow right under the rows, on the card's ground like them */
 .v2-room .wr-side .wk-body { display: flex; flex-direction: column; }
 .v2-room .wr-side .wk-body > * { flex: none; }
 .v2-room .wr-side .in-tiles { padding-top: 12px; }
-.v2-room .wr-side .in-tile { padding-inline: 11px; background: var(--main); }
+.v2-room .wr-side .in-tile { padding-inline: 11px; background: transparent; }
 .v2-room .wr-side .in-list { column-gap: 6px; }
 /* in a window of the app the chat has space around it: the side reaches over it to the card's own edges, which round its corners */
 .v2-room:is(.x7-roomv *) .wr-side { top: -16px; right: -20px; bottom: -20px; }
-@media (min-width: 900px) { .v2-room:is(.x7-roomv *) .rm.has-work:has(> .wr-side) { padding-right: calc(var(--wr-side, 340px) - 20px); } }
+/* the window's own buttons stand on the card's top row: the side's heading starts under them, and its cross stands at the
+   left, so it is not taken for the window's */
+@media (min-width: 900px) {
+  .v2-room:is(.x7-roomv *) .wr-side .wk-head { padding-top: 60px; }
+  .v2-room:is(.x7-roomv *) .wr-side .wk-head [data-act="work-close"] { order: -1; }
+}
 @media (max-width: 899px) {
   .v2-room:is(.x7-roomv *) .wr-side { left: -20px; }
   /* the Vyre mark sits in the card's top corner: the heading starts under it */
@@ -38,7 +41,7 @@
 @media (prefers-reduced-motion: reduce) { .v2-room .wr-bar::before, .v2-room .wr-ring-done { transition: none; } }
 /* on a phone the rows use the whole width, and what one is doing is said whole */
 @media (max-width: 499px) {
-  .v2-room .wr-list { margin-left: 0; }
+  .v2-room .wr-list, .v2-room .wr-fin { margin-left: 0; }
   .v2-room .wr-what { white-space: normal; overflow-wrap: anywhere; }
 }
 /* on a phone the heading keeps its room: less space around it, so a long line takes two rows, not four */

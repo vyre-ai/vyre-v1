@@ -1,5 +1,5 @@
-// The escalation text of a stopped agent task (modules/engine/handlers/task-baton.ts) tells the person to press "Done, continue". That must stay the real label of the unblock task's first action, the one that
-// closes the task (tasks.act key "resolved") and lets the baton wake the stopped agent. If the label changes, change the sentence in task-baton.ts and the test beside it.
+// Cards of a stopped agent made before 2.0 beta 22 tell the person to press "Done, continue". That stays the label of the unblock task's first action, the one that closes the task (tasks.act key "resolved") and
+// lets the baton wake the agent. Newer cards bring their own labels (modules/engine/handlers/task-baton.ts).
 import test from "node:test";
 import assert from "node:assert/strict";
 import { KIND_ACTIONS } from "../handlers/state.ts";

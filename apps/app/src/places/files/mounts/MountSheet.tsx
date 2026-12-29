@@ -65,6 +65,8 @@ export interface MountSheetProps {
   preload?: { listing: Listing; mounted?: MountRow[] };
   /** The shell's command door (pick_paths). Defaults to the desktop shell's; absent on the web and the phone, where "This computer" only says where local folders are added. */
   invoke?: Invoke | undefined;
+  /** The person already chose "This computer" where the sheet was opened from: the folder dialog opens at once. */
+  pickNow?: boolean;
 }
 
 const markKind = (k: MountKind | SourceId): MarkKind => (k === "microsoft" ? "microsoft" : (k as MarkKind));
@@ -78,6 +80,7 @@ export function MountSheet({
   initial,
   preload,
   invoke = shellInvoke(),
+  pickNow = false,
 }: MountSheetProps): ReactElement {
   const data = useMountsData();
   const dataRef = useRef(data);
@@ -258,6 +261,13 @@ export function MountSheet({
       setError(mountError(e, "This computer"));
     }
   };
+
+  const asked = useRef(false);
+  useEffect(() => {
+    if (!pickNow || asked.current) return;
+    asked.current = true;
+    void chooseLocal();
+  }, [pickNow]);
 
   const choose = (id: SourceId): void => {
     if (id === "local") {

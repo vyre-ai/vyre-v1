@@ -238,7 +238,6 @@ export const TOOL_FILES: Readonly<Record<string, "svg" | "png">> = {
   workday: "png",
   wrike: "png",
   x: "svg",
-  xai: "png",
   xcode: "svg",
   yardi: "png",
   youtube: "svg",

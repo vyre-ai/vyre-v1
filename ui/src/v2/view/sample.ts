@@ -375,6 +375,9 @@ export const sample: SampleSet = {
   "file.get": (i) => {
     const id = (i as { id?: string } | undefined)?.id ?? "pricing";
     if (id === "refused") throw new Error("There is no file called refused that you can see.");
+    // the server answers, and not with the file: it is starting, or the file is in the Trash
+    if (id === "paused") throw new DataError("The server is starting or paused for a moment.", "internal.unavailable");
+    if (id === "denied") throw new DataError("You do not have access to this file.", "permission.no_grant");
     // the connection drops once, then holds
     if (id === "cut") {
       const g = globalThis as { __cutOnce?: boolean };

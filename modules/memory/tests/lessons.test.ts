@@ -679,6 +679,10 @@ test("a note on a Deny that only says no, or is about this moment, teaches nothi
   for (const note of [
     "Not allowed.",
     "No reason given",
+    "Don't allow",
+    "Don\u2019t allow.",
+    "Don't send",
+    "Change it",
     "Not now",
     "no",
     ".",

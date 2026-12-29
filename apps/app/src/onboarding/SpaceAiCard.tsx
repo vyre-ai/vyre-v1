@@ -1,5 +1,5 @@
 // Team step 2, AI for the Space. Two clearly labelled choices: a key for everyone (the Space AI key, drawn by the Console's own SpaceKey component, so the providers, OpenCode Go
-// first, the check with the provider and the wrong-prefix warning are one thing in both places), or your own account (sign in with a Claude, ChatGPT or Grok subscription, or a
+// first, the check with the provider and the wrong-prefix warning are one thing in both places), or your own account (sign in with a Claude or ChatGPT subscription, or a
 // personal key, with the "use the same account" offer when the Personal Space has one). Nothing sends the person to the Console mid-setup. Continue is live once either is set.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactElement } from "react";
@@ -122,7 +122,7 @@ export function SpaceAiCard({
       ) : (
         <View testID="space-ai-mine" style={s.col}>
           <Text style={s.lead}>
-            Sign in with your Claude, ChatGPT or Grok subscription, or add a personal key. Only you use it.
+            Sign in with your Claude or ChatGPT subscription, or add a personal key. Only you use it.
           </Text>
           {offered ? (
             <SameAccountOffer

@@ -55,7 +55,7 @@ export type TurnFacts = Pick<TurnRow, "id" | "threadId" | "agentId"> &
 /** What a held call asks to do, in words: the plain line for a file, command or web step, else the tool's own name made readable ("Mail send"). */
 function askWhat(tool: string): string {
   const w = stepWords(tool);
-  if (w !== "Working") return w;
+  if (w !== "Using a tool") return w;
   const t = tool
     .replace(/^mcp__.+?__/, "")
     .replace(/[_-]+/g, " ")

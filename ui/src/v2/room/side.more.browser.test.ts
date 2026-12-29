@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { closeBrowser, openSurface } from "../harness/browser.ts";
-import { boxOf, near, open, reload, sameEase, settled } from "./tests/side-kit.ts";
+import { boxOf, near, open, pageWork, reload, sameEase, settled } from "./tests/side-kit.ts";
 
 test.after(closeBrowser);
 
@@ -103,7 +103,7 @@ test("every press answers under 0.1 s while three agents write", { timeout: 60_0
   await s.page.waitForFunction(() => document.querySelectorAll(".v2 .wr-item").length >= 1, null, { timeout: 5000 });
   const times: number[] = [];
   for (const act of ["work-side", "work-close", "work-side", "work-close"]) {
-    const ms = await s.page.evaluate((a) => {
+    const { out: ms, workMs } = await pageWork(s, () => s.page.evaluate((a) => {
       const b = document.querySelector<HTMLElement>(`.v2 [data-act="${a}"]`);
       if (!b) return -1;
       const before = document.querySelector<HTMLElement>('.v2 [data-act="work-side"]')?.getAttribute("aria-pressed");
@@ -112,12 +112,13 @@ test("every press answers under 0.1 s while three agents write", { timeout: 60_0
       const after = document.querySelector<HTMLElement>('.v2 [data-act="work-side"]')?.getAttribute("aria-pressed");
       const t1 = performance.now();
       return before !== after ? t1 - t0 : -1;
-    }, act);
+    }, act));
     assert.equal(ms >= 0, true, `${act} answered the press`);
-    times.push(ms);
+    assert.equal(ms < 1000, true, `${act} does not hang: ${Math.round(ms)} ms`);
+    times.push(workMs);
     await settled(s);
   }
-  assert.equal(Math.max(...times) < 100, true, `every press answered under 0.1 s: ${times.join(", ")} ms`);
+  assert.equal(Math.max(...times) < 100, true, `every press took under 0.1 s of work: ${times.map(Math.round).join(", ")} ms`);
   assert.deepEqual(s.errors(), []);
   await s.close();
 });
@@ -138,7 +139,7 @@ test("the side opens under 0.3 s in a chat of 2,000 messages", { timeout: 90_000
   await reload(s, "c:replies");
   await s.page.evaluate(`window.__v2.surface.update({ id: "c:list" })`);
   await s.page.waitForFunction(() => document.querySelectorAll(".v2 .msg").length >= 2000, null, { timeout: 30_000 });
-  const ms = await s.page.evaluate(
+  const { out: ms, workMs } = await pageWork(s, () => s.page.evaluate(
     () =>
       new Promise<number>((resolve) => {
         const b = document.querySelector<HTMLElement>('.v2 [data-act="work-side"]')!;
@@ -151,12 +152,13 @@ test("the side opens under 0.3 s in a chat of 2,000 messages", { timeout: 90_000
           }),
         );
       }),
-  );
+  ));
   assert.equal(await s.count(".wr-side"), 1);
   const area = (await boxOf(s, ".v2 .rm"))!;
   const side = (await boxOf(s, ".v2 .wr-side"))!;
   assert.equal(near(side.width, area.width * 0.56, 2), true, "the side is full size when it opens");
-  assert.equal(ms < 300, true, `the side opened in ${Math.round(ms)} ms`);
+  assert.equal(workMs < 300, true, `the side opened with ${Math.round(workMs)} ms of work`);
+  assert.equal(ms < 3000, true, `the side opens and does not hang: ${Math.round(ms)} ms`);
   assert.deepEqual(s.errors(), []);
   await s.close();
 });

@@ -1,9 +1,15 @@
 // The work of a chat as rows: agents, helpers, teammates and background commands. The same rows stand under the last message
 // or at the side, never in both. Plain data in, a tree out. A thing that is not known is left out, never guessed.
 import { h, type VNode } from "./vnode.ts";
+import { money } from "../money.ts";
 import { lasted, ticked } from "./work.ts";
 
 export type RowState = "working" | "waiting" | "needs_you" | "done" | "failed" | "stopped";
+
+export interface WaitsFor {
+  kind: "signin" | "answer" | "approval";
+  site?: string;
+}
 
 export interface WorkRow {
   id: string;
@@ -19,8 +25,14 @@ export interface WorkRow {
   count?: { done: number; total: number };
   /** the agent's own colour, for the line that says what it does */
   colour?: string;
-  /** tokens so far */
+  /** ms it worked on the answer it is on, the time it waited for a person left out */
+  worked?: number;
+  /** what it wrote for that answer, in tokens */
   tokens?: number;
+  /** everything that answer used: what was read, how much of it came from the cache, and the price once it is known */
+  use?: { read: number; cached?: number; costMicros?: number };
+  /** what it waits for, when it needs a person */
+  waitsFor?: WaitsFor;
   /** the chat of its own, when it has one */
   threadId?: string;
   /** an agent asked in to help, which keeps its own name and face */
@@ -51,20 +63,35 @@ export function isDoing(name: string, doing: string): string {
   return /^[A-Za-z][a-z]+ing\b/.test(doing) ? `${name} is ${doing[0]!.toLowerCase()}${doing.slice(1)}` : `${name}: ${doing}`;
 }
 
+/** What it waits for, in words that go after "is". */
+function waiting(w: WaitsFor | undefined): string {
+  if (w?.kind === "signin") return "Waiting for you to sign in" + (w.site ? " to " + w.site : "");
+  if (w?.kind === "answer") return "Waiting for your answer";
+  return "Waiting for you";
+}
+
+/** "840", "1.2k", "34k", "3.4M". */
+export function short(n: number): string {
+  if (n < 1000) return String(n);
+  const [part, unit] = n < 999_500 ? [n / 1000, "k"] : [n / 1_000_000, "M"];
+  return (part < 9.95 ? part.toFixed(1).replace(/\.0$/, "") : String(Math.round(part))) + unit;
+}
+
 const secs = (from: number, to: number): number => Math.max(0, Math.round((to - from) / 1000));
 
 function what(r: WorkRow, away = false): string {
   if (away && going(r)) return "Not known";
-  if (r.state === "needs_you") return "Needs you";
+  if (r.state === "needs_you") return r.waitsFor ? waiting(r.waitsFor) : "Needs you";
   if (r.state === "failed") return "Failed";
   if (r.state === "stopped") return "Stopped";
+  if (r.state === "done" && r.worked !== undefined) return "Worked for " + lasted(secs(0, r.worked));
   if (r.state === "done") return r.startedAt !== undefined && r.endedAt !== undefined ? "Worked for " + lasted(secs(r.startedAt, r.endedAt)) : "Finished";
   return r.doing || (r.state === "waiting" ? "Waiting" : "Working");
 }
 
 /** How far it is when that is known, else how long it has been at it. */
 function when(r: WorkRow, now: number, away = false): VNode | null {
-  if (!going(r) || away) return null;
+  if (r.state !== "working" || away) return null;
   if (r.count) return h("span", { cls: "wr-when" }, `${r.count.done} of ${r.count.total}`);
   if (r.startedAt === undefined) return null;
   return h("span", { cls: "wr-when wk-time", data: { began: String(r.startedAt), short: "1" } }, ticked(secs(r.startedAt, now)));
@@ -79,6 +106,14 @@ const chevron = (): VNode => h("svg", { svg: true, cls: "i wr-go", attrs: { view
 
 const button = (act: string, label: string, data: Record<string, string>, said = label): VNode => h("button", { cls: "wr-act", act, data, attrs: { type: "button", "aria-label": said } }, label);
 
+/** Everything the answer used, for who wants to know. */
+function useOf(r: WorkRow): VNode | null {
+  if (!r.use) return null;
+  const { read, cached, costMicros } = r.use;
+  const parts = [`${short(r.tokens ?? 0)} tokens written`, `${short(read)} read` + (cached ? `, ${short(cached)} of it from the cache` : ""), costMicros ? money(Math.round(costMicros / 10_000) / 100) : ""];
+  return h("p", { cls: "wr-task wr-use" }, parts.filter(Boolean).join(" \u00b7 "));
+}
+
 /** What stands under an unfolded row. A command has nothing to unfold. */
 function inside(r: WorkRow, look: RowLook): VNode {
   const acts = [
@@ -86,7 +121,7 @@ function inside(r: WorkRow, look: RowLook): VNode {
     look.mayStop && going(r) && r.threadId && (r.kind === "helper" || r.kind === "teammate") ? button("work-stop", "Stop", { id: r.id, thread: r.threadId }, "Stop " + r.name) : null,
     look.mayStop && going(r) && r.kind === "agent" ? button("work-stop", "Stop", { id: r.id, agent: r.agentId, ...(r.stopIn ? { thread: r.stopIn } : {}) }, "Stop " + r.name) : null,
   ].filter((a) => a !== null);
-  return h("div", { cls: "wr-in" }, look.body(r), acts.length ? h("div", { cls: "wr-acts" }, acts) : null);
+  return h("div", { cls: "wr-in" }, look.body(r), look.away ? null : useOf(r), acts.length ? h("div", { cls: "wr-acts" }, acts) : null);
 }
 
 const item = (r: WorkRow, look: RowLook): VNode => {
@@ -106,21 +141,43 @@ export function rowsView(rows: WorkRow[], look: RowLook): VNode | null {
   return rows.length ? h("ul", { cls: "wr-list" }, rows.map((r) => item(r, look))) : null;
 }
 
-const tokens = (n: number): string => (n < 1000 ? `${n} tokens` : `${(n / 1000).toFixed(1).replace(/\.0$/, "")}k tokens`);
-
 /** Three strokes that breathe in turn, beside words that shine: something is being done this moment. */
 const turning = (): VNode =>
   h("svg", { svg: true, cls: "wr-sign", attrs: { viewBox: "0 0 18 18", fill: "none", "aria-hidden": "true" } }, ["M9 2v14", "M3 5.5l12 7", "M15 5.5l-12 7"].map((d) => h("path", { svg: true, attrs: { d } })));
 
 /** What the one who leads is doing, as a sentence. */
-export const saying = (lead: WorkRow): string => isDoing(lead.name, lead.state === "needs_you" ? "Waiting for you" : (lead.doing ?? ""));
+export const saying = (lead: WorkRow): string => isDoing(lead.name, lead.state === "needs_you" ? waiting(lead.waitsFor) : (lead.doing ?? ""));
 
-/** The one line under the last message: what the agent really does, for how long, and how much it has read and written. */
+/** The one line under the last message: what the agent really does, and for how long. */
+const FACES = 5;
+
+/** Everyone whose work is over, as one line: their small faces and how many. */
+export function finishedLine(done: readonly WorkRow[], face: (r: WorkRow) => VNode, act: string, data: Record<string, string>, open?: boolean): VNode {
+  const who = done.every((r) => r.kind === "helper") ? { one: " helper", many: " helpers" } : { one: "", many: "" };
+  const count = (state: WorkRow["state"]): number => done.filter((r) => r.state === state).length;
+  const failed = count("failed");
+  const stopped = count("stopped");
+  // a helper that failed or was stopped did not finish: it is counted under its own word only
+  const said: [number, string][] = [[done.length - failed - stopped, "finished"], [failed, "failed"], [stopped, "stopped"]];
+  const line = said.filter(([n]) => n > 0).map(([n, word], i) => `${n}${i ? "" : n === 1 ? who.one : who.many} ${word}`).join(", ");
+  return h(
+    "button",
+    { cls: "wr-fin", act, data, attrs: { type: "button", ...(open === undefined ? {} : { "aria-expanded": String(open) }) } },
+    h("span", { cls: "wr-faces", attrs: { "aria-hidden": "true" } }, done.filter((r) => r.kind !== "command").slice(0, FACES).map((r) => face(r))),
+    h("span", null, line),
+  );
+}
+
 export function liveLine(lead: WorkRow, look: RowLook): VNode {
   const open = look.open.has(lead.id);
   // while the server can not be reached nothing ticks: how long it has been at it is not known
-  const time = lead.startedAt === undefined || look.away ? null : h("span", { cls: "wk-time", data: { began: String(lead.startedAt), short: "1" } }, ticked(secs(lead.startedAt, look.now)));
   const working = lead.state === "working" && !look.away;
+  const time = look.away
+    ? null
+    : lead.state === "needs_you"
+      ? lead.worked === undefined ? null : h("span", null, ticked(secs(0, lead.worked))) // it waits: the clock stands still
+      : lead.startedAt === undefined ? null : h("span", { cls: "wk-time", data: { began: String(lead.startedAt), short: "1" } }, ticked(secs(lead.startedAt, look.now)));
+  const wrote = !look.away && lead.tokens ? `${short(lead.tokens)} tokens` : "";
   const said = look.away && going(lead) ? lead.name + ": not known" : saying(lead);
   const row = h(
     "button",
@@ -129,7 +186,7 @@ export function liveLine(lead: WorkRow, look: RowLook): VNode {
     // only who and what are announced; the counting stands outside
     working ? turning() : null,
     h("span", { cls: "wr-said", attrs: { role: "status" } }, working ? h("span", { cls: "wr-shine" }, said) : said),
-    h("span", { cls: "wr-count" }, time, lead.tokens ? (time ? ", " : "") + tokens(lead.tokens) : null),
+    h("span", { cls: "wr-count" }, time, time && wrote ? ", " : null, wrote || null),
   );
   return h("div", { cls: "wr-line " + lead.state, data: { key: "wr-line", fly: lead.id }, ...(lead.colour ? { vars: { "--walk": lead.colour } } : {}) }, h("div", { cls: "wr-top" }, row, look.beside?.(lead) ?? null), open ? inside(lead, look) : null);
 }

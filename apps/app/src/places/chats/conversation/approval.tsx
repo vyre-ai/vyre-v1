@@ -30,6 +30,7 @@ import type { DiffLine } from "./approval-model.ts";
 import { Face } from "../needsyou/parts.tsx";
 import { HeldCard } from "./held-card.tsx";
 import { HoldNote } from "./hold-note.tsx";
+import { MadeAgentDone } from "./made-agent.tsx";
 import { madeByGate } from "../needsyou/model.ts";
 import type { HeldEditor } from "./held-card.tsx";
 import { webReadParts } from "../../../../../../lib/hold-words.ts";
@@ -152,6 +153,7 @@ export function ApprovalCard({
   faceSeed,
   editor,
   othersLine,
+  onOpenAgent,
 }: {
   taskId: string;
   /** what a reader who may not see the request reads instead (lead, 12 Nov, H3): it waits for someone else, said plainly; without it they see nothing */ othersLine?: string;
@@ -161,6 +163,7 @@ export function ApprovalCard({
   data: Data;
   /** an agent asking for its person wears that person's face (lane l-agentdm) */ face?: string;
   /** the held card's editor, when a test or a screenshot puts its own in */ editor?: HeldEditor;
+  /** opens an agent the person's yes made */ onOpenAgent?: (agentId: string) => void;
 }): ReactElement | null {
   const due = useDueText();
   const now = useNow(false);
@@ -518,19 +521,17 @@ export function ApprovalCard({
   const allowable = held.cap !== "forum.post" && held.cap !== "forum.reply" && !held.later && (held.act === "approve" || keyApprove !== null);
   const ended = outcome ?? outcomeOf(task.state);
   if (ended) {
-    return (
-      <CardDone
-        testID={`approval-done-${taskId}`}
-        ok={ended === "allowed"}
-        glyph={
-          <Glyph
-            name={ended === "allowed" ? "check" : "x"}
-            size={13}
-            color={ended === "allowed" ? "var(--ok)" : "var(--ink-3)"}
-          />
-        }
-        text={
-          (held.plain
+    const made = ended === "allowed" && held.cap === "agents.create" && onOpenAgent ? String(held.input["name"] ?? "") : "";
+    const done = {
+      testID: `approval-done-${taskId}`,
+      glyph: (
+        <Glyph
+          name={ended === "allowed" ? "check" : "x"}
+          size={13}
+          color={ended === "allowed" ? "var(--ok)" : "var(--ink-3)"}
+        />
+      ),
+      text: (held.plain
             ? `${ended === "allowed" ? "You said yes" : "You said no"} · ${task.title}`
             : held.cap === "chat.message_person"
               ? sentLine(
@@ -540,10 +541,9 @@ export function ApprovalCard({
                 )
               : held.wants
                 ? `${ended === "allowed" ? "Allowed" : "Denied"} · ${held.wants}`
-                : doneLine(ended, held.cap, subject, held.input)) + (ruleLost ? `. ${RULE_LOST}` : "")
-        }
-      />
-    );
+                : doneLine(ended, held.cap, subject, held.input)) + (ruleLost ? `. ${RULE_LOST}` : ""),
+    };
+    return made ? <MadeAgentDone {...done} name={made} data={data} onOpen={onOpenAgent!} /> : <CardDone {...done} ok={ended === "allowed"} />;
   }
   const act = (key: "approve" | "reject", note?: string, after?: () => Promise<unknown>): void => {
     if (key === "approve" && !ready) return;

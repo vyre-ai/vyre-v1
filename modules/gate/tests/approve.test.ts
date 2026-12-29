@@ -238,8 +238,8 @@ test("a send that fails goes back to held with its error and can be approved aga
 
 test("a waiting request for something Vyre no longer does says so in plain words, sends nothing and can be turned down", async () => {
   for (const [cap, words] of [
-    ["files.share_external", /no longer makes links to files.*mail.*Deny/],
-    ["old.thing", /no longer does this.*Deny/],
+    ["files.share_external", /no longer makes links to files.*mail.*Say no/],
+    ["old.thing", /no longer does this.*Say no/],
   ] as const) {
     const h = harness();
     h.callee(cap, () => {

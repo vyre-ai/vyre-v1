@@ -17,6 +17,7 @@ import {
   write,
 } from "../packages/contracts/src/index.ts";
 import { id, pageIn, pageOut, RESOURCE_TYPES, resourceRef } from "./_common.ts";
+import { TERMS } from "../lib/words/terms.ts";
 
 /** What a notice is about: a thing with its own access, or a Forum post, which has its project's. */
 const about = t.obj({ type: t.enm(...RESOURCE_TYPES, "post"), id: t.str({ examples: ["rec_a1b2c3"] }) });
@@ -154,8 +155,8 @@ export default defineManifest({
     notif("approval.requested", "interrupt", "chats", "Approval needed: {{title}}", {
       pushTitle: "{{space}} needs you",
       actions: [
-        { label: "Allow", cap: "tasks.act" },
-        { label: "Deny", cap: "tasks.act" },
+        { label: TERMS.allow.screen, cap: "tasks.act" },
+        { label: TERMS.deny.screen, cap: "tasks.act" },
       ],
       agentRateKey: "agent_interrupt",
       backstopEmailAfterHours: 4,
@@ -229,7 +230,7 @@ export default defineManifest({
       actions: [{ label: "Reply", cap: "chat.post" }],
     }),
     notif("run.failed", "badge", "automations", "{{name}} failed: {{message}}", {
-      actions: [{ label: "Retry", cap: "runs.retry" }],
+      actions: [{ label: TERMS.retry.screen, cap: "runs.retry" }],
     }),
     notif("conflict.needs_you", "badge", "records", "Two edits conflict on {{title}}", {
       actions: [{ label: "Resolve", cap: "tasks.act" }],
@@ -531,7 +532,7 @@ export default defineManifest({
     ),
     write(
       "notifications.act",
-      "Press a notification button without opening it: Allow approves and Deny rejects its request, as me. A button that needs words or a screen is refused",
+      "Press a notification button without opening it: Allow approves and Don't allow rejects its request, as me. A button that needs words or a screen is refused",
       {
         in: { id: id.notification, action: t.str({ examples: ["Allow"] }) },
         out: { done: t.bool(), action: t.str() },

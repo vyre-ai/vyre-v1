@@ -2,6 +2,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { handlers } from "../impl.ts";
+import { MATE_ROLE } from "../../../lib/mate-role.ts";
+const SERVICE = { kind: "service", id: "svc_host" } as Harness["ctx"]["principal"];
 import { DANA, LEO, MAYA, assertEventsConform, contractErrors, failure, harness } from "../fixtures/harness.ts";
 import type { Harness } from "../fixtures/harness.ts";
 import { oldAssistant } from "../fixtures/old-assistant.ts";
@@ -177,4 +179,21 @@ test("agents.outside.usable: an agent a private chat made, asked by someone who 
     "the same answer: a task, a hand-off or an Add for it reads as one for a missing agent",
   );
   assert.deepEqual(hidden, { usable: false });
+});
+
+test("an agent the assistant made for a person from a chat, hidden as its helper by beta 20, comes back to Team once; a real helper stays with its chat", async () => {
+  const hn = harness();
+  withChat(hn);
+  const make = async (name: string, role: string) =>
+    (await call(hn, hn.ctx, "agents.create", { name, role, threadId: "thr_chat1" })).agent.agentId as string;
+  const rio = await make("Rio", "Looks after client websites.");
+  const birch = await make("Birch", MATE_ROLE);
+  const cedar = await make("Cedar", "Old job words.");
+  const own = await make("Mine", "Added by the person in the chat.");
+  hn.raw.run("UPDATE agents_agent SET madeBy = \x27agt_juno\x27 WHERE name IN (\x27Rio\x27, \x27Birch\x27, \x27Cedar\x27)");
+  await h["agents.role_line.replace"]!({ ...hn.ctx, principal: SERVICE }, { helpers: [cedar] });
+  const ids = async (input: Record<string, unknown>): Promise<string[]> =>
+    (await call(hn, hn.ctx, "agents.list", input)).agents.map((a: { agentId: string }) => a.agentId);
+  assert.deepEqual(await ids({}), [rio]);
+  assert.deepEqual((await ids({ threadId: "thr_chat1" })).sort(), [birch, cedar, own].sort());
 });

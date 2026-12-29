@@ -96,3 +96,15 @@ test("somebody who cannot change sharing is told who can see it, with nothing to
   assert.equal(await win(s).locator(".opt").count(), 0);
   assert.deepEqual(s.errors(), []);
 });
+
+test("a link that could not be copied says so", async () => {
+  const s = await website();
+  await share(s, "Home page copy");
+  await s.page.evaluate(() => {
+    const no = () => Promise.reject(new Error("blocked"));
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: no, write: no } });
+  });
+  await win(s).locator("[data-s=link]").click();
+  await win(s).locator(".bad", { hasText: "The link could not be copied." }).waitFor({ timeout: 3000 });
+  await s.page.close();
+});

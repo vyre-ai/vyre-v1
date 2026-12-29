@@ -101,7 +101,7 @@ test("a card from the host replaces the placeholder", () => {
 test("the Connect AI card shows three subscription tiles and a secure key field", async () => {
   const { ConnectAiCard } = await import("./ConnectAiCard.tsx");
   const out = renderToStaticMarkup(<ConnectAiCard call={(async () => ({})) as never} onConnected={noop} />);
-  for (const id of ["ai-sub-claude-code", "ai-sub-codex", "ai-sub-grok", "ai-use-key"])
+  for (const id of ["ai-sub-claude-code", "ai-sub-codex", "ai-use-key"])
     assert.ok(out.includes(`data-testid="${id}"`), id);
   assert.ok(
     renderToStaticMarkup(<ConnectAiCard call={(async () => ({})) as never} connected onConnected={noop} />).includes(
@@ -417,7 +417,7 @@ test("Team AI offers a key for everyone first and your own account as a separate
   );
   const mine = renderToStaticMarkup(<SpaceAiCard team={call} personal={null} onConnected={noop} initial="mine" />);
   assert.ok(
-    mine.includes('data-testid="ai-tiles"') && mine.includes("Claude, ChatGPT or Grok subscription"),
+    mine.includes('data-testid="ai-tiles"') && mine.includes("Claude or ChatGPT subscription"),
     "no Personal key to copy: the sign-ins are the choice",
   );
 });

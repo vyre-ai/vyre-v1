@@ -225,7 +225,7 @@ test("a skipped step says Skipped in the step list, stays one press away there, 
   assert.deepEqual(top.rows.map(setupNote), ["Skipped", "Skipped"], "and its rows say Skipped");
   assert.equal(
     setupNote(setupRows("personal", {}, "mac")[0]!),
-    "Claude, ChatGPT, Grok",
+    "Claude, ChatGPT or a key",
     "an open step keeps its own line",
   );
 });

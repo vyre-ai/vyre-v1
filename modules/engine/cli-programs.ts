@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { enginePath } from "./sandbox-default.ts";
 import { engines, ownedProgramDirs } from "./engine-install.ts";
+import { ENGINE_PINS } from "./engine-pins.ts";
 
 export interface NodeCliEnv {
   PATH?: string | undefined;
@@ -24,7 +25,38 @@ export function ownedDirs(o: NodeCliProbe = {}): string[] {
   return root === null ? [] : ownedProgramDirs(root);
 }
 
-/** Find a program on the PATH an engine is started with. */
+/** The second program an engine looks for in its own folder, from the pins (Codex has one). */
+const helperOf = (name: string): string | undefined =>
+  Object.hasOwn(ENGINE_PINS, name)
+    ? Object.values(ENGINE_PINS[name as keyof typeof ENGINE_PINS].builds).find((b) => b.helper)?.helper?.program
+    : undefined;
+
+/**
+ * Is this program without the helper it cannot work without? Codex looks beside its own real file, wherever a link to it lies. npm's `codex` is a script that starts the program in its package, which brings
+ * the helper (seen in 0.160 to 0.180), and Homebrew's link leads to a folder with both: so only a program copied by hand, or an older copy of Vyre's own, is passed over. What cannot be read is left alone.
+ */
+function lacksHelper(name: string, found: string, exists: (p: string) => boolean): boolean {
+  const helper = helperOf(name);
+  if (helper === undefined) return false;
+  let real = found;
+  let script = false;
+  try {
+    real = fs.realpathSync(found);
+    const fd = fs.openSync(real, "r");
+    try {
+      const head = Buffer.alloc(2);
+      fs.readSync(fd, head, 0, 2, 0);
+      script = head.toString("latin1") === "#!";
+    } finally {
+      fs.closeSync(fd);
+    }
+  } catch {
+    return false; // not readable here (another computer's path in a test, a program only root may read)
+  }
+  return !script && !exists(path.join(path.dirname(real), `${helper}${found.endsWith(".exe") ? ".exe" : ""}`));
+}
+
+/** Find a program on the PATH an engine is started with. A Codex without its helper is not one: Vyre's own copy is taken, or installed. */
 export function findProgram(name: string, o: NodeCliProbe = {}): string | null {
   const exists =
     o.exists ??
@@ -49,7 +81,7 @@ export function findProgram(name: string, o: NodeCliProbe = {}): string | null {
     ownedDirs(o),
   ).split(path.delimiter)) {
     const p = path.join(dir, file);
-    if (dir !== "" && exists(p)) return p;
+    if (dir !== "" && exists(p) && !lacksHelper(name, p, exists)) return p;
   }
   return null;
 }

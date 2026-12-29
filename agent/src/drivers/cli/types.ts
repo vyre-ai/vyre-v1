@@ -130,6 +130,7 @@ export type CliEvent =
       id: string;
       name: string;
       /** the subagent call this one belongs to, when a subagent made it */ parent?: string;
+      /** `name` is the tool that use_tool ran */ wrapped?: true;
     }
   | {
       type: "tool";

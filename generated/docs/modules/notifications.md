@@ -6,7 +6,7 @@ Requires: chat, ci, hooks, machines, members, runs, spaces, tasks, vault.
 
 ## Capabilities (25)
 
-- [notifications.act](../capabilities/notifications.act.md): Press a notification button without opening it: Allow approves and Deny rejects its request, as me. A button that needs words or a screen is refused
+- [notifications.act](../capabilities/notifications.act.md): Press a notification button without opening it: Allow approves and Don't allow rejects its request, as me. A button that needs words or a screen is refused
 - [notifications.away.clear](../capabilities/notifications.away.clear.md): I'm Back: end away and return what waited
 - [notifications.away.get](../capabilities/notifications.away.get.md): Am I away, until when, and who holds my approvals
 - [notifications.away.set](../capabilities/notifications.away.set.md): Set myself away, to a time or open ended; approvals go to a person, role or no one; calls only interrupt

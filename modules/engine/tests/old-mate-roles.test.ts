@@ -20,6 +20,7 @@ function world() {
   const chats: Record<string, Said[]> = {};
   const gone = new Set<string>();
   const warned: string[] = [];
+  const helpers: string[][] = [];
   let broken = false;
   const job = (n: number, agent: string, asker: string, said: string[], a?: Agent): void => {
     h.db.run(
@@ -38,6 +39,7 @@ function world() {
     call: async (cap: string, input: Record<string, unknown>, as?: string) => {
       if (cap === "agents.role_line.replace") {
         assert.equal(as, undefined, "the server itself writes it");
+        if (input["helpers"] !== undefined) return helpers.push(input["helpers"] as string[]);
         const a = agents[String(input["agentId"])]!;
         if (input["next"] !== undefined && a.role === input["was"]) a.role = String(input["next"]);
         return { role: a.role, madeAt: a.madeAt, first: a.first };
@@ -52,7 +54,7 @@ function world() {
     },
     log: (msg: string) => void warned.push(msg),
   } as never);
-  return { h, agents, job, gone, warned, break: (b: boolean) => void (broken = b) };
+  return { h, helpers, agents, job, gone, warned, break: (b: boolean) => void (broken = b) };
 }
 
 const run = async (fn: (w: ReturnType<typeof world>) => Promise<void>): Promise<void> => {
@@ -71,6 +73,7 @@ test("an old teammate loses the job words as its role, once, and a role a person
     assert.deepEqual(await repairOldMateRoles(w.h.ctx), ["agt_old"]);
     assert.equal(w.agents["agt_old"]!.role, MATE_ROLE);
     assert.equal(w.agents["agt_written"]!.role, "Keeps the books.");
+    assert.deepEqual(w.helpers, [["agt_old", "agt_written"]], "the helpers are named, so they are not put on Team");
     assert.deepEqual(await repairOldMateRoles(w.h.ctx), []);
   }));
 

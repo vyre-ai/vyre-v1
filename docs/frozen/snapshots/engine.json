@@ -107,7 +107,7 @@
     "engine.turn.finish@1": "6e2d2dd7753b2d33e7ba49b6b8d89e60d822ea5bed8cd00ad444d1a9e8142b46",
     "engine.turn.get@1": "8ac031f520a80389c9717fbbeb8bb671b3a39e8099d1a0dea941057119c9635c",
     "engine.turn.of_message@1": "a83829511aaf4f375ae192c56d33fa3451c20b639bb9ee3dbe1f188a6b8a56ff",
-    "engine.turn.record@1": "82e400e543fcd36d31d1ab1fe2d3c8b8fcb35e21a26c7403d74f9befea90d3c9",
+    "engine.turn.record@1": "b5c24211cd32c4f8438f10527c9ba67f646afd9f7517689d79a2d5c854df8e42",
     "engine.turn.record_usage@1": "9fbdfa372eea7b8d35bb376fa50f642768334aab740572d31d2728b857472fe6",
     "engine.turn.retry@1": "a22d1b7bb084c2e9ac509cbeae8cd2d828d24cc47b3b2b22eca4a3a4515531d8",
     "engine.turn.start@1": "e33af93e0670f97cb95219afdc7acf5dbfa29866f56559d8b4b478e52a257574",
@@ -118,7 +118,7 @@
     "engine.usage.query@1": "b20cc4b23f6c386d362c03387c0d7986a9080b7d9822f9b47cb5618abe2a9dea",
     "engine.use_policy.export@1": "69b76b247ccaca761662386c6abcc8c4b8c0224511ce7f800451e41448030684",
     "engine.warm@1": "57f2deb856c25df196a900692f891a2544972931e223327e2a576f4132bad75b",
-    "engine.work.view@1": "6f7e0fd628bf68b7e7b82c9ac5fe67f6cefd9b6c1d1e3b9db9fabec4289c939c"
+    "engine.work.view@1": "d278e0d66ec7220d37e57e8e32298286dcde0306dfba8644e63a5633b215d546"
   },
   "events": {
     "agent.blocked": "9978a28f1aa699556aca1121df82d0c47e59245be8b1f373fbac79f005ba63e2",

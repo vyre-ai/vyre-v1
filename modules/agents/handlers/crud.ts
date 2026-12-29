@@ -82,6 +82,7 @@ import type {
   VersionOut,
 } from "../projections.ts";
 import { isOutside, outsideFace, outsideName } from "./outside.ts";
+import { showAsked } from "./show-asked.ts";
 import { dropAsksOf } from "../routine-handed.ts";
 import { followLeft, leaveBehind } from "../left-behind.ts";
 import { LESSONS_HEADING, cleanTeam, faceFor, sentFace, unlikeAnyOther } from "./team.ts";
@@ -671,9 +672,14 @@ export async function update(ctx: AgentsCtx, input: { agentId: string; patch: Re
 /**
  * The server only: the role line of an agent, and replacing it when it still is `was`. Used to take a job's words off a teammate an earlier version made, also when its person has left.
  */
-export async function roleLineReplace(ctx: AgentsCtx, input: { agentId: string; was?: string; next?: string }) {
+export async function roleLineReplace(ctx: AgentsCtx, input: { agentId?: string; was?: string; next?: string; helpers?: string[] }) {
   ensure(ctx.db);
   if (!isHostService(ctx.principal)) raise(ctx, "permission.no_grant", "Only the server does this.", { reason: "server_only" });
+  if (input.helpers !== undefined) {
+    showAsked(ctx, input.helpers);
+    return { role: "", madeAt: 0 };
+  }
+  if (input.agentId === undefined) raise(ctx, "validation.bad_input", "Say which agent.");
   const a = agentBy(ctx.db, input.agentId, true);
   if (!a) raise(ctx, "validation.not_found", "That agent does not exist.");
   const role = a.config.description ?? "";

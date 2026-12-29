@@ -88,6 +88,7 @@ import type {
 } from "../projections.ts";
 import { currentPersonFacts, indexOf, openFactText } from "../personal.ts";
 import type { PersonIndex } from "../personal.ts";
+import { TERMS } from "../../../lib/words/terms.ts";
 
 const LAYERS: readonly Layer[] = ["person", "agent", "project", "space"];
 
@@ -1598,7 +1599,7 @@ function applyPromotion(ctx: MemCtx, p: Promotion, by: string): Fact {
   const src = needFact(ctx, p.factId);
   // asked again here, at the moment it is saved: the fact may have gone since the request was made
   if (src.status !== "current")
-    raise(ctx, "validation.precondition_failed", "This was changed or forgotten in the meantime, so nothing was saved. Deny closes the request.", { status: src.status });
+    raise(ctx, "validation.precondition_failed", "This was changed or forgotten in the meantime, so nothing was saved. Say no to close the request.", { status: src.status });
   // The person asked for the promotion, so their sealed text may be opened here to make the shared copy; nothing else leaves the sealed row.
   const text =
     src.text !== ""
@@ -1739,8 +1740,8 @@ export async function promote(
       assigned: approver,
       summary: `${me} proposes adding this to the ${input.toLayer} memory: ${f.text}`,
       actions: [
-        { key: "approve", label: "Allow" },
-        { key: "reject", label: "Deny", note: "optional" },
+        { key: "approve", label: TERMS.allow.screen },
+        { key: "reject", label: TERMS.deny.screen, note: "optional" },
       ],
       source: { kind: "manual", id },
       idempotencyKey: `memprom:${id}`,

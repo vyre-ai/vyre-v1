@@ -1,6 +1,8 @@
 // Words an agent never says to a person (owner, 4 Nov 2026): the name of an internal tool or a capability ("task_submit", "use_tool"), or an id ("usr_...", "thr_..."). People and chats are named by their
 // names. This finds them in a reply, so a test over replies can fail when one slips in.
 
+import { toolParts, toolSaid } from "./tool-said.ts";
+
 const IDS = /\b(?:usr|agt|thr|tsk|prj|fil|rec|chn|msg|crw|trn|cmt)_[0-9a-f]{6,}\b/;
 const TOOLS =
   /\b(?:mcp__[a-z0-9_-]+?__[a-z0-9_]+|use_tool|tool_search|load_skill|task_(?:submit|ask|block|decide|plan|assign)|crew_(?:start|list|merge|push|message|stop|wait)|message_person|people_status|[a-z]+_[a-z]+_(?:get|list|set|create|update|delete|search))\b/;
@@ -25,24 +27,35 @@ export function internalNames(text: string): string[] {
   return [...new Set(out)];
 }
 
-/** A call that hands work to a helper: the engine's own subagent, or one of Vyre's. Takes the name with or without its server. */
+/** Vyre's own server prefix, the only one that is taken off a name: an outside server's tool keeps it and is said as outside. */
+const OWN = /^(mcp__vyre__|vyre\.)/;
+
+/** A call that hands work to a helper: the engine's own subagent, or one of Vyre's. Takes the name with or without Vyre's server. */
 export function isHelperTool(tool: string): boolean {
-  return /^(Agent|Task|sub_task.*|crew_(start|message))$/.test(tool.replace(/^mcp__.+?__/, ""));
+  return /^(Agent|Task|sub_task.*|crew_(start|message))$/.test(tool.replace(OWN, ""));
 }
 
-/** What a helper is doing right now, in words a person reads: never the name of the tool. `detail` is what the call touches (a file, an address), already in safe words. */
-export function stepWords(tool: string, detail?: string): string {
-  tool = tool.replace(/^mcp__.+?__/, ""); // a tool that comes through a server is named server__tool: the tool is what is said
+const PAGE = /^(WebFetch|read_link)(?![_a-z])/i;
+const FILE_READ = /^(Read|Glob|Grep|files_read|files_tree|files_list)(?![_a-z])/i;
+const FILE_EDIT = /^(Write|Edit|MultiEdit|NotebookEdit|files_create|files_write)(?![_a-z])/i;
+const COMMAND = /^(Bash|terminal_run|command)(?![_a-z])/i;
+const WEB = /^(WebSearch|web_search)(?![_a-z])/i;
+const FIND_TOOL = /^tool_search(?![_a-z])/i;
+
+/** What a step is doing right now, in words a person reads. `detail` is what the call touches (a file, an address), already in safe words. `mine`: the reader is the person who asked (lib/tool-said.ts). */
+export function stepWords(tool: string, detail?: string, mine = false): string {
+  if (toolParts(tool).app !== "") return toolSaid(tool, mine).now;
+  const name = tool.replace(OWN, "");
   const d = detail ? ` ${detail.length > 60 ? `${detail.slice(0, 59)}…` : detail}` : "";
-  // a page first: "read_link" starts with "read" and would read as files. An address is never said: only that it reads a page (lead, 12 Nov)
-  if (/^(WebFetch|read_link)/i.test(tool)) return "Reading a page";
-  if (/^(Read|Glob|Grep|files_read|files_tree|files_list)/i.test(tool)) return `Reading${d || " files"}`;
-  if (/^(Write|Edit|MultiEdit|NotebookEdit|files_create|files_write)/i.test(tool)) return `Editing${d || " a file"}`;
-  if (/^(Bash|terminal_run)/i.test(tool)) return "Running a command";
-  if (/^(WebSearch|web_search)/i.test(tool)) return "Searching the web";
-  if (isHelperTool(tool)) return "Working with a helper";
-  if (/^tool_search/i.test(tool)) return d !== "" ? `Looking for${d}` : "Looking for the right tool";
-  return "Working";
+  // an address is never said: only that it reads a page (lead, 12 Nov)
+  if (PAGE.test(name)) return "Reading a page";
+  if (FILE_READ.test(name)) return `Reading${d || " files"}`;
+  if (FILE_EDIT.test(name)) return `Editing${d || " a file"}`;
+  if (COMMAND.test(name)) return "Running a command";
+  if (WEB.test(name)) return "Searching the web";
+  if (isHelperTool(name)) return "Working with a helper";
+  if (FIND_TOOL.test(name)) return d !== "" ? `Looking for${d}` : "Looking for the right tool";
+  return toolSaid(tool, mine).now;
 }
 
 /** The file name a call touched, without its folders: the only part of a tool's input that is ever kept with a step. */
@@ -62,19 +75,19 @@ export function testCounts(lines: string): string {
   return parts.join(", ");
 }
 
-/** A finished step in words a person reads, from what was kept: "Edited dark-mode.txt", "Ran the tests: 1 passing, 1 failing". */
-export function doneWords(tool: string, label?: string, ran?: string): string {
-  tool = tool.replace(/^mcp__.+?__/, "");
+/** A finished step in words a person reads, from what was kept: "Edited dark-mode.txt", "Ran the tests: 1 passing, 1 failing". `mine` as in stepWords. */
+export function doneWords(tool: string, label?: string, ran?: string, mine = false): string {
+  if (toolParts(tool).app !== "") return toolSaid(tool, mine).done;
+  const name = tool.replace(OWN, "");
   if (ran) return `Ran the tests: ${ran}`;
-  if (/^(WebFetch|read_link)/i.test(tool)) return "Read a page";
-  if (/^(Read|Glob|Grep|files_read|files_tree|files_list)/i.test(tool)) return label ? `Read ${label}` : "Read files";
-  if (/^(Write|Edit|MultiEdit|NotebookEdit|files_create|files_write)/i.test(tool))
-    return label ? `Edited ${label}` : "Edited a file";
-  if (/^(Bash|terminal_run|command)/i.test(tool)) return "Ran a command";
-  if (/^(WebSearch|web_search)/i.test(tool)) return "Searched the web";
-  if (isHelperTool(tool)) return "Worked with a helper";
-  if (/^tool_search/i.test(tool)) return "Looked for the right tool";
-  return "Did a step";
+  if (PAGE.test(name)) return "Read a page";
+  if (FILE_READ.test(name)) return label ? `Read ${label}` : "Read files";
+  if (FILE_EDIT.test(name)) return label ? `Edited ${label}` : "Edited a file";
+  if (COMMAND.test(name)) return "Ran a command";
+  if (WEB.test(name)) return "Searched the web";
+  if (isHelperTool(name)) return "Worked with a helper";
+  if (FIND_TOOL.test(name)) return "Looked for the right tool";
+  return toolSaid(tool, mine).done;
 }
 
 /** One line of what a helper found: the first sentence of its last words, short. */
@@ -104,10 +117,10 @@ export function plainStep(line: { title: string; sub: string }): { title: string
 
 /**
  * The class of a step, for readers who are not the person whose turn it is: a plain family name the screen already turns into words ("Read" is "Reading", "Bash" is "Running a command"), never the tool's own
- * name ("vault_use", "records_query", "mcp__vyre__mail_search"), which says what the person's turn reached into. Anything that is not a plain file, command, web or helper step is just "Tool" ("Working").
+ * name ("vault_use", "records_query", "mcp__vyre__mail_search"), which says what the person's turn reached into. Anything that is not a plain file, command, web or helper step is just "Tool": the kind only, the words on screen come from stepWords and doneWords.
  */
 export function stepClass(tool: string): string {
-  tool = tool.replace(/^mcp__.+?__/, "");
+  tool = tool.replace(OWN, "");
   if (/^(WebFetch|read_link)/i.test(tool)) return "WebFetch";
   if (/^(Read|Glob|Grep|files_read|files_tree|files_list)/i.test(tool)) return "Read";
   if (/^(Write|Edit|MultiEdit|NotebookEdit|files_create|files_write)/i.test(tool)) return "Edit";

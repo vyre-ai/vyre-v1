@@ -57,6 +57,7 @@ type In = {
       shared?: boolean;
       spaceKey?: boolean;
     };
+    parkedAt?: number;
     firstTokenAt?: number;
     cacheReadTokens?: number;
     cacheWriteTokens?: number;
@@ -65,6 +66,11 @@ type In = {
     contextWindow?: number;
     costUsd?: number;
     paid?: string;
+    writes?: Array<{
+        at: number;
+        tokens: number;
+        ms: number;
+      }>;
     tools: Array<{
         id: string;
         name: string;
@@ -170,6 +176,7 @@ type Out = {
         "example"
       ],
       "paid": "example",
+      "parkedAt": 1760000000000,
       "reasoningTokens": 1,
       "switches": [
         {
@@ -189,6 +196,13 @@ type Out = {
           "name": "example",
           "ok": true,
           "startedAt": 1760000000000
+        }
+      ],
+      "writes": [
+        {
+          "at": 1760000000000,
+          "ms": 1,
+          "tokens": 1
         }
       ]
     },

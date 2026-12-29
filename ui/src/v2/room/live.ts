@@ -6,6 +6,7 @@ import { homeSayMap } from "../home-say.ts";
 import { isFreshLine } from "../fresh.ts";
 import { invitedOf } from "./invited.ts";
 import { called } from "./called.ts";
+import { jobLines } from "./job-lines.ts";
 import { goOnMap } from "../go-on.ts";
 import { oldChats } from "../shell/chat-list.ts";
 import { pauseOf } from "../pause.ts";
@@ -20,6 +21,9 @@ import { talkKeyMessage } from "./talk-key.ts";
 import { voice, voiceActs } from "./talk-key-live.ts";
 import { needActs, needKey } from "./needs-live.ts";
 import { unseenLine } from "./unseen.ts";
+import { installActs, installPlan } from "./install-live.ts";
+import { installMessage } from "./install.ts";
+import { commandActs, commandTail, commandWhere } from "./command-live.ts";
 import { SHUT, filesOf, madeLine, madeOf } from "./made.ts";
 import { named, nameless, openedOf, withNames } from "./openline.ts";
 import { withReplies } from "./replies.ts";
@@ -41,7 +45,7 @@ import { statusView, wordsFor } from "../../../../apps/app/src/places/chats/conv
 import { workOf } from "../../stream/work.ts";
 import { maps as signinMaps } from "./signin-live.ts";
 import { truthOf } from "./work-truth.ts";
-import { savedLines, withWritten } from "./saved-steps.ts";
+import { foldLines, savedLines, withWritten } from "./saved-steps.ts";
 import type { Running, Block, Message, Thread, ThreadView, Worked } from "./queries.ts";
 import { skillsMap } from "../skill-list.ts";
 import { SHUT_VIEW } from "../provider/shut.ts";
@@ -108,6 +112,8 @@ function seen(r: Row, i: number, all: Row[]): Message[] {
 
 /** A message, and what its blocks add: an approval the turn is parked on (an open ask, answered with tasks.act) and a quiet status line. The agent's words may be empty when it only parked. */
 export function messagesOf(r: Row): Message[] {
+  const job = jobLines(r);
+  if (job) return [...job.before, ...messagesOf(job.rest), ...job.after];
   // Vyre's own line about a turn it could not answer (no license): its words once, and who can do something about it
   const stopped = r.kind === "system" ? (r.blocks ?? []).map((b) => (b.type === "turn_status" ? obj(b.data) : {})).find((d) => d["state"] === "failed") : undefined;
   if (stopped) return [{ k: "fail", id: r.messageId, day: "", at: "", ts: r.createdAt, text: r.body, ...(str(stopped["fix"]) ? { fix: str(stopped["fix"]) } : {}), ...(str(stopped["ask"]) ? { ask: str(stopped["ask"]), askName: str(stopped["askName"]) } : {}), ...(str(stopped["turnId"]) ? { turn: str(stopped["turnId"]) } : {}) }];
@@ -121,7 +127,7 @@ export function messagesOf(r: Row): Message[] {
     if (b.type === "plan") out.push(planMessage(b, { id: r.messageId, day: "", at: "", ts: r.createdAt }, r.author.id));
     if (b.type === "question") out.push(questionMessage(b, { id: r.messageId, day: "", at: "", ts: r.createdAt }, r.author.id));
     const at = { id: r.messageId, day: "", at: "", ts: r.createdAt };
-    const need = needMessage(b, at, r.author.id) ?? accessMessage(b, at, r.author.id) ?? talkKeyMessage(b, at, r.author.id);
+    const need = needMessage(b, at, r.author.id) ?? installMessage(b, at, r.author.id) ?? accessMessage(b, at, r.author.id) ?? talkKeyMessage(b, at, r.author.id);
     if (need) {
       out.push(need);
       continue;
@@ -284,7 +290,7 @@ function shown(rows: Row[]): Message[] {
   return newestNeeds(rows.flatMap(seen)).filter((m) => !(m.k === "ask" && m.task && asked.has(m.task))).map((m) => {
     if (m.k !== "m") return m;
     const row = m.work ? rows.find((r) => r.messageId === m.id) : undefined;
-    return { ...m, text: plainAnswer(m.text, rows), ...(m.work && row ? { work: { ...m.work, steps: withWritten(row, m.work.steps, rows) } } : {}) };
+    return { ...m, text: plainAnswer(m.text, rows), ...(m.work && row ? { work: { ...m.work, steps: foldLines(row, withWritten(row, m.work.steps, rows)) } } : {}) };
   });
 }
 
@@ -533,7 +539,7 @@ const aside: LiveMap = {
 };
 
 export const maps: LiveMaps = {
-  get: { ...chatMenuMaps.get, ...absentMaps.get, ...messageMaps.get, ...signinMaps.get, "room.pause": pause, "room.brain": brain, "room.wrote": wrote, "room.answering": answering, "room.ai.models": aiModels, "room.ai.used": aiUsed, "room.full": full, "room.brief": brief, "room.level": level, "room.row": own, "room.agent": { cap: "agents.get", input: (i) => ({ agentId: str(obj(i)["id"]) }), out: (a) => (a as CapMap["agents.get"]["out"]).agent }, "room.role": { cap: "spaces.switcher", input: () => ({}), out: (a) => (a as CapMap["spaces.switcher"]["out"]).role }, "room.assistant": { cap: "agents.list", input: () => ({ section: "personal", limit: 100 }), out: assistantOf }, "room.talk": talk, "room.skills": skillsMap, "room.speaks": speaks, "room.goal": goal, "room.record": record, "room.channel": channel, "room.team": team, "room.old_chats": { cap: "sessions.list", input: (i) => ({ projectId: str(obj(i)["projectId"]), limit: 100 }), out: (a, i, _also, call) => oldChats(a, call, { projectId: str(obj(i)["projectId"]) }) }, "room.filecount": fileCount, "room.project.threads": projectThreads, "room.threads": threads, "room.thread": thread, "room.older": older, "room.old_full": oldFull, "room.live": live, "room.waits": waits, "room.crew": crew, "room.work": work, "room.running": running, "room.aside": aside, "room.hold": hold, "room.need.key": needKey, "room.need.connect": needConnect, "room.connect.told": connectTold, "room.need.access": needAccess, "room.voice": voice, "room.hold.text": holdText, "room.hold.key": holdKey, "room.hold.bind": holdBind },
+  get: { ...chatMenuMaps.get, ...absentMaps.get, ...messageMaps.get, ...signinMaps.get, "room.pause": pause, "room.brain": brain, "room.wrote": wrote, "room.answering": answering, "room.ai.models": aiModels, "room.ai.used": aiUsed, "room.full": full, "room.brief": brief, "room.level": level, "room.row": own, "room.agent": { cap: "agents.get", input: (i) => ({ agentId: str(obj(i)["id"]) }), out: (a) => (a as CapMap["agents.get"]["out"]).agent }, "room.role": { cap: "spaces.switcher", input: () => ({}), out: (a) => (a as CapMap["spaces.switcher"]["out"]).role }, "room.assistant": { cap: "agents.list", input: () => ({ section: "personal", limit: 100 }), out: assistantOf }, "room.talk": talk, "room.skills": skillsMap, "room.speaks": speaks, "room.goal": goal, "room.record": record, "room.channel": channel, "room.team": team, "room.old_chats": { cap: "sessions.list", input: (i) => ({ projectId: str(obj(i)["projectId"]), limit: 100 }), out: (a, i, _also, call) => oldChats(a, call, { projectId: str(obj(i)["projectId"]) }) }, "room.filecount": fileCount, "room.project.threads": projectThreads, "room.threads": threads, "room.thread": thread, "room.older": older, "room.old_full": oldFull, "room.live": live, "room.waits": waits, "room.crew": crew, "room.work": work, "room.running": running, "room.aside": aside, "room.hold": hold, "room.install.plan": installPlan, "room.command.where": commandWhere, "room.command.tail": commandTail, "room.need.key": needKey, "room.need.connect": needConnect, "room.connect.told": connectTold, "room.need.access": needAccess, "room.voice": voice, "room.hold.text": holdText, "room.hold.key": holdKey, "room.hold.bind": holdBind },
   act: {
     ...chatMenuMaps.act,
     ...absentMaps.act,
@@ -617,6 +623,8 @@ export const maps: LiveMaps = {
     "room.plan.approve": { cap: "chat.approve_plan", input: (i) => ({ threadId: str(obj(i)["thread"]), planId: str(obj(i)["plan"]) }), out: () => ({ ok: true }) },
     "room.plan.reject": { cap: "chat.plan.reject", input: (i) => ({ threadId: str(obj(i)["thread"]), planId: str(obj(i)["plan"]) }), out: () => ({ ok: true }) },
     ...needActs,
+    ...commandActs,
+    ...installActs,
     ...connectActs,
     ...accessActs,
     // the yes to "Turn on your agent's tools?": the task is done, and the server turns them on

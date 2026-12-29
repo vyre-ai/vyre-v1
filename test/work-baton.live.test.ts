@@ -312,7 +312,7 @@ test("work baton live: an agent that ends its turns without a baton call is nudg
       async () =>
         (
           (await ok(w.d, "tasks.needs_you", {})).items as Array<{ task: { id: string; title: string; kind: string } }>
-        ).find((i) => /An agent stopped on/.test(i.task.title)) ?? null,
+        ).find((i) => / stopped before ".*" was finished\.$/.test(i.task.title)) ?? null,
       20_000,
       () => hostLog(w.d),
     );
@@ -331,7 +331,7 @@ test("work baton live: an agent that ends its turns without a baton call is nudg
     await w.d.hooks!.runPeriodic("engine.task_baton_sweep");
     assert.equal(
       ((await ok(w.d, "tasks.needs_you", {})).items as Array<{ task: { title: string } }>).filter((i) =>
-        /An agent stopped on/.test(i.task.title),
+        / stopped before ".*" was finished\.$/.test(i.task.title),
       ).length,
       1,
       "escalated once",
@@ -350,6 +350,37 @@ test("work baton live: an agent that ends its turns without a baton call is nudg
       ["assigned", "assigned", "assigned"],
     );
     assert.deepEqual(outputOf(w.d, runId, "work").data, { letter: "Dear Dana" });
+  } finally {
+    await w.stop();
+  }
+});
+
+test("work baton live: Leave it on the card of a stopped agent leaves it stopped, while other work goes on", async () => {
+  const m = model(() => null);
+  const w = await world(m);
+  try {
+    const doer = await newAgent(w.d, "Drafter");
+    const id = await agentTaskAutomation(w.d, {}, { agentId: doer.id, nudgeMinutes: 10 });
+    const task = await taskOf(w.d, await startRun(w.d, id));
+    const wakesOf = (taskId: string): number => m.wakes.filter((x) => x.taskId === taskId).length;
+    const cards = async (): Promise<Array<{ task: { id: string; title: string } }>> =>
+      ((await ok(w.d, "tasks.needs_you", {})).items as Array<{ task: { id: string; title: string } }>).filter((i) => / stopped before ".*" was finished\.$/.test(i.task.title));
+    await waitFor(async () => (wakesOf(task.id) >= 2 ? true : null), 40_000, () => hostLog(w.d));
+    clock.t += 11 * 60_000;
+    await w.d.hooks!.runPeriodic("engine.task_baton_sweep");
+    const card = await waitFor(async () => (await cards())[0] ?? null, 20_000, () => hostLog(w.d));
+
+    await ok(w.d, "tasks.act", { taskId: card.task.id, action: "cannot" });
+    assert.deepEqual(await cards(), [], "the card is gone");
+
+    // later work of the same agent is woken and nudged, so anything the answer had set off would have come by now
+    clock.t += 11 * 60_000;
+    await w.d.hooks!.runPeriodic("engine.task_baton_sweep");
+    const other = await agentTaskAutomation(w.d, {}, { agentId: doer.id, nudgeMinutes: 10 });
+    const next = await taskOf(w.d, await startRun(w.d, other));
+    await waitFor(async () => (wakesOf(next.id) >= 2 ? true : null), 40_000, () => hostLog(w.d));
+    assert.equal(wakesOf(task.id), 2, "woken at the start and after the nudge, and never after Leave it");
+    assert.deepEqual(await cards(), [], "and nobody is asked about it again");
   } finally {
     await w.stop();
   }

@@ -23,6 +23,7 @@ import {
   write,
 } from "../packages/contracts/src/index.ts";
 import { id, label, level, pageIn, pageOut, purgeOut, subjectRef, versionRow } from "./_common.ts";
+import { TERMS } from "../lib/words/terms.ts";
 
 const fileKind = t.enm(
   "text",
@@ -397,7 +398,7 @@ export default defineManifest({
       },
       "Redact before I can read: {{name}} is in a Redacted folder.",
       {
-        actions: [{ key: "later", label: "Not now", cap: "files.redact.later", input: { requestId: "/requestId" } }],
+        actions: [{ key: "later", label: TERMS.later.screen, cap: "files.redact.later", input: { requestId: "/requestId" } }],
         opens: { tab: "viewer", input: { fileId: "/fileId" } },
       },
     ),

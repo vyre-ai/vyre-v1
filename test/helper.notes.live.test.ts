@@ -2,6 +2,7 @@
 // question only the person can answer becomes a card in Needs you; the person's steer is theirs; the helper chat keeps all three voices. Real chat, helper threads, engine and tools; only the model is scripted.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { messagesOf } from "../ui/src/v2/room/live.ts";
 import { claimedSpace, hostLog, scriptedModel, stop, waitFor } from "./support/eco-live.ts";
 
 type Msg = {
@@ -150,6 +151,14 @@ test("helper notes: follow-up down, question answered by the parent, a person-on
       40_000,
       () => hostLog(s.d),
     );
+    // what a person sees of all this in the chat: quiet lines and the helper's words, and none of the lines written for the agent
+    const text = parent
+      .flatMap((m) => messagesOf(m as unknown as Parameters<typeof messagesOf>[0]))
+      .map((m) => (m.k === "line" || m.k === "m" ? `${m.k}: ${m.text}` : m.k));
+    const all = text.join("\n");
+    assert.doesNotMatch(all, /carry the code|helper words/);
+    assert.ok(text.includes("line: Started a helper: Reader"), all);
+    assert.ok(text.includes("line: A helper asks: Reader") && text.includes("m: Which page should I read?"), all);
     const cards = parent.flatMap((m) => m.blocks.filter((b) => b.type === "question"));
     assert.equal(cards.length, 1, "one card, for the question only the person can answer");
     assert.match(String(cards[0]!.data?.["prompt"]), /Which plan/);

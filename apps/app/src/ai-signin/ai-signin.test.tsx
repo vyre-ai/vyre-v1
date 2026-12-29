@@ -27,11 +27,11 @@ const coded = (message: string, code: string): Error => Object.assign(new Error(
 test("each provider has a Sign in with button", () => {
   assert.deepEqual(
     SIGNIN_BUTTONS.map((b) => b.button),
-    ["Sign in with Claude", "Sign in with ChatGPT", "Sign in with Grok"],
+    ["Sign in with Claude", "Sign in with ChatGPT"],
   );
   assert.deepEqual(
     SIGNIN_BUTTONS.map((b) => b.key),
-    ["claude-code", "codex", "grok"],
+    ["claude-code", "codex"],
   );
 });
 

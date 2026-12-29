@@ -35,12 +35,12 @@ test("both are shown, and Stop on one asks only for that one; the box's Stop ask
   assert.equal((sample.log.filter((l) => l.a === "room.stop").at(-1)?.input as { agent?: string }).agent, undefined);
 });
 
-test("one agent at work has one line with its Stop, and a guest has no Stop on any line", async () => {
+test("one agent at work is stopped from the box alone, and a guest has no Stop on any line", async () => {
   const { room } = await both();
   room.state.view!.live = { by: "sage", text: "Sage is writing" };
   await unfold(room);
   assert.equal(acts(room, "stop").length, 1);
-  assert.equal(stops(room).length, 1);
+  assert.equal(stops(room).length, 0);
   room.state.view!.live = structuredClone(TWO);
   await unfold(room);
   room.state.guest = true;

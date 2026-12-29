@@ -111,11 +111,9 @@ test("after nudgeMinutes without a hand-over the task goes to the person who ask
   assert.equal(made.kind, "unblock");
   assert.deepEqual(made.assigned, { kind: "person", id: OWNER });
   assert.equal(made.parentTaskId, "tsk_t1");
-  assert.match(String(made.title), /An agent stopped on "Draft the letter"/);
-  // the summary names the button the person presses, in its own label; that press closes this task and the baton wakes the stopped agent (task-baton: an unblock task done wakes its parent)
-  const button = "Done, continue"; // the label is pinned to the real button in modules/tasks/tests/unblock-button-label.test.ts
-  assert.ok(String(made.summary).includes(`press "${button}" to start it again`), String(made.summary));
-  assert.doesNotMatch(String(made.summary), /mark this done|wake|turn/i);
+  assert.equal(made.title, 'Nova stopped before "Draft the letter" was finished.');
+  // the two buttons say what to do, so the card gives no instructions
+  assert.equal(made.summary, undefined);
   assert.ok(s.sent.some((c) => c.cap === "chat.post" && /went to a person/.test(String(c.input.body))));
   assert.deepEqual(await sweepBaton(s.h.ctx, s.host, s.engine), [], "only once");
 });
@@ -127,21 +125,19 @@ test("an agent that could not work because the Vault is locked goes to the perso
   s.h.advance(31 * MIN);
   assert.deepEqual(await sweepBaton(s.h.ctx, s.host, s.engine), ["tsk_t1"]);
   const summary = String(s.sent.find((c) => c.cap === "tasks.create")!.input.summary);
-  assert.match(
-    summary,
-    /^The agent doing it could not work on it: your Vault key is not on this server\. Open Vyre on your computer and unlock your Vault\. Then press "Done, continue" to start it again\.$/,
-  );
+  assert.equal(summary, "Your Vault key is not on this server. Open Vyre on your computer and unlock your Vault.");
   assert.doesNotMatch(summary, /engine\.|vault_locked/);
 });
 
-test("when there is nothing to fix first, the item goes straight to what to press", async () => {
+test("when there is nothing to fix first, the card says only why", async () => {
   const s = scene(task(), { script: [{ type: "error", code: "engine.no_first_token", message: "silent" }] });
   await s.wake();
   await s.settle();
   s.h.advance(31 * MIN);
   await sweepBaton(s.h.ctx, s.host, s.engine);
   const summary = String(s.sent.find((c) => c.cap === "tasks.create")!.input.summary);
-  assert.match(summary, /\. Press "Done, continue" to start it again\.$/, summary);
+  assert.doesNotMatch(summary, /press|undefined/i);
+  assert.match(summary, /^[A-Z].*\.$/);
 });
 
 test("the step's nudgeMinutes and escalateTo are the clock and the person", async () => {

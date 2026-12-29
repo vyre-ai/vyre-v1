@@ -124,9 +124,9 @@ export const bareOf = (s: string): string =>
     .replace(/^(?:but|and|so|well)\b[\s,]*/i, "")
     .trim();
 
-/** A no in other words. It says nothing the press on Deny did not say. Screens of older apps send "Not allowed." and "Not now" by themselves. */
+/** A no in other words. It says nothing the press on the button did not say. Screens of older apps send "Not allowed." and "Not now" by themselves. */
 const ONLY_NO =
-  /^(?:(?:no|nope|nah)\b[\s,.!]*)*(?:no reason(?: given)?|not (?:allowed|approved|ok(?:ay)?|this|that|like that|right|good)|denied|declined?|rejected|refused|cancel(?:l?ed)?|that'?s (?:wrong|not right)|i said no|(?:i )?(?:don'?t|do not) (?:want|like) (?:it|this|that))?[\s,.!]*$/i;
+  /^(?:(?:no|nope|nah)\b[\s,.!]*)*(?:no reason(?: given)?|not (?:allowed|approved|ok(?:ay)?|this|that|like that|right|good)|denied|declined?|rejected|refused|cancel(?:l?ed)?|that'?s (?:wrong|not right)|i said no|change it|(?:don'?t|do not) (?:allow|send|run|buy|pay|post)(?: (?:it|this|that))?|(?:i )?(?:don'?t|do not) (?:want|like) (?:it|this|that))?[\s,.!]*$/i;
 /** A note that is only about when, for this one time: "Wait until Monday", "Maybe later", "Let's do this next week". A time inside a rule is part of the rule ("Do not mail clients later than 8 pm"). */
 const ONCE = String.raw`(?:later(?: on)?|tomorrow|(?:next|this) (?:week|month|year)|next (?:mon|tues|wednes|thurs|fri|satur|sun)day)`;
 /** A day or an hour that also comes back every week. */
@@ -152,7 +152,8 @@ const RULE = /\b(?:first|without|unless|before (?:you|any))\b/i;
 
 /** What a person's note teaches: its sentences without the ones that only say no or are about this moment. Empty when nothing is left. */
 function taughtBy(note: string): string {
-  const kept = SENTENCES(note).filter((s) => {
+  // a phone types a curved apostrophe
+  const kept = SENTENCES(note.replace(/\u2019/g, "'")).filter((s) => {
     if (ONLY_NO.test(s) || CHATTER.test(s) || ASKS.test(s)) return false;
     if (LASTING.test(s) || RULE.test(s)) return true;
     // "Do not mail this client again" is a rule in a note on a Deny; only "again" is read differently there than in a chat

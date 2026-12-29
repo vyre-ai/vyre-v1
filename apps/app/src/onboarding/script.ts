@@ -16,7 +16,7 @@ const S: Partial<Record<CardKind, ScriptStep>> = {
   connect_ai: {
     lines: [
       "Connect an AI account to talk to me. Until then I can walk you through each step with these cards.",
-      "Sign in with Claude, ChatGPT or Grok, or paste an API key. A key goes straight into your Vault. I never see it.",
+      "Sign in with Claude or ChatGPT, or paste an API key. A key goes straight into your Vault. I never see it.",
     ],
     preview: "Your AI account, kept in your Vault",
     skipHint: "You can add it later from the checklist.",

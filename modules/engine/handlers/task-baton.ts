@@ -20,6 +20,7 @@ import { failureWhy } from "../../../lib/words/failure.ts";
 import { engineThreadOf } from "../thread-open.ts";
 import type { ThreadGet } from "../thread-open.ts";
 import { stateOf } from "./control.ts";
+import { TERMS } from "../../../lib/words/terms.ts";
 
 type Obj = Record<string, unknown>;
 export interface Who {
@@ -568,6 +569,8 @@ export async function onTaskEvent(
     task.parentTaskId &&
     (task.state === "done" || task.state === "canceled")
   ) {
+    // the card of an agent that stopped, answered with Leave it: the agent stays stopped. A block the agent raised itself has no such note, and there it must hear the no
+    if (task.state === "canceled" && task.workingNotes["baton.stopped_at"] !== undefined) return [];
     answeredChild = task.id;
     task = await readTask(host, task.parentTaskId);
     if (!task) return [];
@@ -1052,7 +1055,7 @@ export async function sweepBaton(
       note(ctx.db, row, "lead_told_at", now);
       continue;
     }
-    if (await escalate(ctx, host, task, holder.role, row)) out.push(task.id);
+    if (await escalate(ctx, host, task, row)) out.push(task.id);
   }
   return out;
 }
@@ -1105,22 +1108,26 @@ async function tellLead(host: BatonHost, t: BatonTask, row: BatonRow, now: numbe
   return false;
 }
 
-/** What the Needs you item says: when the agent's last turn failed for a cause Vyre has words for, that cause and what to do; else that it stopped. */
-function stoppedWords(taskId: string, role: string): string {
+/** Why the agent stopped and what repairs it, when its last turn failed for a cause Vyre has words for; else nothing, for the title says that it stopped. */
+function stoppedWhy(taskId: string): string | undefined {
   const code = lastFailure.get(taskId);
   const why = code ? failureWhy(code) : undefined;
-  const who = role === "assigned" ? "The agent doing it" : `The ${role}`;
-  if (why && why.cause !== "other")
-    return `${who} could not work on it: ${why.what[0]!.toLowerCase()}${why.what.slice(1)}${why.fix ? ` ${why.fix} Then press` : " Press"} "Done, continue" to start it again.`;
-  return `The ${role === "assigned" ? "agent doing it" : role} stopped without passing the task on. Open the chat to see why, then press "Done, continue" to start it again.`;
+  return why && why.cause !== "other" ? [why.what, why.fix].filter(Boolean).join(" ") : undefined;
 }
 
-/** A person task in Needs you for work an agent stopped on. Its answer wakes the agent again, through the same path as any finished question. */
+/** The agent that stopped, by the name the reader of the card sees. A group that was offered the work, or an agent the reader may not see, has none. */
+async function stoppedName(host: BatonHost, row: BatonRow, reader: string | undefined): Promise<string> {
+  const [agentId, ...others] = row.woken;
+  if (!agentId || others.length > 0 || reader === undefined) return "An agent";
+  const got = (await host.call("agents.get", { agentId }, reader).catch(() => null)) as { agent?: { name?: string } } | null;
+  return got?.agent?.name || "An agent";
+}
+
+/** A person task in Needs you for work an agent stopped on. Start again wakes the agent, through the same path as any finished question; Leave it wakes nobody (onTaskEvent). */
 async function escalate(
   ctx: Pick<EngineCtx, "db">,
   host: BatonHost,
   task: BatonTask,
-  role: string,
   row: BatonRow,
 ): Promise<boolean> {
   let to: Who | undefined;
@@ -1143,12 +1150,17 @@ async function escalate(
       );
     return false;
   }
+  const why = stoppedWhy(task.id);
   const minutes = Math.max(nudgeMinutesOf(task), Math.round((clockOf(host) - (row.turnEndedAt ?? clockOf(host))) / MINUTE));
   try {
     await host.call("tasks.create", {
       kind: "unblock",
-      title: `An agent stopped on "${task.title}"`,
-      summary: stoppedWords(task.id, role),
+      title: `${await stoppedName(host, row, to.kind === "person" ? to.id : asker)} stopped before "${task.title}" was finished.`,
+      ...(why ? { summary: why } : {}),
+      actions: [
+        { key: "resolved", label: TERMS.startAgain.screen, note: "optional" },
+        { key: "cannot", label: TERMS.leave.screen, note: "optional" },
+      ],
       // the card opens this chat and says when it stopped, against the reader's own day
       notes: { ...(row.threadId ? { thread: row.threadId } : {}), "baton.stopped_at": String(row.turnEndedAt ?? clockOf(host)) },
       assigned: to,

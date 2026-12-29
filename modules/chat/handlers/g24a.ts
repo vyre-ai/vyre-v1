@@ -25,6 +25,7 @@ import { refuseUnseenAgents } from "../projections.ts";
 import type { ChatCtx, Mode, ThreadKind, ThreadRec } from "../projections.ts";
 import { isHostService } from "../../../lib/trust.ts";
 import { givenTo } from "./given.ts";
+import { plainWords } from "../../../lib/helper-result.ts";
 import { attachReach } from "./reach-attach.ts";
 import { canSpeak, channelManageDenied, isPrivateRoot, mayGovernChannel, leadRefusal, mayLetSelfIn, mustChooseLead, rootOf } from "./may-read.ts";
 import { floorOfPerson, readFloor } from "./floor.ts";
@@ -223,7 +224,7 @@ export async function list(ctx: ChatCtx, input: ListInput) {
   const shown = page.map((t) => listRow(ctx, t, asker, lines));
   // the newest line can name a task or a file the asker may not open: one check for the whole page
   for (const l of await attachReach(ctx, lines)) {
-    const line = l.body
+    const line = plainWords(l.body)
       .split("\n")
       .map((x) => x.trim())
       .find((x) => x !== "");

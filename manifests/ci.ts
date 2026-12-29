@@ -194,7 +194,7 @@ export default defineManifest({
           live: t.int({ minimum: 0 }),
           queued: t.int({ minimum: 0 }),
           appNeedsAccept: t.bool({
-            description: 'The GitHub App needs new permissions: show "Accept on GitHub" on the CI rows',
+            description: 'The GitHub App needs new permissions: show "Accept on GitHub" on the CI rows', // standard-ok: one-name, GitHub's own button, owner: core
           }),
           acceptUrl: t.nullable(t.str()),
           orgAcceptUrl: t.nullable(t.str()),

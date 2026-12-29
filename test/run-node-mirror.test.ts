@@ -196,7 +196,7 @@ test("a turn parked on an approval says what it asks, in words, with the task as
   assert.equal(n.status, "waiting");
   assert.deepEqual(JSON.parse(n.need_json), {
     requestId: "tsk_7",
-    what: "Mail send",
+    what: "Sending an email",
     why: "It needs your yes before it goes ahead.",
   });
   assert.equal(n.who_name, "Dex");

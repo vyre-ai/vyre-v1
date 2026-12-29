@@ -25,9 +25,9 @@ async function told(d: Daemon, token: string): Promise<{ title: string; state: s
   await d.hooks?.pump?.();
   return ((await ok(d, token, "tasks.list", { scope: "mine", limit: 200 })).tasks as { title: string; state: string }[]).filter((t) => /yours now/.test(t.title));
 }
-const until = async (what: string, is: () => boolean): Promise<void> => {
+const until = async (what: string, is: () => boolean | Promise<boolean>): Promise<void> => {
   for (let i = 0; i < 100; i++) {
-    if (is()) return;
+    if (await is()) return;
     await new Promise((r) => setTimeout(r, 100));
   }
   assert.fail(`never happened: ${what}`);
@@ -65,7 +65,9 @@ for (const [what, on] of [["pausing it", "INSERT"], ["giving it an owner", 'UPDA
       repaired(d);
       await until("handed on", () => row(d, id)[0] === to);
       assert.deepEqual(row(d, id), [to, "paused"]);
-      assert.equal((await told(d, d.token)).length, 1, "the owner is told");
+      // the task is made after the new owner is set, so it can come a moment later
+      await until("the owner is told", async () => (await told(d, d.token)).length > 0);
+      assert.equal((await told(d, d.token)).length, 1, "the owner is told once");
       await theirs(d, id);
     },
     { intervals: { fast: 3_600_000, slow: 300, encryption: 3_600_000, commands: 3_600_000, hooks: 3_600_000 } },

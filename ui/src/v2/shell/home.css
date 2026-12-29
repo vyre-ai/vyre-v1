@@ -147,3 +147,8 @@
 .v2-shell .x7-roomv .v2-room.tinted .rm-head::before{content:"";position:absolute;inset:0 0 0 -20px;z-index:-1;pointer-events:none;background:linear-gradient(color-mix(in srgb, var(--c) 15%, var(--main)) 30%, transparent)}
 .v2-shell .x7-steps{margin:8px 0 0;font-size:13.5px;line-height:1.55;color:var(--ink2);white-space:pre-line;overflow-wrap:anywhere}
 .v2-shell .x7-steps.f{margin-left:46px}
+/* The arrow before the first name shows when the pointer or the keyboard is on the path. A screen with no pointer keeps it. */
+@media (hover:hover){
+.v2-shell .x7-path>.x7-sep:first-child{opacity:0;transition:opacity .12s ease}
+.v2-shell .x7-path:is(:hover,:focus-within)>.x7-sep:first-child,.v2-shell .x7-path>.x7-sep:first-child[aria-expanded="true"]{opacity:1}
+}

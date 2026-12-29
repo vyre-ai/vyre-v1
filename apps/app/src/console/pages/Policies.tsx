@@ -470,7 +470,7 @@ function ProviderVaultOpen({ editing = false }: { editing?: boolean }): ReactEle
     <ObjectSection title="Members' AI sign-ins" testID="policy-provider-vault">
       <Row title="Open after Google or GitHub sign-in" note={value === "on" ? "On" : "Off"} />
       <Note>
-        On: a member who signs in with Google, Microsoft or GitHub can use their own Claude, ChatGPT or Grok here
+        On: a member who signs in with Google, Microsoft or GitHub can use their own Claude or ChatGPT here
         without typing their password. This server keeps their key sealed under its own secret, so whoever holds this
         server's disk, or that member's Google or GitHub account, could open it. Off: members type their password once
         per device.

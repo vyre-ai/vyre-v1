@@ -21,8 +21,8 @@ export interface TurnStep {
   cmd?: true;
 }
 
-const OUR_COMMAND = /(^|__)terminal_run$/;
-const FILE_TOOLS = /^(mcp__.+?__)?(Read|Edit|Write|MultiEdit|NotebookEdit|files_read|files_create|files_write)/i;
+const OUR_COMMAND = /^(mcp__vyre__|vyre\.)?terminal_run$/;
+const FILE_TOOLS = /^(mcp__vyre__|vyre\.)?(Read|Edit|Write|MultiEdit|NotebookEdit|files_read|files_create|files_write)/i;
 
 /** One step. `touched` is the live line's detail (or the kept file name), `ran` the counts of a test run. */
 export function turnStep(
@@ -37,8 +37,8 @@ export function turnStep(
     ...(s.at !== undefined ? { at: s.at } : {}),
     ...(s.ms !== undefined ? { ms: s.ms } : {}),
     say: over
-      ? doneWords(s.name, file || undefined, mayDetail ? s.ran : undefined)
-      : stepWords(s.name, file || undefined),
+      ? doneWords(s.name, file || undefined, mayDetail ? s.ran : undefined, mayDetail)
+      : stepWords(s.name, file || undefined, mayDetail),
     state: s.state,
     kind: "tool",
     ...(isHelperTool(s.name) ? { by: { name: "Helper" } } : {}),

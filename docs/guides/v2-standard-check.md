@@ -33,6 +33,11 @@ Only a comment on the same line, with a reason: `// standard-ok: <reason>` (in C
 | `labelled-icon-button` | A `<button` in a markup string whose content is only an `<svg` and which has no `aria-label` | Add `aria-label` and `title` |
 | `manifest-complete` | In `manifests/**`, an added `outward(` with no `gate`, a gate act of `none` with no `reason`, or a `write(` with no `idem` | Declare the gate act (or none with a reason) and the idempotency. The door's conformance tests (K6, K8) still run; this catches it at the edit |
 | `no-secret-in-log` | A log call or `new ...Error(` whose arguments name token, secret, password, apiKey, authorization, bearer, cookie, or a body variable | Log an id or a count, never the value |
+| `no-cut-before-hide` | A text shortened with `slice(0, n)` before `redact`, `scrub` or `mask` reads it, in one statement or through a variable just above | Take keys out first, then shorten: half a key is not recognised and stays readable |
+| `no-folder-left` | A test file that makes a temporary folder and never removes one | Remove it in `t.after` or `after()` |
+| `no-fixed-wait` | A test that waits a fixed number of milliseconds outside a loop | Ask again until it is true, or move the test clock. To show that nothing happens, waive it with that reason |
+| `all-line-breaks` | In the engine, hooks, memory, `agent/src` and `lib`: words made one line by replacing only `\n` or `\r` | Use `cutHidden()` from `lib/visible-text.ts` first, or name every line break |
+| `no-bare-number` | A test that says a number is not there by looking for its bare digits. A random id holds them now and then | Look for the whole number: `/\b4100\b/` |
 | `commit-message` | A commit since `v2` with a co-author line, a "generated with" line, the robot sign, an AI maker's address, or wording that says it was made, written or reviewed with, by or using an AI or a model. A provider's name alone ("the Anthropic adapter") is product vocabulary and passes | Reword it in plain words (`git commit --amend` on an unpushed commit) |
 
 ## Limits to know

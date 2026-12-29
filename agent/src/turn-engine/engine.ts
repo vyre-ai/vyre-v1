@@ -2197,13 +2197,13 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
               queue.touch(st.thread.id, item.qseq);
               if (ev.kind === "tool_call" || ev.kind === "tool_result") {
                 // an engine that runs its own tools: a step is on record when it begins and when it ends, so a turn cut off in between knows which one to look at (journal.ts)
-                const p = (ev.payload ?? {}) as { id?: unknown; name?: unknown; ok?: unknown; launched?: unknown; detail?: unknown; result?: unknown };
+                const p = (ev.payload ?? {}) as { id?: unknown; name?: unknown; ok?: unknown; launched?: unknown; detail?: unknown; result?: unknown; wrapped?: unknown };
                 const callId = typeof p.id === "string" ? p.id : `own:${turn.id}:${now()}`;
                 const name = typeof p.name === "string" ? p.name : "a tool";
                 const begun = ownOpen.get(callId);
                 const entry: JournalEntry | undefined =
                   ev.kind === "tool_call"
-                    ? { threadId: st.thread.id, turnId: turn.id, callId, name, input: null, safety: opts.toolSafety?.(name.replace(/^mcp__vyre__/, "")) ?? "unsafe", state: "started", own: true, at: now() }
+                    ? { threadId: st.thread.id, turnId: turn.id, callId, name, input: null, safety: p.wrapped === true ? "unsafe" : (opts.toolSafety?.(name.replace(/^mcp__vyre__/, "")) ?? "unsafe"), state: "started", own: true, at: now() }
                     : begun && { ...begun, state: p.ok === false ? "failed" : "done", summary: summaryOf(scrubInput(p.result ?? p.detail ?? "").value) || "finished", endedAt: now() };
                 if (ev.kind === "tool_call") ownOpen.set(callId, entry!);
                 else ownOpen.delete(callId);
@@ -2223,11 +2223,6 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
             case "usage":
               turn.tokensIn += ev.inputTokens;
               turn.tokensOut += ev.outputTokens;
-              try {
-                opts.onUsage?.(turn);
-              } catch {
-                /* metering the run tree never touches the turn */
-              }
               // the driver says which model ran: an agent that picked none runs on the engine's own default, and a turn moved to a Space account's model ran on that one. That is the turn's model, never "unknown"
               if (ev.model) turn.model = ev.model;
               if (ev.contextTokens !== undefined) info.contextTokens = ev.contextTokens;
@@ -2247,6 +2242,12 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
               if (ev.costUsd !== undefined) {
                 priced += 1;
                 info.costUsd = (info.costUsd ?? 0) + ev.costUsd;
+              }
+              try {
+                opts.onUsage?.(turn);
+              } catch (e) {
+                // counting never touches the turn
+                opts.log?.("what a turn used so far could not be passed on", { turnId: turn.id, error: e instanceof Error ? e.message : String(e) });
               }
               break;
             case "speed":
@@ -2470,6 +2471,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
     } // the new holder owns the row
     if (parked && !run.cancelled && !turn.error) {
       settleInfo(info, paying ?? null, usages, priced);
+      info.parkedAt = now();
       turn.state = "waiting";
       // written once: an answer that came while the session closed is on the row with its wake, and is kept (the wake runs next, from loop())
       if (!earlyWait || !waits.get(earlyWait)) putWait(parked);

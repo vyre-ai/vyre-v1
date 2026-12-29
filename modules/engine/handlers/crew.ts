@@ -1,5 +1,6 @@
 // The crew (DESIGN-crew.md, steps 1 and 2): a project's repository on this computer, and teammate jobs. A job is a teammate agent working in its own copy of that repository, on its own branch, in its own thread
 // under the lead's chat. Nothing new is made for it: the thread is a helper thread, the teammate is a project teammate, the work folder is the engine's per-thread folder with a clone in it (../crew-git.ts).
+import { MATE_ROLE } from "../../../lib/mate-role.ts";
 import { readsJob } from "./in-the-chat.ts";
 import { engineHost } from "../runtime.ts";
 import {
@@ -338,8 +339,7 @@ async function projectOfChat(ctx: EngineCtx, threadId: string): Promise<string |
   }
 }
 
-/** A teammate's role is read by whoever sees the agent, so it says nothing of the job it was made for. */
-export const MATE_ROLE = "Takes on jobs given to it in a chat.";
+export { MATE_ROLE };
 
 /**
  * A teammate nobody made first: an agent that belongs to this chat (or to the chat's project, when it is in one) and not to the Agents page. It is the asker's, so it holds what the asker holds.

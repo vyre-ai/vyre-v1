@@ -36,7 +36,7 @@ export interface StepDef {
 }
 
 const personal: StepDef[] = [
-  { key: "ai", title: "Connect your AI", card: "connect_ai", line: "Claude, ChatGPT, Grok" },
+  { key: "ai", title: "Connect your AI", card: "connect_ai", line: "Claude, ChatGPT or a key" },
   { key: "interview", title: "How you work", card: "interview", line: "Three quick ones" },
   { key: "sessions", title: "Bring your sessions", card: "import_sessions", line: "Claude Code and Codex" },
   { key: "folders", title: "Local folders", card: "local_folders", line: "Into Files" },
@@ -60,7 +60,7 @@ const team: StepDef[] = [
 
 const member: StepDef[] = [
   { key: "mine", title: "Your mail, calendar, files", card: "own_data", line: "Only yours" },
-  { key: "ai", title: "Your AI account", card: "connect_ai", line: "Claude, ChatGPT, Grok" },
+  { key: "ai", title: "Your AI account", card: "connect_ai", line: "Claude, ChatGPT or a key" },
   { key: "apps", title: "Apps", card: "apps", line: "Desktop, phone, Chrome" },
   { key: "interview", title: "How you work", card: "interview", line: "Three quick ones" },
   { key: "agents", title: "Meet the team's agents", card: "meet_agents", line: "Say hello" },

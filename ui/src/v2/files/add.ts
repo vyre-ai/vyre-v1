@@ -1,6 +1,8 @@
 // Putting a person's own files into one folder: small ones travel with the call, large ones go up first to a one-time address. Every file gets its own answer, so one refusal never hides the rest.
 import { newKey } from "../forum/outbox.ts";
 import type { SurfaceData } from "../surface.ts";
+import { why } from "../why.ts";
+import { toBase64 } from "../base64.ts";
 
 /** The store's limit for one file (files.upload_url). */
 export const MAX_FILE = 25 * 1024 * 1024;
@@ -13,14 +15,8 @@ export interface Added {
   failed: { name: string; why: string }[];
 }
 
-const base64 = (b: Uint8Array): string => {
-  let s = "";
-  for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
-  return btoa(s);
-};
-
 export async function content(data: SurfaceData, put: PutBlob | undefined, bytes: Uint8Array, mime: string): Promise<{ base64: string } | { blobId: string }> {
-  if (bytes.length <= INLINE) return { base64: base64(bytes) };
+  if (bytes.length <= INLINE) return { base64: toBase64(bytes) };
   if (!put) throw new Error("This file is too large to add here.");
   const slot = (await data.act("files.place.uploadUrl", { size: bytes.length, mime })) as { url: string; blobId: string };
   await put(slot.url, bytes);
@@ -32,7 +28,6 @@ const numbered = (name: string, n: number): string => {
   const dot = name.lastIndexOf(".");
   return dot > 0 ? `${name.slice(0, dot)} (${n})${name.slice(dot)}` : `${name} (${n})`;
 };
-const sentence = (e: unknown): string => (e as { sentence?: string }).sentence ?? (e instanceof Error ? e.message : "It did not go through.");
 const taken = (e: unknown): boolean => (e as { code?: string }).code === "validation.duplicate";
 
 async function one(data: SurfaceData, put: PutBlob | undefined, folderId: string, file: File): Promise<{ fileId: string; name: string }> {
@@ -58,7 +53,7 @@ export async function addFiles(data: SurfaceData, put: PutBlob | undefined, fold
     try {
       out.added.push(await one(data, put, folderId, file));
     } catch (e) {
-      out.failed.push({ name: file.name, why: sentence(e) });
+      out.failed.push({ name: file.name, why: why(e, "It did not go through.") });
     }
   }
   return out;

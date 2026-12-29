@@ -21,12 +21,17 @@ test("after a start an old teammate no longer says the job's words", { timeout: 
   let threadId: string;
   let asker: string;
   let file: string;
+  let rioId: string;
+  let birchId: string;
   try {
     agentId = (await ok(d, "agents.create", { name: "Mate", role: BRIEF, idempotencyKey: "omr-agent" })).agent.agentId;
     threadId = (await ok(d, "chat.start", { kind: "chat", agentIds: [agentId], idempotencyKey: "omr-chat" })).thread.threadId;
     const posted = await ok(d, "chat.post", { threadId, body: BRIEF, mentions: [], idempotencyKey: "omr-post" });
     asker = posted.message.author.id;
     await ok(d, "engine.crew.list", { threadId });
+    rioId = (await ok(d, "agents.create", { name: "Rio", role: "Looks after client websites.", threadId, idempotencyKey: "omr-rio" })).agent.agentId;
+    birchId = (await ok(d, "agents.create", { name: "Birch", role: "Old job words.", threadId, idempotencyKey: "omr-birch" })).agent.agentId;
+    assert.ok(!(await ok(d, "agents.list", {})).agents.some((a: { agentId: string }) => a.agentId === rioId), "hidden as the chat's helper");
     file = d.paths.modules;
   } finally {
     await d.stop();
@@ -35,6 +40,13 @@ test("after a start an old teammate no longer says the job's words", { timeout: 
   db.prepare(
     "INSERT INTO engine_crew_job (job_id, thread_id, lead_thread_id, project_id, agent_id, asker, title, branch, base_branch, repo_path, state, started_at) VALUES ('crw_old', ?, ?, '', ?, ?, 't', 'b', 'main', '/r', 'done', ?)",
   ).run(threadId, threadId, agentId, asker, Date.now());
+  // as beta 20 left it: made by the assistant, from that chat, before anything put such agents back
+  db.prepare("UPDATE agents_agent SET madeBy = 'agt_juno' WHERE id = ?").run(rioId);
+  db.prepare("UPDATE agents_agent SET madeBy = 'agt_juno' WHERE id = ?").run(birchId);
+  db.prepare(
+    "INSERT INTO engine_crew_job (job_id, thread_id, lead_thread_id, project_id, agent_id, asker, title, branch, base_branch, repo_path, state, started_at) VALUES ('crw_birch', 'thr_birchjob', ?, '', ?, ?, 't', 'b2', 'main', '/r', 'done', ?)",
+  ).run(threadId, birchId, asker, Date.now());
+  db.prepare("DELETE FROM agents_meta WHERE key = 'agents.asked_shown'").run();
   db.close();
 
   d = await boot(dir);
@@ -44,6 +56,11 @@ test("after a start an old teammate no longer says the job's words", { timeout: 
       return now === BRIEF ? null : now;
     }, 30_000);
     assert.equal(role, MATE_ROLE);
+    const listed = await waitFor(async () => {
+      const ids = (await ok(d, "agents.list", {})).agents.map((a: { agentId: string }) => a.agentId) as string[];
+      return ids.includes(rioId) ? ids : null;
+    }, 30_000);
+    assert.ok(!listed.includes(birchId), "a real helper stays with its chat");
   } finally {
     await d.stop();
   }

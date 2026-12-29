@@ -64,10 +64,13 @@ function unfence(s: string): string {
   return i === 0 ? s : out + s.slice(i);
 }
 
+/** An id as the server makes them. Agents write a link as [[words|id]], wiki pages as [[page|words]]: a person reads the words. */
+const ID = /^[a-z]{2,8}_[A-Za-z0-9-]{6,}$/;
+
 /** Markdown to readable plain text for search indexes, notifications and previews. */
 export function toPlain(md: string): string {
   return replaceMdLinks(unfence(frontmatter(md).body), (m) => m.text)
-    .replace(/\[\[([^\][|]{1,200})\|([^\][]{1,200})\]\]/g, "$2")
+    .replace(/\[\[([^\][|]{1,200})\|([^\][]{1,200})\]\]/g, (_, a: string, b: string) => (ID.test(b.trim()) ? a : b))
     .replace(/\[\[([^\][]{1,200})\]\]/g, "$1")
     .replace(/^\s{0,3}#{1,6}[ \t]+/gm, "")
     .replace(/^\s{0,3}>[ \t]?/gm, "")

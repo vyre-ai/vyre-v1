@@ -445,7 +445,7 @@ export const blockRegistry = [
       },
       {
         "key": "decline",
-        "label": "Deny",
+        "label": "Don't allow",
         "cap": "access.requests.decline",
         "input": {
           "requestId": "/requestId"
@@ -626,7 +626,7 @@ export const blockRegistry = [
       },
       {
         "key": "reject",
-        "label": "Deny",
+        "label": "Don't allow",
         "cap": "console.diff_reject",
         "input": {
           "diffId": "/diffId"
@@ -853,7 +853,7 @@ export const blockRegistry = [
     "actions": [
       {
         "key": "approve",
-        "label": "Allow",
+        "label": "Go ahead",
         "cap": "chat.approve_plan",
         "input": {
           "threadId": "/threadId",
@@ -862,7 +862,7 @@ export const blockRegistry = [
       },
       {
         "key": "reject",
-        "label": "Deny",
+        "label": "Change it",
         "cap": "chat.plan.reject",
         "input": {
           "threadId": "/threadId",

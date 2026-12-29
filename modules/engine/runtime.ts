@@ -30,6 +30,7 @@ import type {
 import { open } from "./handlers/control.ts";
 import { PROVIDER_DEFAULT_WORDS } from "./handlers/extra/config.ts";
 import { noteSpeed } from "./handlers/figures.ts";
+import { noteUse } from "./handlers/work-clock.ts";
 import { BRIDGE_PREFIX, bindBridge, createBridge } from "./handlers/bridge.ts";
 import { shellReachesInternet } from "./shell-internet.ts";
 import { screenAnswer, settleAnswer } from "./answer-audience.ts";
@@ -1521,7 +1522,10 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
       ...(ctx.db.batch ? { atomic: ctx.db.batch } : {}),
       waits: sqlWaits(ctx.db),
       journal: sqlJournal(ctx.db, now),
-      onUsage: (turn) => void mirror.usage(turn),
+      onUsage: (turn) => {
+        noteUse(ctx.db, turn.id, { tokensIn: turn.tokensIn, tokensOut: turn.tokensOut, ...(turn.info?.cacheReadTokens === undefined ? {} : { cachedIn: turn.info.cacheReadTokens }) });
+        void mirror.usage(turn);
+      },
       // what other nodes of this work told this turn (runs.message.take): handed over at the next step boundary
       takeNotes: async (c) => {
         const id = mirror.nodeFor(c.turnId);

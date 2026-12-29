@@ -404,16 +404,24 @@ export function CardDone({
   text,
   glyph,
   testID,
+  open,
 }: {
   ok?: boolean;
   text: string;
   glyph?: ReactNode;
   testID?: string;
+  /** What the answer made, when there is a place to go: "Open Rio". */
+  open?: { label: string; onPress: () => void; testID?: string };
 }): ReactElement {
   return (
-    <View testID={testID} style={s.done} accessibilityRole="text">
+    <View testID={testID} style={s.done} {...(open ? {} : { accessibilityRole: "text" as const })}>
       {glyph ? <View>{glyph}</View> : null}
       <Text style={[s.doneText, ok ? null : { color: "var(--ink-4)" }]}>{text}</Text>
+      {open ? (
+        <Pressable testID={open.testID} accessibilityRole="button" onPress={open.onPress} hitSlop={8}>
+          <Text style={s.doneOpen}>{open.label}</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -525,5 +533,6 @@ export const s = StyleSheet.create({
   } as object,
   done: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 6 },
   doneText: { fontSize: 12.5, color: "var(--ink-3)" as string },
+  doneOpen: { fontSize: 12.5, fontWeight: "600", color: "var(--ink)" as string, textDecorationLine: "underline" },
   deny: { gap: 8 },
 });

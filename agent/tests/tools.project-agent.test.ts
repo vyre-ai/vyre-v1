@@ -11,8 +11,8 @@ const fields = (name: string, cap: string): string[] => {
   return Object.keys((modelSchema(tool.inputSchema, cap).schema as { properties: Record<string, unknown> }).properties);
 };
 
-test("a model makes an agent for a project in the one way that also puts it in", () => {
+test("a model makes an agent for a project in the one way that also puts it in, and can not tie one to a chat", () => {
   assert.ok(!fields("agents_create", "agents.create").includes("projectId"));
-  assert.ok(fields("agents_create", "agents.create").includes("threadId"), "a helper for a chat is still made here");
+  assert.ok(!fields("agents_create", "agents.create").includes("threadId"), "a chat on it would make the person's agent that chat's hidden helper");
   assert.ok(fields("projects_teammates_create", "projects.teammates.create").includes("projectId"));
 });

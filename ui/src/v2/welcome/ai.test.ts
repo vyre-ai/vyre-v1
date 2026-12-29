@@ -49,9 +49,9 @@ test("the assistant is asleep, and the four choices show at once with what was f
   const f = frame({ answers: { "providers.local_signins": () => ({ claudeCode: true, codex: false }) } });
   assert.equal(f.seen.head, "Juno is asleep. It needs an AI to think with.");
   assert.deepEqual(f.seen.who, ["resting"]);
-  assert.equal(words(f.floor), "Claude Sign in ChatGPT Sign in Grok Sign in Your key Paste it");
+  assert.equal(words(f.floor), "Claude Sign in ChatGPT Sign in Your key Paste it");
   await flush();
-  assert.equal(words(f.floor), "Claude On this computer ChatGPT Sign in Grok Sign in Your key Paste it");
+  assert.equal(words(f.floor), "Claude On this computer ChatGPT Sign in Your key Paste it");
   assert.equal(words(f.under), "You already pay for one. It works here too. Later");
 });
 
@@ -160,15 +160,15 @@ test("ChatGPT shows its code and finds out by asking every few seconds, through 
 
 test("a refusal stops the asking, and so do 15 minutes", async () => {
   {
-    const f = frame({ answers: { "providers.subscription_start": started({ needsCode: false }), "providers.subscription_complete": () => refuse("provider.refused", "Grok said no.") } });
-    await choose(f, "grok");
-    assert.equal(words(f.under), "1 Open Grok 2 Press Allow there Back");
+    const f = frame({ answers: { "providers.subscription_start": started({ needsCode: false }), "providers.subscription_complete": () => refuse("provider.refused", "ChatGPT said no.") } });
+    await choose(f, "gpt");
+    assert.equal(words(f.under), "1 Open ChatGPT Back");
     await tick();
     await tick();
     assert.equal(f.sent("subscription_complete").length, 1);
-    assert.ok(words(f.under).includes("Grok said no."));
+    assert.ok(words(f.under).includes("ChatGPT said no."));
     f.answers["providers.subscription_complete"] = () => ({ waiting: true });
-    await choose(f, "grok");
+    await choose(f, "gpt");
     await tick(15 * 60_000);
     assert.ok(words(f.under).includes("The sign-in took too long."));
     const n = f.sent("subscription_complete").length;
@@ -346,13 +346,12 @@ test("a code the provider could not be asked about stays in the same sign-in, an
   assert.equal(f.seen.done.length, 1);
 });
 
-test("where the Grok tool is missing, Grok is a key to paste and no sign-in is started", async () => {
-  const f = frame({ place: "my server", answers: { "providers.local_signins": () => ({ claudeCode: false, codex: false, grokSignIn: false }) } });
+test("only Claude, ChatGPT and a key stand on the line: no other company is put forward", async () => {
+  const f = frame({ place: "my server", answers: { "providers.local_signins": () => ({ claudeCode: false, codex: false, grokSignIn: true }) } });
   await flush();
-  assert.equal(words(f.floor), "Claude Sign in ChatGPT Sign in Grok Paste it Your key Paste it");
-  await choose(f, "grok");
-  assert.match(String(f.under.innerHTML), /placeholder="Paste your Grok key"/);
-  assert.equal(f.sent("subscription_start").length, 0);
+  assert.equal(words(f.floor), "Claude Sign in ChatGPT Sign in Your key Paste it");
+  await choose(f, "key");
+  assert.match(String(f.under.innerHTML), /placeholder="Paste a key from any provider"/);
 });
 
 test("the page names the computer the person is really on, and only a Mac is told about Always Allow", async () => {

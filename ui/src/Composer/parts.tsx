@@ -87,8 +87,6 @@ const PROVIDER_BRAND: Record<string, string> = {
   openai: "openai",
   codex: "openai",
   chatgpt: "openai",
-  grok: "grok",
-  xai: "grok",
   google: "googlegemini",
   gemini: "googlegemini",
   openrouter: "openrouter",

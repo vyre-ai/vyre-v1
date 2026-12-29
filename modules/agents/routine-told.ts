@@ -7,6 +7,7 @@
 import { failureClause } from "../../lib/words/failure.ts";
 import { nextRun } from "./projections.ts";
 import type { AgentsCtx, Db } from "./projections.ts";
+import { TERMS } from "../../lib/words/terms.ts";
 
 type Row = Record<string, unknown>;
 const ready = new WeakSet<object>();
@@ -63,7 +64,7 @@ export async function tellPaused(
       why: "A routine that fails three times in a row stops, so it does not keep failing.",
       assigned: { kind: "person", id: p.ownerId },
       source: { kind: "manual", id: p.routineId },
-      actions: [{ key: "cannot", label: "Dismiss", note: "optional" }],
+      actions: [{ key: "cannot", label: TERMS.later.screen, note: "optional" }],
       idempotencyKey: `routine-paused:${p.routineId}:${p.at}`,
     })) as { task?: { id?: string } } | undefined;
     const taskId = made?.task?.id;

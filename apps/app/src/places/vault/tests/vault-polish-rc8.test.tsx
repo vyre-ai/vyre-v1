@@ -153,7 +153,7 @@ test("empty lists have their own words and one action", () => {
     },
   };
   const out = clean(renderToStaticMarkup(<Vault data={none as never} initial={{ kind: "providers" }} />));
-  for (const word of ["Connect Claude", "Connect ChatGPT", "Connect Grok", "Use an API key"])
+  for (const word of ["Connect Claude", "Connect ChatGPT", "Use an API key"])
     assert.ok(has(out, word), `providers: ${word} right in the section`);
   assert.ok(!has(out, "Your vault is empty"), "the AI providers section never says the Vault is empty");
   assert.ok(!has(empty({ kind: "keys" }), "No keys yet"), "a section with items draws the items");

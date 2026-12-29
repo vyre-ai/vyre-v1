@@ -205,3 +205,14 @@ test("what a person writes for one agent is not put into another agent's work", 
   assert.deepEqual(you("agt_nova"), ["Nova, use blue"]);
   assert.deepEqual(you("agt_dex"), ["Go on"]);
 });
+
+test("the message the answer is for is not said again in its work; one sent while it works is", () => {
+  let now: LiveNow | null = null;
+  const live = createLive(() => "Dex", (l) => (now = l), () => Promise.resolve(), () => 0, (id) => (id === "u" ? "You" : ""));
+  live.saved([]);
+  live.frame({ type: "start", turnId: "t", agentId: "agt_dex", began: 100 }, "th");
+  live.saved([{ id: "m1", by: "u", text: "Go through my email", ts: 99 }, { id: "m2", by: "u", text: "Only this week", ts: 150 }]);
+  live.frame({ type: "delta", turnId: "t", text: "On it" }, "th");
+  const flow = (now as unknown as LiveNow).flow ?? [];
+  assert.deepEqual(flow.filter((e) => e.k === "you").map((e) => (e as { text: string }).text), ["Only this week"]);
+});

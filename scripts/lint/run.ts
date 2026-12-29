@@ -1,4 +1,4 @@
-// Runs the six ARCHITECTURE-V1 10.1 lints on the changed file set. Budget: 10 s total.
+// Runs the ARCHITECTURE-V1 10.1 lints and one-name on the changed file set. Budget: 10 s total.
 //   node scripts/lint/run.ts [--base <ref>] [--files a b]
 
 import fs from "node:fs";
@@ -13,6 +13,7 @@ import { appliesTextInputKeys, checkTextInputKeys } from "./textinput-keys.ts";
 import { appliesListSections, checkListSections } from "./list-sections.ts";
 import { appliesNoContentInLogs, checkNoContentInLogs } from "./no-content-in-logs.ts";
 import { appliesNoEmDashOrSectionSign, checkNoEmDashOrSectionSign } from "./no-em-dash-or-section-sign.ts";
+import { appliesOneName, checkNewNames } from "./one-name.ts";
 
 export const BUDGET_MS = 10_000;
 
@@ -32,6 +33,7 @@ export const rules: Rule[] = [
   { id: "list-sections", applies: appliesListSections, check: checkListSections },
   { id: "no-content-in-logs", applies: appliesNoContentInLogs, check: checkNoContentInLogs },
   { id: "no-em-dash-or-section-sign", applies: appliesNoEmDashOrSectionSign, check: checkNoEmDashOrSectionSign },
+  { id: "one-name", applies: appliesOneName, check: checkNewNames },
 ];
 
 /** Rules run only on `changed`. Files absent from that list are ignored. */

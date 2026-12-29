@@ -108,7 +108,7 @@ test("the one who asked is gone mid-answer: the chat says so once, and the answe
       await okAs(d, back ? person : "usr_olivia", "chat.post", { threadId, body: "@Pip Hi again", mentions: [{ kind: "agent", id: pip.id }] });
       await waitFor(async () => ((await chat(threadId)).some((m) => m.body === "Hello.") ? true : null), 40_000, () => `${how}\n${hostLog(d)}`);
       const all = await chat(threadId);
-      assert.equal(all.some((m) => JSON.stringify(m).includes("4471")), false, `${how}: the answer is nowhere in the chat`);
+      assert.equal(all.some((m) => /\b4471\b/.test(JSON.stringify(m))), false, `${how}: the answer is nowhere in the chat`);
       assert.equal(all.filter((m) => m.body === LINE).length, 1, `${how}: said once`);
     }
   } finally {

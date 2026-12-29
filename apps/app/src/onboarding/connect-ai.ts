@@ -15,13 +15,12 @@ export interface AiOption {
 export const SUBSCRIPTIONS: readonly AiOption[] = [
   { key: "claude-code", label: "Claude", help: "Your Claude subscription" },
   { key: "codex", label: "ChatGPT", help: "Your ChatGPT subscription through Codex" },
-  { key: "grok", label: "Grok", help: "Your Grok subscription" },
 ];
 /** Paste an API key. */
 export const API_KEYS: readonly AiOption[] = [
   { key: "anthropic", label: "Anthropic", help: "Claude API key" },
   { key: "openai", label: "OpenAI", help: "OpenAI API key" },
-  { key: "xai", label: "xAI", help: "Grok API key" },
+  { key: "xai", label: "xAI", help: "xAI API key" },
   { key: "openrouter", label: "OpenRouter", help: "One key, many models" },
   { key: "opencode-go", label: "OpenCode Go", help: "One key, open models" },
 ];
@@ -35,7 +34,7 @@ export async function startSubscription(
   idempotencyKey: string,
   home: AiHome = "here",
 ): Promise<SignInFlow> {
-  if (!SUBSCRIPTIONS.some((o) => o.key === providerKey)) throw new Error("Choose Claude, ChatGPT or Grok.");
+  if (!SUBSCRIPTIONS.some((o) => o.key === providerKey)) throw new Error("Choose Claude or ChatGPT.");
   return startFlow(call, providerKey, idempotencyKey, home);
 }
 

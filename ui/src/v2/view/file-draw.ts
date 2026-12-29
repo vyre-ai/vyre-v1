@@ -2,7 +2,6 @@
 import { actsHtml } from "./file-name.ts";
 import { moveChoices } from "./file-move.ts";
 import { mdHtml } from "../md.ts";
-import { castName } from '../cast.ts';
 import { agentName, esc as E, face, mmss, money, scanFaces, setMarkup, w } from "./dom.ts";
 import { changes, textOf, workLine } from "./file-work.ts";
 import { otherHtml } from "./file-other.ts";

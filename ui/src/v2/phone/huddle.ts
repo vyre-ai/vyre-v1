@@ -35,5 +35,5 @@ export function viewHuddle(h: Huddle, u: HuddleUi): string {
 }
 
 export function viewRing(r: Ring): string {
-  return `<div class="sc"><div class="rg"><div class="rg-t"><span>${CastName("northwind")}</span><b>${E(r.project.n)}</b><em>${E(r.line)}</em></div><div class="rg-f">${r.people.map((k) => `<span data-k="${E(k)}"><span class="rg-ph">${who(k, 76)}</span>${E(nameOf(k))}</span>`).join('')}</div><div class="rg-a">${r.agenda.map((t, i) => `<p><span>${i + 1}</span>${E(t)}</p>`).join('')}</div><div class="rg-b"><button class="no" data-a="ringno"><i>${I.x}</i>Decline</button><button class="yes" data-a="ringyes"><i>${I.mic}</i>Answer</button></div></div></div>`;
+  return `<div class="sc"><div class="rg"><div class="rg-t"><span>${CastName("northwind")}</span><b>${E(r.project.n)}</b><em>${E(r.line)}</em></div><div class="rg-f">${r.people.map((k) => `<span data-k="${E(k)}"><span class="rg-ph">${who(k, 76)}</span>${E(nameOf(k))}</span>`).join('')}</div><div class="rg-a">${r.agenda.map((t, i) => `<p><span>${i + 1}</span>${E(t)}</p>`).join('')}</div><div class="rg-b"><button class="no" data-a="ringno"><i>${I.x}</i>Decline</button><button class="yes" data-a="ringyes"><i>${I.mic}</i>Answer</button></div></div></div>`; // standard-ok: one-name, a ringing call is answered or declined, owner: screens
 }

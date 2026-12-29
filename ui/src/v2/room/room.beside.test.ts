@@ -31,7 +31,7 @@ test('finished work is called All done, on the yes of the server', async () => {
 test('work that is not finished says what is missing and never All done', async () => {
   const { said } = await open(read({ missing: [{ kind: 'stopped', text: 'Otto' }, { kind: 'step', text: 'Check the prices' }] }));
   assert.doesNotMatch(said(), /All done/);
-  assert.match(said(), /Not done: Otto was stopped; a step is not finished: Check the prices\./);
+  assert.match(said(), /Still to doOtto was stoppedCheck the prices/);
   assert.equal(said().split('Otto was stopped').length, 2, 'said once');
 });
 

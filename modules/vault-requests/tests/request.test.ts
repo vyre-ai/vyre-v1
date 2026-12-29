@@ -88,7 +88,7 @@ test("a request goes to the folder's managers as one card each, holds names and 
   assert.deepEqual(t["source"], { kind: "manual", id: r.id });
   assert.deepEqual(
     t["actions"],
-    [{ key: "cannot", label: "Deny", note: "optional" }],
+    [{ key: "cannot", label: "Don't allow", note: "optional" }],
     "no bare resolve: a key request closes only through fulfil or decline",
   );
   const block = (t["blocks"] as { type: string; data: Record<string, unknown> }[])[0]!;

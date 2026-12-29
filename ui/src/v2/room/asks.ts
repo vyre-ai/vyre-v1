@@ -1,4 +1,5 @@
 // The requests a chat is parked on: the words of each card, and whether it still asks. The message keeps its waiting mark after the request is decided, so only the request says it is over.
+import { createCommands } from "./command.ts";
 import { loadHold, yoursOf } from "./hold.ts";
 import type { HoldView, HoldWords } from "./hold.ts";
 import type { RawHold, ThreadView } from "./queries.ts";
@@ -10,6 +11,8 @@ import { createConnects } from "./connect.ts";
 import { createNeeds } from "./needs.ts";
 import { createSignins } from "./signin.ts";
 import { createTalkKeys } from "./talk-key.ts";
+import { createInstalls } from "./install.ts";
+import { folderAsk, pressFolder } from "./folder.ts";
 
 export interface Asks {
   read(v: Pick<ThreadView, "messages"> | null): void;
@@ -31,6 +34,9 @@ export function createAsks(ctx: SurfaceCtx, state: CardState, agentName: (id: st
   const load = new Map<string, () => Promise<void>>();
   const latest = new Map<string, number>();
   const busy = new Set<string>();
+  const commands = createCommands(ctx, state, repaint, alive);
+  const installs = createInstalls(ctx, state, repaint, alive);
+  if (ctx.folders) state.folders = { computer: ctx.folders.computer };
   const needs = createNeeds(ctx, state, agentName, repaint, alive);
   const connects = createConnects(ctx, state, (id) => state.people.get(id)?.name ?? "somebody", repaint, alive);
   const access = createAccess(ctx, state, repaint, alive);
@@ -63,7 +69,9 @@ export function createAsks(ctx: SurfaceCtx, state: CardState, agentName: (id: st
     read(v) {
       for (const m of v?.messages ?? []) {
         if (m.k === "ask" || m.k === "line") signins.read(m);
-        if (m.k !== "ask" || !m.task || following.has(m.task)) continue;
+        if (m.k === "ask") commands.read(m);
+        if (m.k === "ask" && m.install) installs.read(m);
+        if (m.k !== "ask" || !m.task || m.install || following.has(m.task)) continue;
         if (m.need || m.connect || m.access || m.voice) {
           (m.need ? needs : m.connect ? connects : m.voice ? voices : access).read(m);
           continue;
@@ -119,6 +127,8 @@ export function createAsks(ctx: SurfaceCtx, state: CardState, agentName: (id: st
       if (ask.voice) return once(id, () => voices.give(ask));
       if (ask.need || ask.connect) return once(id, () => (ask.need ? needs : connects).pick(ask, key));
       if (!q || busy.has(id)) return null;
+      if (q.command) return commands.press(thread, ask, key);
+      if (ctx.folders && key !== undefined && folderAsk(q)) return once(id, async () => (await pressFolder(ctx, thread, ask, key), null));
       if (key !== undefined && q.mode === "multi") {
         const now = state.picked?.[id] ?? [];
         (state.picked ??= {})[id] = now.includes(key) ? now.filter((k) => k !== key) : [...now, key];
@@ -139,6 +149,7 @@ export function createAsks(ctx: SurfaceCtx, state: CardState, agentName: (id: st
     async answer(thread, ask, yes) {
       const { id, task } = ask;
       if (ask.voice) return once(id, () => voices.give(ask));
+      if (ask.install) return once(id, () => installs.press(ask, yes));
       if (ask.need || ask.connect || ask.access) return once(id, () => (ask.need ? needs : ask.connect ? connects : access).answer(ask, yes));
       // one answer at a time: a second press while the first is away does nothing
       if (busy.has(id)) return null;

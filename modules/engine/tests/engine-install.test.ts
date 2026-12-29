@@ -108,7 +108,7 @@ test("the pins: Claude Code, Codex and Grok at one version each, the versions th
   assert.deepEqual(Object.keys(ENGINE_PINS), ["claude", "codex", "grok"]);
   assert.equal(ENGINE_PINS.claude.version, "2.1.358", "the version images/vyred pinned before");
   assert.equal(ENGINE_PINS.codex.version, "0.180.0", "the version images/vyred pinned before");
-  assert.equal(ENGINE_PINS.grok.version, "1.0.116", "the Grok Build the driver's flags were checked against");
+  assert.equal(ENGINE_PINS.grok.version, "1.0.121", "the Grok Build the driver's flags were checked against");
   for (const pin of Object.values(ENGINE_PINS)) {
     for (const p of PLATFORMS) {
       const b = pin.builds[p];
@@ -167,7 +167,7 @@ test("the engines folder: on a Mac under the desktop app's folder in Application
   assert.equal(enginePlatform("linux", "ia32", false), null);
   assert.equal(ownedProgram("/e", "codex"), "/e/codex/0.180.0/codex");
   assert.equal(ownedProgram("/e", "node"), null, "only the pinned engines");
-  assert.deepEqual(ownedProgramDirs("/e"), ["/e/claude/2.1.358", "/e/codex/0.180.0", "/e/grok/1.0.116"]);
+  assert.deepEqual(ownedProgramDirs("/e"), ["/e/claude/2.1.358", "/e/codex/0.180.0", "/e/grok/1.0.121"]);
 });
 
 test("an install downloads from the vendor (following its redirect), checks the file and the program against the pins, and renames the folder into place executable", async () => {
@@ -373,7 +373,7 @@ test("the installer: one install per program however many ask, its progress, a f
       if (fail) throw new EngineInstallError("offline", "the vendor could not be reached");
       const at = path.join(o.root, program, ENGINE_PINS.codex.version, program);
       fs.mkdirSync(path.dirname(at), { recursive: true });
-      fs.writeFileSync(at, "#!/bin/sh\n", { mode: 0o755 });
+      for (const f of [at, path.join(path.dirname(at), "codex-code-mode-host")]) fs.writeFileSync(f, "#!/bin/sh\n", { mode: 0o755 });
       return at;
     },
   });
@@ -451,20 +451,20 @@ test("lookup order: a person's own install first, then Vyre's engines folder; a 
     };
   };
   assert.equal(
-    findProgram("grok", linux(["/usr/local/bin/grok", `${lin}/grok/1.0.116/grok`])),
+    findProgram("grok", linux(["/usr/local/bin/grok", `${lin}/grok/1.0.121/grok`])),
     "/usr/local/bin/grok",
     "the image's baked copy wins on a server",
   );
   assert.equal(
-    findProgram("grok", linux([`${lin}/grok/1.0.116/grok`])),
-    `${lin}/grok/1.0.116/grok`,
+    findProgram("grok", linux([`${lin}/grok/1.0.121/grok`])),
+    `${lin}/grok/1.0.121/grok`,
     "a server whose image lacks Grok runs the one Vyre installed",
   );
 });
 
 test("an engine Vyre installed is started by its full path (a sandbox's PATH never holds the engines folder); a person's own is started by name as before", () => {
   const root = tmp();
-  const at = path.join(root, "grok", "1.0.116", "grok");
+  const at = path.join(root, "grok", "1.0.121", "grok");
   fs.mkdirSync(path.dirname(at), { recursive: true });
   fs.writeFileSync(at, "#!/bin/sh\n", { mode: 0o755 });
   const empty = tmp();
@@ -483,4 +483,131 @@ test("an engine Vyre installed is started by its full path (a sandbox's PATH nev
     ["node", "x.js"],
     "only the CLI engines",
   );
+});
+
+/** A Codex pin as the real ones are: the program and its helper. */
+function twoFilePin(platform: EnginePlatform = "linux-x64") {
+  const f = fakePin();
+  const bin = Buffer.from("#!/bin/sh\necho helper\n");
+  const packed = zstd(bin);
+  const main = f.pins["codex"]!.builds["linux-x64"]!;
+  const helper = {
+    program: "codex-code-mode-host",
+    url: main.url.replace("/codex-x86", "/codex-code-mode-host-x86"),
+    size: packed.length,
+    sha256: sha(packed),
+    binarySize: bin.length,
+    binarySha256: sha(bin),
+  };
+  const pins: Record<string, EnginePin> = { codex: { ...f.pins["codex"]!, builds: { [platform]: { ...main, helper } } } };
+  return { pins, main, helper, table: { [main.url]: f.packed, [helper.url]: packed }, bin, size: main.size + helper.size };
+}
+const both = ["codex", "codex/0.180.0", "codex/0.180.0/codex", "codex/0.180.0/codex-code-mode-host"];
+
+test("the pins never hold a Codex without its helper, from the same release, each with its own checks", () => {
+  for (const p of PLATFORMS) {
+    const b = ENGINE_PINS.codex.builds[p]!;
+    const h = b.helper;
+    assert.ok(h, `${p} has the helper`);
+    assert.equal(h.program, "codex-code-mode-host");
+    assert.equal(h.url, b.url.replace("/codex-", "/codex-code-mode-host-"), "same release, same computer");
+    assert.ok(h.size > 10_000_000 && h.size < h.binarySize && h.binarySize < 100_000_000, p);
+    for (const x of [h.sha256, h.binarySha256]) assert.match(x, /^[0-9a-f]{64}$/);
+    assert.equal(new Set([b.sha256, b.binarySha256, h.sha256, h.binarySha256]).size, 4, "four different files");
+  }
+});
+
+test("Codex and its helper are one install: both are there, or neither", async () => {
+  const f = twoFilePin();
+  const root = tmp();
+  const seen: Array<[number, number]> = [];
+  await installEngine("codex", { root, platform: "linux-x64", pins: f.pins, fetch: fakeFetch(f.table).fetch, onProgress: (d, t) => seen.push([d, t]) });
+  assert.deepEqual(tree(root), both);
+  assert.equal(fs.statSync(path.join(root, both[3]!)).mode & 0o111, 0o111);
+  assert.deepEqual(seen.at(-1), [f.size, f.size], "the progress counts both files");
+  for (const [what, bad] of [
+    ["gone", { status: 404 }],
+    ["cut", { cut: Buffer.from("x") }],
+    ["another file", zstd(Buffer.from("#!/bin/sh\necho owned!\n"))],
+  ] as const) {
+    const at = tmp();
+    await assert.rejects(
+      installEngine("codex", { root: at, platform: "linux-x64", pins: f.pins, fetch: fakeFetch({ ...f.table, [f.helper.url]: bad }).fetch }),
+      EngineInstallError,
+      what,
+    );
+    assert.deepEqual(tree(at), ["codex"], `helper ${what}: no Codex either`);
+  }
+});
+
+test("an older Vyre that finishes the same install first, without the helper: its program stays and gets the helper", async () => {
+  const f = twoFilePin();
+  const root = tmp();
+  const at = path.join(root, "codex", "0.180.0", "codex");
+  const net = fakeFetch(f.table);
+  const fetchFn = (async (...a: Parameters<typeof fetch>) => {
+    if (!fs.existsSync(at)) {
+      fs.mkdirSync(path.dirname(at), { recursive: true });
+      fs.writeFileSync(at, "the older one's", { mode: 0o755 });
+    }
+    return net.fetch(...a);
+  }) as typeof fetch;
+  assert.equal(await installEngine("codex", { root, platform: "linux-x64", pins: f.pins, fetch: fetchFn }), at);
+  assert.deepEqual(tree(root), both);
+  assert.equal(fs.readFileSync(at, "utf8"), "the older one's");
+});
+
+test("a computer that has only Codex gets the helper at the next start, alone, and Codex is not touched", async () => {
+  const f = twoFilePin();
+  const root = tmp();
+  const at = path.join(root, "codex", "0.180.0", "codex");
+  fs.mkdirSync(path.dirname(at), { recursive: true });
+  fs.writeFileSync(at, "the old one", { mode: 0o755 });
+  const was = fs.statSync(at).ino;
+  const none = createEngineInstaller({ root, platform: "linux-x64", pins: f.pins, fetch: fakeFetch({}).fetch });
+  assert.equal(none.installed("codex"), null, "half an install is none");
+  none.complete();
+  await assert.rejects(none.ensure("codex"));
+  assert.deepEqual(tree(root), both.slice(0, 3), "a failed try leaves what was there");
+  const net = fakeFetch(f.table);
+  const installer = createEngineInstaller({ root, platform: "linux-x64", pins: f.pins, fetch: net.fetch });
+  installer.complete();
+  assert.equal(await installer.ensure("codex"), at);
+  assert.deepEqual(net.asked, [f.helper.url]);
+  assert.deepEqual(tree(root), both);
+  assert.equal(fs.statSync(at).ino, was);
+  assert.equal(installer.installed("codex"), at);
+  installer.complete();
+  assert.equal(net.asked.length, 1, "nothing more to fetch");
+  const empty = tmp();
+  const idle = fakeFetch(f.table);
+  createEngineInstaller({ root: empty, platform: "linux-x64", pins: f.pins, fetch: idle.fetch }).complete();
+  assert.deepEqual([idle.asked, tree(empty)], [[], []], "a computer without Codex downloads nothing at a start");
+});
+
+test("a person's own Codex without its helper is passed over for Vyre's; npm's script and a link to a whole one are kept", () => {
+  const dir = fs.realpathSync(tmp());
+  const put = (p: string, text = "\x7fELF program"): string => {
+    fs.mkdirSync(path.dirname(path.join(dir, p)), { recursive: true });
+    fs.writeFileSync(path.join(dir, p), text, { mode: 0o755 });
+    return path.join(dir, p);
+  };
+  const own = path.relative(dir, ownedProgram(path.join(dir, "engines"), "codex", "linux")!);
+  const look = (bin: string): string | null =>
+    findProgram("codex", { platform: "linux", env: { PATH: path.join(dir, bin), HOME: dir }, enginesRoot: path.join(dir, "engines") });
+  put("bare/codex");
+  assert.equal(look("bare"), null, "nothing that works, so Vyre installs its own");
+  put(own);
+  assert.equal(look("bare"), null, "Vyre's older copy without the helper does not count either");
+  put(path.join(path.dirname(own), "codex-code-mode-host"));
+  assert.equal(look("bare"), path.join(dir, own));
+  const npm = put("npm/codex", "#!/usr/bin/env node\n");
+  assert.equal(look("npm"), npm);
+  put("cask/bin/codex");
+  put("cask/bin/codex-code-mode-host");
+  fs.mkdirSync(path.join(dir, "brew"));
+  fs.symlinkSync(path.join(dir, "cask/bin/codex"), path.join(dir, "brew/codex"));
+  assert.equal(look("brew"), path.join(dir, "brew/codex"));
+  put("claude-only/claude");
+  assert.equal(findProgram("claude", { platform: "linux", env: { PATH: path.join(dir, "claude-only"), HOME: dir }, enginesRoot: null }), path.join(dir, "claude-only/claude"));
 });

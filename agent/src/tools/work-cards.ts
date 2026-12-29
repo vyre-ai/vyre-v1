@@ -4,6 +4,7 @@
 
 import { holdShort, holdTitle } from "../../../lib/hold-words.ts";
 import { tableNames } from "../../../lib/table-words.ts";
+import { refusal } from "../../../lib/words/terms.ts";
 /** The link_card block fields a work card fills (the agent layer cannot import ui; the shape is the link_card block's). */
 export interface WorkCard {
   icon: string;
@@ -77,6 +78,13 @@ export function workCardOf(cap: string, input: unknown, output: unknown): WorkCa
             target: { type: "record", id },
             via: s(r["type"]) || s(i["type"]),
           }
+        : null;
+    }
+    case "agents.create": {
+      const a = rec(o["agent"]);
+      const id = s(a["agentId"]);
+      return id
+        ? { key: `agent:${id}`, icon: "agent", lead: "Agent", title: clip(first(a["name"], i["name"], "An agent")), target: { type: "agent", id } }
         : null;
     }
     case "files.create": {
@@ -179,7 +187,7 @@ export function workCardOf(cap: string, input: unknown, output: unknown): WorkCa
           },
           {
             key: "discard",
-            label: "Deny",
+            label: refusal("send"),
             cap: gmail ? "google.gmail.delete_draft" : "ms.mail.delete_message",
             input: gmail ? { ...base, draftId: id } : { ...base, messageId: id },
           },

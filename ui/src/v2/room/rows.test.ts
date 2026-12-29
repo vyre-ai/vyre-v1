@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isDoing, liveLine, rowsView, type RowLook, type WorkRow } from "./rows.ts";
+import { isDoing, liveLine, rowsView, short, type RowLook, type WorkRow } from "./rows.ts";
 import { findAll, textOf, h, type VNode } from "./vnode.ts";
 
 const row = (over: Partial<WorkRow> = {}): WorkRow => ({ id: "r1", kind: "agent", agentId: "agt_otto", name: "Otto", title: "", state: "working", ...over });
@@ -68,4 +68,21 @@ test("the line under the last message counts what is really known", () => {
   assert.equal(textOf(byClass(liveLine(row(), look()) as VNode, "wr-count")[0]!), "");
   assert.equal(line.attrs?.["aria-expanded"], undefined);
   assert.equal(findAll(line, (n) => n.act === "row-unfold").length, 1);
+});
+
+test("a line that waits says for what, its clock stands still, and a press shows everything it used", () => {
+  const cy = row({ name: "Cy", state: "needs_you", startedAt: 0, worked: 65_000, tokens: 1200, waitsFor: { kind: "signin", site: "example.com" }, use: { read: 3_400_000, cached: 3_100_000, costMicros: 1_250_000 } });
+  const line = liveLine(cy, look({ now: 99_000_000 })) as VNode;
+  assert.equal(textOf(byClass(line, "wr-said")[0]!), "Cy is waiting for you to sign in to example.com");
+  assert.equal(textOf(byClass(line, "wr-count")[0]!), "1 min, 1.2k tokens");
+  assert.equal(byClass(line, "wk-time").length, 0, "nothing in it ticks");
+  assert.equal(byClass(line, "wr-shine").length, 0, "nothing shines as if it worked");
+  assert.equal(byClass(line, "wr-use").length, 0);
+  const open = liveLine(cy, look({ open: new Set(["r1"]) })) as VNode;
+  assert.equal(textOf(byClass(open, "wr-use")[0]!), "1.2k tokens written \u00b7 3.4M read, 3.1M of it from the cache \u00b7 $1.25");
+  assert.equal(byClass(liveLine(cy, look({ open: new Set(["r1"]), away: true })) as VNode, "wr-use").length, 0);
+});
+
+test("a big number is said short", () => {
+  assert.deepEqual([0, 999, 1000, 1240, 34_400, 999_499, 999_500, 3_433_800].map(short), ["0", "999", "1k", "1.2k", "34k", "999k", "1M", "3.4M"]);
 });

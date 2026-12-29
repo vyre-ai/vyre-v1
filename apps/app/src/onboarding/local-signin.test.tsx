@@ -51,7 +51,7 @@ test('an "on this computer" row shows only for a sign-in that is there, first an
     const none = await shown({ claudeCode: false, codex: false });
     assert.equal(find(none.root, "ai-local-claude-code"), null);
     assert.equal(find(none.root, "ai-local-codex"), null);
-    for (const k of ["claude-code", "codex", "grok"])
+    for (const k of ["claude-code", "codex"])
       assert.ok(find(none.root, `ai-sub-${k}`), `the ${k} sign-in row stays`);
     const team = await shown({ claudeCode: true, codex: true }, false);
     assert.equal(find(team.root, "ai-local-claude-code"), null);

@@ -4,6 +4,7 @@
 import { raise, meOf, render, clean } from "../projections.ts";
 import type { KindDef, NotifCtx, Row } from "../projections.ts";
 import { DEFAULT_PUSH_IDLE_MINUTES } from "../projections.ts";
+import { codeOf } from "../../../lib/words/terms.ts";
 
 export type Platform = "ios" | "android" | "mac" | "windows" | "web";
 export interface PushMessage {
@@ -130,7 +131,7 @@ export function buildPush(
     deepLink,
     tag: (row.collapseKey ?? row.id).slice(0, 120),
     ...(def.actions.length
-      ? { category: "needs_you" as const, actions: def.actions.map((a) => ({ key: slug(a.label), cap: a.cap })) }
+      ? { category: "needs_you" as const, actions: def.actions.map((a) => ({ key: codeOf(a.label) ?? slug(a.label), cap: a.cap })) }
       : {}),
   }) as Omit<PushMessage, "device" | "platform" | "token">;
 }

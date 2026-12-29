@@ -53,8 +53,6 @@ const TPLDOM: Record<string, string> = {
   anthropic: "anthropic.com",
   opencode: "opencode.ai",
   openrouter: "openrouter.ai",
-  xai: "x.ai",
-  grok: "grok.com",
   resend: "resend.com",
   slack: "slack.com",
   github: "github.com",

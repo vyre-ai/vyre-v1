@@ -4,6 +4,7 @@ import type { SurfaceCtx } from "../surface.ts";
 import { EVERYONE, line, outcome, readShares } from "./model.ts";
 import type { Direct, Mode, Shares, Subject } from "./model.ts";
 import { shape } from "../shape.ts";
+import { why } from "../why.ts";
 
 export interface ShareOf {
   resource: { type: "file" | "folder" | "record" | "thread" | "automation"; id: string };
@@ -113,12 +114,12 @@ export function openShare(o: {
       changed = true;
     } catch (e) {
       done = false;
-      failed = e instanceof Error && e.message ? e.message : "That did not work.";
+      failed = why(e);
     }
     try {
       shares = await read();
     } catch (e) {
-      failed = e instanceof Error && e.message ? e.message : "That did not work.";
+      failed = why(e);
       done = false;
     }
     busy = false;
@@ -185,9 +186,15 @@ export function openShare(o: {
     if (!b) return;
     const s = b.dataset["s"];
     if (s === "close") close();
-    else if (s === "link") void o.ctx().copy?.(link ?? "").then(() => {
-      b.textContent = "Copied";
-    });
+    else if (s === "link") void o.ctx().copy?.(link ?? "").then(
+      () => {
+        b.textContent = "Copied";
+      },
+      () => {
+        failed = "The link could not be copied.";
+        draw();
+      },
+    );
     else if (s === "only" || s === "people" || s === "everyone") void choose(s);
     else if (b.classList.contains("pick")) {
       const subject = { kind: b.dataset["kind"] ?? "person", id: b.dataset["id"] ?? "" };
@@ -211,7 +218,7 @@ export function openShare(o: {
       shares = await read();
       before = shares.direct;
     } catch (e) {
-      failed = e instanceof Error && e.message ? e.message : "That did not work.";
+      failed = why(e);
     }
     draw();
     box.querySelector<HTMLElement>("[aria-checked=true], [data-s=close]")?.focus();

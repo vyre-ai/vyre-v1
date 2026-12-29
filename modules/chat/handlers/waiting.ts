@@ -2,6 +2,7 @@
 // notifications. The block holds the task's id, a reference, never a copy of its state. Either door decides: the card here, or tasks.act anywhere else, which comes through the same handlers.
 import { askerOf, messageBy, patchBlockInMessage } from "../projections.ts";
 import type { BlockRec, ChatCtx, ThreadRec } from "../projections.ts";
+import { TERMS } from "../../../lib/words/terms.ts";
 
 /** What a stale press hears, here and in tasks.act: somebody decided already. */
 export const ALREADY_DECIDED = "Already decided.";
@@ -20,7 +21,12 @@ export function personFor(ctx: ChatCtx, t: ThreadRec): string | undefined {
 
 const ANSWER_OR_LATER = [
   { key: "answer", label: "Answer", note: "required" },
-  { key: "dismiss", label: "Not now", note: "optional" },
+  { key: "dismiss", label: TERMS.later.screen, note: "optional" },
+];
+/** A plan keeps the Approve task's own keys, with a plan's own words. */
+const PLAN_ANSWERS = [
+  { key: "approve", label: TERMS.planYes.screen, note: "optional" },
+  { key: "reject", label: TERMS.planNo.screen, note: "required" },
 ];
 
 export interface Ask {
@@ -34,7 +40,7 @@ export interface Ask {
 
 /**
  * Open the task of a question or plan, before the card is written so the card can name it. A failure leaves a card that still works in its chat: the question is asked either way, and the reason goes to the log.
- * An Answer takes words or a pick, never a bare press; Not now only takes it off the list. A plan keeps the Approve task's own actions.
+ * An Answer takes words or a pick, never a bare press; Not now only takes it off the list. A plan has its own two words.
  */
 export async function openAsk(ctx: ChatCtx, t: ThreadRec, a: Ask): Promise<string | undefined> {
   return openAskFor(ctx, t, personFor(ctx, t), a);
@@ -61,7 +67,7 @@ export async function openAskFor(
       source: { kind: "chat", id: t.id },
       blocks: [{ type: a.block.type, v: 1, data: a.block.data }],
       notes: { "chat.block": a.blockId, ...(a.planId !== undefined ? { "chat.plan": a.planId } : {}) },
-      ...(a.kind === "answer" ? { actions: ANSWER_OR_LATER } : {}),
+      ...(a.kind === "answer" ? { actions: ANSWER_OR_LATER } : a.planId !== undefined ? { actions: PLAN_ANSWERS } : {}),
       idempotencyKey: key,
     })) as { task?: { id?: string } };
     return made.task?.id;

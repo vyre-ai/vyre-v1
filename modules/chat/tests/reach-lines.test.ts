@@ -1,6 +1,7 @@
 // A task or file the reader may not open is not named to them by anything that reads messages back: the catch-up summary, the newest line in a list, and reading further back.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { questionBody } from "../../../lib/helper-result.ts";
 import { handlers } from "../handlers/index.ts";
 import { MAYA, harness } from "../fixtures/harness.ts";
 import type { Harness } from "../fixtures/harness.ts";
@@ -74,4 +75,12 @@ test("a person catching up before anyone has read a chat gets an answer", async 
   const hn = harness();
   const main = (await h["channels.create"]!(hn.ctx, { name: "new", visibility: "public", memberIds: [], agentIds: [], idempotencyKey: key() })).channel.mainThreadId as string;
   assert.equal((await h["chat.catch_up"]!(hn.ctx, { threadId: main })).unread, 0);
+});
+
+test("a helper's question in a thread is its own words in the list of threads, without the lines written for the agent", async () => {
+  const { hn, main, reply } = await world(() => "view");
+  hn.advance(1000);
+  await h["chat.post"]!(hn.person(MAYA), { threadId: reply, body: questionBody("Read the page", "Which year?"), idempotencyKey: key() });
+  const listed = await h["threads.list"]!(hn.ctx, { parentThreadId: main });
+  assert.deepEqual(listed.threads.map((t) => t.preview), ['Helper "Read the page" asks. Which year?']);
 });

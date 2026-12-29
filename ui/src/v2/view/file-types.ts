@@ -48,3 +48,18 @@ export interface FileScope {
   paintImg: (() => void) | null;
   ro: ResizeObserver | null;
 }
+
+/** What a part of the file page that changes the file is given. */
+export interface PagePart {
+  ctx(): SurfaceCtx;
+  file(): ViewFile | null;
+  state(): FState | null;
+  draw(): void;
+  /** what happened, and how to take it back */
+  say(text: string, back?: () => Promise<string>): void;
+}
+/** A part that saves words or cells also reads the file again: from the start, or only what is in it. */
+export interface SavingPart extends PagePart {
+  reload(): Promise<void>;
+  peek(): Promise<void>;
+}

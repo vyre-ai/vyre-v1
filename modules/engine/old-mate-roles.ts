@@ -57,6 +57,13 @@ export async function repairOldMateRoles(ctx: EngineCtx): Promise<string[]> {
       host.log?.("an old teammate's role could not be replaced", { agentId: j.agent_id, error: e instanceof Error ? e.message.slice(0, 200) : "error" });
     }
   }
+  // the chat engine alone knows which teammates are helpers: every other one an assistant made from a chat goes back on Team (agents, show-asked.ts)
+  try {
+    await host.call("agents.role_line.replace", { helpers: [...seen] });
+  } catch (e) {
+    failed = true;
+    host.log?.("agents made from a chat could not be put back on Team", { error: e instanceof Error ? e.message.slice(0, 200) : "error" });
+  }
   // tried again next round while anything failed
   if (!failed) done.add(ctx.db);
   return repaired;

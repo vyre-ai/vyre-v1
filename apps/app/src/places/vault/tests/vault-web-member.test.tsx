@@ -1,5 +1,5 @@
 // The Vault for a member in a browser on a server Space: every section switches the list (an empty Vault used to answer "Your vault is empty" on every section, so a click looked dead),
-// the Shared items they can use list, AI providers says whether the Space AI key covers them and offers Connect Claude, ChatGPT and Grok right there, and a list the Space did not
+// the Shared items they can use list, AI providers says whether the Space AI key covers them and offers Connect Claude and ChatGPT right there, and a list the Space did not
 // answer says so instead of loading for ever.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -69,7 +69,7 @@ test("a browser member's Vault: every section switches the list, and Shared item
   }
 });
 
-test("AI providers in a browser: the Space key covers the member, and their own Claude, ChatGPT or Grok is one press away; never an empty Vault", async () => {
+test("AI providers in a browser: the Space key covers the member, and their own Claude or ChatGPT is one press away; never an empty Vault", async () => {
   const restore = installDom();
   try {
     const root = await mount(createRoot, <Vault data={member()} initial={{ kind: "providers" }} />);
@@ -84,7 +84,7 @@ test("AI providers in a browser: the Space key covers the member, and their own 
         text.includes("glm-5.3"),
       text,
     );
-    for (const word of ["Connect Claude", "Connect ChatGPT", "Connect Grok", "Use an API key"])
+    for (const word of ["Connect Claude", "Connect ChatGPT", "Use an API key"])
       assert.ok(text.includes(word), word);
     assert.ok(!text.includes("Your vault is empty"), "the AI providers section never says the Vault is empty");
   } finally {
@@ -108,7 +108,7 @@ test("AI providers in a browser with no Space key: who can add one, by name and 
   }
 });
 
-test("AI providers in the desktop app: Connect Claude, ChatGPT and Grok are right in the section", async () => {
+test("AI providers in the desktop app: Connect Claude and ChatGPT are right in the section", async () => {
   const restore = installDom();
   try {
     const v = createSampleVault({ ...northwind, providers: [] });
@@ -117,7 +117,7 @@ test("AI providers in the desktop app: Connect Claude, ChatGPT and Grok are righ
       <Vault data={{ ...v.data, aiHome: "computer" }} initial={{ kind: "providers" }} />,
     );
     const text = textOf(root);
-    for (const word of ["Connect Claude", "Connect ChatGPT", "Connect Grok", "Use an API key"])
+    for (const word of ["Connect Claude", "Connect ChatGPT", "Use an API key"])
       assert.ok(text.includes(word), word);
     await press(find(root, "row-vault-connect-claude-code"));
     assert.ok(find(root, "add-provider"), "a Connect row opens Add an AI provider on that provider");

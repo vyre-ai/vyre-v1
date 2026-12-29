@@ -1,6 +1,7 @@
 // Run every rule over the parsed diff, apply waivers, and return findings, counts and waivers. Pure: all git access comes in through ctx.
 import { isGeneratedPath } from "./common.mjs";
 import { cssTokens, scopedCss } from "./rules-css.mjs";
+import { bareNumber, cutBeforeHide, fixedWait, folderLeft, lineBreaks } from "./rules-found.mjs";
 import { htmlFromData, iconButtons } from "./rules-html.mjs";
 import { lineRules } from "./rules-line.mjs";
 import { commitMessages, fileSize, newDependencies } from "./rules-repo.mjs";
@@ -33,6 +34,11 @@ export const RULES = [
   "labelled-icon-button",
   "manifest-complete",
   "no-secret-in-log",
+  "no-cut-before-hide",
+  "no-folder-left",
+  "no-fixed-wait",
+  "all-line-breaks",
+  "no-bare-number",
   "commit-message",
 ];
 
@@ -45,6 +51,11 @@ function checkFile(file, ctx) {
     ...iconButtons(file),
     ...emptyCatch(file),
     ...secretInLog(file),
+    ...cutBeforeHide(file),
+    ...folderLeft(file, ctx),
+    ...fixedWait(file, ctx),
+    ...lineBreaks(file),
+    ...bareNumber(file),
     ...manifestComplete(file, ctx),
     ...fileSize(file),
     ...newDependencies(file, ctx),

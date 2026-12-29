@@ -1316,3 +1316,20 @@ test("a card for a new Forum post offers no Always allow, and a reply to a post 
     if (author !== "Ana") assert.ok(said.includes("A\\u202ena: Can it move?"), said);
   }
 });
+
+test("a yes to a new agent leaves a line that opens it, so the person can give it its job", async () => {
+  const made = {
+    task: { id: "tsk_1", state: "done", blocks: [{ type: "doc_excerpt", v: 1, data: { act: "approve", cap: "agents.create", input: { name: "Rio" } } }] },
+  };
+  const d = {
+    call: async (cap: string) =>
+      cap === "tasks.get" ? made : cap === "agents.list" ? { agents: [{ agentId: "agt_rio", name: "Rio" }], total: 1 } : {},
+    nav: { openBeside: () => undefined },
+  } as never;
+  const opened: string[] = [];
+  const root = await mount(createRoot, <ApprovalCard taskId="tsk_1" agent="Juno" agentId="agt_1" data={d} onOpenAgent={(id) => opened.push(id)} />);
+  await flush();
+  assert.match(textOf(find(root, "approval-done-tsk_1")), /Open Rio/);
+  await press(find(root, "approval-done-tsk_1-open"));
+  assert.deepEqual(opened, ["agt_rio"]);
+});

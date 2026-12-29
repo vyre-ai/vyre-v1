@@ -57,6 +57,7 @@ import type {
   Scope,
   TestCase,
 } from "../projections.ts";
+import { TERMS } from "../../../lib/words/terms.ts";
 
 export interface ConnectorRow {
   key: string;
@@ -304,7 +305,7 @@ async function needsYouTask(deps: ConnectorsDeps, ctx: ConnectorsCtx, c: Connect
       source: { kind: "manual", id: c.connection_id },
       blocks: [{ type: "connection_fix", v: 1, data: { connectionId: c.connection_id, title } }],
       // no bare resolve: the task closes when the connection works again (Reconnect, or a replaced key and Check again), never by pressing Done
-      actions: [{ key: "cannot", label: "Dismiss", note: "optional" }],
+      actions: [{ key: "cannot", label: TERMS.later.screen, note: "optional" }],
       idempotencyKey: `needs_reconnect:${c.connection_id}:${assigned.kind}:${nowOf(deps)}`,
     }) as Promise<{ task?: { id?: string } } | undefined>;
   try {

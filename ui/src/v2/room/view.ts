@@ -11,6 +11,7 @@ import { FOLD_LINES, fold, showAllLabel } from "../../../../lib/hold-fold.ts";
 import { whoName } from "../../../../lib/who.ts";
 import { asQuestion } from "./ask-title.ts";
 import { COMPOSER_NAME_AT, groupThreads, initial, layout, mainOf, openAsks, rowOrder, settled, sparkPoints } from "./model.ts";
+import { installView } from "./install.ts";
 import { questionView } from "./question.ts";
 import { repliesLine, type Replies } from "./replies.ts";
 import type { HeadFit } from "./model.ts";
@@ -107,6 +108,10 @@ export interface RoomState {
   first?: string[];
   /** choices pressed and words typed on a question card, by ask, until it is sent */
   picked?: Record<string, string[]>;
+  /** the commands to run on the screen, by ask (command.ts) */
+  commands?: Record<string, import("./command.ts").CommandRun>;
+  /** what each install card would install, by plan (install.ts) */
+  plans?: Record<string, import("./install.ts").Plan>;
   typed?: Record<string, string>;
   /** a sign-in card: who may take over that computer, by ask, once it is known */
   signin?: Record<string, SigninWho>;
@@ -158,6 +163,8 @@ export interface RoomState {
   holds: Record<string, HoldView>;
   /** the links of the invitations this person allowed here (invited.ts) */
   links?: InvitedLinks;
+  /** set when a folder can be connected from the chat (folder.ts) */
+  folders?: { computer: boolean };
   /** requests being read for the first time */
   checking: Record<string, true>;
   model: string;
@@ -233,7 +240,7 @@ export function iconButton(act: string, label: string, name: string, extra?: { c
 
 /** A name for an id, never the id: an id the room has no name for reads as a plain word ("Someone", "An agent"). Short names such as the sample's stay as they are. */
 /** What a card reads of the room: enough for another screen to draw the same card. */
-export type CardState = Pick<RoomState, "me" | "people" | "holds" | "checking" | "unfolded" | "picked" | "typed" | "signin" | "secrets" | "links">;
+export type CardState = Pick<RoomState, "me" | "people" | "holds" | "checking" | "unfolded" | "picked" | "typed" | "signin" | "secrets" | "links" | "commands" | "plans" | "folders">;
 
 export const nameOf = (s: CardState, id: string): string => (id === "" ? "Someone" : id === s.me ? "You" : whoName(id, s.people.get(id)?.name));
 /** What a person is called in a line: a person by their first name. An agent's name is whole, since half of it is another name ("Ivan's Assistant"). */
@@ -531,6 +538,7 @@ function holdDetail(hv: HoldView, open: boolean): { node: VNode | null; hidden: 
 
 export function askView(s: CardState, a0: Extract<Message, { k: "ask" }>): VNode {
   if (a0.q) return questionView(s, a0, a0.q, face(s, a0.by, 28, "needs"));
+  if (a0.install) return installView(s, a0, face(s, a0.by, 28, "needs"));
   const hold = a0.task ? s.holds[a0.task] : undefined;
   if (hold?.need) return needView(s, a0, hold.need, firstName(s, hold.need.by), face(s, hold.need.by, 28, "needs"));
   if (hold?.connect) return connectView(s, a0, hold.connect, firstName(s, hold.connect.by), hold.connect.admin ? nameOf(s, hold.connect.admin) : "", face(s, hold.connect.by, 28, "needs"));

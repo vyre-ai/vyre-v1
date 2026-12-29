@@ -20,7 +20,6 @@ export const GIVE_UP_MS = 15 * 60_000;
 export const SIGNIN_BUTTONS: readonly { key: string; label: string; button: string }[] = [
   { key: "claude-code", label: "Claude", button: "Sign in with Claude" },
   { key: "codex", label: "ChatGPT", button: "Sign in with ChatGPT" },
-  { key: "grok", label: "Grok", button: "Sign in with Grok" },
 ];
 
 const words = (e: unknown, fallback: string): string => {

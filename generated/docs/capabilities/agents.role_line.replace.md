@@ -25,9 +25,10 @@ The server only: an agent's role line, replaced when it still is what the server
 
 ```ts
 type In = {
-  agentId: string;
+  agentId?: string;
   was?: string;
   next?: string;
+  helpers?: Array<string>;
 };
 ```
 
@@ -56,6 +57,9 @@ type Out = {
   "name": "example",
   "input": {
     "agentId": "example",
+    "helpers": [
+      "example"
+    ],
     "next": "example",
     "was": "example"
   },

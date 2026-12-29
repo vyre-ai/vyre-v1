@@ -1,4 +1,4 @@
-// The real brand marks, as inline SVG paths (Simple Icons for Claude and OpenAI, LobeHub for Grok; the tool marks are Simple Icons). Claude is its orange; OpenAI and Grok are drawn in the ink
+// The real brand marks, as inline SVG paths (Simple Icons). Claude is its orange; OpenAI and Grok are drawn in the ink
 // colour, so they read in light and dark. A mark sits on a quiet tile; a tool's mark sits on white, as an app icon does.
 import { createElement } from "react";
 import type { ReactElement } from "react";
@@ -109,7 +109,6 @@ export const LOGO: Record<string, readonly [string, string]> = {
   ],
   claude: BRAND_MARKS.claude,
   openai: BRAND_MARKS.openai,
-  grok: BRAND_MARKS.grok,
 };
 
 const ALIAS: Record<string, string> = {
@@ -118,11 +117,9 @@ const ALIAS: Record<string, string> = {
   codex: "openai",
   openai: "openai",
   chatgpt: "openai",
-  grok: "grok",
-  xai: "grok",
 };
 
-/** The mark of an AI provider by its id (claude-code, codex, grok, anthropic, openai, xai); null for one without a mark. */
+/** The mark of an AI provider by its id (claude-code, codex, anthropic, openai); null for one without a mark. */
 export function markKey(id: string): string | null {
   return ALIAS[id] ?? (LOGO[id] ? id : null);
 }
@@ -160,7 +157,7 @@ export function Mark({ k, size = 18, letter }: { k: string; size?: number; lette
   return createElement(
     "svg",
     { viewBox: "0 0 24 24", width: size, height: size, "aria-hidden": true, style: { display: "block", flex: "none" } },
-    createElement("path", { d: L[0], fill: color, fillRule: markKey(k) === "grok" ? "evenodd" : "nonzero" }),
+    createElement("path", { d: L[0], fill: color }),
   );
 }
 

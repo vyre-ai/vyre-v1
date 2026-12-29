@@ -16,6 +16,7 @@ import type { Ref, RequestRow, State, VaultReqCtx } from "../projections.ts";
 import { askAgain, neededTitle, requestFor } from "./ask-again.ts";
 import { askManagers } from "./ask-managers.ts";
 import { reasonsOf } from "./reason.ts";
+import { TERMS } from "../../../lib/words/terms.ts";
 
 const DEFAULT_FIELDS = ["value"];
 const NAME = /^[A-Za-z][A-Za-z0-9_]*$/;
@@ -216,7 +217,7 @@ export async function requestCreate(
     source: { kind: "manual", id },
     blocks: [block],
     // no "resolved" here: a key request closes only through vault.requests.fulfil (a key saved) or decline, never by pressing a bare Done
-    actions: [{ key: "cannot", label: "Deny", note: "optional" }],
+    actions: [{ key: "cannot", label: TERMS.deny.screen, note: "optional" }],
   });
   ctx.db.run(
     `INSERT INTO ${TABLE} (id, name, fields_json, reason, requester_kind, requester_id, for_run, folder_id, state, idem_key, managers_json, task_ids_json, at, handle_only, asker_id, thread_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,

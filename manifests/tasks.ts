@@ -16,6 +16,7 @@ import {
   write,
 } from "../packages/contracts/src/index.ts";
 import { id, pageIn, pageOut } from "./_common.ts";
+import { TERMS } from "../lib/words/terms.ts";
 
 const assignee = t.obj({
   kind: t.enm("person", "agent", "group", "role", "automation"),
@@ -1123,8 +1124,8 @@ export default defineManifest({
       closeOn: "act",
       slots: ["approver"],
       actions: [
-        { key: "approve", label: "Allow", to: "done", note: "optional" },
-        { key: "reject", label: "Deny", to: "doing", note: "required" },
+        { key: "approve", label: TERMS.allow.screen, to: "done", note: "optional" },
+        { key: "reject", label: TERMS.deny.screen, to: "doing", note: "required" },
         { key: "delegate", label: "Hand over", cap: "tasks.delegate", note: "optional" },
         { key: "snooze", label: "Snooze", cap: "tasks.snooze" },
       ],
@@ -1136,8 +1137,8 @@ export default defineManifest({
       closeOn: "act",
       slots: ["reviewer"],
       actions: [
-        { key: "approve", label: "Looks good", note: "optional" },
-        { key: "send_back", label: "Send back", to: "doing", note: "required" },
+        { key: "approve", label: TERMS.workYes.screen, note: "optional" },
+        { key: "send_back", label: TERMS.workNo.screen, to: "doing", note: "required" },
         { key: "delegate", label: "Hand over", cap: "tasks.delegate", note: "optional" },
         { key: "snooze", label: "Snooze", cap: "tasks.snooze" },
       ],
@@ -1150,7 +1151,7 @@ export default defineManifest({
       slots: ["assigned"],
       actions: [
         { key: "answer", label: "Answer", to: "done", note: "optional" },
-        { key: "dismiss", label: "Dismiss", to: "canceled", note: "optional" },
+        { key: "dismiss", label: TERMS.later.screen, to: "canceled", note: "optional" },
         { key: "delegate", label: "Hand over", cap: "tasks.delegate", note: "optional" },
         { key: "snooze", label: "Snooze", cap: "tasks.snooze" },
       ],
@@ -1162,8 +1163,8 @@ export default defineManifest({
       closeOn: "act",
       slots: ["assigned"],
       actions: [
-        { key: "resolved", label: "Done, continue", to: "done", note: "optional" },
-        { key: "cannot", label: "Can't do this", to: "canceled", note: "required" },
+        { key: "resolved", label: TERMS.helpYes.screen, to: "done", note: "optional" },
+        { key: "cannot", label: TERMS.helpNo.screen, to: "canceled", note: "required" },
         { key: "delegate", label: "Hand over", cap: "tasks.delegate", note: "optional" },
         { key: "snooze", label: "Snooze", cap: "tasks.snooze" },
       ],

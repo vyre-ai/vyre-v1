@@ -15,7 +15,7 @@ import { mdHtml } from '../md.ts';
 import { optionsIn } from '../options.ts';
 import { composer, face } from './home.ts';
 import { colleagueOf } from '../room/model.ts';
-import { workedFor } from '../room/work.ts';
+import { workedLine } from '../room/work.ts';
 import { oldChat } from './old.ts';
 import type { CardMessage } from '../room/card.ts';
 import { I } from './icons.ts';
@@ -106,8 +106,8 @@ export const cardsOf = (messages: Msg[]): CardMessage[] => messages.flatMap((m):
 /** "Worked 41 sec" over a finished answer, which opens to its steps. A phone has no pointing at a message, so it is always there. */
 function workedHtml(w: Worked, key: string, open: Record<string, boolean>): string {
   const on = !!open[key];
-  const steps = on ? `<ul class="steps">${w.steps.map((s) => `<li><span>${E(s.title)}</span><small>${E(s.did)}</small></li>`).join('')}</ul>` : '';
-  return `<div class="work"><button class="workl" data-a="more" data-key="${E(key)}" aria-expanded="${on}">${E(workedFor(w.secs))}</button>${steps}</div>`;
+  const steps = on ? `<ul class="steps">${w.steps.map((s) => `<li${s.failed ? ' class="failed"' : ''}><span>${E(s.title)}</span><small>${E(s.did)}</small></li>`).join('')}</ul>` : '';
+  return `<div class="work"><button class="workl" data-a="more" data-key="${E(key)}" aria-expanded="${on}">${E(workedLine(w))}</button>${steps}</div>`;
 }
 function message(m: Msg, open: Record<string, boolean>, i: number, p: People, drafts: Drafts, absent?: Absent | null, choose = false): string {
   switch (m.k) {

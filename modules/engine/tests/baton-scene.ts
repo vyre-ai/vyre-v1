@@ -22,7 +22,7 @@ export const task = (over: Partial<BatonTask & { blocked: boolean }> = {}): Bato
 });
 const said: DriverEvent[] = [{ type: "text", text: "I looked at it." }, { type: "done" }];
 
-export function scene(t: BatonTask, o: { script?: readonly DriverEvent[]; leads?: boolean | "throws" } = {}) {
+export function scene(t: BatonTask, o: { script?: readonly DriverEvent[]; leads?: boolean | "throws"; hidden?: boolean } = {}) {
   const script = o.script ?? said;
   const h = harness({
     threads: [
@@ -55,6 +55,10 @@ export function scene(t: BatonTask, o: { script?: readonly DriverEvent[]; leads?
         return {};
       }
       if (cap === "access.principals.get") return { principal: {} };
+      if (cap === "agents.get" && as === OWNER) {
+        if (o.hidden) throw new Error("not yours");
+        return { agent: { name: "Nova" } };
+      }
       if (cap === "access.groups.get")
         return {
           group: {

@@ -6,8 +6,10 @@ import type { XBook } from "../../Viewer/rich/workbook-io.ts";
 import { content } from "../files/add.ts";
 import { parseCsv } from "../files/google-text.ts";
 import type { SurfaceCtx } from "../surface.ts";
-import type { FState } from "./file-types.ts";
 import type { ViewFile } from "./types.ts";
+import { why } from "../why.ts";
+import { fromBase64 } from "../base64.ts";
+import type { SavingPart } from "./file-types.ts";
 
 const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 type Excel = XBook & { xlsx: { load(b: ArrayBuffer): Promise<unknown>; writeBuffer(): Promise<ArrayBuffer> } };
@@ -25,7 +27,6 @@ interface Held {
 /** Cells typed and not saved, by file: going somewhere else and back does not lose them. */
 const drafts = new Map<string, Held>();
 
-const bytesOf = (b64: string): Uint8Array => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 /** A buffer of exactly these bytes, which ExcelJS may keep. */
 const buffer = (b: Uint8Array): ArrayBuffer => b.slice().buffer;
 
@@ -34,7 +35,7 @@ async function read(ctx: SurfaceCtx, file: ViewFile): Promise<Held | string> {
   const [io, model, vendor] = await Promise.all([import("../../Viewer/rich/workbook-io.ts"), import("../../Viewer/rich/grid-model.ts"), import("../../Viewer/rich/vendor.ts")]);
   const got = (await ctx.data.get("file.bytes", { id: file.id })) as { base64?: string } | null;
   if (got?.base64 === undefined) return "This file could not be read.";
-  const bytes = bytesOf(got.base64);
+  const bytes = fromBase64(got.base64);
   const base = file.cells!.base;
   if (/\.xlsx$/i.test(file.name)) {
     const [lib, ff] = await Promise.all([vendor.loadExcel(), vendor.loadFflate()]);
@@ -88,7 +89,7 @@ async function read(ctx: SurfaceCtx, file: ViewFile): Promise<Held | string> {
 
 export function bindGrid(
   root: HTMLElement,
-  o: { ctx(): SurfaceCtx; file(): ViewFile | null; state(): FState | null; draw(): void; reload(): Promise<void>; peek(): Promise<void>; say(text: string, back?: () => Promise<string>): void },
+  o: SavingPart,
   signal: AbortSignal,
 ): { place(): void } {
   const host = document.createElement("div");
@@ -205,7 +206,7 @@ export function bindGrid(
       await o.peek();
       const now = o.file()?.cells;
       if (now && now.base !== held.base) return o.say("Somebody saved this file after you started. Nothing was written. Theirs is below yours.");
-      return o.say(e instanceof Error && e.message ? e.message : "That did not work.");
+      return o.say(why(e));
     } finally {
       busy = false;
     }

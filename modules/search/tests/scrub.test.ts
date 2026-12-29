@@ -7,6 +7,7 @@ import { scrubStep, refreshStep, SCRUB_KEY } from "../handlers/scrub.ts";
 import { query } from "../handlers/query.ts";
 import { harness, seed } from "../fixtures/harness.ts";
 import type { Harness } from "../fixtures/harness.ts";
+import { timeCpuAsync } from "../../../testkit/src/cpu-time.ts";
 
 const ids = (n: number, p = "rec"): string[] =>
   Array.from({ length: n }, (_, i) => `${p}_${String(i).padStart(4, "0")}`);
@@ -327,13 +328,12 @@ test("a type whose rows still hold a dropped key reads its schema once, not once
     });
   let worst = 0;
   for (let steps = 0; steps < 2000; steps++) {
-    const t = performance.now();
-    const r = await scrubStep(h.ctx, 5);
-    worst = Math.max(worst, performance.now() - t);
+    const { out: r, cpuMs } = await timeCpuAsync(() => scrubStep(h.ctx, 5));
+    worst = Math.max(worst, cpuMs);
     if (r.done) break;
     h.advance(1_000);
   }
   assert.equal(stale(h), 0, "every document was rebuilt");
   assert.ok(schemaReads <= 10, `the schema was read ${schemaReads} times for 300 records`);
-  assert.ok(worst < 50, `the longest slice was ${worst.toFixed(0)} ms (bound 50)`);
+  assert.ok(worst < 50, `the longest slice took ${worst.toFixed(0)} ms of work (bound 50)`);
 });

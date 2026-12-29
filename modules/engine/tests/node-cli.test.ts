@@ -101,7 +101,7 @@ test("a server whose image lacks an engine (Grok, or any on an older image) inst
     supported: (p: string) => p !== "codex",
     ensure: async (p: string) => {
       asked.push(p);
-      const at = path.join(root, "grok", "1.0.116", "grok");
+      const at = path.join(root, "grok", "1.0.121", "grok");
       fs.mkdirSync(path.dirname(at), { recursive: true });
       fs.writeFileSync(at, "#!/bin/sh\n", { mode: 0o755 });
       return at;
@@ -117,7 +117,7 @@ test("a server whose image lacks an engine (Grok, or any on an older image) inst
   assert.deepEqual(asked, ["grok"]);
   assert.deepEqual(
     started,
-    [`${path.join(root, "grok", "1.0.116", "grok")} -p`],
+    [`${path.join(root, "grok", "1.0.121", "grok")} -p`],
     "bwrap's PATH never holds the engines folder, so the full path is started",
   );
   await node.spawn({ argv: ["grok", "-p"], env: {} });

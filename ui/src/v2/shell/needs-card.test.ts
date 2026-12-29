@@ -119,13 +119,15 @@ test("the number over the list is the rows in it: your own late work counts, wha
 });
 
 const DAY = 24 * 60 * MIN;
-const stopped = (more: Record<string, unknown>) => ({ task: { id: "s1", kind: "unblock", title: "An agent stopped on \"Send the invoices\"", createdBy: "svc_engine", createdAt: 10 * DAY, ...more } });
+const stopped = (more: Record<string, unknown>) => ({ task: { id: "s1", kind: "unblock", title: "Nova stopped before \"Send the invoices\" was finished.", createdBy: "svc_engine", createdAt: 10 * DAY, ...more } });
 const tray = (item: unknown, now: number) => trayHtml({ asks: asksOf({ items: [item] }), projects: [], dark: false, away: false, now });
 
-test("a card for a stopped agent has its chat one press away, and says when it stopped as people say it", () => {
-  const html = tray(stopped({ summary: "The agent doing it stopped without passing the task on.", workingNotes: { thread: "thr_7", "baton.stopped_at": String(10 * DAY) } }), 11 * DAY);
-  assert.match(html, /data-act="see-chat" data-id="thr_7"[^>]*>Open the chat</);
-  assert.match(html, />Done, continue</);
+test("a card for a stopped agent opens its chat from the title, has two buttons, and says when it stopped as people say it", () => {
+  const own = { actions: [{ key: "resolved", label: "Start again" }, { key: "cannot", label: "Leave it" }] };
+  const html = tray(stopped({ ...own, workingNotes: { thread: "thr_7", "baton.stopped_at": String(10 * DAY) } }), 11 * DAY);
+  assert.match(html, /data-act="see-chat" data-id="thr_7"[^>]*>Nova stopped before/);
+  assert.deepEqual([...html.matchAll(/<button class="btn[^>]*>([^<]*)</g)].map((m) => m[1]), ["Start again", "Leave it"]);
+  assert.doesNotMatch(tray(stopped({ ...own, workingNotes: { "baton.stopped_at": String(10 * DAY) } }), 11 * DAY), /see-chat/, "without a chat, no button for it");
   assert.ok(html.includes("Stopped yesterday"), html);
   assert.doesNotMatch(html, /Waiting/);
 });

@@ -91,3 +91,20 @@ test("files dropped on a place that takes none are not put somewhere else", asyn
   assert.equal(await s.page.locator(".fc[data-name=\"Stray.txt\"]").count(), 0);
   await s.page.close();
 });
+
+test("files dropped while others are still going up are not lost without a word", async () => {
+  const s = await boot();
+  await s.click('.fo[data-name="Website"]');
+  await s.click(".fcall");
+  await s.waitFor(".cr h1");
+  /* the Space takes its time over the first file */
+  await s.page.evaluate(() => {
+    const p = (window as unknown as { __v2: { provider: { act(a: string, i: unknown): Promise<unknown> } } }).__v2.provider;
+    p.act = () => new Promise(() => undefined);
+  });
+  await drop(s, ".col", "one.txt");
+  await s.page.locator(".ntf", { hasText: "Adding one.txt." }).waitFor();
+  await drop(s, ".col", "two.txt");
+  await s.page.locator(".ntf", { hasText: "Still adding" }).waitFor({ timeout: 3000 });
+  await s.page.close();
+});

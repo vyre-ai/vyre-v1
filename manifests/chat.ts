@@ -22,6 +22,7 @@ import {
   write,
 } from "../packages/contracts/src/index.ts";
 import { blockSchema, id, level, pageIn, pageOut, principalRef, purgeOut, replyTurn, turnStepFields } from "./_common.ts";
+import { TERMS } from "../lib/words/terms.ts";
 
 const threadKind = t.enm("chat", "channel", "thread", "ask", "run", "helper", "console");
 const agentMode = t.enm("lead", "listen");
@@ -3213,13 +3214,13 @@ export default defineManifest({
         actions: [
           {
             key: "approve",
-            label: "Allow",
+            label: TERMS.planYes.screen,
             cap: "chat.approve_plan",
             input: { threadId: "/threadId", planId: "/planId" },
           },
           {
             key: "reject",
-            label: "Deny",
+            label: TERMS.planNo.screen,
             cap: "chat.plan.reject",
             input: { threadId: "/threadId", planId: "/planId" },
           },
@@ -3250,7 +3251,7 @@ export default defineManifest({
           },
           {
             key: "dismiss",
-            label: "Not now",
+            label: TERMS.later.screen,
             cap: "chat.note_offer.answer",
             input: { threadId: "/threadId", blockId: "/blockId", decision: "dismiss" },
           },

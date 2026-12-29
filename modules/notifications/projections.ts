@@ -5,6 +5,7 @@ import { zoneNamed } from "../../lib/clock.ts";
 import { isTrustedService } from "../../lib/trust.ts";
 import { partsIn } from "../../lib/zones.ts";
 import { fail } from "../../host/src/routes/errors.ts";
+import { TERMS } from "../../lib/words/terms.ts";
 
 export type Level = "interrupt" | "badge" | "digest";
 export type Place =
@@ -93,7 +94,7 @@ const needsYou = (agent = true): Partial<KindDef> => ({
 export const KINDS: readonly KindDef[] = [
   kind("approval.requested", "interrupt", "chats", "Approval needed: {{title}}", {
     ...needsYou(),
-    actions: [a("Allow", "tasks.act"), a("Deny", "tasks.act")],
+    actions: [a(TERMS.allow.screen, "tasks.act"), a(TERMS.deny.screen, "tasks.act")],
     backstopEmailAfterHours: 4,
   }),
   kind("answer.requested", "interrupt", "chats", "Needs your answer: {{title}}", {
@@ -150,7 +151,7 @@ export const KINDS: readonly KindDef[] = [
   kind("agent.task_finished", "badge", "chats", "{{agent}} finished: {{title}}", { agentRateKey: "agent_interrupt" }),
   kind("digest.away", "digest", "home", "While you were away"),
   kind("mention.thread", "badge", "chats", "Mentioned in a thread: {{where}}", { actions: [a("Reply", "chat.post")] }),
-  kind("run.failed", "badge", "automations", "{{name}} failed: {{message}}", { actions: [a("Retry", "runs.retry")] }),
+  kind("run.failed", "badge", "automations", "{{name}} failed: {{message}}", { actions: [a(TERMS.retry.screen, "runs.retry")] }),
   kind("conflict.needs_you", "badge", "records", "Two edits conflict on {{title}}", {
     actions: [a("Resolve", "tasks.act")],
   }),

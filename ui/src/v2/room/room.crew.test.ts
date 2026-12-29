@@ -42,11 +42,11 @@ test("with nothing running under a chat there are no helper rows and no Stop on 
   assert.equal(stops(room.tree()).length, 0);
 });
 
-test("each helper is a row called Helper with what it does under it, and no line above them", async () => {
+test("each helper is a row named by its job with what it does under it, and no line above them", async () => {
   const { room } = await withCrew(CREW);
   assert.equal(q(room, "rm-crew").length, 0);
-  assert.deepEqual(q(room, "wr-name").map(textOf), ["Helper", "Helper", "Helper"]);
-  assert.deepEqual(q(room, "wr-what").map(textOf), ["Reading Harbor.pdf", "Needs you", "Search the web"]);
+  assert.deepEqual(q(room, "wr-name").map(textOf), ["Read the contracts", "Check the prices", "Search the web"]);
+  assert.deepEqual(q(room, "wr-what").map(textOf), ["Reading Harbor.pdf", "Needs you", "Working"]);
 });
 
 test("an agent asked in to help keeps its own name", async () => {

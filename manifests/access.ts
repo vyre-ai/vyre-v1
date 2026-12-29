@@ -31,6 +31,7 @@ import {
   resourceType,
   subjectRef,
 } from "./_common.ts";
+import { TERMS } from "../lib/words/terms.ts";
 
 const V = { level: "view" } as const;
 const pid = principalId;
@@ -1467,11 +1468,11 @@ export default defineManifest({
         actions: [
           {
             key: "approve",
-            label: "Allow",
+            label: TERMS.allow.screen,
             cap: "access.requests.approve",
             input: { requestId: "/requestId", level: "/level" },
           },
-          { key: "decline", label: "Deny", cap: "access.requests.decline", input: { requestId: "/requestId" } },
+          { key: "decline", label: TERMS.deny.screen, cap: "access.requests.decline", input: { requestId: "/requestId" } },
         ],
       },
     ),

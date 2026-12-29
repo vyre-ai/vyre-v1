@@ -191,6 +191,8 @@ export interface TurnInfo {
   account?: { ref: string; driver: string; provider: string; kind: AccountKind; shared?: boolean; spaceKey?: boolean };
   /** Who paid and why, in a plain line (accounts/paid.ts). */
   paid?: string;
+  /** When it stopped to wait for a person, epoch ms: what came after is no work, though the turn is only closed with the answer. */
+  parkedAt?: number;
   /** The first word or thought, epoch ms. */
   firstTokenAt?: number;
   cacheReadTokens?: number;

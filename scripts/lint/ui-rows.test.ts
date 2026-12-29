@@ -79,6 +79,7 @@ test("lint checks changed files only and finishes within 10 s", () => {
       "list-sections",
       "no-content-in-logs",
       "no-em-dash-or-section-sign",
+      "one-name",
     ],
   );
   const bad = `export const view = items.map((item) => <View>{item.name}</View>);\n`;

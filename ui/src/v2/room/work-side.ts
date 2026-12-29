@@ -3,8 +3,8 @@
 import { COLOURS, recipe } from "../faces/shapes.ts";
 import { atWork, helperLook, leftRunning } from "./at-work.ts";
 import { moveButton, workBody, type WorkRun } from "./dock.ts";
-import { AWAY_WORD, doneLine, hasWorking, rowsOfTruth } from "./work-truth.ts";
-import { liveLine, rowsView, saying, type RowLook, type WorkRow } from "./rows.ts";
+import { AWAY_WORD, doneLine, missingSentence, hasWorking, rowsOfTruth } from "./work-truth.ts";
+import { finishedLine, liveLine, rowsView, saying, type RowLook, type WorkRow } from "./rows.ts";
 import { instrumentPage, instrumentTiles } from "./instruments.ts";
 import { face, firstName, iconButton, type RoomState } from "./view.ts";
 import { h, type VNode } from "./vnode.ts";
@@ -45,14 +45,14 @@ const commands = (s: RoomState): WorkRow[] =>
 const helpers = (s: RoomState): WorkRow[] =>
   (s.crew?.members ?? []).map((m) => {
     // another person's helper comes as "Helper 1", which says nothing about the job
-    const doing = m.step ?? (/^Helper( \d+)?$/.test(m.title) ? "" : m.title);
+    const unnamed = /^Helper( \d+)?$/.test(m.title);
     return {
       id: m.id,
       kind: m.mate ? "teammate" : "helper",
       agentId: m.agent,
-      name: m.mate ? m.title : "Helper",
+      name: m.mate || !unnamed ? m.title : "Helper",
       title: m.title,
-      ...(doing ? { doing } : {}),
+      ...(m.step ? { doing: m.step } : {}),
       state: m.state,
       ...(m.chat ? { threadId: m.id } : {}),
     };
@@ -106,7 +106,7 @@ function parts(s: RoomState): { runs: WorkRun[]; rows: WorkRow[]; look: RowLook 
     body: (r) => {
       const found = runFor(r);
       // the job a helper was given, when the row shows the step it is on instead
-      if (r.kind === "helper" && r.doing !== r.title) return h("p", { cls: "wr-task" }, r.title);
+      if (r.kind === "helper" && r.name !== r.title && r.doing !== r.title) return h("p", { cls: "wr-task" }, r.title);
       // one bare step that the row already says is not said again
       const step = found?.flow.length === 1 ? found.flow[0] : undefined;
       return !found || (step?.k === "step" && !step.more && step.label === r.doing) ? null : workBody(found);
@@ -117,36 +117,72 @@ function parts(s: RoomState): { runs: WorkRun[]; rows: WorkRow[]; look: RowLook 
   return { runs, rows, look };
 }
 
-/** The one who leads is the first agent at work, or the agent the log names as leading. */
+/** The one who leads is the first agent at work, else the first that waits for a person. */
 function leading(s: RoomState, runs: WorkRun[], rows: WorkRow[]): WorkRow | null {
-  const first = s.work ? (s.work.rows.find((r) => r.kind === "agent" && r.state === "working")?.id ?? runs[0]?.id) : runs[0]?.id;
+  const inLog = (state: WorkRow["state"]): string | undefined => s.work?.rows.find((r) => r.kind === "agent" && r.state === state)?.id;
+  const begun = runs.find((run) => rows.some((r) => r.id === run.id))?.id;
+  const first = inLog("working") ?? begun ?? inLog("needs_you") ?? runs[0]?.id;
   return (first !== undefined ? rows.find((r) => r.id === first) : undefined) ?? null;
 }
 
 const awayNote = (s: RoomState, rows: WorkRow[], always = false): VNode | null => (s.workAway && (always || rows.length > 0) ? h("p", { cls: "wr-away", attrs: { role: "alert" } }, AWAY_WORD) : null);
 
-/** The last sentence of the work: "All done." only when the log says so, otherwise what is still open. */
+/** The last word of the work in the chat: "All done." once the log says so. What is still open is not said here, it stands in the side. */
 const endLine = (s: RoomState): VNode | null => {
-  const line = doneLine(s.work, !!s.workAway);
+  const line = s.work?.done ? doneLine(s.work, !!s.workAway) : null;
   // an agent that has just begun is at work before the log has said so
   if (!line || !s.work || hasWorking(s.work) || atWork(s).length > 0) return null;
-  return h("p", { cls: "wr-done" + (s.work.done ? " ok" : " open"), attrs: { role: "status" } }, line);
+  return h("p", { cls: "wr-done ok", attrs: { role: "status" } }, line);
 };
 
-/** Under the last message: the line of the agent that leads and, while the side is shut, everyone else as rows. */
-export function underChat(s: RoomState): VNode | null {
-  const { runs, rows, look } = parts(s);
-  const lead = leading(s, runs, rows);
-  const shut = !sideOpen(s);
-  const rest = rows.filter((r) => r !== lead);
-  const list = shut ? rowsView(rest, look) : null;
-  const away = awayNote(s, rows);
-  const end = endLine(s);
-  if (!lead && !list && !end && !away) return null;
-  return h("div", { cls: "wr", data: { key: "wr" } }, away, lead ? liveLine(lead, look) : null, end, list);
+/** What is still missing, for the side: one heading, then each thing in whole words. A step is said as it is. */
+const stillOpen = (s: RoomState): VNode | null => {
+  const missing = s.work && !s.work.done && !s.workAway ? s.work.missing.filter((m) => m.kind !== "working") : [];
+  const items = [...new Set(missing.map((m) => (m.kind === "step" && m.text ? m.text : missingSentence([m]))))];
+  if (!items.length) return null;
+  const line = (t: string): VNode => h("li", { cls: "wr-miss" }, t.charAt(0).toUpperCase() + t.slice(1));
+  return h("section", { cls: "wr-missing" }, h("h3", { cls: "wr-todo" }, "Still to do"), h("ul", {}, items.map(line)));
+};
+
+/** The agents whose question stands in the chat as a card, waiting for an answer. */
+const asking = (s: RoomState): Set<string> => new Set((s.view?.messages ?? []).flatMap((m) => (m.k === "ask" && !m.answered ? [m.by] : [])));
+
+const isGoing = (r: WorkRow): boolean => r.state === "working" || r.state === "waiting" || r.state === "needs_you";
+
+/** The key of the side's fold, among the rows that stand unfolded. */
+const FINISHED = "finished";
+
+/** The leader's line counts this answer only, not every answer before it. Its Stop is the one in the box, unless it works in replies elsewhere. */
+function leadLine(s: RoomState, lead: WorkRow, runs: WorkRun[], look: RowLook): VNode {
+  const began = runs.find((r) => r.id === lead.id || r.by === lead.agentId)?.began;
+  // the log counts the time worked; only a reply that began after the log was read counts from its own start
+  const known = lead.worked !== undefined && (began === undefined || lead.state !== "working" || began <= (s.work?.at ?? 0));
+  const { worked: _worked, tokens: _tokens, use: _use, ...bare } = lead;
+  const line = known || began === undefined ? lead : { ...bare, startedAt: began };
+  // with two agents at work the box ends both, so the first keeps a Stop of its own
+  const boxStops = runs.length <= 1 && !!(s.view?.live ?? s.live) && (!lead.stopIn || lead.stopIn === thread(s));
+  return liveLine(line, boxStops ? { ...look, mayStop: false } : look);
 }
 
-const going = (rows: WorkRow[]): boolean => rows.some((r) => r.state === "working" || r.state === "waiting" || r.state === "needs_you");
+/** Under the last message: the line of the agent that leads and, while the side is shut, a row for each one still at work and one line for the finished. */
+export function underChat(s: RoomState): VNode | null {
+  const { runs, rows, look } = parts(s);
+  const found = leading(s, runs, rows);
+  // a card that asks says it all: no row above it says the same. A sign-in takes a while, so its line stays and says what it waits for
+  const asked = asking(s);
+  const quiet = (r: WorkRow): boolean => r.kind === "agent" && r.state === "needs_you" && r.waitsFor?.kind !== "signin" && asked.has(r.agentId);
+  const lead = found && !quiet(found) ? found : null;
+  const rest = sideOpen(s) ? [] : rows.filter((r) => r !== found && !quiet(r));
+  const list = rowsView(rest.filter(isGoing), look);
+  const done = rest.filter((r) => !isGoing(r));
+  const fold = done.length ? finishedLine(done, look.face, "work-side", {}) : null;
+  const away = awayNote(s, rows);
+  const end = endLine(s);
+  if (!lead && !list && !fold && !end && !away) return null;
+  return h("div", { cls: "wr", data: { key: "wr" } }, away, lead ? leadLine(s, lead, runs, look) : null, end, list, fold);
+}
+
+const going = (rows: WorkRow[]): boolean => rows.some(isGoing);
 
 /** "Step 1 of 4, find the cause". A word written in capitals keeps them. */
 const stepOf = (p: PlanView): string => {
@@ -189,12 +225,18 @@ export function sidePanel(s: RoomState): VNode | null {
   if (!sideOpen(s)) return null;
   const { runs, rows, look } = parts(s);
   // the one who leads is the heading; everyone else stands under it
-  // the one who leads is the heading; everyone else stands under it
   const lead = leading(s, runs, rows);
-  const list = rowsView(rows.filter((r) => r !== lead), look);
+  const rest = rows.filter((r) => r !== lead);
+  const done = rest.filter((r) => !isGoing(r));
+  const unfolded = look.open.has(FINISHED);
+  const list =
+    rest.length > 0
+      ? h("div", { cls: "wr-rows" }, rowsView(rest.filter(isGoing), look), done.length ? finishedLine(done, look.face, "row-unfold", { id: FINISHED }, unfolded) : null, unfolded ? rowsView(done, look) : null)
+      : null;
   // the side always says when the server can not be reached, even with no row to show
   const away = awayNote(s, rows, true);
   const end = endLine(s);
+  const open = stillOpen(s);
   const read = s.work;
   const plan = planOf(read);
   const title = lead ? (s.workAway ? lead.name + ": not known" : saying(lead)) : !s.workAway && going(rows) ? "Still working" : "Work in this chat";
@@ -213,6 +255,6 @@ export function sidePanel(s: RoomState): VNode | null {
       plan && !page ? h("button", { cls: "wr-act", act: "work-plan", attrs: { type: "button" } }, "Plan") : null,
       iconButton("work-close", "Close", "close"),
     ),
-    h("div", { cls: "wk-body" }, page ?? [away, end, plan ? bars(plan) : null, list ?? empty, instrumentTiles(read?.numbers, front)]),
+    h("div", { cls: "wk-body" }, page ?? [away, end, open, plan ? bars(plan) : null, list ?? empty, instrumentTiles(read?.numbers, front)]),
   );
 }

@@ -6,11 +6,11 @@ import { openShare } from "../share/index.ts";
 import { menuHtml } from "./menu.ts";
 import { movable } from "./view.ts";
 import type { MenuState } from "./menu.ts";
-import { sentence } from "./note.ts";
 import type { Note } from "./note.ts";
 import { PLUS, SHARE } from "./view.ts";
 import type { Node } from "./queries.ts";
 import type { Folder } from "./adding.ts";
+import { why } from "../why.ts";
 
 export interface Acting {
   /** The plus, for the bar above a listing. */
@@ -63,7 +63,7 @@ export function createActing(o: {
       await run();
       o.note.say(said, back);
     } catch (e) {
-      o.note.say(sentence(e));
+      o.note.say(why(e));
     }
     await o.refresh();
   }
@@ -102,7 +102,7 @@ export function createActing(o: {
         node.name = was;
         /* after Enter the field comes back with their words; after a press elsewhere it must not pull them back */
         if (backToTile) typing = { node, typed: name, sel: [0, name.length], made, fresh: true };
-        o.note.say(backToTile ? sentence(e) : `${sentence(e)} It is still called ${was}.`);
+        o.note.say(backToTile ? why(e) : `${why(e)} It is still called ${was}.`);
       }
       await o.refresh();
     }
@@ -126,7 +126,7 @@ export function createActing(o: {
       try {
         made = await act<{ folder: { folderId: string; name: string } }>("files.place.newFolder", { parentId: to.id, name });
       } catch (e) {
-        if ((e as { code?: string }).code !== "validation.duplicate" || ++tries >= 20) return o.note.say(sentence(e));
+        if ((e as { code?: string }).code !== "validation.duplicate" || ++tries >= 20) return o.note.say(why(e));
       }
     }
     await o.refresh();

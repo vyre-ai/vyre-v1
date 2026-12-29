@@ -6,6 +6,7 @@ import { together } from "../../../lib/together.ts";
 import { budgetCardMade, closeRetired, oweBudgetCard, owesBudgetCard, retire } from "./cards.ts";
 import { quietFor } from "./quiet.ts";
 import { budgetLine, goalTask, post, syncGrants, tryCall } from "./life.ts";
+import { TERMS } from "../../../lib/words/terms.ts";
 
 const NEWER = "A new card asks for enough to go on.";
 const CENT = 10_000;
@@ -35,7 +36,7 @@ async function makeCard(ctx: GoalsCtx, g: Goal, summary: string, key: string, to
     notes: { "goal.id": g.id, "goal.title": g.title, ...(toMicros !== undefined ? { "goal.raise_to": String(toMicros), "person.only": "1" } : {}) },
     // the button says what it does; the keys are the tasks module's own yes and no
     ...(toMicros !== undefined
-      ? { actions: [{ key: "resolved", label: `Raise to ${money(toMicros)}`, note: "optional" }, { key: "cannot", label: "Not now", note: "optional" }] }
+      ? { actions: [{ key: "resolved", label: `Raise to ${money(toMicros)}`, note: "optional" }, { key: "cannot", label: TERMS.later.screen, note: "optional" }] }
       : {}),
     idempotencyKey: key,
   });

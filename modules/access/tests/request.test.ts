@@ -61,7 +61,7 @@ test("a request goes to the Manage holders as one Needs you card each, and nobod
   assert.deepEqual(t["source"], { kind: "manual", id: out.request.id });
   assert.deepEqual(
     t["actions"],
-    [{ key: "cannot", label: "Deny", note: "optional" }],
+    [{ key: "cannot", label: "Don't allow", note: "optional" }],
     "no bare resolve: approving grants through access.requests.approve",
   );
   const block = (t["blocks"] as { type: string; data: Record<string, unknown> }[])[0]!;

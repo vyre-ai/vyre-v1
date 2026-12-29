@@ -625,6 +625,8 @@
 .v2-shell .nacts:where(.vwk,.vwk *) .btn.wkp:not(:where(.v2-sf *)){min-width:150px}
 .v2-shell .sg-tray .dcard.n .nacts .btn.big2.big2{height:42px}
 .v2-shell .sg-tray .dcard.n .nacts .btn:disabled{opacity:.45;cursor:default}
+.v2-shell .sg-tray .x7-see{font:inherit;letter-spacing:inherit;color:inherit;text-align:left;white-space:normal;padding:0;cursor:pointer}
+.v2-shell .sg-tray .x7-see:hover{text-decoration:underline;text-underline-offset:3px}
 .v2-shell .sg-tray .x7-goes{margin-top:10px;font-size:13px}
 .v2-shell .sg-tray .x7-goes summary{cursor:pointer;color:var(--ink)}
 .v2-shell .sg-tray .x7-goes>div{margin-top:6px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;max-height:220px;overflow:auto}
@@ -937,6 +939,11 @@
 .v2-shell .x7-path button.x7-arrow{cursor:pointer}
 .v2-shell .x7-path button.x7-arrow:hover,.v2-shell .x7-path button.x7-arrow[aria-expanded="true"]{color:var(--ink);background:var(--hover)}
 .v2-shell .x7-path button.x7-arrow[aria-expanded="true"] svg{transform:rotate(90deg)}
+/* The arrow before the first name stood alone beside the mark: it shows when the pointer or the keyboard is on the path. A screen with no pointer keeps it. */
+@media (hover:hover){
+.v2-shell .x7-path>.x7-sep:first-child{opacity:0;transition:opacity .12s ease}
+.v2-shell .x7-path:is(:hover,:focus-within)>.x7-sep:first-child,.v2-shell .x7-path>.x7-sep:first-child[aria-expanded="true"]{opacity:1}
+}
 /* names before the last give way first; the one the person is on is cut only when nothing else is left to give */
 .v2-shell .x7-path .x7-crumb{flex:0 6 auto;min-width:3ch;max-width:32ch;overflow:hidden;text-overflow:ellipsis;height:32px;line-height:32px;padding:0 4px;border-radius:8px;color:var(--ink3)}
 .v2-shell .x7-path button.x7-crumb{cursor:pointer}

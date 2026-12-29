@@ -52,7 +52,7 @@ export function JoinProviderSetup({
   });
   const secret = useRef(ai.key ?? "");
   const attempt = useRef(globalThis.crypto.randomUUID());
-  const [provider, setProvider] = useState<"claude-code" | "codex" | "grok">("claude-code");
+  const [provider, setProvider] = useState<"claude-code" | "codex">("claude-code");
   const [flow, setFlow] = useState<Flow | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -138,7 +138,7 @@ export function JoinProviderSetup({
                       ? "Connecting"
                       : key
                         ? "Save API key"
-                        : `Sign in with ${provider === "codex" ? "ChatGPT" : provider === "grok" ? "Grok" : "Claude"}`
+                        : `Sign in with ${provider === "codex" ? "ChatGPT" : "Claude"}`
                 }
                 busy={busy}
                 disabled={!!flow && !connected}
@@ -163,11 +163,11 @@ export function JoinProviderSetup({
           ) : null}
           {!connected && !key && !flow ? (
             <Group>
-              {(["claude-code", "codex", "grok"] as const).map((id) => (
+              {(["claude-code", "codex"] as const).map((id) => (
                 <Row
                   key={id}
                   kind="option"
-                  title={id === "codex" ? "ChatGPT" : id === "grok" ? "Grok" : "Claude"}
+                  title={id === "codex" ? "ChatGPT" : "Claude"}
                   checked={provider === id}
                   onPress={() => {
                     setProvider(id);

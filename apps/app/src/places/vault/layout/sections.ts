@@ -65,7 +65,7 @@ export const ADD_CHOICES: ReadonlyArray<{ target: Section; title: string; line: 
   {
     target: "ai",
     title: "An AI account",
-    line: "Claude, ChatGPT, Grok, OpenCode, OpenRouter, Gemini, or an API key for one",
+    line: "Claude, ChatGPT, OpenCode, OpenRouter, Gemini, or an API key for one",
   },
   {
     target: "google",

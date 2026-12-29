@@ -121,3 +121,47 @@ test("no empty line under your own message: its hidden buttons share the line wi
   assert.ok(under.length > 0 && under.every((px) => px <= 2), "space under my message: " + under.join(", "));
   await s.close();
 });
+
+test("in a window of the app no button of the chat head shows through the open side", async () => {
+  for (const width of [420, 1280]) {
+    const s = await openSurface("room", { size: { width, height: 800 } });
+    const showing = (): Promise<boolean> => s.page.evaluate(() => [".rm-head .rm-right", ".rm-head .rm-thread"].some((q) => getComputedStyle(document.querySelector(q) as Element).visibility !== "hidden"));
+    await s.page.evaluate(() => document.querySelector(".v2-room")!.parentElement!.classList.add("x7-roomv"));
+    assert.equal(await showing(), true);
+    await s.click("[data-act=work-side]");
+    assert.equal(await showing(), false, `${width} px`);
+    await s.close();
+  }
+});
+
+test("in a window of the app the side's heading stands under the window's buttons, its cross away from theirs", async () => {
+  const s = await openSurface("room", { size: { width: 1280, height: 800 } });
+  await s.page.evaluate(() => document.querySelector(".v2-room")!.parentElement!.classList.add("x7-roomv"));
+  await s.click("[data-act=work-side]");
+  const seen = await s.page.evaluate(() => {
+    const box = (q: string): DOMRect => document.querySelector(q)!.getBoundingClientRect();
+    const side = box(".wr-side");
+    const title = box(".wr-side .wr-heading");
+    const close = box(".wr-side [data-act=work-close]");
+    return { title: title.top - side.top, close: close.top - side.top, left: close.right <= title.left };
+  });
+  // the window's buttons take the top 52px of the card
+  assert.ok(seen.title >= 52 && seen.close >= 52, JSON.stringify(seen));
+  assert.equal(seen.left, true, "the side closes at the left, the window at the right");
+  await s.close();
+});
+
+test("what is still missing in the side has no box around a line", async () => {
+  const s = await openSurface("room", { size: { width: 1280, height: 800 } });
+  await s.click("[data-act=work-side]");
+  const seen = await s.page.evaluate(() => {
+    const list = document.createElement("div");
+    list.className = "wr-missing";
+    list.innerHTML = '<ul><li class="wr-miss">Send the prices</li></ul>';
+    document.querySelector(".wr-side")!.appendChild(list);
+    const li = getComputedStyle(list.querySelector("li")!);
+    return [li.borderTopWidth, li.paddingTop, li.paddingLeft];
+  });
+  assert.deepEqual(seen, ["0px", "0px", "0px"]);
+  await s.close();
+});

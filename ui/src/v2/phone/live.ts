@@ -96,6 +96,9 @@ const askOf = (a: Ask, kind?: string): AskFull => ({
     // a yes with nothing to refuse (your own open task): one button, no choices
     : a.yes && !a.no
     ? { ch: [], only: a.yes, reply: 'none' as const }
+    // an agent that stopped: two buttons that do it, nothing to pick first
+    : a.yes && a.no && a.stoppedAt !== undefined
+    ? { ch: [], only: a.yes, later: a.no.label, reply: 'none' as const }
     : { ch: (a.yes && a.no ? [a.yes.label, a.no.label] : answersOf(kind ?? '').ch).map((n): [string, string] => [n, '']), no: 1, reply: 'none' as const }),
   done: 'Done.',
   // as on a computer (asksOf): a request that must be read whole is opened, never answered here
@@ -298,6 +301,9 @@ export const maps: LiveMaps = {
     // the reply being written and its Stop: the computer chat's own (engine.live_turns, engine.stop)
     'room.live': get(roomMaps, 'room.live'),
     'room.hold': get(roomMaps, 'room.hold'),
+    'room.install.plan': get(roomMaps, 'room.install.plan'),
+    'room.command.where': get(roomMaps, 'room.command.where'),
+    'room.command.tail': get(roomMaps, 'room.command.tail'),
     'room.need.key': get(roomMaps, 'room.need.key'),
     'room.voice': get(roomMaps, 'room.voice'),
     'room.need.connect': get(roomMaps, 'room.need.connect'),
@@ -407,6 +413,11 @@ export const maps: LiveMaps = {
     // a held act or request is answered with tasks.act; only a work hand-in is decided with tasks.decide (the click picks by the ask's kind)
     'room.answer': roomMaps.act!['room.answer']!,
     'room.answer.question': roomMaps.act!['room.answer.question']!,
+    'room.install.apply': act(roomMaps, 'room.install.apply'),
+    'room.command.open': act(roomMaps, 'room.command.open'),
+    'room.command.run': act(roomMaps, 'room.command.run'),
+    'room.command.type': act(roomMaps, 'room.command.type'),
+    'room.command.stop': act(roomMaps, 'room.command.stop'),
     'room.key.give': act(roomMaps, 'room.key.give'),
     'room.key.no': act(roomMaps, 'room.key.no'),
     'room.connect.give': act(roomMaps, 'room.connect.give'),

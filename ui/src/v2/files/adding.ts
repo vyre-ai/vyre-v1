@@ -33,7 +33,8 @@ export function createAdding(o: {
   let busy = false;
 
   async function add(files: readonly File[], to: Folder): Promise<void> {
-    if (busy || !files.length) return;
+    if (!files.length) return;
+    if (busy) return o.note.say("Still adding the last ones. Add these again when that is done.");
     busy = true;
     o.note.say(files.length === 1 ? `Adding ${files[0]!.name}.` : `Adding ${files.length} files.`);
     const r = await addFiles(o.ctx().data, o.ctx().putBlob, to.id, files);

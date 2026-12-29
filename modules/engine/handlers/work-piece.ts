@@ -16,6 +16,8 @@ export interface Question extends Span {
   /** A card has these; a question in plain words has not. */
   blockId?: string;
   taskId?: string;
+  /** Set when the card asks for a sign-in or offers a command to run. */
+  card?: { kind: string; site?: string };
   /** The message that told the agent the answer: it stands in the person's name, but is no new request. */
   answerId?: string;
 }
@@ -61,9 +63,12 @@ function cardsOf(m: Message): Question[] {
     const d = b.data ?? {};
     const taskId = optStr(d["taskId"]);
     const answerId = optStr(d["answerMessageId"]);
+    const c = (d["card"] ?? {}) as Record<string, unknown>;
+    const kind = optStr(c["kind"]);
+    const site = optStr(c["site"]);
     // a card that was taken back keeps no time: it counts as closed from the start
     const to = b.state === "waiting" ? {} : { to: typeof d["answeredAt"] === "number" ? d["answeredAt"] : m.createdAt };
-    return [{ from: m.createdAt, ...to, agentId: str(m.author?.id), text: str(d["prompt"] ?? d["title"]), messageId: m.messageId, ...(b.id === undefined ? {} : { blockId: b.id }), ...(taskId ? { taskId } : {}), ...(answerId ? { answerId } : {}) }];
+    return [{ from: m.createdAt, ...to, agentId: str(m.author?.id), text: str(d["prompt"] ?? d["title"]), messageId: m.messageId, ...(b.id === undefined ? {} : { blockId: b.id }), ...(taskId ? { taskId } : {}), ...(kind ? { card: { kind, ...(site ? { site } : {}) } } : {}), ...(answerId ? { answerId } : {}) }];
   });
 }
 

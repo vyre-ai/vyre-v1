@@ -2,6 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { registry } from "../../../generated/registry.ts";
+import { questionBody } from "../../../lib/helper-result.ts";
 import { handlers } from "../impl.ts";
 import { g24cHandlers } from "../handlers/g24c.ts";
 import {
@@ -340,6 +341,14 @@ test("pin and unpin set the marker, emit only on a change, and pins.list shows t
     "validation.not_found",
   );
   assert.equal(await failure(() => g["chat.pins.list"]!(hn.ctx, { threadId: "thr_none" })), "validation.not_found");
+});
+
+test("a helper's question is its own words in Recent, without the lines written for the agent", async () => {
+  const hn = harness();
+  const c = await room(hn);
+  await say(hn.ctx, c.mainThreadId, questionBody("Read the page", "Which year?"));
+  const recent = await run(hn, "chat.recent", hn.ctx, {});
+  assert.equal(recent.today[0].preview, 'Helper "Read the page" asks. Which year?');
 });
 
 test("recent groups the asker's threads by day with the newest first, shows no preview of a sealed chat, and filters", async () => {

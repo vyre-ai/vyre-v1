@@ -487,7 +487,7 @@ test("a colleague in the chat learns no tool name, skill name or waiting card fr
   const read = (await H["engine.turn.get"](omar, { turnId: "trn_reply1" })).what;
   assert.doesNotMatch(JSON.stringify(reply), secret);
   assert.doesNotMatch(JSON.stringify(read), secret);
-  assert.equal(read.steps[0]?.title, "Working", "the step is still said, in plain words");
+  assert.equal(read.steps[0]?.title, "Using a tool", "the step is still said, in plain words");
   const dana = member(h, "usr_dana");
   const own = (await H["engine.turn.of_message"](dana, { threadId: T, messageId: MSG })).turn;
   assert.deepEqual(own.skills, ["Letter to let Bob go"]);

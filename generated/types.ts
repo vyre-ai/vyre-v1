@@ -2233,9 +2233,10 @@ export type AgentsResumeOut = {
   };
 };
 export type AgentsRoleLineReplaceIn = {
-  agentId: string;
+  agentId?: string;
   was?: string;
   next?: string;
+  helpers?: Array<string>;
 };
 export type AgentsRoleLineReplaceOut = {
   role: string;
@@ -16776,6 +16777,7 @@ export type EngineTurnRecordIn = {
       shared?: boolean;
       spaceKey?: boolean;
     };
+    parkedAt?: number;
     firstTokenAt?: number;
     cacheReadTokens?: number;
     cacheWriteTokens?: number;
@@ -16784,6 +16786,11 @@ export type EngineTurnRecordIn = {
     contextWindow?: number;
     costUsd?: number;
     paid?: string;
+    writes?: Array<{
+        at: number;
+        tokens: number;
+        ms: number;
+      }>;
     tools: Array<{
         id: string;
         name: string;
@@ -17137,6 +17144,17 @@ export type EngineWorkViewOut = {
       tokensIn?: number;
       tokensOut?: number;
       costMicros?: number;
+      waitsFor?: {
+        kind: "signin" | "answer" | "approval";
+        site?: string;
+      };
+      answer?: {
+        workedMs: number;
+        tokensIn?: number;
+        tokensOut?: number;
+        cachedIn?: number;
+        costMicros?: number;
+      };
     }>;
   moreRows?: number;
   top?: {

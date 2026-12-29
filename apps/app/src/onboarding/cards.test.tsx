@@ -35,14 +35,14 @@ test("the Chrome card is one button: Install in the desktop app, Download for Ch
   assert.equal(EXTENSION_ZIP_URL, "https://github.com/vyre-ai/vyre-v1/releases/latest/download/vyre-chrome.zip");
 });
 
-test("provider ids map to the real brand marks: Claude, OpenAI for ChatGPT and Codex, Grok", () => {
+test("provider ids map to the real brand marks: Claude, OpenAI for ChatGPT and Codex; Grok has none", () => {
   assert.equal(markKey("claude-code"), "claude");
   assert.equal(markKey("anthropic"), "claude");
   assert.equal(markKey("codex"), "openai");
   assert.equal(markKey("openai"), "openai");
-  assert.equal(markKey("grok"), "grok");
-  assert.equal(markKey("xai"), "grok");
+  assert.equal(markKey("grok"), null);
+  assert.equal(markKey("xai"), null);
   assert.equal(markKey("nothing"), null);
   const out = renderToStaticMarkup(<ConnectAiCard call={call} onConnected={() => undefined} />);
-  assert.equal((out.match(/<svg/g) ?? []).length, 3, "each of the three sign-in tiles carries its mark");
+  assert.equal((out.match(/<svg/g) ?? []).length, 2, "each of the two sign-in tiles carries its mark");
 });

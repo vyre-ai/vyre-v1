@@ -26,6 +26,8 @@ let takeAfter = 0;
 let refuseTake = false;
 let tabs = 1;
 let takes = 0;
+/** How often the page asked for a line: each gets a ticket with its number. */
+let streams = 0;
 let reads = 0;
 
 test.before(async () => {
@@ -43,7 +45,7 @@ test.before(async () => {
       case "terminal.list":
         return { terminals: [] };
       case "computers.browser.stream":
-        return { url: "/mjpeg", ws: `ws://127.0.0.1:${ws.port}/s?t=1`, width: 1280, height: 800, expiresAt: 1 };
+        return { url: "/mjpeg", ws: `ws://127.0.0.1:${ws.port}/s?t=${++streams}`, width: 1280, height: 800, expiresAt: 1 };
       case "computers.browser.take_over":
         takes++;
         await ms(takeAfter);
@@ -84,7 +86,9 @@ async function open(held: boolean): Promise<Conn> {
   const n = ws.conns.length;
   await page.evaluate(() => window.__bootLive({ id: "agt_sage", me: "usr_me" }));
   await until(() => ws.conns.length > n, "the socket");
-  await ms(50);
+  // the page may open a line that only watches before it knows who holds the controls, and closes it again: the one that stays has the last ticket asked for
+  if (held) await page.waitForSelector("[data-a=whand][aria-pressed=true]");
+  await until(() => ws.conns.at(-1)!.ticket === String(streams), "the line that stays");
   return ws.conns.at(-1)!;
 }
 

@@ -15,15 +15,23 @@ export const ticked = (secs: number): string => (secs < 60 ? `${secs} s` : laste
 /** "Worked 14 sec", "Worked 4 min"; plain "Worked" when the time was not measured. */
 export const workedFor = (secs: number): string => (secs <= 0 ? "Worked" : "Worked " + lasted(secs));
 
+const failedIn = (work: Worked): number => work.steps.filter((s) => s.failed).length;
+
+/** The whole line: how long, and how many steps did not work when some did not. */
+export function workedLine(work: Worked): string {
+  const bad = failedIn(work);
+  return workedFor(work.secs) + (bad ? `, ${bad} ${bad === 1 ? "step" : "steps"} did not work` : "");
+}
+
 const fold = (key: string, open: boolean, cls: string, label: string): VNode =>
   h("button", { cls, act: "note", data: { id: key }, attrs: { type: "button", "aria-expanded": String(open) } }, label);
 
-// quick work stays out of the way until the message is pointed at, and takes no line of its own
-const isQuick = (work: Worked): boolean => work.secs < 30 && work.steps.length < 5;
+// quick work stays out of the way until the message is pointed at (unless a step did not work), and takes no line of its own
+const isQuick = (work: Worked): boolean => work.secs < 30 && work.steps.reduce((all, s) => all + (s.n ?? 1), 0) < 5;
 
 /** The button for quick work, which sits beside the name. */
 export function workedHead(id: string, work: Worked, open: boolean): VNode | null {
-  return isQuick(work) ? fold("work:" + id, open, "workl" + (open ? "" : " quick"), workedFor(work.secs)) : null;
+  return isQuick(work) ? fold("work:" + id, open, "workl" + (open || failedIn(work) ? "" : " quick"), workedLine(work)) : null;
 }
 
 /** What goes above the words: the line for long work, and the steps of any work once opened. */
@@ -33,8 +41,8 @@ export function workedView(id: string, work: Worked, open: boolean, nameOf: (id:
   return h(
     "div",
     { cls: "work" },
-    quick ? null : fold("work:" + id, open, "workl", workedFor(work.secs)),
-    open ? h("ul", { cls: "steps" }, work.steps.map((s) => h("li", s.from ? { cls: "you" } : null, h("span", null, s.from ? `${nameOf(s.from)}: ${s.title}` : s.title), s.did ? h("small", null, s.did) : null))) : null,
+    quick ? null : fold("work:" + id, open, "workl", workedLine(work)),
+    open ? h("ul", { cls: "steps" }, work.steps.map((s) => h("li", s.from ? { cls: "you" } : s.failed ? { cls: "failed" } : null, h("span", null, s.from ? `${nameOf(s.from)}: ${s.title}` : s.title), s.did ? h("small", null, s.did) : null))) : null,
   );
 }
 

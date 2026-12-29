@@ -19,6 +19,7 @@ import { builtinNames } from "../../tools/builtins.ts";
 import { testLines } from "./test-lines.ts";
 import { arr, num, obj, parseLine, str } from "./json.ts";
 import { toolDetail } from "./detail.ts";
+import { calledTool } from "../../../../lib/tool-said.ts";
 import { canonical, shortHash } from "../../tools/fill.ts";
 import { classifyCli } from "./errors.ts";
 import { redact } from "../../transcript/sanitize.ts";
@@ -107,6 +108,8 @@ export function limitsOf(info: Json | null): CliEvent[] {
   ];
 }
 
+const USE_TOOL = /^mcp__vyre__use_tool$/;
+
 /** `tick` is a monotonic clock in ms, for timing what the model writes. */
 export function createClaudeDecoder(tick: () => number = () => realClock.monotonic?.() ?? realClock.now()): CliDecoder {
   /** When the main agent's request now streaming began. */
@@ -179,7 +182,8 @@ export function createClaudeDecoder(tick: () => number = () => realClock.monoton
       }
       case "content_block_start": {
         const b = obj(ev["content_block"]);
-        if (b && str(b["type"]) === "tool_use" && str(b["id"]) !== "" && !called.has(str(b["id"]))) {
+        // use_tool's real name is in its input, which has not arrived yet: the whole message tells this call
+        if (b && str(b["type"]) === "tool_use" && str(b["id"]) !== "" && !called.has(str(b["id"])) && !USE_TOOL.test(str(b["name"]))) {
           called.add(str(b["id"]));
           if (/^(Agent|Task)$/.test(str(b["name"]))) subagents.add(str(b["id"]));
           return [
@@ -278,20 +282,22 @@ export function createClaudeDecoder(tick: () => number = () => realClock.monoton
         out.push({ type: "thinking", text: thought(`${id}:${out.length}`, str(b["thinking"])) });
       else if (t === "tool_use" && str(b["id"]) !== "") {
         if (/^(Agent|Task)$/.test(str(b["name"]))) subagents.add(str(b["id"]));
+        const name = calledTool(str(b["name"]), b["input"]);
         if (!called.has(str(b["id"]))) {
           called.add(str(b["id"]));
           out.push({
             type: "tool",
             phase: "call",
             id: str(b["id"]),
-            name: str(b["name"]),
+            name,
+            ...(name !== str(b["name"]) ? { wrapped: true } : {}),
             ...(parent !== "" ? { parent } : {}),
           });
         }
         // the whole message carries the call's input (the streamed start does not): what it touches, in safe words only
-        const detail = toolDetail(str(b["name"]), b["input"]);
+        const detail = toolDetail(name, b["input"]);
         calls.set(str(b["id"]), {
-          name: str(b["name"]),
+          name,
           background: obj(b["input"])?.["run_in_background"] === true,
           detail,
           mark: shortHash(canonical(b["input"])),

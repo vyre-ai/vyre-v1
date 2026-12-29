@@ -93,7 +93,7 @@ test("Team: in a channel a search leaves out what only the asker may open, answe
 
     const first = await say(room, 'search_query {"q":"tile"}', "sl-1");
     assert.equal(first.posted, "Here is the list.", "the answer is posted in the channel");
-    assert.ok(!first.got.includes(solo) && !first.got.includes("4100"), "nothing of the private chat reaches the agent here: " + first.got);
+    assert.ok(!first.got.includes(solo) && !/\b4100\b/.test(first.got), "nothing of the private chat reaches the agent here: " + first.got);
     assert.match(first.got, /Order tile samples/, "what everybody there may open is still given");
     assert.ok(!/leftOut|not shown/.test(first.got), "the agent is not told that something is missing: it could test guesses with it");
 
@@ -108,7 +108,7 @@ test("Team: in a channel a search leaves out what only the asker may open, answe
     };
     const notes = await waitFor(async () => { await d.hooks?.pump?.(); const n = await told(); return n.length > 0 ? n : null; }, 20_000, () => hostLog(d));
     assert.deepEqual(notes.length, 1, "told once, however often it happens: " + notes.join(" / "));
-    assert.ok(!notes[0]!.includes("4100"));
+    assert.doesNotMatch(notes[0]!, /\b4100\b/);
 
     // alone with the agent the same search is whole
     const alone = await say(solo, 'search_query {"q":"tile"}', "sl-3");

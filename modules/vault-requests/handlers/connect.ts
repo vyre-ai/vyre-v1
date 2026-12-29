@@ -16,6 +16,7 @@ import { CLAUDE_ACCOUNT, aiAccount, isAiAccount, keepAiToken } from "./connect-a
 import { reasonIn, reasonsOf } from "./reason.ts";
 import { decidable, finishFulfil, managersFor, personOf, storeKey, visible } from "./request.ts";
 import type { KeyAudience } from "./request.ts";
+import { TERMS } from "../../../lib/words/terms.ts";
 
 interface Field {
   name: string;
@@ -837,7 +838,7 @@ export async function connectAskAdmin(ctx: VaultReqCtx, input: { requestId: stri
       assigned: { kind: "person", id: pick },
       source: { kind: "manual", id: row.id },
       blocks: [block],
-      actions: [{ key: "cannot", label: "Not now", note: "optional" }],
+      actions: [{ key: "cannot", label: TERMS.later.screen, note: "optional" }],
       idempotencyKey: `${row.id}:${pick}`,
     }),
   );

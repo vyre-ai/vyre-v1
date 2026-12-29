@@ -100,6 +100,7 @@ import type {
   VaultRun,
   Where,
 } from "../projections.ts";
+import { refusal } from "../../../lib/words/terms.ts";
 
 type Row = Record<string, unknown>;
 const DEFAULT_COLS = 120;
@@ -2621,7 +2622,7 @@ export async function request(
     options: [
       { key: "run", label: "Run in my terminal" },
       { key: "copy", label: "Copy" },
-      { key: "decline", label: "Deny" },
+      { key: "decline", label: refusal("run") },
     ],
     card: { kind: "terminal", command, ...(input.host === undefined ? {} : { host: input.host }), risk: j.risk },
     ...(input.idempotencyKey === undefined ? {} : { idempotencyKey: `${input.idempotencyKey}:q` }),

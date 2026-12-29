@@ -55,6 +55,8 @@ export interface HostDeps {
   onState?(state: HostState, error: string | null): void;
   /** See SurfaceCtx.voiceSetup. */
   voiceSetup?: SurfaceCtx["voiceSetup"] | undefined;
+  /** See SurfaceCtx.folders. */
+  folders?: SurfaceCtx["folders"] | undefined;
 }
 
 export interface HostController {
@@ -97,6 +99,7 @@ export function createSurfaceHost(deps: HostDeps, first: HostInput): HostControl
       pickFile,
       speechSocket: openSpeechSocket,
       voiceSetup: deps.voiceSetup,
+      folders: deps.folders,
       blobUrl: deps.blobUrl,
       putBlob: deps.putBlob,
       copy,

@@ -1,6 +1,6 @@
 # notifications.act
 
-Press a notification button without opening it: Allow approves and Deny rejects its request, as me. A button that needs words or a screen is refused
+Press a notification button without opening it: Allow approves and Don't allow rejects its request, as me. A button that needs words or a screen is refused
 
 | | |
 |---|---|

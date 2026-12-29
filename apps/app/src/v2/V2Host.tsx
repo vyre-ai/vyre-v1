@@ -7,7 +7,7 @@ import { deviceZone } from "../../../../lib/zones.ts";
 import { mark } from "../startup/marks.ts";
 import { webUiStateStore } from "../startup/persisted.ts";
 import { linkMessagesWith } from "../../../../ui/src/v2/message-link.ts";
-import { messageLink } from "../share/rows.ts";
+import { linkOrigin, messageLink } from "../share/rows.ts";
 import { onOpenHeld, takeOpen } from "../shell/reach/open-link.ts";
 import { GuestRoute } from "./GuestRoute.tsx";
 import { browserStore } from "../shell/session/stored.ts";
@@ -111,7 +111,7 @@ export function V2Host({ runtime, onSignOut, onAddSpace, onSwitchSpace }: { runt
           {addingPhone ? (
             <AddPhone
               call={runtime.call}
-              address={(globalThis as { location?: { origin?: string } }).location?.origin ?? ""}
+              address={linkOrigin() || ((globalThis as { location?: { origin?: string } }).location?.origin ?? "")}
               now={() => runtime.clock().now}
               onClose={() => setAddingPhone(false)}
             />

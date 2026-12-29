@@ -10,7 +10,7 @@ import { splitPictures } from "../tools/result-pictures.ts";
 import { TOOL_PICTURE_UNSEEN_LINE } from "../engine/lines.ts";
 import { IMAGE_MAX_BASE64, IMAGE_TYPES } from "../../../lib/images.ts";
 
-import { WAITS_FOR_YES } from "../../../lib/asked-elsewhere.ts";
+import { WAITS_FOR_ANSWER, WAITS_FOR_YES } from "../../../lib/asked-elsewhere.ts";
 import { PROBE_MESSAGE, probeIn } from "../../../lib/probe.ts";
 import { createToolSession } from "../tools/call.ts";
 import { keepNames, memoryToldNames } from "./told-names.ts";
@@ -668,7 +668,9 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
     }
     const threadId = s.ctx.thread.threadId;
     if (out.kind === "result") {
-      const c = out.result.content as { data?: unknown; blocks?: string[] };
+      const given = out.result.content as { data?: unknown; blocks?: string[]; next?: string };
+      // an engine that runs its own tools can not be parked: it hears that it has to stop here
+      const c = out.parkOn && s.caller.kind === "driver" ? { ...given, next: WAITS_FOR_ANSWER } : given;
       const job = nextJob ? jobIn(out) : undefined;
       // it waited and nothing came: that is not work, so it is no line in its activity
       if (waits && job === null) return { result: textResult(c, false, c) };

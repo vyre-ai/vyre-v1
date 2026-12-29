@@ -79,23 +79,23 @@ if ("verb" in o695) lf(o695["verb"], p + "/links" + '/' + i694 + "/verb", e, L21
 
 function c568_in(v: unknown, p: string, e: string[]): void {
 {
-const x2973 = v;
-const g2973 = typeOf(x2973);
-const b2973: string[] = []; lf(x2973, p, b2973, L0); if (b2973.length) e.push(...b2973);
-if (g2973 === "object") {
+const x2974 = v;
+const g2974 = typeOf(x2974);
+const b2974: string[] = []; lf(x2974, p, b2974, L0); if (b2974.length) e.push(...b2974);
+if (g2974 === "object") {
 }
 }
 }
 
 function c568_out(v: unknown, p: string, e: string[]): void {
 {
-const x2974 = v;
-const g2974 = typeOf(x2974);
-const b2974: string[] = []; lf(x2974, p, b2974, L0); if (b2974.length) e.push(...b2974);
-if (g2974 === "object") {
-if (g2974 === 'object') { const o2974 = x2974 as Record<string, unknown>;
-if (!("ok" in o2974)) e.push(p + "/ok" + ': required');
-if ("ok" in o2974) lf(o2974["ok"], p + "/ok", e, L3);
+const x2975 = v;
+const g2975 = typeOf(x2975);
+const b2975: string[] = []; lf(x2975, p, b2975, L0); if (b2975.length) e.push(...b2975);
+if (g2975 === "object") {
+if (g2975 === 'object') { const o2975 = x2975 as Record<string, unknown>;
+if (!("ok" in o2975)) e.push(p + "/ok" + ': required');
+if ("ok" in o2975) lf(o2975["ok"], p + "/ok", e, L3);
 }
 }
 }
@@ -103,29 +103,29 @@ if ("ok" in o2974) lf(o2974["ok"], p + "/ok", e, L3);
 
 function c569_in(v: unknown, p: string, e: string[]): void {
 {
-const x2975 = v;
-const g2975 = typeOf(x2975);
-const b2975: string[] = []; lf(x2975, p, b2975, L0); if (b2975.length) e.push(...b2975);
-if (g2975 === "object") {
+const x2976 = v;
+const g2976 = typeOf(x2976);
+const b2976: string[] = []; lf(x2976, p, b2976, L0); if (b2976.length) e.push(...b2976);
+if (g2976 === "object") {
 }
 }
 }
 
 function c569_out(v: unknown, p: string, e: string[]): void {
 {
-const x2976 = v;
-const g2976 = typeOf(x2976);
-const b2976: string[] = []; lf(x2976, p, b2976, L0); if (b2976.length) e.push(...b2976);
-if (g2976 === "object") {
-if (g2976 === 'object') { const o2976 = x2976 as Record<string, unknown>;
-if (!("mine" in o2976)) e.push(p + "/mine" + ': required');
-if (!("canPublish" in o2976)) e.push(p + "/canPublish" + ': required');
-if (!("zone" in o2976)) e.push(p + "/zone" + ': required');
-if ("page" in o2976) d_s_7a1ae3d00f(o2976["page"], p + "/page", e);
-if ("mine" in o2976) lf(o2976["mine"], p + "/mine", e, L3);
-if ("draftAt" in o2976) lf(o2976["draftAt"], p + "/draftAt", e, L11);
-if ("canPublish" in o2976) lf(o2976["canPublish"], p + "/canPublish", e, L3);
-if ("zone" in o2976) lf(o2976["zone"], p + "/zone", e, L1);
+const x2977 = v;
+const g2977 = typeOf(x2977);
+const b2977: string[] = []; lf(x2977, p, b2977, L0); if (b2977.length) e.push(...b2977);
+if (g2977 === "object") {
+if (g2977 === 'object') { const o2977 = x2977 as Record<string, unknown>;
+if (!("mine" in o2977)) e.push(p + "/mine" + ': required');
+if (!("canPublish" in o2977)) e.push(p + "/canPublish" + ': required');
+if (!("zone" in o2977)) e.push(p + "/zone" + ': required');
+if ("page" in o2977) d_s_7a1ae3d00f(o2977["page"], p + "/page", e);
+if ("mine" in o2977) lf(o2977["mine"], p + "/mine", e, L3);
+if ("draftAt" in o2977) lf(o2977["draftAt"], p + "/draftAt", e, L11);
+if ("canPublish" in o2977) lf(o2977["canPublish"], p + "/canPublish", e, L3);
+if ("zone" in o2977) lf(o2977["zone"], p + "/zone", e, L1);
 }
 }
 }
@@ -133,12 +133,12 @@ if ("zone" in o2976) lf(o2976["zone"], p + "/zone", e, L1);
 
 function c570_in(v: unknown, p: string, e: string[]): void {
 {
-const x2977 = v;
-const g2977 = typeOf(x2977);
-const b2977: string[] = []; lf(x2977, p, b2977, L0); if (b2977.length) e.push(...b2977);
-if (g2977 === "object") {
-if (g2977 === 'object') { const o2977 = x2977 as Record<string, unknown>;
-if ("draftAt" in o2977) lf(o2977["draftAt"], p + "/draftAt", e, L11);
+const x2978 = v;
+const g2978 = typeOf(x2978);
+const b2978: string[] = []; lf(x2978, p, b2978, L0); if (b2978.length) e.push(...b2978);
+if (g2978 === "object") {
+if (g2978 === 'object') { const o2978 = x2978 as Record<string, unknown>;
+if ("draftAt" in o2978) lf(o2978["draftAt"], p + "/draftAt", e, L11);
 }
 }
 }
@@ -146,13 +146,13 @@ if ("draftAt" in o2977) lf(o2977["draftAt"], p + "/draftAt", e, L11);
 
 function c570_out(v: unknown, p: string, e: string[]): void {
 {
-const x2978 = v;
-const g2978 = typeOf(x2978);
-const b2978: string[] = []; lf(x2978, p, b2978, L0); if (b2978.length) e.push(...b2978);
-if (g2978 === "object") {
-if (g2978 === 'object') { const o2978 = x2978 as Record<string, unknown>;
-if (!("ok" in o2978)) e.push(p + "/ok" + ': required');
-if ("ok" in o2978) lf(o2978["ok"], p + "/ok", e, L3);
+const x2979 = v;
+const g2979 = typeOf(x2979);
+const b2979: string[] = []; lf(x2979, p, b2979, L0); if (b2979.length) e.push(...b2979);
+if (g2979 === "object") {
+if (g2979 === 'object') { const o2979 = x2979 as Record<string, unknown>;
+if (!("ok" in o2979)) e.push(p + "/ok" + ': required');
+if ("ok" in o2979) lf(o2979["ok"], p + "/ok", e, L3);
 }
 }
 }
@@ -160,13 +160,13 @@ if ("ok" in o2978) lf(o2978["ok"], p + "/ok", e, L3);
 
 function c571_in(v: unknown, p: string, e: string[]): void {
 {
-const x2979 = v;
-const g2979 = typeOf(x2979);
-const b2979: string[] = []; lf(x2979, p, b2979, L0); if (b2979.length) e.push(...b2979);
-if (g2979 === "object") {
-if (g2979 === 'object') { const o2979 = x2979 as Record<string, unknown>;
-if (!("page" in o2979)) e.push(p + "/page" + ': required');
-if ("page" in o2979) d_s_7a1ae3d00f(o2979["page"], p + "/page", e);
+const x2980 = v;
+const g2980 = typeOf(x2980);
+const b2980: string[] = []; lf(x2980, p, b2980, L0); if (b2980.length) e.push(...b2980);
+if (g2980 === "object") {
+if (g2980 === 'object') { const o2980 = x2980 as Record<string, unknown>;
+if (!("page" in o2980)) e.push(p + "/page" + ': required');
+if ("page" in o2980) d_s_7a1ae3d00f(o2980["page"], p + "/page", e);
 }
 }
 }
@@ -174,15 +174,15 @@ if ("page" in o2979) d_s_7a1ae3d00f(o2979["page"], p + "/page", e);
 
 function c571_out(v: unknown, p: string, e: string[]): void {
 {
-const x2980 = v;
-const g2980 = typeOf(x2980);
-const b2980: string[] = []; lf(x2980, p, b2980, L0); if (b2980.length) e.push(...b2980);
-if (g2980 === "object") {
-if (g2980 === 'object') { const o2980 = x2980 as Record<string, unknown>;
-if (!("ok" in o2980)) e.push(p + "/ok" + ': required');
-if (!("draftAt" in o2980)) e.push(p + "/draftAt" + ': required');
-if ("ok" in o2980) lf(o2980["ok"], p + "/ok", e, L3);
-if ("draftAt" in o2980) lf(o2980["draftAt"], p + "/draftAt", e, L11);
+const x2981 = v;
+const g2981 = typeOf(x2981);
+const b2981: string[] = []; lf(x2981, p, b2981, L0); if (b2981.length) e.push(...b2981);
+if (g2981 === "object") {
+if (g2981 === 'object') { const o2981 = x2981 as Record<string, unknown>;
+if (!("ok" in o2981)) e.push(p + "/ok" + ': required');
+if (!("draftAt" in o2981)) e.push(p + "/draftAt" + ': required');
+if ("ok" in o2981) lf(o2981["ok"], p + "/ok", e, L3);
+if ("draftAt" in o2981) lf(o2981["draftAt"], p + "/draftAt", e, L11);
 }
 }
 }
@@ -190,15 +190,15 @@ if ("draftAt" in o2980) lf(o2980["draftAt"], p + "/draftAt", e, L11);
 
 function e176_payload(v: unknown, p: string, e: string[]): void {
 {
-const x8289 = v;
-const g8289 = typeOf(x8289);
-const b8289: string[] = []; lf(x8289, p, b8289, L0); if (b8289.length) e.push(...b8289);
-if (g8289 === "object") {
-if (g8289 === 'object') { const o8289 = x8289 as Record<string, unknown>;
-if (!("page" in o8289)) e.push(p + "/page" + ': required');
-if (!("version" in o8289)) e.push(p + "/version" + ': required');
-if ("page" in o8289) lf(o8289["page"], p + "/page", e, L1);
-if ("version" in o8289) lf(o8289["version"], p + "/version", e, L2);
+const x8294 = v;
+const g8294 = typeOf(x8294);
+const b8294: string[] = []; lf(x8294, p, b8294, L0); if (b8294.length) e.push(...b8294);
+if (g8294 === "object") {
+if (g8294 === 'object') { const o8294 = x8294 as Record<string, unknown>;
+if (!("page" in o8294)) e.push(p + "/page" + ': required');
+if (!("version" in o8294)) e.push(p + "/version" + ': required');
+if ("page" in o8294) lf(o8294["page"], p + "/page", e, L1);
+if ("version" in o8294) lf(o8294["version"], p + "/version", e, L2);
 }
 }
 }

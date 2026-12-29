@@ -1,6 +1,7 @@
 // One approval vocabulary across the app (owner rule, lead 5 Nov 2026): a person answering something that waits on them (a held send, a Gate or hook stop, a helper's ask, an access or
 // join or key request, a plan, a proposed change or fact, a task's approval) presses Allow, Always allow (only where the person may give it) or Deny. Edit, Details and Ask an admin may sit
-// beside them. This scans every button and menu label in apps/ and ui/, and the action labels the server sends (modules/, manifests/, agent/), and fails on the old words: Approve, Reject, Decline, Accept, Don't send, Send anyway, Allow this once, Always let and their forms.
+// beside them. This scans every button and menu label in apps/ and ui/, and the action labels the server sends (modules/, manifests/, agent/), and fails on the old words: Approve, Reject, Decline, Accept, Send anyway, Allow this once, Always let and their forms.
+// The words themselves come from lib/words/terms.ts since 29 Dec 2026 ("Don't allow" for Deny, and "Don't send" beside Send); scripts/lint/one-name.ts holds the 2.0 screens to them, this holds the 1.0 screens too.
 // Words that mean something else are named below with the reason, by file; there is no comment that turns the check off.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -12,7 +13,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 /** The old approval words, as a whole label or the start of one ("Approve all 3", "Approve with edits"). */
 export const OLD =
-  /^(?:Approv(?:e|ed|ing)|Reject(?:ed|ing)?|Declin(?:e|ed|ing)|Accept(?:ed|ing)?|Don['’]t (?:send|post|pay|delete)\b|Don['’]t$|Send anyway|Allow (?:this )?once|Always let|Send back|Refuse)\b/;
+  /^(?:Approv(?:e|ed|ing)|Reject(?:ed|ing)?|Declin(?:e|ed|ing)|Accept(?:ed|ing)?|Don['’]t$|Send anyway|Allow (?:this )?once|Always let|Send back|Refuse)\b/;
 
 /** Places where one of these words is not an approval. Each needs a reason; the list may only shrink. */
 export const NOT_APPROVALS: Readonly<Record<string, string>> = {
@@ -63,8 +64,6 @@ function valueAt(rest: string): string {
 /** A reviewer's verbs, not an approval: a review is feedback on the work ("Looks good", "Send back" with fixes), and the tasks model keeps Reviewer and Approver as separate slots
  * (lead, 5 Nov). Only these lines may say Send back; each is the line that says it, and must still exist. */
 export const REVIEWER_LINES: ReadonlyArray<readonly [file: string, has: string]> = [
-  ["modules/tasks/handlers/state.ts", '{ key: "send_back", label: "Send back", note: "required" }'],
-  ["manifests/tasks.ts", '{ key: "send_back", label: "Send back"'],
   ["ui/src/v2/shell/live.ts", 'no: { key: "send_back", label: "Send back" }'],
   ["apps/app/src/places/chats/tasks/moves.ts", 'label: "Send back",'],
   ["apps/app/src/places/chats/tasks/TaskDetail.tsx", '<Btn label="Send back" testID="task-send-back"'],
@@ -88,7 +87,7 @@ export function oldWords(line: string): string[] {
     }
   }
   // phrases that only ever name an approval answer are old wherever they stand (a label table, a menu, a toast)
-  for (const lit of line.matchAll(/(["'`])(Don['’]t send|Send anyway|Allow (?:this )?once|Approve once)\1/g))
+  for (const lit of line.matchAll(/(["'`])(Send anyway|Allow (?:this )?once|Approve once)\1/g))
     if (!out.includes(lit[2]!)) out.push(lit[2]!);
   for (const m of line.matchAll(/>\s*([A-Z][^<>{}]{0,40}?)\s*</g)) {
     const t = m[1]!.trim();
@@ -129,9 +128,8 @@ test("the scan finds the old words in labels, menus, ternaries and JSX text, and
     "Approve",
     "Approve all ${left}",
   ]);
-  assert.deepEqual(oldWords(`case "send": return { do: "Send", dont: "Don't send", what: "send this" };`), [
-    "Don't send",
-  ]);
+  // the no beside a button that names its act (lib/words/terms.ts, refusal)
+  assert.deepEqual(oldWords(`case "send": return { do: "Send", dont: "Don't send", what: "send this" };`), []);
   assert.deepEqual(oldWords(`<Text>Approve</Text>`), ["Approve"]);
   assert.deepEqual(
     oldWords(`<TextButton label="Allow" /> <TextButton label="Deny" /> <Text>Accepted terms are listed below</Text>`),

@@ -18,10 +18,10 @@ const recorder = (
   };
 };
 
-test("Claude, ChatGPT and Grok are the subscription tiles, with Grok beside the other two", () => {
+test("Claude and ChatGPT are the subscription tiles; an xAI key can still be pasted", () => {
   assert.deepEqual(
     SUBSCRIPTIONS.map((o) => o.key),
-    ["claude-code", "codex", "grok"],
+    ["claude-code", "codex"],
   );
   assert.ok(API_KEYS.some((o) => o.key === "xai"));
   assert.deepEqual(API_KEYS.map((o) => o.key), ["anthropic", "openai", "xai", "openrouter", "opencode-go"], "the well-known providers first, as the Space AI key does");
@@ -54,10 +54,10 @@ test("a subscription sign-in starts through the Vault providers and answers the 
 test("a sign-in that cannot start says why in the server's own words", async () => {
   const r = recorder({
     "providers.subscription_start": new Error(
-      "Grok sign-in needs the Grok command line on this computer. Install it, or use an API key.",
+      "Codex sign-in needs the Codex command line on this computer. Install it, or use an API key.",
     ),
   });
-  await assert.rejects(() => startSubscription(r.call, "grok", "k"), /needs the Grok command line/);
+  await assert.rejects(() => startSubscription(r.call, "codex", "k"), /needs the Codex command line/);
 });
 
 test("an API key goes to providers.add in Mine and never appears in what comes back", async () => {

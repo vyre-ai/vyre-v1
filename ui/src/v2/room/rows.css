@@ -15,6 +15,14 @@
 .v2-room .wr-top { display: flex; align-items: center; gap: 4px; }
 .v2-room .wr-top > .wr-row { flex: 1; min-width: 0; width: auto; }
 .v2-room .wr-item > .wr-top > .wk-stop { margin-right: 10px; }
+/* everyone whose work is over: one quiet line, their faces small and close */
+.v2-room .wr-fin { display: flex; align-items: center; gap: 8px; align-self: flex-start; min-height: 32px; padding: 0 8px; margin-left: 28px; border: 0; border-radius: var(--r-10); background: none; font-size: 13px; color: var(--ink2); text-align: left; }
+.v2-room .wr-side .wr-fin { margin-left: -8px; }
+.v2-room .wr-fin:hover { background: var(--hover); }
+.v2-room .wr-faces { display: flex; }
+.v2-room .wr-faces > * { width: 18px; height: 18px; }
+.v2-room .wr-faces > * + * { margin-left: -5px; }
+.v2-room .wr-faces svg { width: 100%; height: 100%; }
 /* the line between two rows starts where the words do */
 .v2-room .wr-item + .wr-item::before { content: ""; position: absolute; top: 0; left: 50px; right: 14px; border-top: 1px solid var(--line); }
 .v2-room .wr-item > .wr-top > button.wr-row:hover { background: var(--hover); }
@@ -48,13 +56,18 @@
 .v2-room .wr-shine { --c1: color-mix(in srgb, var(--walk, var(--ink2)) 68%, var(--ink)); background: linear-gradient(100deg, var(--c1) 40%, color-mix(in srgb, var(--c1) 42%, var(--main)) 50%, var(--c1) 60%) 100% 0 / 280% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: wr-shine 2.8s linear infinite; }
 @keyframes wr-shine { to { background-position: -40% 0; } }
 /* the side: the one who leads is the heading, and there is more room on a wide screen */
-.v2-room .wr-side { background: var(--screen2); }
-.v2-room .wr-side .wr-list { background: var(--main); }
+/* part of the same card as the chat: its ground shows through, one line parts the two */
+.v2-room .wr-side { background: transparent; }
+.v2-room .wr-rows { display: flex; flex-direction: column; gap: 8px; }
 .v2-room .wr-side .wr-head { background: none; gap: 13px; padding: 16px 14px 8px 26px; }
 .v2-room .wr-side .wr-head .wr-title { min-width: 0; margin: 0; font-size: 22px; font-weight: 620; letter-spacing: -.025em; line-height: 1.2; overflow-wrap: anywhere; }
 .v2-room .wr-side .wk-body { padding: 8px 26px 24px; }
 .v2-room .wr-done { margin: 8px 0 0; padding: 0 0 0 36px; font-size: 13px; color: var(--ink2); }
-.v2-room .wr-done.open, .v2-room .wr-away { color: var(--amber); }
+.v2-room .wr-away { color: var(--amber); }
+.v2-room .wr-missing { margin: 0 0 16px; }
+.v2-room .wr-todo { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--ink3); }
+.v2-room .wr-missing ul { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.v2-room .wr-miss { margin: 0; padding: 0; border: 0; border-radius: 0; background: none; overflow-wrap: anywhere; font-size: 14px; line-height: 1.4; color: var(--ink); }
 .v2-room .wr-away { margin: 8px 0 0; padding: 0 0 0 36px; font-size: 13px; }
 .v2-room .wr-side .wr-done, .v2-room .wr-side .wr-away { margin: 0 0 12px; padding: 0; }
 /* the side stands below the chat head: 56% at the right on a computer, over the chat on a phone */
@@ -69,6 +82,8 @@
 }
 @media (max-width: 900px) {
   .v2-room .rm > .wr-side { position: absolute; z-index: 20; left: 0; right: 0; width: auto; box-shadow: none; animation: wr-sheet .5s cubic-bezier(.32,.72,0,1) both; }
+  /* the side lets the card's ground through, so the chat under it rests */
+  .v2-room .rm.has-work > .rm-scroll, .v2-room .rm.has-work > .rm-foot, .v2-room .rm.has-work > .rm-find { visibility: hidden; opacity: 0; }
   .v2-room .wr-side .wr-head .wr-title { font-size: 20px; }
 }
 @keyframes wr-in { from { transform: translateX(100%); } }
@@ -79,3 +94,6 @@
   .v2-room .rm > .wr-side { animation: none; }
   .v2-room .wr-sign path, .v2-room .wr-shine { animation: none; }
 }
+/* in a window of the app the side covers the chat head and has no ground of its own, so the head's buttons would show through
+   its title; elsewhere it stands under the head, and the button that opens it stays */
+.v2-room:is(.x7-roomv *) .rm.has-work .rm-head :is(.rm-right, .rm-mid) { visibility: hidden; }

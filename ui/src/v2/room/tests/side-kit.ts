@@ -61,3 +61,22 @@ export const settled = (s: Awaited<ReturnType<typeof openSurface>>) =>
     null,
     { timeout: 3000 },
   );
+
+interface Cdp {
+  send(method: string, params?: object): Promise<{ metrics: Array<{ name: string; value: number }> }>;
+}
+
+/** The time the page itself worked while `run` ran, in ms. A busy machine stretches the clock, not this: the same idea as testkit/src/cpu-time.ts, for the browser. */
+export const pageWork = async <T>(s: Awaited<ReturnType<typeof openSurface>>, run: () => Promise<T>): Promise<{ out: T; workMs: number }> => {
+  const page = s.page as unknown as { context(): { newCDPSession(p: unknown): Promise<Cdp> } };
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Performance.enable", { timeDomain: "threadTicks" });
+  const worked = async (): Promise<number> => {
+    const m = (await cdp.send("Performance.getMetrics")).metrics.find((x) => x.name === "TaskDuration");
+    assert.ok(m, "the browser says how long the page worked");
+    return m.value * 1000;
+  };
+  const from = await worked();
+  const out = await run();
+  return { out, workMs: (await worked()) - from };
+};

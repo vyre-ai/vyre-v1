@@ -111,7 +111,8 @@ export function MountSheets({
         <MountSheet
           into={request.into ?? undefined}
           onClose={onClose}
-          {...(request.source && data.accounts[accountKey(request.source)].connected
+          {...(request.source === "local" ? { pickNow: true } : {})}
+          {...(request.source && request.source !== "local" && data.accounts[accountKey(request.source)].connected
             ? { initial: { step: 2 as const, source: request.source } }
             : {})}
           onMounted={(info) => {

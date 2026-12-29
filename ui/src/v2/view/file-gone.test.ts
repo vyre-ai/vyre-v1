@@ -26,3 +26,20 @@ test("a file that could not be fetched says so and can be tried again, never tha
   await h.page.waitForFunction(() => !document.querySelector(".vvw")!.textContent!.includes("reach Vyre"));
   await h.close();
 });
+
+test("a server that could not answer says why and offers it again, never that the file is gone", async () => {
+  const h = await openSurface(import.meta.dirname, { view: "file", id: "paused" });
+  await h.ready();
+  const text = await h.page.locator(".vvw").first().innerText();
+  assert.match(text, /The server is starting or paused for a moment\./);
+  assert.doesNotMatch(text, /not here/);
+  assert.match(text, /Try again/);
+  await h.close();
+});
+
+test("a file this person may not see says the same as one that is not there", async () => {
+  const h = await openSurface(import.meta.dirname, { view: "file", id: "denied" });
+  await h.ready();
+  assert.match(await h.page.locator(".vvw").first().innerText(), /This file is not here, or you may not see it\./);
+  await h.close();
+});

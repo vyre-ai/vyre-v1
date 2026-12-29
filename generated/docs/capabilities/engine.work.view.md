@@ -63,6 +63,17 @@ type Out = {
       tokensIn?: number;
       tokensOut?: number;
       costMicros?: number;
+      waitsFor?: {
+        kind: "signin" | "answer" | "approval";
+        site?: string;
+      };
+      answer?: {
+        workedMs: number;
+        tokensIn?: number;
+        tokensOut?: number;
+        cachedIn?: number;
+        costMicros?: number;
+      };
     }>;
   moreRows?: number;
   top?: {
@@ -222,6 +233,13 @@ type Out = {
     "rows": [
       {
         "agentId": "agt_a1b2c3",
+        "answer": {
+          "cachedIn": 1,
+          "costMicros": 1,
+          "tokensIn": 1,
+          "tokensOut": 1,
+          "workedMs": 1
+        },
         "costMicros": 1,
         "count": {
           "done": 1,
@@ -235,7 +253,11 @@ type Out = {
         "state": "working",
         "step": "example",
         "tokensIn": 1,
-        "tokensOut": 1
+        "tokensOut": 1,
+        "waitsFor": {
+          "kind": "signin",
+          "site": "example"
+        }
       }
     ],
     "startedAt": 1760000000000,

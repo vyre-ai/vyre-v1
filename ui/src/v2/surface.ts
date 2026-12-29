@@ -84,6 +84,8 @@ export interface SurfaceCtx {
   speechSocket?: ((url: string, protocols: string[]) => import("../Composer/talk.ts").TalkSocket) | undefined;
   /** Host-owned: open the sheet where a voice key is added; true once one is saved. Call it from a person's press. Absent where there is no such sheet. */
   voiceSetup?: ((only?: "space") => Promise<boolean>) | undefined;
+  /** Host-owned: the app's own sheet for connecting a folder, which is then shared with the agent. Null when the person closed it. `computer`: a folder of this computer can be chosen here. Absent on sample data. */
+  folders?: { computer: boolean; connect(source: string, agent: string): Promise<{ name: string; folderId: string; shared: boolean } | null> } | undefined;
   /** True when the shell's one box is not there for this window (a conversation is beside it): a surface that takes words shows its own. */
   ownBox?: boolean;
   /** Host-owned: fetch a picture the Space serves ("/spaces/...") with the person's sign-in and give back an address an image can draw. A picture tag sends no sign-in of its own. Absent on sample data. */

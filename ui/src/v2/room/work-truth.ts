@@ -1,7 +1,7 @@
 // What the log says about the work beside a chat (engine.work.view): the rows, the numbers and the one sentence that says whether it is done.
 // Nothing here reads a live turn or a timer: the same answer draws the same picture after a reload.
 import type { Figures } from "./instruments.ts";
-import type { RowState, WorkRow } from "./rows.ts";
+import type { RowState, WaitsFor, WorkRow } from "./rows.ts";
 
 export type TruthState = RowState;
 export interface TruthRow {
@@ -14,8 +14,16 @@ export interface TruthRow {
   count?: { done: number; total: number };
   startedAt: number;
   endedAt?: number;
+  /** what an agent that needs a person waits for */
+  waitsFor?: WaitsFor;
+  /** the answer it is on: ms worked, and what that used (tokensIn holds cachedIn) */
+  answer?: TruthAnswer;
+}
+export interface TruthAnswer {
+  workedMs: number;
   tokensIn?: number;
   tokensOut?: number;
+  cachedIn?: number;
   costMicros?: number;
 }
 export interface TruthMissing {
@@ -100,6 +108,21 @@ function figuresFrom(raw: unknown): Figures | undefined {
   return { agents, ...(speeds ? { speeds } : {}), accounts, othersBusy, computers };
 }
 
+const WAITS: readonly string[] = ["signin", "answer", "approval"];
+function waitsFrom(raw: unknown): WaitsFor | undefined {
+  const w = o(raw);
+  const kind = s(w["kind"]);
+  return WAITS.includes(kind) ? { kind: kind as WaitsFor["kind"], ...(s(w["site"]) ? { site: s(w["site"]) } : {}) } : undefined;
+}
+
+function answerFrom(raw: unknown): TruthAnswer | undefined {
+  const a = o(raw);
+  const workedMs = n(a["workedMs"]);
+  if (workedMs === undefined) return undefined;
+  const got = { tokensIn: n(a["tokensIn"]), tokensOut: n(a["tokensOut"]), cachedIn: n(a["cachedIn"]), costMicros: n(a["costMicros"]) };
+  return { workedMs, ...(Object.fromEntries(Object.entries(got).filter(([, v]) => v !== undefined)) as Partial<Record<keyof typeof got, number>>) };
+}
+
 /** Reads what the server answered, and nothing at all when it is not the shape the room knows. */
 export function truthOf(raw: unknown): WorkTruth | null {
   const w = o(raw);
@@ -119,9 +142,8 @@ export function truthOf(raw: unknown): WorkTruth | null {
     const done = n(count["done"]);
     const total = n(count["total"]);
     const endedAt = n(r["endedAt"]);
-    const tokensIn = n(r["tokensIn"]);
-    const tokensOut = n(r["tokensOut"]);
-    const costMicros = n(r["costMicros"]);
+    const waitsFor = waitsFrom(r["waitsFor"]);
+    const answer = answerFrom(r["answer"]);
     return {
       kind: kind as TruthRow["kind"],
       id: s(r["id"]),
@@ -132,9 +154,8 @@ export function truthOf(raw: unknown): WorkTruth | null {
       ...(done !== undefined && total !== undefined ? { count: { done, total } } : {}),
       startedAt: n(r["startedAt"]) ?? 0,
       ...(endedAt !== undefined ? { endedAt } : {}),
-      ...(tokensIn !== undefined ? { tokensIn } : {}),
-      ...(tokensOut !== undefined ? { tokensOut } : {}),
-      ...(costMicros !== undefined ? { costMicros } : {}),
+      ...(waitsFor ? { waitsFor } : {}),
+      ...(answer ? { answer } : {}),
     };
   });
   const missing: TruthMissing[] = (w["missing"] as unknown[]).flatMap((x) => {
@@ -185,7 +206,7 @@ export function truthOf(raw: unknown): WorkTruth | null {
 /** The rows of the work as the room draws them. A helper keeps its own face and the name "Helper"; its job is its title. */
 export function rowsOfTruth(w: WorkTruth, chatOf: (id: string) => string | undefined = () => undefined, colourOf: (agentId: string) => string | undefined = () => undefined): WorkRow[] {
   return w.rows.map((r): WorkRow => {
-    const tokens = (r.tokensIn ?? 0) + (r.tokensOut ?? 0);
+    const a = r.answer;
     const base: WorkRow = {
       id: r.id,
       kind: r.kind,
@@ -193,10 +214,14 @@ export function rowsOfTruth(w: WorkTruth, chatOf: (id: string) => string | undef
       name: r.name,
       title: r.name,
       state: r.state,
-      startedAt: r.startedAt,
+      // while it works the clock runs on from what it has worked, so no wait is ever in it
+      startedAt: a && r.state === "working" ? w.at - a.workedMs : r.startedAt,
       ...(r.endedAt !== undefined ? { endedAt: r.endedAt } : {}),
       ...(r.count ? { count: r.count } : {}),
-      ...(tokens > 0 ? { tokens } : {}),
+      ...(r.waitsFor ? { waitsFor: r.waitsFor } : {}),
+      ...(a ? { worked: a.workedMs } : {}),
+      ...(a?.tokensOut ? { tokens: a.tokensOut } : {}),
+      ...(a?.tokensIn !== undefined ? { use: { read: a.tokensIn, ...(a.cachedIn !== undefined ? { cached: a.cachedIn } : {}), ...(a.costMicros !== undefined ? { costMicros: a.costMicros } : {}) } } : {}),
     };
     if (r.kind === "command") {
       base.title = r.name;
@@ -206,10 +231,11 @@ export function rowsOfTruth(w: WorkTruth, chatOf: (id: string) => string | undef
       return base;
     }
     if (r.kind === "helper") {
-      base.name = "Helper";
+      // called by the job it was given; "Helper" only when nothing says what that was
+      const unnamed = /^Helper( \d+)?$/.test(r.name);
+      base.name = unnamed ? "Helper" : r.name;
       base.title = r.name;
       if (r.step) base.doing = r.step;
-      else if (!/^Helper( \d+)?$/.test(r.name)) base.doing = r.name;
       const chat = chatOf(r.id);
       if (chat) base.threadId = chat;
       return base;

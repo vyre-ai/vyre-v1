@@ -16,6 +16,7 @@ const MODES: Record<string, string> = {
   UPDATE_SHARED_TIME: "rewrites scripts/lint/shared-time.baseline.json; the test runs either way",
   UPDATE_ONE_COMPONENT:
     "rewrites scripts/lint/one-component.baseline.json (it lowers, never raises); the test runs either way",
+  UPDATE_ONE_NAME: "rewrites scripts/lint/one-name.baseline.json; the test runs either way",
   UPDATE_SYSTEM_WORDS: "rewrites scripts/lint/system-words.baseline.json; the test runs either way",
 };
 

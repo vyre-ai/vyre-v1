@@ -99,7 +99,7 @@ test("the join AI screen says whether the Space AI key covers the person, and st
   assert.ok(
     covered.includes("Claude") &&
       covered.includes("ChatGPT") &&
-      covered.includes("Grok") &&
+      !covered.includes("Grok") &&
       covered.includes("Continue with the Space key"),
     "the sign-ins stay, and the way past says the Space key covers them",
   );

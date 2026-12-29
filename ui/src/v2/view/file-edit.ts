@@ -1,14 +1,13 @@
 // The words of a text, notes or code file, changed on its own page. Save writes a new version from the one that was opened, so a newer one is never written over, and Undo brings the old one back.
-import type { SurfaceCtx } from "../surface.ts";
-import type { FState } from "./file-types.ts";
-import type { ViewFile } from "./types.ts";
+import { why } from "../why.ts";
+import type { SavingPart } from "./file-types.ts";
 
 /** What was typed and not saved, by file: going somewhere else and back does not lose it. The words keep the version they began from, so they are never written over a newer one unasked. */
 const drafts = new Map<string, { text: string; from: string; base: number }>();
 
 export function bindEdit(
   root: HTMLElement,
-  o: { ctx(): SurfaceCtx; file(): ViewFile | null; state(): FState | null; draw(): void; reload(): Promise<void>; peek(): Promise<void>; say(text: string, back?: () => Promise<string>): void },
+  o: SavingPart,
   signal: AbortSignal,
 ): void {
   const field = (): HTMLTextAreaElement | null => root.querySelector<HTMLTextAreaElement>("[data-edit]");
@@ -53,7 +52,7 @@ export function bindEdit(
       await o.peek();
       const now = o.file()?.edit;
       if (now && now.base !== d.base) return o.say("Somebody saved this file after you started. Nothing was written. Theirs is below your words.");
-      return o.say(e instanceof Error && e.message ? e.message : "That did not work.");
+      return o.say(why(e));
     } finally {
       saving = false;
     }

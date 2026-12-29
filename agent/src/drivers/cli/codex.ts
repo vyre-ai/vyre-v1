@@ -13,6 +13,7 @@
 // CHECKED against codex-cli 0.180.0 with a stand-in model server: the `-c mcp_servers.vyre.*` overrides on the command line, the item field names, and the flags before `resume`.
 // STILL NEEDS A REAL ACCOUNT to prove: a ChatGPT sign-in (auth.json) through the sandbox. The docs give no complete schema for every event.
 // Codex does not stream deltas: a message arrives whole when it is done.
+import { calledTool } from "../../../../lib/tool-said.ts";
 import { testLines } from "./test-lines.ts";
 import { num, obj, parseLine, str } from "./json.ts";
 import { canonical, shortHash } from "../../tools/fill.ts";
@@ -87,11 +88,25 @@ export function codexFailure(
   return { message: plainCli(text) };
 }
 
+/** A call's arguments, which arrive as an object or as its JSON text. */
+function argsOf(v: unknown): unknown {
+  if (typeof v !== "string") return v;
+  try {
+    return JSON.parse(v);
+  } catch {
+    return null; // not JSON: the call keeps the name it came with
+  }
+}
+
+/** True when the name above is the inner one of a use_tool call. */
+const wrappedIn = (item: Json, name: string): { wrapped?: true } =>
+  str(item["tool"]) === "use_tool" && !name.endsWith(".use_tool") ? { wrapped: true } : {};
+
 /** The tool name of a started item, and whether it counts as activity worth showing. */
 function nameOf(item: Json): string {
   switch (str(item["type"])) {
     case "mcp_tool_call":
-      return `${str(item["server"])}.${str(item["tool"])}`;
+      return calledTool(`${str(item["server"])}.${str(item["tool"])}`, argsOf(item["arguments"]));
     case "command_execution":
       return "command";
     case "file_change":
@@ -130,7 +145,7 @@ export function createCodexDecoder(): CliDecoder {
           called.add(str(item["id"]));
           // a command's own words are the step's input: they say whether it is a test run
           return [
-            { type: "tool", phase: "call", id: str(item["id"]), name },
+            { type: "tool", phase: "call", id: str(item["id"]), name, ...wrappedIn(item, name) },
             ...(str(item["type"]) === "command_execution" && str(item["command"]) !== ""
               ? [
                   {
@@ -154,7 +169,7 @@ export function createCodexDecoder(): CliDecoder {
           const out: CliEvent[] = [];
           if (!called.has(str(item["id"]))) {
             called.add(str(item["id"]));
-            out.push({ type: "tool", phase: "call", id: str(item["id"]), name });
+            out.push({ type: "tool", phase: "call", id: str(item["id"]), name, ...wrappedIn(item, name) });
           }
           const said = str(item["type"]) === "command_execution" ? testLines(str(item["aggregated_output"])) : "";
           out.push({

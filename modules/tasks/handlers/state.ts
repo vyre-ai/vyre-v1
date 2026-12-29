@@ -70,6 +70,7 @@ import type {
   TasksCtx,
   Who,
 } from "../projections.ts";
+import { TERMS } from "../../../lib/words/terms.ts";
 
 // ---- kinds (mirror of manifests/tasks.ts taskKinds; the manifest is frozen, ruling 9) ----
 
@@ -84,20 +85,20 @@ export const INITIAL_STATE: Record<TaskKind, TaskState> = {
 export const KIND_ACTIONS: Record<TaskKind, ActionDef[]> = {
   work: [],
   approve: [
-    { key: "approve", label: "Allow", note: "optional" },
-    { key: "reject", label: "Deny", note: "required" },
+    { key: "approve", label: TERMS.allow.screen, note: "optional" },
+    { key: "reject", label: TERMS.deny.screen, note: "required" },
   ],
   review: [
-    { key: "approve", label: "Looks good", note: "optional" },
-    { key: "send_back", label: "Send back", note: "required" },
+    { key: "approve", label: TERMS.workYes.screen, note: "optional" },
+    { key: "send_back", label: TERMS.workNo.screen, note: "required" },
   ],
   answer: [
     { key: "answer", label: "Answer", note: "optional" },
-    { key: "dismiss", label: "Dismiss", note: "optional" },
+    { key: "dismiss", label: TERMS.later.screen, note: "optional" },
   ],
   unblock: [
-    { key: "resolved", label: "Done, continue", note: "optional" },
-    { key: "cannot", label: "Can't do this", note: "required" },
+    { key: "resolved", label: TERMS.helpYes.screen, note: "optional" },
+    { key: "cannot", label: TERMS.helpNo.screen, note: "required" },
   ],
   signature: [],
 };

@@ -4,6 +4,7 @@ import { esc, safeHref } from "../esc.ts";
 import type { SurfaceCtx } from "../surface.ts";
 import { closestEl } from "./dom.ts";
 import type { ViewFile } from "./types.ts";
+import { fromBase64 } from "../base64.ts";
 
 const BY_END: Readonly<Record<string, string>> = {
   pdf: "a PDF", zip: "a zip file", doc: "a Word document", docx: "a Word document", xls: "an Excel sheet", xlsx: "an Excel sheet", ppt: "a PowerPoint", pptx: "a PowerPoint",
@@ -46,7 +47,7 @@ async function download(el: HTMLElement, ctx: SurfaceCtx, f: ViewFile): Promise<
   say("");
   const got = (await ctx.data.get("file.bytes", { id: f.id }).catch(() => null)) as { base64?: string; mime?: string } | null; // standard-ok: said on the page below
   if (typeof got?.base64 !== "string") return say("That did not download. Try again.");
-  const url = URL.createObjectURL(new Blob([Uint8Array.from(atob(got.base64), (c) => c.charCodeAt(0))], { type: "application/octet-stream" }));
+  const url = URL.createObjectURL(new Blob([fromBase64(got.base64)], { type: "application/octet-stream" }));
   const a = el.ownerDocument.createElement("a");
   a.href = url;
   // a Google file comes down as its export, so the name says which kind that is

@@ -115,7 +115,7 @@ test("the step a helper is on is said in plain words, never a tool name", () => 
   assert.equal(stepWords("Read", "pricing.md"), "Reading pricing.md");
   assert.equal(stepWords("WebSearch"), "Searching the web");
   assert.equal(stepWords("Bash"), "Running a command");
-  assert.equal(stepWords("task_submit"), "Working");
+  assert.equal(stepWords("task_submit"), "Handing in the work");
   for (const t of ["Read", "Edit", "Bash", "WebFetch", "Agent", "task_submit", "mcp__vyre__files_tree"])
     assert.deepEqual(internalNames(stepWords(t, "a.md")), [], t);
   assert.equal(oneLine("One fact. Two facts."), "One fact.");

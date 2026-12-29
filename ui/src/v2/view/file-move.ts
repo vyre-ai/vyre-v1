@@ -4,6 +4,8 @@ import { COMPANY_ID, isDatabase, loadFront, loadName } from "../files/place.ts";
 import type { SurfaceCtx, SurfaceData } from "../surface.ts";
 import type { FState } from "./file-types.ts";
 import type { ViewFile } from "./types.ts";
+import { why } from "../why.ts";
+import type { PagePart } from "./file-types.ts";
 
 export interface Folder {
   id: string;
@@ -19,8 +21,6 @@ export function moveChoices(list: readonly Folder[] | null): string {
     : list.map((f) => `<button class="co" data-a="moveto" data-id="${esc(f.id)}" data-name="${esc(f.name)}"><span class="cl">${esc(f.label ?? f.name)}</span></button>`).join("") || `<p class="grey">There is no other folder yet.</p>`;
   return `<div class="ch rise" aria-label="Move to"><p class="grey">Move to</p>${rows}</div>`;
 }
-
-const why = (e: unknown): string => (e instanceof Error && e.message ? e.message : "That did not work.");
 
 // Far enough for a folder in a folder in a project; a list longer than this is not one anybody reads.
 const DEEP = 3;
@@ -61,7 +61,7 @@ export async function foldersFor(ctx: SurfaceCtx, inside: string): Promise<Folde
 /** Press Move to list the folders, again (or Escape) to close the list, and a folder to move the file there. */
 export function bindMove(
   root: HTMLElement,
-  o: { ctx(): SurfaceCtx; file(): ViewFile | null; state(): FState | null; draw(): void; say(text: string, back?: () => Promise<string>): void },
+  o: PagePart,
   signal: AbortSignal,
 ): void {
   const draw = (): void => {

@@ -10,6 +10,7 @@ import type { ResolvedSurface } from "../../../../ui/src/v2/registry.ts";
 import type { MountContext, Surface } from "../../../../ui/src/v2/surface.ts";
 import type { ShellRuntime } from "../shell/providers/runtime.tsx";
 import { V2Host } from "./V2Host.tsx";
+import { setLinkOrigin } from "../share/rows.ts";
 
 test("a surface in the signed-in app can open the voice key sheet", async () => {
   const undo = installDom();
@@ -91,6 +92,52 @@ test("opening the new app keeps the computer's time zone for a person who never 
     delete (globalThis as Record<string, unknown>)["localStorage"];
     if (tz === undefined) delete process.env["TZ"];
     else process.env["TZ"] = tz;
+    undo();
+  }
+});
+
+test("Add your iPhone in the desktop app makes a code for the Space's own address", async () => {
+  const undo = installDom();
+  const real = registry.resolve;
+  try {
+    // the desktop app's page: no phone can open this address
+    (globalThis as Record<string, unknown>)["location"] = { pathname: "/v2", search: "", origin: "tauri://localhost" };
+    setLinkOrigin("https://acme.example");
+    let ctx: MountContext | null = null;
+    const module = {
+      mount: (_el: unknown, c: MountContext): Surface => {
+        ctx = c;
+        return { update() {}, unmount() {} };
+      },
+    };
+    registry.resolve = async () => ({ entry: registry.get("shell")!, module, sample: {}, maps: {} }) as unknown as ResolvedSurface;
+    const asked: string[] = [];
+    const rt = {
+      space: { id: "spc_1", name: "Co", kind: "team" },
+      me: { id: "per_1" },
+      assistant: { id: "agt_1", name: "Assistant" },
+      call: async (cap: string) => {
+        asked.push(cap);
+        if (cap === "identity.scan_start") return { scanId: "scn_1", secret: "word", expiresAt: 60_000 };
+        if (cap === "network.phone") return { state: "none" };
+        return {};
+      },
+      openUrl() {},
+      clock: () => ({ now: 0 }),
+      open() {},
+    } as unknown as ShellRuntime;
+    const r = createRoot();
+    await act(async () => r.render(<V2Host runtime={rt} />));
+    for (let i = 0; i < 20 && !ctx; i++) await act(async () => void (await flush()));
+    await act(async () => (ctx as MountContext | null)?.onAction({ type: "add-phone" } as never));
+    const box = r.container as unknown as Node;
+    for (let i = 0; i < 20 && !asked.includes("identity.scan_start") && !find(box, "add-phone-local"); i++) await act(async () => void (await flush()));
+    assert.ok(!find(box, "add-phone-local"), "it said that no phone can reach the Space");
+    assert.ok(asked.includes("identity.scan_start"), "no code was made");
+    await act(async () => r.unmount());
+  } finally {
+    setLinkOrigin(null);
+    registry.resolve = real;
     undo();
   }
 });

@@ -7,6 +7,7 @@
 @import "./instruments.css";
 @import "./beside.css";
 @import "./signin.css";
+@import "./command.css";
 /* The conversation surface. Prototype rules from next-b (bz-t7.css, b-style.css), scoped under .v2-room, shared tokens only. */
 .v2-room { position: relative; display: flex; flex-direction: column; height: 100%; min-width: 0; min-height: 0; color: var(--ink); font-size: 15px; background: var(--main); }
 .v2-room *, .v2-room *::before, .v2-room *::after { box-sizing: border-box; }

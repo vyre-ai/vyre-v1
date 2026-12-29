@@ -1,6 +1,7 @@
 // A Space with no active license runs no automation and no routine (kernel/src/license/rule.ts). The seams that start them by themselves ask here first:
 // nothing is started, and the owner gets ONE item in Needs you for this lapse, however many times something would have run. Renewing closes it.
 // The calls go out as the server itself, the only caller the license rule lets write then, and every word of the item is fixed.
+import { TERMS } from "./words/terms.ts";
 
 /** What the two seams hand in: the module's own ctx. */
 export interface SkipCtx {
@@ -56,7 +57,7 @@ async function tell(ctx: SkipCtx, ownerId: string, lapse: string): Promise<void>
       why: "Without an active license nothing runs by itself.",
       assigned: { kind: "person", id: ownerId },
       source: { kind: "manual", id: source },
-      actions: [{ key: "cannot", label: "Dismiss", note: "optional" }],
+      actions: [{ key: "cannot", label: TERMS.later.screen, note: "optional" }],
       idempotencyKey: `${source}:${ownerId}`,
     });
   } catch (e) {

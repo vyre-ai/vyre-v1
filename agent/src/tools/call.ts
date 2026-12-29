@@ -99,6 +99,9 @@ export interface BackgroundPort {
 }
 export const BACKGROUND_GRACE_MS = 4000;
 
+/** Calls that put a card in the chat and wait for the person: the turn stops on the card. A sign-in is one of them, an agent has nothing to do until the person signed in. */
+const WAITS_ON_CARD: ReadonlySet<string> = new Set(["chat.question.ask", "terminal.ask_signin", "computers.browser.ask_signin"]);
+
 export interface CallDeps extends AccessDeps {
   background?: BackgroundPort;
   /** Which tools a chat has found, kept by the caller so they outlive a session: a CLI engine's process that is started again (another request took its warm slot) goes on with the tools the chat already found. */
@@ -724,7 +727,7 @@ export function createToolSession(deps: CallDeps): ToolSession {
           .catch(() => undefined);
       else if (deps.hooks?.after)
         void Promise.resolve(deps.hooks.after(ctx, t, input, { ok: true, output: res.output })).catch(() => undefined);
-      const asked = t.cap === "chat.question.ask" ? (res.output as { blockId?: unknown } | null)?.blockId : undefined;
+      const asked = WAITS_ON_CARD.has(t.cap) ? (res.output as { blockId?: unknown } | null)?.blockId : undefined;
       return {
         kind: "result",
         traceId: res.traceId,

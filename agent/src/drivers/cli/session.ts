@@ -561,7 +561,7 @@ export function createCliSession(deps: CliSessionDeps, spec: SessionSpec): CliSe
               ? {
                   type: "block",
                   kind: "tool_call",
-                  payload: { id: item.id, name: item.name, own: true, ...(item.parent ? { parent: item.parent } : {}) },
+                  payload: { id: item.id, name: item.name, own: true, ...(item.wrapped ? { wrapped: true } : {}), ...(item.parent ? { parent: item.parent } : {}) },
                 }
               : item.phase === "input"
                 ? {

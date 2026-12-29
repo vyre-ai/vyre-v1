@@ -27,6 +27,14 @@ const raw = (more: Record<string, unknown> = {}) => ({
 
 const within = (v: VNode, c: string): VNode[] => findAll(v, (n) => String(n.cls ?? "").split(" ").includes(c));
 
+/** What the side says is still missing, then shut again. */
+async function missing(room: Awaited<ReturnType<typeof boot>>["room"]): Promise<string[]> {
+  await room.act("work-side");
+  const got = q(room, "wr-miss").map(textOf);
+  await room.act("work-close");
+  return got;
+}
+
 async function bootWork(opts: { work?: unknown; fail?: boolean; crew?: Crew | null; stream?: (h: { frame(f: unknown): void }) => void } = {}) {
   const sample = createSampleData();
   let current: unknown = opts.work === undefined ? raw() : opts.work;
@@ -72,9 +80,9 @@ test("every row and number comes from the log, and a reload shows the same pictu
   keepDraftsIn(null);
   const first = await bootWork();
   assert.equal(textOf(q(first.room, "wr-said")[0] as VNode), "Sage is checking the prices");
-  assert.deepEqual(q(first.room, "wr-name").map(textOf), ["Helper", "npm test"]);
+  assert.deepEqual(q(first.room, "wr-name").map(textOf), ["Read the contracts", "npm test"]);
   assert.deepEqual(q(first.room, "wr-what").map(textOf), ["Reading Harbor.pdf", "Running in the background"]);
-  assert.match(textOf(q(first.room, "wr-count")[0] as VNode), /1\.5k tokens/);
+  assert.match(textOf(q(first.room, "wr-count")[0] as VNode), /^(?!.*tokens)/);
   const second = await bootWork();
   assert.equal(textOf(q(second.room, "wr-said")[0] as VNode), textOf(q(first.room, "wr-said")[0] as VNode));
   assert.deepEqual(q(second.room, "wr-name").map(textOf), q(first.room, "wr-name").map(textOf));
@@ -82,7 +90,7 @@ test("every row and number comes from the log, and a reload shows the same pictu
   assert.equal(textOf(q(second.room, "wr-count")[0] as VNode), textOf(q(first.room, "wr-count")[0] as VNode));
 });
 
-test("All done. is said only when the log says done with nothing missing; otherwise the line names what is open", async () => {
+test("All done. is said only when the log says done with nothing missing; what is open stays out of the chat and stands in the side", async () => {
   keepDraftsIn(null);
   const { room, push } = await bootWork();
   assert.equal(q(room, "wr-done").length, 0, "while Sage works there is no end line");
@@ -98,16 +106,27 @@ test("All done. is said only when the log says done with nothing missing; otherw
   assert.equal(within(q(room, "wr-done")[0] as VNode, "ok").length, 1);
 
   await push(raw({ done: false, now: false, missing: [{ kind: "question", text: "Which price?" }], rows: doneRows }));
-  assert.equal(textOf(q(room, "wr-done")[0] as VNode), "Not done: a question is still open: Which price.");
+  assert.equal(q(room, "wr-done").length, 0, "the chat does not say it");
+  assert.deepEqual(await missing(room), ["A question is still open: Which price?"]);
   assert.equal(textOf(room.tree()).includes("All done"), false);
 
   await push(raw({ done: false, now: false, missing: [{ kind: "stopped", text: "Helper" }], rows: [doneRows[0]!, { ...HELPER, state: "stopped", endedAt: 1000 }, doneRows[2]!] }));
-  assert.equal(textOf(q(room, "wr-done")[0] as VNode), "Not done: Helper was stopped.");
+  assert.equal(q(room, "wr-done").length, 0, "the chat does not say it");
+  assert.deepEqual(await missing(room), ["Helper was stopped"]);
+  // finished ones stand as one line under the chat and open in the side
+  assert.equal(q(room, "wr-fin").length, 1);
+  await room.act("work-side");
+  await room.act("row-unfold", { id: "finished" });
   assert.deepEqual(q(room, "wr-what").map(textOf).slice(0, 2), ["Worked for 0 sec", "Stopped"]);
 
+  await room.act("work-close");
+
   await push(raw({ done: false, now: false, missing: [{ kind: "step", text: "Check the prices" }], rows: [doneRows[0]!, { ...HELPER, state: "failed", endedAt: 1000 }, doneRows[2]!] }));
-  assert.equal(textOf(q(room, "wr-done")[0] as VNode), "Not done: a step is not finished: Check the prices.");
+  assert.equal(q(room, "wr-done").length, 0, "the chat does not say it");
+  assert.deepEqual(await missing(room), ["Check the prices"]);
+  await room.act("work-side");
   assert.equal(q(room, "wr-what").map(textOf).includes("Failed"), true);
+  await room.act("work-close");
 
   await push(raw({ done: false, now: true, missing: [], rows: [AGENT, doneRows[1]!, doneRows[2]!] }));
   assert.equal(q(room, "wr-done").length, 0, "a row still working means no end line, even if done were sent");
@@ -180,4 +199,90 @@ test("a second person sees no account name, no cost and nothing they may not ope
   await room.act("work-side");
   assert.equal(/\$|cost|account|billing|invoice/i.test(textOf(q(room, "wr-side")[0] as VNode)), false);
   assert.ok(side().length > 0);
+});
+
+const HELPERS = [1, 2, 3].map((n) => ({ kind: "helper", id: "f" + n, agentId: "sage", name: n === 3 ? "Helper" : "Read contract " + n, state: "done", startedAt: 900, endedAt: 901 }));
+
+test("finished helpers are one quiet line, and only who works now has a row", async () => {
+  keepDraftsIn(null);
+  const { room, push } = await bootWork();
+  await push(raw({ rows: [AGENT, HELPER, ...HELPERS] }));
+  assert.deepEqual(q(room, "wr-name").map(textOf), ["Read the contracts"], "a helper is called by what it was asked to do");
+  assert.equal(textOf(q(room, "wr-fin")[0] as VNode), "3 helpers finished");
+  await push(raw({ done: true, now: false, missing: [], rows: [{ ...AGENT, state: "done", endedAt: 1000 }, ...HELPERS] }));
+  assert.equal(q(room, "wr-item").length, 0, "nobody works: no card");
+  assert.equal(q(room, "wr-fin").length, 1);
+});
+
+test("the quiet line never calls a failed or stopped helper finished", async () => {
+  keepDraftsIn(null);
+  const { room, push } = await bootWork();
+  const line = async (...states: string[]) => {
+    await push(raw({ rows: [AGENT, ...states.map((state, n) => ({ ...HELPERS[n], state }))] }));
+    return textOf(q(room, "wr-fin")[0] as VNode);
+  };
+  assert.equal(await line("failed"), "1 helper failed");
+  assert.equal(await line("failed", "failed"), "2 helpers failed");
+  assert.equal(await line("done", "done", "failed"), "2 helpers finished, 1 failed");
+  assert.equal(await line("failed", "stopped"), "1 helper failed, 1 stopped");
+});
+
+test("in the side the finished ones are folded and open on a press", async () => {
+  keepDraftsIn(null);
+  const { room, push } = await bootWork();
+  await room.act("work-side");
+  await push(raw({ rows: [AGENT, ...HELPERS] }));
+  const side = (): VNode => q(room, "wr-side")[0] as VNode;
+  assert.equal(within(side(), "wr-item").length, 0);
+  await room.act("row-unfold", { id: "finished" });
+  assert.deepEqual(within(side(), "wr-name").map(textOf), ["Read contract 1", "Read contract 2", "Helper"]);
+});
+
+test("while a card asks, the row that says the same is not above it", async () => {
+  keepDraftsIn(null);
+  const { room, push } = await bootWork();
+  const waiting = raw({ now: false, missing: [], rows: [{ ...AGENT, state: "needs_you" }] });
+  room.state.view!.messages = room.state.view!.messages.filter((m) => m.k !== "ask");
+  await push(waiting);
+  assert.equal(textOf(q(room, "wr-said")[0] as VNode), "Sage is waiting for you");
+  room.state.view!.messages.push({ k: "ask", id: "q1", by: "sage", question: "Which price?", what: "", yes: "Yes", no: "No" } as never);
+  await push(structuredClone(waiting));
+  assert.equal(q(room, "wr-said").length + q(room, "wr-name").length, 0);
+});
+
+test("while it waits for a sign-in the line stays beside the card, says for what, and its clock stands still", async () => {
+  keepDraftsIn(null);
+  const { room, push, clock } = await bootWork();
+  const answer = { workedMs: 65_000, tokensIn: 3_400_000, tokensOut: 1200, cachedIn: 3_100_000 };
+  room.state.view!.messages.push({ k: "ask", id: "q1", by: "sage", question: "Sign in", what: "", yes: "Yes", no: "No" } as never);
+  await push(raw({ missing: [], rows: [{ ...AGENT, state: "needs_you", waitsFor: { kind: "signin", site: "example.com" }, answer }] }));
+  const count = (): string => textOf(q(room, "wr-count")[0] as VNode);
+  assert.equal(textOf(q(room, "wr-said")[0] as VNode), "Sage is waiting for you to sign in to example.com");
+  assert.equal(count(), "1 min, 1.2k tokens");
+  clock.advance(POLL_MS);
+  await settle();
+  assert.equal(count(), "1 min, 1.2k tokens");
+  assert.equal(q(room, "wk-time").length, 0);
+});
+
+test("while it works the clock runs on from the time worked, not from the first start of the evening", async () => {
+  keepDraftsIn(null);
+  const { room, push } = await bootWork();
+  await push(raw({ at: 14_400_000, rows: [{ ...AGENT, startedAt: 1, answer: { workedMs: 60_000, tokensIn: 9000, tokensOut: 840 } }] }));
+  const time = q(room, "wk-time")[0] as VNode;
+  assert.equal(time.data?.["began"], String(14_400_000 - 60_000));
+  assert.match(textOf(q(room, "wr-count")[0] as VNode), /, 840 tokens$/);
+});
+
+test("the line shows no number that was not counted for this answer, and Stop stands only in the box", async () => {
+  keepDraftsIn(null);
+  let on: { frame(f: unknown): void } | null = null;
+  const { room, push } = await bootWork({ stream: (h) => (on = h) });
+  (on as unknown as { frame(f: unknown): void }).frame({ type: "start", turnId: "t9", agentId: "sage", began: Date.now() - 5000 });
+  await push(raw({ rows: [{ ...AGENT, startedAt: 1 }] }));
+  assert.doesNotMatch(textOf(q(room, "wr-count")[0] as VNode), /token/);
+  assert.doesNotMatch(textOf(q(room, "wr-count")[0] as VNode), / h |min/, "the time is this answer, not every answer before it");
+  await room.act("row-unfold", { id: "a1" });
+  assert.equal(within(q(room, "wr-in")[0] as VNode, "wr-act").map(textOf).includes("Stop"), false);
+  assert.equal(q(room, "send").filter((n) => String(n.cls).includes("stop")).length, 1);
 });

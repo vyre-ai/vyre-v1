@@ -321,7 +321,8 @@ export default defineManifest({
       agent: false,
     }),
     write("agents.role_line.replace", "The server only: an agent's role line, replaced when it still is what the server expects", {
-      in: { agentId: t.str(), was: t.opt(t.str()), next: t.opt(t.str()) },
+      // helpers: the chat engine's list of real helpers, once; every other agent an assistant made from a chat goes back on Team (show-asked.ts)
+      in: { agentId: t.opt(t.str()), was: t.opt(t.str()), next: t.opt(t.str()), helpers: t.opt(t.arr(t.str())) },
       out: { role: t.str(), madeAt: t.int(), first: t.opt(t.str()) },
       on: ["agent", "/agentId"],
       emits: ["agent.config_changed"],

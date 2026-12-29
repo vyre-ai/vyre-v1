@@ -20,10 +20,10 @@ import { registry } from "../../../generated/registry.ts";
 /** What a person reads when they allow something this version of Vyre no longer does: the request is older than the change. */
 const GONE: Record<string, string> = {
   "files.share_external":
-    "Vyre no longer makes links to files for people outside. Send the file by mail instead. Press Deny to close this request.",
+    "Vyre no longer makes links to files for people outside. Send the file by mail instead. Say no to close this request.",
 };
 const goneWords = (cap: string): string =>
-  GONE[cap] ?? "Vyre no longer does this, so nothing was sent. Press Deny to close this request.";
+  GONE[cap] ?? "Vyre no longer does this, so nothing was sent. Say no to close this request.";
 /** Every capability this version serves. A held request for any other was made before an update: nothing can send it. */
 const SERVED = new Set<string>(registry.capabilities.map((c) => c.name));
 

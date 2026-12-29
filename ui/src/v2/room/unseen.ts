@@ -58,6 +58,9 @@ const obj = (x: unknown): Record<string, unknown> => (x && typeof x === "object"
 /** Whether the message's own words already say what this block is about: a goal's message, a line that opens a thread. */
 const inWords = (b: Seen, body: string): boolean => (b.type === "goal" && body.trim() !== "") || (b.type === "link_card" && ["thread", "automation"].includes(String(obj(obj(b.data)["target"])["type"])));
 
+/** Every kind of block this chat has words for. */
+export const KINDS: readonly string[] = Object.keys(WORDS);
+
 /** Whether the chat has words of its own for this block. */
 export const knows = (type: string): boolean => DRAWN.has(type) || Object.hasOwn(WORDS, type);
 

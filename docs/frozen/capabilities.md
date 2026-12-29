@@ -1309,3 +1309,8 @@ Signed: 27 Nov 2026, lead.
 - `turn.completed`, `turn.failed` and the input of `engine.turn.record@1` gain the optional `goalWake` (`<wakeId>:<attempt>`): the goal wake-up the agent had last begun in that chat when the turn ended. `engine.turn.asked_by@1` answers the same for the running turn, empty when none. Level, permission and errors are the same.
 - Why: the news that an older answer ended can arrive after the next check-in went out, and counted as the end of that one.
 - Tests: modules/goals/tests/own-answer.test.ts, modules/engine/tests/goal-wake.line.test.ts. Snapshot: `docs/frozen/snapshots/engine.json`.
+
+## 29 Dec 2026: the record of a turn takes when it stopped to wait and how fast it wrote (v2-lead-parked)
+
+- The input of `engine.turn.record@1`: `info` gains the optional `parkedAt` (when the turn stopped to wait for a person) and `writes` (each timed step: `at`, `tokens`, `ms`). The engine sent both already and the front door took them off, because nothing declared them. Output, level, permission, events and errors are the same.
+- Tests: test/turn-info-declared.test.ts. Snapshot: `docs/frozen/snapshots/engine.json`.

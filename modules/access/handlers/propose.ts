@@ -9,6 +9,7 @@ import type { ResourceRef } from "../projections.ts";
 import { nid, raise, storeOf } from "../projections.ts";
 import { adminsOf, personOf } from "./request.ts";
 import type { AskCtx } from "./request.ts";
+import { TERMS } from "../../../lib/words/terms.ts";
 
 const MAX_CHANGE = 64_000;
 const MAX_NOTE = 2_000;
@@ -83,7 +84,7 @@ export async function proposeChange(
         // a review task takes approve and send_back (modules/tasks/handlers/state.ts); the words are the card's
         actions: [
           { key: "approve", label: "Done, I made the change" },
-          { key: "send_back", label: "Deny", note: "optional" },
+          { key: "send_back", label: TERMS.deny.screen, note: "optional" },
         ],
         idempotencyKey: `${id}:${reviewer}`,
       }),

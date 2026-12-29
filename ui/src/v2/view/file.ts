@@ -1,7 +1,6 @@
 // The file viewer: every kind of file opens as the thing itself, with one sentence for its head (ported from prototypes/next-view/view.js).
 // All state lives inside mountFile. Values from data go through esc(); the preview of an HTML file or a site is a sandboxed frame set by property, never markup.
 import { bindMove, placed } from "./file-move.ts";
-import { CastName } from '../cast.ts';
 import type { Surface, SurfaceCtx } from "../surface.ts";
 import { AGN, INITIAL, closestEl, esc, motionOK, setMarkup, w } from "./dom.ts";
 import type { Suggestion, Version, ViewFile } from "./types.ts";
@@ -22,6 +21,7 @@ import { bindGoogle, holdWidth } from "./file-google.ts";
 import { follower } from "./file-follow.ts";
 import { recall } from "./file-work.ts";
 import { DataError } from "../provider/types.ts";
+import { refusesMe } from "../provider/shut.ts";
 import { fileBox } from "./file-box.ts";
 import { bindFrame } from "./file-frame.ts";
 import { sender } from "./file-send.ts";
@@ -325,10 +325,11 @@ export function mountFile(el: HTMLElement, ctx0: SurfaceCtx): Surface & { hint()
     const id = fileId();
     /** Closed, or another file was opened while this one was read. */
     const left = (): boolean => gone || fileId() !== id;
-    // a file that is gone or closed to this person answers with a refusal, not with nothing: both end at the same sentence
+    // a file that is gone or closed to this person answers with a refusal, not with nothing: both end at the same sentence.
+    // Any other answer (not reached, starting, in the Trash) is said as it is, with the read offered again
     let cut = "";
     const lost = (name: string, e: unknown): null => {
-      if (e instanceof DataError && e.code === "network") cut = e.sentence;
+      if (e instanceof DataError && !refusesMe(e) && !e.code?.startsWith("permission.")) cut = e.sentence;
       act({ type: "fault", name, message: String(e) });
       return null;
     };
@@ -357,7 +358,7 @@ export function mountFile(el: HTMLElement, ctx0: SurfaceCtx): Surface & { hint()
       const none = document.createElement("div");
       none.className = "vvw";
       none.dataset["ready"] = "1";
-      // a dropped connection is not a missing file: say which, and offer the read again
+      // a read that failed is not a missing file: say which, and offer the read again
       if (cut) {
         setMarkup(none, `<p class="oth miss">${esc(cut)} ${w("retry", "Try again")}</p>`);
         none.addEventListener("click", (e) => void (closestEl(e.target, '[data-a="retry"]') && load()));

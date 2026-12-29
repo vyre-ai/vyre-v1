@@ -16,6 +16,7 @@ import { heldAmong, onHold } from "../../../packages/contracts/src/legal-hold.ts
 import { refuseClosedWords } from "./card-check.ts";
 import { threadHoldItem } from "./holds.ts";
 import { forgetMentions, mentionsOf } from "./pace.ts";
+import { plainWords } from "../../../lib/helper-result.ts";
 import { attachReach } from "./reach-attach.ts";
 import { attachCards } from "./record-cards.ts";
 import { readFloor } from "./floor.ts";
@@ -370,7 +371,7 @@ export async function recent(ctx: ChatCtx, input: { filter?: "all" | "unread" | 
     rows.push({ lastAt, row, archived: mine.has(t.id) });
   }
   // the newest line can name a task or a file the asker may not open: one check for the whole list
-  for (const l of await attachReach(ctx, lines)) l.row["preview"] = l.body.trim().slice(0, PREVIEW);
+  for (const l of await attachReach(ctx, lines)) l.row["preview"] = plainWords(l.body).trim().slice(0, PREVIEW);
   rows.sort((a, b) => b.lastAt - a.lastAt);
   const today = Math.floor(ctx.now() / DAY) * DAY;
   const out = {

@@ -3,6 +3,7 @@
 import { raise, storeOf } from "../projections.ts";
 import { asRow, plainNote, requestBlock, requestById, strOf, titleOf } from "./request.ts";
 import type { AskCtx } from "./request.ts";
+import { TERMS } from "../../../lib/words/terms.ts";
 
 /** Makes the cards that are not there yet. Safe to run again: each card has its own key, and the cards stand in the order of the people. */
 export async function cardsFor(ctx: AskCtx, event: { payload: Record<string, unknown> }): Promise<void> {
@@ -30,7 +31,7 @@ export async function cardsFor(ctx: AskCtx, event: { payload: Record<string, unk
         // the actions an unblock task offers (modules/tasks/handlers/state.ts) are resolved and cannot; the card closes through access.requests.approve or decline, which transition it
         blocks: [block],
         // no bare resolve: approving grants, through access.requests.approve
-        actions: [{ key: "cannot", label: "Deny", note: "optional" }],
+        actions: [{ key: "cannot", label: TERMS.deny.screen, note: "optional" }],
         idempotencyKey: `${row.id}:${approver}`,
       }),
     );

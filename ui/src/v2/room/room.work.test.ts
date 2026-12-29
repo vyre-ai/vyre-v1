@@ -124,7 +124,7 @@ test("after a reload the saved steps read as they did: the server's sentence, wh
   assert.equal(workedFor(m.work.secs), "Worked 40 sec");
   assert.deepEqual(m.work.steps, [
     { title: "Ran the tests: 3 passing", did: "npm test. Done in 40s." },
-    { title: "Read a page", did: "It did not work." },
+    { title: "Read a page", did: "It did not work.", failed: true },
     { title: "Running a command", did: "Stopped." },
   ]);
 });

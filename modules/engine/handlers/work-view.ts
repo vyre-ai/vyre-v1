@@ -16,6 +16,8 @@ import type { Row } from "./extra/util.ts";
 import { figuresOf } from "./figures.ts";
 import type { Figures } from "./figures.ts";
 import { inTheChat } from "./in-the-chat.ts";
+import { answerOf, stopsWork, waitsFor } from "./work-clock.ts";
+import type { Answer, Kept, WaitsFor } from "./work-clock.ts";
 import { byHand, openAt, pieceAt } from "./work-piece.ts";
 import type { Question, Span } from "./work-piece.ts";
 
@@ -36,6 +38,10 @@ export interface WorkRow {
   tokensIn?: number;
   tokensOut?: number;
   costMicros?: number;
+  /** What an agent that needs a person waits for. */
+  waitsFor?: WaitsFor;
+  /** The answer it is on, from the last message a person wrote: the time it worked, waiting left out, and what that used. */
+  answer?: Answer;
 }
 export interface Missing {
   kind: "question" | "asked" | "step" | "working" | "waiting" | "failed" | "stopped" | "unknown";
@@ -181,15 +187,31 @@ function standing(tries: readonly Try[]): WorkState {
   return worst(told.filter((t) => (t.state !== "failed" && t.state !== "stopped") || !told.some((x) => replacedBy(t, x))).map((t) => t.state));
 }
 
-async function agentRow(ctx: EngineCtx, agentId: string, tries: readonly Try[], asks: boolean, at: number): Promise<WorkRow> {
+/** When each turn of the chat stopped to wait, and what of its reading came from the cache. */
+function keptOf(ctx: EngineCtx, threadId: string): Map<string, Kept> {
+  const kept = new Map<string, Kept>();
+  const parks = "SELECT turn_id, at FROM engine_waits WHERE thread_id = ? UNION ALL SELECT p.turn_id, p.at FROM engine_turn_parks p JOIN engine_turns t ON t.turn_id = p.turn_id WHERE t.thread_id = ?";
+  for (const r of rows(ctx, parks, threadId, threadId)) kept.set(str(r["turn_id"]), { parkedAt: num(r["at"]) });
+  const noted = "SELECT turn_id, json_extract(info, '$.parkedAt') AS parked, json_extract(info, '$.cacheReadTokens') AS cached FROM engine_turn_info WHERE thread_id = ? AND info IS NOT NULL AND json_valid(info)";
+  for (const r of rows(ctx, noted, threadId)) {
+    const id = str(r["turn_id"]);
+    const parkedAt = optNum(r["parked"]) ?? kept.get(id)?.parkedAt;
+    const cachedIn = optNum(r["cached"]);
+    kept.set(id, { ...(parkedAt === undefined ? {} : { parkedAt }), ...(cachedIn === undefined ? {} : { cachedIn }) });
+  }
+  return kept;
+}
+
+async function agentRow(ctx: EngineCtx, agentId: string, tries: readonly Try[], questions: readonly Question[], open: readonly Question[], kept: ReadonlyMap<string, Kept>, at: number): Promise<WorkRow> {
   const stands = standing(tries);
-  const state = asks && stands !== "working" ? "needs_you" : stands;
+  const state = open.length > 0 && stands !== "working" ? "needs_you" : stands;
   const turns = tries.filter((t) => t.turn !== undefined);
   const ended = turns.filter((t) => optNum(t.turn!["ended_at"]) !== undefined && num(t.turn!["ended_at"]) <= at).map((t) => t.turn!);
   const me = ctx.actingFor ?? ctx.principal.id;
   const own = ended.filter((t) => t["asker"] === me);
   const sum = (list: readonly Row[], col: string): number => list.reduce((n, t) => n + num(t[col]), 0);
   const ends = tries.flatMap((t) => t.to ?? []);
+  const answer = answerOf({ db: ctx.db, tries, cards: questions, kept, me, at });
   return {
     kind: "agent",
     id: agentId,
@@ -200,6 +222,8 @@ async function agentRow(ctx: EngineCtx, agentId: string, tries: readonly Try[], 
     ...(isOpen(state) || ends.length === 0 ? {} : { endedAt: Math.max(...ends) }),
     ...(ended.length ? { tokensIn: sum(ended, "tokens_in"), tokensOut: sum(ended, "tokens_out") } : {}),
     ...(own.length ? { costMicros: sum(own, "cost_micros") } : {}),
+    ...(state === "needs_you" ? { waitsFor: waitsFor(open, tries.some((t) => t.state === "needs_you" && t.taskId !== undefined)) } : {}),
+    ...(answer ? { answer } : {}),
   };
 }
 
@@ -207,7 +231,7 @@ async function agentRow(ctx: EngineCtx, agentId: string, tries: readonly Try[], 
 function asOf(r: WorkRow, at: number, start: number): WorkRow | undefined {
   if (r.startedAt > at) return undefined;
   if (r.endedAt !== undefined && r.endedAt > at) {
-    const { endedAt: _later, tokensIn: _in, tokensOut: _out, costMicros: _cost, step: _step, ...then } = r;
+    const { endedAt: _later, tokensIn: _in, tokensOut: _out, costMicros: _cost, step: _step, waitsFor: _waits, answer: _answer, ...then } = r;
     return { ...then, state: "working" };
   }
   return isOpen(r.state) || (r.endedAt ?? r.startedAt) >= start ? r : undefined;
@@ -306,13 +330,20 @@ async function view(ctx: EngineCtx, input: { threadId: string; at?: number }): P
   for (const t of tries) if (answers.has(t.request)) t.byHand = false;
 
   const mine = tries.filter((t) => isOpen(t.state) || t.from >= start || (t.to ?? at) > start);
-  const working = new Set(mine.filter((t) => t.state === "working").map((t) => t.agentId));
   const cards = piece.questions.filter((q) => q.blockId !== undefined && openAt(q, at));
+  // its turn still runs, and it put up a card that only a person can close: it waits, whatever the turn says
+  for (const t of mine) {
+    const card = t.state === "working" && t.turn ? cards.find((q) => q.agentId === t.agentId && q.from >= t.from && stopsWork(q)) : undefined;
+    if (card) Object.assign(t, { state: "needs_you", taskId: card.taskId ?? card.blockId });
+  }
+  const working = new Set(mine.filter((t) => t.state === "working").map((t) => t.agentId));
   const plain = piece.questions.filter((q) => q.blockId === undefined && openAt(q, at) && !working.has(q.agentId) && !cards.some((c) => c.agentId === q.agentId));
   const asks = [...cards, ...plain].sort((a, b) => a.from - b.from);
   const asked = needs.filter((x) => x.handledBy === undefined && x.task.createdAt <= at);
 
-  const agents = await Promise.all([...new Set(mine.map((t) => t.agentId))].map((id) => agentRow(ctx, id, mine.filter((t) => t.agentId === id), asks.some((q) => q.agentId === id), at)));
+  const kept = keptOf(ctx, threadId);
+  const of = (list: readonly Question[], id: string): Question[] => list.filter((q) => q.agentId === id);
+  const agents = await Promise.all([...new Set(mine.map((t) => t.agentId))].map((id) => agentRow(ctx, id, mine.filter((t) => t.agentId === id), of(piece.questions, id), of(asks, id), kept, at)));
   const plan = now ? plansOf(ctx, threadId) : [];
   for (const r of agents) {
     const step = live.find((t) => t.agentId === r.agentId && t.step)?.step;

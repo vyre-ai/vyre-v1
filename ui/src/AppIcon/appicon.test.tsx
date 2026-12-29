@@ -104,12 +104,12 @@ test("a web address or a name finds its brand", () => {
   assert.equal(brandForName("Stripe webhooks"), "stripe");
   assert.equal(brandForName("Postgres · Northwind prod"), "db");
   assert.equal(brandForName("Rivera client portal"), null);
-  // every AI provider in Add an AI provider draws its own mark, never a letter
+  // Grok and xAI are plain names, without a mark (owner, 29 Dec 2026)
+  for (const name of ["Grok", "xAI"]) assert.equal(brandForName(name), null, name);
+  // every other AI provider in Add an AI provider draws its own mark, never a letter
   for (const [name, key] of [
     ["Codex", "openai"],
     ["ChatGPT", "openai"],
-    ["Grok", "grok"],
-    ["xAI", "xai"],
     ["OpenRouter", "openrouter"],
     ["Google Gemini", "googlegemini"],
     ["OpenCode Go", "opencode"],

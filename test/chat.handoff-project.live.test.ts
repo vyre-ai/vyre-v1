@@ -108,19 +108,20 @@ test("work handed on from a thread for some people stays with them, also when it
 test("work handed on the moment a project is made is the project's too, once its main chat knows its project", async () => {
   const [lead, to] = [await agent("Early"), await agent("Bird")];
   // on a busy machine the main chat may know its project before the work is handed on: then a new project is made
-  const early = async (left: number): Promise<{ projectId: string; main: string; handed: string; again: string }> => {
+  const early = async (left: number): Promise<{ projectId: string; handed: string; again: string; reply: string }> => {
     const { projectId, channelId } = await okAs(d, MIA, "projects.create", { type: "project", title: "Quick start" });
     const main = (await okAs(d, MIA, "channels.get", { channelId })).channel.mainThreadId as string;
     await okAs(d, MIA, "threads.add_agent", { threadId: main, agentId: lead, mode: "lead" });
     const handed = await handOn(lead, main, to, "foxlantern sketch");
     const again = await handOn(to, handed, lead, "foxlantern colours");
-    if ((await okAs(d, MIA, "threads.get", { threadId: main })).thread.projectId === undefined) return { projectId, main, handed, again };
+    // asked for here too: once the chat knows its project, a reply is a thread of the project
+    const said = (await okAs(d, MIA, "chat.post", { threadId: main, body: "A plain word" })).message.messageId;
+    const reply = (await okAs(d, MIA, "chat.thread", { threadId: main, messageId: said })).thread.threadId as string;
+    if ((await okAs(d, MIA, "threads.get", { threadId: main })).thread.projectId === undefined) return { projectId, handed, again, reply };
     assert.ok(left > 0, "the main chat knew its project each time, so this test shows nothing");
     return early(left - 1);
   };
-  const { projectId, main, handed, again } = await early(10);
-  const said = (await okAs(d, MIA, "chat.post", { threadId: main, body: "A plain word" })).message.messageId;
-  const reply = (await okAs(d, MIA, "chat.thread", { threadId: main, messageId: said })).thread.threadId as string;
+  const { projectId, handed, again, reply } = await early(10);
   await okAs(d, MIA, "projects.members.set", { projectId, principal: NOAH, role: "member" });
   await pump();
   for (const who of [MIA, NOAH])

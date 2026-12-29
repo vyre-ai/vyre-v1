@@ -125,7 +125,7 @@ test("a step whose answer is private to someone else is not called unanswered", 
   });
   const text = await brief(as(raw, MAYA), threadId);
   assert.ok(!text.includes("no result seen"), text);
-  assert.match(text, /- Working -> result not shown to you/, "the step stays, its answer named as not shown");
+  assert.match(text, /- Searching email -> result not shown to you/, "the step stays, its answer named as not shown");
 });
 
 test("an answer that was both posted and saved is on the page once, and a post no saved turn holds is where it stopped", async () => {

@@ -47,7 +47,7 @@ test("Allow on a hold of money, keys or code is refused with 'Open it to decide'
   const money = await ask(h, "tsk_pay", [{ taskId: "tsk_pay", act: "pay", capName: "stripe.refund" }]);
   assert.equal(await code(() => h.call("notifications.act", { id: money.id, action: "Allow", idempotencyKey: "a" }, me)), "validation.precondition_failed");
   assert.deepEqual(money.seen, [], "nothing was approved");
-  assert.deepEqual(await h.call("notifications.act", { id: money.id, action: "Deny", idempotencyKey: "b" }, me), { done: true, action: "Deny" });
+  assert.deepEqual(await h.call("notifications.act", { id: money.id, action: "Don't allow", idempotencyKey: "b" }, me), { done: true, action: "Don't allow" });
   assert.deepEqual(money.seen, [{ taskId: "tsk_pay", action: "reject" }]);
   for (const [i, hold] of [
     { act: "secret_export", capName: "vault.items.export" },
@@ -138,4 +138,15 @@ test("send, post, delete and an ordinary approval stay one press; so does a hold
   assert.equal(mayAllowByPress("authority", "anything.at.all"), false, "authority is open for every scope");
   assert.equal(mayAllowByPress("send", "vault.items.share"), false, "an ordinary act on a key is still a key");
   assert.equal(mayAllowByPress("", ""), false);
+});
+
+test("a phone that still says Deny, and a notice from before the word changed, both say no", async () => {
+  const h = harness();
+  const now = await ask(h, "tsk_now", []);
+  await h.call("notifications.act", { id: now.id, action: "Deny", idempotencyKey: "w1" }, me);
+  assert.deepEqual(now.seen, [{ taskId: "tsk_now", action: "reject" }], "the old word on the new button");
+  const old = await ask(h, "tsk_old", []);
+  h.ctxFor(null, me).db.run("UPDATE notifications_items SET actions = ? WHERE id = ?", JSON.stringify([{ label: "Allow", cap: "tasks.act" }, { label: "Deny", cap: "tasks.act" }]), old.id);
+  await h.call("notifications.act", { id: old.id, action: "Don\u2019t allow", idempotencyKey: "w2" }, me);
+  assert.deepEqual(old.seen, [{ taskId: "tsk_old", action: "reject" }], "the new word on the old button");
 });

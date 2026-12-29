@@ -11,9 +11,13 @@ import { fileURLToPath } from "node:url";
 
 const MAIN = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "src", "daemon", "main.ts");
 
+// The runner gives this file more time on a busy machine; the limits in here grow with it. Eight starts side by side took up to 17 s each.
+const times = Math.min(4, Math.max(1, Number(process.env["VYRE_TEST_CAP_TIMES"]) || 1));
+const GIVE_UP = 24_000 * times;
+
 test(
   "a daemon whose gateway cannot listen exits 1 with the reason, and does not stay alive",
-  { timeout: 25_000 },
+  { timeout: GIVE_UP + 3_000 },
   async () => {
     const held = net.createServer();
     await new Promise<void>((r) => held.listen(0, "127.0.0.1", () => r()));
@@ -53,8 +57,8 @@ test(
       const code = await new Promise<number | null>((resolve, reject) => {
         const t = setTimeout(() => {
           child.kill("SIGKILL");
-          reject(new Error(`still running after 20 s\nstderr: ${err}`));
-        }, 20_000);
+          reject(new Error(`still running after ${GIVE_UP / 1000} s\nstderr: ${err}`));
+        }, GIVE_UP);
         child.once("exit", (c) => {
           clearTimeout(t);
           resolve(c);

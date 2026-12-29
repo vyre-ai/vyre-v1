@@ -1,6 +1,7 @@
 // console-assistant (lane L7b): the Console assistant, Cmd-J (spec 3.10, ARCH 7.10).
 import { defineManifest, ev, block, read, t, write, create } from "../packages/contracts/src/index.ts";
 import { id } from "./_common.ts";
+import { TERMS } from "../lib/words/terms.ts";
 
 const diffId = t.id("dif");
 const diffCard = t.obj({
@@ -37,7 +38,7 @@ export default defineManifest({
     block("diff_card", diffCard, "Proposed change: {{title}}", {
       actions: [
         { key: "apply", label: "Apply", cap: "console.diff_apply", input: { diffId: "/diffId" } },
-        { key: "reject", label: "Deny", cap: "console.diff_reject", input: { diffId: "/diffId" } },
+        { key: "reject", label: TERMS.deny.screen, cap: "console.diff_reject", input: { diffId: "/diffId" } },
       ],
     }),
   ],

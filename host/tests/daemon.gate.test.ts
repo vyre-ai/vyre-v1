@@ -400,7 +400,7 @@ test("daemon.gate: allowing an old request for something Vyre no longer does say
     const { error } = (await r.json()) as { error: { code: string; message: string; details?: { reason?: string } } };
     assert.equal(r.status, 422, JSON.stringify(error));
     assert.equal(error.details?.reason, "gone");
-    assert.match(error.message, /no longer makes links to files.*mail.*Deny/);
+    assert.match(error.message, /no longer makes links to files.*mail.*Say no/);
     assert.equal(net.emails.length, 0, "nothing was sent");
     assert.equal(holds(d)[0]!.state, "held");
     const no = await call(d, "/v1/gate/deny", { holdId: hold!.id, taskId: task, mode: "drop" });

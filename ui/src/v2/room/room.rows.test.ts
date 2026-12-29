@@ -32,13 +32,13 @@ test("the working line stands under the last message, not above the box", async 
   assert.equal(q(room, "wk-dock").length, 0);
 });
 
-test("a press on the line unfolds it with its steps and Stop, and a second press folds it", async () => {
+test("a press on the line unfolds it with its steps, its Stop being the one in the box, and a second press folds it", async () => {
   const { room } = await working();
   const id = (inChat(room, "wr-line")[0] as VNode).data?.["fly"] as string;
   assert.equal(inChat(room, "wr-in").length, 0);
   await room.act("row-unfold", { id });
   assert.equal(inChat(room, "wr-in").length, 1);
-  assert.equal(findAll(inChat(room, "wr-in")[0]!, (n) => n.act === "work-stop").length, 1);
+  assert.equal(findAll(inChat(room, "wr-in")[0]!, (n) => n.act === "work-stop").length, 0);
   await room.act("row-unfold", { id });
   assert.equal(inChat(room, "wr-in").length, 0);
 });
@@ -54,7 +54,7 @@ test("the icon beside huddle moves the work to the side; the chat keeps only the
   assert.equal(inChat(room, "wr-line").length, 1);
   const side = q(room, "wr-side")[0] as VNode;
   assert.match(textOf(within(side, "wr-title")[0] as VNode), /^Sage is checking 94 new emails, 61 done$/, "the one who leads is the heading");
-  assert.deepEqual(within(side, "wr-name").map(textOf), ["Helper", "Helper"], "and is not a row under it");
+  assert.deepEqual(within(side, "wr-name").map(textOf), ["Read the contracts", "Check the prices"], "and is not a row under it");
   await room.act("work-close");
   assert.equal(q(room, "wr-side").length, 0);
   assert.equal(inChat(room, "wr-item").length >= 2, true);

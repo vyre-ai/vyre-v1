@@ -1,11 +1,11 @@
 {
-  "version": "2.0.1-beta.21",
+  "version": "2.0.1-beta.22",
   "lines": [
     "This is a beta: an early version, with changes that are still being tested.",
-    "On a message you can copy, reply, edit, delete with Undo, pin, forward, or make a task from it.",
-    "One search finds things in all your chats, files and mail. In a chat you can pick its model and how hard it thinks.",
-    "On a phone you can send a photo from the camera, and messages written without a connection go out later.",
-    "Words from another person can no longer pass for an instruction to an agent.",
-    "Pages open faster. Claude Code's keyboard shortcuts work here. In a Personal company an agent can now create a project."
+    "While an agent works, you see what it does: \"Searched your email\" or \"Read 3 emails\", not \"Did a step\".",
+    "When an agent asks for a folder, press the place and it goes on. When it asks you to run a command, Run does it on your own computer.",
+    "When an agent stops, a card says who stopped and on what. Start again or Leave it, and Leave it really leaves it.",
+    "\"Add your iPhone\" in the desktop app shows the code again. Codex works with its newest models on every computer.",
+    "Files says why a page could not be read and offers to try again. Its dates follow the days on your device."
   ]
 }

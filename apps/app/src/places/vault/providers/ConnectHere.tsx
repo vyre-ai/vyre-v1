@@ -1,5 +1,5 @@
 // Vault > AI providers: the way forward, right in the section, so it is never an empty list. In a Team Space, first whether the Space AI key already covers the person; then Connect
-// Claude, Connect ChatGPT and Connect Grok (the ones not connected yet) and an API key. Each row only opens the Vault's own Add an AI provider sheet on that choice: the sign-in
+// Claude and Connect ChatGPT (the ones not connected yet) and an API key. Each row only opens the Vault's own Add an AI provider sheet on that choice: the sign-in
 // itself is that sheet's, unchanged.
 import type { ReactElement } from "react";
 import { StyleSheet, Text, View } from "react-native";

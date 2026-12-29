@@ -5,47 +5,47 @@ import type { Check } from './core.ts';
 
 function c2198_in(v: unknown, p: string, e: string[]): void {
 {
-const x7230 = v;
-const g7230 = typeOf(x7230);
-const b7230: string[] = []; lf(x7230, p, b7230, L0); if (b7230.length) e.push(...b7230);
-if (g7230 === "object") {
+const x7235 = v;
+const g7235 = typeOf(x7235);
+const b7235: string[] = []; lf(x7235, p, b7235, L0); if (b7235.length) e.push(...b7235);
+if (g7235 === "object") {
 }
 }
 }
 
 function c2198_out(v: unknown, p: string, e: string[]): void {
 {
-const x7231 = v;
-const g7231 = typeOf(x7231);
-const b7231: string[] = []; lf(x7231, p, b7231, L0); if (b7231.length) e.push(...b7231);
-if (g7231 === "object") {
-if (g7231 === 'object') { const o7231 = x7231 as Record<string, unknown>;
-if (!("code" in o7231)) e.push(p + "/code" + ': required');
-if (!("ai" in o7231)) e.push(p + "/ai" + ': required');
-if ("code" in o7231) {
+const x7236 = v;
+const g7236 = typeOf(x7236);
+const b7236: string[] = []; lf(x7236, p, b7236, L0); if (b7236.length) e.push(...b7236);
+if (g7236 === "object") {
+if (g7236 === 'object') { const o7236 = x7236 as Record<string, unknown>;
+if (!("code" in o7236)) e.push(p + "/code" + ': required');
+if (!("ai" in o7236)) e.push(p + "/ai" + ': required');
+if ("code" in o7236) {
 {
-const x7232 = o7231["code"];
-const g7232 = typeOf(x7232);
-const b7232: string[] = []; lf(x7232, p + "/code", b7232, L0); if (b7232.length) e.push(...b7232);
-if (g7232 === "object") {
-if (g7232 === 'object') { const o7232 = x7232 as Record<string, unknown>;
-if (!("available" in o7232)) e.push(p + "/code" + "/available" + ': required');
-if ("available" in o7232) lf(o7232["available"], p + "/code" + "/available", e, L3);
-if ("reason" in o7232) lf(o7232["reason"], p + "/code" + "/reason", e, L1);
+const x7237 = o7236["code"];
+const g7237 = typeOf(x7237);
+const b7237: string[] = []; lf(x7237, p + "/code", b7237, L0); if (b7237.length) e.push(...b7237);
+if (g7237 === "object") {
+if (g7237 === 'object') { const o7237 = x7237 as Record<string, unknown>;
+if (!("available" in o7237)) e.push(p + "/code" + "/available" + ': required');
+if ("available" in o7237) lf(o7237["available"], p + "/code" + "/available", e, L3);
+if ("reason" in o7237) lf(o7237["reason"], p + "/code" + "/reason", e, L1);
 }
 }
 }
 }
-if ("ai" in o7231) {
+if ("ai" in o7236) {
 {
-const x7233 = o7231["ai"];
-const g7233 = typeOf(x7233);
-const b7233: string[] = []; lf(x7233, p + "/ai", b7233, L0); if (b7233.length) e.push(...b7233);
-if (g7233 === "object") {
-if (g7233 === 'object') { const o7233 = x7233 as Record<string, unknown>;
-if (!("available" in o7233)) e.push(p + "/ai" + "/available" + ': required');
-if ("available" in o7233) lf(o7233["available"], p + "/ai" + "/available", e, L3);
-if ("reason" in o7233) lf(o7233["reason"], p + "/ai" + "/reason", e, L1);
+const x7238 = o7236["ai"];
+const g7238 = typeOf(x7238);
+const b7238: string[] = []; lf(x7238, p + "/ai", b7238, L0); if (b7238.length) e.push(...b7238);
+if (g7238 === "object") {
+if (g7238 === 'object') { const o7238 = x7238 as Record<string, unknown>;
+if (!("available" in o7238)) e.push(p + "/ai" + "/available" + ': required');
+if ("available" in o7238) lf(o7238["available"], p + "/ai" + "/available", e, L3);
+if ("reason" in o7238) lf(o7238["reason"], p + "/ai" + "/reason", e, L1);
 }
 }
 }
@@ -57,32 +57,32 @@ if ("reason" in o7233) lf(o7233["reason"], p + "/ai" + "/reason", e, L1);
 
 function c2199_in(v: unknown, p: string, e: string[]): void {
 {
-const x7234 = v;
-const g7234 = typeOf(x7234);
-const b7234: string[] = []; lf(x7234, p, b7234, L0); if (b7234.length) e.push(...b7234);
-if (g7234 === "object") {
-if (g7234 === 'object') { const o7234 = x7234 as Record<string, unknown>;
-if (!("key" in o7234)) e.push(p + "/key" + ': required');
-if (!("input" in o7234)) e.push(p + "/input" + ': required');
-if ("key" in o7234) lf(o7234["key"], p + "/key", e, L1);
-if ("input" in o7234) {
+const x7239 = v;
+const g7239 = typeOf(x7239);
+const b7239: string[] = []; lf(x7239, p, b7239, L0); if (b7239.length) e.push(...b7239);
+if (g7239 === "object") {
+if (g7239 === 'object') { const o7239 = x7239 as Record<string, unknown>;
+if (!("key" in o7239)) e.push(p + "/key" + ': required');
+if (!("input" in o7239)) e.push(p + "/input" + ': required');
+if ("key" in o7239) lf(o7239["key"], p + "/key", e, L1);
+if ("input" in o7239) {
 {
-const x7235 = o7234["input"];
-const g7235 = typeOf(x7235);
-const b7235: string[] = []; lf(x7235, p + "/input", b7235, L0); if (b7235.length) e.push(...b7235);
-if (g7235 === "object") {
-if (g7235 === 'object') { const o7235 = x7235 as Record<string, unknown>;
+const x7240 = o7239["input"];
+const g7240 = typeOf(x7240);
+const b7240: string[] = []; lf(x7240, p + "/input", b7240, L0); if (b7240.length) e.push(...b7240);
+if (g7240 === "object") {
+if (g7240 === 'object') { const o7240 = x7240 as Record<string, unknown>;
 }
 }
 }
 }
-if ("sample" in o7234) {
+if ("sample" in o7239) {
 {
-const x7236 = o7234["sample"];
-const g7236 = typeOf(x7236);
-const b7236: string[] = []; lf(x7236, p + "/sample", b7236, L0); if (b7236.length) e.push(...b7236);
-if (g7236 === "object") {
-if (g7236 === 'object') { const o7236 = x7236 as Record<string, unknown>;
+const x7241 = o7239["sample"];
+const g7241 = typeOf(x7241);
+const b7241: string[] = []; lf(x7241, p + "/sample", b7241, L0); if (b7241.length) e.push(...b7241);
+if (g7241 === "object") {
+if (g7241 === 'object') { const o7241 = x7241 as Record<string, unknown>;
 }
 }
 }
@@ -94,25 +94,25 @@ if (g7236 === 'object') { const o7236 = x7236 as Record<string, unknown>;
 
 function c2199_out(v: unknown, p: string, e: string[]): void {
 {
-const x7237 = v;
-const g7237 = typeOf(x7237);
-const b7237: string[] = []; lf(x7237, p, b7237, L0); if (b7237.length) e.push(...b7237);
-if (g7237 === "object") {
-if (g7237 === 'object') { const o7237 = x7237 as Record<string, unknown>;
-if (!("output" in o7237)) e.push(p + "/output" + ': required');
-if (!("stubbed" in o7237)) e.push(p + "/stubbed" + ': required');
-if ("stubbed" in o7237) lf(o7237["stubbed"], p + "/stubbed", e, L3);
-if ("error" in o7237) {
+const x7242 = v;
+const g7242 = typeOf(x7242);
+const b7242: string[] = []; lf(x7242, p, b7242, L0); if (b7242.length) e.push(...b7242);
+if (g7242 === "object") {
+if (g7242 === 'object') { const o7242 = x7242 as Record<string, unknown>;
+if (!("output" in o7242)) e.push(p + "/output" + ': required');
+if (!("stubbed" in o7242)) e.push(p + "/stubbed" + ': required');
+if ("stubbed" in o7242) lf(o7242["stubbed"], p + "/stubbed", e, L3);
+if ("error" in o7242) {
 {
-const x7238 = o7237["error"];
-const g7238 = typeOf(x7238);
-const b7238: string[] = []; lf(x7238, p + "/error", b7238, L0); if (b7238.length) e.push(...b7238);
-if (g7238 === "object") {
-if (g7238 === 'object') { const o7238 = x7238 as Record<string, unknown>;
-if (!("code" in o7238)) e.push(p + "/error" + "/code" + ': required');
-if (!("message" in o7238)) e.push(p + "/error" + "/message" + ': required');
-if ("code" in o7238) lf(o7238["code"], p + "/error" + "/code", e, L1);
-if ("message" in o7238) lf(o7238["message"], p + "/error" + "/message", e, L1);
+const x7243 = o7242["error"];
+const g7243 = typeOf(x7243);
+const b7243: string[] = []; lf(x7243, p + "/error", b7243, L0); if (b7243.length) e.push(...b7243);
+if (g7243 === "object") {
+if (g7243 === 'object') { const o7243 = x7243 as Record<string, unknown>;
+if (!("code" in o7243)) e.push(p + "/error" + "/code" + ': required');
+if (!("message" in o7243)) e.push(p + "/error" + "/message" + ': required');
+if ("code" in o7243) lf(o7243["code"], p + "/error" + "/code", e, L1);
+if ("message" in o7243) lf(o7243["message"], p + "/error" + "/message", e, L1);
 }
 }
 }

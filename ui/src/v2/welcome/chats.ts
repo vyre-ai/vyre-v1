@@ -33,7 +33,7 @@ function mark(app: SessionApp): string {
   const { mark: key, name } = sessionApp(app);
   const brand = (BRAND_MARKS as Record<string, readonly [string, string] | undefined>)[key];
   return brand
-    ? `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${brand[0]}" fill="${brand[1]}" fill-rule="${key === "grok" ? "evenodd" : "nonzero"}"/></svg>`
+    ? `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${brand[0]}" fill="${brand[1]}"/></svg>`
     : `<b aria-hidden="true">${E(name[0]!)}</b>`;
 }
 

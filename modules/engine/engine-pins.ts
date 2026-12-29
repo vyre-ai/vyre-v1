@@ -18,7 +18,7 @@ export type EnginePlatform =
   | "win32-x64"
   | "win32-arm64";
 
-export interface EngineBuild {
+export interface EngineFile {
   /** The vendor's file: the program, compressed with zstd. */
   url: string;
   size: number;
@@ -26,6 +26,10 @@ export interface EngineBuild {
   /** The program once unpacked. */
   binarySize: number;
   binarySha256: string;
+}
+export interface EngineBuild extends EngineFile {
+  /** A second program the engine starts by itself and looks for in its own folder. The two are one install: a computer has both or neither. */
+  helper?: EngineFile & { program: string };
 }
 
 export interface EnginePin {
@@ -50,26 +54,44 @@ const claude = (
   binarySize,
   binarySha256,
 });
+/**
+ * The newest models run every command, file and tool through codex-code-mode-host: without it beside codex each of them fails ("failed to spawn code-mode host", seen on 0.180.0). So a Codex build cannot be
+ * written down here without its helper, from the same release.
+ */
+const CODEX_HELPER = "codex-code-mode-host";
 const codex = (
   triple: string,
   size: number,
   sha256: string,
   binarySize: number,
   binarySha256: string,
-): EngineBuild => ({
-  url: `https://github.com/openai/codex/releases/download/rust-v0.180.0/codex-${triple}.zst`,
-  size,
-  sha256,
-  binarySize,
-  binarySha256,
-});
+  helper: readonly [size: number, sha256: string, binarySize: number, binarySha256: string],
+): EngineBuild => {
+  const file = (name: string): string =>
+    `https://github.com/openai/codex/releases/download/rust-v0.180.0/${name}-${triple}.zst`;
+  return {
+    url: file("codex"),
+    size,
+    sha256,
+    binarySize,
+    binarySha256,
+    helper: {
+      program: CODEX_HELPER,
+      url: file(CODEX_HELPER),
+      size: helper[0],
+      sha256: helper[1],
+      binarySize: helper[2],
+      binarySha256: helper[3],
+    },
+  };
+};
 const grok = (
   platform: string,
   size: number,
   sha256: string,
   binarySize: number,
   binarySha256: string,
-): EngineBuild => ({ url: `https://x.ai/cli/grok-1.0.116-${platform}.zst`, size, sha256, binarySize, binarySha256 });
+): EngineBuild => ({ url: `https://x.ai/cli/grok-1.0.121-${platform}.zst`, size, sha256, binarySize, binarySha256 });
 
 const CODEX_LINUX_X64 = codex(
   "x86_64-unknown-linux-musl",
@@ -77,6 +99,7 @@ const CODEX_LINUX_X64 = codex(
         "f23628aea0d7a2f5c42e74dcd844cb3694fc950871a4eefcae456fb91889892d",
         317412152,
         "046cfe6da4cb02263537141873d63f8a7b457062aabc4a47d99a08c37ccec51b",
+        [17892255, "a80f727ee1738e0814640e747b6d3c10b9becd88d9db1e1c5be27c86ff37982b", 58960408, "9bfdaf2e6b076332cef23bc463e7546688400a5cb2ea9ccce45d31c0be907012"],
 );
 const CODEX_LINUX_ARM64 = codex(
   "aarch64-unknown-linux-musl",
@@ -84,20 +107,21 @@ const CODEX_LINUX_ARM64 = codex(
         "86a0ec0e3dbf19e3e8c202006d9d373f901bea4b4448725e0bdbb0f617fb9f76",
         312354336,
         "d18547f82cd1c96d6610efd397cf313a64da3803bc2ee037fe20002ff65d624e",
+        [17935810, "61a8ff5b6fcd450c02ed18e01eb3e166038893dab7ca0d61cc16f1835aa444cb", 61991256, "5b04ca9d454276596cfe9eae0b86122f6ce48cf999162dd72de374df59745773"],
 );
 const GROK_LINUX_X64 = grok(
   "linux-x86_64",
-        64117363,
-        "44d281d1f64afc1f877db908403bcf51edeac501f828d6f293d572dc33581233",
-        217900104,
-        "96b7d436d7405eb8b4da5ad5fd9f97c900b8d63175682aa41db119a5ec1c29c0",
+        66443156,
+        "95710fbf0e258087f923294656d34496abf3fef3855dd3210ef333dc1eecd7a5",
+        239836552,
+        "b48a03c0a62215091e2088eaa7c4bb3d77ce56b6b6509d2d308edb936a839374",
 );
 const GROK_LINUX_ARM64 = grok(
   "linux-aarch64",
-        60552444,
-        "b15edc3cea94037cfb0804fa295c76c3b044690d7e78daca3b7f6bb4e512caeb",
-        186134128,
-        "a6ca2d0d93579b4f035037e791e0c2079929a4c905ce61a6fe037ce82636f07c",
+        62426338,
+        "5e2b8c6d64cadaa0c0c35eaa60dbd438a93024d0251b8b7e689b73577feabd4d",
+        207223248,
+        "ba7d499d0c5fad5f1d4747403553c07f1617572133799a10c848896d13be595b",
 );
 
 export const ENGINE_PINS: Readonly<Record<EnginePin["program"], EnginePin>> = Object.freeze({
@@ -178,6 +202,7 @@ export const ENGINE_PINS: Readonly<Record<EnginePin["program"], EnginePin>> = Ob
         "502c4b0d250e12265e8dd2b20992d7197d8466dbf491964c6e9234165ad07a4e",
         302923248,
         "80203a1d83c9e8ec14ae4089f33adc3cd0d9df1007498cb129f14b2fe811316c",
+        [15703506, "6188c13ec8b970e09ecd038af1d4ea3c382a9084598ff780a181c3f84fb5036f", 59711888, "00038cc642d3e9ffe1d0418f984aa3c2947639db734116958d767293149fecad"],
       ),
       "darwin-x64": codex(
         "x86_64-apple-darwin",
@@ -185,6 +210,7 @@ export const ENGINE_PINS: Readonly<Record<EnginePin["program"], EnginePin>> = Ob
         "fe1e6f32fc3860b728a30bfa98c46df3aab43b42c72f1ce644a540d472eb94c8",
         323827360,
         "7ce6b3eb5897d4606b5640a6ebafd35ff8dc991108843feff05ce29abb081eaa",
+        [17039693, "ca5377040d63be9a5c6de1d9be0a9c453359fe88504083a6b06a2b202d3e110c", 62428864, "bb3f80ed65793296411add88f6a63786db9e0f8032cf254c5351b68b69edbeac"],
       ),
       "linux-x64": CODEX_LINUX_X64,
       "linux-x64-musl": CODEX_LINUX_X64,
@@ -197,6 +223,7 @@ export const ENGINE_PINS: Readonly<Record<EnginePin["program"], EnginePin>> = Ob
         "e2f5662231e4b0f829ca5beedcba3b5c015e78a26937fd903feab3cd590b7096",
         412357936,
         "1ced3037c27ab68bd7e53e7ef5801293fea743ec7474b6318d2788c8d0bbf9a2",
+        [20549263, "f3aca50f18a4690eaa1538729f9d0c3604c2f790db206e5c54e822f5e789467d", 68006704, "117cfe4509a3f0510c40962d47e8032203caf97e3406a9d516306e92118e8936"],
       ),
       "win32-arm64": codex(
         "aarch64-pc-windows-msvc.exe",
@@ -204,27 +231,28 @@ export const ENGINE_PINS: Readonly<Record<EnginePin["program"], EnginePin>> = Ob
         "619006c0dcd12d54ea551e72a42d51f750f40a287142cd7395f4eca6c598ad6f",
         348007728,
         "f2e2da1d579b6e5793345761d3344b82fabd907974ce3bc8e5764f2c80ea6e8b",
+        [19404505, "d5e528b895359444ca1025e4e7d49231dd7b02b6e8dfdb0b023fe2c315b3e303", 63601456, "6d2a3f9430f9be8572c0e7de85015168d98d45ee46dd507abb79f7bbf7d733b0"],
       ),
     },
   },
   grok: {
     program: "grok",
-    version: "1.0.116",
+    version: "1.0.121",
     hosts: ["x.ai"],
     builds: {
       "darwin-arm64": grok(
         "macos-aarch64",
-        58767683,
-        "502070569458b6b45a6e5ae79865e342686cf93e0af0eaef749167a8d515f7e4",
-        198066672,
-        "f9a61bb280d4f9995055986ff31d7f802fd4877d65fd4082e12a98c87d6e080f",
+        61919234,
+        "a64eb30883eced19c339c26432cc529c8502facffc44956eb16d7f3e58a50140",
+        228975952,
+        "b4d6c57a65a98e839882b7487e9c4bada29ab6f3a29dfe689180c8a5e2130010",
       ),
       "darwin-x64": grok(
         "macos-x86_64",
-        63489362,
-        "ab60c8e5c52d940a98555ff9b542abafad18e90568a8eb4c466d137fafa8fb1f",
-        210096560,
-        "c45c677101be90cc6880560342a3bd8de07d7b4672ca94e06f07e08665d8c946",
+        66366615,
+        "f1aa2b48c9ac793be1b013484ca61bed712363784a3642f888333b028835ab22",
+        236550288,
+        "9356d0c7059303505bdf58b435d4adafc0a4d79a23eb78238ec6611bcd015e4e",
       ),
       "linux-x64": GROK_LINUX_X64,
       "linux-x64-musl": GROK_LINUX_X64,
@@ -233,17 +261,17 @@ export const ENGINE_PINS: Readonly<Record<EnginePin["program"], EnginePin>> = Ob
       // taken from the files (xAI publishes no sums); the .exe.zst unpacks to the same bytes as the plain .exe its own installer fetches
       "win32-x64": grok(
         "windows-x86_64.exe",
-        58530577,
-        "fa269dece5e3182f3757865b5b6cff0986763d5ba0e0519040b5492a471b01ea",
-        196649616,
-        "e99f48bc783ee5e0e1f07bb8be2b2501b95f51a877d8b62f21669f4a05940310",
+        61590083,
+        "35fd0dfa8c9b9f5dcffe5d22428c24444aca67bc30584339e63c2d3fba8cb565",
+        216635536,
+        "21b75f60325130f0beb1ade482712e74cfe5a8bb0bc8bac15a29fba16b60c64c",
       ),
       "win32-arm64": grok(
         "windows-aarch64.exe",
-        56042603,
-        "70cbf177e73d0af763849141bb221bb8fb1d0de61c0f08c8e7db7900b8dec13e",
-        167531152,
-        "d58655e4ba7464e0ac7aaf5591c74fafefeb26be9c23dd0530cd2f190c34e086",
+        58285896,
+        "2b255d9068a2dc414e2e0344e2db5fb3726aa0f6195aea4f0da70ab3aaef8515",
+        184440976,
+        "9030f05c5aaaaad8a889a794a47b598e62690efee9a1976019a3fa9868705f85",
       ),
     },
   },

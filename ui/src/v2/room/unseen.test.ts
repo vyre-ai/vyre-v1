@@ -66,7 +66,7 @@ test("what is said already is not said twice", () => {
   assert.deepEqual(lines(row({ body: "Goal drafted", blocks: [block("goal", { kind: "draft", goalId: "g" })] })), []);
   assert.deepEqual(lines(row({ blocks: [block("goal", { kind: "draft", title: "Ten calls" })] })), ["Goal: Ten calls"], "a goal with no words around it is still said");
   assert.deepEqual(lines(row({ body: "Hi", blocks: [block("from_thread", {})] })), []);
-  assert.deepEqual(lines(row({ body: "Started a helper: Job  one", blocks: [block("helper", { title: "Job one" })] })), [], "the message says it in the same words");
+  assert.deepEqual(lines(row({ body: "Started a helper: Job  one", blocks: [block("helper", { title: "Job one" })] })), ["Started a helper: Job one"], "the message and its card say it once");
   assert.deepEqual(lines(row({ body: "On it.", blocks: [block("helper", { title: "Job one" })] })), ["Started a helper: Job one"], "other words do not hide it");
 });
 

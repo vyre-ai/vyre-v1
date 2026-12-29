@@ -1,6 +1,7 @@
 // The lines a finished reply opens to. The server keeps each step with its own plain sentence (lib/turn-steps.ts) and they are read from there; a reply saved before that has only its tool calls.
 import { stepDid, type StepLine } from "../../stream/work.ts";
 import type { Worked } from "./queries.ts";
+import { foldSame, isHelperLine, joined } from "./same-steps.ts";
 
 const obj = (x: unknown): Record<string, unknown> => (x && typeof x === "object" ? (x as Record<string, unknown>) : {});
 const str = (x: unknown): string => (typeof x === "string" ? x : "");
@@ -36,8 +37,22 @@ export function withWritten(row: { createdAt: number; steps?: unknown }, lines: 
   return out;
 }
 
+/** The lines with each run of the same done step as one. They are matched to the saved steps in order; a person's line stands between. */
+export function foldLines(row: { steps?: unknown }, lines: Worked["steps"]): Worked["steps"] {
+  const kept = Array.isArray(row.steps) ? row.steps.map(obj) : [];
+  if (kept.length !== lines.filter((l) => !l.from).length) return lines;
+  let at = 0;
+  const pairs = lines.map((line) => ({ line, step: line.from ? null : (kept[at++] ?? null) }));
+  const say = ({ line, step }: (typeof pairs)[number]): string | null => (step && step["state"] === "done" && !step["by"] && !isHelperLine(line.title) ? line.title : null);
+  return foldSame(pairs, say, (run, title) => {
+    const times = run.flatMap((x) => (typeof x.step?.["ms"] === "number" ? [x.step["ms"]] : []));
+    const note = did({ state: "done", more: joined(run.map((x) => str(x.step?.["more"]))), ...(times.length ? { ms: times.reduce((a, b) => a + b, 0) } : {}) });
+    return { line: { title, did: note, n: run.length }, step: run[0]?.step ?? null };
+  }).map((x) => x.line);
+}
+
 export function savedLines(row: unknown, calls: StepLine[]): Worked["steps"] {
   const kept = obj(row)["steps"];
-  if (Array.isArray(kept) && kept.length) return kept.map((x) => ({ title: str(obj(x)["say"]) || "A step", did: did(obj(x)) }));
-  return calls.map((s) => ({ title: s.title, did: stepDid(s) }));
+  if (Array.isArray(kept) && kept.length) return kept.map((x) => ({ title: str(obj(x)["say"]) || "A step", did: did(obj(x)), ...(obj(x)["state"] === "failed" ? { failed: true as const } : {}) }));
+  return calls.map((s) => ({ title: s.title, did: stepDid(s), ...(s.ok === false ? { failed: true as const } : {}) }));
 }

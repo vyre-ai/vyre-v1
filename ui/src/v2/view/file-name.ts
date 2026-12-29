@@ -1,9 +1,9 @@
 // What can be done with a file, under its name: Edit (a file of words), Share, Rename and Move. Rename is typed in the same place, and can be taken back.
 import { esc } from "../esc.ts";
 import { w } from "./dom.ts";
-import type { SurfaceCtx } from "../surface.ts";
-import type { FState } from "./file-types.ts";
 import type { ViewFile } from "./types.ts";
+import { why } from "../why.ts";
+import type { PagePart } from "./file-types.ts";
 
 export function actsHtml(naming: string | undefined, readOnly?: boolean, edit?: "offered" | "open" | "moved"): string {
   if (edit === "moved") return `<p class="fa">${w("editmine", "Save mine over theirs")}${w("editno", "Keep theirs", "", "q")}</p>`;
@@ -14,7 +14,7 @@ export function actsHtml(naming: string | undefined, readOnly?: boolean, edit?: 
 
 export function bindName(
   root: HTMLElement,
-  o: { ctx(): SurfaceCtx; file(): ViewFile | null; state(): FState | null; draw(): void; say(text: string, back?: () => Promise<string>): void },
+  o: PagePart,
   signal: AbortSignal,
 ): void {
   const field = (): HTMLInputElement | null => root.querySelector<HTMLInputElement>("[data-rename]");
@@ -40,7 +40,7 @@ export function bindName(
       await rename(file, name);
     } catch (e) {
       // the field stays, with their words
-      return o.say(e instanceof Error && e.message ? e.message : "That did not work.");
+      return o.say(why(e));
     }
     close();
     o.say(`${was} is now ${name}.`, async () => {

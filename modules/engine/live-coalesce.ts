@@ -89,7 +89,9 @@ export function coalesceLive(
       const whole = w.steps.map(({ now: k, ...rest }) => ({ ...rest, ...(k ? turnStep(k, true) : {}) }));
       // a later line of a step (its end) carries no detail of its own, yet the asker's sentence still names what it touched
       const touched = w.steps.some((x) => x.detail !== undefined || x.now?.touched !== undefined);
-      if (touched && w.asker) {
+      // and a step with nothing touched can still read differently to the asker: "Searched your email" against "Searched email"
+      const own = whole.some((s, i) => (s as { say?: string }).say !== (plain[i] as { say?: string } | undefined)?.say);
+      if ((touched || own) && w.asker) {
         out({
           kind: "steps",
           threadId: w.threadId,

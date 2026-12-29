@@ -1,6 +1,6 @@
 // Follows one thing asked about a file: watches for a version the agent saves and for what it says, and redraws in place so the reader keeps their spot.
 import type { FileScope } from "./file-types.ts";
-import { answerOf, changedBy, remember, type Answer, type Work } from "./file-work.ts";
+import { changedBy, remember, type Answer, type Work } from "./file-work.ts";
 import type { Version, ViewFile } from "./types.ts";
 
 interface Page {

@@ -1,7 +1,7 @@
 {
   "module": "notifications",
   "capabilities": {
-    "notifications.act@1": "d0506384ce309d74647122fd2b7fa22a1cae4398aeccb6c4ffd25e019a35fe18",
+    "notifications.act@1": "d19cf217f5b8cfe29a45821e27f2f62d153228d9f7c27ba6348a2069615bee29",
     "notifications.away.clear@1": "f10fab735b9858a0c03cbae0a5397efbe71626832cbe0b92df0f286b71b12b48",
     "notifications.away.get@1": "bf055467a0418f6c5a411c4200e0ba11af1ecc8650d24ffea1bd9115f9c32637",
     "notifications.away.set@1": "85380eebe5c12cd679b2a013c20f95079f9cd6139d37575902d48ed0f8fa8822",

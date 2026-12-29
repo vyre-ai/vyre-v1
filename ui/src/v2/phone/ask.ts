@@ -93,7 +93,7 @@ export function viewAsk(d: Asks, u: AskUi, clock: () => number = () => 0): strin
     : a.open
     ? `<button class="ak-go" data-a="askread" data-id="${E(a.id)}">${a.open.kind === 'link' ? 'Type the number' : 'Open'}</button>${a.later ? `<button class="ak-else" data-a="later" data-id="${E(a.id)}"${off}>${E(a.later)}</button>` : ''}`
     : a.only
-    ? `<button class="ak-go" data-a="approve" data-id="${E(a.id)}"${off}>${E(a.only.label)}</button>`
+    ? `<button class="ak-go" data-a="approve" data-id="${E(a.id)}"${off}>${E(a.only.label)}</button>${a.later ? `<button class="ak-else" data-a="later" data-id="${E(a.id)}"${off}>${E(a.later)}</button>` : ''}`
     : a.reply === 'only'
     ? words
     : u.say
@@ -101,7 +101,7 @@ export function viewAsk(d: Asks, u: AskUi, clock: () => number = () => 0): strin
       : `${why}<button class="ak-go" data-a="approve" data-id="${E(a.id)}"${off}>${E(a.no === undefined ? 'Allow' : (a.ch[pk]?.[0] ?? 'Allow'))}</button>${a.reply === 'none' ? '' : '<button class="ak-else" data-a="say">Reply</button>'}`;
   return `<div class="sc"><div class="ak">${top(`${pos} of ${d.total}`, list.length > 1)}
     <div class="ak-body">${a.by ? `<div class="ak-by" data-k="${E(a.by)}">${face(a.by, 28, 'needs')}<span><b>${E(a.byName ?? nameOf(a.by))}</b>${a.jobN ? `, ${E(a.jobN)}` : ''}</span></div>` : a.start || a.missed ? `<div class="ak-by"><span><b>${E(a.jobN)}</b></span></div>` : ''}
-      <h2 class="ak-q">${a.urgent ? '<em class="urg">Urgent</em> ' : ''}${E(a.q)}</h2>
+      <h2 class="ak-q">${a.urgent ? '<em class="urg">Urgent</em> ' : ''}${a.see && !a.open ? `<button class="ak-see" data-a="asksee" data-id="${E(a.id)}" title="Open the chat">${E(a.q)}</button>` : E(a.q)}</h2>
       ${a.urgent ? `<div class="ak-cost">${E(a.urgent.charAt(0).toUpperCase() + a.urgent.slice(1))}</div>` : ''}
       ${a.stoppedAt === undefined ? '' : `<div class="ak-cost">${E(stoppedSaid(a.stoppedAt, clock(), deviceZone()))}</div>`}
       ${u.err ? `<div class="ak-cost" role="alert">${E(u.err)}</div>` : ''}
@@ -112,5 +112,5 @@ export function viewAsk(d: Asks, u: AskUi, clock: () => number = () => 0): strin
       ${a.more.length || Object.keys(a.reach).length ? `<div class="ak-ln"><span></span><span class="r">${a.more.length ? `<button data-a="ui" data-f="more" class="${u.more ? 'on' : ''}" aria-expanded="${u.more}">More</button>` : ''}${Object.keys(a.reach).length ? `<button data-a="ui" data-f="how" class="${u.how ? 'on' : ''}" aria-expanded="${u.how}">Why am I seeing this</button>` : ''}</span></div>` : ''}
       ${u.more ? `<ul class="ak-more">${a.more.map((t) => `<li>${E(t)}</li>`).join('')}</ul>` : ''}
       ${u.how ? reach(a) : ''}
-    </div><div class="ak-bar">${bar}${a.see && !a.open ? `<button class="ak-else" data-a="asksee" data-id="${E(a.id)}">Open the chat</button>` : ''}</div></div></div>`;
+    </div><div class="ak-bar">${bar}</div></div></div>`;
 }

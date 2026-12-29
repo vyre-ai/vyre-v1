@@ -1482,6 +1482,7 @@ function Theirs({
         if (held !== null)
           return parked.has(held) ? null : (
             <ApprovalCard
+              onOpenAgent={actions.openAgent}
               key={b.id}
               taskId={held}
               agent={item.who.name}
@@ -1804,6 +1805,7 @@ function Theirs({
           <TurnOnCard key={x.id} taskId={x.taskId} data={actions.files} />
         ) : x.kind === "approval" && actions.files ? (
           <ApprovalCard
+            onOpenAgent={actions.openAgent}
             key={x.id}
             taskId={x.taskId}
             agent={helperName(m, item.who.name, actions.crew?.status ?? null)}
@@ -1999,6 +2001,7 @@ const LINK_GLYPH: Record<string, GlyphName> = {
   record: "people",
   run: "term",
   routine: "spark",
+  agent: "people",
   computer: "monitor",
   approval: "alert",
   thread: "reply",

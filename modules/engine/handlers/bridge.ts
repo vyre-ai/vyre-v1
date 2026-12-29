@@ -2360,7 +2360,7 @@ export function createBridge(o: BridgeOptions): Bridge {
             : {}),
           ...(done && mine && done.thoughts.length > 0 ? { thoughts: [...done.thoughts] } : {}),
           ...(seg?.model ? { model: seg.model } : {}),
-          ...(seg?.step ? { step: stepWords(seg.step.name, held ? undefined : seg.step.detail) } : {}),
+          ...(seg?.step ? { step: stepWords(seg.step.name, held ? undefined : seg.step.detail, mine) } : {}),
         });
       }
       return out;

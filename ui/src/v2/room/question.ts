@@ -1,4 +1,6 @@
 // A question an agent asked in a chat: how its block becomes a card with its choices, and how the card is drawn. A press answers the block itself (chat.answer_block), the same answer Needs you gives.
+import { commandOf, commandView } from "./command.ts";
+import { folderAsk, folderLine, folderView } from "./folder.ts";
 import type { Message, Question, Signin } from "./queries.ts";
 import { signinView } from "./signin.ts";
 import type { CardState } from "./view.ts";
@@ -34,10 +36,11 @@ export function questionMessage(block: { id: string; data?: unknown; state?: str
   const mode = str(d["mode"]) === "single" || str(d["mode"]) === "multi" ? (str(d["mode"]) as "single" | "multi") : "free";
   const open = (block.state ?? "waiting") === "waiting";
   const signin = signinOf(d);
+  const command = commandOf(d);
   return {
     ...base, k: "ask", id: "q:" + block.id, by, question: str(d["prompt"]), what: "", yes: "", no: "",
     ...(open ? {} : { answered: "yes" as const }),
-    q: { block: block.id, mode, options: optionsOf(d), other: mode === "free" || d["allowOther"] === true, ...(signin ? { signin } : {}) },
+    q: { block: block.id, mode, options: optionsOf(d), other: mode === "free" || d["allowOther"] === true, ...(signin ? { signin } : {}), ...(command ? { command } : {}) },
   };
 }
 
@@ -47,11 +50,15 @@ export const questionTasks = (rows: Row[]): Set<string> => new Set(questionBlock
 /** The answer the server writes names each pick as "Label (key)" for the agent; a person reads the label. */
 export function plainAnswer(text: string, rows: Row[]): string {
   if (!text.startsWith("Answered: ")) return text;
+  const folder = folderLine(text);
+  if (folder !== text) return folder;
   return questionBlocks(rows).flatMap((b) => optionsOf(b.data)).reduce((t, o) => t.split(`${o.label} (${o.key})`).join(o.label), text);
 }
 
 export function questionView(s: CardState, a: Ask, q: Question, face: VNode | string | null): VNode {
   if (q.signin) return signinView(s, a, q.signin, face);
+  if (q.command) return commandView(s, a, q.command, face);
+  if (s.folders && folderAsk(q)) return folderView(s, a, q, face);
   const picked = s.picked?.[a.id] ?? [];
   const choices = q.options.map((o) => {
     const on = picked.includes(o.key);
