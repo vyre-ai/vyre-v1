@@ -69,9 +69,9 @@ export function viewMail(d: Mail, u: MailUi): string {
   const showF = !partial && (!u.filter || u.filter === 'filed');
   const ans = u.filter === 'answered' || u.more ? d.answers : d.answers.slice(0, 3);
   const tabs = `<div class="tabs mt"><button class="${d.channel === 'mail' ? 'on' : ''}" data-a="mtab" data-k="mail">Mail</button><button class="${d.channel === 'texts' ? 'on' : ''}" data-a="mtab" data-k="texts">Texts</button></div>`;
-  const top = `<div class="at-top"><button class="rbtn vg vg-btn" data-a="back" aria-label="Back" title="Back">${I.back}</button><span class="cap vg vg-cap">Mail</span><button class="rbtn vg vg-btn" data-a="search" aria-label="Search" title="Search">${I.search}</button></div>`;
-  return `<div class="sc"><div class="edge"></div><div class="at pg">${tabs}<p class="mlive">Live. ${E(d.account)}</p><h1 class="mh1">${head}</h1>${u.filter ? `<p class="grey sm"><button class="w" data-a="mfilter" data-k="">Show everything</button></p>` : ''}
-    ${showN ? `<section class="msec"><h4>Needs you</h4><ul class="mls">${d.needs.map((n) => needRow(n, u, lead)).join('')}</ul>${np ? '' : '<p class="grey">Nothing needs you now.</p>'}</section>` : ''}
+  const top = `<div class="at-top"><button class="rbtn vg vg-btn" data-a="back" aria-label="Back" title="Back">${I.back}</button><span class="cap">Mail</span><button class="rbtn vg vg-btn" data-a="search" aria-label="Search" title="Search">${I.search}</button></div>`;
+  return `<div class="sc"><div class="edge"></div><div class="at pg">${tabs}${d.account ? `<p class="mlive">Live. ${E(d.account)}</p>` : ''}<h1 class="mh1">${head}</h1>${u.filter ? `<p class="grey sm"><button class="w" data-a="mfilter" data-k="">Show everything</button></p>` : ''}
+    ${showN && d.needs.length ? `<section class="msec"><h4>Needs you</h4><ul class="mls">${d.needs.map((n) => needRow(n, u, lead)).join('')}</ul></section>` : ''}
     ${showA ? `<section class="msec"><h4>${E(lead)} answered</h4><ul class="mls">${ans.map((a) => ansRow(a, u, lead)).join('')}</ul>${u.filter !== 'answered' && !u.more && d.answers.length > 3 ? `<button class="w mm" data-a="mmore">Show all ${d.answers.length}</button>` : ''}</section>` : ''}
     ${showF ? `<section class="msec"><h4>Filed</h4><p class="grey">${d.filed} ${d.channel === 'texts' ? 'texts' : 'newsletters, receipts and notifications'} kept out of the way.</p></section>` : ''}</div>${top}</div>`;
 }

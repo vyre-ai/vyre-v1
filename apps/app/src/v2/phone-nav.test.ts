@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { WINDOW_KINDS } from "../../../../ui/src/v2/shell/stage.ts";
-import { PHONE_HOME, phoneTarget, placeOfScreen, screenFrom, screenOfPlace } from "./phone-nav.ts";
+import { PHONE_HOME, barTitle, phoneTarget, placeOfScreen, screenFrom, screenOfPlace } from "./phone-nav.ts";
 
 test("a chat from search and a link to a chat both open that chat, and keep its address", () => {
   const chat = { surface: "phone", view: "thread", id: "c:thr_1" };
@@ -17,6 +17,17 @@ test("search results for files, records and library items open their screens", (
 
 test("Open the full record on the phone opens the record screen", () => {
   assert.deepEqual(phoneTarget({ kind: "ledger", id: "all" }), { surface: "ledger", view: "", id: "all" });
+});
+
+test("Activity with no run named opens the whole record, not a run that does not exist", () => {
+  assert.deepEqual(screenOfPlace("w/ledger"), { surface: "ledger", view: "", id: "all" });
+  assert.deepEqual(phoneTarget({ kind: "ledger", id: "run_1" }), { surface: "ledger", view: "", id: "run_1" });
+});
+
+test("a page that does not say its own name has it in the bar, and no page says it twice", () => {
+  const names = (kinds: string[]) => kinds.map((k) => barTitle(screenOfPlace(`w/${k}`)));
+  assert.deepEqual(names(["files", "data", "ledger", "vault", "team", "computers"]), ["Files", "Data", "Activity", "Vault", "Team", "Compute Manager"]);
+  assert.deepEqual(names(["calendar", "tasks", "autos", "settings", "library", "apps", "forum", "mail"]), ["Calendar", "Tasks", "Automations", "Settings", "Library", "Apps", "Forum", ""]);
 });
 
 test("an old link rewritten to a tool window opens that screen on the phone, not Home", () => {

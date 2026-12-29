@@ -1,11 +1,11 @@
 // The live map of the Library: each name of queries.ts mapped to one capability of the product. A name with no map answers null (the Library leaves that part out) and is listed in GAPS.md.
 // The Library mounts the data surface in place for tables and files, so these include the data surface's maps (data/live.ts).
 import type { LiveMaps } from "../provider/types.ts";
-import { maps as dataMaps } from "../data/live.ts";
+import { maps as dataMaps, listedTable } from "../data/live.ts";
 import type { Item, Touched } from "./queries.ts";
 
 interface FileIn { fileId: string; name: string; updatedAt: number; updatedBy?: string; source?: { provider: string } }
-interface TypeIn { key: string; plural: string; syncedFrom?: string; rowCount: number }
+interface TypeIn { system?: boolean; key: string; plural: string; syncedFrom?: string; rowCount: number }
 interface AutomationIn { id: string; name: string; sentence?: string; ownerId?: string; updatedAt: number; lastRun?: { at: number } }
 interface MeetingIn { id: string; title: string; startsAt: number; status: string; organizer?: string }
 interface DocTemplateIn { fileId: string; name: string; fields: number; updatedAt: number }
@@ -28,7 +28,7 @@ export const maps: LiveMaps = {
     "library.items.tables": {
       cap: "schema.types.list",
       input: () => ({ section: "space" }),
-      out: (raw): Item[] => list<TypeIn>(raw, "types").map((t) => ({ k: "data", id: t.key, name: t.plural, where: `${t.syncedFrom ?? "In this Space"}, ${t.rowCount.toLocaleString("en-US")} rows`, m: Infinity, kw: t.plural.toLowerCase() })),
+      out: (raw): Item[] => list<TypeIn>(raw, "types").filter(listedTable).map((t) => ({ k: "data", id: t.key, name: t.plural, where: `${t.syncedFrom ?? "In this Space"}, ${t.rowCount.toLocaleString("en-US")} rows`, m: Infinity, kw: t.plural.toLowerCase() })),
     },
     "library.items.loops": {
       cap: "automations.list",

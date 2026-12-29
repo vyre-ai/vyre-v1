@@ -285,6 +285,13 @@ add("tasks", "Tasks", {
   live: () => import("./tasks/live.ts"),
 });
 
+add("calendar", "Calendar", {
+  load: () => import("./calendar/index.ts"),
+  css: () => import("./calendar/calendar.css"),
+  sample: () => import("./calendar/sample.ts"),
+  live: () => import("./calendar/live.ts"),
+});
+
 add("welcome", "The way in", {
   load: () => import("./welcome/index.ts"),
   css: () => import("./welcome/welcome.css"),

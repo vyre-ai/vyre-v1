@@ -182,7 +182,7 @@ export function bindGrid(
   };
 
   const send = async (file: ViewFile, bytes: Uint8Array, mime: string, base: number): Promise<void> => {
-    const body = await content(o.ctx().data, o.ctx().putBlob, bytes, mime);
+    const body = await content(o.ctx().data, o.ctx().putBlob, file.name, bytes, mime);
     await o.ctx().data.act("file.write", { file: file.id, content: body, base });
   };
 

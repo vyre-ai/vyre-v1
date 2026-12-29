@@ -44,6 +44,7 @@
 .pc-fs:is(.v2-phone *){display:flex;gap:4px} .pc-blk:is(.v2-phone *){display:flex;align-items:center;gap:6px;font-size:14px;font-weight:500;color:var(--amber)} .pc-blk:is(.v2-phone *) i{width:7px;height:7px;border-radius:50%;background:var(--amber);display:block} .pc-n:is(.v2-phone *){display:block;font-size:17px;font-weight:600;letter-spacing:-.012em;line-height:1.25;margin-top:9px}
 .pc-m:is(.v2-phone *){display:flex;align-items:flex-start;justify-content:space-between;margin-top:6px} .pc-trw:is(.v2-phone *){display:flex;flex-direction:column;align-items:flex-end;gap:5px} .pc-st:is(.v2-phone *){font-size:13px;color:var(--ink3);line-height:1} .pc-num:is(.v2-phone *){display:flex;align-items:baseline;gap:8px;white-space:nowrap}
 .pc-num:is(.v2-phone *) b{font-size:40px;font-weight:600;letter-spacing:-.035em;line-height:1} .pc-num:is(.v2-phone *) span{font-size:15px;color:var(--ink3)} .pc-tr:is(.v2-phone *){width:116px;height:42px;display:block;overflow:visible} .pc-tr:is(.v2-phone *) path{fill:none;stroke:var(--ink);stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.pc-num:is(.v2-phone *) b:empty{display:none}
 .pc-tr:is(.v2-phone *) circle{fill:var(--ink)} .pc-f:is(.v2-phone *){display:flex;align-items:flex-end;justify-content:space-between;margin-top:13px;height:18px} .pc-tk:is(.v2-phone *){display:flex;align-items:flex-end;gap:2px;height:16px} .pc-tk:is(.v2-phone *) i{display:block;width:3.5px;border-radius:1.5px;background:var(--tick)}
 .pc-tk:is(.v2-phone *) i.now{background:var(--tick-now)} .pc-sv:is(.v2-phone *){font-size:13px;color:var(--ink3);line-height:1} .hm-wk:is(.v2-phone *){display:flex;align-items:center;justify-content:space-between;width:100%;margin-top:20px;padding:0 6px;height:52px;font-size:15px;color:var(--ink2)} .hm-wk:is(.v2-phone *) b{font-weight:600;color:var(--ink)}
 .hm-wk:is(.v2-phone *) .ic{color:var(--ink4);width:16px;height:16px} .cm:is(.v2-phone *){position:absolute;left:12px;right:12px;bottom:32px;z-index:6} .cm:is(.v2-phone *) .mic{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--hover);color:var(--vg-ink);flex:none} .cm:is(.v2-phone *) .snd{width:44px;height:44px;border-radius:50%;display:none;place-items:center;background:var(--act);color:var(--act-ink);flex:none} .cm.has:is(.v2-phone *) .mic{display:none} .cm.has:is(.v2-phone *) .snd{display:grid}
@@ -347,3 +348,10 @@ html[data-vf-still] .ak-gone:is(.v2-phone *){animation:none} .at:is(.v2-phone *)
 .v2-phone .wk-sheet .wk-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}
 .v2-phone .sc:has(> .wk-panel,> .wk-leaving)>.at-top{z-index:21}
 .v2-phone .wk-panel.wk-sheet-wrap.wk-leaving,.v2-phone .wk-panel.wk-sheet-wrap.wk-leaving *{pointer-events:none}
+/* the panel behind a chat's title */
+button.bs-g:is(.v2-phone *){border:0;background:none;padding:0}
+.pname:is(.v2-phone *){display:flex;align-items:center;gap:8px;margin:0 10px 4px;border-radius:14px;background:var(--field);padding:0 14px;min-height:52px}
+.pname:is(.v2-phone *) input{flex:1;min-width:0;border:0;background:none;outline:none;font-size:22px;font-weight:600;letter-spacing:-.022em;color:var(--ink)}
+.pname:focus-within:is(.v2-phone *){box-shadow:0 0 0 2px var(--line)}
+.pname:is(.v2-phone *) .ic{width:18px;height:18px;color:var(--ink3);flex:none}
+.pn-acts:is(.v2-phone *){margin-top:14px;border-top:1px solid var(--line);padding-top:6px}

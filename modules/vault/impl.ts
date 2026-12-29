@@ -12,6 +12,8 @@ import * as mh from "./handlers/mine-host.ts";
 import * as g from "./handlers/g20.ts";
 import * as sk from "./handlers/space-key.ts";
 import { textCheck } from "./handlers/text-check.ts";
+import { signinLeft } from "./handlers/signin-left.ts";
+import type { VaultCtx } from "./projections.ts";
 import { Filler, setFiller, setKeyPort } from "./handlers/crypto.ts";
 import type { KeyPort } from "./handlers/crypto.ts";
 import { CONNECT_OFF_CODE, CONNECT_OFF_MESSAGE, gateConnect } from "../../lib/connect-switch.ts";
@@ -165,6 +167,8 @@ export const hostCalls = {
   /** Sign-in files a CLI refreshed during a turn, saved back to their item (providers.ts signinRefreshed). The host's own call only: consumers.ts refuses every other caller. */
   "vault.signin_refreshed": (ctx: Ctx, i: { ticket: string; itemId: string; asker: string }) =>
     pr.signinRefreshed(ctx as unknown as Parameters<typeof pr.signinRefreshed>[0], i),
+  /** Sign-in files a crash left on the disk: a newer one is saved, and the answer says whether they may go (signin-left.ts). The host's own call only. */
+  "vault.signin_left": (ctx: Ctx, i: { ticket: string; asker: string }) => signinLeft(ctx as unknown as VaultCtx, i),
   /** The host's own saves of a person's Mine item (the GitHub refresh token GitHub rotates): sealed under the owner's key like any Mine item. The host service only (consumers.ts). */
   "vault.mine_set": (ctx: Ctx, i: { owner: string; name: string; fields: Record<string, string> }) =>
     mh.mineSet(ctx as unknown as Parameters<typeof mh.mineSet>[0], i),

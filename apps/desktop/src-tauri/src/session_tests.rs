@@ -1,6 +1,6 @@
 // What a person gets from the chat finder: their own chats of every AI app, never the ones agents had. Fixtures only: every word here is made up.
 use crate::session_find::{apps, blocked, find, Homes};
-use crate::session_read::read;
+use crate::session_read::{read, Kept};
 use crate::session_repo::RepoProbeCache;
 use rusqlite::Connection;
 use serde_json::{json, Value};
@@ -158,15 +158,14 @@ fn a_very_large_chat_comes_in_without_its_long_outputs() {
 
 #[test]
 fn a_chat_with_more_words_than_fit_keeps_the_newest() {
-    let home = Home::new("toolong");
-    let mut lines = vec![typed("The very first thing")];
-    for n in 0..800 {
-        lines.push(typed(&format!("part {n} {}", "word ".repeat(3000))));
+    let mut kept = Kept::within(1024);
+    kept.push(&typed("The very first thing"));
+    for n in 0..50 {
+        kept.push(&typed(&format!("part {n} of the talk")));
     }
-    home.put(&format!(".claude/projects/-work-app/{}.jsonl", id(1)), &lines);
-    let text = home.read(&format!("claude:{}", id(1)));
-    assert!(text.len() <= 8 * 1024 * 1024);
-    assert!(text.contains("part 799 ") && !text.contains("The very first thing"));
+    let text = kept.text();
+    assert!(text.len() <= 1024 && text.len() > 512, "{}", text.len());
+    assert!(text.contains("part 49 ") && text.contains("part 48 ") && !text.contains("The very first thing"));
 }
 
 #[test]

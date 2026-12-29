@@ -366,13 +366,41 @@ export function scheduleLine(
     : `Sends at ${fmt.yours(s.at)}`;
 }
 
-/** The input with its body replaced, for an edit: only the body field changes (an email's HTML is dropped, since the text is what was edited). Null when the call is not one that can be edited. */
-export function withBody(cap: string, input: unknown, markdown: string): Record<string, unknown> | null {
+/** One plain email address: no list, no name around it. */
+export const isAddress = (s: string): boolean => /^[^\s@,;<>()"\\]+@[^\s@,;<>()"\\]+\.[^\s@,;<>()"\\]+$/.test(s);
+
+/** What an edit of an email may change besides its words. */
+export interface MailEdit {
+  /** already written by formattedOf, and `markdown` is its words */
+  html?: string;
+  to?: string[];
+  cc?: string[];
+  subject?: string;
+}
+
+/** The addresses as the call holds them: a name stays with the address it had, and a new address has none. */
+function recipients(was: unknown[], addresses: string[]): { address: string; name?: string }[] {
+  const names = new Map(addressed(was).map((r) => [r.address!.toLowerCase(), r.name]));
+  return addresses.map((address) => {
+    const name = names.get(address.toLowerCase());
+    return { address, ...(name ? { name } : {}) };
+  });
+}
+
+/** The input with its words replaced, for an edit. An email's formatted copy is the given one or none, and its recipients and subject change when given. Null when the call is not one that can be edited. */
+export function withBody(cap: string, input: unknown, markdown: string, mail: MailEdit = {}): Record<string, unknown> | null {
   const o = outwardOf(cap, input);
   if (!o) return null;
-  const next: Record<string, unknown> = { ...OBJ(input), [o.bodyField]: markdown };
+  const was = OBJ(input);
+  const next: Record<string, unknown> = { ...was, [o.bodyField]: markdown };
   if (o.channel !== "email") return next;
   delete next["html"];
+  if (mail.html !== undefined) next["html"] = mail.html;
+  const known = ([] as unknown[]).concat(was["to"] ?? [], was["cc"] ?? [], was["bcc"] ?? []);
+  if (mail.to) next["to"] = recipients(known, mail.to);
+  if (mail.cc) next["cc"] = recipients(known, mail.cc);
+  if (mail.cc?.length === 0) delete next["cc"];
+  if (mail.subject !== undefined) next["subject"] = mail.subject;
   return cleanCall(next);
 }
 

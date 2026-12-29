@@ -230,3 +230,31 @@ test("every header proxy-trust.ts reads to decide the caller is removed by the s
     g.close();
   }
 });
+
+test("a stream carries the address the relay saw, in place of the one the device wrote", async () => {
+  const g = await gateway();
+  try {
+    const answered = Promise.withResolvers<void>();
+    const s: Stream = {
+      id: 1,
+      head: { method: "POST", path: "/v1/identity/sign_in", headers: FORGED },
+      body: [],
+      bodyBytes: 0,
+      ended: true,
+    };
+    const ch = {
+      streams: new Map([[1, s]]),
+      respond: () => answered.resolve(),
+      write: () => undefined,
+      end: () => undefined,
+      reset: () => answered.resolve(),
+    } as unknown as Channel;
+    serveStream(s, ch, g.port, null, "203.0.113.9");
+    await answered.promise;
+    assert.equal(g.seen().headers["x-forwarded-for"], "203.0.113.9");
+    assert.equal(g.seen().who.address, "203.0.113.9");
+    assert.equal(g.seen().headers["x-vyre-via"], "relay");
+  } finally {
+    g.close();
+  }
+});

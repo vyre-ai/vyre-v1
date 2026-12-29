@@ -3,10 +3,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { topHtml } from "./view.ts";
 import { navHtml } from "./panels.ts";
+import { WINDOW_KINDS } from "./stage.ts";
 import type { TopState } from "./view.ts";
 
 const top = (o: Partial<TopState> = {}): string =>
-  topHtml({ space: { name: "Northwind", me: { id: "u", name: "Jordan Lee", email: "j@ex.com" } }, counts: { running: 0, needs: 0, messages: 0 }, awayOn: null, tray: false, canBack: false, canFwd: false, backTip: "Back", fwdTip: "Forward", quietNeed: false, minimized: 0, ovOpen: false, ...o });
+  topHtml({ space: { name: "Northwind", me: { id: "u", name: "Jordan Lee", email: "j@ex.com" } }, counts: { running: 0, needs: 0, messages: 0 }, awayOn: null, tray: false, canBack: false, canFwd: false, backTip: "Back", fwdTip: "Forward", minimized: 0, ovOpen: false, ...o });
 
 test("the space button opens a nav menu, not the wall", () => {
   assert.match(top(), /data-act="nav"/);
@@ -15,7 +16,7 @@ test("the space button opens a nav menu, not the wall", () => {
 });
 
 test("navHtml renders all ten sections", () => {
-  const html = navHtml(0, 48, () => () => {});
+  const html = navHtml(0, 48);
   for (const label of ["Chats", "Files", "Mail", "Calendar", "Tasks", "Data", "Automations", "Vault", "Team", "Settings"]) {
     assert.match(html, new RegExp(label), label);
   }
@@ -24,8 +25,8 @@ test("navHtml renders all ten sections", () => {
   assert.match(html, /x7-navm/);
 });
 
-test("a section that only the app as it was can show is left out when it does not open here", () => {
-  const html = navHtml(0, 48, () => null);
-  assert.doesNotMatch(html, />Calendar</);
-  for (const kept of ["Chats", "Files", "Tasks"]) assert.match(html, new RegExp(`>${kept}<`), kept);
+test("every section opens a window of 2.0: none of them leads to a page of the app as it was", () => {
+  const kinds = [...navHtml(0, 48).matchAll(/data-k="([^"]+)"/g)].map((m) => m[1] as string);
+  assert.equal(kinds.length, 10);
+  for (const kind of kinds.filter((k) => k !== "chats")) assert.ok(WINDOW_KINDS.includes(kind), kind);
 });

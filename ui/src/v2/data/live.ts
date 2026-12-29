@@ -20,6 +20,7 @@ interface TypeSummary {
   key: string;
   plural: string;
   syncedFrom?: string;
+  system?: boolean;
   rowCount: number;
 }
 interface RecordRow {
@@ -77,7 +78,7 @@ function defOf(raw: unknown, input: unknown): TableDef | null {
 const HOW: Record<ValueSource["kind"], { kind: Source["kind"]; words: string; outside?: boolean }> = {
   person: { kind: "typed", words: "Typed" },
   agent: { kind: "moved", words: "Written by an agent" },
-  automation: { kind: "moved", words: "Moved by a loop" },
+  automation: { kind: "moved", words: "Moved by an automation" },
   sync: { kind: "read", words: "Read from the source" },
   import: { kind: "read", words: "Brought in by an import" },
   form: { kind: "outside", words: "Sent in through a form", outside: true },
@@ -142,6 +143,9 @@ const rowMaps: LiveMaps["get"] = {
   "data.row.db": { cap: "mounts.database_rows", input: (i) => i as Record<string, unknown>, out: (raw) => raw },
 };
 
+/** A built-in table with no rows is left out: agents, for one, are not kept as records, so theirs would always read 0. */
+export const listedTable = (t: { system?: boolean; rowCount: number }): boolean => !(t.system && t.rowCount === 0);
+
 export const maps: LiveMaps = {
   get: {
     ...rowMaps,
@@ -150,14 +154,17 @@ export const maps: LiveMaps = {
       cap: "schema.types.list",
       input: () => ({ section: "space" }),
       out: (raw): ListItem[] =>
-        (raw as { types: TypeSummary[] }).types.map((t) => ({
-          id: t.key,
-          name: t.plural,
-          where: t.syncedFrom ?? "This Space",
-          rows: t.rowCount.toLocaleString("en-US"),
-          users: [],
-          st: t.syncedFrom ? "" : "Current",
-        })),
+        // Only a synced table says where it lives: "here" on every line says nothing.
+        (raw as { types: TypeSummary[] }).types
+          .filter(listedTable)
+          .map((t) => ({
+            id: t.key,
+            name: t.plural,
+            where: t.syncedFrom ?? "",
+            rows: t.rowCount.toLocaleString("en-US"),
+            users: [],
+            st: "",
+          })),
     },
     "data.table.def": { cap: "schema.describe", input: (i) => ({ type: (i as { id: string }).id }), out: defOf },
     "data.table.rows": {

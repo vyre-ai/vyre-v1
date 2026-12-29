@@ -840,7 +840,7 @@ async function withStoppedChat<T extends object>(ctx: TasksCtx, t: Task, shown: 
   if (!chat || !(await mayOpen(ctx, chat))) return shown;
   return { ...shown, workingNotes: { ...(shown as { workingNotes?: Record<string, string> }).workingNotes, thread: chat } };
 }
-const STOPPED_WORDS = /without passing the task on|could not work on it/;
+const STOPPED_WORDS = /without passing the task on|could not work on it/i;
 
 export async function list(ctx: TasksCtx, input: In): Promise<unknown> {
   const f: ListFilter = {

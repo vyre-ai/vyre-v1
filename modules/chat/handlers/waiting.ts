@@ -1,5 +1,6 @@
 // What a question or a plan waits on (DESIGN-chat-system, the rule: every thing waiting on a person is a task). The block in the message is the card; the task is what reaches Needs you, the badges and the
 // notifications. The block holds the task's id, a reference, never a copy of its state. Either door decides: the card here, or tasks.act anywhere else, which comes through the same handlers.
+import { CARD_ANSWER } from "./post.ts";
 import { askerOf, messageBy, patchBlockInMessage } from "../projections.ts";
 import type { BlockRec, ChatCtx, ThreadRec } from "../projections.ts";
 import { TERMS } from "../../../lib/words/terms.ts";
@@ -87,6 +88,7 @@ export async function tellAgent(
   t: ThreadRec,
   block: Pick<BlockRec, "id" | "message">,
   body: string,
+  /** The person's own words are in this message (a note with a plan sent back), so it stays in the chat. */ ownWords = false,
 ): Promise<void> {
   if (!ctx.call) return;
   const author = messageBy(ctx.db, block.message)?.author;
@@ -99,6 +101,9 @@ export async function tellAgent(
     })) as { message?: { messageId?: string } } | undefined;
     // the card names the message its answer went out in: the line stands in the person's name, and nothing else tells it from new words of theirs
     const answerMessageId = said?.message?.messageId;
+    const sent = answerMessageId === undefined || ownWords ? undefined : messageBy(ctx.db, answerMessageId);
+    if (sent && !sent.blocks.some((b) => b["type"] === CARD_ANSWER))
+      ctx.db.run("UPDATE chat_message SET blocks = ? WHERE id = ?", JSON.stringify([...sent.blocks, { type: CARD_ANSWER, v: 1, id: `${block.id}_echo`, data: { blockId: block.id }, state: "done", traceId: ctx.trace.traceId }]), sent.id);
     if (answerMessageId !== undefined)
       patchBlockInMessage(ctx.db, block.message, block.id, (b) => ({ ...b, data: { answeredAt: ctx.now(), ...(b["data"] as Record<string, unknown>), answerMessageId } }));
   } catch (e) {

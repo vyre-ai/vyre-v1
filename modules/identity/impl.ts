@@ -105,7 +105,7 @@ export const consumers = {
  */
 export const hostCalls = {
   /** rc.17: a sign-in from another Space's web page makes a carry token, never a session (handlers/carry.ts; the host's carry door is its only caller) */
-  "identity.carry_sign_in": (ctx: unknown, i: { username: string; password: string; totp?: string; origin: string }) =>
+  "identity.carry_sign_in": (ctx: unknown, i: { username: string; password: string; totp?: string; origin: string; source: string }) =>
     carrySignIn(ctx as IdentityCtx, i),
   "identity.carry_use": (ctx: unknown, i: { token: string; origin: string; op: "keys_get" | "whoami" | "sign_out" }) =>
     carryUse(ctx as IdentityCtx, i),

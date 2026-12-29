@@ -1,4 +1,5 @@
 // The room as trees. Same DOM classes as the prototype (head, msg, note, askc, comp), scoped under .v2-room by room.css.
+import { factView } from "./fact.ts";
 import { sentForLine } from "./sent-for.ts";
 import { jobView } from "./job.ts";
 import { HUDDLE_PATHS } from "../faces/huddle.ts";
@@ -9,7 +10,7 @@ import type { PauseState } from "../pause.ts";
 import type { Drafts } from "../start.ts";
 import { FOLD_LINES, fold, showAllLabel } from "../../../../lib/hold-fold.ts";
 import { whoName } from "../../../../lib/who.ts";
-import { asQuestion } from "./ask-title.ts";
+import { askVerb, asQuestion } from "./ask-title.ts";
 import { COMPOSER_NAME_AT, groupThreads, initial, layout, mainOf, openAsks, rowOrder, settled, sparkPoints } from "./model.ts";
 import { installView } from "./install.ts";
 import { questionView } from "./question.ts";
@@ -21,6 +22,8 @@ import { stampWords } from "./wrote.ts";
 import type { GuestLevel } from "./guest.ts";
 import type { HoldView } from "./hold.ts";
 import { accessView } from "./access.ts";
+import { editorView } from "./mail-edit.ts";
+import type { Edit } from "./mail-edit.ts";
 import { talkKeyView } from "./talk-key.ts";
 import type { InvitedLinks } from "./invited.ts";
 import { againLine, connectView } from "./connect.ts";
@@ -33,6 +36,7 @@ import { kidsView, sideView, unaskedView, unledView } from "./side.ts";
 import { goalButtons } from "./start.ts";
 import { composerView } from "./composer.ts";
 import { sideOpen, sidePanel, sideRing, underChat } from "./work-side.ts";
+import { offerView } from "./offer.ts";
 import type { Instrument } from "./instruments.ts";
 import { SHUT } from "../provider/shut.ts";
 import { emptyView } from "./empty.ts";
@@ -60,6 +64,11 @@ import { liveLine } from "./signin.ts";
 import { workedHead, workedView, writingDots } from "./work.ts";
 
 export interface RoomState {
+  /** A full account's card above the box, and the waits the person chose to sit out (account-full.ts). */
+  acct?: import("./account-full.ts").Full;
+  kept?: string[];
+  /** the card whose own answer is written in the message box */
+  boxed?: string;
   chat: ChatUi | null;
   find?: Find | null;
   /** the message a search result opened the chat at, while it is marked */
@@ -97,6 +106,9 @@ export interface RoomState {
   openNotes: Record<string, boolean>;
   /** the chats whose work stands at the side (kept on this device), and the rows that stand unfolded */
   sides?: Map<string, string>;
+  /** by chat, the thing shown large at the side; and the offers that were taken */
+  shown?: Map<string, { id: string; title: string }>;
+  taken?: Set<string>;
   rowsOpen?: Set<string>;
   /** what is typed in the model menu and whether "All models" was pressed; gone when it closes */
   picker?: { find: string; all: boolean };
@@ -113,6 +125,8 @@ export interface RoomState {
   /** what each install card would install, by plan (install.ts) */
   plans?: Record<string, import("./install.ts").Plan>;
   typed?: Record<string, string>;
+  /** what was typed over a held mail, by the task of its card */
+  edits?: Record<string, Edit>;
   /** a sign-in card: who may take over that computer, by ask, once it is known */
   signin?: Record<string, SigninWho>;
   /** what is typed for a key, by request and field. Never drawn, never sent anywhere but the Vault */
@@ -240,7 +254,7 @@ export function iconButton(act: string, label: string, name: string, extra?: { c
 
 /** A name for an id, never the id: an id the room has no name for reads as a plain word ("Someone", "An agent"). Short names such as the sample's stay as they are. */
 /** What a card reads of the room: enough for another screen to draw the same card. */
-export type CardState = Pick<RoomState, "me" | "people" | "holds" | "checking" | "unfolded" | "picked" | "typed" | "signin" | "secrets" | "links" | "commands" | "plans" | "folders">;
+export type CardState = Pick<RoomState, "me" | "people" | "holds" | "checking" | "unfolded" | "picked" | "typed" | "edits" | "signin" | "secrets" | "links" | "commands" | "plans" | "folders" | "boxed">;
 
 export const nameOf = (s: CardState, id: string): string => (id === "" ? "Someone" : id === s.me ? "You" : whoName(id, s.people.get(id)?.name));
 /** What a person is called in a line: a person by their first name. An agent's name is whole, since half of it is another name ("Ivan's Assistant"). */
@@ -435,20 +449,33 @@ export function msgView(s: RoomState, m: Message, lastMineId: string | null, cho
       return h("button", { cls: "ref", act: "thread", data: { id: m.thread }, attrs: { type: "button" } }, icon("branch"), h("span", null, "Continued from " + (s.threads.find((t) => t.id === m.thread)?.name ?? "another thread") + ": "), h("em", null, m.text));
     case "fail":
       // the try that is on its way: asked for here, or (after a reload) the agent is at work again under its newest failure
-      if (m.turn && (s.retried?.includes(m.turn) || (m.by !== undefined && rowsOf(s.view?.live ?? s.live).some((r) => r.by === m.by) && s.view?.messages.at(-1)?.id === m.id)))
+      if ((m.turn && s.retried?.includes(m.turn)) || (m.ways?.[0] && s.retried?.includes(m.ways[0].turn)) || (m.turn && m.by !== undefined && rowsOf(s.view?.live ?? s.live).some((r) => r.by === m.by) && s.view?.messages.at(-1)?.id === m.id))
         return h("div", { cls: "failc", attrs: { role: "status" } }, h("span", { cls: "ft" }, "Trying again"));
-      return h("div", { cls: "failc", attrs: { role: "alert" } }, h("span", { cls: "ft" }, m.text, m.why ? h("span", { cls: "fw" }, " " + m.why) : null), m.go ? h("button", { cls: "undo", act: "ai", data: { at: m.go.at, go: m.go.key }, attrs: { type: "button" } }, m.go.label) : m.ai ? h("button", { cls: "undo", act: "ai", attrs: { type: "button" } }, "AI accounts") : null, m.turn ? h("button", { cls: "undo", act: "retry", data: { turn: m.turn }, attrs: { type: "button" } }, "Try again") : null, m.fix === s.me ? h("button", { cls: "undo", act: "license", attrs: { type: "button" } }, "Enter the code") : null, m.ask && m.ask !== s.me ? h("button", { cls: "undo", act: "askowner", data: { person: m.ask }, attrs: { type: "button" } }, "Ask " + ((m.askName ?? "").split(" ")[0] || "the owner")) : null);
+      return h("div", { cls: "failc", attrs: { role: "alert" } }, h("span", { cls: "ft" }, m.text, m.why ? h("span", { cls: "fw" }, " " + m.why) : null), m.go ? h("button", { cls: "undo", act: "ai", data: { at: m.go.at, go: m.go.key }, attrs: { type: "button" } }, m.go.label) : m.ai ? h("button", { cls: "undo", act: "ai", attrs: { type: "button" } }, "AI accounts") : null, ...(m.ways ?? []).map((w) => h("button", { cls: "undo", act: "way", data: { key: w.key, turn: w.turn, ...(w.steps ? { steps: w.steps } : {}) }, attrs: { type: "button" } }, w.label)), m.turn ? h("button", { cls: "undo", act: "retry", data: { turn: m.turn }, attrs: { type: "button" } }, "Try again") : null, m.fix === s.me ? h("button", { cls: "undo", act: "license", attrs: { type: "button" } }, "Enter the code") : null, m.ask && m.ask !== s.me ? h("button", { cls: "undo", act: "askowner", data: { person: m.ask }, attrs: { type: "button" } }, "Ask " + ((m.askName ?? "").split(" ")[0] || "the owner")) : null);
     case "line":
       if (m.live) return liveLine(s, m);
       if (m.again) return againLine(m.id, m.text);
+      if (m.wait) return waitLine(s, m.id, m.text, m.wait);
       if (m.post) return h("div", { cls: "ref quiet" }, h("em", null, nameOf(s, m.post.by) + " " + m.text + (m.post.back ? ". Taken back." : "")), h("button", { cls: "undo", act: "post-take", data: { id: m.post.id, on: m.post.back ? "" : "1" }, attrs: { type: "button" } }, m.post.back ? "Put back" : "Take back"));
+      if (m.offer && m.open) return offerView(s, { ...m, offer: m.offer, open: m.open }, sideOpen(s));
       if (m.open) return h("button", { cls: "ref", act: "open-ref", data: { id: m.open.id, title: m.open.title ?? "" }, attrs: { type: "button" } }, icon(m.open.kind === "task" ? "check" : "file"), h("em", null, m.text));
       return m.thread
         ? h("button", { cls: "ref", act: "thread", data: { id: m.thread }, attrs: { type: "button" } }, icon("branch"), h("em", null, m.text))
         : h("div", { cls: "ref quiet" }, h("em", null, m.text));
     case "ask":
-      return h("div", { cls: "note done" }, icon("check"), h("span", null, (m.question + " " + (m.answered === "yes" ? m.yes : m.no)).trim()));
+      return factView(m, !!s.openNotes[m.id]);
   }
+}
+
+/** A quiet line with its one button. Continue and Try now run the turn again, as a failed reply's Try again does; a button already pressed is gone. */
+function waitLine(s: RoomState, id: string, text: string, way: { key: string; label: string }): VNode {
+  const at = way.key.indexOf(":");
+  const kind = at < 0 ? way.key : way.key.slice(0, at);
+  const rest = way.key.slice(at + 1);
+  const [act, data]: [string, Record<string, string>] =
+    kind === "continue_turn" ? ["retry", { turn: rest }] : kind === "undo_trash" ? ["untrash", { id, files: rest }] : kind === "unlock_vault" ? ["unlock", {}] : ["onserver", { id }];
+  const pressed = s.retried?.includes(data["turn"] ?? data["id"] ?? "") === true;
+  return h("div", { cls: "ref quiet" }, h("em", null, text), pressed ? null : h("button", { cls: "undo", act, data, attrs: { type: "button" } }, way.label));
 }
 
 function repliesView(s: RoomState, r: Replies, mine: boolean): VNode {
@@ -507,7 +534,7 @@ export function listView(s: RoomState): VNode {
 
 /* ---------------- the decision card and the composer ---------------- */
 /** What the person reads before Allow: who it goes to, what it says, when, the lines of an edit, the whole address of a page. */
-function holdDetail(hv: HoldView, open: boolean): { node: VNode | null; hidden: number } {
+function holdDetail(hv: HoldView, open: boolean, editor: VNode | null): { node: VNode | null; hidden: number } {
   let hidden = 0;
   const cut = (text: string): string => {
     if (open) return text;
@@ -520,12 +547,13 @@ function holdDetail(hv: HoldView, open: boolean): { node: VNode | null; hidden: 
   if (!open) for (const l of lines.slice(FOLD_LINES)) hidden += l.text.length;
   const row = (label: string, text: string, cls = ""): VNode => h("div", { cls: "hrow" + (cls ? " " + cls : "") }, h("span", { cls: "hl" }, label), h("span", { cls: "ht" }, text));
   const parts = [
-    hv.to.length ? row("To", cut(hv.to.join(", "))) : null,
-    ...(hv.copies ?? []).map((r) => row(r.label, cut(r.text))),
-    hv.subject ? row("Subject", cut(hv.subject)) : null,
+    // in the editor, To, Cc, Subject and the words stand whole and can be changed; the rows left are what it cannot
+    !editor && hv.to.length ? row("To", cut(hv.to.join(", "))) : null,
+    ...(hv.copies ?? []).filter((r) => !editor || r.label !== "Cc").map((r) => row(r.label, cut(r.text))),
+    !editor && hv.subject ? row("Subject", cut(hv.subject)) : null,
     hv.when ? row("When", hv.when) : null,
     // the whole of it, at its full height: a person reads all of what they allow
-    hv.body ? h("div", { cls: "hrow" }, h("span", { cls: "hl" }, "Says"), h("span", { cls: "ht hbody" }, cut(hv.body))) : null,
+    !editor && hv.body ? h("div", { cls: "hrow" }, h("span", { cls: "hl" }, "Says"), h("span", { cls: "ht hbody" }, cut(hv.body))) : null,
     ...hv.rows.map((r) => row(r.label, cut(r.text), r.whole ? "whole" : "")),
     hv.address ? row("Address", cut(hv.address), "addr") : null,
     seen.length
@@ -533,19 +561,25 @@ function holdDetail(hv: HoldView, open: boolean): { node: VNode | null; hidden: 
       : null,
     hv.note ? h("div", { cls: "hnote" }, hv.note) : null,
   ].filter((x) => x !== null);
-  return { node: parts.length ? h("div", { cls: "hold" }, parts) : null, hidden };
+  return { node: parts.length || editor ? h("div", { cls: "hold" }, editor, parts) : null, hidden };
 }
 
+/** Who asks, on top of every card that waits: the face and the name beside it. */
+const askBy = (s: CardState, id: string): VNode => h("div", { cls: "askby" }, face(s, id, 32, "needs"), h("span", null, nameOf(s, id)));
+
 export function askView(s: CardState, a0: Extract<Message, { k: "ask" }>): VNode {
-  if (a0.q) return questionView(s, a0, a0.q, face(s, a0.by, 28, "needs"));
-  if (a0.install) return installView(s, a0, face(s, a0.by, 28, "needs"));
+  if (a0.q) return questionView(s, a0, a0.q, askBy(s, a0.by));
+  if (a0.install) return installView(s, a0, askBy(s, a0.by));
   const hold = a0.task ? s.holds[a0.task] : undefined;
-  if (hold?.need) return needView(s, a0, hold.need, firstName(s, hold.need.by), face(s, hold.need.by, 28, "needs"));
-  if (hold?.connect) return connectView(s, a0, hold.connect, firstName(s, hold.connect.by), hold.connect.admin ? nameOf(s, hold.connect.admin) : "", face(s, hold.connect.by, 28, "needs"));
-  if (hold?.voice) return talkKeyView(a0, hold.voice, firstName(s, a0.by), face(s, a0.by, 28, "needs"));
-  if (hold?.access) return accessView(a0, hold.access, firstName(s, hold.access.by), face(s, hold.access.by, 28, "needs"));
-  const a = hold ? { ...a0, question: hold.question, what: hold.what, yes: hold.yes ?? a0.yes } : a0;
-  const detail = hold ? holdDetail(hold, !!(a.task && s.unfolded?.[a.task])) : null;
+  if (hold?.need) return needView(s, a0, hold.need, firstName(s, hold.need.by), askBy(s, hold.need.by));
+  if (hold?.connect) return connectView(s, a0, hold.connect, firstName(s, hold.connect.by), hold.connect.admin ? nameOf(s, hold.connect.admin) : "", askBy(s, hold.connect.by));
+  if (hold?.voice) return talkKeyView(a0, hold.voice, firstName(s, a0.by), askBy(s, a0.by));
+  if (hold?.access) return accessView(a0, hold.access, firstName(s, hold.access.by), askBy(s, hold.access.by));
+  // as drawn: the yes says what will happen ("Create"), the no says "Don't"
+  const verb = hold && !hold.yes && a0.yes === "Allow" ? askVerb(hold.question) : null; // words a card brings of its own stay
+  const a = hold ? { ...a0, question: hold.question, what: hold.what, yes: hold.yes ?? verb ?? a0.yes, no: verb && a0.no ? "Don't" : a0.no } : a0;
+  const editor = hold?.mail && a.task && !a.turnOn ? editorView(a.task, hold.mail, s.edits?.[a.task], () => null) : null;
+  const detail = hold ? holdDetail(hold, !!(a.task && s.unfolded?.[a.task]), editor) : null;
   // the yes is offered only once everything it covers can be read; until then the same place opens it
   const first = detail?.hidden && a.task
     ? h("button", { cls: "do", act: "unfold", data: { id: a.task }, attrs: { type: "button", "aria-expanded": "false" } }, showAllLabel(detail.hidden))
@@ -553,7 +587,7 @@ export function askView(s: CardState, a0: Extract<Message, { k: "ask" }>): VNode
   return h(
     "div",
     { cls: "askc", data: { ask: a.id } },
-    face(s, a.by, 28, "needs"),
+    askBy(s, a.by),
     h(
       "div",
       null,

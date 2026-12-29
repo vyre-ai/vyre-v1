@@ -37,6 +37,8 @@ test("only somebody who may control the goal is told they may", async () => {
   const { goal } = await w.call("goals.create", labGoal({ plan: [step("a", "Remind Lab 7")] }));
   assert.equal((await w.call("goals.get", { goalId: goal.id })).goal.mayControl, true);
   assert.equal((await w.call("goals.get", { goalId: goal.id }, agent)).goal.mayControl, false, "the lead is not the owner");
+  assert.equal((await w.call("goals.get", { goalId: goal.id })).goal.mayCount, true, "the owner sets the number");
+  assert.equal((await w.call("goals.get", { goalId: goal.id }, agent)).goal.mayCount, false, "nobody else does");
 });
 
 test("an admin may pause a running goal, and is not offered the start of somebody else's draft", async () => {

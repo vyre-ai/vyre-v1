@@ -27,7 +27,7 @@ const BY_MODULE: Record<string, string> = {
   engine: "compact complete crew.message crew.repo.set crew.start crew.wait defaults.set helpers.change_model incident.note incident.resolve lease.acquire lease.heartbeat lease.release mcp.call mcp.oauth_complete mcp.oauth_start my_model.set pause policy.set review.mark runtime.opt_in set_model spend.agent_gate spend.ask_raise spend.charge spend.pause_all spend.record_tool step_turn subagent.stop switch turn.enqueue turn.fallback turn.finish turn.record turn.record_usage turn.retry turn.start",
   esign: "invite_next send signer_act signer_view",
   forms: "link_revoke save_partial submit",
-  gate: "allow.set deny grants.ask grants.give_back grants.goal grants.set grants.take holds.revise left.add left.done park release rules.set taint.mark",
+  gate: "allow.set deny grants.ask grants.give_back grants.goal grants.set grants.take holds.revise judge left.add left.done park release rules.set taint.mark",
   git: "branch commit init protect pull push sync",
   github: "app.complete app.create_manifest issue.comment issue.create issue.update me.approve me.complete me.connect pull_request.ask_author_fix pull_request.comment pull_request.create pull_request.request_review pull_request.update receive_webhook runners.jit_config token",
   goals: "ask complete confirm criteria.check finish pause plan step stop",

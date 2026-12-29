@@ -1,4 +1,5 @@
 // The message box: the words on top, one row of tools under them. One box for a private chat, a group, a project and a side thread (../composer.css).
+import { boxAnswer, waiting } from "./box-answer.ts";
 import { COLOURS, recipe } from "../faces/shapes.ts";
 import { chipOf, sizeWords } from "../file-chips.ts";
 import { aiButton, aiMenu } from "./ai-menu.ts";
@@ -7,7 +8,6 @@ import { asideView } from "./aside.ts";
 import { compactingLine } from "./full.ts";
 import { invitedViews } from "./invited.ts";
 import { quoteLine } from "./msg-view.ts";
-import { openAsks } from "./model.ts";
 import { nowView } from "./side.ts";
 import { draftView, pausedView } from "./start.ts";
 import { face, firstName, icon, iconButton, nameOf } from "./view.ts";
@@ -17,6 +17,8 @@ import type { VNode } from "./vnode.ts";
 import { ringView } from "./ring.ts";
 
 export function placeholderFor(s: RoomState): string {
+  const boxed = boxAnswer(s);
+  if (boxed) return boxed.hint;
   const c = s.composer;
   if (s.project) return c?.lead && s.personal ? "Message " + sayName(s, c.lead) : "Message the team";
   const who = c?.to || c?.lead;
@@ -140,7 +142,8 @@ function box(s: RoomState): VNode | null {
 
 export function composerView(s: RoomState): VNode {
   const thread = s.view?.thread.id ?? "";
-  const asks = s.view ? openAsks(s.view.messages.filter((m) => !(m.k === "ask" && (m.need || m.connect || m.access)) || !!s.holds[m.task ?? ""]?.need || !!s.holds[m.task ?? ""]?.connect || !!s.holds[m.task ?? ""]?.access), (t) => !!s.checking[t] || !!s.holds[t]?.closed) : [];
+  const asks = waiting(s);
+  const boxed = boxAnswer(s)?.ask.id;
   const links = invitedViews(s.links, thread);
   return h(
     "footer",
@@ -148,7 +151,7 @@ export function composerView(s: RoomState): VNode {
     s.notice ? h("div", { cls: "rm-notice", attrs: { role: "status" } }, s.notice, s.sendFailed && s.notice === s.failedNotice ? h("button", { cls: "undo", act: "send", attrs: { type: "button" } }, "Try again") : null) : null,
     pausedView(s),
     draftView(s, s.own ?? ""),
-    asks.length || links.length ? h("div", { cls: "rm-asks" }, links, askCards(s, asks)) : null,
+    asks.length || links.length ? h("div", { cls: "rm-asks" }, links, askCards(boxed ? { ...s, boxed } : s, asks)) : null,
     nowView(s),
     compactingLine(s),
     asideView(s),

@@ -80,7 +80,7 @@ export function harness() {
       const meanwhile = world.whileReading;
       world.whileReading = null;
       await meanwhile?.();
-      const input = raw as { from?: number; to?: number; projectId?: string; threadId?: string };
+      const input = raw as { from?: number; to?: number; projectId?: string; threadId?: string; taskId?: string };
       const bad = validateInput(cap, 1, raw);
       if (bad.length) throw new Error(`${cap}: ${bad.join("; ")}`);
       const rows = world.spent.filter((s) => s.at >= (input.from ?? 0) && s.at <= (input.to ?? Infinity));
@@ -88,6 +88,7 @@ export function harness() {
       if (cap === "spaces.get") return { space: { timezone: "Asia/Bangkok" } };
       if (cap === "threads.get") return thread(person, input.threadId!);
       if (cap === "goals.get") return { goal: { projectId: "prj_other" } };
+      if (cap === "goals.of_task") return input.taskId === "tsk_other" ? { projectId: "prj_other" } : {};
       if (cap === "engine.spend.by_space") return person === ADMIN ? { totalMicros: sum(rows), unknownCount: world.unknown, whole: world.whole } : refuse();
       if (!sees(person)) return refuse();
       if (cap === "projects.get") return { project: { openTasks: world.openTasks, lateTasks: world.lateTasks } };

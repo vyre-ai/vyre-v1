@@ -4,12 +4,14 @@
 //   chat.helper.start / chat.helpers.list / chat.handoff   sub-task threads and agent-to-agent threads
 // No handler here calls a model. transcript.summarize writes the plain extract of agent/src/transcript (the floor every switch and rollover already uses) and marks the thread as wanting a
 // model refresh; search is lexical, because the module holds no embedding index.
+import { REVIEW_TITLE } from "./reviewer-call.ts";
 import { linkReads } from "../../../host/src/seams/answer-reads.ts";
 import { hasOwnPlace } from "../../../lib/asker-place.ts";
 import { stepClass, stepWords } from "../../../lib/plain-words.ts";
 import { modelName } from "../../../lib/model-names.ts";
 import { briefJob, tierOf } from "../../../lib/model-tiers.ts";
 import { questionBody } from "../../../lib/helper-result.ts";
+import { HELPER_ASKED } from "../../../lib/job-card.ts";
 import { lastJoin, readFloor } from "./floor.ts";
 import { pageCards } from "./page-cards.ts";
 import { pageTurns } from "./page-words.ts";
@@ -906,7 +908,7 @@ export async function planReject(
   }
   ctx.emit("plan.rejected", t.id, { planId: plan.id, threadId: t.id, by });
   ctx.emit("block.answered", t.id, { threadId: t.id, blockId: plan.block, by });
-  if (block) await tellAgent(ctx, t, block, note !== undefined ? `Plan sent back: ${note}` : "Plan sent back.");
+  if (block) await tellAgent(ctx, t, block, note !== undefined ? `Plan sent back: ${note}` : "Plan sent back.", note !== undefined);
   return { ok: true };
 }
 
@@ -1264,6 +1266,8 @@ export async function helperStart(
       parentThreadId: parent.id,
       parentMessageId: line.id,
       listed: false,
+      // the reviewer only looks: its chat is in Plan mode, so the door refuses it every change. Anyone else using the title only holds themselves back.
+      ...(title === REVIEW_TITLE ? { planMode: true } : {}),
     });
     linkReads(helper.id, parent.id);
     patchBlockInMessage(ctx.db, line.id, blockId, (b) => ({
@@ -1474,6 +1478,7 @@ export async function helperNote(
       ? line.author
       : (agentsOf(ctx.db, parent.id).find((a) => a.mode === "lead") ?? agentsOf(ctx.db, parent.id)[0])?.agentId;
     const title = h.title ?? "a helper";
+    const giver = h.starter?.startsWith("usr_") ? h.starter : undefined;
     if (parentAgent === undefined) raise(ctx, "validation.precondition_failed", "Nobody in the chat above can answer.");
     // in Never ask nobody is asked: the question goes to the agent that started the helper, which decides
     if (input.needsPerson === true && !(await neverAsks(ctx, parent))) {
@@ -1482,12 +1487,16 @@ export async function helperNote(
         ctx,
         parent,
         {
-          prompt: `${title} asks: ${body}`,
+          prompt: `A helper asks: ${body}`,
           mode: input.options && input.options.length > 0 ? "single" : "free",
           ...(input.options && input.options.length > 0 ? { options: input.options } : {}),
         },
         { id: parentAgent, kind: "agent", extra: { helperThreadId: h.id, helperNoteId: m.id } },
       );
+      // which job asks: kept on the message alone, which is served to each reader (lib/job-card.ts), never on the task or the open card
+      if (q.messageId !== undefined && q.blockId !== undefined)
+        patchBlockInMessage(ctx.db, q.messageId, q.blockId, (b) => ({ ...b, data: { ...(b["data"] as Row), words: `${title} asks: ${body}` } }));
+      if (giver !== undefined && q.messageId !== undefined) ctx.db.run("UPDATE chat_message SET askedBy = ? WHERE id = ?", giver, q.messageId);
       data["needsPerson"] = true;
       data["parentMessageId"] = q.messageId;
       data["parentBlockId"] = q.blockId;
@@ -1504,14 +1513,15 @@ export async function helperNote(
         const pm = insertMessage(ctx, parent.id, {
           author: by.id,
           kind: "agent",
-          body: questionBody(title, body),
+          body: HELPER_ASKED,
+          ...(giver !== undefined ? { askedBy: giver } : {}),
           depth,
           blocks: [
             {
               type: "helper_note",
               v: 1,
               id: pblock,
-              data: { direction: "up", kind, from: by, state: "open", helperThreadId: h.id },
+              data: { direction: "up", kind, from: by, state: "open", helperThreadId: h.id, title, words: questionBody(title, body) },
               state: "sent",
               traceId: ctx.trace.traceId,
             },

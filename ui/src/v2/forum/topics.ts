@@ -83,10 +83,13 @@ const readBy = (ids: readonly string[] | undefined, others: { id: string; name: 
   return `Seen by you, ${names.slice(0, 4).join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
 };
 
-/** The list at the side. `find` is what is typed in its field. */
-export function rowsHtml(side: Side, projects: ReadonlyMap<string, string>, at: string, find: string, canMake: boolean): string {
+/** The list at the side. `find` is what is typed in its field; `posted` is false while Everything shows not one post. */
+export function rowsHtml(side: Side, projects: ReadonlyMap<string, string>, at: string, find: string, canMake: boolean, posted = true): string {
   const want = find.trim().toLowerCase();
-  const all = rows(side, projects).filter((r) => !want || r.name.toLowerCase().includes(want));
+  const every = rows(side, projects);
+  // where nothing was written anywhere, a long list of projects beside an empty page says nothing: they are found by typing
+  if (canMake && !posted && !at && !want && every.every((r) => !r.lastAt)) return "";
+  const all = every.filter((r) => !want || r.name.toLowerCase().includes(want));
   const row = (r: Row): string =>
     `<button class="f-tr${r.muted ? " muted" : ""}" data-key="${esc(r.key)}" data-a="topic" data-k="${esc(r.key)}"${at === r.key ? ` aria-current="page"` : ""}>${topicFace(r.name)}<span>${esc(r.name)}</span>${r.closed ? LOCK : ""}</button>`;
   const group = (title: string, list: Row[]): string => (list.length ? `<h4>${title}</h4>${list.map(row).join("")}` : "");

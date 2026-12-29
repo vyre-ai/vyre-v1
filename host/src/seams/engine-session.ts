@@ -504,6 +504,8 @@ export function createEngineSessionHost(d: EngineSessionHostDeps): EngineSession
       };
     } catch (e) {
       const code = codeOf(e);
+      // Vyre could not renew a sign-in that has run out (signin-renew.ts): its own words reach the chat
+      if ((e as { renewal?: unknown } | null)?.renewal === true) throw e;
       if (code === "permission.provider_label") return { kind: "denied", reason: "provider_label" };
       // a name the Vault has nothing under that this person may use (gone, or not theirs: the two read alike) is the "no such item" case below, not "no access"
       const noSuchItem = code === "permission.not_found" && reasonOf(e) === "no_such_item";

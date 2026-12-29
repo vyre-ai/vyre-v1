@@ -1,4 +1,5 @@
 // One handler per goals capability.
+import { ofTask } from "./task-project.ts";
 import {
   activityList,
   ask,
@@ -47,6 +48,7 @@ export const handlers = {
   "goals.count": count,
   "goals.budget_card": budgetCard,
   "goals.pending_raise": pendingRaise,
+  "goals.of_task": ofTask,
   "goals.quiet_until": quietUntil,
   "goals.project_budgets": projectBudgets,
   "goals.criteria.check": criteriaCheck,

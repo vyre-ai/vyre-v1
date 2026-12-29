@@ -3,6 +3,7 @@
 // and the row-to-contract mappers the handlers share. Every statement names a chat_* table, which is all ctx.db lets a module touch. The migration file is the one source of the schema.
 // Private chats and Ask panes are enc=2 rows (spec 2.5, ARCH 5): the device encrypts, the server stores what it is given, so `enc` is derived from the thread kind and never stored.
 import { namedForAJob, unquoteCopies } from "./job-names-old.ts";
+import { repairOldHelperQuestions } from "./helper-asks-old.ts";
 import { jobCardFor } from "../../lib/job-card.ts";
 import { pickedBy } from "../../lib/account-pick.ts";
 import { chainMode, codeOfMode, levelChain, modeOfCode } from "../../lib/chat-mode.ts";
@@ -493,7 +494,8 @@ const isOldCard = (r: Row): boolean =>
  */
 function repairOldJobCards(db: Db): void {
   const rows = db.all(
-    `SELECT id, thread, movedFrom, body, blocks, via, askedBy FROM chat_message WHERE blocks LIKE '%"type":"helper"%' OR blocks LIKE '%"type":"crew_result"%'`,
+    `SELECT id, thread, movedFrom, body, blocks, via, askedBy FROM chat_message WHERE blocks LIKE '%"type":"helper"%' OR blocks LIKE '%"type":"crew_result"%'
+       OR (blocks LIKE '%"helperThreadId"%' AND (blocks LIKE '%"type":"helper_note"%' OR blocks LIKE '%"type":"question"%'))`,
   ) as Row[];
   const touched = new Set<string>();
   const old = rows.filter((r) => isOldCard(r));
@@ -519,6 +521,7 @@ function repairOldJobCards(db: Db): void {
     );
     touched.add(String(r["thread"]));
   }
+  for (const thread of repairOldHelperQuestions(db, rows.filter((r) => !isOldCard(r)), rowsOrNone, askerOfOldCard)) touched.add(thread);
   for (const copy of unquoteCopies(db, rowsOrNone, held, renamed)) touched.add(copy);
   for (const thread of renamed) {
     db.run("UPDATE chat_thread SET title = NULL, version = version + 1 WHERE id = ?", thread);

@@ -18,6 +18,10 @@ const hashOf = (
 ): string => `h:${cap}:${v}:${JSON.stringify(input)}:${principal.id}:${actingFor ?? ""}`;
 
 async function parked(h: Harness, over: Record<string, unknown> = {}) {
+  // what a held call points at is read again before an edit, as before a yes
+  h.callee("mail.mailbox.get", () => ({ mailbox: { address: "a@lind.example" } }));
+  h.callee("calendar.list_calendars", () => ({ calendars: [{ id: "primary", title: "Work" }] }));
+  h.callee("connections.get", () => ({ connection: { title: "Google" } }));
   const input = parkInput({ capName: "chat.message_person", input: DM, ...over });
   input["payloadHash"] = hashOf(
     String(input["capName"]),
@@ -217,4 +221,215 @@ test("a calendar event's title and agenda can be edited, its agenda may be empty
   } finally {
     bindPayloadHash(null as never);
   }
+});
+
+test("the stored call changes before the card does, so a yes in between never sends the old words", async () => {
+  bindPayloadHash(hashOf);
+  try {
+    const h = harness();
+    const { p } = await parked(h);
+    const db = h.ctxFor(null, { id: alice.id, kind: "person" }).db;
+    let storedAtCard: unknown;
+    h.callee("tasks.held_revise", () => {
+      storedAtCard = findHold(db, p.holdId)!.input;
+      return { ok: true };
+    });
+    await h.call("gate.holds.revise", { holdId: p.holdId, taskId: p.taskId, body: "Short." }, person(alice));
+    assert.deepEqual(storedAtCard, { ...DM, body: "Short." });
+  } finally {
+    bindPayloadHash(null);
+  }
+});
+
+test("a yes that got there first refuses the edit and leaves the card as it was", async () => {
+  const h = harness();
+  const { p } = await parked(h);
+  const db = h.ctxFor(null, { id: alice.id, kind: "person" }).db;
+  /* the send starts while the edit is still working out its new hash */
+  bindPayloadHash((...a) => {
+    db.run("UPDATE gate_holds SET sending_at = 1 WHERE id = ?", p.holdId);
+    return hashOf(...(a as Parameters<typeof hashOf>));
+  });
+  try {
+    h.callee("tasks.held_revise", () => ({ ok: true }));
+    await assert.rejects(
+      h.call("gate.holds.revise", { holdId: p.holdId, taskId: p.taskId, body: "Short." }, person(alice)),
+      (e) => reasonOf(e) === "sending",
+    );
+    assert.equal(h.callsTo("tasks.held_revise").length, 0);
+    assert.deepEqual(findHold(db, p.holdId)!.input, DM);
+  } finally {
+    bindPayloadHash(null);
+  }
+});
+
+test("when the card will not change, the stored call goes back to the old words", async () => {
+  bindPayloadHash(hashOf);
+  try {
+    const h = harness();
+    const { p } = await parked(h);
+    const db = h.ctxFor(null, { id: alice.id, kind: "person" }).db;
+    const was = findHold(db, p.holdId)!.payloadHash;
+    h.callee("tasks.held_revise", () => {
+      throw new Error("no");
+    });
+    await assert.rejects(h.call("gate.holds.revise", { holdId: p.holdId, taskId: p.taskId, body: "Short." }, person(alice)));
+    assert.deepEqual(findHold(db, p.holdId)!.input, DM);
+    assert.equal(findHold(db, p.holdId)!.payloadHash, was);
+  } finally {
+    bindPayloadHash(null);
+  }
+});
+
+const MAIL = { mailboxId: "mbx_1", to: [{ address: "maya@lind.example", name: "Maya Lind" }], subject: "New prices", text: "old" };
+async function heldMail(h: Harness, input: Record<string, unknown> = MAIL) {
+  h.callee("tasks.held_revise", () => ({ ok: true }));
+  const { p } = await parked(h, { capName: "mail.send", input });
+  const edit = (over: Record<string, unknown>) => h.call("gate.holds.revise", { holdId: p.holdId, taskId: p.taskId, body: "new", ...over }, person(alice));
+  const stored = () => findHold(h.ctxFor(null, { id: alice.id, kind: "person" }).db, p.holdId)!.input as Record<string, unknown>;
+  return { edit, stored };
+}
+
+test("who it goes to, the subject and formatted words are edited, and the call holds exactly what will be sent", async () => {
+  bindPayloadHash(hashOf);
+  try {
+    const h = harness();
+    const { edit, stored } = await heldMail(h);
+    await edit({ to: ["maya@lind.example", "sam@lind.example"], cc: ["dee@lind.example"], subject: "Prices from January", html: "Hi <b>Maya</b><div>see <a href=\"https://x.example/p\">this</a></div><script>S</script>" });
+    assert.deepEqual(stored(), {
+      mailboxId: "mbx_1",
+      to: [{ address: "maya@lind.example", name: "Maya Lind" }, { address: "sam@lind.example" }],
+      cc: [{ address: "dee@lind.example" }],
+      subject: "Prices from January",
+      text: "Hi Maya\n\nsee this (https://x.example/p)",
+      html: "<p>Hi <strong>Maya</strong></p><p>see <a href=\"https://x.example/p\">this</a></p>",
+    });
+    assert.equal(h.callsTo("mail.draft").length, 0, "there is no saved draft to change");
+  } finally {
+    bindPayloadHash(null);
+  }
+});
+
+test("an address that is not one, no address at all, or a mail edit of a message that is not a mail is refused and nothing changes", async () => {
+  bindPayloadHash(hashOf);
+  try {
+    const h = harness();
+    const { edit, stored } = await heldMail(h);
+    for (const [over, why] of [
+      [{ to: ["maya"] }, "bad_address"],
+      [{ to: ["a@x.example, b@x.example"] }, "bad_address"],
+      [{ cc: ["Eve <eve@x.example>"] }, "bad_address"],
+      [{ to: [] }, "no_recipient"],
+      [{ html: "<p><br></p>" }, "empty"],
+    ] as const)
+      await assert.rejects(edit(over), (e) => reasonOf(e) === why, JSON.stringify(over));
+    assert.deepEqual(stored(), MAIL);
+    const { p } = await parked(h, { decisionId: "dec_3" });
+    await assert.rejects(
+      h.call("gate.holds.revise", { holdId: p.holdId, taskId: p.taskId, body: "x", subject: "s" }, person(alice)),
+      (e) => reasonOf(e) === "not_an_email",
+    );
+  } finally {
+    bindPayloadHash(null);
+  }
+});
+
+test("a mail held from a saved draft is saved into that draft too, because the draft is what a yes sends", async () => {
+  bindPayloadHash(hashOf);
+  try {
+    const h = harness();
+    fakeDraft(h);
+    const { edit, stored } = await heldMail(h, { ...MAIL, draftId: "eml_1" });
+    await edit({ subject: "Prices", to: ["sam@lind.example"] });
+    const saved = h.callsTo("mail.draft")[0]!.input as Record<string, unknown>;
+    assert.deepEqual(
+      { mailboxId: saved["mailboxId"], draftId: saved["draftId"], to: saved["to"], subject: saved["subject"], text: saved["text"] },
+      { mailboxId: "mbx_1", draftId: "eml_1", to: [{ address: "sam@lind.example" }], subject: "Prices", text: "new" },
+    );
+    h.callee("mail.draft", () => {
+      throw new Error("no");
+    });
+    const before = stored();
+    await assert.rejects(edit({ subject: "Other" }));
+    assert.deepEqual(stored(), before, "a draft that will not save leaves the request as it was");
+  } finally {
+    bindPayloadHash(null);
+  }
+});
+
+/** A saved draft an agent wrote, readable and writable as the mail module's is. */
+function fakeDraft(h: Harness) {
+  const draft = { subject: "New prices", text: "old", files: [] as string[], stamp: 1, onSave: () => {} };
+  h.callee("mail.message.get", () => ({
+    message: { status: "draft", draftedByAgent: "agt_1", mailboxId: "mbx_1", to: MAIL.to, cc: [], subject: draft.subject },
+    text: draft.text,
+    stamp: String(draft.stamp),
+    attachments: draft.files.map((fileId) => ({ fileId })),
+  }));
+  h.callee("files.get", () => ({ file: { name: "payroll.pdf", version: 1 } }));
+  h.callee("mail.draft", (i: Record<string, unknown>) => {
+    draft.subject = String(i["subject"]);
+    draft.text = String(i["text"]);
+    draft.stamp++;
+    draft.onSave();
+    return { draftId: "eml_1" };
+  });
+  return draft;
+}
+const attach = (d: ReturnType<typeof fakeDraft>) => {
+  d.files.push("fil_1");
+  d.stamp++;
+};
+const onDraft = (name: string, run: (h: Harness, d: ReturnType<typeof fakeDraft>, m: Awaited<ReturnType<typeof heldMail>>) => Promise<void>) =>
+  test(name, async () => {
+    bindPayloadHash(hashOf);
+    try {
+      const h = harness();
+      const d = fakeDraft(h);
+      await run(h, d, await heldMail(h, { ...MAIL, draftId: "eml_1" }));
+    } finally {
+      bindPayloadHash(null);
+    }
+  });
+
+onDraft("a file put into the draft after the card was drawn: the edit is refused and the card is drawn again with the file", async (h, d, { edit, stored }) => {
+  attach(d);
+  await assert.rejects(edit({ subject: "Prices" }), (e) => reasonOf(e) === "changed");
+  assert.equal(h.callsTo("mail.draft").length, 0);
+  assert.match(JSON.stringify(h.callsTo("tasks.held_revise")[0]!.input), /payroll\.pdf/);
+  assert.deepEqual(stored()["attachments"], ["fil_1"]);
+  await edit({ subject: "Prices" }); // now it has been read
+  assert.equal(d.subject, "Prices");
+});
+
+onDraft("a file put in while the edit is saved does not go with it, and the draft gets its old words back", async (_h, d, { edit, stored }) => {
+  const before = stored();
+  d.onSave = () => {
+    d.onSave = () => {};
+    attach(d);
+  };
+  await assert.rejects(edit({ subject: "Prices" }), (e) => reasonOf(e) === "changed");
+  assert.deepEqual(stored(), before);
+  assert.equal(d.subject, "New prices");
+});
+
+onDraft("when the card will not change, the draft gets its old words back too", async (h, d, { edit }) => {
+  h.callee("tasks.held_revise", () => {
+    throw new Error("no");
+  });
+  await assert.rejects(edit({ subject: "Prices" }));
+  assert.equal(d.subject, "New prices");
+});
+
+onDraft("what the card shows after an edit is remembered, so it can be edited again", async (_h, d, { edit }) => {
+  await edit({ subject: "One" });
+  await edit({ subject: "Two" });
+  assert.equal(d.subject, "Two");
+});
+
+onDraft("a mail that is being sent is not edited, and nothing is drawn again", async (h, d, { edit }) => {
+  h.ctxFor(null, { id: alice.id, kind: "person" }).db.run("UPDATE gate_holds SET sending_at = ?", 1);
+  attach(d);
+  await assert.rejects(edit({ subject: "Prices" }), (e) => reasonOf(e) === "sending");
+  assert.equal(h.callsTo("tasks.held_revise").length, 0);
 });

@@ -226,7 +226,7 @@ async function closeAsked(ctx: GateCtx, h: Hold, why: string, code: "validation.
 }
 
 /** Read the things the held call points at again. If any differs from what the card showed, the card is redrawn to say so and nothing is sent; the next Allow is on what they see then. */
-async function sameAsRead(ctx: GateCtx, h: Hold): Promise<{ files: Pin[]; words: Words[] }> {
+export async function sameAsRead(ctx: GateCtx, h: Hold): Promise<{ files: Pin[]; words: Words[] }> {
   const now = await standsFor(ctx, h.capName, h.input, h);
   // a request from before marks were kept: nothing says what the person read, so anything it points at is shown once more
   const points = now.unread || now.about.length > 0 || now.files.length > 0 || now.words.length > 0;

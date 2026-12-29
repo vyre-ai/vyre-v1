@@ -29,7 +29,7 @@ test("the plain page: one sentence with pressable numbers, then what the team to
     const h = await open({ theme });
     await h.ready();
     const s = await text(h, ".lb-s");
-    assert.ok(s.startsWith("Northwind holds 231 files in 5 places, 6 tables, 13 loops, 6 apps your agents built, 17 keys and logins and 6 calls."), s);
+    assert.ok(s.startsWith("Northwind holds 231 files in 5 places, 6 tables, 13 automations, 6 apps your agents built, 17 keys and logins and 6 calls."), s);
     assert.ok(s.includes("follow 9 skills and use 11 connectors"));
     assert.equal(await count(h, ".lb-n"), 8);
     assert.equal(await count(h, ".lb-body .lb-g .lb-row"), 14 + 4);
@@ -63,13 +63,13 @@ test("one of a thing is said in the singular, and Use it updates the numbers", a
   await h.page.waitForFunction(() => document.querySelector(".lb-s")?.textContent?.includes("1 file "));
   assert.equal(
     await text(h, ".lb-s"),
-    "Northwind holds 1 file in 1 place, 1 table, 1 loop, 1 app your agents built, 1 key or login and 1 call. Its agents follow 1 skill and use 1 connector.",
+    "Northwind holds 1 file in 1 place, 1 table, 1 automation, 1 app your agents built, 1 key or login and 1 call. Its agents follow 1 skill and use 1 connector.",
   );
   const also = await text(h, ".lb-body");
-  for (const want of ["1 session", "1 folder", "1 loop template", "1 email design", "1 document or template"]) assert.ok(also.includes(want), want + " in " + also);
+  for (const want of ["1 session", "1 folder", "1 automation template", "1 email design", "1 document or template"]) assert.ok(also.includes(want), want + " in " + also);
   await h.page.locator('.lb-row[data-k="templates"]').click();
   await h.page.locator(".lb-act").first().click();
-  await h.page.waitForFunction(() => document.querySelector(".lb-s")?.textContent?.includes("2 loops"));
+  await h.page.waitForFunction(() => document.querySelector(".lb-s")?.textContent?.includes("2 automations"));
   ok(h);
   await h.close();
 });
@@ -138,7 +138,7 @@ test("a number opens its kind in place; pressing it again closes it", async () =
   const h = await open();
   await h.ready();
   await h.page.locator('.lb-n[data-k="loops"]').click();
-  assert.equal(await text(h, ".lb-lab"), "Loops");
+  assert.equal(await text(h, ".lb-lab"), "Automations");
   assert.ok((await count(h, ".lb-host .lb-row")) >= 12);
   assert.equal(await count(h, ".lb-ex"), 2, "exact steps on two loops");
   await h.page.locator('.lb-n[data-k="loops"]').click();

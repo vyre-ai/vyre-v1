@@ -58,7 +58,9 @@ export function phoneTarget(t: SurfaceTarget & { at?: string | undefined }): Pho
   if (kind === "task" && id) return { surface: "tasks", view: "", id };
   if (kind === "file") return { surface: "view", view: "", id };
   if (kind === "table") return { surface: "data", view: "", id };
-  if (kind === "app" || kind === "vault" || kind === "ledger") return { surface: kind, view: "", id };
+  // no run named: the whole record, as its icon in the dock opens it
+  if (kind === "ledger") return { surface: kind, view: "", id: id || "all" };
+  if (kind === "app" || kind === "vault") return { surface: kind, view: "", id };
   // the phone's own Account, Settings and Skills pages have no live data yet (phone/GAPS.md): the desktop's, which do, open over it
   // Team in the account sheet is the team page itself: the agents, the people and New agent
   if (kind === "settings" && id === "members") return { surface: "team", view: "", id: "" };
@@ -81,6 +83,16 @@ export function phoneTarget(t: SurfaceTarget & { at?: string | undefined }): Pho
   const pane = kind === "phone" || kind === "shell" ? null : paneFor({ kind, ...(id ? { id } : {}), ...(typeof t.view === "string" ? { view: t.view } : {}), at }, []);
   return pane ? { surface: pane.surface, view: pane.view ?? "", id: pane.at ?? pane.id ?? "" } : null;
 }
+
+/** Pages that open with what they found, not with their own name: the bar over them says where you are. */
+const UNNAMED: ReadonlySet<string> = new Set(["files", "data", "ledger", "vault", "team", "computers", "calendar", "tasks", "autos", "settings", "library", "forum"]);
+
+/** The name in the bar over a desktop page: the one its window has on a computer. "" where the page's own heading says it. */
+export const barTitle = (s: PhoneScreen): string => {
+  // the gallery is the "app" surface with no app picked; one app says its own name
+  const kind = s.surface === "app" && !s.id ? "apps" : UNNAMED.has(s.surface) ? s.surface : "";
+  return kind ? (paneFor({ kind }, [])?.title ?? "") : "";
+};
 
 /** The screen a shell address means on the phone ("" is Home, p/<project>, p/<project>/t/<thread>). */
 export function screenOfPlace(place: string): PhoneScreen {

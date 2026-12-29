@@ -927,7 +927,7 @@ export class RouteRelay {
     const [client, server] = Object.values(pair);
     const done = () => new Response(null, { status: 101, webSocket: client });
     const c = url.searchParams.get("c");
-    if (url.pathname === "/v1/device") await this.onDevice(server);
+    if (url.pathname === "/v1/device") await this.onDevice(server, request.headers.get("cf-connecting-ip") || "");
     else if (c) await this.onBoxData(c, url.searchParams.get("t") || "", server);
     else {
       const challenge = random(32);
@@ -1094,7 +1094,8 @@ export class RouteRelay {
     this.end(server, code, reason);
   }
 
-  async onDevice(server) {
+  /** @param {any} server @param {string} ip the device's address: the box counts wrong passwords per place, so it must know where each comes from */
+  async onDevice(server, ip) {
     if (!this.control()) return this.refuse(server, CLOSE.boxOffline, "box offline");
     const devices = this.live("device").map((ws) => /** @type {any} */ (this.role(ws)));
     const waiting = devices.filter((r) => !r.piped).length;
@@ -1102,9 +1103,9 @@ export class RouteRelay {
       return this.refuse(server, CLOSE.busy, "too many connections");
     const c = b64url(random(12));
     this.ctx.acceptWebSocket(server, ["device", `dev:${c}`]);
-    server.serializeAttachment({ k: "device", c, piped: false, n: 0 });
+    server.serializeAttachment({ k: "device", c, ip, piped: false, n: 0 });
     const control = this.control();
-    if (control) this.json(control, { t: "open", c });
+    if (control) this.json(control, { t: "open", c, ip });
   }
 
   async onBoxData(c, ticket, server) {
@@ -1194,10 +1195,12 @@ export class RouteRelay {
     const ticket = b64url(random(18));
     ws.serializeAttachment({ k: "control", ticket, route: r.route });
     await this.ctx.storage.put("seen", Date.now());
-    const waiting = this.live("device", (x) => !(/** @type {any} */ (x).piped)).map(
-      (d) => /** @type {any} */ (this.role(d)).c,
+    const devices = this.live("device", (x) => !(/** @type {any} */ (x).piped)).map(
+      (d) => /** @type {any} */ (this.role(d)),
     );
-    this.json(ws, { t: "ready", ticket, waiting, features: [...FEATURES] });
+    const waiting = devices.map((d) => d.c);
+    const ips = Object.fromEntries(devices.map((d) => [d.c, d.ip || ""]));
+    this.json(ws, { t: "ready", ticket, waiting, ips, features: [...FEATURES] });
   }
 
   /**

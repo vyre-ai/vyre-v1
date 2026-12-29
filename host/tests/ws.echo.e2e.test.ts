@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
@@ -529,6 +530,37 @@ test("a socket's close is logged with its reason and the time hello_ok was writt
     assert.equal(m.helloOk, false, "no hello_ok was ever sent to this one");
     assert.equal(m.helloOkMs, undefined);
     assert.equal(typeof m.openMs, "number");
+  } finally {
+    await r.hub.close();
+    r.sink.close();
+  }
+});
+
+test("a peer that is gone without a close frame is written down too, as 1006", async () => {
+  const r = rig();
+  const port = await r.hub.listen();
+  try {
+    const raw = net.connect(port, "127.0.0.1");
+    raw.write(
+      "GET /live?token=dana&device=dev_gone HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n",
+    );
+    await new Promise((resolve) => raw.once("data", resolve));
+    raw.resetAndDestroy();
+    const db = (
+      r.sink as unknown as { db: { prepare(sql: string): { all(...a: unknown[]): Record<string, unknown>[] } } }
+    ).db;
+    const find = (): Record<string, unknown> | undefined => {
+      r.sink.drain();
+      return db
+        .prepare("SELECT device, result, attrs FROM logs WHERE msg = 'live.closed' ORDER BY id")
+        .all()
+        .find((x) => x["device"] === "dev_gone");
+    };
+    let row = find();
+    for (const end = Date.now() + 10_000; !row && Date.now() < end; row = find())
+      await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(String(row?.["result"]), "1006");
+    assert.match(String(row?.["attrs"]), /peer gone|socket error/);
   } finally {
     await r.hub.close();
     r.sink.close();

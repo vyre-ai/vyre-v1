@@ -1049,5 +1049,7 @@ export function decisionOf(messages: readonly Message[]): string | null {
 
 /** The line the agent is sent when a sign-in card is answered ("Answered: Done, I signed in (done)"): for the agent, not for people, since the card already says who signed in. A test holds these words to lib/signin-card.ts. */
 export const SIGNIN_ANSWER_LINE = /^Answered: (Done, I signed in \(done\)|I can't sign in \(cannot\))$/;
+/** A message Vyre marked as only carrying a card's answer to the agent: the card says it, so it is not drawn. Never told by its words. */
+export const isCardAnswer = (m: { blocks?: ReadonlyArray<{ type?: unknown }> | undefined }): boolean => (m.blocks ?? []).some((b) => b.type === "card_answer");
 export const isSigninAnswerLine = (m: { body: string; author: { kind: string } }): boolean =>
   m.author.kind !== "agent" && SIGNIN_ANSWER_LINE.test(m.body);

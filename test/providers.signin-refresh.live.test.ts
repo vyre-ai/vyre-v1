@@ -1,8 +1,7 @@
-// A Codex sign-in the CLI refreshes during a turn is kept (owner, rc.13: "You should never lose credentials if they're in here. They're as secure as they are in one password."). On a booted daemon
-// with the real engine, the real CLI driver, the real sandbox and the real Vault, the person signs in to ChatGPT (the provider's endpoints stubbed on the network seam) and chats with an agent on that
-// account. The CLI is a stand-in (host/tests/fixtures/fake-cli-driver/fake-signin-cli.mjs) that, like the real one, rewrites its auth.json when it refreshes its token. The second turn must start with the
-// refreshed token, the Vault item's history must say the sign-in was refreshed, a turn still running when the daemon stops must have its refresh saved before the databases close, and no token may be in
-// an answer, a log line or a row in the clear.
+// Vyre renews a Codex sign-in itself. On a booted daemon with the real engine, the real CLI driver, the real sandbox and the real Vault, the person signs in to ChatGPT (the provider's endpoints stubbed
+// on the network seam) with a pass that is about to run out, and chats with an agent on that account. The turn must start on a renewed pass with no renewing key in the agent's folder, the Vault item's
+// history must say the sign-in was refreshed, nothing the CLI writes over its file may reach the Vault (in a turn, across a stop, or left by a crash), and no token may be in an answer, a log line or a
+// row in the clear. The CLI is a stand-in (host/tests/fixtures/fake-cli-driver/fake-signin-cli.mjs) that rewrites its auth.json when told to.
 import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
 import assert from "node:assert/strict";
@@ -29,12 +28,14 @@ const caddyFetch: FetchFn = () =>
     headers: { get: () => null },
     text: () => Promise.resolve('{"apps":{"http":{}}}'),
   });
-const ACCESS = "codex-access-SIGNEDIN-0123456789abcdef"; // secret-scan: fake
 const REFRESH = "codex-refresh-SIGNEDIN-0123456789abcdef"; // secret-scan: fake
-/** What the stand-in refreshes the access token to on "authrefresh r1": the old one with the tag after it, so no token is ever typed into the chat. */
-const NEW = `${ACCESS}-r1`;
-const jwt = (claims: Record<string, unknown>): string =>
-  `${Buffer.from('{"alg":"none"}').toString("base64url")}.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.sig`;
+const RENEWED = "codex-refresh-RENEWED-0123456789abcdef"; // secret-scan: fake
+const jwt = (claims: Record<string, unknown>, sig = "sig"): string =>
+  `${Buffer.from('{"alg":"none"}').toString("base64url")}.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.${sig}`;
+const pass = (seconds: number, sig: string): string => jwt({ exp: Math.floor(Date.now() / 1000) + seconds }, sig);
+/** The pass the sign-in gives has an hour left, so the first turn renews it; the renewed one lasts ten days. */
+const ACCESS = pass(3_600, "sigOLD1");
+const NEW = pass(10 * 86_400, "sigNEW2");
 const ID_TOKEN = jwt({
   email: "dana@example.com",
   sub: "auth0|dana",
@@ -52,12 +53,13 @@ function seededDir(): string {
 }
 
 test(
-  "a Codex sign-in the CLI refreshes during a turn is saved back: the next turn starts with the refreshed token, the Vault item's history says so, and a turn the daemon's stop ends is saved too",
+  "Vyre renews a Codex sign-in that is running out before the turn: the CLI never holds the renewing key, and what it writes over its file never reaches the Vault",
   { timeout: 150_000 },
   async () => {
     const said: string[] = [];
     let approved = false;
-    const seamFetch: SeamFetch = async (url) => {
+    const renewals: string[] = [];
+    const seamFetch: SeamFetch = async (url, init) => {
       const reply = (status: number, json: unknown) => ({
         status,
         text: async () => JSON.stringify(json),
@@ -69,12 +71,16 @@ test(
         return approved
           ? reply(200, { authorization_code: "AC-refresh", code_challenge: "c", code_verifier: "V-refresh" })
           : reply(403, { error: "pending" });
-      if (url === "https://auth.openai.com/oauth/token")
-        return reply(200, { id_token: ID_TOKEN, access_token: ACCESS, refresh_token: REFRESH });
+      if (url === "https://auth.openai.com/oauth/token") {
+        const body = String((init as { body?: unknown } | undefined)?.body ?? "");
+        if (!/grant_type"?[=:]"?refresh_token/.test(body)) return reply(200, { id_token: ID_TOKEN, access_token: ACCESS, refresh_token: REFRESH });
+        renewals.push((JSON.parse(body) as { refresh_token: string }).refresh_token);
+        return reply(200, { access_token: NEW, refresh_token: RENEWED });
+      }
       return reply(404, {});
     };
     const dir = seededDir();
-    const d: Daemon = await startDaemon({
+    const boot = (): Promise<Daemon> => startDaemon({
       config: loadConfig(["--data-dir", dir, "--port", "0"], {}, "1.2.3"),
       codeRoot: CODE_ROOT,
       platform: fakePlatform({
@@ -89,12 +95,13 @@ test(
       }),
       fetch: caddyFetch,
       seams: { fetch: seamFetch },
-      intervals: { fast: 3_600_000, slow: 3_600_000, encryption: 3_600_000, commands: 3_600_000, hooks: 3_600_000 },
+      intervals: { fast: 3_600_000, slow: 3_600_000, encryption: 3_600_000, commands: 3_600_000, hooks: 3_600_000, sweep: 500 },
       engineCli: {
         command: { codex: [process.execPath, SIGNIN_CLI, "codex"] },
         programRead: [path.dirname(SIGNIN_CLI)],
       } as never,
     });
+    let d = await boot();
     const call = async (cap: string, input: unknown): Promise<{ status: number; data: Any }> => {
       const r = await fetch(`${d.url}/v1/${cap.replaceAll(".", "/")}`, {
         method: "POST",
@@ -132,13 +139,16 @@ test(
         await new Promise((r) => setTimeout(r, 250));
       }
     };
-    try {
+    const openVault = async (): Promise<void> => {
       const unlock = await fetch(`${d.url}/local/vault/key/unlock`, {
         method: "POST",
         headers: { "content-type": "application/json", authorization: `Bearer ${d.token}` },
         body: JSON.stringify({ key: Buffer.alloc(32, 5).toString("base64") }),
       });
       assert.equal(unlock.status, 204);
+    };
+    try {
+      await openVault();
 
       // ---- sign in to ChatGPT through Codex's device sign-in
       const started = await ok("providers.subscription_start", { providerKey: "codex", idempotencyKey: "sr-codex" });
@@ -194,37 +204,26 @@ test(
           (e) => e.detail === "Codex refreshed its sign-in",
         );
 
-      // ---- turn 1: the CLI starts on the signed-in token and refreshes it
-      assert.match(
-        await ask("authcheck"),
-        new RegExp(`codex signed in as ${digest(ACCESS)} mode 600`),
-        "the first turn runs on the sign-in",
-      );
-      assert.deepEqual(await refreshedLine(), [], "a turn that changes nothing saves nothing");
-      assert.match(await ask("authrefresh r1"), new RegExp(`codex refreshed to ${digest(NEW)}`));
-      const lines = await until(
-        async () => {
-          const l = await refreshedLine();
-          return l.length > 0 ? l : null;
-        },
-        () => `no refresh in the item's history: ${log(false).slice(0, 4000)}`,
-      );
-      assert.equal(lines.length, 1);
+      // ---- turn 1: the pass has an hour left, so it is renewed before the CLI starts
+      assert.deepEqual(renewals, [], "signing in renews nothing");
+      assert.match(await ask("authcheck"), new RegExp(`codex signed in as ${digest(NEW)} mode 600`), "the first turn runs on the renewed pass");
+      assert.deepEqual(renewals, [REFRESH], "renewed once, with the Vault's key");
+      const lines = await refreshedLine();
+      assert.equal(lines.length, 1, "and saved before the turn used it");
       assert.equal(lines[0].field, "credentials");
+      assert.match(await ask("authkey"), /codex renewing key none/);
 
-      // ---- turn 2: starts with the refreshed token, from the same handle and the same row
-      assert.match(
-        await ask("authcheck"),
-        new RegExp(`codex signed in as ${digest(NEW)} mode 600`),
-        "the next turn starts with the refreshed token",
-      );
+      // ---- turn 2: the CLI writes its own newer file, and it is not taken
+      assert.match(await ask("authrefresh r1"), /codex refreshed to /);
+      assert.match(await ask("authcheck"), new RegExp(`codex signed in as ${digest(NEW)} mode 600`), "the next turn starts from the Vault, not from what the CLI wrote");
       const rows = ((await ok("providers.list", {})).providers as Any[]).filter((p) => p.providerKey === "codex");
       assert.deepEqual(
         rows.map((p) => [p.id, p.handle, p.state]),
         [[provider.id, item.handle, "ok"]],
         "one row, the same handle, still working",
       );
-      assert.equal((await refreshedLine()).length, 1, "a turn that only reads its sign-in saves nothing more");
+      assert.equal((await refreshedLine()).length, 1);
+      assert.equal(renewals.length, 1, "a pass with days left is not renewed again");
 
       // ---- a turn still running when the daemon stops: its CLI refreshed, the stop ends it, and the refresh is saved before the databases close
       const authFile = (): string | null =>
@@ -277,10 +276,10 @@ test(
         );
       assert.equal(
         saved.length,
-        2,
-        `the refresh of the turn the stop ended is in the item's history: ${afterLog().slice(0, 4000)}`,
+        1,
+        `nothing the stopped turn wrote is in the item's history: ${afterLog().slice(0, 4000)}`,
       );
-      assert.equal(rev, before + 1, "and its sealed value was written once more");
+      assert.equal(rev, before, "and its sealed value was not written");
       assert.equal(authFile(), null, "the stopped turn's files are gone too");
 
       // ---- no token in the clear anywhere a person, a log or a row could show it
@@ -290,11 +289,44 @@ test(
       );
       const dump = tables.map((t) => JSON.stringify(db.prepare(`SELECT * FROM "${t}"`).all())).join("\n");
       db.close();
-      for (const secret of [ACCESS, REFRESH, NEW, `rt-${NEW}`, `${NEW}-r2`]) {
+      for (const secret of [ACCESS, REFRESH, NEW, RENEWED, `rt-${NEW}`, `${NEW}-r2`]) {
         assert.equal(said.join("\n").includes(secret), false, "no answer carried a token");
         assert.equal(logs.includes(secret), false, "no log line carried a token");
         assert.equal(dump.includes(secret), false, "no module row holds a token in the clear");
       }
+
+      // ---- a crash leaves the file on the disk, rewritten by the CLI: the next start clears it and saves nothing
+      const home = fs
+        .readdirSync(dir, { recursive: true })
+        .map(String)
+        .find((p) => p.endsWith(path.join("home", ".codex")))!;
+      const file = path.join(dir, home, "auth.json");
+      const CRASHED = `${NEW}-crash`;
+      const refreshed = {
+        OPENAI_API_KEY: null,
+        tokens: { id_token: ID_TOKEN, access_token: CRASHED, refresh_token: `rt-${CRASHED}`, account_id: "acct-dana" },
+        last_refresh: new Date(Date.now() + 60_000).toISOString(),
+      };
+      fs.writeFileSync(file, JSON.stringify(refreshed), { mode: 0o600 });
+      // and the list that a turn writes before the file, naming the sign-in it belongs to
+      const vault = new DatabaseSync(path.join(dir, "modules.db"), { readOnly: true });
+      const { no } = vault.prepare(`SELECT "no" FROM vault_signin_no`).get() as { no: string };
+      vault.close();
+      fs.writeFileSync(path.join(dir, path.dirname(path.dirname(home)), "signin-files.json"), JSON.stringify({ ".codex/auth.json": no }), { mode: 0o600 });
+      d = await boot();
+      await openVault();
+      await until(
+        async () => (fs.existsSync(file) ? null : true),
+        () => `the left file is still there: ${log(false).slice(0, 3000)}`,
+      );
+      // the message the stop cut off is run again first
+      await until(
+        async () => (((await ok("chat.messages.list", { threadId })).messages as Any[]).some((x) => x.body === "codex ran again") ? true : null),
+        () => `the cut-off message was not run again: ${log(false).slice(0, 3000)}`,
+      );
+      assert.equal((await refreshedLine()).length, 1, "nothing was saved from the left file or from that run");
+      assert.match(await ask("authcheck"), new RegExp(`codex signed in as ${digest(NEW)} mode 600`), "and the next turn runs on the Vault's pass");
+      assert.equal(log().includes(CRASHED), false);
     } finally {
       await d.stop().catch(() => undefined);
       fs.rmSync(dir, { recursive: true, force: true });

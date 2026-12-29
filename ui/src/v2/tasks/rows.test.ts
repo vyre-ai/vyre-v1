@@ -36,6 +36,7 @@ test("a day is said in words; only a day that has gone by is late", () => {
 });
 
 test("a question is not said as work not started, and stuck work says so", () => {
+  assert.equal(stateWord(row({ kind: "unblock" })), "Is stuck and needs help");
   assert.equal(stateWord(row({ kind: "answer" })), "Has a question");
   assert.equal(stateWord(row({ blocked: true })), "Waiting for other work");
   assert.equal(stateWord(row({ kind: "approve", state: "done" })), "Finished");

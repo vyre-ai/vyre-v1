@@ -23,6 +23,8 @@ const workflows = fs
  * Walks no per-push job can run, each with where it runs instead. Take a file off when it is named in a workflow; the test fails while a listed file is already named, or is gone.
  */
 export const PENDING: Readonly<Record<string, string>> = {
+  "test/file-ask.walk.live.test.ts":
+    "asking for a change to an open file, at computer and phone width: needs the exported app, a real daemon and Chromium; run by hand before ready",
   "apps/app/tests/page-requests.live.test.ts":
     "counts the requests Home, a chat and a project make when opened and checks they stay under the slow-connection limits: needs the exported app, a real daemon and Chromium; run by hand before ready",
   "apps/app/tests/chats-sidebar-shots.live.test.ts":
@@ -31,6 +33,8 @@ export const PENDING: Readonly<Record<string, string>> = {
     "the walk that an archived chat and a chat past the first page are found and opened from the Chats sidebar, in a Team and a Personal Space: needs the exported app and a Chrome, run by hand on a box before ready (lane b-side); the lead may name it in a job",
   "test/relay-live-link.live.test.ts":
     "the ten-minute walk of a Space's live link through the relay shell and a local relay Worker: needs the exported app, a Chromium and tools/wrangler installed (npm ci --prefix tools/wrangler) and runs ten minutes; run by hand on a box before a relay deploy (RELAY_WALK_S=600); the lead may name it in a job with that install step",
+  "test/far-enter.perf.test.ts":
+    "times Enter on Home with 250 ms added to every trip to the server and counts the questions asked: needs the exported app and a Chromium; run by hand (go.sh node scripts/test-run.mjs --slow --files test/far-enter.perf.test.ts) when chat or Home changes",
   "test/cut-proof.heavy.test.ts":
     "needs a running server from compose.server.yml, its claim link and VYRE_HEAVY_DOCKER; run by hand at the cut",
 };

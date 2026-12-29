@@ -36,6 +36,7 @@ type In = {
 type Out = {
   code: string;
   expiresAt: number;
+  address?: string;
 };
 ```
 
@@ -58,6 +59,7 @@ type Out = {
     "nickname": "example"
   },
   "output": {
+    "address": "example",
     "code": "VYRE-1234-ABCD",
     "expiresAt": 1760000000000
   }

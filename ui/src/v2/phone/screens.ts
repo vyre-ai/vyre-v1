@@ -1,4 +1,5 @@
 import type { FileLine } from '../shell/types.ts';
+import { initials } from '../welcome/you.ts';
 import type { ShortName } from '../shorter.ts';
 import { createOpened, keepViewing } from '../room/opened.ts';
 import { ifShut, isShut, refusesMe, SHUT_PROJECT } from '../provider/shut.ts';
@@ -165,7 +166,7 @@ const askLine = (r: ThreadRow): string => (r.urgent ? 'Urgent ' : '') + (r.q || 
 
 export function bodyOf(v: string, D: Data, u: Ui, clock: () => number = () => 0): string {
   const gone = !!D.away?.away;
-  const home = D.home ? viewHome(withAsks({ ...D.home, space: D.home.space || D.space, ...(gone ? { awaySince: D.away?.since ?? '' } : {}), ...(gone && D.catchup ? { catchup: { ...D.catchup, done: D.catchup.done.map((d) => ({ ...d, undone: d.undone || D.undone.has(d.id) })) } } : {}), ...(D.made?.length ? { made: D.made } : {}), ...(D.license ? { license: D.license } : {}), ...(D.fileLine ? { file: D.fileLine } : {}), ...(D.unread !== null ? { messages: D.unread, chats: true as const } : {}) }, withStarts(D.asks, D.starts)), u.draft, D.me ? `<span class="vf" data-size="34" style="--s:34px">${esc(D.me.charAt(0).toUpperCase())}</span>` : person('jordan', 34), u.meOpen, u.navOpen, clock) : '';
+  const home = D.home ? viewHome(withAsks({ ...D.home, space: D.home.space || D.space, ...(gone ? { awaySince: D.away?.since ?? '' } : {}), ...(gone && D.catchup ? { catchup: { ...D.catchup, done: D.catchup.done.map((d) => ({ ...d, undone: d.undone || D.undone.has(d.id) })) } } : {}), ...(D.made?.length ? { made: D.made } : {}), ...(D.license ? { license: D.license } : {}), ...(D.fileLine ? { file: D.fileLine } : {}), ...(D.unread !== null ? { messages: D.unread, chats: true as const } : {}) }, withStarts(D.asks, D.starts)), u.draft, D.me ? `<span class="vf" data-size="34" style="--s:34px">${esc(initials(D.me))}</span>` : person('jordan', 34), u.meOpen, u.navOpen, clock) : '';
   if (v === 'spent') return D.spent ? viewSpent(D.spent) : '';
   if (v === 'talk') return viewTalk(u.note);
   if (v === 'project') return D.project && D.plan && D.board ? viewProject(D.project, D.plan, D.board, u.project) : '';
@@ -182,7 +183,7 @@ export function bodyOf(v: string, D: Data, u: Ui, clock: () => number = () => 0)
   if (v === 'ask') return D.asks ? viewAsk(withStarts(D.asks, D.starts)!, u.ask, clock) : '';
   if (v === 'lock') return D.lock ? viewLock(D.lock, u.lockOpen) : '';
   if (v === 'threads') return D.threads ? viewThreads(D.threads, u.doneOpen, askLine, D.people, u.draft) : '';
-  if (v === 'thread') return D.thread ? viewThread(D.thread, u.open, u.draft, D.people, u.renamable === D.thread.project.id + ':' + D.thread.thread.id, u.shorter?.thread === D.thread.thread.id ? u.shorter : null) + viewChatMenu(u.menu, D.thread.project.id + ':' + D.thread.thread.id) : '';
+  if (v === 'thread') return D.thread ? viewThread(D.thread, u.open, u.draft, D.people, u.renamable === D.thread.project.id + ':' + D.thread.thread.id, u.shorter?.thread === D.thread.thread.id ? u.shorter : null) + viewChatMenu(u.menu, D.thread.project.id + ':' + D.thread.thread.id, { people: D.people, messages: D.thread.messages }) : '';
   return home;
 }
 

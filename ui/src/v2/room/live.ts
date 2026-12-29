@@ -23,9 +23,11 @@ import { needActs, needKey } from "./needs-live.ts";
 import { unseenLine } from "./unseen.ts";
 import { installActs, installPlan } from "./install-live.ts";
 import { installMessage } from "./install.ts";
+import { chromeMessage } from "./chrome-card.ts";
+import { chromeActs } from "./chrome-card-live.ts";
 import { commandActs, commandTail, commandWhere } from "./command-live.ts";
 import { SHUT, filesOf, madeLine, madeOf } from "./made.ts";
-import { named, nameless, openedOf, withNames } from "./openline.ts";
+import { named, unread, openedOf, withNames } from "./openline.ts";
 import { withReplies } from "./replies.ts";
 import { jobActs, withJobs } from "./job-live.ts";
 import { requestIn, withAnswers } from "./answered.ts";
@@ -41,7 +43,7 @@ import { afterOf, messageMaps } from "./msg-maps.ts";
 import { oldWords } from "./old-words.ts";
 import { chatMenuMaps } from "../chatmenu/live.ts";
 import { absentMaps } from "./absent-live.ts";
-import { statusView, wordsFor } from "../../../../apps/app/src/places/chats/conversation/status.ts";
+import { TURN_ON_WSL_TEXT, resetWords, statusView, wordsFor } from "../../../../apps/app/src/places/chats/conversation/status.ts";
 import { workOf } from "../../stream/work.ts";
 import { maps as signinMaps } from "./signin-live.ts";
 import { truthOf } from "./work-truth.ts";
@@ -127,7 +129,7 @@ export function messagesOf(r: Row): Message[] {
     if (b.type === "plan") out.push(planMessage(b, { id: r.messageId, day: "", at: "", ts: r.createdAt }, r.author.id));
     if (b.type === "question") out.push(questionMessage(b, { id: r.messageId, day: "", at: "", ts: r.createdAt }, r.author.id));
     const at = { id: r.messageId, day: "", at: "", ts: r.createdAt };
-    const need = needMessage(b, at, r.author.id) ?? installMessage(b, at, r.author.id) ?? accessMessage(b, at, r.author.id) ?? talkKeyMessage(b, at, r.author.id);
+    const need = needMessage(b, at, r.author.id) ?? installMessage(b, at, r.author.id) ?? chromeMessage(b, at, r.author.id) ?? accessMessage(b, at, r.author.id) ?? talkKeyMessage(b, at, r.author.id);
     if (need) {
       out.push(need);
       continue;
@@ -153,7 +155,9 @@ export function messagesOf(r: Row): Message[] {
     if (v.kind === "approval") out.push({ k: "ask", ...base, id: "ask:" + v.taskId, by: r.author.id, question: "Waiting for your OK", what: "", yes: "Allow", no: "Deny", task: v.taskId });
     // the question that turns an agent's tools on: a yes is the only answer, and leaving it is the no
     else if (v.kind === "turnon") out.push({ k: "ask", ...base, id: "ask:" + v.taskId, by: r.author.id, question: "Turn on tools?", what: "", yes: "Turn on", no: "", task: v.taskId, turnOn: true });
-    else if (v.kind === "note" || v.kind === "wait") out.push({ k: "line", ...base, text: v.text });
+    else if (v.kind === "note") out.push({ k: "line", ...base, text: v.text });
+    // a line that waits keeps its one way out (status.ts "wait"): run it on the server, Continue, Try now, Undo, Unlock
+    else if (v.kind === "wait") out.push({ k: "line", ...base, text: v.text, wait: v.action, ...fullOf(obj(b.data), v.action, r.author.id) });
     else {
       const d = obj(v.block.data);
       // a failure the AI account can mend (the 1.0 words say which) leads there, and can be tried again afterwards
@@ -168,11 +172,23 @@ export function messagesOf(r: Row): Message[] {
             at: str(named["key"]).slice(str(named["key"]).indexOf(":") + 1),
           }
         : undefined;
-      out.push({ k: "fail", ...base, by: r.author.id, text: str(d["message"]) || "That reply did not finish.", ...(str(d["cause"]) ? { why: str(d["cause"]) } : {}), ...(go ? { go } : ai ? { ai: true as const } : {}), ...((go || ai || d["retryable"] === true) && str(d["turnId"]) ? { turn: str(d["turnId"]) } : {}) });
+      // the reply's own ways out (status.ts "next"), beyond the AI account: each does what 1.0's button did (room.ts "way")
+      const turnId = str(d["turnId"]);
+      const ways = next.filter((n) => OWN_WAY.test(str(n["key"])) && str(n["label"]) !== "").map((n) => ({ key: str(n["key"]), label: str(n["label"]), turn: turnId, ...(str(n["key"]) === "turn_on_wsl" ? { steps: TURN_ON_WSL_TEXT } : {}) }));
+      // Install runs the reply again by itself, so it stands in for Try again
+      const installs = ways.some((w) => w.key.startsWith("install:"));
+      out.push({ k: "fail", ...(ways.length ? { ways } : {}), ...base, by: r.author.id, text: str(d["message"]) || "That reply did not finish.", ...(str(d["cause"]) ? { why: str(d["cause"]) } : {}), ...(go ? { go } : ai ? { ai: true as const } : {}), ...(!installs && (go || ai || d["retryable"] === true) && turnId ? { turn: turnId } : {}) });
     }
   }
   return out;
 }
+
+/** A wait for a full AI account says when and whose, for the card above the box (full.ts). */
+function fullOf(d: Record<string, unknown>, way: { key: string; label: string }, by: string): { full?: { turn: string; until: string; name: string; account: string; by: string } } {
+  return way.label === "Try now" && typeof d["waits"] === "number" ? { full: { turn: str(d["turnId"]), until: resetWords(d["waits"]), name: str(d["accountName"]), account: str(d["account"]), by } } : {};
+}
+
+const OWN_WAY = /^(open_vault|set_space_key|run_on_server|run_on_my_computer|pick_model|turn_on_wsl|install:.+)$/;
 
 /** The imported conversation each chat went on from, once any read named it. */
 const oldSources = new Map<string, string>();
@@ -287,7 +303,8 @@ const byTime = (raw: unknown): Row[] => [...(raw as CapMap["chat.messages.list"]
 function shown(rows: Row[]): Message[] {
   // a waiting question or plan is its own card: the turn parked on it is not also an Allow or Deny
   const asked = new Set([...questionTasks(rows), ...planTasks(rows)]);
-  return newestNeeds(rows.flatMap(seen)).filter((m) => !(m.k === "ask" && m.task && asked.has(m.task))).map((m) => {
+  // a message Vyre marked as only carrying a card's answer: the card's own line says it
+  return newestNeeds(rows.filter((r) => !(r.blocks ?? []).some((b) => b.type === "card_answer")).flatMap(seen)).filter((m) => !(m.k === "ask" && m.task && asked.has(m.task))).map((m) => {
     if (m.k !== "m") return m;
     const row = m.work ? rows.find((r) => r.messageId === m.id) : undefined;
     return { ...m, text: plainAnswer(m.text, rows), ...(m.work && row ? { work: { ...m.work, steps: foldLines(row, withWritten(row, m.work.steps, rows)) } } : {}) };
@@ -302,7 +319,7 @@ const threadOut: NonNullable<LiveMap["out"]> = (raw, i, _also, call, client) => 
   const view: ThreadView = { thread: { id: str(obj(i)["thread"]), name: "", status: "active", state: "", faces: [], moved: "" }, messages, ...(out.hasMore && rows[0] ? { older: rows[0].threadSeq } : {}) };
   const filed = client && rows.some((r) => filesOf(r).length) ? withFiles(client, rows, messages) : null;
   // an "Opened" line that came without the file's name reads it
-  const full = client && messages.some(nameless) ? Promise.resolve(filed ?? messages).then((m) => withNames(client, m)) : filed;
+  const full = client && messages.some(unread) ? Promise.resolve(filed ?? messages).then((m) => withNames(client, m)) : filed;
   if (!call) return full ? full.then((m) => ({ ...view, messages: m })) : view;
   return Promise.resolve(full ?? messages).then((m) => withJobs(call, m)).then((m) => withAnswers(call, client, m)).then((m) => withReplies(call, view.thread.id, m)).then((m) => ({ ...view, messages: m }));
 };
@@ -580,6 +597,9 @@ export const maps: LiveMaps = {
     "room.aside.keep": { cap: "chat.aside_keep", input: (i) => ({ asideThreadId: str(obj(i)["aside"]), idempotencyKey: str(obj(i)["key"]) }), out: () => ({ ok: true }) },
     "room.aside.close": { cap: "threads.delete", input: (i) => ({ threadId: str(obj(i)["aside"]) }), out: () => ({ ok: true }) },
     "room.unsay": { cap: "chat.delete_message", input: (i) => ({ threadId: str(obj(i)["thread"]), messageId: str(obj(i)["message"]) }), out: () => ({ ok: true }) },
+    "room.run_on_server": { cap: "engine.placement.set", input: (i) => ({ threadId: str(obj(i)["thread"]), target: "space", once: true }), out: () => ({ ok: true }) },
+    "room.run_here": { cap: "engine.placement.set", input: (i) => ({ threadId: str(obj(i)["thread"]), target: "device" }), out: () => ({ ok: true }) },
+    "room.untrash": { cap: "files.restore", input: (i) => ({ fileId: str(obj(i)["file"]), idempotencyKey: "undo-" + str(obj(i)["file"]) }), out: () => ({ ok: true }) },
     "room.retry": { cap: "engine.turn.retry", input: (i) => ({ turnId: str(obj(i)["turn"]) }), out: () => ({ ok: true }) },
     "room.warm": { cap: "engine.warm", input: (i) => ({ threadId: str(obj(i)["thread"]) }), out: (raw) => ({ ok: (raw as CapMap["engine.warm"]["out"]).warm }) },
     "room.stop": { cap: "engine.stop", input: (i) => ({ threadId: str(obj(i)["thread"]), ...(obj(i)["agent"] ? { agentId: str(obj(i)["agent"]), keepWaiting: true } : {}) }), out: () => ({ ok: true }) },
@@ -621,15 +641,18 @@ export const maps: LiveMaps = {
     // a yes or no to a plan: the plan itself
     "room.post.take": { cap: "forum.take_back", input: (i) => ({ postId: str(obj(i)["post"]), on: obj(i)["on"] === true }), out: () => ({ ok: true }) },
     "room.plan.approve": { cap: "chat.approve_plan", input: (i) => ({ threadId: str(obj(i)["thread"]), planId: str(obj(i)["plan"]) }), out: () => ({ ok: true }) },
-    "room.plan.reject": { cap: "chat.plan.reject", input: (i) => ({ threadId: str(obj(i)["thread"]), planId: str(obj(i)["plan"]) }), out: () => ({ ok: true }) },
+    "room.plan.reject": { cap: "chat.plan.reject", input: (i) => ({ threadId: str(obj(i)["thread"]), planId: str(obj(i)["plan"]), ...(str(obj(i)["note"]) ? { note: str(obj(i)["note"]) } : {}) }), out: () => ({ ok: true }) },
     ...needActs,
     ...commandActs,
     ...installActs,
+    ...chromeActs,
     ...connectActs,
     ...accessActs,
     // the yes to "Turn on your agent's tools?": the task is done, and the server turns them on
     "room.turnon": { cap: "tasks.transition", input: (i) => ({ taskId: str(obj(i)["task"]), to: "done" }), out: () => ({ ok: true }) },
     // Allow or Deny on a held approval: the task the hold is. A no goes without a note: nobody wrote one
+    // the words of a held mail as the person changed them in its card
+    "room.hold.edit": { cap: "gate.holds.revise", input: (i) => { const { task, ...edit } = obj(i); return { ...edit, taskId: str(task) }; }, out: () => ({ ok: true }) },
     "room.answer": {
       cap: "tasks.act",
       input: (i) => ({ taskId: str(obj(i)["ask"]).replace(/^ask:/, ""), ...(obj(i)["answer"] === "yes" ? { action: "approve", ...(obj(i)["digest"] ? { digest: str(obj(i)["digest"]) } : {}) } : { action: "reject" }) }),

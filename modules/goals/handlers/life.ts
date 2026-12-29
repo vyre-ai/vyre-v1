@@ -1,11 +1,12 @@
 // The life of a goal, shared by the capabilities, the consumers and the clock: its chat, root task, folder and grants; reading the source; check-ins; stuck; budget; the end.
 // Everything that touches another module goes through ctx.call and is best effort where the goal can carry on without it: the activity says what could not be done, and the clock tries again.
-import { tendBudget } from "./budget.ts";
+import { countMoney, tendBudget, weighBudget } from "./budget.ts";
 import { closeRetired } from "./cards.ts";
 import { quietFor } from "./quiet.ts";
 import { asOwner } from "../host.ts";
 import { cutHidden } from "../../../lib/visible-text.ts";
 import {
+  spentOf,
   DAY,
   ENDED,
   HOUR,
@@ -684,7 +685,7 @@ export function dropWait(ctx: GoalsCtx, g: Goal, taskId: string, how: string): b
 
 export function budgetLine(g: Goal): string {
   const parts: string[] = [];
-  parts.push(g.budget.spendMicros ? `${money(g.spentMicros)} of ${money(g.budget.spendMicros)}` : money(g.spentMicros));
+  parts.push(g.budget.spendMicros ? `${money(spentOf(g))} of ${money(g.budget.spendMicros)}` : money(spentOf(g)));
   parts.push(g.budget.turns ? `${g.turns} of ${g.budget.turns} turns` : `${g.turns} ${g.turns === 1 ? "turn" : "turns"}`);
   return parts.join(" and ");
 }
@@ -947,6 +948,8 @@ async function tickOnce(ctx: GoalsCtx, id: string): Promise<void> {
   const g = getGoal(ctx.db, id);
   if (!g) return;
   const now = ctx.now();
+  // money spent outside the goal's own chats sends the goal no word: it is counted here, before anything on the goal changes
+  await countMoney(ctx, g);
   await closeRetired(ctx, g, "The goal has moved on since this was asked.");
   if ((LIVE.has(g.status) || g.status === "paused") && now >= g.deadline) {
     await readNow(ctx, g, "deadline");
@@ -965,6 +968,7 @@ async function tickOnce(ctx: GoalsCtx, id: string): Promise<void> {
     // the goal has another owner since it got stuck: they have no card yet
     if (g.status === "stuck" && !g.stuckTaskId) await askStuck(ctx, g, g.statusReason ?? "The goal needs you to go on.", []);
   }
+  if (LIVE.has(g.status)) await weighBudget(ctx, g);
   if (g.status === "paused") await tendBudget(ctx, g);
   dispatch(ctx, g);
   saveGoal(ctx, g);

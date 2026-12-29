@@ -1,7 +1,10 @@
 // The edit of a held message (lane l-chrome2a). A hold is the exact call that will be made when the person approves, and the approval is bound to a hash of it, so changing what a held message says
 // means changing the stored call and making the hash again; the card (a task) changes with it. Only a person who may handle the hold edits it, never the agent that made it, and only what can be said:
 // a message, an email, a text, a post. What is sent after Approve is the edited text, and the Gate's event says who edited it.
-import { outwardOf, withBody, withTitle } from "../../../lib/outward.ts";
+import { isAddress, outwardOf, withBody, withTitle } from "../../../lib/outward.ts";
+import type { MailEdit } from "../../../lib/outward.ts";
+import { formattedOf, hasWords, wordsOf } from "../../../lib/clean-mail.ts";
+import { sameAsRead } from "./approve.ts";
 import { unnamedReceiver } from "../unnamed.ts";
 import { holdNamesOf } from "./hold.ts";
 import { linkedHold } from "./linked.ts";
@@ -32,44 +35,63 @@ export async function holdsRevise(ctx: GateCtx, input: In): Promise<unknown> {
       "Only a message or a calendar event can be edited before it is sent.",
       { reason: "not_a_message" },
     );
-  const body = String(input.body ?? "");
+  const mail = mailEdit(ctx, was!.channel, input);
+  const body = mail.html !== undefined ? wordsOf(mail.html) : String(input.body ?? "");
   // a calendar event may have no agenda; a message needs its words
-  if (body.trim() === "" && !was!.event)
+  if (!hasWords(body) && !was!.event)
     raise(ctx, "validation.precondition_failed", "A message needs words. Use Don't send to stop it.", {
       reason: "empty",
     });
   const title = typeof input.title === "string" ? input.title.trim() : undefined;
   if (title !== undefined && (!was!.event || title === ""))
     raise(ctx, "validation.precondition_failed", "An event needs a title.", { reason: "empty_title" });
-  const withWords = withBody(h.capName, h.input, body);
+  const withWords = withBody(h.capName, h.input, body, mail);
   const next = title !== undefined && withWords ? withTitle(h.capName, withWords, title) : withWords;
   const hash = payloadHasher();
   if (!next || !hash || !ctx.call)
     raise(ctx, "internal.unavailable", "Editing is not available right now.", { service: "payload_hash" });
   const inputHash = await sha(next);
   const payloadHash = (hash as NonNullable<typeof hash>)(h.capName, h.capVersion, next, h.principal, h.actingFor);
+  // an edit is of what was read: if anything the call carries changed since the card was drawn, the card is drawn again and the edit is refused
+  const read = await sameAsRead(ctx, h);
   const at = ctx.now();
-  const stands = await standsFor(ctx, h.capName, next, h);
   const a = actOf(h.act);
-  // the card first: if the task refuses, the hold is as it was
-  await (ctx.call as NonNullable<typeof ctx.call>)("tasks.held_revise", {
-    taskId: h.taskId,
-    blocks: withAbout(
-      previewBlocks(
-        a,
-        h.capName,
-        next,
-        { by: ctx.principal.id, at },
-        h.id,
-        h.principal.kind === "agent" ? await holdNamesOf(ctx, h.capName, next) : undefined,
-        h.possiblySent,
-        h.step ? unnamedReceiver(next, h.capName, h.step.filled === true) : undefined,
+  /* The stored call first, then the card: a yes given to the old words then no longer opens it, and a send that has already started keeps the hold as it is. */
+  const before = { input: h.input, inputHash: h.inputHash, payloadHash: h.payloadHash };
+  if (!reviseHoldInput(ctx.db, h, next, inputHash, payloadHash))
+    raise(ctx, "validation.precondition_failed", "This is being sent right now.", { reason: "sending" });
+  let stands: Awaited<ReturnType<typeof standsFor>>;
+  let saved = false;
+  try {
+    // a mail held from a saved draft sends that draft, so the edit is saved into it before anything is read again
+    if (was!.channel === "email" && typeof next!["draftId"] === "string") await saveDraft(ctx, next!, `revise:${h.id}:${inputHash}:${at}`).then(() => void (saved = true));
+    stands = await standsFor(ctx, h.capName, next, h);
+    // a file put into the draft while it was being saved was on no card
+    if (JSON.stringify(stands.files) !== JSON.stringify(read.files))
+      raise(ctx, "validation.precondition_failed", "This changed while you edited it. Read it again.", { reason: "changed" });
+    await (ctx.call as NonNullable<typeof ctx.call>)("tasks.held_revise", {
+      taskId: h.taskId,
+      blocks: withAbout(
+        previewBlocks(
+          a,
+          h.capName,
+          next,
+          { by: ctx.principal.id, at },
+          h.id,
+          h.principal.kind === "agent" ? await holdNamesOf(ctx, h.capName, next) : undefined,
+          h.possiblySent,
+          h.step ? unnamedReceiver(next, h.capName, h.step.filled === true) : undefined,
+        ),
+        stands.about,
       ),
-      stands.about,
-    ),
-    payloadHash,
-  });
-  reviseHoldInput(ctx.db, h, next, inputHash, payloadHash);
+      payloadHash,
+    });
+  } catch (e) {
+    reviseHoldInput(ctx.db, h, before.input, before.inputHash, before.payloadHash);
+    // the draft is what a yes sends, so it gets its old words back; if it will not take them, the next yes sees it changed and draws the card again
+    if (saved) await saveDraft(ctx, before.input as Record<string, unknown>, `revise:${h.id}:back:${at}`).catch(() => ctx.db.run("UPDATE gate_holds SET error = ? WHERE id = ?", "The draft kept the edited words. Read it again before you allow it.", h.id));
+    throw e;
+  }
   ctx.db.run("UPDATE gate_holds SET stands = ? WHERE id = ?", stands.mark, h.id);
   ctx.emit(
     "gate.revised",
@@ -79,10 +101,45 @@ export async function holdsRevise(ctx: GateCtx, input: In): Promise<unknown> {
       act: h.act,
       taskId: h.taskId,
       by: ctx.principal.id,
-      was: outwardOf(h.capName, h.input)?.body ?? "",
+      was: was!.body ?? "",
       now: body,
     },
     { vis: "participants" },
   );
   return { ok: true, edited: at };
+}
+
+/** The recipients, subject and formatted words of an email edit, checked. Only an email has them. */
+function mailEdit(ctx: GateCtx, channel: string, input: In): MailEdit {
+  const given = ["to", "cc", "subject", "html"].filter((k) => input[k] !== undefined);
+  if (given.length && channel !== "email")
+    raise(ctx, "validation.precondition_failed", "Only an email has these.", { reason: "not_an_email" });
+  const list = (v: unknown): string[] => (v as unknown[]).map((x) => String(x).trim());
+  const mail: MailEdit = {};
+  if (input.to !== undefined) mail.to = list(input.to);
+  if (input.cc !== undefined) mail.cc = list(input.cc);
+  const bad = [...(mail.to ?? []), ...(mail.cc ?? [])].find((a) => !isAddress(a));
+  if (bad !== undefined)
+    raise(ctx, "validation.precondition_failed", `${bad || "That"} is not an email address.`, { reason: "bad_address" });
+  if (mail.to && mail.to.length === 0)
+    raise(ctx, "validation.precondition_failed", "An email needs someone to go to.", { reason: "no_recipient" });
+  if (input.subject !== undefined) mail.subject = String(input.subject);
+  // twice, so that what is stored is a form that stays the same when it is written out again at Send
+  if (input.html !== undefined) mail.html = formattedOf(formattedOf(String(input.html)));
+  return mail;
+}
+
+async function saveDraft(ctx: GateCtx, call: Record<string, unknown>, key: string): Promise<void> {
+  if (!ctx.call) raise(ctx, "internal.unavailable", "Editing is not available right now.", { service: "call" });
+  const { mailboxId, draftId, to, cc, subject, text, html } = call;
+  await (ctx.call as NonNullable<typeof ctx.call>)("mail.draft", {
+    mailboxId,
+    draftId,
+    to,
+    cc: cc ?? [],
+    subject,
+    text,
+    ...(html !== undefined ? { html } : {}),
+    idempotencyKey: key,
+  });
 }

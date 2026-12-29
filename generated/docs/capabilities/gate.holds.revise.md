@@ -29,6 +29,10 @@ type In = {
   taskId: string;
   body: string;
   title?: string;
+  to?: Array<string>;
+  cc?: Array<string>;
+  subject?: string;
+  html?: string;
 };
 ```
 
@@ -57,9 +61,17 @@ type Out = {
   "name": "example",
   "input": {
     "body": "example",
+    "cc": [
+      "example"
+    ],
     "holdId": "hld_a1b2c3",
+    "html": "example",
+    "subject": "example",
     "taskId": "tsk_a1b2c3",
-    "title": "example"
+    "title": "example",
+    "to": [
+      "example"
+    ]
   },
   "output": {
     "edited": 1,

@@ -97,7 +97,7 @@ export function recordCard(r: Rec): Project {
   const word = WORDS[str(r.status)] ?? "On the way";
   return {
     id, projectId: id, short: title.split(/\s+/).slice(0, 2).join(" "), title, team: [], line: str(r.summary), spent: 0, running: 0,
-    ...(open ? { num: String(open), of: open === 1 ? "open task" : "open tasks", trend: word } : { num: "", of: "", trend: "", word }),
+    ...(open ? { num: String(open), of: open === 1 ? "open task" : "open tasks" } : { num: "", of: "No open tasks" }), trend: word,
   };
 }
 

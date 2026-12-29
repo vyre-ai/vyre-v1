@@ -37,6 +37,7 @@ import { markHomeOrder } from "./home-order.ts";
 import { homeResult } from "./home-result.ts";
 import { maySayItsName, referenceLine } from "./continue.ts";
 import type { ChatCtx, MessageRec, ThreadRec } from "../projections.ts";
+import { isReviewLine, REVIEW_TITLE, reviewerBrief, reviewerCalled } from "./reviewer-call.ts";
 import { unarchiveForMention } from "./archive-state.ts";
 import { writersAssistantWhenNobodyLeads } from "./no-lead.ts";
 import { saveScreen } from "./screen.ts";
@@ -74,11 +75,13 @@ const BLOCK_TYPE = /^[a-z][a-z0-9_]*$/;
 /** Blocks that wait for an answer have their own tools (they need a row to answer against); a plain post cannot carry them. */
 const OWN_TOOL = new Set(["question", "plan"]);
 /** Blocks only the server writes: who an agent's message to a teammate speaks for, a line that carries a teammate's reply back, the state of a message that waits (handlers/agent-dm.ts). */
-const SERVER_ONLY = new Set(["on_behalf", "relay", "agent_dm", "note_offer", "hook"]);
+const SERVER_ONLY = new Set(["on_behalf", "relay", "agent_dm", "note_offer", "hook", "card_answer"]);
+/** The mark on a message that only carries a card's answer to the agent: every screen leaves it out, since the card's own line says it. Only Vyre writes it, so typed words can never be hidden this way. */
+export const CARD_ANSWER = "card_answer";
 /** A line the engine writes for the agent alone, such as a reminder how to hand a task on: people are never shown it (handlers/g24c.ts). */
 export const FOR_AGENT = "agent_note";
-/** The quiet status line reads as Vyre speaking ("Reviewed by Dana"), so only the engine's own post of an agent's turn carries one. */
-const ENGINE_ONLY = new Set(["turn_status"]);
+/** These read as Vyre speaking ("Reviewed by Dana", a helper's or teammate's result, the reviewer's answer), so only the engine's own post carries one: an agent posting a copy of a real one is refused. */
+const ENGINE_ONLY = new Set(["turn_status", "helper", "crew_result"]);
 
 /**
  * The one other person in a chat of exactly two people, with or without agents: a person's message there reaches them as message.direct, so a two-person chat with an agent notifies as it did before
@@ -242,7 +245,7 @@ export function deliver(
   } = {},
 ): void {
   // a line Vyre writes itself wakes an agent only when it was made to: it names one, or it is a job's
-  const forReading = opts.copy === true || (m.kind === "system" && mentions.length === 0 && opts.job !== true && opts.poke === undefined);
+  const forReading = opts.copy === true || isReviewLine(ctx, m) || (m.kind === "system" && mentions.length === 0 && opts.job !== true && opts.poke === undefined);
   const typed =
     author.kind === "person" &&
     (ctx.origin === "user" || ctx.origin === "sync") &&
@@ -516,6 +519,11 @@ export async function post(ctx: ChatCtx, input: PostInput) {
     if (stand) mentions.push(stand);
   }
 
+  // "@Reviewer": only words a person typed themselves call it, and a guest calls nothing
+  const review =
+    !outsider && author.kind === "person" && !("filledBy" in filled) && input.via === undefined && (ctx.depth ?? 0) === 0 && (ctx.origin === "user" || ctx.origin === "sync") &&
+    (await reviewerCalled(ctx, thread, body));
+
   const answered = answeredCard(ctx, thread, author, input.idempotencyKey);
   const agentsWords = author.kind === "person" && (pressedOption(ctx, thread, body, input.idempotencyKey) || (await answersOutsideWords(ctx, thread, body, answered)));
 
@@ -550,6 +558,7 @@ export async function post(ctx: ChatCtx, input: PostInput) {
       { kind: author.kind, id: author.id },
       {
         job,
+        copy: review && !mentions.some((m) => m.kind === "agent"),
         answered,
         pressed: agentsWords,
         nobodyHere: agentsOf(ctx.db, thread.id).length === 0 && agentsOf(ctx.db, rootOf(ctx, thread).id).length === 0,
@@ -587,6 +596,14 @@ export async function post(ctx: ChatCtx, input: PostInput) {
     return { made: { messageId: m.id }, again: false };
   });
   if (posted.again) return answer(posted.made);
+  if (review) {
+    try {
+      await ctx.call!("chat.helper.start", { threadId: thread.id, title: REVIEW_TITLE, instruction: reviewerBrief(ctx, thread, author.id) });
+    } catch (e) {
+      ctx.log.warn("the reviewer could not start", { reason: e instanceof Error ? e.name : "error" });
+      insertMessage(ctx, thread.id, { author: author.id, kind: "system", body: "The reviewer could not start. Write @Reviewer again.", depth: 0 });
+    }
+  }
   // a person's own typed "send it" presses the "Send this to <name>?" card it answers (lane l-agentdm)
   if (
     author.kind === "person" &&

@@ -45,7 +45,12 @@ export function scriptWrap(plan: SandboxPlan, person: string, argv: readonly str
   };
   const programRead = "programRead" in s && s.programRead ? { programRead: s.programRead } : {};
   if (s.kind === "bwrap") {
-    const w = bwrapOfflineCommand(spec, roots, argv, programRead);
+    // The wall shows /usr only. A Node installed elsewhere (a version manager, /opt) is opened as that one file, never its folder: `~/bin/node` must not open the home folder.
+    const program = argv[0] ?? "";
+    const elsewhere = path.posix.isAbsolute(program) && !path.posix.normalize(program).startsWith("/usr/");
+    const w = bwrapOfflineCommand(spec, roots, argv, {
+      programRead: [...(programRead.programRead ?? []), ...(elsewhere ? [program] : [])],
+    });
     return [w.cmd, ...w.args];
   }
   if (s.kind === "seatbelt") {

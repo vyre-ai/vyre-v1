@@ -94,7 +94,7 @@ test("a chat whose own spending is not known is not called fine", async () => {
 });
 
 test("a chat's money is its project's also when the chat only names it, and a chat that is counted somewhere else is not called fine", async () => {
-  for (const [scope, state] of [[{}, "ok"], [{ scopeType: "task", scopeId: "tsk_1" }, "ok"], [{ scopeType: "project", scopeId: "prj_other" }, "unreadable"], [{ scopeType: "goal", scopeId: "gol_1" }, "unreadable"]] as const) {
+  for (const [scope, state] of [[{}, "ok"], [{ scopeType: "task", scopeId: "tsk_1" }, "ok"], [{ scopeType: "task", scopeId: "tsk_other" }, "unreadable"], [{ scopeType: "project", scopeId: "prj_other" }, "unreadable"], [{ scopeType: "goal", scopeId: "gol_1" }, "unreadable"]] as const) {
     const w = harness();
     await add(w, DAY, { threadId: CHAT });
     w.world.chatScope = scope;

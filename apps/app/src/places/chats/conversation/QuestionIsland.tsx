@@ -1,9 +1,9 @@
-// The question island: an agent's open question docked to the top of the composer, with its own space (never over the messages). The agent's face, the question, the first answer as the one primary
-// action, Other (the rest of the answers and a box for words), the people icon (who is in this chat), dismiss, and "1 of 3" with arrows when more than one waits. It shows the newest open question
+// The question island: an agent's open question docked to the top of the composer, with its own space (never over the messages). The agent's face, the question, Answer (every choice, and a box for
+// words), the people icon (who is in this chat), dismiss, and "1 of 3" with arrows when more than one waits. It shows the newest open question
 // of this chat; answering sends chat.answer_block and the next one shows.
 import { useState } from "react";
 import type { ReactElement } from "react";
-import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { StyleSheet, Text, TextInput, View } from "react-native";
 import { IconButton, TextButton } from "./parts.tsx";
 import { Face } from "../needsyou/parts.tsx";
 import { useMenu } from "../../../../../../ui/src/Menu/index.tsx";
@@ -35,18 +35,15 @@ export function QuestionIsland({
   const [writing, setWriting] = useState<string | null>(null);
   const [text, setText] = useState("");
   if (!q) return null;
-  // the first answer is the one button and the rest wait under Other, with a box for words (prototype: "2 GB  Other")
-  const shown = q.options.slice(0, 1);
-  const [first] = shown;
-  const rest = q.options.slice(shown.length);
   const send = (answer: string): void => {
     setWriting(null);
     setText("");
     onAnswer(q, answer);
   };
-  const otherEntries = (): MenuEntry[] => [
-    ...rest.map((o): MenuEntry => ({ label: o.label, onSelect: () => send(o.id) })),
-    ...(rest.length > 0 ? [{ separator: true } as MenuEntry] : []),
+  // no answer goes out in one press: the button lists every answer, with what each one means
+  const answers = (): MenuEntry[] => [
+    ...q.options.map((o): MenuEntry => ({ label: o.label, ...(o.detail ? { hint: o.detail } : {}), onSelect: () => send(o.id) })),
+    ...(q.options.length > 0 ? [{ separator: true } as MenuEntry] : []),
     { label: "Write an answer…", onSelect: () => setWriting(q.id) },
   ];
   const own = writing === q.id;
@@ -76,32 +73,16 @@ export function QuestionIsland({
             <IconButton icon="chev" label="Next question" size={22} testID="island-next" onPress={() => onStep(1)} />
           </View>
         ) : null}
-        {first && !own ? (
-          <TextButton label={first.label} primary testID="island-primary" onPress={() => send(first.id)} />
-        ) : null}
-        {/* ui-rows-lint: not a list (the answer buttons of one question, side by side) */}
-        {!own
-          ? shown
-              .slice(1)
-              .map((o) => (
-                <TextButton key={o.id} label={o.label} testID={`island-option-${o.id}`} onPress={() => send(o.id)} />
-              ))
-          : null}
         {!own ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Other answers"
-            testID="island-other"
-            style={({ hovered }: { hovered?: boolean }) => [st.other, hovered === true && st.otherOver]}
-            onPress={(e) => {
-              const r = (
-                e as unknown as { currentTarget?: { getBoundingClientRect?: () => { left: number; top: number } } }
-              ).currentTarget?.getBoundingClientRect?.();
-              menu.show(otherEntries(), r?.left ?? 0, r?.top ?? 0, "other", { label: "Other answers" });
+          <TextButton
+            label="Answer"
+            primary
+            testID="island-answer"
+            onPress={(e?: unknown) => {
+              const r = (e as { currentTarget?: { getBoundingClientRect?: () => { left: number; top: number } } } | undefined)?.currentTarget?.getBoundingClientRect?.();
+              menu.show(answers(), r?.left ?? 0, r?.top ?? 0, "other", { label: "Answers" });
             }}
-          >
-            <Text style={st.otherText}>Other</Text>
-          </Pressable>
+          />
         ) : null}
         <IconButton icon="people" label="Who is in this chat" size={26} testID="island-people" onPress={onPeople} />
         <IconButton
@@ -158,9 +139,6 @@ const st = StyleSheet.create({
   } as object,
   row: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 32, flexWrap: "wrap" },
   q: { flex: 1, minWidth: 160, fontSize: 14, lineHeight: 20, color: "var(--ink)" as string },
-  other: { height: 32, paddingHorizontal: 12, borderRadius: 12, alignItems: "center", justifyContent: "center" },
-  otherOver: { backgroundColor: "var(--hover)" as string },
-  otherText: { fontSize: 13, color: "var(--ink-2)" as string },
   count: { flexDirection: "row", alignItems: "center", gap: 2 },
   countText: { fontSize: 12, color: "var(--ink-3)" as string },
   write: { flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" },

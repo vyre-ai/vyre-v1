@@ -108,6 +108,10 @@ export function world(
     posts: [] as Array<{ threadId: string; body: string; blocks?: Obj[]; by: string }>,
     memory: [] as Obj[],
     events: [] as Array<{ name: string; payload: Obj; key?: string }>,
+    /** what the engine counts for a project (the budget door's number); without one it cannot be read */
+    projectSpent: {} as Record<string, number>,
+    /** runs once while the engine is being asked */
+    whileCounting: undefined as (() => void) | undefined,
     turn: { kind: "none", routine: false } as Obj,
     /** the chats that read a stranger's words */
     outside: new Set<string>(),
@@ -123,6 +127,13 @@ export function world(
   const fake: Record<string, (i: Obj, who: Caller) => unknown> = {
     // the server answers for the calling agent's running turn; a test sets state.turn to the turn it wants (the engine's own tests prove the answer)
     "engine.turn.asked_by": () => state.turn,
+    "engine.spend.used": (i) => {
+      const micros = state.projectSpent[String(i.scope).slice("project:".length)];
+      state.whileCounting?.();
+      state.whileCounting = undefined;
+      if (micros === undefined) throw new Error("not counted");
+      return { micros };
+    },
     "gate.text.outside": (i) => ({ outside: (i.ids as string[]).filter((id) => state.outside.has(id)) }),
     "vault.item.get": (i) => {
       const kind = state.itemKinds[String(i.itemId)];
@@ -188,7 +199,7 @@ export function world(
     },
     "tasks.get": (i) => {
       const t = state.tasks.get(i.taskId);
-      if (!t) throw new Error("no such task");
+      if (!t) throw Object.assign(new Error("no such task"), { error: { code: "validation.not_found" } });
       return { task: t };
     },
     "tasks.index": (i) => ({

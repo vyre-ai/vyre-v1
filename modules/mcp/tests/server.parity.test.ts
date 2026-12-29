@@ -120,6 +120,7 @@ test("agent-optout is exactly the automation plumbing and the provider check, an
     "files.review",
     // the goal budget card, its pending raise and the project's goal budgets are server-only reads and writes of the budget door (K9), never an agent's tools
     "goals.budget_card",
+    "goals.of_task", // only the money count asks
     "goals.pending_raise",
     "goals.project_budgets",
     // asked by the notices, to know whether a night question may ring

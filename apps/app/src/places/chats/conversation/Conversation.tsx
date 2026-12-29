@@ -9,7 +9,7 @@ import { useFrameStore } from "./frame.ts";
 import type { FrameControls, FrameStore } from "./frame.ts";
 import { foldHelperRows, groupHelperStrips, hideCrewPosts, mergeCrewAnswer, stripFromCoders } from "./helper-rows.ts";
 import { isLong, sessionItems, withFolded } from "../session/model.ts";
-import { isSigninAnswerLine } from "./model.ts";
+import { isCardAnswer, isSigninAnswerLine } from "./model.ts";
 import { Dialog } from "../../../../../../ui/src/Dialog/index.tsx";
 import { RewindCard, RewindWatch } from "../rewind/RewindCard.tsx";
 import type { ActiveRewind } from "../rewind/model.ts";
@@ -985,7 +985,7 @@ function ConversationView(): ReactElement {
     return <ConversationLoading threadId={data.threadId} early={{ key: data.threadId, me: data.me?.id }} />;
   const thread: Thread = threadQ.data.thread;
   const live = messagesQ.data.messages;
-  const all = mergePages(around ?? live, older).filter((m) => !isSigninAnswerLine(m));
+  const all = mergePages(around ?? live, older).filter((m) => !isSigninAnswerLine(m) && !isCardAnswer(m));
   const rewindLines = all.filter((m) => m.kind === "system" && /^(Went back|Came back)/.test(m.body)).length;
   const goesBack = thread.kind === "chat" && thread.agents.length > 0;
   const openQs = openQuestions(all);

@@ -770,6 +770,34 @@ test("session: the person's own action re-reads a side list at once, not after t
   s.close();
 });
 
+test("session: saying a chat is on screen reads nothing again: an open chat does it on opening and every minute after", async () => {
+  let reads = 0;
+  const gw = sessionGateway({
+    "GET /v1/projects/list": () => {
+      reads++;
+      return { body: { data: { items: [] } } };
+    },
+    "POST /v1/sites/chat_viewing": () => ({ body: { data: {} } }),
+  });
+  const s = await openRealSession({
+    baseUrl: "http://s.test",
+    token: "t",
+    fetch: gw.fetch,
+    routes: async () => [...ROUTES, { method: "GET", path: "/v1/projects/list", cap: "projects.list", v: 1 }, { method: "POST", path: "/v1/sites/chat_viewing", cap: "sites.chat_viewing", v: 1 }],
+    screens: async () => new Map([["files.list", screen({ items: { cap: "projects.list", input: {}, live: true } })]]),
+    dial: fakeServer().dial,
+    pollMs: 1_000_000,
+  });
+  s.runtime.screens.query("files.list", "items").subscribe(() => undefined);
+  for (let i = 0; i < 100 && reads === 0; i++) await wait(10);
+  const before = reads;
+  await s.runtime.call("sites.chat_viewing", { threadId: "thr_open" });
+  await s.runtime.call("sites.chat_viewing", { threadId: "thr_open" });
+  await wait(250); // standard-ok: nothing may arrive in this time
+  assert.equal(reads - before, 0);
+  s.close();
+});
+
 test("session: a line typed in a terminal reads that terminal again, and none of the lists round the edges", async () => {
   const read: string[] = [];
   const list = (cap: string) => () => {

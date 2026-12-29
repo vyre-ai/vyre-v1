@@ -668,6 +668,7 @@ test("a computer on a node can be watched, taken over and recorded from the Spac
     );
     assert.deepEqual([ack["x"], ack["y"]], [1, 2], "the answer is the computer's own");
     assert.deepEqual(mine.state.inputs, [{ op: "move", x: 42, y: 24 }], "take-over input reached the computer");
+    for (const bad of ["null", "7", "[1]", "{broken"]) control.ws.send(bad);
     control.send({ t: "ping", seq: 8 });
     await until("a pong", () => control.texts.find((m) => m["t"] === "pong"));
 

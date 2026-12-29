@@ -72,7 +72,7 @@ export interface Kind {
 export const KINDS: Kind[] = [
   { id: "files", label: "Files" },
   { id: "tables", label: "Tables" },
-  { id: "loops", label: "Loops" },
+  { id: "loops", label: "Automations" },
   { id: "apps", label: "Apps built" },
   { id: "learned", label: "Apps learned" },
   { id: "vault", label: "Keys and logins" },
@@ -80,7 +80,7 @@ export const KINDS: Kind[] = [
   { id: "calls", label: "Calls" },
   { id: "mail", label: "Mail" },
   { id: "sessions", label: "Imported sessions" },
-  { id: "templates", label: "Loops from templates" },
+  { id: "templates", label: "Automations from templates" },
   { id: "emails", label: "Email designs" },
   { id: "docs", label: "Documents and templates" },
 ];
@@ -94,7 +94,7 @@ export const DIRECT: Record<string, { kind: string }> = {
 /** Items with no screen of their own yet: their rows are read, not pressed. */
 export const NO_SCREEN = new Set<string>(["calls", "email", "skill", "template", "sessions"]);
 
-/** Loop templates ship with Vyre; nobody in the company made them. */
+/** Automation templates ship with Vyre; nobody in the company made them. */
 export const TEMPLATES_NOTE = "Come with Vyre";
 export const EMAILS_NOTE = "";
 
@@ -104,5 +104,5 @@ export function templateLine(t: { where?: string; runs?: number; fails?: number;
   return `Ran ${t.runs} times, ${t.fails ?? 0} ${t.fails === 1 ? "failure" : "failures"}, last ${age(t.m)} ago`;
 }
 
-/** The word after a number: one loop, two loops. */
+/** The word after a number: one table, two tables. */
 export const word = (v: number, one: string, many = `${one}s`): string => (v === 1 ? one : many);

@@ -1278,6 +1278,7 @@ export function createClient(transport: Transport) {
         list: call("gate.holds.list", 1),
         revise: call("gate.holds.revise", 1),
       },
+      judge: call("gate.judge", 1),
       keys: {
         list: call("gate.keys.list", 1),
         release: call("gate.keys.release", 1),
@@ -1422,6 +1423,7 @@ export function createClient(transport: Transport) {
       number: {
         set: call("goals.number.set", 1),
       },
+      of_task: call("goals.of_task", 1),
       pause: call("goals.pause", 1),
       pending_raise: call("goals.pending_raise", 1),
       plan: call("goals.plan", 1),

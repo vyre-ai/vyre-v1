@@ -2,10 +2,16 @@
 // A request that slides into the place of another (answered here or elsewhere) takes no press for a moment, so a second press meant for the one before says nothing to words nobody read.
 // Words that change inside the card hold its yes for the same moment: the press may have been on its way to the old words. No always works.
 
-const rest = (box: HTMLElement): boolean => box.clientHeight > 0 && box.scrollTop + box.clientHeight < box.scrollHeight - 2;
+const rest = (box: HTMLElement): boolean => box.clientHeight > 0 && box.scrollTop + box.clientHeight < box.scrollHeight - 8;
 
 /** Longer than the time between two presses of somebody who thinks the first did not take. */
 const SETTLE_MS = 800;
+
+/** What a part says, with an editor counted by its version and not by what stands typed in it. */
+const heard = (part: HTMLElement, card: HTMLElement): string => {
+  const ed = card.querySelector<HTMLElement>("[data-ed]");
+  return ed ? (part.textContent ?? "").replace(ed.textContent ?? "", ed.dataset["of"] ?? "") : (part.textContent ?? "");
+};
 
 export function readGate(root: HTMLElement, now: () => number): { check(): void; stop(): void } {
   /** The requests last seen in view, and when one of them took another's place. */
@@ -21,7 +27,8 @@ export function readGate(root: HTMLElement, now: () => number): { check(): void;
     // a yes for words: the cards that ask for a key or a login say what the person's own steps changed
     if (!card.querySelector(".askwords")) return;
     const id = card.dataset["ask"] ?? "";
-    const words = (card.textContent ?? "").replace(card.querySelector(".prb")?.textContent ?? "", "");
+    // words the person types in a mail are theirs, not a change under them: an editor counts by the version it was drawn from
+    const words = heard(card, card).replace(card.querySelector(".prb")?.textContent ?? "", "");
     if (said.has(id) && said.get(id) !== words) changed.set(id, now());
     said.set(id, words);
   };
@@ -46,7 +53,7 @@ export function readGate(root: HTMLElement, now: () => number): { check(): void;
       const on = card?.querySelector<HTMLButtonElement>("[data-readon]");
       // a card folded away or out of view has no height to measure; it is looked at again when it shows
       if (!card || !yes || !on || !box.clientHeight) continue;
-      const key = (card.dataset["ask"] ?? "") + "\n" + (box.textContent ?? "");
+      const key = (card.dataset["ask"] ?? "") + "\n" + heard(box, card);
       if (!rest(box)) read.add(key);
       on.hidden = read.has(key);
       yes.hidden = !on.hidden;

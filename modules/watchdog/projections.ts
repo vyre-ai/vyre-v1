@@ -64,7 +64,10 @@ export const may = (ctx: WatchdogCtx, p: Place, level: "view" | "edit"): boolean
 /** The project a chat's spending is counted under, by the same rule as the engine. */
 export async function projectOf(read: (cap: string, input: unknown) => Promise<unknown>, threadId: string): Promise<string | null> {
   const { thread } = (await read("threads.get", { threadId })) as { thread: ChatScope };
-  return projectOfChat(thread, async (goalId) => ((await read("goals.get", { goalId })) as { goal: { projectId?: string } }).goal);
+  return projectOfChat(thread, {
+    goal: async (goalId) => ((await read("goals.get", { goalId })) as { goal: { projectId?: string } }).goal,
+    task: async (taskId) => (await read("goals.of_task", { taskId })) as { projectId?: string },
+  });
 }
 
 /** The place a call names: one chat, one project, or the whole Space when it names neither. A chat is asked for as the caller, because only the chat knows who is in it. */

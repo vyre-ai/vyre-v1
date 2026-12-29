@@ -46,7 +46,8 @@ export function morph(from: Node, to: Node): void {
     if (have.isEqualNode(want)) continue;
     if (have.nodeType === 1) {
       attributes(have as Element, want as Element);
-      morph(have, want);
+      // what a person writes in is theirs: its insides are drawn once (a new data-key draws it anew)
+      if (!(have as Element).hasAttribute("data-typed")) morph(have, want);
     } else if (have.nodeValue !== want.nodeValue) have.nodeValue = want.nodeValue;
   }
 }

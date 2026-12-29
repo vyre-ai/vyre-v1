@@ -285,10 +285,10 @@ test('a request with its own answers says them on the phone too, and yes and no 
   assert.deepEqual(w.calls.filter((c) => c.cap === 'tasks.act').map((c) => c.input), [{ taskId: 't9', action: 'resolved' }, { taskId: 't9', action: 'cannot', note: 'No reason given' }]);
 });
 
-test('a project with no goal is on the phone\'s Home too, and says a word where a goal has its number', async () => {
+test('a project with no goal is on the phone\'s Home too, and says it has no open tasks where a goal has its number', async () => {
   const html = await homeHtml({ 'projects.list': () => ({ projects: [{ projectId: 'prj_2', title: 'Spring fair', status: 'active', openTasks: 0 }] }) });
   assert.match(html, /Spring fair/);
-  assert.match(html, /<b class="w">On the way<\/b>/);
+  assert.match(html, /<b><\/b><span>No open tasks<\/span>/, 'nothing to count is said, not shown as a zero');
 });
 
 test('Home on the phone: the card has the computer\'s curve, question and money, and what needs you comes first', async () => {

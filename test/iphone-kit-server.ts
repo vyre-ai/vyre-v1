@@ -1,6 +1,6 @@
 // A real Vyre for the VyreKit tests: the daemon with its own data folder, a claimed owner, an assistant and a stand-in for the AI company. The Swift tests start it, talk to it over the network
 // as a phone does, and kill it. Lines of JSON: it says {"ready":...} once, then answers each line it is given on stdin.
-//   node test/iphone-kit-server.ts <data dir> <port, 0 for any>          a second start with the same folder is the same Vyre after a crash
+//   node test/iphone-kit-server.ts <data dir> <port, 0 for any> [relay]  a second start with the same folder is the same Vyre after a crash; with a relay (ws://127.0.0.1:...) it can claim a phone address there
 import fs from "node:fs";
 import path from "node:path";
 import readline from "node:readline";
@@ -14,7 +14,7 @@ import { ed25519Pair } from "../kernel/src/seal/index.ts";
 import type { FetchFn } from "../host/src/platform/probes.ts";
 import { ownAgent } from "../fixtures/own-agent.ts";
 
-const [dir = "", port = "0"] = process.argv.slice(2);
+const [dir = "", port = "0", relay = ""] = process.argv.slice(2);
 const KEY = "sk-test-fixture-0123456789abcdef"; // secret-scan: fake
 const PASSWORD = "correct horse battery staple 9"; // secret-scan: fake
 const caddy: FetchFn = () =>
@@ -34,7 +34,7 @@ const { pub, seed } = JSON.parse(fs.readFileSync(signer, "utf8")) as { pub: stri
 
 const HOUR = 3_600_000;
 const d = await startDaemon({
-  config: loadConfig(["--data-dir", dir, "--port", port, "--space", "spc_phone", "--space-name", "Acme", "--space-kind", "personal"], {}, "1.2.3"),
+  config: loadConfig(["--data-dir", dir, "--port", port, "--space", "spc_phone", "--space-name", "Acme", "--space-kind", "personal"], relay ? { VYRE_PHONE_RELAY_URL: relay } : {}, "1.2.3"),
   codeRoot: CODE_ROOT,
   platform: fakePlatform({
     os: "linux",
@@ -47,7 +47,7 @@ const d = await startDaemon({
     },
   }),
   fetch: caddy,
-  intervals: { fast: HOUR, slow: HOUR, encryption: HOUR, commands: HOUR, hooks: 250 },
+  intervals: { fast: HOUR, slow: HOUR, encryption: HOUR, commands: relay ? 500 : HOUR, hooks: 250 },
   vault: { secret: async () => KEY, signRs256: async () => "" },
   license: { build: { kind: "development", vyreKey: pub }, send: async () => Promise.reject(new Error("offline")), env: {} },
 });

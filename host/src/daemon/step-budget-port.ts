@@ -32,7 +32,7 @@ export interface StepBudgetPortDeps {
  * The project a chat belongs to: by the one rule in lib/chat-project.ts, or an explicit null (a chat outside any project counts against the Space). Read once, when the step is reserved, from threads.get as the system;
  * a chat that cannot be read throws, so the step is refused: a guess would skip the project's cap.
  */
-export async function projectOfThread(callAs: StepBudgetPortDeps["callAs"], thread: string | undefined, asker: string | undefined): Promise<string | null> {
+export async function projectOfThread(callAs: StepBudgetPortDeps["callAs"], thread: string | undefined, asker: string | undefined, call: StepBudgetPortDeps["call"]): Promise<string | null> {
   if (thread === undefined) return null;
   // an Automation step runs on a thread of its own making (thr_step<hash>, modules/engine/step-turn.ts) that is no chat: it has no project to read, so it counts against the Space
   if (thread.startsWith("thr_step")) return null;
@@ -40,10 +40,18 @@ export async function projectOfThread(callAs: StepBudgetPortDeps["callAs"], thre
   if (asker === undefined) throw new Error(`the chat ${thread} has no asker, so its project cannot be read`);
   const got = (await callAs(asker, "threads.get", { threadId: thread })) as { thread?: ChatScope } | null;
   if (!got?.thread) throw new Error(`the chat ${thread} could not be read, so its project is not known`);
-  return projectOfChat(got.thread, async (goalId) => {
-    const goal = (await callAs(asker, "goals.get", { goalId })) as { goal?: { projectId?: unknown } } | null;
-    if (!goal?.goal) throw new Error(`the goal ${goalId} of the chat ${thread} could not be read, so its project is not known`);
-    return goal.goal;
+  return projectOfChat(got.thread, {
+    goal: async (goalId) => {
+      const goal = (await callAs(asker, "goals.get", { goalId })) as { goal?: { projectId?: unknown } } | null;
+      if (!goal?.goal) throw new Error(`the goal ${goalId} of the chat ${thread} could not be read, so its project is not known`);
+      return goal.goal;
+    },
+    // asked as the server: who works on a task need not be able to read the tasks above it, and its money counts all the same
+    task: async (taskId) => {
+      const of = (await call("goals.of_task", { taskId })) as { projectId?: unknown } | null;
+      if (!of) throw new Error(`the task ${taskId} of the chat ${thread} could not be read, so its project is not known`);
+      return of;
+    },
   });
 }
 
@@ -52,7 +60,7 @@ export function createStepBudgetPort(d: StepBudgetPortDeps) {
     clock: { now: d.now },
     source: createHostBudgetSource({ call: d.call, now: d.now, ...(d.log ? { log: d.log } : {}) }),
     projectOfThread: async (t, a) => {
-      const project = await projectOfThread(d.callAs, t, a);
+      const project = await projectOfThread(d.callAs, t, a, d.call);
       if (project !== null && a !== undefined && !d.mayUse(a, project)) throw new ViewOnlyError(`${a} may only view ${project}`);
       return project;
     },

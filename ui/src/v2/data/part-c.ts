@@ -50,7 +50,7 @@ export function installC(Z: Scope): void {
 function tablesView(o: Opts) {
   return `<div class="dt-pane">
   
-  <section class="dt-list"><div class="dt-lh"><span>Table</span><span class="dt-lw">Lives in</span><span class="dt-ln">Rows</span><span class="dt-lu">Used by</span><span class="dt-ls">State</span></div>
+  <section class="dt-list"><div class="dt-lh"><span>Table</span><span class="dt-lw">${V.LIST.some((x) => x.where) ? 'Lives in' : ''}</span><span class="dt-ln">Rows</span><span class="dt-lu">${V.LIST.some((x) => x.users.length) ? 'Used by' : ''}</span><span class="dt-ls">${V.LIST.some((x) => x.st) ? 'State' : ''}</span></div>
   ${V.LIST.map((x) => `<button class="dt-lr" data-a="row" data-k="${x.id}"><span class="dt-lt"><b>${E(x.name)}</b><span>${E(x.where)}</span></span><span class="dt-lw">${E(x.where)}</span><span class="dt-ln">${ST.t[x.id] ? nf(ST.t[x.id]?.rows.length ?? 0) : x.rows}</span><span class="dt-lu">${x.users.map((u) => face(u, 22, 'resting')).join('')}</span><span class="dt-ls${x.warn ? ' warn' : ''}">${E(x.st)}</span>${CHEV}</button>`).join('')}</section>
   </div>`;
 }

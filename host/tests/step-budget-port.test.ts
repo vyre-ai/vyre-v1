@@ -4,11 +4,22 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createStepBudgetPort, projectOfThread } from "../src/daemon/step-budget-port.ts";
 
+/** The server's answer for a task of no goal. */
+const noGoal = async (cap: string, input: unknown): Promise<unknown> => {
+  assert.equal(cap, "goals.of_task");
+  const { taskId } = input as { taskId: string };
+  if (taskId === "tsk_unread") throw new Error("the task cannot be read");
+  return taskId === "tsk_goal" ? { projectId: "prj_goal" } : {};
+};
 const threads: Record<string, { scopeType?: string; scopeId?: string; projectId?: string } | undefined> = {
   thr_in: { scopeType: "project", scopeId: "prj_a" },
   thr_out: { scopeType: "space" },
   thr_main: { projectId: "prj_a" },
   thr_task: { scopeType: "task", scopeId: "tsk_1", projectId: "prj_a" },
+  thr_task_goal: { scopeType: "task", scopeId: "tsk_goal" },
+  thr_task_moved: { scopeType: "task", scopeId: "tsk_goal", projectId: "prj_a" },
+  thr_task_loose: { scopeType: "task", scopeId: "tsk_1" },
+  thr_task_unread: { scopeType: "task", scopeId: "tsk_unread" },
   thr_goal: { scopeType: "goal", scopeId: "gol_in" },
   thr_goal_loose: { scopeType: "goal", scopeId: "gol_loose" },
   thr_goal_gone: { scopeType: "goal", scopeId: "gol_gone" },
@@ -28,18 +39,22 @@ const callThreads = async (person: string, cap: string, input: unknown): Promise
 };
 
 test("projectOfThread: the project the chat is scoped to, an explicit null for a chat outside any, a throw for a chat that cannot be read", async () => {
-  assert.equal(await projectOfThread(callThreads, "thr_in", "usr_dana"), "prj_a");
-  assert.equal(await projectOfThread(callThreads, "thr_out", "usr_dana"), null);
-  assert.equal(await projectOfThread(callThreads, "thr_main", "usr_dana"), "prj_a", "a chat that only names its project, as a project's main chat does");
-  assert.equal(await projectOfThread(callThreads, "thr_task", "usr_dana"), "prj_a");
-  assert.equal(await projectOfThread(callThreads, "thr_goal", "usr_dana"), "prj_a", "a goal's own chat is in the goal's project");
-  assert.equal(await projectOfThread(callThreads, "thr_goal_loose", "usr_dana"), null, "a goal with no project: the Space");
-  await assert.rejects(projectOfThread(callThreads, "thr_goal_gone", "usr_dana"), /no such goal/);
-  assert.equal(await projectOfThread(callThreads, undefined, undefined), null);
-  await assert.rejects(projectOfThread(callThreads, "thr_in", undefined), /no asker/);
-  await assert.rejects(projectOfThread(callThreads, "thr_in", "usr_other"), /not yours/);
-  await assert.rejects(projectOfThread(callThreads, "thr_gone", "usr_dana"), /no such chat/);
-  await assert.rejects(projectOfThread(async () => ({}), "thr_in", "usr_dana"), /could not be read/);
+  assert.equal(await projectOfThread(callThreads, "thr_in", "usr_dana", noGoal), "prj_a");
+  assert.equal(await projectOfThread(callThreads, "thr_out", "usr_dana", noGoal), null);
+  assert.equal(await projectOfThread(callThreads, "thr_main", "usr_dana", noGoal), "prj_a", "a chat that only names its project, as a project's main chat does");
+  assert.equal(await projectOfThread(callThreads, "thr_task", "usr_dana", noGoal), "prj_a");
+  assert.equal(await projectOfThread(callThreads, "thr_task_goal", "usr_dana", noGoal), "prj_goal", "a task's chat counts for the goal the task works for");
+  assert.equal(await projectOfThread(callThreads, "thr_task_moved", "usr_dana", noGoal), "prj_goal", "naming another project does not move the goal's money");
+  assert.equal(await projectOfThread(callThreads, "thr_task_loose", "usr_dana", noGoal), null, "a task of no goal: the Space");
+  await assert.rejects(projectOfThread(callThreads, "thr_task_unread", "usr_dana", noGoal), /cannot be read/);
+  assert.equal(await projectOfThread(callThreads, "thr_goal", "usr_dana", noGoal), "prj_a", "a goal's own chat is in the goal's project");
+  assert.equal(await projectOfThread(callThreads, "thr_goal_loose", "usr_dana", noGoal), null, "a goal with no project: the Space");
+  await assert.rejects(projectOfThread(callThreads, "thr_goal_gone", "usr_dana", noGoal), /no such goal/);
+  assert.equal(await projectOfThread(callThreads, undefined, undefined, noGoal), null);
+  await assert.rejects(projectOfThread(callThreads, "thr_in", undefined, noGoal), /no asker/);
+  await assert.rejects(projectOfThread(callThreads, "thr_in", "usr_other", noGoal), /not yours/);
+  await assert.rejects(projectOfThread(callThreads, "thr_gone", "usr_dana", noGoal), /no such chat/);
+  await assert.rejects(projectOfThread(async () => ({}), "thr_in", "usr_dana", noGoal), /could not be read/);
 });
 
 test("a goal budget of $0.05 stops the next step in a project chat with the plain line, and a chat outside the project is not stopped by it", async () => {
@@ -123,14 +138,14 @@ test("a person who can only view the project is refused with the plain line, bef
 test("a one-shot job (thread oneshot_*) has no chat to read: it counts against the Space and no chat is asked for", async () => {
   const asked: string[] = [];
   const callAs = async (_a: string, cap: string) => { asked.push(cap); throw new Error("no chat"); };
-  assert.equal(await projectOfThread(callAs, "oneshot_mxs3tyqk", "usr_a"), null);
+  assert.equal(await projectOfThread(callAs, "oneshot_mxs3tyqk", "usr_a", noGoal), null);
   assert.deepEqual(asked, []);
 });
 
 test("an Automation step's own thread (thr_step*) is no chat: it counts against the Space and no chat is read", async () => {
   const asked: string[] = [];
   const callAs = async (_a: string, cap: string) => { asked.push(cap); throw new Error("There is no thread by that name that you can see."); };
-  assert.equal(await projectOfThread(callAs, "thr_step845a781e", "usr_olivia"), null);
+  assert.equal(await projectOfThread(callAs, "thr_step845a781e", "usr_olivia", noGoal), null);
   assert.deepEqual(asked, []);
 });
 

@@ -1,11 +1,11 @@
 // Screens of the app as it was that still do what a 2.0 screen does not yet. The host knows what this person may open: a line for a screen they may not open is left out.
 export type OlderId =
-  | "computers" | "backups" | "export" | "keys" | "services" | "ai-tools" | "general" | "models" | "ai-see" | "approvals"
+  | "computers" | "backups" | "export" | "services" | "general" | "models" | "ai-see" | "approvals"
   | "signin-rules" | "email" | "signin" | "network" | "speed" | "profile" | "appearance" | "notifications" | "ai"
   /* one thing, on the page of the app as it was that opens it */
   | `automation:${string}` | `file:${string}` | `conversation:${string}`
   /* a page of the app as it was, behind a window's "More" (more.ts) */
-  | "mail-new" | "dial" | "calendar" | "record-types"
+  | "mail-new" | "dial" | "record-types"
   | "vault-all" | "vault-requests" | "connect-app" | "automations-all" | "forms" | "sites" | "templates"
   | "numbers" | "requests" | "audit" | "spend";
 

@@ -736,6 +736,8 @@ const capabilities = [
           id: t.str(),
           modifiedTime: t.str(),
           size: t.opt(t.int()),
+          /** on the web for anyone with the address (Google Docs, Sheets and Slides only) */
+          published: t.opt(t.bool()),
           lastModifyingUser: t.opt(t.obj({ name: t.opt(t.str()), email: t.opt(t.str()) })),
         }),
       ),

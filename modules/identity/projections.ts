@@ -2,6 +2,7 @@ import type { SignInPolicy, SignInMethods } from "../../lib/sign-in-policy.ts";
 import { hasWords, oneLine } from "../../lib/clean-mail.ts";
 import { cut } from "../../lib/whole-text.ts";
 import { assertSignInPolicy } from "./policy.ts";
+import { clearFails, countFail, isLocked } from "./tries.ts";
 // Identity projections (spec 3.13, 2.25, ARCH 7.13). Accounts, sessions, challenges, one-time codes and the wrapped key bundle.
 // The server keeps a salted Argon2id verifier of the login secret, never the secret, and never an unwrapped key.
 // Durable tables: migrations/0001_identity.sql. Handlers reach them only through ctx.db.
@@ -135,7 +136,6 @@ export const CHALLENGE_TTL_MS = 5 * 60_000;
 export const PAIR_TTL_MS = 10 * 60_000;
 export const RESET_TTL_MS = 24 * 3_600_000;
 export const ENROL_TTL_MS = 10 * 60_000;
-export const LOCK_AFTER = 5;
 export const MIN_SECRET = 8;
 export const USERNAME = /^[a-z0-9_.-]{2,32}$/;
 /** Login verifier cost: Argon2id, 19 MiB, two passes (the OWASP floor, and the kernel's own stretch parameters). */
@@ -311,32 +311,50 @@ export function setKeys(ctx: IdentityCtx, personId: string, keys: KeyBundle, rea
 }
 
 // ---- failures and lockout
-export function lockedFor(a: Account, now: number): number {
-  return a.locked_until > now ? Math.ceil((a.locked_until - now) / 1000) : 0;
-}
+export { LOCK_AFTER, clearFails, isLocked } from "./tries.ts";
 export function noteFail(
   ctx: IdentityCtx,
   a: Account | undefined,
   username: string,
   reason: "bad_credentials" | "bad_code" | "locked" | "sso_denied",
 ): void {
-  if (a && reason !== "locked") {
-    const fails = a.fails + 1;
-    const until =
-      fails >= LOCK_AFTER ? ctx.now() + Math.min(15 * 60_000, 15_000 * 2 ** (fails - LOCK_AFTER)) : a.locked_until;
-    ctx.db.run(
-      `UPDATE identity_accounts SET fails = ?, locked_until = ? WHERE person_id = ?`,
-      fails,
-      until,
-      a.person_id,
-    );
-  }
+  if (a && reason !== "locked") countFail(ctx, a, reason === "bad_code" ? "code" : "password");
   // the call that refuses is about to throw, which drops what it buffered: this one is written regardless
   ctx.emit("signin.failed", username, { username, reason }, { afterFailure: true });
 }
-export function clearFails(ctx: IdentityCtx, a: Account): void {
-  if (a.fails > 0 || a.locked_until > 0)
-    ctx.db.run(`UPDATE identity_accounts SET fails = 0, locked_until = 0 WHERE person_id = ?`, a.person_id);
+
+/** A signed-in person proves their password again. Their own device has its own count, so a stolen sign-in cannot be used to guess it and a stranger's guesses do not get in the way. */
+export async function provePassword(ctx: IdentityCtx, a: Account, password: string): Promise<void> {
+  const refuse = (reason: "locked" | "bad_credentials"): never => {
+    noteFail(ctx, a, a.username, reason);
+    return raise(ctx.trace.traceId, "auth.bad_credentials");
+  };
+  if (isLocked(ctx, a, "password")) refuse("locked");
+  if (!(await checkVerifier(password, a.verifier))) refuse("bad_credentials");
+  if (isLocked(ctx, a, "password")) refuse("locked");
+  clearFails(ctx, a);
+}
+
+const turns = new Map<string, Promise<unknown>>();
+async function inTurn<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const mine = (turns.get(key) ?? Promise.resolve()).then(fn, fn);
+  turns.set(key, mine);
+  try {
+    return await mine;
+  } finally {
+    if (turns.get(key) === mine) turns.delete(key);
+  }
+}
+
+/** The second factor, tried only while this place may still try. A refusal is written down; the caller says how it reads. */
+export async function proveCode(ctx: IdentityCtx, a: Account, name: string, take: () => Promise<boolean>): Promise<boolean> {
+  // one at a time for a person: a right code is recognised sooner than a wrong one, so in a burst it would be through before the wrong ones are counted
+  return await inTurn(a.person_id, async () => {
+    const right = isLocked(ctx, a, "code") ? null : await take();
+    if (right) return true;
+    noteFail(ctx, a, name, right === false ? "bad_code" : "locked");
+    return false;
+  });
 }
 
 // ---- sessions

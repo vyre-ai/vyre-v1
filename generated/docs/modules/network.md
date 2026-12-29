@@ -30,7 +30,7 @@ Requires: nothing.
 - [network.peer_server_code](../capabilities/network.peer_server_code.md): Add a server to your Personal Space: a one-time code for the install line. The server joins through Vyre's relay (no address needed), keeps a full copy in sync, keeps the Space going and runs scheduled work while your computers sleep
 - [network.peers](../capabilities/network.peers.md): The computers that hold this Personal Space: each keeps a full copy and syncs with the others through the relay. This computer, whether each is awake, and when it was last seen
 - [network.phone](../capabilities/network.phone.md): Your phone address on vyre.run: the name this computer holds, whether it is online, and the link that opens it on a phone
-- [network.phone_claim](../capabilities/network.phone_claim.md): Claim a name like alex.vyre.run once, so a phone reaches this computer there while it is on and online. The relay only passes sealed bytes
+- [network.phone_claim](../capabilities/network.phone_claim.md): Claim a name like alex.vyre.run once, so a phone reaches this computer there while it is on and online. Without a name Vyre makes one. The relay only passes sealed bytes
 - [network.phone_release](../capabilities/network.phone_release.md): Give up the phone address. The name stays reserved to this computer
 - [network.public_hostnames](../capabilities/network.public_hostnames.md): Public hostnames and /hooks endpoints served by this Space
 - [network.relay_set](../capabilities/network.relay_set.md): Switch the Space to the relay or back, with no re-invite (devices pin the Space key, not the address)

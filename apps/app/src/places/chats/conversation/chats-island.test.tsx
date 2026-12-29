@@ -10,6 +10,7 @@ import { Composer } from "../../../../../../ui/src/Composer/index.tsx";
 import { installComposerForTests } from "../../../../../../ui/src/Composer/Deferred.tsx";
 import { Conversation } from "./Conversation.tsx";
 import { QuestionIsland } from "./QuestionIsland.tsx";
+import { cardOf } from "./use-cards-in-view.ts";
 import { islandView, openQuestions } from "./island.ts";
 import type { OpenQuestion } from "./island.ts";
 import { createSample } from "./sample.ts";
@@ -107,16 +108,19 @@ function island(list: OpenQuestion[], index: number) {
   return { el, log };
 }
 
-test("the island: the agent's name and question, the first answer as the primary, Other, people, dismiss; one question has no count", async () => {
+test("the island: the agent's name and question, Answer, people, dismiss; no answer goes out in one press; one question has no count", async () => {
   const restore = installDom();
   try {
     const { el, log } = island(openQuestions([q("q1", 10)]), 0);
     const root = await mount(createRoot, el);
     assert.match(textOf(find(root, "question-island")), /Question q1\?/);
-    assert.equal(textOf(find(root, "island-primary")).trim(), "Yes");
+    assert.equal(textOf(find(root, "island-answer")).trim(), "Answer");
     assert.equal(find(root, "island-count"), null, "one question: no 1 of 1");
-    assert.ok(find(root, "island-other"), "Other is always there beside the first answer (G32)");
-    await press(find(root, "island-primary"));
+    await press(find(root, "island-answer"));
+    await flush();
+    assert.deepEqual(log, [], "opening the answers picks none of them");
+    assert.ok(find(root, "menu-item-Yes") && find(root, "menu-item-No"), "every answer is listed");
+    await press(find(root, "menu-item-Yes"));
     await flush();
     await press(find(root, "island-people"));
     await flush();
@@ -128,7 +132,13 @@ test("the island: the agent's name and question, the first answer as the primary
   }
 });
 
-test("with three questions: '2 of 3' with arrows that step; Other lists the other answers and a box for words, which sends the words", async () => {
+test("the card a chat draws for a question is found on the page, so the island leaves it to its card", () => {
+  const page = (name: string) => ({ querySelector: (sel: string) => (sel === `[data-testid="${name}q1"]` ? name : null) });
+  for (const name of ["blk-question-", "question-card-", "card-"]) assert.equal(cardOf(page(name), "q1"), name);
+  assert.equal(cardOf(page("other-"), "q1"), null);
+});
+
+test("with three questions: '2 of 3' with arrows that step; Answer lists the answers and a box for words, which sends the words", async () => {
   const restore = installDom();
   try {
     const { el, log } = island(openQuestions([q("q1", 10), q("q2", 20), q("q3", 30)]), 1);
@@ -138,13 +148,13 @@ test("with three questions: '2 of 3' with arrows that step; Other lists the othe
     await press(find(root, "island-prev"));
     await flush();
     assert.deepEqual(log, ["step:1", "step:-1"]);
-    await press(find(root, "island-other"));
+    await press(find(root, "island-answer"));
     await flush();
-    assert.ok(find(root, "menu-item-No") && find(root, "menu-item-Later"), "the rest of the answers");
+    assert.ok(find(root, "menu-item-No") && find(root, "menu-item-Later"), "the answers");
     await press(find(root, "menu-item-Later"));
     await flush();
     assert.equal(log.at(-1), "answer:q2:c");
-    await press(find(root, "island-other"));
+    await press(find(root, "island-answer"));
     await flush();
     await press(find(root, "menu-item-Write an answer…"));
     await flush();

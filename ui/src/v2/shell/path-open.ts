@@ -16,7 +16,7 @@ const facts = (app: App, chats: RowFacts["chats"], working: RowFacts["working"])
     working,
     asks: S.asks,
     visited: app.nav.list.flatMap((e) => (e.key ? [e.key] : [])),
-    places: placesHere(app.ctx.older),
+    places: placesHere(),
     at: front ? { project: front.project, chat: front.chatMain ? undefined : front.view ?? (front.target.kind === "chat" ? front.id : undefined) } : undefined,
   };
 };

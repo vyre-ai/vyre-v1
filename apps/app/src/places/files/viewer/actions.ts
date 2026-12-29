@@ -3,6 +3,7 @@ import type { Anchor, DocBlock, Stroke } from "../../../../../../ui/src/Viewer/i
 import type { FilesViewerData } from "./data.tsx";
 import { blocksToText, strokesToSave } from "./model.ts";
 import { saveFileText } from "../review/actions.ts";
+import { fileBody } from "../../../../../../ui/src/v2/file-body.ts";
 import type { FileKind } from "./model.ts";
 
 const key = (what: string, fileId: string, now: number): string =>
@@ -75,24 +76,12 @@ export async function commentOnPage(
   });
 }
 
-/** The most a capability takes as base64 in one call; over it the bytes go to a one-time upload address first (files.upload_url) and the call names the blob. */
-const DIRECT_LIMIT = 192 * 1024;
-
-const toB64 = (b: Uint8Array): string => {
-  let s = "";
-  for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
-  return btoa(s);
-};
-
 /** The `content` of files.create and files.write for these bytes: inline when small, else an uploaded blob. */
-export async function contentFor(
+export function contentFor(
   d: FilesViewerData,
   bytes: Uint8Array,
   mime: string,
 ): Promise<{ base64: string } | { blobId: string }> {
-  if (bytes.length <= DIRECT_LIMIT) return { base64: toB64(bytes) };
-  if (!d.putBlob) throw new Error("This file is too large to save here.");
-  const slot = (await d.call("files.upload_url", { size: bytes.length, mime })) as { url: string; blobId: string };
-  await d.putBlob(slot.url, bytes);
-  return { blobId: slot.blobId };
+  const put = d.putBlob;
+  return fileBody({ slot: (input) => d.call("files.upload_url", input), put: put ? (url, b) => put.call(d, url, b) : undefined }, "This file", bytes, mime);
 }

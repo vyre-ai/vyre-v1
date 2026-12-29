@@ -404,13 +404,15 @@ for (const hibernateEveryEvent of [false, true]) {
     await b.s.json();
     const dev = sock(rt, `/v1/device?route=${b.route}`);
     await dev.open();
-    const { c } = await b.s.json();
+    const { c, ip } = await b.s.json();
+    assert.equal(ip, "203.0.113.7", "the box is told where the device calls from");
     b.s.ws.close(1000);
     await b.s.closed();
     await rt.settle();
     const again = await box(rt, b.key);
     const ready = await again.s.json();
     assert.deepEqual(ready.waiting, [c]);
+    assert.deepEqual(ready.ips, { [c]: "203.0.113.7" }, "and where each of them calls from");
   });
 }
 

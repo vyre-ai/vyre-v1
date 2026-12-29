@@ -47,6 +47,8 @@ export interface Ui {
   back: string | null;
   /** The terminals where commands may not have arrived: how many, and whether all of it was typed at a hidden prompt (line.ts). */
   unsent: Map<string, { count: number; hidden: boolean }>;
+  /** The command just sent to a terminal, until its screen shows it (line.ts). */
+  echo: Map<string, string>;
 }
 /** What the markup is made from: the state, what the person has open, the front item, the front terminal's output, the list. */
 export interface Vw {
@@ -120,8 +122,15 @@ export const pageHtml = (t: TabInfo): string => {
   return "";
 };
 
-export const termLinesHtml = (v: TermView | null, control: boolean, running: boolean): string => {
-  const ls = v?.lines ?? [];
+/** A shell that waits for a command ends its line like this. */
+const WAITS = /[$#%>]\s?$/;
+export const termLinesHtml = (v: TermView | null, control: boolean, running: boolean, sent?: string): string => {
+  const ls = [...(v?.lines ?? [])];
+  if (sent !== undefined) {
+    const at = ls.at(-1);
+    if (at && at[0] !== "p" && WAITS.test(at[1])) ls[ls.length - 1] = [at[0], `${at[1].trimEnd()} ${sent}`];
+    else ls.push(["p", sent]);
+  }
   const cr = '<b class="g-cr"></b>';
   return ls.map((l, i) => (l[0] === "p" ? `<div class="g-l"><i>$</i> ${esc(l[1])}` : `<div class="g-l ${l[0]}">${esc(l[1])}`) + (running && !control && i === ls.length - 1 ? cr : "") + "</div>").join("");
 };
@@ -132,7 +141,7 @@ const termHtml = (vw: Vw, x: TermInfo): string => {
   const running = x.running && !x.finished;
   const cr = '<b class="g-cr"></b>';
   const prompt = running && !mine ? "" : `<div class="g-prompt"><i>$</i>${mine ? `<input data-in="term" data-term="${esc(x.id)}" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Command">` : cr}</div>`;
-  return `<div class="g-term"><div class="g-tout">${termLinesHtml(vw.termView, mine, running)}${x.finished ? `<div class="g-fin">${esc(x.finished)}</div>` : ""}${prompt}</div></div>`;
+  return `<div class="g-term"><div class="g-tout">${termLinesHtml(vw.termView, mine, running, vw.ui.echo.get(x.id))}${x.finished ? `<div class="g-fin">${esc(x.finished)}</div>` : ""}${prompt}</div></div>`;
 };
 
 const moveButton = (move: string, label: string, icon: string): string => `<button class="w-ab" data-go="${move}" aria-label="${label}" title="${label}">${icon}</button>`;

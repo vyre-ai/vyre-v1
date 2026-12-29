@@ -105,6 +105,7 @@ export function viewHome(h: Home, draft: string, person: string, menu = false, n
       + row('forum', 'Forum')
       + row('files', 'Files')
       + row('mail', 'Mail')
+      + row('calendar', 'Calendar')
       + row('tasks', 'Tasks')
       + row('data', 'Data')
       + row('autos', 'Automations')

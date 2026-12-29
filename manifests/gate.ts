@@ -418,6 +418,13 @@ export default defineManifest({
         errors: ["permission.not_found"],
       },
     ),
+    write("gate.judge", "System: does a step plainly do what the person asked? A small model on their AI account answers, and the Gate hook asks it for a few steps only", {
+      in: { threadId: id.thread, agentId: id.agent, capability: t.str(), step: t.str() },
+      out: { allow: t.bool() },
+      perm: null,
+      level: "view",
+      idem: "none",
+    }),
     write("gate.left.add", "System: record what an agent left undone in a chat on Never ask", {
       in: {
         what: leftWhat,
@@ -570,7 +577,17 @@ export default defineManifest({
       "Change what a held message says before it is sent. The approval is bound to the new words and the card says it was edited",
       {
         gate: { act: "authority", scope: "rules", when: "gate.by_actor(input)" },
-        in: { holdId, taskId: id.task, body: t.str({ maxLength: 20000 }), title: t.opt(t.str({ maxLength: 300 })) },
+        in: {
+          holdId,
+          taskId: id.task,
+          body: t.str({ maxLength: 20000 }),
+          title: t.opt(t.str({ maxLength: 300 })),
+          // an email only: who it goes to, its subject, and its words with bold, italic, lists and links (then `body` is not used)
+          to: t.opt(t.arr(t.str({ maxLength: 320 }), { maxItems: 100 })),
+          cc: t.opt(t.arr(t.str({ maxLength: 320 }), { maxItems: 100 })),
+          subject: t.opt(t.str({ maxLength: 1000 })),
+          html: t.opt(t.str({ maxLength: 60000 })),
+        },
         out: { ok: t.bool(), edited: t.int() },
         on: ["task", "/taskId"],
         level: "use",

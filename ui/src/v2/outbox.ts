@@ -105,13 +105,15 @@ function save(list: Unsent[]): boolean {
 }
 
 export const unsent = (thread: string, me: string): Unsent[] => all().filter((e) => e.thread === thread && e.me === me && !e.held);
-/** The words on their way to a chat, for a window drawn before anything is known of it. This device holds one person's box only. */
+/** The words on their way to a chat, for a window drawn before anything is known of it. This device holds one person's box only, so an empty `me` (nothing read yet) still shows them. */
 export const pending = (thread: string, me: string): Unsent[] => {
-  const key = me + "\0" + thread;
-  const sent = justSent.get(key);
-  justSent.delete(key);
-  return [...(sent ? [sent] : []), ...all().filter((e) => e.thread === thread && e.me === me && !e.held)];
+  const mine = (e: Unsent): boolean => !me || e.me === me;
+  const sent = justSent.get(thread);
+  justSent.delete(thread);
+  return [...(sent && mine(sent) ? [sent] : []), ...all().filter((e) => e.thread === thread && mine(e) && !e.held)];
 };
+/** The words on their way to a chat whose number is not known yet. */
+export const opening = (): Unsent[] => all().filter((e) => e.thread === "" && !e.held);
 /** Gone from the box and not yet read back: the chat that is drawn next still shows it, once. */
 const justSent = new Map<string, Unsent>();
 /** Your chat with the Assistant, as last found: Enter opens it at once, with nothing asked first. */
@@ -231,7 +233,7 @@ export async function deliver(e: Unsent, post: (e: Unsent) => Promise<boolean>, 
     const ok = await post(e);
     if (turn !== era) return ok;
     forget(e.key);
-    if (ok) justSent.set(e.me + "\0" + e.thread, e);
+    if (ok) justSent.set(e.thread, e);
     if (ok) arrivedNow({ ...e, from: box });
     return ok;
   } catch (err) {

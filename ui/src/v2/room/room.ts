@@ -1,4 +1,6 @@
 // The room's behaviour, with no document in it: state in, trees out, presses and keys in. `mount` (index.ts) is the thin layer that draws the trees.
+import { createFull } from "./account-full.ts";
+import { boxAnswer } from "./box-answer.ts";
 import { SHUT } from "../provider/shut.ts";
 import { pressJob } from "./job.ts";
 import { fromHome, homeSaid } from "../home-say.ts";
@@ -49,6 +51,7 @@ import type { GuestLevel } from "./guest.ts";
 import { createChatMenu } from "./chatmenu.ts";
 import { createFind } from "./find.ts";
 import { setSide, sideOpen, unfoldRow } from "./work-side.ts";
+import { takeOffer } from "./offer.ts";
 import type { Instrument } from "./instruments.ts";
 import { createSpot } from "./spot.ts";
 import { factsOf, mayRename } from "../chatmenu/chatmenu.ts";
@@ -60,7 +63,7 @@ import { compactNow, readFull } from "./full.ts";
 import { readShorter } from "../shorter.ts";
 import { createLive } from "./turns.ts";
 import { createUnder } from "./under.ts";
-import { alsoIn, CANNOT_KEEP, deliver, forget, keep, keyFor, letGo, lostFiles, onHeld, onItsWay, pending, resend, said, takeOld, unsent, waitingAny } from "../outbox.ts";
+import { alsoIn, CANNOT_KEEP, deliver, forget, keep, keyFor, letGo, lostFiles, onHeld, onItsWay, pending, opening, resend, said, takeOld, unsent, waitingAny } from "../outbox.ts";
 import type { Unsent } from "../outbox.ts";
 import { createMsgActions } from "./msg.ts";
 import { firstName, placeholderFor, roomView } from "./view.ts";
@@ -162,7 +165,10 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
   const aim = project.startsWith("c:") ? (project === "c:new" ? "" : project.slice(2)) : null;
   /** Words waiting for this chat from an earlier try, drawn once the signed-in person is known. */
   const drawFirst = (): void => {
-    if (aim !== null) state.first = pending(aim, state.me).map((e) => e.text);
+    if (aim === null) return;
+    const words = (project === "c:new" ? opening() : pending(aim, state.me)).map((e) => e.text); // a chat not found yet does not know who is looking
+    // words already drawn stay: an arrived message is told of once, and only a refused one is taken back (onHeld)
+    if (words.length) state.first = words;
   };
   drawFirst();
   const unheld = onHeld((e) => {
@@ -182,8 +188,10 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
       delete state.ai;
     }
     box.keep();
+    acct.sync();
     if (alive) paint();
   };
+  const acct = createFull({ data: () => ctx.data, state, repaint: () => repaint(), retry: (turn) => room.act("retry", { turn }) });
   const warm = createWarm(() => ctx);
   const rows = (): string[] => rowOrder(groupThreads(state.threads, state.menu.filter), state.menu.doneOpen || (state.menu.filter.trim() !== "" && groupThreads(state.threads, state.menu.filter).done.length > 0));
 
@@ -697,6 +705,22 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
     }
     if (!t || !here) return;
     const id = here.thread.id;
+    const boxed = !pressed && !t.startsWith("/") && !state.msg?.quote ? boxAnswer(state) : null;
+    if (boxed) {
+      state.draft = rest;
+      box.keep();
+      // an answer that did not go out goes back into the box
+      const back = () => box.set(id, [t, box.get(id)].filter((x) => x.trim()).join(" "));
+      try {
+        const held = await asks.say(id, boxed.ask, t);
+        if (held) (back(), (state.notice = held));
+        else await reread(id);
+      } catch (err) {
+        back();
+        state.notice = notSentReason(err);
+      }
+      return repaint();
+    }
     const asked = state.guest ? null : sideQuestion(t);
     if (asked) {
       state.draft = rest;
@@ -922,6 +946,7 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
     }
     case "qpick":
     case "qsend": {
+      if (data["id"]?.startsWith("full:")) return acct.pick(data["key"] ?? "");
       const v = state.view;
       const ask = v?.messages.find((m) => m.k === "ask" && m.id === data["id"]);
       if (!v || ask?.k !== "ask") return;
@@ -933,6 +958,49 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
       // a choice of several is only marked; an answer that went is read back
       return ask.q?.mode === "multi" && data["key"] !== undefined ? undefined : reread(v.thread.id);
     }
+    case "onserver":
+    case "untrash": {
+      const v = state.view;
+      const id = data["id"] ?? "";
+      if (!v || state.retried?.includes(id)) return;
+      state.retried = [...(state.retried ?? []), id];
+      repaint();
+      try {
+        if (name === "onserver") await ctx.data.act("room.run_on_server", { thread: v.thread.id });
+        else for (const file of (data["files"] ?? "").split(",").filter(Boolean)) await ctx.data.act("room.untrash", { file });
+      } catch (e) {
+        state.retried = state.retried.filter((t) => t !== id);
+        repaint();
+        throw e;
+      }
+      return reread(v.thread.id);
+    }
+    case "way": {
+      const v = state.view;
+      const key = data["key"] ?? "";
+      const turn = data["turn"] ?? "";
+      if (!v) return;
+      if (key === "open_vault") return ctx.onOpen({ kind: "vault" });
+      if (key === "set_space_key") return ctx.onOpen({ kind: "settings", id: "ai" });
+      if (key === "pick_model") {
+        state.pop = null;
+        return act1("pop", { kind: "ai" });
+      }
+      if (key === "turn_on_wsl") {
+        const steps = data["steps"] ?? "";
+        await ctx.copy?.(steps);
+        state.notice = (ctx.copy ? "Copied the steps. " : "") + steps;
+        return repaint();
+      }
+      if (key.startsWith("install:")) return act1("retry", { turn });
+      if (state.retried?.includes(turn)) return;
+      // the chat moves first, then the same reply runs there
+      await ctx.data.act(key === "run_on_my_computer" ? "room.run_here" : "room.run_on_server", { thread: v.thread.id });
+      return turn ? act1("retry", { turn }) : reread(v.thread.id);
+    }
+    // the sign-in is unlocked in the Vault
+    case "unlock":
+      return ctx.onOpen({ kind: "vault" });
     case "retry": {
       const v = state.view;
       if (!v || !data["turn"]) return;
@@ -982,8 +1050,14 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
     case "work-side":
       setSide(state, !sideOpen(state));
       return repaint();
+    case "show-beside":
+      if (!data["id"]) return;
+      takeOffer(state, data["id"], data["title"] ?? "");
+      setSide(state, true);
+      return repaint();
     case "work-close":
       setSide(state, false);
+      state.shown?.delete(state.view?.thread.id ?? "");
       delete state.workPage;
       return repaint();
     case "work-plan":

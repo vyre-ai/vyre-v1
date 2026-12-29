@@ -1,6 +1,7 @@
 // A helper or a teammate at work, as a person reads it in the chat: a quiet line for what Vyre did (it opens the helper's own chat) and the helper's words as a message.
 // The agent that reads the same message gets lines around those words that keep it safe; a person never needs them.
 import { unframe } from "../../../../lib/helper-result.ts";
+import { HELPER_ASKED } from "../../../../lib/job-card.ts";
 import type { Message } from "./queries.ts";
 import { clip } from "./unseen.ts";
 
@@ -20,7 +21,7 @@ const OWN = /^(Helper ".*" (could not finish\.|was stopped when the server resta
 function happened(b: Block, body: string): { said: string; own: boolean } {
   const d = obj(b.data);
   const line = !body.includes("\n");
-  if (b.type === "helper_note") return { said: "A helper asks", own: false };
+  if (b.type === "helper_note") return { said: "A helper asks", own: body === HELPER_ASKED };
   if (b.type === "crew_result") {
     const name = str(d["name"]) || "A teammate";
     const said = `${name} ${d["state"] === "failed" ? "could not finish" : "finished"}`;
@@ -39,12 +40,12 @@ export function jobLines<R extends Posted>(r: R): { before: Message[]; rest: R; 
   const framed = unframe(r.body);
   const { said, own } = happened(b, r.body);
   // only the one the job was given for is sent its name, and only that person can open its chat
-  const title = flat(str(d["title"]) || (b.type === "helper_note" ? (/^Helper "(.*)" asks\.$/.exec(framed?.head ?? "")?.[1] ?? "") : ""));
-  const chat = b.type !== "helper_note" && title !== "" ? str(d["helperThreadId"]) || str(d["threadId"]) : "";
+  const title = flat(str(d["title"]));
+  const chat = title !== "" ? str(d["helperThreadId"]) || str(d["threadId"]) : "";
   const files = b.type === "crew_result" && d["state"] !== "failed" && Array.isArray(d["files"]) ? d["files"].length : 0;
   const line = (id: string, text: string): Message => ({ k: "line", id: `${r.messageId}:${id}`, day: "", at: "", ts: r.createdAt, text: clip(text), ...(chat ? { thread: chat } : {}) });
   const what = line(b.id, said + (title ? `: ${title}` : "") + (files ? `. ${files} ${files === 1 ? "file" : "files"} changed` : ""));
   const rest = { ...r, body: framed ? framed.words : own ? "" : r.body, blocks: (r.blocks ?? []).filter((x) => x !== b) };
   if (!framed && !own) return { before: [], rest, after: [what] };
-  return { before: [what], rest, after: framed?.cut ? [line(`${b.id}:rest`, "The rest is in the helper's own chat")] : [] };
+  return { before: [what], rest, after: framed?.cut ? [line(`${b.id}:rest`, `The rest is in the ${b.type === "crew_result" ? "teammate" : "helper"}'s own chat`)] : [] };
 }

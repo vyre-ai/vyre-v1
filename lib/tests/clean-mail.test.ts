@@ -1,7 +1,7 @@
 // A held mail is written out again by Vyre (lib/clean-mail.ts): the card shows those words and only those words go out.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cleanCall } from "../clean-mail.ts";
+import { cleanCall, formattedOf } from "../clean-mail.ts";
 import { outwardOf } from "../outward.ts";
 
 const clean = (html: string, text = "hello"): { text: string; html: string } => cleanCall({ text, html }) as { text: string; html: string };
@@ -99,4 +99,25 @@ test("no mail, however odd, takes long to write out", () => {
   }
   const seconds = Number(process.hrtime.bigint() - start) / 1e9;
   assert.ok(seconds < 15, `${seconds}s`);
+});
+
+test("bold, italic, lists and links written the way Vyre writes them are kept, and the words say where each link goes", () => {
+  const html = "<p>Hi <strong>Maya</strong>, <em>new</em> prices <a href=\"https://x.example/p\">on this page</a>.</p><ul><li>Small $19</li><li>Team $49</li></ul>";
+  const out = clean(html);
+  assert.equal(out.html, html);
+  assert.equal(out.text, "Hi Maya, new prices on this page (https://x.example/p).\n\n- Small $19\n- Team $49");
+  assert.equal(formattedOf(out.html), out.html, "written again it is the same");
+});
+
+test("what a browser or a mail program writes is rewritten from a short list, and nothing else survives", () => {
+  assert.equal(
+    formattedOf("Hi <b>Maya</b>,<div><br></div><div style=\"color:red\"><i onclick=x()>soon</i>&nbsp;&nbsp;now</div><ul><li><a href=\"javascript:alert(1)\">no</a></li></ul><script>S</script>"),
+    "<p>Hi <strong>Maya</strong>,</p><p><em>soon</em> now</p><ul><li>no</li></ul>",
+  );
+  for (const bad of HOSTILE) {
+    const f = formattedOf(bad);
+    assert.doesNotMatch(f, /<(?!\/?(p|strong|em|ul|ol|li)>|br>|a href="(https?|mailto):|\/a>)/, bad);
+    assert.equal(formattedOf(f), f, bad);
+  }
+  assert.equal(formattedOf("<strong><p>a</p></strong><p><ul><li>b</li></ul></p></div></em>"), "<p>a</p><ul><li>b</li></ul>");
 });

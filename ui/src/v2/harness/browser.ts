@@ -36,6 +36,10 @@ interface PwBrowser {
 }
 
 export interface OpenOptions {
+  /** Words this device still has on their way to a chat whose number is not known yet. */
+  waiting?: string;
+  /** The chat those words are on their way to, when it is one you already have. */
+  waitingThread?: string;
   view?: string;
   id?: string;
   theme?: "light" | "dark";
@@ -119,6 +123,8 @@ export async function openSurface(mod: string, o: OpenOptions = {}): Promise<Ope
   if (o.view) q.set("view", o.view);
   if (o.id) q.set("id", o.id);
   if (o.start?.length) q.set("start", o.start.join(","));
+  if (o.waiting) q.set("waiting", o.waiting);
+  if (o.waitingThread) q.set("waitingThread", o.waitingThread);
   await page.goto(`file://${html}?${q}`);
   await page.waitForFunction(() => (window as unknown as { __v2?: { ready: boolean } }).__v2?.ready === true, null, {
     timeout: 15000,

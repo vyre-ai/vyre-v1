@@ -792,8 +792,8 @@ export { bindPayloadHash, payloadHasher } from "../../lib/payload-hasher.ts";
 export type { PayloadHasher } from "../../lib/payload-hasher.ts";
 
 /** Replace a held call's input and the two hashes made from it (the edit of a held message). */
-export function reviseHoldInput(db: Db, h: Hold, input: unknown, inputHash: string, payloadHash: string, inRelease = false): void {
-  db.run(
+export function reviseHoldInput(db: Db, h: Hold, input: unknown, inputHash: string, payloadHash: string, inRelease = false): boolean {
+  const done = db.run(
     // inRelease: the release itself writes the call out again, so it is the one that holds sending_at
     `UPDATE gate_holds SET input = ?, input_hash = ?, payload_hash = ? WHERE id = ? AND state = 'held'${inRelease ? "" : " AND sending_at IS NULL"}`,
     JSON.stringify(input ?? null),
@@ -801,9 +801,12 @@ export function reviseHoldInput(db: Db, h: Hold, input: unknown, inputHash: stri
     payloadHash,
     h.id,
   );
+  /* nothing changed: the send holds it, or it is decided */
+  if (Number(done.changes) === 0) return false;
   h.input = input;
   h.inputHash = inputHash;
   h.payloadHash = payloadHash;
+  return true;
 }
 
 // ---- ask the person (docs/ask-the-person.md) ----

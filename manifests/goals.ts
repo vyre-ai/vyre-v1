@@ -163,6 +163,8 @@ const goalRow = t.obj({
   pausedBy: t.opt(t.str({ description: "Who pressed Pause. Absent when the goal budget paused it" })),
   pausedAt: t.opt(t.ts()),
   mayControl: t.opt(t.bool()),
+  // the number a person counts by hand is set by the goal's owner alone
+  mayCount: t.opt(t.bool()),
   threadId: t.opt(id.thread),
   rootTaskId: t.opt(id.task),
   folderId: t.opt(id.folder),
@@ -504,6 +506,16 @@ export default defineManifest({
         out: { count: t.int({ minimum: 0 }) },
         level: "member",
         tool: "tasks",
+      },
+    ),
+    read(
+      "goals.of_task",
+      "System: the project whose goal a task works for, also for a task under one of the goal's tasks; nothing when it is no goal's. What the work in the task's chat costs is counted there",
+      {
+        in: { taskId: id.task },
+        out: { projectId: t.opt(id.project) },
+        level: "member",
+        agent: false,
       },
     ),
     read(

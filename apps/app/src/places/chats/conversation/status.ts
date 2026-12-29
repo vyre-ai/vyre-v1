@@ -407,6 +407,10 @@ export function spaceKeyWay(
 /** The codes with words of their own (status.test.ts checks every code a turn can fail with is here). */
 export const KNOWN_CODES: readonly string[] = Object.keys(STATUS_WORDS);
 
+/** How to turn WSL on, as the chat says it: the same steps as sandbox/src/wsl/wsl.ts TURN_ON_WSL_STEPS (status.test.ts keeps them equal). */
+export const TURN_ON_WSL_TEXT =
+  "To turn on WSL: open the Start menu, type PowerShell, and choose Run as administrator. Run: wsl --install --no-distribution. Then restart the computer. Vyre sets up its sandbox by itself on the next Claude Code, Codex or Grok reply.";
+
 /** How a turn_status block reads: a failed turn is the inline error row with a plain sentence and one action; a stopped or parked turn is a quiet line. */
 export type StatusView =
   | { kind: "error"; block: MessageBlock }

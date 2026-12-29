@@ -9,7 +9,7 @@ import { createTestClock } from "../clock.ts";
 import { textOf } from "./vnode.ts";
 import { settle } from "./test-boot.ts";
 import type { SurfaceCtx } from "../surface.ts";
-import { keep, keepIn } from "../outbox.ts";
+import { deliver, keep, keepIn } from "../outbox.ts";
 import { createSampleData } from "./sample.ts";
 
 const message = (body: string) => ({ messageId: "msg_1", threadId: "thr_1", threadSeq: 1, kind: "user", author: { kind: "person", id: "usr_adam" }, body, attachments: [], blocks: [], mentions: [], createdAt: 1 });
@@ -161,3 +161,34 @@ for (const [where, id, kept] of [["a chat opened alone", "c:thr_1", saved], ["a 
     assert.doesNotMatch(textOf(o.room.tree()), /a seat/);
     o.room.destroy();
   });
+
+test("words that had just arrived when the chat opened stay on the screen until it is drawn", async () => {
+  const held = new Map<string, string>();
+  keepIn({ getItem: (k) => held.get(k) ?? null, setItem: (k, v) => void held.set(k, v) });
+  const words = { key: "k2", me: "jordan", thread: "thr_1", text: "Call them on Monday", at: 1000 };
+  keep(words);
+  const sample = createSampleData();
+  let release: () => void = () => undefined;
+  const slow = new Promise<void>((r) => (release = r));
+  const stuck = {
+    ...sample.data,
+    get: (q: string, i?: unknown) => {
+      if (q === "room.thread") return new Promise<never>(() => undefined);
+      if (q === "room.composer") return slow.then(() => sample.data.get(q, i));
+      if (q === "room.threads" || q === "threads.list") return new Promise<never>(() => undefined);
+      return sample.data.get(q, i);
+    },
+  };
+  const clock = createTestClock();
+  const ctx: SurfaceCtx = { view: "thr_1", id: "c:thr_1", theme: "light", data: stuck, now: clock.now, later: clock.later, onAction: () => undefined, onOpen: () => undefined };
+  await deliver(words, async () => true);
+  const room = createRoom(ctx, () => undefined);
+  assert.match(textOf(room.tree()), /Call them on Monday/);
+  release();
+  await settle();
+  await settle();
+  assert.equal(room.state.view, null);
+  assert.match(textOf(room.tree()), /Call them on Monday/);
+  room.destroy();
+  keepIn(null);
+});

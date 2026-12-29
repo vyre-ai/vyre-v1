@@ -38,6 +38,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
   const path: Step[] = [];
   const peeks = new Map<string, Peek>();
   const inside = new Map<string, Node[]>();
+  let changed = false; // something was changed since the folders' pictures were read
   let who = new Map<string, Person>();
   let front: Front | null = null;
   let folder: Inside | null = null;
@@ -137,7 +138,9 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
   /** Small pictures arrive after the names, so the screen never waits for them. */
   function pictures(nodes: readonly Node[], folders: readonly Node[], g: number): void {
     const fill = async (): Promise<void> => {
-      const kids = await loadInsidePictures(ctx.data, folders.slice(0, MANY), inside);
+      const again = changed;
+      changed = false;
+      const kids = await loadInsidePictures(ctx.data, folders.slice(0, MANY), inside, again);
       if (g !== gen) return;
       draw();
       if (await loadPeeks(ctx.data, [...nodes.slice(0, PAGE), ...kids], peeks, ctx.blobUrl)) if (g === gen) draw();
@@ -339,7 +342,10 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
   void load();
   off = ctx.data.watch("files.place.changed", {}, () => {
     // something was made or changed: read the front again, quietly
-    if (front && !path.length && !find) void load();
+    if (front && !path.length && !find) {
+      changed = true;
+      void load();
+    }
   });
 
   return {

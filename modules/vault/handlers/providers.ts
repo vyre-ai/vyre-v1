@@ -123,9 +123,9 @@ const monthStart = (now: number): number => {
   const d = new Date(now);
   return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1);
 };
-const live = (r: Row): boolean => r["deleted_at"] === null || r["deleted_at"] === undefined;
+export const live = (r: Row): boolean => r["deleted_at"] === null || r["deleted_at"] === undefined;
 
-function itemOf(ctx: VaultCtx, itemId: string): Row | null {
+export function itemOf(ctx: VaultCtx, itemId: string): Row | null {
   const r = first(ctx.db.all(`SELECT * FROM vault_meta WHERE id = ?`, itemId));
   return r && live(r) ? r : null;
 }
@@ -1068,7 +1068,7 @@ export function tidy(ctx: VaultCtx): { folded: number } {
 
 // ---- a sign-in the CLI refreshed during a turn
 
-const fileMap = (json: string | undefined): ReadBack | null => {
+export const fileMap = (json: string | undefined): ReadBack | null => {
   if (json === undefined) return null;
   try {
     const v = JSON.parse(json) as unknown;
@@ -1093,6 +1093,21 @@ export async function signinRefreshed(
 ): Promise<{ saved: boolean; reason: string }> {
   const itemId = typeof input?.itemId === "string" ? input.itemId : "";
   return inLine(itemId, () => refreshOne(ctx, input));
+}
+
+/** What follows every save of a refreshed sign-in: `files` joins the versions a later reply may begin from, and a history line and an event say it happened. Neither carries a value. */
+export function refreshKept(ctx: VaultCtx, itemId: string, providerKey: string, files: string): void {
+  const line = lineOf(ctx, itemId);
+  if (line) writeLine(ctx, itemId, [...line, sha256Hex(files)].slice(-32));
+  const name = entry(ctx, providerKey)?.name ?? providerKey;
+  patchMeta(ctx, itemId, {});
+  record(ctx, itemId, "edited", { field: "credentials", detail: `${name} refreshed its sign-in` });
+  ctx.emit(
+    "vault.item_updated",
+    `vault_item/${itemId}`,
+    { itemId, fieldsChanged: ["credentials"], settingsChanged: [], kind: "ai_subscription", refreshed: true },
+    { vis: "participants" },
+  );
 }
 
 async function refreshOne(
@@ -1150,22 +1165,7 @@ async function refreshOne(
     return fields.map((f) => (f.key === "credentials" ? { ...f, value: JSON.stringify(held.files) } : f));
   });
   if (!saved) return done(false, why, { providerKey });
-  if (line) writeLine(ctx, input.itemId, [...line, sha256Hex(JSON.stringify(held.files))].slice(-32));
-  const name = entry(ctx, providerKey)?.name ?? providerKey;
-  patchMeta(ctx, input.itemId, {});
-  record(ctx, input.itemId, "edited", { field: "credentials", detail: `${name} refreshed its sign-in` });
-  ctx.emit(
-    "vault.item_updated",
-    `vault_item/${input.itemId}`,
-    {
-      itemId: input.itemId,
-      fieldsChanged: ["credentials"],
-      settingsChanged: [],
-      kind: "ai_subscription",
-      refreshed: true,
-    },
-    { vis: "participants" },
-  );
+  refreshKept(ctx, input.itemId, providerKey, JSON.stringify(held.files));
   return done(true, "refreshed", { providerKey });
 }
 

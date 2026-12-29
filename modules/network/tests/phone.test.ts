@@ -100,3 +100,34 @@ test("a computer with a phone address must release it before taking another, and
   assert.deepEqual(await call("network.phone_release", none.ctx, {}), { state: "none" });
   assert.equal(commands(none).length, 0);
 });
+
+test("without a name the host is asked to make one, once, and an address that is there is kept", async () => {
+  const h = harness();
+  assert.deepEqual(await call("network.phone_claim", h.ctx, {}), { state: "claiming" });
+  assert.deepEqual(await call("network.phone", h.ctx, {}), { state: "claiming", online: false });
+  // a second window asks while the first is still waiting
+  assert.deepEqual(await call("network.phone_claim", h.ctx, {}), { state: "claiming" });
+  const asked = commands(h).filter((c) => c.kind === "phone_claim");
+  assert.deepEqual(
+    asked.map((c) => JSON.parse(c.target)),
+    [{ name: "", nickname: "" }],
+  );
+  // the host closed the ask without an answer: the next one is not swallowed
+  h.ctx.db.run("UPDATE network_command SET done_at = 1 WHERE kind = 'phone_claim'");
+  await call("network.phone_claim", h.ctx, {});
+  assert.equal(commands(h).filter((c) => c.kind === "phone_claim").length, 2);
+  // one that is claimed stays what it is
+  h.ctx.db.run("UPDATE network_command SET done_at = 1 WHERE kind = 'phone_claim'");
+  h.ctx.db.run("UPDATE network_phone SET state = 'claimed', name = 'alex', nickname = 'Laptop' WHERE id = 1");
+  await call("network.phone_claim", h.ctx, {});
+  assert.deepEqual(
+    JSON.parse(
+      commands(h)
+        .filter((c) => c.kind === "phone_claim")
+        .at(-1)!.target,
+    ),
+    { name: "alex", nickname: "Laptop" },
+  );
+  // an empty name is still no name
+  await assert.rejects(call("network.phone_claim", h.ctx, { name: "" }), (e) => codeOf(e) === "validation.bad_input");
+});

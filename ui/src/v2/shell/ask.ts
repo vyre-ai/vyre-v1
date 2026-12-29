@@ -122,24 +122,6 @@ export function installAsk(app: App): void {
     const still = staying(app); // the window in front once the words are in their chat
     let sending = false;
     try {
-      if (!main) {
-        /* an AI account is what answers; with none the chat would sit there unanswered. A product that cannot say (no map) is not a reason to stop. */
-        const accounts = await app.get("shell.accounts");
-        if (accounts && accounts.count === 0) {
-          stays();
-          dropNew(from);
-          back();
-          return noAccount();
-        }
-        const who = await app.get("shell.assistant");
-        if (!who) {
-          stays();
-          dropNew(from);
-          back();
-          return notice(app, NO_AGENT_LINE);
-        }
-        name = who.name;
-      }
       // a sentence this browser cannot keep stays in the bar until it is in the chat
       if (!safe) {
         back();
@@ -159,7 +141,7 @@ export function installAsk(app: App): void {
       if (!main) dropNew();
       setMainChat({ me, thread: said.threadId, name: said.name, agent: said.agentId });
     } catch (err) {
-      // once it was on its way, deliver has already kept or dropped it
+      // once it was on its way, deliver has already kept or dropped it: one the server refused (no AI account, no Assistant) waits for the person
       if (!sending) stays();
       else if (main) setMainChat(null);
       if (!main) dropNew(from);

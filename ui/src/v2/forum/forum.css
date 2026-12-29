@@ -6,7 +6,7 @@
 .v2-forum p{margin:0}
 :where(.v2-forum) button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit}
 .v2-forum button:focus-visible{outline:2px solid var(--act);outline-offset:2px;border-radius:var(--r-8)}
-.v2-forum .f-fd{max-width:672px;margin:0 auto;padding:16px 16px 40px}
+.v2-forum .f-fd{display:flex;flex-direction:column;max-width:672px;margin:0 auto;padding:16px 16px 40px}
 .v2-forum .f-here{display:flex;align-items:center;gap:8px;min-height:44px;margin-bottom:8px}
 .v2-forum .f-here b{font-size:var(--fs-17);font-weight:600}
 .v2-forum .f-back{width:38px;height:38px;border-radius:50%;display:grid;place-items:center}
@@ -75,8 +75,9 @@
 .v2-forum .f-when{margin:4px 0 8px;font-size:var(--fs-13);color:var(--ink3);font-variant-numeric:tabular-nums}
 .v2-forum .f-card a{color:inherit;text-decoration:none;display:block;width:calc(100% + 16px);margin:0 -8px;padding:9px 8px;border-radius:var(--r-10);font-weight:500}
 .v2-forum .f-card a:hover{background:var(--hover)}
-.v2-forum .f-comp{position:sticky;bottom:14px;display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:16px;padding:7px 7px 7px 10px;border-radius:var(--r-26);background:var(--main);box-shadow:0 0 0 1px var(--line2),var(--shadow2);z-index:3}
+.v2-forum .f-comp{position:sticky;bottom:14px;display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:auto;padding:7px 7px 7px 10px;border-radius:var(--r-26);background:var(--main);box-shadow:0 0 0 1px var(--line2),var(--shadow2);z-index:3}
 .v2-forum .f-comp[hidden]{display:none}
+.v2-forum .f-body{margin-bottom:16px}
 .v2-forum .f-comp textarea{flex:1;min-width:0;height:26px;border:0;outline:0;resize:none;background:none;color:var(--ink);font:inherit;line-height:26px;padding:0}
 .v2-forum .f-comp:focus-within{box-shadow:0 0 0 2px var(--act),var(--shadow2)}
 .v2-forum .f-comp textarea::placeholder{color:var(--ink3)}

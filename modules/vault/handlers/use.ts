@@ -80,7 +80,7 @@ export interface SecretPort {
   /** Which sign-in an item holds (signin-no.ts): the engine asks as it places the files of one. */
   signinNo(itemId: string): string;
   /** The files of a sign-in and its number, read as one: never while that item is being saved. */
-  signinSecret(itemId: string, handle: string, asker?: string): Promise<{ value: string; signinNo: string }>;
+  signinSecret(itemId: string, handle: string, asker?: string): Promise<{ value: string; signinNo: string; owner: string }>;
   /** The .env text of an export link, once (the route at /exports/<id>?token= calls this; the link is the credential). Throws for every refusal. */
   pullExport(exportId: string, token: string): string;
 }
@@ -103,7 +103,7 @@ export interface VaultHost {
     take(
       ticket: string,
       itemId: string,
-    ): { asker: string; filled: string; files: Readonly<Record<string, string | null>> } | null;
+    ): { asker: string; filled: string; files: Readonly<Record<string, string | null>>; signinNo?: string } | null;
   };
 }
 
@@ -245,7 +245,8 @@ export function secretPort(db: VaultDb): SecretPort {
     signinSecret: (itemId, handle, asker) =>
       inLine(itemId, async () => {
         const value = await read(handle, asker);
-        return { value, signinNo: signinNoOf(db, itemId) };
+        const item = rowsOf(db.all(`SELECT * FROM vault_meta WHERE "id" = ?`, itemId))[0];
+        return { value, signinNo: signinNoOf(db, itemId), owner: String(item?.["owner"] ?? "") };
       }),
     pullExport: (exportId, token) => exportPull(edge(), { exportId, token }),
     secret: async (handle, _space, asker) => read(handle, asker),

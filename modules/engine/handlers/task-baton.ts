@@ -560,6 +560,8 @@ export async function onTaskEvent(
   let task = await readTask(host, taskId);
   if (!task) return [];
   let answeredChild: string | undefined;
+  // a person pressed Start again on the card of an agent that stopped
+  let startAgain = false;
   // the children of a parent need its holder: all finished, or one is blocked or asks. Once per reason and child, however many times the event is read.
   if (event.name === "task.children_settled")
     answeredChild = `settled:${str(event.payload["reason"])}:${str(event.payload["childId"])}`;
@@ -572,6 +574,7 @@ export async function onTaskEvent(
     // the card of an agent that stopped, answered with Leave it: the agent stays stopped. A block the agent raised itself has no such note, and there it must hear the no
     if (task.state === "canceled" && task.workingNotes["baton.stopped_at"] !== undefined) return [];
     answeredChild = task.id;
+    startAgain = task.kind === "unblock" && task.state === "done" && task.workingNotes["baton.stopped_at"] !== undefined;
     task = await readTask(host, task.parentTaskId);
     if (!task) return [];
   }
@@ -610,7 +613,9 @@ export async function onTaskEvent(
   // a crew job or a helper does this work in its own thread, and it is already running: the baton does not start a second turn
   const worker = task.workingNotes["worker.kind"];
   if (task.kind === "work" && holder.role === "assigned" && worker !== undefined)
-    return startWorker(ctx, host, task, holder.who, worker, sig, before);
+    return startAgain && worker === "helper" && !fresh && before && answeredChild
+      ? helperAgain(ctx, host, engine, task, holder.who.id, before, answeredChild)
+      : startWorker(ctx, host, engine, task, holder.who, worker, sig, before);
   const targets = await agentsToWake(host, task, holder.who);
   // the step was given to someone else (the same seat, another holder): the agent woken for it stops, so two agents never work the same step. A baton that moved on because the agent
   // handed it in, reviewed or decided is not this: that agent's turn is still finishing its own tool call and must end by itself.
@@ -737,10 +742,20 @@ export async function onTaskEvent(
   return woken;
 }
 
+/** A helper that stopped is started again in its own chat, which holds its brief and what it did. That turn reports to the chat above when it ends, as its first one did. The chat may be private, so it is read as the person the helper works for. */
+async function helperAgain(ctx: Pick<EngineCtx, "db">, host: BatonHost, engine: TurnEngine, task: BatonTask, agentId: string, before: BatonRow, card: string): Promise<string[]> {
+  const asker = await stillAsker(host, task, before.asker);
+  if (!asker || !before.threadId || !(await openThread(ctx.db, host, engine, before.threadId, agentId, asker, asker))) return [];
+  engine.wake(before.threadId, agentId, { about: aboutTask(task.id, before.sig, card), from: asker });
+  saveBaton(ctx.db, { taskId: task.id, sig: before.sig, woken: [agentId], answered: [...before.answered, card].slice(-50), threadId: before.threadId, asker, wokeAt: clockOf(host) });
+  return [agentId];
+}
+
 /** The work of a task runs in a crew job or a helper thread. A planned crew child starts its job here; a job or helper that is bound already gets a baton row, so a turn that ends on it is noticed. */
 async function startWorker(
   ctx: Pick<EngineCtx, "db">,
   host: BatonHost,
+  engine: TurnEngine,
   task: BatonTask,
   who: Who,
   worker: string,
@@ -751,6 +766,8 @@ async function startWorker(
   const asker = await askerOf(host, task);
   if (!asker || who.kind !== "agent") return [];
   if (task.workerThread) {
+    // from here a row watches this thread: an end that arrives after the row is gone is old news and must not be replayed when the task is reopened
+    watched.add(task.workerThread);
     saveBaton(ctx.db, {
       taskId: task.id,
       sig,
@@ -760,6 +777,8 @@ async function startWorker(
       asker,
       wokeAt: clockOf(host),
     });
+    const early = endedEarly.get(task.workerThread);
+    if (early && endedEarly.delete(task.workerThread)) await onTurnEnded(ctx, host, engine, early);
     return [];
   }
   const projectId = task.workingNotes["worker.project"];
@@ -874,6 +893,11 @@ export interface TurnEnd {
 /** Why the last turn of a task's holder failed, so the person it goes to is told the cause in words: kept while this server runs (after a restart the item says only that the agent stopped). */
 const lastFailure = new Map<string, string>();
 
+/** A turn that ended in a thread no baton watches yet: a helper can end before its row is written. Read once by startWorker; only the newest are kept. */
+const endedEarly = new Map<string, TurnEnd>();
+const watched = new Set<string>();
+const EARLY_KEPT = 200;
+
 const nudgeMinutesOf = (t: BatonTask): number => {
   const n = Number(t.workingNotes["baton.nudge_minutes"]);
   return Number.isFinite(n) && n >= 1 ? n : DEFAULT_NUDGE_MINUTES;
@@ -910,7 +934,12 @@ export async function onTurnEnded(
   ev: TurnEnd,
 ): Promise<"nudged" | "waiting" | "stopped" | "moved" | "other"> {
   let result: "nudged" | "waiting" | "stopped" | "moved" | "other" = "other";
-  for (const row of rowsOfThread(ctx.db, ev.threadId)) {
+  const rows = rowsOfThread(ctx.db, ev.threadId);
+  if (rows.length === 0 && ev.type !== "turn.cancelled" && !watched.has(ev.threadId)) {
+    endedEarly.set(ev.threadId, ev);
+    if (endedEarly.size > EARLY_KEPT) endedEarly.delete(endedEarly.keys().next().value!);
+  }
+  for (const row of rows) {
     if (!row.woken.includes(ev.agentId) || row.escalatedAt !== undefined) continue;
     const now = clockOf(host);
     if (ev.type === "turn.cancelled" && ev.reason !== "closing" && ev.reason !== "paused" && ev.reason !== OWN_THREAD) {

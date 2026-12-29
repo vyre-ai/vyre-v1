@@ -492,6 +492,8 @@ const enter = async (line: string): Promise<void> => {
   await page.keyboard.press("Enter");
 };
 
+const output = async (): Promise<string> => (await page.textContent(".g-tout")) ?? "";
+
 test("commands arrive in the order they were typed, before and after control, however long one takes", async () => {
   takeAfter = 200;
   slow.set("cd old\r", 300).set("cd new\r", 300);
@@ -502,10 +504,24 @@ test("commands arrive in the order they were typed, before and after control, ho
   await until(() => sent.length === 2, "both lines");
   assert.deepEqual(sent, ["cd old\r", "rm *\r"]);
   await page.waitForSelector("[data-a=whand].on");
+  reads = "$ cd old\n$ rm *\n$ "; // the screen has them now
+  fire();
+  await until(async () => /rm \*/.test(await output()), "the screen");
   await enter("cd new");
+  assert.match(await output(), /\$ cd new/, "a far terminal answers later, the command shows at once");
+  assert.equal(sent.length, 2, "before the Space has it");
   await enter("ls");
   await until(() => sent.length === 4, "the next two");
   assert.deepEqual(sent.slice(2), ["cd new\r", "ls\r"]);
+  // under a line that asks for a password, what is typed is never shown, hidden prompt or not
+  reads = "[sudo] password for sage:";
+  fire();
+  await until(async () => /password for sage/.test(await output()), "the question");
+  slow.set("hunter2\r", 200);
+  await enter("hunter2");
+  assert.doesNotMatch(await output(), /hunter2/);
+  await until(() => sent.length === 5, "sent all the same");
+  reads = "$ ";
   takeAfter = 0;
   slow.clear();
   term = undefined;
@@ -516,8 +532,11 @@ test("when a command does not arrive, those waiting behind it are not sent and i
   lost.add("cd old\r");
   await terminalInFront();
   await page.click("[data-a=whand]");
+  await page.waitForSelector("[data-a=whand].on");
   await enter("cd old");
+  assert.match(await output(), /cd old/);
   await enter("rm *");
+  await until(async () => !/cd old/.test(await output()), "a lost command is taken off the screen again");
   await until(async () => /2 commands may not have arrived\. Check before you go on\./.test((await page.textContent(".w-cap")) ?? ""), "the words");
   await enter("pwd");
   await until(() => sent.length > 0, "the next line");

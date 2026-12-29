@@ -16,7 +16,7 @@ interface Finish { kind: string; line: string; target?: number; unit?: string; d
 interface GoalRow {
   id: string; title: string; finish: Finish; deadline: number; owner: string; leadAgentId: string; helpers: Who[]; budget: { spendMicros?: number; turns?: number };
   rhythm: { every: string; at?: string }; zone: string; permissions: { act: string; target: string; label: string; granted?: boolean }[]; status: string; statusReason?: string;
-  progress: { value?: number; target?: number; start?: number; error?: string; readAt?: number; items?: number; itemsDone?: number; tasks?: number; tasksDone?: number }; spentMicros: number; createdAt: number; endedAt?: number; projectId?: string; threadId?: string; pausedBy?: string; pausedAt?: number; mayControl?: boolean;
+  progress: { value?: number; target?: number; start?: number; error?: string; readAt?: number; items?: number; itemsDone?: number; tasks?: number; tasksDone?: number }; spentMicros: number; createdAt: number; endedAt?: number; projectId?: string; threadId?: string; pausedBy?: string; pausedAt?: number; mayControl?: boolean; mayCount?: boolean;
 }
 export interface GoalsGet { goal: GoalRow; draftPlan?: { key: string; title: string; assigned: Who; doneMeans?: string[] }[]; tasks: TaskLine[]; waiting: WaitLine[]; activity: ActivityRow[] }
 
@@ -146,7 +146,7 @@ export function snapOf(g: GoalsGet, now: number, name: (k: string) => string, id
   const got = (list ? goal.progress.itemsDone : goal.progress.value) ?? 0;
   const unit = list ? (n === 1 ? "condition met" : "conditions met") : (goal.finish.unit ?? "");
   const spend = money ? spendOf(money, goal.threadId) : { total: goal.spentMicros / 1e6, byTool: [], byDay: [], byThread: [] };
-  // beside a budget stands what the budget itself counted: the project can hold other chats and goals, and the goal stops at its own count
+  // beside a budget stands what the budget itself counted, the number the goal stops at
   const spent = goal.budget.spendMicros ? goal.spentMicros / 1e6 : spend.total;
   const ended = endedLine(goal, zone);
   // a goal that is over has no pace: only that the number was reached is still worth saying
@@ -199,7 +199,7 @@ export function snapOf(g: GoalsGet, now: number, name: (k: string) => string, id
   };
   return {
     id: goal.id, title: goal.title, sentence: goal.finish.line || goal.title, n, got, unit, day: Math.max(1, Math.floor((now - goal.createdAt) / DAY) + 1), days: Math.max(1, Math.ceil((goal.deadline - goal.createdAt) / DAY)),
-    endsOn: dayMonth(goal.deadline, zone), pause, ...(manual && pause.may && (pause.live || pause.paused) ? { counted: true } : {}), pace, started: `${goal.status === "draft" ? "Drafted" : "Started"} on ${dayMonth(goal.createdAt, zone)}`, ...(goal.status === "draft" ? { drafted: true } : {}), ...(ended ? { ended } : {}), lead: goal.leadAgentId, owner: goal.owner,
+    endsOn: dayMonth(goal.deadline, zone), pause, ...(manual && goal.mayCount === true && (pause.live || pause.paused) ? { counted: true } : {}), pace, started: `${goal.status === "draft" ? "Drafted" : "Started"} on ${dayMonth(goal.createdAt, zone)}`, ...(goal.status === "draft" ? { drafted: true } : {}), ...(ended ? { ended } : {}), lead: goal.leadAgentId, owner: goal.owner,
     budget: goal.budget.spendMicros ? goal.budget.spendMicros / 1e6 : null, spent, reportAt: goal.rhythm.every === "day" ? (goal.rhythm.at ?? "") : "",
     asOf: `As of ${weekdayDate(now, zone)}, ${clock(now, zone)}`,
     names: Object.fromEntries([...ids, goal.owner].map((k) => [k, k === goal.owner ? "You" : name(k)])),

@@ -36,3 +36,11 @@ test("loop templates come with Vyre, and one that never ran shows what it does, 
 test("email designs claim no outreach loops", () => {
   assert.equal(EMAILS_NOTE, "");
 });
+
+test("the Library counts the same tables the Data page lists", async () => {
+  const types = [{ key: "lead", plural: "Leads", rowCount: 0, system: false }, { key: "agent", plural: "Agents", rowCount: 0, system: true }, { key: "company", plural: "Companies", rowCount: 2, system: true }];
+  const p = createLiveProvider({ call: async () => ({ types }), subscribe: () => () => {} }, maps, createTestClock(0));
+  const ids = async (name: string) => ((await p.get(name, {})) as { id: string }[]).map((t) => t.id);
+  assert.deepEqual(await ids("library.items.tables"), ["lead", "company"]);
+  assert.deepEqual(await ids("data.list"), ["lead", "company"]);
+});

@@ -37,7 +37,7 @@ test("the counted sentence leaves out what was never read, with no 0 apps and no
   const r = await load(SPACE);
   for (const narrow of [false, true]) {
     const s = words(countLine(r.counts, narrow, null));
-    assert.doesNotMatch(s, /apps?\b|keys?\b|logins|skills?|loops?\b(?! template)| 0 /, s);
+    assert.doesNotMatch(s, /apps?\b|keys?\b|logins|skills?|automations?\b(?! template)| 0 /, s);
     assert.match(s, /12 files/);
     assert.match(s, /1 table\b/);
     assert.match(s, /2 calls/);
@@ -45,7 +45,7 @@ test("the counted sentence leaves out what was never read, with no 0 apps and no
   assert.doesNotMatch(words(countLine(r.counts, false, null)), /0 places|connector/);
   const also = words(alsoHere(r.counts));
   assert.doesNotMatch(also, /session|email design|document/, also);
-  assert.match(also, /1 loop template/);
+  assert.match(also, /1 automation template/);
 });
 
 test("with nothing readable the Library counts nothing at all", async () => {

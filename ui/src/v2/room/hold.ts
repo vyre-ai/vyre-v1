@@ -1,6 +1,8 @@
 // What a held approval says before Allow: who it goes to, what it says, when, the lines of an edit, the address of a page. The same task fields and the same words the 1.0 approval card reads
 // (lib/outward.ts, held.ts), so a person never approves blind. "Always allow" is not here.
 import { askLine, diffLines, excerptLines, heldOf, hostWords, keyReadHostOf, wantsLine } from "./held.ts";
+import { heldMail } from "./mail-edit.ts";
+import type { HeldMail } from "./mail-edit.ts";
 import type { DiffLine } from "./held.ts";
 import { copyRows, fileRows, outwardOf, scheduleLine, verbOfChannel, whenWords } from "../../../../lib/outward.ts";
 import type { Recipient } from "../../../../lib/outward.ts";
@@ -48,6 +50,8 @@ export interface HoldView {
   /** a held use of a Vault key: which key and which host the server says, read when the card first shows */
   needsKey?: { kind: "read" | "bind"; input: Record<string, unknown> };
   note?: string;
+  /** a held mail its card can edit */
+  mail?: HeldMail;
 }
 
 export interface HoldWords {
@@ -93,8 +97,11 @@ function readHold(raw: RawHold, w: HoldWords): HoldView {
     const when = ow.event
       ? [planned(undefined, false), whenWords(ow.event)].filter(Boolean).join(". ")
       : (planned(ow.schedule, true) ?? scheduleLine(ow.schedule, { yours: w.yours, theirs: null }));
+    const data = raw.blocks[0]?.data as { holdId?: unknown } | undefined;
+    const mail = ow.channel === "email" && !raw.closed ? heldMail(String(data?.holdId ?? ""), held.input) : null;
     return {
       ...base,
+      ...(mail ? { mail } : {}),
       question: `${w.agent} wants to ${verbOfChannel(ow, name)}`,
       to: ow.to.map((r) => (r.name && r.address ? `${r.name} (${r.address})` : name(r))),
       copies: copyRows(ow),

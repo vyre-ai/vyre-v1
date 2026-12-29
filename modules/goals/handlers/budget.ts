@@ -1,6 +1,6 @@
 // The one card that asks a goal's owner for more budget. Two things make it: the budget door refused a step (budgetCard), and the goal used up what it had and is paused (spend).
 // The amount it offers is always enough to go on, it is kept on the goal (g.pendingRaise) and never read from the card, and the owner's No is kept until the budget changes.
-import { ENDED, LIVE, addTask, emit, ensure, getGoal, isSystem, money, note, raise, saveGoal, setStatus } from "../projections.ts";
+import { spentOf, allGoals, ENDED, LIVE, addTask, afterQuiet, emit, ensure, getGoal, isSystem, money, note, raise, saveGoal, setStatus } from "../projections.ts";
 import type { Goal, GoalsCtx } from "../projections.ts";
 import { together } from "../../../lib/together.ts";
 import { budgetCardMade, closeRetired, oweBudgetCard, owesBudgetCard, retire } from "./cards.ts";
@@ -15,14 +15,14 @@ const withdraw = (ctx: GoalsCtx, taskId: string, why: string): Promise<unknown> 
 
 /** What the card offers: twice the budget, or more when the refused step or the money already spent needs more. */
 const offerOf = (g: Goal, budget: number, short: number, step: number): number =>
-  wholeCents(Math.max(budget * 2, budget + short + step, budget + g.spentMicros));
+  wholeCents(Math.max(budget * 2, budget + short + step, budget + spentOf(g)));
 
 /** The card that already answers this ask: the owner's No at this budget, or an open card that offers enough. */
 function standing(g: Goal, needMicros: number): string | undefined {
   const p = g.pendingRaise;
   if (!p || p.fromMicros !== (g.budget.spendMicros ?? 0)) return undefined;
   if (p.no) return p.cardTaskId;
-  return p.cardTaskId === g.budgetTaskId && p.toMicros >= needMicros && p.toMicros > g.spentMicros ? p.cardTaskId : undefined;
+  return p.cardTaskId === g.budgetTaskId && p.toMicros >= needMicros && p.toMicros > spentOf(g) ? p.cardTaskId : undefined;
 }
 
 /** Make the card's task. With no amount it only says the budget is used. */
@@ -93,13 +93,38 @@ export async function budgetCard(
   return { taskId };
 }
 
+/** The open goals of a project that have a budget. */
+export const openBudgets = (db: GoalsCtx["db"], projectId: string): Goal[] =>
+  allGoals(db, "project_id = ?", projectId).filter((g) => !ENDED.has(g.status) && typeof g.budget.spendMicros === "number");
+
+/** Take over the budget door's count: everything spent in the goal's project since the goal began. With two such goals in a project the door holds them to one sum and nobody can say whose a shared chat was, so each goes by its own turns. Call it on a goal with nothing unsaved: `g` is the goal as it is stored afterwards. */
+export async function countMoney(ctx: GoalsCtx, g: Goal): Promise<void> {
+  if (ENDED.has(g.status)) return; // what is spent in the project after the end is not the goal's
+  let counted: number | undefined;
+  if (g.projectId !== undefined && g.budget.spendMicros !== undefined && openBudgets(ctx.db, g.projectId).every((o) => o.id === g.id)) {
+    const r = await tryCall<{ micros?: number }>(ctx, "engine.spend.used", { scope: `project:${g.projectId}`, atMs: ctx.now(), fromMs: g.createdAt });
+    if (typeof r?.micros !== "number") return; // not read now: the last count stands, and the clock asks again
+    counted = r.micros;
+    // the goal may have changed while the engine answered: an older copy is never saved over it
+    const now = getGoal(ctx.db, g.id);
+    if (!now) return;
+    for (const k of Object.keys(g)) delete (g as unknown as Record<string, unknown>)[k];
+    Object.assign(g, now);
+    if (ENDED.has(g.status)) return;
+  }
+  if (counted === g.projectMicros) return;
+  if (counted === undefined) delete g.projectMicros;
+  else g.projectMicros = counted;
+  saveGoal(ctx, g);
+}
+
 const USED = "The budget is used";
 export const pausedOnBudget = (g: Goal): boolean => g.status === "paused" && g.statusReason?.startsWith(USED) === true;
 
 /** What the counted turns mean for the goal: a warning at 80%, and at 100% the goal is paused and its owner asked. Safe to repeat after a stop: each step is saved before the next, and a repeat goes on where it was. */
 export async function weighBudget(ctx: GoalsCtx, g: Goal): Promise<void> {
   const b = g.budget;
-  const used = Math.max(b.spendMicros ? g.spentMicros / b.spendMicros : 0, b.turns ? g.turns / b.turns : 0);
+  const used = Math.max(b.spendMicros ? spentOf(g) / b.spendMicros : 0, b.turns ? g.turns / b.turns : 0);
   if (used >= 1 && (LIVE.has(g.status) || pausedOnBudget(g))) {
     if (g.status !== "paused")
       together(ctx, () => {
@@ -115,7 +140,7 @@ export async function weighBudget(ctx: GoalsCtx, g: Goal): Promise<void> {
     await post(ctx, g, `80% of the budget is used: ${budgetLine(g)}.`, `budget-80:${g.version}`);
     together(ctx, () => {
       g.budgetWarned = true;
-      emit(ctx, g, "goal.budget_warned", { spentMicros: g.spentMicros, turns: g.turns, budget: g.budget });
+      emit(ctx, g, "goal.budget_warned", { spentMicros: spentOf(g), turns: g.turns, budget: g.budget });
       note(ctx, g.id, "budget", `80% of the budget is used: ${budgetLine(g)}.`);
       saveGoal(ctx, g);
     });

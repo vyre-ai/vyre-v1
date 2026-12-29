@@ -1,5 +1,5 @@
 // Settings > Sign-in and devices > Add your iPhone: the computer's side of letting a phone in. A code to scan, then the two digits the phone shows. Never the digits themselves: the person reads them off the phone.
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ReactElement, ReactNode } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { Avatar } from "../../../../../ui/src/Avatar/index.tsx";
@@ -7,7 +7,8 @@ import { Dialog } from "../../../../../ui/src/Dialog/index.tsx";
 import type { DialogAction } from "../../../../../ui/src/Dialog/index.tsx";
 import { TextField } from "../../../../../ui/src/TextField/index.tsx";
 import { QrCode } from "../../onboarding/QrCode.tsx";
-import { phoneAddressOf } from "../../onboarding/phone-address.ts";
+import { makePhoneAddress, phoneAddressOf } from "../../onboarding/phone-address.ts";
+import type { PhoneAddress } from "../../onboarding/phone-address.ts";
 import { phoneCanReach } from "../../shell/session/reach.ts";
 import { useNow } from "../chats/crew/strip.tsx";
 import { AddPhoneFlow, scanLink } from "./add-phone-flow.ts";
@@ -38,7 +39,11 @@ export function PhoneWindow({ phase, link, onType, onAgain, onClose }: PhoneWind
   let body: ReactNode;
   if (phase.kind === "making") body = <Text style={s.line}>Making a code</Text>;
   else if (phase.kind === "failed") {
-    body = <Text style={s.line}>Could not make a code. Check your connection and try again.</Text>;
+    body = (
+      <Text accessibilityRole="alert" style={s.line}>
+        {phase.say ?? "Could not make a code. Check your connection and try again."}
+      </Text>
+    );
     actions = [close, { ...again, label: "Try again" }];
   } else if (phase.kind === "code") {
     body = (
@@ -123,7 +128,7 @@ function Digits({ phase, onType }: { phase: Extract<Phase, { kind: "number" }>; 
 
 export interface AddPhoneProps {
   call: Call;
-  /** The address this page reaches the server at. */
+  /** The Space's own address: where this window reaches its server. */
   address: string;
   now(): number;
   onClose(): void;
@@ -131,52 +136,53 @@ export interface AddPhoneProps {
   onDone?(): void;
 }
 
-/** The live window: finds the address a phone can open, then runs the flow while it is open. */
+/** The live window: finds the address a phone can open, or has the computer make one, then runs the flow while it is open. */
 export function AddPhone({ call, address, now, onClose, onDone }: AddPhoneProps): ReactElement {
   const [flow] = useState(() => new AddPhoneFlow(call, now));
   const phase = useSyncExternalStore(flow.subscribe, flow.snapshot, flow.snapshot);
-  // null: the address itself works for a phone. undefined: still looking. false: no phone can reach this computer.
-  const [via, setVia] = useState<{ url: string; boxKey: string } | null | false | undefined>(undefined);
+  // null: the address itself works for a phone. undefined: still looking, or being made. A text: there is none, and why.
+  const [via, setVia] = useState<PhoneAddress | string | null | undefined>(undefined);
+  const open = useRef(true);
+  // a pause lasts until the next beat of this window, or until it closes
+  const pausing = useRef<Array<() => void>>([]);
+  const wait = (): Promise<void> => new Promise((done) => void pausing.current.push(done));
+  const goOn = (): void => pausing.current.splice(0).forEach((done) => done());
+  const find = async (): Promise<void> => {
+    setVia(undefined);
+    let next: PhoneAddress | string | null;
+    // this computer alone opens the address: a phone needs a name, and the computer has to be online under it
+    if (!phoneCanReach(address)) next = await makePhoneAddress(call, { now, wait, open: () => open.current });
+    // a claimed name wins: it opens from anywhere, the local address only on the same network
+    else next = await phoneAddressOf(call);
+    if (!open.current) return;
+    setVia(next);
+    if (typeof next !== "string") void flow.start();
+  };
   useEffect(() => {
-    let open = true;
-    void phoneAddressOf(call).then((found) => {
-      if (!open) return;
-      // a claimed name wins: it opens from anywhere, the local address only on the same network
-      const next = found ?? (phoneCanReach(address) ? null : false);
-      setVia(next);
-      if (next === false) return;
-      void flow.start();
-    });
+    open.current = true;
+    void find();
     return () => {
-      open = false;
+      open.current = false;
+      goOn();
       void flow.close();
     };
   }, []);
   // the screen's one-second beat; the time itself always comes from `now`
-  const beat = useNow(via !== false);
-  useEffect(() => void flow.tick(), [beat]);
-  if (via === false)
-    return (
-      <Dialog
-        title="Add your iPhone"
-        testID="add-phone"
-        width={400}
-        onClose={onClose}
-        actions={[{ label: "Close", testID: "add-phone-close", onPress: onClose }]}
-      >
-        <Text testID="add-phone-local" style={s.line}>
-          This Space runs on this computer only, so a phone cannot reach it yet.
-        </Text>
-      </Dialog>
-    );
+  const beat = useNow(true);
+  useEffect(() => {
+    goOn();
+    void flow.tick();
+  }, [beat]);
   const link =
-    phase.kind === "code" ? scanLink(via ? via.url : address, phase.secret, via ? via.boxKey : undefined) : "";
+    phase.kind === "code" && typeof via !== "string"
+      ? scanLink(via ? via.url : address, phase.secret, via ? via.boxKey : undefined)
+      : "";
   return (
     <PhoneWindow
-      phase={phase}
+      phase={typeof via === "string" ? { kind: "failed", say: via } : phase}
       link={link}
       onType={(text) => void flow.type(text)}
-      onAgain={() => void flow.start()}
+      onAgain={() => void (typeof via === "string" ? find() : flow.start())}
       onClose={() => {
         onClose();
         if (phase.kind === "in") onDone?.();

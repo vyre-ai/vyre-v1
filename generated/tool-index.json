@@ -7143,7 +7143,7 @@
     {
       "deferred": false,
       "name": "network_phone_claim",
-      "summary": "Claim a name like alex.vyre.run once, so a phone reaches this computer there while it is on and online. The relay only passes sealed bytes",
+      "summary": "Claim a name like alex.vyre.run once, so a phone reaches this computer there while it is on and online. Without a name Vyre makes one. The relay only passes sealed bytes",
       "toolset": "engineer"
     },
     {
@@ -7467,7 +7467,7 @@
     {
       "deferred": false,
       "name": "open_tab",
-      "summary": "Open something beside the chat for the person and post a line. opened false: say press the name, never that you opened it",
+      "summary": "Open beside the chat. opened false: say press the name, not that you opened it. why: offer it",
       "toolset": "chats"
     },
     {

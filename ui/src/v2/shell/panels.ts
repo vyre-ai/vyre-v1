@@ -1,7 +1,6 @@
 // Markup for the shell's panels: the account menu, the need-you panel, search, and the history list. Pure functions; every value from data goes through esc().
 import { stillReading } from "../still-reading.ts";
 import { clockIn, dayWord, deviceZone } from "../../../../lib/zones.ts";
-import type { Older, OlderId } from "../older.ts";
 import { missedHtml } from "./missed.ts";
 import type { MissedState } from "./missed.ts";
 import { stoppedSaid } from "./stopped.ts";
@@ -155,12 +154,9 @@ export function historyHtml(items: Array<{ index: number; title: string; here: b
   return `<div class="sg-menu x7-hist" role="menu" aria-label="History" style="left:${Math.round(x)}px;top:${Math.round(y)}px;right:auto">${rows}</div>`;
 }
 
-/** Sections of the menu that still open on a page of the app as it was. */
-export const OLD_SECTIONS: Readonly<Record<string, OlderId>> = { calendar: "calendar" };
-
-/** The places of Vyre by name, in the order they are listed. One this person can not open here is left out. */
-export function placesHere(older?: Older): Array<{ kind: string; name: string; icon: string }> {
-  return SECTIONS.filter(([kind]) => !OLD_SECTIONS[kind] || typeof older?.(OLD_SECTIONS[kind]) === "function").map(([kind, icon, name]) => ({ kind, name, icon }));
+/** The places of Vyre by name, in the order they are listed. */
+export function placesHere(): Array<{ kind: string; name: string; icon: string }> {
+  return SECTIONS.map(([kind, icon, name]) => ({ kind, name, icon }));
 }
 const SECTIONS: ReadonlyArray<readonly [string, string, string]> = [
   ["chats", "compose", "Chats"], ["files", "folder", "Files"], ["mail", "envelope", "Mail"], ["calendar", "clock", "Calendar"], ["tasks", "check", "Tasks"],
@@ -168,9 +164,9 @@ const SECTIONS: ReadonlyArray<readonly [string, string, string]> = [
 ];
 
 /** The space-name nav menu: all sections by name, anchored to the button that opened it. */
-export function navHtml(x: number, y: number, older?: Older): string {
+export function navHtml(x: number, y: number): string {
   return `<div class="sg-menu x7-navm" role="menu" aria-label="Go to" style="left:${Math.round(x)}px;top:${Math.round(y)}px;right:auto">`
-    + placesHere(older).map((p) => `<button data-act="open-tool" data-k="${p.kind}" role="menuitem">${ic(p.icon)}<span>${p.name}</span></button>`
+    + placesHere().map((p) => `<button data-act="open-tool" data-k="${p.kind}" role="menuitem">${ic(p.icon)}<span>${p.name}</span></button>`
       + (p.kind === "files" ? `<button data-act="open-folder" role="menuitem">${ic("folder")}<span>Open a folder</span></button>` : "")).join("")
     + `</div>`;
 }

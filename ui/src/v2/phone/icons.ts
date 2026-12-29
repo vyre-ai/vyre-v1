@@ -32,5 +32,7 @@ export const I = {
   term: P('<rect x="3" y="4" width="14" height="12" rx="2.500"/><path d="M6.500 8.500l2.500 2-2.500 2M10.500 13h3"/>'),
   hand: P('<path d="M7 10V5a1.200 1.200 0 012.400 0v4M9.400 8.500V4a1.200 1.200 0 012.400 0v4.500M11.800 8.500V5.500a1.200 1.200 0 012.400 0V12c0 2.800-2 4.500-4.500 4.500S6 15 5 13l-1-2a1.200 1.200 0 012-1l1 1"/>'),
   stop: P('<rect x="5.500" y="5.500" width="9" height="9" rx="2"/>'),
+  file: '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>',
+  pen: '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>',
   search: P('<circle cx="9" cy="9" r="5"/><path d="M13 13l3.5 3.5"/>'),
 };

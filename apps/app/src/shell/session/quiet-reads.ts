@@ -39,7 +39,11 @@ export const QUIET_MS: Readonly<Record<string, number>> = {
 // writes the app makes by itself (where the person is, what they have seen): not an action to answer at once
 const HOUSEKEEPING: ReadonlySet<string> = new Set(["devices.touch", "notifications.mark_seen", "state.set", "state.layout.set", "threads.mark_read"]);
 
-export const isOwnAction = (cap: string): boolean => !HOUSEKEEPING.has(cap) && !isChatAction(cap) && !isTyping(cap);
+export const isOwnAction = (cap: string): boolean => !HOUSEKEEPING.has(cap) && !changesNothing(cap) && !isChatAction(cap) && !isTyping(cap);
+
+// A report that changes nothing anyone sees: the chat saying it is on screen (on opening, then every minute). Counted as the person's action it read every list again each time.
+const UNSEEN: ReadonlySet<string> = new Set(["sites.chat_viewing"]);
+export const changesNothing = (cap: string): boolean => UNSEEN.has(cap);
 
 // Keys sent to a terminal change what that terminal shows and nothing round the edges: every line typed asked for people, groups, agents and connections again (25 Dec: 169 questions for 12 lines).
 const TYPING: ReadonlySet<string> = new Set(["terminal.input", "terminal.interrupt", "terminal.resize"]);
@@ -47,7 +51,7 @@ export const isTyping = (cap: string): boolean => TYPING.has(cap);
 
 // Opening a chat and sending a message are the person's own actions, but nothing on Home waits for them. So the lists are not re-read at once, nor by the ticks that follow,
 // until their quiet time is up: the chat opens without the whole of Home being asked again (25 Dec: 136 questions for one typed word).
-const CHAT_ACTIONS: ReadonlySet<string> = new Set(["chat.post", "chat.start", "threads.main"]);
+const CHAT_ACTIONS: ReadonlySet<string> = new Set(["chat.post", "chat.start", "chat.to_assistant", "threads.main"]);
 const HELD: ReadonlySet<string> = new Set(LISTS);
 
 export const isChatAction = (cap: string): boolean => CHAT_ACTIONS.has(cap);

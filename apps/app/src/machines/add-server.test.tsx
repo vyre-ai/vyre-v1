@@ -15,8 +15,8 @@ import {
   phaseOf,
   runsLine,
   validNickname,
-} from "../places/settings/computers-model.ts";
-import type { ServerInfo } from "../places/settings/computers-model.ts";
+} from "../../../../ui/src/v2/settings/computers-model.ts";
+import type { ServerInfo } from "../../../../ui/src/v2/settings/computers-model.ts";
 
 const server = (o: Partial<ServerInfo> = {}): ServerInfo => ({
   serverId: "srv_home",
@@ -260,4 +260,9 @@ test("only no license or a lapsed one asks for it", () => {
 test("the license button opens Settings where the code is typed", () => {
   const src = readFileSync(new URL("./MachinesView.tsx", import.meta.url), "utf8");
   assert.ok(src.includes("/v2/settings?start=page%3Dgeneral,license"));
+});
+
+test("an address reported without http:// still gives a line the installer accepts", () => {
+  assert.match(joinCommand("home.example", "VYRE-AB12-CD34"), /--server https:\/\/home\.example'$/);
+  assert.match(joinCommand("http://10.0.0.5:4460", "VYRE-AB12-CD34"), /--server http:\/\/10\.0\.0\.5:4460'$/);
 });

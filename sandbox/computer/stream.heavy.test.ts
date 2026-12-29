@@ -18,6 +18,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createDockerApi, unixSocketHttp } from "../src/docker.ts";
 import type { ContainerConfig } from "../src/docker.ts";
+import { removeLeftovers, TEST_PID_LABEL } from "./leftovers.ts";
 
 const ON = process.env["VYRE_HEAVY_DOCKER"] === "1";
 const skip: string | false = ON
@@ -57,7 +58,7 @@ function config(): ContainerConfig {
     WorkingDir: "/home/agent",
     Cmd: [],
     Env: ["VYRE_COMPUTER_ID=cmt_hv", "VYRE_AGENT_ID=agt_hv", "VYRE_TAB_LIMIT=4"],
-    Labels: { "vyre.computer": "cmt_hv", "vyre.agent": "agt_hv" },
+    Labels: { "vyre.computer": "cmt_hv", "vyre.agent": "agt_hv", [TEST_PID_LABEL]: String(process.pid) },
     StopTimeout: 10,
     HostConfig: {
       Binds: [`${NAME}-profile:/home/agent/.profile-disk:rw`, `${filesRoot}:${FILES_GUEST}:rw`],
@@ -158,6 +159,7 @@ const p95 = (xs: number[]): number =>
 before(async () => {
   if (!ON) return;
   assert.equal(await api.ping(), true, "the Docker daemon answers");
+  await removeLeftovers(async (args) => (await runHost("docker", args, 60_000)).out);
   // the extension folder defaults to this repository's own (a run that names none is a run of this tree, not a failure of the setup)
   const ext = process.env["VYRE_CHROME_EXT_DIR"] ?? path.join(ROOT, "apps/chrome");
   assert.ok(

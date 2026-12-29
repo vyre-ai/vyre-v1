@@ -1269,6 +1269,21 @@ test("an upload with a remote id replaces that file in place; with ifRevision it
     check(cap, out);
 });
 
+test("a revision published to the web says so, and Drive is asked for it", async () => {
+  const h = ready();
+  h.on("GET", `${DRIVE}/files/f1/revisions`, {
+    body: { revisions: [{ id: "r1", published: false }, { id: "r2", published: true }] },
+  });
+  const revs = await driveRevisions(h.ctx, { ...act, fileId: "f1" });
+  assert.deepEqual(
+    revs.revisions.map((r) => r.published),
+    [undefined, true],
+  );
+  // Drive leaves out what is not named in fields
+  assert.match(new URL(h.requests[0]!.url).searchParams.get("fields") ?? "", /[(,]published[,)]/);
+  check("google.drive.list_revisions", revs);
+});
+
 test("revisions list who saved each one, and one revision downloads into a blob", async () => {
   const h = ready();
   h.on("GET", `${DRIVE}/files/f1/revisions`, {

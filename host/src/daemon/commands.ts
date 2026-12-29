@@ -6,6 +6,7 @@ import dns from "node:dns/promises";
 import type { Logger } from "../../../packages/contracts/src/ctx.ts";
 import type { Supervisor } from "../supervisor/index.ts";
 import type { HostDb } from "./sqlite.ts";
+import { makePhoneName } from "./phone-name.ts";
 
 export interface DnsRecord {
   type: string;
@@ -33,9 +34,12 @@ export interface NetworkPort {
 
 /** The phone address (<name>.vyre.run) over the relay link. `claim` brings the link up when it is not (a computer with no relay configured dials the public one for this). */
 export interface PhonePort {
-  claim(name: string, nickname: string): Promise<{ status: string; boxKey?: string }>;
+  /** `name` in the answer is the name the relay means: the one this computer holds already, for `has_name`. */
+  claim(name: string, nickname: string): Promise<{ status: string; boxKey?: string; name?: string }>;
   release(): Promise<{ status: string }>;
 }
+/** How many names of Vyre's own are tried for one ask. The relay lets a computer try ten a day. */
+const PHONE_TRIES = 5;
 /** What a person is told for each answer the relay gives to a claim. */
 const PHONE_SAY: Record<string, string> = {
   taken: "That name is taken. Try another.",
@@ -43,7 +47,7 @@ const PHONE_SAY: Record<string, string> = {
   invalid: "That name cannot be used. Use letters, digits and dashes.",
   has_name: "This computer already has a phone address. Release it first.",
   limited: "Too many tries today. Try again tomorrow.",
-  unavailable: "Could not reach the relay. Check the connection and try again.",
+  unavailable: "Could not get online. Check your connection and try again.",
 };
 
 export interface Resolver {
@@ -257,12 +261,29 @@ async function runNetwork(d: CommandDeps, kind: string, target: string): Promise
           t,
         );
       };
-      if (!name) {
-        set("failed", PHONE_SAY["invalid"] ?? null);
-        return;
-      }
       if (!d.phone) {
         set("failed", "Phone access is not available on this computer.");
+        return;
+      }
+      if (!name) {
+        // nobody chose a name: Vyre makes one, and another when somebody has it
+        let next = makePhoneName();
+        for (let tries = 0; tries < PHONE_TRIES; tries++) {
+          const r = await d.phone.claim(next, nickname);
+          if (r.status === "claimed") {
+            d.db.run("UPDATE network_phone SET name = ? WHERE id = 1", next);
+            set("claimed", null, r.boxKey);
+            return;
+          }
+          // the answer to an earlier claim was lost on its way: this computer has a name, and keeps it
+          if (r.status === "has_name" && r.name) next = r.name;
+          else if (r.status === "taken" || r.status === "reserved" || r.status === "invalid") next = makePhoneName();
+          else {
+            set("failed", PHONE_SAY[r.status] ?? PHONE_SAY["unavailable"] ?? null);
+            return;
+          }
+        }
+        set("failed", "Could not make an address for your phone. Try again.");
         return;
       }
       const r = await d.phone.claim(name, nickname);

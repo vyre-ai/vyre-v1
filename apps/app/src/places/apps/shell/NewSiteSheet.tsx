@@ -1,4 +1,5 @@
 // New site: one sheet, three ways in. A GitHub repo (and a Vault key when it is private), a folder or .zip from this computer (uploaded to Files first, under Deployments), or an agent that
+import { fileBody } from "../../../../../../ui/src/v2/file-body.ts";
 // builds it in a chat. A repo or an upload becomes a site Vyre builds and runs (sites.create with its source, then sites.deploy); the site page opens at once and its build log streams there.
 // It starts as Space only: an internal tool is the common case, and anyone in the Space can open it after signing in.
 import { createElement, useEffect, useRef, useState } from "react";
@@ -17,7 +18,6 @@ interface Picked {
   files: Array<{ path: string; file: Blob }>;
 }
 const SKIP = /(^|\/)(node_modules|\.git|\.next|\.venv|venv|__pycache__|\.DS_Store)(\/|$)/;
-const INLINE = 2 * 1024 * 1024;
 
 const nameFromRepo = (repo: string): string =>
   (
@@ -31,12 +31,6 @@ const nameFromRepo = (repo: string): string =>
     .replace(/[-_]+/g, " ")
     .replace(/^./, (c) => c.toUpperCase());
 
-const b64 = async (blob: Blob): Promise<string> => {
-  const bytes = new Uint8Array(await blob.arrayBuffer());
-  let out = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) out += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(out);
-};
 
 /** Put what was picked in Files, under Deployments/<name>: one file, or the whole folder with its subfolders. Returns the source the deploy reads. */
 export async function uploadPicked(
@@ -73,18 +67,13 @@ export async function uploadPicked(
     const dir = f.path.includes("/") ? f.path.slice(0, f.path.lastIndexOf("/")) : "";
     const name = f.path.slice(f.path.lastIndexOf("/") + 1);
     const folderId = await folderOf(dir);
-    let content: Record<string, unknown>;
-    if (f.file.size <= INLINE) content = { base64: await b64(f.file) };
-    else {
-      if (!d.putBlob)
-        throw new Error(`${f.path} is over 2 MB. Upload it as part of a .zip, or put the project on GitHub.`);
-      const slot = (await d.call("files.upload_url", {
-        size: f.file.size,
-        mime: f.file.type || "application/octet-stream",
-      })) as { blobId: string; url: string };
-      await d.putBlob(slot.url, new Uint8Array(await f.file.arrayBuffer()));
-      content = { blobId: slot.blobId };
-    }
+    const put = d.putBlob;
+    const content = await fileBody(
+      { slot: (input) => d.call("files.upload_url", input), put: put ? (url, bytes) => put.call(d, url, bytes) : undefined },
+      f.path,
+      new Uint8Array(await f.file.arrayBuffer()),
+      f.file.type || "application/octet-stream",
+    );
     const out = (await d.call("files.create", { folderId, name, content, idempotencyKey: actionKey() })) as {
       file: { fileId: string };
     };

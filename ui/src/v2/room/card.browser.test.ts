@@ -87,3 +87,27 @@ test("on the phone several requests show one at a time, with arrows and a count,
   assert.deepEqual(s.errors(), []);
   await s.close();
 });
+
+const worded = `
+import { createCards } from "./card.ts";
+const root = document.createElement("div");
+document.querySelector(".v2").replaceChildren(root);
+const ask = { k: "ask", id: "q1", by: "agt_a", question: "Which day?", what: "", yes: "", no: "", q: { mode: "single", other: true, options: [{ key: "a", label: "Monday" }] } };
+const cards = createCards(root, () => ({ now: () => 0, later: () => () => undefined, data: { get: async () => ({}), watch: () => () => undefined, act: async () => ({}) } }));
+window.draw = (boxed) => {
+  root.innerHTML = "<div class='at thr'><div data-askcard='q1'></div></div>";
+  cards.draw("th", [ask], "usr_me", {}, boxed);
+};
+`;
+
+test("on the phone a question the message box answers has no field of its own", async () => {
+  const s = await openSurface("room", { view: "room", id: "c:th_key", size: { width: 390, height: 800 } });
+  const { outputFiles } = await build({ stdin: { contents: worded, resolveDir: import.meta.dirname, loader: "js" }, bundle: true, write: false, format: "iife" });
+  await s.page.evaluate(outputFiles[0]!.text);
+  await s.page.evaluate(`draw("q1")`);
+  await s.waitFor("[data-askcard] .qopt");
+  assert.equal(await s.count("[data-askcard] input.qown"), 0, "the message box is where their own words go");
+  await s.page.evaluate(`draw(undefined)`);
+  assert.equal(await s.count("[data-askcard] input.qown"), 1, "where the box does not answer it, the card still takes words");
+  await s.close();
+});

@@ -1,10 +1,12 @@
 // The live picture of an agent's browser inside the page area (the same stream the Computer tab uses: computers.browser.stream).
-// The frames come from `ctx.data.stream`: the provider opens and authenticates the socket, reconnects it and keeps it alive. This file paints the frames on a canvas and, under control, sends the
+// The frames come from `ctx.data.stream`: the provider opens and authenticates the socket, reconnects it and keeps it alive. video.ts reads them; this file draws them on a canvas and, under control, sends the
 // person's presses, wheel and keys up. Wire format: host/src/routes/browser-stream.ts and images/space-browser/browserd/view.ts.
 // Ported from apps/app/src/places/chats/rightpane/BrowserLive.tsx (pointOf, keyMessages, the painter) without React.
 import type { StreamHandle, StreamHandlers, StreamState } from "../surface.ts";
 import { tabsIn } from "./tabs.ts";
 import type { RealTab, TabMove } from "./tabs.ts";
+import { createReader } from "./video.ts";
+import type { Picture, Reader } from "./video.ts";
 
 /** Where the page is, and whether there is one before and after it. */
 export interface PageAt {
@@ -97,8 +99,7 @@ export function createLiveView(deps: LiveDeps): LiveHandle {
   let seq = 0;
   let natural: { width: number; height: number } | null = null;
   let failed = false;
-  let waiting: ArrayBuffer | null = null;
-  let painting = false;
+  let reader: Reader | null = null;
   let unreadable = 0;
   let expected = false;
   let ready = false;
@@ -133,32 +134,21 @@ export function createLiveView(deps: LiveDeps): LiveHandle {
     all.forEach(send);
   };
 
-  const paint = async (): Promise<void> => {
-    painting = true;
-    try {
-      while (waiting && !gone) {
-        const jpeg = waiting;
-        waiting = null;
-        try {
-          const bmp = await createImageBitmap(new Blob([jpeg], { type: "image/jpeg" }));
-          if (gone) return void bmp.close();
-          if (canvas.width !== bmp.width || canvas.height !== bmp.height) {
-            canvas.width = bmp.width;
-            canvas.height = bmp.height;
-          }
-          canvas.getContext("2d")?.drawImage(bmp, 0, 0);
-          natural = { width: bmp.width, height: bmp.height };
-          bmp.close();
-        } catch {
-          // a frame that cannot be read is skipped and the last good one stays; a long run of them is said
-          if (++unreadable === 20) say("The picture cannot be read");
-          continue;
-        }
-        unreadable = 0;
-      }
-    } finally {
-      painting = false;
+  const draw = (p: Picture): void => {
+    const width = "displayWidth" in p ? p.displayWidth : p.width;
+    const height = "displayHeight" in p ? p.displayHeight : p.height;
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
     }
+    canvas.getContext("2d")?.drawImage(p, 0, 0);
+    natural = { width, height };
+    p.close();
+    unreadable = 0;
+  };
+  /** A frame that cannot be read is skipped and the last good one stays; a long run of them is said. */
+  const cannotRead = (): void => {
+    if (++unreadable === 20) say("The picture cannot be read");
   };
 
   const STATE_LINE: Partial<Record<StreamState, string>> = { reconnecting: "Reconnecting", unavailable: "Could not reach the browser. Press to try again." };
@@ -167,15 +157,15 @@ export function createLiveView(deps: LiveDeps): LiveHandle {
     failed = false;
     ready = false;
     say(null);
+    reader?.close();
+    const mine = createReader({ send: (m) => handle?.send(m), draw, unreadable: cannotRead });
+    reader = mine;
     handle = deps.stream(control, {
       frame(f) {
-        if (f instanceof ArrayBuffer) {
-          waiting = f;
-          if (!painting) void paint();
-          return;
-        }
+        if (f instanceof ArrayBuffer) return mine.take(f);
         const m = f as { t?: string; seq?: number; reason?: string; lost?: boolean; url?: string; back?: boolean; forward?: boolean; tabs?: unknown } | null;
-        if (!m) return;
+        // seq 0 is what the reader and the line's own pings send: nothing a person did, so a refusal of it is not theirs to read
+        if (!m || (m.t === "refused" && m.seq === 0)) return;
         if (m.t === "page") deps.page?.({ url: String(m.url ?? ""), back: m.back === true, forward: m.forward === true });
         if (m.t === "tabs") deps.tabs?.(tabsIn(m));
         if ((m.t === "ack" || m.t === "refused") && moves.delete(m.seq ?? -1) && moves.size === 0) deps.settled?.();
@@ -190,6 +180,7 @@ export function createLiveView(deps: LiveDeps): LiveHandle {
       state(st) {
         failed = st === "unavailable";
         ready = st === "open";
+        if (ready) mine.opened();
         if (ready && control) flush();
         else if (failed || st === "reconnecting") drop(); // typed into a line that broke: never sent later, when the page may be another
         say(STATE_LINE[st] ?? null);
@@ -264,6 +255,7 @@ export function createLiveView(deps: LiveDeps): LiveHandle {
     },
     dispose() {
       gone = true;
+      reader?.close();
       handle?.close();
       handle = null;
       el.removeEventListener("click", onPress);

@@ -12,6 +12,17 @@ interface Owed {
   words: string | null;
 }
 
+/** A command shown before the terminal has it on its screen. */
+interface Sent {
+  words: string;
+  /** How many lines of the screen had these words when it was sent. */
+  had: number;
+  /** A new screen came since; the Space said the terminal has it. */
+  changed: boolean;
+  arrived: boolean;
+}
+const PASSWORD_ASK = /(password|passphrase|passcode|\bpin|token|secret|code)[^\n]{0,40}[:?]\s*$/i;
+
 /** The line went away under the hands: the next letters stop at the terminal (handlers.ts), they are not meant for the page. */
 export function stopLetters(terminal: HTMLElement | null): void {
   if (!terminal) return;
@@ -31,6 +42,8 @@ export interface TermLine {
   cameBack(term: string, box: HTMLInputElement): boolean;
   /** What the terminal says about its prompt; undefined when it can not say, and then the last word holds. */
   prompt(term: string, hidden: boolean | undefined): void;
+  /** The terminal in front has these lines now: a command they show is no longer drawn by us. */
+  screen(term: string, lines: string[]): void;
   /** Before the panel is painted again: remember what stands in its line. */
   keep(box: HTMLInputElement | null): void;
   /** After it was painted: put it back. */
@@ -65,7 +78,26 @@ export function createLine(h: {
   const last = new Map<string, Promise<Way>>();
   /** The terminals that have the first part of a command. */
   const part = new Set<string>();
+  const sent = new Map<string, Sent>();
+  const shown = new Map<string, string[]>();
   let count = 0;
+
+  const having = (term: string, words: string): number => (shown.get(term) ?? []).filter((l) => l.includes(words.trim())).length;
+  const unshow = (term: string): void => {
+    sent.delete(term);
+    h.ui.echo.delete(term);
+  };
+  /** Over when the screen has the command: one more line with it, or a new screen and the Space's word that it arrived. */
+  const check = (term: string): void => {
+    const s = sent.get(term);
+    if (s && (having(term, s.words) > s.had || (s.changed && s.arrived))) unshow(term);
+  };
+  /** A far terminal answers a moment later, so the command shows at once. Never what may be a password: not at a hidden prompt, not under a line that asks for one, not behind a command the screen does not have yet (it may be the one that asks). */
+  const show = (term: string, words: string): void => {
+    if (!words.trim() || sent.has(term) || last.has(term) || PASSWORD_ASK.test(shown.get(term)?.at(-1) ?? "")) return;
+    sent.set(term, { words, had: having(term, words), changed: false, arrived: false });
+    h.ui.echo.set(term, words);
+  };
 
   const mine = (term: string): HTMLInputElement | null => {
     const b = h.box();
@@ -125,6 +157,7 @@ export function createLine(h: {
   const go = (term: string, box: HTMLInputElement, end: string): void => {
     const secret = dots.has(term);
     const line = box.value;
+    const whole = !part.has(term);
     if (end === "\r") part.delete(term);
     else part.add(term);
     if (!line) return bare(term, end);
@@ -136,9 +169,19 @@ export function createLine(h: {
     tell(term);
     offer(term);
     mask();
+    if (end === "\r" && !secret && !asks.has(term) && whole) show(term, line);
     follow(term, async (was): Promise<Way> => {
-      if (was === "refused") return was;
+      if (was === "refused") {
+        unshow(term);
+        return was;
+      }
       const ok = was === "ok" && (await h.send(term, line, end));
+      const s = sent.get(term);
+      if (s && s.words === line) {
+        if (ok) s.arrived = true;
+        else unshow(term);
+        check(term);
+      }
       if (over.get(term) === at) over.delete(term);
       const rest = (owed.get(term) ?? []).filter((o) => !ok || o.at > at);
       if (!ok) rest.push({ at, words: secret || asks.has(term) ? null : line });
@@ -147,6 +190,7 @@ export function createLine(h: {
       offer(term);
       return ok ? "ok" : "lost";
     });
+    if (sent.has(term)) h.paint(); // after follow: it has read whether control is still on its way
   };
   const interrupt = (term: string, box: HTMLInputElement): void => {
     // a lost command that was put in the line is thrown away with it; the next one comes
@@ -154,6 +198,7 @@ export function createLine(h: {
     if (list?.length && box.value !== "" && box.value === handed.get(term)) list.shift();
     box.value = "";
     part.delete(term);
+    unshow(term);
     tell(term);
     offer(term);
     mask();
@@ -168,10 +213,19 @@ export function createLine(h: {
     mask,
     prompt(term, hidden) {
       if (hidden === undefined || hidden === asks.has(term)) return;
-      if (hidden) asks.add(term);
-      else asks.delete(term);
+      if (hidden) {
+        asks.add(term);
+        unshow(term);
+      } else asks.delete(term);
       offer(term);
       mask();
+    },
+    screen(term, lines) {
+      const before = shown.get(term);
+      shown.set(term, lines);
+      const s = sent.get(term);
+      if (s && before?.join("\n") !== lines.join("\n")) s.changed = true;
+      check(term);
     },
     keep(box) {
       const term = box?.dataset["term"];
@@ -186,13 +240,14 @@ export function createLine(h: {
     clear(term) {
       if (term === null) return;
       part.delete(term);
+      unshow(term);
       owed.delete(term);
       over.delete(term);
       tell(term);
       offer(term);
     },
     reset() {
-      for (const m of [drafts, asks, dots, part, owed, handed, over, h.ui.unsent]) m.clear();
+      for (const m of [drafts, asks, dots, part, owed, handed, over, sent, shown, h.ui.unsent, h.ui.echo]) m.clear();
     },
   };
 }

@@ -92,6 +92,8 @@ export { nodeCliLauncher, nodeCliReport } from "./node-cli.ts";
 export const hostSeams = { setEngineHost };
 /** The warm pool the Machines page can empty (host/src/daemon/machine-fix.ts). */
 export { openerOf } from "./projections.ts";
+// the host clears the sign-in files a crash left behind (host/src/seams/signin-left.ts)
+export { leftSignins } from "./left-signins.ts";
 // the host binds how a person's sessions on this server stop when they turn subscription sharing off (host/src/daemon/module-ports.ts)
 export { bindSandboxStopper } from "./handlers/extra/config.ts";
 

@@ -30,7 +30,9 @@ const RELEASES = "https://github.com/vyre-ai/vyre-v1/releases/latest/download";
  * passes the join code in the environment, not in an argument. The code works once for ten minutes. On Linux the install needs root, so it runs under sudo; on a Mac it must not.
  */
 export function joinCommand(address: string, code: string): string {
-  return `VYRE_JOIN=${code} sh -c 'if [ "$(uname)" = Darwin ]; then s=install-mac.sh; r=; else s=install.sh; r=sudo; fi; curl -fsSL ${RELEASES}/$s | $r env VYRE_JOIN="$VYRE_JOIN" sh -s -- --role compute --server ${address}'`;
+  // the installer wants http:// or https://, a server may report a bare host; "<this address>" is the stand-in shown before one is known
+  const server = /^(https?:\/\/|<)/i.test(address) ? address : `https://${address}`;
+  return `VYRE_JOIN=${code} sh -c 'if [ "$(uname)" = Darwin ]; then s=install-mac.sh; r=; else s=install.sh; r=sudo; fi; curl -fsSL ${RELEASES}/$s | $r env VYRE_JOIN="$VYRE_JOIN" sh -s -- --role compute --server ${server}'`;
 }
 
 /**
@@ -105,7 +107,7 @@ export const WIN_SANDBOX = {
 } as const;
 
 export function runsLine(h: Pick<HostInfo, "runs" | "canRun" | "reason">): string {
-  if (h.runs > 0) return h.runs === 1 ? "1 agent computer" : `${h.runs} agent computers`;
+  if (h.runs > 0) return `${h.runs} agent computer${h.runs === 1 ? "" : "s"}`;
   return h.canRun ? "" : (h.reason ?? "");
 }
 

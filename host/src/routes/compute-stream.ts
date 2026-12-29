@@ -36,6 +36,7 @@ import type { Duplex } from "node:stream";
 import { makeError } from "./errors.ts";
 import { acceptPeer as accept } from "../ws.ts";
 import type { Peer } from "../ws.ts";
+import { messageObject } from "../socket-fault.ts";
 import { sourceOfReq } from "../daemon/preauth.ts";
 import { clientOf } from "../daemon/proxy-trust.ts";
 import type { PortRequest, PortSink } from "../seams/port-fetch.ts";
@@ -399,12 +400,7 @@ export function createComputeStream(deps: ComputeStreamDeps): ComputeStream {
       peer.onMessage((data, binary) => {
         conn.lastSeen = now();
         if (conn.device && !binary && !hello) {
-          let h: { t?: unknown; engines?: unknown; name?: unknown } = {};
-          try {
-            h = JSON.parse(data.toString("utf8")) as typeof h;
-          } catch {
-            /* not a hello */
-          }
+          const h: { t?: unknown; engines?: unknown; name?: unknown } = messageObject(data) ?? {};
           if (h.t === "hello") {
             hello = true;
             conn.device.engines = Array.isArray(h.engines)
@@ -422,7 +418,7 @@ export function createComputeStream(deps: ComputeStreamDeps): ComputeStream {
           if (v && v.nodeId === conn.nodeId && conn.views.has(id)) v.frame(data.subarray(1 + n));
           return;
         }
-        let m: {
+        const m: {
           t?: unknown;
           view?: unknown;
           at?: unknown;
@@ -433,12 +429,8 @@ export function createComputeStream(deps: ComputeStreamDeps): ComputeStream {
           err?: unknown;
           code?: unknown;
           signal?: unknown;
-        };
-        try {
-          m = JSON.parse(data.toString("utf8")) as typeof m;
-        } catch {
-          return;
-        }
+        } | null = messageObject(data);
+        if (!m) return;
         if (m.t === "hb") return;
         if (m.t === "pong") {
           const at = (m as { at?: unknown }).at;
@@ -723,12 +715,8 @@ export function createComputeStream(deps: ComputeStreamDeps): ComputeStream {
       viewer.onMessage((data, binary) => {
         if (binary || !views.has(view.id)) return;
         const text = data.toString("utf8");
-        let m: { t?: unknown; seq?: unknown };
-        try {
-          m = JSON.parse(text) as typeof m;
-        } catch {
-          return;
-        }
+        const m: { t?: unknown; seq?: unknown } | null = messageObject(text);
+        if (!m) return;
         const seq = typeof m.seq === "number" ? m.seq : 0;
         if (m.t === "ping") {
           viewer.send(JSON.stringify({ t: "pong", seq }));

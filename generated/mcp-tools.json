@@ -49659,7 +49659,7 @@
       "blocks": [],
       "cap": "network.phone_claim",
       "deferred": false,
-      "description": "Claim a name like alex.vyre.run once, so a phone reaches this computer there while it is on and online. The relay only passes sealed bytes",
+      "description": "Claim a name like alex.vyre.run once, so a phone reaches this computer there while it is on and online. Without a name Vyre makes one. The relay only passes sealed bytes",
       "effects": "write",
       "inputSchema": {
         "properties": {
@@ -49677,9 +49677,6 @@
             "type": "string"
           }
         },
-        "required": [
-          "name"
-        ],
         "type": "object"
       },
       "name": "network_phone_claim",
@@ -51751,7 +51748,7 @@
       ],
       "cap": "chat.open_tab",
       "deferred": false,
-      "description": "Open something beside the chat for the person and post a line. opened false: say press the name, never that you opened it",
+      "description": "Open beside the chat. opened false: say press the name, not that you opened it. why: offer it",
       "effects": "write",
       "inputSchema": {
         "properties": {
@@ -51772,6 +51769,9 @@
             "type": "string"
           },
           "title": {
+            "type": "string"
+          },
+          "why": {
             "type": "string"
           }
         },

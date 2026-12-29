@@ -115,7 +115,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): TakesFiles {
     // measured where the person saw it, before anything is scrolled or changed
     const before = measure(el, body);
     now.draw(!v.at, v.who.scope ? new Set((v.posts ?? []).flatMap((p) => [p.by.id, ...p.latest.map((x) => x.by.id)])) : null);
-    rail.draw(!home);
+    rail.draw(!home, !!(v.who.scope ? known.feeds.get("")?.posts : v.posts)?.length);
     patch(body, render(v));
     files.fill();
     if (held) body.querySelector<HTMLElement>(held)?.focus({ preventScroll: true });

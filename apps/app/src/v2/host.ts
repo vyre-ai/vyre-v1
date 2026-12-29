@@ -69,6 +69,9 @@ export interface HostController {
   unmountError(): string | null;
 }
 
+/** How long Home has been up before the chat page's code is fetched ahead. */
+export const AHEAD_MS = 1500;
+
 export function createSurfaceHost(deps: HostDeps, first: HostInput): HostController {
   const pickFile = deps.pickFile ?? createPickFile();
   const copy = createCopy();
@@ -82,6 +85,9 @@ export function createSurfaceHost(deps: HostDeps, first: HostInput): HostControl
   let leftover: string | null = null;
   /** Ends the load that is under way: what it brings later is never mounted. */
   let stopLoading = (): void => undefined;
+
+  /** Calls off the fetch ahead when the window goes first. */
+  let stopAhead = (): void => undefined;
 
   const set = (s: HostState, error: string | null = null): void => {
     state = s;
@@ -133,6 +139,7 @@ export function createSurfaceHost(deps: HostDeps, first: HostInput): HostControl
 
   const takeDown = (): void => {
     stopLoading();
+    stopAhead();
     const s = surface;
     surface = null;
     provider = null;
@@ -160,6 +167,8 @@ export function createSurfaceHost(deps: HostDeps, first: HostInput): HostControl
         try {
           surface = resolved.module.mount(target, ctxOf(resolved));
           set("mounted");
+          // from Home the next thing is most often a chat: its code is here before it is asked for. A miss costs nothing, opening it asks again.
+          if (name === "shell" && deps.registry.has("room")) stopAhead = input.clock.later(AHEAD_MS, () => void deps.registry.resolve("room").then(undefined, () => undefined));
         } catch (e) {
           set("failed", e instanceof Error ? e.message : String(e));
         }

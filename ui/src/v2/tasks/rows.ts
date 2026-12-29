@@ -4,7 +4,7 @@ import type { Ask } from "../shell/types.ts";
 import type { Row } from "./queries.ts";
 
 const WORK: Record<string, string> = { todo: "Not started", doing: "In progress", in_review: "Being checked", awaiting_approval: "Waiting for a yes", done: "Finished", canceled: "Canceled" };
-const ASKS: Record<string, string> = { approve: "Needs a yes", review: "Needs a check", answer: "Has a question", unblock: "Is stuck", signature: "Needs a signature" };
+const ASKS: Record<string, string> = { approve: "Needs a yes", review: "Needs a check", answer: "Has a question", unblock: "Is stuck and needs help", signature: "Needs a signature" };
 
 export const closed = (r: Row): boolean => r.state === "done" || r.state === "canceled";
 export const stateWord = (r: Row): string => (closed(r) ? WORK[r.state] : (ASKS[r.kind] ?? (r.blocked ? "Waiting for other work" : WORK[r.state]))) ?? "";

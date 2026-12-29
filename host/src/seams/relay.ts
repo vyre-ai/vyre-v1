@@ -23,7 +23,9 @@ import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { PROOF_HEADER, proofFor } from "./visitor-proof.ts";
-import { FORWARD_HEADERS } from "../daemon/proxy-trust.ts";
+import { FORWARD_HEADERS, isLoopbackIp } from "../daemon/proxy-trust.ts";
+import { realClock } from "../../../kernel/src/clock/index.ts";
+import type { Clock } from "../../../kernel/src/clock/index.ts";
 import { ed25519Pair, ed25519Sign, x25519Pair, x25519Public, x25519Shared } from "../../../kernel/src/seal/index.ts";
 
 const subtle = globalThis.crypto.subtle;
@@ -543,6 +545,10 @@ function cleanHeaders(h: unknown): Record<string, string> {
   return out;
 }
 
+/** The device's address as the relay saw it, or nothing. Never this computer's own: the relay does not get to say a stranger sits at it. */
+const relayedIp = (ip: unknown): string | null =>
+  typeof ip === "string" && /^[0-9A-Fa-f:.]{2,45}$/.test(ip) && !isLoopbackIp(ip) ? ip : null;
+
 /** Bytes of a response body in one control-socket message; base64 of this stays under the relay's frame limit. */
 const PUBLIC_CHUNK = 384 * 1024;
 const PUBLIC_MS = 30_000;
@@ -774,8 +780,8 @@ function serveHook(
   const headers: Record<string, string> = { "x-vyre-via": "relay", "content-length": String(body.length) };
   // the visitor's address as the relay saw it (cf-connecting-ip), as the one forwarded entry: the daemon's per-source limits then count each visitor, not the whole relay as 127.0.0.1, so one
   // stranger's wrong guesses cannot block every hook of the Space. sourceOf trusts the last forwarded entry only on a loopback connection, which this one is.
-  if (typeof (m as { ip?: unknown }).ip === "string" && /^[0-9A-Fa-f:.]{2,45}$/.test((m as { ip: string }).ip))
-    headers["x-forwarded-for"] = (m as { ip: string }).ip;
+  const from = relayedIp(m.ip);
+  if (from) headers["x-forwarded-for"] = from;
   const type = given["content-type"];
   if (typeof type === "string" && type.length <= 200) headers["content-type"] = type;
   const key = given["idempotency-key"];
@@ -853,7 +859,7 @@ const refuseInvite = (s: Stream, ch: Channel): void => {
 };
 
 /** Exported for the test that drives it with a stand-in channel. */
-export function serveStream(s: Stream, ch: Channel, localPort: number, scope: InviteScope | null = null): void {
+export function serveStream(s: Stream, ch: Channel, localPort: number, scope: InviteScope | null = null, ip: string | null = null): void {
   const path0 =
     typeof s.head["ws"] === "string" ? s.head["ws"] : typeof s.head["path"] === "string" ? s.head["path"] : "";
   if (!path0.startsWith("/") || path0.startsWith("//") || path0.length > 4096) {
@@ -861,6 +867,7 @@ export function serveStream(s: Stream, ch: Channel, localPort: number, scope: In
     return;
   }
   const headers = cleanHeaders(s.head["headers"]);
+  if (ip) headers["x-forwarded-for"] = ip; // what the relay saw, never what the device wrote
   if (scope) {
     // signed out by construction: whatever the device sends, no session crosses an invite channel
     delete headers["authorization"];
@@ -1004,6 +1011,9 @@ export interface RelayBoxOptions {
   onState: (s: { state: RelayState; rttMs?: number; at: number }) => void;
   log?: (m: string) => void;
   pingMs?: number;
+  /** Tests: the clock a sleep of the computer is seen by, and how often it is looked at. */
+  clock?: Clock;
+  lookMs?: number;
   /** Tests: the WebSocket class the links use (default: the platform's). */
   WebSocket?: typeof WebSocket;
   /** The code hashes of the invites open right now, newest first. A device hello under one of their keys opens an invite channel (inviteKeyOf, inviteScopeOk). */
@@ -1049,6 +1059,9 @@ const HOST_WAIT_MS = 15_000;
 /** The relay forgets a watch after ten minutes; renew well inside that. */
 const WATCH_RENEW_MS = 4 * 60_000;
 
+/** The clock is looked at this often; one that jumped by several looks means the computer slept. */
+const LOOK_MS = 5000,
+  WAKE_ANSWER_MS = 3000;
 const BACKOFF_MIN = 1000,
   BACKOFF_MAX = 5 * 60_000,
   DIAL_MS = 30_000;
@@ -1065,8 +1078,12 @@ export function startRelayBox(o: RelayBoxOptions): RelayBox {
   let backoff = BACKOFF_MIN;
   let ticket = "";
   let connected = false;
+  const clock = o.clock ?? realClock;
   let lastPingAt = 0,
+    lastPongAt = 0,
     rtt: number | undefined;
+  /** ends the control link of this moment, without waiting for its other end to agree */
+  let drop: ((reason: string) => void) | null = null;
   const data = new Map<string, WebSocket>();
   /** phone-address asks waiting for the relay's answer, by op */
   const asking = new Map<string, Array<(r: HostReply) => void>>();
@@ -1131,15 +1148,17 @@ export function startRelayBox(o: RelayBoxOptions): RelayBox {
       retry = setTimeout(connect, backoff);
       backoff = Math.min(backoff * 2, BACKOFF_MAX);
     };
+    drop = (reason) => gone(4000, reason);
     ws.onmessage = (e: MessageEvent) => {
       if (typeof e.data !== "string") return;
       if (e.data === "pong") {
         missed = 0;
-        rtt = Date.now() - lastPingAt;
+        lastPongAt = clock.now();
+        rtt = lastPongAt - lastPingAt;
         state("healthy");
         return;
       }
-      let m: { t?: string; n?: string; ticket?: string; waiting?: unknown; c?: string };
+      let m: { t?: string; n?: string; ticket?: string; waiting?: unknown; c?: string; ip?: unknown; ips?: Record<string, unknown> | null };
       try {
         m = JSON.parse(e.data) as typeof m;
       } catch {
@@ -1179,7 +1198,7 @@ export function startRelayBox(o: RelayBoxOptions): RelayBox {
             }
             return;
           }
-          lastPingAt = Date.now();
+          lastPingAt = clock.now();
           try {
             ws.send("ping");
           } catch {
@@ -1187,13 +1206,13 @@ export function startRelayBox(o: RelayBoxOptions): RelayBox {
           }
         }, pingMs);
         pinger.unref?.();
-        lastPingAt = Date.now();
+        lastPingAt = clock.now();
         try {
           ws.send("ping");
         } catch {
           /* closing */
         }
-        for (const c of Array.isArray(m.waiting) ? m.waiting : []) openData(String(c));
+        for (const c of Array.isArray(m.waiting) ? m.waiting : []) openData(String(c), m.ips?.[String(c)]);
         sendWatch();
       } else if (m.t === "signin.ask") {
         const a = m as unknown as { loc?: unknown; s?: unknown };
@@ -1222,7 +1241,7 @@ export function startRelayBox(o: RelayBoxOptions): RelayBox {
             ...(typeof r.slug === "string" ? { slug: r.slug } : {}),
           });
       } else if (m.t === "p.req" || m.t === "p.body") onPublic(ws, m as unknown as Record<string, unknown>);
-      else if (m.t === "open") openData(String(m.c));
+      else if (m.t === "open") openData(String(m.c), m.ip);
       else if (m.t === "close") {
         data.get(String(m.c))?.close(1000);
         data.delete(String(m.c));
@@ -1230,6 +1249,37 @@ export function startRelayBox(o: RelayBoxOptions): RelayBox {
     };
     ws.onclose = (e: CloseEvent) => gone(e.code, e.reason);
     ws.onerror = () => gone(1006, "could not reach the relay");
+  }
+
+  // A computer that slept wakes with a link that is dead and does not know it: the pings would find out after a minute, and a wait that had grown to minutes would go on. A phone is told "asleep" until the
+  // link is back, so a clock that jumped asks at once and dials anew.
+  const lookMs = o.lookMs ?? LOOK_MS;
+  let lookedAt = clock.now();
+  const looker = clock.setEvery(lookMs, () => {
+    const slept = clock.now() - lookedAt > lookMs * 4;
+    lookedAt = clock.now();
+    if (slept && !stopped && keys) woke();
+  });
+  looker.unref?.();
+  function woke(): void {
+    backoff = BACKOFF_MIN;
+    if (!control) {
+      if (retry) clearTimeout(retry);
+      connect();
+      return;
+    }
+    if (!connected) return drop?.("the computer slept");
+    const ws = control;
+    const asked = clock.now();
+    lastPingAt = asked;
+    try {
+      ws.send("ping");
+    } catch (err) {
+      return drop?.(`the link broke in the sleep: ${(err as Error).message}`);
+    }
+    clock.setTimer(WAKE_ANSWER_MS, () => {
+      if (ws === control && lastPongAt < asked) drop?.("no answer after a sleep");
+    }).unref?.();
   }
 
   function onPublic(ws: WebSocket, m: Record<string, unknown>): void {
@@ -1275,7 +1325,7 @@ export function startRelayBox(o: RelayBoxOptions): RelayBox {
     return null;
   }
 
-  function openData(c: string): void {
+  function openData(c: string, seen: unknown): void {
     if (stopped || !keys || data.has(c) || !/^[A-Za-z0-9_-]{1,64}$/.test(c)) return;
     const k = keys;
     const ws = new WS(`${base}/v1/box?route=${route}&c=${encodeURIComponent(c)}&t=${encodeURIComponent(ticket)}`);
@@ -1338,7 +1388,7 @@ export function startRelayBox(o: RelayBoxOptions): RelayBox {
             return;
           }
           const sc = scope;
-          channel = new Channel(transport, hs.send!, hs.recv!, (s, ch) => serveStream(s, ch, o.localPort(), sc));
+          channel = new Channel(transport, hs.send!, hs.recv!, (s, ch) => serveStream(s, ch, o.localPort(), sc, relayedIp(seen)));
         })
         .catch(() => {});
     };
@@ -1456,6 +1506,7 @@ export function startRelayBox(o: RelayBoxOptions): RelayBox {
     },
     stop() {
       stopped = true;
+      looker.cancel();
       if (watchTimer) clearInterval(watchTimer);
       if (retry) clearTimeout(retry);
       if (pinger) clearInterval(pinger);

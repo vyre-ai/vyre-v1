@@ -8,6 +8,7 @@ import type { Everyone, Person, Sheet } from "./model.ts";
 import { projectsLine } from "./projects.ts";
 import type { Free } from "./projects.ts";
 import type { Chat, Line, Model } from "./queries.ts";
+import { box, looksHtml, nameHtml } from "./self.ts";
 import { ago } from "./when.ts";
 import { workHtml } from "./work.ts";
 import type { Work } from "./work.ts";
@@ -22,7 +23,7 @@ export interface Look {
   /** the Remove question is open */
   asking: boolean;
   /** a role, team or rule box, or the list of models or projects, is open */
-  editing: "" | "role" | "team" | "rule" | "model" | "project";
+  editing: "" | "name" | "role" | "team" | "rule" | "model" | "project" | "colour" | "voice";
   /** the models to pick from: none while they are read, "failed" when they could not be */
   models?: Model[] | "failed" | null;
   /** the projects to add it to */
@@ -85,9 +86,6 @@ const two = (lines: readonly Line[], name: string, manage: boolean): string => {
   return `<div class="may"><div><p class="bt">Does by itself</p>${alone.map((x) => move(x, name, manage)).join("") || "<em>Nothing yet</em>"}</div><div><p class="bt">Asks you first</p>${ask.map((x) => move(x, name, manage)).join("") || "<em>Nothing. It does all of this alone</em>"}</div></div>`;
 };
 
-const box = (kind: "role" | "team" | "rule", value: string, label: string, teams: readonly string[]): string =>
-  `<form class="ed1" data-k="${kind}"><input class="nm3" name="v" value="${esc(value)}" aria-label="${esc(label)}" placeholder="${esc(label)}" autocomplete="off" maxlength="200"${kind === "team" ? ' list="team-teams"' : ""}>${kind === "team" ? `<datalist id="team-teams">${teams.map((t) => `<option value="${esc(t)}"></option>`).join("")}</datalist>` : ""}<div class="acts"><button class="b1" type="submit">Save</button><button class="b2" type="button" data-a="cancel">Cancel</button></div></form>`;
-
 const option = (id: string, label: string, on: boolean): string => `<button data-a="model" data-id="${esc(id)}" aria-pressed="${on}">${esc(label)}</button>`;
 
 /** What each model is called in a list. Two that still read the same (a model and a dated copy of it) are told apart by their ids. */
@@ -139,7 +137,7 @@ function about(sheet: Sheet, everyone: Everyone, l: Look): string {
   const rule = l.editing === "rule" ? box("rule", "", `A rule for ${w.name}, in your own words`, []) : `<p><button class="lk sm" data-a="edit" data-k="rule">Add a rule</button></p>`;
   const made = owner ? `<p>${owner.id === l.me ? "You" : `<button class="lk0" data-a="person" data-id="${esc(owner.id)}">${esc(owner.name)}</button>`} made <bdi>${esc(w.name)}</bdi>.</p>` : "";
   const taught = l.manage ? `<div class="blk"><p class="bt">What you taught <bdi>${esc(w.name)}</bdi></p>${rules || `<p class="bd">Nothing yet.</p>`}${rule}</div>` : "";
-  return `${role}${two(sheet.lines, w.name, l.manage)}<div class="ln">${team}${projects}${model}${computer}${access}${mine ? "" : made}${mine && owner ? made : ""}</div>${taught}${skills}${end(sheet, l)}`;
+  return `${role}${two(sheet.lines, w.name, l.manage)}<div class="ln">${team}${projects}${model}${looksHtml(w, l)}${computer}${access}${mine ? "" : made}${mine && owner ? made : ""}</div>${taught}${skills}${end(sheet, l)}`;
 }
 
 function end(sheet: Sheet, l: Look): string {
@@ -166,7 +164,7 @@ export function agentHtml(sheet: Sheet, everyone: Everyone, l: Look): string {
   const state = paused ? (w.pausedReason ? `Paused: ${w.pausedReason}` : "Paused") : need ? "Waiting for you" : statusWord(w);
   const tabs = (["threads", "work", "about"] as const).map((t) => `<button role="tab" aria-selected="${l.tab === t}" class="${l.tab === t ? "on2" : ""}" data-a="tab" data-k="${t}">${{ threads: "Threads", work: "Work", about: "About" }[t]}</button>`).join("");
   const talk = l.tab === "threads" && !sheet.chats.length ? "" : `<button class="b1" data-a="talk">Talk</button><button class="lk sm hu" data-a="huddle">Huddle</button>`;
-  return `<div class="on"><aside><span class="big">${bigFace(w.face, 176, stateOf(w.status))}</span><span class="nmp" dir="auto" title="${esc(w.name)}">${esc(w.name)}</span>${shorter(sheet, everyone, l)}<span class="st${need ? " am" : ""}">${esc(state)}</span>${talk}</aside><div class="pg"><nav class="tabs" role="tablist">${tabs}</nav>${l.tab === "threads" ? threads(sheet, everyone, l) : l.tab === "work" ? workHtml(w.name, l.work, l.now) : about(sheet, everyone, l)}</div></div>`;
+  return `<div class="on"><aside><span class="big">${bigFace(w.face, 176, stateOf(w.status))}</span>${nameHtml(w, l)}${shorter(sheet, everyone, l)}<span class="st${need ? " am" : ""}">${esc(state)}</span>${talk}</aside><div class="pg"><nav class="tabs" role="tablist">${tabs}</nav>${l.tab === "threads" ? threads(sheet, everyone, l) : l.tab === "work" ? workHtml(w.name, l.work, l.now) : about(sheet, everyone, l)}</div></div>`;
 }
 
 function standing(p: Person, everyone: Everyone, asking: boolean): string {

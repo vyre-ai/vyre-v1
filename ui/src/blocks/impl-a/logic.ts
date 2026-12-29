@@ -264,7 +264,7 @@ export function togglePick(mode: QuestionMode, picked: readonly string[], key: s
 /** The answer as one line, for a block that has been answered. */
 export function answerLine(options: readonly { key: string; label: string }[], answer: unknown): string {
   const label = (key: unknown): string => options.find((o) => o.key === key)?.label ?? String(key);
-  if (typeof answer === "string") return answer;
+  if (typeof answer === "string") return label(answer);
   // the stored shape: a list of keys, typed text as { other }
   if (Array.isArray(answer))
     return answer

@@ -134,7 +134,10 @@ export async function certificateRenew(ctx: NetworkCtx, input: { host: string })
 }
 
 export async function serverJoinCode(ctx: NetworkCtx, input: In) {
-  return makeJoinCode(ctx, "space", typeof input["nickname"] === "string" ? input["nickname"] : undefined);
+  const made = makeJoinCode(ctx, "space", typeof input["nickname"] === "string" ? input["nickname"] : undefined);
+  // the line a person pastes on the new computer names where to reach this Space
+  const address = readConfig(ctx)?.address;
+  return { ...made, ...(address ? { address } : {}) };
 }
 export async function myComputerCode(ctx: NetworkCtx, input: In) {
   const made = makeJoinCode(ctx, "personal", typeof input["nickname"] === "string" ? input["nickname"] : undefined);
@@ -190,13 +193,18 @@ export async function phone(ctx: NetworkCtx, _input: In) {
   return phoneOf(ctx);
 }
 
-/** Claim <name>.vyre.run for this computer. The host does it over its relay link and writes the outcome to network_phone; the phone read shows "claiming" until it has. */
-export async function phoneClaim(ctx: NetworkCtx, input: { name: string; nickname?: string }) {
-  const name = String(input.name ?? "")
-    .trim()
-    .toLowerCase()
-    .replace(/\.vyre\.run$/, "");
-  if (!PHONE_NAME.test(name) || PHONE_INFRA.has(name)) {
+/** Claim <name>.vyre.run for this computer; without a name Vyre makes one, and a computer that has one keeps it. The host does it over its relay link and writes the outcome to network_phone; the phone read shows "claiming" until it has. */
+export async function phoneClaim(ctx: NetworkCtx, input: { name?: string; nickname?: string }) {
+  const held = phoneOf(ctx);
+  const own = input.name === undefined;
+  const kept = held.state === "claimed" ? held : null;
+  const name = own
+    ? (kept?.name ?? "")
+    : String(input.name)
+        .trim()
+        .toLowerCase()
+        .replace(/\.vyre\.run$/, "");
+  if (!own && (!PHONE_NAME.test(name) || PHONE_INFRA.has(name))) {
     return failWith(
       ctx.trace.traceId,
       "validation.bad_input",
@@ -204,7 +212,6 @@ export async function phoneClaim(ctx: NetworkCtx, input: { name: string; nicknam
       { field: "name" },
     );
   }
-  const held = phoneOf(ctx);
   if (held.state === "claimed" && held.name !== name)
     return failWith(
       ctx.trace.traceId,
@@ -212,11 +219,20 @@ export async function phoneClaim(ctx: NetworkCtx, input: { name: string; nicknam
       "This computer already has a phone address. Release it first.",
       { name: held.name },
     );
-  const nickname = typeof input.nickname === "string" ? input.nickname.trim().slice(0, 40) : "";
+  // asked again while the first ask is still under way: one address is enough
+  if (
+    own &&
+    held.state === "claiming" &&
+    ctx.db.all("SELECT id FROM network_command WHERE kind = 'phone_claim' AND done_at IS NULL LIMIT 1").length
+  )
+    return { state: "claiming" as const };
+  // the relay shows this to anyone who opens the name, so an address nobody named says nothing of the Space
+  const nickname =
+    typeof input.nickname === "string" ? input.nickname.trim().slice(0, 40) : own ? (kept?.nickname ?? "") : "";
   const key = asRow(ctx.db.all("SELECT box_key FROM network_phone WHERE id = 1")[0])?.["box_key"];
   ctx.db.run(
     "INSERT OR REPLACE INTO network_phone (id, name, nickname, state, detail, box_key, reported_at) VALUES (1, ?, ?, 'claiming', ?, ?, ?)",
-    name,
+    name || null,
     nickname || null,
     null,
     typeof key === "string" ? key : null,

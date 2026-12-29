@@ -1333,7 +1333,7 @@ export async function driveRevisions(ctx: GoogleCtx, a: Act & { fileId: string }
       bulk: true,
       query: {
         pageSize: 200,
-        fields: "nextPageToken,revisions(id,modifiedTime,size,lastModifyingUser(displayName,emailAddress))",
+        fields: "nextPageToken,revisions(id,modifiedTime,size,published,lastModifyingUser(displayName,emailAddress))",
         ...(pageToken !== undefined ? { pageToken } : {}),
       },
     });
@@ -1347,6 +1347,7 @@ export async function driveRevisions(ctx: GoogleCtx, a: Act & { fileId: string }
       const rev: Record<string, unknown> = { id: text(o.id) ?? "", modifiedTime: text(o.modifiedTime) ?? "" };
       const size = int(o.size);
       if (size !== undefined) rev.size = size;
+      if (o.published === true) rev.published = true;
       const who = mapUser(obj(o.lastModifyingUser));
       if (who) rev.lastModifyingUser = who;
       return rev;

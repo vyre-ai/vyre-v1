@@ -9,6 +9,7 @@ import { nameFor } from "./live.ts";
 import { readModels } from "./model.ts";
 import { modelLabels } from "./profile.ts";
 import type { Draft, Member, Model, NewAgent } from "./queries.ts";
+import { HUES } from "./self.ts";
 
 export interface Child {
   say(text: string): boolean;
@@ -18,8 +19,6 @@ export interface Child {
 
 const EXAMPLES = ["A developer to support the dev team", "Someone to manage our website", "Someone to run our YouTube channel with marketing", "A bookkeeper"];
 const MAX_NAME = 14;
-/** the colours a new agent can be given (lib/faces.ts: every colour but cocoa) */
-const HUES = ["coral", "tangerine", "honey", "peach", "lime", "moss", "mint", "lagoon", "rose", "berry", "stone", "sky"];
 
 interface Person {
   name: string;

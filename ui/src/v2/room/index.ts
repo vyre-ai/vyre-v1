@@ -9,6 +9,7 @@ import { onRightClick } from "../../Menu/right-click.ts";
 import { heldPress } from "../files/press.ts";
 import { createRoom } from "./room.ts";
 import { putSecrets } from "./needs.ts";
+import { bindEditor } from "./mail-edit.ts";
 import { readGate } from "./read-gate.ts";
 import type { Surface, SurfaceCtx } from "../surface.ts";
 import { face as drawFace, faceStack as drawStack } from "../faces/index.ts";
@@ -17,6 +18,7 @@ import { createMarks } from "./mark.ts";
 import { morph } from "../morph.ts";
 import { holdFlight } from "./flight.ts";
 import { sideOpen, sidePanel, underChat } from "./work-side.ts";
+import { createShown } from "./shown.ts";
 import { holdFold } from "./fold.ts";
 import { holdFollow, keepTime } from "./dock.ts";
 import { fitMenu, focusMenu, menuPress } from "./ai-menu.ts";
@@ -166,10 +168,12 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     fly();
   };
 
+  const shown = createShown(root, () => ctx);
   const paint = (): void => {
     if (fastSide) {
       fastSide = false;
       drawSide();
+      shown.sync();
       return;
     }
     const active = doc.activeElement as HTMLElement | null;
@@ -202,6 +206,7 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     stayAtEnd();
     settle(); // before the reader is placed: the end of the chat counts the held height
     putSecrets(root, room.state);
+    shown.sync();
     gate.check();
     fly(); // last: the rows are where the reader will see them
 
@@ -292,6 +297,7 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     if (e.target instanceof HTMLElement && e.target.id === "rm-scroll") look(e.target);
   }, { capture: true, passive: true });
   const room = createRoom(ctx, paint);
+  const unedit = bindEditor(root, room.state);
   room.onHeard = (level) => {
     if (level !== undefined) root.querySelector<HTMLElement>("#rm-mic")?.style.setProperty("--level", level.toFixed(2));
     const f = root.querySelector<HTMLTextAreaElement>("#rm-field");
@@ -483,11 +489,13 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
     unmount() {
       ro?.disconnect();
       gate.stop();
+      unedit();
       offTime();
       offRightClick();
       away.abort();
       marks.clear();
       marks.unspot();
+      shown.stop();
       offAt();
       offFiles();
       room.destroy();

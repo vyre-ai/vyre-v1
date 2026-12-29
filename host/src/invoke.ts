@@ -6,6 +6,7 @@
 // host/src/seams. Each of those moves first (contract types into the kernel's own door types, the error shapes and resource binding as pure modules), then createInvoke follows.
 // Everything the pipeline needs from outside is a port in InvokeDeps, so the same code runs against the real kernel (authorize, LogClient idempotency, tx) and against fakes in tests.
 // Errors leave as HostError (a shaped VyreError with its HTTP status); nothing here throws a raw exception to a caller.
+import { NOT_IN_PLAN } from "../../lib/chat-mode.ts";
 import { sha256Hex } from "../../kernel/src/log/hash.ts";
 import { givesPlaces, placesTurn } from "../../lib/places-turn.ts";
 import { ARRIVALS } from "../../lib/outside.ts";
@@ -477,6 +478,8 @@ export interface InvokeDeps {
   meant?: (words: string) => readonly string[];
   /** what the agent of a call has read so far: a yes covers these, and a later one asks again */
   carriedReads?: (seed: CtxSeed) => string[];
+  /** After a call that worked: a file remembers what its writer had read (seams/file-reads.ts). */
+  wroteFile?: (cap: string, input: unknown, answer: unknown, by: { agent: string; asker: string; places: string[] } | undefined) => void;
   /** the part of that which is there only because the agent opened this goal */
   onlyOpened?: (seed: CtxSeed, goalId: string) => readonly string[];
   /** everybody who may open this goal now; null while that is not known */
@@ -950,7 +953,7 @@ export function madeForGrant(
 
 /** What lets another device in as the person. */
 const LETS_IN: ReadonlySet<string> = new Set(["identity.pair_create", "identity.scan_start", "identity.scan_approve", "identity.scan_cancel"]);
-const SERVER_ONLY: ReadonlySet<string> = new Set(["gate.grants.take", "gate.grants.goal", "mcp.session.mint", "devices.register", "devices.epoch_bump"]);
+const SERVER_ONLY: ReadonlySet<string> = new Set(["gate.grants.take", "gate.grants.goal", "gate.judge", "mcp.session.mint", "devices.register", "devices.epoch_bump"]);
 
 export function createInvoke(deps: InvokeDeps): Invoke {
   // the yeses given to carried words; a restart forgets them, and then the person is asked again
@@ -1953,7 +1956,7 @@ export function createInvoke(deps: InvokeDeps): Invoke {
     }
 
     // Ask first (chat mode): the Gate parks any call that is not read-only, once, at the top of the call. The approval token of the resume path skips it, as it skips the capability's own Gate.
-    if (seed.chatMode === "plan" && seed.askable === true && !approved && depth === 0)
+    if (seed.chatMode === "plan" && !approved && depth === 0 && (seed.askable === true || (NOT_IN_PLAN.has(c.name) && (seed.principal.kind === "agent" || seed.forAgent !== undefined))))
       throw fail("permission.plan_mode", traceId, { details: { cap: c.name } });
     // a turn that began in Ask first and is in Never ask now has nothing left to ask, except a hard local rule and what an Ask pane would send out
     const asksFirst =
@@ -2160,6 +2163,7 @@ export function createInvoke(deps: InvokeDeps): Invoke {
     if (noteGiven) answer = await noteGiven(answer);
     noteChangedGoal(c, seed, approved ? 0 : depth, goalOpenersBefore, answer);
     if (seed.run !== undefined && seed.callerModule === "steps-core" && c.effects === "read") await deps.runShown?.(seed.run, c.name, resource, answer);
+    if (c.effects !== "read") deps.wroteFile?.(c.name, input, answer, agentIn(seed, approved ? 0 : depth));
     // words an agent put somewhere else take what it had read along (seams/answer-reads.ts)
     const wrote = seed.principal.kind === "agent" ? seed.principal.id : seed.forAgent;
     const from = readPlace(seed);

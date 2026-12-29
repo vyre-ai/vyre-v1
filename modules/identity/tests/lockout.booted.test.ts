@@ -43,10 +43,10 @@ test("wrong passwords lock the account after the limit and every attempt leaves 
     fetch: caddyFetch,
     intervals: { fast: 3_600_000, slow: 3_600_000, encryption: 3_600_000, commands: 3_600_000, hooks: 3_600_000 },
   });
-  const signIn = async (password: string): Promise<{ status: number; code?: string }> => {
+  const signIn = async (password: string, ip?: string): Promise<{ status: number; code?: string }> => {
     const r = await fetch(`${d.url}/v1/identity/sign_in`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...(ip ? { "x-forwarded-for": ip } : {}) },
       body: JSON.stringify({ username: "lockme", password, deviceName: "Mac", deviceClass: "desktop" }),
     });
     const body = (await r.json()) as { error?: { code?: string } };
@@ -73,11 +73,15 @@ test("wrong passwords lock the account after the limit and every attempt leaves 
     const locked = await signIn(PASSWORD);
     assert.notEqual(locked.status, 200, "the right password is refused while the account is locked");
     assert.equal(await failedFor("lockme"), LOCK_AFTER + 1, "and the refusal is logged too");
-    const row = d.db!.all("SELECT fails, locked_until FROM identity_accounts WHERE person_id = ?", "usr_noah")[0] as {
+    const row = d.db!.all("SELECT fails, locked_until FROM identity_tries WHERE person_id = ?", "usr_noah")[0] as {
       fails: number;
       locked_until: number;
     };
     assert.ok(row.fails >= LOCK_AFTER && row.locked_until > Date.now(), "the counter and the lock are stored");
+
+    assert.equal((await signIn(PASSWORD, "198.51.100.8")).status, 200, "the person is let in from another place");
+    for (let i = 0; i <= LOCK_AFTER; i++) await signIn("wrong again " + i, `2001:db8:1:2::${i + 1}`);
+    assert.notEqual((await signIn(PASSWORD, "2001:db8:1:2::99")).status, 200, "a new address each try is still one home");
 
     const before = await failedFor("pair");
     const bad = await fetch(`${d.url}/v1/identity/pair_redeem`, {

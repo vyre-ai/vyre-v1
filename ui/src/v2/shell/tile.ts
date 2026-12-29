@@ -68,8 +68,11 @@ export function state(p: Project): string {
   if (k === "number") return p.trend === "Too early to call" ? "Too early" : p.trend;
   if (k === "runs") return p.runs?.ok.at(-1) === false ? "Failed" : "";
   if (p.draft) return "Draft";
-  return p.trend === "On the way" ? "Working" : p.trend;
+  return p.trend === "On the way" ? "Working" : stage(p.trend);
 }
+
+/** "Planning" is where every new project stands: a card does not say it. */
+export const stage = (trend: string): string => (trend === "Planning" ? "" : trend);
 
 /** Stopped work is drawn grey. */
 export const isOff = (p: Project): boolean => !!p.paused || p.status === "paused" || p.status === "stopped";

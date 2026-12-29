@@ -22,6 +22,7 @@ export const handlers: Handlers<HandlerCtx> = {
   "gate.holds.get": async () => ({"hold":{"act":"send","actingFor":"example","askedBy":{"id":"usr_a1b2c3","kind":"person"},"capName":"mail.send","createdAt":1760000000000,"expiresAt":1760000000000,"heldId":"example","id":"hld_a1b2c3","payloadHash":"example","principal":{"id":"usr_a1b2c3","kind":"person"},"runId":"run_a1b2c3","state":"held","taskId":"tsk_a1b2c3"}} as unknown) as never,
   "gate.holds.list": async () => ({"holds":[{"act":"send","actingFor":"example","askedBy":{"id":"usr_a1b2c3","kind":"person"},"capName":"mail.send","createdAt":1760000000000,"expiresAt":1760000000000,"heldId":"example","id":"hld_a1b2c3","payloadHash":"example","principal":{"id":"usr_a1b2c3","kind":"person"},"runId":"run_a1b2c3","state":"held","taskId":"tsk_a1b2c3"}],"next":"example","total":1} as unknown) as never,
   "gate.holds.revise": async () => ({"edited":1,"ok":true} as unknown) as never,
+  "gate.judge": async () => ({"allow":true} as unknown) as never,
   "gate.keys.list": async () => ({"keys":[{"askedBy":"example","capability":"example","keyId":"example","startedAt":1}]} as unknown) as never,
   "gate.keys.release": async () => ({"askedBy":"example","capability":"example","released":true,"startedAt":1} as unknown) as never,
   "gate.left.add": async () => ({"ok":true} as unknown) as never,

@@ -1,7 +1,7 @@
 // One warm AI connection serves many chats (agent/src/pool/key.ts). The budget is the project's of the chat a step is written in, whichever chat opened the connection.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { modelled, ok } from "./support/model-space.ts";
+import { modelled, ok, pumped } from "./support/model-space.ts";
 import { as, join } from "./support/people.ts";
 
 interface Turn {
@@ -78,4 +78,29 @@ test("a private chat never appears in a project's costs, neither its title nor i
       assert.equal(r.totalMicros, cost, `${who} sees only what the project's own chat cost`);
       assert.ok(!JSON.stringify(r).includes("Secret salaries") && !JSON.stringify(r).includes(mine), `${who} sees nothing of the private chat`);
     }
+  }));
+
+test("work in the chat of a goal's task, and of a task under it, counts for the goal's budget; a task of no goal does not", { timeout: 110_000 }, () =>
+  modelled(async (d, owner, lead, v) => {
+    for (let i = 0; i < 14; i++) v.script.push({ text: "FINE" } as never);
+    const good = (cap: string, input: Record<string, unknown>) => ok(d, owner.token, cap, input);
+    const made = await good("projects.create", { type: "project", title: "Budgeted" });
+    const projectId = made.project?.id ?? made.projectId ?? made.id;
+    await good("goals.create", { title: "Stay in budget", finish: { kind: "owner", line: "Done when I say" }, deadline: Date.now() + 4 * 86_400_000, leadAgentId: lead, projectId, budget: { spendMicros: 50_000 }, helpers: [], start: true, quiet: null, zone: "UTC" });
+    const root = await pumped(d, "the goal's own task", async () => (await good("tasks.list", { scope: "all" })).tasks.find((t) => t.title.includes("Stay in budget"))?.id ?? null);
+    const task = async (title: string, parentTaskId?: string): Promise<string> => (await good("tasks.create", { title, kind: "work", assigned: { kind: "person", id: owner.id }, ...(parentTaskId ? { parentTaskId } : {}) })).task.id;
+    const child = await task("Paint the fence", root);
+    /** Asks in the task's own chat and says how the answer ended and whether the model was asked. */
+    const say = async (taskId: string, body: string): Promise<{ how: string; asked: boolean }> => {
+      const { threadId } = (await good("chat.start", { kind: "chat", agentIds: [lead], scopeType: "task", scopeId: taskId })).thread;
+      await good("chat.post", { threadId, body, mentions: [{ kind: "agent", id: lead }] });
+      return pumped(d, `the answer to ${body}`, async () => {
+        const { turns } = (await good("engine.turns.list", { threadId })) as unknown as { turns: Turn[] };
+        if (turns.length === 0 || turns.some((x) => x.state === "queued" || x.state === "running")) return null;
+        return { how: turns.map((x) => x.error?.code ?? x.state).join(" "), asked: v.requests.some((q) => q.includes(body)) };
+      });
+    };
+    assert.deepEqual(await say(await task("Buy milk"), "LOOSEWORD go"), { how: "completed", asked: true }, "a task of no goal is not stopped");
+    assert.deepEqual(await say(child, "CHILDWORD go"), { how: "engine.goal_budget", asked: false }, "a task under the goal's task");
+    assert.deepEqual(await say(await task("Buy paint", child), "DEEPWORD go"), { how: "engine.goal_budget", asked: false }, "a task two levels down");
   }));

@@ -1,6 +1,7 @@
 // The goals capabilities. Who may do what is decided here (a goal is not a kernel resource yet): see projections.ts canSee, mustControl, isOwnerPress, isLead.
 import { allowsList } from "../../../lib/goal-allows.ts";
 import {
+  spentOf,
   canSee,
   ENDED,
   LIVE,
@@ -82,7 +83,7 @@ import {
   waits,
   openRoot,
 } from "./life.ts";
-import { pausedOnBudget } from "./budget.ts";
+import { openBudgets, pausedOnBudget } from "./budget.ts";
 import { daysOf, finishOf, stopsOf } from "./card-facts.ts";
 import { closeRetired, oweBudgetCard, retire } from "./cards.ts";
 import type { PlanChild, Seat } from "./life.ts";
@@ -105,7 +106,7 @@ const extrasOf = (ctx: GoalsCtx, g: Goal) => {
 };
 // an admin may pause and carry on, but only the owner starts a draft (confirm below), so a draft offers its button to nobody else
 const mayControl = (ctx: GoalsCtx, g: Goal): boolean => isSystem(ctx) || isOwner(ctx, g) || (g.status !== "draft" && isAdmin(ctx));
-const out = (ctx: GoalsCtx, g: Goal) => ({ goal: { ...goalOut(g, taskCounts(ctx, g.id), extrasOf(ctx, g)), mayControl: mayControl(ctx, g) } });
+const out = (ctx: GoalsCtx, g: Goal) => ({ goal: { ...goalOut(g, taskCounts(ctx, g.id), extrasOf(ctx, g)), mayControl: mayControl(ctx, g), mayCount: isOwner(ctx, g) } });
 /** The activity as an agent or an older app reads it: the tokens filled in, times in the goal's zone, names from the directory. `tpl` keeps the sentence with its tokens so an app can fill them in for its own reader. */
 async function worded(ctx: GoalsCtx, g: Goal, rows: ReturnType<typeof activity>) {
   const names = new Map<string, string>();
@@ -187,7 +188,7 @@ async function cardOf(ctx: GoalsCtx, g: Goal) {
     question: ask
       ? clean({ taskId: ask.taskId, text: ask.title, assigned: ask.assigned, since: ask.since })
       : undefined,
-    spentMicros: g.spentMicros,
+    spentMicros: spentOf(g),
     budgetMicros: g.budget.spendMicros,
   });
 }
@@ -649,9 +650,7 @@ export async function keyBack(ctx: GoalsCtx, input: In) {
 export async function projectBudgets(ctx: GoalsCtx, input: In) {
   ensure(ctx.db);
   if (!isSystem(ctx)) raise(ctx, "permission.no_grant", "That is for the server, not for a person.", { reason: "system_call" });
-  const goals = allGoals(ctx.db, "project_id = ?", input.projectId)
-    .filter((g) => !ENDED.has(g.status) && typeof g.budget.spendMicros === "number")
-    .map((g) => ({ goalId: g.id, budgetMicros: g.budget.spendMicros as number, startedAt: g.createdAt }));
+  const goals = openBudgets(ctx.db, input.projectId).map((g) => ({ goalId: g.id, budgetMicros: g.budget.spendMicros as number, startedAt: g.createdAt }));
   return { goals };
 }
 
@@ -966,7 +965,7 @@ export async function update(ctx: GoalsCtx, input: In) {
   return { ...out(ctx, g), ...(seated ? { seated } : {}) };
 }
 const overBudget = (g: Goal): boolean =>
-  (g.budget.spendMicros !== undefined && g.spentMicros >= g.budget.spendMicros) ||
+  (g.budget.spendMicros !== undefined && spentOf(g) >= g.budget.spendMicros) ||
   (g.budget.turns !== undefined && g.turns >= g.budget.turns);
 
 export async function pause(ctx: GoalsCtx, input: In) {

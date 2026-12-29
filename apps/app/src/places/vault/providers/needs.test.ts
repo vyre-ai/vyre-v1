@@ -27,7 +27,7 @@ test("a CLI sign-in that cannot run here says what it needs", () => {
 });
 
 test("This computer on the Windows desktop app says how the AI runs there; elsewhere nothing", async () => {
-  const { PERSONAL_WINDOWS_LINE, engineLine } = await import("../../settings/computers-model.ts");
+  const { PERSONAL_WINDOWS_LINE, engineLine } = await import("../../../../../../ui/src/v2/settings/computers-model.ts");
   assert.equal(
     engineLine({ desktop: true, userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Edg/131.0" }),
     PERSONAL_WINDOWS_LINE,
@@ -45,7 +45,7 @@ test("This computer on the Windows desktop app says how the AI runs there; elsew
 });
 
 test("Windows: the one-time 'Set up the Windows sandbox for team chats' shows only while WSL is off", async () => {
-  const { WIN_SANDBOX, winSandboxRow } = await import("../../settings/computers-model.ts");
+  const { WIN_SANDBOX, winSandboxRow } = await import("../../../../../../ui/src/v2/settings/computers-model.ts");
   assert.deepEqual(winSandboxRow({ supported: true, on: false }), { kind: "offer" });
   assert.deepEqual(winSandboxRow({ supported: true, on: true }), { kind: "hidden" }, "WSL is on: nothing to set up");
   assert.deepEqual(winSandboxRow({ supported: false, on: false }), { kind: "hidden" }, "not Windows");

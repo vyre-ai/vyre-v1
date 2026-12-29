@@ -10,6 +10,8 @@ import type { BriefMessage } from "./job-brief.ts";
 import { jobView, pressJob } from "./job.ts";
 import type { JobMessage, JobPress } from "./job.ts";
 import { copyCode } from "./copy.ts";
+import { bindEditor } from "./mail-edit.ts";
+import { morph } from "../morph.ts";
 import { readGate } from "./read-gate.ts";
 import { invitedViews } from "./invited.ts";
 import { putSecrets, takeSecret } from "./needs.ts";
@@ -25,7 +27,9 @@ export type CardMessage = AskMessage | JobMessage | BriefMessage;
 
 export interface Cards {
   /** Fills the places on the screen now; call it after each redraw. */
-  draw(thread: string, asks: CardMessage[], me: string, names: Record<string, string>): void;
+  draw(thread: string, asks: CardMessage[], me: string, names: Record<string, string>, boxed?: string): void;
+  /** Words typed in the message box as the answer to a card on screen; gives back the line that held them, or null. */
+  say(ask: AskMessage, text: string): Promise<string | null>;
   stop(): void;
 }
 
@@ -39,6 +43,7 @@ export function createCards(root: HTMLElement, ctx: () => SurfaceCtx): Cards {
   /** The request in view where several wait together. */
   let openAsk = "";
   const gate = readGate(root, () => ctx().now());
+  const unedit = bindEditor(root, state);
   const faces = (el: HTMLElement, d: Exclude<Draw, Own>): void => {
     if (d.kind === "face") drawFace(el, d.id, d.size, { ...(d.name ? { name: d.name } : {}), ...(d.state ? { state: d.state } : {}) });
     else drawStack(el, d.ids, d.size, d.names ? { names: d.names } : {});
@@ -89,7 +94,10 @@ export function createCards(root: HTMLElement, ctx: () => SurfaceCtx): Cards {
       // words being typed stay where they are when the card is drawn again
       const active = root.ownerDocument.activeElement;
       const typing = active instanceof HTMLInputElement && slot.contains(active) ? { id: active.id, at: active.selectionStart } : null;
-      slot.replaceChildren(...nodes.map((n) => materialize(root.ownerDocument, n, faces)));
+      // only what changed is changed: words being edited stay the ones they were
+      const next = root.ownerDocument.createDocumentFragment();
+      next.append(...nodes.map((n) => materialize(root.ownerDocument, n, faces)));
+      morph(slot, next);
       putSecrets(slot, state);
       const back = typing ? slot.querySelector<HTMLInputElement>("#" + CSS.escape(typing.id)) : null;
       back?.focus({ preventScroll: true });
@@ -175,18 +183,22 @@ export function createCards(root: HTMLElement, ctx: () => SurfaceCtx): Cards {
   root.addEventListener("input", onInput);
   root.addEventListener("keydown", onKey);
   return {
-    draw(at, messages, me, names) {
+    draw(at, messages, me, names, boxed) {
       thread = at;
       shown = messages;
       state.me = me;
+      if (boxed === undefined) delete state.boxed;
+      else state.boxed = boxed;
       state.people = new Map(Object.entries(names).map(([id, name]) => [id, { id, name } as Person]));
       asks ??= createAsks(ctx(), state, (id) => firstName(state, id), () => fill(), () => alive);
       asks.read({ messages: messages.filter((m) => m.k === "ask") });
       fill();
     },
+    say: (ask, text) => (asks ? asks.say(thread, ask, text) : Promise.resolve("That did not work.")),
     stop() {
       alive = false;
       gate.stop();
+      unedit();
       asks?.stop();
       root.removeEventListener("click", onClick);
       root.removeEventListener("input", onInput);

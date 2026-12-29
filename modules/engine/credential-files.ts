@@ -89,8 +89,35 @@ const MARK = ".vyre-signin";
 // with no number given, the files themselves name the sign-in
 const markOf = (files: Readonly<Record<string, string>>): string => sha256Hex(JSON.stringify(files));
 
+/** Whether a live engine runs on this file now. */
+export const inUse = (p: string): boolean => (holders.get(p) ?? 0) > 0;
+
+/** The list, beside the home, of the sign-in files Vyre placed there, each with the number of its sign-in: after a crash the next start knows by name what to clear (left-signins.ts). Names and numbers only, never a value. */
+export const placedList = (home: string): string => path.join(path.dirname(home), "signin-files.json");
+
+export function readPlaced(home: string): Record<string, string> {
+  try {
+    const v = JSON.parse(readPlain(placedList(home)) ?? "{}") as unknown;
+    if (v === null || typeof v !== "object" || Array.isArray(v)) return {};
+    return Object.fromEntries(Object.entries(v).filter((e): e is [string, string] => typeof e[1] === "string"));
+  } catch {
+    return {}; // not readable: the names every version used are looked for all the same
+  }
+}
+
+/** Written beside and renamed over, so a stop in the middle leaves the old list or the new one, and a link in its place is never followed. */
+export function writePlaced(home: string, placed: Readonly<Record<string, string>>): void {
+  const list = placedList(home);
+  if (Object.keys(placed).length === 0) return fs.rmSync(list, { force: true });
+  const tmp = `${list}.new`;
+  fs.rmSync(tmp, { force: true });
+  fs.mkdirSync(path.dirname(list), { recursive: true, mode: 0o700 });
+  fs.writeFileSync(tmp, JSON.stringify(placed), { mode: 0o600, flag: "wx" });
+  fs.renameSync(tmp, list);
+}
+
 /** A regular file's text, never through a link and never larger than a sign-in file may be; null for anything else or nothing. */
-function readPlain(p: string): string | null {
+export function readPlain(p: string): string | null {
   let fd: number | undefined;
   try {
     fd = fs.openSync(p, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0));
@@ -105,7 +132,7 @@ function readPlain(p: string): string | null {
 }
 
 /** Overwrite with zeros and remove, but only a regular file: a link left in its place is removed, never followed (the daemon runs outside the sandbox). */
-function wipe(p: string): void {
+export function wipe(p: string): void {
   try {
     const st = fs.lstatSync(p);
     if (st.isFile()) {
@@ -138,9 +165,9 @@ function newerOnDisk(home: string, files: Readonly<Record<string, string>>, no: 
   const want = readSignin(provider, files),
     have = readSignin(provider, disk);
   if (!want.ok || !have.ok || want.identity !== have.identity) return null;
-  // marked as another sign-in of it: not carried over. With no mark, only files that name their account can be
+  // only files Vyre itself numbered as this sign-in: no number, or another one, is not carried over
   const mark = readPlain(path.join(home, MARK));
-  if (mark !== no && (mark !== null || want.identity === null)) return null;
+  if (mark !== no) return null;
   return compareFresh(have.fresh, want.fresh) > 0 ? disk : null;
 }
 
@@ -151,6 +178,7 @@ export function placeCredentialFiles(dataDir: string, cwd: string, json: string,
   const written: string[] = [];
   const me = { no: signinNo ?? markOf(files), mixed: false };
   const release = (): void => {
+    const gone = new Set<string>();
     for (const p of written.splice(0)) {
       running.get(p)?.delete(me);
       const left = (holders.get(p) ?? 1) - 1;
@@ -162,10 +190,19 @@ export function placeCredentialFiles(dataDir: string, cwd: string, json: string,
       running.delete(p);
       tainted.delete(p);
       wipe(p);
+      gone.add(path.relative(home, p));
+    }
+    if (gone.size === 0) return;
+    try {
+      writePlaced(home, Object.fromEntries(Object.entries(readPlaced(home)).filter(([rel]) => !gone.has(rel))));
+    } catch {
+      // the list still names files that are gone: the next start finds nothing there, and the turn's end does not fail on it
     }
   };
+  // Vyre renews a Codex sign-in itself and hands the engine no renewing key (host/src/seams/signin-renew.ts): whatever is in the folder is the agent's, never read back and never carried over
+  const ours = providerOfFiles(files) === "codex";
   const changed = (): Record<string, string | null> | null => {
-    if (me.mixed) return null;
+    if (me.mixed || ours) return null;
     const now: Record<string, string | null> = {};
     let differs = false;
     for (const [rel, text] of Object.entries(files)) {
@@ -186,7 +223,9 @@ export function placeCredentialFiles(dataDir: string, cwd: string, json: string,
         }
     const shared = paths.some((p) => tainted.has(p));
     if (shared) me.mixed = true;
-    const keep = shared ? null : newerOnDisk(home, files, me.no);
+    // written down before the files are: after a crash the next start knows what to clear, and whose sign-in it was. No number for shared files
+    writePlaced(home, { ...readPlaced(home), ...Object.fromEntries(Object.keys(files).map((rel) => [rel, shared ? "" : me.no])) });
+    const keep = shared || ours ? null : newerOnDisk(home, files, me.no);
     if (!keep) {
       const m = path.join(home, MARK);
       fs.rmSync(m, { force: true });

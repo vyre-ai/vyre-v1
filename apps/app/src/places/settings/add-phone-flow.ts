@@ -2,7 +2,8 @@
 export type Why = "expired" | "wrong_number" | "second_phone" | "cancelled";
 export type Phase =
   | { kind: "making" }
-  | { kind: "failed" }
+  /** `say`: why, when it is not the usual reason. */
+  | { kind: "failed"; say?: string }
   | { kind: "code"; scanId: string; secret: string; expiresAt: number; left: number }
   | { kind: "number"; scanId: string; deviceName: string; expiresAt: number; digits: string; sending: boolean; error: string }
   | { kind: "in"; deviceName: string }

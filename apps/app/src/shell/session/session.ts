@@ -1,5 +1,5 @@
 import { chatOfSource } from "../reach/space-link.ts";
-import { QUIET_MS, createChatHold, isOwnAction, isTyping } from "./quiet-reads.ts";
+import { QUIET_MS, changesNothing, createChatHold, isOwnAction, isTyping } from "./quiet-reads.ts";
 import { createRoundCoalescer } from "./round-coalesce.ts";
 import { createSharedReads } from "./shared-reads.ts";
 import type { PageOpen } from "./page-open.ts";
@@ -590,7 +590,7 @@ export async function openRealSession(o: OpenSessionOptions): Promise<RealSessio
     )
       o.kept.wrote(cap, (input ?? {}) as Record<string, unknown>, r, stableJson(r).length);
     // an Automation made, copied or promoted is in the list at once (not after the quiet 120 ms): a person's own action is read at once
-    if (!reads?.has(cap)) {
+    if (!reads?.has(cap) && !changesNothing(cap)) {
       shared.drop();
       if (reads !== null && isOwnAction(cap)) ownAction = true;
       /^automations\.(create|templates\.use|promote|make_personal_copy)$/.test(cap) ? reread(true) : refresh(undefined, isTyping(cap), isTyping(cap));

@@ -23,6 +23,7 @@ export const handlers: Handlers<HandlerCtx> = {
   "gate.holds.get": async (ctx) => { throw new VyreErr(notImplemented("gate.holds.get", ctx.trace)); },
   "gate.holds.list": async (ctx) => { throw new VyreErr(notImplemented("gate.holds.list", ctx.trace)); },
   "gate.holds.revise": async (ctx) => { throw new VyreErr(notImplemented("gate.holds.revise", ctx.trace)); },
+  "gate.judge": async (ctx) => { throw new VyreErr(notImplemented("gate.judge", ctx.trace)); },
   "gate.keys.list": async (ctx) => { throw new VyreErr(notImplemented("gate.keys.list", ctx.trace)); },
   "gate.keys.release": async (ctx) => { throw new VyreErr(notImplemented("gate.keys.release", ctx.trace)); },
   "gate.left.add": async (ctx) => { throw new VyreErr(notImplemented("gate.left.add", ctx.trace)); },

@@ -1,12 +1,14 @@
 /* The tile of Home (DESIGN-HOME-TILES; the drawing next-new-talk). One edge, 24 in; the rows are name 24, figure 48, sentence 40, picture 104. */
 .v2-shell .x7-panel.x7-c2.x7-tile{--e:24px;--faint:var(--ink3);position:relative;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;height:240px;padding:20px 0 0;border-radius:28px;overflow:hidden;transition:box-shadow .25s,transform .25s cubic-bezier(.2,.9,.3,1)}
 .v2-shell .x7-panel.x7-c2.x7-tile.asking{height:auto;min-height:240px}
+.v2-shell .x7-panel.x7-c2.x7-tile.flat{height:auto;padding-bottom:20px}
 .v2-shell .x7-panel.x7-c2.x7-tile:hover,.v2-shell .x7-panel.x7-c2.x7-tile:focus-visible{transform:translateY(-2px)}
 .v2-shell .x7-panel.x7-c2.x7-tile>:not(.x7-pic){flex:none;margin:0 var(--e)}
 .v2-shell .x7-tile .x7-c2h{display:block;height:24px}
 .v2-shell .x7-panel.x7-c2.x7-tile .x7-pn{display:block;margin:0;font-size:var(--fs-15);line-height:24px;font-weight:500;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .v2-shell .x7-panel.x7-c2.x7-tile .x7-c2n{display:flex;align-items:baseline;gap:7px;height:48px;margin-top:0;margin-bottom:0;white-space:nowrap;font-size:var(--fs-14)}
 .v2-shell .x7-panel.x7-c2.x7-tile .x7-c2n>b{flex:none;margin-left:-.75px;font-size:38px;line-height:48px;font-weight:600;letter-spacing:-.035em;font-variant-numeric:tabular-nums}
+.v2-shell .x7-panel.x7-c2.x7-tile .x7-c2n>b:empty{display:none}
 .v2-shell .x7-panel.x7-c2.x7-tile .x7-c2n.word>b{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:28px}
 .v2-shell .x7-panel.x7-c2.x7-tile .x7-c2n>span{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--ink2)}
 .v2-shell .x7-panel.x7-c2.x7-tile .x7-c2n>span[hidden]{display:none}

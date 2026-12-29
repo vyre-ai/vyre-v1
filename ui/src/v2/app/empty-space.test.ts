@@ -46,4 +46,5 @@ test("a real lead opened on the pipeline shows its facts and no conversation, dr
 test("a Space with no apps says so in the gallery, not a blank page", async () => {
   const g = await open("gallery", { "sites.list": { sites: [] } });
   assert.match(text(g.html()), /No apps yet/);
+  assert.match(g.html(), /<h1 class="sp-h">No apps yet\.<\/h1><p class="sp-s">Apps your agents build show here\.<\/p>/, "a short heading with the help under it, like the other empty pages");
 });

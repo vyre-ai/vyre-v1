@@ -7,7 +7,6 @@ import { readStarts } from "./drafts.ts";
 import { openOld } from "../older.ts";
 import type { OlderId } from "../older.ts";
 import { editedHere, newPlace } from "../more.ts";
-import { OLD_SECTIONS } from "./panels.ts";
 import { openPath, pathChat, pathHome, pathPick } from "./path-open.ts";
 import { speaksTo, staying } from "./box.ts";
 import type { App } from "./app.ts";
@@ -588,11 +587,7 @@ export function installActions(app: App): Actions {
     "open-tool": (b) => {
       if (b.dataset["k"] === "chats") return void openPalette(true);
       if (b.dataset["k"] === "ai") return app.go({ kind: "settings", id: "ai" });
-      const old = b.dataset["p"] ? undefined : OLD_SECTIONS[b.dataset["k"] ?? ""];
-      if (!old) return app.go({ kind: b.dataset["k"] ?? "", ...(b.dataset["p"] ? { id: b.dataset["p"] } : {}) });
-      app.closeLayers();
-      app.renderLayers();
-      openOld(app.ctx.older, old);
+      app.go({ kind: b.dataset["k"] ?? "", ...(b.dataset["p"] ? { id: b.dataset["p"] } : {}) });
     },
     screen: (b) => goScreen(Number(b.dataset["s"]), true),
     "wall-again": () => void app.load(),
@@ -816,7 +811,7 @@ export function installActions(app: App): Actions {
     },
     work: (b) => {
       const p = S.stage.panes[idOf(b)];
-      app.go({ kind: "work", id: p?.project ?? p?.id });
+      app.go({ kind: "work", id: p?.project ?? p?.withAgent?.id ?? p?.id });
     },
     "crumb-agent": (b) => app.go({ kind: "team", id: b.dataset["id"] }),
     "path-at": (b) => {

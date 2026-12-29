@@ -112,21 +112,24 @@ export async function composerWithCommands(
 const ONLINE_MS = 120_000;
 /** What an app can open beside a chat. */
 const OPENABLE: ReadonlySet<string> = new Set(["file", "page", "task", "project", "chat", "agent", "goal"]);
+/** What an offer card can show large beside the chat. */
+const OFFERABLE: ReadonlySet<string> = new Set(["file", "page"]);
 
 export async function openTabChecked(
   ctx: ChatCtx,
-  input: { threadId: string; targetType: string; targetId: string; title?: string },
+  input: { threadId: string; targetType: string; targetId: string; title?: string; why?: string },
 ) {
+  const offer = !!input.why?.trim();
   if (ctx.principal.kind === "agent") {
-    // The person's tab setting. A setting that cannot be read is the default, which is on.
-    try {
+    // The person's tab setting is about tabs opening by themselves; an offer opens nothing until pressed. A setting that cannot be read is the default, which is on.
+    if (!offer) try {
       const s = (await ctx.call("settings.get", { key: "chat.agent_tabs" })) as { row?: { value?: unknown } } | null;
       if (s?.row?.value === false) return { opened: false, reason: "disabled_by_person" as const };
     } catch {
       /* the default is on */
     }
-    // A tab opens on a screen: at least one of the person's devices must be there.
-    try {
+    // A tab opens on a screen: at least one of the person's devices must be there. An offer waits in the chat, so it needs none.
+    if (!offer) try {
       const d = (await ctx.call("devices.mine", {})) as {
         devices?: Array<{ lastSeenAt?: number; revokedAt?: number }>;
       } | null;
@@ -143,8 +146,9 @@ export async function openTabChecked(
     }
   }
   if (ctx.principal.kind !== "agent") return openTab(ctx, input);
-  if (!OPENABLE.has(input.targetType.trim())) return { opened: false, reason: "unknown_kind" as const };
-  const out = await openTab(ctx, input);
+  if (!(offer ? OFFERABLE : OPENABLE).has(input.targetType.trim())) return { opened: false, reason: "unknown_kind" as const };
+  const out = await openTab(ctx, input, sealedThread(ctx, input.threadId));
+  if (offer) return out;
   // The line is in the chat either way, so it can be pressed later. "Opened" is only true when an app that can open it has this chat on screen now.
   const person = askerOf(ctx);
   const thread = threadBy(ctx.db, input.threadId);

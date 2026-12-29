@@ -356,7 +356,7 @@ test("cards: a plan waits for approval and a question waits for an answer; both 
     s.calls.map((c) => c.cap),
     ["chat.answer_block", "chat.approve_plan", "threads.set_plan_mode"],
   );
-  assert.ok(has(html(s), "You answered: maya"), "the shared question card shows the answer that was written");
+  assert.ok(has(html(s), "You answered: Maya Chen"), "the shared question card shows the answer that was written");
 });
 
 test("message writes: edit, pin, react, thread and delete go through their capabilities and change the page", async () => {

@@ -7,6 +7,9 @@ import { olderLine, openOld, type OlderId } from "../older.ts";
 import { makePeople } from "./people.ts";
 import { makeRoles } from "./roles.ts";
 import { makeTeams } from "./teams.ts";
+import { makeBackups } from "./backups.ts";
+import { makeComputers } from "./computers.ts";
+import { makeOutside } from "./outside.ts";
 import type { Dyn } from "./dyn.ts";
 import { cleanDeep, esc as E } from "./esc.ts";
 import { BAD_LICENSE_CODE, LICENSE_SHAPE } from "../license-code.ts";
@@ -168,7 +171,7 @@ function render(el: Dyn, opts: Dyn) {
   const aiNames = S.ai.order.map((id: Dyn) => w(S.ai.accts[id].n, 'ai', 'acc-' + id)).join(SAMPLE ? ', then ' : ', ');
   const sent = (part: Dyn, name: Dyn, html: Dyn) => { const m = html.match(/<button class="vs-plus"[\s\S]*?<\/button>/); const pl = m ? m[0] : ''; if (m) html = html.replace(m[0], ''); return `<p class="vs-s${S.part === part ? ' on' : ''}"><b class="vs-nm">${name}</b><span class="vs-st">${html}</span><span class="vs-pc">${pl}</span></p>${S.part === part ? panel(part) : ''}`; };
   const north = [
-    sent('servers', 'Computers', `${sv.length ? `${joinAnd(names)}. ${sv.length === 1 ? 'Fine' : sv.length === 2 ? 'Both fine' : 'All fine'}.` : SAMPLE ? 'No computer added yet.' : `${w(ctx.older?.('computers') ? 'Add a computer' : 'Who looks after them', 'servers')}.`}${plus('servers', 'Add a computer')}`),
+    sent('servers', 'Computers', `${sv.length ? `${joinAnd(names)}. ${sv.length === 1 ? 'Fine' : sv.length === 2 ? 'Both fine' : 'All fine'}.` : SAMPLE ? 'No computer added yet.' : `${w('Your computers', 'servers')}.`}${plus('servers', 'Add a computer')}`),
     !SAMPLE && lacks('backups') && lacks('export') ? '' : sent('storage', 'Storage and backup', SAMPLE ? `${w(uc(disk('k-files')), 'storage')}. Nightly to ${w(disk('k-back'), 'storage')}.${plus('storage', 'Add a backup place')}` : `${w('Backups and export', 'storage')}.`),
     sent('ai', 'AI accounts', `${aiNames ? `${aiNames}. ${w(SAMPLE ? 'Usage this week' : 'Usage', 'ai', 'usage')}.` : SAMPLE || (D as Dyn).AIREAD ? 'None connected yet.' : 'Could not be loaded.'}${plus('ai', 'Add an AI account')}`),
     sent('integrations', 'Email and texts', `${SAMPLE ? `${integS}.` : `${w('Services and tools', 'integrations')}.`}${plus('integrations', 'Add a provider')}`),
@@ -198,7 +201,7 @@ function render(el: Dyn, opts: Dyn) {
 }
 
 /* what the new screens have no place for yet is opened on its old page, with the way back there (apps/app/src/v2/front.ts) */
-const OLD_PAGES = `<section class="vs-blk"><h2 class="vs-h">On the old pages</h2>${[["console", "Console", "Keys for everyone, computers and security."], ["calendar", "Calendar", "Your calendars."]]
+const OLD_PAGES = `<section class="vs-blk"><h2 class="vs-h">On the old pages</h2>${[["console", "Console", "Keys for everyone, computers and security."], ["calendar", "Calendar", "Find a time for several people, and booking pages."]]
   .map(([at, name, say]) => `<p class="vs-s"><b class="vs-nm"><a href="/${at}?old" style="color:inherit">${name}</a></b><span class="vs-st">${say}</span><span class="vs-pc"></span></p>`)
   .join("")}</section>`;
 
@@ -240,10 +243,13 @@ function waitOwn() {
 /** Everything the person does is told to the shell (onAction, as in the prototype) and then done through the data door: act('settings.<type>'). */
 function emit(opts: Dyn, a: Dyn) { if (opts.onAction) opts.onAction(a); ctx.data.act('settings.' + a.type, a).catch(failed); }
 const people = makePeople({ ask, act: (a: string, i: unknown) => ctx.data.act(a, i), redraw: () => { if (!gone && cur) render(cur.el, cur.opts); }, menuOpen: (k: string) => S.menu === k, closeMenu: () => { S.menu = null; }, copied: (k: string) => S.copied === k,
-  tell: (a: Dyn) => { if (opts.onAction) opts.onAction(a); }, reload: () => { void roles.load(); void teams.load(); }, nonce: idem, space: () => SPACE, L: (t: string, cls?: string) => L(t, cls), pw: (...x: Dyn[]) => pw(x[0], x[1], x[2], x[3]), btn: (...x: Dyn[]) => btn(x[0], x[1], x[2], x[3]), inp: (...x: Dyn[]) => inp(x[0], x[1], x[2]), fmtAt, PEOPLE });
+  tell: (a: Dyn) => { if (opts.onAction) opts.onAction(a); }, reload: () => { void roles.load(); void teams.load(); void backups.load(); void computers.load(); void outside.load(); }, nonce: idem, space: () => SPACE, L: (t: string, cls?: string) => L(t, cls), pw: (...x: Dyn[]) => pw(x[0], x[1], x[2], x[3]), btn: (...x: Dyn[]) => btn(x[0], x[1], x[2], x[3]), inp: (...x: Dyn[]) => inp(x[0], x[1], x[2]), fmtAt, PEOPLE });
 const roles = makeRoles({ ask, act: (a: string, i: unknown) => ctx.data.act(a, i), redraw: () => { if (!gone && cur) render(cur.el, cur.opts); }, nonce: idem, L: (t: string, cls?: string) => L(t, cls), pw: (...x: Dyn[]) => pw(x[0], x[1], x[2], x[3]), btn: (...x: Dyn[]) => btn(x[0], x[1], x[2], x[3]), inp: (...x: Dyn[]) => inp(x[0], x[1], x[2]) });
 const teams = makeTeams({ ask, act: (a: string, i: unknown) => ctx.data.act(a, i), redraw: () => { if (!gone && cur) render(cur.el, cur.opts); }, nonce: idem, L: (t: string, cls?: string) => L(t, cls), pw: (...x: Dyn[]) => pw(x[0], x[1], x[2], x[3]), btn: (...x: Dyn[]) => btn(x[0], x[1], x[2], x[3]), inp: (...x: Dyn[]) => inp(x[0], x[1], x[2]) });
-const { pServers, addBody, setupBlock, exportBlock, pStorage, addTBody, INTLINE, FIRST, undoW, ordered, toolsBlock, githubBlock, keysBlock, pIntegrations, policyBlock, GRIP, addAcct, moveFirst, ntPanel, pAI, rmBlock, teamsBlock, pMembers, pPerms, pShort, interpret, PAGES } = makePartsPages({ people, roles, teams, oldLine, lacks, AGENTS: (D as Dyn).AGENTS, AGENT_NAMES: (D as Dyn).AGENT_NAMES, CHAT_NAMES: (D as Dyn).CHAT_NAMES, AIREAD: (D as Dyn).AIREAD, SPACE, LICENSE, ME, MEID, TOOLS, clock, fmtAt, LONG_PROJECTS, AG, AGROLE, AIPROV, DEF, DIAL, I, INTEG, L, MCPS, MENUS, NAME, NT_RULES, ORDER, P, PART, PARTNAME, PEOPLE, POL, PROVIDERS, REPOS, RMDATA, ROLES, ROLEVAL, S, SAMPLE, SETUP_LINES, SIZES, VAULT_KEYS, btn, cancelW, face, inp, joinAnd, list, meter, mword, on, pw, setAwayFromSettings, svr, ticks });
+const backups = makeBackups({ ask, act: (a: string, i: unknown) => ctx.data.act(a, i), redraw: () => { if (!gone && cur) render(cur.el, cur.opts); }, nonce: idem, fmtAt, L: (t: string, cls?: string) => L(t, cls), pw: (...x: Dyn[]) => pw(x[0], x[1], x[2], x[3]), btn: (...x: Dyn[]) => btn(x[0], x[1], x[2], x[3]), inp: (...x: Dyn[]) => inp(x[0], x[1], x[2]) });
+const computers = makeComputers({ ask, act: (a: string, i: unknown) => ctx.data.act(a, i), redraw: () => { if (!gone && cur) render(cur.el, cur.opts); }, nonce: idem, now: () => clock.now(), later, still, copied: (k: string) => S.copied === k, L: (t: string, cls?: string) => L(t, cls), pw: (...x: Dyn[]) => pw(x[0], x[1], x[2], x[3]), btn: (...x: Dyn[]) => btn(x[0], x[1], x[2], x[3]), inp: (...x: Dyn[]) => inp(x[0], x[1], x[2]) });
+const outside = makeOutside({ ask, act: (a: string, i: unknown) => ctx.data.act(a, i), redraw: () => { if (!gone && cur) render(cur.el, cur.opts); }, fmtAt: (t: number) => fmtAt(t), copied: (k: string) => S.copied === k, L: (t: string, cls?: string) => L(t, cls), pw: (...x: Dyn[]) => pw(x[0], x[1], x[2], x[3]), btn: (...x: Dyn[]) => btn(x[0], x[1], x[2], x[3]) });
+const { pServers, addBody, setupBlock, exportBlock, pStorage, addTBody, INTLINE, FIRST, undoW, ordered, toolsBlock, githubBlock, keysBlock, pIntegrations, policyBlock, GRIP, addAcct, moveFirst, ntPanel, pAI, rmBlock, teamsBlock, pMembers, pPerms, pShort, interpret, PAGES } = makePartsPages({ outside, computers, people, roles, teams, backups, oldLine, lacks, AGENTS: (D as Dyn).AGENTS, AGENT_NAMES: (D as Dyn).AGENT_NAMES, CHAT_NAMES: (D as Dyn).CHAT_NAMES, AIREAD: (D as Dyn).AIREAD, SPACE, LICENSE, ME, MEID, TOOLS, clock, fmtAt, LONG_PROJECTS, AG, AGROLE, AIPROV, DEF, DIAL, I, INTEG, L, MCPS, MENUS, NAME, NT_RULES, ORDER, P, PART, PARTNAME, PEOPLE, POL, PROVIDERS, REPOS, RMDATA, ROLES, ROLEVAL, S, SAMPLE, SETUP_LINES, SIZES, VAULT_KEYS, btn, cancelW, face, inp, joinAnd, list, meter, mword, on, pw, setAwayFromSettings, svr, ticks });
 const { reveal, ICONS, iconize } = makePartsIcons({ P });
 const lastKey = { v: '' };
 {
@@ -294,7 +300,7 @@ const lastKey = { v: '' };
     else if (n === 'licfile') { const pick = (ctx as Dyn).pickFile; if (!pick) return; x.lic.err = ''; pick({ accept: '.lic,.txt', multiple: false }).then((fs: Dyn) => (fs && fs[0] ? fs[0].text() : null)).then((text: Dyn) => (text == null ? null : ctx.data.act('settings.license-install', { file: text }).then(() => ask('settings.license')).then((v: Dyn) => { if (v && LICENSE) Object.assign(LICENSE, cleanDeep(v)); x.lic = { open: false, code: '', err: '', busy: false }; R(); void people.load(); fileWaiting(); emit(o, { type: 'license-activated' }); }))).catch((e: Dyn) => { x.lic.err = String((e && (e.sentence || e.message)) || 'That did not work.'); R(); }); return; }
     else if (n === 'licx') x.lic = { open: false, code: '', err: '', busy: false };
     else if (n === 'licgo') { const code = String(x.lic.code || '').trim(); if (!code) return; x.lic.code = ''; if (!LICENSE_SHAPE.test(code)) { x.lic.err = BAD_LICENSE_CODE; R(); return; } x.lic.busy = true; x.lic.err = ''; ctx.data.act('settings.license-activate', { code }).then(() => ask('settings.license')).then((v: Dyn) => { if (v && LICENSE) Object.assign(LICENSE, cleanDeep(v)); x.lic = { open: false, code: '', err: '', busy: false }; R(); void people.load(); fileWaiting(); emit(o, { type: 'license-activated' }); }).catch((e: Dyn) => { x.lic.busy = false; x.lic.err = String((e && (e.sentence || e.message)) || 'That did not work.'); R(); }); return; }
-    else if (n === 'setuprenew' || n === 'setupagain') { const t = TOOLS.find((q: Dyn) => q.id === id); if (!t) return; ctx.data.act('settings.setup-set', { agentId: id, setup: true }).then((r: Dyn) => { if (r && typeof r.expiresAt === 'number') { t.setupExpiresAt = r.expiresAt; t.setupEnded = false; } R(); emit(o, { type: 'setup-renewed', id }); }).catch(failed); return; }
+    else if (n === 'setuprenew' || n === 'setupagain') { if (!SAMPLE) { outside.press('renew', String(id)); return; } const t = TOOLS.find((q: Dyn) => q.id === id); if (!t) return; ctx.data.act('settings.setup-set', { agentId: id, setup: true }).then((r: Dyn) => { if (r && typeof r.expiresAt === 'number') { t.setupExpiresAt = r.expiresAt; t.setupEnded = false; } R(); emit(o, { type: 'setup-renewed', id }); }).catch(failed); return; }
     else if (n === 'toolgone') { x.gone[id] = true; x.toolSel = null; emit(o, { type: 'disconnected', id }); }
     else if (n === 'toolrev') x.pend = 'review';
     else if (n === 'toolallow') { x.pend = 'allowed'; arm('tool'); emit(o, { type: 'allowed', id: 'cursor-sam' }); }
@@ -343,6 +349,9 @@ const lastKey = { v: '' };
     if (a.startsWith('x-')) { X(a.slice(2), b, o); return; }
     if (a === 'tm-license') { S.x.lic.open = true; setPart('general'); return; }
     if (a.startsWith('rl-')) { roles.press(a.slice(3), String(id ?? '')); return; }
+    if (a.startsWith('bk-')) { backups.press(a.slice(3), String(id ?? '')); return; }
+    if (a.startsWith('ot-')) { outside.press(a.slice(3), String(id ?? '')); return; }
+    if (a.startsWith('sv-')) { computers.press(a.slice(3), String(id ?? '')); return; }
     if (a.startsWith('tg-')) { teams.press(a.slice(3), String(id ?? '')); return; }
     if (a.startsWith('tm-')) { people.press(a.slice(3), String(id ?? ''), String(b.dataset.v ?? '')); return; }
     if (a === 'part') { S.focus = null; const p = b.dataset.part, f = b.dataset.focus; if (S.part === p && (!f || S.open[f])) { setPart(null); } else { if (f) S.open[f] = true; if (S.part === p) R(); else setPart(p); } }
@@ -510,7 +519,7 @@ const lastKey = { v: '' };
     const k = e.target.dataset && e.target.dataset.in; if (!k) return;
     const v = e.target.value;
     if (k === 'q') { S.q = v; S.say = false; const m = el.querySelector('.vg-fieldwrap'); const pos = e.target.selectionStart; R(); const i = el.querySelector('[data-in=q]'); if (i) { i.focus(); i.setSelectionRange(pos, pos); } }
-    else if (k === 'tmmail') people.input(k, v); else if (k === 'rlname') roles.input(k, v); else if (k === 'tgname') teams.input(k, v); else if (k === 'aikey') S.ai.key = v; else if (k === 'aiaddr') S.ai.addr = v; else if (k === 'ainewkey') S.ai.nkey = v; else if (k === 'ainewaddr') S.ai.naddr = v; else if (k === 'ainame') S.ai.renVal = v; else if (k === 'signcode') { if (S.ai.sign) S.ai.sign.code = v; }
+    else if (k === 'tmmail') people.input(k, v); else if (k === 'rlname') roles.input(k, v); else if (k === 'tgname') teams.input(k, v); else if (k.startsWith('bk')) backups.input(k, v); else if (k === 'svname') computers.input(k, v); else if (k === 'aikey') S.ai.key = v; else if (k === 'aiaddr') S.ai.addr = v; else if (k === 'ainewkey') S.ai.nkey = v; else if (k === 'ainewaddr') S.ai.naddr = v; else if (k === 'ainame') S.ai.renVal = v; else if (k === 'signcode') { if (S.ai.sign) S.ai.sign.code = v; }
     else if (k === 'liccode') S.x.lic.code = v; else if (k === 'keyname') S.x.keyName = v; else if (k === 'teamname') S.x.teamName = v; else if (k === 'rentaddr') S.rent.addr = v; else if (k === 'bname') S.bucket.name = v; else if (k === 'netf') S.netf = v;
     else if (k === 'integq') { S.integQ = v; const h = el.querySelector('[data-hint]'); if (h) { const q = v.trim(); h.textContent = !q ? 'Vyre finds it, asks for what it needs, and tests it.' : /^sk-|^[a-z0-9_-]{24,}$/i.test(q) ? 'This looks like a key. Vyre will work out whose it is and what it is for.' : `Vyre will look for ${q} and connect it.`; } }
   });

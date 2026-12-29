@@ -8,6 +8,8 @@ import type { Node } from "./queries.ts";
 export interface Peek {
   text?: string;
   url?: string;
+  /** when the file was last changed, as it was when this was read */
+  at?: number;
 }
 
 const LINES = 6;

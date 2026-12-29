@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { panelHtml } from "./card.ts";
+import { recordCard } from "./live.ts";
 import { figure, kind, picture, state } from "./tile.ts";
 import type { Project } from "./types.ts";
 import { setCurrentZones } from "../../../../lib/zones.ts";
@@ -71,4 +72,17 @@ test("the days and times are the Space's, whatever the computer's zone is", () =
 
 test("a number with a unit is written with it, at the finish line", () => {
   assert.match(picture(p({ ...number(), unit: "money" }), 288), /class="r">\$10 by/);
+});
+
+test("a project with nothing to draw and nobody on it is a short card, and its stage is never the big figure", () => {
+  const card = panelHtml(recordCard({ projectId: "p1", title: "orchard-labels", status: "planning", openTasks: 0 }), null, null, NOW);
+  assert.match(card, /x7-tile[^"]* flat/);
+  assert.doesNotMatch(card, /x7-pic|x7-c2n word/);
+  assert.match(card, /<i>No open tasks<\/i>/);
+  assert.doesNotMatch(card, /Planning/, "nearly every new project says it, so it tells nothing");
+  assert.doesNotMatch(card, /x7-pline/, "no room is kept for a sentence that is not there");
+});
+
+test("a card with a lead or a picture keeps its full height", () => {
+  assert.doesNotMatch(panelHtml(p(), null, null, NOW), / flat/);
 });

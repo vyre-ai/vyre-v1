@@ -15,6 +15,7 @@ import { heldAmong, onHold, refuseHeld } from "../../../packages/contracts/src/l
 import type { HoldItem } from "../../../packages/contracts/src/legal-hold.ts";
 import { fileHoldItem, folderHoldItems, staysInHeldFolder } from "./holds.ts";
 import { isHostOwnService, isTrustedService } from "../../../lib/trust.ts";
+import { DIRECT_BYTES, UPLOAD_BYTES } from "../../../lib/file-limits.ts";
 import { boundedScope } from "../../../kernel/src/seal/scope.ts";
 import { dropRecent, touchRecent } from "../projections.ts";
 import { sharedCount } from "./lists.ts";
@@ -22,8 +23,8 @@ import { setFolderLabel } from "./host.ts";
 import { rawDbOf } from "../../../host/src/ctx/db.ts";
 
 export const TRASH_MS = 30 * 24 * 60 * 60 * 1000;
-export const MAX_INLINE = 256 * 1024;
-export const MAX_UPLOAD = 25 * 1024 * 1024;
+export const MAX_INLINE = DIRECT_BYTES;
+export const MAX_UPLOAD = UPLOAD_BYTES;
 /** What a refused direct write says: the limit, and what to do (an agent that was only told "over the size limit" did not know how large was too large or what to try). */
 export const TOO_LARGE_WORDS = `This file is over the ${MAX_INLINE / 1024} KB limit for a direct write. Split the content into smaller files, each under ${MAX_INLINE / 1024} KB.`;
 /** The most a direct write may carry. The document fill is a server-side maker of whole files (a template with a letterhead picture is over the direct-write limit), so the call it makes

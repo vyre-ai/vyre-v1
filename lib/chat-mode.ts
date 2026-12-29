@@ -4,6 +4,40 @@
 export const WORK_WITHOUT_ASKING = "gate.work_without_asking";
 
 export type ChatMode = "ask" | "auto" | "plan" | "never";
+/** Plan mode changes nothing. These go on without a question in the other modes, so the door refuses them by name in Plan. */
+export const NOT_IN_PLAN: ReadonlySet<string> = new Set([
+  "records.comments.add",
+  "memory.remember",
+  "memory.propose_fact",
+  "memory.forget",
+  "memory.facts.remove",
+  "memory.undo",
+  "memory.restore",
+  "memory.restore_version",
+  "memory.profile.add",
+  "memory.profile.move",
+  "memory.profile.suggest",
+  "memory.fact.accept",
+  "memory.fact.correct",
+  "memory.fact.reject",
+  "memory.page.put",
+  "memory.page.delete",
+  "memory.page.restore_version",
+  "memory.page.set_visibility",
+  "memory.place.archive",
+  "memory.erase",
+  "memory.notes.erase",
+  "memory.promote",
+  "memory.promotion.approve",
+  "memory.promotion.reject",
+  "memory.promotion.undo",
+  "memory.question.resolve",
+  "memory.chat_learning.set",
+  "memory.corrections.record",
+  "memory.key.set",
+  "memory.layout.save",
+  "memory.graph_export",
+]);
 /** What a chat row keeps: the code of its mode, and for Never ask the person whose own press turned it on. */
 export interface ModeRow {
   modePlan?: unknown;

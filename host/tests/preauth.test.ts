@@ -45,3 +45,18 @@ test("a client cannot pick its own bucket: x-forwarded-for counts only behind a 
     idOf({ "x-vyre-remote": "203.0.113.9" }),
   );
 });
+
+test("a caller is counted by their network: one IPv6 home is one caller, however many addresses it uses", () => {
+  const at = (ip: string) => idOf({ "x-vyre-remote": ip });
+  assert.equal(at("2001:db8:1:2::1"), at("2001:db8:1:2:ffff::9"));
+  assert.notEqual(at("2001:db8:1:2::1"), at("2001:db8:1:3::1"));
+  assert.notEqual(at("203.0.113.9"), at("203.0.113.10"), "an IPv4 address stays its own");
+});
+
+test("a caller through the relay is never this computer, also when the relay does not say where they are", () => {
+  const here = idOf({ "x-vyre-remote": "127.0.0.1" });
+  const relayed = { "x-vyre-remote": "127.0.0.1", "x-vyre-via": "relay" };
+  assert.notEqual(idOf(relayed), here);
+  assert.equal(idOf({ ...relayed, "x-forwarded-for": "203.0.113.9" }), idOf({ "x-vyre-remote": "203.0.113.9" }));
+  assert.equal(idOf({ "x-vyre-remote": "::1" }), here, "both spellings of this computer are one");
+});

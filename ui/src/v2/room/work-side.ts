@@ -7,6 +7,7 @@ import { AWAY_WORD, doneLine, missingSentence, hasWorking, rowsOfTruth } from ".
 import { finishedLine, liveLine, rowsView, saying, type RowLook, type WorkRow } from "./rows.ts";
 import { instrumentPage, instrumentTiles } from "./instruments.ts";
 import { face, firstName, iconButton, type RoomState } from "./view.ts";
+import { shownHere } from "./offer.ts";
 import { h, type VNode } from "./vnode.ts";
 import { planOf, stepWords, type PlanView } from "./work-plan.ts";
 
@@ -179,7 +180,8 @@ export function underChat(s: RoomState): VNode | null {
   const away = awayNote(s, rows);
   const end = endLine(s);
   if (!lead && !list && !fold && !end && !away) return null;
-  return h("div", { cls: "wr", data: { key: "wr" } }, away, lead ? leadLine(s, lead, runs, look) : null, end, list, fold);
+  const long = !sideOpen(s) && runs.length > 1 && runs.some((r) => (s.now ?? 0) - (r.began ?? s.now ?? 0) > 60_000);
+  return h("div", { cls: "wr", data: { key: "wr" } }, away, lead ? leadLine(s, lead, runs, look) : null, end, list, fold, long ? h("button", { cls: "offer-watch", act: "work-side", attrs: { type: "button" } }, "Watch beside") : null);
 }
 
 const going = (rows: WorkRow[]): boolean => rows.some(isGoing);
@@ -223,6 +225,14 @@ const planPage = (p: PlanView, rows: WorkRow[]): VNode => {
 
 export function sidePanel(s: RoomState): VNode | null {
   if (!sideOpen(s)) return null;
+  const big = shownHere(s);
+  if (big)
+    return h(
+      "aside",
+      { cls: "wk-panel wr-side", data: { key: "wr-side:" + thread(s) }, attrs: { "aria-label": big.title || "Beside this chat" } },
+      h("header", { cls: "wk-head" }, h("div", { cls: "wr-heading" }, h("b", null, big.title)), h("span", { cls: "wk-gap" }), iconButton("work-close", "Close", "close")),
+      h("div", { cls: "wr-shown", data: { key: "shown:" + big.id, shown: big.id } }),
+    );
   const { runs, rows, look } = parts(s);
   // the one who leads is the heading; everyone else stands under it
   const lead = leading(s, runs, rows);

@@ -42,6 +42,7 @@ export type SectionId =
   | "here"
   | "yours"
   | "project"
+  | "threads"
   | "task"
   | "goal"
   | "parent"
@@ -73,6 +74,7 @@ export const SECTION_ORDER: readonly SectionId[] = [
   "task",
   "goal",
   "parent",
+  "threads",
   "digest",
   "earlier",
   "recent",
@@ -254,6 +256,7 @@ const TITLE: Readonly<Record<SectionId, string>> = {
   // sections that carry their own words and need no title (a missing entry read as no title all the same; the table is complete so the compiler checks it)
   running: "",
   parent: "",
+  threads: "",
   digest: "",
   task: "Your task",
   goal: "Your goal",

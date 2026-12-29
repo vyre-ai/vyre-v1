@@ -24,7 +24,7 @@ import {
 } from "../projections.ts";
 import type { Goal, GoalsCtx, Who } from "../projections.ts";
 import { folderPress, separateFolders } from "./shared-folder.ts";
-import { weighBudget } from "./budget.ts";
+import { countMoney, weighBudget } from "./budget.ts";
 import { together } from "../../../lib/together.ts";
 import { raiseFromCard } from "./caps.ts";
 import { accountArrival, kindReader } from "../../../lib/account-arrival.ts";
@@ -236,7 +236,10 @@ export async function onTurn(ctx: GoalsCtx, ev: Ev): Promise<string[]> {
     return true;
   });
   if (!isNew && (ctx.db.all("SELECT 1 AS x FROM goals_step WHERE goal_id = ? AND step_id = ? AND state = 'started'", g.id, step) as unknown[]).length === 0) return [];
-  if (ev.name === "turn.completed") await weighBudget(ctx, g);
+  if (ev.name === "turn.completed") {
+    await countMoney(ctx, g);
+    await weighBudget(ctx, g);
+  }
   // the lead's turn ended and the wake-up it was on got no check-in: a passing trouble is tried again, a cause only the person can fix waits and says so, never silent
   if (str(ev.payload["agentId"]) === g.leadAgentId && (LIVE.has(g.status) || ENDED.has(g.status))) {
     const at = ev.payload["resetsAt"];

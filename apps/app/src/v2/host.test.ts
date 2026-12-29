@@ -6,7 +6,7 @@ import { LOAD_AGAIN_MS, LOAD_LINE } from "../../../../ui/src/v2/keep-loading.ts"
 import { createRegistry } from "../../../../ui/src/v2/registry.ts";
 import { createSampleProvider } from "../../../../ui/src/v2/provider/sample.ts";
 import type { Surface, SurfaceCtx } from "../../../../ui/src/v2/surface.ts";
-import { createSurfaceHost } from "./host.ts";
+import { AHEAD_MS, createSurfaceHost } from "./host.ts";
 import type { HostState } from "./host.ts";
 
 const clock = createTestClock();
@@ -243,4 +243,23 @@ test("a page you left is not asked for again, and never opens over the next one"
   assert.equal(line.asked, 1);
   assert.deepEqual(s.log, ["mount one"]);
   assert.equal(s.mounted.length, 1);
+});
+
+test("the chat page is fetched while Home sits there, so the first chat does not wait for its code", async () => {
+  const registry = createRegistry();
+  const clock = createTestClock();
+  let chat = 0;
+  const load = async () => ({ mount: (): Surface => ({ update: () => undefined, unmount: () => undefined }) });
+  const sample = async () => ({ sample: {} });
+  registry.add("shell", "Vyre", { load, sample });
+  registry.add("room", "Room", { load: async () => (chat++, load()), sample });
+  const deps = { registry, allowStart: true, providerFor: (r: { sample: Record<string, unknown> }, c: typeof clock) => createSampleProvider(r.sample, c) };
+  const h = createSurfaceHost(deps, { name: "shell", clock });
+  h.attach(el());
+  await tick();
+  assert.equal(chat, 0, "not before Home itself is there and has had a moment");
+  clock.advance(AHEAD_MS);
+  await tick();
+  assert.equal(chat, 1);
+  h.dispose();
 });

@@ -9,6 +9,7 @@ import type http from "node:http";
 import type { Duplex } from "node:stream";
 import { acceptPeer as accept } from "../ws.ts";
 import type { Peer } from "../ws.ts";
+import { messageObject } from "../socket-fault.ts";
 import { makeError } from "./errors.ts";
 import { safeUrl } from "../safe-url.ts";
 import { yesInTime } from "./yes-in-time.ts";
@@ -345,12 +346,8 @@ export function createBrowserStream(deps: BrowserStreamDeps): BrowserStream {
       peer.onMessage((data, binary) => {
         if (binary) return;
         const text = data.toString("utf8");
-        let m: { t?: unknown; seq?: unknown; ticket?: unknown };
-        try {
-          m = JSON.parse(text) as typeof m;
-        } catch {
-          return;
-        }
+        const m: { t?: unknown; seq?: unknown; ticket?: unknown } | null = messageObject(text);
+        if (!m) return;
         const seq = typeof m.seq === "number" ? m.seq : 0;
         if (m.t === "ping") {
           peer.send(JSON.stringify({ t: "pong", seq }));
@@ -364,6 +361,11 @@ export function createBrowserStream(deps: BrowserStreamDeps): BrowserStream {
             if (yes) opened.input = true;
             peer.send(JSON.stringify(yes ? { t: "ack", seq } : { t: "refused", seq, reason: NOT_YOURS, lost: true }));
           });
+          return;
+        }
+        // what this viewer is sent (numbered frames, video): it changes nothing in the browser, so watching is enough
+        if (m.t === "view" || m.t === "seen") {
+          if (up.readyState === 1) up.send(text);
           return;
         }
         if (typeof m.t !== "string" || !INPUT.has(m.t)) {

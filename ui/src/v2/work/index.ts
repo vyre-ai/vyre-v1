@@ -35,7 +35,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
   let lastSig = "";
   let lastPage = "";
   let focusTerm = false;
-  const ui = { active: null as string | null, menu: false, waking: null as string | null, note: "", taking: new Set<string>(), given: new Set<string>(), back: null as string | null, unsent: new Map<string, { count: number; hidden: boolean }>() };
+  const ui = { active: null as string | null, menu: false, waking: null as string | null, note: "", taking: new Set<string>(), given: new Set<string>(), back: null as string | null, unsent: new Map<string, { count: number; hidden: boolean }>(), echo: new Map<string, string>() };
 
   const view = (): string => (ctx.view === "list" ? "list" : "work");
   const project = (): string => ctx.id ?? "calls";
@@ -162,7 +162,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
           if (c !== prompt) c.remove();
         });
         const running = t.running && !t.finished;
-        const html = termLinesHtml(termView, typesIn(vw(), t.id), running) + (t.finished ? `<div class="g-fin">${esc(t.finished)}</div>` : "");
+        const html = termLinesHtml(termView, typesIn(vw(), t.id), running, ui.echo.get(t.id)) + (t.finished ? `<div class="g-fin">${esc(t.finished)}</div>` : "");
         if (prompt) prompt.insertAdjacentHTML("beforebegin", html); // standard-ok: markup from html.ts, every value esc()'d there
         else out.insertAdjacentHTML("beforeend", html); // standard-ok: markup from html.ts, every value esc()'d there
         if (pinned) out.scrollTop = out.scrollHeight;
@@ -204,12 +204,14 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     offTerm?.();
     offTerm = null;
     termView = key && t ? seenTerm(t.id) : null;
+    if (t && termView) line.screen(t.id, termView.lines.map((l) => l[1]));
     if (!key || !t) return;
     offTerm = followTerm(ctx.data, { project: project(), term: t.id }, (v) => {
       if (gone || key !== termKey) return;
       termView = v;
       keepTerm(t.id, v);
       line.prompt(t.id, v.hidden);
+      line.screen(t.id, v.lines.map((l) => l[1]));
       paint();
     });
   };

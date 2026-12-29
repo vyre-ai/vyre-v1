@@ -8,7 +8,7 @@
 import { withoutKeys } from "./pasted.ts";
 import { unusedFirstThreads } from "./home-channel.ts";
 import { orderedBy } from "./home-order.ts";
-import { FOR_AGENT } from "./post.ts";
+import { CARD_ANSWER, FOR_AGENT } from "./post.ts";
 import { theirMain } from "./agent-main.ts";
 import { earlierTalk } from "./earlier-talk.ts";
 import { followWords } from "./fresh-context.ts";
@@ -329,7 +329,8 @@ export async function recent(ctx: ChatCtx, input: { filter?: "all" | "unread" | 
     if (filter === "people" && people.length < 2) continue;
     if (filter === "agents" && agents.length === 0) continue;
     let last = lastMessage(ctx.db, t.id);
-    if (last && forAgent(last)) last = lastMessages(ctx.db, t.id, 5).filter((m) => !forAgent(m)).pop() ?? null;
+    const quiet = (m: NonNullable<typeof last>): boolean => forAgent(m) || m.blocks.some((b) => b["type"] === CARD_ANSWER);
+    if (last && quiet(last)) last = lastMessages(ctx.db, t.id, 5).filter((m) => !quiet(m)).pop() ?? null;
     // a chat nobody has written in is not a chat yet: opening an agent makes the thread, and it should not pile up as "New chat" rows
     if (t.kind === "chat" && t.title === undefined && last === null && agents.length > 0 && people.length < 2) continue;
     const lastAt = last?.createdAt ?? t.createdAt;
@@ -462,7 +463,8 @@ export async function composerSuggest(ctx: ChatCtx, input: { symbol: "@" | "#" |
  */
 export async function openTab(
   ctx: ChatCtx,
-  input: { threadId: string; targetType: string; targetId: string; title?: string },
+  input: { threadId: string; targetType: string; targetId: string; title?: string; why?: string },
+  locked?: boolean,
 ) {
   const t = openThread(ctx, input.threadId);
   if (ctx.principal.kind !== "agent") raise(ctx, "validation.bad_input", "Only an agent opens a tab for a person.");
@@ -478,22 +480,24 @@ export async function openTab(
   const sealed = encOf(ctx.db, t) !== 0;
   const title = sealed ? targetType : input.title?.trim() || targetId;
   const agentId = ctx.principal.id;
+  // A reason makes it an offer: a card the person presses. It opens nothing, so no device is told to.
+  const why = input.why?.replace(/\s+/g, " ").trim().slice(0, 120) || undefined;
   const blocks = [
     {
       type: "tab_opened",
       v: 1,
       id: mintId("blk", ctx.now()),
-      data: { targetType, targetId, title, agentId, personId },
+      data: { targetType, targetId, title, agentId, personId, ...(why ? { offer: true, ...((locked ?? sealed) ? {} : { why }) } : {}) },
       state: "done",
       traceId: ctx.trace.traceId,
     },
   ];
   together(ctx, () => {
     const m = insertMessage(ctx, t.id, { author: agentId, kind: "agent", body: "", blocks });
-    ctx.emit("tab.opened", t.id, { threadId: t.id, personId, targetType, targetId, agentId });
+    if (!why) ctx.emit("tab.opened", t.id, { threadId: t.id, personId, targetType, targetId, agentId });
     deliver(ctx, t, m, [], { kind: "agent", id: agentId }, { notify: false });
   });
-  return { opened: true };
+  return { opened: !why };
 }
 
 export const g24cHandlers = {

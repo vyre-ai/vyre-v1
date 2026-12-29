@@ -21,7 +21,7 @@ import { watched } from './watched.ts';
 import { phoneWindow, putMore } from './more.ts';
 import { boxOf, catchUp, NO_AI, openHit, openNewChat, retry, sendWords } from './send.ts';
 import type { RetryResult } from './send.ts';
-import { WAITING_LINE } from '../send-why.ts';
+import { notSentReason, WAITING_LINE } from '../send-why.ts';
 import { openTalk } from './talk.ts';
 import { VIEWS, bodyOf, emptyData, loadScreen } from './screens.ts';
 import type { Ui } from './screens.ts';
@@ -35,7 +35,7 @@ import { createWriting } from './writing.ts';
 import { createPhoneSpot } from './spot.ts';
 import { SHUT } from '../provider/shut.ts';
 import { skillList } from '../skill-list.ts';
-import { cardsOf } from './threads.ts';
+import { boxFor, cardsOf } from './threads.ts';
 
 export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
   /** How many times something was opened from here: a page that opens over this screen leaves its address as it was. */
@@ -170,7 +170,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
       else list!.prepend(line);
     }
     // before the scroll is set: a card adds height at the end of the chat
-    if (chat) cards.draw((ctx.id ?? '').split(':')[1] ?? '', cardsOf(chat.messages), D.people?.me ?? '', D.people?.names ?? {});
+    if (chat) cards.draw((ctx.id ?? '').split(':')[1] ?? '', cardsOf(chat.messages), D.people?.me ?? '', D.people?.names ?? {}, v === 'thread' && D.thread ? boxFor(D.thread, D.people?.me ?? '')?.ask.id : undefined);
     if (v === 'thread' && D.thread && !lost) askRename({ u, D, ctx: () => ctx, render }, ctx.id ?? '');
     const head = el.querySelector<HTMLElement>('.at-top, .rm-top');
     const win = phoneWindow(v);
@@ -323,6 +323,16 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     if (picked === undefined) u.draft = '';
     u.note = '';
     keep();
+    const boxed = picked === undefined && view() === 'thread' && D.thread && !text.startsWith('/') ? boxFor(D.thread, D.people?.me ?? '') : null;
+    if (boxed) {
+      // words that did not go out go back into the box, with the line that says why
+      const back = (why: string): void => {
+        if (place() !== at) (drafts.set(at, text), cameBack.set(at, why));
+        else (u.draft = [text, u.draft].filter((x) => x.trim()).join(' '), u.note = why, keep(), render());
+      };
+      void cards.say(boxed.ask, text).then((held) => (held ? back(held) : alive && render()), (e: unknown) => back(notSentReason(e)));
+      return render();
+    }
     ctx.onAction({ type: 'say', text });
     const failed = (words: string, why: string): void => {
       if (gate.picking()) return gate.after(() => failed(words, why));
@@ -511,6 +521,11 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
   return {
     update(next: Partial<SurfaceCtx>): void {
       const before = place();
+      // leaving a chat closes its menu as a press outside it does: a name half typed is saved, and nothing comes back on return
+      if (u.menu && `${next.view ?? ctx.view}:${('id' in next ? next.id : ctx.id) ?? ''}` !== before) {
+        if (u.menu.title) el.querySelector<HTMLElement>('[data-a="cmx"]')?.click();
+        u.menu = null;
+      }
       ctx = { ...ctx, ...next };
       if (view() === 'work' && child) {
         child.update({ ...next, view: 'work' });

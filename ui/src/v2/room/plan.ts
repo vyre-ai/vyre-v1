@@ -1,4 +1,4 @@
-// A plan an agent proposed in a chat: how its block becomes a card with its title and steps. Approve and Reject answer the plan itself, the same answer Needs you gives; decided, one quiet line stays.
+// A plan an agent proposed in a chat: how its block becomes a card with its title and steps. Go ahead and Change it (which sends the plan back) answer the plan itself, the same answer Needs you gives; decided, one quiet line stays.
 import type { Message } from "./queries.ts";
 
 type Ask = Extract<Message, { k: "ask" }>;
@@ -14,7 +14,7 @@ export function planMessage(block: { data?: unknown; state?: string; id: string 
   const steps = (Array.isArray(d["steps"]) ? d["steps"] : []).map((s) => str(obj(s)["text"])).filter((s) => s !== "");
   return {
     ...base, k: "ask", id: "plan:" + block.id, by, question: str(d["title"]), what: "",
-    yes: open ? "Approve" : "approved", no: open ? "Reject" : "rejected",
+    yes: open ? "Go ahead" : "approved", no: open ? "Change it" : "sent back",
     ...(open ? {} : { answered: approved ? ("yes" as const) : ("no" as const) }),
     plan: { id: str(d["planId"]), steps },
   };

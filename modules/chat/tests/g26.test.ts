@@ -134,6 +134,9 @@ test("in a sealed thread the server-written messages are refused with bad_input 
   );
   assert.equal(sealedThread(hn.ctx, sealed), true);
   assert.equal(sealedThread(hn.ctx, open), false);
+  // an offer in a sealed chat is a card with no words of the agent's in it: the server would store them in plain text
+  await h["chat.open_tab"]!(hn.agent(INTAKE, DANA), { threadId: sealed, targetType: "file", targetId: "fil_9", why: "the secret price" });
+  assert.ok(!JSON.stringify(hn.rows("SELECT blocks FROM chat_message WHERE thread = ?", sealed)).includes("secret price"));
   const before = hn.rows("SELECT * FROM chat_message WHERE thread = ?", sealed).length;
   const agent = hn.agent(INTAKE, DANA);
   const refusals = [
@@ -171,4 +174,17 @@ test("chat.open_tab says opened only when the person has that chat on screen; ot
   assert.deepEqual(contractErrors("chat.open_tab", "out", no), []);
   assert.equal(hn.named("tab.opened").length, lines);
   forgetViewing();
+});
+
+test("chat.open_tab with a reason offers: nothing is opened, the line carries the reason, and no device is told to open it", async () => {
+  const off = harness({ calls: { "settings.get": () => ({ row: { value: false } }), "devices.mine": () => ({ devices: [] }) } });
+  const t = await chatWith(off);
+  const out = await h["chat.open_tab"]!(off.agent(INTAKE, DANA), { threadId: t, targetType: "file", targetId: "fil_1", title: "Quote.pdf", why: "  See the  price table\nfill in " });
+  assert.deepEqual(contractErrors("chat.open_tab", "out", out), []);
+  assert.deepEqual(out, { opened: false });
+  assert.equal(off.named("tab.opened").length, 0, "no device is told to open anything");
+  const line = JSON.parse(String(off.rows("SELECT blocks FROM chat_message WHERE kind = \x27agent\x27")[0]!["blocks"]))[0];
+  assert.equal(line.data.offer, true);
+  assert.equal(line.data.why, "See the price table fill in");
+  assert.deepEqual(await h["chat.open_tab"]!(off.agent(INTAKE, DANA), { threadId: t, targetType: "task", targetId: "tsk_1", why: "look" }), { opened: false, reason: "unknown_kind" });
 });

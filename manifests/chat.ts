@@ -2232,9 +2232,9 @@ export default defineManifest({
     }),
     write(
       "chat.open_tab",
-      "Open something beside the chat for the person and post a line. opened false: say press the name, never that you opened it",
+      "Open beside the chat. opened false: say press the name, not that you opened it. why: offer it",
       {
-        in: { ...threadT, targetType: t.str({ examples: ["file"] }), targetId: t.str(), title: t.opt(t.str()) },
+        in: { ...threadT, targetType: t.str({ examples: ["file"] }), targetId: t.str(), title: t.opt(t.str()), why: t.opt(t.str()) },
         out: { opened: t.bool(), reason: t.opt(t.enm("disabled_by_person", "no_device", "not_on_screen", "unknown_kind")) },
         on: ["thread", "/threadId"],
         level: "use",

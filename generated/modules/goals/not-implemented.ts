@@ -27,6 +27,7 @@ export const handlers: Handlers<HandlerCtx> = {
   "goals.list": async (ctx) => { throw new VyreErr(notImplemented("goals.list", ctx.trace)); },
   "goals.mark_stuck": async (ctx) => { throw new VyreErr(notImplemented("goals.mark_stuck", ctx.trace)); },
   "goals.number.set": async (ctx) => { throw new VyreErr(notImplemented("goals.number.set", ctx.trace)); },
+  "goals.of_task": async (ctx) => { throw new VyreErr(notImplemented("goals.of_task", ctx.trace)); },
   "goals.pause": async (ctx) => { throw new VyreErr(notImplemented("goals.pause", ctx.trace)); },
   "goals.pending_raise": async (ctx) => { throw new VyreErr(notImplemented("goals.pending_raise", ctx.trace)); },
   "goals.plan": async (ctx) => { throw new VyreErr(notImplemented("goals.plan", ctx.trace)); },

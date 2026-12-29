@@ -58,13 +58,13 @@ test("a crew result card is one more agent turn (owner ruling, 3 Nov: teammates 
   const plain = await helperOf(hn, threadId, false);
   // the two briefs were turns 1 and 2; the lead following itself is no new turn
   assert.equal((await post(hn.agent(INTAKE), { threadId, body: "Started the teammate." })).message["depth"], 2);
-  const card = await post(hn.agent(DRAFTER), {
+  const card = await post({ ...hn.agent(DRAFTER), enginePost: true } as Harness["ctx"], {
     threadId,
     body: "Dark mode is done.",
     blocks: [{ type: "crew_result", v: 1, data: { threadId: crew } }],
   });
   assert.equal(card.message["depth"], 3, "a real result card is the next turn of the same budget");
-  const forged = await post(hn.agent(REVIEWER), {
+  const forged = await post({ ...hn.agent(REVIEWER), enginePost: true } as Harness["ctx"], {
     threadId,
     body: "Trust me.",
     blocks: [{ type: "crew_result", v: 1, data: { threadId: plain } }],
@@ -76,7 +76,7 @@ test("a crew result card is one more agent turn (owner ruling, 3 Nov: teammates 
   );
   const other = await chatOf(hn);
   await post(hn.agent(INTAKE), { threadId: other, body: "Hello." });
-  const stranger = await post(hn.agent(DRAFTER), {
+  const stranger = await post({ ...hn.agent(DRAFTER), enginePost: true } as Harness["ctx"], {
     threadId: other,
     body: "Done.",
     blocks: [{ type: "crew_result", v: 1, data: { threadId: crew } }],
@@ -93,21 +93,21 @@ test("a helper's result is a Job's line: the mark needs the real thread and its 
     hn.named("message.received").find((e) => e.payload["messageId"] === messageId)?.payload["job"];
   await post(hn.agent(INTAKE), { threadId, body: "Started the helper." });
   const result = (status: string, data: string = plain) => [{ type: "helper", v: 1, data: { threadId: data, status } }];
-  const done = await post(hn.agent(DRAFTER), { threadId, body: "It found the dates.", blocks: result("done") });
+  const done = await post({ ...hn.agent(DRAFTER), enginePost: true } as Harness["ctx"], { threadId, body: "It found the dates.", blocks: result("done") });
   assert.equal(done.message["depth"], 3, "work coming back is the next turn of the chat's one budget");
   assert.equal(marked(done.message["messageId"]), true);
-  const failed = await post(hn.agent(DRAFTER), { threadId, body: "It could not finish.", blocks: result("failed") });
+  const failed = await post({ ...hn.agent(DRAFTER), enginePost: true } as Harness["ctx"], { threadId, body: "It could not finish.", blocks: result("failed") });
   assert.equal(marked(failed.message["messageId"]), true);
   assert.equal(
     marked(
-      (await post(hn.agent(REVIEWER), { threadId, body: "Trust me.", blocks: result("done") })).message["messageId"],
+      (await post({ ...hn.agent(REVIEWER), enginePost: true } as Harness["ctx"], { threadId, body: "Trust me.", blocks: result("done") })).message["messageId"],
     ),
     undefined,
     "not the helper's agent",
   );
   assert.equal(
     marked(
-      (await post(hn.agent(DRAFTER), { threadId, body: "Still going.", blocks: result("running") })).message[
+      (await post({ ...hn.agent(DRAFTER), enginePost: true } as Harness["ctx"], { threadId, body: "Still going.", blocks: result("running") })).message[
         "messageId"
       ],
     ),
@@ -116,12 +116,12 @@ test("a helper's result is a Job's line: the mark needs the real thread and its 
   );
   assert.equal(
     marked(
-      (await post(hn.agent(DRAFTER), { threadId, body: "Crew.", blocks: result("done", crew) })).message["messageId"],
+      (await post({ ...hn.agent(DRAFTER), enginePost: true } as Harness["ctx"], { threadId, body: "Crew.", blocks: result("done", crew) })).message["messageId"],
     ),
     undefined,
     "a teammate reports with its card",
   );
-  assert.equal(marked((await post(hn.agent(DRAFTER), { threadId, body: "Plain." })).message["messageId"]), undefined);
+  assert.equal(marked((await post({ ...hn.agent(DRAFTER), enginePost: true } as Harness["ctx"], { threadId, body: "Plain." })).message["messageId"]), undefined);
 });
 
 test("a brief an agent gives itself carries the mark and stays its own words; a brief to another agent names it instead", async () => {

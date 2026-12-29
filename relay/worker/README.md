@@ -49,6 +49,10 @@ limits, for tests only.
 See the Cost section of `docs/adr/0026-relay.md`: an idle box costs nothing, and a heavy user is
 well under a dollar a month on Workers Paid.
 
+## Where a device calls from
+
+The box counts wrong passwords per place, so it must know where each device is. `open` carries the device's address (`cf-connecting-ip`) as `ip`, and `ready` carries the addresses of the devices already waiting as `ips`, by connection id. A box takes no loopback address from here. From a relay that sends neither, the box counts all relay callers as one place, apart from the computer itself. A device that waits keeps its address in its socket attachment, for as long as the socket is open; nothing is stored or logged.
+
 ## The public path
 
 `<name>.vyre.run/p/*` and an artifact's `/a/<id>/k/<token>/*` are the one thing a claimed name does besides the shell. A visitor with no session reaches the Space over the box's control socket (`p.req`, `p.body`, `p.res`, `p.data`, `p.end`, `p.err`, base64 in JSON). The page has an opaque origin: requests keep a short list of headers (no Cookie, no Authorization), responses keep a short list (no Set-Cookie, nothing the browser applies to the whole origin), and every answer carries `sandbox allow-scripts allow-forms allow-popups allow-downloads`. Limits are in `PUBLIC` in `phone.js`: 8 MiB in, 32 MiB out, 600 requests a minute per route, 120 per address, 32 at once, 30 s.

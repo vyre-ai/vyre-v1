@@ -1,7 +1,8 @@
 // What the conversation writes: one capability per action, each through `call` as the signed-in person. Nothing here touches the screen; the components decide what to show while
 // a write is out (the message is already on the page before chat.post answers) and what to say when it fails.
 import { chiefRow } from "../../../../../../lib/agent-kind.ts";
-import { KNOWN_CODES, installProgram, ranOnText, wordsFor } from "./status.ts";
+import { KNOWN_CODES, TURN_ON_WSL_TEXT, installProgram, ranOnText, wordsFor } from "./status.ts";
+export { TURN_ON_WSL_TEXT };
 import type { CapMap } from "../../../../../../generated/types.ts";
 import { INLINE_LIMIT, storeFiles, uploadAttachments, uploadFolder } from "../../../../../../ui/src/v2/chat-upload.ts";
 import type { ConversationData } from "./data.tsx";
@@ -341,10 +342,6 @@ export async function retryTurn(data: ConversationData, turnId: string): Promise
  * says "Setting up Codex"; one retry of that turn, so the message is not posted twice); Unlock asks for the password in place and, once the key is open, sends the reply that stopped again. Anything else
  * points to the model switcher.
  */
-/** How to turn WSL on, as the chat says it: the same steps as sandbox/src/wsl/wsl.ts TURN_ON_WSL_STEPS (status.test.ts keeps them equal). */
-export const TURN_ON_WSL_TEXT =
-  "To turn on WSL: open the Start menu, type PowerShell, and choose Run as administrator. Run: wsl --install --no-distribution. Then restart the computer. Vyre sets up its sandbox by itself on the next Claude Code, Codex or Grok reply.";
-
 export async function errorAction(
   data: ConversationData,
   key: string,

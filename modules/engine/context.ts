@@ -15,6 +15,7 @@ import type { From } from "./given-memory.ts";
 import { PAGE_READ, pageShown } from "./own-page.ts";
 import type { Read } from "../../host/src/seams/answer-names.ts";
 import { intoChat } from "./into-chat.ts";
+import { isOwnChat, threadsNote } from "./threads-note.ts";
 import type { ChatCall } from "./into-chat.ts";
 import { answeredMessages } from "./answered-message.ts";
 import { instructionsPage, ownInstructions, projectInstructions } from "./project-page.ts";
@@ -1242,6 +1243,10 @@ function turnBuilder(d: ContextDeps, cache: ReadCache, chat: string, lookUp: Cal
     }
     const inRoom = roomId !== input.threadId;
     if (back === undefined) add("parent", false, [{ type: "thread", id: str(th?.["parentThreadId"]) ?? null }], await parentOf(th, asker, inRoom));
+    if (back === undefined && isOwnChat(th, asker)) {
+      const note = await threadsNote((cap, i, as) => read(cap, i, as, lookUp), read, input.threadId, asker);
+      if (note) add("threads", false, [{ type: "thread", id: input.threadId }], note);
+    }
 
     // a room (a group chat, a project chat, a channel): the roster, a digest of what came before, and the recent messages with names and times, from the database and with no tool call
     let roomKeep = false;

@@ -1,4 +1,5 @@
 // Team: everyone, one agent, one person, making a new agent and letting an outside one join. All state is inside mount().
+import { faceSeed, recipeOf } from "../../../../lib/faces.ts";
 import { esc } from "../esc.ts";
 import { fromSaved } from "../saved.ts";
 import { shape } from "../shape.ts";
@@ -214,7 +215,8 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
     try {
       await run();
     } catch (e) {
-      note = (e as { sentence?: string }).sentence ?? "That did not work. Try again.";
+      const why = e as { sentence?: string; message?: string };
+      note = why.sentence ?? (why.message?.includes("already has that voice") ? why.message : "That did not work. Try again.");
       return draw();
     }
     editing = "";
@@ -287,6 +289,10 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
         return draw();
       case "model":
         return void act(() => ctx.data.act("team.model", { id, model: d["id"] ?? "" }));
+      case "colour":
+        return void act(() => ctx.data.act("team.face", { id, face: faceSeed({ ...recipeOf(sheet?.who.face ?? ""), colour: d["v"] ?? "" }) }));
+      case "voice":
+        return void act(() => ctx.data.act("team.voice", { id, voice: d["id"] ?? "" }));
       case "line":
         return void act(() => ctx.data.act("team.line", { id, act: d["k"], asks: d["asks"] === "1" }));
       case "forget":
@@ -334,7 +340,8 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
         editing = "";
         return draw();
       }
-      if (kind === "role") void act(() => ctx.data.act("team.role", { id, role: value }));
+      if (kind === "name") void act(() => ctx.data.act("team.rename", { id, name: value }));
+      else if (kind === "role") void act(() => ctx.data.act("team.role", { id, role: value }));
       else if (kind === "team") void act(() => ctx.data.act("team.join", { id, team: value }));
       else void act(() => ctx.data.act("team.teach", { id, line: value }));
     },

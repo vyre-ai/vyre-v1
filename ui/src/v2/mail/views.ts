@@ -179,7 +179,7 @@ export function createViews(c: ViewCtx): { html(): string } {
       ${f ? `<div class="fnote grey">${fl[f]} ${w("clear", "Show everything")}</div>` : ""}
       ${s.rules ? rulesHTML() : ""}
       ${cmpResult()}
-      ${showN ? `<section class="sec"><div class="lab">Needs you</div><ul class="lst">${mail.needs.map(needRow).join("")}</ul>${nP === 0 ? '<p class="grey calm">Nothing needs you now.</p>' : ""}</section>` : ""}
+      ${showN && mail.needs.length ? `<section class="sec"><div class="lab">Needs you</div><ul class="lst">${mail.needs.map(needRow).join("")}</ul></section>` : ""}
       ${showA ? `<section class="sec"><div class="lab">${esc(A)} answered</div><ul class="lst">${aShown.map(ansRow).join("")}</ul>${aShown.length < mail.answered.length ? `<div class="more">${w("more", mail.answered.length - aShown.length + " more answered")}</div>` : ""}</section>` : ""}
       ${showF ? filedBlock(mail.filed, filedLine, s.filed || f === "filed") : ""}
       ${!f && (letters.length || mail.older) ? `<section class="sec"><div class="lab">All mail</div><ul class="lst">${letters.map(letterRow).join("")}</ul>${mail.older ? `<div class="more">${s.olderFailed ? '<p class="grey">Older mail could not be loaded.</p>' : ""}${w("older", "Show older mail")}</div>` : ""}</section>` : ""}`;
@@ -199,7 +199,7 @@ export function createViews(c: ViewCtx): { html(): string } {
     const numbers = !nsel ? "" : `<section class="sec rs-w"><p class="rs">Texts go out from <span role="button" tabindex="0" class="w${s.tnumOpen ? " on" : ""}" data-a="tnum">${esc(nsel.number)}</span>.</p>
       ${s.tnumOpen ? `<div class="ch rise">${texts.numbers.map((o) => `<button class="co${s.tnum === o.id ? " on" : ""}" data-a="tnumv" data-v="${esc(o.id)}"><span class="tk">${s.tnum === o.id ? I.tick : ""}</span><span class="cl">${esc(o.label)}<i>${esc(o.effect)}</i></span></button>`).join("")}</div>` : ""}</section>`;
     return `<h1 class="hs">${headS}</h1>${f ? `<div class="fnote grey">${fl[f]} ${w("clear", "Show everything")}</div>` : ""}${cmpResult()}
-      ${showN ? `<section class="sec"><div class="lab">Needs you</div><ul class="lst">${texts.needs.map(needRow).join("")}</ul>${nP === 0 ? '<p class="grey calm">Nothing needs you now.</p>' : ""}</section>` : ""}
+      ${showN && texts.needs.length ? `<section class="sec"><div class="lab">Needs you</div><ul class="lst">${texts.needs.map(needRow).join("")}</ul></section>` : ""}
       ${showA ? `<section class="sec"><div class="lab">${esc(A)} answered</div><ul class="lst">${aShown.map(ansRow).join("")}</ul>${aShown.length < texts.answered.length ? `<div class="more">${w("more", texts.answered.length - aShown.length + " more answered")}</div>` : ""}</section>` : ""}
       ${showF ? filedBlock(texts.filed, `${texts.filed.length} filed: ${texts.filed.length - 1} notices from the carrier, 1 report`, s.tfiled || f === "filed") : ""}
       ${!f ? numbers : ""}`;

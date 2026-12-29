@@ -486,6 +486,7 @@ const GATE_CALLS: readonly string[] = [
   "gate.grants.goal",
   "gate.grants.set",
   "gate.grants.take",
+  "gate.judge",
   "gate.holds.chat",
   "gate.holds.revise",
   "gate.left.add",

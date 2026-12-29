@@ -17,7 +17,8 @@ import { composer, face } from './home.ts';
 import { colleagueOf } from '../room/model.ts';
 import { workedLine } from '../room/work.ts';
 import { oldChat } from './old.ts';
-import type { CardMessage } from '../room/card.ts';
+import type { AskMessage, CardMessage } from '../room/card.ts';
+import { hintFor } from '../room/box-answer.ts';
 import { I } from './icons.ts';
 import type { Worked } from '../room/queries.ts';
 import type { Msg, Thread, ThreadRow, Threads } from './types.ts';
@@ -184,6 +185,14 @@ const sayName = (id: string, p: People): string => {
   return cut(isAgent(id) || /^an? /i.test(n) ? n : (n.split(' ')[0] ?? 'Someone'), 30);
 };
 
+/** The card the box answers: the one plan or open question waiting in a private chat with one agent (../room/box-answer.ts). */
+export function boxFor(t: Thread, me: string): { ask: AskMessage; hint: string } | null {
+  if (t.project.id !== 'c' || (t.thread.people ?? []).some((x) => x !== me)) return null;
+  const [ask, ...more] = t.messages.flatMap((m) => (m.k === 'ask' && !m.ask.answered ? [m.ask] : []));
+  const hint = ask && !more.length ? hintFor(ask) : null;
+  return ask && hint ? { ask, hint } : null;
+}
+
 /** What goes on in the box, as the computer says it (../room/composer.ts placeholderFor). */
 function placeholderFor(t: Thread, to: string, live: boolean, p: People): string {
   if (t.project.id !== 'c') return 'Message the team';
@@ -205,7 +214,7 @@ export function viewThread(t: Thread, open: Record<string, boolean>, draft: stri
   const last = t.messages.at(-1);
   const shown = last?.k === 'fail' && last.turn && last.by && open['atwork:' + last.by] ? { ...open, ['r' + last.turn]: true } : open;
   const to = colleagueOf(t.thread.who, t.thread.people, p.me);
-  const box = placeholderFor(t, to, !!Object.keys(open).some((k) => k.startsWith('atwork:')), p);
+  const box = boxFor(t, p.me)?.hint ?? placeholderFor(t, to, !!Object.keys(open).some((k) => k.startsWith('atwork:')), p);
   const a = t.ask;
   // words this person wrote that the server does not have yet
   const going = unsent(t.thread.id, p.me)

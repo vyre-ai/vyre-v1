@@ -79,6 +79,12 @@ function toBig(ip: string): { v: 4 | 6; n: bigint } | null {
   return { v: 6, n };
 }
 
+/** One household or office: an IPv6 caller picks any address inside its /64, so the /64 is who it is. IPv4 and anything else stay as they are. */
+export function networkOf(ip: string): string {
+  const a = toBig(ip);
+  return a?.v === 6 ? `${(a.n >> 64n).toString(16)}::/64` : ip;
+}
+
 const inNet = (ip: string, x: Net): boolean => {
   const a = toBig(ip);
   if (!a || a.v !== x.v) return false;

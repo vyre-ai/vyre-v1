@@ -41,7 +41,7 @@ const enterNow = (h: Harness, text: string) =>
 t("Enter opens the chat at once, before the server has answered anything", () =>
   withShell(async (h) => {
     await h.page.waitForLoadState("networkidle");
-    assert.deepEqual(await enterNow(h, "test"), { panes: ["room.c:new"], posted: 0 });
+    assert.deepEqual(await enterNow(h, "test"), { panes: ["room.c:new"], posted: 1 }, "nothing was asked first: the words left with the press");
     await h.page.waitForFunction(() => document.querySelector<HTMLElement>(".sg-pane")?.dataset["key"] === "room.c:th_new");
     assert.deepEqual(await keys(h), ["room.c:th_new"], "the chat's own window takes the first one's place");
   }));

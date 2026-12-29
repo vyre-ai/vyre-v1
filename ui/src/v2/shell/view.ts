@@ -21,8 +21,6 @@ export interface TopState {
   canFwd: boolean;
   backTip: string;
   fwdTip: string;
-  /** Inside a project the need-you count is quiet (amber is for the wall). */
-  quietNeed: boolean;
   /** Windows set aside. Nothing shown at zero. */
   minimized: number;
   ovOpen: boolean;
@@ -42,7 +40,7 @@ export function topHtml(t: TopState): string {
   const need = t.awayOn
     ? tw("sg-need x7-awayw", 'data-act="away-toggle"', `Away since ${t.awayOn}`)
     : c.needs > 0
-      ? tc(`sg-need${t.quietNeed ? "" : " am"}${t.tray ? " on" : ""}`, 'data-act="tray"', "inbox", c.needs, c.needs === 1 ? "1 needs you" : `${c.needs} need you`)
+      ? tc(`sg-need am${t.tray ? " on" : ""}`, 'data-act="tray"', "inbox", c.needs, c.needs === 1 ? "1 needs you" : `${c.needs} need you`)
       : "";
   const msg = c.messages > 0 ? tc("x7-msgw", 'data-act="open-mail"', "envelope", c.messages, plural(c.messages, "new message", "new messages")) : "";
   const me = t.space ? `<button class="sg-me" data-act="me" aria-label="Account" title="Account" aria-haspopup="menu">${personHtml(t.space.me, 28)}</button>` : "";

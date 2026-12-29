@@ -1,8 +1,8 @@
 // Windows only: the one-time sandbox setup row of This device. Renders nothing anywhere else. (The list of machines is the shared Machines component, apps/app/src/machines.)
 import { useEffect, useState } from "react";
 import type { ReactElement } from "react";
-import { WIN_SANDBOX, winSandboxRow } from "./computers-model.ts";
-import type { WinSandboxPhase } from "./computers-model.ts";
+import { WIN_SANDBOX, winSandboxRow } from "../../../../../ui/src/v2/settings/computers-model.ts";
+import type { WinSandboxPhase } from "../../../../../ui/src/v2/settings/computers-model.ts";
 import { Glyph, Section, SettingsRow, SmallButton } from "./ui.tsx";
 
 type ShellInvoke = (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;

@@ -18,7 +18,6 @@
   "ui/src/v2/room/live.ts": 1,
   "ui/src/v2/room/needs.ts": 2,
   "ui/src/v2/room/own-ask.ts": 1,
-  "ui/src/v2/room/plan.ts": 2,
   "ui/src/v2/room/sample-holds.ts": 1,
   "ui/src/v2/room/sample.ts": 4,
   "ui/src/v2/run/board.ts": 1,

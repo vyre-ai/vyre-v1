@@ -210,7 +210,7 @@ async function countedPage(over: Record<string, unknown> = {}, set: () => void =
   const data = createLiveProvider({
     ...base,
     async call(cap, input) {
-      if (cap === "goals.get") return { ...goalsGet, goal: { ...goalsGet.goal, mayControl: true, finish: { kind: "number", line: "Finish 3 articles", target: 3, unit: "articles", source: { kind: "manual" } }, progress, ...over } };
+      if (cap === "goals.get") return { ...goalsGet, goal: { ...goalsGet.goal, mayControl: true, mayCount: true, finish: { kind: "number", line: "Finish 3 articles", target: 3, unit: "articles", source: { kind: "manual" } }, progress, ...over } };
       const got = await base.call(cap, input);
       if (cap !== "goals.number.set") return got;
       set();
@@ -260,8 +260,8 @@ test("a number that is refused says why", async () => {
   r.unmount();
 });
 
-test("the number is not offered when a source reads it, when the goal is over, or to somebody who may not control it", async () => {
-  for (const over of [{ finish: goalsGet.goal.finish }, { status: "done" }, { status: "draft" }, { mayControl: false }]) {
+test("the number is not offered when a source reads it, when the goal is over, or to anybody but the owner", async () => {
+  for (const over of [{ finish: goalsGet.goal.finish }, { status: "done" }, { status: "draft" }, { mayCount: false }]) {
     const { r } = await countedPage(over);
     assert.doesNotMatch(r.html(), /data-ga="edbud" data-k="number"/, JSON.stringify(over));
     r.unmount();

@@ -66,3 +66,33 @@ test("a page on loopback http that holds a session is passed through, as before;
     server.close();
   }
 });
+
+test("the door says where the person signs in from, by the same name the ordinary sign-in uses, so wrong tries at both are one count", async () => {
+  const { createCarryDoor } = await import("../src/routes/carry-door.ts");
+  const { preAuthSession } = await import("../src/daemon/preauth.ts");
+  const http = await import("node:http");
+  const seen: unknown[] = [];
+  const door = createCarryDoor({
+    ownOrigin: () => null,
+    call: async (_name: string, input: unknown) => (seen.push((input as { source?: unknown }).source), { refused: "bad_credentials" }),
+  });
+  const server = http.createServer((req, res) => void door.handle(req, res));
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const url = `http://127.0.0.1:${(server.address() as { port: number }).port}/v1/identity/sign_in`;
+  const cases: Record<string, string>[] = [{ "x-forwarded-for": "203.0.113.9" }, { "x-forwarded-for": "198.51.100.8" }, { "x-vyre-via": "relay" }, {}];
+  try {
+    for (const headers of cases)
+      await fetch(url, {
+        method: "POST",
+        headers: { origin: "https://northwind.vyre.run", "content-type": "application/json", ...headers },
+        body: JSON.stringify({ username: "maya", password: "wrong wrong wrong" }),
+      });
+    assert.deepEqual(
+      seen.map((s) => `act_anon_${String(s)}`),
+      cases.map((h) => preAuthSession("spc_x", "anonymous", { "x-vyre-remote": "127.0.0.1", ...h }).principal.id),
+    );
+    assert.equal(new Set(seen).size, 4, "two addresses, the relay and the computer are four places");
+  } finally {
+    server.close();
+  }
+});

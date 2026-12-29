@@ -24,6 +24,7 @@ export interface Waiting {
 export interface Profile extends Member {
   model?: string;
   computer: boolean;
+  voice?: string;
   tools: { allowed: string[]; denied: string[] };
   vaultKeys: string[];
   pausedReason?: string;
@@ -166,6 +167,8 @@ export interface Actions {
   "team.model": { in: { id: string; model: string }; out: { ok: true } };
   "team.project_add": { in: { id: string; project: string }; out: { ok: true } };
   "team.rename": { in: { id: string; name: string }; out: { ok: true } };
+  "team.face": { in: { id: string; face: string }; out: { ok: true } };
+  "team.voice": { in: { id: string; voice: string }; out: { ok: true } };
   "team.teach": { in: { id: string; line: string }; out: { ok: true } };
   "team.forget": { in: { id: string; line: string }; out: { ok: true } };
   "team.pause": { in: { id: string }; out: { ok: true } };

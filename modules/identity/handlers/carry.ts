@@ -13,9 +13,10 @@ import {
   burnVerify,
   checkVerifier,
   clearFails,
-  lockedFor,
+  isLocked,
   matchTotp,
   noteFail,
+  proveCode,
   randomBytes,
   sha,
 } from "../projections.ts";
@@ -63,9 +64,11 @@ async function takeTotp(ctx: IdentityCtx, a: Account, code: string): Promise<boo
 
 /** A sign-in from a foreign origin: the same checks as identity.sign_in, and a carry token in place of a session. */
 export async function carrySignIn(
-  ctx: IdentityCtx,
-  input: { username: string; password: string; totp?: string; origin: string },
+  host: IdentityCtx,
+  input: { username: string; password: string; totp?: string; origin: string; source: string },
 ): Promise<{ token: string; expiresAt: number } | CarryRefusal> {
+  // a call from the host has no caller of its own: the door says where the person is, so tries here and at sign-in are one count
+  const ctx: IdentityCtx = { ...host, principal: { kind: "actor", id: `act_anon_${input.source}` } };
   const name = String(input.username ?? "")
     .trim()
     .toLowerCase();
@@ -75,13 +78,14 @@ export async function carrySignIn(
     noteFail(ctx, undefined, name, "bad_credentials");
     return { refused: "bad_credentials" };
   }
-  if (lockedFor(a, ctx.now()) > 0) {
+  if (isLocked(ctx, a, "password")) {
     await burnVerify(String(input.password ?? ""));
     noteFail(ctx, a, name, "locked");
     return { refused: "bad_credentials" };
   }
-  if (!(await checkVerifier(String(input.password ?? ""), a.verifier))) {
-    noteFail(ctx, a, name, "bad_credentials");
+  const right = await checkVerifier(String(input.password ?? ""), a.verifier);
+  if (!right || isLocked(ctx, a, "password")) {
+    noteFail(ctx, a, name, right ? "locked" : "bad_credentials");
     return { refused: "bad_credentials" };
   }
   try {
@@ -91,10 +95,8 @@ export async function carrySignIn(
   }
   if (a.totp_secret) {
     if (input.totp === undefined) return { refused: "second_factor_required" };
-    if (!(await takeTotp(ctx, a, input.totp))) {
-      noteFail(ctx, a, name, "bad_code");
-      return { refused: "invalid_code" };
-    }
+    const code = input.totp;
+    if (!(await proveCode(ctx, a, name, () => takeTotp(ctx, a, code)))) return { refused: "invalid_code" };
   }
   const member = ctx.membership?.check(a.person_id);
   if (member === "unavailable") return { refused: "unavailable" };

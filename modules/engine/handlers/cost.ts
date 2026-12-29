@@ -24,15 +24,18 @@ export function toolOf(account: { kind?: string; driver?: string; provider?: str
 export const moneyOf = (account: { kind?: string; driver?: string; provider?: string; keyless?: boolean; base?: string } | undefined, micros: number): number => (isPlan(account) ? 0 : micros);
 
 const projects = new Map<string, string>();
-/** The project a chat belongs to (lib/chat-project.ts), read as the person the chat runs for, and kept once known. Only a project that was found is kept: a chat can be put under its project without an event (an upgraded main chat), and its money must count there from then on. A goal's chat is asked each time: its goal can change project without the chat changing. */
+/** The project a chat belongs to (lib/chat-project.ts), read as the person the chat runs for, and kept once known. Only a project that was found is kept: a chat can be put under its project without an event (an upgraded main chat), and its money must count there from then on. The chat of a goal or a task is asked each time: the goal can change project without the chat changing. */
 export async function projectOfThread(ctx: EngineCtx, threadId: string | null | undefined, asker: string): Promise<string | null> {
   if (!threadId) return null;
   const known = projects.get(threadId);
   if (known !== undefined) return known;
   try {
     const got = (await ctx.call?.("threads.get", { threadId }, asker)) as { thread?: ChatScope } | undefined;
-    const p = await projectOfChat(got?.thread ?? {}, async (goalId) => ((await ctx.call?.("goals.get", { goalId }, asker)) as { goal?: { projectId?: unknown } } | undefined)?.goal ?? {});
-    if (p === null || got?.thread?.scopeType === "goal") return p;
+    const p = await projectOfChat(got?.thread ?? {}, {
+      goal: async (goalId) => ((await ctx.call?.("goals.get", { goalId }, asker)) as { goal?: { projectId?: unknown } } | undefined)?.goal ?? {},
+      task: async (taskId) => ((await ctx.call?.("goals.of_task", { taskId })) as { projectId?: unknown } | undefined) ?? {},
+    });
+    if (p === null || got?.thread?.scopeType === "goal" || got?.thread?.scopeType === "task") return p;
     if (projects.size > 5000) projects.clear();
     projects.set(threadId, p);
     return p;

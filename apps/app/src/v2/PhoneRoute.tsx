@@ -6,7 +6,7 @@ import type { SurfaceAction, SurfaceTarget } from "../../../../ui/src/v2/surface
 import { V2Surface, usePageTheme } from "./V2Surface.tsx";
 import { useCarriedGoal } from "./use-carried-goal.ts";
 import { placePath } from "./path.ts";
-import { PHONE_HOME, PHONE_QUERY, phoneTarget, placeOfScreen, screenFrom, screenOfPlace } from "./phone-nav.ts";
+import { PHONE_HOME, PHONE_QUERY, barTitle, phoneTarget, placeOfScreen, screenFrom, screenOfPlace } from "./phone-nav.ts";
 import { PhoneMore } from "./PhoneMore.tsx";
 import type { PhoneScreen } from "./phone-nav.ts";
 
@@ -123,6 +123,7 @@ export function RoutedPhone(props: {
   );
 
   const over = at.screen.surface === "phone" ? null : at.screen;
+  const title = over ? barTitle(over) : "";
   const shared = {
     registry: props.reg,
     ...(props.theme ? { theme: props.theme } : {}),
@@ -182,6 +183,10 @@ export function RoutedPhone(props: {
                 createElement("path", { d: "M12 4.5L6.5 10l5.5 5.5" }),
               ),
             ),
+            // centred on the page, not between the buttons: they are not equally wide
+            title
+              ? createElement("b", { "data-testid": "phone-over-title", style: { position: "absolute", left: 68, right: 68, top: 2, lineHeight: "44px", textAlign: "center", fontSize: 17, fontWeight: 600, pointerEvents: "none", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, title)
+              : null,
             createElement(PhoneMore, { screen: over, onOpen: open }),
           ),
           createElement(

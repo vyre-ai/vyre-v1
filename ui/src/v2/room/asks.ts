@@ -1,5 +1,7 @@
 // The requests a chat is parked on: the words of each card, and whether it still asks. The message keeps its waiting mark after the request is decided, so only the request says it is over.
 import { createCommands } from "./command.ts";
+import { changes, versionOf } from "./mail-edit.ts";
+import { wordsOf } from "../../../../lib/clean-mail.ts";
 import { loadHold, yoursOf } from "./hold.ts";
 import type { HoldView, HoldWords } from "./hold.ts";
 import type { RawHold, ThreadView } from "./queries.ts";
@@ -12,6 +14,7 @@ import { createNeeds } from "./needs.ts";
 import { createSignins } from "./signin.ts";
 import { createTalkKeys } from "./talk-key.ts";
 import { createInstalls } from "./install.ts";
+import { createChrome } from "./chrome-card.ts";
 import { folderAsk, pressFolder } from "./folder.ts";
 
 export interface Asks {
@@ -20,6 +23,8 @@ export interface Asks {
   answer(thread: string, ask: Extract<Message, { k: "ask" }>, yes: boolean): Promise<string | null>;
   /** A press on a choice of a question (`key`), or on its Answer button. Returns like `answer`. */
   question(thread: string, ask: Extract<Message, { k: "ask" }>, key?: string): Promise<string | null>;
+  /** Words from the message box: an answer of one's own, or what to change in a plan. Returns like `answer`. */
+  say(thread: string, ask: Extract<Message, { k: "ask" }>, text: string): Promise<string | null>;
   /** Opens the place to sign in for a sign-in card; `ended` runs once Done went through. */
   signin(thread: string, ask: Extract<Message, { k: "ask" }>, ended: () => void): void;
   /** Opens the live browser a line shows. */
@@ -36,6 +41,7 @@ export function createAsks(ctx: SurfaceCtx, state: CardState, agentName: (id: st
   const busy = new Set<string>();
   const commands = createCommands(ctx, state, repaint, alive);
   const installs = createInstalls(ctx, state, repaint, alive);
+  const chrome = createChrome(ctx, state, repaint);
   if (ctx.folders) state.folders = { computer: ctx.folders.computer };
   const needs = createNeeds(ctx, state, agentName, repaint, alive);
   const connects = createConnects(ctx, state, (id) => state.people.get(id)?.name ?? "somebody", repaint, alive);
@@ -71,7 +77,8 @@ export function createAsks(ctx: SurfaceCtx, state: CardState, agentName: (id: st
         if (m.k === "ask" || m.k === "line") signins.read(m);
         if (m.k === "ask") commands.read(m);
         if (m.k === "ask" && m.install) installs.read(m);
-        if (m.k !== "ask" || !m.task || m.install || following.has(m.task)) continue;
+        if (m.k === "ask" && m.chrome) chrome.read(m);
+        if (m.k !== "ask" || !m.task || m.install || m.chrome || following.has(m.task)) continue;
         if (m.need || m.connect || m.access || m.voice) {
           (m.need ? needs : m.connect ? connects : m.voice ? voices : access).read(m);
           continue;
@@ -146,10 +153,19 @@ export function createAsks(ctx: SurfaceCtx, state: CardState, agentName: (id: st
         busy.delete(id);
       }
     },
+    async say(thread, ask, text) {
+      if (!ask.plan) {
+        (state.typed ??= {})[ask.id] = text;
+        return this.question(thread, ask);
+      }
+      const plan = ask.plan.id;
+      return once(ask.id, async () => (await ctx.data.act("room.plan.reject", { thread, plan, note: text }), null));
+    },
     async answer(thread, ask, yes) {
       const { id, task } = ask;
       if (ask.voice) return once(id, () => voices.give(ask));
       if (ask.install) return once(id, () => installs.press(ask, yes));
+      if (ask.chrome) return once(id, () => chrome.press(thread, ask, yes));
       if (ask.need || ask.connect || ask.access) return once(id, () => (ask.need ? needs : ask.connect ? connects : access).answer(ask, yes));
       // one answer at a time: a second press while the first is away does nothing
       if (busy.has(id)) return null;
@@ -182,6 +198,18 @@ export function createAsks(ctx: SurfaceCtx, state: CardState, agentName: (id: st
             if (!(await over(task))) throw e;
           }
           return null;
+        }
+        // what the person changed in the card is saved first, and the yes is for the words the server then holds
+        const held = yes && task ? state.holds[task]?.mail : undefined;
+        const edited = held && task ? changes(held, state.edits?.[task]) : null;
+        if (held && task && edited) {
+          await ctx.data.act("room.hold.edit", { task, holdId: held.holdId, body: wordsOf(edited.html ?? held.html), ...edited });
+          const now = (await ctx.data.get("room.hold", { task }).catch(() => null)) as RawHold | null;
+          await load.get(task)?.();
+          const saved = state.holds[task]?.mail;
+          if (!now || !saved || changes(saved, { ...held, ...edited, of: versionOf(saved) })) return "Your changes are saved. Read it again, then send it.";
+          drawn.set(task, now);
+          delete state.edits?.[task];
         }
         const digest = yes && task ? drawn.get(task)?.digest : undefined;
         try {

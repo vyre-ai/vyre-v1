@@ -4,7 +4,7 @@ Lane L6. Kind module. Version 0.1.0.
 
 Requires: nothing.
 
-## Capabilities (32)
+## Capabilities (33)
 
 - [gate.acts.list](../capabilities/gate.acts.list.md): The ten Gate act kinds with risk, preview and who they apply to
 - [gate.agent_lines.get](../capabilities/gate.agent_lines.get.md): An agent's two lists for the person looking: what it does by itself and what it asks first, one line each
@@ -24,6 +24,7 @@ Requires: nothing.
 - [gate.holds.get](../capabilities/gate.holds.get.md): Read one hold
 - [gate.holds.list](../capabilities/gate.holds.list.md): List holds with their state, act and task
 - [gate.holds.revise](../capabilities/gate.holds.revise.md): Change what a held message says before it is sent. The approval is bound to the new words and the card says it was edited
+- [gate.judge](../capabilities/gate.judge.md): System: does a step plainly do what the person asked? A small model on their AI account answers, and the Gate hook asks it for a few steps only
 - [gate.keys.list](../capabilities/gate.keys.list.md): List the calls that began and never said how they ended, so a person can check the other side
 - [gate.keys.release](../capabilities/gate.keys.release.md): Free a call that began and never said how it ended, after looking on the other side: the same call may then be made again
 - [gate.left.add](../capabilities/gate.left.add.md): System: record what an agent left undone in a chat on Never ask

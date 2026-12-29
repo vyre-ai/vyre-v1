@@ -215,7 +215,7 @@ test("no registry route or tool names a host call: nothing reaches them through 
 
 test("the save of a refreshed CLI sign-in is the host's own call: run as the host it runs; as a person, an agent, a nested call, the gateway or MCP it is refused", async () => {
   const { runner, invoke } = rig();
-  assert.equal(HOST_ONLY_CALL.test("vault.signin_refreshed") && !HOST_ONLY_CALL.test("vault.owned_by"), true);
+  assert.equal(HOST_ONLY_CALL.test("vault.signin_refreshed") && HOST_ONLY_CALL.test("vault.signin_left") && !HOST_ONLY_CALL.test("vault.owned_by"), true);
   assert.equal(HOST_ONLY_CALL.test("chat.next_in") && HOST_ONLY_CALL.test("chat.shut_to"), true, "who is in a private chat is told to the host only");
   assert.equal(HOST_ONLY_CALL.test("chat.answer_home") && HOST_ONLY_CALL.test("chat.answer_post"), true, "nobody else puts words in the mouth of an agent");
   assert.deepEqual(await runner.call("vault.signin_refreshed", { ticket: "t", itemId: "vit_1", asker: "usr_pat" }), {

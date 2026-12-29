@@ -36,6 +36,10 @@ test("a quiet agent is asked to read new posts of its project, once, in a Forum 
     await d.hooks!.runPeriodic("engine.quiet_join");
     await d.hooks?.pump?.();
   };
+  // a turn starts in its own time: a count of pumps is over before it on a fast machine
+  const until = async (seen: () => boolean): Promise<void> => {
+    for (const end = Date.now() + 30_000; !seen() && Date.now() < end; await new Promise((r) => setTimeout(r, 20))) await d.hooks?.pump?.();
+  };
   try {
     await connect(d);
     const agent = await makeAgent(d, "Intake");
@@ -47,9 +51,9 @@ test("a quiet agent is asked to read new posts of its project, once, in a Forum 
     reply = (await ok(d, "forum.post", { idempotencyKey: "p", place: "project", projectId: project, body: "The scaffold firm changed their number." })).post as { postId: string };
     await d.hooks?.pump?.(); // the post's event reaches the engine
     await run();
-    for (let i = 0; i < 100 && !asked(); i++) await d.hooks?.pump?.();
+    await until(() => asked() > 0);
     assert.equal(asked(), 1);
-    for (let n = 0; n < 100 && !answers.length; n++) await d.hooks?.pump?.();
+    await until(() => answers.length > 0);
     assert.equal(answers[0]?.ok, true, JSON.stringify(answers[0]?.content));
     assert.match(JSON.stringify(await ok(d, "forum.get", { postId: reply.postId })), /I have their new number\./, "what the agent said stands on the Forum");
     assert.doesNotMatch(JSON.stringify(await ok(d, "threads.list", {})), /"Forum"/);

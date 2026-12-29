@@ -614,6 +614,7 @@ export const HOLD_PHRASES: Readonly<Record<string, string>> = {
   "gate.grants.ask": "ask for a one-time permission",
   "gate.grants.give_back": "return a one-time permission",
   "gate.grants.take": "use a one-time permission",
+  "gate.judge": "check a step against what you asked",
   "gate.holds.revise": "change the words of a held action",
   "gate.release": "let a held action go ahead",
   "git.protect": "change which branches are protected",

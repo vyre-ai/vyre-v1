@@ -46,10 +46,16 @@ test("WebSocket: frames come down; a watch ticket never sends input; a take-over
   const watch = await open(w.port, `/browsers/agt_dex/ws?ticket=${w.issue("watch", false)}`);
   for (let i = 0; i < 40 && watch.frames < 3; i++) await sleep(20);
   assert.ok(watch.frames >= 3, "frames");
-  assert.equal((await ask(watch, { t: "ping" })).t, "pong");
+  for (const bad of ["null", "7", "[1]", "{broken"]) watch.ws.send(bad);
+  assert.equal((await ask(watch, { t: "ping" })).t, "pong", "what is no object is left unread, and the view stays");
   assert.equal((await ask(watch, { t: "move", x: 5, y: 5 })).t, "refused", "a watch ticket never gets input");
   assert.equal((await ask(watch, { t: "nonsense" })).t, "refused");
   assert.deepEqual(w.upstreamInput, [], "nothing reached the browser");
+  // what this viewer is sent is its own to say: numbered frames, video, how far it got (ticket 611). It goes up, and nothing else of a watcher's does
+  watch.ws.send(JSON.stringify({ t: "view", video: true, seq: 0 }));
+  watch.ws.send(JSON.stringify({ t: "seen", n: 1, seq: 0 }));
+  for (let i = 0; i < 40 && w.upstreamInput.length < 2; i++) await sleep(20);
+  assert.deepEqual(w.upstreamInput.splice(0).map((m) => (JSON.parse(m) as { t: string }).t), ["view", "seen"]);
   watch.ws.close();
 
   const take = await open(w.port, `/browsers/agt_dex/ws?ticket=${w.issue("take", true)}`);

@@ -254,7 +254,8 @@ export class FakeIdentityDb implements RawDb {
           ? readFileSync(new URL("../migrations/0002_recovery_challenges.sql", import.meta.url), "utf8") +
             readFileSync(new URL("../migrations/0003_password_changed.sql", import.meta.url), "utf8") +
             readFileSync(new URL("../migrations/0004_email.sql", import.meta.url), "utf8") +
-            readFileSync(new URL("../migrations/0005_scans.sql", import.meta.url), "utf8")
+            readFileSync(new URL("../migrations/0005_scans.sql", import.meta.url), "utf8") +
+            readFileSync(new URL("../migrations/0006_tries.sql", import.meta.url), "utf8")
           : ""),
     );
   }

@@ -166,7 +166,7 @@ export function createModel(host: Host, init: { view?: string; id?: string; star
     const apps = s.apps ?? [];
     const draft = s.drafting ? `<button class="gl-c new" data-act="newapp" data-agent="mira"><div class="pic"><span class="spin" style="width:22px;height:22px"></span></div><div class="tx"><div class="r1"><b>Drafting a proposal</b>${face("mira", 20, "working")}</div><div class="for">${esc(s.drafting)}</div><div class="meta"><span>${CastName("mira")} will show you the screens before she builds</span></div></div></button>` : "";
     const cards = apps.map((a) => `<button class="gl-c" data-act="${a.host ? "gopen" : "app"}" data-id="${esc(a.id)}" data-agent="${esc(a.by)}"><div class="pic">${pic(a.pic)}</div><div class="tx"><div class="r1"><b>${esc(a.name)}</b>${a.byName ? face(a.by, 20) : ""}</div><div class="for">${esc(a.for)}</div><div class="meta${a.host ? " two" : ""}">${a.byName ? `<span>Built by ${esc(a.byName)}</span>${a.host ? "" : "<span>·</span>"}` : ""}<span>${esc(a.used)}</span>${a.live ? '<span>·</span><span class="pw" role="button" tabindex="0" data-act="xsite" data-id="outreach">Live</span>' : ""}</div></div></button>`).join("");
-    const none = s.apps && !apps.length && !draft ? '<p class="sp-h">No apps yet. Apps your agents build show here.</p>' : "";
+    const none = s.apps && !apps.length && !draft ? '<h1 class="sp-h">No apps yet.</h1><p class="sp-s">Apps your agents build show here.</p>' : "";
     return `<div class="ap-body" data-sc="bd"><div class="gl-w">${none}<div class="gl-g">${draft}${cards}</div></div></div>${gcardHTML()}`;
   };
 

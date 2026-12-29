@@ -273,3 +273,19 @@ test("an answered card names the message its answer went out in, and when: a que
   await h["chat.plan.reject"]!(hn.ctx, { threadId: t, planId: hn.seedPlan(t).planId });
   assert.deepEqual(cards(), [["msg_said_1", "number"], ["msg_said_2", "number"], ["msg_said_3", "number"]]);
 });
+
+test("the message that only carries an answer is marked, and nobody else can write the mark", async () => {
+  let hn: Harness;
+  hn = harness({ calls: { "chat.post": (i) => h["chat.post"]!(hn.ctx, i) } });
+  const t = await chat(hn);
+  const marked = (): string[] =>
+    (hn.ctx.db.all("SELECT body, blocks FROM chat_message WHERE thread = ? ORDER BY threadSeq", t) as Array<{ body: string; blocks: string }>)
+      .filter((r) => r.blocks.includes('"type":"card_answer"'))
+      .map((r) => r.body);
+  await answer(hn.ctx, t, hn.seedQuestion(t, { mode: "single", options: OPTS }).blockId, "b");
+  await h["chat.approve_plan"]!(hn.ctx, { threadId: t, planId: hn.seedPlan(t).planId });
+  await h["chat.plan.reject"]!(hn.ctx, { threadId: t, planId: hn.seedPlan(t).planId, note: "Start with the logo" });
+  assert.deepEqual(marked(), ["Answered: B (b)", "Plan approved. Go ahead."], "a note the person wrote stays in the chat");
+  await assert.rejects(h["chat.post"]!(hn.ctx, { threadId: t, body: "hidden", blocks: [{ type: "card_answer", v: 1, data: {} }], idempotencyKey: "forge" }));
+  assert.equal(marked().length, 2);
+});

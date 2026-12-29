@@ -20,7 +20,9 @@ export function createPhonePort(link: PhoneLink): PhonePort {
       const box = link.start();
       if (!box) return { status: "unavailable" };
       const r = await box.host.claim(name, nickname);
-      return r.status === "claimed" ? { status: "claimed", boxKey: (await box.ready).boxKey } : { status: r.status };
+      return r.status === "claimed"
+        ? { status: "claimed", boxKey: (await box.ready).boxKey }
+        : { status: r.status, ...(r.name ? { name: r.name } : {}) };
     },
     async release() {
       const box = link.current();

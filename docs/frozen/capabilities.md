@@ -1310,6 +1310,14 @@ Signed: 27 Nov 2026, lead.
 - Why: the news that an older answer ended can arrive after the next check-in went out, and counted as the end of that one.
 - Tests: modules/goals/tests/own-answer.test.ts, modules/engine/tests/goal-wake.line.test.ts. Snapshot: `docs/frozen/snapshots/engine.json`.
 
+## A computer can be given a phone address without choosing a name (29 Dec 2026)
+
+- `network.phone_claim@1`: the input `name` becomes optional. Output, level, permission, events and errors are the same, and with a name it does what it did. Without one the computer makes a name of two ordinary words and four digits, tries another when it is taken or reserved (five at most), keeps the address it has when there is one, and sends no nickname, because name and nickname are public.
+- Why: "Add your iPhone" on a Space that runs only on a person's computer has to work without a name to choose. Asked for by the owner, 29 Dec 2026.
+- Snapshot: `docs/frozen/snapshots/network.json`, regenerated with `node tools/gen/src/cli.ts --snapshots`.
+- Tests: modules/network/tests/phone.test.ts, test/phone.access.test.mjs, apps/app/src/places/settings/add-phone-address.test.tsx.
+- Signed: lead, 29 Dec 2026
+
 ## 29 Dec 2026: the record of a turn takes when it stopped to wait and how fast it wrote (v2-lead-parked)
 
 - The input of `engine.turn.record@1`: `info` gains the optional `parkedAt` (when the turn stopped to wait for a person) and `writes` (each timed step: `at`, `tokens`, `ms`). The engine sent both already and the front door took them off, because nothing declared them. Output, level, permission, events and errors are the same.

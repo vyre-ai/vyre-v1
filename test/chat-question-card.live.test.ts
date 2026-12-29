@@ -85,7 +85,10 @@ test("a question in a chat shows its choices, and a press answers it and the age
     assert.deepEqual(openAsks(after), [], "no card stays after its answer");
     assert.deepEqual((await onPhone()).filter((a) => !a.answered), []);
     const said = after.flatMap((m) => (m.k === "m" ? [m.text] : []));
-    assert.ok(said.includes("Answered: Dentists"), "the answer reads without the short code: " + JSON.stringify(said));
+    assert.ok(!said.some((t) => t.startsWith("Answered:")), "the message that carries an answer to the agent is not drawn: " + JSON.stringify(said));
+    const answered = after.flatMap((m) => (m.k === "ask" ? [JSON.stringify(m)] : []));
+    const facts = after.filter((m) => m.k !== "m" && m.k !== "ask").map((m) => JSON.stringify(m));
+    assert.ok([...answered, ...facts].some((t) => t.includes("Dentists")), "the line where it was asked says the answer: " + JSON.stringify(after));
   } finally {
     await d.stop();
     fs.rmSync(dir, { recursive: true, force: true });

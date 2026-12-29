@@ -27,6 +27,7 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "goals.list": Handler<"goals.list", X>;
   "goals.mark_stuck": Handler<"goals.mark_stuck", X>;
   "goals.number.set": Handler<"goals.number.set", X>;
+  "goals.of_task": Handler<"goals.of_task", X>;
   "goals.pause": Handler<"goals.pause", X>;
   "goals.pending_raise": Handler<"goals.pending_raise", X>;
   "goals.plan": Handler<"goals.plan", X>;

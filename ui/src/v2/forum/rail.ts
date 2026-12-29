@@ -104,14 +104,14 @@ export function createRail(wrap: HTMLElement, host: RailHost) {
       return true;
     },
     /** `on` is false where the Forum is one project's own. */
-    draw(on: boolean): void {
+    draw(on: boolean, posted: boolean): void {
       const v = host.view;
       nav.hidden = !on;
       wrap.classList.toggle("railed", on);
       const people = [...v.who.names.values()].filter((n) => n.kind === "person" && n.id !== v.who.me);
       v.head = on ? headHtml(side, v.who.projects, v.who.scope, people) : "";
       field.placeholder = canMake ? "Find or start a topic" : "Find a project";
-      const html = on ? rowsHtml(side, v.who.projects, v.who.scope, field.value, canMake) : "";
+      const html = on ? rowsHtml(side, v.who.projects, v.who.scope, field.value, canMake, posted) : "";
       if (html !== drawn) list.innerHTML = drawn = html; // standard-ok: rowsHtml puts every value through esc()
       nav.querySelector(".all")!.toggleAttribute("data-on", !v.who.scope);
     },

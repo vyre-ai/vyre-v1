@@ -1,6 +1,7 @@
 {
   "_comment": "Every capability that changes something and declares idempotency none, with why a repeat is harmless or not the system's to prevent. A new write with idempotency none that is not here fails kernel/conformance/k8-repeat.law.test.ts. Decided 17 Dec 2026 by the door slice; none needed a key.",
   "none": {
+    "gate.judge": "writes nothing: asking again only asks the model again",
     "agents.draft": "makes and changes nothing; a repeat only asks the person's AI account for the draft again",
     "agents.next": "internal call made by the engine, which keeps its own lease or queue row; a repeat is caught there",
     "agents.outside.connect": "internal call made by the engine, which keeps its own lease or queue row; a repeat is caught there",

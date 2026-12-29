@@ -1,4 +1,4 @@
-// A plan an agent proposes in a chat is drawn with its title and steps, and Approve or Reject answers it, on a computer and on a phone. The chat once drew nothing but the words around it.
+// A plan an agent proposes in a chat is drawn with its title and steps, and Go ahead or Change it answers it, on a computer and on a phone. The chat once drew nothing but the words around it.
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -15,7 +15,7 @@ import type { Message, ThreadView } from "../ui/src/v2/room/queries.ts";
 
 type Ask = Extract<Message, { k: "ask" }>;
 
-test("a waiting plan in a chat shows its title and steps, and Approve or Reject answers it", async () => {
+test("a waiting plan in a chat shows its title and steps, and Go ahead or Change it answers it", async () => {
   const dir = seededDir();
   let turns = 0;
   const plans = ["Send the letters", "Call the clinics"];
@@ -62,7 +62,7 @@ test("a waiting plan in a chat shows its title and steps, and Approve or Reject 
     assert.equal(first.length, 1, "one card, not a plan and an Allow or Deny: " + JSON.stringify(first));
     const p1 = first[0]!;
     assert.deepEqual(p1.plan?.steps, ["Write it", "Show it to you"]);
-    assert.deepEqual([p1.yes, p1.no], ["Approve", "Reject"]);
+    assert.deepEqual([p1.yes, p1.no], ["Go ahead", "Change it"]);
     assert.deepEqual((await onPhone()).filter((a) => !a.answered).map((a) => a.id), [p1.id], "the phone draws the same one card");
     await computer.act("room.plan.approve", { thread: threadId, plan: p1.plan!.id });
 
@@ -75,7 +75,7 @@ test("a waiting plan in a chat shows its title and steps, and Approve or Reject 
     assert.deepEqual(openAsks(after), [], "no card stays after its answer");
     assert.deepEqual((await onPhone()).filter((a) => !a.answered), []);
     const lines = after.flatMap((m) => (m.k === "ask" ? [`${m.question} ${m.answered === "yes" ? m.yes : m.no}`] : []));
-    assert.deepEqual(lines, ["Send the letters approved", "Call the clinics rejected"]);
+    assert.deepEqual(lines, ["Send the letters approved", "Call the clinics sent back"]);
     // the card is taken away by a background job, a round after the answer. Three seconds: less than the scheduler's own pump (5 s), so a card that stays until that one comes along fails here.
     await waitFor(async () => ((await needs()) === 0 ? true : null), 3_000, () => "a card is left in Needs you");
   } finally {

@@ -13,6 +13,11 @@ CREATE TABLE IF NOT EXISTS host_agent_read (
   PRIMARY KEY (thread, agent, resource_type, resource_id, asker)
 );
 
+CREATE TABLE IF NOT EXISTS host_file_read (
+  file_id TEXT NOT NULL, resource_type TEXT NOT NULL, resource_id TEXT NOT NULL,
+  PRIMARY KEY (file_id, resource_type, resource_id)
+);
+
 CREATE TABLE IF NOT EXISTS health_probe (
   name TEXT PRIMARY KEY, state TEXT NOT NULL, detail TEXT, latency_ms INTEGER, values_json TEXT, at INTEGER NOT NULL
 );

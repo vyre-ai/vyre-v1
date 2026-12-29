@@ -9,6 +9,7 @@
 import { LETTER_FORM, LETTER_LOGINS } from "../../../lib/letter-asked.ts";
 import { goalGives, restartGives } from "./goal-gives.ts";
 import { binOf, freeInAuto, onlyHides, yesCoversStep } from "./auto-free.ts";
+import { judgeable, type JudgeStep } from "./judge.ts";
 import type { AsPerson } from "./auto-free.ts";
 import { WORK_WITHOUT_ASKING } from "../../../lib/chat-mode.ts";
 import { NEVER_ASK_SENDS } from "../../../lib/never-ask.ts";
@@ -73,6 +74,8 @@ export interface GateHookDeps {
   shapes?: Record<string, JsonSchema> | undefined;
   /** A read as one person (what they may see), for the list of what Auto does by itself (auto-free.ts). Absent: what needs the read asks. */
   asPerson?: AsPerson | undefined;
+  /** Ask a small model, on this person's AI account, whether a step is plainly what they asked for (gate.judge). Absent: every such step asks. */
+  judge?: (step: JudgeStep, person: string) => Promise<boolean>;
   /** Call a capability as the Space itself (its owner, origin "gate"), through the whole pipeline. */
   call(cap: string, input: unknown, trace?: { traceId: string; spanId: string }): Promise<unknown>;
   /**
@@ -717,6 +720,17 @@ export function createGateHook(d: GateHookDeps): GateHook {
         }
         if (clean?.granted === true) {
           // it settles nothing further down: a step this one makes is on the list itself, or asks
+          if (typeof input === "object" && input !== null) applied.delete(input);
+          return null;
+        }
+      }
+      // Auto and Never ask: a few steps that only add to the person's own files go when a small model reads them as what the person just asked for. Never past a rule somebody wrote, never once outside words reached the chat.
+      const step = d.judge && r !== null && r.adminRule !== true ? await judgeable(cap.name, input, seed, d.asPerson) : null;
+      if (step) {
+        const clean = (await d.call("gate.grants.take", { act, targets, outside: { threads: threads(step.threadId) } })) as {
+          granted?: unknown;
+        } | null;
+        if (clean?.granted === true && (await d.judge!(step, seed.actingFor!))) {
           if (typeof input === "object" && input !== null) applied.delete(input);
           return null;
         }

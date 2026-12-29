@@ -1,4 +1,4 @@
-// The Phone step: one button opens the "Add your iPhone" window, which makes the code to scan. An address only this computer can use never gets one.
+// The Phone step: one button opens the "Add your iPhone" window, which makes the code to scan. A Space only this computer can open gets an address for the phone first.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { act } from "react";
@@ -9,8 +9,6 @@ import { qrPath } from "./QrCode.tsx";
 import { toMatrix } from "./qr.ts";
 import type { CapCall } from "../shell/session/caps.ts";
 
-const KEY = "k".repeat(43);
-const CLAIMED = { state: "claimed", url: "https://alex.vyre.run", link: `https://alex.vyre.run/#box=${KEY}`, online: true };
 
 async function open(address: string, network: unknown = { state: "none", online: false }) {
   installDom();
@@ -22,7 +20,7 @@ async function open(address: string, network: unknown = { state: "none", online:
   }) as unknown as CapCall;
   const r = createRoot();
   await act(async () => {
-    r.render(<PairPhoneCard call={call} address={address} onPaired={() => undefined} onTeamSpace={() => undefined} />);
+    r.render(<PairPhoneCard call={call} address={address} onPaired={() => undefined} />);
   });
   await flush();
   return { calls, root: r.container as never, close: () => act(async () => r.unmount()) };
@@ -46,21 +44,6 @@ test("the QR path draws every dark module once", () => {
   assert.equal(cells, dark);
 });
 
-test("an address only this computer can use offers a server, never a code", async () => {
-  for (const address of [
-    "http://127.0.0.1:60649",
-    "http://localhost:3000",
-    "http://[::1]:80",
-    "http://0.0.0.0:80",
-    "http://169.254.3.4:80",
-  ]) {
-    const t = await open(address);
-    assert.deepEqual(t.calls, ["network.phone"], `${address}: only the read of its phone name`);
-    assert.equal(find(t.root, "pair-add"), null);
-    assert.ok(find(t.root, "pair-phone-local") && find(t.root, "pair-team"), address);
-  }
-});
-
 test("phoneCanReach accepts names and Wi-Fi addresses, refuses this computer", async () => {
   const { phoneCanReach } = await import("../shell/session/desktop.ts");
   for (const ok of ["https://x.vyre.run", "http://192.168.1.20:8420", "https://example.com"])
@@ -76,8 +59,11 @@ test("phoneCanReach accepts names and Wi-Fi addresses, refuses this computer", a
     assert.equal(phoneCanReach(no), false, no);
 });
 
-test("a Space on this computer alone offers the window once it has claimed a vyre.run name", async () => {
-  const t = await open("http://127.0.0.1:4310", CLAIMED);
-  assert.ok(find(t.root, "pair-add"));
-  assert.equal(find(t.root, "pair-phone-local"), null);
+test("a Space on this computer alone offers the same button, and asks nothing before it is pressed", async () => {
+  for (const address of ["http://127.0.0.1:60649", "http://localhost:3000", "http://[::1]:80", "tauri://localhost"]) {
+    const t = await open(address);
+    assert.deepEqual(t.calls, [], address);
+    assert.ok(find(t.root, "pair-add"), address);
+    await t.close();
+  }
 });

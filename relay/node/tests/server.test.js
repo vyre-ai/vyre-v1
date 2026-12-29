@@ -71,6 +71,7 @@ test("a box that signs its route is served, and device frames reach it both ways
   dev.ws.send(new Uint8Array([1, 2, 3])); // before the box's data socket: buffered
   const open = await b.s.json();
   assert.equal(open.t, "open");
+  assert.match(open.ip, /127\.0\.0\.1$/, "the box is told where the device calls from");
 
   const data = sock(`${base}/v1/box?route=${b.route}&c=${open.c}&t=${ready.ticket}`);
   await data.open();
@@ -81,6 +82,21 @@ test("a box that signs its route is served, and device frames reach it both ways
   dev.ws.close();
   assert.deepEqual(await b.s.json(), { t: "close", c: open.c });
   assert.equal((await data.closed()).code, CLOSE.deviceGone);
+});
+
+test("a box that reconnects is told where the waiting devices call from", async (t) => {
+  const relay = createRelay();
+  const base = await relay.listen();
+  t.after(() => relay.close());
+  const b = await box(base);
+  await b.s.json();
+  const dev = sock(`${base}/v1/device?route=${b.route}`);
+  await dev.open();
+  const { c } = await b.s.json();
+  const again = await box(base, b.key);
+  const ready = await again.s.json();
+  assert.deepEqual(ready.waiting, [c]);
+  assert.match(ready.ips[c], /127\.0\.0\.1$/);
 });
 
 test("a box with the wrong key, or a bad signature, is refused", async (t) => {

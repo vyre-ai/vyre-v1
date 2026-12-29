@@ -13,6 +13,7 @@ import crypto from "node:crypto";
 import type { Duplex } from "node:stream";
 import { tickFor } from "./tick.ts";
 import { errorLine, guardUpgrade } from "./daemon/safe-request.ts";
+import { contained, onSocketFault } from "./socket-fault.ts";
 import type { EventEnvelope } from "../../packages/contracts/src/envelope.ts";
 import { HostError } from "./invoke.ts";
 import type { CtxSeed, Invoke } from "./invoke.ts";
@@ -189,11 +190,12 @@ export function acceptPeer(req: http.IncomingMessage, socket: Duplex, head: Buff
     } catch {
       /* already gone */
     }
-    gone();
+    contained(gone);
   };
-  const feed = (chunk: Buffer): void => {
+  const read = (chunk: Buffer): void => {
     heard = Date.now();
     for (const m of reader.push(chunk)) {
+      if (!open) return;
       if (m.opcode === 0x1 || m.opcode === 0x2) message(m.data, m.opcode === 0x2);
       else if (m.opcode === 0x9) {
         try {
@@ -208,17 +210,21 @@ export function acceptPeer(req: http.IncomingMessage, socket: Duplex, head: Buff
     }
     if (reader.error) shut(reader.error.code);
   };
+  // a message that makes the code behind it throw closes this connection, and only this one
+  const feed = (chunk: Buffer): void => {
+    if (!contained(() => read(chunk))) shut(1011);
+  };
   socket.on("data", feed);
   socket.on("close", () => {
     if (open) {
       open = false;
-      gone();
+      contained(gone);
     }
   });
   socket.on("error", () => {
     if (open) {
       open = false;
-      gone();
+      contained(gone);
     }
   });
   if (head.length > 0) feed(head);
@@ -384,6 +390,8 @@ export function createLiveHub(o: LiveOptions): LiveHub {
     now = o.now ?? Date.now;
   const conns = new Map<string, Conn>(); // key: the connection's own id; oldest first
   const spans: SpanSink = o.spans ?? o.sink ?? { span: () => {} };
+  const sink = o.sink;
+  if (sink) onSocketFault((fault) => sink.logger({ space: "-", place: "ws" }).error("ws.message_threw", fault));
   const key = (s: LiveSession): string => `${s.space}\u0000${s.device}`;
 
   const server = http.createServer((_req, res) => {
@@ -433,21 +441,7 @@ export function createLiveHub(o: LiveOptions): LiveHub {
     if (frame["t"] === "hello_ok" && c.helloAt === undefined) c.helloAt = now();
     c.socket.write(encodeFrame(0x1, Buffer.from(wholeJson(frame))));
   };
-  const close = (c: Conn, code: number, why: string): void => {
-    if (c.closed) return;
-    c.closed = true;
-    const reason = Buffer.from(why).subarray(0, 100);
-    const body = Buffer.alloc(2 + reason.length);
-    body.writeUInt16BE(code, 0);
-    reason.copy(body, 2);
-    try {
-      c.socket.write(encodeFrame(0x8, body));
-      c.socket.end();
-    } catch {
-      /* already gone */
-    }
-    conns.delete(c.id);
-    c.link?.gone(why);
+  const logClosed = (c: Conn, code: number, why: string): void => {
     // the reason and the times: a socket that closes ten seconds after it opens says whether hello_ok was ever sent, and who closed it (this side, or "bye" from the peer's close frame)
     o.sink?.log({
       space: c.session.space,
@@ -462,6 +456,23 @@ export function createLiveHub(o: LiveOptions): LiveHub {
         ...(c.helloAt !== undefined ? { helloOkMs: Math.max(0, c.helloAt - c.openedAt) } : { helloOk: false }),
       },
     });
+  };
+  const close = (c: Conn, code: number, why: string): void => {
+    if (c.closed) return;
+    c.closed = true;
+    const reason = Buffer.from(why).subarray(0, 100);
+    const body = Buffer.alloc(2 + reason.length);
+    body.writeUInt16BE(code, 0);
+    reason.copy(body, 2);
+    try {
+      c.socket.write(encodeFrame(0x8, body));
+      c.socket.end();
+    } catch { // standard-ok: the socket is already gone, and the lines below still take the connection off the list
+      /* already gone */
+    }
+    conns.delete(c.id);
+    contained(() => c.link?.gone(why));
+    logClosed(c, code, why);
   };
   const purgeWhere = (match: (c: Conn) => boolean, epoch: number, code: number, why: string): number => {
     let n = 0;
@@ -701,7 +712,7 @@ export function createLiveHub(o: LiveOptions): LiveHub {
             device: session.device,
             actor: session.principal.id,
           });
-          socket.on("data", (chunk: Buffer) => {
+          const read = (chunk: Buffer): void => {
             for (const m of c.reader.push(chunk)) {
               if (m.opcode === 0x1) onFrame(c, m.data.toString("utf8"));
               else if (m.opcode === 0x9) socket.write(encodeFrame(0xa, m.data));
@@ -711,14 +722,21 @@ export function createLiveHub(o: LiveOptions): LiveHub {
               }
             }
             if (c.reader.error) close(c, c.reader.error.code, c.reader.error.why);
+          };
+          socket.on("data", (chunk: Buffer) => {
+            if (!contained(() => read(chunk))) close(c, 1011, "a message could not be handled");
           });
+          // a phone that loses its network, or is put to sleep, hangs up without a close frame: that end is written down too, as 1006
+          let broke = "";
           socket.on("close", () => {
-            const was = c.closed;
+            const was = c.closed || broke !== "";
             c.closed = true;
             conns.delete(c.id);
-            if (!was) c.link?.gone("peer closed");
+            if (!was) contained(() => c.link?.gone("peer closed"));
+            if (broke !== "" || !was) logClosed(c, 1006, broke || "peer gone without a close frame");
           });
-          socket.on("error", () => {
+          socket.on("error", (e: NodeJS.ErrnoException) => {
+            if (!c.closed) broke = `socket error ${e.code ?? ""}`.trim();
             c.closed = true;
           });
         })();

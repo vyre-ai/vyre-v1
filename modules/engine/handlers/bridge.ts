@@ -7,6 +7,7 @@
 // One source of truth: chat_message holds the conversation. engine_messages is a mirror keyed by the SAME id (a person's message is stored under the id chat gave it, an agent reply is posted
 // to chat with the id the engine gave it as clientId), written only by the engine's own store, so the two cannot drift (a later edit is copied by the same consumer).
 // No echo: a message.received for a message the engine already holds, or one the bridge posted itself (id prefix BRIDGE_PREFIX), is never fed back to engine.receive.
+import { isOwnChat } from "../threads-note.ts";
 import { HOME, jobAbout, OWN_THREAD, saidOnHomeAs, waitingOnHome } from "../../../agent/src/turn-engine/home-turn.ts";
 import { calledAssistant } from "../own-assistant.ts";
 import { AUTOMATION, wordsOf } from "../filled-by.ts";
@@ -507,7 +508,7 @@ export function createBridge(o: BridgeOptions): Bridge {
   const seated = new Map<string, Set<string>>(); // of those, the agents that were given a place (Lead or Listening) since
   const withSettings = new Set<string>(); // threads where some agent has Listening, topics, hours or a style set: read the line-up before every message
   const homeOf = new Map<string, string>(); // thread id -> the chat it answers for, where agents reply in a thread under the asking message
-  const helperOf = new Map<string, string>(); // a helper's own thread id -> the chat that started it, where the person is (gate blocker, 12 Nov)
+  const helperOf = new Map<string, string>(); // a helper's own thread, or a job's thread -> the chat that started it, where the person is (gate blocker, 12 Nov)
   const pokedBy = new Map<string, string>(); // `${thread}:${agent}` -> the person who poked it: the reply says so
 
   // A guest's words are for the people of the channel: no agent turn starts for someone with no standing in the Space. The host says who that is with each event (BridgeEvent.outsider, read from the kernel's
@@ -1607,6 +1608,15 @@ export function createBridge(o: BridgeOptions): Bridge {
       got.thread.parentThreadId !== ""
     )
       helperOf.set(threadId, got.thread.parentThreadId);
+    // so is what a job waits on in its own thread beside a person's own chat with an agent; a thread of a shared chat says nothing outside itself
+    if (got.thread.kind === "thread" && typeof got.thread.parentThreadId === "string" && got.thread.parentThreadId !== "") {
+      // a chat above that cannot be read is nobody's own chat: the card then stays in the job's thread
+      const above: { thread?: Record<string, unknown> } = await read("threads.get", { threadId: got.thread.parentThreadId }).then(
+        (r) => r as { thread?: Record<string, unknown> },
+        () => ({}),
+      );
+      if (isOwnChat(above.thread, authorId)) helperOf.set(threadId, got.thread.parentThreadId);
+    }
     if (got.thread.agents.length === 0) return false; // nobody to run; the thread opens on the first message after an agent joins
     // the same thread recovery and control calls build (thread-open.ts): the agent's own model when the chat pins none, its name, settings, outside flag, the task lead, personal
     const built = await engineThreadOf({

@@ -191,7 +191,7 @@ test("a helper that wants to ask the person asks the agent that started it inste
     assert.equal(cards, mode === "never" ? 0 : 1, mode);
     if (mode === "never") {
       const got = hn.named("message.received").find((e) => e.payload["threadId"] === id)!.payload;
-      assert.match(bodies(hn, id).at(-1)!, /Which plan\?/);
+      assert.match(String(hn.rows("SELECT blocks FROM chat_message WHERE thread = ? ORDER BY threadSeq DESC LIMIT 1", id)[0]!["blocks"]), /Which plan\?/, "kept for the agent and the person the job is for");
       assert.deepEqual((got["mentions"] as { id: string }[]).map((m) => m.id), [INTAKE], "it wakes that agent");
     }
   }

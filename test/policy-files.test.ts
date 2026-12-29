@@ -20,6 +20,7 @@ const NOT_POLICY: readonly string[] = [
   ".claude/.credentials.json",
   ".codex-plugin/plugin.json",
   ".codex/auth.json",
+  ".grok/auth.json",
   ".credentials.json",
   ".json",
   ".vyre-folder.json",
@@ -58,6 +59,7 @@ const NOT_POLICY: readonly string[] = [
   "service-account-prod.json",
   "serviceAccount.json",
   "settings.json",
+  "signin-files.json", // the names of the sign-in files Vyre placed in a home (modules/engine/credential-files.ts), to clear after a crash; whoever writes a name there gets at most that file of the same home cleared
   "space.json",
   "token.json",
   "tokenizer.json",

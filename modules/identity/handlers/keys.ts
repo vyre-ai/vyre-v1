@@ -19,11 +19,10 @@ import {
   burnVerify,
   checkVerifier,
   issueSession,
-  lockedFor,
   makeVerifier,
   me,
   mustAccount,
-  noteFail,
+  provePassword,
   raise,
   currentSessionId,
   revokeSessions,
@@ -112,11 +111,7 @@ export async function changePassword(
   input: { currentPassword: string; newPassword: string; keys: KeyBundle },
 ) {
   const a = me(ctx);
-  if (lockedFor(a, ctx.now()) > 0) raise(ctx.trace.traceId, "auth.bad_credentials");
-  if (!(await checkVerifier(input.currentPassword, a.verifier))) {
-    noteFail(ctx, a, a.username, "bad_credentials");
-    raise(ctx.trace.traceId, "auth.bad_credentials");
-  }
+  await provePassword(ctx, a, input.currentPassword);
   checkNewSecret(ctx, input.newPassword);
   const verifier = await makeVerifier(input.newPassword);
   ctx.db.run(`UPDATE identity_accounts SET verifier = ? WHERE person_id = ?`, verifier, a.person_id);
@@ -150,18 +145,10 @@ export async function linkAccount(
 ): Promise<SignInOut> {
   const tid = ctx.trace.traceId;
   const a = me(ctx);
-  if (lockedFor(a, ctx.now()) > 0) {
-    noteFail(ctx, a, a.username, "locked");
-    raise(tid, "auth.bad_credentials");
-  }
   const have = bundleOf(a);
   if (!have) raise(tid, "validation.precondition_failed", "no keys are stored here yet");
-  if (typeof input.currentPassword === "string") {
-    if (!(await checkVerifier(input.currentPassword, a.verifier))) {
-      noteFail(ctx, a, a.username, "bad_credentials");
-      raise(tid, "auth.bad_credentials");
-    }
-  } else if (typeof input.recoveryProof === "string") spendRecoveryProof(ctx, a, have, input.recoveryProof);
+  if (typeof input.currentPassword === "string") await provePassword(ctx, a, input.currentPassword);
+  else if (typeof input.recoveryProof === "string") spendRecoveryProof(ctx, a, have, input.recoveryProof);
   else {
     await burnVerify(input.password);
     raise(tid, "auth.bad_credentials");

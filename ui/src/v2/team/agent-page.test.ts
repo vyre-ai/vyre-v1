@@ -86,3 +86,33 @@ test("a very long name keeps the column its width, stops at two lines, and the b
   }
   await s.page.close();
 });
+
+test("the name, colour and voice are changed on the page", async () => {
+  const s = await boot("mira");
+  await s.click(".tabs [data-k=\"about\"]");
+  await s.click("aside button.nmp");
+  await s.page.locator(".ed1 input").fill("Mira Sen");
+  await s.click(".ed1 button[type=\"submit\"]");
+  await s.waitFor("aside button.nmp");
+  assert.equal(await s.page.locator("aside .nmp").innerText(), "Mira Sen");
+  await s.click("[data-k=\"colour\"]");
+  await s.click(".pks [data-v=\"moss\"]");
+  await s.page.waitForTimeout(50);
+  assert.match(await s.page.locator("[data-k=\"colour\"]").innerText(), /Moss/);
+  await s.click("[data-k=\"voice\"]");
+  await s.click(".mods button:has-text(\"Adam\")");
+  await s.page.waitForTimeout(50);
+  assert.equal(await s.page.locator("[data-k=\"voice\"]").innerText(), "Adam");
+  await s.page.close();
+});
+
+test("a voice another agent has is refused in the server's words", async () => {
+  const s = await boot("mira");
+  await s.click(".tabs [data-k=\"about\"]");
+  await s.click("[data-k=\"voice\"]");
+  await s.click(".mods button:has-text(\"Rachel\")");
+  await s.page.waitForTimeout(50);
+  assert.match(await s.page.locator(".v2-team").innerText(), /already has that voice/);
+  assert.equal(await s.page.locator("[data-k=\"voice\"]").innerText(), "Automatic");
+  await s.page.close();
+});

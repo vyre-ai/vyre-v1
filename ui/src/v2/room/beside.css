@@ -52,3 +52,14 @@
   .v2-room .wr-side.wk-panel .wr-head .wr-act { padding-inline: 8px; }
   .v2-room .wr-side.wk-panel .wk-body { padding-inline: 14px; }
 }
+
+/* the offer to watch beside: a small live picture, the name and reason, one button */
+.v2-room .offer { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; max-width: min(520px, calc(100% - 44px)); margin: 0 0 22px 44px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; }
+.v2-room .offer-mini { flex: none; width: 96px; height: 72px; overflow: hidden; border-radius: 8px; border: 1px solid var(--line); pointer-events: none; }
+.v2-room .offer-mini > [data-kept] { width: 480px; height: 360px; transform: scale(.2); transform-origin: top left; }
+.v2-room .offer-words { flex: 1; min-width: 120px; display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--ink3); }
+.v2-room .offer-words b { font-size: 14px; color: var(--ink); overflow-wrap: anywhere; }
+.v2-room .offer-go, .v2-room .offer-watch { font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; padding: 7px 12px; border: 1px solid var(--line); border-radius: 9px; background: transparent; color: var(--ink); }
+.v2-room .offer-watch { align-self: flex-start; }
+.v2-room .wr-shown { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.v2-room .wr-shown > [data-kept] { flex: 1; min-height: 0; display: flex; flex-direction: column; }

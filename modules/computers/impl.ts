@@ -78,6 +78,7 @@ export {
 } from "./projections.ts";
 export type { ComputerHost, CompCtx, Probe, RecordResult, SessionInfo } from "./projections.ts";
 import { sleepIdle } from "./handlers/lifecycle.ts";
+import { stopLongRecordings } from "./handlers/record-limit.ts";
 import { setSearchHost } from "./search-host.ts";
 export { sleepIdle, awaken } from "./handlers/lifecycle.ts";
 export { createHomeSync } from "./handlers/home.ts";
@@ -1180,8 +1181,9 @@ export const periodic = {
   "computers.idle": {
     everyMs: 60_000,
     run: async (ctx: CompCtx): Promise<string[]> => {
+      const cut = await stopLongRecordings(ctx);
       const n = await sleepIdle(ctx);
-      return n > 0 ? [`${n} to sleep`] : [];
+      return [...(cut > 0 ? [`${cut} recording stopped`] : []), ...(n > 0 ? [`${n} to sleep`] : [])];
     },
   },
   "computers.browser_room": {

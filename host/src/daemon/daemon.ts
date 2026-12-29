@@ -246,6 +246,7 @@ import type { RunningUnit, ServiceSpec, UnitExit } from "../supervisor/index.ts"
 import { createReadAs } from "./read-as.ts";
 import { taskShared } from "../gateway/task-shared.ts";
 import { insideOf, textsOf } from "../gateway/handed-on.ts";
+import { noteFileWrite, readsOfFiles } from "../seams/file-reads.ts";
 import { factsOrAll, handedShut } from "../gateway/handed-shut.ts";
 import type { HandedFact } from "../gateway/handed-shut.ts";
 import type { TaskAlong, TaskShared } from "../gateway/task-shared.ts";
@@ -317,6 +318,8 @@ import { createProviderSignin } from "../seams/provider-signin.ts";
 import type { SigninProvider } from "../seams/provider-signin.ts";
 import { localSigninsPresent, readLocalSignin } from "../seams/local-signin.ts";
 import { createSigninRefresh } from "../seams/signin-refresh.ts";
+import { createSigninRenew } from "../seams/signin-renew.ts";
+import { createLeftSignins } from "../seams/signin-left.ts";
 import type { ConnectorNetwork } from "../seams/connectors.ts";
 import { beginRecorder, createAuditRecorder } from "../seams/audit.ts";
 import { INVITE_TRIES, inviteKeyOf, loadRelayKeys, startRelayBox } from "../seams/relay.ts";
@@ -1096,6 +1099,13 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   // sign-in files a CLI refreshed during a turn: the engine hands them here, the Vault module's host call takes them by ticket (seams/signin-refresh.ts); the engine's close at shutdown is waited for
   const signinRefresh = createSigninRefresh({
     call: (n, i) => (hooks ? hooks.call(n, i) : Promise.reject(new Error("The Space is not ready."))),
+    log: (msg, attrs) => sink.log({ space: "-", level: 30, msg, place: "engine", ...(attrs ? { attrs } : {}) }),
+  });
+  // Vyre renews a Codex sign-in itself and gives the engine no renewing key (seams/signin-renew.ts)
+  const signinRenew = createSigninRenew({
+    fetch: o.seams?.fetch ?? defaultFetch,
+    now: o.now ?? Date.now,
+    save: (r) => signinRefresh.save(r),
     log: (msg, attrs) => sink.log({ space: "-", level: 30, msg, place: "engine", ...(attrs ? { attrs } : {}) }),
   });
   let engineClosing: Promise<void> | null = null;
@@ -2437,6 +2447,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
 
   /** The terminal module's first read of the agent workspaces' subnets, awaited before the server listens (third look T5). */
   let workspacesReady: (() => Promise<void>) | null = null;
+  let leftSignins: ReturnType<typeof createLeftSignins> | null = null;
   /** The Space itself calling a capability (the data steps of an upgrade, upgrade-1-to-2.ts); set when the invoke pipeline is built. */
   let spaceCall: ((cap: string, input: Record<string, unknown>) => Promise<unknown>) | null = null;
   /** The check that removes the copy made before an upgrade when it is old or an erase has run since (set once the server has started; the six-hourly job and the end of an erase both run it). */
@@ -2959,6 +2970,14 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       });
       bootMark("load modules");
       await loopYield(UNIT_MS);
+      const engineExports = loaded.moduleExports.get("engine") as
+        | { leftSignins?: (dataDir: string) => ReturnType<Parameters<typeof createLeftSignins>[0]["find"]> }
+        | undefined;
+      leftSignins = createLeftSignins({
+        find: () => engineExports?.leftSignins?.(cfg.dataDir) ?? [],
+        ask: (asker, files, signinNo) => signinRefresh.left(asker, files, signinNo),
+        log: (level, msg, attrs) => sink.log({ space, level, msg, place: "engine", attrs }),
+      });
       workspacesReady = (): Promise<void> =>
         (
           loaded.moduleExports.get("terminal") as { workspacesReady?: () => Promise<void> } | undefined
@@ -2993,7 +3012,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         secret: (h, sp, asker) => (vaultImpl ?? refusingVault).secret(h, sp, asker),
         signRs256: (h, sp, d) => (vaultImpl ?? refusingVault).signRs256(h, sp, d),
         signinNo: (itemId) => vaultImpl?.signinNo?.(itemId) ?? "",
-        signinSecret: (itemId, h, asker) => (vaultImpl?.signinSecret ?? noSigninSecret)(itemId, h, asker),
+        signinSecret: (itemId, h, asker) => signinRenew.hand(itemId, () => (vaultImpl?.signinSecret ?? noSigninSecret)(itemId, h, asker)),
       };
       ssoSecret = (handle) => vaultPort.secret(handle, spaceId);
       let peopleExtras: ReturnType<typeof createPeopleExtras> | null = null; // set once the hook runner exists
@@ -3934,6 +3953,10 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                   return keys?.has(`role:${role}`) === true || keys?.has(`role:${role.slice("rol_".length)}`) === true;
                 },
                 asPerson: async (cap, input, person) => keyHostCallAs?.(cap, input, person) ?? null,
+                judge: async (step, person) => {
+                  const r = await invoke("gate.judge", step, { space: spaceId, principal: { kind: "person", id: person }, origin: "gate" });
+                  return r.status === "ok" && (r.output as { allow?: unknown }).allow === true;
+                },
                 // a held deploy that names no commit is pinned to the branch's head at hold time
                 pin: pinnedMeeting(
                   () => keyHostCallAs,
@@ -4358,6 +4381,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           const agent = seed.step?.chosen?.agentId ?? seed.step?.wrote?.agentId ?? "";
           return (await hookRunner.call("tasks.words_shut", { taskIds: [], to: [], company: true, land: withPages(land, (id) => pagesShowing(db!, id)), under, agent, asker: person, reads }, { principal: { kind: "person", id: person } })) !== "open";
         },
+        wroteFile: (cap, input, answer, by) => noteFileWrite(db!, cap, input, answer, by),
         carriedWordsShut: async (seed, ask) => {
           const { id: agent } = seed.principal;
           const { actingFor: asker } = seed;
@@ -4366,14 +4390,18 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           const seen = ask.seen ?? [];
           const reads = peekReads(place, agent, asker).filter((r) => !seen.includes(`${r.type}:${r.id ?? ""}`));
           const handed = (ask.closed || ask.factsOnly === true) && ask.counted !== undefined && handedIn(place, agent).length > 0;
-          if (reads.length === 0 && !handed) return "open";
+          // what the writers of a file that goes along had read, in whatever chat (seams/file-reads.ts)
+          const kept = readsOfFiles(db!, ask.from?.files ?? []).filter((r) => !seen.includes(`${r.type}:${r.id ?? ""}`));
+          if (reads.length === 0 && !handed && kept.length === 0) return "open";
           // a Forum post is read by the people of its place, who may be far fewer than the company
           const chat = ask.into ?? ask.inChat;
           const forum = ask.post === undefined ? null : ask.post.cap.startsWith("memory.") ? ((await hookRunner.call("memory.readers", ask.post.input, { principal: { kind: "person", id: asker } })) as string[] | null) : ask.post.readers !== undefined ? ask.post.readers : ((await hookRunner.call("forum.readers", { ...ask.post, person: asker, agent, ...(seed.thread === undefined ? {} : { thread: seed.thread }) }, behindCall(seed))) as string[] | null);
           const readers = chat === undefined ? { company: true, land: withPages(ask.land, (id) => pagesShowing(db!, id)), ...(forum === null ? {} : { readers: forum }) } : { chat };
-          const under = Object.fromEntries([...(ask.land?.places ?? []), ...reads].flatMap((p) => (p.id === null || !(p.type === "file" || p.type === "folder") ? [] : [[p.id, foldersOver(db!, p.id)]])));
+          const under = Object.fromEntries([...(ask.land?.places ?? []), ...reads, ...kept].flatMap((p) => (p.id === null || !(p.type === "file" || p.type === "folder") ? [] : [[p.id, foldersOver(db!, p.id)]])));
           const verdict = ask.closed && reads.length > 0 ? await hookRunner.call("tasks.words_shut", { taskIds: [], to: [], ...readers, under, home: seed.thread, place, agent, asker, seen }, behindCall(seed)) : "open";
           if (verdict !== "open" && verdict !== "ask") return "shut";
+          const remembered = kept.length === 0 ? "open" : await hookRunner.call("tasks.words_shut", { taskIds: [], to: [], ...readers, under, home: seed.thread, agent, asker, reads: kept }, behindCall(seed));
+          if (remembered !== "open" && remembered !== "ask") return "shut";
           if (handed) {
             const along = await textsOf(ask.from, insideOf(db!, others), (fileId, versionId) => dispatchSystem!("files.read", { fileId, ...(versionId === undefined ? {} : { versionId }), as: "text" }));
             // asked as the person: only they can open what memory keeps private for them. When it can not be asked, everything counts
@@ -4398,7 +4426,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
             if (found.verdict === "ask" && (await refusedAfter())) return "shut";
             if (found.verdict !== "open") return found.verdict;
           }
-          if (verdict === "ask") return "ask";
+          if (verdict === "ask" || remembered === "ask") return "ask";
           // a stranger's words leave the stranger's chat only on a yes: for an agent from outside, as for its posts
           return ask.guest && seed.readIn !== undefined && strangersElsewhere(db!, reads, ask.chat, threadChain) ? "ask" : "open";
         },
@@ -9620,6 +9648,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     schedule: { everyMs: o.intervals?.sweep ?? 30_000 },
     run: () => {
       keyring.sweep();
+      void leftSignins?.run();
       // an owner turned "Members' AI sign-ins open after Google or GitHub sign-in" off: every wrap goes
       const n = keyWraps?.enforce() ?? 0;
       if (n > 0)
@@ -9984,6 +10013,8 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       workspacesReady?.() ?? Promise.resolve(),
       new Promise<void>((r) => setTimeout(r, 5000).unref?.()),
     ]).catch(() => undefined);
+    // sign-in files a crash left behind go before the first turn; one whose person's Vault is closed waits, and the keyring's sweep asks again
+    await leftSignins?.run();
     bootMark("wiring and start-up passes");
     await prepareSinceIndexes();
     bootMark("since indexes");

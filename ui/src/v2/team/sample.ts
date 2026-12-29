@@ -10,6 +10,7 @@ interface World {
   lines: Record<string, Line[]>;
   taught: Record<string, string[]>;
   made: number;
+  voice: Record<string, string>;
   model: Record<string, string>;
   out: string[];
   in: Record<string, string[]>;
@@ -38,6 +39,7 @@ function world(h: SampleHelpers): World {
       taught: { mira: ["One question per email, never two"] },
       made: 0,
       model: {},
+      voice: { otto: "21m00Tcm4TlvDq8ikWAM" },
       out: [],
     };
     worlds.set(h, w);
@@ -67,6 +69,7 @@ export const sample: SampleSet = {
     ...one(h, i),
     ...(world(h).model[idOf(i)] === "" ? {} : { model: world(h).model[idOf(i)] ?? "claude-sonnet-5-5" }),
     computer: idOf(i) === "mira",
+    voice: world(h).voice[idOf(i)] ?? "",
     tools: { allowed: [], denied: [] },
     vaultKeys: idOf(i) === "mira" ? ["Mail"] : [],
   }),
@@ -120,6 +123,14 @@ export const sample: SampleSet = {
     return { id };
   },
   "team.hello": (i) => ({ threadId: `t_main_${idOf(i)}` }),
+  "team.rename": (i, h) => ((one(h, i).name = (i as { name: string }).name), ok),
+  "team.face": (i, h) => ((one(h, i).face = (i as { face: string }).face), ok),
+  "team.voice": (i, h) => {
+    const { voice } = i as { voice: string };
+    if (Object.entries(world(h).voice).some(([id, v]) => v === voice && id !== idOf(i))) throw new Error("Otto already has that voice. Pick another one.");
+    world(h).voice[idOf(i)] = voice;
+    return ok;
+  },
   "team.role": (i, h) => ((one(h, i).role = (i as { role: string }).role), ok),
   "team.join": (i, h) => ((one(h, i).team = (i as { team: string }).team), ok),
   "team.line": (i, h) => {

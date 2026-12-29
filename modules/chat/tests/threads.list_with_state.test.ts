@@ -223,3 +223,13 @@ test("the threads beside a chat: only those that carried on from it, for whoever
   const theirs = await list(hn.person(LEO));
   assert.deepEqual([theirs.threads, theirs.total], [[], 0]);
 });
+
+test("beside a chat, the thread of a job or a reply is listed although no list of chats shows it", async () => {
+  const hn = world();
+  const main = thread(hn, { title: "Otto", project: "" });
+  const job = insertThread(hn.ctx, { kind: "thread", title: "Book flights", starter: DANA, listed: false, parentThreadId: main.id });
+  addMember(hn.ctx, job.id, DANA, "owner");
+  const got = await h["threads.list_with_state"]!(hn.ctx, { parentThreadId: main.id, state: "open" });
+  assert.deepEqual(got.threads.map((r: Loose) => r.title), ["Book flights"]);
+  assert.ok(!(await h["threads.list_with_state"]!(hn.ctx, { state: "all" })).threads.some((r: Loose) => r.title === "Book flights"));
+});

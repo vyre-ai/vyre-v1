@@ -133,7 +133,8 @@ export function mountFile(el: HTMLElement, ctx0: SurfaceCtx): Surface & { hint()
     gone: () => gone,
     told: (vers) => told(vers, me, ctx.now()),
     swap: (file) => {
-      if (f) f = { ...file, vers: f.vers };
+      // a second read names no folder: the page keeps the place and what it learned at the first one
+      if (f) f = { ...f, ...file, place: f.place, vers: f.vers };
     },
   });
   const restored = (): void => {

@@ -21,6 +21,10 @@ interface Doc {
   removeEventListener(t: string, f: () => void, c?: boolean): void;
 }
 
+/** The question's own card, by any of the names a list draws it under. Null when it is not on the page. */
+export const cardOf = <T>(doc: { querySelector(sel: string): T | null }, id: string): T | null =>
+  ["blk-question-", "question-card-", "card-"].reduce<T | null>((found, name) => found ?? doc.querySelector(`[data-testid="${name}${id}"]`), null);
+
 /** The ids (of `ids`) whose card is in view in its conversation list now. */
 export function useCardsInView(ids: readonly string[]): ReadonlySet<string> {
   const [seen, setSeen] = useState<ReadonlySet<string>>(() => new Set());
@@ -32,8 +36,7 @@ export function useCardsInView(ids: readonly string[]): ReadonlySet<string> {
     const now = new Set<string>();
     for (const id of idsRef.current) {
       // the question's own card: the native question block, or the card the list draws for it
-      const card =
-        doc.querySelector(`[data-testid="blk-question-${id}"]`) ?? doc.querySelector(`[data-testid="card-${id}"]`);
+      const card = cardOf(doc, id);
       const feed = card?.closest?.('[data-testid="conversation-feed"]');
       if (card && feed && rectsOverlap(card.getBoundingClientRect(), feed.getBoundingClientRect())) now.add(id);
     }

@@ -74,3 +74,23 @@ test("a long agent name is shown whole at the top of a chat when there is room",
     await s.close();
   }
 });
+
+test("a chat with an agent that is in no project still opens that agent's browser and terminal", async () => {
+  const s = await openSurface("shell", { now: "2026-12-17T09:00:00Z", size: { width: 1440, height: 800 }, theme: "light" });
+  try {
+    await s.click("[data-act=\"search\"]");
+    await s.page.fill(".x7-palq", "Otto");
+    await s.page.waitForFunction((() => document.querySelectorAll(".pal-r:not(.ask)").length === 1) as () => unknown);
+    await s.page.press(".x7-palq", "Enter");
+    await s.waitFor(".x7-path [data-act=\"crumb-agent\"]");
+    const agent = await s.page.evaluate<string>((() => (document.querySelector(".x7-path [data-act=\"crumb-agent\"]") as HTMLElement).dataset["id"] ?? "") as () => string);
+    await s.waitFor("article[data-key^=\"room.c:\"] [data-act=\"work\"]");
+    await s.click("article[data-key^=\"room.c:\"] [data-act=\"work\"]");
+    await s.waitFor(".v2-work");
+    const opened = await s.page.evaluate<string>((() => (document.querySelector(".v2-work")?.closest("article") as HTMLElement).dataset["key"] ?? "") as () => string);
+    assert.equal(opened, "work." + agent, "the window is this agent\u0027s own, not the chat\u0027s or an empty one");
+    assert.deepEqual(s.errors(), []);
+  } finally {
+    await s.close();
+  }
+});

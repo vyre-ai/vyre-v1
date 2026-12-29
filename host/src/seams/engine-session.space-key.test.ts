@@ -146,3 +146,28 @@ test("who pays does not widen: an own sign-in that is gone, where the Space key 
     ["vault.use"],
   );
 });
+
+test("a sign-in Vyre could not renew reaches the chat under its own code, so the chat can say what to do", async () => {
+  for (const code of ["engine.signin_missing", "provider.unavailable"]) {
+    const host = createEngineSessionHost({
+      invoke: (async (cap: string) => {
+        if (cap === "providers.space_key.use") throw fail("validation.not_found", "0".repeat(32), { message: "That is not the Space AI key." });
+        return { status: "ok", output: { handle: "#Mias_Codex", itemId: "vit_codex" } };
+      }) as unknown as Invoke,
+      space: "spc_t",
+      lockedWaitMs: 0,
+      vault: {
+        secret: async () => VALUE,
+        signinSecret: async () => {
+          throw Object.assign(new Error("Sign in again."), { code, renewal: true });
+        },
+        signRs256: async () => "",
+      },
+    });
+    await assert.rejects(
+      host.source.lookup("#Mias_Codex.credentials", { agentId: "agt_helper", asker: "usr_mia", where: "host", account: true }),
+      (e) => (e as { code?: string }).code === code,
+      code,
+    );
+  }
+});

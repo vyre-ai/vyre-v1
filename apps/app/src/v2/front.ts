@@ -24,6 +24,7 @@ export const PLACES: Readonly<Record<string, string>> = {
   vault: "w/vault",
   settings: "w/settings",
   tasks: "w/tasks",
+  calendar: "w/calendar",
   sites: "w/apps",
   forms: "w/apps",
 };

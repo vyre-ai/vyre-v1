@@ -42,6 +42,11 @@ test("report frames reach the host with the device or the server id they came fr
     };
     const mine = await dial("vst_maya"),
       node = await dial("vcc_node");
+    // a broken message is ignored, before the hello and after it: what follows on the same socket still arrives
+    for (const bad of ["null", "7", "[1]", "{broken"]) {
+      mine.send(bad);
+      node.send(bad);
+    }
     mine.send(JSON.stringify({ t: "hello", engines: ["claude_code"], name: "Maya's MacBook" }));
     mine.send(JSON.stringify({ t: "report", report: { n: 1 } }));
     node.send(JSON.stringify({ t: "report", report: { n: 2 } }));

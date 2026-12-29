@@ -26,6 +26,8 @@ test("what the app writes by itself is not the person's own action", () => {
   assert.equal(isOwnAction("projects.create"), true);
   assert.equal(isOwnAction("threads.mark_read"), false);
   assert.equal(isOwnAction("devices.touch"), false);
+  // the chat says it is on screen when it opens and every minute after: nothing round the edges changed
+  assert.equal(isOwnAction("sites.chat_viewing"), false);
   assert.equal(isOwnAction("terminal.input"), false);
 });
 
@@ -39,13 +41,13 @@ test("a message sent or a chat opened asks the open chat again, and Home's lists
   await settle();
   at += 60_000; // Home was read a minute ago
   read.length = 0;
-  for (const cap of ["threads.main", "chat.post"]) {
+  for (const cap of ["threads.main", "chat.post", "chat.to_assistant"]) {
     assert.equal(isOwnAction(cap), false);
     hold.begin(cap);
     hooks.invalidate();
     await settle();
   }
-  assert.deepEqual(read, ["chat.messages.list", "chat.messages.list"]);
+  assert.deepEqual(read, ["chat.messages.list", "chat.messages.list", "chat.messages.list"]);
   read.length = 0;
   hooks.invalidate({ now: true }); // any other press of the person's own is still read at once
   await settle();

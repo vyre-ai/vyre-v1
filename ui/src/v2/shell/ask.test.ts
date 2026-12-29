@@ -62,19 +62,18 @@ t("the sentence from the search row 'Ask: ...' does the same", () =>
     assert.deepEqual(await keys(h), ["room.c:th_new"]);
   }));
 
-t("no AI account: it says so plainly, keeps the words in the bar, sends nothing, and the button opens AI accounts", () =>
+t("no AI account: it says so plainly, keeps the words in the bar, opens no chat, and the button opens AI accounts", () =>
   withShell(
     async (h) => {
       await type(h, "Draft the Friday email");
       await h.page.waitForSelector(".x7-askn");
       assert.deepEqual(await texts(h, ".x7-askn span"), ["No AI account is set up, so nobody can answer yet."]);
       assert.equal(await h.page.$eval(".x7-field", (e) => (e as HTMLInputElement).value), "Draft the Friday email");
-      assert.equal((await acts(h)).some((a) => /^shell\.(chat|home)\./.test(a.a)), false, "nothing was said");
       assert.equal(await h.page.$$eval(".sg-pane", (e) => e.length), 0);
       await h.page.click(".x7-askn-b");
       assert.ok((await keys(h)).includes("settings.ai"), "AI accounts opened");
     },
-    { reads: { "shell.accounts": { count: 0 } } },
+    { reads: { "test.answer shell.home.say": { sent: false, reason: "no_account" } } },
   ));
 
 t("no Assistant in the Space: it says so and keeps the words", () =>
@@ -86,10 +85,10 @@ t("no Assistant in the Space: it says so and keeps the words", () =>
       assert.equal(await h.page.$eval(".x7-field", (e) => (e as HTMLInputElement).value), "hello");
       assert.equal(await h.page.$$eval(".x7-askn-b", (e) => e.length), 0, "no button when there is nothing to press");
     },
-    { reads: { "shell.assistant": null } },
+    { reads: { "test.answer shell.home.say": { sent: false, reason: "no_assistant" } } },
   ));
 
-t("when the product cannot say how many accounts there are, the shell just tries", () =>
+t("a first sentence does not wait on the account list: the server is the one that refuses", () =>
   withShell(
     async (h) => {
       await type(h, "hello");

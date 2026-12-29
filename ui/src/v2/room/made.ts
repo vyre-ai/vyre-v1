@@ -25,8 +25,9 @@ function pageOf(data: unknown): Made | null {
 const BEFORE: Record<Made["kind"], string> = { file: "File: ", task: "Task: ", page: "Made " };
 
 /** What a line says about it, and where pressing it leads. */
-export function madeLine(m: Made, words = m.title ? BEFORE[m.kind] + m.title : "Made a page"): { text: string; open?: { kind: string; id: string; title: string } } {
-  return m.shut ? { text: SHUT[m.kind] } : { text: words, open: { kind: m.kind === "page" ? "file" : m.kind, id: m.id, title: m.title } };
+export function madeLine(m: Made, words = m.title ? BEFORE[m.kind] + m.title : "Made a page"): { text: string; open?: { kind: string; id: string; title: string }; offer?: { why: string; page: true } } {
+  if (m.shut) return { text: SHUT[m.kind] };
+  return { text: words, open: { kind: m.kind === "page" ? "file" : m.kind, id: m.id, title: m.title }, ...(m.kind === "page" ? { offer: { why: "", page: true as const } } : {}) };
 }
 
 /** The files a message carries: the ones sent with it, and the ones an agent's words say it made. Each once. */

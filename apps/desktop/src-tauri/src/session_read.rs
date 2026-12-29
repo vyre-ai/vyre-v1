@@ -8,30 +8,39 @@ use serde_json::{json, Map, Value};
 use std::collections::VecDeque;
 use std::path::PathBuf;
 
-/// The most one chat may send to the page. When a chat has more, its newest part is kept.
-const MAX_KEPT: usize = 7 * 1024 * 1024;
+/// The most one chat may send to the page. When a chat has more, its newest part is kept. It is far above any real chat: what is left out here can never be read again.
+const MAX_KEPT: usize = 128 * 1024 * 1024;
+/// The parts of a tool call the page writes its one line from (describeTool in parse.ts).
+const TOOL_INPUT: [&str; 11] = ["file_path", "notebook_path", "path", "command", "cmd", "pattern", "query", "glob", "url", "description", "prompt"];
 const MAX_WORDS: usize = 100_000;
 const MAX_OUTPUT: usize = 4_000;
 const DROPPED_KEYS: [&str; 4] = ["toolUseResult", "base_instructions", "encrypted_content", "signature"];
 
-/// The newest lines that fit.
-#[derive(Default)]
-struct Kept {
+/// The newest lines that fit in `most` bytes.
+pub(crate) struct Kept {
     lines: VecDeque<String>,
     bytes: usize,
+    most: usize,
+}
+
+impl Default for Kept {
+    fn default() -> Self { Kept::within(MAX_KEPT) }
 }
 
 impl Kept {
-    fn push(&mut self, value: &Value) {
+    pub(crate) fn within(most: usize) -> Self {
+        Kept { lines: VecDeque::new(), bytes: 0, most }
+    }
+    pub(crate) fn push(&mut self, value: &Value) {
         let line = value.to_string();
         self.bytes += line.len() + 1;
         self.lines.push_back(line);
-        while self.bytes > MAX_KEPT {
+        while self.bytes > self.most {
             let Some(old) = self.lines.pop_front() else { break; };
             self.bytes -= old.len() + 1;
         }
     }
-    fn text(self) -> String {
+    pub(crate) fn text(self) -> String {
         self.lines.into_iter().map(|mut l| { l.push('\n'); l }).collect()
     }
 }
@@ -63,6 +72,27 @@ fn shrink_map(map: &mut Map<String, Value>, max: usize) {
     for (_, item) in map.iter_mut() { shrink(item, max); }
 }
 
+/// Only what the page reads of one line, or nothing when it shows none of it. A real line is mostly bookkeeping around the words.
+fn slim(provider: &str, mut line: Value) -> Option<Value> {
+    if provider == "codex" {
+        if line.pointer("/payload/type").and_then(Value::as_str) == Some("reasoning") { return None; }
+        return Some(line);
+    }
+    let mut content = line.pointer_mut("/message/content")?.take();
+    if let Value::Array(blocks) = &mut content {
+        blocks.retain(|b| matches!(b.get("type").and_then(Value::as_str), Some("text" | "tool_use" | "tool_result")));
+        if blocks.is_empty() { return None; }
+        for block in blocks.iter_mut() {
+            if let Some(Value::Object(input)) = block.get_mut("input") { input.retain(|key, _| TOOL_INPUT.contains(&key.as_str())); }
+        }
+    }
+    let mut out = json!({ "type": line["type"], "message": { "role": line["message"]["role"], "content": content } });
+    for key in ["uuid", "timestamp"] {
+        if let Some(v) = line.get(key) { out[key] = v.clone(); }
+    }
+    Some(out)
+}
+
 /// The lines of a Claude Code or Codex transcript the page reads; bookkeeping, injected text and helpers' lines are dropped.
 fn jsonl(source: &SessionSource, file: &std::path::Path) -> Result<String, String> {
     let mut kept = Kept::default();
@@ -73,7 +103,7 @@ fn jsonl(source: &SessionSource, file: &std::path::Path) -> Result<String, Strin
         let injected = ["isMeta", "isSidechain", "isCompactSummary"].iter().any(|k| value.get(*k).and_then(Value::as_bool) == Some(true));
         if wanted && !injected {
             shrink(&mut value, MAX_WORDS);
-            kept.push(&value);
+            if let Some(value) = slim(&source.provider, value) { kept.push(&value); }
         }
         true
     })?;
@@ -198,5 +228,26 @@ mod tests {
     fn a_stored_time_becomes_the_date_the_page_reads() {
         assert_eq!(super::iso(0), "1970-01-01T00:00:00.000Z");
         assert_eq!(super::iso(1_760_000_000_500), "2025-10-09T08:53:20.500Z");
+    }
+
+    #[test]
+    fn a_long_chat_comes_in_from_its_first_message() {
+        let dir = std::env::temp_dir().join(format!("vyre-long-chat-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("long.jsonl");
+        let said = "x".repeat(4_000);
+        let lines: String = (0..3_000).map(|n| format!("{{\"type\":\"user\",\"uuid\":\"m{n}\",\"message\":{{\"role\":\"user\",\"content\":\"{said}\"}}}}\n")).collect();
+        std::fs::write(&file, lines).unwrap();
+        let source = crate::session_find::SessionSource::new("claude", "s", &file);
+        let text = super::jsonl(&source, &file).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(text.lines().count(), 3_000);
+    }
+
+    #[test]
+    fn only_what_the_page_shows_is_kept_of_a_line() {
+        let line = serde_json::json!({"type":"assistant","uuid":"a","timestamp":"2026-01-01T00:00:00Z","cwd":"/x","usage":{"n":1},"message":{"role":"assistant","model":"m","content":[{"type":"thinking","thinking":"hm"},{"type":"tool_use","id":"t","name":"Write","input":{"file_path":"/x/a.ts","content":"long"}}]}});
+        assert_eq!(super::slim("claude", line).unwrap(), serde_json::json!({"type":"assistant","uuid":"a","timestamp":"2026-01-01T00:00:00Z","message":{"role":"assistant","content":[{"type":"tool_use","id":"t","name":"Write","input":{"file_path":"/x/a.ts"}}]}}));
+        assert!(super::slim("claude", serde_json::json!({"type":"assistant","message":{"role":"assistant","content":[{"type":"thinking","thinking":"hm"}]}})).is_none());
     }
 }

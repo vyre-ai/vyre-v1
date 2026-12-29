@@ -116,17 +116,17 @@ function parseDocument(source: SessionSource, text: string, namespace: string): 
     origin = remote(source.gitOriginUrl);
   const lines = text.split("\n");
   const tools = new Map<string, SessionTool>(); // call id -> the tool on its message, so a result that arrives later finds it
-  const toolsOf = new Map<string, SessionMessage>(); // call id -> the message it belongs to
+  const byId = new Map<string, SessionMessage>(); // a chat can be tens of thousands of lines: never search the list
   const slot = (id: string, sourceMessageId: string, at: number, tool: SessionTool): void => {
     if (!id || tools.has(id)) return;
     tools.set(id, tool);
-    let m = messages.find((x) => x.sourceMessageId === sourceMessageId);
+    let m = byId.get(sourceMessageId);
     if (!m) {
       m = { sourceMessageId, role: "assistant", text: "", at, tools: [] };
       messages.push(m);
+      byId.set(sourceMessageId, m);
     }
     (m.tools ??= []).push(tool);
-    toolsOf.set(id, m);
   };
   const result = (id: string, ok: boolean | undefined, content: unknown): void => {
     const t = tools.get(id);
@@ -225,13 +225,15 @@ function parseDocument(source: SessionSource, text: string, namespace: string): 
     const sourceMessageId = namespace === "main" || namespace === "" ? rawId : `${namespace}:${rawId}`;
     if (ids.has(sourceMessageId)) continue;
     const at = typeof line.timestamp === "string" ? Date.parse(line.timestamp) : NaN;
-    const had = messages.find((x) => x.sourceMessageId === sourceMessageId);
+    const had = byId.get(sourceMessageId);
     if (had) {
       had.text = safeText;
       continue;
     } // a Claude line that also made tool calls: one message, the words and the calls
     ids.add(sourceMessageId);
-    messages.push({ sourceMessageId, role: m.role, text: safeText, at: Number.isFinite(at) ? at : index });
+    const said: SessionMessage = { sourceMessageId, role: m.role, text: safeText, at: Number.isFinite(at) ? at : index };
+    messages.push(said);
+    byId.set(sourceMessageId, said);
   }
   return {
     sourceSessionId: source.sessionId,
@@ -249,7 +251,7 @@ export function parseSession(source: SessionSource, text: string): SessionPayloa
 
 /** Merge one selected session with its native-discovered child transcripts. The person's own chat comes first; past the cap it keeps its newest messages. */
 export function parseSessionDocuments(source: SessionSource, documents: readonly SessionDocument[]): SessionPayload {
-  const MAX_MESSAGES = 5_000;
+  const MAX_MESSAGES = 50_000;
   const parts = documents.map((document) => parseDocument(source, document.text, document.namespace));
   const primary = parts[0] ?? parseDocument(source, "", "main");
   const messages: SessionMessage[] = [];

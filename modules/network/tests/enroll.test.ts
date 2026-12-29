@@ -9,7 +9,7 @@ import { VyreErr } from "../../../packages/contracts/src/errors.ts";
 import { harness, NOW } from "../fixtures/db.ts";
 import { handlers } from "../handlers/index.ts";
 import { fingerprintOf, nodeByCredential } from "../handlers/enroll.ts";
-import { servers } from "../handlers/status.ts";
+import { servers, writeConfig } from "../handlers/status.ts";
 
 const registry = JSON.parse(readFileSync(new URL("../../../generated/registry.json", import.meta.url), "utf8")) as {
   $defs: Record<string, JsonSchema>;
@@ -41,6 +41,14 @@ async function node() {
   return { publicKey, sign };
 }
 const facts = { os: "linux", arch: "x64", docker: true, version: "1.0.0" };
+
+test("the code for a new computer comes with the address it has to reach", async () => {
+  const h = harness();
+  writeConfig(h.ctx as never, { address: "northwind.vyre.run", mode: "relay", publicIngress: false });
+  const made = await call("network.server_join_code", h.ctx, {});
+  checked("network.server_join_code", made);
+  assert.equal(made.address, "northwind.vyre.run");
+});
 
 test("a join code admits nothing by itself: the computer waits, is approved once, gets one credential, and can be removed", async () => {
   const h = harness();

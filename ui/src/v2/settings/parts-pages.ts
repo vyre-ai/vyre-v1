@@ -17,7 +17,7 @@ const none = (...lines: string[]) => lines.map((t, i) => L(t, i ? 'g' : '')).joi
 const only = (html: string) => ({ state: '', body: `<div class="vs-sec">${html}</div>` });
 
 function pServers() {
-  if (!SAMPLE) return only(oldLine('computers', 'Add a computer') || none('An owner or admin looks after the computers here.'));
+  if (!SAMPLE) { const own = c.computers.html(); const old = oldLine('computers', own ? 'Reconnect or update a computer' : 'Add a computer'); return only(own ? own + old : old || none('An owner or admin looks after the computers here.')); }
   const sv = svr();
   const lines = sv.map((s: Dyn) => {
     const open = !!S.open[s.id], isMain = s.id === S.mainId, asleep = s.awake === false;
@@ -69,7 +69,12 @@ function exportBlock() {
 }
 
 function pStorage() {
-  if (!SAMPLE) return only(oldLine('backups', 'Open backups', 'Change backups on a computer.') + oldLine('export', 'Export this workspace', 'Export this workspace on a computer.') || none('An owner or admin looks after storage and backups.'));
+  if (!SAMPLE) {
+    const own = c.backups.html();
+    const old = oldLine('backups', own ? 'Restore or delete a backup' : 'Open backups', own ? 'Restore a backup on a computer.' : 'Change backups on a computer.');
+    const kept = own ? `<p class="vs-sub">Backups</p>` + own + old : old;
+    return only(kept + oldLine('export', 'Export this workspace', 'Export this workspace on a computer.') || none('An owner or admin looks after storage and backups.'));
+  }
   const bk = S.vals['k-back'];
   const lines = [
     L(`Studio Mac mini disk: 14.2 GB used by Vyre, 96 GB free. At this pace there is room for about 6 years.`) + `<div class="vs-mt">${meter(13)}</div>`,
@@ -113,10 +118,10 @@ function setupLine(t: Dyn) {
   return L(`Setup access from ${E(t.setupBy)}, ends ${E(fmtAt(t.setupExpiresAt))}. Until then it may invite people and share without asking.${mine ? ` ${pw('Renew', 'x-setuprenew', `data-id="${E(t.id)}"`, 'q')}` : ''}`, 'g');
 }
 function toolsBlock() {
+  if (!SAMPLE) return c.outside.html(setupLine);
   const x = S.x, conn = TOOLS.filter((t: Dyn) => !x.gone[t.id]).map((t: Dyn) => [t.id, t.name, t.on, t.last, t]);
   let h = L(`Other AI tools can use ${E(SPACE)}. ${conn.length ? `${joinAnd(conn.map((c: Dyn) => `${pw(c[1], 'x-tool', `data-id="${c[0]}"`, x.toolSel === c[0] ? 'on' : '')}${c[2] ? ` on ${c[2]}` : ''}`))} ${conn.length > 1 ? 'are' : 'is'} connected, each as the person who allowed it.` : 'None is connected yet.'}`);
-  if (x.toolSel) { const c = conn.find((q: Dyn) => q[0] === x.toolSel); if (c && !SAMPLE) h += `<div class="vs-d">${L(`Last used ${c[3]}.`, 'g')}${setupLine(c[4])}</div>`; else if (c) h += `<div class="vs-d">${L(`${c[1]} may reach ${mword('tm-' + c[0])}. Last used ${c[3]}.`, 'g')}${setupLine(c[4])}${L(pw('Disconnect it', 'x-toolgone', `data-id="${c[0]}"`, 'q'))}</div>`; }
-  if (!SAMPLE) return h + oldLine('ai-tools', 'Connect another tool');
+  if (x.toolSel) { const c = conn.find((q: Dyn) => q[0] === x.toolSel); if (c) h += `<div class="vs-d">${L(`${c[1]} may reach ${mword('tm-' + c[0])}. Last used ${c[3]}.`, 'g')}${setupLine(c[4])}${L(pw('Disconnect it', 'x-toolgone', `data-id="${c[0]}"`, 'q'))}</div>`; }
   h += L(`To connect another, point it at <code class="vs-code">mcp.northwind.example</code> ${pw(S.copied === 'mcp' ? 'Copied' : 'Copy', 'copy', 'data-k="mcp" data-secret="mcp-address"')}.`, 'g');
   if (x.pend === 'ask') h += L(`${pw('Cursor on Sam’s laptop', 'x-toolrev', '', 'am')} wants to connect. Its match code is 4F 92.`);
   else if (x.pend === 'review') h += `<div class="vs-d">${L('Cursor on Sam’s laptop wants to connect. Its match code is 4F 92.')}${L('It would read the tables and files Sam may reach, and run loops as Sam. Nothing else, and Sam can disconnect it any time.', 'g')}${L(`${btn('Allow', 'x-toolallow', '', 'pri')} ${pw('Not now', 'x-toolno', '', 'q')}`)}</div>`;
@@ -134,7 +139,8 @@ function githubBlock() {
 }
 
 function keysBlock() {
-  if (!SAMPLE) return oldLine('keys', 'Manage keys', 'Manage keys on a computer.');
+  // A real company has no keys to make: an outside tool signs in, and is listed and ended in the tools part above.
+  if (!SAMPLE) return '';
   const x = S.x, ks = x.keys.filter((k: Dyn) => !x.keyGone[k.id]);
   let h = L(`Scripts and other tools can call ${E(SPACE)} with ${pw(`${ks.length} key${ks.length === 1 ? '' : 's'}`, 'x-keys', '', x.keysOpen ? 'on' : '')}.`);
   if (x.keysOpen) {
@@ -209,7 +215,7 @@ function rmBlock(id: Dyn) {
   const x = S.x, d = (RMDATA as Dyn)[id], key = (k: Dyn) => `rm-${k}-${id}`, cur2 = (k: Dyn, def: Dyn) => S.vals[key(k)] || def, w2 = (k: Dyn, def: Dyn) => mword(key(k), { items: d.to, cur: cur2(k, def) });
   const lp = id === 'sam' ? `${CastName("priya")} Nair` : 'you';
   const mw = (k: Dyn, def: Dyn) => { MENUS[key(k)] = d.to; return w2(k, def); };
-  return `<div class="vs-d">${L(`Removing ${d.n} hands ${d.p} projects to ${mw('p', 'you')}, ${d.l} loops to ${mw('l', lp)} and ${d.k} key${d.k > 1 ? 's' : ''} to ${mw('k', 'you')}. Their chats stay readable by you for 30 days.`)}${L(`${btn(`Remove ${FIRST[id]}`, 'x-rmgo', `data-id="${id}"`, 'pri')} ${pw('Cancel', 'x-rmx', '', 'q')}`)}</div>`;
+  return `<div class="vs-d">${L(`Removing ${d.n} hands ${d.p} projects to ${mw('p', 'you')}, ${d.l} automation${d.l === 1 ? '' : 's'} to ${mw('l', lp)} and ${d.k} key${d.k > 1 ? 's' : ''} to ${mw('k', 'you')}. Their chats stay readable by you for 30 days.`)}${L(`${btn(`Remove ${FIRST[id]}`, 'x-rmgo', `data-id="${id}"`, 'pri')} ${pw('Cancel', 'x-rmx', '', 'q')}`)}</div>`;
 }
 
 const titled = (title: string, body: string) => (body ? `<p class="vs-sub">${title}</p>${body}` : '');
@@ -298,9 +304,9 @@ function pShort(id: Dyn) {
     security: (() => { const rules = `<p class="vs-sub">Sign-in rules for everyone in ${E(SPACE)}</p>${L(`People sign in with ${Z('sg-how')}.`)}${L(({ 'Google or a password': 'Members choose how to sign in.', 'Google only': 'Passwords stop working. Sam uses one and will be asked to switch to Google.', 'your company login': 'Single sign-on: everyone signs in through your company, and passwords and Google stop working. It asks for your company’s address first.' } as Dyn)[S.vals['sg-how']], 'g')}${L(`A second step is ${Z('sg-step')}.`)}${L(({ 'not required': 'Nobody is asked to set one up.', 'required for admins': `${CastName("priya")} will be asked to set one up at the next sign-in. ${CastName("jordan")} already has one.`, 'required for everyone': `${CastName("priya")} and Sam will be asked to set one up at the next sign-in.` } as Dyn)[S.vals['sg-step']], 'g')}`;
       const mine = [L(`Your second step is ${Z('se-step', true)}.`), L(`Vyre locks ${Z('se-lock', true)}.`), L(`Three devices are signed in: ${castName("jordan")}’s MacBook, an iPhone and one browser.`, 'g'), L('Four keys are kept encrypted in the Vault on the Mac mini.', 'g')].join('');
       return S.focus === 'signin' ? [rules, '<p class="vs-sub">You</p>', mine] : [mine, rules]; })(),
-    general: [L(`This workspace is called ${E(SPACE)}.`), L(`Its time zone is ${Z('ge-zone')}.`), L(`The week starts on ${Z('ge-week')}.`), (() => { const c = S.x.copy; let h = `<p class="vs-sub">Copy the way we work</p>` + L(`Copy loops, roles and rules from ${Z('cp-from')}.${c ? '' : ` ${pw('Review', 'x-cprev')}`}`);
-      if (c === 'review') h += `<div class="vs-d">${L('Review: 4 loops, 3 roles and 6 rules would be copied here. Nothing that exists here changes. People, files and keys are not copied.', 'g')}${L(`${btn('Copy them', 'x-cpgo', '', 'pri')} ${pw('Cancel', 'x-cpx', '', 'q')}`)}</div>`;
-      if (c === 'done') h += L(`Copied 4 loops, 3 roles and 6 rules from ${S.vals['cp-from']}.${undoW('cp', 'x-cpundo')}`);
+    general: [L(`This workspace is called ${E(SPACE)}.`), L(`Its time zone is ${Z('ge-zone')}.`), L(`The week starts on ${Z('ge-week')}.`), (() => { const c = S.x.copy; let h = `<p class="vs-sub">Copy the way we work</p>` + L(`Copy automations, roles and rules from ${Z('cp-from')}.${c ? '' : ` ${pw('Review', 'x-cprev')}`}`);
+      if (c === 'review') h += `<div class="vs-d">${L('Review: 4 automations, 3 roles and 6 rules would be copied here. Nothing that exists here changes. People, files and keys are not copied.', 'g')}${L(`${btn('Copy them', 'x-cpgo', '', 'pri')} ${pw('Cancel', 'x-cpx', '', 'q')}`)}</div>`;
+      if (c === 'done') h += L(`Copied 4 automations, 3 roles and 6 rules from ${S.vals['cp-from']}.${undoW('cp', 'x-cpundo')}`);
       return h; })(), licenseBlock()],
   } as Dyn)[id];
   return { state: '', body: `<div class="vs-sec">${p.join('')}</div>` };

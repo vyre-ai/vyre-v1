@@ -109,7 +109,10 @@ export interface Goal {
   lastSignal?: number;
   flatCheckins: number;
   stuckAfter: number;
+  /** what the goal's own turns cost */
   spentMicros: number;
+  /** what the budget door counts for this goal (handlers/budget.ts, countMoney); read both with spentOf */
+  projectMicros?: number;
   turns: number;
   budgetWarned: boolean;
   stuckTaskId?: string;
@@ -201,6 +204,7 @@ const SCHEMA = [
   "0008_source_version.sql",
   "0009_paused_by.sql",
   "0012_shared_folder.sql",
+  "0014_project_micros.sql",
 ]
   .map((f) => readFileSync(new URL(`./migrations/${f}`, import.meta.url), "utf8"))
   .join("\n")
@@ -238,6 +242,9 @@ function json<T>(v: unknown, fallback: T): T {
     return fallback;
   }
 }
+
+/** The money a goal has used: what its budget is held to, so the page, the pause and the budget door say one number. */
+export const spentOf = (g: Goal): number => Math.max(g.projectMicros ?? 0, g.spentMicros);
 
 function rowToGoal(r: Raw): Goal {
   const g: Goal = {
@@ -289,6 +296,7 @@ function rowToGoal(r: Raw): Goal {
   set("stuckTaskId", str(r["stuck_task_id"]));
   set("budgetTaskId", str(r["budget_task_id"]));
   set("pendingRaise", pendingOf(r["pending_raise"]));
+  set("projectMicros", num(r["project_micros"]));
   set("sourceBy", str(r["source_by"]));
   set("sourceVersion", num(r["source_version"]));
   set("pollAt", num(r["poll_at"]));
@@ -363,6 +371,7 @@ const COLS = [
   "stuck_task_id",
   "budget_task_id",
   "pending_raise",
+  "project_micros",
   "source_by",
   "source_version",
   "poll_at",
@@ -417,6 +426,7 @@ function values(g: Goal): unknown[] {
     g.stuckTaskId ?? null,
     g.budgetTaskId ?? null,
     g.pendingRaise ? JSON.stringify(g.pendingRaise) : null,
+    g.projectMicros ?? null,
     g.sourceBy ?? null,
     g.sourceVersion ?? null,
     g.pollAt ?? null,
@@ -433,7 +443,7 @@ function values(g: Goal): unknown[] {
   ];
 }
 /** Columns the server's own accounting moves (a turn counted against the budget). A save that changes only these is not a change to the goal: it leaves `updatedAt` alone. */
-const BOOKKEEPING = new Set(["spent_micros", "turns", "updated_at", "version"]);
+const BOOKKEEPING = new Set(["spent_micros", "project_micros", "turns", "updated_at", "version"]);
 /** Does the stored row differ from this goal in anything but accounting? True when there is no stored row. */
 function changedBeyondAccounting(db: Db, g: Goal): boolean {
   const row = db.all("SELECT * FROM goals_goal WHERE id = ?", g.id)[0] as Record<string, unknown> | undefined;
@@ -1187,7 +1197,7 @@ export function goalOut(g: Goal, tasks: { done: number; total: number }, x?: Out
     lastCheckinAt: g.lastCheckinAt,
     checkins: x ? x.ran : g.checkins,
     blocked: x?.blocked,
-    spentMicros: g.spentMicros,
+    spentMicros: spentOf(g),
     turns: g.turns,
     stuckAfter: g.stuckAfter,
     endedAt: g.endedAt,

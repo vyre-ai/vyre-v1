@@ -212,13 +212,17 @@ export interface RefreshedSignin {
   asker: string;
   /** The Vault's value the turn started with: the JSON file map. */ filled: string;
   files: ReadBack;
+  /** Files a crash left behind only: the sign-in they were placed for (modules/engine/left-signins.ts). */
+  signinNo?: string;
 }
 
 export interface SigninRefresh {
   /** Save the read-back files to their item through the Vault module's host call. Never throws; a refusal or a failure is logged with the item id and a reason, never a value. */
   save(r: RefreshedSignin): Promise<{ saved: boolean; reason: string }>;
+  /** Ask the Vault about files a crash left behind (signin-left.ts): it keeps them when they are the newer sign-in, and says whether they may go. */
+  left(asker: string, files: ReadBack, signinNo?: string): Promise<{ clear: boolean; reason: string }>;
   /** The Vault module's side: the files under a ticket, once, for the item they were saved for. */
-  take(ticket: string, itemId: string): { asker: string; filled: string; files: ReadBack } | null;
+  take(ticket: string, itemId: string): { asker: string; filled: string; files: ReadBack; signinNo?: string } | null;
 }
 
 /** The code of a failed call (a HostError carries the shaped error), never its message. */
@@ -227,6 +231,9 @@ const codeOf = (e: unknown): string => {
   const c = x?.error?.code ?? x?.code;
   return typeof c === "string" ? c : "failed";
 };
+
+/** What a ticket for left files is held under: which item they belong to is for the Vault to find. */
+export const LEFT = "left";
 
 export function createSigninRefresh(d: {
   call(name: string, input: unknown): Promise<unknown>;
@@ -252,11 +259,21 @@ export function createSigninRefresh(d: {
       );
       return out;
     },
+    async left(asker, files, signinNo) {
+      const ticket = randomHex(24);
+      held.set(ticket, { itemId: LEFT, asker, filled: "{}", files, ...(signinNo === undefined ? {} : { signinNo }) });
+      try {
+        const got = rec(await d.call("vault.signin_left", { ticket, asker }));
+        return { clear: got?.["clear"] === true, reason: str(got?.["reason"]) || "unknown" };
+      } finally {
+        held.delete(ticket);
+      }
+    },
     take(ticket, itemId) {
       const h = held.get(ticket);
       if (!h || h.itemId !== itemId) return null;
       held.delete(ticket);
-      return { asker: h.asker, filled: h.filled, files: h.files };
+      return { asker: h.asker, filled: h.filled, files: h.files, ...(h.signinNo === undefined ? {} : { signinNo: h.signinNo }) };
     },
   };
 }

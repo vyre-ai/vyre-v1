@@ -258,7 +258,7 @@ ins:where(.v2-view,.v2-view *){text-decoration:none;background:var(--ins);border
 /* the agent at work on the file: its face and one line, its answer beside the text, and what it changed in place */
 .wk:where(.v2-view,.v2-view *){display:flex;gap:9px;align-items:center;margin:14px 0 0;padding:10px 0 0;box-shadow:0 -1px 0 var(--line);font-size:14px;color:var(--ink2)}
 .wk:where(.v2-view,.v2-view *) b{color:var(--ink);font-weight:600}.wk:where(.v2-view,.v2-view *) .wkt{display:flex;flex-wrap:wrap;gap:4px 14px}
-.ans:where(.v2-view,.v2-view *){max-width:640px;margin:8px 0 0;padding:0 0 0 29px;font-size:14px;line-height:1.55;color:var(--ink2);white-space:pre-wrap}
+.ans:where(.v2-view,.v2-view *){max-width:640px;margin:8px 0 0;padding:0 0 0 29px;font-size:14px;line-height:1.55;color:var(--ink2);white-space:pre-wrap;overflow-wrap:anywhere}
 .chg:where(.v2-view,.v2-view *) .at{position:relative}.chg:where(.v2-view,.v2-view *) .atf{position:absolute;right:calc(100% + 1px);top:4px;display:flex}
 .chg:where(.v2-view,.v2-view *) .gone{margin-bottom:4px}
 

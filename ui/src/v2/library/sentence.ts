@@ -13,7 +13,7 @@ export function countLine(c: Counts, narrow: boolean, open: string | null): stri
   const files = c.files === null ? "" : w(c.files, "files", "file") + places;
   const apps = w(c.apps, "apps", "app");
   const held = list(
-    [files, w(c.tables, "tables", "table"), w(c.loops, "loops", "loop"), apps && !narrow ? `${apps} your agents built` : apps, narrow ? w(c.keys, "vault", "key") : w(c.keys, "vault", "key or login", "keys and logins"), w(c.calls, "calls", "call")].filter(Boolean),
+    [files, w(c.tables, "tables", "table"), w(c.loops, "loops", "automation"), apps && !narrow ? `${apps} your agents built` : apps, narrow ? w(c.keys, "vault", "key") : w(c.keys, "vault", "key or login", "keys and logins"), w(c.calls, "calls", "call")].filter(Boolean),
   );
   const none = "Nothing can be counted here.";
   if (narrow) return `<p class="lb-s">${held ? `${held}.` : none}</p>`;
@@ -28,7 +28,7 @@ export function alsoHere(c: Counts): string {
     v === null ? "" : `<button class="lb-row" data-a="kind" data-k="${k}"><span class="lb-mark">${ic ?? ""}</span><span class="lb-tx"><b>${esc(`${v} ${word(v, one, many)}`)}</b><i>${esc(i)}</i></span><span class="lb-who"></span><span class="lb-age"></span></button>`;
   const rows = [
     row("sessions", IC.folder, c.sessions, "session", undefined, `from Claude Code and Codex, in ${c.folders ?? 0} ${word(c.folders ?? 0, "folder")}`),
-    row("templates", IC.loop, c.templates, "loop template", undefined, TEMPLATES_NOTE),
+    row("templates", IC.loop, c.templates, "automation template", undefined, TEMPLATES_NOTE),
     row("emails", IC.mail, c.emails, "email design", undefined, EMAILS_NOTE),
     row("docs", IC.doc, c.docs, "document or template", "documents and templates", "Filled from a record"),
   ].join("");

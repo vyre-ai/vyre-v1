@@ -2,7 +2,6 @@
 
 /** Limits the screen itself really keeps, in the same file that says them. */
 export const LIMITS: Record<string, string[]> = {
-  "files/add.ts": ["25 MB"],
   "forum/files.ts": ["3 MB"],
   // the server's own spans of a computer's history: RANGES and KEEP_MS in modules/machines/projections.ts
   "computers/index.ts": ["24 hours", "7 days", "30 days"],
@@ -28,7 +27,7 @@ export const KNOWN: Record<string, string[]> = {
   "run/click.ts": ["$800"],
   "run/views.ts": ["2 days", "at 02:00", "at 02:10", "at 02:31", "at 08:12", "at 09:00"],
   "run/words.ts": ["1 day", "2 days", "3 days"],
-  "settings/parts-pages.ts": ["1 TB", "1,284 actions", "1.1 GB", "12 cores", "12 emails", "14.2 GB", "3 MCP servers", "30 days", "30 seconds", "4 loops", "6 days", "6 years", "64 GB", "7 days", "85% of", "94 emails", "96 GB"],
+  "settings/parts-pages.ts": ["1 TB", "1,284 actions", "1.1 GB", "12 cores", "12 emails", "14.2 GB", "3 MCP servers", "30 days", "30 seconds", "4 automations", "6 days", "6 years", "64 GB", "7 days", "85% of", "94 emails", "96 GB"],
   "settings/parts-sys.ts": ["0.4% of", "1.1 GB", "12 December", "12 acts", "12.4 GB", "13.8 GB", "14 days", "14 messages", "184 KB", "2 December", "2 weeks", "200 MB", "210 MB", "3 keys", "3 messages", "30 days", "310 MB", "38 MB", "38 files", "4 November", "4.2 GB", "400 MB", "41% free", "50 MB", "6 years", "61 audit acts", "7 years", "84 MB", "9 December", "96 GB", "Today 13:41", "Today, 02:00", "at 03:00", "at 03:10", "at 09:05", "at 13:47", "at 14:02", "at 14:09", "since 13:10", "since 14:02"],
   "settings/people.ts": ["7 days"],
   "settings/settings.ts": ["12 cores", "20 minutes", "24 hours", "4 agents", "6 days", "64 GB"],

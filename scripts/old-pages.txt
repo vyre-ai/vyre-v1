@@ -6,7 +6,6 @@ ui/src/v2/more.ts automation:
 
 ui/src/v2/more.ts automations-all
 
-ui/src/v2/more.ts calendar
 
 ui/src/v2/more.ts connect-app
 
@@ -59,7 +58,6 @@ ui/src/v2/settings/ai-page.ts models
 
 ui/src/v2/settings/parts-pages.ts ai-see
 
-ui/src/v2/settings/parts-pages.ts ai-tools
 
 ui/src/v2/settings/parts-pages.ts appearance
 
@@ -75,7 +73,6 @@ ui/src/v2/settings/parts-pages.ts export
 
 ui/src/v2/settings/parts-pages.ts general x2
 
-ui/src/v2/settings/parts-pages.ts keys
 
 ui/src/v2/settings/parts-pages.ts notifications
 
@@ -102,9 +99,7 @@ ui/src/v2/settings/settings.ts /calendar?old
 ui/src/v2/settings/settings.ts /console?old
 
 
-ui/src/v2/settings/settings.ts computers
 
 
-ui/src/v2/shell/panels.ts calendar
 
 

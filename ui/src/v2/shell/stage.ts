@@ -87,6 +87,7 @@ export const TOOLS: Record<string, { title: string; icon: string; col: Col; surf
   tv: { title: "TV", icon: "monitor", col: "full" },
   kits: { title: "Ready-made", icon: "apps", col: "read" },
   tasks: { title: "Tasks", icon: "check", col: "read" },
+  calendar: { title: "Calendar", icon: "clock", col: "full" },
   files: { title: "Files", icon: "folder", col: "list" },
   file: { title: "File", icon: "doc", col: "read", surface: "view" },
   team: { title: "Team", icon: "people", col: "list" },
@@ -98,7 +99,7 @@ export const TOOLS: Record<string, { title: string; icon: string; col: Col; surf
   sys: { title: "Settings", icon: "gear", col: "read", surface: "settings" },
 };
 /** Every screen there is (registry.ts, which the shell cannot import: it brings the stylesheets). The stage test keeps the two the same. */
-export const SCREENS = new Set(["forum", "shell", "room", "library", "files", "data", "run", "make", "grow", "work", "view", "goal", "chrome", "learn", "vault", "ledger", "mail", "huddle", "phone", "app", "team", "autos", "settings", "start", "dashboard", "tv", "kits", "tasks", "welcome", "computers"]);
+export const SCREENS = new Set(["forum", "shell", "room", "library", "files", "data", "run", "make", "grow", "work", "view", "goal", "chrome", "learn", "vault", "ledger", "mail", "huddle", "phone", "app", "team", "autos", "settings", "start", "dashboard", "tv", "kits", "tasks", "calendar", "welcome", "computers"]);
 /** Every kind of window there is: the tools above, and every screen that needs no entry there. */
 export const WINDOW_KINDS: readonly string[] = [...new Set([...Object.keys(TOOLS), ...SCREENS])];
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);

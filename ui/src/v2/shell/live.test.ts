@@ -598,7 +598,7 @@ test("a project with no goal is on Home too, and a project one of the goals belo
   });
   const p = (await w.p.get("shell.projects")) as Project[];
   assert.deepEqual(p.map((x) => [x.id, x.title]), [["g1", "Book calls"], ["prj_2", "Spring fair"], ["prj_3", "New site"]]);
-  assert.deepEqual([p[1]?.word, p[1]?.num, p[1]?.line], ["On the way", "", "A stand in May"], "nothing to count is a word, not a zero");
+  assert.deepEqual([p[1]?.of, p[1]?.num, p[1]?.line, p[1]?.trend, p[1]?.word], ["No open tasks", "", "A stand in May", "On the way", undefined], "nothing to count is a short card that says so, not a zero and not a headline");
   assert.deepEqual([p[2]?.num, p[2]?.of, p[2]?.word], ["2", "open tasks", undefined]);
   assert.deepEqual(w.calls.find((x) => x.cap === "projects.list")?.input, { mine: true, limit: 200 }, "only the person's own projects");
 });

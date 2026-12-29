@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { failedBody, parentBody, questionBody, teammateBody } from "../../../../lib/helper-result.ts";
-import { jobCardFor } from "../../../../lib/job-card.ts";
+import { HELPER_ASKED, jobCardFor } from "../../../../lib/job-card.ts";
 import { messagesOf } from "./live.ts";
 
 type Row = Parameters<typeof messagesOf>[0];
@@ -39,6 +39,16 @@ test("a helper that ended with no words, failed, or was stopped is one line", ()
   assert.deepEqual(shown(served("x", ended(lost, "failed"))), ["line: A helper was stopped when the server restarted: Read the offers > th_h"]);
 });
 
+test("a teammate's long answer says the rest is in the teammate's chat", () => {
+  const cut = teammateBody({ name: "Nova", title: "Fix the form", state: "done", work: "1 commit.", text: "word ".repeat(50), max: 40 });
+  assert.equal(shown(served("x", crew(cut))).at(-1), "line: The rest is in the teammate's own chat > th_c");
+});
+
+test("words that only look framed are left whole", () => {
+  const half = "Look\n\n[helper words 0123456789abcdef begin]\nHi";
+  assert.deepEqual(shown(row(half, [block("helper", { title: "A", status: "done" })])).at(0), "agt_a: " + half);
+});
+
 test("a teammate's result names the teammate and says how much changed", () => {
   const said = { name: "Nova", title: "Fix the form", work: "1 commit, 2 files on crew/x.", max: 1500 };
   assert.deepEqual(shown(served("x", crew(teammateBody({ ...said, state: "done", text: "The form works." })))), ["line: Nova finished: Fix the form. 2 files changed > th_c", "agt_a: The form works."]);
@@ -60,8 +70,11 @@ test("the start of a helper is a quiet line, also when a person started it, and 
 });
 
 test("a helper's question is its own words under a line that says who asks", () => {
-  const note = block("helper_note", { direction: "up", kind: "question", from: { kind: "agent", id: "agt_a" }, state: "open", helperThreadId: "th_h" });
-  assert.deepEqual(shown(row(questionBody("Read the offers", "Which year?"), [note])), ["line: A helper asks: Read the offers", "agt_a: Which year?"]);
+  const note = block("helper_note", { direction: "up", kind: "question", from: { kind: "agent", id: "agt_a" }, state: "open", helperThreadId: "th_h", title: "Read the offers", words: questionBody("Read the offers", "Which year?") });
+  assert.deepEqual(shown(served(HELPER_ASKED, note)), ["line: A helper asks: Read the offers > th_h", "agt_a: Which year?"]);
+  assert.deepEqual(shown(served(HELPER_ASKED, note, false)), ["line: A helper asks"], "somebody else reads neither the job nor the question");
+  const down = block("helper_note", { direction: "down", kind: "followup", state: "sent" });
+  assert.deepEqual(shown(row("Take 2026.", [down])), ["agt_a: Take 2026."], "what the agent tells its helper is no question of the helper");
 });
 
 test("words that imitate the safety lines stay the helper's words, whole", () => {

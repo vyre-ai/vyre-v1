@@ -170,7 +170,8 @@ export async function listWithState(ctx: ChatCtx, input: ListStateInput) {
   const state = input.state ?? "open";
   const asker = askerOf(ctx);
   // a folded reply chain is a tombstone and a helper's thread is a line under its lead: neither is a thread of the project
-  const where = ["t.deleted_at IS NULL", "t.foldedInto IS NULL", "t.listed = 1"];
+  // beside a chat, the threads of jobs and replies count too, though no list of chats shows them
+  const where = ["t.deleted_at IS NULL", "t.foldedInto IS NULL", input.parentThreadId === undefined ? "t.listed = 1" : "(t.listed = 1 OR t.kind = 'thread')"];
   const args: unknown[] = [];
   if (input.projectId !== undefined) {
     // a private chat filed under a project (projects.file_chat: by hand, or a moved chat somebody went on with) carries only its folder. Who may read it is asked below, row by row, as for every thread

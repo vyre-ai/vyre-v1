@@ -3,7 +3,7 @@
 // (http.ts writes it into x-vyre-remote after copying the client's headers, so a client cannot set it); behind a proxy the server trusts (a loopback socket, or a hop named in VYRE_TRUSTED_PROXIES) the right-most untrusted x-forwarded-for entry is the client: see proxy-trust.ts.
 import { sha256Hex } from "../../../kernel/src/log/hash.ts";
 import type { SessionInfo } from "../gateway.ts";
-import { clientFrom, clientOf } from "./proxy-trust.ts";
+import { clientFrom, clientOf, isLoopbackIp, networkOf } from "./proxy-trust.ts";
 
 /** The address a pre-auth call came from, as best the host can tell: the socket's peer, or, from a peer this server trusts (proxy-trust.ts), the caller that peer vouches for. */
 export function sourceOf(headers: Readonly<Record<string, string | undefined>>): string {
@@ -15,6 +15,12 @@ export function sourceOfReq(req: Parameters<typeof clientOf>[0]): string {
   return clientOf(req).address;
 }
 
+/** Who a signed-out caller is counted as: their network, this computer, or, when the relay did not say where they are, the relay. A caller through the relay is never this computer. */
+export function bucketOf(headers: Readonly<Record<string, string | string[] | undefined>>, address: string): string {
+  const who = isLoopbackIp(address) ? (headers["x-vyre-via"] === "relay" ? "relay" : "127.0.0.1") : networkOf(address);
+  return sha256Hex(who).slice(0, 16);
+}
+
 export function preAuthSession(
   space: string,
   caller: "anonymous" | "pending",
@@ -24,7 +30,7 @@ export function preAuthSession(
     space,
     principal: {
       kind: "actor",
-      id: `act_${caller === "anonymous" ? "anon" : "pending"}_${sha256Hex(sourceOf(headers)).slice(0, 16)}`,
+      id: `act_${caller === "anonymous" ? "anon" : "pending"}_${bucketOf(headers, sourceOf(headers))}`,
     },
   };
 }

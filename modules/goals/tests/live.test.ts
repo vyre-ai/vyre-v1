@@ -17,8 +17,8 @@ const tools = new Set(
     .map(toolName),
 );
 
-test("goals live: the handler map equals the manifest's 36 capabilities", () => {
-  assert.equal(mine.length, 36);
+test("goals live: the handler map equals the manifest's 37 capabilities", () => {
+  assert.equal(mine.length, 37);
   assert.deepEqual(Object.keys(handlers).sort(), mine);
 });
 

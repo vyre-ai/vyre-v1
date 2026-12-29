@@ -15,7 +15,7 @@ const str = (x: unknown): string => (typeof x === "string" ? x : "");
 
 const optionsOf = (data: unknown): Question["options"] => {
   const list = obj(data)["options"];
-  return (Array.isArray(list) ? list : []).map((o) => ({ key: str(obj(o)["key"]), label: str(obj(o)["label"]) })).filter((o) => o.key !== "");
+  return (Array.isArray(list) ? list : []).map((o) => ({ key: str(obj(o)["key"]), label: str(obj(o)["label"]), ...(str(obj(o)["detail"]) ? { detail: str(obj(o)["detail"]) } : {}) })).filter((o) => o.key !== "");
 };
 const questionBlocks = (rows: Row[]) => rows.flatMap((r) => (r.blocks ?? []).filter((b) => b.type === "question"));
 
@@ -30,16 +30,26 @@ function signinOf(d: Record<string, unknown>): Signin | undefined {
   return { surface, agentId: str(c["agentId"]), ...(terminalId ? { terminalId } : {}), ...(site ? { site } : {}), ...(signer ? { signer } : {}) };
 }
 
-/** The message a question block adds: waiting, it is a card; decided, the question stays as one quiet line (the answer is the next message). */
+/** The answer in words, from what the block kept: the picked answers by their names, or one's own words. */
+function saidOf(d: Record<string, unknown>): string {
+  const given = d["answer"];
+  const names = new Map(optionsOf(d).map((o) => [o.key, `${o.label} (${o.key})`]));
+  const picks = (Array.isArray(given) ? given : [given]).map((a) => (typeof a === "string" ? (names.get(a) ?? a) : str(obj(a)["other"]))).filter((x) => x !== "");
+  if (!picks.length) return "";
+  return plainAnswer(`Answered: ${picks.join(", ")}`, [{ blocks: [{ id: "", type: "question", data: d }] }]).replace(/^Answered: /, "");
+}
+
+/** The message a question block adds: waiting, it is a card; decided, it stays as one quiet line with the answer on it. */
 export function questionMessage(block: { id: string; data?: unknown; state?: string }, base: { id: string; day: string; at: string; ts?: number }, by: string): Ask {
   const d = obj(block.data);
   const mode = str(d["mode"]) === "single" || str(d["mode"]) === "multi" ? (str(d["mode"]) as "single" | "multi") : "free";
   const open = (block.state ?? "waiting") === "waiting";
   const signin = signinOf(d);
+  const said = open ? "" : d["withdrawn"] === true ? "Nobody needs to answer this any more." : saidOf(d);
   const command = commandOf(d);
   return {
     ...base, k: "ask", id: "q:" + block.id, by, question: str(d["prompt"]), what: "", yes: "", no: "",
-    ...(open ? {} : { answered: "yes" as const }),
+    ...(open ? {} : { answered: "yes" as const, yes: said }),
     q: { block: block.id, mode, options: optionsOf(d), other: mode === "free" || d["allowOther"] === true, ...(signin ? { signin } : {}), ...(command ? { command } : {}) },
   };
 }
@@ -60,10 +70,15 @@ export function questionView(s: CardState, a: Ask, q: Question, face: VNode | st
   if (q.command) return commandView(s, a, q.command, face);
   if (s.folders && folderAsk(q)) return folderView(s, a, q, face);
   const picked = s.picked?.[a.id] ?? [];
+  // its own words are written in the message box, not in the card
+  const own = q.other && s.boxed !== a.id;
   const choices = q.options.map((o) => {
     const on = picked.includes(o.key);
-    return h("button", { cls: "qopt" + (on ? " on" : ""), act: "qpick", data: { id: a.id, key: o.key }, attrs: { type: "button", ...(q.mode === "multi" ? { "aria-pressed": String(on) } : {}) } }, o.label);
+    return h("button", { cls: "qopt" + (on ? " on" : ""), act: "qpick", data: { id: a.id, key: o.key }, attrs: { type: "button", ...(q.mode === "multi" ? { "aria-pressed": String(on) } : {}) } }, o.detail ? h("span", { cls: "qtwo" }, h("span", { cls: "ql" }, o.label), h("span", { cls: "qd" }, o.detail)) : o.label);
   });
+  // with no words of one's own to give, several choices have nothing to send until one is picked
+  const none = q.mode === "multi" && !own && picked.length === 0;
+  const send = q.mode !== "multi" || own ? "Answer" : picked.length === 0 ? "Pick at least one" : picked.length === 1 ? "Use this one" : `Use these ${picked.length}`;
   return h(
     "div",
     { cls: "askc", data: { ask: a.id } },
@@ -72,9 +87,9 @@ export function questionView(s: CardState, a: Ask, q: Question, face: VNode | st
       "div",
       { cls: "qbody" },
       h("b", null, a.question),
-      choices.length ? h("div", { cls: "qopts", attrs: { role: "group", "aria-label": a.question } }, choices) : null,
-      q.other ? h("input", { cls: "qown", data: { own: a.id }, attrs: { type: "text", id: "rm-own-" + a.id, value: s.typed?.[a.id] ?? "", placeholder: choices.length ? "Your own answer" : "Your answer", "aria-label": "Your answer" } }) : null,
-      q.other || q.mode === "multi" ? h("div", { cls: "prb" }, h("button", { cls: "do", act: "qsend", data: { id: a.id }, attrs: { type: "button" } }, "Answer")) : null,
+      choices.length ? h("div", { cls: "qopts" + (q.mode === "multi" ? " many" : ""), attrs: { role: "group", "aria-label": a.question } }, choices) : null,
+      own ? h("input", { cls: "qown", data: { own: a.id }, attrs: { type: "text", id: "rm-own-" + a.id, value: s.typed?.[a.id] ?? "", placeholder: choices.length ? "Your own answer" : "Your answer", "aria-label": "Your answer" } }) : null,
+      own || q.mode === "multi" ? h("div", { cls: "prb" }, h("button", { cls: "do", act: "qsend", data: { id: a.id }, attrs: { type: "button", ...(none ? { disabled: "" } : {}) } }, send)) : null,
     ),
   );
 }

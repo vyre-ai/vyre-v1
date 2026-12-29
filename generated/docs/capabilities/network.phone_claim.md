@@ -1,6 +1,6 @@
 # network.phone_claim
 
-Claim a name like alex.vyre.run once, so a phone reaches this computer there while it is on and online. The relay only passes sealed bytes
+Claim a name like alex.vyre.run once, so a phone reaches this computer there while it is on and online. Without a name Vyre makes one. The relay only passes sealed bytes
 
 | | |
 |---|---|
@@ -25,7 +25,7 @@ Claim a name like alex.vyre.run once, so a phone reaches this computer there whi
 
 ```ts
 type In = {
-  name: string;
+  name?: string;
   nickname?: string;
 };
 ```

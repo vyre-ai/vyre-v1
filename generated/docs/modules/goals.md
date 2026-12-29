@@ -4,7 +4,7 @@ Lane L6. Kind module. Version 0.1.0.
 
 Requires: nothing.
 
-## Capabilities (36)
+## Capabilities (37)
 
 - [goals.activity](../capabilities/goals.activity.md): The activity of a goal, newest first: every reading, wake-up, step, task and status change, and why
 - [goals.ask](../capabilities/goals.ask.md): Ask the owner (or a named person) for a decision only they can make, with the options. The same ask again returns the first. When answered, the goal's lead agent is woken, not you
@@ -28,6 +28,7 @@ Requires: nothing.
 - [goals.list](../capabilities/goals.list.md): Goals by scope: mine, the ones I help with, a project, a record, a task, or all I can see
 - [goals.mark_stuck](../capabilities/goals.mark_stuck.md): Say plainly that the goal cannot move: the reason and two options for the owner. The owner hears once; the goal shows Stuck until the number moves or the owner picks
 - [goals.number.set](../capabilities/goals.number.set.md): Set a goal number kept by hand. With at (past, two years at most), its owner or manager enters one history reading
+- [goals.of_task](../capabilities/goals.of_task.md): System: the project whose goal a task works for, also for a task under one of the goal's tasks; nothing when it is no goal's. What the work in the task's chat costs is counted there
 - [goals.pause](../capabilities/goals.pause.md): Pause a goal: no wake-ups and none of its tasks wake their agents until it is resumed (the owner, or an agent in a turn the owner's own message began)
 - [goals.pending_raise](../capabilities/goals.pending_raise.md): System: the goal and the exact amount its budget would rise to when this budget card is moved to Done, read from the goal's own record, for the words of the approval. Only the server may ask
 - [goals.plan](../capabilities/goals.plan.md): Add tasks to the plan of a goal: each with its brief, what done means, who does it (an agent, a person, a group) and what it waits on. They are tasks like any other and show "Part of" the goal

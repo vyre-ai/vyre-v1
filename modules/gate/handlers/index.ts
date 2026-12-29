@@ -1,6 +1,7 @@
 // One handler per gate capability (10). Parking, rules and reads live in hold.ts; release, deny, expire and the sweep in approve.ts.
 import { deny, expire, release } from "./approve.ts";
 import { leftAdd, leftClear, leftDone, leftList } from "./left.ts";
+import { judge } from "./judge.ts";
 import { keysList, keysRelease } from "./keys.ts";
 import { holdsRevise } from "./revise.ts";
 import {
@@ -36,6 +37,7 @@ export const handlers = {
   "gate.grants.give_back": grantsGiveBack,
   "gate.holds.chat": holdsChat,
   "gate.holds.get": holdsGet,
+  "gate.judge": judge,
   "gate.keys.list": keysList,
   "gate.keys.release": keysRelease,
   "gate.left.add": leftAdd,

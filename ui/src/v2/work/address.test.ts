@@ -77,6 +77,8 @@ const BOX = "[data-in=adr]";
 const said = (c: Conn, p: { url: string; back?: boolean; forward?: boolean }): void => c.sendText(JSON.stringify({ t: "page", back: false, forward: false, ...p }));
 const answer = (c: Conn, m: Record<string, unknown>): void => c.sendText(JSON.stringify(m));
 const goes = (c: Conn): Array<Record<string, unknown>> => c.messages.filter((m) => m["t"] === "go").map(({ seq: _seq, ...m }) => m);
+// what reaches the browser: not the keep-alive, nor what the screen says about its own picture (video, how far it got)
+const reached = (c: Conn): Array<Record<string, unknown>> => c.messages.filter((m) => !["ping", "view", "seen"].includes(m["t"] as string));
 const shows = async (): Promise<string> => (await page.textContent(".w-au span")) ?? "";
 const caption = async (): Promise<string> => (await page.textContent(".w-cap")) ?? "";
 const value = (): Promise<string> => page.inputValue(BOX);
@@ -195,7 +197,7 @@ test("Escape puts the address back and sends nothing; an empty line goes nowhere
   await page.keyboard.press("Backspace");
   await page.keyboard.press("Enter");
   await ms(100);
-  assert.deepEqual(c.messages.filter((m) => m["t"] !== "ping"), []);
+  assert.deepEqual(reached(c), []);
 });
 
 test("what is being typed stays, with the cursor, when the page moves and when the screen around it is drawn again", async () => {
@@ -225,8 +227,8 @@ test("without the controls Enter takes them, and the page goes there once they a
   assert.notEqual(c, watching);
   assert.equal(takes, 1);
   assert.deepEqual(goes(watching), []);
-  await until(() => c.messages.filter((m) => m["t"] !== "ping").length === 3, "the letters");
-  assert.deepEqual(c.messages.filter((m) => m["t"] !== "ping").map((m) => m["t"]), ["go", "type", "type"]);
+  await until(() => reached(c).length === 3, "the letters");
+  assert.deepEqual(reached(c).map((m) => m["t"]), ["go", "type", "type"]);
   assert.equal(await shows(), "example.com");
 });
 

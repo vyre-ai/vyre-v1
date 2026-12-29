@@ -21,3 +21,8 @@ test("when nothing counts what was answered or filed, the page says only what ne
   assert.match(t, /1 needs you\./);
   assert.doesNotMatch(t, /answered|filed|arrived/i);
 });
+
+test("the line over the mail names the account, and is not there without one", () => {
+  assert.doesNotMatch(words(viewMail(real(""), ui)), /Live\./);
+  assert.match(words(viewMail({ ...real(""), account: "ana@acme.test" }, ui)), /Live\. ana@acme\.test/);
+});

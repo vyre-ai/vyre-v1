@@ -81,7 +81,6 @@
   "settings": [
     "settings.clipboard",
     "settings.copy-secret",
-    "settings.setup-set",
     "sys.copy-secret"
   ],
   "start": [

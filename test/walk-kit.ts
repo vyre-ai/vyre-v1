@@ -34,7 +34,7 @@ export interface Walk {
 }
 
 /** Runs `steps` as the owner of a company made a moment ago, signed in on the 2.0 page. `model` connects an AI that answers with it. */
-export async function newOwner(t: TestContext, o: { size: { width: number; height: number }; model?: OpenSession; /** a stand-in for the outside services an app connects to */ network?: unknown; /** a stand-in for the company's own calls out, such as a sign-in with an AI provider; without it they reach the internet */ outside?: SeamFetch }, steps: (w: Walk) => Promise<void>): Promise<void> {
+export async function newOwner(t: TestContext, o: { size: { width: number; height: number }; model?: OpenSession; /** connects an AI run by this stand-in program, the way the engine runs a real one */ cli?: unknown; /** a stand-in for the outside services an app connects to */ network?: unknown; /** a stand-in for the company's own calls out, such as a sign-in with an AI provider; without it they reach the internet */ outside?: SeamFetch }, steps: (w: Walk) => Promise<void>): Promise<void> {
   const env = await browserOrSkip();
   if (typeof env === "string") return t.skip(env);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vyre-walk-"));
@@ -49,6 +49,7 @@ export async function newOwner(t: TestContext, o: { size: { width: number; heigh
       fetch: () => Promise.resolve({ ok: true, status: 200, headers: { get: () => null }, text: () => Promise.resolve("{}") }),
       intervals: { fast: HOUR, slow: HOUR, encryption: HOUR, commands: HOUR, hooks: HOUR },
       ...(o.model ? { engineOpenSession: o.model, vault: { secret: async () => KEY, signRs256: async () => "" } } : {}),
+      ...(o.cli ? { engineCli: o.cli, vault: { secret: async () => KEY, signRs256: async () => "" } } : {}),
       ...(o.network ? { connectorNetwork: o.network } : {}),
       ...(o.outside ? { seams: { fetch: o.outside } } : {}),
     } as Parameters<typeof startDaemon>[0]);
@@ -97,7 +98,7 @@ export async function newOwner(t: TestContext, o: { size: { width: number; heigh
       return r.data as T;
     };
     await ownAgent(ask);
-    if (o.model) await connect(mine);
+    if (o.model || o.cli) await connect(mine);
     try {
       await steps({ page, origin: web.origin, ask, shot, stored });
     } catch (e) {

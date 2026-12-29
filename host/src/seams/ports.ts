@@ -20,7 +20,7 @@ export interface VaultPort {
   /** Which sign-in an AI account's item holds: the same across renewals, new when the person signs in again. */
   signinNo?(itemId: string): string;
   /** The files of a sign-in and its number, read as one: never while that item is being saved. */
-  signinSecret?(itemId: string, handle: string, asker?: string): Promise<{ value: string; signinNo: string }>;
+  signinSecret?(itemId: string, handle: string, asker?: string): Promise<{ value: string; signinNo: string; owner: string }>;
 }
 
 export interface FetchedResponse {

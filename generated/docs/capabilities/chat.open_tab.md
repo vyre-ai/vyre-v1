@@ -1,6 +1,6 @@
 # chat.open_tab
 
-Open something beside the chat for the person and post a line. opened false: say press the name, never that you opened it
+Open beside the chat. opened false: say press the name, not that you opened it. why: offer it
 
 | | |
 |---|---|
@@ -29,6 +29,7 @@ type In = {
   targetType: string;
   targetId: string;
   title?: string;
+  why?: string;
 };
 ```
 
@@ -58,7 +59,8 @@ type Out = {
     "targetId": "example",
     "targetType": "file",
     "threadId": "thr_a1b2c3",
-    "title": "example"
+    "title": "example",
+    "why": "example"
   },
   "output": {
     "opened": true,

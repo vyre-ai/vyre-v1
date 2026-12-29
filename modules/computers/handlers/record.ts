@@ -235,20 +235,26 @@ export async function recordStart(ctx: CompCtx, input: { computerId: string }) {
 const finishing = new Map<string, Promise<RecordingRow>>();
 
 /** Stop the recording of a computer and keep it. Also used when the controls are given back with a recording still running. Asked twice, the second waits for the first: it would save an empty one over it. */
-export async function finishRecording(ctx: CompCtx, c: ComputerRow): Promise<RecordingRow> {
+export async function finishRecording(ctx: CompCtx, c: ComputerRow, why?: string): Promise<RecordingRow> {
   const id = c.recordingId;
   const rec = id ? recordingBy(ctx.db, id) : null;
   if (!id || !rec) raise(ctx, "validation.bad_input", "No recording is running on this computer.");
   if (rec.state !== "recording") return rec;
   const under = finishing.get(id);
   if (under) return under;
-  const work = saveFinished(ctx, c, id, rec).finally(() => finishing.delete(id));
+  const work = saveFinished(ctx, c, id, rec, why).finally(() => finishing.delete(id));
   finishing.set(id, work);
   return work;
 }
 
 /** Stop it, mask what it captured, save it and add the step. */
-async function saveFinished(ctx: CompCtx, c: ComputerRow, id: string, rec: RecordingRow): Promise<RecordingRow> {
+async function saveFinished(
+  ctx: CompCtx,
+  c: ComputerRow,
+  id: string,
+  rec: RecordingRow,
+  why?: string,
+): Promise<RecordingRow> {
   const host = hostOf(ctx, c.computerId);
   let got: RecordResult;
   try {
@@ -284,7 +290,7 @@ async function saveFinished(ctx: CompCtx, c: ComputerRow, id: string, rec: Recor
   setComputer(ctx.db, c.computerId, { recording_id: null });
   addStep(ctx.db, c.computerId, now, {
     by: "person",
-    caption: `You recorded ${minutesOf(durationMs)}`,
+    caption: `You recorded ${minutesOf(durationMs)}${why ? `. ${why}` : ""}`,
     tool: "record",
   });
   ctx.emit("computer.recording_saved", c.computerId, { computerId: c.computerId, recordingId: id, durationMs });

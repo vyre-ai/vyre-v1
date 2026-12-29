@@ -1,6 +1,7 @@
 import { ic } from "./util.ts";
 // Drawing the frame's parts: the top line, the wall, and the layers over them (account menu, need-you panel, history list, search).
 import { paintTiles } from "./card.ts";
+import { fitRows } from "./fit-rows.ts";
 import { fileLines } from "./file-line.ts";
 import { moreHtml } from "../more.ts";
 import { moreWindow } from "./stage.ts";
@@ -10,7 +11,6 @@ import { recent, step } from "./nav.ts";
 import { lookNow } from "../look.ts";
 import { folderMenuHtml } from "../files/folder-menu.ts";
 import { accountHtml, addMenuHtml, historyHtml, navHtml, paletteHtml, trayHtml, unreadMenuHtml } from "./panels.ts";
-import { roomPane } from "./stage.ts";
 import { topHtml, wallHtml } from "./view.ts";
 import { chatsSeen } from "./old-work.ts";
 import { drawPath } from "./path-open.ts";
@@ -38,7 +38,6 @@ export function installRender(app: App): void {
       canFwd: f != null,
       backTip: b != null ? "Back to " + (app.nav.list[b]?.title ?? "") : "Back",
       fwdTip: f != null ? "Forward to " + (app.nav.list[f]?.title ?? "") : "Forward",
-      quietNeed: !!roomPane(S.stage),
       minimized: S.stage.shelf.length,
       ovOpen: S.menu === "windows",
     };
@@ -53,7 +52,11 @@ export function installRender(app: App): void {
   const files = fileLines(app);
   app.dropFileLine = files.stop;
   /* a tile's picture is drawn to its real width, so again whenever the frame changes size */
-  new ResizeObserver(() => paintTiles(flIn, S.projects)).observe(flIn);
+  new ResizeObserver(() => { paintTiles(flIn, S.projects); fitRows(sg, S.screen); }).observe(flIn);
+  /* the height of the window changes the frame, not what is in it, and the floor gives up room when the last talks load under it */
+  const room = new ResizeObserver(() => fitRows(sg, S.screen));
+  room.observe(sg);
+  room.observe(sg.querySelector(".sg-floor")!);
   app.renderWall = () => {
     const sc = flIn.querySelector<HTMLElement>(".x7-screens");
     const left = sc ? sc.scrollLeft : 0;
@@ -77,6 +80,7 @@ export function installRender(app: App): void {
     const go = sg.querySelector<HTMLElement>(".x7-go");
     /* Home only: the first screen, with no piece of old work open over it */
     if (go) setHtml(go, S.screen === 0 && !S.old.open ? recentHtml(S.recent, app.field.value, app.ctx.now()) : "");
+    fitRows(sg, S.screen);
   };
   /** The need-you panel, the search palette and the history list sit over the frame; drawn after everything else. */
   app.renderLayers = () => {
@@ -109,7 +113,7 @@ export function installRender(app: App): void {
     if (S.menu && typeof S.menu === "object" && "add" in S.menu) addHtml(sg, "beforeend", addMenuHtml(S.menu.add.x, S.menu.add.y, S.dashboard, S.screensKept));
     if (S.menu && typeof S.menu === "object" && "unread" in S.menu) addHtml(sg, "beforeend", unreadMenuHtml(S.menu.unread.rows, S.menu.unread.x, S.menu.unread.y));
     if (S.menu && typeof S.menu === "object" && "folders" in S.menu) addHtml(sg, "beforeend", folderMenuHtml(S.menu.folders.x, S.menu.folders.y, ic("folder"), S.menu.folders.up));
-    if (S.menu && typeof S.menu === "object" && "nav" in S.menu) addHtml(sg, "beforeend", navHtml(S.menu.nav.x, S.menu.nav.y, app.ctx.older));
+    if (S.menu && typeof S.menu === "object" && "nav" in S.menu) addHtml(sg, "beforeend", navHtml(S.menu.nav.x, S.menu.nav.y));
     if (S.menu && typeof S.menu === "object" && "hist" in S.menu) {
       const items = recent(app.nav, 8).map((r) => ({ index: r.index, title: r.entry.title, here: r.index === app.nav.i }));
       addHtml(sg, "beforeend", historyHtml(items, S.menu.hist.x, S.menu.hist.y));

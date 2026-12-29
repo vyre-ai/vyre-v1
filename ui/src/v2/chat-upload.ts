@@ -1,6 +1,7 @@
 // Putting a person's files into Files before a message goes out. One way for every chat: the 1.0 conversation and the new one.
 import type { CapMap } from "../../../generated/types.ts";
-import { toBase64 } from "../../../lib/speech.ts";
+import { DIRECT_BYTES } from "../../../lib/file-limits.ts";
+import { fileBody } from "./file-body.ts";
 
 export interface UploadData {
   call(cap: string, input: unknown): Promise<unknown>;
@@ -13,8 +14,8 @@ export interface UploadFile {
   mime?: string;
 }
 
-/** Most bytes sent inline in one call; a bigger file goes through the one-time upload address. */
-export const INLINE_LIMIT = 3 * 1024 * 1024;
+/** Most bytes sent inside one call: the server's own limit. A bigger file goes through the one-time upload address. */
+export const INLINE_LIMIT = DIRECT_BYTES;
 
 const withSuffix = (name: string, tag: string): string => {
   const dot = name.lastIndexOf(".");
@@ -74,7 +75,7 @@ export async function uploadAttachments(
   return storeFiles(data, await uploadFolder(data, threadId), files, key, onStored);
 }
 
-/** Store each file in a folder and return their ids, in order (the same rules as an attachment: inline up to INLINE_LIMIT, else through the upload address; a taken name gets (2), (3), then a random tag). */
+/** Store each file in a folder and return their ids, in order (the same rules as an attachment: fileBody: in the call or through the upload address; a taken name gets (2), (3), then a random tag). */
 export async function storeFiles(
   data: UploadData,
   folderId: string,
@@ -88,17 +89,7 @@ export async function storeFiles(
       if (!isBlob(f.file)) throw new Error(`${f.name} cannot be read`);
       const bytes = new Uint8Array(await f.file.arrayBuffer());
       const mime = f.mime || f.file.type || "application/octet-stream";
-      let content: { base64: string } | { blobId: string };
-      if (bytes.length <= INLINE_LIMIT) content = { base64: toBase64(bytes) };
-      else {
-        if (!data.putBlob) throw new Error(`${f.name} is too large to send here`);
-        const slot = (await data.call("files.upload_url", {
-          size: bytes.length,
-          mime,
-        })) as CapMap["files.upload_url"]["out"];
-        await data.putBlob(slot.url, bytes);
-        content = { blobId: slot.blobId };
-      }
+      const content = await fileBody({ slot: (input) => data.call("files.upload_url", input), put: data.putBlob }, f.name, bytes, mime);
       let made: CapMap["files.create"]["out"] | undefined;
       for (let n = 1; n <= 20 && !made; n++) {
         try {

@@ -4,6 +4,7 @@ import { actsFor, askFor, callFor, doneFor, factsOf, mayRename, pickFor, type Ca
 import { I } from './icons.ts';
 import type { Host } from './click.ts';
 import { shape } from '../shape.ts';
+import { panelHtml, type PanelAbout } from './chat-panel.ts';
 
 export interface MenuUi {
   /** The screen it was opened on; it is drawn nowhere else. */
@@ -16,11 +17,13 @@ export interface MenuUi {
   done?: ReturnType<typeof doneFor>;
   /** Opened by pressing the title: the name stands at the top, ready to change. */
   title?: boolean;
+  /** The agents in the chat, listed in the panel behind the title. */
+  agents?: string[];
 }
 
 const row = (a: string, d: string, label: string, danger = false): string => `<button class="rw${danger ? ' cm-bad' : ''}" data-a="${a}" ${d}><span class="rw-t"><b>${E(label)}</b></span></button>`;
 
-function body(m: MenuUi): { title: string; html: string } {
+function body(m: MenuUi, about: PanelAbout): { title: string; html: string } {
   const f = m.facts;
   if (!f) return { title: 'Chat', html: m.err ? '' : shape('rows', 3) };
   if (m.step === 'done' && m.done) {
@@ -34,17 +37,27 @@ function body(m: MenuUi): { title: string; html: string } {
   if (pick) return { title: pick.title, html: `<p class="hint">${E(pick.words)}</p>${pick.list.map((p) => row('cmwho', `data-id="${E(p.id)}"`, p.name)).join('')}` };
   const q = k ? askFor(k, f) : null;
   if (q) return { title: q.title, html: `<p class="hint big">${E(q.words)}</p><button class="ak-go" data-a="cmyes">${E(q.yes)}</button><button class="ak-else" data-a="cmx">Cancel</button>` };
-  const lines = (skip: ChatAct | ''): string => actsFor(f).filter((a) => a.k !== skip).map((a) => row('cmact', `data-k="${a.k}"`, a.label, a.danger === true)).join('');
-  if (m.title) return { title: 'Chat', html: `<div class="fld"><input data-in="cmname" value="${E(m.text)}" autocomplete="off" aria-label="Name"></div>${lines('rename')}` };
-  return { title: f.name || 'Chat', html: lines('') };
+  if (m.title) return { title: '', html: panelHtml(f, m.agents ?? [], m.text, about) };
+  const lines = (): string => actsFor(f).map((a) => row('cmact', `data-k="${a.k}"`, a.label, a.danger === true)).join('');
+  return { title: f.name || 'Chat', html: lines() };
 }
 
-export function viewChatMenu(m: MenuUi | null, at: string): string {
+export function viewChatMenu(m: MenuUi | null, at: string, about: PanelAbout = { people: { me: '', names: {} }, messages: [] }): string {
   if (!m || m.at !== at) return '';
-  const b = body(m);
+  const b = body(m, about);
   const err = m.err ? `<p class="hint rb" role="alert">${E(m.err)}</p>` : '';
-  return `<div class="bsl"><div class="scrim2 on" data-a="cmx"></div><div class="bs open" role="dialog" aria-label="Chat options"><div class="bs-g"><i></i></div><div class="bs-h"><b>${E(b.title)}</b><button class="dn ic-only" data-a="cmx" aria-label="Close" title="Close">${I.x}</button></div><div class="bs-body"${m.busy ? ' aria-busy="true"' : ''}>${err}${b.html}</div></div></div>`;
+  // the panel has no heading of its own: the name stands there, and the grip closes it
+  const head = b.title
+    ? `<div class="bs-g"><i></i></div><div class="bs-h"><b>${E(b.title)}</b><button class="dn ic-only" data-a="cmx" aria-label="Close" title="Close">${I.x}</button></div>`
+    : '<button class="bs-g" data-a="cmx" aria-label="Close" title="Close"><i></i></button>';
+  return `<div class="bsl"><div class="scrim2 on" data-a="cmx"></div><div class="bs open" role="dialog" aria-label="${b.title ? 'Chat options' : 'About this chat'}">${head}<div class="bs-body"${m.busy ? ' aria-busy="true"' : ''}>${err}${b.html}</div></div></div>`;
 }
+
+/** The agents a chat's own row names, whether as members or as its agents. */
+const agentsOf = (row: unknown): string[] => {
+  const t = (row ?? {}) as { members?: { kind: string; id: string }[]; agents?: { agentId: string }[] };
+  return [...new Set([...(t.agents ?? []).map((a) => a.agentId), ...(t.members ?? []).filter((x) => x.kind === 'agent').map((x) => x.id)])];
+};
 
 /** Whether the title of this chat may be pressed to rename it; asked once for each chat that is opened. */
 export function askRename(h: Pick<Host, 'u' | 'D' | 'ctx' | 'render'>, at: string): void {
@@ -71,6 +84,7 @@ export function makeChatMenuClick(h: Host): (e: MouseEvent) => void {
     try {
       const chat = await h.ctx().data.get('chatmenu.chat', { threadId: m.at.split(':')[1] ?? '' });
       m.facts = factsOf(chat, h.D.people);
+      m.agents = agentsOf(chat);
       if (!m.facts.threadId) m.err = 'This chat could not be read.';
       if (!m.facts.threadId) m.facts = null;
       if (m.facts) m.text = m.facts.name;
@@ -78,11 +92,6 @@ export function makeChatMenuClick(h: Host): (e: MouseEvent) => void {
       m.err = words(e);
     }
     render();
-    if (m.title && u.menu === m) {
-      const field = h.el.querySelector<HTMLInputElement>('input[data-in="cmname"]');
-      field?.focus();
-      field?.select();
-    }
   };
 
   const send = async (c: Call): Promise<void> => void (await h.ctx().data.act('chatmenu.' + c.act, c.input));

@@ -2,12 +2,8 @@
 import { newKey } from "../forum/outbox.ts";
 import type { SurfaceData } from "../surface.ts";
 import { why } from "../why.ts";
-import { toBase64 } from "../base64.ts";
-
-/** The store's limit for one file (files.upload_url). */
-export const MAX_FILE = 25 * 1024 * 1024;
-/** Up to this a file is sent inside the call itself. */
-const INLINE = 192 * 1024;
+import { fileBody } from "../file-body.ts";
+import type { FileBody } from "../file-body.ts";
 
 export type PutBlob = (path: string, bytes: Uint8Array) => Promise<void>;
 export interface Added {
@@ -15,13 +11,8 @@ export interface Added {
   failed: { name: string; why: string }[];
 }
 
-export async function content(data: SurfaceData, put: PutBlob | undefined, bytes: Uint8Array, mime: string): Promise<{ base64: string } | { blobId: string }> {
-  if (bytes.length <= INLINE) return { base64: toBase64(bytes) };
-  if (!put) throw new Error("This file is too large to add here.");
-  const slot = (await data.act("files.place.uploadUrl", { size: bytes.length, mime })) as { url: string; blobId: string };
-  await put(slot.url, bytes);
-  return { blobId: slot.blobId };
-}
+export const content = (data: SurfaceData, put: PutBlob | undefined, name: string, bytes: Uint8Array, mime: string): Promise<FileBody> =>
+  fileBody({ slot: (input) => data.act("files.place.uploadUrl", input), put }, name, bytes, mime);
 
 /** "plan.pdf" then "plan (2).pdf". */
 const numbered = (name: string, n: number): string => {
@@ -31,10 +22,9 @@ const numbered = (name: string, n: number): string => {
 const taken = (e: unknown): boolean => (e as { code?: string }).code === "validation.duplicate";
 
 async function one(data: SurfaceData, put: PutBlob | undefined, folderId: string, file: File): Promise<{ fileId: string; name: string }> {
-  if (file.size > MAX_FILE) throw new Error("It is larger than 25 MB.");
   const bytes = new Uint8Array(await file.arrayBuffer());
   const mime = file.type || "application/octet-stream";
-  const body = await content(data, put, bytes, mime);
+  const body = await content(data, put, file.name, bytes, mime);
   for (let n = 1; ; n++) {
     const name = n === 1 ? file.name : numbered(file.name, n);
     try {

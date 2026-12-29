@@ -163,3 +163,14 @@ test('after somebody is taken out of an open project, one press limits it to add
   assert.match(p.html(), /Only added people can open it now\./);
   assert.doesNotMatch(p.html(), /data-a="cmthen"/);
 });
+
+test('the panel behind the title lists who is in the chat and its files, under the name', async () => {
+  const p = phone({ members: [{ kind: 'person', id: 'usr_me' }, { kind: 'person', id: 'usr_sam' }], agents: [{ agentId: 'agt_mira' }] });
+  await p.press('retitle');
+  const about = { people: { me: 'usr_me', names: { usr_sam: 'Sam', agt_mira: 'Mira' } }, messages: [{ k: 'm' as const, by: 'agt_mira', at: '', t: '', files: [{ id: 'f1', name: '<b>.html', meta: '' }] }] };
+  const html = viewChatMenu(p.u.menu, 'g1:th1', about);
+  assert.match(html, /class="pname"><input data-in="cmname" value="Plan"/);
+  assert.match(html, /Sam[\s\S]*Mira/);
+  assert.match(html, /data-a="msgfile" data-id="f1"[\s\S]*&lt;b&gt;\.html/);
+  assert.match(html, /data-a="cmx" aria-label="Close"/);
+});

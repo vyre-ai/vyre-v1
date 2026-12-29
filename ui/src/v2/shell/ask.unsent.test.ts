@@ -64,3 +64,19 @@ test('a sentence written with no line is still in the Home bar after a reload', 
   for (let i = 0; i < 20; i++) await Promise.resolve();
   assert.equal(field.value, 'Draft the Friday email');
 });
+
+test("a first sentence goes with no question asked before it, and a refusal keeps the words where they never leave by themselves", async () => {
+  const m = new Map<string, string>();
+  keepIn({ getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v) });
+  const asked: string[] = [];
+  const get = async (q: string): Promise<unknown> => (asked.push(q), q === "session.me" ? { id: "usr_new" } : null);
+  const act = async (a: string): Promise<unknown> => (asked.push(a), { sent: false, reason: "no_account", agentId: "agt_a", name: "Mira", threadId: "th_1" });
+  const field = { value: "" };
+  const sg = { querySelector: () => null, insertAdjacentHTML: () => undefined };
+  const app = { ctx: { now: () => 2000, data: { act } }, get, field, sg, S: { stage: { panes: [], focus: null } }, nav: newNav(), go: () => undefined, renderStage: () => undefined } as unknown as App;
+  installAsk(app);
+  await app.ask("Draft the Friday email");
+  assert.deepEqual(asked.filter((q) => q !== "session.me"), ["shell.home.say"]);
+  assert.equal(field.value, "Draft the Friday email");
+  assert.deepEqual(unsent("", "usr_new"), [], "nothing is left to go by itself");
+});

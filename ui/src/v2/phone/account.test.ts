@@ -12,7 +12,7 @@ test("a Space whose sign-in ran out says so on its row; the others say only thei
 
 test("the face at the top is the signed-in person, not a sample one", () => {
   const html = viewAccount({ name: "Priya Shah", email: "", away: false, spaces: [] });
-  assert.ok(html.split("<b>Priya Shah</b>")[0]?.includes(">P</span>"));
+  assert.ok(html.split("<b>Priya Shah</b>")[0]?.includes(">PS</span>"));
 });
 
 test("light, dark and auto: three words, the chosen one marked", () => {

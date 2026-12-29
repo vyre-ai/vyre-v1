@@ -7,6 +7,7 @@
 import type http from "node:http";
 import type { Duplex } from "node:stream";
 import { acceptPeer as accept } from "../ws.ts";
+import { messageObject } from "../socket-fault.ts";
 import { safeUrl } from "../safe-url.ts";
 
 const VIEW_PATH = /^\/terminals\/(trm_[A-Za-z0-9]{3,80})\/ws$/;
@@ -117,12 +118,8 @@ export function createTerminalStream(deps: TerminalStreamDeps): TerminalStream {
       });
       peer.onMessage((data, binary) => {
         if (binary) return;
-        let msg: { t?: unknown; ticket?: unknown; rev?: unknown; seq?: unknown };
-        try {
-          msg = JSON.parse(data.toString("utf8")) as typeof msg;
-        } catch {
-          return;
-        }
+        const msg: { t?: unknown; ticket?: unknown; rev?: unknown; seq?: unknown } | null = messageObject(data);
+        if (!msg) return;
         if (msg.t === "ping") {
           send(JSON.stringify({ t: "pong", seq: typeof msg.seq === "number" ? msg.seq : 0 }));
           return;

@@ -30,9 +30,9 @@ export async function loadPeople(data: SurfaceData): Promise<Map<string, Person>
 }
 
 /** The two newest files of each folder, for the pictures that peek out of it. Returns all of them. */
-export async function loadInsidePictures(data: SurfaceData, folders: readonly Node[], into: Map<string, Node[]>): Promise<Node[]> {
+export async function loadInsidePictures(data: SurfaceData, folders: readonly Node[], into: Map<string, Node[]>, again = false): Promise<Node[]> {
   await each(
-    folders.filter((f) => f.kind === "folder" && f.count !== 0 && !into.has(f.id)),
+    folders.filter((f) => f.kind === "folder" && f.count !== 0 && (again || !into.has(f.id))),
     async (f) => {
       const files = (await loadInside(data, f.id)).nodes.filter((n) => n.kind === "file");
       into.set(f.id, files.sort((a, b) => (b.at ?? 0) - (a.at ?? 0)).slice(0, 2));
@@ -43,22 +43,28 @@ export async function loadInsidePictures(data: SurfaceData, folders: readonly No
 
 /** A picture from the product where it has one, else the first lines of a text file. True when anything was added. */
 export async function loadPeeks(data: SurfaceData, nodes: readonly Node[], into: Map<string, Peek>, blobUrl?: (path: string) => Promise<string>): Promise<boolean> {
-  const files = nodes.filter((n) => n.kind === "file" && !into.has(n.id));
+  const files = nodes.filter((n) => n.kind === "file" && (!into.has(n.id) || into.get(n.id)?.at !== n.at));
   if (!files.length) return false;
-  const before = into.size;
+  let added = false;
+  const keep = (n: Node, peek: Peek): void => {
+    into.set(n.id, { ...peek, ...(n.at === undefined ? {} : { at: n.at }) });
+    added = true;
+  };
+  const fresh = (n: Node): boolean => into.has(n.id) && into.get(n.id)?.at === n.at;
   const thumbs = (await data.get("files.place.thumbs", { fileIds: files.map((n) => n.id) }).catch(() => null)) as { items?: { fileId: string; ready: boolean; url?: string }[] } | null; // standard-ok: no thumbnails, text still shows
   await each(
     (thumbs?.items ?? []).filter((t) => t.ready && t.url),
     async (t) => {
-      if (blobUrl) into.set(t.fileId, { url: await blobUrl(t.url as string) });
+      const n = files.find((f) => f.id === t.fileId);
+      if (blobUrl && n) keep(n, { url: await blobUrl(t.url as string) });
     },
   );
   await each(
-    files.filter((n) => !into.has(n.id) && (n.type === undefined || TEXT_LIKE.has(n.type))),
+    files.filter((n) => !fresh(n) && (n.type === undefined || TEXT_LIKE.has(n.type))),
     async (n) => {
       const r = (await data.get("files.place.text", { fileId: n.id })) as { text?: string } | null;
-      if (typeof r?.text === "string") into.set(n.id, { text: r.text.slice(0, 600) });
+      if (typeof r?.text === "string") keep(n, { text: r.text.slice(0, 600) });
     },
   );
-  return into.size > before;
+  return added;
 }

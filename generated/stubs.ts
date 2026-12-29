@@ -1278,6 +1278,7 @@ export function stubs(ctx: CallCtx) {
         list: call("gate.holds.list"),
         revise: call("gate.holds.revise"),
       },
+      judge: call("gate.judge"),
       keys: {
         list: call("gate.keys.list"),
         release: call("gate.keys.release"),
@@ -1422,6 +1423,7 @@ export function stubs(ctx: CallCtx) {
       number: {
         set: call("goals.number.set"),
       },
+      of_task: call("goals.of_task"),
       pause: call("goals.pause"),
       pending_raise: call("goals.pending_raise"),
       plan: call("goals.plan"),

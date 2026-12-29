@@ -3,6 +3,7 @@
 // A viewer needs a ticket that `stream` handed out for one profile; input is applied only while a person has taken that profile over. Input goes in as DevTools Input events.
 //
 // Messages from the viewer (JSON text): {t:"move",x,y,seq} {t:"down",n,seq} {t:"up",n,seq} {t:"key",name,down,seq} {t:"scroll",dx,dy,seq} {t:"type",text,seq} {t:"ping",seq} {t:"go",...} (page.ts) {t:"tab",...} (tabs.ts)
+// {t:"view",video} and {t:"seen",n} change only what this viewer is sent (feed.ts): numbered frames, a few ahead at most, as video when asked. They need no take-over.
 // Each is answered {t:"ack",seq,x,y,ms} once the browser has the input, or {t:"refused",seq,reason}. The viewer also hears where the page is, {t:"page",...} (page.ts), and which tabs are open, {t:"tabs",...} (tabs.ts).
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
@@ -11,6 +12,9 @@ import type { Duplex } from "node:stream";
 import type { Cdp } from "../../agent-computer/agentd/cdp.ts";
 import { sleep } from "../../agent-computer/agentd/errors.ts";
 import { acceptWebSocket } from "../../agent-computer/agentd/ws.ts";
+import { createFeed } from "./feed.ts";
+import { ffmpegEncoder } from "./video.ts";
+import type { StartEncoder } from "./video.ts";
 import { followPage, forWatcher, goOf, goTo } from "./page.ts";
 import type { Go, PageAt } from "./page.ts";
 import { tabMoveOf, tabsAt, tabsForWatcher } from "./tabs.ts";
@@ -322,6 +326,8 @@ export interface ViewServer {
 
 export interface ViewDeps {
   port: number;
+  /** What makes video of pictures; null sends pictures only. Default: ffmpeg. */
+  encoder?: StartEncoder | null;
   address(): string;
   /** The view of a profile, or null when there is none. */
   viewOf(profileId: string): ViewOf | null;
@@ -421,8 +427,9 @@ export function startViewServer(d: ViewDeps): ViewServer {
     viewers += 1;
     count(keyOf(got), 1);
     if (got.personId) d.seen?.(got.profileId, got.personId);
+    const feed = createFeed((bytes) => ws.send(bytes), d.encoder === undefined ? ffmpegEncoder : d.encoder);
     const stop = view.hub.watch(
-      (jpeg) => ws.send(jpeg),
+      (jpeg) => feed.picture(jpeg),
       (p) => ws.send(JSON.stringify({ t: "page", ...(view.takenOver() ? p : forWatcher(p)) })),
       (open) => ws.send(JSON.stringify({ t: "tabs", tabs: (view.takenOver() ? tabsAt : tabsForWatcher)(open) })),
     );
@@ -430,6 +437,7 @@ export function startViewServer(d: ViewDeps): ViewServer {
     ws.onClose(() => {
       gone = true;
       stop();
+      feed.close();
       viewers -= 1;
       count(keyOf(got), -1);
       if (got.personId) d.seen?.(got.profileId, got.personId);
@@ -463,6 +471,8 @@ export function startViewServer(d: ViewDeps): ViewServer {
         ws.send(JSON.stringify({ t: "pong", seq }));
         return;
       }
+      if (m.t === "view") return feed.view((m as { video?: unknown }).video === true);
+      if (m.t === "seen") return feed.seen(Number(m.n));
       if (!view.takenOver()) {
         ws.send(
           JSON.stringify({ t: "refused", seq, reason: "A person has to take over before the view takes input." }),

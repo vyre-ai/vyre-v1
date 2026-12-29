@@ -25,6 +25,8 @@ export function panelHtml(p: Project, openAsk: string | null, missed: MissedStat
   const cost = moneyOf(p);
   const spent = cost ? ` title="${esc(cost)} spent so far"` : "";
   const hot = word === "Needs you" ? " ask" : /^(Behind|Stuck|Failed|Missed)$/.test(word) ? " hot" : "";
+  /* no question, no facts to draw and nobody on it: there is no picture to keep room for */
+  const flat = !ask && kind(p) === "bare" && !p.team.length && !p.steps?.length;
   const head = `<span class="x7-c2h"><b class="x7-pn">${esc(p.title)}</b></span>`
     + (ask?.start || (ask?.missed && fig.word) ? "" : `<span class="x7-c2n${fig.word ? " word" : ""}"><b${word ? "" : spent}>${esc(fig.big)}</b><span title="${esc(fig.of)}"><i>${esc(fig.of)}</i></span><i class="tr${hot}"${word ? spent : ""}>${esc(word)}</i></span>`);
   /* before Start the card says who is behind it: the lead's face and what they did */
@@ -36,11 +38,11 @@ export function panelHtml(p: Project, openAsk: string | null, missed: MissedStat
     ? `<span class="x7-pask on${own ? " go" : ""}">${behind}<b>${esc(ask.text)}</b>${detail ? `<span>${esc(detail)}${rest}</span>` : ""}${ask.missed ? missedHtml("card", ask.missed, missed, now) : `<span class="x7-paskb"><span class="x7-b1" data-act="approve" data-ask="${esc(ask.id)}" data-stop="1" role="button" tabindex="0">${esc(ask.action)}</span><span class="x7-b2 x7-bi" data-act="open-project" data-id="${esc(p.id)}" role="button" tabindex="0" aria-label="Details" title="Details">${ic("right")}</span></span>`}</span>`
     : (ask
       ? `<span class="x7-pask" data-act="card-ask" data-id="${esc(p.id)}" role="button" tabindex="0">${esc(ask.text)}</span>`
-      : `<span class="x7-pline">${esc(p.line)}</span>`) + `<span class="x7-pic">${picture(p, WIDE)}</span>`;
+      : flat && !p.line ? "" : `<span class="x7-pline">${esc(p.line)}</span>`) + (flat ? "" : `<span class="x7-pic">${picture(p, WIDE)}</span>`);
   const lead1 = p.team[0];
   /* the picture is the face's own body colour, the same in light and dark, as the face is */
   const colour = lead1 && !isOff(p) ? COLOURS[recipe(lead1.id).colour]?.body : undefined;
-  return `<div class="x7-panel x7-c2 x7-tile${ask ? " blocked" : ""}${isOff(p) ? " paused" : ""}${open ? " asking" : ""}"${colour ? ` style="--c:${colour}"` : ""} role="button" tabindex="0" data-act="open-project" data-id="${esc(p.id)}">${head}${foot}</div>`;
+  return `<div class="x7-panel x7-c2 x7-tile${ask ? " blocked" : ""}${isOff(p) ? " paused" : ""}${open ? " asking" : ""}${flat ? " flat" : ""}"${colour ? ` style="--c:${colour}"` : ""} role="button" tabindex="0" data-act="open-project" data-id="${esc(p.id)}">${head}${foot}</div>`;
 }
 
 const ridden = new WeakSet<ParentNode>();
@@ -53,10 +55,10 @@ export function paintTiles(root: ParentNode, projects: readonly Project[]): void
     const p = byId.get(el.dataset["id"] ?? "");
     const pic = el.querySelector<HTMLElement>(".x7-pic");
     const width = el.clientWidth;
-    if (!p || !pic || !width) continue;
+    if (!p || !width || (!pic && !el.classList.contains("flat"))) continue;
     /* the same breakpoint as --e in tile.css, so the picture keeps the words' edge on a phone */
     const edge = matchMedia("(max-width:620px)").matches ? 20 : 24;
-    setHtml(pic, picture(p, width, edge));
+    if (pic) setHtml(pic, picture(p, width, edge));
     dropStub(el);
     fitFigure(el);
     if (first) {
@@ -64,7 +66,7 @@ export function paintTiles(root: ParentNode, projects: readonly Project[]): void
       el.classList.add("ride");
       countUp(el);
     }
-    if (kind(p) === "number") readUnder(el, pic, p, width, edge);
+    if (pic && kind(p) === "number") readUnder(el, pic, p, width, edge);
   }
 }
 

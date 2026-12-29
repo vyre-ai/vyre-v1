@@ -13,15 +13,22 @@ export function named(d: Record<string, unknown>): Record<string, unknown> {
 }
 
 /** What a tab_opened line leads to, by the same ids a pressed name opens, and who it was opened for. */
-export function openedOf(d: Record<string, unknown>): { open?: { kind: string; id: string; title?: string }; for?: string } {
+export function openedOf(d: Record<string, unknown>): { open?: { kind: string; id: string; title?: string }; for?: string; offer?: { why: string }; text?: string } {
   const id = str(d["targetId"]);
   const kind = opensAs(id);
   const title = str(named(d)["title"]);
   if (!kind) return {};
-  return { open: { kind, id, ...(title ? { title } : {}) }, ...(str(d["personId"]) ? { for: str(d["personId"]) } : {}) };
+  return {
+    open: { kind, id, ...(title ? { title } : {}) },
+    ...(str(d["personId"]) ? { for: str(d["personId"]) } : {}),
+    ...(d["offer"] === true ? { offer: { why: str(d["why"]) }, text: `Watch beside: ${title}` } : {}),
+  };
 }
 
-export const nameless = (m: Message): boolean => m.k === "line" && m.open?.kind === "file" && !m.open.title;
+const nameless = (m: Message): boolean => m.k === "line" && m.open?.kind === "file" && !m.open.title;
+
+/** A line that has to ask about its file: it came without a name, or it offers one, and somebody who may not open it gets no card and not its name. */
+export const unread = (m: Message): boolean => nameless(m) || (m.k === "line" && !!m.offer && !!m.open?.id.startsWith("fil_"));
 
 /** Names read once for each client; one this person may not open is asked again next time. */
 const names = new WeakMap<LiveClient, Map<string, string>>();
@@ -31,17 +38,18 @@ export async function withNames(client: LiveClient, messages: Message[]): Promis
   names.set(client, known);
   return Promise.all(
     messages.map(async (m) => {
-      if (m.k !== "line" || !m.open || !nameless(m)) return m;
+      if (m.k !== "line" || !m.open || !unread(m)) return m;
       let name = known.get(m.open.id);
       if (!name) {
         try {
           name = ((await client.call("files.get", { fileId: m.open.id })) as CapMap["files.get"]["out"]).file.name;
           known.set(m.open.id, name);
         } catch {
-          return { ...m, text: "Opened a file" };
+          const { offer: _offer, ...line } = m;
+          return { ...line, text: "Opened a file", open: { kind: m.open.kind, id: m.open.id } };
         }
       }
-      return { ...m, text: `Opened ${name}`, open: { ...m.open, title: name } };
+      return { ...m, text: m.offer ? `Watch beside: ${name}` : `Opened ${name}`, open: { ...m.open, title: name } };
     }),
   );
 }

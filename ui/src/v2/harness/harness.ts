@@ -1,6 +1,7 @@
 // The harness page: mounts one surface by address on the sample provider. ?mod=&view=&id=&theme=&start=a,b
 // Built by build.ts, which writes the surface table (every ui/src/v2/<mod>/ with an index.ts) into the entry; nothing here names a surface.
 import { createCopy } from "../copy.ts";
+import { replace } from "../outbox.ts";
 import { TEST_START, createTestClock } from "../clock.ts";
 import type { Clock } from "../clock.ts";
 import type { TestClock } from "../clock.ts";
@@ -64,6 +65,8 @@ export async function boot(registry: Registry): Promise<void> {
   const q = new URLSearchParams(location.search);
   const mod = q.get("mod") ?? "";
   const nomaps = q.get("data") === "nomaps";
+  const waiting = q.get("waiting");
+  if (waiting) replace({ key: "waiting", me: "per_harness", thread: q.get("waitingThread") ?? "", text: waiting, at: 0, from: "" });
   const theme = q.get("theme") === "dark" ? "dark" : "light";
   const state: HarnessState = {
     mod,

@@ -14,13 +14,15 @@ import {
   onlyFromComputer,
   endSessionRow,
   issueSession,
-  lockedFor,
+  isLocked,
   matchTotp,
   me,
   newChallenge,
   newTotpSecret,
   nid,
   noteFail,
+  proveCode,
+  provePassword,
   normCode,
   pairCode,
   peekCode,
@@ -111,20 +113,20 @@ export async function signIn(
     noteFail(ctx, undefined, name, "bad_credentials");
     raise(ctx.trace.traceId, "auth.bad_credentials");
   }
-  if (lockedFor(a, ctx.now()) > 0) {
+  if (isLocked(ctx, a, "password")) {
     await burnVerify(input.password);
     noteFail(ctx, a, name, "locked");
     raise(ctx.trace.traceId, "auth.bad_credentials");
   }
-  if (!(await checkVerifier(input.password, a.verifier))) {
-    noteFail(ctx, a, name, "bad_credentials");
+  const right = await checkVerifier(input.password, a.verifier);
+  // asked again: guesses sent side by side may have locked this place while this one was being checked
+  if (!right || isLocked(ctx, a, "password")) {
+    noteFail(ctx, a, name, right ? "locked" : "bad_credentials");
     raise(ctx.trace.traceId, "auth.bad_credentials");
   }
   if (a.totp_secret && input.totp !== undefined) {
-    if (!(await takeTotp(ctx, a, input.totp))) {
-      noteFail(ctx, a, name, "bad_code");
-      raise(ctx.trace.traceId, "auth.invalid_code");
-    }
+    const code = input.totp;
+    if (!(await proveCode(ctx, a, name, () => takeTotp(ctx, a, code)))) raise(ctx.trace.traceId, "auth.invalid_code");
     return await issueSession(ctx, a, input, "password");
   }
   return await afterFirstFactor(ctx, a, input, "password");
@@ -151,15 +153,13 @@ export async function verifySecondFactor(
   if (c.expires_at <= ctx.now()) raise(ctx.trace.traceId, "auth.expired");
   const a = accountById(ctx, c.person_id);
   if (!a) raise(ctx.trace.traceId, "auth.invalid_code");
-  if (lockedFor(a, ctx.now()) > 0 || c.tries >= 5) {
+  if (isLocked(ctx, a, "code") || c.tries >= 5) {
     noteFail(ctx, a, a.username, "locked");
     raise(ctx.trace.traceId, "auth.invalid_code");
   }
   ctx.db.run(`UPDATE identity_challenges SET tries = ? WHERE id = ?`, c.tries + 1, c.id);
-  if (!(await takeTotp(ctx, a, input.code))) {
-    noteFail(ctx, a, a.username, "bad_code");
+  if (!(await proveCode(ctx, a, a.username, () => takeTotp(ctx, a, input.code))))
     raise(ctx.trace.traceId, "auth.invalid_code");
-  }
   ctx.db.run(`UPDATE identity_challenges SET used_at = ? WHERE id = ?`, ctx.now(), c.id);
   return await issueSession(ctx, a, input, c.method);
 }
@@ -181,7 +181,7 @@ export async function githubSignIn(ctx: IdentityCtx, input: Device & { code: str
     noteFail(ctx, undefined, gh.login, "bad_credentials");
     raise(ctx.trace.traceId, "auth.bad_credentials");
   }
-  if (lockedFor(a, ctx.now()) > 0) {
+  if (isLocked(ctx, a, null)) {
     noteFail(ctx, a, a.username, "locked");
     raise(ctx.trace.traceId, "auth.bad_credentials");
   }
@@ -217,7 +217,7 @@ export async function ssoSignIn(
     noteFail(ctx, undefined, input.provider, "bad_credentials");
     raise(ctx.trace.traceId, "auth.bad_credentials");
   }
-  if (lockedFor(a, ctx.now()) > 0) {
+  if (isLocked(ctx, a, null)) {
     noteFail(ctx, a, a.username, "locked");
     raise(ctx.trace.traceId, "auth.bad_credentials");
   }
@@ -385,10 +385,7 @@ export async function totpConfirm(ctx: IdentityCtx, input: { enrolmentId: string
 
 export async function totpRemove(ctx: IdentityCtx, input: { password: string }) {
   const a = me(ctx);
-  if (!(await checkVerifier(input.password, a.verifier))) {
-    noteFail(ctx, a, a.username, "bad_credentials");
-    raise(ctx.trace.traceId, "auth.bad_credentials");
-  }
+  await provePassword(ctx, a, input.password);
   if (currentSignInPolicy(ctx).secondFactor === "required")
     raise(ctx.trace.traceId, "validation.precondition_failed", "this Space requires a second factor");
   if (!a.totp_secret) raise(ctx.trace.traceId, "validation.precondition_failed", "no second factor is set");

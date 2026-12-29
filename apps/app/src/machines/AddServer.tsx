@@ -14,8 +14,8 @@ import {
   peerServerCommand,
   phaseOf,
   validNickname,
-} from "../places/settings/computers-model.ts";
-import type { ServerInfo, Sheet } from "../places/settings/computers-model.ts";
+} from "../../../../ui/src/v2/settings/computers-model.ts";
+import type { ServerInfo, Sheet } from "../../../../ui/src/v2/settings/computers-model.ts";
 
 const WHERE = "Any Linux computer or Mac that stays on. A small cloud server from Hetzner or DigitalOcean works.";
 const LAN_ONLY =

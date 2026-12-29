@@ -1,0 +1,20 @@
+/* A held mail edited in its card. Ported from the approved drawing (vyre-run.html, .ed). */
+:is(.v2-room, [data-askcard]) .ed { margin-top: 10px; padding: 8px 12px; border-radius: 16px; background: var(--hover); transition: box-shadow 0.25s, background 0.25s; }
+:is(.v2-room, [data-askcard]) .ed:focus-within { background: var(--main); box-shadow: inset 0 0 0 1.5px var(--line2); }
+:is(.v2-room, [data-askcard]) .ed .r { display: flex; align-items: center; gap: 10px; min-height: 34px; border-bottom: 1px solid var(--line); }
+:is(.v2-room, [data-askcard]) .ed .r > span { flex: none; width: 58px; color: var(--ink3); font-size: 13.5px; }
+:is(.v2-room, [data-askcard]) .ed .r input { flex: 1; min-width: 0; padding: 0; border: 0; outline: none; background: none; color: var(--ink); font: inherit; font-size: 15px; }
+:is(.v2-room, [data-askcard]) .ed .tx { min-height: 60px; padding: 9px 0; outline: none; cursor: text; color: var(--ink); font-size: 14.5px; line-height: 1.5; overflow-wrap: anywhere; }
+:is(.v2-room, [data-askcard]) .ed .tx :is(p, ul, ol) { margin: 0; }
+:is(.v2-room, [data-askcard]) .ed .tx > :is(p, ul, ol, div) + :is(p, ul, ol, div) { margin-top: 9px; }
+:is(.v2-room, [data-askcard]) .ed .tx :is(ul, ol) { padding-left: 20px; }
+:is(.v2-room, [data-askcard]) .ed .tx a { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
+:is(.v2-room, [data-askcard]) .ed .tx a[data-else]::after { content: " (" attr(href) ")"; color: var(--ink3); font-size: 12.5px; }
+:is(.v2-room, [data-askcard]) .ed .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; height: 0; opacity: 0; overflow: hidden; transition: height 0.3s var(--ease-out), opacity 0.25s; }
+:is(.v2-room, [data-askcard]) .ed:focus-within .tools { height: auto; min-height: 44px; opacity: 1; }
+:is(.v2-room, [data-askcard]) .ed .tools button { min-width: 44px; height: 44px; padding: 0 8px; border: 0; border-radius: 12px; background: none; color: var(--ink2); font: inherit; font-size: 15px; cursor: pointer; }
+:is(.v2-room, [data-askcard]) .ed .tools button:hover { background: var(--hover); }
+:is(.v2-room, [data-askcard]) .ed .tools .ed-bold { font-weight: 800; }
+:is(.v2-room, [data-askcard]) .ed .tools .ed-italic { font-style: italic; }
+:is(.v2-room, [data-askcard]) .ed .tools .edlink { flex: 1; min-width: 160px; min-height: 36px; padding: 0 10px; border: 0; border-radius: 10px; background: var(--hover); color: var(--ink); font: inherit; font-size: 14px; }
+@media (prefers-reduced-motion: reduce) { :is(.v2-room, [data-askcard]) .ed, :is(.v2-room, [data-askcard]) .ed .tools { transition: none; } }

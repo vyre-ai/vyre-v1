@@ -23,6 +23,7 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "gate.holds.get": Handler<"gate.holds.get", X>;
   "gate.holds.list": Handler<"gate.holds.list", X>;
   "gate.holds.revise": Handler<"gate.holds.revise", X>;
+  "gate.judge": Handler<"gate.judge", X>;
   "gate.keys.list": Handler<"gate.keys.list", X>;
   "gate.keys.release": Handler<"gate.keys.release", X>;
   "gate.left.add": Handler<"gate.left.add", X>;

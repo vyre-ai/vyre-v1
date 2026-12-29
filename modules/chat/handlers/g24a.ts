@@ -263,7 +263,7 @@ function listRow(ctx: ChatCtx, t: ThreadRec, asker: string, lines: NewestLine[])
   if (encOf(ctx.db, t) === 0) {
     const last = (
       ctx.db.all(
-        'SELECT kind, body, blocks FROM chat_message WHERE "thread" = ? AND deleted_at IS NULL ORDER BY threadSeq DESC LIMIT 1',
+        'SELECT kind, body, blocks FROM chat_message WHERE "thread" = ? AND deleted_at IS NULL AND COALESCE(blocks, \'\') NOT LIKE \'%"type":"card_answer"%\' ORDER BY threadSeq DESC LIMIT 1',
         t.id,
       ) as Row[]
     )[0];

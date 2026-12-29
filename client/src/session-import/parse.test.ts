@@ -156,11 +156,11 @@ test("combined previews stop at five thousand visible messages across documents"
       }),
     ).join("\n");
   const out = parseSessionDocuments({ provider: "claude", sessionId: "parent", sessionKey: "claude:parent" }, [
-    { namespace: "main", text: text("parent", 4_999) },
+    { namespace: "main", text: text("parent", 49_999) },
     { namespace: "subagent:child", text: text("child", 2) },
     { namespace: "subagent:later", text: text("later", 2) },
   ]);
-  assert.equal(out.messages.length, 5_000);
+  assert.equal(out.messages.length, 50_000);
   assert.equal(out.messages.at(-1)?.sourceMessageId, "subagent:child:child-0");
 });
 
@@ -307,12 +307,12 @@ test("Codex tool calls (function, custom and shell) pair with their outputs by c
 });
 
 test("a very long chat keeps its newest messages and its first name", () => {
-  const text = Array.from({ length: 5_010 }, (_, i) =>
+  const text = Array.from({ length: 50_010 }, (_, i) =>
     JSON.stringify({ type: i % 2 ? "assistant" : "user", uuid: `u${i}`, message: { role: i % 2 ? "assistant" : "user", content: `line ${i}` } }),
   ).join("\n");
   const out = parseSessionDocuments({ provider: "claude", sessionId: "l", sessionKey: "claude:l" }, [{ namespace: "main", text }]);
-  assert.equal(out.messages.length, 5_000);
-  assert.equal(out.messages.at(-1)!.text, "line 5009");
+  assert.equal(out.messages.length, 50_000);
+  assert.equal(out.messages.at(-1)!.text, "line 50009");
   assert.equal(out.title, "line 0");
 });
 test("Codex's own instructions are not the person's words", () => {

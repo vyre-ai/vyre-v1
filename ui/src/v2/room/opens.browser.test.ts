@@ -14,3 +14,17 @@ test("the chat that is not found yet draws without an error, and does not say it
   assert.ok(!(await s.text()).includes("This did not open"));
   await s.close();
 });
+
+test("on the very first message the window already shows your words", async () => {
+  const s = await openSurface("room", { id: "c:new", waiting: "where are the orders", size: { width: 900, height: 760 } });
+  await s.waitFor(".rm-comp .field");
+  assert.ok((await s.text()).includes("where are the orders"), "the window says: " + (await s.text()).slice(0, 200));
+  await s.close();
+});
+
+test("a chat you already have shows your words while nothing is known of you yet", async () => {
+  const s = await openSurface("room", { id: "c:thr_mine", waiting: "and the spring orders", waitingThread: "thr_mine", data: "nomaps", size: { width: 900, height: 760 } });
+  await s.waitFor(".rm-comp .field");
+  assert.ok((await s.text()).includes("and the spring orders"), "the window says: " + (await s.text()).slice(0, 200));
+  await s.close();
+});

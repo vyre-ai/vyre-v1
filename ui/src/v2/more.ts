@@ -23,7 +23,7 @@ const BY_KIND: Record<string, (id: string | undefined) => Job[]> = {
     ...(id ? [job(`conversation:${id}`, "Read the whole thread")] : []),
     job("mail-new", "Write a new mail"),
     job("dial", "Call a number"),
-    job("calendar", "Open the calendar"),
+    job("go:calendar", "Open the calendar"),
   ],
   file: (id) => (id ? [job(`file:${id}`, "Edit the file")] : []),
   data: () => [job("record-types", "Add or rename columns"), job("go:add-project", "Start a project")],

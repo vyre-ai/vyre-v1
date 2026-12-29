@@ -114,7 +114,7 @@ export interface Item {
 export type Message =
   | (Item & { k: "m"; work?: Worked; by: string; /** the person whose automation sent it, when an agent wrote the words */ sentFor?: string; text: string; blocks?: Block[]; /** the drafted goal this message is about: it opens it, where Start is */ goal?: string; seenBy?: string[]; /** the answers in the thread under it */ replies?: Replies; /** the agents this message calls by name */ calls?: string[]; /** it reached somebody by name (the server names the writer's own Assistant on it when nobody leads), or is a copy from a thread */ taken?: boolean; /** who gave it a heart */ hearts?: string[]; pinned?: boolean; edited?: boolean; /** the message it answers */ replyTo?: string; /** its place in the chat, once the server has it: Read aloud asks by it */ seq?: number })
   | (Item & { k: "note"; by?: string; /** the line of a fresh start (../fresh.ts) */ fresh?: true; text: string; facts: { why: string; used: string; allowedBy: string; checked: string } })
-  | (Item & { k: "ask"; by: string; question: string; what: string; yes: string; no: string; price?: string; task?: string; answered?: "yes" | "no"; /** the question that turns an agent's tools on: its yes is `room.turnon` */ turnOn?: true; /** a key the agent is missing; `task` is the Vault's request */ need?: true; /** a service an agent wants to use; `task` is the Vault's request */ connect?: true; /** an app or skill to install; `task` is the plan */ install?: true; /** somebody asks for access; `task` is the server's request */ access?: true; /** Talk has no voice key */ voice?: { provider: string; scope: "mine" | "space" }; q?: Question; /** a plan waiting for a yes: its steps */ plan?: { id: string; steps: string[] } })
+  | (Item & { k: "ask"; by: string; question: string; what: string; yes: string; no: string; price?: string; task?: string; answered?: "yes" | "no"; /** the question that turns an agent's tools on: its yes is `room.turnon` */ turnOn?: true; /** a key the agent is missing; `task` is the Vault's request */ need?: true; /** a service an agent wants to use; `task` is the Vault's request */ connect?: true; /** an app or skill to install; `task` is the plan */ install?: true; /** somebody asks for access; `task` is the server's request */ access?: true; /** held in the person own Chrome; `task` names the held item */ chrome?: import("./chrome-card.ts").Held; /** Talk has no voice key */ voice?: { provider: string; scope: "mine" | "space" }; q?: Question; /** a plan waiting for a yes: its steps */ plan?: { id: string; steps: string[] } })
   | (Item & { k: "ref"; text: string; thread: string })
   /** a job an agent made here (job.ts); `status` is read now, and missing when it cannot be */
   | (Item & { k: "job"; by?: string; job: string; name: string; body: string; status?: "on" | "off" | "draft" | "paused" })
@@ -123,9 +123,9 @@ export type Message =
   /** the job an automation gave an agent: `text` is the whole brief and `goal` the job itself (./job-brief.ts) */
   | (Item & { k: "brief"; by: string; text: string; goal: string })
   /** a quiet line: a handover, subagents, or "Moved here from ..." (it opens the other thread when it names one) */
-  | (Item & { k: "line"; text: string; /** a card that was put off: it has a button that opens it again */ again?: true; /** the request for a yes it is about */ request?: string; /** the agent whose live browser this line is a picture of */ live?: string; thread?: string; /** what an agent opened beside the chat: pressing the line opens it */ open?: { kind: string; id: string; title?: string }; /** the person it was opened for */ for?: string; /** what an agent posted for others: the line names it and has Take back */ post?: { id: string; by: string; back: boolean } })
+  | (Item & { k: "line"; text: string; /** a wait for a full AI account (account-full.ts) */ full?: { turn: string; until: string; name: string; account: string; by: string }; /** the one thing to press on a line that waits (status.ts) */ wait?: { key: string; label: string }; /** a card that was put off: it has a button that opens it again */ again?: true; /** the request for a yes it is about */ request?: string; /** the agent whose live browser this line is a picture of */ live?: string; thread?: string; /** what an agent opened beside the chat: pressing the line opens it */ open?: { kind: string; id: string; title?: string }; /** the person it was opened for */ for?: string; /** offered, not opened: a card with the reason and a button */ offer?: { why: string; page?: true }; /** what an agent posted for others: the line names it and has Take back */ post?: { id: string; by: string; back: boolean } })
   /** a turn that ended without a reply: what happened in plain words, why, and the turn to try again when it can be */
-  | (Item & { k: "fail"; by?: string; text: string; why?: string; turn?: string; fix?: string; ask?: string; askName?: string; ai?: true; /** the one account that failed: its button opens it in Settings, AI accounts */ go?: { key: "replace_key" | "sign_in"; label: string; at: string } });
+  | (Item & { k: "fail"; by?: string; /** the reply's own ways out: the Vault, the model menu, Install, run it somewhere else */ ways?: { key: string; label: string; turn: string; steps?: string }[]; text: string; why?: string; turn?: string; fix?: string; ask?: string; askName?: string; ai?: true; /** the one account that failed: its button opens it in Settings, AI accounts */ go?: { key: "replace_key" | "sign_in"; label: string; at: string } });
 
 /** A reply being written: the line that says what is going on, the words so far, and the steps so far. */
 /** One entry of what an agent did in a turn: a paragraph of thinking (the asker is the only one sent any), a step, or what a person wrote meanwhile. Ids stay the same while it grows. */
@@ -327,10 +327,13 @@ export interface Actions {
   "room.command.run": { in: { terminal: string; command: string }; out: { exitCode: number | null; output: string } };
   "room.command.type": { in: { terminal: string; data: string }; out: { ok: boolean } };
   "room.command.stop": { in: { terminal: string }; out: { ok: boolean } };
+  "room.chrome.send": { in: { thread: string; agentId: string; heldId: string }; out: { done: boolean; already?: boolean } };
+  "room.chrome.drop": { in: { thread: string; agentId: string; heldId: string; summary: string }; out: { done: boolean } };
   "room.install.apply": { in: { planId: string; agentId?: string }; out: { ok: boolean } };
   "room.answer.question": { in: { thread: string; block: string; keys: string[]; text?: string }; out: { ok: boolean } };
   "room.plan.approve": { in: { thread: string; plan: string }; out: { ok: boolean } };
   "room.plan.reject": { in: { thread: string; plan: string }; out: { ok: boolean } };
+  "room.hold.edit": { in: { task: string; holdId: string; body: string; to?: string[]; cc?: string[]; subject?: string; html?: string }; out: { ok: boolean } };
   "room.answer": { in: { thread: string; ask: string; answer: "yes" | "no"; digest?: string }; out: { ok: boolean; invited?: Invited } };
   /** gives a missing key; the values go to the Vault and nowhere else */
   "room.key.give": { in: { id: string; values: { key: string; value: string }[]; audience: "asker" | "anyone"; folder?: string }; out: { ok: boolean } };
@@ -369,6 +372,9 @@ export interface Actions {
   "room.rename": { in: { id: string; name: string }; out: { ok: true } };
   "room.viewing": { in: { thread: string }; out: { ok: boolean } };
   "room.retry": { in: { thread: string; turn: string }; out: { ok: boolean } };
+  "room.run_on_server": { in: { thread: string }; out: { ok: boolean } };
+  "room.run_here": { in: { thread: string }; out: { ok: boolean } };
+  "room.untrash": { in: { file: string }; out: { ok: boolean } };
 }
 
 /** A held approval as its task says it: the title and summary, and the blocks the Gate wrote (the held capability, its input, the message in a person's words). */
@@ -480,7 +486,7 @@ export interface KeyBind {
 }
 
 /** An agent's question in a chat: its choices, and whether words of one's own are taken. */
-export interface Question { command?: import("./command.ts").Command; block: string; mode: "single" | "multi" | "free"; options: { key: string; label: string }[]; other: boolean; signin?: Signin }
+export interface Question { command?: import("./command.ts").Command; block: string; mode: "single" | "multi" | "free"; options: { key: string; label: string; detail?: string }[]; other: boolean; signin?: Signin }
 
 /** An agent waits for a person to sign in, in its browser or in one of its terminals. */
 export interface Signin { surface: "terminal" | "browser"; agentId: string; terminalId?: string; site?: string; signer?: string; /** not a sign-in: a look at the live browser, so Done answers nothing */ look?: true }

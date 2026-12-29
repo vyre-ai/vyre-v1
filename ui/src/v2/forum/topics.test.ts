@@ -6,7 +6,7 @@ import test from "node:test";
 // @reads /ui/src/v2/forum/sample.ts
 import assert from "node:assert/strict";
 import { closeBrowser, openSurface } from "../harness/browser.ts";
-import { exactly, needsMe, type Side } from "./topics.ts";
+import { exactly, needsMe, rowsHtml, type Side } from "./topics.ts";
 import type { Listed } from "./queries.ts";
 
 test.after(closeBrowser);
@@ -189,4 +189,31 @@ test("in Everything a post from a closed topic carries the lock, so two of one n
   await s.waitFor("button.f-where .f-lock");
   assert.equal(await s.count("button.f-where .f-lock"), 1);
   await s.close();
+});
+
+test("a Forum where nothing was written lists no projects beside it, until one is looked for", () => {
+  const projects = new Map([["prj_a", "bakery-orders"], ["prj_b", "House move"]]);
+  const side: Side = { list: new Map(), fresh: null };
+  assert.equal(rowsHtml(side, projects, "", "", true, false), "");
+  assert.match(rowsHtml(side, projects, "", "house", true, false), /House move/);
+  // something posted to everyone: the projects stand there as before
+  assert.match(rowsHtml(side, projects, "", "", true, true), /bakery-orders/);
+  // inside one, or with a post in one, or where there are no topics to start, they stay
+  assert.match(rowsHtml(side, projects, "prj_a", "", true, false), /House move/);
+  assert.match(rowsHtml({ list: new Map([["prj_a", { projectId: "prj_a", lastAt: 5 }]]), fresh: null }, projects, "", "", true, false), /House move/);
+  assert.match(rowsHtml(side, projects, "", "", false, false), /House move/);
+});
+
+test("with little to read, the box to write in stands at the bottom of the phone and the computer", async () => {
+  for (const size of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
+    const s = await open({ size });
+    await s.waitFor("article.f-pt");
+    await s.page.evaluate("window.__v2.surface.update({ ownBox: true }); 0");
+    await s.fill(".f-find input", "zzzz nothing says this");
+    await s.advance(300);
+    await s.waitFor(".f-note");
+    const gap = await s.page.evaluate<number>("document.querySelector('.v2-forum').getBoundingClientRect().bottom - document.querySelector('.f-comp').getBoundingClientRect().bottom");
+    assert.ok(gap >= 0 && gap <= 48, `at ${size.width} the box ends ${gap}px above the bottom`);
+    await s.close();
+  }
 });

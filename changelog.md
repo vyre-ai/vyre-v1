@@ -1,5 +1,6 @@
 # Changelog
 
+- The test for a quiet agent on the Forum waits until the agent has started, up to 30 seconds. It counted 100 looks before, which a fast machine finished first, and that stopped Beta 22.
 - The direct DevTools line from an agent's terminal to its Space browser is off unless VYRE_BROWSER_DIRECT is 1: a review found ways to read a sign-in through it. The Chrome tools work as before.
 - Building the app no longer ends well with blank pages: each copy of the repository exports with a temporary folder of its own, and the export stops when a page loads no script.
 - The test runner names every file it was asked for and leaves out (a live or slow test, a file git does not know), and fails. It said "0 failed" before. A list made by a program passes --rest-ok.

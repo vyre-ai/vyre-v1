@@ -241,21 +241,7 @@ export function OnboardingHost({
             />
           );
         if (card === "phone" && call && address)
-          return (
-            <PairPhoneCard
-              call={call}
-              address={address}
-              onPaired={() => ctx.done()}
-              {...(onAddSpace
-                ? {
-                    onTeamSpace: () => {
-                      onAddSpace();
-                      ctx.later();
-                    },
-                  }
-                : {})}
-            />
-          );
+          return <PairPhoneCard call={call} address={address} onPaired={() => ctx.done()} />;
         if (card === "chrome" && call)
           return <ChromeCard call={call} device={ctx.device} onConnected={() => ctx.done()} gate={ctx.gate} />;
         if (card === "import_sessions" && call && desktopSessionImporter())

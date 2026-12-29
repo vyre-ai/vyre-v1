@@ -720,6 +720,7 @@ const SAID: Readonly<Record<string, string>> = {
   "gate.allow.remove": "took back an always-allowed action",
   "gate.grants.set": "gave an agent standing permission",
   "gate.grants.take": "took back an agent's permission",
+  "gate.judge": "checked whether a step was what you asked for",
   "gate.grants.goal": "gave an agent permission for a goal",
   "gate.grants.give_back": "gave a permission back",
   "gate.grants.ask": "asked for permission",

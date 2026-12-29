@@ -798,7 +798,7 @@ export function createRelay(o = {}) {
     socket.setNoDelay(true);
     const peer = new Peer(/** @type {any} */ (socket), limits.frame);
     if (head && head.length) socket.unshift(head);
-    if (kind === "device") return onDevice(route, peer);
+    if (kind === "device") return onDevice(route, peer, addressOf(req));
     const c = url.searchParams.get("c");
     if (c) return onBoxData(route, c, url.searchParams.get("t") || "", peer);
     onBoxControl(route, peer);
@@ -836,10 +836,12 @@ export function createRelay(o = {}) {
       refusePending(route);
       r.control = peer;
       r.ticket = crypto.randomBytes(18).toString("base64url");
+      const waiting = [...r.conns].filter(([, x]) => !x.box && !x.tunnel);
       peer.json({
         t: "ready",
         ticket: r.ticket,
-        waiting: [...r.conns].filter(([, x]) => !x.box && !x.tunnel).map(([c]) => c),
+        waiting: waiting.map(([c]) => c),
+        ips: Object.fromEntries(waiting.map(([c, x]) => [c, x.ip])),
         ...(o.legacyNoAck ? {} : { features: o.tunnel ? [...FEATURES, "tunnel"] : FEATURES }),
       });
       upSince = Date.now();
@@ -935,7 +937,7 @@ export function createRelay(o = {}) {
     };
   }
 
-  function onDevice(route, peer) {
+  function onDevice(route, peer, ip) {
     const r = routes.get(route);
     if (!r?.control) {
       peer.close(CLOSE.boxOffline, "box offline");
@@ -947,9 +949,9 @@ export function createRelay(o = {}) {
       return;
     }
     const c = crypto.randomBytes(12).toString("base64url");
-    const conn = { device: peer, box: /** @type {Peer|null} */ (null), buffer: /** @type {Buffer[]} */ ([]) };
+    const conn = { device: peer, ip, box: /** @type {Peer|null} */ (null), buffer: /** @type {Buffer[]} */ ([]) };
     r.conns.set(c, conn);
-    r.control.json({ t: "open", c });
+    r.control.json({ t: "open", c, ip });
     peer.onmessage = (data, binary) => {
       if (!binary) return;
       if (conn.box) {

@@ -10122,6 +10122,7 @@ export type ChatOpenTabIn = {
   targetType: string;
   targetId: string;
   title?: string;
+  why?: string;
 };
 export type ChatOpenTabOut = {
   opened: boolean;
@@ -20635,10 +20636,23 @@ export type GateHoldsReviseIn = {
   taskId: string;
   body: string;
   title?: string;
+  to?: Array<string>;
+  cc?: Array<string>;
+  subject?: string;
+  html?: string;
 };
 export type GateHoldsReviseOut = {
   ok: boolean;
   edited: number;
+};
+export type GateJudgeIn = {
+  threadId: string;
+  agentId: string;
+  capability: string;
+  step: string;
+};
+export type GateJudgeOut = {
+  allow: boolean;
 };
 export type GateKeysListIn = Record<string, unknown>;
 export type GateKeysListOut = {
@@ -21822,6 +21836,7 @@ export type GoalsChecklistTickOut = {
     pausedBy?: string;
     pausedAt?: number;
     mayControl?: boolean;
+    mayCount?: boolean;
     threadId?: string;
     rootTaskId?: string;
     folderId?: string;
@@ -21956,6 +21971,7 @@ export type GoalsConfirmOut = {
     pausedBy?: string;
     pausedAt?: number;
     mayControl?: boolean;
+    mayCount?: boolean;
     threadId?: string;
     rootTaskId?: string;
     folderId?: string;
@@ -22166,6 +22182,7 @@ export type GoalsCreateOut = {
     pausedBy?: string;
     pausedAt?: number;
     mayControl?: boolean;
+    mayCount?: boolean;
     threadId?: string;
     rootTaskId?: string;
     folderId?: string;
@@ -22349,6 +22366,7 @@ export type GoalsExtendOut = {
     pausedBy?: string;
     pausedAt?: number;
     mayControl?: boolean;
+    mayCount?: boolean;
     threadId?: string;
     rootTaskId?: string;
     folderId?: string;
@@ -22467,6 +22485,7 @@ export type GoalsFinishOut = {
     pausedBy?: string;
     pausedAt?: number;
     mayControl?: boolean;
+    mayCount?: boolean;
     threadId?: string;
     rootTaskId?: string;
     folderId?: string;
@@ -22592,6 +22611,7 @@ export type GoalsGetOut = {
     pausedBy?: string;
     pausedAt?: number;
     mayControl?: boolean;
+    mayCount?: boolean;
     threadId?: string;
     rootTaskId?: string;
     folderId?: string;
@@ -22886,6 +22906,7 @@ export type GoalsMarkStuckOut = {
     pausedBy?: string;
     pausedAt?: number;
     mayControl?: boolean;
+    mayCount?: boolean;
     threadId?: string;
     rootTaskId?: string;
     folderId?: string;
@@ -23005,6 +23026,7 @@ export type GoalsNumberSetOut = {
     pausedBy?: string;
     pausedAt?: number;
     mayControl?: boolean;
+    mayCount?: boolean;
     threadId?: string;
     rootTaskId?: string;
     folderId?: string;
@@ -23049,6 +23071,12 @@ export type GoalsNumberSetOut = {
     createdAt: number;
     updatedAt: number;
   };
+};
+export type GoalsOfTaskIn = {
+  taskId: string;
+};
+export type GoalsOfTaskOut = {
+  projectId?: string;
 };
 export type GoalsPauseIn = {
   goalId: string;
@@ -23123,6 +23151,7 @@ export type GoalsPauseOut = {
     pausedBy?: string;
     pausedAt?: number;
     mayControl?: boolean;
+    mayCount?: boolean;
     threadId?: string;
     rootTaskId?: string;
     folderId?: string;
@@ -23339,6 +23368,7 @@ export type GoalsResumeOut = {
     pausedBy?: string;
     pausedAt?: number;
     mayControl?: boolean;
+    mayCount?: boolean;
     threadId?: string;
     rootTaskId?: string;
     folderId?: string;
@@ -23511,6 +23541,7 @@ export type GoalsStopOut = {
     pausedBy?: string;
     pausedAt?: number;
     mayControl?: boolean;
+    mayCount?: boolean;
     threadId?: string;
     rootTaskId?: string;
     folderId?: string;
@@ -23713,6 +23744,7 @@ export type GoalsUpdateOut = {
     pausedBy?: string;
     pausedAt?: number;
     mayControl?: boolean;
+    mayCount?: boolean;
     threadId?: string;
     rootTaskId?: string;
     folderId?: string;
@@ -24312,6 +24344,7 @@ export type GoogleDriveListRevisionsOut = {
       id: string;
       modifiedTime: string;
       size?: number;
+      published?: boolean;
       lastModifyingUser?: {
         name?: string;
         email?: string;
@@ -35661,7 +35694,7 @@ export type NetworkPhoneOut = {
   detail?: string;
 };
 export type NetworkPhoneClaimIn = {
-  name: string;
+  name?: string;
   nickname?: string;
 };
 export type NetworkPhoneClaimOut = {
@@ -35704,6 +35737,7 @@ export type NetworkServerJoinCodeIn = {
 export type NetworkServerJoinCodeOut = {
   code: string;
   expiresAt: number;
+  address?: string;
 };
 export type NetworkServerReconnectIn = {
   serverId: string;
@@ -58106,6 +58140,7 @@ export interface CapMap {
   "gate.holds.get": { in: GateHoldsGetIn; out: GateHoldsGetOut };
   "gate.holds.list": { in: GateHoldsListIn; out: GateHoldsListOut };
   "gate.holds.revise": { in: GateHoldsReviseIn; out: GateHoldsReviseOut };
+  "gate.judge": { in: GateJudgeIn; out: GateJudgeOut };
   "gate.keys.list": { in: GateKeysListIn; out: GateKeysListOut };
   "gate.keys.release": { in: GateKeysReleaseIn; out: GateKeysReleaseOut };
   "gate.left.add": { in: GateLeftAddIn; out: GateLeftAddOut };
@@ -58200,6 +58235,7 @@ export interface CapMap {
   "goals.list": { in: GoalsListIn; out: GoalsListOut };
   "goals.mark_stuck": { in: GoalsMarkStuckIn; out: GoalsMarkStuckOut };
   "goals.number.set": { in: GoalsNumberSetIn; out: GoalsNumberSetOut };
+  "goals.of_task": { in: GoalsOfTaskIn; out: GoalsOfTaskOut };
   "goals.pause": { in: GoalsPauseIn; out: GoalsPauseOut };
   "goals.pending_raise": { in: GoalsPendingRaiseIn; out: GoalsPendingRaiseOut };
   "goals.plan": { in: GoalsPlanIn; out: GoalsPlanOut };

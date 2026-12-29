@@ -102,6 +102,7 @@ type Out = {
     pausedBy?: string;
     pausedAt?: number;
     mayControl?: boolean;
+    mayCount?: boolean;
     threadId?: string;
     rootTaskId?: string;
     folderId?: string;
@@ -231,6 +232,7 @@ type Out = {
       "lastCheckinAt": 1760000000000,
       "leadAgentId": "agt_a1b2c3",
       "mayControl": true,
+      "mayCount": true,
       "nextCheckinAt": 1760000000000,
       "outcome": "example",
       "owner": "usr_a1b2c3",

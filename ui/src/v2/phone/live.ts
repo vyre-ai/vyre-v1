@@ -16,7 +16,7 @@ import type { Message, Thread as RoomThread, ThreadView } from '../room/queries.
 import { maps as shellMaps } from '../shell/live.ts';
 import { CHECK_STEPS } from '../shell/home.ts';
 import { moneyOf } from '../shell/util.ts';
-import { kind, state } from '../shell/tile.ts';
+import { kind, stage, state } from '../shell/tile.ts';
 import type { Ask, CatchUp as ShellCatchUp, Checklist, Hit, Project } from '../shell/types.ts';
 import { maps as runMaps } from '../run/live.ts';
 import { maps as goalMaps } from '../goal/live.ts';
@@ -53,7 +53,7 @@ const roomThread = get(roomMaps, 'room.thread');
 const roomOlder = get(roomMaps, 'room.older');
 const roomBrief = get(roomMaps, 'room.brief');
 
-export const cardOf = (p: Project): Card => ({ ...(p.traj ? { series: p.traj } : {}), ...(p.ask ? { ask: { id: p.ask.id, q: p.ask.text } } : {}), ...(moneyOf(p) ? { spend: moneyOf(p) } : {}), id: p.id, ...(p.projectId ? { projectId: p.projectId } : {}), n: p.title, ...(p.word ? { word: true, num: p.word } : { num: p.num }), of: p.of, st: p.trend, now: p.line, ...(p.draft ? { draft: true } : {}), ...(p.missed ? { missed: true } : {}), ...(counted(p) ? { facts: p, word: false, st: state(p) } : {}) });
+export const cardOf = (p: Project): Card => ({ ...(p.traj ? { series: p.traj } : {}), ...(p.ask ? { ask: { id: p.ask.id, q: p.ask.text } } : {}), ...(moneyOf(p) ? { spend: moneyOf(p) } : {}), id: p.id, ...(p.projectId ? { projectId: p.projectId } : {}), n: p.title, ...(p.word ? { word: true, num: p.word } : { num: p.num }), of: p.of, st: stage(p.trend), now: p.line, ...(p.draft ? { draft: true } : {}), ...(p.missed ? { missed: true } : {}), ...(counted(p) ? { facts: p, word: false, st: state(p) } : {}) });
 
 /** Stages passed and days gone are said by the tile's own rule, when the card is drawn: a day number needs the clock of that moment. */
 const counted = (p: Project): boolean => kind(p) === 'stops' || kind(p) === 'days';

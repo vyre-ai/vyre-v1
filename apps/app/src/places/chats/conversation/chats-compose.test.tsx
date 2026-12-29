@@ -404,7 +404,7 @@ test("a big file goes through the one-time address; with no way to put bytes the
   const none = rig(answers);
   await assert.rejects(
     act.uploadAttachments(none.data, [{ name: "movie.mov", file: big }], "k4"),
-    /movie\.mov is too large/,
+    /movie\.mov cannot be sent from this device/,
   );
 });
 

@@ -39,6 +39,7 @@ type Out = {
       id: string;
       modifiedTime: string;
       size?: number;
+      published?: boolean;
       lastModifyingUser?: {
         name?: string;
         email?: string;
@@ -74,6 +75,7 @@ type Out = {
           "name": "example"
         },
         "modifiedTime": "example",
+        "published": true,
         "size": 1
       }
     ]

@@ -217,7 +217,11 @@ export default defineManifest({
     ),
     create("network.server_join_code", "Make a join code to add a cloud box or office Mac for compute", {
       in: { nickname: t.opt(t.str({ maxLength: 40 })) },
-      out: { code: t.str({ examples: ["VYRE-1234-ABCD"] }), expiresAt: t.ts() },
+      out: {
+        code: t.str({ examples: ["VYRE-1234-ABCD"] }),
+        expiresAt: t.ts(),
+        address: t.opt(t.str({ description: "Where the computer reaches this Space" })),
+      },
       gate: { act: "admit", when: "gate.by_actor(input)" },
       perm: "server.network",
       level: "manage",
@@ -362,10 +366,10 @@ export default defineManifest({
     ),
     write(
       "network.phone_claim",
-      "Claim a name like alex.vyre.run once, so a phone reaches this computer there while it is on and online. The relay only passes sealed bytes",
+      "Claim a name like alex.vyre.run once, so a phone reaches this computer there while it is on and online. Without a name Vyre makes one. The relay only passes sealed bytes",
       {
         in: {
-          name: t.str({ examples: ["alex"] }),
+          name: t.opt(t.str({ examples: ["alex"] })),
           nickname: t.opt(t.str({ maxLength: 40, examples: ["home-laptop"] })),
         },
         out: { state: t.lit("claiming") },

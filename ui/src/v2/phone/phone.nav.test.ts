@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { viewHome } from "./home.ts";
+import { WINDOW_KINDS } from "../shell/stage.ts";
 import type { Home } from "./types.ts";
 
 const home: Home = { space: "Northwind", needs: 0, messages: 0, cards: [], placeholder: "Ask anything" };
@@ -15,15 +16,17 @@ test("space button has aria-haspopup and aria-expanded=false by default", () => 
 
 test("navOpen=true renders every section that has a 2.0 page", () => {
   const html = viewHome(home, "", "<span>J</span>", false, true);
-  for (const label of ["Chats", "Forum", "Files", "Mail", "Tasks", "Data", "Automations", "Vault", "Team", "Settings"]) {
+  for (const label of ["Chats", "Forum", "Files", "Mail", "Calendar", "Tasks", "Data", "Automations", "Vault", "Team", "Settings"]) {
     assert.match(html, new RegExp(label), label);
   }
   assert.match(html, /data-a="nav-go"/);
   assert.match(html, /aria-expanded="true"/);
 });
 
-test("no line for a screen 2.0 does not have yet: Calendar would press into nothing", () => {
-  assert.doesNotMatch(viewHome(home, "", "<span>J</span>", false, true), /data-to="calendar"/);
+test("every line opens something on the phone: none presses into nothing", () => {
+  const to = [...viewHome(home, "", "<span>J</span>", false, true).matchAll(/data-a="nav-go" data-to="([^"]+)"/g)].map((m) => m[1] as string);
+  assert.ok(to.includes("calendar"));
+  for (const kind of to) assert.ok(kind === "chats" || WINDOW_KINDS.includes(kind), kind);
 });
 
 test("the list under your picture ends with Report a problem", () => {

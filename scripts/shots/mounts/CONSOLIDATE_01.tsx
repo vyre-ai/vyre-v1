@@ -21,7 +21,7 @@ import { SettingsDataProvider } from "../../../apps/app/src/places/settings/data
 import { createSampleSettings } from "../../../apps/app/src/places/settings/sample.ts";
 import { MachineDetail, MachineList } from "../../../apps/app/src/machines/MachinesView.tsx";
 import { AddServerSheet } from "../../../apps/app/src/machines/AddServer.tsx";
-import { emptySheet } from "../../../apps/app/src/places/settings/computers-model.ts";
+import { emptySheet } from "../../../ui/src/v2/settings/computers-model.ts";
 import type { MachineOut, MachineRow, MachinesOut, Point } from "../../../apps/app/src/machines/model.ts";
 
 export const title = "Settings and Console consolidation";

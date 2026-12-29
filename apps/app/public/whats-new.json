@@ -1,11 +1,11 @@
 {
-  "version": "2.0.1-beta.22",
+  "version": "2.0.1-beta.23",
   "lines": [
     "This is a beta: an early version, with changes that are still being tested.",
-    "While an agent works, you see what it does: \"Searched your email\" or \"Read 3 emails\", not \"Did a step\".",
-    "When an agent asks for a folder, press the place and it goes on. When it asks you to run a command, Run does it on your own computer.",
-    "When an agent stops, a card says who stopped and on what. Start again or Leave it, and Leave it really leaves it.",
-    "\"Add your iPhone\" in the desktop app shows the code again. Codex works with its newest models on every computer.",
-    "Files says why a page could not be read and offers to try again. Its dates follow the days on your device."
+    "Pictures and files up to 25 MB can be sent in a chat. If the line drops, Vyre tries again by itself.",
+    "Your words show at once when you press Enter, also on a slow line.",
+    "Agents ask less when you asked for the work, and a question shows what each choice means. Sending, sharing and deleting still ask.",
+    "Calendar is a real page: a week on a computer, a list of days on a phone.",
+    "You can rename an agent and choose its colour and voice on its page. Write @Reviewer in a chat to have the work checked."
   ]
 }

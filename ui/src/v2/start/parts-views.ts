@@ -158,7 +158,7 @@ function viewLater() {
   let r3;
   if (!LATER) r3 = '';
   else if (V.done) r3 = row(IC.server, `${E(V.done)}${tickH}`);
-  else r3 = row(IC.server, `Keep it running <button class="sr-w${V.open ? ' on' : ''}" data-a="srv">when ${homeWords().this} sleeps</button>.`, V.open ? `<div class="sr-pn"><button class="sr-w" data-a="srvpick" data-v="computer">Another computer of yours</button><button class="sr-w" data-a="srvpick" data-v="server">${E(LATER.server)}</button></div><p class="sr-g">Until then, loops wait. Nothing is lost.</p>` : '');
+  else r3 = row(IC.server, `Keep it running <button class="sr-w${V.open ? ' on' : ''}" data-a="srv">when ${homeWords().this} sleeps</button>.`, V.open ? `<div class="sr-pn"><button class="sr-w" data-a="srvpick" data-v="computer">Another computer of yours</button><button class="sr-w" data-a="srvpick" data-v="server">${E(LATER.server)}</button></div><p class="sr-g">Until then, automations wait. Nothing is lost.</p>` : '');
   const r4 = !LATER ? '' : (L as Dyn).nodisk ? row(IC.disk, 'Okay, not now.') : (L as Dyn).disk ? row(IC.disk, `Opened Storage.${tickH}`) : row(IC.disk, `${E(LATER.disk)} <button class="sr-w" data-a="ldisk">Add storage</button>?`, '', ib('lno', IC.x, 'Not now', 'data-k="disk"'));
   return `<div class="sr-in mid">${topH(false)}<div class="sr-col wide"><div class="sr-ld">${r0}${r1}${r2}${r3}${r4}</div></div></div>`;
 }

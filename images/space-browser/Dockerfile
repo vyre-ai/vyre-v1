@@ -1,6 +1,6 @@
 # The Space browser (owner decision 6 Nov 2026, DESIGN-agent-workspaces.md): one container per Space host that holds a headless Chromium per agent profile and per person's Assistant profile, each in its own
-# user-data-dir on the /data volume, so cookies and logins never cross. browserd is the one program (control socket for `ctl`, the live view and takeover, the idle stop). There is no Xvfb, no desktop, no ffmpeg:
-# the live view is Chrome's own screencast over DevTools. It reuses agentd's DevTools driver (chrome.ts, cdp.ts, vault.ts, ws.ts) from the agent computer image.
+# user-data-dir on the /data volume, so cookies and logins never cross. browserd is the one program (control socket for `ctl`, the live view and takeover, the idle stop). There is no Xvfb and no desktop:
+# the live view is Chrome's own screencast over DevTools; ffmpeg only makes video of those pictures for a viewer far away (browserd/video.ts). It reuses agentd's DevTools driver (chrome.ts, cdp.ts, vault.ts, ws.ts) from the agent computer image.
 #
 # The build context is images/ (the two folders sit side by side so the imports resolve the same way in the repo and in the image):
 #   docker build -f images/space-browser/Dockerfile -t vyre/space-browser:1 images
@@ -8,7 +8,7 @@
 FROM node:24-bookworm-slim@sha256:55fb5f5a527ea2c5c4a95f963e48ef90aa38c7b346054fdc8ee9957a2b55d205
 
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates chromium fonts-liberation fonts-noto-color-emoji procps coreutils \
+ && apt-get install -y --no-install-recommends ca-certificates chromium ffmpeg fonts-liberation fonts-noto-color-emoji procps coreutils \
  && rm -rf /var/lib/apt/lists/* /var/cache/apt/* \
  && rm -f /usr/bin/su /bin/su /usr/bin/passwd /usr/bin/chsh /usr/bin/chfn /usr/bin/newgrp /usr/bin/gpasswd /usr/bin/mount /usr/bin/umount
 
