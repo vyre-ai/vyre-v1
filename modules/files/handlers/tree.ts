@@ -546,7 +546,8 @@ function childCounts(ctx: Ctx, folderId: string): { fileCount: number; folderCou
 }
 
 export function canView(ctx: Ctx, type: "file" | "folder", row: Row): boolean {
-  return ctx.authorize({ perm: null, level: "view" }, { type, id: String(row.id) }).effect === "allow";
+  // a goal's folder follows the goal's project (host/src/daemon/goal-guard.ts)
+  return ctx.goalShut?.(String(row.id)) !== true && ctx.authorize({ perm: null, level: "view" }, { type, id: String(row.id) }).effect === "allow";
 }
 
 export function fileOut(row: Row): FileOut {

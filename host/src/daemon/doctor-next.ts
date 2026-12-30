@@ -23,7 +23,7 @@ export const NEXT = {
   searchRemovedText:
     "The one-time check of the search index reads the records again by itself, a few at a time, and takes the old text out. Run the doctor again in a few minutes; if the count does not go down, report it to support.",
   purgeOwedCompact:
-    "Run the planned compact (vyre-server compact) in a quiet window. Until then the removed values are zeroed in the file but its freed pages stay.",
+    "Wait for the next cleanup, or run vyre-server compact in a quiet window. Until one of them has run, removed values may still be readable in the file.",
   journalNotFolded:
     "Restart the server in a quiet moment (vyre-server restart); the journal is folded at the next start. Until then the search index's journal file may still hold text that was removed.",
   computedFields:

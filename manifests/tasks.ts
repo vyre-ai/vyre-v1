@@ -630,7 +630,7 @@ export default defineManifest({
       "Rewrite the card of a held act and the hash its approval is bound to (the Gate's edit of a held message; not for a person or an agent to call)",
       {
         gate: { act: "authority", scope: "rules", when: "gate.by_actor(input)" },
-        in: { ...target, blocks: t.arr(blockIn), payloadHash: t.str() },
+        in: { ...target, title: t.opt(t.str()), blocks: t.arr(blockIn), payloadHash: t.str() },
         out: { ok: t.bool() },
         on: ["task", "/taskId"],
         level: "use",

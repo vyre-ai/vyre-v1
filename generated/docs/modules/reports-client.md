@@ -4,8 +4,9 @@ Lane L7b. Kind module. Version 0.1.0.
 
 Requires: nothing.
 
-## Capabilities (9)
+## Capabilities (10)
 
+- [reports.fault](../capabilities/reports.fault.md): Count one failure of Vyre's own: an action id and an error code, one task for the admins
 - [reports.get](../capabilities/reports.get.md): Read one report
 - [reports.health](../capabilities/reports.health.md): Probe: reports.vyre.run reachable and the host key registered
 - [reports.list](../capabilities/reports.list.md): List problem reports and their state
@@ -14,7 +15,7 @@ Requires: nothing.
 - [reports.preview](../capabilities/reports.preview.md): Build and preview exactly what would be sent: redacted by label, sealed and Restricted values removed
 - [reports.resolved](../capabilities/reports.resolved.md): Inbound: the reporter Space is told the issue closed (webhook from reports.vyre.run)
 - [reports.send_to_vyre](../capabilities/reports.send_to_vyre.md): POST the redacted bundle to reports.vyre.run when policy reports.vyre is On
-- [reports.submit](../capabilities/reports.submit.md): Submit a problem report (queued offline, sent on reconnect with the original trace ids)
+- [reports.submit](../capabilities/reports.submit.md): Submit a problem report
 
 ## Events (3)
 

@@ -13,6 +13,8 @@ import type { Cdp } from "../../agent-computer/agentd/cdp.ts";
 import { sleep } from "../../agent-computer/agentd/errors.ts";
 import { acceptWebSocket } from "../../agent-computer/agentd/ws.ts";
 import { createFeed } from "./feed.ts";
+import { screenOf, takeOffPhone, wearPhone } from "./phone-screen.ts";
+import type { Screen } from "./phone-screen.ts";
 import { ffmpegEncoder } from "./video.ts";
 import type { StartEncoder } from "./video.ts";
 import { followPage, forWatcher, goOf, goTo } from "./page.ts";
@@ -34,6 +36,10 @@ export interface Hub {
   viewers(): number;
   lastFrameAt(): number | null;
   latest(): Buffer | null;
+  /** Show the front tab as a phone of this size sees it, or wide again (null). */
+  setScreen(s: Screen | null): Promise<void>;
+  /** How many pixels of the picture a phone pressed on make one of the page. A phone's pictures come in two sizes, so it says how wide the one it saw was. */
+  scale(width?: number): number;
 }
 
 /** What the hub needs of a running browser: its tabs, the front one first, and a connection to one (over the browser's own DevTools pipe; no port). */
@@ -72,6 +78,7 @@ export function createScreencastHub(o: HubOptions): Hub {
   let loop: Promise<void> | null = null;
   let stopTimer: ReturnType<typeof setTimeout> | null = null;
   let generation = 0;
+  let screen: Screen | null = null;
   const log = o.log ?? (() => undefined);
 
   const push = (jpeg: Buffer): void => {
@@ -82,14 +89,27 @@ export function createScreencastHub(o: HubOptions): Hub {
 
   /** How long a tab may take to answer: no other look at the tabs starts before that. */
   const ANSWER_MS = 5000;
+  /** The line that was given a phone's size. */
+  let worn: Cdp | null = null;
+  /** The picture still being taken. Chrome puts the view back to the size it had when it began, so no size changes before it is done. */
+  let shot: Promise<void> = Promise.resolve();
+  /** Close the line to the tab, giving back a phone's size first. */
+  async function drop(): Promise<void> {
+    const c = conn;
+    conn = null;
+    if (!c) return;
+    await shot;
+    if (c === worn) await takeOffPhone(c).catch((e: unknown) => log(`screencast: ${e instanceof Error ? e.message : "failed"}`));
+    c.close();
+  }
   async function attach(b: HubBrowser, t: { id: string }): Promise<void> {
-    conn?.close();
+    await drop();
     const c = await b.attach(t.id);
     conn = c;
     target = t.id;
     c.on("Page.screencastFrame", (p) => {
       const data = p["data"];
-      if (typeof data === "string") push(Buffer.from(data, "base64"));
+      if (typeof data === "string" && conn === c) push(Buffer.from(data, "base64")); // a closed line's late frame is the old size
       c.send("Page.screencastFrameAck", { sessionId: p["sessionId"] }).catch(() => undefined);
     });
     const mine = followPage(c, (p) => {
@@ -99,18 +119,22 @@ export function createScreencastHub(o: HubOptions): Hub {
     }, log);
     await c.send("Page.enable", {}, ANSWER_MS);
     where = mine;
+    if (screen) {
+      worn = c;
+      await wearPhone(c, screen);
+    }
     void mine.read();
     await c.send("Page.startScreencast", {
       format: "jpeg",
       quality: o.quality ?? 60,
-      maxWidth: o.width ?? 1280,
-      maxHeight: o.height ?? 800,
+      maxWidth: screen ? screen.width * 2 : (o.width ?? 1280),
+      maxHeight: screen ? screen.height * 2 : (o.height ?? 800),
       everyNthFrame: 1,
     }, ANSWER_MS);
     // A page that is not changing sends no frame: give the viewer the picture as it is now. Nothing waits for it: of a page that is never drawn there is none, and the next look at the tabs comes after this.
-    c.send<{ data: string }>("Page.captureScreenshot", { format: "jpeg", quality: o.quality ?? 60 }).then(
-      (shot) => {
-        if (conn === c) push(Buffer.from(shot.data, "base64"));
+    shot = c.send<{ data: string }>("Page.captureScreenshot", { format: "jpeg", quality: o.quality ?? 60 }, ANSWER_MS).then(
+      (taken) => {
+        if (conn === c) push(Buffer.from(taken.data, "base64"));
       },
       () => undefined, // the next frame will do
     );
@@ -155,13 +179,20 @@ export function createScreencastHub(o: HubOptions): Hub {
     if (gen === generation) loop = null;
   }
 
+  /** Closing the line drops the phone size; the next one puts it on. The page is never loaded again for it: that could throw away what somebody had half typed. */
+  async function fit(): Promise<void> {
+    await drop();
+    target = null;
+    last = null;
+    if (watchers.size > 0) await look(false);
+  }
+
   const stop = (): void => {
     stopTimer = null;
     if (watchers.size > 0) return;
     generation += 1;
     loop = null;
-    conn?.close();
-    conn = null;
+    void drop();
     target = null;
     page = null;
     where = null;
@@ -200,6 +231,12 @@ export function createScreencastHub(o: HubOptions): Hub {
     viewers: () => watchers.size,
     lastFrameAt: () => lastAt,
     latest: () => last,
+    setScreen: (s) => {
+      if (JSON.stringify(s) === JSON.stringify(screen)) return looked;
+      screen = s;
+      return (looked = looked.then(fit));
+    },
+    scale: (width) => (screen && width ? width / screen.width : 1),
   };
 }
 
@@ -345,6 +382,8 @@ export interface ViewDeps {
 export function startViewServer(d: ViewDeps): ViewServer {
   const tokens = new Map<string, { exp: number; profileId: string; personId?: string }>();
   let viewers = 0;
+  /** The viewers on each page that told a phone's size. */
+  const phones = new WeakMap<Hub, Set<object>>();
   const byPerson = new Map<string, number>();
   const count = (key: string | null, d: number): void => {
     if (!key) return;
@@ -433,9 +472,13 @@ export function startViewServer(d: ViewDeps): ViewServer {
       (p) => ws.send(JSON.stringify({ t: "page", ...(view.takenOver() ? p : forWatcher(p)) })),
       (open) => ws.send(JSON.stringify({ t: "tabs", tabs: (view.takenOver() ? tabsAt : tabsForWatcher)(open) })),
     );
+    // a view that opens is wide until it says otherwise: a page last shown on a phone goes back when it is opened on a computer. Not while the phone that holds the controls is still here.
+    if (!view.takenOver() || !phones.get(view.hub)?.size) void view.hub.setScreen(null);
     let gone = false;
     ws.onClose(() => {
       gone = true;
+      const here = phones.get(view.hub);
+      if (here?.delete(ws) && here.size === 0) void view.hub.setScreen(null);
       stop();
       feed.close();
       viewers -= 1;
@@ -460,6 +503,9 @@ export function startViewServer(d: ViewDeps): ViewServer {
         url?: string;
         do?: string;
         id?: string;
+        width?: number;
+        height?: number;
+        w?: number;
       };
       try {
         m = JSON.parse(data);
@@ -479,8 +525,15 @@ export function startViewServer(d: ViewDeps): ViewServer {
         );
         return;
       }
+      if (m.t === "screen") {
+        const screen = screenOf(m);
+        if (!screen) return ws.send(JSON.stringify({ t: "refused", seq, reason: "That is not the size of a phone." }));
+        phones.set(view.hub, (phones.get(view.hub) ?? new Set()).add(ws));
+        void view.hub.setScreen(screen).then(() => ws.send(JSON.stringify({ t: "ack", seq })));
+        return;
+      }
       let req2: Record<string, unknown> | null = null;
-      if (m.t === "move" && Number.isInteger(m.x) && Number.isInteger(m.y)) req2 = { op: "move", x: m.x, y: m.y };
+      if (m.t === "move" && Number.isInteger(m.x) && Number.isInteger(m.y)) req2 = { op: "move", x: Math.round(m.x! / view.hub.scale(m.w)), y: Math.round(m.y! / view.hub.scale(m.w)) };
       else if ((m.t === "down" || m.t === "up") && Number.isInteger(m.n))
         req2 = { op: "button", n: m.n, down: m.t === "down" };
       else if (m.t === "key" && typeof m.name === "string" && m.name.length <= 32)

@@ -4,6 +4,7 @@ import type { Dyn } from "./dyn.ts";
 import { makeAsking } from "./asking.ts";
 import { esc as E } from "./esc.ts";
 import { ROLE_MEANS, removalLines, removalPlan, type Removal } from "./people-words.ts";
+import { topRole } from "./role-order.ts";
 
 interface Person { id: string; name: string; status: string; roles: string[]; title?: string }
 interface Role { id: string; name: string }
@@ -55,7 +56,7 @@ export function makePeople(c: Dyn) {
     const lic = can("members.invite") ? (await ask("settings.license"))?.state : null;
     // the server is the gate; this only says it before a link is made (LICENSING.md)
     unlicensed = lic === "none" || lic === "lapsed" || lic === "free";
-    if (people) PEOPLE.splice(0, PEOPLE.length, ...people.map((p) => [p.id, p.name, p.title ?? "", roleName(p.roles[0] ?? "")]));
+    if (people) PEOPLE.splice(0, PEOPLE.length, ...people.map((p) => [p.id, p.name, p.title ?? "", roleName(topRole(p.roles))]));
     read = true;
     redraw();
     // how many people have each role may have just changed

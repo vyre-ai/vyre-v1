@@ -1301,6 +1301,11 @@ export function createClient(transport: Transport) {
       links: {
         known: call("gate.links.known", 1),
       },
+      matter: {
+        free: call("gate.matter.free", 1),
+        settle: call("gate.matter.settle", 1),
+        take: call("gate.matter.take", 1),
+      },
       park: call("gate.park", 1),
       release: call("gate.release", 1),
       result: {
@@ -1867,6 +1872,7 @@ export function createClient(transport: Transport) {
         set_sync_state: call("mail.mailbox.set_sync_state", 1),
         update: call("mail.mailbox.update", 1),
       },
+      matter: call("mail.matter", 1),
       member_pause: call("mail.member_pause", 1),
       message: {
         erase: call("mail.message.erase", 1),
@@ -2642,6 +2648,7 @@ export function createClient(transport: Transport) {
       view: call("records.view", 1),
     },
     reports: {
+      fault: call("reports.fault", 1),
       get: call("reports.get", 1),
       health: call("reports.health", 1),
       list: call("reports.list", 1),
@@ -3343,6 +3350,7 @@ export function createClient(transport: Transport) {
       agent_settings: {
         set: call("threads.agent_settings.set", 1),
       },
+      answers_at: call("threads.answers_at", 1),
       archive: call("threads.archive", 1),
       assign_project: call("threads.assign_project", 1),
       close: call("threads.close", 1),

@@ -33,3 +33,23 @@ test("with a single idea, turning it off is one press away", () => {
   assert.doesNotMatch(only, /data-idea="all"(?! class="id-solo")/);
   assert.match(only, />Turn off<\/button>/);
 });
+
+test("at work it says what is read, and that no AI is used and nothing leaves", () => {
+  const work = ideasHtml({ available: true, work: true, on: false, ideas: [] }, { sure: true });
+  assert.match(work, /your own tasks and meetings here/);
+  assert.match(work, /No AI account is used and nothing leaves Vyre/);
+  assert.doesNotMatch(work, /search service/);
+});
+
+test("at work the first offer names no agent, since none reads anything there", () => {
+  const work = ideasHtml({ available: true, work: true, on: false, ideas: [] });
+  assert.match(work, /Vyre can tell you each day what needs you here\./);
+  assert.doesNotMatch(work, /agent/i);
+  assert.match(ideasHtml({ available: true, on: false, ideas: [] }), /Your agent can look ahead/);
+});
+
+test("a line at work is plain words: a title written as a link is not one", () => {
+  const html = ideasHtml({ available: true, work: true, on: true, ideas: [{ ideaId: "ida_w", text: "Late: <a href=x>pay</a>.", why: "From your tasks." }] });
+  assert.doesNotMatch(html, /<a /);
+  assert.match(html, /&lt;a href=x&gt;/);
+});

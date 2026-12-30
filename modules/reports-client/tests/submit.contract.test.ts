@@ -50,7 +50,8 @@ type Fn = (ctx: ReportsCtx, input: never) => Promise<unknown>;
 const run = (name: string, ctx: ReportsCtx, input: unknown): Promise<unknown> => {
   const fn = (handlers as unknown as Record<string, Fn>)[name];
   assert.ok(fn, `a handler for ${name}`);
-  return fn(ctx, input as never);
+  // reports.fault takes only the server itself
+  return fn(name === "reports.fault" ? ({ ...ctx, principal: { kind: "service", id: "svc_host" } } as ReportsCtx) : ctx, input as never);
 };
 
 const bundle: Bundle = {
@@ -69,7 +70,7 @@ function populated(): World {
   w.raw.run(
     "INSERT INTO reports_client_report (report_id, title, status, reporter, at, trace_ids, bundle_json, redactions, task_id, issue_number, sent_at, fixed_in) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     EXAMPLE_REPORT,
-    "Problem report from Omar",
+    "Feedback from Omar",
     "sent",
     "usr_omar",
     NOW,
@@ -87,7 +88,7 @@ function populated(): World {
 afterEach(() => configureReports(null));
 
 test("a real handler exists for exactly the capabilities the registry declares for reports-client", () => {
-  assert.equal(caps.length, 9);
+  assert.equal(caps.length, 10);
   assert.deepEqual(Object.keys(handlers).sort(), caps.map((c) => c.name).sort());
 });
 

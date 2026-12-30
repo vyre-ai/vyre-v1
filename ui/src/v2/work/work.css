@@ -146,5 +146,9 @@
 .v2-work .w-live{position:absolute;inset:0;background:var(--w-pg);outline:none}
 .v2-work .w-live-c{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none}
 .v2-work .w-live-n{position:absolute;left:50%;top:16px;transform:translateX(-50%);padding:6px 14px;border-radius:14px;background:var(--w-bar);box-shadow:0 0 0 .5px var(--w-glass-line),var(--w-glass-sh);font-size:13px;color:var(--ink2);z-index:4}
+.v2-work .w-live[data-ctl]{touch-action:none}
+.v2-work .w-live-keys{position:absolute;left:0;bottom:0;width:1px;height:1px;opacity:0;border:0;padding:0;font-size:16px}
+.v2-work .w-live-kb{display:none;position:absolute;right:12px;bottom:calc(env(safe-area-inset-bottom) + 92px);min-height:44px;padding:0 16px;border:0;border-radius:22px;background:var(--w-bar);box-shadow:0 0 0 .5px var(--w-glass-line),var(--w-glass-sh);color:var(--ink);font:inherit;font-size:14px;z-index:4}
+@media (pointer:coarse){.v2-work .w-live[data-ctl] .w-live-kb{display:block}}
 .v2-work .w-live:focus-visible{outline:2px solid var(--act);outline-offset:-2px}
 .v2-work .g-term[data-lost]{outline:none}

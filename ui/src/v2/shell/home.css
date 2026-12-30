@@ -142,6 +142,7 @@
 /* the windows end above the message box, also when it grows to more lines (beta 10) */
 .v2-shell .sg .sg-stage:not(:where(.v2-sf *)){padding-bottom:max(98px,calc(var(--x7-dock,0px) + 10px))}
 .v2-shell .sg.x7-inroom .sg-stage:not(:where(.v2-sf *)){padding-bottom:12px}
+.v2-shell .sg.x7-theirbox .sg-stage:not(:where(.v2-sf *)){padding-bottom:12px}
 
 /* In an agent's chat the fade under the head starts in the agent's colour: a fade in the plain page colour lay as a white strip over the top of the window. */
 .v2-shell .x7-roomv:has(.v2-room.tinted)::before{content:none}

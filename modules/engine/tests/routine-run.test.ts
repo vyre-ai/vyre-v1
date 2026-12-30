@@ -55,6 +55,7 @@ function world(answers: Record<string, (input: Record<string, unknown>, as?: str
 
 const base = {
   "gate.text.outside": () => ({ outside: [] }),
+  "host.hook.call.agents.routine_set_in": () => ({}),
   "agents.routines.list": () => ({ routines: [ROUTINE] }),
   "runs.get": () => ({
     run: { id: "run_w1", trigger: { messageId: "msg_lead1", threadId: "thr_intake", channelId: "chn_intake" } },

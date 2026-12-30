@@ -36,6 +36,7 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "mail.mailbox.set_privacy": Handler<"mail.mailbox.set_privacy", X>;
   "mail.mailbox.set_sync_state": Handler<"mail.mailbox.set_sync_state", X>;
   "mail.mailbox.update": Handler<"mail.mailbox.update", X>;
+  "mail.matter": Handler<"mail.matter", X>;
   "mail.member_pause": Handler<"mail.member_pause", X>;
   "mail.message.erase": Handler<"mail.message.erase", X>;
   "mail.message.get": Handler<"mail.message.get", X>;

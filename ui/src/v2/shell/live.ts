@@ -442,7 +442,7 @@ export const maps: LiveMaps = {
     "shell.members": { cap: "projects.members.list", input: (i) => ({ projectId: str(rec(i).projectId) }), out: (a) => list(rec(a).members).map(rec).filter((m) => m.kind === "agent").map((m) => str(m.principal)) },
     "shell.checklist": { cap: "home.checklist", input: () => ({}), out: (a) => ({ visible: rec(a).visible === true, items: list(rec(a).items).map(rec).map((i) => ({ key: str(i.key), title: str(i.title), done: i.done === true })) }) },
     "shell.catchup": { cap: "home.digest", out: catchupOf },
-    "shell.look": { cap: "agents.look.get", input: () => ({}), out: (a) => ({ available: rec(a).available === true, on: rec(a).on === true, hidden: rec(a).hidden === true, ideas: list(rec(a).ideas) }) },
+    "shell.look": { cap: "agents.look.get", input: () => ({}), out: (a) => ({ available: rec(a).available === true, work: rec(a).work === true, on: rec(a).on === true, hidden: rec(a).hidden === true, ideas: list(rec(a).ideas) }) },
     "shell.unread": { cap: "chat.recent", input: () => ({ filter: "unread" }), out: (a, _i, _also, call) => namedUnread(a, call) },
     "shell.task": { cap: "tasks.get", input: (i) => ({ taskId: str(rec(i).taskId) }), out: (a) => taskPlace(rec(rec(a).task)) },
     "shell.record": { cap: "projects.get", input: (i) => ({ projectId: str(rec(i).projectId) }), out: (a) => ({ name: str(rec(rec(a).project).title) }) },

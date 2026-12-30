@@ -53,6 +53,7 @@ import type { SiteFacts, SiteSource } from "../../../lib/key-target.ts";
 import { resolveKeyRef } from "../seams/key-ref.ts";
 import { HostError, fail } from "../routes/errors.ts";
 import type { CtxSeed, GateHook } from "../invoke.ts";
+import { createMatterHook } from "./matter-hook.ts";
 import { authorityWhens } from "./authority-whens.ts";
 import { shareAsks } from "./share-asks.ts";
 import { recordTypeOf } from "../../../lib/record-type.ts";
@@ -468,6 +469,7 @@ export function createGateHook(d: GateHookDeps): GateHook {
   /** inputs whose Gate `when` held (the Gate applied to them); see GateHook.whenApplied */
   const applied = new WeakSet<object>();
   return {
+    matter: createMatterHook(d),
     async giveBack(input) {
       const ids = input !== null && typeof input === "object" ? spentBy.get(input) : undefined;
       if (!ids) return;
@@ -819,6 +821,7 @@ export function createGateHook(d: GateHookDeps): GateHook {
       if (a.seed.closedFacts?.length) input["closedFacts"] = a.seed.closedFacts.slice(0, 5).map((x) => (x.length > 200 ? `${x.slice(0, 199)}\u2026` : x));
       // it carried a yes and is held all the same: what was read has changed, and the new card says so
       if (a.seed.laterYes !== undefined) input["changed"] = true;
+      if (a.seed.cardNote) input["note"] = a.seed.cardNote;
       if (a.seed.run) input["runId"] = a.seed.run;
       if (a.seed.thread) input["threadId"] = a.seed.thread;
       const page = await pageCard(d, a.cap.name, parked, a.seed);

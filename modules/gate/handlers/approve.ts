@@ -15,6 +15,7 @@ import { pinFiles } from "../../../lib/pinned-files.ts";
 import type { Pin } from "../../../lib/pinned-files.ts";
 import { pinWords } from "../../../lib/pinned-words.ts";
 import type { Words } from "../../../lib/pinned-words.ts";
+import { matterLine } from "./matter.ts";
 import { rewriteHeld } from "../stands-mail.ts";
 import { registry } from "../../../generated/registry.ts";
 
@@ -246,7 +247,7 @@ export async function sameAsRead(ctx: GateCtx, h: Hold): Promise<{ files: Pin[];
   const note = unread ? UNCHECKED : why;
   if (!rewritten) {
     const got = (await ctx.call?.("tasks.get", { taskId: h.taskId })) as { task?: { blocks?: Array<{ type: string; v: number; data: unknown }> } } | null;
-    await ctx.call?.("tasks.held_revise", { taskId: h.taskId, blocks: withAbout(got?.task?.blocks ?? [], now.about, note), payloadHash: h.payloadHash });
+    await ctx.call?.("tasks.held_revise", { taskId: h.taskId, blocks: withAbout(got?.task?.blocks ?? [], now.about, [await matterLine(ctx, h), note].filter((x) => x !== "").join("\n")), payloadHash: h.payloadHash });
   }
   // an unread look keeps the old mark, so that once it can be read it is compared with what the card showed
   ctx.db.run("UPDATE gate_holds SET stands = ?, error = ?, edited = CASE WHEN ? THEN edited ELSE 1 END WHERE id = ? AND state = 'held'", unread ? (h.stands ?? null) : mark, note, unread ? 1 : 0, h.id);

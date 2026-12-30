@@ -30,6 +30,7 @@ type In = {
   agentId?: string;
   state?: "open" | "done" | "all";
   withLine?: boolean;
+  withSaid?: boolean;
   tzOffsetMin?: number;
   cursor?: string;
   limit?: number;
@@ -137,7 +138,8 @@ type Out = {
     "projectId": "prj_a1b2c3",
     "state": "open",
     "tzOffsetMin": 1,
-    "withLine": true
+    "withLine": true,
+    "withSaid": true
   },
   "output": {
     "main": "thr_a1b2c3",

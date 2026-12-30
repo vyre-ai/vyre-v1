@@ -2142,7 +2142,10 @@ export function roleView(
   assignableToAgents: boolean;
   permissions: string[];
   holders: number;
+  /** How many of the holders are agents, so a page can say people and agents apart. */
+  agents: number;
 } {
+  const held = store.holdersOf(r.id);
   return {
     id: r.id,
     name: r.name,
@@ -2150,7 +2153,8 @@ export function roleView(
     clearance: r.clearance,
     assignableToAgents: r.assignableToAgents,
     permissions: r.permissions,
-    holders: store.holdersOf(r.id).length,
+    holders: held.length,
+    agents: held.filter((h) => h.kind === "agent").length,
   };
 }
 

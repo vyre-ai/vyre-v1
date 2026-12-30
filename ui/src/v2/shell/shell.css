@@ -933,6 +933,7 @@
 /* the windows end above the message box, also when it grows to more lines (beta 10) */
 .v2-shell .sg .sg-stage:not(:where(.v2-sf *)){padding-bottom:max(98px,calc(var(--x7-dock,0px) + 10px))}
 .v2-shell .sg.x7-inroom .sg-stage:not(:where(.v2-sf *)){padding-bottom:12px}
+.v2-shell .sg.x7-theirbox .sg-stage:not(:where(.v2-sf *)){padding-bottom:12px}
 /* The top of a chat: after the logo, the agent and the topic as a path, with nothing drawn around them. */
 .v2-shell .x7-path{display:flex;align-items:center;gap:4px;min-width:0;max-width:100%;pointer-events:auto;font-size:14px;white-space:nowrap}
 .v2-shell .x7-path .x7-sep{display:grid;place-items:center;flex:none;width:20px;height:32px;padding:0;border-radius:8px;color:var(--ink3)}

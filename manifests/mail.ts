@@ -430,6 +430,13 @@ const manifest = defineManifest({
       risk: "high",
       errors: ["permission.on_hold"],
     }),
+    // ---- one matter, one agent
+    read("mail.matter", "System: who an email would really go to, and under which subjects, so its matter can be taken. Only the server may call it", {
+      in: { send: t.json() },
+      out: { to: t.arr(t.str()), subjects: t.arr(t.str()), sendAt: t.opt(t.ts()) },
+      perm: null,
+      level: "view",
+    }),
     // ---- mailboxes
     read(
       "mail.mailbox.list",

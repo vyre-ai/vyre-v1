@@ -41,6 +41,15 @@ test("an answer with nothing in it, and a chat that is not there, are said so", 
   await assert.rejects(sessionsProposeProject(h.ctx, { conversationId: "isc_nobody" }), (e) => codeOf(e) === "validation.not_found");
 });
 
+test("a missing license is said as that, not as a broken AI account", async () => {
+  const h = harness();
+  const conversationId = await bring(h);
+  ai(h, () => {
+    throw Object.assign(new Error("No agent works without a license code."), { code: "permission.license_required" });
+  });
+  await assert.rejects(sessionsProposeProject(h.ctx, { conversationId }), (e) => codeOf(e) === "permission.license_required");
+});
+
 test("a list from a page is cut to its limits", () => {
   const p = shaped({ name: "x".repeat(200), goals: Array.from({ length: 30 }, (_, i) => ({ title: `Goal ${i}` })), tasks: Array.from({ length: 30 }, (_, i) => `Task ${i}`) }, "Old chat");
   assert.deepEqual([p.name.length, p.goals.length, p.tasks.length], [80, 8, 12]);

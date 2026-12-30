@@ -5,6 +5,7 @@ import type { Handlers } from './handlers.ts';
 
 /** Served while the module is a stub and no example answer is wanted: every capability fails with a typed error carrying the trace id. */
 export const handlers: Handlers<HandlerCtx> = {
+  "reports.fault": async (ctx) => { throw new VyreErr(notImplemented("reports.fault", ctx.trace)); },
   "reports.get": async (ctx) => { throw new VyreErr(notImplemented("reports.get", ctx.trace)); },
   "reports.health": async (ctx) => { throw new VyreErr(notImplemented("reports.health", ctx.trace)); },
   "reports.list": async (ctx) => { throw new VyreErr(notImplemented("reports.list", ctx.trace)); },

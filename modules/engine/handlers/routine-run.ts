@@ -16,6 +16,7 @@ import { safeReason } from "../../../lib/engine-said.ts";
 import { inQuotes, startOf } from "../../../lib/in-quotes.ts";
 import { cutHidden } from "../../../lib/visible-text.ts";
 import { quote } from "../../../agent/src/transcript/rollover.ts";
+import { alarmHome } from "./alarm-chat.ts";
 
 type Obj = Record<string, unknown>;
 export interface RoutineRunEvent {
@@ -72,6 +73,7 @@ async function chatOf(
   host: RoutineHost,
   r: { routineId: string; agentId: string; title: string; channelId?: string },
   owner: string,
+  why?: string,
 ): Promise<string> {
   if (r.channelId)
     return (
@@ -101,6 +103,7 @@ async function chatOf(
     r.routineId,
     made.thread.threadId,
   );
+  if (why !== undefined) await host.call("chat.rule_line", { threadId: made.thread.threadId, body: why });
   return made.thread.threadId;
 }
 
@@ -181,7 +184,8 @@ export async function onRoutineRun(
     threadId = trig.threadId;
     note = watcherNote(r, trig);
   } else {
-    threadId = await chatOf(ctx, host, r, p.ownerId);
+    const home = r.channelId === undefined ? await alarmHome(host, r, p.ownerId) : {};
+    threadId = home.threadId ?? (await chatOf(ctx, host, r, p.ownerId, home.why));
     note = (str(p.requestedBy).startsWith("alarm:") ? await alarmLine(host, p.runId, p.ownerId) : "") + routineNote(r);
   }
   // an alarm saved or changed from a chat that had read outside words is those words: its chat says so before the agent wakes, as if the message had come in. No mark, no wake: this throws and the event is read again
@@ -236,6 +240,35 @@ export function carryRoutineRun(ctx: Pick<EngineCtx, "db">, threadId: string, tu
     threadId,
     turnId,
   );
+}
+
+/**
+ * The turn a run woke asked a question and was answered: the answer comes in as a message and another turn takes it up, so the run goes with that turn. Called when a turn starts, and again when it
+ * waits or ends, because the card's mark on the message may not be there yet at the start. A plan sent back with a note carries no mark and is not followed.
+ */
+export async function carryRoutineAnswer(
+  ctx: Pick<EngineCtx, "db">,
+  host: RoutineHost,
+  threadId: string,
+  qseq: number,
+): Promise<void> {
+  ctx.db.run(TURNS);
+  const links = ctx.db.all("SELECT owner, qseq FROM engine_routine_turns WHERE thread_id = ? AND state = 'queued'", threadId) as Obj[];
+  if (links.length === 0 || links.some((l) => Number(l["qseq"]) === qseq)) return;
+  const row = ctx.db.all("SELECT message_id, agent_id FROM engine_thread_queue WHERE thread_id = ? AND qseq = ?", threadId, qseq)[0] as Obj | undefined;
+  const messageId = str(row?.["message_id"]);
+  const agentId = str(row?.["agent_id"]);
+  if (!messageId) return;
+  const got = (await host.call("chat.message.get", { threadId, messageId }, str(links[0]!["owner"]))) as {
+    message?: { blocks?: Array<{ type?: string; data?: { blockId?: string } }> };
+  };
+  // only the server writes this mark (chat post.ts SERVER_ONLY): a person's own words can not claim to answer a card
+  const blockId = got.message?.blocks?.find((b) => b.type === "card_answer")?.data?.blockId;
+  if (!blockId) return;
+  const wait = ctx.db.all("SELECT turn_id FROM engine_waits WHERE task_id = ? AND thread_id = ? AND agent_id = ?", blockId, threadId, agentId)[0] as Obj | undefined;
+  const parked = wait ? recordedQseq(ctx, str(wait["turn_id"])) : undefined;
+  if (parked === undefined) return;
+  ctx.db.run("UPDATE engine_routine_turns SET qseq = ? WHERE thread_id = ? AND agent_id = ? AND qseq = ? AND state = 'queued'", qseq, threadId, agentId, parked);
 }
 
 /** The status a run ends with, from how its turn ended. */

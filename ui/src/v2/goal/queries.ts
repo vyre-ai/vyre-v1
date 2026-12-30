@@ -270,11 +270,13 @@ export interface Activity {
 }
 export type Earlier = Pick<Activity, "rows" | "more">;
 
-/** A project asked for its goal. Without one, `none` says what the reader may know: "yes" there is none, "hidden" there is one they may not open, "unknown" the server does not tell them. */
+/** A project asked for its goal. Without one, `none` says what the reader may know: "yes" there is none, "ended" the ones there were are over and another may be added, "hidden" there is one they may not open, "unknown" the server does not tell them. */
 export interface OfProject {
   name: string;
   goal?: string;
-  none?: "yes" | "hidden" | "unknown";
+  none?: "yes" | "ended" | "hidden" | "unknown";
+  /** with "ended": the latest goal that is over, so its page stays reachable */
+  last?: { id: string; title: string };
 }
 
 export interface Queries {
@@ -291,6 +293,7 @@ export interface Queries {
 export interface Actions {
   /** Done, continue ("resolved") or Can't do this ("cannot") on a stuck goal's question */
   "goal.answer": { in: { id: string; task: string; key: "resolved" | "cannot"; note?: string }; out: { ok: true } };
+  "goal.add": { in: { projectId: string; title: string; days: number; now: number }; out: { ok: true } };
   "goal.pause": { in: { id: string }; out: { ok: true } };
   "goal.resume": { in: { id: string }; out: { ok: true } };
   /** the person takes a piece, or hands it back to an agent */

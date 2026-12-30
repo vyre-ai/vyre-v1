@@ -14,6 +14,7 @@ export const SYNC_EVENTS = [
   "record.updated",
   "record.removed",
   "record.restored",
+  "record.rebased",
   "sync.row",
   "sync.row_rescan",
 ] as const;

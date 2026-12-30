@@ -2,6 +2,7 @@
 // rows hold names, kinds and field keys; sealed values live in vault_secret and are opened only in handlers/crypto.ts.
 import { agentStanding } from "../../lib/agent-asker.ts";
 import { readFileSync } from "node:fs";
+import { seesUse } from "./last-used.ts";
 import { exactHost } from "../../sandbox/src/egress-secrets.ts";
 import { fileURLToPath } from "node:url";
 import { fail } from "../../host/src/routes/errors.ts";
@@ -42,6 +43,8 @@ export interface VaultCtx {
     action: { perm: string | null; level: Level },
     resource: { type: string; id: string | null; parent?: string },
   ): { effect: "allow" | "deny" | "hold"; reason: string; decisionId: string };
+  /** Is this principal in the group or role now (the host Ctx). Without it nobody counts as an admin. */
+  inSeat?(seat: { kind: "group" | "role"; id: string }, id: string): boolean;
   log: {
     info(msg: string, attrs?: Record<string, unknown>): void;
     warn(msg: string, attrs?: Record<string, unknown>): void;
@@ -381,7 +384,8 @@ export function metaOut(ctx: VaultCtx, r: Row): Json {
   if (only !== undefined) out["onlyFor"] = only;
   if (numOrNull(r, "rotateEveryDays") !== null) out["rotateEveryDays"] = num(r, "rotateEveryDays");
   if (numOrNull(x, "lastRotatedAt") !== null) out["lastRotatedAt"] = num(x, "lastRotatedAt");
-  if (numOrNull(r, "lastUsedAt") !== null) out["lastUsedAt"] = num(r, "lastUsedAt");
+  // left out when the caller may not know; null when they may and it was never used
+  if (seesUse(ctx, r)) out["lastUsedAt"] = numOrNull(r, "lastUsedAt");
   return out;
 }
 

@@ -32,6 +32,7 @@
     "mail.mailbox.set_privacy@1": "ccb2e12cfc6cedba2549c4acd95c9cd06907eb881fe1394f8c03598512164b01",
     "mail.mailbox.set_sync_state@1": "c8c76a47fbd464fb6809de10cc7b72a1b79759c35f68b0e63bb2dc604102655b",
     "mail.mailbox.update@1": "6e95d979f9b8c6e6ad376d3b63b9b7a1cea0ec081a325980b0f0cd9fa2c378ea",
+    "mail.matter@1": "b7b92a69cd6d6479573c2604475dbc8886184f889a1ea47c084c8036d1d1a78c",
     "mail.member_pause@1": "6459aae38c6be2546c7c071cf4f2868d3c57165ec94caec4c17bf790b7da8f24",
     "mail.message.erase@1": "b8ccc50ceeffb360634e9c4f023365d32398a62dcd14b4c12d6a67e88c0f7a1d",
     "mail.message.get@1": "c7b252e761517dba44ba14a60c697a4937ad0706f1cf0a68f9704f74de52d164",

@@ -227,8 +227,8 @@ export default defineManifest({
       },
     ),
     read("schema.types.get", "Read one record type with every field", {
-      in: { type: id.recordType },
-      out: { type: typeDetail },
+      in: { type: id.recordType, remadeSince: t.opt(t.int({ minimum: 0 })) },
+      out: { type: typeDetail, remade: t.opt(t.arr(t.obj({ field: t.str(), at: t.int({ minimum: 0 }) }))) },
       on: ["record_type", "/type"],
       tool: "records",
       label: "check",

@@ -7,8 +7,8 @@ import { TextField } from "../../../../../../ui/src/TextField/index.tsx";
 import { useMenu } from "../../../../../../ui/src/Menu/index.tsx";
 import type { MenuEntry } from "../../../../../../ui/src/Menu/index.tsx";
 import { Glyph } from "../sidebar/parts.tsx";
-import { DEADLINES, MAX_TITLE, canCreateGoal, defaultLead, goalError, goalInput } from "./new-goal.ts";
-import type { GoalCreateIn } from "./new-goal.ts";
+import { DEADLINES, MAX_TITLE, canCreateGoal, defaultLead, goalError, goalInput } from "../../../../../../ui/src/v2/goal/new-goal.ts";
+import type { GoalCreateIn } from "../../../../../../ui/src/v2/goal/new-goal.ts";
 
 export interface NewGoalSheetProps {
   agents: readonly { agentId: string; name: string }[];

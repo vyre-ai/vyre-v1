@@ -23,8 +23,9 @@ import { answeredMessages, noteAnswered } from "../answered-message.ts";
 import { one } from "../context.ts";
 import { fileBase, stepClass, stepWords, testCounts } from "../../../lib/plain-words.ts";
 import { turnStep, type TurnStep } from "../../../lib/turn-steps.ts";
+import { stepsFor } from "./extra/turn-steps.ts";
 import type { SoFar, Thought } from "../live-coalesce.ts";
-import { engineToolBringsIn } from "../../../lib/outside.ts";
+import { engineToolBringsIn, NATIVE_OUTSIDE, NATIVE_SHELLS } from "../../../lib/outside.ts";
 import { handleOf } from "../../../lib/person-handle.ts";
 import { linksIn } from "../../../lib/grants.ts";
 import { redact } from "../../../agent/src/transcript/sanitize.ts";
@@ -431,10 +432,6 @@ export const scrub = (text: string): string => redact(text.slice(0, 600)).text.s
 /** A message carries at most this many blocks (modules/chat/projections.ts MAX_BLOCKS); the bridge keeps to it so a long turn's reply is never refused. */
 const MAX_POST_BLOCKS = 20;
 const STEP_BLOCKS: ReadonlySet<string> = new Set(["tool_call", "tool_result"]);
-/** The web tools a model runs at its vendor, on an API key too. */
-const NATIVE_OUTSIDE: ReadonlySet<string> = new Set(["WebSearch", "WebFetch", "web_search", "web_fetch"]);
-/** The engines' own shells: Claude Code's and Codex's. They are judged by whether they can reach the internet, not by the safe list. */
-const NATIVE_SHELLS: ReadonlySet<string> = new Set(["Bash", "command"]);
 
 /**
  * The blocks of one reply, fitted under the limit without losing anything a person reads. Tool steps (a call and its result) are bookkeeping: past the limit they fold into one "tool_steps" block that
@@ -809,6 +806,8 @@ export function createBridge(o: BridgeOptions): Bridge {
           state: "failed",
           turnId: e.turnId,
           code: e.code,
+          // the next step the card says when none of its buttons does it
+          step: stepsFor(e.code)[0]!.label,
           // a try made from an earlier one says which, so the chat keeps one card for one message
           ...(retryOf(e.turnId) ? { retryOf: retryOf(e.turnId) } : {}),
           ...(why ? { why } : {}),
@@ -1616,6 +1615,16 @@ export function createBridge(o: BridgeOptions): Bridge {
         () => ({}),
       );
       if (isOwnChat(above.thread, authorId)) helperOf.set(threadId, got.thread.parentThreadId);
+    }
+    // and what waits in a thread started with New thread, beside their one chat with that agent
+    const only = got.thread.agents.length === 1 ? got.thread.agents[0] : undefined;
+    if (got.thread.kind === "chat" && only && isOwnChat(got.thread, authorId)) {
+      // no list, or no one chat: the card then stays in the thread
+      const beside: { main?: string } = await read("threads.list_with_state", { agentId: only.agentId, limit: 1, withLine: false }).then(
+        (r) => r as { main?: string },
+        () => ({}),
+      );
+      if (beside.main && beside.main !== threadId) helperOf.set(threadId, beside.main);
     }
     if (got.thread.agents.length === 0) return false; // nobody to run; the thread opens on the first message after an agent joins
     // the same thread recovery and control calls build (thread-open.ts): the agent's own model when the chat pins none, its name, settings, outside flag, the task lead, personal

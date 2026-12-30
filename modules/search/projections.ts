@@ -77,6 +77,8 @@ export interface SearchCtx {
     resource: { type: string; id: string | null },
   ): { effect: "allow" | "deny" | "hold" };
   log: { warn(msg: string, attrs?: Record<string, unknown>): void };
+  /** part of a goal of a project the asker may not open (host/src/daemon/goal-guard.ts) */
+  goalShut?(id: string): boolean;
 }
 
 export function raise(

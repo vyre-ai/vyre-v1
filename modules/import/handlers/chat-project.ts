@@ -110,7 +110,7 @@ export async function sessionsProposeProject(ctx: ImportCtx, input: In): Promise
     const out = await call<{ text?: string }>(ctx, "engine.complete", { ...who, system: SYSTEM, chats: [], prompt: `Chat: ${line(titleOf(row), 200)}\n\n${text}` });
     answer = out.text ?? "";
   } catch (e) {
-    if (aiPaused(e)) throw e;
+    if (aiPaused(e) || codeOf(e) === "permission.license_required") throw e;
     raise(ctx, "provider.unavailable", "Your AI account could not read this chat just now. Try again.", { cause: codeOf(e) });
   }
   const raw = answered(answer);

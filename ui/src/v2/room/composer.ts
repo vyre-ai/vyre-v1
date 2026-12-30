@@ -1,4 +1,5 @@
 // The message box: the words on top, one row of tools under them. One box for a private chat, a group, a project and a side thread (../composer.css).
+import { pressIn } from "../../../../lib/words/next-step.ts";
 import { boxAnswer, waiting } from "./box-answer.ts";
 import { COLOURS, recipe } from "../faces/shapes.ts";
 import { chipOf, sizeWords } from "../file-chips.ts";
@@ -140,6 +141,20 @@ function box(s: RoomState): VNode | null {
   );
 }
 
+/** The one line over the box: why something did not happen, and the press that helps with it. */
+function noticeView(s: RoomState, said: string): VNode {
+  const again = s.sendFailed && said === s.failedNotice;
+  // one button: a failed send keeps Try again, else the server's next step when a press can do it
+  const press = again ? undefined : pressIn(said);
+  return h(
+    "div",
+    { cls: "rm-notice", attrs: { role: "status" } },
+    press?.text ?? said,
+    again ? h("button", { cls: "undo", act: "send", attrs: { type: "button" } }, "Try again") : null,
+    press ? h("button", { cls: "undo", act: "next-press", data: { go: press.kind }, attrs: { type: "button" } }, press.label) : null,
+  );
+}
+
 export function composerView(s: RoomState): VNode {
   const thread = s.view?.thread.id ?? "";
   const asks = waiting(s);
@@ -148,7 +163,7 @@ export function composerView(s: RoomState): VNode {
   return h(
     "footer",
     { cls: "rm-foot", data: { name: String(s.compName) } },
-    s.notice ? h("div", { cls: "rm-notice", attrs: { role: "status" } }, s.notice, s.sendFailed && s.notice === s.failedNotice ? h("button", { cls: "undo", act: "send", attrs: { type: "button" } }, "Try again") : null) : null,
+    s.notice ? noticeView(s, s.notice) : null,
     pausedView(s),
     draftView(s, s.own ?? ""),
     asks.length || links.length ? h("div", { cls: "rm-asks" }, links, askCards(boxed ? { ...s, boxed } : s, asks)) : null,

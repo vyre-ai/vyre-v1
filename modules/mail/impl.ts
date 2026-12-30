@@ -17,6 +17,7 @@ import {
   send,
   sendAs,
   sendPreview,
+  matter,
   syncNow,
 } from "./handlers/index.ts";
 import { messageHeld } from "./handlers/purge.ts";
@@ -54,6 +55,7 @@ export const handlers: Record<string, Handler> = {
   "mail.send_as": (ctx, input) => sendAs(ctx, input),
   "mail.send_cancel": (ctx, input) => sendCancel(ctx, input),
   "mail.send_preview": (ctx, input) => sendPreview(ctx, input),
+  "mail.matter": (ctx, input) => matter(ctx, input),
   "mail.unsubscribe": (ctx, input) => unsubscribe(ctx, input as { token?: unknown }),
   "mail.message.erase": (ctx, input) => messageErase(ctx, input),
   // the Space's own mail server (SMTP): saved, tested, and used by mail.send when the sending provider is smtp

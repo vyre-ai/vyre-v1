@@ -154,6 +154,8 @@ export interface GoalsCtx {
   now(): number;
   db: Db;
   emit(name: string, subject: string, payload: unknown, opts?: { idempotencyKey?: string }): { id: string } | unknown;
+  /** each of these people may do this, on their own grants */
+  mayAll?(people: string[], action: { perm: string | null; level: "view" | "use" | "manage" }, resource: { type: string; id: string }): boolean;
   call?(cap: string, input: unknown, opts?: { idempotencyKey?: string }): Promise<unknown>;
   authorize?(
     action: { perm: string | null; level: string },
@@ -483,8 +485,22 @@ export const isHelper = (ctx: Pick<GoalsCtx, "principal" | "actingFor">, g: Goal
 export const isAdmin = (ctx: GoalsCtx): boolean =>
   ctx.authorize?.({ perm: "policy.manage", level: "manage" }, { type: "space", id: ctx.space }).effect === "allow";
 
+/** A goal's own agent at work in one of the goal's chats: its timed check-ins, whoever it was started for. */
+const ownJob = (ctx: GoalsCtx, g: Goal): boolean => ctx.principal.kind === "agent" && ctx.thread !== undefined && goalOfThread(ctx.db, ctx.thread) === g.id;
+const inProject = (ctx: GoalsCtx, person: string, level: "view" | "manage", id: string): boolean => ctx.mayAll?.([person], { perm: null, level }, { type: "project", id }) === true;
+/** A goal of a project is not there for whoever may not open the project, its owner too. */
+function shutOut(ctx: GoalsCtx, g: Goal): boolean {
+  const person = me(ctx);
+  if (!g.projectId || !ctx.mayAll || !person.startsWith("usr_") || isSystem(ctx) || ownJob(ctx, g)) return false;
+  return !inProject(ctx, person, "view", g.projectId);
+}
+/** The owner can no longer change the project, and the person asking can: they steer the goal in the owner's place. */
+export const stewards = (ctx: GoalsCtx, g: Goal): boolean =>
+  ctx.principal.kind === "person" && !!g.projectId && !!ctx.mayAll && !inProject(ctx, g.owner, "manage", g.projectId) && inProject(ctx, ctx.principal.id, "manage", g.projectId);
+
 /** Who sees a goal: its owner (and agents acting for them), the lead, helpers, people who can see its project, Space admins and the server. A project closed to Space admins ("Only me") closes its goals to them too. */
 export function canSee(ctx: GoalsCtx, g: Goal): boolean {
+  if (shutOut(ctx, g)) return false;
   if (isSystem(ctx) || ctx.principal.id === g.owner || me(ctx) === g.owner) return true;
   // The goal's lead or a helper agent is the agent's own job, but it speaks for whoever is asking it: a person who may not see the goal does not see it through the agent (every call is the intersection of the
   // agent's access and the asker's). An agent acting for the owner or a helper person, or for nobody, sees it.
@@ -520,7 +536,7 @@ export const rememberAsked = (ctx: object, asked: AskedBy | undefined): void => 
  */
 export async function mustControl(ctx: GoalsCtx, g: Goal): Promise<AskedBy | undefined> {
   askedTurn.delete(ctx);
-  if (isOwner(ctx, g) || isSystem(ctx) || isAdmin(ctx) || ownerReleased(ctx, g.owner)) return undefined;
+  if (isOwner(ctx, g) || isSystem(ctx) || isAdmin(ctx) || stewards(ctx, g) || ownerReleased(ctx, g.owner)) return undefined;
   const asked = await ownerAsked(ctx, g.owner);
   if (asked) {
     askedTurn.set(ctx, asked);

@@ -72,7 +72,7 @@ test(
       assert.ok(guide);
       assert.match(
         fs.readFileSync(guide, "utf8"),
-        /# Compact instructions\n\nAlways keep, [^\n]+\n\nWhen this conversation is compacted or summarised, keep this, as the person asked: the lease dates\n$/,
+        /# Compact instructions\n\nAlways keep, [^\n]+\n\nWhen this conversation is compacted or summarised, keep this, as the person asked: the lease dates\n<!-- End of Vyre's guide [0-9a-f]+\. Lines written outside it are kept\. -->\n$/,
         "the engine's own automatic compaction keeps them too",
       );
 

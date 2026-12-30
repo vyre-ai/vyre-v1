@@ -23,7 +23,7 @@ export interface AccountOpts {
   /** Light, dark or auto (as the computer is): the one that is marked. */
   look?: LookSign | undefined;
 }
-/** The account menu: Spaces with a plus, the places, then one line for the look, then Settings, Away, Report a problem, and Sign out a little apart. Every line says what it is, and no sign is drawn twice. */
+/** The account menu: Spaces with a plus, the places, then one line for the look, then Settings, Away, Feedback, and Sign out a little apart. Every line says what it is, and no sign is drawn twice. */
 export function accountHtml(o: AccountOpts): string {
   const row = (act: string, attrs: string, icon: string, label: string, end = "", role = "menuitem"): string => `<button data-act="${act}" ${attrs} role="${role}">${ic(icon)}${esc(label)}${end}</button>`;
   const spaces = o.spaces
@@ -36,7 +36,7 @@ export function accountHtml(o: AccountOpts): string {
     `<div class="x7-ml"><span>Spaces</span><button class="ib" data-act="space-add" aria-label="New space" title="New space">${ic("plus")}</button></div>${spaces}` +
     `<i class="sep"></i>${row("open-tool", 'data-k="team"', "person", "Team")}${row("open-tool", 'data-k="computers"', "monitor", "Compute Manager")}${row("open-tool", 'data-k="ai"', "gauge", "AI accounts")}${row("open-tool", 'data-k="skills"', "plug", "Skills & Connectors")}${row("add-phone", "", "phone", "Add your iPhone")}` +
     `<i class="sep"></i><div class="x7-look" role="group" aria-label="Colours">${ic("half")}<b>Look</b>${looks}</div>` +
-    `${row("open-tool", 'data-k="settings"', "gear", "Settings")}${row("away-toggle", `class="x7-awayb${o.away ? " on" : ""}" aria-checked="${o.away}"`, "cup", "Away", since, "menuitemcheckbox")}${row("report", "", "flag", "Report a problem")}` +
+    `${row("open-tool", 'data-k="settings"', "gear", "Settings")}${row("away-toggle", `class="x7-awayb${o.away ? " on" : ""}" aria-checked="${o.away}"`, "cup", "Away", since, "menuitemcheckbox")}${row("report", "", "flag", "Feedback")}` +
     `<i class="sep"></i>${row("signout", "", "signout", "Sign out")}</div>`
   );
 }

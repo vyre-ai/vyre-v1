@@ -4,7 +4,7 @@ Lane L2. Kind module. Version 0.1.0.
 
 Requires: engine, hooks, mcp, members.
 
-## Capabilities (143)
+## Capabilities (144)
 
 - [channels.agent_watch.set](../capabilities/channels.agent_watch.set.md): Let an agent act unmentioned in a channel ("watches this channel"); every such act is logged like a routine
 - [channels.agents.add](../capabilities/channels.agents.add.md): Invite an agent into a channel; agents listen by default
@@ -110,6 +110,7 @@ Requires: engine, hooks, mcp, members.
 - [threads.agent.configure](../capabilities/threads.agent.configure.md): Pick the model, provider, effort or account an agent answers with, for this chat or as the agent default; null clears a field
 - [threads.agent.create](../capabilities/threads.agent.create.md): Make an agent for this chat or channel and add it as listening in one step: a name, a one-line brief (use me for) and a model. It belongs to the chat: it is not on the Agents page, and it is removed with the chat or when it is removed from it
 - [threads.agent_settings.set](../capabilities/threads.agent_settings.set.md): How and when one agent answers in one chat: mode lead (all), listen (when tagged) or quiet (only when poked); when always, topics or hours; topics, hours, style (short or full). A tag or poke still reaches one not quiet
+- [threads.answers_at](../capabilities/threads.answers_at.md): Where an alarm set in this chat would answer now: the chat by name and whether others read it, or that it goes to a new chat. A chat the answer can not go to is not named
 - [threads.archive](../capabilities/threads.archive.md): Archive a chat for me only: it leaves my list until someone @mentions me
 - [threads.assign_project](../capabilities/threads.assign_project.md): System: put old chats under their projects from what the other modules say. The first of the seven ways a chat reached a project wins; a chat that already has another project keeps it and the clash is returned. undo takes the project off again; dryRun counts and writes nothing
 - [threads.close](../capabilities/threads.close.md): Mark a thread done

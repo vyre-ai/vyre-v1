@@ -121,6 +121,8 @@ export interface Threads {
   /** The one thread that needs the person, when exactly one does: the project opens straight into it. */
   straightTo?: string;
   /** There is no such project here. */
+  /** the project that has no goal yet and that you may give one */
+  addGoal?: string;
   missing?: true;
   /** These are one agent's threads: its code, and your one chat with it. */
   agent?: string;

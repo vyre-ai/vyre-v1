@@ -136,6 +136,8 @@ export interface Surface {
   /** Given by a surface that keeps files: the composer's plus adds straight into it. Called inside the person's press; false when nothing can be added where they are. */
   addFiles?(): boolean;
   hint?(): string;
+  /** Given by a surface that is showing a box of its own for new words: the composer under the windows is put away meanwhile. */
+  hasBox?(): boolean;
   /** Given by a chat: begin a sentence in its box for the person to finish, words already there stay ("goal", see begin.ts). */
   begin?(way: string): void;
   /** Given by a surface whose title the host draws: open the rename panel under it. */

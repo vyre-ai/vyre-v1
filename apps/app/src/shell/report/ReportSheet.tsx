@@ -66,17 +66,19 @@ export function ReportSheet({ controller, online = true, autoFocus = true }: Rep
         onClose={() => controller.close()}
         actions={[{ label: "Done", primary: true, testID: "report-done", onPress: () => controller.close() }]}
       >
-        <Text style={styles.sub}>
-          {s.status === "queued"
-            ? `${s.waiting} ${s.waiting === 1 ? "change" : "changes"} waiting. The report keeps the trace ids it has now.`
-            : "You will get a reply in your Inbox when it is fixed."}
-        </Text>
+        {s.status === "queued" ? (
+          <Text style={styles.sub}>
+            {`${s.waiting} ${s.waiting === 1 ? "change" : "changes"} waiting. The report keeps the trace ids it has now.`}
+          </Text>
+        ) : controller.afterSend() ? (
+          <Text style={styles.sub}>{controller.afterSend()}</Text>
+        ) : null}
       </Dialog>
     );
   }
   return (
     <Dialog
-      title="Report a problem"
+      title="Feedback"
       testID="report-sheet"
       veilTestID="report-veil"
       onClose={() => controller.close()}
@@ -157,6 +159,9 @@ export function ReportSheet({ controller, online = true, autoFocus = true }: Rep
           <Text style={styles.shareText}>Also send to the Vyre team</Text>
         </Pressable>
       ) : null}
+      <Text testID="report-goes-to" style={styles.sub}>
+        {controller.goesTo()}
+      </Text>
       {s.status === "error" ? (
         <Text
           accessibilityRole="alert"

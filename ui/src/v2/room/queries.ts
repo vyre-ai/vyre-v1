@@ -81,6 +81,8 @@ export interface ProjectInfo {
   /** the folder its files are in, when it is known: what Files opens */
   folderId?: string;
   /** who can open its files, when it is known */
+  /** it has no goal, and you may give it one */
+  noGoal?: true;
   filesOpen?: FilesOpen;
   /** its main chat is refused to this person */
   shut?: true;
@@ -129,7 +131,7 @@ export type Message =
   /** a quiet line: a handover, subagents, or "Moved here from ..." (it opens the other thread when it names one) */
   | (Item & { k: "line"; text: string; /** a wait for a full AI account (account-full.ts) */ full?: { turn: string; until: string; name: string; account: string; by: string }; /** the one thing to press on a line that waits (status.ts) */ wait?: { key: string; label: string }; /** a card that was put off: it has a button that opens it again */ again?: true | "away"; /** the request for a yes it is about */ request?: string; /** the agent whose live browser this line is a picture of */ live?: string; thread?: string; /** what an agent opened beside the chat: pressing the line opens it */ open?: { kind: string; id: string; title?: string }; /** the person it was opened for */ for?: string; /** offered, not opened: a card with the reason and a button */ offer?: { why: string; page?: true }; /** what an agent posted for others: the line names it and has Take back */ post?: { id: string; by: string; back: boolean } })
   /** a turn that ended without a reply: what happened in plain words, why, and the turn to try again when it can be */
-  | (Item & { k: "fail"; by?: string; /** the reply's own ways out: the Vault, the model menu, Install, run it somewhere else */ ways?: { key: string; label: string; turn: string; steps?: string }[]; text: string; why?: string; turn?: string; fix?: string; ask?: string; askName?: string; ai?: true; /** the one account that failed: its button opens it in Settings, AI accounts */ go?: { key: "replace_key" | "sign_in"; label: string; at: string } });
+  | (Item & { k: "fail"; by?: string; /** the server's next step, said when no button on the card does it */ step?: string; /** the reply's own ways out: the Vault, the model menu, Install, run it somewhere else */ ways?: { key: string; label: string; turn: string; steps?: string }[]; text: string; why?: string; turn?: string; fix?: string; ask?: string; askName?: string; ai?: true; /** the one account that failed: its button opens it in Settings, AI accounts */ go?: { key: "replace_key" | "sign_in"; label: string; at: string } });
 
 /** A reply being written: the line that says what is going on, the words so far, and the steps so far. */
 /** One entry of what an agent did in a turn: a paragraph of thinking (the asker is the only one sent any), a step, or what a person wrote meanwhile. Ids stay the same while it grows. */
@@ -222,6 +224,8 @@ export interface Queries {
   "room.head": { in: { project: string; thread: string }; out: RoomHead };
   "room.threads": { in: { project: string }; out: Thread[] };
   /** the project behind a window's id, and what hangs off it (project-data.ts) */
+  "room.goalcount": { in: { projectId: string }; out: number | null };
+  "room.goalstates": { in: { projectId: string }; out: { status: string }[] | null };
   "room.goal": { in: { id: string }; out: { projectId?: string; lead?: string } | null };
   "room.record": { in: { projectId: string }; out: { name: string; recordId?: string; channelId?: string; folderId?: string; lead?: string } | null };
   "room.files_open": { in: { recordId: string; folderId: string }; out: FilesOpen | null };

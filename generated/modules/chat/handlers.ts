@@ -109,6 +109,7 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "threads.agent.configure": Handler<"threads.agent.configure", X>;
   "threads.agent.create": Handler<"threads.agent.create", X>;
   "threads.agent_settings.set": Handler<"threads.agent_settings.set", X>;
+  "threads.answers_at": Handler<"threads.answers_at", X>;
   "threads.archive": Handler<"threads.archive", X>;
   "threads.assign_project": Handler<"threads.assign_project", X>;
   "threads.close": Handler<"threads.close", X>;

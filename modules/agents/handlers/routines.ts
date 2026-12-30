@@ -92,7 +92,13 @@ export async function routinesList(ctx: AgentsCtx, input: { agentId: string }) {
     a.id,
     askerOf(ctx),
   ) as Row[];
-  return { routines: rows.map((r) => routineOut(routineBy(ctx.db, str(r["id"])) ?? routineOf(r))) };
+  const home = new Map((ctx.db.all("SELECT routineId, threadId FROM agents_routine_home") as Row[]).map((h) => [str(h["routineId"]), str(h["threadId"])]));
+  return {
+    routines: rows.map((r) => {
+      const answersIn = home.get(str(r["id"]));
+      return { ...routineOut(routineBy(ctx.db, str(r["id"])) ?? routineOf(r)), ...(answersIn !== undefined ? { answersIn } : {}) };
+    }),
+  };
 }
 
 export async function routineSave(
@@ -236,6 +242,10 @@ export async function routineSave(
     );
   }
   if (!wakeOn) await applyWake(ctx, { routineId: id, agentId: agent.id, ownerId: owner, cron, tz, active: false });
+  // an alarm (a set time) answers in the chat it was set in; a repeating one, a mail or server watch too, keeps its own, so private mail never lands in a shared chat. Saved with no chat behind the call (the app), it keeps the one it has
+  const alarm = input.channelId === undefined && runAt !== undefined;
+  if (!alarm) ctx.db.run("DELETE FROM agents_routine_home WHERE routineId = ?", id);
+  else if (ctx.thread !== undefined) ctx.db.run("INSERT OR REPLACE INTO agents_routine_home (routineId, threadId) VALUES (?, ?)", id, ctx.thread);
   ctx.db.run("DELETE FROM agents_routine_watch WHERE routineId = ?", id);
   if (watcher)
     ctx.db.run("INSERT INTO agents_routine_watch (routineId, channelId) VALUES (?, ?)", id, ref);
@@ -272,6 +282,7 @@ export async function removeRoutine(ctx: AgentsCtx, r: RoutineRec): Promise<void
   forgetHanded(ctx.db, r.id);
   ctx.db.run("DELETE FROM agents_routine_watch WHERE routineId = ?", r.id);
   ctx.db.run("DELETE FROM agents_routine_by WHERE routineId = ?", r.id);
+  ctx.db.run("DELETE FROM agents_routine_home WHERE routineId = ?", r.id);
   ctx.db.run("DELETE FROM agents_routine_last WHERE routineId = ?", r.id);
   ctx.db.run("DELETE FROM agents_meta WHERE key = ?", firedKey(r.id));
   await dropWake(ctx, r.id); // the row went first: nothing new fires even if this is lost (the reconcile cancels the wake)

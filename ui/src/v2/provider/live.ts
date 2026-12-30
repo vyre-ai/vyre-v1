@@ -4,6 +4,7 @@ import { refusesMe } from "./shut.ts";
 import type { Clock } from "../clock.ts";
 import type { StreamHandle, StreamHandlers } from "../surface.ts";
 import { DataError, NOT_REACHED, NotAvailableError } from "./types.ts";
+import { withStep } from "../../../../lib/words/next-step.ts";
 import type {
   CallEntry,
   DataProvider,
@@ -90,7 +91,7 @@ export function createLiveProvider(client: LiveClient, maps: LiveMaps, clock: Cl
     if (e instanceof TypeError) return new DataError(NOT_REACHED, "network", undefined, e);
     const x = (e ?? {}) as { code?: string; traceId?: string; message?: string };
     const sentence = client.sentence ? client.sentence(e) : (x.message ?? "Couldn’t complete this action.");
-    return new DataError(sentence, x.code, x.traceId, e);
+    return new DataError(withStep(sentence, e), x.code, x.traceId, e);
   };
 
   // one for all answers: a map may keep what it read with it (the agents' names in goal/live.ts)

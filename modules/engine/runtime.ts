@@ -63,7 +63,7 @@ import { recordToolUse, topTools } from "./tool-use.ts";
 import { buildNodeOpener, buildOpener, roleBlocks } from "./session.ts";
 import { remoteLauncher, routed, waitsForComputer } from "./node-turns.ts";
 import { bindRelay } from "./relay.ts";
-import { carryRoutineRun, finishRoutineRun, noteUnmet, routineRunOf, settleRoutineRuns } from "./handlers/routine-run.ts";
+import { carryRoutineAnswer, carryRoutineRun, finishRoutineRun, noteUnmet, routineRunOf, settleRoutineRuns } from "./handlers/routine-run.ts";
 import { withHeldNotes } from "./held-notes.ts";
 import { DEVICE_WAIT_LINE, DEVICE_WAIT_STEP, SLEPT_WAIT_LINE } from "./device-turns.ts";
 import type { NodeRelay } from "./node-turns.ts";
@@ -1826,6 +1826,15 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
         if (ev.applied && ev.first) sayStopped({ ...ev, times: ev.times! });
         return;
       }
+      // a turn that takes up a card's answer carries the routine run that asked (handlers/routine-run.ts)
+      const followAnswer = async (turnId: string): Promise<void> => {
+        const turn = engine.turns().find((t) => t.id === turnId);
+        if (!turn) return;
+        await carryRoutineAnswer(ctx, { call: h.call, ...(h.log ? { log: h.log } : {}) }, turn.threadId, turn.qseq).catch((e: unknown) =>
+          h.log?.("a routine run did not follow its answer", { threadId: turn.threadId, error: e instanceof Error ? e.message : String(e) }),
+        );
+      };
+      if ((ev.type === "turn.started" || ev.type === "turn.waiting") && "turnId" in ev) void followAnswer(ev.turnId);
       if (ev.type === "turn.started") {
         const turn = engine.turns().find((t) => t.id === ev.turnId);
         if (turn) noteNextAnswer(turn.threadId, turn.agentId, turn.startedAt ?? now0());
@@ -2027,11 +2036,13 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
         ev.type === "turn.cancelled"
       ) {
         // a routine's run ends with the turn it woke (handlers/routine-run.ts)
-        void finishRoutineRun(
-          ctx,
-          { call: h.call, ...(h.log ? { log: h.log } : {}) },
-          ev as Parameters<typeof finishRoutineRun>[2],
-          (id) => engine.turns().find((t) => t.id === id)?.qseq,
+        void followAnswer(ev.turnId).then(() =>
+          finishRoutineRun(
+            ctx,
+            { call: h.call, ...(h.log ? { log: h.log } : {}) },
+            ev as Parameters<typeof finishRoutineRun>[2],
+            (id) => engine.turns().find((t) => t.id === id)?.qseq,
+          ),
         ).catch((err) =>
           h.log?.("a routine run was not finished", {
             threadId: ev.threadId,

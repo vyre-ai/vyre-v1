@@ -50,7 +50,7 @@ t("pressing the Send button sends the sentence too, and the bar holds no button 
     await h.page.click('.sg-dockbar button[aria-label="Send"]');
     await h.page.waitForSelector(".sg-pane");
     assert.deepEqual((await acts(h)).filter((a) => /^shell\.(chat|home)\./.test(a.a)).map((a) => a.a), ["shell.home.say"]);
-  }));
+  }, { reads: { "test.folders": [{ id: "f_web", name: "Website" }] } }));
 
 t("the sentence from the search row 'Ask: ...' does the same", () =>
   withShell(async (h) => {

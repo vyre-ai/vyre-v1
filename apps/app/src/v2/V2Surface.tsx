@@ -21,6 +21,7 @@ import { createOlder } from "./older.ts";
 import type { HostController, HostState } from "./host.ts";
 import { sessionOf } from "./session.ts";
 import { chooseLook, followLook } from "../shell/providers/look-mode.ts";
+import { Waiting } from "./Waiting.tsx";
 
 export interface V2SurfaceProps {
   name: string;
@@ -83,6 +84,7 @@ export function V2Surface(props: V2SurfaceProps): ReactElement {
     if (rt) followLook(rt);
   }, [rt?.me.id, rt?.space.id]);
   const [failure, setFailure] = useState<string | null>(null);
+  const [drawn, setDrawn] = useState(false);
   const ref = useRef<HTMLDivElement | null>(null);
   const ctl = useRef<HostController | null>(null);
   const folder = useFolderConnect(rt);
@@ -128,6 +130,7 @@ export function V2Surface(props: V2SurfaceProps): ReactElement {
         providerFor: (r, c) => (p.provider ? p.provider(c) : createLiveProvider(client ? (r.client ? r.client(client) : client) : NO_SPACE, r.maps, c)),
         onState: (s: HostState, e) => {
           setFailure(s === "waiting" ? e : s === "failed" ? `Couldn't open ${p.name}. ${e ?? "This part did not open"}` : null);
+          setDrawn(s === "mounted");
           if (s === "mounted" || s === "waiting" || s === "failed") latest.current.onReady?.();
         },
       },
@@ -179,6 +182,7 @@ export function V2Surface(props: V2SurfaceProps): ReactElement {
       style: { position: "absolute", inset: 0, overflow: "hidden" },
     },
     createElement("div", { ref, style: { position: "absolute", inset: 0 } }),
+    !drawn && failure === null ? createElement(Waiting, { theme }) : null,
     failure !== null
       ? createElement(
           "p",

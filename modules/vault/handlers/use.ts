@@ -145,7 +145,9 @@ export function configureVault(h: VaultHost | null): void {
 }
 
 /** A Shared item's field for the host, by handle. Mine items never come out this way: they open only for their owner's session. */
-export function secretPort(db: VaultDb): SecretPort {
+/** The server's own reads are uses too (mail, backup, a connection), so a busy key is never called unused. At most once an hour: mail alone reads every few seconds. */
+const SERVER_USE_GAP_MS = 3_600_000;
+export function secretPort(db: VaultDb, now: () => number = Date.now): SecretPort {
   const read = async (handle: string, asker?: string): Promise<string> => {
     ensure({ db });
     // by item id (vit_<id> or vit_<id>.<field>): exactly that item, for a send a person approved for that item (a held key read). The same rule as a handle: a Mine item only for its owner.
@@ -226,6 +228,9 @@ export function secretPort(db: VaultDb): SecretPort {
           ? fields.find((x) => x.secret)
           : undefined;
     if (!hit) throw new Error(`Name a field after ${handle}.`);
+    const at = now();
+    if (at - Number(meta["lastUsedAt"] ?? 0) >= SERVER_USE_GAP_MS)
+      db.run(`UPDATE vault_meta SET "lastUsedAt" = ? WHERE "id" = ?`, at, str(meta, "id"));
     // the engine and the agent computers read a value through here: a one-time-code seed comes out as its current code, never as the seed
     return (await valueToUse(str(meta, "kind"), hit.key, hit.value, str(meta, "id"), `read:${asker ?? "host"}`)).value;
   };

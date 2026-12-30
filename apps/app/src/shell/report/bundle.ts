@@ -2,6 +2,7 @@
 // What the person previews in the sheet is this same object, so the preview cannot differ from what is sent.
 import type { CapMap } from "../../../../../generated/types.ts";
 import type { CapturedError, Snapshot } from "./ring.ts";
+import { codeOnly, contextOnly } from "../../../../../lib/report-words.ts";
 
 export type Bundle = CapMap["reports.submit"]["in"]["bundle"];
 export type SubmitIn = CapMap["reports.submit"]["in"];
@@ -47,29 +48,18 @@ export interface Built {
   redactions: number;
 }
 
-/** Builds the bundle. `traceIds` is at most the last 20; errors keep their code and time, and their message unless it carries a Restricted value. */
+/** Builds the bundle. `traceIds` is at most the last 20. An error goes as its code and time only: its sentence can name a file or a person. */
 export function buildBundle(c: Capture): Built {
   let redactions = 0;
-  const errors: NonNullable<Bundle["errors"]> = [];
-  for (const e of c.snapshot.errors.slice(-50)) {
-    errors.push(
-      redactError(e, (n) => {
-        redactions += n;
-      }),
-    );
-  }
+  const errors = c.snapshot.errors.slice(-50).map(codeAndTime);
   const note = c.note?.trim() ? scrubText(c.note.trim().slice(0, 500)) : null;
   if (note) redactions += note.removed;
   const bundle: Bundle = {
-    context: {
-      place: c.context.place,
-      ...(c.context.itemId ? { itemId: c.context.itemId } : {}),
-      ...(c.context.hash ? { hash: c.context.hash } : {}),
-    },
+    context: contextOnly(c.context),
     traceIds: c.snapshot.traceIds.slice(-20),
     events: c.snapshot.events
       .slice(-50)
-      .map((e) => ({ type: e.type, at: e.at, ...(e.traceId ? { traceId: e.traceId } : {}) })),
+      .map((e) => ({ type: codeOnly(e.type, "event"), at: e.at, ...(e.traceId ? { traceId: e.traceId } : {}) })),
     versions: { ...c.versions },
     ...(c.screenshotFileId ? { screenshotFileId: c.screenshotFileId } : {}),
     ...(errors.length ? { errors } : {}),
@@ -79,13 +69,9 @@ export function buildBundle(c: Capture): Built {
   return { bundle, redactions };
 }
 
-function redactError(e: CapturedError, count: (n: number) => void): NonNullable<Bundle["errors"]>[number] {
-  const base = { code: e.code, at: e.at, ...(e.traceId ? { traceId: e.traceId } : {}) };
-  if (e.restricted) {
-    count(1);
-    return { ...base, message: `[Restricted: ${e.code}]` };
-  }
-  const s = scrubText(e.message);
-  count(s.removed);
-  return { ...base, message: s.text };
-}
+const codeAndTime = (e: CapturedError): NonNullable<Bundle["errors"]>[number] => ({
+  code: codeOnly(e.code, "error"),
+  message: "",
+  at: e.at,
+  ...(e.traceId ? { traceId: e.traceId } : {}),
+});

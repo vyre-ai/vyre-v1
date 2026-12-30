@@ -2,6 +2,7 @@
 // The kernel log is the source of truth (ruling 20): every record write is one event carrying the whole row after it and the row before. A version is one such
 // event, so versions, as_of and restore_version are a replay of the entity's events and never a second copy of the data.
 // Merge losers stay in records_field_history (impl.ts). Holds and reveal state live in records_holds and the log (field.revealed).
+import { isErased } from "../../../kernel/src/events/compact.ts";
 import { canonical } from "../../../lib/canonical.ts";
 import { compareHlc, parseHlc } from "../../../lib/hlc.ts";
 import { ERROR_CODES, VyreErr, NEXT_LABEL } from "../../../packages/contracts/src/errors.ts";
@@ -169,10 +170,17 @@ const KINDS: Record<string, State["kind"]> = {
 function replay(events: readonly StoredEvent[]): State[] {
   const out: State[] = [];
   let cur: State | undefined;
+  // a purge empties an entry that held a deleted value, after writing it again without that value
+  const redacted = new Map<number, Payload>();
+  for (const e of events) {
+    if (e.type !== "record.redacted" || isErased(e)) continue;
+    const p = payloadOf<Payload & { of: number }>(e);
+    redacted.set(p.of, p);
+  }
   for (const e of events) {
     const kind = KINDS[e.type];
     if (!kind) continue;
-    const p = payloadOf<Payload>(e);
+    const p = (isErased(e) ? redacted.get(e.seq) : undefined) ?? payloadOf<Payload>(e);
     const at = p.at ?? e.at;
     if (kind === "created") {
       cur = { version: p.version ?? 1, data: { ...(p.data ?? {}) }, createdAt: at, updatedAt: at, event: e, kind };
@@ -328,7 +336,7 @@ export function createHistoryHandlers(deps: HistoryDeps): HistoryHandlers {
         const byForm = formWrites(tx, input.type, input.recordId);
         all.forEach((s, i) => {
           const e = s.event;
-          const at = payloadOf<Payload>(e).at ?? e.at;
+          const at = s.updatedAt;
           const base = { actor: byForm(e.actor, at) ? "form" : e.actor, at };
           if (s.kind === "created") {
             out.push({ id: `${e.id}`, kind: "created", ...base });
@@ -399,7 +407,7 @@ export function createHistoryHandlers(deps: HistoryDeps): HistoryHandlers {
             versionId: versionId(s.version),
             n: s.version,
             by: s.event.actor,
-            at: payloadOf<Payload>(s.event).at ?? s.event.at,
+            at: s.updatedAt,
             reason: note?.reason ?? s.kind,
             ...(note?.name ? { name: note.name } : {}),
           };

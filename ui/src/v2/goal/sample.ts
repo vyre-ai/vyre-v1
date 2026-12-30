@@ -222,6 +222,7 @@ export function makeSample(): SampleSet {
       (a.kind === "question" ? board.questions : a.kind === "decision" ? board.decisions : board.facts).push(l);
       return { ok: true };
     },
+    "goal.add": () => ({ ok: true }),
     "goal.pause": () => ({ ok: true }),
     "goal.resume": () => ({ ok: true }),
     "goal.go": () => {

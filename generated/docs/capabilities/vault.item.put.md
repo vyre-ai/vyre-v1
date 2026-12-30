@@ -71,7 +71,7 @@ type Out = {
     onlyFor?: string;
     rotateEveryDays?: number;
     lastRotatedAt?: number;
-    lastUsedAt?: number;
+    lastUsedAt?: number | null;
     yourLevel: "view" | "use" | "edit" | "manage";
     label: number;
     createdAt: number;

@@ -156,7 +156,7 @@ export default defineManifest({
     ),
     read(
       "spaces.switcher",
-      "This Space tile for the switcher: name, logo, kind, role, and whether it needs the person (red dot)",
+      "Space tile: name, logo, kind, role, red dot. An agent sees its person's role and never what waits.",
       {
         level: "member",
         in: {},

@@ -22,6 +22,7 @@ import { keyAnsweredByOther } from "./handlers/connect-line.ts";
 import { askerOf, channelBy, ensure, threadBy } from "./projections.ts";
 import type { ChatCtx } from "./projections.ts";
 import { floorOfPerson } from "./handlers/floor.ts";
+import { mayWrite } from "./handlers/may-write.ts";
 import { canSpeak, leadRefusal, madeByMe, mayGovernChannel, mayLetSelfIn, maySeat, rootOf } from "./handlers/may-read.ts";
 import { flushSeats } from "./handlers/reach-door.ts";
 import { nextIn, shutTo } from "./handlers/next-in.ts";
@@ -264,6 +265,8 @@ export const hostCalls = {
     const t = threadBy(ctx.db, i.type === "channel" ? (channelBy(ctx.db, i.id)?.mainThread ?? "") : i.id);
     return t !== null && canSpeak(ctx, t);
   },
+  /** May this person and this agent still write in this chat? An alarm asks it of the chat it was set in, as its owner. A helper's chat takes no words, so the chat it was started from answers for it. */
+  "chat.may_write": (ctx: ChatCtx, i: { threadId: string; agentId: string }) => (ensure(ctx.db), mayWrite(ctx, i)),
   /** The answer of a finished automation: where it goes, then the words (host/src/seams/automation-answer.ts). */
   "chat.answer_home": (ctx: ChatCtx, i: Parameters<typeof answerHome>[1]) => answerHome(ctx, i),
   "chat.answer_post": (ctx: ChatCtx, i: Parameters<typeof answerPost>[1]) => answerPost(ctx, i),

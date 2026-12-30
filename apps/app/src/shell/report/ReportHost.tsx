@@ -27,23 +27,29 @@ const deviceLine = (): string => {
  * `call` is null while the session is not open (the Space could not be reached): the sheet still opens from an error panel, and a report is queued until the session is back.
  * The controller is made once, so a queued report survives the session opening.
  */
+/** The rule for this person, read the way the server reads it: the Space's setting, and their own "Send problem reports to Vyre" switch. Both are
+    settings anyone signed in may read, so a member is told the same thing as an admin. */
+async function appliesTo(call: CapCall): Promise<Policy> {
+  const value = async (key: string): Promise<unknown> =>
+    ((await call("settings.get", { key })) as { row?: { value?: unknown } }).row?.value;
+  const space = await value("reports.vyre");
+  if (space === "off" || space === "ask") return space;
+  return (await value("reports.send")) === false ? "ask" : "on";
+}
+
 export function ReportHost({
   call,
   place,
-  mayReadPolicy = true,
 }: {
   call: CapCall | null;
   place: string;
-  /** false when the person's roles do not carry policy.manage: the Space would refuse the read, so it is not asked (the default policy, Ask, applies) */ mayReadPolicy?: boolean;
 }): ReactElement | null {
   const callRef = useRef(call);
   callRef.current = call;
   const placeRef = useRef(place);
   placeRef.current = place;
-  const mayRead = useRef(mayReadPolicy);
-  mayRead.current = mayReadPolicy;
   const [online, setOnline] = useState(true);
-  const policy = useRef<Policy>("ask");
+  const policy = useRef<Policy>("on");
   const controller = useMemo(() => {
     const deps: ReportDeps = {
       snapshot: () => captures.snapshot(),
@@ -53,7 +59,7 @@ export function ReportHost({
       policy: () => policy.current,
       loadPolicy: async () => {
         const c = callRef.current;
-        if (c && mayRead.current) policy.current = ((await c("reports.policy_get", {})) as { policy: Policy }).policy;
+        if (c) policy.current = await appliesTo(c);
         return policy.current;
       },
       submit: async (input) => {
@@ -66,8 +72,10 @@ export function ReportHost({
         if (!c) throw new Error("not connected");
         const out = (await c("reports.send_to_vyre", { reportId, idempotencyKey: keyOf() })) as {
           issueNumber?: number;
+          stored?: boolean;
         };
-        return out.issueNumber === undefined ? {} : { issueNumber: out.issueNumber };
+        const stored = out.stored === true;
+        return out.issueNumber === undefined ? { stored } : { issueNumber: out.issueNumber, stored };
       },
       placeName: (p) => PLACE_NAMES[p] ?? p,
       outbox: createMemoryOutbox(),

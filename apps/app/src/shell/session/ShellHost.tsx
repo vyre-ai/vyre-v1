@@ -1087,7 +1087,6 @@ export function ShellHost({
           <ReportHost
             call={session?.call ?? null}
             place={location.place}
-            mayReadPolicy={session?.runtime.permissions?.has("policy.manage") ?? true}
           />
         </>
       </OnboardingHost>
@@ -1121,7 +1120,7 @@ export function ShellHost({
         <VaultUnlockHost />
         <SignHost rt={session.runtime} />
         {/* Report a problem, opened from the account menu or Cmd-Shift-/ */}
-        <ReportHost call={session.call} place="Vyre" mayReadPolicy={session.runtime.permissions?.has("policy.manage") ?? true} />
+        <ReportHost call={session.call} place="Vyre" />
       </Suspense>
     );
   if (deadConsole || guestConsole)

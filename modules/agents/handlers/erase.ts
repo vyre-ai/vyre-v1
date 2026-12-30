@@ -395,6 +395,7 @@ export function eraseOwn(ctx: Pick<AgentsCtx, "db">, id: string): void {
   for (const t of [
     "agents_routine_watch",
     "agents_routine_by",
+    "agents_routine_home",
     "agents_routine_last",
     "agents_routine_wake",
     "agents_routine_delegation",

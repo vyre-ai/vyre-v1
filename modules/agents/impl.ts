@@ -350,6 +350,11 @@ export const hostCalls = {
   /** every agent's name and chosen voice, for a huddle's room: an agent has one voice whoever asks, so this is not the caller's list */
   "agents.voices": (ctx: Ctx): { id: string; name: string; voice?: string }[] =>
     rows(ctx, `SELECT "id", "name", "voice" FROM agents_agent WHERE "deletedAt" IS NULL ORDER BY "createdAt", "id"`).map((r) => ({ id: String(r["id"]), name: String(r["name"]), ...(r["voice"] ? { voice: String(r["voice"]) } : {}) })),
+  /** The chat this alarm was set in, told to its owner only. */
+  "agents.routine_set_in": (ctx: Ctx, i: { routineId: string }): { threadId?: string } => {
+    const r = rows(ctx, `SELECT h."threadId" FROM agents_routine_home h JOIN agents_routine r ON r."id" = h."routineId" WHERE h."routineId" = ? AND r."ownerId" = ?`, i.routineId, askerOf(ctx))[0];
+    return r ? { threadId: String(r["threadId"]) } : {};
+  },
   /** Is this somebody else's own Assistant or outside agent? For what only its person may choose, asked by the chat and the engine (lib/others-own.ts). An agent that is not there is nobody's. */
   "agents.others_own": (ctx: Ctx, i: { agentId: string }): { othersOwn: boolean; owner?: string } => {
     const a = agentBy(ctx.db, i.agentId, true);

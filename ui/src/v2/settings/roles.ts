@@ -4,8 +4,9 @@ import { permissions } from "../../../../generated/permissions.ts";
 import type { Dyn } from "./dyn.ts";
 import { esc as E } from "./esc.ts";
 import { ROLE_MEANS } from "./people-words.ts";
+import { heldLine, shownHolders } from "./role-order.ts";
 
-interface Role { id: string; name: string; builtIn: boolean; permissions: string[]; holders: number }
+interface Role { id: string; name: string; builtIn: boolean; permissions: string[]; holders: number; agents?: number }
 interface Change { principal: { id: string }; permission: string }
 interface Look { gains: Change[]; losses: Change[]; previewHash: string; permissions: string[] }
 
@@ -20,13 +21,18 @@ export function makeRoles(c: Dyn) {
   const { ask, act, redraw, L, pw, btn, inp, nonce } = c;
   let roles: Role[] | null = null, manage = false, read = false;
   const names = new Map<string, string>();
+  let listed: { id: string; roles: string[]; agent: boolean }[] = [];
   const f = { open: "", note: "", busy: false, copy: false, name: "", gone: false, draft: null as Set<string> | null, look: null as Look | null };
 
   async function load(): Promise<void> {
     const [who, list, people, agents] = await Promise.all([ask("settings.whoami"), ask("settings.roles"), ask("settings.people"), ask("settings.agents")]);
     manage = (who?.permissions ?? []).includes("access.manage");
     roles = list?.roles ?? null;
-    for (const p of [...(people?.principals ?? []), ...(agents?.principals ?? [])]) names.set(p.id, p.name);
+    type Listed = { id: string; name: string; roles?: string[] };
+    const bots: Listed[] = agents?.principals ?? [];
+    const all: Listed[] = [...(people?.principals ?? []), ...bots];
+    for (const p of all) names.set(p.id, p.name);
+    listed = all.map((p) => ({ id: p.id, roles: p.roles ?? [], agent: bots.includes(p) }));
     read = true;
     redraw();
   }
@@ -96,7 +102,7 @@ export function makeRoles(c: Dyn) {
   function row(r: Role): string {
     const open = f.open === r.id;
     const means = ROLE_MEANS[r.name] ?? "A role your company made.";
-    const held = r.holders ? `${r.holders} ${r.holders === 1 ? "has" : "have"} it.` : "Nobody has it.";
+    const held = heldLine(shownHolders(r, listed));
     return L(`${pw(E(r.name), "rl-open", `data-id="${E(r.id)}" aria-expanded="${open}"`, open ? "on" : "")}: ${E(means)} <span class="vs-g">${held}</span>`, "g") + (open ? opened(r) : "");
   }
 

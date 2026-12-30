@@ -636,7 +636,7 @@ export function searchMissingRecordsFinding(modulesDb: string): Finding {
   }
 }
 
-/** A field or type was purged for good but the Space file could not hand its freed pages back (an older file without incremental vacuum): the values are zeroed, the pages stay until the planned compact. Read only. */
+/** A field or type was purged for good but the cleaning of the Space file has not finished (or was last done before it zeroed unused pages): old values may still be readable there. Read only. */
 export function purgeOwedCompactFinding(spaceDb: string): Finding {
   const key = "schema.purge_owed_compact";
   if (!fs.existsSync(spaceDb)) return { key, state: "healthy", detail: "No Space file yet.", next: OK };
@@ -654,7 +654,7 @@ export function purgeOwedCompactFinding(spaceDb: string): Finding {
       return {
         key,
         state: "degraded",
-        detail: `${r.n} purged fields or types left freed pages in the Space file (${Math.round((r.b ?? 0) / 1048576)} MB): their values are zeroed, the pages are handed back by the planned compact.`,
+        detail: `${r.n} purged fields or types are not fully cleaned out of the Space file (${Math.round((r.b ?? 0) / 1048576)} MB): old values may still be readable in it until the next cleanup.`,
         next: NEXT.purgeOwedCompact,
       };
     } finally {

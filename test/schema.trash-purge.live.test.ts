@@ -202,7 +202,7 @@ function watchLoop(): { stop(): Promise<number> } {
   };
 }
 
-test("the purge of a dropped type of 5,000 records and eight fields never holds the loop for 100 ms and leaves none of its values in the Space log or the modules database", async () => {
+test("the purge of a dropped type of 5,000 records and eight fields never holds the loop for 100 ms and leaves none of its values in any database file", async () => {
   const type = "tp_big";
   const keys = ["name", ...Array.from({ length: 7 }, (_, i) => `f${i}`)];
   await h.owner.call("schema.apply", {
@@ -271,9 +271,5 @@ test("the purge of a dropped type of 5,000 records and eight fields never holds 
     `purge of a type of 5,000 records and 8 fields: ${Math.round(performance.now() - t0)} ms in ${ticks + 1} ticks, longest loop block ${longest} ms, hits left ${JSON.stringify(leftHits)}`,
   );
   assert.ok(longest < 100, `the longest stretch the loop was held during the purge was ${longest} ms (limit 100)`);
-  for (const f of Object.keys(leftHits))
-    assert.ok(
-      !/events\.db|modules\.db/.test(f),
-      `the dropped type's values are not in ${f}: ${JSON.stringify(leftHits)}`,
-    );
+  assert.equal(total(leftHits), 0, `the dropped type's values are in no database file: ${JSON.stringify(leftHits)}`);
 });

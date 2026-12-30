@@ -10,6 +10,7 @@ import { callCode } from "./call-code.ts";
 import { nameOf } from "./notify.ts";
 import { canSpeak } from "./may-read.ts";
 import { agentThreads } from "./agent-threads.ts";
+import { saidOf } from "./thread-said.ts";
 
 type Row = Record<string, unknown>;
 const DEFAULT_LIMIT = 50;
@@ -25,6 +26,8 @@ export interface ListStateInput {
   agentId?: string;
   state?: "open" | "done" | "all";
   withLine?: boolean;
+  /** The engine only, with parentThreadId: each row may carry one line of the thread's own words (thread-said.ts). */
+  withSaid?: boolean;
   /** Minutes east of UTC where the asker is, so "yesterday" and "7 PM" are theirs. */
   tzOffsetMin?: number;
   limit?: number;
@@ -166,6 +169,9 @@ async function folderOfProject(ctx: ChatCtx, projectId: string): Promise<string 
   }
 }
 
+/** The server's engine asking for itself, as the person: not a client, an agent's tool call or another module. */
+const byEngine = (ctx: ChatCtx): boolean => ctx.origin === "engine" && (ctx.depth ?? 0) === 0 && ctx.principal.kind === "person" && ctx.actingFor === undefined;
+
 export async function listWithState(ctx: ChatCtx, input: ListStateInput) {
   ensure(ctx.db);
   const limit = input.limit ?? DEFAULT_LIMIT;
@@ -217,6 +223,8 @@ export async function listWithState(ctx: ChatCtx, input: ListStateInput) {
   const name = makeNamer(ctx);
   const now = ctx.now();
   const threads: Record<string, unknown>[] = [];
+  // only the engine, making the note for the person's own main chat, is given a thread's words
+  const main = input.withSaid === true && byEngine(ctx) ? threadBy(ctx.db, own?.main ?? input.parentThreadId ?? "") : null;
   for (const t of page) {
     const row = threadOut(ctx.db, t);
     if (t.scopeType === "task" && t.scopeId !== undefined) row["pieceId"] = t.scopeId;
@@ -232,6 +240,8 @@ export async function listWithState(ctx: ChatCtx, input: ListStateInput) {
       row["lineAt"] = l.at;
       row["working"] = l.kind === "running";
     }
+    const said = main ? await saidOf(ctx, main, t, asker) : undefined;
+    if (said !== undefined) row["said"] = said;
     threads.push(row);
   }
   return {

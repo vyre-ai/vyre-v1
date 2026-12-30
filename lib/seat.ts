@@ -12,6 +12,11 @@ export interface SeatFacts {
   allPrincipals(): Iterable<{ id: string; kind: string }>;
 }
 
+/** The one role to show for somebody who holds several: the owner, then an admin, then the first they were given. */
+export function shownRole(names: readonly string[]): string {
+  return ["Owner", "Admin"].find((r) => names.includes(r)) ?? names[0] ?? "member";
+}
+
 /** Senders write "admin" as well as "rol_admin". */
 export const roleIdOf = (id: string): string => (id.startsWith("rol_") ? id : `rol_${id}`);
 

@@ -5,12 +5,15 @@ import { STEPS, completeStep, doneSteps, me, raise } from "../projections.ts";
 const ok = { ok: true } as const;
 
 export async function switcher(ctx: SpacesCtx, _input: Record<string, never>) {
-  const person = me(ctx);
+  // An agent reads the tile of the person it works for: it needs their role to know what it may bring them.
+  const agent = ctx.principal?.kind === "agent" && ctx.actingFor !== undefined;
+  const person = agent ? (ctx.actingFor as string) : me(ctx);
   const row = ctx.db.all(`SELECT name, logo_file_id, kind FROM spaces_profile WHERE id = ?`, ctx.space)[0] as
     | { name: string; logo_file_id: string | null; kind: "personal" | "team" }
     | undefined;
   if (!row) raise(ctx.trace.traceId, "validation.not_found", "this Space has no profile yet");
-  const a = (await ctx.attention?.of(person)) ?? { needsYou: 0, unread: 0 };
+  // What waits for the person is theirs, not the agent's: an agent gets the Space and the role only.
+  const a = (agent ? undefined : await ctx.attention?.of(person)) ?? { needsYou: 0, unread: 0 };
   return {
     name: row.name,
     ...(row.logo_file_id ? { logoFileId: row.logo_file_id } : {}),

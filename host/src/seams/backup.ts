@@ -351,6 +351,9 @@ function openRewritten(root: string, name: string, waitMs: number): ReturnType<t
   const db = openDb(file);
   try {
     db.exec(`PRAGMA busy_timeout = ${waitMs}; PRAGMA secure_delete = ON; VACUUM`);
+    // the rewrite leaves no unused page: a purge that was waiting for it is done
+    if (db.all("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'sc_purge_owed'").length > 0)
+      db.exec("DELETE FROM sc_purge_owed");
     return db;
   } catch (e) {
     db.close();

@@ -38,7 +38,8 @@ export async function onMessage(ctx: GoalsCtx, ev: { payload: Record<string, unk
   if (!g.folderId) await ensureFolder(ctx, g);
   if (!g.folderId) return [];
   // a message can name a file its writer may not open. The folder is read by everybody who works on the goal, so the writer has to be able to open it too, not only the owner
-  const writer = asPerson(ctx, author.id);
+  // the post was let into the goal's chat already; keeping its file is the goal's own doing, so a helper who may only post there is not asked again
+  const writer = asPerson(ctx, author.id, "goals.keep_dropped");
   const toFolderId = g.folderId;
   let closed = 0;
   const n: Record<Copy, number> = { kept: 0, "same name": 0, refused: 0 };

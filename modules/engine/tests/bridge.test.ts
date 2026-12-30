@@ -489,7 +489,7 @@ test("a failed turn becomes a status block in the chat", async () => {
   const post = s.chat.find((r) => r.author.id === LEAD);
   assert.ok(post);
   assert.deepEqual(post.blocks, [
-    { type: "turn_status", v: 1, data: { state: "failed", turnId: s.engine.turns(T)[0]?.id, code: "rate_limited" } },
+    { type: "turn_status", v: 1, data: { state: "failed", turnId: s.engine.turns(T)[0]?.id, code: "rate_limited", step: "Ask it again" } },
   ]);
 });
 
@@ -593,7 +593,7 @@ test("a missing engine and an unreadable Vault carry what the chat needs to say 
     {
       type: "turn_status",
       v: 1,
-      data: { state: "failed", turnId: missing.engine.turns(T)[0]?.id, code: "engine.cli_missing", program: "codex" },
+      data: { state: "failed", turnId: missing.engine.turns(T)[0]?.id, code: "engine.cli_missing", step: "Install it or pick another AI", program: "codex" },
     },
   ]);
   const notSetUp = setup({
@@ -608,6 +608,7 @@ test("a missing engine and an unreadable Vault carry what the chat needs to say 
       state: "failed",
       turnId: notSetUp.engine.turns(T)[0]?.id,
       code: "engine.cli_missing",
+      step: "Install it or pick another AI",
       program: "grok",
       setup: "offline",
     },

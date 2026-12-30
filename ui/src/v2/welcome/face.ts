@@ -20,6 +20,8 @@ const UNDER =
   `<p class="hint" role="alert" hidden></p><div class="act"><button type="button" class="go"></button><button type="button" class="lk" data-any>Surprise me</button></div>`;
 
 const pick = (list: readonly string[]): string => list[crypto.getRandomValues(new Uint32Array(1))[0]! % list.length]!;
+/** Names Surprise me can give. A name the person typed stays. */
+const NAMES = ["Nico", "Milo", "Nova", "Pip", "Remy", "Ada", "Bo", "Kit", "Lumi", "Rio", "Tavi", "Wren"];
 /** Any other face than this one. */
 function another(r: Recipe): Recipe {
   const x: Recipe = { shape: pick(SHAPE_NAMES), colour: pick(MADE_COLOURS), feature: pick(FEATURE_NAMES) };
@@ -120,6 +122,19 @@ function ask(c: StepCtx): void {
       }
     };
 
+    let had = Boolean(was?.name), given = "";
+    // a new face, and a name with it where the person has not typed one
+    const surprise = (): void => {
+      if (busy) return;
+      if (!name() || input.value === given) {
+        input.value = given = pick(NAMES.filter((n) => n !== input.value && n !== c.facts.name));
+        had = true;
+        tell("");
+        words();
+      }
+      turn(another(r));
+    };
+
     const on = { signal: c.signal };
     c.floor.addEventListener("click", (e) => {
       const b = (e.target as Element).closest<HTMLElement>("[data-part]");
@@ -131,9 +146,9 @@ function ask(c: StepCtx): void {
       const b = (e.target as Element).closest<HTMLElement>("button");
       if (!b) return;
       if (b === go) void save();
-      else turn(b.dataset["colour"] ? { ...r, colour: b.dataset["colour"] } : another(r));
+      else if (b.dataset["colour"]) turn({ ...r, colour: b.dataset["colour"] });
+      else surprise();
     }, on);
-    let had = Boolean(was?.name);
     input.addEventListener("input", () => {
       const has = name() !== "";
       if (has && !had) draw("wake");

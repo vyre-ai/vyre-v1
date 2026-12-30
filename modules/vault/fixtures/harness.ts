@@ -63,6 +63,7 @@ export function harness() {
     );
     return { rows, totals };
   };
+  const admins = new Set<string>();
   const locked = new Set<string>(); // people whose person key the session did not unlock
   const labels = new Map<string, string>(); // `${type}/${id}` -> the label access.labels.set was asked for
   const filler = new Filler(FILLER_KEY);
@@ -133,6 +134,7 @@ export function harness() {
         ? { effect: "allow", reason: "granted", decisionId: "dec_test" }
         : { effect: "deny", reason: "no_grant", decisionId: "dec_test" };
     },
+    inSeat: (seat, id) => seat.id === "rol_admin" && admins.has(id),
     log: {
       info: (msg, attrs) => {
         logs.push({ level: "info", msg, attrs });
@@ -166,6 +168,10 @@ export function harness() {
     labels,
     grant(principal: string, resourceId: string, level: Level) {
       levels.set(`${principal}|${resourceId}`, level);
+    },
+    /** Give this person the admin seat. */
+    seat(principal: string) {
+      admins.add(principal);
     },
     allow(principal: string, perm: string) {
       perms.add(`${principal}|${perm}`);

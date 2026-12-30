@@ -24,6 +24,7 @@ import type { Hlc } from "../../lib/hlc.ts";
 import { mintId } from "../../lib/ids.ts";
 import { ARCHIVED_LINE, ARCHIVED_REASON } from "../../lib/archived-line.ts";
 import type { ArchivedGuard } from "./daemon/archived-guard.ts";
+import type { GoalGuard } from "./daemon/goal-guard.ts";
 import { heldChange, taskShared } from "./gateway/task-shared.ts";
 import { GONE_SINCE, lostSight } from "./gateway/yes-still.ts";
 import { mayBeAsked, plainPost } from "./gateway/chat-words.ts";
@@ -225,6 +226,8 @@ export interface CtxSeed {
   callMeta?: { tool: string; first: boolean; afterReject?: boolean } | undefined;
   /** The agent a call runs for when it runs as a person (the setup grant reruns an outside agent's call as the person): the read gate (seams/agent-read.ts) still treats it as the agent's. */
   forAgent?: string | undefined;
+  /** A line the card of this call carries (one matter, one agent). Set by the door only. */
+  cardNote?: string | undefined;
   /** Set only by the tool layer of an agent's turn: this read is its own look at the version of a thing before that change, and the agent does not get the answer (seams/own-look.ts). */
   ownLook?: OwnLook | undefined;
   /** Set only by the tool layer: the look it made for this change, the same object. */
@@ -391,6 +394,11 @@ export interface GateHook {
   yesStands?(cap: CapabilityDef, input: unknown, seed: CtxSeed): Promise<boolean>;
   /** Does a standing order of the person in this chat name every address this send goes to (the rule Never ask sends by)? Looks only. */
   said?(cap: CapabilityDef, input: unknown, seed: CtxSeed): Promise<boolean>;
+  /** One matter, one agent (lib/matter.ts): null for a call that sends nothing or comes from no agent. `peek` only looks; `yes` takes it although somebody else wrote lately. */
+  matter?: {
+    take(cap: string, input: unknown, seed: CtxSeed, o: { depth: number; yes?: boolean; peek?: boolean }): Promise<{ result: "ok" | "asks" | "taken"; attempt?: string; words?: string } | null>;
+    settle(attempt: string, outcome: "sent" | "free" | "waiting" | "dropped", seed: CtxSeed, taskId?: string): Promise<void>;
+  };
   /** Park the call as an approval task (4.6) and return its ids. `runAs: "person"`: an agent asked the person it acts for (CtxSeed.askPerson); the hold runs as that person, and only they approve it. */
   park(a: {
     cap: CapabilityDef;
@@ -451,6 +459,8 @@ export interface InvokeDeps {
   pageFiles?: PageFilesGuard;
   /** An archived project can only be read (host/src/daemon/archived-guard.ts): the archived project a call would change, or null. */
   archived?: ArchivedGuard;
+  /** goals of a project: changing one asks "manage" on the project (daemon/goal-guard.ts) */
+  goals?: GoalGuard;
   /** Would an agent that opens this task, or a place with tasks in it, show somebody words made from something they may not open (gateway/task-shared.ts)? Null: would anything it has read itself, if everybody got it? */
   taskWordsShut?: (shared: TaskShared | null, seed: CtxSeed) => Promise<WordsVerdict>;
   /** May an agent from outside put its words in this chat, after all it has read (gateway/chat-words.ts)? */
@@ -1348,6 +1358,16 @@ export function createInvoke(deps: InvokeDeps): Invoke {
         message: n.type === "agent" ? "That agent does not exist." : notFoundLine(n.type === "thread" ? "chat" : n.type === "task" || n.type === "channel" || n.type === "automation" ? n.type : "run"),
         details: { cap: c.name, reason: "not_found" },
       });
+    // One matter, one agent (lib/matter.ts): the hook says nothing about a call that sends nothing or comes from no agent
+    const takeMatter = (o: { yes?: boolean; peek?: boolean }) => deps.gate?.matter?.take(c.name, input, { ...seed, trace }, { depth, ...o }) ?? Promise.resolve(null);
+    const settleMatter = async (attempt: string | undefined, outcome: "sent" | "free" | "waiting" | "dropped", taskId?: string): Promise<void> => {
+      if (attempt === undefined) return;
+      // a try that cannot be settled stays held, as one that may have left: never a reason to fail what was done
+      await deps.gate?.matter?.settle(attempt, outcome, { ...seed, trace }, taskId).catch((e: unknown) =>
+        log.warn("a hold on one matter could not be settled", { cap: c.name, traceId, outcome, error: e instanceof Error ? e.message : String(e) }),
+      );
+    };
+    const matterNo = (words: string | undefined) => fail("validation.precondition_failed", traceId, { message: words ?? "Someone else here is already writing about this.", details: { cap: c.name, reason: "matter_taken" } });
     // Every hold of this call goes through here. Under Never ask nothing waits: the call is refused, and the log says what would have waited.
     const waitOrRefuse = async (
       act: string,
@@ -1368,7 +1388,21 @@ export function createInvoke(deps: InvokeDeps): Invoke {
         if (row) await deps.audit?.({ ...row, class: "deny", reason: "not_open_to_everyone" });
         throw fail("validation.precondition_failed", traceId, { message: notOpen("who could read this, so it was not saved"), details: { cap: c.name, reason: "not_open_to_everyone" } });
       }
-      if (seed.chatMode !== "never") return park(...(await answerable([c, input, { ...seed, trace }, traceId, decisionId, act, row, runAs], resource)));
+      if (seed.chatMode !== "never") {
+        // held before the card is made, so of two agents only one gets a card; the card keeps it until it is answered
+        const mine = await takeMatter({ yes: true });
+        if (mine?.result === "taken") throw matterNo(mine.words);
+        // two that started in the same second both reach the card: the later one says who else is writing
+        if (mine?.words) seed = { ...seed, cardNote: mine.words };
+        try {
+          const out = await park(...(await answerable([c, input, { ...seed, trace }, traceId, decisionId, act, row, runAs], resource)));
+          await settleMatter(mine?.attempt, out.status === "held" ? "waiting" : "free", out.status === "held" ? out.taskId : undefined);
+          return out;
+        } catch (e) {
+          await settleMatter(mine?.attempt, "free");
+          throw e;
+        }
+      }
       await deps.audit?.({
         class: "deny",
         cap: c.name,
@@ -1569,6 +1603,13 @@ export function createInvoke(deps: InvokeDeps): Invoke {
           message: ARCHIVED_LINE,
           details: { cap: c.name, reason: ARCHIVED_REASON, projectId: archivedIn },
         });
+      }
+      // a goal of a project, its chat, plan and folder are changed only by who may change the project, and named to nobody who may not open it
+      const goalShut = d.effect !== "deny" && (c.effects !== "read" || depth === 0) ? (deps.goals?.atDoor({ cap: c.name, input, seed, reads: c.effects === "read" }) ?? null) : null;
+      if (goalShut !== null) {
+        await deps.audit?.(audit("deny", "project_goal"));
+        if (goalShut === "hidden") throw fail("validation.not_found", traceId, { message: "That goal does not exist.", details: { cap: c.name } });
+        throw fail("validation.precondition_failed", traceId, { message: "Only somebody who can change this project can change its goals.", details: { cap: c.name, reason: "not_yours" } });
       }
       const opened = c.effects !== "read" && (d.effect !== "deny" || seed.askPerson !== undefined) && seed.principal.kind === "agent" && seed.closedWords !== true ? taskShared(c.name, input) : null;
       // an agent from outside puts words in a chat: only who reads that chat counts, with the setup grant or without
@@ -1965,6 +2006,14 @@ export function createInvoke(deps: InvokeDeps): Invoke {
     const forPerson = RUNS_AS_PERSON.has(c.name) && seed.principal.kind === "agent" && !approved;
     // its answer names what stands in a letter of that person: never in a chat others read, and never a step or a helper with no person in the chat
     if (forPerson && (depth !== 0 || seed.step !== undefined || !seed.thread || !seed.actingFor?.startsWith("usr_") || (await othersRead(seed, depth)))) throw notInThisChat(c, traceId);
+    // another agent is on this: the second is stopped here, and one who wrote lately about something else puts it to a person, or under Never ask stops it too
+    const looked = await takeMatter({ peek: true });
+    if (looked?.result === "taken") throw matterNo(looked.words);
+    if (looked?.result === "asks" && !approved) {
+      if (seed.chatMode === "never") throw matterNo(looked.words);
+      seed = { ...seed, cardNote: looked.words };
+      return waitOrRefuse(c.gate?.act && c.gate.act !== "none" ? c.gate.act : "approve", did(), null);
+    }
     // the capability's own Gate (spec 2.14): fail closed when a Gate is declared and nothing can park the call
     if (c.gate && c.gate.act !== "none" && !approved) {
       if (!deps.gate)
@@ -2052,9 +2101,23 @@ export function createInvoke(deps: InvokeDeps): Invoke {
     const ctx = makeCtx(c, inner, trace, depth, events, approved ? approvedGates : undefined, clearsAct, owed);
     let output: unknown;
     const unlabelled = notLabelled(c, traceId);
+    // taken and written in one step, just before it leaves: of two agents in the same second only one goes on
+    const holding = await takeMatter({ yes: approved });
+    if (holding && (holding.result === "taken" || (holding.result === "asks" && !approved))) {
+      // a try that can not be handed back is no reason to send after all
+      await Promise.resolve()
+        .then(() => deps.gate?.giveBack?.(input))
+        .catch((e: unknown) => log.warn("a yes could not be handed back", { cap: c.name, traceId, error: e instanceof Error ? e.message : String(e) }));
+      throw matterNo(holding.words);
+    }
+    const notSent = async (e: unknown): Promise<never> => {
+      await settleMatter(holding?.attempt, "free");
+      throw e;
+    };
     // K5: an effect that leaves the Space is written down as begun before it begins; if that cannot be written, it does not begin
     if (c.effects === "outward" && deps.begin)
-      await deps.begin({
+      try {
+        await deps.begin({
         class: "allow",
         cap: c.name,
         v: c.v,
@@ -2068,16 +2131,20 @@ export function createInvoke(deps: InvokeDeps): Invoke {
         at: now(),
         risk: c.risk,
       });
+      } catch (e) {
+        await notSent(e);
+      }
     const startedAt = now();
     let work: TextWrite | null = null;
     try {
       work = c.effects === "read" ? null : (deps.textSource?.begin(c, input, { ...seed, outside }) ?? null);
       if (work?.madeFrom) inner.madeFrom = work.madeFrom;
     } catch (e) {
+      await settleMatter(holding?.attempt, "free");
       unlabelled(e);
     }
     // asked before it runs: a check that breaks changes nothing
-    const shutReport = await reportsShut(c, seed, depth, resource);
+    const shutReport = await reportsShut(c, seed, depth, resource).catch(notSent);
     try {
       began?.(); // from here an error leaves the repeat key started (K8)
       output = await h(ctx, input); // a throw here is mapped by the outer catch: VyreErr and HostError keep their code, anything else is internal.unexpected
@@ -2085,6 +2152,8 @@ export function createInvoke(deps: InvokeDeps): Invoke {
       const keep = events.filter((ev) => survivors.has(ev));
       work?.failed(e, keep);
       owed?.settled();
+      // only a handler that is certain nothing left frees the matter; anything else may have gone out
+      if (e instanceof NoEffect || isMarkedNoEffect(e)) await settleMatter(holding?.attempt, "free");
       // refused before it went out: a person's yes this call spent is handed back, so the corrected retry is still asked for (one successful send per yes)
       await deps.gate?.giveBack?.(input).catch(() => undefined);
       // events the handler marked afterFailure (a refused sign-in's signin.failed) are written on their own, then the error goes on; nothing else the call buffered is
@@ -2109,6 +2178,8 @@ export function createInvoke(deps: InvokeDeps): Invoke {
       if (isWholeMail(c.name) && /^permission\.|\.not_found$/.test(toVyreError(e, traceId).error.code) && (await othersRead(seed, depth))) throw notInThisChat(c, traceId);
       throw resource?.type === "run" ? await closedRun(e, c, input, seed, resource, t, traceId) : e;
     }
+    // a text to somebody who must not get one answers without an error: nobody got it
+    await settleMatter(holding?.attempt, (output as { status?: unknown } | null | undefined)?.status === "suppressed" ? "dropped" : "sent");
     try {
       bornObjects(c, input, seed, trace, depth, events);
     } catch (e) {
@@ -2913,6 +2984,8 @@ export function createInvoke(deps: InvokeDeps): Invoke {
       readsChat: (people: readonly string[], chat: { type: string; id: string | null }): boolean => people.every((p) => deps.readsChat?.(p, chat) === true),
       nothingMissing: (people: readonly string[], record: { type: string; id: string | null }, askers: readonly string[]): boolean => deps.nothingMissing?.(people, record, askers) === true,
       aloneIn: (person: string, threadId: string): boolean => deps.aloneIn?.(person, threadId) === true,
+      goalProject: (goalId: string): string | undefined => deps.goals?.projectOf(goalId),
+      goalShut: (id: string): boolean => deps.goals?.shut(id, seed) === true,
       staysPut: (id: string, to: string, lies?: string): string | null => deps.resources?.staysPut?.(id, to, seed.principal, lies) ?? null,
       // each person on their own grants, as no one's agent: what a chat's audience may open (lib/audience.ts). A check that cannot run says no.
       mayAll(people, action, resource): boolean {

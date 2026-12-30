@@ -241,7 +241,7 @@ function itemMore(v: View, it: VItem): string {
   const next = `<div class="vt-fact"><span class="k">Changes next</span><div class="v"><span>${esc(nextText(v, it))}</span>${it.warn && !v.renewed ? `<button class="vt-btn sm" data-a="renew" data-id="${esc(it.id)}">Renew</button>` : v.renewed && it.warn ? `<span class="vt-ok">${I.check}Asked for</span>` : ""}</div></div>`;
   const way = it.how === "Browser" ? `How ${castName("rook")} learned it` : it.how === "MCP" ? "How it was connected" : "How it was learned";
   return `<div class="vt-more"><div class="vt-fact"><span class="k">What it is</span><div class="v"><span>${esc(it.what || it.short)}</span></div></div>${val}${allowFacts(it)}${wh}${where}
-    <div class="vt-fact"><span class="k">Last used</span><div class="v"><span>${esc(it.used || "Not used yet")}</span></div></div>${next}
+    ${it.used === "" ? "" : `<div class="vt-fact"><span class="k">Last used</span><div class="v"><span>${esc(it.used || "Not used yet")}</span></div></div>`}${next}
     ${it.check ? `<button class="vt-go" data-a="check" data-id="${esc(it.id)}"><span>${esc(it.check.line)}</span>${I.chev}</button>` : ""}
     ${it.learn ? `<button class="vt-go" data-a="learned" data-id="${esc(it.learn)}"><span>${way}</span>${I.chev}</button>` : ""}${(v.secrets[it.id]?.may.change ? historyFacts(v.past[it.id], it.id, (w) => whoName(w, v.page.holders.find((h) => h.id === w)?.name), v.now) : "") + deleteFacts(v.secrets[it.id], it)}</div>`;
 }

@@ -61,6 +61,7 @@ export function sideView(s: RoomState): VNode {
           { cls: "rm-links" },
           h("button", { cls: "rm-link", act: "files", attrs: { type: "button" } }, "Files", count(s.project.files)),
           h("button", { cls: "rm-link", act: "automations", attrs: { type: "button" } }, "Automations"),
+          s.project.noGoal ? h("button", { cls: "rm-link", act: "goal", data: { id: s.project.id }, attrs: { type: "button" } }, "Add a goal") : null,
         )
       : null,
     filesLine(s),

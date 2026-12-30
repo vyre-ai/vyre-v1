@@ -34,6 +34,19 @@ test("the tile shows name, kind, role, and the counts that drive the red dot", a
   assert.equal((await handlers["spaces.switcher"](h.as(MAYA), {})).logoFileId, "fil_logo1");
 });
 
+test("a person looking as somebody else still gets their own tile: only an agent reads the tile of the one it works for", async () => {
+  const h = harness();
+  const seen = {
+    ...h.as(MAYA),
+    actingFor: "usr_other",
+    attention: { of: (who: string) => ({ needsYou: who === MAYA ? 1 : 7, unread: 0 }) },
+    directory: { roleName: (who: string) => (who === MAYA ? "Admin" : "Member") },
+  };
+  const tile = await handlers["spaces.switcher"](seen, {});
+  assert.equal(tile.role, "Admin");
+  assert.equal(tile.needsYou, 1);
+});
+
 test("a dot shows for the other Space that needs you, while you work in this one", async () => {
   const north = harness("spc_north", "Northwind", "team");
   const harbor = harness("spc_harbor", "Northwind", "team");
@@ -204,4 +217,21 @@ test("Getting Started is for a new account: the Space says fresh in the first we
     true,
     "no directory: a new Space",
   );
+});
+
+test("an agent reads the tile as the person it works for, so it knows their role", async () => {
+  const h = harness();
+  const asked: string[] = [];
+  const agent = {
+    ...h.as(MAYA),
+    principal: { kind: "agent", id: "agt_chief" },
+    actingFor: MAYA,
+    directory: { roleName: (p: string) => (asked.push(p), "Member") },
+    attention: { of: () => ({ needsYou: 4, unread: 9 }) },
+  };
+  const tile = await handlers["spaces.switcher"](agent, {});
+  assert.deepEqual([tile.role, tile.needsYou, tile.unread], ["Member", 0, 0]);
+  assert.deepEqual(asked, [MAYA]);
+  const { actingFor: _nobody, ...alone } = agent;
+  await assert.rejects(handlers["spaces.switcher"](alone, {}), (e) => codeOf(e) === "auth.unauthenticated");
 });

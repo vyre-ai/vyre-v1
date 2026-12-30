@@ -2,7 +2,8 @@
 // yes sends that copy. A draft changed while it waits writes the call out again, so the card comes back with the new words. Every held mail's words are then written out by Vyre (lib/clean-mail.ts).
 import { cleanCall } from "../../lib/clean-mail.ts";
 import type { PrincipalRef } from "./projections.ts";
-import { holdNamesOf } from "./handlers/hold.ts";
+import { holdNamesOf, titleAgain } from "./handlers/hold.ts";
+import { matterLine, matterMove } from "./handlers/matter.ts";
 import { actOf, payloadHasher, previewBlocks, reviseHoldInput, sha, withAbout } from "./projections.ts";
 import type { GateCtx, Hold } from "./projections.ts";
 import { standsFor } from "./stands.ts";
@@ -75,7 +76,18 @@ export async function rewriteHeld(ctx: GateCtx, h: Hold, note: string): Promise<
   const payloadHash = rehash(h.capName, h.capVersion, next, h.principal, h.actingFor);
   if (!payloadHash) return false;
   const names = h.principal.kind === "agent" ? await holdNamesOf(ctx, h.capName, next) : undefined;
-  await ctx.call?.("tasks.held_revise", { taskId: h.taskId, blocks: withAbout(previewBlocks(actOf(h.act), h.capName, next, undefined, h.id, names, h.possiblySent), (await standsFor(ctx, h.capName, next, h)).about, note), payloadHash });
+  // the changed draft may go to somebody else: the hold on the person moves with it, and the card says who else writes to them now
+  const moveBack = await matterMove(ctx, h, next, "The draft was changed. Another agent is already writing to its new receiver about this, so nothing was sent.");
+  try {
+    const stands = await standsFor(ctx, h.capName, next, h);
+    const title = await titleAgain(ctx, h, next, stands.files);
+    const said = [await matterLine(ctx, h, next), note].filter((x) => x !== "").join("\n");
+    await ctx.call?.("tasks.held_revise", { taskId: h.taskId, ...(title === undefined ? {} : { title }), blocks: withAbout(previewBlocks(actOf(h.act), h.capName, next, undefined, h.id, names, h.possiblySent), stands.about, said), payloadHash });
+    if (title !== undefined) ctx.db.run("UPDATE gate_holds SET summary = ? WHERE id = ?", title, h.id);
+  } catch (e) {
+    moveBack();
+    throw e;
+  }
   reviseHoldInput(ctx.db, h, next, await sha(next), payloadHash, true);
   return true;
 }

@@ -4,13 +4,13 @@ import { acts, keys, openCalls, t, texts, withShell } from "./tests/panels.ts";
 
 /* ---------- the account menu ---------- */
 // Compute Manager is one line in this menu: team/v1/DESIGN-COMPUTERS-AND-STORAGE.md, "The menu row is one line"
-t("the account menu: Spaces with a plus, the places, then words for the look, Settings, Away, Report a problem and Sign out", () =>
+t("the account menu: Spaces with a plus, the places, then words for the look, Settings, Away, Feedback and Sign out", () =>
   withShell(async (h) => {
     await h.page.click(".sg-me");
     assert.deepEqual(await texts(h, ".x7-acct .sg-mh b"), ["Jordan Lee"]);
     assert.deepEqual(await texts(h, ".x7-acct .sg-mh .dim"), ["Owner \u00b7 jordan@northwind.example"], "the role in this Space and the email, from the product");
     assert.deepEqual(await texts(h, ".x7-acct .x7-ml span"), ["Spaces"]);
-    assert.deepEqual(await texts(h, ".x7-acct > button"), ["Northwind", "Personal", "Team", "Compute Manager", "AI accounts", "Skills & Connectors", "Add your iPhone", "Settings", "Away", "Report a problem", "Sign out"]);
+    assert.deepEqual(await texts(h, ".x7-acct > button"), ["Northwind", "Personal", "Team", "Compute Manager", "AI accounts", "Skills & Connectors", "Add your iPhone", "Settings", "Away", "Feedback", "Sign out"]);
     // every line says what it is: no button in the lower half is a bare sign, and no sign is drawn twice in the menu
     assert.deepEqual(await texts(h, ".x7-acct .x7-look > b, .x7-acct .x7-look button"), ["Look", "Light", "Dark", "Auto"]);
     const drawn = await h.page.$$eval(".x7-acct > button svg.i, .x7-acct .x7-look svg.i", (s) => s.map((e) => e.innerHTML));

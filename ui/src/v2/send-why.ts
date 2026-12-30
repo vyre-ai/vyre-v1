@@ -1,5 +1,6 @@
 // Why a message did not send, in plain words. The computer chat and the phone both say it the same way: one of the reasons a person can act on, never a code or machine talk.
 import { ERROR_WORDS, looksLikeCode, plainSentence } from "../../../lib/words/errors.ts";
+import { withStep } from "../../../lib/words/next-step.ts";
 import { NOT_REACHED } from "./provider/types.ts";
 
 /** Said when nothing more is known: the words stay in the box and can be tried again. */
@@ -30,6 +31,10 @@ const words = (code: string): string | undefined => {
 
 /** The reason a send did not go through, in one plain line. The five reasons a person can act on come first; a plain sentence from the server stands when no code says otherwise. */
 export function notSentReason(e: unknown, fallback = OUR_SIDE): string {
+  return withStep(reasonOf(e, fallback), e);
+}
+
+function reasonOf(e: unknown, fallback: string): string {
   const x = (e ?? {}) as { code?: unknown; sentence?: unknown; message?: unknown };
   const code = typeof x.code === "string" ? x.code : "";
   const sentence = typeof x.sentence === "string" ? x.sentence.trim() : "";

@@ -53,6 +53,8 @@ struct MessageBox: View {
         .onChange(of: model.replies[row.threadId]) { _, reply in
             if reply != nil { typing = true }
         }
+        // or the keyboard stays up over the chat list
+        .onDisappear { typing = false }
     }
 
     private func stop(_ agentId: String) {

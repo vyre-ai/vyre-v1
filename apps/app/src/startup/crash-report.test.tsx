@@ -46,9 +46,7 @@ test("with a sign-in the crash page opens the report, shows what is sent, and se
     const root = await mount(createRoot, <CrashPage />);
     await press(find(root, "state-second"));
     await flush();
-    await press(find(root, "report-disclosure"));
-    await flush();
-    assert.ok(find(root, "report-facts"), "what is sent can be read");
+    assert.ok(find(root, "report-facts"), "what is sent is open before anything is pressed");
     assert.ok(!sent.some((s) => s.startsWith("https://space.test/v1/reports/submit ")), "nothing has gone yet");
     await press(find(root, "report-send"));
     for (let i = 0; i < 10 && !sent.some((s) => s.startsWith("https://space.test/v1/reports/submit ")); i++) await flush();

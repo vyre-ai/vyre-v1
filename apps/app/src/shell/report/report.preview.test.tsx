@@ -104,8 +104,9 @@ test("secrets never leave and Restricted values appear as [Restricted: code]", (
   assert.ok(!text.includes("sk-abcdefghij"));
   assert.ok(!text.includes("Bearer abcdefgh"));
   assert.ok(!text.includes("41,500") && !text.includes("Maya Chen"));
-  assert.ok(text.includes("[Restricted: field.restricted]"));
-  assert.ok(built.redactions >= 4, `redactions ${built.redactions}`);
+  assert.deepEqual(built.bundle.errors!.map((e) => e.message).filter(Boolean), [], "an error goes as its code, never its sentence");
+  assert.ok(built.bundle.errors!.some((e) => e.code === "field.restricted"));
+  assert.ok(built.redactions >= 2, `redactions ${built.redactions}`);
   assert.equal(scrubText("nothing secret here").removed, 0);
 });
 
@@ -174,11 +175,13 @@ test("the sheet shows the one optional line, the expandable list, Cancel and Sen
   const run = createSampleDeps();
   const ctl = new ReportController(run.deps);
   ctl.open(ctx);
-  const closed = renderToStaticMarkup(<ReportSheet controller={ctl} autoFocus={false} />);
-  assert.match(closed, /placeholder="What went wrong\? \(optional\)"/);
-  assert.match(closed, /data-testid="report-send"/);
-  assert.match(closed, /data-testid="report-cancel"/);
-  assert.ok(!closed.includes('data-testid="report-facts"'), "the list is collapsed until asked for");
+  const shown = renderToStaticMarkup(<ReportSheet controller={ctl} autoFocus={false} />);
+  assert.match(shown, /placeholder="What went wrong\? \(optional\)"/);
+  assert.match(shown, /data-testid="report-send"/);
+  assert.match(shown, /data-testid="report-cancel"/);
+  assert.ok(shown.includes('data-testid="report-facts"'), "what is sent is shown first (ticket 739)");
+  ctl.toggleExpanded();
+  assert.ok(!renderToStaticMarkup(<ReportSheet controller={ctl} autoFocus={false} />).includes('data-testid="report-facts"'), "and folds away");
   ctl.toggleExpanded();
   const open = renderToStaticMarkup(<ReportSheet controller={ctl} autoFocus={false} />);
   for (const label of ["Where", "Last 20 trace ids", "Versions", "Device", "Screenshot", "Local log", "Left out"])
@@ -201,6 +204,67 @@ test("after Send the sheet says Sent with the issue number and who has the repor
   off.open(ctx);
   await off.send();
   assert.match(renderToStaticMarkup(<ReportSheet controller={off} autoFocus={false} />), /your admins have it/);
+});
+
+const html = (ctl: ReportController): string => renderToStaticMarkup(<ReportSheet controller={ctl} autoFocus={false} />);
+
+test("after Send the Vyre team is named only when the report really reached it", async () => {
+  const run = createSampleDeps();
+  const ctl = new ReportController({
+    ...run.deps,
+    submit: async (input) => ({ ...(await run.deps.submit(input)), sentToVyre: false }),
+  });
+  ctl.open(ctx);
+  await ctl.send();
+  assert.match(html(ctl), /Sent · your admins have it/);
+  assert.match(html(ctl), /It has not reached the Vyre team\./);
+  assert.ok(!html(ctl).includes("the Vyre team and your admins"));
+  assert.ok(!html(ctl).includes("reply in your Inbox"), "no reply is promised for a report the team does not have");
+});
+
+test("a yes to the Vyre team that fails still says the admins have it, not that nothing sent", async () => {
+  const run = createSampleDeps({ policy: "ask" });
+  const ctl = new ReportController({
+    ...run.deps,
+    sendToVyre: async () => {
+      throw new Error("the service answered 404");
+    },
+  });
+  ctl.open(ctx);
+  ctl.setShare(true);
+  await ctl.send();
+  assert.equal(ctl.getState().status, "sent", "the report is saved, so Send is not offered again");
+  assert.match(html(ctl), /Sent · your admins have it/);
+  assert.match(html(ctl), /It has not reached the Vyre team/);
+});
+
+test("before Send the sheet says where the report goes, with the person's words when it leaves the Space", () => {
+  const out = /Goes to your admins\. It is also sent to the Vyre team if they can be reached now, with what you write\./;
+  const on = new ReportController(createSampleDeps().deps);
+  on.open(ctx);
+  assert.match(html(on), out);
+  const ask = new ReportController(createSampleDeps({ policy: "ask" }).deps);
+  ask.open(ctx);
+  assert.match(html(ask), /Goes to your admins\./);
+  assert.ok(!out.test(html(ask)));
+  ask.setShare(true);
+  assert.match(html(ask), out);
+  const off = new ReportController(createSampleDeps({ policy: "off" }).deps);
+  off.open(ctx);
+  assert.match(html(off), /Goes to your admins\./);
+  assert.ok(!out.test(html(off)));
+});
+
+test("a yes given while offline still sends to the Vyre team when the connection is back, even with the sheet closed", async () => {
+  const run = createSampleDeps({ policy: "ask", online: false });
+  const ctl = new ReportController(run.deps);
+  ctl.open(ctx);
+  ctl.setShare(true);
+  await ctl.send();
+  ctl.close();
+  run.setOnline(true);
+  await ctl.reconnect();
+  assert.deepEqual(run.sentToVyre, ["rpt_1"]);
 });
 
 test("policy Ask: the sheet asks, and only a yes sends to the Vyre team", async () => {
@@ -253,7 +317,7 @@ test("nothing leaves until Send: opening the sheet, typing, expanding the list a
     ...run.deps,
     sendToVyre: async () => {
       sentToVyre++;
-      return {};
+      return { stored: true };
     },
   });
   ctl.open(ctx);

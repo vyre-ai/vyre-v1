@@ -553,6 +553,8 @@ test("only the holder's WebSocket views count as their open view; an MJPEG view 
     viewers: () => 0,
     lastFrameAt: () => null,
     latest: () => null,
+    setScreen: async () => undefined,
+    scale: () => 1,
     tellPage: async () => undefined,
   };
   const views = startViewServer({

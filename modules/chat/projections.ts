@@ -75,6 +75,8 @@ export interface ChatCtx {
     action: { perm: string | null; level: "view" | "use" | "edit" | "manage" },
     resource: { type: string; id: string | null },
   ): boolean;
+  /** The project a goal is in, when it is in one (daemon/goal-guard.ts). */
+  goalProject?(goalId: string): string | undefined;
   /** May every one of these people read this chat or channel, by the chat's own rule? Absent: nobody is known to. */
   readsChat?(people: readonly string[], chat: { type: string; id: string | null }): boolean;
   /** Does nobody of these people open this record with a field missing that one of `askers` sees (lib/answer-closed.ts)? Absent: no record counts as whole. */

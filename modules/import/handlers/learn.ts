@@ -141,7 +141,7 @@ async function ask(ctx: ImportCtx, chats: readonly Chat[]): Promise<Understood> 
     });
     text = out.text ?? "";
   } catch (e) {
-    if (aiPaused(e)) throw e; // it says that AI is paused, and why
+    if (aiPaused(e) || codeOf(e) === "permission.license_required") throw e; // each says what is missing: the pause, or the license
     raise(ctx, "provider.unavailable", "Your AI account could not read them just now. Try again.", { cause: codeOf(e) });
   }
   return parse(text, chats) ?? raise(ctx, "provider.unavailable", "Your AI account sent nothing back that helps. Try again.");

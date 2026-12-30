@@ -281,7 +281,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
     });
   }
 
-  const chats = createFolderChats({ ctx: () => ctx, name: () => path[path.length - 1]?.name || "this folder", changed: draw });
+  const chats = createFolderChats({ ctx: () => ctx, name: () => path[path.length - 1]?.name || "this folder", changed: draw, add: () => void adding.choose(), find: (words) => ((find = words), void load()) });
   const note = createNote({ ctx: () => ctx, draw, refresh });
   const adding = createAdding({ el, signal: ac.signal, ctx: () => ctx, target, draw, refresh, note });
   const acting = createActing({
@@ -379,6 +379,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
       return true;
     },
     hint: () => "Find a file, or say how to sort them",
+    hasBox: () => !!el.querySelector(".fcdock"),
     unmount() {
       gone = true;
       gen += 1;

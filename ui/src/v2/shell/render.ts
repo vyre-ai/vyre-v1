@@ -88,6 +88,11 @@ export function installRender(app: App): void {
   };
   /** The need-you panel, the search palette and the history list sit over the frame; drawn after everything else. */
   app.renderLayers = () => {
+    const layer = (html: string): void => {
+      const from = sg.children.length;
+      addHtml(sg, "beforeend", html);
+      for (let i = from; i < sg.children.length; i++) sg.children[i]!.setAttribute("data-layer", "");
+    };
     const day = !!document.activeElement?.matches(".sg-tray .x7-mday");
     /* the words a person opened on a card stay open, at the line they were reading */
     const opened = Array.from(sg.querySelectorAll<HTMLElement>(".sg-tray .x7-goes[open]")).map((n) => ({ id: n.closest<HTMLElement>(".dcard")?.dataset["id"], top: n.querySelector("div")?.scrollTop ?? 0 }));
@@ -95,10 +100,11 @@ export function installRender(app: App): void {
     const had = sg.querySelector<HTMLElement>(".x7-winm");
     const wat = had ? Array.from(had.querySelectorAll("button")).indexOf(document.activeElement as HTMLButtonElement) : -1;
     const wtop = had?.scrollTop ?? 0;
-    sg.querySelectorAll(".sg-trayscrim, .sg-tray, .x7-hist, .x7-more, .x7-addm, .x7-unread, .x7-navm, .x7-winm").forEach((n) => n.remove());
+    /* everything drawn here goes before it is drawn again, so a new menu cannot be left out of a list */
+    sg.querySelectorAll("[data-layer]").forEach((n) => n.remove());
     drawPath(app);
     if (S.tray) {
-      addHtml(sg, "beforeend", trayHtml({ asks: S.catchup ? S.catchup.asks : S.asks, projects: S.projects, dark: S.theme === "dark", away: !!S.awayOn, catchup: S.catchup, undone: S.undone, now: app.ctx.now(), picked: S.picked, missed: S.missed }));
+      layer(trayHtml({ asks: S.catchup ? S.catchup.asks : S.asks, projects: S.projects, dark: S.theme === "dark", away: !!S.awayOn, catchup: S.catchup, undone: S.undone, now: app.ctx.now(), picked: S.picked, missed: S.missed }));
       if (day) sg.querySelector<HTMLElement>(".sg-tray .x7-mday")?.focus();
       for (const n of Array.from(sg.querySelectorAll<HTMLDetailsElement>(".sg-tray .x7-goes"))) {
         const id = n.closest<HTMLElement>(".dcard")?.dataset["id"], was = opened.find((o) => o.id === id);
@@ -112,15 +118,15 @@ export function installRender(app: App): void {
     if (S.menu && typeof S.menu === "object" && "more" in S.menu) {
       const { key, x, y } = S.menu.more;
       const p = S.stage.panes.find((q) => q.key === key);
-      if (p) addHtml(sg, "beforeend", moreHtml(moreWindow(p), app.ctx.older, x, y));
+      if (p) layer(moreHtml(moreWindow(p), app.ctx.older, x, y));
     }
-    if (S.menu && typeof S.menu === "object" && "add" in S.menu) addHtml(sg, "beforeend", addMenuHtml(S.menu.add.x, S.menu.add.y, S.dashboard, S.screensKept));
-    if (S.menu && typeof S.menu === "object" && "unread" in S.menu) addHtml(sg, "beforeend", unreadMenuHtml(S.menu.unread.rows, S.menu.unread.x, S.menu.unread.y));
-    if (S.menu && typeof S.menu === "object" && "folders" in S.menu) addHtml(sg, "beforeend", folderMenuHtml(S.menu.folders.x, S.menu.folders.y, ic("folder"), S.menu.folders.up));
-    if (S.menu && typeof S.menu === "object" && "nav" in S.menu) addHtml(sg, "beforeend", navHtml(S.menu.nav.x, S.menu.nav.y));
+    if (S.menu && typeof S.menu === "object" && "add" in S.menu) layer(addMenuHtml(S.menu.add.x, S.menu.add.y, S.dashboard, S.screensKept));
+    if (S.menu && typeof S.menu === "object" && "unread" in S.menu) layer(unreadMenuHtml(S.menu.unread.rows, S.menu.unread.x, S.menu.unread.y));
+    if (S.menu && typeof S.menu === "object" && "folders" in S.menu) layer(folderMenuHtml(S.menu.folders.x, S.menu.folders.y, ic("folder"), S.menu.folders.up));
+    if (S.menu && typeof S.menu === "object" && "nav" in S.menu) layer(navHtml(S.menu.nav.x, S.menu.nav.y));
     if (S.menu && typeof S.menu === "object" && "hist" in S.menu) {
       const items = recent(app.nav, 8).map((r) => ({ index: r.index, title: r.entry.title, here: r.index === app.nav.i }));
-      addHtml(sg, "beforeend", historyHtml(items, S.menu.hist.x, S.menu.hist.y));
+      layer(historyHtml(items, S.menu.hist.x, S.menu.hist.y));
     }
     if (S.menu === "windows") drawWindows(!had, wat, wtop);
     app.drawPalette(false);
@@ -129,6 +135,7 @@ export function installRender(app: App): void {
   const drawWindows = (opened: boolean, at: number, scrolled: number): void => {
     addHtml(sg, "beforeend", windowsHtml(S.stage, { asks: S.asks, projects: S.projects, ...S.winLive }));
     const m = sg.querySelector<HTMLElement>(".x7-winm")!;
+    m.setAttribute("data-layer", "");
     const b = top.querySelector(".x7-ov")?.getBoundingClientRect();
     if (b) {
       const base = sg.getBoundingClientRect();

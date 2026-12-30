@@ -33,10 +33,10 @@ test('the sheet: your name and email, Spaces with a plus, Northwind checked, thr
   await p.close();
 });
 
-test('the lower lines say what they are: Look, Settings, Away, Report a problem, and Sign out last', async () => {
+test('the lower lines say what they are: Look, Settings, Away, Feedback, and Sign out last', async () => {
   const p = await boot();
   await p.waitForSelector('.bs');
-  assert.deepEqual(await p.locator('.bs-body > .row2:not(.sp):not(.lkrow) b').allInnerTexts(), ['Team', 'AI accounts', 'Skills & Connectors', 'Settings', 'Away', 'Report a problem', 'Sign out']);
+  assert.deepEqual(await p.locator('.bs-body > .row2:not(.sp):not(.lkrow) b').allInnerTexts(), ['Team', 'AI accounts', 'Skills & Connectors', 'Settings', 'Away', 'Feedback', 'Sign out']);
   assert.deepEqual(await p.locator('.lkrow > b, .lkrow button').allInnerTexts(), ['Look', 'Light', 'Dark', 'Auto']);
   const drawn = await p.locator('.bs-body > .row2:not(.sp) > .r2l, .lkrow > .r2l').evaluateAll((n) => n.map((x) => x.innerHTML));
   assert.equal(drawn.length, 8, 'each line has a sign');

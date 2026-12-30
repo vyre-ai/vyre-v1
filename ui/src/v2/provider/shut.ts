@@ -1,7 +1,7 @@
-// A chat that was open and is not this person's to read any more: they were taken out of it or of its project, suspended, or it was deleted. The computer and the phone say the same and stop asking.
+// A chat that is not this person's to read: it was never theirs, they were taken out of it or of its project or suspended, it was deleted, or there is no such chat. One sentence for all of them, so it never tells that a private chat is there. The computer and the phone say the same and stop asking.
 
-export const SHUT = "You can no longer open this chat.";
-export const SHUT_PROJECT = "You can no longer open this project.";
+export const SHUT = "This chat is not here, or you may not see it.";
+export const SHUT_PROJECT = "This project is not here, or you may not see it.";
 
 /** What a watch of a chat hands over once the server refuses to read it. */
 export const SHUT_VIEW = { shut: true } as const;

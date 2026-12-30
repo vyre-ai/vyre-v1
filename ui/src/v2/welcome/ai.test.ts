@@ -262,3 +262,19 @@ test("someone who may not use a model on the server is told who can, in plain wo
   await press(f, "go");
   assert.ok(words(f.under).includes("Only the owner of this Vyre can connect Ollama on your server."), words(f.under));
 });
+
+test("a typed or filled key turns Open OpenAI into Save the key, for every provider that takes one", async () => {
+  for (const [k, maker] of [["gpt", "OpenAI"], ["gemini", "Google"], ["grok", "xAI"], ["openrouter", "OpenRouter"]] as const) {
+    const f = frame();
+    await flush();
+    if (k === "openrouter") await choose(f, "more");
+    await choose(f, k);
+    const button = { outerHTML: "" };
+    f.under.querySelector = (sel: string) => (sel === ".si-go" ? button as never : null);
+    fire(f.under, "input", { dataset: { k: "key" }, value: "sk-typed" }, { inputType: "insertText" });
+    assert.match(button.outerHTML, />Save the key</, maker);
+    assert.equal(f.sent("add").length, 0, "typing alone sends nothing");
+    fire(f.under, "input", { dataset: { k: "key" }, value: "" }, { inputType: "deleteContentBackward" });
+    assert.match(button.outerHTML, new RegExp(`>Open ${maker}<`));
+  }
+});

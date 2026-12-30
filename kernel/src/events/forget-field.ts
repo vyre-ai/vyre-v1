@@ -6,32 +6,28 @@ import type { DatabaseSync } from "node:sqlite";
 const isSealedValue = (v: unknown): boolean =>
   !!v && typeof v === "object" && typeof (v as { sealed?: unknown }).sealed === "string";
 
-/** Remove `field` from every `fields` object next to `type`: the shape of a record row in an answer. Answers true when something changed. */
-function blank(node: unknown, type: string, field: string): boolean {
+/** Remove `field` from every `fields` object next to `type`: the shape of a record row in an answer. In a saved view of the type last saved by `until`, a condition on the field loses what it compares with and
+ * names a field no type can have, as the stored view does (modules/schema/handlers/purge.ts). Answers true when something changed. */
+function blank(node: unknown, type: string, field: string, until: number, inView = false): boolean {
   let hit = false;
-  if (Array.isArray(node)) {
-    for (const x of node) hit = blank(x, type, field) || hit;
-    return hit;
-  }
   if (!node || typeof node !== "object") return false;
   const o = node as Record<string, unknown>;
-  const f = o["fields"];
-  if (
-    o["type"] === type &&
-    f &&
-    typeof f === "object" &&
-    !Array.isArray(f) &&
-    field in (f as Record<string, unknown>) &&
-    !isSealedValue((f as Record<string, unknown>)[field])
-  ) {
-    delete (f as Record<string, unknown>)[field];
+  const f = o["fields"] as Record<string, unknown> | undefined;
+  if (o["type"] === type && f && typeof f === "object" && !Array.isArray(f) && field in f && !isSealedValue(f[field])) {
+    delete f[field];
     hit = true;
   }
-  for (const v of Object.values(o)) hit = blank(v, type, field) || hit;
+  const view = inView || (o["type"] === type && typeof o["viewId"] === "string" && Number(o["updatedAt"]) <= until);
+  if (view && String(o["field"]).split(".")[0] === field && o["value"] != null && o["value"] !== "" && !isSealedValue(o["value"])) {
+    o["field"] = `${field} (deleted)`;
+    o["value"] = "";
+    hit = true;
+  }
+  for (const v of Object.values(o)) hit = blank(v, type, field, until, view) || hit;
   return hit;
 }
 
-export function forgetField(db: DatabaseSync, type: string, field: string): number {
+export function forgetField(db: DatabaseSync, type: string, field: string, until = Number.MAX_SAFE_INTEGER): number {
   const dec = new TextDecoder();
   const enc = new TextEncoder();
   let n = 0;
@@ -46,7 +42,7 @@ export function forgetField(db: DatabaseSync, type: string, field: string): numb
     } catch {
       continue;
     }
-    if (!blank(json, type, field)) continue;
+    if (!blank(json, type, field, until)) continue;
     const text = JSON.stringify(json);
     db.prepare("UPDATE idempotency SET result = ? WHERE key = ?").run(
       typeof r.result === "string" ? text : enc.encode(text),

@@ -12,6 +12,7 @@ import type { StoredRecord } from "../../../kernel/src/store/types.ts";
 import type { Tx } from "../../../kernel/src/store/projection.ts";
 import { refuse } from "../projections.ts";
 import type { SchemaCtx, SchemaDeps } from "../projections.ts";
+import { cleanSealedNames } from "./purge.ts";
 
 export interface SealVault {
   put(o: { type: string; recordId: string; field: string; value: string; ref?: string }): Promise<string>;
@@ -151,14 +152,32 @@ export function openJob(
   );
 }
 
-/** Does this old event hold a plaintext of the field? Created and updated events carry the whole row (`data`) and what it was (`before`). */
+/** Does this old event hold a plaintext of the field? Created and updated events carry the whole row (`data`) and what it was (`before`), a value put back from Trash its `fields`. */
 function holds(payload: Record<string, unknown>, type: string, field: string): boolean {
   if (payload["type"] !== type) return false;
-  for (const k of ["data", "before"] as const) {
+  for (const k of ["data", "before", "fields"] as const) {
     const part = payload[k];
     if (part && typeof part === "object" && plain((part as Record<string, unknown>)[field])) return true;
   }
   return false;
+}
+
+/** Take the field out of every change a device can still pull that holds it in the open. A sealed reference stays. */
+function blankPlainCells(tx: SchemaDeps["tx"], type: string, field: string): void {
+  if (!tx.get("SELECT 1 AS x FROM sqlite_master WHERE name = 'sync_changes'")) return;
+  const path = `$.${field}`;
+  for (let after = 0; ; ) {
+    const rows = tx.all<{ seq: number; v: string }>(
+      "SELECT seq, json_quote(json_extract(fields, ?)) AS v FROM sync_changes WHERE entity = ? AND seq > ? AND json_type(fields, ?) IS NOT NULL ORDER BY seq LIMIT 500",
+      `${path}.v`,
+      type,
+      after,
+      path,
+    );
+    for (const r of rows) if (plain(JSON.parse(r.v))) tx.run("UPDATE sync_changes SET fields = json_remove(fields, ?) WHERE seq = ?", path, r.seq);
+    if (rows.length < 500) return;
+    after = rows[rows.length - 1]!.seq;
+  }
 }
 
 /** Take the plaintext out of every copy the store kept. Safe to run twice; what is gone stays gone. */
@@ -169,13 +188,15 @@ export async function cleanField(deps: SchemaDeps, type: string, field: string):
   const touched = new Set<string>();
   // freed pages keep their bytes unless SQLite is told otherwise: from here on a freed page is overwritten
   host?.store.db.exec("PRAGMA secure_delete = ON");
+  await cleanSealedNames(deps, type, field);
   if (host) {
     const dec = new TextDecoder();
     for (let after = 0; ; ) {
       const page = host.store.read({ after, limit: 2000, entity: type });
       if (page.length === 0) break;
       for (const e of page) {
-        if ((e.type !== "record.created" && e.type !== "record.updated") || isErased(e)) continue;
+        // a purge of another field writes entries again with every other value in them (rebased, redacted)
+        if ((e.type !== "record.created" && e.type !== "record.updated" && e.type !== "record.rebased" && e.type !== "record.redacted" && e.type !== "sync.row") || isErased(e)) continue;
         let p: Record<string, unknown>;
         try {
           p = JSON.parse(dec.decode(e.payload)) as Record<string, unknown>;
@@ -231,6 +252,8 @@ export async function cleanField(deps: SchemaDeps, type: string, field: string):
       /* sync is not on this store */
     }
   }
+  // a change that carried the whole record, like taking it out of Trash, holds the value without an erased event of its own
+  blankPlainCells(tx, type, field);
   // the change feed keeps what a row was before and after each change
   tx.run(
     `UPDATE rs_changes SET before = CASE WHEN before IS NULL THEN NULL ELSE json_remove(before, ?) END, after = CASE WHEN after IS NULL THEN NULL ELSE json_remove(after, ?) END WHERE type = ?`,
@@ -263,6 +286,15 @@ export async function cleanField(deps: SchemaDeps, type: string, field: string):
 export async function finishJobs(deps: SchemaDeps): Promise<number> {
   ensureSealTables(deps.tx);
   const jobs = deps.tx.all<{ type: string; field: string }>("SELECT type, field FROM sc_seal_jobs");
-  for (const j of jobs) await cleanField(deps, j.type, j.field);
+  const failures: unknown[] = [];
+  for (const j of jobs) {
+    try {
+      await cleanField(deps, j.type, j.field);
+    } catch (error) {
+      failures.push(error);
+    }
+  }
+  // Every other field is still cleaned; the failed one stays owed and the caller hears of it.
+  if (failures.length > 0) throw failures[0];
   return jobs.length;
 }

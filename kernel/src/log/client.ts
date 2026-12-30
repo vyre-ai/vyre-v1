@@ -138,8 +138,8 @@ export class LogClient {
     return this.call("idem_forget_text", { needles });
   }
   /** Blank a sealed field in the kept answers of old writes (how many answers changed). */
-  forgetField(type: string, field: string): Promise<number> {
-    return this.call("idem_forget_field", { type, field });
+  forgetField(type: string, field: string, until?: number): Promise<number> {
+    return this.call("idem_forget_field", { type, field, until });
   }
 
   async close(): Promise<void> {

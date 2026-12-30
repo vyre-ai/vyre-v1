@@ -31,7 +31,9 @@ for (const [what, id] of outsiders)
     test(`${what} is not the server ${depth ? "from inside another action" : "on its own"}: the goal stays hidden and unchanged`, async () => {
       const { w, id: goalId } = await closed();
       const who: Caller = { id, kind: "service", depth };
-      const before = JSON.stringify((await w.call("goals.get", { goalId })).goal);
+      // the owner may not open this project either (30 Dec), so the server reads it for the before and after
+      const server: Caller = { id: "svc_engine", kind: "service", depth: 1 };
+      const before = JSON.stringify((await w.call("goals.get", { goalId }, server)).goal);
       const hidden: [string, Record<string, unknown>][] = [
         ["goals.get", { goalId }],
         ["goals.activity", { goalId }],
@@ -54,7 +56,7 @@ for (const [what, id] of outsiders)
         await assert.rejects(w.call(cap, input, who), (e) => code(e) === want, cap);
       await assert.rejects(w.call("goals.create", labGoal({ owner: OWNER, idempotencyKey: "k2" }), who), (e) => code(e) === "validation.precondition_failed");
       assert.deepEqual((await w.call("goals.list", {}, who)).goals, []);
-      assert.equal(JSON.stringify((await w.call("goals.get", { goalId })).goal), before);
+      assert.equal(JSON.stringify((await w.call("goals.get", { goalId }, server)).goal), before);
     });
 
 const granted = (goal: { permissions: { granted: boolean }[] }): boolean[] => goal.permissions.map((p) => p.granted);

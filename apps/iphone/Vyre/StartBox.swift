@@ -6,14 +6,14 @@ struct Assistant {
     let agentId: String
     let name: String
 
-    struct Opening: Encodable, Sendable {
-        var kind = "chat"
-        var agentIds: [String]
-        var idempotencyKey: String
-    }
+    struct Main: Encodable, Sendable { var agentId: String; var idempotencyKey: String }
 
-    /// What `threads.start` is asked: a new chat each time. The same key again gives the same chat, so a second try makes no second one.
-    func opening(key: String) -> Opening { Opening(agentIds: [agentId], idempotencyKey: key) }
+    /// The one chat the person has with their assistant, made the first time it is asked for. nil when the answer names none.
+    func mainChat(_ ask: @Sendable (String, Main) async throws -> JSON) async throws -> String? {
+        let found = try await ask("threads.main", Main(agentId: agentId, idempotencyKey: UUID().uuidString))
+        let threadId = found["thread"]["threadId"].text
+        return threadId.isEmpty ? nil : threadId
+    }
 
     /// From `agents.list`; an old server says which one in the role line.
     static func of(_ found: JSON) -> Assistant? {
@@ -26,15 +26,14 @@ struct Assistant {
     }
 }
 
-/// The box under the chat list: what is sent here starts a new chat with the assistant.
+/// The box under the chat list: what is sent here goes into the person's one chat with the assistant.
 struct StartBox: View {
     @Environment(AppModel.self) private var model
     let session: Session
     let open: (String) -> Void
     @State private var sending = false
     @State private var problem: String?
-    /// Names the chat being started; it changes once the words are in it.
-    @State private var key = UUID().uuidString
+    @FocusState private var typing: Bool
 
     var body: some View {
         // no chat has an empty id, so the words wait under it while another chat is open
@@ -46,6 +45,7 @@ struct StartBox: View {
             HStack(alignment: .bottom, spacing: 5) {
                 TextField("Ask or start anything", text: text, axis: .vertical)
                     .lineLimit(1...6)
+                    .focused($typing)
                     .padding(.vertical, 11).padding(.leading, 16)
                     .padding(.trailing, Self.trimmed(text.wrappedValue).isEmpty ? 16 : 0)
                 if !Self.trimmed(text.wrappedValue).isEmpty {
@@ -74,15 +74,14 @@ struct StartBox: View {
                     problem = "There is no Assistant in this Space yet."
                     return
                 }
-                let made: JSON = try await session.call("threads.start", assistant.opening(key: key))
-                let threadId = made["thread"]["threadId"].text
-                guard !threadId.isEmpty else {
+                let session = session
+                guard let threadId = try await assistant.mainChat({ try await session.call($0, $1) }) else {
                     problem = "Could not open the chat. Try again."
                     return
                 }
                 try await session.send(Self.trimmed(words), to: threadId, agentNames: [assistant.name])
-                key = UUID().uuidString
                 if model.drafts[""] == words { model.drafts[""] = "" }
+                typing = false
                 open(threadId)
             } catch {
                 problem = "Could not open the chat. Try again."

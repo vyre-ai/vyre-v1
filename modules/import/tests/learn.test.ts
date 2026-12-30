@@ -183,6 +183,16 @@ test("an answer that is no use is an error and is not kept; paused AI says that 
   assert.equal((await learn(h)).work.length, 2);
 });
 
+test("a missing license is said as that, not as trouble with the AI account", async () => {
+  const h = harness();
+  await bring(h, THREE);
+  ai(h);
+  h.world.handlers["engine.complete"] = () => {
+    throw Object.assign(new Error("no license"), { error: { code: "permission.license_required", message: "no license" } });
+  };
+  await assert.rejects(learn(h), (e) => codeOf(e) === "permission.license_required");
+});
+
 test("the offer is only for work that is there and has gone quiet", async () => {
   for (const [work, want] of [["Website move", true], ["Autumn catalogue", false], ["Something else", false]] as const) {
     const h = harness();

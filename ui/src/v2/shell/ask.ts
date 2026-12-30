@@ -12,13 +12,17 @@ import { addHtml } from "./dom.ts";
 import { esc, ic } from "./util.ts";
 import { NO_AGENT_LINE } from "../../../../lib/agent-kind.ts";
 import { fromHome, homeSaid, NO_AI } from "../home-say.ts";
+import { pressIn } from "../../../../lib/words/next-step.ts";
 import type { HomeSaid } from "../home-say.ts";
 
 /** The notice above the bar: one line, a button when there is something to do, and a way to put it away. */
 export function notice(app: App, text: string, action?: { act: string; k?: string; label: string }): void {
   app.sg.querySelector(".x7-askn")?.remove();
-  const button = action ? `<button class="x7-askn-b" data-act="${esc(action.act)}"${action.k ? ` data-k="${esc(action.k)}"` : ""}>${esc(action.label)}</button>` : "";
-  addHtml(app.sg, "beforeend", `<div class="x7-askn" role="status"><span>${esc(text)}</span>${button}<button class="ib" data-act="askn-x" aria-label="Dismiss" title="Dismiss">${ic("close")}</button></div>`);
+  // a refusal whose next step a press can do gets that button (lib/words/next-step.ts)
+  const press = action ? undefined : pressIn(text);
+  const way = action ?? (press ? { act: "next-press", k: press.kind, label: press.label } : undefined);
+  const button = way ? `<button class="x7-askn-b" data-act="${esc(way.act)}"${way.k ? ` data-k="${esc(way.k)}"` : ""}>${esc(way.label)}</button>` : "";
+  addHtml(app.sg, "beforeend", `<div class="x7-askn" role="status"><span>${esc(press?.text ?? text)}</span>${button}<button class="ib" data-act="askn-x" aria-label="Dismiss" title="Dismiss">${ic("close")}</button></div>`);
 }
 export const clearAskNotice = (app: App): void => void app.sg.querySelector(".x7-askn")?.remove();
 

@@ -157,3 +157,28 @@ test("seesPictures: the catalog answers for the families it names, and a model i
   assert.equal(seesPictures("deepseek/deepseek-r1", "openrouter"), undefined);
   assert.equal(seesPictures("m-1", "custom"), undefined);
 });
+
+// Beta 26: a key pasted at first start had no saved list until some other screen asked, so it read as unusable.
+test('a key with no saved list is asked for its models once, and they are kept; a key that does not answer lists none', async () => {
+  resetLiveModels();
+  resetProbes();
+  const h = harness();
+  const asked: string[] = [];
+  const ctx: EngineCtx = {
+    ...h.ctx,
+    call: async (cap: string, input: unknown) => {
+      if (cap === 'providers.list') return { providers: [API, ANTHROPIC] };
+      if (cap !== 'providers.test') return h.ctx.call(cap, input);
+      const id = (input as { providerId: string }).providerId;
+      asked.push(id);
+      return id === 'prv_a' ? { ok: true, models: ['claude-sonnet-5-5'] } : { ok: false, models: [] };
+    },
+  };
+  const first = await modelsCatalog(ctx, {});
+  const by = (out: typeof first, ref: string) => out.accounts.find((a) => a.ref === ref)!;
+  assert.equal(by(first, '#Dana_Anthropic').usable, true);
+  assert.deepEqual(by(first, '#Dana_Anthropic').models.map((m) => m.id), ['claude-sonnet-5-5']);
+  assert.equal(by(first, '#Dana_Opencode').usable, false);
+  await modelsCatalog(ctx, {});
+  assert.equal(asked.filter((id) => id === 'prv_a').length, 1, 'the list is kept');
+});

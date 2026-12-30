@@ -6,6 +6,7 @@ import type { SurfaceCtx } from "../surface.ts";
 import { COMPANY_ID, isDatabase } from "./place.ts";
 import { keepWho, lastWho, usedFolder } from "./folder-memory.ts";
 import { headHtml } from "./folder-head.ts";
+import { PLUS } from "./view.ts";
 import { createTerminalChats } from "./folder-terminal.ts";
 
 const FEW = 5;
@@ -98,8 +99,10 @@ export interface FolderChats {
 
 const icon = (d: string): string => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const UP = icon('<path d="M12 19V5M6 11l6-6 6 6"/>');
+const FIND = icon('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>');
 
-export function createFolderChats(o: { ctx: () => SurfaceCtx; name: () => string; changed: () => void }): FolderChats {
+/** `add` picks files into the open folder and `find` looks for one by words: this box stands where the composer's plus and its words would. */
+export function createFolderChats(o: { ctx: () => SurfaceCtx; name: () => string; changed: () => void; add: () => void; find: (words: string) => void }): FolderChats {
   let box: HTMLElement | null = null;
   let dock: HTMLElement | null = null;
   let id = "";
@@ -161,13 +164,19 @@ export function createFolderChats(o: { ctx: () => SurfaceCtx; name: () => string
     const el = doc.createElement("div");
     el.className = "fchats fcdock";
     const label = `What should we do in ${o.name()}?`;
-    el.innerHTML = `<div class="v-box"><div class="cx-words"><textarea class="field" rows="2" placeholder="${esc(label)}" aria-label="${esc(label)}" autocomplete="off"></textarea></div><div class="cx-tools"><select aria-label="Who answers" hidden></select><span class="cx-gap"></span><button class="send off" data-c="send" aria-label="Send" title="Send" aria-disabled="true">${UP}</button></div></div><p class="ds7 fcn" role="status" data-note></p><p class="ds7 fcn" data-later hidden>ChatGPT in a folder on a computer comes later.</p>`; // standard-ok: the folder's name goes through esc()
+    el.innerHTML = `<div class="v-box"><div class="cx-words"><textarea class="field" rows="2" placeholder="${esc(label)}" aria-label="${esc(label)}" autocomplete="off"></textarea></div><div class="cx-tools"><span class="fcadd"><button class="ib" data-c="plus" aria-label="Add" title="Add" aria-haspopup="menu" aria-expanded="false">${PLUS}</button></span><select aria-label="Who answers" hidden></select><span class="cx-gap"></span><button class="send off" data-c="send" aria-label="Send" title="Send" aria-disabled="true">${UP}</button></div></div><p class="ds7 fcn" role="status" data-note></p><p class="ds7 fcn" data-later hidden>ChatGPT in a folder on a computer comes later.</p>`; // standard-ok: the folder's name goes through esc()
     el.addEventListener("input", () => {
       said = "";
       paintSend();
     });
     el.addEventListener("keydown", (e) => {
-      // Escape in the box leaves the box, not the folder
+      // Escape closes the plus's two lines, then leaves the box, not the folder
+      if (e.key === "Escape" && el.querySelector(".mn7")) {
+        e.stopPropagation();
+        closeAdd();
+        el.querySelector<HTMLElement>("[data-c=plus]")?.focus();
+        return;
+      }
       if (e.key === "Escape" && (e.target as HTMLElement).tagName === "TEXTAREA") {
         e.stopPropagation();
         (e.target as HTMLElement).blur();
@@ -178,13 +187,54 @@ export function createFolderChats(o: { ctx: () => SurfaceCtx; name: () => string
       }
     });
     el.addEventListener("click", press);
+    const plus = el.querySelector<HTMLElement>(".fcadd")!;
+    // a press anywhere else takes the two lines away; a press on one must not first take the keyboard from them
+    plus.addEventListener("mousedown", (e) => e.preventDefault());
+    plus.addEventListener("focusout", (e) => {
+      if (!plus.contains(e.relatedTarget as globalThis.Node | null)) closeAdd();
+    });
     return { head, foot: el };
+  }
+
+  function closeAdd(): void {
+    const menu = dock?.querySelector(".fcadd .mn7");
+    const plus = dock?.querySelector<HTMLElement>("[data-c=plus]");
+    if (!menu || !plus) return;
+    // the keyboard goes back to the plus first: taking a focused line out of the page would close the menu a second time
+    if (menu.contains(menu.ownerDocument.activeElement)) plus.focus({ preventScroll: true });
+    menu.remove();
+    plus.setAttribute("aria-expanded", "false");
+  }
+
+  function openAdd(): void {
+    const at = dock?.querySelector(".fcadd");
+    if (!at) return;
+    if (at.querySelector(".mn7")) return closeAdd();
+    at.insertAdjacentHTML("beforeend", `<div class="mn7" role="menu" aria-label="Add"><button role="menuitem" data-c="add">${PLUS}<span>Add files</span></button><button role="menuitem" data-c="find">${FIND}<span>Find a file</span></button></div>`); // standard-ok: fixed markup
+    at.querySelector("[data-c=plus]")?.setAttribute("aria-expanded", "true");
+    at.querySelector<HTMLElement>("[role=menuitem]")?.focus();
+  }
+
+  function findTyped(): void {
+    const words = field()?.value.trim();
+    if (words) return o.find(words);
+    said = "Type the file's name, then choose Find a file.";
+    paintSend();
+    field()?.focus();
   }
 
   function press(e: Event): void {
     const b = (e.target as HTMLElement).closest<HTMLElement>("[data-c]");
     if (!b) return;
     if (b.dataset["c"] === "send") void send();
+    else if (b.dataset["c"] === "plus") openAdd();
+    else if (b.dataset["c"] === "add") {
+      closeAdd();
+      o.add();
+    } else if (b.dataset["c"] === "find") {
+      closeAdd();
+      findTyped();
+    }
     else if (b.dataset["c"] === "open") o.ctx().onOpen({ kind: "chat", id: b.dataset["id"] ?? "" });
     else if (b.dataset["c"] === "retry") void load();
     else {

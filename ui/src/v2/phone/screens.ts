@@ -1,4 +1,5 @@
 import type { FileLine } from '../shell/types.ts';
+import { offersGoal } from '../goal/offer.ts';
 import { nameOf } from './threads.ts';
 import { agentOf, ofChat } from './agent-chats.ts';
 import { initials } from '../welcome/you.ts';
@@ -147,6 +148,8 @@ export interface Ui {
   draft: string;
   /** The chat whose title may be pressed to rename it (its "project:thread"). */
   renamable?: string;
+  /** The work screen of the chat on screen, while one of its agents uses Chrome. */
+  chrome?: string;
   /** an agent of the open chat still named by its description, and the name one press gives it */
   shorter?: (ShortName & { thread: string }) | null;
   /** cards in the open chat that were put away, so the box does not answer them */
@@ -192,7 +195,7 @@ export function bodyOf(v: string, D: Data, u: Ui, clock: () => number = () => 0)
   if (v === 'ask') return D.asks ? viewAsk(withStarts(D.asks, D.starts)!, u.ask, clock) : '';
   if (v === 'lock') return D.lock ? viewLock(D.lock, u.lockOpen) : '';
   if (v === 'threads') return D.threads ? viewThreads(D.threads, u.doneOpen, askLine, D.people, u.draft) : '';
-  if (v === 'thread') return D.thread ? viewThread(D.thread, u.open, u.draft, D.people, u.renamable === D.thread.project.id + ':' + D.thread.thread.id, u.shorter?.thread === D.thread.thread.id ? u.shorter : null, u.away) + viewChatMenu(u.menu, D.thread.project.id + ':' + D.thread.thread.id, { people: D.people, messages: D.thread.messages }) : '';
+  if (v === 'thread') return D.thread ? viewThread(D.thread, u.open, u.draft, D.people, u.renamable === D.thread.project.id + ':' + D.thread.thread.id, u.shorter?.thread === D.thread.thread.id ? u.shorter : null, u.away, u.chrome) + viewChatMenu(u.menu, D.thread.project.id + ':' + D.thread.thread.id, { people: D.people, messages: D.thread.messages }) : '';
   return home;
 }
 
@@ -284,8 +287,17 @@ export async function loadScreen(v: string, env: Env): Promise<void> {
     // the list and its project's name are read together, while Home and the session may still be coming
     const listP = fromP.then((l) => l.list() as Promise<Threads>);
     const titleP = fromP.then((l) => titleOf(ctx, pid, l.input, away, homeP));
-    const [list, title, t0] = await Promise.all([fromP, titleP, listP, who()]);
-    const shown = (x: Threads): Threads => (x.agent ? { ...x, project: { ...x.project, n: nameOf(x.agent, D.people) } } : { ...titled(x, title), ...(list.goal ? { goal: list.goal } : {}) });
+    // only who runs the project is told how many goals it has; anyone else is refused, and is offered nothing
+    const offerFor = async (l: { input: Record<string, unknown> }): Promise<boolean> => {
+      const of = { projectId: l.input['projectId'] };
+      const [count, states] = await Promise.all([ctx.data.get('phone.goalCount', of).catch(orNull), ctx.data.get('phone.goalStates', of).catch(orNull)]);
+      return offersGoal(count as number | null, states as { status: string }[] | null);
+    };
+    const goalsP = fromP.then((l) => (l.name === 'phone.projectThreads' && !l.goal ? offerFor(l) : false));
+    const [list, title, t0, offered] = await Promise.all([fromP, titleP, listP, goalsP, who()]);
+    let goals = offered;
+    let read = t0;
+    const shown = (x: Threads): Threads => (x.agent ? { ...x, project: { ...x.project, n: nameOf(x.agent, D.people) } } : { ...titled(x, title), ...(list.goal ? { goal: list.goal } : {}), ...(goals ? { addGoal: String(list.input['projectId']) } : {}) });
     const t = shown(t0);
     D.threads = t;
     if (t.straightTo && !u.straightDone && !tokens.includes('list')) {
@@ -303,11 +315,20 @@ export async function loadScreen(v: string, env: Env): Promise<void> {
       }
     };
     watch(list.name, list.input, (x) => {
-      D.threads = shown(x as Threads);
+      read = x as Threads;
+      D.threads = shown(read);
       env.render();
       void lost();
     });
     void lost();
+    // a project that has a goal is drawn first and asked after: the goal may be over, and then another is offered
+    if (list.name === 'phone.projectThreads' && list.goal)
+      void offerFor(list).then((yes) => {
+        if (!yes || env.ctx().id !== id) return;
+        goals = true;
+        D.threads = shown(read);
+        env.render();
+      });
   } else if (v === 'thread') {
     const id = ctx.id ?? 'calls:v3';
     // the messages alone do not say what the chat or its project is called

@@ -135,6 +135,8 @@ export interface EmitOpts {
   cause?: string;
 }
 export interface TasksCtx {
+  /** part of a goal of a project the asker may not open (host/src/daemon/goal-guard.ts) */
+  goalShut?(id: string): boolean;
   space: string;
   principal: { kind: string; id: string };
   actingFor?: string;
@@ -802,6 +804,7 @@ export const asksYes = (t: Task): boolean =>
  */
 export function openTo(ctx: TasksCtx, t: Task, who: Who): boolean {
   if (!ctx.authorize || isTrustedService(who)) return true;
+  if (ctx.goalShut?.(t.id) === true) return false;
   const view = { perm: null, level: "view" };
   const said = ctx.authorize(view, { type: "task", id: t.id });
   if (said.effect === "allow" || said.reason === "not_found") return true;
@@ -820,7 +823,7 @@ export function visibleTo(ctx: TasksCtx, t: Task): boolean {
   if (isHostService(who)) return true;
   if (involved(t, who) || t.createdBy === who.id || t.followers.includes(who.id))
     return openTo(ctx, t, who);
-  if (!ctx.authorize) return false;
+  if (!ctx.authorize || ctx.goalShut?.(t.id) === true) return false;
   return ctx.authorize({ perm: null, level: "view" }, { type: "task", id: t.id }).effect === "allow";
 }
 /** Is the next action on this task mine? Direct id match, or a group or role slot the kernel lets me act on. */

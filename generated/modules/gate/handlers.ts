@@ -31,6 +31,9 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "gate.left.done": Handler<"gate.left.done", X>;
   "gate.left.list": Handler<"gate.left.list", X>;
   "gate.links.known": Handler<"gate.links.known", X>;
+  "gate.matter.free": Handler<"gate.matter.free", X>;
+  "gate.matter.settle": Handler<"gate.matter.settle", X>;
+  "gate.matter.take": Handler<"gate.matter.take", X>;
   "gate.park": Handler<"gate.park", X>;
   "gate.release": Handler<"gate.release", X>;
   "gate.result.take": Handler<"gate.result.take", X>;

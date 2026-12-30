@@ -93,6 +93,9 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
       if (!b || !el.contains(b)) return;
       const id = b.dataset['id'] ?? '';
       switch (b.dataset['a']) {
+        case 'chromeopen':
+          h.ctx().onOpen({ kind: 'work', id });
+          break;
         case 'goal':
         case 'room':
           h.ctx().onOpen({ kind: b.dataset['a'] === 'goal' ? 'goal' : 'project', id });
@@ -116,6 +119,12 @@ function makeClickFirst(h: Host): (e: MouseEvent) => void {
           u.meOpen = !u.meOpen;
           render();
           break;
+        case 'next-press': {
+          u.note = '';
+          render();
+          if (b.dataset['to'] === 'report') return openReportProblem();
+          return void h.ctx().onOpen({ kind: 'settings' });
+        }
         case 'me-go': {
           const to = b.dataset['to'] ?? '';
           u.meOpen = false;

@@ -1301,6 +1301,11 @@ export function stubs(ctx: CallCtx) {
       links: {
         known: call("gate.links.known"),
       },
+      matter: {
+        free: call("gate.matter.free"),
+        settle: call("gate.matter.settle"),
+        take: call("gate.matter.take"),
+      },
       park: call("gate.park"),
       release: call("gate.release"),
       result: {
@@ -1867,6 +1872,7 @@ export function stubs(ctx: CallCtx) {
         set_sync_state: call("mail.mailbox.set_sync_state"),
         update: call("mail.mailbox.update"),
       },
+      matter: call("mail.matter"),
       member_pause: call("mail.member_pause"),
       message: {
         erase: call("mail.message.erase"),
@@ -2642,6 +2648,7 @@ export function stubs(ctx: CallCtx) {
       view: call("records.view"),
     },
     reports: {
+      fault: call("reports.fault"),
       get: call("reports.get"),
       health: call("reports.health"),
       list: call("reports.list"),
@@ -3343,6 +3350,7 @@ export function stubs(ctx: CallCtx) {
       agent_settings: {
         set: call("threads.agent_settings.set"),
       },
+      answers_at: call("threads.answers_at"),
       archive: call("threads.archive"),
       assign_project: call("threads.assign_project"),
       close: call("threads.close"),

@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import type { EngineSession, OpenSession, DriverEvent, SessionSpec, TurnInput } from "../../../agent/src/turn-engine/types.ts";
 import { COMPUTER_ONLY, withChatFolder } from "../chat-folder.ts";
+import { writeMemoryGuide } from "../session.ts";
 import { FOLDER_UNOPENED } from "../goal-folder.ts";
 import type { GoalFolderDeps } from "../goal-folder.ts";
 import { world } from "./folder-world.ts";
@@ -320,4 +321,101 @@ test("chat folder: work for somebody who may not open the chat still runs, and i
     assert.equal(ran, true, closed);
     assert.equal(fs.existsSync(c.at("plan.md")), false, closed);
   }
+});
+
+// Vyre writes its memory guide into the work folder before every reply, and the work folder of a chat in a folder is the person's folder (ticket 762).
+const guided = (map: () => string) => {
+  const call = (async (cap: string) => (cap === "agents.get" ? { agent: { name: "Cy" } } : { map: { body: map() } })) as never;
+  return (dir: string) => writeMemoryGuide(call, dir, { agent: { id: "agt_1" }, asker: "usr_1", threadId: "thr_1" });
+};
+const seen = (file: string): string => fs.readFileSync(file, "utf8");
+const saved = (c: ReturnType<typeof chat>): string[] => c.w.files.filter((f) => !f.deleted).map((f) => f.bytes.toString());
+
+test("chat folder: the folder's own CLAUDE.md is read on every message, and Vyre's guide never reaches the folder", async () => {
+  const c = chat();
+  const own = c.w.put("fld_root", "CLAUDE.md", "Write in British English.");
+  let map = "map one";
+  const guide = guided(() => map);
+  for (const n of [1, 2, 3]) {
+    if (n === 3) map = "map two";
+    await guide(c.work);
+    await c.turn(() => assert.equal(seen(c.at("CLAUDE.md")), "Write in British English.", `message ${n}`));
+  }
+  assert.equal(own.version, 1);
+  assert.deepEqual(c.names(), ["CLAUDE.md"], "no AGENTS.md appears in the folder");
+});
+
+test("chat folder: with no file of its own the folder stays without one, however often the map changes", async () => {
+  const c = chat();
+  c.w.put("fld_root", "plan.md", "one");
+  let map = "map one";
+  const guide = guided(() => map);
+  for (const n of [1, 2, 3]) {
+    map = `map ${n}`;
+    await guide(c.work);
+    await c.turn(() => assert.match(seen(c.at("CLAUDE.md")), new RegExp(`map ${n}`)));
+  }
+  assert.deepEqual(c.names(), ["plan.md"]);
+  assert.ok(!saved(c).some((t) => t.includes("map")), "the agent's memory is not in the folder");
+});
+
+test("chat folder: a change to the folder's own file is still saved and still read", async () => {
+  const c = chat();
+  const own = c.w.put("fld_root", "CLAUDE.md", "one");
+  const guide = guided(() => "map");
+  await guide(c.work);
+  await c.turn(() => c.write("CLAUDE.md", "one, and the agent's line"));
+  assert.equal(own.bytes.toString(), "one, and the agent's line");
+  own.bytes = Buffer.from("the person's new rules");
+  own.version += 1;
+  await guide(c.work);
+  await c.turn(() => assert.equal(seen(c.at("CLAUDE.md")), "the person's new rules"));
+  assert.equal(own.bytes.toString(), "the person's new rules");
+});
+
+test("chat folder: a copy the agent makes of the guide is not saved, and a link named CLAUDE.md is not written through", async () => {
+  const c = chat();
+  const guide = guided(() => "secret map");
+  await guide(c.work);
+  await c.turn(() => c.write("notes/copy.md", seen(c.at("CLAUDE.md"))));
+  assert.deepEqual(c.names(), []);
+  const outside = path.join(c.work, "..", "outside.txt");
+  fs.rmSync(c.at("CLAUDE.md"));
+  fs.symlinkSync(outside, c.at("CLAUDE.md"));
+  await guide(c.work);
+  assert.ok(!fs.existsSync(outside));
+});
+
+test("chat folder: what the agent writes around Vyre's guide is saved alone, above it or below it", async () => {
+  const c = chat();
+  c.w.put("fld_root", "CLAUDE.md", "Write in British English.");
+  const guide = guided(() => "secret map");
+  await guide(c.work);
+  await c.turn(() => c.write("AGENTS.md", `# Ours\n${seen(c.at("AGENTS.md"))}We write in Dutch.\n`));
+  assert.ok(saved(c).includes("# Ours\nWe write in Dutch.\n"), JSON.stringify(saved(c)));
+  assert.ok(!saved(c).some((t) => t.includes("secret map")));
+  await guide(c.work);
+  await c.turn(() => assert.equal(seen(c.at("AGENTS.md")), "# Ours\nWe write in Dutch.\n", "the next message still has the rule"));
+});
+
+test("chat folder: a guide that was edited or lost a mark is not saved at all, and the chat is told", async () => {
+  const breaks: [string, (g: string) => string][] = [
+    ["edited", (g) => g.replace("secret map", "secret map, and more")],
+    ["no end line", (g) => g.replace(/<!-- End of Vyre.*\n/, "")],
+    ["no first line", (g) => g.slice(g.indexOf("\n") + 1)],
+  ];
+  for (const [what, damage] of breaks) {
+    const c = chat();
+    await guided(() => "secret map")(c.work);
+    await c.turn(() => c.write("CLAUDE.md", `${damage(seen(c.at("CLAUDE.md")))}A rule.\n`));
+    assert.deepEqual(c.names(), [], what);
+    assert.ok(c.said.some((s) => s.includes("CLAUDE.md was not saved")), `${what}: ${c.said.join("|")}`);
+  }
+});
+
+test("chat folder: a file of the folder's own that was not saved yet is not written over by the guide", async () => {
+  const dir = tmp();
+  fs.writeFileSync(path.join(dir, "CLAUDE.md"), "mine, not saved yet");
+  await guided(() => "map")(dir);
+  assert.equal(seen(path.join(dir, "CLAUDE.md")), "mine, not saved yet");
 });

@@ -187,6 +187,8 @@ export const sample: SampleSet = {
   },
   'phone.retry': () => ({ ok: true }),
   'phone.goal': () => ({}),
+  'phone.goalCount': () => null,
+  'phone.goalStates': () => null,
   'phone.goalStart': () => ({ ok: true }),
   'phone.goalExtend': () => undefined,
   'phone.goalClose': () => undefined,

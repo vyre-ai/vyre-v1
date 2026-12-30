@@ -1,8 +1,9 @@
 // The Chief of Staff's daily look, for the person who asks and nobody else: the switch, the latest ideas, the person's marks and what it should have told them.
-// Personal Space only, off until the person turns it on. Home asks for the run when the person first opens it, so it reads only what they can read themselves.
+// Off until the person turns it on, in each Space by itself. In a company Space it is the work one (look-work.ts). Home asks for the run when the person first opens it, so it reads only what they can read themselves.
 import { night, dayIn, type Ahead } from "../../../lib/chief-night.ts";
 import { LOOK_DAYS, nameWords } from "../../../lib/chief-look.ts";
 import { placeZone } from "../../../lib/routine-cron.ts";
+import { workIdeas, workRun } from "./look-work.ts";
 import { askerOf, call, ensure, mintId, raise, tolerant } from "../projections.ts";
 import type { AgentsCtx } from "../projections.ts";
 
@@ -22,13 +23,18 @@ function person(ctx: AgentsCtx): string {
   return askerOf(ctx);
 }
 
-const isPersonal = async (ctx: AgentsCtx): Promise<boolean> =>
-  (await tolerant<{ space?: { kind?: string } }>(ctx, "spaces.get", {}, {})).space?.kind === "personal";
+const spaceKind = async (ctx: AgentsCtx): Promise<string | undefined> =>
+  (await tolerant<{ space?: { kind?: string } }>(ctx, "spaces.get", {}, {})).space?.kind;
 
 export async function lookGet(ctx: AgentsCtx) {
   const me = person(ctx);
-  if (!(await isPersonal(ctx))) return { available: false, on: false, ideas: [] };
+  const kind = await spaceKind(ctx);
+  if (kind === undefined) return { available: false, on: false, ideas: [] };
   const r = rowOf(ctx, me);
+  if (kind !== "personal") {
+    const today = r?.onAt != null && r.ranDay ? await workIdeas(ctx, me, r.ranDay, r.zone) : [];
+    return { available: true, work: true, on: r?.onAt != null, ...(r?.hidden ? { hidden: true } : {}), ideas: today };
+  }
   const ideas = r?.ranDay
     ? (ctx.db.all("SELECT id, text, why, url, mark FROM agents_idea WHERE personId = ? AND day = ? ORDER BY id", me, r.ranDay) as unknown as
         { id: string; text: string; why: string; url: string | null; mark: string | null }[])
@@ -43,7 +49,7 @@ export async function lookGet(ctx: AgentsCtx) {
 
 export async function lookSet(ctx: AgentsCtx, input: { on: boolean; zone?: string; hide?: boolean }) {
   const me = person(ctx);
-  if (!(await isPersonal(ctx))) raise(ctx, "validation.precondition_failed", "This is in your Personal Space only.");
+  if ((await spaceKind(ctx)) === undefined) raise(ctx, "validation.precondition_failed", "This is not ready in this Space yet.");
   const old = rowOf(ctx, me);
   const zone = input.zone ?? old?.zone ?? "UTC";
   if (!placeZone(zone)) raise(ctx, "validation.bad_input", "That is not a time zone.");
@@ -101,7 +107,9 @@ export async function lookRun(ctx: AgentsCtx) {
   const me = person(ctx);
   const r = rowOf(ctx, me);
   const none = { ran: false, ideas: 0 };
-  if (!r || r.onAt == null || !(await isPersonal(ctx))) return none;
+  if (!r || r.onAt == null) return none;
+  const kind = await spaceKind(ctx);
+  if (kind === undefined) return none;
   const now = ctx.now();
   const day = dayIn(now, r.zone);
   const taken = ctx.db.run(
@@ -110,7 +118,10 @@ export async function lookRun(ctx: AgentsCtx) {
   );
   if (taken.changes === 0) return none;
   const giveBack = (): void => void ctx.db.run("UPDATE agents_look SET ranDay = ? WHERE personId = ?", r.ranDay, me);
+  /* asked again before anything leaves and before anything is kept: the person may have turned it off, or left, while this ran */
+  const stillOn = (): boolean => rowOf(ctx, me)?.onAt != null;
   try {
+    if (kind !== "personal") return { ran: true, ideas: await workRun(ctx, me, day, r.zone, stillOn) };
     const mine = await tolerant<{ accounts?: { ref: string; usable: boolean; kind: string }[] }>(ctx, "engine.my_ai", {}, {});
     const usable = (mine.accounts ?? []).filter(a => a.usable);
     const account = usable.find(a => a.kind === "subscription") ?? usable[0];
@@ -119,8 +130,6 @@ export async function lookRun(ctx: AgentsCtx) {
       ctx.db.run("UPDATE agents_look SET ranDay = ?, tryDay = ?, tries = ? WHERE personId = ?", r.ranDay, r.tryDay, r.tries, me);
       return none;
     }
-    /* asked again before anything leaves and before anything is kept: the person may have turned it off, or left, while this ran */
-    const stillOn = (): boolean => rowOf(ctx, me)?.onAt != null;
     const coming = await ahead(ctx, now, r.zone);
     const ideas = await night(
       { now, zone: r.zone, ahead: coming.items, names: nameWords([...(await names(ctx)), ...coming.guests]) },

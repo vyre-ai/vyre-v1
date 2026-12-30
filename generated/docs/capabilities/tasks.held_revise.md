@@ -26,6 +26,7 @@ Rewrite the card of a held act and the hash its approval is bound to (the Gate's
 ```ts
 type In = {
   taskId: string;
+  title?: string;
   blocks: Array<{
       type: string;
       v?: number;
@@ -66,7 +67,8 @@ type Out = {
       }
     ],
     "payloadHash": "example",
-    "taskId": "tsk_a1b2c3"
+    "taskId": "tsk_a1b2c3",
+    "title": "example"
   },
   "output": {
     "ok": true

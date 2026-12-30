@@ -70,7 +70,7 @@ export function createSampleDeps(o: SampleOptions = {}): SampleRun {
     },
     sendToVyre: async (id) => {
       sentToVyre.push(id);
-      return { issueNumber: 1234 };
+      return { issueNumber: 1234, stored: true };
     },
     issueNumber: async () => 1234,
     captureScreenshot: async () => "fil_shot1",

@@ -55,7 +55,7 @@ import type { ValueSource, VaultRunDeps } from "../../agent/src/vault-use/index.
 import { recallText } from "../../agent/src/turn-engine/recall.ts";
 import { contextBlocks, ordered } from "../../agent/src/turn-engine/context.ts";
 import type { ContextSection } from "../../agent/src/turn-engine/context.ts";
-import { GUIDE_FILES, memoryGuide } from "../../lib/memory-guide.ts";
+import { GUIDE_FILES, isGuideBytes, memoryGuide } from "../../lib/memory-guide.ts";
 import fs from "node:fs";
 import path from "node:path";
 import type { SessionSpec, TurnInput } from "../../agent/src/turn-engine/types.ts";
@@ -252,11 +252,21 @@ export async function writeMemoryGuide(
   } catch {
     /* no map yet, or not this person's to read */
   }
-  const text = memoryGuide(name, body) + compactInstructions(keep);
+  const text = memoryGuide(name, body, compactInstructions(keep));
   for (const f of GUIDE_FILES) {
-    if (keepExisting && fs.existsSync(path.join(dir, f))) continue;
-    fs.writeFileSync(path.join(dir, f), text, { mode: 0o644 });
+    const file = path.join(dir, f);
+    if (mayWriteGuide(file, keepExisting)) fs.writeFileSync(file, text, { mode: 0o644 });
   }
+}
+
+/**
+ * The work folder of a chat in a folder is the person's folder, so a CLAUDE.md or AGENTS.md there that Vyre did not write is theirs and stays. A link is never written through: the agent
+ * can make one, and this write runs outside its sandbox.
+ */
+function mayWriteGuide(file: string, keepExisting: boolean): boolean {
+  const now = fs.lstatSync(file, { throwIfNoEntry: false });
+  if (!now) return true;
+  return !keepExisting && now.isFile() && isGuideBytes(fs.readFileSync(file));
 }
 
 /**

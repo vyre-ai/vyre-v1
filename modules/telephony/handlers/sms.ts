@@ -171,10 +171,10 @@ async function reserveSlot(
   }
   const plan = planSend({ now, wanted, zone, limits, ticks, bulk });
   if (!plan.ok) {
-    throw fail("validation.precondition_failed", ctx.trace.traceId, {
+    throw noEffect(fail("validation.precondition_failed", ctx.trace.traceId, {
       message: capMessage(plan.limit, plan.resetAt, zone),
       details: { reason: plan.reason, limit: plan.limit, resetAt: plan.resetAt },
-    });
+    }));
   }
   ctx.db.run(`INSERT INTO telephony_send_tick (id, at) VALUES (?, ?)`, id, plan.at);
   return { at: plan.at, note: plan.held ? heldText(plan.held, plan.at, zone) : null };
@@ -401,7 +401,9 @@ export async function sendSms(ctx: TelCtx, input: SendIn): Promise<SendOut> {
       channel: "sms",
       reason: (e as { error?: { code?: string } } | null)?.error?.code ?? "failed",
     });
-    throw e;
+    // Twilio turned the request down (4xx), so nobody got it; the mark does not survive the call to it
+    const status = (e as { error?: { details?: { status?: unknown } } } | null)?.error?.details?.status;
+    throw typeof status === "number" && status >= 400 && status < 500 ? noEffect(e as object) : e;
   }
   const sid = text(sent.sid);
   if (sid === "") {

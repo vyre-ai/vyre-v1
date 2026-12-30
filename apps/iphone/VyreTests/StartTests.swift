@@ -19,11 +19,27 @@ final class StartTests: XCTestCase {
         XCTAssertNil(try pick(#"{"agents":[]}"#))
     }
 
-    func testStartingAChatCarriesTheKeyTheServerAsksFor() throws {
-        let opening = Assistant(agentId: "a2", name: "A").opening(key: "k1")
-        let sent = try JSONDecoder().decode(JSON.self, from: JSONEncoder().encode(opening))
-        XCTAssertEqual(sent["kind"].text, "chat")
-        XCTAssertEqual(sent["agentIds"].list.map(\.text), ["a2"])
-        XCTAssertEqual(sent["idempotencyKey"].text, "k1")
+    func testTheWordsGoIntoTheOneChatWithTheAssistant() async throws {
+        let asked = Asked()
+        let chat = try await Assistant(agentId: "a2", name: "A").mainChat { capability, input in
+            await asked.note(capability, try JSONDecoder().decode(JSON.self, from: JSONEncoder().encode(input)))
+            return try JSONDecoder().decode(JSON.self, from: Data(#"{"thread":{"threadId":"t7"}}"#.utf8))
+        }
+        XCTAssertEqual(chat, "t7")
+        let calls = await asked.calls
+        XCTAssertEqual(calls.map(\.0), ["threads.main"])
+        XCTAssertEqual(calls.first?.1["agentId"].text, "a2")
+        // a real server refuses the call without one
+        XCTAssertFalse(calls.first?.1["idempotencyKey"].text.isEmpty ?? true)
     }
+
+    func testAnAnswerWithNoChatOpensNothing() async throws {
+        let chat = try await Assistant(agentId: "a2", name: "A").mainChat { _, _ in try JSONDecoder().decode(JSON.self, from: Data("{}".utf8)) }
+        XCTAssertNil(chat)
+    }
+}
+
+private actor Asked {
+    private(set) var calls: [(String, JSON)] = []
+    func note(_ capability: String, _ input: JSON) { calls.append((capability, input)) }
 }

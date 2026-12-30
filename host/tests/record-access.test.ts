@@ -433,3 +433,20 @@ test("a page of 200 records reads their computed values and rows in a constant n
     `a page costs a constant number of statements however many rows and fields (${one.asked}, ${three.asked})`,
   );
 });
+
+test("a condition on a deleted field says so and names the next step", async () => {
+  const f = fixture();
+  await assert.rejects(
+    f.guard.collection(
+      "records.query",
+      { type: "type", filter: { field: "note (deleted)", op: "eq", value: "x" } },
+      f.seed,
+      { principal: "reader", action: { perm: null, level: "view" }, resource: { type: "record_type", id: "type" }, now: 1 },
+      "trace",
+    ),
+    (error) => {
+      const e = (error as { error?: { code?: string; message?: string } }).error;
+      return e?.code === "permission.no_grant" && /deleted/.test(e.message ?? "") && /again/.test(e.message ?? "");
+    },
+  );
+});

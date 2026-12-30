@@ -167,9 +167,10 @@ Events:
 
 ### reports-client
 
-Capabilities to implement: 9. Events to emit: 3. Contract tests that must go green: `generated/tests/reports-client/`.
+Capabilities to implement: 10. Events to emit: 3. Contract tests that must go green: `generated/tests/reports-client/`.
 
 Capabilities:
+- reports.fault (write, grant only, level edit)
 - reports.get (read, grant only, level view)
 - reports.health (read, grant only, level view)
 - reports.list (read, grant only, level view)

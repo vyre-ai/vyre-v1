@@ -1945,6 +1945,7 @@ export type AgentsListOut = {
 export type AgentsLookGetIn = Record<string, unknown>;
 export type AgentsLookGetOut = {
   available: boolean;
+  work?: boolean;
   on: boolean;
   hidden?: boolean;
   ideas: Array<{
@@ -2358,6 +2359,7 @@ export type AgentsRoutineDelegateOut = {
     at?: number;
     prompt: string;
     channelId?: string;
+    answersIn?: string;
     enabled: boolean;
     ownerId: string;
     lastRunAt?: number;
@@ -2412,6 +2414,7 @@ export type AgentsRoutineRunNowOut = {
     at?: number;
     prompt: string;
     channelId?: string;
+    answersIn?: string;
     enabled: boolean;
     ownerId: string;
     lastRunAt?: number;
@@ -2464,6 +2467,7 @@ export type AgentsRoutineSaveOut = {
     at?: number;
     prompt: string;
     channelId?: string;
+    answersIn?: string;
     enabled: boolean;
     ownerId: string;
     lastRunAt?: number;
@@ -2499,6 +2503,7 @@ export type AgentsRoutinesListOut = {
       at?: number;
       prompt: string;
       channelId?: string;
+      answersIn?: string;
       enabled: boolean;
       ownerId: string;
       lastRunAt?: number;
@@ -20816,6 +20821,36 @@ export type GateLinksKnownIn = {
 export type GateLinksKnownOut = {
   known: boolean;
 };
+export type GateMatterFreeIn = {
+  address: string;
+};
+export type GateMatterFreeOut = {
+  freed: number;
+};
+export type GateMatterSettleIn = {
+  attempt: string;
+  outcome: "sent" | "free" | "waiting" | "dropped";
+  taskId?: string;
+};
+export type GateMatterSettleOut = {
+  ok: boolean;
+};
+export type GateMatterTakeIn = {
+  people: Array<Array<string>>;
+  subjects: Array<string>;
+  agentId: string;
+  threadId?: string;
+  sendAt?: number;
+  person?: string;
+  yes?: boolean;
+  peek?: boolean;
+};
+export type GateMatterTakeOut = {
+  result: "ok" | "asks" | "taken";
+  attempt?: string;
+  agentId?: string;
+  address?: string;
+};
 export type GateParkIn = {
   capName: string;
   capVersion: number;
@@ -20875,6 +20910,7 @@ export type GateParkIn = {
       }>;
   };
   changed?: boolean;
+  note?: string;
   rest?: {
     person: string;
     threadId: string;
@@ -29967,6 +30003,14 @@ export type MailMailboxUpdateOut = {
     state: "pending" | "syncing" | "paused" | "error" | "disconnected";
     lastSyncAt?: number;
   };
+};
+export type MailMatterIn = {
+  send: unknown;
+};
+export type MailMatterOut = {
+  to: Array<string>;
+  subjects: Array<string>;
+  sendAt?: number;
 };
 export type MailMemberPauseIn = {
   provider: "google" | "microsoft";
@@ -40078,6 +40122,15 @@ export type RecordsViewOut = {
   next?: string;
   total?: number;
 };
+export type ReportsFaultIn = {
+  action: string;
+  code: string;
+  traceId?: string;
+};
+export type ReportsFaultOut = {
+  count: number;
+  taskId?: string;
+};
 export type ReportsGetIn = {
   reportId: string;
 };
@@ -40226,6 +40279,7 @@ export type ReportsSubmitIn = {
     clientLogFileId?: string;
     note?: string;
   };
+  keepHere?: boolean;
   idempotencyKey: string;
 };
 export type ReportsSubmitOut = {
@@ -42582,6 +42636,7 @@ export type SchemaTrashListOut = {
 };
 export type SchemaTypesGetIn = {
   type: string;
+  remadeSince?: number;
 };
 export type SchemaTypesGetOut = {
   type: {
@@ -42630,6 +42685,10 @@ export type SchemaTypesGetOut = {
       fields: Record<string, string>;
     };
   };
+  remade?: Array<{
+      field: string;
+      at: number;
+    }>;
 };
 export type SchemaTypesListIn = {
   section?: "personal" | "shared" | "space";
@@ -49896,6 +49955,7 @@ export type TasksGetOut = {
 };
 export type TasksHeldReviseIn = {
   taskId: string;
+  title?: string;
   blocks: Array<{
       type: string;
       v?: number;
@@ -53403,6 +53463,16 @@ export type ThreadsAgentSettingsSetOut = {
     preview?: string;
   };
 };
+export type ThreadsAnswersAtIn = {
+  threadId: string;
+  agentId: string;
+};
+export type ThreadsAnswersAtOut = {
+  newChat: boolean;
+  threadId?: string;
+  name?: string;
+  shared?: boolean;
+};
 export type ThreadsArchiveIn = {
   threadId: string;
 };
@@ -53817,6 +53887,7 @@ export type ThreadsListWithStateIn = {
   agentId?: string;
   state?: "open" | "done" | "all";
   withLine?: boolean;
+  withSaid?: boolean;
   tzOffsetMin?: number;
   cursor?: string;
   limit?: number;
@@ -56199,7 +56270,7 @@ export type VaultItemGetOut = {
     onlyFor?: string;
     rotateEveryDays?: number;
     lastRotatedAt?: number;
-    lastUsedAt?: number;
+    lastUsedAt?: number | null;
     yourLevel: "view" | "use" | "edit" | "manage";
     label: number;
     createdAt: number;
@@ -56262,7 +56333,7 @@ export type VaultItemMarkRotatedOut = {
     onlyFor?: string;
     rotateEveryDays?: number;
     lastRotatedAt?: number;
-    lastUsedAt?: number;
+    lastUsedAt?: number | null;
     yourLevel: "view" | "use" | "edit" | "manage";
     label: number;
     createdAt: number;
@@ -56292,7 +56363,7 @@ export type VaultItemMoveOut = {
     onlyFor?: string;
     rotateEveryDays?: number;
     lastRotatedAt?: number;
-    lastUsedAt?: number;
+    lastUsedAt?: number | null;
     yourLevel: "view" | "use" | "edit" | "manage";
     label: number;
     createdAt: number;
@@ -56341,7 +56412,7 @@ export type VaultItemPutOut = {
     onlyFor?: string;
     rotateEveryDays?: number;
     lastRotatedAt?: number;
-    lastUsedAt?: number;
+    lastUsedAt?: number | null;
     yourLevel: "view" | "use" | "edit" | "manage";
     label: number;
     createdAt: number;
@@ -56370,7 +56441,7 @@ export type VaultItemRestoreOut = {
     onlyFor?: string;
     rotateEveryDays?: number;
     lastRotatedAt?: number;
-    lastUsedAt?: number;
+    lastUsedAt?: number | null;
     yourLevel: "view" | "use" | "edit" | "manage";
     label: number;
     createdAt: number;
@@ -56412,7 +56483,7 @@ export type VaultItemRotateFieldOut = {
     onlyFor?: string;
     rotateEveryDays?: number;
     lastRotatedAt?: number;
-    lastUsedAt?: number;
+    lastUsedAt?: number | null;
     yourLevel: "view" | "use" | "edit" | "manage";
     label: number;
     createdAt: number;
@@ -56456,7 +56527,7 @@ export type VaultItemUpdateOut = {
     onlyFor?: string;
     rotateEveryDays?: number;
     lastRotatedAt?: number;
-    lastUsedAt?: number;
+    lastUsedAt?: number | null;
     yourLevel: "view" | "use" | "edit" | "manage";
     label: number;
     createdAt: number;
@@ -56517,7 +56588,7 @@ export type VaultItemsListOut = {
       onlyFor?: string;
       rotateEveryDays?: number;
       lastRotatedAt?: number;
-      lastUsedAt?: number;
+      lastUsedAt?: number | null;
       yourLevel: "view" | "use" | "edit" | "manage";
       label: number;
       createdAt: number;
@@ -56550,7 +56621,7 @@ export type VaultItemsMatchOut = {
         onlyFor?: string;
         rotateEveryDays?: number;
         lastRotatedAt?: number;
-        lastUsedAt?: number;
+        lastUsedAt?: number | null;
         yourLevel: "view" | "use" | "edit" | "manage";
         label: number;
         createdAt: number;
@@ -58336,6 +58407,9 @@ export interface CapMap {
   "gate.left.done": { in: GateLeftDoneIn; out: GateLeftDoneOut };
   "gate.left.list": { in: GateLeftListIn; out: GateLeftListOut };
   "gate.links.known": { in: GateLinksKnownIn; out: GateLinksKnownOut };
+  "gate.matter.free": { in: GateMatterFreeIn; out: GateMatterFreeOut };
+  "gate.matter.settle": { in: GateMatterSettleIn; out: GateMatterSettleOut };
+  "gate.matter.take": { in: GateMatterTakeIn; out: GateMatterTakeOut };
   "gate.park": { in: GateParkIn; out: GateParkOut };
   "gate.release": { in: GateReleaseIn; out: GateReleaseOut };
   "gate.result.take": { in: GateResultTakeIn; out: GateResultTakeOut };
@@ -58768,6 +58842,7 @@ export interface CapMap {
   "mail.mailbox.set_privacy": { in: MailMailboxSetPrivacyIn; out: MailMailboxSetPrivacyOut };
   "mail.mailbox.set_sync_state": { in: MailMailboxSetSyncStateIn; out: MailMailboxSetSyncStateOut };
   "mail.mailbox.update": { in: MailMailboxUpdateIn; out: MailMailboxUpdateOut };
+  "mail.matter": { in: MailMatterIn; out: MailMatterOut };
   "mail.member_pause": { in: MailMemberPauseIn; out: MailMemberPauseOut };
   "mail.message.erase": { in: MailMessageEraseIn; out: MailMessageEraseOut };
   "mail.message.get": { in: MailMessageGetIn; out: MailMessageGetOut };
@@ -59309,6 +59384,7 @@ export interface CapMap {
   "records.values.review": { in: RecordsValuesReviewIn; out: RecordsValuesReviewOut };
   "records.versions": { in: RecordsVersionsIn; out: RecordsVersionsOut };
   "records.view": { in: RecordsViewIn; out: RecordsViewOut };
+  "reports.fault": { in: ReportsFaultIn; out: ReportsFaultOut };
   "reports.get": { in: ReportsGetIn; out: ReportsGetOut };
   "reports.health": { in: ReportsHealthIn; out: ReportsHealthOut };
   "reports.list": { in: ReportsListIn; out: ReportsListOut };
@@ -59830,6 +59906,7 @@ export interface CapMap {
   "threads.agent.configure": { in: ThreadsAgentConfigureIn; out: ThreadsAgentConfigureOut };
   "threads.agent.create": { in: ThreadsAgentCreateIn; out: ThreadsAgentCreateOut };
   "threads.agent_settings.set": { in: ThreadsAgentSettingsSetIn; out: ThreadsAgentSettingsSetOut };
+  "threads.answers_at": { in: ThreadsAnswersAtIn; out: ThreadsAnswersAtOut };
   "threads.archive": { in: ThreadsArchiveIn; out: ThreadsArchiveOut };
   "threads.assign_project": { in: ThreadsAssignProjectIn; out: ThreadsAssignProjectOut };
   "threads.close": { in: ThreadsCloseIn; out: ThreadsCloseOut };

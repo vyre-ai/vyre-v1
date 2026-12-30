@@ -121,3 +121,15 @@ const ENGINE_OWN_QUIET: ReadonlySet<string> = new Set(
   "Read Edit Write MultiEdit NotebookEdit NotebookRead Glob Grep LS Skill ToolSearch TodoWrite Task Agent TaskCreate TaskUpdate TaskList TaskGet TaskOutput TaskStop EnterPlanMode ExitPlanMode AskUserQuestion KillShell KillBash BashOutput Bash command file_change".split(" "),
 );
 export const engineToolBringsIn = (name: string): boolean => !ENGINE_OWN_QUIET.has(name) && !/^(mcp__vyre__|vyre\.)/.test(name);
+
+/** The web tools a model runs at its vendor, on an API key too. */
+export const NATIVE_OUTSIDE: ReadonlySet<string> = new Set(["WebSearch", "WebFetch", "web_search", "web_fetch"]);
+/** The engines' own shells: Claude Code's and Codex's. */
+export const NATIVE_SHELLS: ReadonlySet<string> = new Set(["Bash", "command"]);
+
+/**
+ * A stored tool step that may have read outside words with no mark to show for it: older versions marked web tools only, never a shell, so such a chat is never quoted elsewhere.
+ * An engine's own tool starts with a capital or is a plugin's (mcp__); Vyre's own calls pass the Gate and are marked there.
+ */
+export const mayHaveReadUnmarked = (name: string): boolean =>
+  NATIVE_SHELLS.has(name) || NATIVE_OUTSIDE.has(name) || (/^([A-Z]|mcp__)/.test(name) && engineToolBringsIn(name));

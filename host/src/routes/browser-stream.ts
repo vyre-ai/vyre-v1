@@ -20,7 +20,7 @@ const MAX_VIEWER_MESSAGE = 4 * 1024;
 const MAX_VIEWS = 16;
 const INPUT_CHECK_MS = 500;
 const NOT_YOURS = "A person has to take over before the view takes input.";
-const INPUT = new Set(["move", "down", "up", "key", "scroll", "type", "go", "tab"]);
+const INPUT = new Set(["move", "down", "up", "key", "scroll", "type", "go", "tab", "screen"]);
 
 export interface BrowserOpened {
   url: string;

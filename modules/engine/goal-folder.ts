@@ -15,6 +15,7 @@
 // hold an agent's delete, the turn does not wait: the held delete is the chat's normal approval card (Approve moves it to Trash, Keep leaves it, and the next turn finds the file back in goal/ and GOAL-SYNC.txt says so).
 // Where they allow it, the file goes straight to Trash and the chat's turn line says so with Undo (files.restore). A file that is a Google document's export (or has hidden parts) that was edited on disk is saved beside it as a copy, in the format it came down in, and the turn line says so.
 // What cannot be saved back (over 25 MB) is said in GOAL-SYNC.txt in the work folder, which the skill tells the agent to read.
+import { outsideGuide } from "../../lib/memory-guide.ts";
 import { sha256b64 } from "../../kernel/src/seal/wire.ts";
 import fs from "node:fs";
 import path from "node:path";
@@ -545,9 +546,25 @@ export async function syncUp(p: GoalFolderPorts, t: GoalTurn): Promise<SyncResul
     } catch {
       continue;
     }
-    const h = sha(data);
+    let h = sha(data);
     const e = m.files[r];
     if (e && e.sha === h) continue; // not touched
+    // Vyre's memory guide holds what the agent remembers: it is never saved, under any name. Only what was written around it is, and the file on disk then holds just that.
+    const guide = outsideGuide(data.toString("utf8"));
+    if (guide.kind === "changed") {
+      const line = `${r} was not saved: the part of it that Vyre wrote, with the agent's memory, had been changed.`;
+      notes.push(line);
+      copies.push(line); // this one the person is told in the chat too
+      if (e) e.sha = h;
+      continue;
+    }
+    if (guide.kind === "rest") {
+      if (guide.text === "") continue;
+      writeOwn(abs, guide.text, 0o644);
+      data = Buffer.from(guide.text);
+      h = sha(data);
+      if (e && e.sha === h) continue;
+    }
     const relDir = path.posix.dirname(r) === "." ? "" : path.posix.dirname(r),
       name = path.posix.basename(r);
     if (data.byteLength > MAX_UP) {

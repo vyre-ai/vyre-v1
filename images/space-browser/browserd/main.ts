@@ -393,6 +393,7 @@ async function dispatch(action: string, a: Args): Promise<Args> {
     }
     case "give_back":
       manager.giveBack(checkProfileId(a["profileId"]), typeof a["before"] === "number" ? a["before"] : undefined);
+      void hubs.get(checkProfileId(a["profileId"]))?.setScreen(null); // the agent gets its wide page back
       return {};
     case "screenshot": {
       // `quiet`: the Computer tab's picture. It looks at a browser that is running and never starts one or counts as use, so a tab left open does not keep the browser awake (14 Nov review).

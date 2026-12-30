@@ -187,7 +187,7 @@ test("preview builds the bundle from the host's recent traces, events and versio
   assert.deepEqual(out.bundle.traceIds, [trace(1), trace(2), trace(3)]);
   assert.deepEqual(out.bundle.versions, { app: "1.2.0", server: "1.2.1", device: "mac-14" });
   assert.equal(out.bundle.note, `${REDACTED}'s page is blank`);
-  assert.equal(out.bundle.events[0]!.type, `note.created for ${REDACTED}`);
+  assert.equal(out.bundle.events[0]!.type, "event", "an event that is a sentence goes as no more than an event");
   assert.equal(out.redactions, 2);
   assert.deepEqual(w.raw.rows("reports_client_report"), [], "a preview stores nothing");
 });
@@ -205,7 +205,7 @@ test("submit stores the redacted bundle, makes the Review task for admins and ke
   const task = w.tasks[0] as { kind: string; title: string; assigned: unknown; source: unknown };
   assert.deepEqual(
     [task.kind, task.title, task.assigned, task.source],
-    ["review", "Problem report from Omar", { kind: "role", id: "admin" }, { kind: "manual", id: out.reportId }],
+    ["review", "Feedback from Omar", { kind: "role", id: "admin" }, { kind: "manual", id: out.reportId }],
   );
   const row = w.raw.rows("reports_client_report")[0]!;
   assert.deepEqual(
@@ -242,8 +242,8 @@ test("policy On posts the redacted bundle; Ask and Off keep the report here: onl
     assert.equal(row["status"], policy === "on" ? "sent" : "new");
     assert.equal(row["issue_number"], policy === "on" ? 1234 : null);
     if (policy === "on") assert.deepEqual(w.posted[0]!.bundle, stored[policy], "what is sent is what is stored");
-    assert.equal((w.tasks[0] as { summary: string }).summary.includes("Send it to the Vyre team?"), policy === "ask");
-    assert.equal((w.tasks[0] as { summary: string }).summary.includes("stays in this Space"), policy === "off");
+    assert.equal((w.tasks[0] as { summary: string }).summary.includes("has not been sent"), policy !== "off");
+    assert.equal((w.tasks[0] as { summary: string }).summary.includes("kept in this Space"), policy === "off");
     assert.equal(
       w.events.some((e) => e.name === "report.submitted"),
       true,
@@ -293,6 +293,14 @@ test("the service slowing down or being unreachable keeps the report and says wh
   assert.equal(w.raw.rows("reports_client_report")[0]!["status"], "new");
   w.serviceFails = null;
   assert.deepEqual(await call("reports.send_to_vyre", w.ctx, { reportId }), { issueNumber: 1234, stored: true });
+});
+
+test("an answer that does not say the report was stored never shows it as sent", async () => {
+  const w = ready({ policy: "ask" });
+  const { reportId } = (await call("reports.submit", w.ctx, { bundle: bundleOf() })) as { reportId: string };
+  w.serviceFails = "not stored";
+  assert.equal((await failed(call("reports.send_to_vyre", w.ctx, { reportId }))).error.code, "provider.unavailable");
+  assert.equal(w.raw.rows("reports_client_report")[0]!["status"], "new");
 });
 
 test("a post that fails while submitting does not lose the report", async () => {
@@ -459,7 +467,8 @@ test("impl.ts exposes every reports-client handler, the host wiring and no proje
   assert.deepEqual(impl.consumers, {});
   assert.deepEqual(impl.codecs, {});
   assert.deepEqual(Object.keys(impl.handlers).sort(), [
-    "reports.get",
+    "reports.fault",
+      "reports.get",
     "reports.health",
     "reports.list",
     "reports.policy_get",
@@ -516,4 +525,24 @@ test("a report an agent submits for Alice is Alice's: Bob asking the same agent 
   assert.equal((await list(agent("usr_alice"))).length, 1, "Alice through the agent");
   assert.ok(await call("reports.get", agent("usr_alice"), { reportId: out.reportId }));
   assert.equal((await list(agent())).length, 0, "the agent for nobody holds only what it made for nobody");
+});
+
+test("a colleague with the report id cannot send another person report to the Vyre team", async () => {
+  const w = ready({ policy: "ask" });
+  w.asPerson("usr_omar", []);
+  const { reportId } = (await call("reports.submit", w.ctx, { bundle: bundleOf() })) as { reportId: string };
+  w.asPerson("usr_alice", []);
+  assert.equal((await failed(call("reports.send_to_vyre", w.ctx, { reportId }))).error.code, "permission.not_found");
+  assert.equal((await failed(call("reports.send_to_vyre", w.ctx, { reportId: "rpt_nope" }))).error.code, "permission.not_found");
+  assert.equal(w.posted.length, 0, "nothing left the company");
+  w.asPerson("usr_omar", []);
+  await call("reports.send_to_vyre", w.ctx, { reportId });
+  assert.equal(w.posted.length, 1, "the writer can");
+});
+
+test("a sheet that said the report stays here is not overruled when the setting is On by the time it arrives", async () => {
+  const w = ready({ policy: "on" });
+  const out = (await call("reports.submit", w.ctx, { bundle: bundleOf(), keepHere: true })) as { sentToVyre: boolean };
+  assert.equal(out.sentToVyre, false);
+  assert.equal(w.posted.length, 0);
 });

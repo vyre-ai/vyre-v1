@@ -13,6 +13,7 @@ import type { CapName, ErrorCode, NextStep, VyreError } from "../../../packages/
 import { limited, shapeOutput } from "./compact.ts";
 import { idsIn, noteDid, turnSeedOf, turnStartOf } from "./turn-start.ts";
 import { RepeatReads, repeatLine } from "./repeat-read.ts";
+import { createFaultReport } from "./fault-report.ts";
 import { runLeft, runMovable } from "./left-running.ts";
 import {
   HIDDEN_FROM_MODEL,
@@ -146,6 +147,7 @@ const hex = (n: number): string =>
   Array.from(globalThis.crypto.getRandomValues(new Uint8Array(n)), (b) => b.toString(16).padStart(2, "0")).join("");
 
 export function createToolSession(deps: CallDeps): ToolSession {
+  const noteFault = createFaultReport(deps.invoke);
   const loadedBy = deps.loadedStore ?? new Map<string, Set<string>>();
   /** The searches each turn has made, so the same one is not run twice. */
   const searchedIn = new Map<string, Set<string>>();
@@ -277,6 +279,7 @@ export function createToolSession(deps: CallDeps): ToolSession {
   async function call(ctx: ToolCtx, name: string, input: unknown, opts: { approval?: string; inScript?: boolean } = {}): Promise<ToolOutcome> {
     const out = await callOnce(ctx, name, input, opts);
     const t = deps.catalog.byName(name);
+    if (t && out.kind === "error") await noteFault(ctx, t.cap, out.error);
     if (t && t.effects !== "read") {
       const i = (input ?? {}) as { title?: unknown; name?: unknown };
       const called = [i.title, i.name].find((x): x is string => typeof x === "string");

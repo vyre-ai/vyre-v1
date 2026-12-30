@@ -213,7 +213,8 @@ test("list rules: used labels, history labels, the second line, handles and the 
   assert.equal(usedLabel(now - 30 * 3_600_000, c), "Used yesterday");
   assert.equal(usedLabel(now - 5 * 86_400_000, c), "Used 5 days ago");
   assert.equal(usedLabel(now - 40 * 86_400_000, c), "Used Sep 14");
-  assert.equal(usedLabel(undefined, c), "Never used");
+  assert.equal(usedLabel(null, c), "Never used");
+  assert.equal(usedLabel(undefined, c), "");
   assert.equal(agoLabel(now - 2 * 3_600_000, c), "2 h ago");
   assert.equal(
     secondLine(item({ id: "a", name: "GHL", fieldKeys: ["GHL_PIT", "GHL_LOCATION_ID"] })),

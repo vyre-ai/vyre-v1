@@ -286,6 +286,8 @@ export default defineManifest({
           opens: t.opt(t.obj({ name: t.str(), seenBy: t.arr(t.obj({ kind: t.str(), id: t.str() })) })),
           // held again although it carried a yes: what the person read has changed since (a mail that waited its time)
           changed: t.opt(t.bool()),
+          // one matter, one agent: another agent wrote to this person lately, and the card says so
+          note: t.opt(t.str()),
           // the question after many deletes: a yes covers the rest of this person's job in this chat
           rest: t.opt(t.obj({ person: t.str(), threadId: id.thread })),
         },
@@ -426,6 +428,37 @@ export default defineManifest({
       perm: null,
       level: "view",
       idem: "none",
+    }),
+    write("gate.matter.take", "System: an agent takes a matter before its message leaves, so two agents do not answer one person about one thing. Only the server may call it", {
+      in: {
+        people: t.arr(t.arr(t.str(), { minItems: 1 }), { description: "Per recipient, every key it is known by" }),
+        subjects: t.arr(t.str()),
+        agentId: id.agent,
+        threadId: t.opt(id.thread),
+        sendAt: t.opt(t.ts()),
+        person: t.opt(id.user),
+        yes: t.opt(t.bool()),
+        // only look: nothing is written
+        peek: t.opt(t.bool()),
+      },
+      out: { result: t.enm("ok", "asks", "taken"), attempt: t.opt(t.str()), agentId: t.opt(id.agent), address: t.opt(t.str()) },
+      perm: null,
+      level: "view",
+      idem: "none",
+    }),
+    write("gate.matter.settle", "System: how a send ended, for the matter it took. Only the server may call it", {
+      in: { attempt: t.str(), outcome: t.enm("sent", "free", "waiting", "dropped"), taskId: t.opt(id.task) },
+      out: { ok: t.bool() },
+      perm: null,
+      level: "view",
+      idem: "natural",
+    }),
+    write("gate.matter.free", "Let any agent write to this address again. A person only", {
+      in: { address: t.str({ minLength: 3 }) },
+      out: { freed: t.int({ minimum: 0 }) },
+      perm: null,
+      level: "view",
+      idem: "natural",
     }),
     write("gate.left.add", "System: record what an agent left undone in a chat on Never ask", {
       in: {

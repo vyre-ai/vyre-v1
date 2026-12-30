@@ -7,7 +7,7 @@ import type { LiveMap, LiveMaps } from "../provider/types.ts";
 import { checkHost } from "./host.ts";
 import type { Allow, Holder, May, VItem, VKind } from "./queries.ts";
 
-interface Meta { id: string; name: string; kind: string; scope: "mine" | "shared"; folderId: string; fieldKeys: string[]; rotateEveryDays?: number; lastRotatedAt?: number; lastUsedAt?: number; allowedHosts?: string[]; allowedPaths?: string[]; allowedMethods?: string[] }
+interface Meta { id: string; name: string; kind: string; scope: "mine" | "shared"; folderId: string; fieldKeys: string[]; rotateEveryDays?: number; lastRotatedAt?: number; lastUsedAt?: number | null; allowedHosts?: string[]; allowedPaths?: string[]; allowedMethods?: string[] }
 interface Prov { id: string; name: string; connection: "subscription" | "api_key" | "local_model"; via: string; scope: "mine" | "shared"; itemId: string; agentsUsing: string[]; usage: { costCents: number }; capCents?: number; address?: string; state: string; displayName?: string }
 interface Shares { shares: { through: string; grant: { subject: { kind: string; id: string }; level: string } }[] }
 interface Principal { id: string; name: string }
@@ -33,7 +33,7 @@ export function itemsOut(answer: unknown): VItem[] {
   const list = ((answer as { items?: Meta[] } | null)?.items) ?? [];
   return list.map((m) => ({
     id: m.id, name: m.name, group: m.scope === "shared" ? "shared" : "mine", kind: kindOf(m.kind), short: m.fieldKeys.join(", ") || "No fields", uses: [], who: [],
-    next: m.rotateEveryDays ? `Changes every ${m.rotateEveryDays} days` : "No expiry", status: "", warn: false, used: m.lastUsedAt ? "Last used " + ymd(m.lastUsedAt) : "Not used yet", ...allowOf(m),
+    next: m.rotateEveryDays ? `Changes every ${m.rotateEveryDays} days` : "No expiry", status: "", warn: false, used: m.lastUsedAt ? "Last used " + ymd(m.lastUsedAt) : m.lastUsedAt === null ? "Not used yet" : "", ...allowOf(m),
   }));
 }
 /** The AI accounts: how they are connected, what they cost this month, the agents using them. */

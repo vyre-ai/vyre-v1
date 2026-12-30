@@ -1,4 +1,5 @@
 import { forumAsk } from "./forum-ask.ts";
+import { NoHostCall } from "../../../lib/host-call.ts";
 import { lentFolder } from "../../../lib/lent-folder.ts";
 import type { WiderPost } from "./forum-ask.ts";
 import { peekReads, readPlace, shutTo } from "../seams/answer-reads.ts";
@@ -13,6 +14,8 @@ import { WORK_WITHOUT_ASKING, chainMode, levelChain } from "../../../lib/chat-mo
 import type { ModeRow } from "../../../lib/chat-mode.ts";
 import { keyHostLine } from "../../../lib/words/failure.ts";
 import { truncateWal, truncateWalAsync } from "../../../lib/wal.ts";
+import { turns } from "../../../lib/yield-loop.ts";
+import { wipeFreePages } from "../../../lib/wipe-free.ts";
 import { bootBegin, bootMark } from "./boot-timing.ts";
 import { startCheckpointer } from "./checkpointer.ts";
 import { UNIT_MS, loopTurn, loopYield } from "../../../lib/loop-budget.ts";
@@ -56,6 +59,7 @@ import { fileURLToPath } from "node:url";
 import { authorize, mayShareWithEveryone, sharedThrough } from "../../../kernel/src/authorize/index.ts";
 import type { AccessSnapshot, ResourceRow } from "../../../kernel/src/authorize/index.ts";
 import { LogClient } from "../../../kernel/src/log/index.ts";
+import type { NewEvent } from "../../../kernel/src/log/index.ts";
 import { sha256Hex } from "../../../kernel/src/log/hash.ts";
 import { registry } from "../../../generated/registry.ts";
 import { routes } from "../../../generated/routes.ts";
@@ -264,6 +268,7 @@ import { goalMay } from "./goal-gives.ts";
 import { newChangers, newReaders, pagesWiden } from "./save-widens.ts";
 import { createMoveLook } from "./move-look.ts";
 import { createRecordFileLock, namesOf } from "./record-file-lock.ts";
+import { redactedChange } from "./redacted-change.ts";
 import { besidesItself } from "../../../lib/answer-closed.ts";
 import type { MoveReach } from "./save-widens.ts";
 import { pinnedMeeting } from "./meeting-pin.ts";
@@ -473,6 +478,7 @@ import { shownTo, touchedBy } from "../seams/run-looked.ts";
 import type { FieldsRef } from "../../../packages/contracts/src/ctx.ts";
 import { privateFiling } from "../seams/private-filing.ts";
 import { createArchivedGuard } from "./archived-guard.ts";
+import { createGoalGuard } from "./goal-guard.ts";
 import { createProjectAbove } from "./project-above.ts";
 import type { Sight } from "../gateway/unseen-ids.ts";
 import { guestKeptOut } from "../seams/guest-sees.ts";
@@ -4333,6 +4339,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           return projectAbove.projectsOver([{ kind, id }]).some((over) => !maySee({ type: "project", id: over }, who));
         },
         archived: createArchivedGuard({ over: projectAbove, sees: maySee }),
+        goals: createGoalGuard({ over: projectAbove, may: (person, level, id) => authorize(access.snap, { principal: person, action: { perm: null, level }, resource: { type: "project", id }, now: now() }).effect === "allow" }),
         taskWordsShut: async (shared, seed) => {
           const { type, to } = shared ?? { type: "task", to: null };
           const taskIds = shared === null ? [] : tasksIn(shared);
@@ -6341,7 +6348,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
             ),
           registerFolder: (id) => registerVaultFolder(id, access.owner() ?? cfg.owner ?? null, false, true),
           scrub: (type, field) => scrubSealedFields(type, [field]),
-          scrubMany: (type, fields) => scrubSealedFields(type, fields, { vacuum: false }),
+          scrubMany: (type, fields, until) => scrubSealedFields(type, fields, { vacuum: false, until }),
         }));
       // A field was sealed: the plaintext it held is taken out of what only the host reaches. The events of the Space log that carry it lose their payloads (the chain stays), the kept answers of old writes lose the value, and the search documents of the type go and are read again from the records, which now hold references.
       // A passive checkpoint, then a truncating one: tried a few times, a few seconds apart, until the writer is idle (a truncate that finds readers answers busy and is not forced). Each try is a few milliseconds.
@@ -6399,6 +6406,19 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         }
         await truncateWalAsync(d);
       };
+      // The full text index keeps the words of a removed or replaced document in its segment pages until every segment is merged into one. That is asked for in parts (a negative first
+      // 'merge' starts it, FTS5), the loop given back between them, and it is done when a part changes nothing. One whole 'optimize' would hold the loop on a big index. A part
+      // counts the pages it writes and not the removed entries it folds away, so it stays short only when few were removed since the last one: a clean-up of many records tidies as it goes.
+      const tidySearch = async (d: { exec(sql: string): unknown; all(sql: string): unknown[] }): Promise<void> => {
+        const written = (): number => Number((d.all("SELECT total_changes() AS n")[0] as { n: number }).n);
+        d.exec("INSERT INTO search_fts(search_fts, rank) VALUES('merge', -32)");
+        for (let guard = 0; guard < 1_000_000; guard++) {
+          await new Promise<void>((resolve) => setImmediate(resolve));
+          const before = written();
+          d.exec("INSERT INTO search_fts(search_fts, rank) VALUES('merge', 32)");
+          if (written() - before < 2) break;
+        }
+      };
       // the hook and projection consumers have finished the passes that were in flight and the events up to now (at most a minute: a long backlog goes on in the background). Called from inside a pass (a seal that a
       // consumer runs) there is nothing to wait for: the pass it would wait on is its own
       const consumersCaughtUp = (): Promise<void> =>
@@ -6418,11 +6438,12 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       const scrubSealedFields = async (
         type: string,
         fields: readonly string[],
-        o: { vacuum: boolean } = { vacuum: true },
+        o: { vacuum: boolean; until?: number | undefined } = { vacuum: true },
       ): Promise<void> => {
         const dec = new TextDecoder();
         const seqs: number[] = [];
         const ids = new Set<string>();
+        const copies: NewEvent[] = [];
         const plain = (v: unknown): boolean =>
           v !== undefined &&
           v !== null &&
@@ -6439,6 +6460,9 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
             } catch {
               continue;
             }
+            // a copy written by an earlier clean-up is as old as the entry it replaces
+            const at = e.type === "record.redacted" && typeof p["at"] === "number" ? p["at"] : e.at;
+            if (o.until !== undefined && at > o.until) continue;
             if (p["type"] !== type) continue;
             if (
               ["fields", "prev", "data", "before"].some((k) => {
@@ -6450,14 +6474,18 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
             ) {
               seqs.push(e.seq);
               if (typeof p["recordId"] === "string") ids.add(p["recordId"] as string);
+              const copy = redactedChange(e, p, fields);
+              if (copy) copies.push(copy);
             }
           }
           if (page.length < 250) break;
           after = page[page.length - 1]!.seq;
         }
+        // what each emptied change replaced is written again first, without these fields, so its run can still be undone
+        for (const copy of copies) await spaceLog.appendResult(copy);
         // the log's own worker does these two; they are asked for in parts of 400 events so each part is short
         for (let i = 0; i < seqs.length; i += 400) await spaceLog.compactSeqs(seqs.slice(i, i + 400));
-        for (const field of fields) await spaceLog.forgetField(type, field);
+        for (const field of fields) await spaceLog.forgetField(type, field, o.until);
         // the search index is written by consumers that read a record and write its entry a moment later, with turns of the loop between: a pass that began before the purge scrubbed the record can write its entry (and free
         // pages) after the entries are deleted here, and a busy machine makes that late. The passes in flight are waited for first (bounded: a long backlog goes on in the background), so what the cleanup below
         // removes is what is there and nothing is written after it from before the purge
@@ -6469,6 +6497,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
             // the documents leave in slices of at most 15 ms, the loop given back between them
             const idList = [...ids];
             let since = performance.now();
+            let gone = 0;
             for (const id of idList) {
               mine.run(
                 "DELETE FROM search_fts WHERE rowid IN (SELECT n FROM search_docs WHERE entity = ? AND id = ?)",
@@ -6476,20 +6505,17 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
                 id,
               );
               mine.run("DELETE FROM search_docs WHERE entity = ? AND id = ?", `record:${type}`, id);
+              if (++gone % 1000 === 0) await tidySearch(mine);
               if (performance.now() - since > 15) {
                 await new Promise<void>((resolve) => setImmediate(resolve));
                 since = performance.now();
               }
             }
-            // the full text index merges its segments a few pages at a time (never one whole optimize), then the journal is folded in and freed pages are handed back by the incremental path where the file allows it
-            for (let step = 0; step < 40; step++) {
-              mine.exec("INSERT INTO search_fts(search_fts, rank) VALUES('merge', 32)");
-              await new Promise<void>((resolve) => setImmediate(resolve));
-            }
             await reclaimFreePages(mine);
             if (o.vacuum) mine.exec("VACUUM");
-          } catch {
-            /* a Space without the search index has nothing to clear */
+          } catch (e) {
+            // a Space without the search index has nothing to clear; any other failure keeps the entry in Trash for the next run
+            if (!/no such table/i.test(e instanceof Error ? e.message : String(e))) throw e;
           }
         }
         // the documents of the type are read again now, here, a slice at a time with the loop given back, and not left to the consumers (which a busy machine runs a minute late): whatever the index still holds (and this is so whether or not an event of the log still carried the field: a busy machine can have the event not yet written)
@@ -6503,22 +6529,28 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
               pos = r.next;
               await new Promise<void>((resolve) => setImmediate(resolve));
             }
-          } catch {
-            /* a Space without the search index has nothing to read again */
+          } catch (e) {
+            // a Space without the search module has nothing to read again
+            if (!(e instanceof NoHostCall)) throw e;
           }
-          // the full text index keeps the terms of a replaced document in its segment pages until they are merged, and freed pages are handed back where the file allows it: when no event named a record (the block
-          // above did this for the records it named), the same few slices are done here, the loop given back between them
-          if (!ids.size) {
-            try {
-              db.exec("PRAGMA secure_delete = ON");
-              for (let step = 0; step < 40; step++) {
-                db.exec("INSERT INTO search_fts(search_fts, rank) VALUES('merge', 32)");
-                await new Promise<void>((resolve) => setImmediate(resolve));
-              }
-              await reclaimFreePages(db);
-            } catch {
-              /* a Space without the search index has nothing to merge */
-            }
+          // nothing of a removed or replaced document may stay in the index
+          try {
+            db.exec("PRAGMA secure_delete = ON");
+            await tidySearch(db);
+            await reclaimFreePages(db);
+            // pages freed before now (when the field was dropped, or just above) keep their old words until they are written over
+            const mine = db;
+            await wipeFreePages(
+              {
+                exec: (sql) => mine.exec(sql),
+                prepare: (sql) => ({ get: (...a) => mine.all(sql, ...a)[0], run: (...a) => mine.run(sql, ...a) }),
+              },
+              turns(5),
+              () => realClock.monotonic!(),
+            );
+          } catch (e) {
+            // a Space without the search index has nothing to merge; any other failure keeps the entry in Trash for the next run
+            if (!/no such table/i.test(e instanceof Error ? e.message : String(e))) throw e;
           }
         }
         // the records are read again by search: the touch is an ordinary record.updated, with no values in it
@@ -6719,10 +6751,11 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       });
       // How a goal's number or a Watchdog rule is read: as a call of the person it belongs to, or of the agent that started it for them, so it is refused whatever they are refused.
       type ReadCtx = { space: string; trace: { traceId: string; spanId: string } };
-      const readAsWriter = async (ctx: ReadCtx, who: { person: string; agent?: string }, cap: string, input: unknown): Promise<unknown> => {
+      const readAsWriter = async (ctx: ReadCtx, who: { person: string; agent?: string; inside?: string }, cap: string, input: unknown): Promise<unknown> => {
         if (ctx.space !== spaceId) throw new Error("That belongs to another Space.");
         const principal = who.agent ? { principal: { kind: "agent" as const, id: who.agent }, actingFor: who.person } : { principal: { kind: "person" as const, id: who.person } };
-        const r = await invoke(cap, input, { space: spaceId, ...principal, origin: "engine", trace: ctx.trace });
+        const own = who.inside === undefined ? {} : { depth: 1, callerCap: who.inside, callerModule: "goals" };
+        const r = await invoke(cap, input, { space: spaceId, ...principal, ...own, origin: "engine", trace: ctx.trace });
         if (r.status !== "ok") throw new Error("Reading it waits for an approval.");
         return r.output;
       };
@@ -8056,6 +8089,17 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
             sealKey: typeof sealKey.key === "string" ? new TextEncoder().encode(sealKey.key) : sealKey.key,
             address: cfg.address ? (/^https?:\/\//.test(cfg.address) ? cfg.address : `https://${cfg.address}`) : null,
             versions: { server: cfg.version, device: process.platform },
+            nameOf: (id) => (db!.all(id.startsWith("usr_") ? "SELECT name FROM identity_accounts WHERE person_id = ?" : "SELECT name FROM agents_agent WHERE id = ?", id)[0] as { name?: string } | undefined)?.name,
+            // Feedback lands in a project only the admins open, also when a member sends it: the owner makes the project, the server files the task
+            keep: async (cap, input) => {
+              const owner = access.owner();
+              if (!owner) throw new Error("this Space has no owner yet");
+              // the report card is made for reports.submit, which works without a license (kernel/src/license/rule.ts): the license check has to see that
+              const inReport = cap === "tasks.create" ? { depth: 1, callerCap: "reports.submit" } : {};
+              const r = await invoke(cap, input, { space: spaceId, principal: { kind: "person", id: owner }, origin: "seam", ...inReport });
+              if (r.status !== "ok") throw new Error(`${cap} was held for approval`);
+              return r.output;
+            },
           }),
         // Ask Vyre in the email builder is one real agent turn in a private Ask pane, run as the asker: their agent, model, account, spend limits and access (host/src/seams/email-ask.ts)
         configureEmailBuilder: () => ({

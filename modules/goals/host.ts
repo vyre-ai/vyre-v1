@@ -7,6 +7,8 @@ export interface Reader {
   person: string;
   /** The agent that started the goal for its owner: it sees the number, so it reads no more than it may itself. */
   agent?: string;
+  /** what the goal itself is doing, when the call is part of a change already allowed */
+  inside?: string;
 }
 export interface GoalsHost {
   /** Run a capability as this person, or as an agent acting for them (then only what both may), and nothing more. Rejects when they may not, or when it waits for approval. */
@@ -29,12 +31,13 @@ export function ownerRead(ctx: GoalsCtx, g: Goal): OwnerRead | undefined {
   return h ? (cap, input) => h.readAs(ctx, who, cap, input) : undefined;
 }
 /** The same work with its calls made as this person, for what the server does by itself after an event: it may open nobody's chats, files or closed projects. Only the server itself may: an Automation, a form and a site are services too, and get a no. Without a host nothing is reached. */
-export function asPerson(ctx: GoalsCtx, person: string): GoalsCtx {
+/** `inside` names what the goal itself is doing, for a call that is part of a change already allowed (host/src/daemon/goal-guard.ts). */
+export function asPerson(ctx: GoalsCtx, person: string, inside?: string): GoalsCtx {
   const h = host;
   const call = async (cap: string, input: unknown): Promise<unknown> => {
     if (!isHostOwnService(ctx.principal)) throw new Error("Only the server itself may work as another person.");
     if (!h) throw new Error(`${cap} cannot be reached from here`);
-    return h.readAs(ctx, { person }, cap, input);
+    return h.readAs(ctx, { person, ...(inside === undefined ? {} : { inside }) }, cap, input);
   };
   return Object.create(ctx, { call: { value: call } }) as GoalsCtx;
 }

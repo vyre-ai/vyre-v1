@@ -26,9 +26,9 @@ export function CrashPage(): ReactElement {
         cause="Something went wrong and this window could not carry on. Retry starts it again."
         retryable
         onRetry={() => (globalThis as { location?: { assign(url: string): void } }).location?.assign("/")}
-        {...(call ? { second: { label: "Report a problem", onPress: openReportProblem } } : {})}
+        {...(call ? { second: { label: "Report a problem", onPress: () => openReportProblem() } } : {})}
       />
-      {call ? <ReportHost call={call} place="The error page" mayReadPolicy={false} /> : null}
+      {call ? <ReportHost call={call} place="The error page" /> : null}
     </View>
   );
 }

@@ -46,20 +46,24 @@ final class LiveTests: XCTestCase {
         XCTAssertTrue(said.waitForExistence(timeout: 90), "no answer on the screen")
         keep(app, "live-3-answer")
 
-        // what is sent from Home starts a chat of its own, every time
-        for (words, other) in [("Pears for breakfast", "Say hello to the phone"), ("Plums for supper", "Pears for breakfast")] {
+        // what is sent from Home goes into the one chat with the Assistant, so the earlier words are still there
+        for (words, earlier) in [("Pears for breakfast", nil), ("Plums for supper", "Pears for breakfast")] as [(String, String?)] {
             app.navigationBars.buttons.firstMatch.tap()
             let start = app.descendants(matching: .any)["Ask or start anything"].firstMatch
             XCTAssertTrue(start.waitForExistence(timeout: 30))
+            // the keyboard belongs to the screen it was opened on
+            XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "the keyboard came back with the list")
             start.tap()
             start.typeText(words)
             app.buttons["Send"].tap()
             XCTAssertTrue(app.descendants(matching: .any)["Message the team"].firstMatch.waitForExistence(timeout: 30), "no chat opened")
             let mine = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
             XCTAssertTrue(mine.waitForExistence(timeout: 30), "the words are not in the chat")
-            XCTAssertTrue(said.waitForExistence(timeout: 90), "no answer in the new chat")
-            let old = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", other))
-            XCTAssertEqual(old.count, 0, "the old chat was opened")
+            XCTAssertTrue(said.waitForExistence(timeout: 90), "no answer in the chat")
+            if let earlier {
+                let old = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", earlier)).firstMatch
+                XCTAssertTrue(old.waitForExistence(timeout: 10), "a second chat was started")
+            }
             keep(app, "live-4-" + words.prefix(5))
         }
     }

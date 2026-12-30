@@ -463,3 +463,22 @@ test("the change feed is rebuilt from the log: a reopen of the same file and a p
     for (const ext of ["", "-wal", "-shm"]) fs.rmSync(file + ext, { force: true });
   }
 });
+
+test("a value written into a deleted row waits there: no device hears of it, and it is there when the row comes back, also after a rebuild", async () => {
+  const access = buildAccess();
+  const s = openSync({ access: () => access, clock: () => NOW });
+  await s.store.define({ add_types: [CONTACT_TYPE] });
+  const id = mintRecordId();
+  const made = await s.store.create("contact", id, { name: "Gone", region: "eu", owner: ADA });
+  await s.store.remove("contact", id, made.version);
+  const before = await s.handlers["sync.pull"](ctx(ADA), { cursor: 0, epoch: 0 });
+  s.host.append({ type: "sync.row", sv: 1, trace_id: "5ea1".repeat(8), actor: "svc_records", vis: "space", entity: "contact", entity_id: id, payload: { entity: "contact", id, op: "patch", binned: true, fields: { name: "Put back" } } });
+  const told = await s.handlers["sync.pull"](ctx(ADA), { cursor: before.next, epoch: before.epoch });
+  assert.deepEqual(told.changes, []);
+  await s.store.restore("contact", id);
+  const name = async (device: string): Promise<unknown> => JSON.stringify((await s.handlers["sync.pull"](ctx(ADA, device), { cursor: 0, epoch: 0 })).changes).includes("Put back");
+  assert.equal(await name("dev2"), true);
+  s.host.rebuild("sync.changes");
+  assert.equal(await name("dev3"), true);
+  s.host.close();
+});

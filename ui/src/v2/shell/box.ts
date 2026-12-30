@@ -80,10 +80,21 @@ export function boxWords(app: App): void {
   app.field.setAttribute("aria-label", words);
 }
 
+/** One box per screen: the composer is put away beside a conversation, and while the window it would speak to shows a box of its own. What was typed in it stays. */
+export function showBox(app: App): void {
+  const f = speaksTo(app);
+  const theirs = !!(f && app.live.get(f.key)?.surface?.hasBox?.());
+  app.dock.hidden = theirs || (!!roomPane(app.S.stage) && !app.S.stage.wallOver);
+  app.sg.classList.toggle("x7-theirbox", theirs);
+}
+
 /** The words change when the window draws something else (a post opened, names arrived), so the box follows what the window draws. */
 export function followWords(app: App, l: Live): void {
-  if (!named(l.pane) || !l.surface) return;
-  new MutationObserver(() => boxWords(app)).observe(l.mount, { childList: true, subtree: true });
+  if (!l.surface || !(named(l.pane) || l.surface.hasBox)) return;
+  new MutationObserver(() => {
+    showBox(app);
+    boxWords(app);
+  }).observe(l.mount, { childList: true, subtree: true });
 }
 
 /** Beside a conversation the one box is hidden, so a window that takes typed words there is told to show its own. */

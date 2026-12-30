@@ -5,7 +5,7 @@ import { esc } from "../esc.ts";
 import type { App } from "./app.ts";
 
 export interface Idea { ideaId: string; text: string; why: string; url?: string; mark?: string }
-export interface Look { available: boolean; on: boolean; hidden?: boolean; ideas: Idea[] }
+export interface Look { available: boolean; /** a company Space: tasks and meetings only */ work?: boolean; on: boolean; hidden?: boolean; ideas: Idea[] }
 /** What is open on the person's own screen: never sent anywhere. */
 export interface Opened { sure?: boolean; all?: boolean; why?: ReadonlySet<string>; missed?: boolean; draft?: string; said?: string }
 
@@ -23,7 +23,10 @@ export function ideasHtml(l: Look | null, o: Opened = {}): string {
   const box = (body: string): string => `<section class="ideas${o.all ? " all" : ""}" aria-label="Ideas for you">${body}</section>`;
   if (!l.on) {
     if (l.hidden) return "";
-    if (!o.sure) return box(`<p class="id-h"><span>Your agent can look ahead each day and tell you what you may have missed.</span> ${b("ask", "Turn on", ' class="go"')} ${b("hide", "Hide this")}</p>`);
+    /* at work no agent and no AI reads anything, so the offer does not speak of one */
+    const offer = l.work ? "Vyre can tell you each day what needs you here." : "Your agent can look ahead each day and tell you what you may have missed.";
+    if (!o.sure) return box(`<p class="id-h"><span>${offer}</span> ${b("ask", "Turn on", ' class="go"')} ${b("hide", "Hide this")}</p>`);
+    if (l.work) return box(`<p class="id-h"><span>Each day, when you first open Home, it reads your own tasks and meetings here and tells you what needs you. No AI account is used and nothing leaves Vyre.</span> ${b("on", "Turn on", ' class="go"')} ${b("not", "Not now")}</p>`);
     return box(`<p class="id-h"><span>Each day, when you first open Home, it reads your calendar and tasks for the next three weeks. To look things up, a place, a date and a short topic go to a search service, never the name of someone in your contacts. The topic can be personal, like a doctor’s visit. Your AI account is used.</span> ${b("on", "Turn on", ' class="go"')} ${b("not", "Not now")}</p>`);
   }
   /* a day with nothing worth saying shows nothing: only the way to say what it missed, and to turn it off */

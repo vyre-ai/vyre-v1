@@ -1,6 +1,7 @@
 // The phone: the whole app in one column. This slice draws Home (the top line, one card per project with the question that waits, the composer). Further screens arrive as views of this same surface.
 
 
+import { pressIn } from '../../../../lib/words/next-step.ts';
 import { readShorter } from '../shorter.ts';
 import { growField } from '../grow-field.ts';
 import { findPage } from './chat-find.ts';
@@ -12,6 +13,7 @@ import type { Surface, SurfaceCtx } from '../surface.ts';
 import { esc } from '../esc.ts';
 import { picksAWord } from '../keys.ts';
 import { askRename } from './chatmenu.ts';
+import { phoneChrome } from './chrome.ts';
 import type { ShellCtx } from '../shell/types.ts';
 import { makeClick } from './click.ts';
 import { createPhoneFiles } from './chat-files.ts';
@@ -68,6 +70,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
   const spot = createPhoneSpot({ el, ctx: () => ctx, render: () => render() });
   const cards = createCards(el, () => ctx, () => alive && ((u.away = cards.away()), render()));
   const gate = redrawGate(() => render());
+  const chrome = phoneChrome(() => ctx, () => render());
   const greet = greets();
   const joins = listenForJoins(() => ctx, () => render());
   /** True while the screen is redrawn: a field taken out by a redraw has not been left. */
@@ -105,6 +108,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     if (v === 'home') (D.fileLine = files.read()), (D.ideas = idea.html());
     const chat = v === 'thread' && D.thread && !lost ? spot.whole(D.thread) : null;
     if (chat && spot.oldOpen()) for (const m of chat.messages) if (m.k === 'old' && m.id) u.open[m.id] = true;
+    u.chrome = chat ? chrome.inUse(chat, D.people.me) : '';
     const body = lost ? viewLost(v, lost) : bodyOf(v, chat ? { ...D, thread: chat } : D, u, () => ctx.now());
     if (!body) return;
     el.classList.add('v2', 'v2-phone', 'v2-faces');
@@ -157,7 +161,18 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
       const line = el.ownerDocument.createElement('p');
       line.className = box ? 'cm-note' : 'wempty';
       line.setAttribute('role', 'status');
-      line.textContent = u.note;
+      // a next step a press can do is a button here too (lib/words/next-step.ts)
+      const press = pressIn(u.note);
+      line.textContent = press?.text ?? u.note;
+      if (press) {
+        const way = el.ownerDocument.createElement('button');
+        way.className = 'set-ai';
+        way.dataset['a'] = 'next-press';
+        way.dataset['to'] = press.kind;
+        way.textContent = press.label;
+        line.classList.add('no-ai');
+        line.append(' ', way);
+      }
       if (u.note === NO_AI) {
         const set = el.ownerDocument.createElement('button');
         set.className = 'set-ai';
@@ -570,6 +585,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
       findTick();
       findTick = () => undefined;
       joins.stop();
+      chrome.stop();
       ac.abort();
       offAt();
       unhear();

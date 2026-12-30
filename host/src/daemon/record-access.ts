@@ -172,6 +172,9 @@ export function createRecordAccess(ports: {
       if (req.provider)
         for (const policy of snapshot.policies())
           if (policy.kind === "provider_label") ceiling = Math.min(ceiling, providerMax(policy, req.provider));
+      // the purge leaves a saved condition on a deleted field under this name, so it stays refused
+      if (touched.some((path) => path.endsWith(" (deleted)")))
+        throw fail("permission.no_grant", trace, { message: "A field used here was deleted. Set that condition again." });
       if (
         touched.some((path) => {
           const field = path.split(".")[0]!;

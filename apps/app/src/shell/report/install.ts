@@ -35,7 +35,7 @@ export function installReport(ctl: ReportController, o: InstallOptions): () => v
     e.preventDefault?.();
     ctl.open({ place: o.currentPlace() });
   };
-  const onError = (e: { detail?: { traceId?: string; code?: string; message?: string } }): void => {
+  const onError = (e: { detail?: { traceId?: string; code?: string; message?: string; note?: string } }): void => {
     const d = e.detail ?? {};
     if (d.message)
       captures.noteError({
@@ -45,6 +45,7 @@ export function installReport(ctl: ReportController, o: InstallOptions): () => v
         ...(d.traceId ? { traceId: d.traceId } : {}),
       });
     ctl.open({ place: o.currentPlace(), ...(d.traceId ? { itemId: d.traceId } : {}) });
+    if (d.note) ctl.setNote(d.note);
   };
   keys?.addEventListener("keydown", onKey as never);
   events?.addEventListener(REPORT_PROBLEM_EVENT, onError as never);

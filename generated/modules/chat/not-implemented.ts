@@ -109,6 +109,7 @@ export const handlers: Handlers<HandlerCtx> = {
   "threads.agent.configure": async (ctx) => { throw new VyreErr(notImplemented("threads.agent.configure", ctx.trace)); },
   "threads.agent.create": async (ctx) => { throw new VyreErr(notImplemented("threads.agent.create", ctx.trace)); },
   "threads.agent_settings.set": async (ctx) => { throw new VyreErr(notImplemented("threads.agent_settings.set", ctx.trace)); },
+  "threads.answers_at": async (ctx) => { throw new VyreErr(notImplemented("threads.answers_at", ctx.trace)); },
   "threads.archive": async (ctx) => { throw new VyreErr(notImplemented("threads.archive", ctx.trace)); },
   "threads.assign_project": async (ctx) => { throw new VyreErr(notImplemented("threads.assign_project", ctx.trace)); },
   "threads.close": async (ctx) => { throw new VyreErr(notImplemented("threads.close", ctx.trace)); },

@@ -57,6 +57,15 @@ export function signIn(h: SignInHost): { pick(): void } {
 
   const everyone = (): string => (h.company() && h.shared ? ` ${E(h.shared)}` : "");
 
+  /** A key provider’s one button. With something in the field it saves it, whether or not their page was opened. */
+  function keyButton(k: ProviderId, typed: boolean): string {
+    const p = PROVIDERS[k];
+    if (busy) return go("Checking", true);
+    if (needAddress) return go("Use this key");
+    if (typed) return go("Save the key");
+    return opened || k === "key" ? go("Paste the key") : link(p.keys!, `Open ${p.maker}`);
+  }
+
   /** The field, the one button, and the sentence under it. */
   function step(k: ProviderId): [string, string] {
     const p = PROVIDERS[k];
@@ -74,12 +83,11 @@ export function signIn(h: SignInHost): { pick(): void } {
     const kept = `It is kept in ${keeper} Vault.`;
     if (k === "key") {
       const address = needAddress ? field("address", "Its address, https://", busy) : "";
-      return [field("key", "A key, or a model\u2019s address", busy) + address + go(busy ? "Checking" : needAddress ? "Use this key" : "Paste the key", busy),
+      return [field("key", "A key, or a model\u2019s address", busy) + address + keyButton(k, !!value("key").trim()),
         needAddress ? "Vyre does not know this kind of key. Paste the address your provider gives with it." : kept + everyone()];
     }
     const pays = k === "claude" ? "A Claude plan is for one person. A key works for everybody." : k === "gemini" ? "A key is separate from a Gemini plan." : k === "openrouter" ? "A key is paid by use." : `A ${p.name} plan can\u2019t be used here yet. A key is paid by use.`;
-    const button = opened || busy ? go(busy ? "Checking" : "Paste the key", busy) : link(p.keys!, `Open ${p.maker}`);
-    return [field("key", `${p.maker} key`, busy) + button, (opened ? `Make a key there and copy it. ${kept}` : pays) + everyone()];
+    return [field("key", `${p.maker} key`, busy) + keyButton(k, !!value("key").trim()), (opened ? `Make a key there and copy it. ${kept}` : pays) + everyone()];
   }
 
   function draw(extra = ""): void {
@@ -357,6 +365,11 @@ export function signIn(h: SignInHost): { pick(): void } {
     if (k === "key" || k === "code" || (k === "address" && err)) e.target.select?.();
   });
   on(h.body, "input", (e) => {
+    // typed, filled by a password manager or pasted: the button under the field follows what is in it
+    if (e.target.dataset?.k === "key" && chosen && !claudePlan()) {
+      const button = h.body.querySelector(".si-go") as unknown as { outerHTML: string } | null;
+      if (button) button.outerHTML = keyButton(chosen, !!(e.target.value ?? "").trim()); // standard-ok: fixed words and our own links
+    }
     if (e.inputType !== "insertFromPaste") return;
     if (e.target.dataset?.k === "code") sendCode(e.target.value ?? "");
     else if (e.target.dataset?.k === "key" && !needAddress) saveKey(e.target.value ?? "");

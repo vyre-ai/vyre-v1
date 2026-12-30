@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { fail } from "../../host/src/routes/errors.ts";
+import { noEffect } from "../../kernel/src/idempotency/index.ts";
 
 export interface TwilioDb {
   all(sql: string, ...args: unknown[]): unknown[];
@@ -231,6 +232,12 @@ export async function api(ctx: TwilioCtx, c: Call, o: Opts = {}): Promise<Json> 
 
 /** Map a Twilio error. Twilio's own message is not passed on: it can echo what the person typed. */
 export function refusal(ctx: Pick<TwilioCtx, "trace">, a: Answer, o: Opts = {}) {
+  const e = refusalOf(ctx, a, o);
+  // Twilio turned the request down (4xx): nothing was done. From 500 on it may have been
+  return a.status >= 400 && a.status < 500 ? noEffect(e) : e;
+}
+
+function refusalOf(ctx: Pick<TwilioCtx, "trace">, a: Answer, o: Opts) {
   const t = ctx.trace.traceId;
   const status = a.status;
   const twilioCode = typeof a.json.code === "number" ? a.json.code : undefined;

@@ -108,8 +108,9 @@ test("an agent is refused on every one of them, even one acting for the person",
   for (const [cap, input] of all) assert.equal(await failure(() => h[cap]!(agent, input)), "permission.no_grant", cap);
 });
 
-test("a team Space has no switch and cannot be given one", async () => {
-  const hn = world("team");
+test("a Space that cannot be told apart has no switch and cannot be given one", async () => {
+  const hn = world();
+  (hn.world.handlers as Record<string, unknown>)["spaces.get"] = () => { throw new Error("busy"); };
   assert.deepEqual(await call(hn.ctx, "agents.look.get"), { available: false, on: false, ideas: [] });
   assert.equal(await failure(() => h["agents.look.set"]!(hn.ctx, { on: true })), "validation.precondition_failed");
 });
@@ -184,10 +185,10 @@ test("changing the time zone back and forth makes no extra looks", async () => {
   assert.equal(ran, 1);
 });
 
-test("the run itself refuses a team Space, also with a switch left on", async () => {
+test("the run does nothing in a Space that cannot be told apart, also with a switch left on", async () => {
   const hn = world();
   await turnedOn(hn);
-  (hn.world.handlers as Record<string, unknown>)["spaces.get"] = () => ({ space: { kind: "team" } });
+  (hn.world.handlers as Record<string, unknown>)["spaces.get"] = () => { throw new Error("busy"); };
   assert.deepEqual(await call(hn.ctx, "agents.look.run", key()), { ran: false, ideas: 0 });
   assert.equal(asked(hn, "tasks.list").length, 0);
 });

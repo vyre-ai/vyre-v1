@@ -6,8 +6,9 @@ import type { MailEdit } from "../../../lib/outward.ts";
 import { formattedOf, hasWords, wordsOf } from "../../../lib/clean-mail.ts";
 import { sameAsRead } from "./approve.ts";
 import { unnamedReceiver } from "../unnamed.ts";
-import { holdNamesOf } from "./hold.ts";
+import { holdNamesOf, titleAgain } from "./hold.ts";
 import { linkedHold } from "./linked.ts";
+import { matterLine, matterMove } from "./matter.ts";
 import { standsFor } from "../stands.ts";
 import { getHold, mayHandle, payloadHasher, previewBlocks, raise, reviseHoldInput, sha, withAbout } from "../projections.ts";
 import { actOf } from "../projections.ts";
@@ -58,10 +59,14 @@ export async function holdsRevise(ctx: GateCtx, input: In): Promise<unknown> {
   const a = actOf(h.act);
   /* The stored call first, then the card: a yes given to the old words then no longer opens it, and a send that has already started keeps the hold as it is. */
   const before = { input: h.input, inputHash: h.inputHash, payloadHash: h.payloadHash };
-  if (!reviseHoldInput(ctx.db, h, next, inputHash, payloadHash))
+  const moveBack = await matterMove(ctx, h, next);
+  if (!reviseHoldInput(ctx.db, h, next, inputHash, payloadHash)) {
+    moveBack();
     raise(ctx, "validation.precondition_failed", "This is being sent right now.", { reason: "sending" });
+  }
   let stands: Awaited<ReturnType<typeof standsFor>>;
   let saved = false;
+  let heading: string | undefined;
   try {
     // a mail held from a saved draft sends that draft, so the edit is saved into it before anything is read again
     if (was!.channel === "email" && typeof next!["draftId"] === "string") await saveDraft(ctx, next!, `revise:${h.id}:${inputHash}:${at}`).then(() => void (saved = true));
@@ -69,8 +74,10 @@ export async function holdsRevise(ctx: GateCtx, input: In): Promise<unknown> {
     // a file put into the draft while it was being saved was on no card
     if (JSON.stringify(stands.files) !== JSON.stringify(read.files))
       raise(ctx, "validation.precondition_failed", "This changed while you edited it. Read it again.", { reason: "changed" });
+    heading = await titleAgain(ctx, h, next, stands.files);
     await (ctx.call as NonNullable<typeof ctx.call>)("tasks.held_revise", {
       taskId: h.taskId,
+      ...(heading === undefined ? {} : { title: heading }),
       blocks: withAbout(
         previewBlocks(
           a,
@@ -83,16 +90,18 @@ export async function holdsRevise(ctx: GateCtx, input: In): Promise<unknown> {
           h.step ? unnamedReceiver(next, h.capName, h.step.filled === true) : undefined,
         ),
         stands.about,
+        await matterLine(ctx, h, next),
       ),
       payloadHash,
     });
   } catch (e) {
+    moveBack();
     reviseHoldInput(ctx.db, h, before.input, before.inputHash, before.payloadHash);
     // the draft is what a yes sends, so it gets its old words back; if it will not take them, the next yes sees it changed and draws the card again
     if (saved) await saveDraft(ctx, before.input as Record<string, unknown>, `revise:${h.id}:back:${at}`).catch(() => ctx.db.run("UPDATE gate_holds SET error = ? WHERE id = ?", "The draft kept the edited words. Read it again before you allow it.", h.id));
     throw e;
   }
-  ctx.db.run("UPDATE gate_holds SET stands = ?, edited = 1 WHERE id = ?", stands.mark, h.id);
+  ctx.db.run("UPDATE gate_holds SET stands = ?, summary = ?, edited = 1 WHERE id = ?", stands.mark, heading ?? h.summary, h.id);
   ctx.emit(
     "gate.revised",
     `task/${h.taskId}`,

@@ -9,6 +9,8 @@ export interface PendingOp {
   /** The trace id of the newest action in the bundle: the op keeps it through the outbox (spec 4.14 trace id). */
   traceId: string | null;
   at: number;
+  /** The person said yes to also sending it to the Vyre team, to be done once it is submitted. */
+  share?: boolean;
 }
 
 /** The slice of the client's pending_ops table this sheet uses. The replica packet provides the SQLite one; this is the same surface in memory. */

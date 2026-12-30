@@ -3,6 +3,7 @@ import { allowsList } from "../../../lib/goal-allows.ts";
 import {
   spentOf,
   canSee,
+  stewards,
   ENDED,
   LIVE,
   NEEDS_LEAD,
@@ -310,8 +311,13 @@ function mustUseNamed(ctx: GoalsCtx, input: In, was?: Goal): void {
       refuse("agent", h.id, "helpers");
   for (const r of (input.recordIds ?? []) as string[])
     if (!was?.recordIds.includes(r)) refuse("record", r, "recordIds");
-  if (input.projectId !== undefined && input.projectId !== was?.projectId)
+  if (input.projectId !== undefined && input.projectId !== was?.projectId) {
     refuse("project", input.projectId, "projectId");
+    // a project's goal is told to its agents as the project's own, so seeing the project is not enough to give it one
+    // asked of the person, so an agent drafting for them can; an agent has no right of its own to change a project
+    if (ctx.mayAll?.([me(ctx)], { perm: null, level: "manage" }, { type: "project", id: input.projectId }) !== true)
+      raise(ctx, "validation.precondition_failed", "Only somebody who can change this project can give it a goal.", { reason: "not_yours", field: "projectId" });
+  }
 }
 
 export async function create(ctx: GoalsCtx, input: In) {
@@ -1062,7 +1068,7 @@ export async function stop(ctx: GoalsCtx, input: In) {
 }
 export async function finish(ctx: GoalsCtx, input: In) {
   const g = visible(ctx, input.goalId);
-  if (!isOwner(ctx, g) && !isSystem(ctx))
+  if (!isOwner(ctx, g) && !isSystem(ctx) && !stewards(ctx, g))
     raise(ctx, "validation.precondition_failed", "Only the owner says a goal is done.", { reason: "owner_only" });
   if (ENDED.has(g.status))
     raise(ctx, "validation.precondition_failed", `This goal is ${g.status} already.`, { reason: "ended" });

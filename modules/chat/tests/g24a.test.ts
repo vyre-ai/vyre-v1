@@ -62,7 +62,7 @@ const channelOf = async (hn: Harness, name = "intake") =>
   ).channel;
 
 test("the table holds the seventeen capabilities of this group (the fourteen of P-L2_24a, threads.open_state, and threads.assign_project and threads.list_with_state of the threads-data lane), all frozen chat capabilities, and every example input is valid", () => {
-  assert.equal(OURS.length, 19); // 18: threads.given_to (the chats of a project given by name). 19: chat.messages.private_typed, read by the Forum alone
+  assert.equal(OURS.length, 20); // 20: threads.answers_at (where an alarm set in a chat would answer, for the page that changes its words). 18: threads.given_to (the chats of a project given by name). 19: chat.messages.private_typed, read by the Forum alone
   for (const name of OURS) {
     const cap = registry.capabilities.find((c) => c.module === "chat" && c.name === name);
     assert.ok(cap, name);

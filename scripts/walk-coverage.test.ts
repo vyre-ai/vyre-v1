@@ -37,6 +37,8 @@ export const PENDING: Readonly<Record<string, string>> = {
     "the ten-minute walk of a Space's live link through the relay shell and a local relay Worker: needs the exported app, a Chromium and tools/wrangler installed (npm ci --prefix tools/wrangler) and runs ten minutes; run by hand on a box before a relay deploy (RELAY_WALK_S=600); the lead may name it in a job with that install step",
   "test/far-enter.perf.test.ts":
     "times Enter on Home with 250 ms added to every trip to the server and counts the questions asked: needs the exported app and a Chromium; run by hand (go.sh node scripts/test-run.mjs --slow --files test/far-enter.perf.test.ts) when chat or Home changes",
+  "test/next-step.walk.live.test.ts":
+    "presses the next step on a refused action, a cut off answer and a failed save, at computer and phone width: needs the exported app, a real daemon and Chromium; run by hand before ready",
   "test/cut-proof.heavy.test.ts":
     "needs a running server from compose.server.yml, its claim link and VYRE_HEAVY_DOCKER; run by hand at the cut",
 };

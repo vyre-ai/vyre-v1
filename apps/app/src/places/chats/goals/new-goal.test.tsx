@@ -9,8 +9,8 @@ import { createRoot } from "test-renderer";
 import { find, flush, installDom, press, textOf, typeInto } from "../../../onboarding/test-dom.ts";
 import type { Node } from "../../../onboarding/test-dom.ts";
 import { NewGoalSheet } from "./NewGoalSheet.tsx";
-import { DAY_MS, canCreateGoal, defaultLead, goalError, goalInput } from "./new-goal.ts";
-import type { GoalCreateIn } from "./new-goal.ts";
+import { DAY_MS, canCreateGoal, defaultLead, goalError, goalInput } from "../../../../../../ui/src/v2/goal/new-goal.ts";
+import type { GoalCreateIn } from "../../../../../../ui/src/v2/goal/new-goal.ts";
 
 const open: Array<{ unmount(): void }> = [];
 afterEach(async () => {

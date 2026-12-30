@@ -12,6 +12,7 @@ import {
   trashedCount,
 } from "../projections.ts";
 import { originsOf } from "../origins.ts";
+import { remadeSince } from "./former-names.ts";
 import type { Origins } from "../origins.ts";
 import type { FieldDefT, Label, SchemaCtx, SchemaDeps, TypeDefT } from "../projections.ts";
 
@@ -64,7 +65,7 @@ export interface DescribeHandlers {
       limit?: number;
     },
   ): Promise<{ types: Record<string, unknown>[]; next?: string; total?: number }>;
-  "schema.types.get"(ctx: SchemaCtx, input: { type: string }): Promise<{ type: TypeDetail }>;
+  "schema.types.get"(ctx: SchemaCtx, input: { type: string; remadeSince?: number }): Promise<{ type: TypeDetail; remade?: { field: string; at: number }[] }>;
   "schema.map"(
     ctx: SchemaCtx,
     input: { type?: string; hops?: number },
@@ -307,7 +308,11 @@ export function createDescribeHandlers(deps: SchemaDeps): DescribeHandlers {
       if (!found) refuse(ctx, "validation.not_found", `There is no record type ${input.type}.`);
       const d = found!;
       mustSee(ctx, d.key);
-      return { type: shown(ctx, d) };
+      const type = shown(ctx, d);
+      if (input.remadeSince === undefined) return { type };
+      // only names the caller is shown: a link into a type they were not given is not named here either
+      const named = new Set(type.fields.map((f) => f.key));
+      return { type, remade: remadeSince(deps.tx, d.key, input.remadeSince).filter((r) => named.has(r.field)) };
     },
 
     "schema.map": async (ctx, input) => {

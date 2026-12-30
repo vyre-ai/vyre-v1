@@ -316,3 +316,23 @@ test("describe: a type the caller was not given is not in their list, their map 
     "a caller with no check wired sees them all",
   );
 });
+
+test("types.get: a link that takes a name is named as remade, at both ends and when a new type brings it", async () => {
+  const { h, ctx } = kit();
+  await h["schema.apply"](ctx, { ops: [{ op: "relation.add", type: "contact", field: "zzbuddy", def: { to: "company", inverse: "zzpals" } }] });
+  await h["schema.apply"](ctx, { ops: [{ op: "type.create", type: "zzvisit", def: { title: "Visit", plural: "Visits", titleField: "name", fields: [{ key: "name", type: "text", title: "Name" }, { key: "who", type: "relation", title: "Who", options: { target: "contact", inverse: "zzvisited" } }] } }] });
+  const names = async (type: string) => (await h["schema.types.get"](ctx, { type, remadeSince: 0 })).remade!.map((r) => r.field);
+  assert.ok((await names("contact")).includes("zzbuddy"), "the near end");
+  assert.ok((await names("company")).includes("zzpals"), "the far end");
+  assert.ok((await names("contact")).includes("zzvisited"), "the far end a new type brought");
+});
+
+test("types.get: a link into a type the caller was not given is not named among the remade names either", async () => {
+  const { h, ctx } = kit();
+  await h["schema.apply"](ctx, { ops: [{ op: "relation.add", type: "contact", field: "zzmerger", def: { to: "company", inverse: "zzpeople" } }] });
+  await h["schema.apply"](ctx, { ops: [{ op: "field.add", type: "contact", field: "zzplain", def: { type: "text", title: "Plain" } }] });
+  const asDee = { ...ctx, authorize: (_a: unknown, r: { id: string }) => (r.id === "company" ? { effect: "deny", reason: "no_grant" } : { effect: "allow", reason: "ok" }) };
+  const out = await h["schema.types.get"](asDee as never, { type: "contact", remadeSince: 0 });
+  assert.ok(out.remade!.some((r) => r.field === "zzplain"), "a field they are shown is named");
+  assert.ok(!JSON.stringify(out).includes("zzmerger"), "the hidden link is named");
+});

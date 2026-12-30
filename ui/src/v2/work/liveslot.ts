@@ -16,6 +16,19 @@ export interface LiveSlot {
   dispose(): void;
 }
 
+/** Shown only on a touch screen while the controls are held (work.css). */
+function keyboardButton(view: LiveHandle): HTMLButtonElement {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "w-live-kb";
+  b.textContent = "Keyboard";
+  b.addEventListener("click", (e) => {
+    e.stopPropagation(); // not a press on the page
+    view.keyboard();
+  });
+  return b;
+}
+
 export function createLiveSlot(d: {
   root: HTMLElement;
   control(): boolean;
@@ -45,7 +58,11 @@ export function createLiveSlot(d: {
     now,
     show(id, control) {
       if (live?.id !== id) drop();
-      live ??= { id, view: createLiveView({ control, stream: (c, on) => d.stream(id, c, on), note: d.note, page: address.page, tabs: (list) => d.tabs.told(id, list), settled }) };
+      if (!live) {
+        const view = createLiveView({ control, stream: (c, on) => d.stream(id, c, on), note: d.note, page: address.page, tabs: (list) => d.tabs.told(id, list), settled });
+        view.el.append(keyboardButton(view));
+        live = { id, view };
+      }
       live.view.setControl(control);
       return live.view;
     },

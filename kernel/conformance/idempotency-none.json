@@ -1,6 +1,7 @@
 {
   "_comment": "Every capability that changes something and declares idempotency none, with why a repeat is harmless or not the system's to prevent. A new write with idempotency none that is not here fails kernel/conformance/k8-repeat.law.test.ts. Decided 17 Dec 2026 by the door slice; none needed a key.",
   "none": {
+    "reports.fault": "it counts failures: the same failure sent again is one more, so no key",
     "gate.judge": "writes nothing: asking again only asks the model again",
     "agents.draft": "makes and changes nothing; a repeat only asks the person's AI account for the draft again",
     "agents.next": "internal call made by the engine, which keeps its own lease or queue row; a repeat is caught there",
@@ -33,7 +34,8 @@
     "engine.turn.fallback": "engine bookkeeping on the engine's own thread, keyed by thread and turn inside; the engine is the only caller",
     "engine.turn.record_usage": "a repeat counts the same usage twice, which can only make a limit stop a turn earlier, never later; the only caller is the engine turn worker (host-internal) reporting one model call; a key from thread, turn and call waits for the door budget (K9, not built yet)",
     "engine.warm": "engine bookkeeping on the engine's own thread, keyed by thread and turn inside; the engine is the only caller",
-    "gate.left.add": "internal call made by the server and the chat: the same thing left undone again counts up on its one line, and nothing is done or allowed by it",
+    "gate.matter.take": "internal call made only by the server as a message leaves: the same agent taking the same matter again finds it already held by itself",
+  "gate.left.add": "internal call made by the server and the chat: the same thing left undone again counts up on its one line, and nothing is done or allowed by it",
     "google.user.complete": "a sign-in step: the state and the code are single use, so the provider refuses a repeat",
     "google.user.start": "a sign-in step: the state and the code are single use, so the provider refuses a repeat",
     "hooks.allow_always": "AUTHORITY: declares gate act authority in its manifest, so an agent's call is held for a person; a person deciding the same thing twice leaves the same state",

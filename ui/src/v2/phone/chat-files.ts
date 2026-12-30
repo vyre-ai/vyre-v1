@@ -1,4 +1,5 @@
 // Files on a phone's message box: chosen with the plus, shown above the words, and kept there until the message they go with is on the server.
+import { feedbackWords, openReportProblem } from '../../States/report-event.ts';
 import { chipOf, fileChipsHtml, letGo } from '../file-chips.ts';
 import { again, forget, keyFor, replace } from '../outbox.ts';
 import { boxOf, sendFiles } from './send.ts';
@@ -35,6 +36,8 @@ export function createPhoneFiles(h: PhoneFilesHost): PhoneFiles {
 
   async function deliver(at: string, files: File[]): Promise<void> {
     const text = h.words().trim();
+    const feedback = feedbackWords(text);
+    if (feedback !== null) return openReportProblem(feedback); // the files stay chosen; nothing is sent to the chat
     const me = h.me?.() ?? '';
     const box = boxOf(h.view(), h.ctx().id ?? '') ?? '';
     // files cannot be written down, so their names and sizes are: chosen again after a reload they are the same message

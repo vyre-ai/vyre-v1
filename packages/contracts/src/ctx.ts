@@ -206,6 +206,10 @@ export interface Ctx {
   nothingMissing?(people: readonly string[], record: ResourceRef, askers: readonly string[]): boolean;
   /** Was this chat always this person's alone, with agents? Nobody else ever a member or an author there, or in a chat it came from. Present on a booted daemon; a hand-built test ctx may omit it. */
   aloneIn?(person: string, threadId: string): boolean;
+  /** The project a goal is in, for who may read the goal's chats. */
+  goalProject?(goalId: string): string | undefined;
+  /** Is this task, chat, folder or file part of a goal of a project the asker may not open? Lists and search leave it out. */
+  goalShut?(id: string): boolean;
   /** Why this file, folder or item may not leave where it is for the folder `to` (it belongs to a closed project), in words for the person; null when it may. Ask before anything is written. `lies`: the folder it lies in now, for a file that was put on a shared shelf and hangs there. */
   staysPut?(id: string, to: string, lies?: string): string | null;
   /**

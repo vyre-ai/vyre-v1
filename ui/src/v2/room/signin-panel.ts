@@ -46,7 +46,7 @@ export function openSigninPanel(o: { data: SurfaceData; signin: Signin; at: { th
   let ending: Promise<void> | null = null;
   let lease: { lease: string; nextSeq: number } | null = null;
   let off: (() => void) | null = null;
-  let keys: HTMLInputElement | null = null;
+  let keys: ReturnType<typeof createLiveView> | null = null;
   const say = (text: string): void => {
     note.textContent = text;
     note.hidden = !text;
@@ -87,7 +87,7 @@ export function openSigninPanel(o: { data: SurfaceData; signin: Signin; at: { th
   const again = button("si-again", "Take over again", () => take());
   again.hidden = true;
   x.setAttribute("aria-label", "Close");
-  const kb = button("si-kb", "Keyboard", () => keys?.focus());
+  const kb = button("si-kb", "Keyboard", () => keys?.keyboard());
   const head = make("div", "si-head");
   head.append(make("b", "si-name", name), ...(term ? [] : [kb]), done, x);
   const at = make("p", "si-at");
@@ -120,25 +120,7 @@ export function openSigninPanel(o: { data: SurfaceData; signin: Signin; at: { th
 
   const browser = (): void => {
     const view = createLiveView({ control: true, tab: true, page: (p) => where(p.url), stream: (_c, on) => o.data.stream("room.signin.frames", { agentId: sg.agentId }, on), note: (text, gone) => (gone ? lost(text) : say(text)) });
-    // a phone shows its keyboard only for a field: this one is unseen, and its letters are pressed on the picture as keys
-    const box = make("input", "si-keys");
-    box.type = "password";
-    box.autocomplete = "off";
-    box.tabIndex = -1;
-    box.setAttribute("aria-label", "Type on the page");
-    const press = (key: string): void => void view.el.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
-    const letters = (text: string): void => Array.from(text).forEach((c) => press(c === "\n" ? "Enter" : c));
-    box.addEventListener("beforeinput", (e) => {
-      e.preventDefault();
-      if (e.inputType === "deleteContentBackward") press("Backspace");
-      else letters(e.data ?? e.dataTransfer?.getData("text") ?? "");
-    });
-    view.el.addEventListener("paste", (e) => {
-      e.preventDefault();
-      letters(e.clipboardData?.getData("text") ?? "");
-    });
-    view.el.append(box);
-    keys = box;
+    keys = view;
     body.append(view.el);
     off = () => view.dispose();
     view.el.focus({ preventScroll: true });

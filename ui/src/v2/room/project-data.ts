@@ -1,4 +1,5 @@
 // What the room knows about the project it is opened on: its main chat, its team and lead, its files, and its threads. A window opens with a goal's id (or a project's), so this turns it into the project.
+import { offersGoal } from "../goal/offer.ts";
 import { headFor, colleagueOf } from "./model.ts";
 import type { Composer, ProjectInfo, RoomHead, Thread } from "./queries.ts";
 import type { RoomState } from "./view.ts";
@@ -25,11 +26,14 @@ export async function loadProject(data: SurfaceData, id: string): Promise<Projec
   if (!str(record["name"])) return null;
   // a project open to the whole company still reads for somebody taken out of its main chat: only the chat says so
   let shut = false;
-  const [channel, team, files, filesOpen] = await Promise.all([
+  const [channel, team, files, filesOpen, goals, states] = await Promise.all([
     str(record["channelId"]) ? data.get("room.channel", { channelId: record["channelId"] }).catch((e: unknown) => ((shut = refusesMe(e)), null)) : null,
     ask(data, "room.team", { projectId }),
     str(record["folderId"]) ? ask(data, "room.filecount", { folderId: record["folderId"] }) : null,
     str(record["folderId"]) ? ask(data, "room.files_open", { recordId: str(record["recordId"]), folderId: record["folderId"] }) : null,
+    // only who runs the project is told how many goals it has; anyone else is refused, and is offered nothing
+    ask(data, "room.goalcount", { projectId }),
+    ask(data, "room.goalstates", { projectId }),
   ]);
   const ch = obj(channel);
   const agents = Array.isArray(team) ? (team as string[]) : [];
@@ -43,6 +47,7 @@ export async function loadProject(data: SurfaceData, id: string): Promise<Projec
     files: typeof files === "number" ? files : null,
     ...(shut ? { shut: true as const } : {}),
     ...(filesOpen ? { filesOpen: filesOpen as FilesOpen } : {}),
+    ...(offersGoal(goals as number | null, states as { status: string }[] | null) ? { noGoal: true as const } : {}),
     ...(str(record["folderId"]) ? { folderId: str(record["folderId"]) } : {}),
   };
 }

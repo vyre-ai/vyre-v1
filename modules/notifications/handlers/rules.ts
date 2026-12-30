@@ -661,15 +661,16 @@ async function sendBackstopEmail(
 
 // ---- lists and counts ----
 
-/** The tasks an agent finds in its person's notifications and may not open itself: a line about one carries its title, so the agent gets none of them. */
+/** The tasks in a person's notifications whose lines are not shown, since a line carries the title: for an agent, the ones it may not open itself; for anybody, a goal task of a project they may not open. */
 function closedTasks(ctx: NotifCtx, person: string): string[] {
-  if (ctx.principal.kind !== "agent") return [];
   const ids = ctx.db.all(
     "SELECT DISTINCT subject_id AS id FROM notifications_items WHERE person = ? AND subject_type = 'task' AND subject_id IS NOT NULL AND deleted_at IS NULL",
     person,
   ) as { id: string }[];
   const view = { perm: null, level: "view" };
-  return ids.map((r) => r.id).filter((id) => ctx.authorize?.(view, { type: "task", id }).effect !== "allow");
+  const mayNot = (id: string): boolean => ctx.principal.kind === "agent" && ctx.authorize?.(view, { type: "task", id }).effect !== "allow";
+  // a line about a goal of a project the person may not open is left out for them too
+  return ids.map((r) => r.id).filter((id) => ctx.goalShut?.(id) === true || mayNot(id));
 }
 
 export async function list(

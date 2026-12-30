@@ -1,4 +1,5 @@
 // What happens when the person sends words from a phone screen. Words are only cleared from the box once they are on their way; if they cannot be sent they stay, with one line saying why.
+import { feedbackWords, openReportProblem } from '../../States/report-event.ts';
 import { newAgentThread } from './agent-chats.ts';
 import { NO_AGENT_LINE } from "../../../../lib/agent-kind.ts";
 import { BACK_GOAHEAD, BACK_OLD, NOT_SENT, noLine, notSentReason } from '../send-why.ts';
@@ -197,6 +198,12 @@ async function startChat(h: SendHost, text: string): Promise<void> {
 }
 
 export async function sendWords(h: SendHost, text: string, pressed = false): Promise<void> {
+  const feedback = feedbackWords(text);
+  if (feedback !== null) {
+    openReportProblem(feedback);
+    h.arrived?.(text); // nothing is said in the chat, so the box lets the words go
+    return;
+  }
   try {
     if (h.view() === 'thread') await say(h, h.ctx().id ?? '', text, undefined, pressed);
     else await startChat(h, text);
@@ -213,7 +220,7 @@ export async function openNewChat(h: SendHost, project: string): Promise<void> {
     if (here(h)) h.ctx().onOpen({ kind: 'thread', id });
   } catch (e) {
     if (!here(h)) return;
-    h.failed('', why(e) === NOT_SENT ? 'A new chat could not be started. Try again.' : why(e));
+    h.failed('', notSentReason(e, 'A new chat could not be started. Try again.'));
   }
 }
 
@@ -248,6 +255,6 @@ export async function openHit(h: SendHost, hit: { kind?: unknown; id?: unknown; 
     if (here(h)) ctx.onOpen({ kind: 'chat', id: made.threadId });
   } catch (e) {
     if (!here(h)) return;
-    h.failed('', why(e) === NOT_SENT ? 'This could not be opened. Try again.' : why(e), e);
+    h.failed('', notSentReason(e, 'This could not be opened. Try again.'), e);
   }
 }

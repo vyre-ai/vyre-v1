@@ -10,6 +10,7 @@ import type { OlderId } from "../older.ts";
 import { editedHere, newPlace } from "../more.ts";
 import { openPath, pathChat, pathHome, pathPick } from "./path-open.ts";
 import { speaksTo, staying } from "./box.ts";
+import { recentFolders } from "../files/folder-memory.ts";
 import type { App } from "./app.ts";
 import { allPanes, closePane, closeTab, fill, focusPane, openPane, paneFor, shelvePane, toggleWall, unshelve } from "./stage.ts";
 import { clearAskNotice, notice } from "./ask.ts";
@@ -630,6 +631,12 @@ export function installActions(app: App): Actions {
       const at = b.getBoundingClientRect();
       const base = app.root.getBoundingClientRect();
       app.closeLayers();
+      /* with no folder used yet the menu would hold one line, so the press goes straight there */
+      if (!open && !recentFolders().length) {
+        app.renderTop();
+        app.renderLayers();
+        return void app.go({ kind: "files" });
+      }
       // over the box it was pressed on, or under the menu row
       const up = at.top - base.top > base.height / 2;
       const y = up ? base.bottom - at.top + 8 : at.bottom - base.top + 6;
@@ -914,6 +921,11 @@ export function installActions(app: App): Actions {
       n?.retry?.();
     },
     "askn-x": () => clearAskNotice(app),
+    "next-press": (b) => {
+      clearAskNotice(app);
+      if (b.dataset["k"] === "report") return openReportProblem();
+      return void app.go({ kind: "settings" });
+    },
     "notice-x": (b) => {
       const key = b.dataset["key"] ?? "";
       app.notices.delete(key);

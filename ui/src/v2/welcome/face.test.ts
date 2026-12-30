@@ -172,3 +172,17 @@ test("an agent still wearing the face it was born with is asked about", async ()
   assert.equal(await page.isVisible(".go"), true);
   await page.close();
 });
+
+test("Surprise me fills in a name, gives another one next time, and keeps a name the person typed", async () => {
+  const page = await start();
+  await page.click("text=Surprise me");
+  const first = await page.inputValue(".nm");
+  assert.ok(first);
+  assert.equal(await page.textContent(".go"), `Hello, ${first}`);
+  await page.click("text=Surprise me");
+  assert.notEqual(await page.inputValue(".nm"), first);
+  await page.fill(".nm", "Sage");
+  await page.click("text=Surprise me");
+  assert.equal(await page.inputValue(".nm"), "Sage");
+  await page.close();
+});

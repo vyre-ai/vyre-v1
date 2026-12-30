@@ -10,6 +10,8 @@ export interface CapErrorInit {
   traceId: string;
   status: number;
   details?: Record<string, unknown>;
+  /** what the server says the person can do now (lib/words/next-step.ts reads it) */
+  next?: unknown[];
 }
 
 export class CapError extends Error {
@@ -17,6 +19,7 @@ export class CapError extends Error {
   readonly traceId: string;
   readonly status: number;
   readonly details: Record<string, unknown> | undefined;
+  readonly next: unknown[] | undefined;
   constructor(init: CapErrorInit) {
     super(init.message);
     this.name = "CapError";
@@ -24,6 +27,7 @@ export class CapError extends Error {
     this.traceId = init.traceId;
     this.status = init.status;
     this.details = init.details;
+    this.next = init.next;
   }
 }
 
@@ -106,7 +110,8 @@ function errorOf(status: number, body: unknown, trace: string | null): CapError 
   const message = code === "validation.unknown_capability" ? SAID_VERSION_GAP : said;
   const traceId = e && typeof e["traceId"] === "string" ? e["traceId"] : (trace ?? "");
   const details = e && isObj(e["details"]) ? e["details"] : undefined;
-  return new CapError({ code, message, traceId, status, ...(details ? { details } : {}) });
+  const next = e && Array.isArray(e["next"]) ? (e["next"] as unknown[]) : undefined;
+  return new CapError({ code, message, traceId, status, ...(details ? { details } : {}), ...(next ? { next } : {}) });
 }
 
 const SAID_VERSION_GAP = `${VERSION_GAP.what} ${VERSION_GAP.next}`;

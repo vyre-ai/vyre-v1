@@ -29,6 +29,10 @@ export interface RowChange {
   owner?: string | null;
   /** A restore brings a deleted row back with the values it kept. */
   restore?: boolean;
+  /** The row is deleted and stays deleted: its copy takes the values, and devices get them when it comes back. */
+  binned?: boolean;
+  /** `fields` is the whole row as it stands; `deleted` says whether it is removed. */
+  whole?: { deleted: boolean };
   at: number;
 }
 
@@ -72,6 +76,14 @@ export function mapEvent(e: StoredEvent): RowChange | null {
       for (const k of Object.keys(before)) if (!(k in p["data"])) fields[k] = null;
       return { entity: type, id, op: "patch", fields, at: at(p, e) };
     }
+    case "record.rebased": {
+      const p = payloadOf<Record<string, unknown>>(e);
+      const type = str(p["type"]),
+        id = str(p["id"]);
+      if (!type || !id || !isObj(p["data"])) return null;
+      const changedAt = typeof p["updated_at"] === "number" ? p["updated_at"] : e.at;
+      return { entity: type, id, op: "upsert", fields: p["data"], whole: { deleted: typeof p["deleted_at"] === "number" }, at: changedAt };
+    }
     case "record.removed": {
       const p = payloadOf<Record<string, unknown>>(e);
       const type = str(p["type"]),
@@ -97,6 +109,7 @@ export function mapEvent(e: StoredEvent): RowChange | null {
         op,
         fields: isObj(p["fields"]) ? p["fields"] : {},
         ...(owner !== null || p["owner"] === null ? { owner } : {}),
+        ...(p["binned"] === true ? { binned: true } : {}),
         at: at(p, e),
       };
     }
@@ -155,6 +168,29 @@ export function foldEvent(tx: Tx, e: StoredEvent, ownerFieldOf: OwnerFieldOf): v
     if (row) change("rescan", {});
     return;
   }
+  if (m.whole) {
+    // Written after a purge emptied older entries. A live copy already says the same; a rebuild from the log may have only this to go on.
+    if (row && row.enc > 0) return;
+    const kept = row ? (JSON.parse(row.fields) as Cells) : {};
+    const differing = Object.entries(m.fields).filter(([k, v]) => !same(kept[k]?.v, v));
+    for (const [k, c] of Object.entries(kept)) if (!(k in m.fields) && c.v !== null) differing.push([k, null]);
+    const deleted = m.whole.deleted ? 1 : 0;
+    if (row && row.deleted === deleted && differing.length === 0) return;
+    const changed: Record<string, Omit<Cell, "seq">> = {};
+    for (const [k, v] of differing) {
+      const cell: Cell = { v, hlc: e.hlc, actor: e.actor, seq: e.seq };
+      kept[k] = cell;
+      changed[k] = wire(cell);
+    }
+    const ownerField = ownerFieldOf(m.entity);
+    const owner = ownerField && ownerField in kept ? str(kept[ownerField]?.v) : (row?.owner_id ?? null);
+    tx.run(UPSERT_ROW, m.entity, m.id, owner, row?.label ?? e.label, deleted, 0, e.vis, e.seq, m.at, JSON.stringify(kept));
+    const back = !row || (row.deleted === 1 && deleted === 0);
+    if (deleted) change("delete", {});
+    else if (back) change("upsert", Object.fromEntries(Object.entries(kept).map(([k, c]) => [k, wire(c)])));
+    else change("patch", changed);
+    return;
+  }
   if (m.op === "delete") {
     if (!row) return;
     tx.run(
@@ -165,6 +201,13 @@ export function foldEvent(tx: Tx, e: StoredEvent, ownerFieldOf: OwnerFieldOf): v
       m.id,
     );
     change("delete", {});
+    return;
+  }
+  if (m.binned) {
+    if (!row) return;
+    const kept = JSON.parse(row.fields) as Cells;
+    for (const [k, v] of Object.entries(m.fields)) kept[k] = { v, hlc: e.hlc, actor: e.actor, seq: e.seq };
+    tx.run("UPDATE sync_rows SET fields = ? WHERE entity = ? AND id = ?", JSON.stringify(kept), m.entity, m.id);
     return;
   }
   const enc = e.enc > 0 ? { key: e.key_id ?? "", nonce: e.nonce ?? "" } : undefined;

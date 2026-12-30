@@ -38,6 +38,7 @@ import type { NamedAgent } from "./named-agents.ts";
 import { routinesFor, type RoutineOn } from "./left-routines.ts";
 import { namesFor, type OwnedName } from "./owned-names.ts";
 import { belongsToOnePerson, givenToOthers } from "../../../lib/agent-home.ts";
+import { shownRole } from "../../../lib/seat.ts";
 import type { AccessSnapshot } from "../../../kernel/src/authorize/snapshot.ts";
 import type { Keyring } from "./keyring.ts";
 import { signedInDevice } from "../daemon/signed-in.ts";
@@ -379,7 +380,7 @@ export function createPeopleExtras(
       };
     },
     roleName(personId: string) {
-      return d.access().info(personId)?.roleNames.split(", ")[0] ?? "member";
+      return shownRole(d.access().info(personId)?.roleNames.split(", ") ?? []);
     },
     /** When this person's account here began: their first sign-in. Null when the Space has no record of one. */
     createdAt(personId: string): number | null {

@@ -136,6 +136,7 @@ export const knowsStep = (chatsIn: () => Promise<unknown>): Step => ({
         if (c.signal.aborted) return;
         const { code, details } = e as { code?: unknown; details?: { reason?: unknown } };
         if (details?.reason === "spend_paused") failed("All AI is paused in this Space.");
+        else if (code === "permission.license_required") failed("Reading your chats needs a license code. Enter it in Settings, under General.");
         else if (code !== "validation.precondition_failed") failed(); // the page says it, with a way on
         else if (c.facts.awake && details?.reason === "no_account") failed("Your AI account can not be used right now. Look at it in Settings.");
         else c.done(); // no AI account yet, or a company, where old chats never are

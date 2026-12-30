@@ -255,6 +255,8 @@ export interface Db {
   run(sql: string, ...args: unknown[]): { changes: number };
 }
 export interface NotifCtx {
+  /** part of a goal of a project the person may not open (host/src/daemon/goal-guard.ts) */
+  goalShut?(id: string): boolean;
   space: string;
   principal: { kind: string; id: string };
   actingFor?: string;

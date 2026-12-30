@@ -78,10 +78,11 @@
 .v2-files .fcc em{display:block;font-style:normal;font-size:14px;color:var(--ink3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .v2-files .fcline{display:flex;margin-top:18px;border-bottom:2px solid var(--line)}
 .v2-files i.fcf{display:grid;place-items:center;flex:none;font-style:normal;color:var(--ink3)}
-.v2-files .fcfoot{position:sticky;bottom:0;background:var(--main);padding:12px 0 16px;margin-top:22px;z-index:2}.v2-files .col:has(>.fcfoot){padding-bottom:0}
+.v2-files .fcfoot{position:sticky;bottom:0;background:var(--main);padding:12px 0 16px;margin-top:22px;z-index:2}.v2-files .col:has(>.fcfoot){padding-bottom:0}.v2-files.sg-pb:has(.fcfoot){padding-bottom:0}
 .v2-files .fcall{margin-top:16px}
 .v2-files .fchats .v-box{margin:0}
-.v2-files .fchats select{appearance:auto;font:500 14px var(--font);color:var(--ink2);background:none;border:0;height:32px;max-width:220px;cursor:pointer;margin-left:-6px}
+.v2-files .fcadd{position:relative;display:inline-flex;margin-left:-4px}.v2-files .fcadd .mn7{top:auto;left:0;bottom:calc(100% + 6px)}.v2-files .fcadd .mn7 button{padding:8px 10px}
+.v2-files .fchats select{appearance:auto;font:500 14px var(--font);color:var(--ink2);background:none;border:0;height:32px;max-width:220px;cursor:pointer}
 .v2-files .fcw{margin:-6px 0 10px;overflow-wrap:anywhere}.v2-files .fcw:empty{display:none}
 .v2-files .fcr span{flex:none;font-size:13px;color:var(--ink3);white-space:nowrap}
 .v2-files .fcn{margin:8px 4px 0}.v2-files .fcn:empty{display:none}

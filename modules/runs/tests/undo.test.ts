@@ -44,6 +44,8 @@ function world(h: Harness) {
   const fail = new Map<string, Error>();
   for (const cap of ["records.update", "records.delete", "records.restore"]) {
     h.callee(cap, (input) => {
+      // as the real ones: a record is named by its type and its id
+      if (typeof input.type !== "string") throw refusal("validation.bad_input");
       const boom = fail.get(`${cap}:${input.recordId}`);
       if (boom) throw boom;
       done.push({ cap, input });
@@ -80,7 +82,7 @@ test("undo puts back the old values of what the Run updated and says so", async 
   const run = await aRun(h);
   const e = w.add("record.updated", { runId: run, ...upd("rec_1", { status: "active" }, { status: "new" }) });
   const r = await h.call("runs.undo", { runId: run }, alice);
-  assert.deepEqual(w.done, [{ cap: "records.update", input: { recordId: "rec_1", patch: { status: "new" } } }]);
+  assert.deepEqual(w.done, [{ cap: "records.update", input: { type: "contact", recordId: "rec_1", patch: { status: "new" } } }]);
   assert.equal(r.undone.length, 1);
   assert.equal(r.undone[0].eventId, e.id);
   assert.match(r.undone[0].summary, /Put back status on contact rec_1/);

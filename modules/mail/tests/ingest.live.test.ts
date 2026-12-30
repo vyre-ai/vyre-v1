@@ -274,6 +274,7 @@ test("the handler map covers exactly the capabilities this module has built, eac
     "mail.drafts.discard",
     "mail.drafts.list",
     "mail.ingest",
+    "mail.matter",
     "mail.message.erase",
     "mail.send",
     "mail.send_as",

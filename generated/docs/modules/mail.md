@@ -4,7 +4,7 @@ Lane L5. Kind module. Version 0.1.0.
 
 Requires: nothing.
 
-## Capabilities (61)
+## Capabilities (62)
 
 - [mail.address.add](../capabilities/mail.address.add.md): Make an address on a Space domain. With an inbox it is an alias that delivers there; without one a shared inbox is made for it. Who may send as it is a share on the inbox (access.share)
 - [mail.address.list](../capabilities/mail.address.list.md): Every address on the Space's domains: inbox addresses and aliases, with the inbox each lands in
@@ -37,6 +37,7 @@ Requires: nothing.
 - [mail.mailbox.set_privacy](../capabilities/mail.mailbox.set_privacy.md): Mark a mailbox private, shared with the Space or shared with chosen people
 - [mail.mailbox.set_sync_state](../capabilities/mail.mailbox.set_sync_state.md): A connection reports its sign-in lost (error) or working again (syncing)
 - [mail.mailbox.update](../capabilities/mail.mailbox.update.md): Rename a mailbox or change its agent
+- [mail.matter](../capabilities/mail.matter.md): System: who an email would really go to, and under which subjects, so its matter can be taken. Only the server may call it
 - [mail.member_pause](../capabilities/mail.member_pause.md): The connector stops a member's delegated mailbox, or starts it again; what is already in Vyre stays theirs
 - [mail.message.erase](../capabilities/mail.message.erase.md): Erase one mail message for good (governance erase)
 - [mail.message.get](../capabilities/mail.message.get.md): Read one message with attachments, provider id, DNS check state and trace id

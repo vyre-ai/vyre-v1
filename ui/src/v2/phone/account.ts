@@ -1,4 +1,4 @@
-// The account sheet: your face and name, the spaces, the places to go, then the look in words, Settings, Away, Report a problem, and Sign out a little apart. A sheet over Home.
+// The account sheet: your face and name, the spaces, the places to go, then the look in words, Settings, Away, Feedback, and Sign out a little apart. A sheet over Home.
 import { initials } from '../welcome/you.ts';
 import { esc } from '../esc.ts';
 import { LOOK_SIGNS, lookNow } from '../look.ts';
@@ -25,6 +25,6 @@ export function viewAccount(a: Account): string {
     <div class="bs-body"><div class="spl"><span>Spaces</span><button class="ic-only" data-a="newspace" aria-label="New space" title="New space">${I.plus}</button></div>${spaces}<div class="spg"></div>
       ${go('Team', 'members', I.person)}${go('AI accounts', 'ai', I.gauge)}${go('Skills & Connectors', 'skills', I.plug)}
       <div class="row2 lkrow" role="group" aria-label="Colours">${lead(I.half)}<b>Look</b>${lookSigns()}</div>
-      ${line('settings', 'Settings', I.gear)}${line('away', 'Away', I.cup, a.away ? ' on' : '', a.away ? `<span class="r2r">${E(a.awaySince ? `On since ${a.awaySince}` : 'On')}</span>` : '')}${line('report', 'Report a problem', I.report)}
+      ${line('settings', 'Settings', I.gear)}${line('away', 'Away', I.cup, a.away ? ' on' : '', a.away ? `<span class="r2r">${E(a.awaySince ? `On since ${a.awaySince}` : 'On')}</span>` : '')}${line('report', 'Feedback', I.report)}
       <div class="spg"></div>${line('signout', 'Sign out', I.signout)}</div></div></div>`;
 }

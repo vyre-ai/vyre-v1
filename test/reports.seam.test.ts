@@ -147,7 +147,7 @@ test("the client registers the Space and posts a report the service accepts: sig
     reportId: "rpt_aaaaaaaa1",
     space: "spc_alpha1",
     reporter: "usr_omar",
-    title: "Problem report from Omar",
+    title: "Feedback from Omar",
     bundle,
   });
   assert.equal(out.stored, true);
@@ -158,7 +158,7 @@ test("the client registers the Space and posts a report the service accepts: sig
     reportId: "rpt_aaaaaaaa2",
     space: "spc_alpha1",
     reporter: "usr_omar",
-    title: "Problem report from Omar",
+    title: "Feedback from Omar",
     bundle,
   });
   assert.equal(again.stored, true);
@@ -265,6 +265,27 @@ test("a log row that held message text never reaches the bundle: only action nam
   assert.ok(out.includes("chat.post") && out.includes("validation.bad_input"));
 });
 
+test("a sentence in the log is never sent as an event name, also on a line that names no action", async () => {
+  const l = logs();
+  l.add({ at: NOW - 1000, trace: T1, actor: "usr_omar", level: 40, msg: "could not save Harbour plan.pdf" });
+  const host = createReportsHost({
+    space: "spc_alpha1",
+    now: () => NOW,
+    fetch: async () => {
+      throw new Error("x");
+    },
+    logs: l,
+    sealKey: SEAL,
+    address: null,
+    versions: { server: "1", device: "d" },
+  });
+  const got = await host.sources.recent(ctxOf("usr_omar"));
+  assert.deepEqual(
+    got.events.map((e) => e.type),
+    ["event"],
+  );
+});
+
 test("health says nothing is wrong before the first report (no probe, no network), and probes the service after one", async () => {
   let calls = 0;
   const host = createReportsHost({
@@ -300,4 +321,59 @@ test("health says nothing is wrong before the first report (no probe, no network
     (e: { code?: string }) => e.code === "unavailable",
     "after a report was tried the service is probed",
   );
+});
+
+test("only an answer that says the report is stored counts: a sign-in page or an empty answer does not", async () => {
+  for (const body of ["<html>Sign in to the network</html>", "", "{}", JSON.stringify({ data: { stored: false } })]) {
+    const host = createReportsHost({
+      space: "spc_alpha1",
+      now: () => NOW,
+      fetch: async (url) => ({ status: url.endsWith("/v1/spaces") ? 201 : 200, headers: { get: () => null }, text: async () => body }),
+      logs: logs(),
+      sealKey: SEAL,
+      address: "https://alpha.test",
+      versions: { server: "1", device: "d" },
+    });
+    await assert.rejects(
+      host.service.post({
+        reportId: "rpt_aaaaaaaa1",
+        space: "spc_alpha1",
+        reporter: "usr_omar",
+        title: "t",
+        bundle: { context: { place: "files" }, traceIds: [], events: [], versions: { app: "1", server: "1", device: "d" } },
+      }),
+      (e: { code?: string }) => e.code === "unavailable",
+      JSON.stringify(body),
+    );
+  }
+});
+
+test("a sign-in page in place of the registration does not count: the next send on a working network goes at once", async () => {
+  let portal = true;
+  const seen: string[] = [];
+  const host = createReportsHost({
+    space: "spc_alpha1",
+    now: () => NOW,
+    fetch: async (url) => {
+      const path = new URL(url).pathname;
+      if (!portal) seen.push(path);
+      const data = path === "/v1/spaces" ? { registered: true } : { stored: true };
+      return { status: 200, headers: { get: () => null }, text: async () => (portal ? "<html>Sign in</html>" : JSON.stringify({ ok: true, data })) };
+    },
+    logs: logs(),
+    sealKey: SEAL,
+    address: "https://alpha.test",
+    versions: { server: "1", device: "d" },
+  });
+  const report = {
+    reportId: "rpt_aaaaaaaa1",
+    space: "spc_alpha1",
+    reporter: "usr_omar",
+    title: "t",
+    bundle: { context: { place: "files" }, traceIds: [], events: [], versions: { app: "1", server: "1", device: "d" } },
+  };
+  await assert.rejects(host.service.post(report), (e: { code?: string }) => e.code === "unavailable");
+  portal = false;
+  assert.equal((await host.service.post(report)).stored, true);
+  assert.deepEqual(seen, ["/v1/spaces", "/v1/reports"]);
 });

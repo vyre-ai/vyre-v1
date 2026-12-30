@@ -1,6 +1,7 @@
 // Thread reads and housekeeping (spec 2.5, 3.2; ARCH 6.1): get, list, close, reopen, rename, agents, members, work folder, plan mode, read cursor.
 //   The pipeline has already checked the capability level on the thread. Here a private chat (or Ask pane) also answers to its members, so another person gets "not found", never "not yours".
 //   The read cursor lives in chat_thread_read (one row per thread and person). Channels count unread messages from it through unreadOf.
+import { answersAt } from "./answers-at.ts";
 import { keepFolderBy } from "./folder-by.ts";
 import { isMainChat } from "./agent-main.ts";
 import { owedCards } from "./owed.ts";
@@ -706,4 +707,5 @@ export const g24aHandlers = {
   "threads.assign_project": linkProject,
   "threads.list_with_state": listWithState,
   "threads.given_to": givenTo,
+  "threads.answers_at": answersAt,
 };

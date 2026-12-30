@@ -194,8 +194,9 @@ export function visibleItems(
 }
 
 /** "Used 14 min ago", "Used 3 h ago", "Used yesterday", "Used Oct 22", or "Never used". */
-export function usedLabel(ts: number | undefined, c: Clock): string {
-  if (ts === undefined) return "Never used";
+export function usedLabel(ts: number | null | undefined, c: Clock): string {
+  if (ts === undefined) return ""; // not told: say nothing
+  if (ts === null) return "Never used";
   const d = Math.max(0, c.now - ts);
   if (d < MIN_MS) return "Used just now";
   if (d < HOUR_MS) return `Used ${Math.floor(d / MIN_MS)} min ago`;

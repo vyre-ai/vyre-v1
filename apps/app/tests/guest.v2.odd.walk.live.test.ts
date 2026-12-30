@@ -77,7 +77,7 @@ test("guest on 2.0: no address leads past what was shared, reading only shows no
     await v.page.screenshot({ path: path.join(out, "7-let-back-in.png") });
     await call("access.unshare", { ...vera, idempotencyKey: "g2-out-again" });
     // it closes under the reader, so the page says that, and the words are gone
-    await v.page.getByText("You can no longer open this chat.").waitFor({ timeout: 30_000 });
+    await v.page.getByText("This chat is not here, or you may not see it.").waitFor({ timeout: 30_000 });
     assert.ok(!(await v.page.locator("body").innerText()).includes("Read this, Vera."), "and nothing of it can be read");
     await v.page.setViewportSize({ width: 420, height: 860 });
     await v.page.goto(`${origin}/v2?theme=dark`, { waitUntil: "load" });

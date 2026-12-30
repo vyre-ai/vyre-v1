@@ -320,6 +320,8 @@ export const maps: LiveMaps = {
     'room.signin.term': get(roomMaps, 'room.signin.term'),
     ...absentMaps.get,
     'phone.goal': get(roomMaps, 'room.goal'),
+    'phone.goalCount': get(roomMaps, 'room.goalcount'),
+    'phone.goalStates': get(roomMaps, 'room.goalstates'),
     'phone.pause': get(roomMaps, 'room.pause'),
     'phone.record': get(roomMaps, 'room.record'),
     'phone.channel': get(roomMaps, 'room.channel'),

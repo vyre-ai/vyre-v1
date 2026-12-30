@@ -2,6 +2,7 @@
 // One planner turns a list of ops into a diff (additive items go straight through, destructive items need their itemKey in confirm), and apply runs exactly that plan:
 //   1. define a bridge type (final fields plus the fields being dropped or renamed), 2. move the data row by row through the RecordStore (one update per row, events as usual),
 //   3. write a copy of every dropped or retyped value to Trash for 30 days, 4. define the final type, 5. save the definitions, log the change, emit events.
+import { carryBinned } from "./former-names.ts";
 import { canonical } from "../../../lib/canonical.ts";
 import { parseExpr, exprNames } from "../../../lib/expr/expr.ts";
 import { computedCycle, isComputed } from "../../../lib/computed-fields.ts";
@@ -34,6 +35,9 @@ import { viewRowOf } from "./describe.ts";
 import { SEALABLE_FROM, openJob, putInVault, writeRefsMany } from "./seal.ts";
 import type { Move } from "./seal.ts";
 import type { GapRule, LayoutSection, ViewRow } from "./describe.ts";
+import { dropOldValues } from "./purge.ts";
+import { keepRest, putBack } from "./trash-restore.ts";
+import type { TrashValues } from "./trash-restore.ts";
 
 export type OpName =
   | "type.create"
@@ -1222,7 +1226,12 @@ async function execute(
 
   // sealing, step one: the values go into the Vault before anything in the Space changes
   const sealMoves = new Map<Effect, Move[]>();
-  for (const e of plan.effects) if (e.k === "seal") sealMoves.set(e, await putInVault(deps, ctx, e.type, e.field));
+  for (const e of plan.effects) {
+    if (e.k !== "seal") continue;
+    const renamed = plan.effects.find((r) => r.type === e.type && r.k === "rename" && r.to === e.field);
+    carryBinned(tx, e.type, e.field, now, renamed?.k === "rename" ? renamed.from : undefined);
+    sealMoves.set(e, await putInVault(deps, ctx, e.type, e.field));
+  }
 
   // 1. bridge types, 2. move the data
   const prior = new Map((await store.types()).map((t) => [t.name, t]));
@@ -1289,6 +1298,14 @@ async function execute(
   }
 
   // 3. final types, definitions, dependents
+  for (const k of touchedLive) {
+    const had = new Set(plan.before.get(k)?.fields.map((f) => f.key));
+    // a name given up in this same change (deleted, or renamed away) and taken again is new as well
+    const freed = new Set(plan.effects.flatMap((e) => (e.type !== k ? [] : e.k === "drop" ? [e.field] : e.k === "rename" ? [e.from] : [])));
+    for (const f of plan.next.get(k)!.fields)
+      if (!had.has(f.key) || freed.has(f.key))
+        dropOldValues(deps, k, f.key, plan.effects.some((e) => e.type === k && e.k === "rename" && e.to === f.key));
+  }
   const final = (k: string): TypeDef => toStoreType(deps.registry, plan.next.get(k)!, prior.get(k));
   await store.define({
     ...(plan.created.size ? { add_types: [...plan.created].map(final) } : {}),
@@ -1587,17 +1604,21 @@ export function createApplyHandlers(deps: SchemaDeps): ApplyHandlers {
         now,
       );
       if (!row) refuse(ctx, "validation.not_found", `Nothing named ${input.type}.${input.field} is in Trash.`);
-      const payload = JSON.parse(row!.payload) as {
-        kind: "drop" | "retype";
-        def: FieldDefT;
-        values: Record<string, unknown>;
-      };
+      const payload = JSON.parse(row!.payload) as TrashValues & { def: FieldDefT };
       const defs = await ready();
       const t = defs.get(input.type) ?? refuse(ctx, "validation.not_found", `There is no record type ${input.type}.`);
       const have = t.fields.find((f) => f.key === input.field);
+      // what did not go back last time: the field is there, so only empty places are filled
+      if (payload.kind === "kept" && have) {
+        // another kind of field under the old name, a sealed one above all, never takes the old values
+        if (have.type !== payload.def.type)
+          refuse(ctx, "validation.precondition_failed", `${input.type}.${input.field} is now a different kind of field, so its old values stay in Trash.`);
+        keepRest(deps, row!.id, payload, await putBack(deps, t.key, input.field, payload.values, true));
+        return { ok: true };
+      }
       if (have && payload.kind === "drop")
         refuse(ctx, "validation.duplicate", `${input.type} already has a field ${input.field}.`);
-      if (!have && payload.kind === "retype")
+      if (!have && payload.kind !== "drop")
         refuse(
           ctx,
           "validation.precondition_failed",
@@ -1618,22 +1639,14 @@ export function createApplyHandlers(deps: SchemaDeps): ApplyHandlers {
       if (err) refuse(ctx, "validation.precondition_failed", err);
       const priorType = (await deps.store.types()).find((x) => x.name === t.key);
       await deps.store.define({ change_types: [toStoreType(deps.registry, next, priorType)] });
-      for (const [id, value] of Object.entries(payload.values)) {
-        const r = await deps.store.get(input.type, id);
-        if (!r) continue;
-        try {
-          await deps.store.update(input.type, id, { [input.field]: value }, r.version);
-        } catch {
-          /* a value the type no longer accepts stays in Trash only */
-        }
-      }
+      const left = await putBack(deps, t.key, input.field, payload.values, false);
       const version = t.version + 1;
       saveDef(deps, { ...next, version }, version);
-      tx.run("UPDATE sc_trash SET restored_at = ? WHERE id = ?", now, row!.id);
+      const kept = keepRest(deps, row!.id, payload, left);
       const changeId = logChange(
         ctx,
         now,
-        `Restore field ${input.field} of ${t.title} from Trash`,
+        `Restore field ${input.field} of ${t.title} from Trash${kept > 0 ? `; values still in Trash: ${kept}` : ""}`,
         [t.key],
         [{ op: "field.restore", type: t.key, field: input.field }],
       );

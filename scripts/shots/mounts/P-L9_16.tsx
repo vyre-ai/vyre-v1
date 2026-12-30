@@ -16,7 +16,6 @@ export default function Mount(): ReactNode {
     const c = new ReportController(run.deps);
     c.open({ place: "records", itemId: "Referral fee log", hash: "table" });
     c.setNote("The intake form would not send");
-    c.toggleExpanded();
     if (state === "sent") void c.send();
     return c;
   }, [state]);

@@ -207,3 +207,11 @@ test("your one chat with an agent has no Rename in its menu, and a thread of it 
   assert.equal(await offered({ agent: "agt_zed" }), false);
   assert.equal(await offered({ agent: "agt_zed", back: "m1" }), true);
 });
+
+test("pressing Chrome and terminal puts the menu away", async () => {
+  const p = phone({});
+  await p.press("chatmenu");
+  assert.ok(p.u.menu);
+  await p.press("chromeopen", { id: "g1" });
+  assert.equal(p.u.menu, null);
+});

@@ -91,6 +91,7 @@ export function world(
     now: T0,
     /** things that belong to someone else: the caller may not use them (an id here is a private record, project or agent of another person) */
     theirs: new Set<string>(),
+    seenOnly: new Set<string>(),
     /** the kind of a Vault item by id, as vault.item.get answers it; an id not here cannot be read */
     itemKinds: {} as Record<string, string>,
     count: o.count ?? 0,
@@ -389,6 +390,8 @@ export function world(
         if (k) keyed.set(k, out);
         return out;
       },
+      // may each person change it: here the people run the projects they are given, unless a test says one is only seen (state.seenOnly) or is someone else's
+      mayAll: (_people: string[], _action: unknown, resource: { id: string | null }) => !state.theirs.has(resource.id ?? "") && !state.seenOnly.has(resource.id ?? ""),
       // answers like the product: the Space's admin may manage; a member may view and use what the Space holds but manage nothing; a thing that belongs to someone else (state.theirs) is not the caller's to use
       authorize: (action, resource) => ({
         effect: state.theirs.has(resource.id ?? "")

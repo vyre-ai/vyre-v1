@@ -71,6 +71,10 @@ export interface ReportsHostDeps {
   versions: { server: string; app?: string; device: string };
   /** Default https://reports.vyre.run. */
   baseUrl?: string;
+  /** The reporter's name, for the title of the task. */
+  nameOf?: (personId: string) => string | undefined;
+  /** Feedback filed where only the admins look, by the server itself (modules/reports-client/handlers/feedback.ts). */
+  keep?: (cap: string, input: Record<string, unknown>) => Promise<unknown>;
 }
 
 const TRACE = /^[0-9a-f]{32}$/;
@@ -100,6 +104,10 @@ export function createReportsHost(d: ReportsHostDeps) {
   };
 
   const sources = {
+    ...(d.keep ? { keep: d.keep } : {}),
+    async reporterName(ctx: Ctx): Promise<string> {
+      return d.nameOf?.(ctx.principal.id) ?? d.nameOf?.(person(ctx)) ?? person(ctx);
+    },
     /** The trace ids of the person's last 20 actions (newest first), their last events, the errors of the last hour and the versions. Ids and names only: a log row holds no content. */
     async recent(ctx: Ctx) {
       const who = person(ctx);
@@ -118,7 +126,7 @@ export function createReportsHost(d: ReportsHostDeps) {
           who,
         )
         .map((r) => ({
-          type: (s(r["cap"]) || s(r["msg"]) || "event").slice(0, 100),
+          type: (s(r["cap"]) || "event").slice(0, 100), // never msg: a sentence can name things
           at: n(r["at"]),
           ...(TRACE.test(s(r["trace_id"])) ? { traceId: s(r["trace_id"]) } : {}),
         }));
@@ -172,6 +180,15 @@ export function createReportsHost(d: ReportsHostDeps) {
     });
   }
 
+  /** What the service said. Anything else (a sign-in page, a proxy) says nothing, so nothing counts as done. */
+  function answered(text: string): { issueNumber?: unknown; stored?: unknown; registered?: unknown } {
+    try {
+      return (JSON.parse(text) as { data?: ReturnType<typeof answered> } | null)?.data ?? {};
+    } catch {
+      return {};
+    }
+  }
+
   /** Tell the service this Space's public key and where it can be reached. Idempotent: the same key registers again as a no-op. */
   async function register(): Promise<void> {
     if (registered) return;
@@ -183,10 +200,11 @@ export function createReportsHost(d: ReportsHostDeps) {
       webhook: `${d.address.replace(/\/+$/, "")}/hooks/reports`,
     });
     const res = await signedFetch("/v1/spaces", body, registerMessage, {});
-    await res.text();
+    const text = await res.text();
     if (res.status === 429) return fail("rate_limit", "the service asked to slow down");
     if (res.status !== 200 && res.status !== 201)
       return fail("unavailable", `the service answered ${res.status} to the registration`);
+    if (answered(text).registered !== true) return fail("unavailable", "the service did not say it registered this Space");
     registered = true;
   }
 
@@ -208,16 +226,9 @@ export function createReportsHost(d: ReportsHostDeps) {
       if (res.status === 429) return fail("rate_limit", "the service asked to slow down");
       if (res.status === 401) registered = false; // the service forgot this key: register again on the next post
       if (res.status < 200 || res.status > 299) return fail("unavailable", `the service answered ${res.status}`);
-      let data: { issueNumber?: unknown; stored?: unknown } = {};
-      try {
-        data = (JSON.parse(text) as { data?: typeof data }).data ?? {};
-      } catch {
-        /* an answer with no body is a stored report */
-      }
-      return {
-        ...(typeof data.issueNumber === "number" ? { issueNumber: data.issueNumber } : {}),
-        stored: data.stored !== false,
-      };
+      const data = answered(text);
+      if (data.stored !== true) return fail("unavailable", "the service did not say it stored the report");
+      return { ...(typeof data.issueNumber === "number" ? { issueNumber: data.issueNumber } : {}), stored: true };
     },
     async ping(): Promise<{ keyRegistered: boolean }> {
       if (!used) return { keyRegistered: true };

@@ -92,15 +92,26 @@ export default defineManifest({
     ),
     create(
       "reports.submit",
-      "Submit a problem report (queued offline, sent on reconnect with the original trace ids)",
+      "Submit a problem report",
       {
-        in: { bundle },
+        // keepHere can only narrow: the sender was told it stays, so the setting does not send it
+        in: { bundle, keepHere: t.opt(t.bool()) },
         out: { reportId: reportRef, taskId: id.task, sentToVyre: t.bool() },
         emits: ["report.submitted"],
         offline: "queue",
         tool: "meta",
       },
     ),
+    write("reports.fault", "Count one failure of Vyre's own: an action id and an error code, one task for the admins", {
+      in: {
+        action: t.str({ maxLength: 80, examples: ["files.write"] }),
+        code: t.str({ maxLength: 50, examples: ["internal.unexpected"] }),
+        traceId: t.opt(id.trace),
+      },
+      out: { count: t.int(), taskId: t.opt(id.task) },
+      // every failure counts: the same one sent again is one more
+      idem: "none",
+    }),
     outward("reports.send_to_vyre", "POST the redacted bundle to reports.vyre.run when policy reports.vyre is On", {
       in: { reportId: reportRef },
       out: { issueNumber: t.opt(t.int()), stored: t.bool() },

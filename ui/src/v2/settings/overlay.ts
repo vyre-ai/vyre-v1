@@ -5,6 +5,7 @@ import { makeSettingsLoad } from "./sample.ts";
 import { makeSysLoad } from "./sys-sample.ts";
 import type { UsageWeek } from "./usage.ts";
 import { dateIn, deviceZone } from "../../../../lib/zones.ts";
+import { topRole } from "./role-order.ts";
 
 export interface ProviderRow {
   id: string; providerKey: string; name: string; itemName?: string; connection: "subscription" | "api_key" | "local_model"; via: string; scope: "mine" | "shared";
@@ -161,7 +162,7 @@ export function applyOverlay(base: ReturnType<typeof makeSettingsLoad>, a: Answe
   if (Array.isArray(people) && Array.isArray(roles)) {
     const name = new Map(roles.map((r) => [r.id, r.name]));
     // principalRow carries no email; the title is shown where it has one
-    base.PEOPLE = people.map((p) => [p.id, p.name, p.title ?? "", name.get(p.roles[0] ?? "") ?? ""]);
+    base.PEOPLE = people.map((p) => [p.id, p.name, p.title ?? "", name.get(topRole(p.roles)) ?? ""]);
   }
   if (Array.isArray(roles)) base.ROLES = roles.map((r) => [r.name, base.ROLES.find((x: string[]) => x[0] === r.name)?.[1] ?? ""]);
   const ck = a.checkpoint as { steps: number; off: boolean } | null;

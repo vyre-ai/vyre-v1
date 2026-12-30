@@ -83,6 +83,7 @@ type In = {
       }>;
   };
   changed?: boolean;
+  note?: string;
   rest?: {
     person: string;
     threadId: string;
@@ -134,6 +135,7 @@ type Out = {
     "decisionId": "example",
     "idempotencyKey": "idem_1",
     "input": {},
+    "note": "example",
     "opens": {
       "name": "example",
       "seenBy": [

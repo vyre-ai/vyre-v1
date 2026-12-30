@@ -257,6 +257,8 @@ function visible(
 ): boolean {
   if (e.label > r.clearance) return false;
   const mine = madeBy(r, e);
+  // When a key was used is company spending information (lead ruling, 30 Dec 2026): whoever used it and the Space owner, whatever the event said it was open to, old events too.
+  if (e.type === "vault.used" || e.type === "vault.scrub_miss") return mine || (ownerId !== null && r.person === ownerId);
   switch (e.vis) {
     case "space":
       return true;
@@ -370,7 +372,7 @@ function aboutOne(deps: EventReaderDeps, e: StoredEvent): [string, string] | nul
 }
 
 /** The events whose payload names the values of a record's fields: `fields` (what was set) and `prev` (what it was before). */
-const RECORD_VALUE_EVENTS = new Set(["record.created", "record.updated", "record.deleted"]);
+const RECORD_VALUE_EVENTS = new Set(["record.created", "record.updated", "record.deleted", "record.redacted"]);
 
 export function createEventLogPort(deps: EventReaderDeps): EventLogPort {
   const maxScan = deps.maxScan ?? DEFAULT_SCAN;

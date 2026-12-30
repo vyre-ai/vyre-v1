@@ -29,7 +29,7 @@ test("every line opens something on the phone: none presses into nothing", () =>
   for (const kind of to) assert.ok(kind === "chats" || WINDOW_KINDS.includes(kind), kind);
 });
 
-test("the list under your picture ends with Report a problem", () => {
+test("the list under your picture ends with Feedback", () => {
   const html = viewHome(home, "", "<span>J</span>", true);
-  assert.match(html, /data-a="me-go" data-to="report">Report a problem</);
+  assert.match(html, /data-a="me-go" data-to="report">Feedback</);
 });

@@ -120,6 +120,7 @@ export function createMountSurface(deps: MountDeps): NonNullable<SurfaceCtx["mou
       readsFiles: () => inner?.readsFiles?.() ?? false,
       addFiles: () => inner?.addFiles?.() ?? false,
       hint: () => inner?.hint?.() ?? "",
+      hasBox: () => inner?.hasBox?.() ?? false,
       rename: (anchor) => inner?.rename?.(anchor),
       unmount() {
         stop();

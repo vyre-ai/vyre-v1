@@ -13,6 +13,7 @@ export interface ResourceRef {
 export interface SpacesCtx {
   space: string;
   principal?: { kind: string; id: string };
+  actingFor?: string | undefined;
   trace: { traceId: string };
   now(): number;
   db: Db;

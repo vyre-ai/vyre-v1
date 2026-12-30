@@ -1,6 +1,6 @@
 # reports.submit
 
-Submit a problem report (queued offline, sent on reconnect with the original trace ids)
+Submit a problem report
 
 | | |
 |---|---|
@@ -52,6 +52,7 @@ type In = {
     clientLogFileId?: string;
     note?: string;
   };
+  keepHere?: boolean;
   idempotencyKey: string;
 };
 ```
@@ -112,7 +113,8 @@ type Out = {
         "server": "example"
       }
     },
-    "idempotencyKey": "idem_1"
+    "idempotencyKey": "idem_1",
+    "keepHere": true
   },
   "output": {
     "reportId": "rpt_a1b2c3",

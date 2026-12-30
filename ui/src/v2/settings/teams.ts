@@ -1,6 +1,7 @@
 // Teams on the Team page of a real company: a team opens in place and shows who is in it; press a name to move it in or out. A new team is named here, and a team is deleted after a yes.
 import type { Dyn } from "./dyn.ts";
 import { esc as E } from "./esc.ts";
+import { taken } from "./refused.ts";
 
 interface Ref { kind: string; id: string }
 interface Team { id: string; name: string; builtIn: boolean; members: Ref[] }
@@ -27,7 +28,7 @@ export function makeTeams(c: Dyn) {
   async function run(failed: string, go: () => Promise<void>): Promise<void> {
     if (f.busy) return;
     f.busy = true; f.note = ""; redraw();
-    try { await go(); } catch (e) { f.note = `${failed} ${why(e)}`.trim(); }
+    try { await go(); } catch (e) { f.note = taken(`${failed} ${why(e)}`.trim(), e); }
     f.busy = false;
     await load();
   }

@@ -8,6 +8,7 @@ import { ownNameOf } from "./hold-own.ts";
 import { NAMES_ITS_SITE } from "../../../lib/site-live-words.ts";
 import { theirsAlone } from "./theirs.ts";
 import { standsFor } from "../stands.ts";
+import { matterLine } from "./matter.ts";
 import { onlyChanges } from "../stands-moves.ts";
 import { asWritten, rehash } from "../stands-mail.ts";
 const CLOSED_WORDS = "It may contain words from something not everyone can open. Allow it only if whoever will see it may read them.";
@@ -595,7 +596,8 @@ export async function park(ctx: GateCtx, input: In): Promise<unknown> {
             ? askBlocks({ act: a.key, what: plain.what, agentName, capName: input.capName, input: input.input, calls: isWords(input.capName) ? await calledNames(ctx, input.input) : undefined, ...(input.closedWords === true ? { unused: input.capName === "tasks.create" && input.threadId !== undefined ? ["source"] : [], readers: readers && fewNames(readers.names), names: await givenTo(ctx, input.input) } : {}) })
             : cardBlocks(a, input.capName, input.input, undefined, id, names, false, input.step ? unnamedReceiver(input.input, input.capName, input.step.filled === true) : undefined),
           stands.about,
-          input.closedWords === true ? closedNote(input.closedFacts) : input.changed === true ? CHANGED_LATER : undefined,
+          // the line about somebody else writing stays beside whatever else the card has to say
+          [input.note as string | undefined, input.closedWords === true ? closedNote(input.closedFacts) : input.changed === true ? CHANGED_LATER : undefined].filter(Boolean).join("\n"),
         ),
         source: { kind: "gate", id },
         expiresAt,
@@ -884,6 +886,21 @@ async function namesAgain(ctx: GateCtx, h: Hold): Promise<HoldNames> {
   return rows ? { ...names, rows } : names;
 }
 
+/** The line a card is titled with names who it goes to, so it is written again when that changes. Undefined where the title names nobody (not an agent's own send): it stays. */
+export async function titleAgain(ctx: GateCtx, h: Hold, input: unknown, files: { fileId: string; name?: string }[] = []): Promise<string | undefined> {
+  if (h.principal.kind !== "agent" || h.askedBy) return undefined;
+  const later = laterOf(h.capName, input);
+  const told = later ?? { cap: h.capName, input };
+  const names = await holdNamesOf(ctx, told.cap, told.input);
+  if (names.attachments) names.attachments = names.attachments.map((n) => visibleText(files.find((p) => p.fileId === n)?.name || n, 120));
+  const whenSaid = later ? laterWords(later, ctx.now(), h.approver.kind === "person" ? await zoneOf(ctx, h.approver.id) : undefined) : "";
+  // whoever edits may not see the agent: its name is then unknown, and the old title stays
+  const name = await nameOf(ctx, h.principal, "");
+  if (!name) return undefined;
+  const sentence = holdSentence(name, told.cap, told.input, names);
+  return sentence === "" ? undefined : cut(sentence, 120 - whenSaid.length) + whenSaid;
+}
+
 /** At boot: a hold whose approved call was running when the process died goes back to held and is marked possibly sent, so the approver checks before sending it again. */
 export async function recover(ctx: Pick<GateCtx, "db" | "now" | "call">): Promise<string[]> {
   const stuck = holdsWhere(ctx.db, "state = 'held' AND sending_at IS NOT NULL");
@@ -916,6 +933,7 @@ export async function recover(ctx: Pick<GateCtx, "db" | "now" | "call">): Promis
               ),
               // what the act stands on stays on the card; a read that fails at boot must not cost the warning
               await standsFor(ctx as GateCtx, h.capName, h.input, h).then((s) => s.about, () => []),
+              await matterLine(ctx as GateCtx, h),
             ),
             payloadHash: h.payloadHash,
           });

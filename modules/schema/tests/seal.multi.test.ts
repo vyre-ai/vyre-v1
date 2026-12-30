@@ -127,6 +127,32 @@ test("two fields of one type seal in one call", async () => {
   }
 });
 
+test("a cleaning that keeps failing does not hold up the ones waiting behind it", async () => {
+  const s = await made();
+  const id = mintRecordId();
+  await s.store.create("party", id, { name: "P", dob: "1900-01-01", ssn: "111-22-3330" });
+  let broken = true;
+  setSchemaVault({
+    put: async (o) => `vit_${o.field}_${o.recordId}`,
+    scrubField: async (_type, field) => {
+      if (broken && field === "dob") throw new Error("disk says no");
+    },
+  });
+  try {
+    const ops = ["dob", "ssn"].map((field) => ({ op: "field.retype" as const, type: "party", field, toType: "sealed" }));
+    const d = await s.handlers["schema.diff"](ctx, { ops });
+    await s.handlers["schema.apply"](ctx, { ops, previewToken: d.previewToken, confirm: d.items.map((i) => i.itemKey) });
+    const owed = () => s.deps.tx.all<{ field: string }>("SELECT field FROM sc_seal_jobs").map((j) => j.field);
+    await assert.rejects(finishJobs(s.deps), /disk says no/);
+    assert.deepEqual(owed(), ["dob"], "the other field is cleaned, the failed one is still owed");
+    broken = false;
+    assert.equal(await finishJobs(s.deps), 1);
+    assert.deepEqual(owed(), []);
+  } finally {
+    setSchemaVault(null);
+  }
+});
+
 test("a retype to sealed keeps the field's label", async () => {
   const s = await made();
   await s.handlers["schema.set_label"](ctx, { type: "party", field: "ssn", label: "restricted" });

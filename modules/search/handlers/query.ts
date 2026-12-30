@@ -275,7 +275,8 @@ async function federated(ctx: SearchCtx, input: QueryInput, have: ReadonlyMap<st
         const line = have.get(`${h.kind}:${h.id}`);
         if (line && h.messageId !== undefined) line.messageId = h.messageId;
       }
-      const got = found.filter((h) => !have.has(`${h.kind}:${h.id}`)).slice(0, lim);
+      // what a provider answers with is held to the goal rule too (a goal's folder, found by its name)
+      const got = found.filter((h) => !have.has(`${h.kind}:${h.id}`) && ctx.goalShut?.(h.id) !== true).slice(0, lim);
       got.forEach((h, i) => out.push({ ...h, score: 1 / (RRF + i) }));
     } catch {
       ctx.log.warn("search provider did not answer", { cap: p.cap });
@@ -326,7 +327,7 @@ export const inAgentHome = (d: Pick<DocRow, "kind" | "path">): boolean =>
 
 async function readable(ctx: SearchCtx, d: DocRow, seen: Map<string, boolean> = new Map()): Promise<boolean> {
   if (ctx.principal.kind !== "agent" && inAgentHome(d)) return false;
-  if (!visible(ctx, d)) return false;
+  if (!visible(ctx, d) || ctx.goalShut?.(d.id) === true || (d.resId !== null && ctx.goalShut?.(d.resId) === true)) return false;
   if (d.kind !== "chat" && d.kind !== "channel") return true;
   const k = `${d.kind}:${d.id}`;
   const known = seen.get(k);

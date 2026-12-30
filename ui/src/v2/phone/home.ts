@@ -91,7 +91,7 @@ const waits = (c: Card): number => (c.ask ? (c.ask.urgent ? 2 : 1) : 0);
 /** The short list under your picture. Mail is in it unless unread mail already has its own count on the top line. */
 const meList = (mail: boolean): string => {
   const row = (to: string, t: string): string => `<button role="menuitem" data-a="me-go" data-to="${to}">${t}</button>`;
-  return `<button class="hm-mx" data-a="me" aria-label="Close" tabindex="-1"></button><div class="hm-mm" role="menu" aria-label="You">${row('newproject', 'New project')}${row('team', 'Your agents')}${row('members', 'Team')}${mail ? row('mail', 'Mail') : ''}${row('settings', 'Settings')}${row('spaces', 'Account')}${row('report', 'Report a problem')}<span class="hm-lk" role="group" aria-label="Colours">${lookSigns()}</span></div>`;
+  return `<button class="hm-mx" data-a="me" aria-label="Close" tabindex="-1"></button><div class="hm-mm" role="menu" aria-label="You">${row('newproject', 'New project')}${row('team', 'Your agents')}${row('members', 'Team')}${mail ? row('mail', 'Mail') : ''}${row('settings', 'Settings')}${row('spaces', 'Account')}${row('report', 'Feedback')}<span class="hm-lk" role="group" aria-label="Colours">${lookSigns()}</span></div>`;
 };
 
 export function viewHome(h: Home, draft: string, person: string, menu = false, navOpen = false, clock: () => number = () => 0): string {

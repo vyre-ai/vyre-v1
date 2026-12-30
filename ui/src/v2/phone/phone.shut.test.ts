@@ -8,7 +8,7 @@ after(closeOwn);
 const ROW = { id: "t1", who: [], n: "Launch plan", line: "Draft is ready", at: "4 min", st: "active" };
 const LIST = { project: { id: "prj_1", n: "prj_1" }, threads: [ROW] };
 const over = { "phone.projectThreads": LIST, "phone.record": { name: "Launch" }, "phone.goal": {} };
-const SAID = "You can no longer open this project.";
+const SAID = "This project is not here, or you may not see it.";
 const plus = 'button[aria-label="New thread"]';
 
 type Hooked = typeof globalThis & { __on: Record<string, (v: unknown) => void>; __data: { get(q: string, i?: unknown): Promise<unknown> } };

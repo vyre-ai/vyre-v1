@@ -32,6 +32,7 @@ type In = Record<string, unknown>;
 ```ts
 type Out = {
   available: boolean;
+  work?: boolean;
   on: boolean;
   hidden?: boolean;
   ideas: Array<{
@@ -69,7 +70,8 @@ type Out = {
         "why": "example"
       }
     ],
-    "on": true
+    "on": true,
+    "work": true
   }
 }
 ```

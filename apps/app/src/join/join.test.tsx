@@ -617,8 +617,8 @@ test("a taken username says so in words and offers This is me, sign in, which ca
   assert.match(out, /This is me, sign in/);
   assert.match(
     out,
-    /color:var\(--accent\)[^>]*>This is me, sign in/,
-    "the way out is in the accent colour, not the quiet grey",
+    /color:var\(--ink\)[^>]*>This is me, sign in/,
+    "the way out is in ink, not the quiet grey",
   );
   assert.match(out, /font-weight:600[^>]*>This is me, sign in/, "at an action link's weight");
   assert.equal(

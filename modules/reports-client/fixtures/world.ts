@@ -41,6 +41,12 @@ export interface World {
   serviceFails: string | null;
   keyRegistered: boolean;
   tasks: unknown[];
+  /** projects.create refuses, as with no licence */
+  noProjects: boolean;
+  /** access.audience_set refuses, so a new project stays open to everyone */
+  audienceFails: boolean;
+  /** what tasks.get says a task's state is */
+  taskState: string;
   settings: Map<string, unknown>;
   events: { name: string; subject: string; payload: unknown }[];
   /** the events capabilities called through ctx.call emitted (the pipeline keeps them apart from the caller's own); also in `events` */
@@ -69,6 +75,9 @@ export function world(o: { policy?: string; name?: string } = {}): World {
     serviceFails: null as string | null,
     keyRegistered: true,
     tasks: [] as unknown[],
+    noProjects: false,
+    audienceFails: false,
+    taskState: "open",
     settings: new Map<string, unknown>(),
     events: [] as World["events"],
     nested: [] as World["events"],
@@ -97,6 +106,7 @@ export function world(o: { policy?: string; name?: string } = {}): World {
     },
     service: {
       async post(req) {
+        if (w.serviceFails === "not stored") return { stored: false };
         if (w.serviceFails === "down") throw new Error("connect ECONNREFUSED");
         if (w.serviceFails) throw Object.assign(new Error("slow down"), { code: w.serviceFails });
         w.posted.push(req);
@@ -133,6 +143,16 @@ export function world(o: { policy?: string; name?: string } = {}): World {
     if (cap === "tasks.create") {
       w.tasks.push(input);
       return { task: { id: `tsk_${w.tasks.length}` } };
+    }
+    if (cap === "projects.create") {
+      if (w.noProjects) throw fail("internal.not_implemented", TRACE, { details: { cap } });
+      return { projectId: "prj_1", recordId: "rec_1" };
+    }
+    if (cap === "access.audience_set" && w.audienceFails) throw fail("internal.unexpected", TRACE, { details: { cap } });
+    if (cap === "access.audience_set" || cap === "tasks.update") return {};
+    if (cap === "tasks.get") {
+      const at = Number(String((input as { taskId?: string }).taskId).slice(4)) - 1;
+      return { task: { state: w.taskState, recordId: (w.tasks[at] as { recordId?: string } | undefined)?.recordId } };
     }
     if (cap === "settings.get") {
       const key = String((input as { key: string }).key);

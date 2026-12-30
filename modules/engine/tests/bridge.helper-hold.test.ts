@@ -333,3 +333,20 @@ test("a helper started as a retry has its node made at once, naming the thread i
     "and it starts as it always did",
   );
 });
+
+// a thread started with New thread hangs from nothing: what waits in it shows in the person's own chat with that agent, and only from a chat that is theirs alone
+for (const [name, people, cards] of [["a person's own thread", ["usr_dana"], 1], ["a chat someone else is in", ["usr_dana", "usr_leo"], 0]] as const)
+  test(`what waits in ${name} ${cards ? "shows" : "does not show"} in the one chat with the agent`, async () => {
+    const s = setup({
+      held: true,
+      script: readLink,
+      calls: (cap, input) => {
+        if (cap === "threads.list_with_state") return { main: MAIN, threads: [] };
+        if (cap === "threads.get" && input["threadId"] === HELPER)
+          return { thread: { threadId: HELPER, kind: "chat", starter: "usr_dana", members: people.map((id) => ({ kind: "person", id })), agents: [{ agentId: LEAD, mode: "lead" }] } };
+        return undefined;
+      },
+    });
+    await s.say("Find the current rates.", HELPER);
+    assert.equal(s.chat.filter((r) => r.threadId === MAIN && r.author.kind === "agent").length, cards);
+  });

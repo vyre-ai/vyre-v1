@@ -139,7 +139,7 @@ test("when the place can not be kept, no line goes into Memory yet", async () =>
 });
 
 test("paused AI and an account that can not be used are said, with a way on", async () => {
-  for (const [no, said] of [[{ code: "permission.limit", reason: "spend_paused" }, "All AI is paused in this Space."], [{ code: "validation.precondition_failed", reason: "no_account" }, "Your AI account can not be used right now."]] as const) {
+  for (const [no, said] of [[{ code: "permission.limit", reason: "spend_paused" }, "All AI is paused in this Space."], [{ code: "validation.precondition_failed", reason: "no_account" }, "Your AI account can not be used right now."], [{ code: "permission.license_required" }, "Reading your chats needs a license code."]] as const) {
     const page = await start({ refuse: [{ cap: "sessions.learn", ...no }] });
     await page.waitForSelector("text=go on without");
     assert.ok((await page.textContent(".kn-why"))!.includes(said));

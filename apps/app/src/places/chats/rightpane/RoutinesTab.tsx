@@ -20,6 +20,7 @@ import {
   saveInstructions,
   setRoutine,
 } from "./actions.ts";
+import { answerLine, postedTo, useAnswersAt } from "./answers-in.ts";
 import type { PaneDeps } from "./actions.ts";
 import { usePaneData, useScreenQuery } from "./data.tsx";
 import {
@@ -75,6 +76,8 @@ export function RoutinesTab({
   const name = data.agent.name;
   const clock = data.clock();
   const q = useScreenQuery<RoutinesOut>(ROUTINES_SCREEN, "routines", { agentId });
+
+  const home = useAnswersAt(data.call, q.status === "loading" ? undefined : q.data.routines.find((r) => r.routineId === openId)?.answersIn, agentId);
 
   if (q.status === "loading") {
     return (
@@ -332,6 +335,11 @@ export function RoutinesTab({
               <TextButton label="Cancel" onPress={() => setMode("view")} />
               <Text style={st.hint}>Saved as a new version; the old one is kept.</Text>
             </View>
+            {r.answersIn && home !== undefined ? (
+              <Text testID="routine-answers-in" style={st.hint}>
+                {answerLine(home)}
+              </Text>
+            ) : null}
           </View>
         ) : (
           <View style={st.block}>
@@ -374,6 +382,15 @@ export function RoutinesTab({
               style={st.kvVal}
               testID="routine-results"
             />
+          ) : r.answersIn ? (
+            <Text
+              style={home?.threadId ? [st.kvVal, st.link] : st.kvVal}
+              testID="routine-results"
+              accessibilityRole={home?.threadId ? "link" : "text"}
+              onPress={home?.threadId ? () => data.nav.openThread(home.threadId!, "here") : undefined}
+            >
+              {home === undefined ? "" : postedTo(home)}
+            </Text>
           ) : (
             <Text style={st.kvVal}>In the agent's chat</Text>
           )}

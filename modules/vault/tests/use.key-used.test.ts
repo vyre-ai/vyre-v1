@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as v from "../handlers/index.ts";
-import { keyUsed } from "../handlers/use.ts";
+import { keyUsed, secretPort } from "../handlers/use.ts";
 import { SECRET, harness, refusedWith } from "../fixtures/harness.ts";
 
 type Json = Record<string, unknown>;
@@ -51,4 +51,40 @@ test("a person or an agent cannot say a key was used, and a gone item is an erro
   await assert.rejects(() =>
     keyUsed(h.ctx, { itemId: "vit_x", host: "API.example.com", method: "GET", action: "filled" }),
   );
+});
+
+test("a key the server reads for itself (mail, backup, a connection) counts as used, so it is never called unused", async () => {
+  const h = harness();
+  try {
+    const f = String(out(out(await v.foldersCreate(h.ctx, { name: "Keys", scope: "shared", idempotencyKey: "k-f" })).folder).id);
+    const it = out(
+      out(
+        await v.itemPut(h.ctx, {
+          folderId: f,
+          name: "Mail Key",
+          kind: "api_key",
+          fields: [{ key: "api_key", value: SECRET }],
+          idempotencyKey: "k-p",
+        } as Parameters<typeof v.itemPut>[1]),
+      ).item,
+    );
+    const last = () => h.rows(`SELECT "lastUsedAt", "updatedAt" FROM vault_meta WHERE id = ?`, String(it["id"]))[0]!;
+    assert.equal(last()["lastUsedAt"], null);
+    const changed = last()["updatedAt"];
+    let now = 1_800_000_000_000;
+    const port = secretPort(h.ctx.db, () => now);
+    assert.equal(await port.secret("#Mail_Key.api_key", "spc_vault"), SECRET);
+    assert.equal(last()["lastUsedAt"], now);
+    assert.equal(last()["updatedAt"], changed, "using a key is not editing it");
+    // a mail check every few seconds does not write every time
+    const first = now;
+    now += 60_000;
+    await port.secret("#Mail_Key.api_key", "spc_vault");
+    assert.equal(last()["lastUsedAt"], first);
+    now = first + 3_600_000;
+    await port.secret("#Mail_Key.api_key", "spc_vault");
+    assert.equal(last()["lastUsedAt"], now);
+  } finally {
+    h.cleanup();
+  }
 });

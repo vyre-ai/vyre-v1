@@ -23,7 +23,7 @@ export function attach(app: App, a: Actions): () => void {
   const onClick = (e: Event): void => {
     const t = e.target as HTMLElement;
     /* a press anywhere else puts a menu away */
-    if (S.menu && !t.closest(".sg-menu, .sg-me, .x7-nav, .x7-mb, .x7-scrn .add, .x7-ov, .x7-arrow")) {
+    if (S.menu && !t.closest(".sg-menu, .sg-me, .x7-nav, .x7-mb, .x7-scrn .add, .x7-ov, .x7-arrow, [data-act='open-folder']")) {
       S.menu = null;
       app.renderTop();
       app.renderLayers();

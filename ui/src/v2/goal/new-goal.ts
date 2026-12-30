@@ -1,6 +1,6 @@
 // New goal (the pure part): what the sheet asks for and the goals.create input it becomes. A person names the outcome, picks the agent that leads it and a deadline; the finish line is the person's own call
 // (kind "owner"), which they can change on the goal's page. The goal opens at once, as a draft the person starts.
-import type { CapMap } from "../../../../../../generated/types.ts";
+import type { CapMap } from "../../../../generated/types.ts";
 
 export type GoalCreateIn = CapMap["goals.create"]["in"];
 export interface GoalForm {

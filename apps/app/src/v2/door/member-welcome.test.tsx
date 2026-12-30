@@ -22,6 +22,8 @@ interface Who {
   search?: string;
   /** What engine.accounts.list answers. */
   accounts?: unknown[];
+  /** This device has seen that this person has an agent. */
+  had?: boolean;
   /** What this device kept of this person's first start. */
   note?: unknown;
 }
@@ -29,6 +31,7 @@ interface Who {
 async function open(w: Who = {}) {
   const restore = installDom();
   const kept = new Map<string, string>();
+  if (w.had) kept.set("vyre.has-agent", "1");
   if (w.note !== undefined) kept.set(NOTE, JSON.stringify(w.note));
   const g = globalThis as Record<string, unknown>;
   const before = g["localStorage"];
@@ -91,7 +94,8 @@ async function open(w: Who = {}) {
     await act(async () => heard.get("visibilitychange")?.());
     for (let i = 0; i < 4; i++) await act(async () => void (await flush()));
   };
-  return { mounted, asked, seen, kept, undo, comeBack };
+  const waiting = (): number => root.container.queryAll((n) => n.props["data-testid"] === "waiting" && n.props["style"]?.zIndex !== undefined).length;
+  return { mounted, asked, seen, kept, undo, comeBack, waiting };
 }
 
 test("a member with no agent lands on the face step, as somebody who has an account", async () => {
@@ -227,3 +231,38 @@ for (const [who, w] of [
       o.undo();
     }
   });
+
+for (const [who, w, covered] of [
+  ["somebody new, while the question is out", { answer: "never" }, 1],
+  ["somebody this device knows has an agent", { answer: "never", had: true }, 0],
+  ["somebody with an agent, once answered", { answer: { agentId: "agt_1" } }, 0],
+  ["a failed question", { answer: "fails" }, 0],
+  ["a guest", { guest: true, answer: "never" }, 0],
+] as Array<[string, Who, number]>)
+  test(`Home is ${covered ? "covered" : "open"} for ${who}`, async () => {
+    const o = await open(w);
+    try {
+      assert.equal(o.waiting(), covered);
+    } finally {
+      o.undo();
+    }
+  });
+
+test("the cover over Home gives up when the server never answers", async (t) => {
+  // the app clock's one timer (clock.ts), held here instead of waited for
+  const timers: { ms: number; ring: AbortController }[] = [];
+  t.mock.method(AbortSignal, "timeout", (ms: number) => {
+    const ring = new AbortController();
+    timers.push({ ms, ring });
+    return ring.signal;
+  });
+  const o = await open({ answer: "never" });
+  try {
+    assert.equal(o.waiting(), 1);
+    await act(async () => timers.filter((x) => x.ms === 5000).forEach((x) => x.ring.abort()));
+    assert.equal(o.waiting(), 0);
+    assert.equal(o.mounted.at(-1), "shell");
+  } finally {
+    o.undo();
+  }
+});

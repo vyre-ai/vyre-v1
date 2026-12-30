@@ -133,7 +133,7 @@ port.on("message", (m: { req: number; op: string; args?: any }) => {
       case "idem_release":
         return port.postMessage({ req: m.req, ok: true, value: idem.release(m.args.key) });
       case "idem_forget_field":
-        return port.postMessage({ req: m.req, ok: true, value: forgetField(store.db, m.args.type, m.args.field) });
+        return port.postMessage({ req: m.req, ok: true, value: forgetField(store.db, m.args.type, m.args.field, m.args.until) });
       case "idem_forget_text":
         return port.postMessage({ req: m.req, ok: true, value: idem.forgetText(m.args.needles as string[]) });
       case "idem_purge":

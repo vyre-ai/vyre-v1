@@ -1,6 +1,8 @@
 // The Twilio hooks and the live side of calls and texts against recorded responses (spec 2.18; ARCH 8): the request signature, the four webhooks replayed (each
 // delivery applied once), the TwiML a call is answered with, the Voice JS access token, calls, recordings and texts.
 import test from "node:test";
+import { isMarkedNoEffect } from "../../../kernel/src/idempotency/index.ts";
+import { refusal } from "../projections.ts";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import {
@@ -632,3 +634,10 @@ test("a sent text records Twilio's own price when the answer has one, else the l
     [{ tool: "twilio", costMicros: 16_600, estimated: true, key: "SM00000000000000000000000000000012" }],
   );
 });
+
+test("a request Twilio turns down is marked as not done, one it may have done is not", () => {
+  const ctx = { trace: { traceId: "t" } } as never;
+  const marked = (status: number): boolean => isMarkedNoEffect(refusal(ctx, { status, json: { code: 21211 } } as never));
+  assert.deepEqual([400, 401, 429, 500, 503].map(marked), [true, true, true, false, false]);
+});
+

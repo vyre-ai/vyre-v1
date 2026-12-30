@@ -70,7 +70,7 @@ test('your picture opens a small list under it: your agents, the team, settings;
   await me.click();
   assert.equal(await me.getAttribute('aria-expanded'), 'true');
   const rows = await p.getByRole('menuitem').allInnerTexts();
-  assert.deepEqual(rows.filter((x) => x !== 'Mail'), ['New project', 'Your agents', 'Team', 'Settings', 'Account', 'Report a problem']);
+  assert.deepEqual(rows.filter((x) => x !== 'Mail'), ['New project', 'Your agents', 'Team', 'Settings', 'Account', 'Feedback']);
   const [at, list] = [await me.boundingBox(), await p.getByRole('menu').boundingBox()];
   assert.ok(at && list && list.y >= at.y + at.height - 4 && list.x >= 0 && Math.abs(list.x + list.width - (at.x + at.width)) < 12, 'under the picture, on screen');
   await p.mouse.click(20, 700);

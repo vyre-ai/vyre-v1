@@ -5,6 +5,7 @@
 import type { StreamHandle, StreamHandlers, StreamState } from "../surface.ts";
 import { tabsIn } from "./tabs.ts";
 import type { RealTab, TabMove } from "./tabs.ts";
+import { fingerScroll, phoneSize, typingBox } from "./phone-live.ts";
 import { createReader } from "./video.ts";
 import type { Picture, Reader } from "./video.ts";
 
@@ -28,6 +29,8 @@ export interface LiveHandle {
   take(pass: string | undefined): void;
   /** The controls are asked for: the keyboard goes to the page, and what is typed is kept until they are there. With false they were refused, and it is thrown away. */
   expect(on: boolean): void;
+  /** Bring up a phone's own keyboard; what is typed goes to the page. */
+  keyboard(): void;
   dispose(): void;
 }
 export interface LiveDeps {
@@ -109,6 +112,8 @@ export function createLiveView(deps: LiveDeps): LiveHandle {
   /** The last message sent when the browser refused one: the first one it takes after that ends what was said about it. */
   let refusedAt: number | null = null;
 
+  /** How wide a phone was told to show the page; 0 while it is wide. */
+  let told = 0;
   const say = (text: string | null): void => {
     line.hidden = text == null;
     line.textContent = text ?? "";
@@ -132,6 +137,14 @@ export function createLiveView(deps: LiveDeps): LiveHandle {
     const all = kept;
     kept = [];
     all.forEach(send);
+  };
+
+  /** A phone that holds the controls says its size, so it gets the page as a phone sees it. */
+  const tellSize = (): void => {
+    const size = control && ready ? phoneSize(el) : null;
+    if (!size) return;
+    told = size.width;
+    send({ t: "screen", ...size });
   };
 
   const draw = (p: Picture): void => {
@@ -181,7 +194,8 @@ export function createLiveView(deps: LiveDeps): LiveHandle {
         failed = st === "unavailable";
         ready = st === "open";
         if (ready) mine.opened();
-        if (ready && control) flush();
+        // after what waited: those presses were made on the wide picture
+        if (ready && control) flush(), tellSize();
         else if (failed || st === "reconnecting") drop(); // typed into a line that broke: never sent later, when the page may be another
         say(STATE_LINE[st] ?? null);
       },
@@ -190,10 +204,11 @@ export function createLiveView(deps: LiveDeps): LiveHandle {
 
   const onPress = (e: MouseEvent): void => {
     if (failed) return open();
+    if (finger.dragged()) return;
     if (!control && !expected) return;
     const r = el.getBoundingClientRect();
     const p = pointOf(e.clientX - r.left, e.clientY - r.top, { width: r.width, height: r.height }, natural ?? BROWSER_VIEW);
-    send({ t: "move", x: p.x, y: p.y });
+    send({ t: "move", x: p.x, y: p.y, w: (natural ?? BROWSER_VIEW).width });
     send({ t: "down", n: LEFT_BUTTON });
     send({ t: "up", n: LEFT_BUTTON });
     el.focus();
@@ -212,9 +227,32 @@ export function createLiveView(deps: LiveDeps): LiveHandle {
     e.stopPropagation();
     for (const m of out) send(m);
   };
+  const finger = fingerScroll(el, (dx, dy) => {
+    if (!control || !ready) return;
+    const r = el.getBoundingClientRect(),
+      frame = natural ?? BROWSER_VIEW;
+    // one dot under the finger, in the page's own dots
+    const k = (told || frame.width) / (frame.width * Math.min(r.width / frame.width, r.height / frame.height) || 1);
+    send({ t: "scroll", dx: dx * k, dy: dy * k });
+  });
+  const typing = typingBox((key) => {
+    if (!control && !expected) return;
+    for (const m of keyMessages({ key }, deps.tab)) send(m);
+  });
+  el.append(typing.el);
+  el.addEventListener("paste", (e) => {
+    e.preventDefault();
+    typing.letters(e.clipboardData?.getData("text") ?? "");
+  });
+  // turned on its side the phone has another width; its keyboard coming up changes only the height, which is not told
+  const turned = new ResizeObserver(() => {
+    if (phoneSize(el)?.width !== told) tellSize();
+  });
+  turned.observe(el);
   el.addEventListener("click", onPress);
   el.addEventListener("wheel", onWheel, { passive: false });
   el.addEventListener("keydown", onKey, true);
+  el.toggleAttribute("data-ctl", control);
   open();
 
   const setControl = (on: boolean): void => {
@@ -226,7 +264,9 @@ export function createLiveView(deps: LiveDeps): LiveHandle {
     if (on === control) return;
     control = on;
     expected = false;
+    el.toggleAttribute("data-ctl", on);
     if (on) return open();
+    told = 0;
     drop();
     // the picture stays on its line: nothing is sent without control, the Space refuses it too, and the next take-over sends its own pass
     if (!ready) open();
@@ -245,16 +285,21 @@ export function createLiveView(deps: LiveDeps): LiveHandle {
       if (control || !pass || !ready) return openWith(true);
       control = true;
       expected = false;
+      el.toggleAttribute("data-ctl", true);
       handle?.send({ t: "control", ticket: pass, seq: ++seq });
       flush();
+      tellSize();
     },
     expect(on) {
       expected = on;
       drop();
       if (on) el.focus({ preventScroll: true });
     },
+    keyboard: () => typing.el.focus(),
     dispose() {
       gone = true;
+      turned.disconnect();
+      finger.off();
       reader?.close();
       handle?.close();
       handle = null;

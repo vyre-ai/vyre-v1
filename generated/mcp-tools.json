@@ -57839,7 +57839,7 @@
       "blocks": [],
       "cap": "reports.submit",
       "deferred": false,
-      "description": "Submit a problem report (queued offline, sent on reconnect with the original trace ids)",
+      "description": "Submit a problem report",
       "effects": "write",
       "inputSchema": {
         "properties": {
@@ -57990,6 +57990,9 @@
             ],
             "minLength": 1,
             "type": "string"
+          },
+          "keepHere": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -59919,6 +59922,10 @@
       "effects": "read",
       "inputSchema": {
         "properties": {
+          "remadeSince": {
+            "minimum": 0,
+            "type": "integer"
+          },
           "type": {
             "examples": [
               "contact"
@@ -65500,7 +65507,7 @@
       "blocks": [],
       "cap": "spaces.switcher",
       "deferred": false,
-      "description": "This Space tile for the switcher: name, logo, kind, role, and whether it needs the person (red dot)",
+      "description": "Space tile: name, logo, kind, role, red dot. An agent sees its person's role and never what waits.",
       "effects": "read",
       "inputSchema": {
         "properties": {},

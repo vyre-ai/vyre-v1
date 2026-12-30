@@ -1677,6 +1677,11 @@ export async function heldRevise(ctx: TasksCtx, input: In): Promise<unknown> {
   if (!isOpen(t.state))
     raise(ctx, "validation.precondition_failed", "That act is decided already.", { reason: "closed" });
   t.blocks = input.blocks as Block[];
+  // the line the card is titled with names who it goes to, so it changes with them
+  if (typeof input.title === "string") {
+    t.title = input.title;
+    t.summary = input.title;
+  }
   t.payloadHash = String(input.payloadHash);
   t.workingNotes = { ...t.workingNotes, [REDRAWN]: String(Number(t.workingNotes[REDRAWN] ?? 0) + 1) };
   touchAndTell(ctx, ctx.db, "task.updated", t, { fields: ["blocks"] }, { type: "updated", by: ctx.principal.id });

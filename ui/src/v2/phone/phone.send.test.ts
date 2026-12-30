@@ -104,3 +104,18 @@ test('a waiting task in search opens its question; any other opens its own page'
   await openHit(other.h, { kind: 'goal', id: 't2' });
   assert.deepEqual([other.opened, other.failed], [[{ kind: 'goal', id: 't2' }], []]);
 });
+
+test('/feedback from the phone opens the sheet and is never said in the chat', async () => {
+  const calls: string[] = [];
+  const raised: unknown[] = [];
+  const was = globalThis.dispatchEvent;
+  globalThis.dispatchEvent = (e) => void raised.push((e as CustomEvent).detail) as never;
+  try {
+    const let_go: string[] = [];
+    const data = { act: async (cap: string) => void calls.push(cap) };
+    await sendWords({ ctx: () => ({ data }) as never, view: () => 'home', failed: () => assert.fail('it failed'), arrived: (w: string) => void let_go.push(w) } as never, '/feedback the list jumps');
+    assert.deepEqual({ calls, raised, let_go }, { calls: [], raised: [{ note: 'the list jumps' }], let_go: ['/feedback the list jumps'] });
+  } finally {
+    globalThis.dispatchEvent = was;
+  }
+});

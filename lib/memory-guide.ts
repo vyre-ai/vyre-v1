@@ -16,9 +16,18 @@ const TOOLS = [
   "memory_forget: close a fact that is wrong or no longer true",
 ];
 
-export function memoryGuide(agentName: string, mapBody: string | null | undefined): string {
+/** The guide's last line carries a fingerprint of everything above it, so a sync can take exactly Vyre's part out of a file and see whether it was changed. */
+const END = /<!-- End of Vyre's guide ([0-9a-f]{16})\. Lines written outside it are kept\. -->\n?/;
+// FNV-1a: it only has to notice an edit, not to resist somebody forging it (whoever can edit the file can read the guide anyway)
+const printOf = (body: string): string => {
+  let h = 0xcbf29ce484222325n;
+  for (let i = 0; i < body.length; i++) h = BigInt.asUintN(64, (h ^ BigInt(body.charCodeAt(i))) * 0x100000001b3n);
+  return h.toString(16).padStart(16, "0");
+};
+
+export function memoryGuide(agentName: string, mapBody: string | null | undefined, more = ""): string {
   const map = (mapBody ?? "").trim();
-  return [
+  const body = [
     GUIDE_MARK,
     `# ${agentName}: memory`,
     "",
@@ -32,8 +41,29 @@ export function memoryGuide(agentName: string, mapBody: string | null | undefine
     "",
     map === "" ? "Your map is empty until the first night's upkeep has run." : map,
     "",
-  ].join("\n");
+  ].join("\n") + more;
+  return `${body}<!-- End of Vyre's guide ${printOf(body)}. Lines written outside it are kept. -->\n`;
+}
+
+/**
+ * What a file holds besides Vyre's guide, which carries the agent's memory. `none`: no guide in it. `rest`: the guide was whole and is taken out; `text` is what somebody else wrote ("" for
+ * nothing). `changed`: a guide is in it that was edited or lost one of its two marks, so what is whose cannot be told and none of it may be saved.
+ */
+export function outsideGuide(text: string): { kind: "none" } | { kind: "rest"; text: string } | { kind: "changed" } {
+  if (!text.includes(GUIDE_MARK) && !END.test(text)) return { kind: "none" };
+  let left = text;
+  for (let at = left.indexOf(GUIDE_MARK); at >= 0; at = left.indexOf(GUIDE_MARK)) {
+    const end = END.exec(left.slice(at));
+    if (!end || printOf(left.slice(at, at + end.index)) !== end[1]) return { kind: "changed" };
+    left = left.slice(0, at) + left.slice(at + end.index + end[0].length);
+  }
+  if (END.test(left)) return { kind: "changed" };
+  const rest = left.replace(/^\s*\n/, "").trimEnd();
+  return { kind: "rest", text: rest === "" ? "" : `${rest}\n` };
 }
 
 /** Does this text start with the Vyre mark? A guide file that does not is somebody's own and is left alone. */
 export const isGuide = (text: string): boolean => text.trimStart().startsWith(GUIDE_MARK);
+
+/** `isGuide` for a file's bytes: only its start is read. */
+export const isGuideBytes = (bytes: Uint8Array): boolean => isGuide(new TextDecoder().decode(bytes.subarray(0, 512)));

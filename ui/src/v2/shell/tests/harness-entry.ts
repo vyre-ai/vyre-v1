@@ -5,6 +5,9 @@ import type { TestClock } from "../../clock.ts";
 import { createSampleProvider } from "../../provider/sample.ts";
 import type { Surface, SurfaceCtx } from "../../surface.ts";
 import { mount } from "../index.ts";
+import { keepFoldersIn } from "../../files/folder-memory.ts";
+import { mount as mountFiles } from "../../files/index.ts";
+import { sample as filesSample } from "../../files/sample.ts";
 import { remember } from "../../view/file-work.ts";
 import { sample } from "../sample.ts";
 import type { Counts, Project, ShellCtx } from "../types.ts";
@@ -52,6 +55,9 @@ window.vyreShell = {
     const failing = fail ?? [];
     const watching: { q: string; on: (v: never) => void }[] = [];
     const base = createSampleProvider(sample, clock);
+    // "test.folders": the folders this person used before
+    const kept = reads?.["test.folders"];
+    if (kept) keepFoldersIn({ getItem: (k) => (k === "vyre.folders" ? JSON.stringify(kept) : null), setItem: () => {} });
     const data: ShellCtx["data"] = {
       ...base,
       watch: (q, i, on) => {
@@ -107,6 +113,8 @@ window.vyreShell = {
       pickFile: async () => [reads && "test.big" in reads ? new File([new Uint8Array(300_000)], "scan.pdf") : new File(["hello"], "plan.txt", { type: "text/plain" })],
       ...(reads && "test.big" in reads ? { putBlob: async () => void log.push("put blob") } : {}),
       mountSurface: (name, box, c) => {
+        // "test.files": the real Files surface on its own sample, for what the frame and a folder's page do together
+        if (name === "files" && reads && "test.files" in reads) return mountFiles(box, { ...c, data: createSampleProvider(filesSample, clock) });
         // Settings stands in only for a test that asks: others rely on it being a surface the shell does not know
         if (!KNOWN.has(name) && !(name === "settings" && reads && "test.settings" in reads)) return null;
         log.push("mount " + name);

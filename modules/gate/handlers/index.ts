@@ -2,6 +2,7 @@
 import { deny, expire, release } from "./approve.ts";
 import { leftAdd, leftClear, leftDone, leftList } from "./left.ts";
 import { judge } from "./judge.ts";
+import { matterFree, matterSettle, matterTake } from "./matter.ts";
 import { keysList, keysRelease } from "./keys.ts";
 import { holdsRevise } from "./revise.ts";
 import {
@@ -28,6 +29,9 @@ export const handlers = {
   "gate.agent_lines.get": linesGet,
   "gate.agent_lines.set": linesSet,
   "gate.deny": deny,
+  "gate.matter.free": matterFree,
+  "gate.matter.settle": matterSettle,
+  "gate.matter.take": matterTake,
   "gate.effective_rule": effectiveRuleOf,
   "gate.expire": expire,
   "gate.grants.ask": grantsAsk,

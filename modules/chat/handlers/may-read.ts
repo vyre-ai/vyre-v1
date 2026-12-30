@@ -308,7 +308,26 @@ export function closedSeats(ctx: ChatCtx, asker: string): ReadonlySet<string> {
       if (t && !seatHolds(ctx, t, asker)) out.add(t.id);
     }
   }
+  for (const r of ctx.db.all(
+    `SELECT t.id AS id FROM chat_thread t JOIN chat_thread_member m ON m.thread = t.id AND m.principal = ? AND m.deleted_at IS NULL
+      WHERE t.scopeType = 'goal' AND t.deleted_at IS NULL`,
+    asker,
+  ) as { id: string }[]) {
+    const t = threadBy(ctx.db, r.id);
+    if (t && !mayEnterGoal(ctx, t, [t], asker)) out.add(t.id);
+  }
   return out;
+}
+
+/**
+ * The chat of a goal in a project is for whoever may open the project: a seat in it, the goal's owner's too, counts no longer than that. An agent at work inside that chat is doing the goal's own job, and the goal's
+ * own posts are the server's. An agent anywhere else is held to the person it works for.
+ */
+function mayEnterGoal(ctx: ChatCtx, goalChat: ThreadRec, chain: readonly ThreadRec[], asker: string): boolean {
+  if (goalChat.scopeId === undefined || !asker.startsWith("usr_") || isTrustedService(ctx.principal) || ctx.callerModule === "goals") return true;
+  if (ctx.principal.kind === "agent" && chain.some((t) => t.id === ctx.thread)) return true;
+  const project = ctx.goalProject?.(goalChat.scopeId);
+  return project === undefined || ctx.mayAll?.([asker], { perm: null, level: "view" }, { type: "project", id: project }) === true;
 }
 
 /**
@@ -368,6 +387,7 @@ export function canSpeak(ctx: ChatCtx, thread: ThreadRec): boolean {
   const narrowed = chain.filter((t) => t.reach === "people");
   if (!narrowed.every((t) => mayEnterNarrowed(ctx, t, thread, asker))) return false;
   if (!chain.filter((t) => t.scopeType === "task").every((t) => mayEnterTask(ctx, t, thread))) return false;
+  if (!chain.filter((t) => t.scopeType === "goal").every((t) => mayEnterGoal(ctx, t, chain, asker))) return false;
   if (!chain.filter((t) => t.kind === "run").every((t) => mayEnterRun(ctx, t, thread, asker))) return false;
   if (!chain.filter((t) => t.kind === "helper").every((t) => mayEnterJob(ctx, t, thread, asker))) return false;
   if (root.channelId !== undefined && !mayEnterChannel(ctx, root, thread, asker)) return false;

@@ -503,7 +503,7 @@ export async function probePick(ctx: EngineCtx, model: string): Promise<void> {
 
 // ---- the catalog for helpers (owner, 4 Nov 2026) ----
 // Helpers pick models across the accounts a person can use. This is the one read they need: every account with its models, what each model can do, what it costs as a tier, and whether the
-// probe found it available. It reads saved lists and the probe's marks only (no vendor call), so it is cheap to ask on every pick.
+// probe found it available. It reads saved lists and the probe's marks, and asks a key for its list only when none is saved, so it is cheap to ask on every pick.
 
 export type CostTier = "cheap" | "standard" | "strong";
 export type Availability = "ok" | "checking" | "unavailable" | "unverified";
@@ -568,6 +568,21 @@ export function seesPictures(model: string, provider: string): boolean | undefin
   return known ? abilities(model, provider).vision : undefined;
 }
 
+/** A key's models: the saved list, else the key is asked once (one list request, no completion) and the answer is kept. Without this a key that was just added reads as unusable. */
+async function keyList(ctx: EngineCtx, p: { id: string; engine?: string; connection: string; providerKey: string }, ref: string): Promise<string[]> {
+  const saved = savedTested(ctx.db, ref);
+  if (saved.length > 0) return saved;
+  try {
+    const r = (await ctx.call("providers.test", { providerId: p.id })) as { ok: boolean; models: string[] };
+    if (!r.ok || r.models.length === 0) return [];
+    saveTested(ctx.db, ref, driverOf(p as Parameters<typeof driverOf>[0]), ctx.now(), r.models);
+    return r.models;
+  } catch (e) {
+    ctx.log.warn("model list was not read", { provider: p.providerKey, error: e instanceof Error ? e.message : "unknown" });
+    return [];
+  }
+}
+
 export async function modelsCatalog(
   ctx: EngineCtx,
   input: { accountRef?: string },
@@ -609,7 +624,7 @@ export async function modelsCatalog(
       } catch {
         ids = [];
       }
-    } else ids = savedTested(ctx.db, ref);
+    } else ids = await keyList(ctx, p, ref);
     const bad = unavailableFor(ctx.db, ref, ctx.now());
     const good = confirmedFor(ctx.db, ref, ctx.now());
     const models: CatalogModel[] = ids.map((id) => {

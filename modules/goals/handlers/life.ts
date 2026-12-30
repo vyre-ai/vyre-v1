@@ -47,6 +47,7 @@ import {
   wakeById,
   andList,
   isOwner,
+  raise,
 } from "../projections.ts";
 import type { Block, Ended, Goal, GoalsCtx, Wake, Who } from "../projections.ts";
 import { agreeNumber, readSource, sendsOut, sourceWords } from "../sources.ts";
@@ -857,7 +858,7 @@ export async function addPlan(
   children: PlanChild[],
 ): Promise<Array<{ key: string; taskId: string; created: boolean }>> {
   const root = await ensureRoot(ctx, g);
-  if (!root) throw new Error("the plan's parent task could not be made");
+  if (!root) raise(ctx, "validation.precondition_failed", "The plan could not be made. Check with whoever looks after the project that you can add tasks in it, then try again.", { reason: "plan_not_made" });
   await openRoot(ctx, g);
   const out = await must<{ children?: Array<{ key: string; taskId: string; shortKey?: string; created: boolean }> }>(
     ctx,

@@ -3,6 +3,7 @@
 import { connect, ingest, syncNow } from "./ingest.ts";
 import { draft, draftsDiscard, draftsList } from "./drafts.ts";
 import { send, sendAs, sendPreview } from "./send.ts";
+import { matter } from "./matter.ts";
 
-export { connect, ingest, syncNow, draft, draftsDiscard, draftsList, send, sendAs, sendPreview };
+export { connect, ingest, syncNow, matter, draft, draftsDiscard, draftsList, send, sendAs, sendPreview };
 export { messageErase } from "./purge.ts";

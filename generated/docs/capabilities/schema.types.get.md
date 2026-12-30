@@ -26,6 +26,7 @@ Read one record type with every field
 ```ts
 type In = {
   type: string;
+  remadeSince?: number;
 };
 ```
 
@@ -79,6 +80,10 @@ type Out = {
       fields: Record<string, string>;
     };
   };
+  remade?: Array<{
+      field: string;
+      at: number;
+    }>;
 };
 ```
 
@@ -96,9 +101,16 @@ type Out = {
 {
   "name": "example",
   "input": {
+    "remadeSince": 1,
     "type": "contact"
   },
   "output": {
+    "remade": [
+      {
+        "at": 1,
+        "field": "example"
+      }
+    ],
     "type": {
       "attribution": true,
       "card": {

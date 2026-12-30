@@ -9,7 +9,7 @@ export interface PreviewRow {
   value: string;
 }
 
-export const LEFT_OUT = "Secrets never leave. Restricted values appear as [Restricted: label].";
+export const LEFT_OUT = "Secrets and error messages never leave. Restricted values appear as [Restricted: label].";
 
 const join = (parts: readonly string[]): string => parts.join(", ");
 
@@ -27,7 +27,7 @@ export function previewRows(
     {
       field: "errors",
       label: "Recent errors",
-      value: b.errors?.length ? join(b.errors.map((e) => `${e.code}: ${e.message}`)) : "None in the last hour",
+      value: b.errors?.length ? join(b.errors.map((e) => e.code)) : "None in the last hour",
     },
     { field: "versions", label: "Versions", value: `App ${b.versions.app} · server ${b.versions.server}` },
     {

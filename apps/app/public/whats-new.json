@@ -1,11 +1,11 @@
 {
-  "version": "2.0.1-beta.26",
+  "version": "2.0.1-beta.27",
   "lines": [
     "This is a beta: an early version, with changes that are still being tested.",
-    "A long chat now comes in from the Mac app up to its newest message. If something can not come in, Vyre says what.",
-    "A chat from another tool can become a project with goals, tasks and files. Only you can open it, and nothing starts by itself.",
-    "A chat you start in a folder works in that folder, and never with more access than you have.",
-    "An alarm can wake an agent at a set time, on new mail or when a server check fails. It skips what comes within 5 minutes after a wake.",
-    "Signing in to an AI is the same few steps at the start and in Settings."
+    "When something goes wrong, Vyre says what you can do next.",
+    "You can report a problem from any screen. The report goes to your company's admins.",
+    "You can use Chrome from your phone.",
+    "You can add a goal on a project's page.",
+    "When you delete a field for good, its values also go from the record's history and from search."
   ]
 }

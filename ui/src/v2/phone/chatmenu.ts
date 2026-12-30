@@ -6,6 +6,7 @@ import type { Host } from './click.ts';
 import { shape } from '../shape.ts';
 import { panelHtml, type PanelAbout } from './chat-panel.ts';
 import { limitCall } from '../files-open.ts';
+import { chromeIdOf } from './chrome.ts';
 
 export interface MenuUi {
   /** The screen it was opened on; it is drawn nowhere else. */
@@ -20,6 +21,8 @@ export interface MenuUi {
   title?: boolean;
   /** The agents in the chat, listed in the panel behind the title. */
   agents?: string[];
+  /** The work screen with this chat's Chrome and terminals, when it has one. */
+  chrome?: string;
 }
 
 const row = (a: string, d: string, label: string, danger = false): string => `<button class="rw${danger ? ' cm-bad' : ''}" data-a="${a}" ${d}><span class="rw-t"><b>${E(label)}</b></span></button>`;
@@ -38,9 +41,10 @@ function body(m: MenuUi, about: PanelAbout): { title: string; html: string } {
   if (pick) return { title: pick.title, html: `<p class="hint">${E(pick.words)}</p>${pick.list.map((p) => row('cmwho', `data-id="${E(p.id)}"`, p.name)).join('')}` };
   const q = k ? askFor(k, f) : null;
   if (q) return { title: q.title, html: `<p class="hint big">${E(q.words)}</p><button class="ak-go" data-a="cmyes">${E(q.yes)}</button><button class="ak-else" data-a="cmx">Cancel</button>` };
-  if (m.title) return { title: '', html: panelHtml(f, m.agents ?? [], m.text, about) };
+  const chrome = m.chrome ? row('chromeopen', `data-id="${E(m.chrome)}"`, 'Chrome and terminal') : '';
+  if (m.title) return { title: '', html: panelHtml(f, m.agents ?? [], m.text, about) + chrome };
   const lines = (): string => actsFor(f).map((a) => row('cmact', `data-k="${a.k}"`, a.label, a.danger === true)).join('');
-  return { title: f.name || 'Chat', html: lines() };
+  return { title: f.name || 'Chat', html: chrome + lines() };
 }
 
 export function viewChatMenu(m: MenuUi | null, at: string, about: PanelAbout = { people: { me: '', names: {} }, messages: [] }): string {
@@ -92,6 +96,7 @@ export function makeChatMenuClick(h: Host): (e: MouseEvent) => void {
       // your one chat with an agent carries the agent's name; a thread of it has a way back and may be renamed
       if (m.facts) m.facts.oneChat = shown?.thread.id === m.facts.threadId && !!shown.of && !shown.of.back;
       if (m.facts) m.text = m.facts.name;
+      if (shown) m.chrome = chromeIdOf(shown, h.D.people.me);
     } catch (e) {
       m.err = words(e);
     }
@@ -206,6 +211,8 @@ export function makeChatMenuClick(h: Host): (e: MouseEvent) => void {
     if (!m) return;
     const step = m.step === 'done' ? '' : m.step;
     if (a === 'cmx') return close();
+    // Chrome opens over the chat, so the menu goes with it; after this press is done with, or the button is gone before it is read
+    if (a === 'chromeopen') return queueMicrotask(close);
     if (a === 'cmundo') return void undo(m);
     if (a === 'cmfiles') return void limitFiles(m);
     if (a === 'cmthen') return void also(m);

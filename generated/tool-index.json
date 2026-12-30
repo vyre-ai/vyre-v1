@@ -8373,7 +8373,7 @@
     {
       "deferred": false,
       "name": "reports_submit",
-      "summary": "Submit a problem report (queued offline, sent on reconnect with the original trace ids)",
+      "summary": "Submit a problem report",
       "toolset": "meta"
     },
     {
@@ -9561,7 +9561,7 @@
     {
       "deferred": false,
       "name": "spaces_switcher",
-      "summary": "This Space tile for the switcher: name, logo, kind, role, and whether it needs the person (red dot)",
+      "summary": "Space tile: name, logo, kind, role, red dot. An agent sees its person's role and never what waits.",
       "toolset": "meta"
     },
     {

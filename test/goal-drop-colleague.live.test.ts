@@ -56,6 +56,15 @@ test("the own file of a colleague who helps on the goal reaches its folder, and 
     await drop(mia, "idea.txt");
     await until(async () => (await names()).includes("idea.txt"));
 
+    // a helper posts and adds files there, and changes nothing about the goal
+    await assert.rejects(as(noah, "goals.pause", { goalId: goal.id }), /Only somebody who can change this project/);
+    const own = (await okAs(d, noah, "files.tree", {})).roots.find((r: { key: string }) => r.key === "personal").folderId;
+    const { file: byHand } = await as(noah, "files.create", { folderId: own, name: "by-hand.txt", content: { text: "x" } });
+    await assert.rejects(as(noah, "files.copy", { fileId: byHand.fileId, toFolderId: folderId }), /Only somebody who can change this project/);
+    // taken off the project, Mia can not write there from the next call on
+    await as(olivia, "projects.members.remove", { projectId, principal: mia });
+    await assert.rejects(as(mia, "chat.post", { threadId: goal.threadId, body: "Still me" }));
+
     // Sana is not in the project and does not help
     await assert.rejects(as("usr_sana", "chat.post", { threadId: goal.threadId, body: "Hello" }), /There is no thread by that name/);
 

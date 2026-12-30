@@ -65,6 +65,7 @@ import {
   setShape,
   shapeOf,
 } from "../projections.ts";
+import { seesUse } from "../last-used.ts";
 import type { Json, Row, VaultCtx } from "../projections.ts";
 
 const FIELD_KEY = /^[A-Za-z][A-Za-z0-9_]*$/;
@@ -437,9 +438,10 @@ export async function itemHistory(ctx: VaultCtx, input: { itemId: string; cursor
   ensure(ctx);
   const { cursor, limit } = paging(ctx, obj(input));
   const r = reachable(ctx, input.itemId, "edit");
-  const rows = rowsOf(ctx.db.all(`SELECT * FROM vault_history WHERE "itemId" = ?`, str(r, "id"))).sort(
-    (a, b) => num(b, "at") - num(a, "at") || str(b, "id").localeCompare(str(a, "id")),
-  );
+  const uses = seesUse(ctx, r);
+  const rows = rowsOf(ctx.db.all(`SELECT * FROM vault_history WHERE "itemId" = ?`, str(r, "id")))
+    .filter((h) => uses || str(h, "action") !== "used")
+    .sort((a, b) => num(b, "at") - num(a, "at") || str(b, "id").localeCompare(str(a, "id")));
   const p = pageOf(rows, cursor, limit);
   const entries = p.page.map((h) => ({
     at: num(h, "at"),

@@ -104,6 +104,7 @@ const routineRow = t.obj({
   at: t.opt(t.ts({ description: "A one-time alarm: when it runs, once" })),
   prompt: t.str(),
   channelId: t.opt(id.channel),
+  answersIn: t.opt(t.id("thr")), // the chat a one-time alarm was set in; only in the owner's own list
   enabled: t.bool(),
   ownerId: id.user,
   lastRunAt: t.opt(t.ts()),
@@ -501,12 +502,14 @@ export default defineManifest({
       offline: "patch",
       errors: ["validation.bad_input"],
     }),
-    // ---- the Chief of Staff nightly look: a person in their Personal Space, for themselves only
+    // ---- the Chief of Staff daily look: a person, for themselves only, switched on in each Space by itself
     read("agents.look.get", "Whether the daily look is on, and its latest ideas. The person only", {
       level: "member",
       in: {},
       out: {
         available: t.bool(),
+        // a company Space: its own tasks and meetings only, no AI and no search, and the card says so
+        work: t.opt(t.bool()),
         on: t.bool(),
         hidden: t.opt(t.bool()),
         ideas: t.arr(t.obj({ ideaId: t.str(), text: t.str(), why: t.str(), url: t.opt(t.str()), mark: t.opt(t.str()) })),

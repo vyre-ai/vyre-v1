@@ -54,7 +54,7 @@ const itemMeta = t.obj({
   onlyFor: t.opt(t.str()),
   rotateEveryDays: t.opt(t.int({ minimum: 1 })),
   lastRotatedAt: t.opt(t.ts()),
-  lastUsedAt: t.opt(t.ts()),
+  lastUsedAt: t.opt(t.nullable(t.ts())), // left out: the caller may not know; null: never used
   yourLevel: level,
   label: t.int({ minimum: 0, maximum: 3 }),
   createdAt: t.ts(),

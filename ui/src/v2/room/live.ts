@@ -183,7 +183,10 @@ export function messagesOf(r: Row): Message[] {
       const ways = next.filter((n) => OWN_WAY.test(str(n["key"])) && str(n["label"]) !== "").map((n) => ({ key: str(n["key"]), label: str(n["label"]), turn: turnId, ...(str(n["key"]) === "turn_on_wsl" ? { steps: TURN_ON_WSL_TEXT } : {}) }));
       // Install runs the reply again by itself, so it stands in for Try again
       const installs = ways.some((w) => w.key.startsWith("install:"));
-      out.push({ k: "fail", ...(ways.length ? { ways } : {}), ...base, by: r.author.id, text: str(d["message"]) || "That reply did not finish.", ...(str(d["cause"]) ? { why: str(d["cause"]) } : {}), ...(go ? { go } : ai ? { ai: true as const } : {}), ...(!installs && (go || ai || d["retryable"] === true) && turnId ? { turn: turnId } : {}) });
+      const buttons = !!go || ai || ways.length > 0 || (d["retryable"] === true && !!turnId);
+      const why = str(d["cause"]);
+      const step = buttons || !str(d["step"]) || (str(d["message"]) + " " + why).toLowerCase().includes(str(d["step"]).toLowerCase()) ? "" : str(d["step"]);
+      out.push({ k: "fail", ...(step ? { step } : {}), ...(ways.length ? { ways } : {}), ...base, by: r.author.id, text: str(d["message"]) || "That reply did not finish.", ...(str(d["cause"]) ? { why: str(d["cause"]) } : {}), ...(go ? { go } : ai ? { ai: true as const } : {}), ...(!installs && (go || ai || d["retryable"] === true) && turnId ? { turn: turnId } : {}) });
     }
   }
   return out;
@@ -451,6 +454,17 @@ const team: LiveMap = {
   out: (raw) => (raw as CapMap["projects.members.list"]["out"]).members.filter((m) => m.kind === "agent").map((m) => m.principal),
 };
 
+const goalCount: LiveMap = {
+  cap: "goals.count",
+  input: (i) => ({ projectId: str(obj(i)["projectId"]) }),
+  out: (raw) => (raw as { count?: number }).count ?? null,
+};
+/** The goals of a project the reader may open, as far as whether each is over. */
+const goalStates: LiveMap = {
+  cap: "goals.list",
+  input: (i) => ({ scope: "project", projectId: str(obj(i)["projectId"]) }),
+  out: (raw) => (raw as { goals?: { status: string }[] }).goals?.map((g) => ({ status: g.status })) ?? null,
+};
 const fileCount: LiveMap = {
   cap: "files.list",
   input: (i) => ({ folder: str(obj(i)["folderId"]), limit: 1 }),
@@ -580,7 +594,7 @@ const aside: LiveMap = {
 };
 
 export const maps: LiveMaps = {
-  get: { ...chatMenuMaps.get, ...absentMaps.get, ...messageMaps.get, ...signinMaps.get, "room.pause": pause, "room.brain": brain, "room.wrote": wrote, "room.answering": answering, "room.ai.models": aiModels, "room.ai.used": aiUsed, "room.full": full, "room.brief": brief, "room.level": level, "room.row": own, "room.agent": { cap: "agents.get", input: (i) => ({ agentId: str(obj(i)["id"]) }), out: (a) => (a as CapMap["agents.get"]["out"]).agent }, "room.role": { cap: "spaces.switcher", input: () => ({}), out: (a) => (a as CapMap["spaces.switcher"]["out"]).role }, "room.assistant": { cap: "agents.list", input: () => ({ section: "personal", limit: 100 }), out: assistantOf }, "room.talk": talk, "room.skills": skillsMap, "room.speaks": speaks, "room.goal": goal, "room.record": record, "room.files_open": filesOpen, "room.channel": channel, "room.team": team, "room.old_chats": { cap: "sessions.list", input: (i) => ({ projectId: str(obj(i)["projectId"]), limit: 100 }), out: (a, i, _also, call) => oldChats(a, call, { projectId: str(obj(i)["projectId"]) }) }, "room.filecount": fileCount, "room.project.threads": projectThreads, "room.agent.threads": agentThreads, "room.threads": threads, "room.thread": thread, "room.older": older, "room.old_full": oldFull, "room.live": live, "room.waits": waits, "room.crew": crew, "room.work": work, "room.running": running, "room.aside": aside, "room.hold": hold, "room.install.plan": installPlan, "room.command.where": commandWhere, "room.command.tail": commandTail, "room.need.key": needKey, "room.need.connect": needConnect, "room.connect.told": connectTold, "room.need.access": needAccess, "room.voice": voice, "room.hold.text": holdText, "room.hold.key": holdKey, "room.hold.bind": holdBind },
+  get: { ...chatMenuMaps.get, ...absentMaps.get, ...messageMaps.get, ...signinMaps.get, "room.pause": pause, "room.brain": brain, "room.wrote": wrote, "room.answering": answering, "room.ai.models": aiModels, "room.ai.used": aiUsed, "room.full": full, "room.brief": brief, "room.level": level, "room.row": own, "room.agent": { cap: "agents.get", input: (i) => ({ agentId: str(obj(i)["id"]) }), out: (a) => (a as CapMap["agents.get"]["out"]).agent }, "room.role": { cap: "spaces.switcher", input: () => ({}), out: (a) => (a as CapMap["spaces.switcher"]["out"]).role }, "room.assistant": { cap: "agents.list", input: () => ({ section: "personal", limit: 100 }), out: assistantOf }, "room.talk": talk, "room.skills": skillsMap, "room.speaks": speaks, "room.goal": goal, "room.record": record, "room.files_open": filesOpen, "room.channel": channel, "room.team": team, "room.old_chats": { cap: "sessions.list", input: (i) => ({ projectId: str(obj(i)["projectId"]), limit: 100 }), out: (a, i, _also, call) => oldChats(a, call, { projectId: str(obj(i)["projectId"]) }) }, "room.filecount": fileCount, "room.goalcount": goalCount, "room.goalstates": goalStates, "room.project.threads": projectThreads, "room.agent.threads": agentThreads, "room.threads": threads, "room.thread": thread, "room.older": older, "room.old_full": oldFull, "room.live": live, "room.waits": waits, "room.crew": crew, "room.work": work, "room.running": running, "room.aside": aside, "room.hold": hold, "room.install.plan": installPlan, "room.command.where": commandWhere, "room.command.tail": commandTail, "room.need.key": needKey, "room.need.connect": needConnect, "room.connect.told": connectTold, "room.need.access": needAccess, "room.voice": voice, "room.hold.text": holdText, "room.hold.key": holdKey, "room.hold.bind": holdBind },
   act: {
     ...chatMenuMaps.act,
     ...absentMaps.act,

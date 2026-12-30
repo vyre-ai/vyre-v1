@@ -138,6 +138,7 @@ export function withGateNesting(inner: GateHook): GateHook {
     ...(inner.givesAccess ? { givesAccess: (cap, input, seed) => inner.givesAccess!(cap, input, seed) } : {}),
     ...(inner.said ? { said: (cap, input, seed) => inner.said!(cap, input, seed) } : {}),
     ...(inner.yesStands ? { yesStands: (cap, input, seed) => inner.yesStands!(cap, input, seed) } : {}),
+    ...(inner.matter ? { matter: inner.matter } : {}),
     ...(inner.cardOf ? { cardOf: (cap, input, seed) => inner.cardOf!(cap, input, seed) } : {}),
     ...(inner.othersDecide ? { othersDecide: (act, agent, person) => inner.othersDecide!(act, agent, person) } : {}),
     ...(inner.whenApplied

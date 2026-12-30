@@ -1,5 +1,9 @@
 // The goal surface over the product's capabilities. What fits today: a goal's finish line and number (goals.get), its tasks as the Plan's pieces, who is asked (waiting), money spent, the activity.
 // What does not exist yet is listed in GAPS.md, and each such field is left empty here (never the sample), so a real goal never shows invented words.
+import { offersGoal, OVER } from "./offer.ts";
+import type { CapMap } from "../../../../generated/types.ts";
+import { goalInput } from "./new-goal.ts";
+import { assistantOf } from "../shell/assistant.ts";
 import { allowsWords } from "../../../../lib/goal-allows.ts";
 import { pauseOf } from "../pause.ts";
 import { knowsName, learnNames, whoName } from "../../../../lib/who.ts";
@@ -284,15 +288,17 @@ async function moneyOf(call: Call | undefined, g: GoalsGet): Promise<SpendAnswer
   }
 }
 
-/** A project's name and its goal: one that runs before one that is over, the latest first (the server's order). Only the goals this person may open come back, so an empty list alone does not say there is none. */
+/** A project's name and its goal: the one that runs. When all are over, who may change the project gets "ended" and may add another; anyone else gets the latest. Only the goals this person may open come back, so an empty list alone does not say there is none. */
 async function goalOfProject(a: unknown, projectId: string, call: Call | undefined): Promise<OfProject> {
   const name = (a as { project?: { title?: string } } | null)?.project?.title ?? "";
   if (!call) return { name, none: "unknown" };
-  const { goals } = (await call("goals.list", { scope: "project", projectId })) as { goals: { id: string; status: string }[] };
-  const goal = goals.find((g) => ENDED[g.status] === undefined) ?? goals[0];
-  if (goal) return { name, goal: goal.id };
+  const { goals } = (await call("goals.list", { scope: "project", projectId })) as { goals: { id: string; status: string; title?: string }[] };
+  const running = goals.find((g) => !OVER.has(g.status));
+  if (running) return { name, goal: running.id };
   // only who runs the project is told how many there are; for anyone else the server refuses, and the page does not claim to know
   const all = await call("goals.count", { projectId }).then((c) => (c as { count: number }).count, () => null);
+  const last = goals[0];
+  if (last) return offersGoal(all, goals) ? { name, none: "ended", last: { id: last.id, title: last.title ?? "" } } : { name, goal: last.id };
   return { name, none: all === null ? "unknown" : all > 0 ? "hidden" : "yes" };
 }
 
@@ -352,6 +358,17 @@ export function createMaps(own?: Call): LiveMaps {
         },
       },
       "goal.number": act("goals.number.set", (i) => ({ goalId: i.id, value: i.value })),
+      // a person adds the project's goal: the same input as the app's own New goal, led by the project's lead agent, else the Chief of Staff
+      "goal.add": {
+        cap: "goals.create",
+        input: async (i, call = own) => {
+          const { projectId, title, days, now } = i as { projectId: string; title: string; days: number; now: number };
+          const { leadAgentId } = (await call?.("projects.teammates.list", { projectId })) as CapMap["projects.teammates.list"]["out"];
+          const lead = leadAgentId ?? assistantOf(await call?.("agents.list", { section: "personal", limit: 100 }))?.agentId ?? "";
+          return { ...goalInput({ title, outcome: "", leadAgentId: lead, days }, now), projectId };
+        },
+        out: () => ({ ok: true }),
+      },
       "goal.pause": act("goals.pause", (i) => ({ goalId: i.id })),
       "goal.resume": act("goals.resume", (i) => ({ goalId: i.id })),
       "goal.go": act("goals.confirm", (i) => ({ goalId: i.id })),

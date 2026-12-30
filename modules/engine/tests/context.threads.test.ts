@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { createContextBuilder } from "../context.ts";
 
 const person = { kind: "person", id: "usr_maya" };
-type Note = { threadId: string; title: string; line: string; lineKind: string; parentMessageId?: string };
+type Note = { threadId: string; title: string; line: string; lineKind: string; parentMessageId?: string; said?: string; closedAt?: number };
 
 async function context(thread: Record<string, unknown>, beside: Note[], said: Record<string, Array<{ kind: string; author: { id: string }; body: string }>> = {}, summaries: Record<string, string> = {}) {
   const asked: Array<{ cap: string; as: string }> = [];
@@ -16,7 +16,8 @@ async function context(thread: Record<string, unknown>, beside: Note[], said: Re
     if (cap === "access.principals.list") return { principals: [{ id: "usr_maya", kind: "person", name: "Maya Chen" }] };
     if (cap === "threads.list_with_state") {
       asked.push({ cap, as: JSON.stringify(as) });
-      return { threads: q.parentThreadId === "thr_main" && q.state === "open" ? beside : [], total: beside.length };
+      const rows = q.parentThreadId !== "thr_main" ? [] : beside.filter((t) => (t.lineKind === "done") === (q.state === "done"));
+      return { threads: rows, total: rows.length };
     }
     if (cap === "chat.message.get" && q.threadId === "thr_main") {
       const body = ({ msg_a: "Draft the lease", msg_b: "Book my flights" } as Record<string, string>)[(i as { messageId: string }).messageId];
@@ -67,6 +68,16 @@ test("nothing said in a thread is handed to the main chat: not its title, messag
   assert.ok(!c.asked.some((a) => a.cap !== "threads.list_with_state"), "no thread is opened for the note");
 });
 
+test("the one line the chat module let through is told: last said for an open thread, what came out for a finished one", async () => {
+  const c = await context({}, [
+    { threadId: "thr_a", title: "Lease draft", parentMessageId: "msg_a", line: "Vyre replied today", lineKind: "quiet", said: "Start on 1 March." },
+    { threadId: "thr_c", title: "Lamps", line: "Done today", lineKind: "done", said: "Blue lamp chosen", closedAt: 1 },
+  ]);
+  assert.match(c.loose, /On "Draft the lease" \(thr_a\): Vyre replied today\. Last said there: "Start on 1 March\."/);
+  assert.match(c.loose, /Finished lately:\n- A thread \(thr_c\): Done today\. Came out: "Blue lamp chosen"/);
+  assert.doesNotMatch(c.kept, /March|Blue lamp/);
+});
+
 test("only the first eight are written out, and the rest are counted", async () => {
   const many = Array.from({ length: 11 }, (_, n) => ({ threadId: `thr_${n}`, title: `Job ${n}`, line: "Vyre is working", lineKind: "running" }));
   const c = await context({}, many);
@@ -97,4 +108,10 @@ test("in a person's own chat with it, an agent is told to give a long job its ow
   assert.match((await context({}, [])).kept, /longer job .* becomes a thread beside this chat/);
   const shared = await context({ members: [person, { kind: "person", id: "usr_leo" }] }, []);
   assert.doesNotMatch(shared.kept + shared.loose, /beside this chat/);
+});
+
+test("a thread that stands under another chat is not looked up in this one", async () => {
+  const c = await context({}, [{ threadId: "thr_far", title: "Far", line: "Vyre is working", lineKind: "running", parentMessageId: "msg_a", parentThreadId: "thr_other" } as Note]);
+  assert.match(c.loose, /thr_far/);
+  assert.doesNotMatch(c.loose, /Draft the lease/);
 });

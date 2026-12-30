@@ -621,6 +621,15 @@ export default defineManifest({
         idem: "natural",
       },
     ),
+    read(
+      "threads.answers_at",
+      "Where an alarm set in this chat would answer now: the chat by name and whether others read it, or that it goes to a new chat. A chat the answer can not go to is not named",
+      {
+        in: { threadId: id.thread, agentId: id.agent },
+        out: { newChat: t.bool(), threadId: t.opt(id.thread), name: t.opt(t.str({ examples: ["Weekend cooking"] })), shared: t.opt(t.bool()) },
+        label: "filter",
+      },
+    ),
     read("threads.list", "List threads by kind, folder, scope or record; or the threads I am in, newest reply first", {
       in: {
         kind: t.opt(t.arr(threadKind)),
@@ -659,6 +668,7 @@ export default defineManifest({
           agentId: t.opt(id.agent), // the threads of the caller's own chat with this agent; a person only, without projectId or parentThreadId
           state: t.opt(t.enm("open", "done", "all")),
           withLine: t.opt(t.bool({ description: "false leaves the line out, which is cheaper" })),
+          withSaid: t.opt(t.bool({ description: "System: with parentThreadId, a line of each thread's own words where that is safe. Answered to the server's engine only" })),
           tzOffsetMin: t.opt(t.int({ minimum: -840, maximum: 840, description: "Minutes east of UTC where the asker is" })),
           ...pageIn,
         },

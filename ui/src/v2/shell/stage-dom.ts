@@ -1,7 +1,7 @@
 // Drawing the windows: each window's element and surface are made once and reused; a draw changes only the head, the classes and the order.
 // A window's body is another surface, mounted by name through ctx.mountSurface; when that name is not registered yet it shows its name, quietly.
 import type { App, Live } from "./app.ts";
-import { boxWords, followWords, giveBack, tellOwnBox } from "./box.ts";
+import { boxWords, followWords, giveBack, showBox, tellOwnBox } from "./box.ts";
 import { addHtml, setHtml, swapHtml } from "./dom.ts";
 import { allPanes, backToFiles, roomPane } from "./stage.ts";
 import { hostSides, sideEl } from "./activity.ts";
@@ -324,7 +324,7 @@ export function installStage(app: App): void {
     for (const a of arts) fitTabs(a.querySelector(".sg-ph") as HTMLElement);
     hostSides(app);
     /* the floating composer is for the wall and for a window with no conversation beside it; a conversation has its own inside its window */
-    dock.hidden = !!roomPane(st) && !st.wallOver;
+    showBox(app);
     tellOwnBox(app);
     boxWords(app);
     /* coming back to Home: what a window did meanwhile (a file asked about) is on it */

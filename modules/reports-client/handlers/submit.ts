@@ -12,6 +12,8 @@
 import type { Ctx } from "../../../packages/contracts/src/ctx.ts";
 import { ERROR_CODES, VyreErr, NEXT_LABEL } from "../../../packages/contracts/src/errors.ts";
 import type { ErrorCode, VyreError } from "../../../packages/contracts/src/types.ts";
+import { codeOnly, contextOnly } from "../../../lib/report-words.ts";
+import { fileTask, inFeedbackProject, kept } from "./feedback.ts";
 
 /** The part of the host Ctx the reports handlers use. The full Ctx satisfies it. */
 export type ReportsCtx = Pick<
@@ -56,7 +58,11 @@ export interface ReportSources {
   sensitiveValues(ctx: ReportsCtx, context: ReportContext): Promise<string[]>;
   /** The reporter's name for the task title. */
   reporterName?(ctx: ReportsCtx): Promise<string>;
+  /** The few calls that file feedback where only the admins look: a member's report lands in a project that member cannot open, so the server makes these itself. Absent: the caller's own calls. */
+  keep?(cap: KeptCap, input: Record<string, unknown>): Promise<unknown>;
 }
+
+export type KeptCap = "projects.create" | "access.audience_set" | "tasks.create" | "tasks.get" | "tasks.update";
 
 export interface ReportsService {
   /** POST the redacted bundle to reports.vyre.run, signed with the host's Ed25519 key. Throws an error with code "rate_limit" when the service says to slow down. */
@@ -101,7 +107,7 @@ export function failWith(traceId: string, code: ErrorCode, message?: string, det
 
 export type Row = Record<string, unknown>;
 export const asRow = (v: unknown): Row | null => (v && typeof v === "object" && !Array.isArray(v) ? (v as Row) : null);
-const str = (v: unknown): string | undefined => (typeof v === "string" && v.length > 0 ? v : undefined);
+export const str = (v: unknown): string | undefined => (typeof v === "string" && v.length > 0 ? v : undefined);
 const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 
 export function mint(prefix: string): string {
@@ -199,14 +205,20 @@ const TRACE = /^[0-9a-f]{32}$/;
  */
 export function redactBundle(input: Bundle, values: readonly string[]): { bundle: Bundle; redactions: number } {
   const s = scrubber(values);
-  const context: ReportContext = { place: s.scrub(input.context.place) };
-  if (input.context.itemId !== undefined) context.itemId = s.scrub(input.context.itemId);
-  if (input.context.hash !== undefined) context.hash = s.scrub(input.context.hash);
+  const context: ReportContext = contextOnly({ place: s.scrub(input.context.place) });
+  if (input.context.itemId !== undefined) {
+    const id = contextOnly({ place: context.place, itemId: s.scrub(input.context.itemId) }).itemId;
+    if (id !== undefined) context.itemId = id;
+  }
+  if (input.context.hash !== undefined) {
+    const hash = contextOnly({ place: context.place, hash: s.scrub(input.context.hash) }).hash;
+    if (hash !== undefined) context.hash = hash;
+  }
   const bundle: Bundle = {
     context,
     traceIds: input.traceIds.filter((t) => TRACE.test(t)).slice(0, MAX_TRACES),
     events: input.events.map((e) => ({
-      type: s.scrub(e.type),
+      type: codeOnly(s.scrub(e.type), "event"),
       at: e.at,
       ...(e.traceId !== undefined && TRACE.test(e.traceId) ? { traceId: e.traceId } : {}),
     })),
@@ -218,8 +230,8 @@ export function redactBundle(input: Bundle, values: readonly string[]): { bundle
   };
   if (input.errors !== undefined) {
     bundle.errors = input.errors.slice(0, MAX_ERRORS).map((e) => ({
-      code: s.scrub(e.code),
-      message: s.scrub(e.message),
+      code: codeOnly(s.scrub(e.code), "error"),
+      message: "", // a sentence can name a file or a person: only the code is kept
       at: e.at,
       ...(e.traceId !== undefined && TRACE.test(e.traceId) ? { traceId: e.traceId } : {}),
     }));
@@ -347,8 +359,8 @@ export function findReport(ctx: ReportsCtx, reportId: string): ReportRow | null 
 const reporterOf = (ctx: ReportsCtx): string =>
   ctx.principal.kind === "agent" && ctx.actingFor?.startsWith("usr_") ? ctx.actingFor : ctx.principal.id;
 
-const isAdmin = (ctx: ReportsCtx): boolean =>
-  ctx.authorize({ perm: "policy.manage", level: "view" }, { type: "space", id: null }).effect === "allow";
+export const isAdmin = (ctx: ReportsCtx): boolean =>
+  ctx.authorize({ perm: "policy.manage", level: "view" }, { type: "space", id: ctx.space }).effect === "allow";
 
 /** The Space's policy alone, what an admin sets and reads back. */
 async function spacePolicy(ctx: ReportsCtx): Promise<Policy> {
@@ -391,7 +403,16 @@ export async function preview(ctx: ReportsCtx, input: { context: ReportContext; 
   return { bundle, redactions };
 }
 
-export async function submit(ctx: ReportsCtx, input: { bundle: unknown }) {
+const summaryOf = (b: Bundle, state: string): string =>
+  [b.note ? `"${b.note}"` : "No note.", `Where: ${b.context.place}.`, state].join(" ");
+/** All a task open to the whole Space may say: the words stay in the report. */
+const bareSummary = (reportId: string, state: string): string =>
+  [`Report ${reportId}. What was written is in the report.`, state].join(" ");
+const SENT = "It was sent to the Vyre team.";
+const NOT_SENT_YET = "It has not been sent to the Vyre team.";
+const KEPT_HERE = "It is kept in this Space and is not sent to the Vyre team.";
+
+export async function submit(ctx: ReportsCtx, input: { bundle: unknown; keepHere?: boolean }) {
   const d = need(ctx);
   const sent = toBundle(input.bundle);
   if (!sent)
@@ -402,31 +423,17 @@ export async function submit(ctx: ReportsCtx, input: { bundle: unknown }) {
   const { bundle, redactions } = redactBundle(sent, values);
   const reportId = mint("rpt");
   const name = (await d.sources.reporterName?.(ctx).catch(() => undefined)) ?? ctx.principal.id;
-  const title = `Problem report from ${name}`;
+  const title = `Feedback from ${name}`;
 
-  // the Review task the admins find in Needs you
+  // the Review task the admins find in Needs you. It says what happened: a send below changes it (send_to_vyre)
   const policy = await readPolicy(ctx);
-  const summary = [
-    bundle.note ? `"${bundle.note}"` : "No note.",
-    `Where: ${bundle.context.place}.`,
-    policy === "ask"
-      ? "Send it to the Vyre team? Open the report and choose Send."
-      : policy === "off"
-        ? "It stays in this Space."
-        : "It was sent to the Vyre team.",
-  ].join(" ");
-  const made = asRow(
-    await ctx.call("tasks.create" as never, {
-      idempotencyKey: `reports.submit:${reportId}:review-task`,
-      kind: "review",
-      title,
-      summary,
-      why: "A person reported a problem.",
-      assigned: { kind: "role", id: "admin" },
-      source: { kind: "manual", id: reportId },
-    }),
+  const summary = summaryOf(bundle, policy === "off" ? KEPT_HERE : NOT_SENT_YET);
+  const taskId = await fileTask(
+    ctx,
+    { title, summary, why: "A person sent feedback.", source: { kind: "manual", id: reportId } },
+    `reports.submit:${reportId}:review-task`,
+    { title: "Feedback came in", summary: bareSummary(reportId, policy === "off" ? KEPT_HERE : NOT_SENT_YET) },
   );
-  const taskId = str(asRow(made?.["task"])?.["id"]);
   if (!taskId)
     return failWith(ctx.trace.traceId, "internal.unexpected", "The review task for the report could not be made.");
 
@@ -447,13 +454,13 @@ export async function submit(ctx: ReportsCtx, input: { bundle: unknown }) {
   );
   ctx.emit("report.submitted" as never, `entity/${reportId}`, {
     reportId,
-    by: ctx.principal.id,
+    by: reporterOf(ctx),
     traceIds: bundle.traceIds,
   });
 
   // On posts now, through the capability so it is its own audited call; Ask and Off keep the report here. A failed post does not lose the report.
   let sentToVyre = false;
-  if (policy === "on") {
+  if (policy === "on" && input.keepHere !== true) {
     try {
       const out = asRow(
         await ctx.call("reports.send_to_vyre" as never, {
@@ -463,7 +470,7 @@ export async function submit(ctx: ReportsCtx, input: { bundle: unknown }) {
       );
       sentToVyre = out?.["stored"] === true;
     } catch {
-      /* the report and its task exist; an admin can send it from the report page */
+      /* the report and its task exist and stay here; send_to_vyre can send it again */
     }
   }
   return { reportId, taskId, sentToVyre };
@@ -472,6 +479,9 @@ export async function submit(ctx: ReportsCtx, input: { bundle: unknown }) {
 export async function send_to_vyre(ctx: ReportsCtx, input: { reportId: string }) {
   const d = need(ctx);
   const report = findReport(ctx, input.reportId);
+  // only the writer or an admin sends it out; to anyone else it does not exist, so an id seen on a task is not enough
+  if (!isAdmin(ctx) && report?.reporter !== reporterOf(ctx))
+    return failWith(ctx.trace.traceId, "permission.not_found", "Not found or not visible.", { reportId: input.reportId });
   if (!report)
     return failWith(ctx.trace.traceId, "validation.not_found", "There is no report with that id.", {
       reportId: input.reportId,
@@ -505,6 +515,8 @@ export async function send_to_vyre(ctx: ReportsCtx, input: { reportId: string })
       "The Vyre team's report service could not be reached. The report is kept and can be sent again.",
     );
   }
+  if (!out.stored)
+    return failWith(ctx.trace.traceId, "provider.unavailable", "The Vyre team's report service did not keep the report. It is kept here and can be sent again.");
   ctx.db.run(
     "UPDATE reports_client_report SET status = ?, sent_at = ?, issue_number = ? WHERE report_id = ?",
     "sent",
@@ -516,6 +528,20 @@ export async function send_to_vyre(ctx: ReportsCtx, input: { reportId: string })
     reportId: report.reportId,
     ...(out.issueNumber !== undefined ? { issueNumber: out.issueNumber } : {}),
   });
+  if (report.taskId !== undefined) {
+    try {
+      // the words go only onto a task inside the closed project
+      const task = asRow(asRow(await kept(ctx, "tasks.get", { taskId: report.taskId }))?.["task"]);
+      await kept(ctx, "tasks.update", {
+        taskId: report.taskId,
+        summary: inFeedbackProject(ctx, task?.["recordId"]) ? summaryOf(report.bundle, SENT) : bareSummary(report.reportId, SENT),
+        idempotencyKey: `reports.sent:${report.reportId}`,
+      });
+    } catch {
+      /* it went; the report page says so even when the task cannot be changed */
+      return { ...(out.issueNumber !== undefined ? { issueNumber: out.issueNumber } : {}), stored: out.stored };
+    }
+  }
   return { ...(out.issueNumber !== undefined ? { issueNumber: out.issueNumber } : {}), stored: out.stored };
 }
 

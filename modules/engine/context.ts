@@ -1,6 +1,7 @@
 // The turn context builder (CHAT-DESIGN "The turn"): before each turn it asks the capabilities that know, as the person who is asking, and puts the answers in one ordered context
 // (agent/src/turn-engine/context.ts). Every read runs as the asker, so a thing the asker may not see never reaches the agent through here. Every read is also optional: a capability that is
 // slow, off or refuses leaves its section out and the turn goes on. Nothing in the context is a secret value; the Vault appears by item name only.
+import { projectGoalLine } from "./project-goal.ts";
 import { AUTOMATION } from "./filled-by.ts";
 import { meantToDo } from "../../agent/src/tools/old-names.ts";
 import { frameCode, labelFrame, nameTag } from "../../lib/helper-result.ts";
@@ -1233,6 +1234,12 @@ function turnBuilder(d: ContextDeps, cache: ReadCache, chat: string, lookUp: Cal
             : `This task is part of a goal. Work toward its finish line; the lead agent plans it. Load the ${GOAL_SKILL} skill if you have not.\n${cutTo(text, 3_000)}`,
         );
     }
+    // a chat of a project that is not about one goal or task is still told what the project is after
+    const goalProject = ownProject ?? over?.id;
+    if (!theGoal && !taskId && goalProject && !(await shut("project", goalProject))) {
+      const line = await projectGoalLine(read, goalProject, asker);
+      if (line) add("goal", false, [{ type: "project", id: goalProject }], line);
+    }
     if (str(digest?.["text"]))
       add("digest", false, "unknown", `Tasks in hand (tasks_get has the detail):\n${str(digest?.["text"])}`, true);
 
@@ -1251,8 +1258,10 @@ function turnBuilder(d: ContextDeps, cache: ReadCache, chat: string, lookUp: Cal
     const inRoom = roomId !== input.threadId;
     if (back === undefined) add("parent", false, [{ type: "thread", id: str(th?.["parentThreadId"]) ?? null }], await parentOf(th, asker, inRoom));
     if (back === undefined && isOwnChat(th, asker)) {
-      const note = await threadsNote((cap, i, as) => read(cap, i, as, lookUp), read, input.threadId, asker);
-      if (note) add("threads", false, [{ type: "thread", id: input.threadId }], note);
+      const only = arr(th?.["agents"]);
+      const note = await threadsNote((cap, i, as) => read(cap, i, as, lookUp), read, input.threadId, asker, only.length === 1 ? String(only[0]!["agentId"]) : undefined);
+      // every line quoted in it comes from a thread where nothing closed was read (chat/handlers/thread-said.ts), so being told does not close this chat
+      if (note) add("threads", false, [], note);
     }
 
     // a room (a group chat, a project chat, a channel): the roster, a digest of what came before, and the recent messages with names and times, from the database and with no tool call

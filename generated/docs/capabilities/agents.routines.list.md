@@ -42,6 +42,7 @@ type Out = {
       at?: number;
       prompt: string;
       channelId?: string;
+      answersIn?: string;
       enabled: boolean;
       ownerId: string;
       lastRunAt?: number;
@@ -86,6 +87,7 @@ type Out = {
     "routines": [
       {
         "agentId": "agt_a1b2c3",
+        "answersIn": "thr_a1b2c3",
         "at": 1760000000000,
         "channelId": "chn_a1b2c3",
         "cron": "0 9 * * 1-5",

@@ -473,7 +473,7 @@ export function msgView(s: RoomState, m: Message, lastMineId: string | null, cho
       // the try that is on its way: asked for here, or (after a reload) the agent is at work again under its newest failure
       if ((m.turn && s.retried?.includes(m.turn)) || (m.ways?.[0] && s.retried?.includes(m.ways[0].turn)) || (m.turn && m.by !== undefined && rowsOf(s.view?.live ?? s.live).some((r) => r.by === m.by) && s.view?.messages.at(-1)?.id === m.id))
         return h("div", { cls: "failc", attrs: { role: "status" } }, h("span", { cls: "ft" }, "Trying again"));
-      return h("div", { cls: "failc", attrs: { role: "alert" } }, h("span", { cls: "ft" }, m.text, m.why ? h("span", { cls: "fw" }, " " + m.why) : null), m.go ? h("button", { cls: "undo", act: "ai", data: { at: m.go.at, go: m.go.key }, attrs: { type: "button" } }, m.go.label) : m.ai ? h("button", { cls: "undo", act: "ai", attrs: { type: "button" } }, "AI accounts") : null, ...(m.ways ?? []).map((w) => h("button", { cls: "undo", act: "way", data: { key: w.key, turn: w.turn, ...(w.steps ? { steps: w.steps } : {}) }, attrs: { type: "button" } }, w.label)), m.turn ? h("button", { cls: "undo", act: "retry", data: { turn: m.turn }, attrs: { type: "button" } }, "Try again") : null, m.fix === s.me ? h("button", { cls: "undo", act: "license", attrs: { type: "button" } }, "Enter the code") : null, m.ask && m.ask !== s.me ? h("button", { cls: "undo", act: "askowner", data: { person: m.ask }, attrs: { type: "button" } }, "Ask " + ((m.askName ?? "").split(" ")[0] || "the owner")) : null);
+      return h("div", { cls: "failc", attrs: { role: "alert" } }, h("span", { cls: "ft" }, m.text, m.why ? h("span", { cls: "fw" }, " " + m.why) : null, m.step ? h("span", { cls: "fw" }, " " + m.step + ".") : null), m.go ? h("button", { cls: "undo", act: "ai", data: { at: m.go.at, go: m.go.key }, attrs: { type: "button" } }, m.go.label) : m.ai ? h("button", { cls: "undo", act: "ai", attrs: { type: "button" } }, "AI accounts") : null, ...(m.ways ?? []).map((w) => h("button", { cls: "undo", act: "way", data: { key: w.key, turn: w.turn, ...(w.steps ? { steps: w.steps } : {}) }, attrs: { type: "button" } }, w.label)), m.turn ? h("button", { cls: "undo", act: "retry", data: { turn: m.turn }, attrs: { type: "button" } }, "Try again") : null, m.fix === s.me ? h("button", { cls: "undo", act: "license", attrs: { type: "button" } }, "Enter the code") : null, m.ask && m.ask !== s.me ? h("button", { cls: "undo", act: "askowner", data: { person: m.ask }, attrs: { type: "button" } }, "Ask " + ((m.askName ?? "").split(" ")[0] || "the owner")) : null);
     case "line":
       if (m.live) return liveLine(s, m);
       if (m.again) return againLine(m.id, m.text, m.again);
@@ -507,7 +507,7 @@ function repliesView(s: RoomState, r: Replies, mine: boolean): VNode {
 
 export function listView(s: RoomState): VNode {
   const v = s.view;
-  if (!v) return h("div", { cls: "rm-conv" }, s.lost || s.gone ? h("p", { cls: "rm-empty", attrs: { role: "alert" } }, s.lost ?? "This chat is not here, or you may not see it.") : firstWords(s.first ?? []));
+  if (!v) return h("div", { cls: "rm-conv" }, s.lost || s.gone ? h("p", { cls: "rm-empty", attrs: { role: "alert" } }, s.lost ?? SHUT) : firstWords(s.first ?? []));
   const mine = v.messages.filter((m) => m.k === "m" && m.by === s.me);
   const lastMineId = mine[mine.length - 1]?.id ?? null;
   const waits = waitingForLead(s);
@@ -648,7 +648,7 @@ export function findView(s: RoomState): VNode | null {
 }
 
 export function roomView(s: RoomState): VNode {
-  return h("div", { cls: "rm" + (s.side ? " has-side" : "") + (sideOpen(s) && !s.hosted ? " has-work" : "") }, headView(s), findView(s), s.side ? sideView(s) : null, h("div", { cls: "rm-scroll", attrs: { id: "rm-scroll" } }, listView(s)), s.lost === SHUT ? null : composerView(s), s.hosted ? null : sidePanel(s));
+  return h("div", { cls: "rm" + (s.side ? " has-side" : "") + (sideOpen(s) && !s.hosted ? " has-work" : "") }, headView(s), findView(s), s.side ? sideView(s) : null, h("div", { cls: "rm-scroll", attrs: { id: "rm-scroll" } }, listView(s)), s.lost === SHUT || (s.gone && !s.view) ? null : composerView(s), s.hosted ? null : sidePanel(s));
 }
 
 export { COMPOSER_NAME_AT, rowOrder };

@@ -7,6 +7,7 @@ import { fromHome, homeSaid } from "../home-say.ts";
 import { opensAs } from "../md.ts";
 import type { SlashAction } from "../at-list.ts";
 import { createAside, sideQuestion } from "./aside.ts";
+import { feedbackWords, openReportProblem } from "../../States/report-event.ts";
 import { atWork, createQueued } from "./queued.ts";
 import { createSendNow } from "./send-now.ts";
 import type { PressMods } from "./send-now.ts";
@@ -699,6 +700,13 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
     if (state.guest && !guestMay("send", state.guest)) return;
     // while another chat is still opening, the box already holds that chat's words
     const here = v && box.on(v.thread.id) ? v : null;
+    const feedback = here && !state.guest ? feedbackWords(t) : null;
+    if (feedback !== null) {
+      state.draft = rest;
+      box.keep();
+      openReportProblem(feedback);
+      return repaint();
+    }
     if (here && !state.guest && t === "/btw") {
       state.notice = "Write your question after /btw.";
       return repaint();
@@ -935,6 +943,11 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
     }
     case "license":
       return void ctx.onOpen({ kind: "settings", view: "general" });
+    case "next-press":
+      state.notice = null;
+      repaint();
+      if (data["go"] === "report") return openReportProblem();
+      return void ctx.onOpen({ kind: "settings" });
     case "askowner": {
       const still = staying();
       const made = (await ctx.data.act("room.ask_person", { person: data["person"] })) as { thread: string };
@@ -1284,6 +1297,7 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
     const working = !!(state.view.live ?? state.live) || !!state.crew?.working;
     return [
       { name: "Side question", hint: "Ask beside the chat", insert: "/btw " },
+      { name: "Feedback", hint: "Tell us what to fix", insert: "/feedback " },
       ...(working ? [{ name: "Stop", hint: "Stop what is running", run: () => void room.act("stop") }] : [{ name: "Compact", hint: "Make room in this chat", run: () => void room.act("compact") }]),
       ...(state.project || state.mate ? [{ name: "New thread", hint: "Start another one", run: () => void room.act("thread-new") }] : []),
     ];
