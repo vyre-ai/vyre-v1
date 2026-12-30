@@ -1,4 +1,5 @@
 import { forumAsk } from "./forum-ask.ts";
+import { lentFolder } from "../../../lib/lent-folder.ts";
 import type { WiderPost } from "./forum-ask.ts";
 import { peekReads, readPlace, shutTo } from "../seams/answer-reads.ts";
 import { ownChat } from "../seams/own-chat.ts";
@@ -30,7 +31,7 @@ import { withPages } from "../gateway/words-land.ts";
 import { privateAutomationRows } from "./private-automations.ts";
 import { handOnLeftAutomations } from "./left-automations.ts";
 import { settleRegistration } from "../gateway/settle.ts";
-import { ownsSubject } from "./own-subject.ts";
+import { onlyMeRecord, ownsSubject } from "./own-subject.ts";
 import { automationOwnerOf, savedAutomation } from "./saved-automation.ts";
 import { goalHeld, goalOpeners, landsOn } from "./lands-on.ts";
 import { mayMean } from "../../../lib/person-handle.ts";
@@ -315,6 +316,7 @@ import { documentPin } from "../seams/document-pin.ts";
 import type { DocumentFetch } from "../seams/document-pin.ts";
 import { createConnectorsHost } from "../seams/connectors.ts";
 import { createProviderSignin } from "../seams/provider-signin.ts";
+import { claudeCliDep } from "../seams/claude-cli-wiring.ts";
 import type { SigninProvider } from "../seams/provider-signin.ts";
 import { localSigninsPresent, readLocalSignin } from "../seams/local-signin.ts";
 import { createSigninRefresh } from "../seams/signin-refresh.ts";
@@ -4117,6 +4119,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           kind: () => cfg.spaceKind ?? "team",
           caps: registryCaps as unknown as Array<{ name: string; teamOnly?: boolean }>,
           owns: (subject, person) => (db ? ownsSubject(db, subject, person) : false),
+          onlyMe: (recordId) => (db ? onlyMeRecord(db, recordId) : false),
         });
       // the Vyre license (LICENSING.md): the keeper, the door hook, the Settings drivers and the renewal tick
       const lic = createDaemonLicense({
@@ -4231,6 +4234,14 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
               message: "Access is being re-checked on this server. Try again in a moment.",
             });
           return authorize(access.snap, r);
+        },
+        // before the chat module has made its tables there is no lent folder, and a read that fails lends nothing
+        lentFolder: (threadId) => {
+          try {
+            return lentFolder({ all: (sql, ...args) => db!.all(sql, ...args) }, threadId);
+          } catch {
+            return undefined;
+          }
         },
         inSeat: (seat, id) => !staleFor(id) && inSeat(access.snap, seat, id),
         namedOn: (taskId, id) => !staleFor(id) && letInByName(access.snap.grantsOn(taskId) ?? [], id, now()),
@@ -8304,6 +8315,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
         configureVault: (d) => ({
           signin: createProviderSignin({
             fetch: d.fetch,
+            ...claudeCliDep(cfg.spaceKind),
             ...(cfg.spaceKind === "personal"
               ? { localSignin: (p: SigninProvider) => readLocalSignin(p), localPresent: () => localSigninsPresent() }
               : {}),

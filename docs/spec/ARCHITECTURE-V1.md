@@ -377,7 +377,7 @@ export interface VyreError {
   details?: Record<string, unknown>;   // never secret values
 }
 export interface NextStep {
-  kind: 'retry' | 'switch_model' | 'use_backup_key' | 'ask_access' | 'open_settings' | 'reconnect' | 'edit_input' | 'wait' | 'contact_admin' | 'report';
+  kind: 'retry' | 'switch_model' | 'use_backup_key' | 'ask_access' | 'open_settings' | 'reconnect' | 'edit_input' | 'wait' | 'contact_admin' | 'report' | 'try_another_way';
   label: string;
   action?: { cap: CapName; input: unknown };
 }

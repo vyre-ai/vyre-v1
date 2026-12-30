@@ -261,3 +261,79 @@ for (const second of [10, 30, 45, 59]) {
     assert.ok(out.runs >= 19, `${out.runs} Runs`);
   });
 }
+
+// A one-time alarm: a routine with a time and no schedule. It runs once, then it is off.
+const once = async (w: ReturnType<typeof world>, at: number) => {
+  const agentId = (await h["agents.create"]!(w.hn.ctx, { name: "Alarm", role: "Says hi.", idempotencyKey: "c1" }))
+    .agent.agentId;
+  return (await h["agents.routine.save"]!(w.hn.ctx, { agentId, title: "Call back", at, prompt: "Call back.", idempotencyKey: "a1" }))
+    .routine;
+};
+
+test("a one-time alarm runs once at its time and is then off, also after reconciles", async () => {
+  const w = world(false);
+  const r = await once(w, NOW + 40 * MINUTE);
+  assert.equal(r.at, NOW + 40 * MINUTE);
+  assert.equal(r.nextRunAt, NOW + 40 * MINUTE);
+  assert.equal(r.cron, undefined);
+  await w.reconcile(); // what a restart does: nothing changes before the time
+  w.advance(39 * MINUTE);
+  assert.equal((await w.pass()).started, 0, "not before its time");
+  w.advance(2 * MINUTE);
+  assert.equal((await w.pass()).started, 1);
+  await w.reconcile();
+  w.advance(24 * 60 * MINUTE);
+  assert.equal((await w.pass()).started, 0);
+  assert.equal(w.runCount(), 1);
+  const after = routineBy(w.hn.db, r.routineId)!;
+  assert.equal(after.enabled, false, "it is used up");
+  assert.equal(after.nextRunAt, undefined);
+});
+
+test("a one-time alarm whose start loses its answer is tried again and still makes one Run", async () => {
+  const w = world(true);
+  const r = await once(w, NOW + 10 * MINUTE);
+  w.advance(11 * MINUTE);
+  assert.equal((await w.pass()).failed, 1);
+  await w.reconcile();
+  w.advance(3 * MINUTE);
+  await w.pass();
+  assert.equal(w.runCount(), 1);
+  assert.equal(routineBy(w.hn.db, r.routineId)!.enabled, false);
+});
+
+test("a one-time alarm whose wake was lost before its time passed is made again and runs", async () => {
+  const w = world(false);
+  const r = await once(w, NOW + 10 * MINUTE);
+  w.hn.db.run("DELETE FROM agents_routine_wake WHERE routineId = ?", r.routineId);
+  w.sched.db.run("DELETE FROM scheduler_api_schedules WHERE owner_id = ?", r.routineId);
+  w.advance(30 * MINUTE);
+  await w.reconcile();
+  assert.equal((await w.pass()).started, 1);
+  assert.equal(w.runCount(), 1);
+});
+
+test("a one-time alarm is refused in the past, with a schedule beside it, or with neither", async () => {
+  const w = world(false);
+  await assert.rejects(once(w, NOW - MINUTE), /already passed/);
+  const agentId = (await h["agents.create"]!(w.hn.ctx, { name: "Two", role: "Says hi.", idempotencyKey: "c2" })).agent
+    .agentId;
+  const save = (more: object, key: string) =>
+    h["agents.routine.save"]!(w.hn.ctx, { agentId, title: "T", prompt: "p", idempotencyKey: key, ...more });
+  await assert.rejects(save({ at: NOW + MINUTE, cron: "0 9 * * *" }, "b1"), /one time or a schedule/);
+  await assert.rejects(save({}, "b2"));
+});
+
+test("a one-time alarm that was switched off can be switched on again only while its time is ahead", async () => {
+  const w = world(false);
+  const r = await once(w, NOW + 10 * MINUTE);
+  const again = (enabled: boolean) =>
+    h["agents.routine.save"]!(w.hn.ctx, { agentId: r.agentId, routineId: r.routineId, title: r.title, at: r.at, prompt: r.prompt, enabled });
+  await again(false);
+  await again(true);
+  await again(false);
+  w.advance(20 * MINUTE);
+  await again(false);
+  await assert.rejects(again(true), /already passed/);
+  assert.equal((await w.pass()).started, 0);
+});

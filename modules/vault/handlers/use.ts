@@ -125,10 +125,13 @@ export interface SigninPort {
         state: "done";
         fields: { key: string; value: string; secret: boolean }[];
         identity?: { id: string; label?: string };
+        ends?: number;
       }
     | { state: "failed"; message: string; again?: true }
   >;
   cancel(id: string): void;
+  /** Sign the person out of the sign-in the server itself holds for them, and remove its folder. */
+  signOut?(person: string): Promise<void>;
   /** Which sign-ins are on this computer: yes or no each, never a path or a name. */
   localPresent?(): { claudeCode: boolean; codex: boolean };
   grokMissing?(): boolean;

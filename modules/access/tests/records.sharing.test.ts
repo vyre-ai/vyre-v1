@@ -5,6 +5,7 @@ import { authorize } from "../../../kernel/src/authorize/index.ts";
 import { putPrincipal } from "../handlers/roles.ts";
 import { audienceSet, folderNarrow, recordMarks, share, sharesOf, unshare } from "../handlers/share.ts";
 import type { ShareCtx } from "../handlers/share.ts";
+import { personalMatrix } from "../../../host/src/invoke.ts";
 import { MemoryDb } from "../fixtures/db.ts";
 import { EVERYONE, storeOf } from "../projections.ts";
 
@@ -645,4 +646,28 @@ test("inherits on a folder shows the record only to a caller who may view that r
     "so the record is not named to her",
   );
   assert.equal((await sharesOf(r.ctx, { resource: folder })).inherits, "rec_one", "Ada sees it");
+});
+
+/** A person's press in a Personal Space: the door first, wired to what this store says is "Only me", then the handler. */
+const personalPress = (r: ReturnType<typeof rig>, press: ShareCtx) => async (input: Parameters<typeof audienceSet>[1]): Promise<void> => {
+  const door = personalMatrix({ kind: () => "personal", caps: [{ name: "access.audience_set", teamOnly: true }], onlyMe: (id) => r.store.resources.get(id)?.row?.["audience"] === "me" });
+  door.gate("access.audience_set", "t", { principal: { kind: "person", id: "usr_ada" }, input } as never);
+  await audienceSet(press, input);
+};
+test("a Personal Space folder inside a closed folder is not opened by tying it to an open record", async () => {
+  const { r, press, f } = folderRig(["fld_top", "fld_in"]);
+  r.store.resources.get("fld_in")!.parentId = "fld_top";
+  r.store.bump();
+  await audienceSet(press, { resource: f("fld_top"), audience: "added" });
+  assert.equal(r.can("usr_dee", f("fld_in")), false, "SETUP");
+  await assert.rejects(personalPress(r, press)({ resource: f("fld_in"), follows: "rec_one" }));
+  assert.equal(r.can("usr_dee", f("fld_in")), false);
+});
+test("a Personal Space folder of an Only me record is not opened by tying it to an open one", async () => {
+  const { r, press, f } = folderRig(["fld_rec"]);
+  await personalPress(r, press)({ resource: one, audience: "me" });
+  await personalPress(r, press)({ resource: f("fld_rec"), follows: "rec_one" });
+  assert.equal(r.can("usr_dee", f("fld_rec")), false, "SETUP");
+  await assert.rejects(personalPress(r, press)({ resource: f("fld_rec"), follows: "rec_two" }));
+  assert.equal(r.can("usr_dee", f("fld_rec")), false);
 });

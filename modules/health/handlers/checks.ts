@@ -6,9 +6,9 @@
 
 import { readFileSync } from "node:fs";
 import type { Ctx } from "../../../packages/contracts/src/ctx.ts";
-import { ERROR_CODES, VyreErr } from "../../../packages/contracts/src/errors.ts";
+import { ERROR_CODES, VyreErr, NEXT_LABEL } from "../../../packages/contracts/src/errors.ts";
 import type { SupportExportContent } from "../../../lib/admin-export.ts";
-import type { CapName, ErrorCode, NextStep, VyreError } from "../../../packages/contracts/src/types.ts";
+import type { CapName, ErrorCode, VyreError } from "../../../packages/contracts/src/types.ts";
 import { evalExpr, parseExpr } from "../../../lib/expr/expr.ts";
 
 /** The part of the host Ctx the health handlers use. The full Ctx satisfies it. */
@@ -56,19 +56,6 @@ export interface CheckRow {
 }
 
 // ---- errors
-
-const NEXT_LABEL: Record<NextStep["kind"], string> = {
-  retry: "Try again",
-  switch_model: "Use another model",
-  use_backup_key: "Use the backup key",
-  ask_access: "Ask for access",
-  open_settings: "Open settings",
-  reconnect: "Reconnect",
-  edit_input: "Change what you sent",
-  wait: "Wait a moment",
-  contact_admin: "Contact an admin",
-  report: "Report a problem",
-};
 
 /** Throw a typed error from the global catalogue with the trace id and the catalogue's next steps. */
 export function failWith(traceId: string, code: ErrorCode, message?: string, details?: Record<string, unknown>): never {

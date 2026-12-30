@@ -259,7 +259,7 @@ const sandboxId = (person: string): string => `vyre-sbx-${part(person).toLowerCa
  */
 export function sandboxWrap(
   plan: SandboxPlan,
-  o: { homeFromScratch?: boolean; access?: EngineAccess; basePath?: string } = {},
+  o: { homeFromScratch?: boolean; access?: EngineAccess; basePath?: string; signin?: string } = {},
 ): NonNullable<LocalLauncherOptions["wrap"]> {
   return (argv0, start) => {
     const s = plan.sandbox;
@@ -274,6 +274,9 @@ export function sandboxWrap(
     // the person's own folder is taken only where the computer itself can hold the program to it
     if (start.at !== undefined && s.kind !== "bwrap" && s.kind !== "seatbelt")
       throw new SandboxError("sandbox.policy", "Working in a folder of your own is not there yet on this computer.");
+    // a Claude sign-in on the server is held only by the wall that can put a second one inside it
+    if (o.signin !== undefined && s.kind !== "bwrap")
+      throw new SandboxError("sandbox.policy", "This computer cannot wall off a Claude sign-in, so it was not used.");
     const where = workParts(plan.dataDir, start.cwd);
     if (where === null)
       throw new SandboxError("sandbox.policy", "the work folder is not one of the Space's person-and-thread folders");
@@ -282,7 +285,7 @@ export function sandboxWrap(
     const scratch = scratchFolder(plan.dataDir, person);
     // The roots are the real paths of the folders: a data folder reached through a symlink (/var is /private/var on a Mac) must name the same folders the work and scratch helpers returned.
     const roots: Roots = {
-      work: [workRoot],
+      work: [workRoot, ...(o.signin !== undefined ? [path.dirname(o.signin)] : [])],
       scratch: [fs.realpathSync(path.join(plan.dataDir, layoutRoots().scratch))],
     };
     const spec: SandboxSpec = {
@@ -290,7 +293,11 @@ export function sandboxWrap(
       person,
       kind: s.kind === "wsl" ? "bwrap" : s.kind === "lowil" ? "seatbelt" : s.kind,
       scratch,
-      mounts: [{ host: start.cwd, mode: "rw" }, ...(shared ? [{ host: shared, mode: "rw" as const }] : [])],
+      mounts: [
+        { host: start.cwd, mode: "rw" },
+        ...(shared ? [{ host: shared, mode: "rw" as const }] : []),
+        ...(o.signin !== undefined ? [{ host: o.signin, mode: "rw" as const }] : []),
+      ],
       egressHosts: plan.egressHosts,
       env: start.env,
     };

@@ -263,7 +263,8 @@ export interface NextStep {
     | "edit_input"
     | "wait"
     | "contact_admin"
-    | "report";
+    | "report"
+    | "try_another_way"; // this way is closed for good: the label says the other one
   label: string;
   action?: { cap: CapName; input: unknown };
 }

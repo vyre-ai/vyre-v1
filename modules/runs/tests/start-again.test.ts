@@ -71,3 +71,11 @@ test("a Run that is there under its key's own id, without the key beside it, is 
   assert.equal((await h.call("runs.start", input, engine)).runId, runId);
   assert.equal((await h.call("runs.get", { runId }, engine)).run.status, "succeeded");
 });
+
+test("a Run an alarm started keeps which mail or which server check woke it, and reads it back", async () => {
+  const h = harness();
+  for (const [n, trigger] of [{ mailboxId: "mbx_a1b2c3", mailId: "eml_a1b2c3" }, { check: "backups" }].entries()) {
+    const { runId } = await h.call("runs.start", { kind: "routine", name: "Alarm", owner: alice.id, trigger, idempotencyKey: "alarm:" + n }, engine);
+    assert.deepEqual((await h.call("runs.get", { runId }, engine)).run.trigger, trigger);
+  }
+});

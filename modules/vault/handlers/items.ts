@@ -913,7 +913,7 @@ export async function itemUpdate(
   patchMeta(ctx, str(r, "id"), changed);
   if (settings.length) record(ctx, str(r, "id"), "edited", { detail: settings.join(", ") });
   // a sign-in saved again on an account that read "Sign in again" puts it back to working; the next turn proves it
-  if (fieldsChanged.some((k) => k === "setup_token" || k === "credentials" || k === "api_key")) {
+  if (fieldsChanged.some((k) => k === "setup_token" || k === "credentials" || k === "api_key" || k === "server_signin")) {
     try {
       ctx.db.run(
         `UPDATE vault_provider SET "state" = 'ok' WHERE "itemId" = ? AND "state" = 'needs_sign_in'`,

@@ -70,7 +70,8 @@ const BY_MODULE: Record<string, string> = {
   runs: "board.answer board.put finish mark_waiting message.send node.beat node.claim node.control node.event node.label node.move node.rerun node.save_as_agent node.start ops record_key record_step retry start stop undo wait_for",
   scheduler: "claim pause report reschedule schedule waits.register",
   search: "index.apply index.rebuild",
-  sessions: "continue import rename",
+  // make_project: Personal Space only, where nobody else can be. The project name and file names are written just before it is closed to "Only me", the chat, goals and tasks after
+  sessions: "continue import make_project rename",
   settings: "contact.verify_confirm copy_profile floor_set reset reset_space set",
   sheets: "delete_row",
   sites: "artifact_thumb_set chat_viewing db_import domain_add domain_set env_set job_create job_update ops password_set preview_promote preview_remove service_add signin_link table_create table_promote webhook_set",

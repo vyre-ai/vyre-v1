@@ -169,6 +169,8 @@ export type RowCtx = Readonly<Record<string, unknown>>;
 export interface Req {
   principal: string;
   actingFor?: string | undefined;
+  /** A folder a person put the agent's chat in: inside it the agent needs no grant of its own, and has at most what that person has, up to Edit. Set only by the door. */
+  lent?: string | undefined;
   /** direct: only a grant on the resource itself (or owning it) counts, not one on a container or the Space (was this person given Edit on this automation?) */
   action: { perm: string | null; level: Level; destructive?: boolean | undefined; direct?: boolean | undefined };
   resource: ResourceRef;

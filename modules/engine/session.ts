@@ -10,6 +10,8 @@ import { mapGiven } from "./given-memory.ts";
 import { intoChat } from "./into-chat.ts";
 import { githubEnv, redactTree, withGithub } from "./github-session.ts";
 import type { GitProxyPort } from "./github-session.ts";
+import { signinTurn } from "./signin-turn.ts";
+import type { SigninTurn } from "./signin-turn.ts";
 import { LaunchError, createLocalLauncher } from "../../agent/src/drivers/cli/launcher.ts";
 import {
   ACCESS_ENV,
@@ -374,7 +376,7 @@ export async function spawnCli(
   planned: SandboxPlan,
   spec: LaunchSpec,
   argv: readonly string[],
-  o: { wrapOf?: typeof sandboxWrap; onEgress?: EgressWatch; onAside?: AsideTold } = {},
+  o: { wrapOf?: typeof sandboxWrap; onEgress?: EgressWatch; onAside?: AsideTold; signin?: { wall?: string; root?: string } } = {},
 ): Promise<CliProcess> {
   const { signinBack, signinNo, edge: edgeKeys, ...launch } = spec;
   const { [RULE_ENV]: ruleText, [ACCESS_ENV]: accessText, ...rest } = launch.env;
@@ -396,6 +398,7 @@ export async function spawnCli(
       );
     }
   }
+  let signin: SigninTurn | null = null;
   let wall: { close(): Promise<void> } | undefined;
   let after: { end(): void } | undefined;
   // Keys at the network edge (K4): the process gets a placeholder in the environment, the value goes to this turn's own proxy, and the proxy's authority is put in the work folder for the process to trust.
@@ -438,6 +441,7 @@ export async function spawnCli(
       trustDir = fs.mkdtempSync(path.join(launch.cwd, ".vyre-edge-"));
       Object.assign(env, writeEdgeTrust(trustDir, edge));
     }
+    signin = signinTurn(env, argv, workOf(planned.dataDir, launch.cwd)?.person, o.signin);
     let plan = planned;
     if (planned.openWall) {
       const where = workOf(planned.dataDir, launch.cwd);
@@ -462,10 +466,12 @@ export async function spawnCli(
     const proc = await createLocalLauncher({
       wrap: (o.wrapOf ?? sandboxWrap)(plan, {
         homeFromScratch: true,
+        ...(signin ? { signin: signin.folder } : {}),
         ...(access ? { access, ...(base["PATH"] ? { basePath: base["PATH"] } : {}) } : {}),
       }),
       baseEnv: base,
-    }).spawn({ ...launch, env, argv, ...(at !== undefined ? { at } : {}) });
+    }).spawn({ ...launch, env: signin?.env ?? env, argv: signin?.argv ?? argv, ...(at !== undefined ? { at } : {}) });
+    if (signin) void proc.exited.then(signin.end, signin.end);
     if (after) void proc.exited.then(after.end, after.end);
     if (placed) {
       const p = placed;
@@ -483,6 +489,7 @@ export async function spawnCli(
     return proc;
   } catch (e) {
     after?.end();
+    signin?.end();
     placed?.release();
     await wall?.close().catch(() => undefined);
     dropEdge();

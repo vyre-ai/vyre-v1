@@ -26,10 +26,11 @@ import {
   ROUTINE_STARTS,
   changeByAsking,
   cronWords,
+  onceWords,
   routineShift,
   idName,
   idParts,
-  isWatcher,
+  isWatcher, watchWords,
   lastRunLine,
   nextLine,
   routineFile,
@@ -352,7 +353,7 @@ export function RoutinesTab({
       node: (
         <View style={st.block}>
           <Text testID="routine-when" style={st.kvVal}>
-            {isWatcher(r) ? "On every new message in the channel" : cronWords(r.cron ?? "", routineShift(r, clock))}
+            {isWatcher(r) ? watchWords(r).line.replace(/^o/, "O").replace(/^w/, "W") : r.at !== undefined ? onceWords(r.at, clock) : cronWords(r.cron ?? "", routineShift(r, clock))}
           </Text>
         </View>
       ),
@@ -490,7 +491,7 @@ function PromptWords({
   testID?: string;
 }): ReactElement {
   const parts = idParts(text);
-  const [found, setFound] = useState<Record<string, { kind?: string; title?: string; name?: string } | null>>({});
+  const [found, setFound] = useState<Record<string, { kind?: string; title?: string; name?: string | undefined } | null>>({});
   const ids = parts.flatMap((p) => ("id" in p ? [`${p.kind}:${p.id}`] : [])).join("|");
   useEffect(() => {
     let live = true;

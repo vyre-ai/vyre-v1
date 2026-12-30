@@ -219,7 +219,7 @@ async function joinProject(
 }
 
 /** The chat joins the project, and the live chat continued from it goes along unless its owner has put that somewhere. */
-async function fileInto(ctx: ImportCtx, row: Record<string, unknown>, projectId: string, identityKey: string | undefined): Promise<Record<string, unknown>> {
+export async function fileInto(ctx: ImportCtx, row: Record<string, unknown>, projectId: string, identityKey: string | undefined): Promise<Record<string, unknown>> {
   ctx.db.run(
     "UPDATE import_conversation SET projectId = ?, destinationKind = 'project', identityKey = ?, waitingName = NULL WHERE conversationId = ? AND destinationKind <> 'project' AND deletedAt IS NULL",
     projectId,

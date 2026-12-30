@@ -7,6 +7,7 @@ import { answeredNote } from "./answered-message.ts";
 import type { Db } from "./projections.ts";
 import { inQuotes, startOf } from "../../lib/in-quotes.ts";
 import { cutHidden } from "../../lib/visible-text.ts";
+import { GO_ON } from "../../lib/work-rule.ts";
 
 const pending = new Map<string, string[]>();
 // With a database bound the notes are rows, so a restart between the answer and the agent's next turn does not lose them (engine_held_notes, erased with the chat: erase.ts). Without one
@@ -149,7 +150,7 @@ export function heldNote(o: { approved: boolean; cap: string; by: string; result
   const what = o.cap.replace(/[._]/g, " ");
   const by = inQuotes(o.by, 200);
   if (!o.approved)
-    return `Your held call ${what} was declined by ${by}${o.note ? `: ${inQuotes(o.note, REASON)}` : ""}. It did not run. Go on without it.`;
+    return `Your held call ${what} was declined by ${by}${o.note ? `: ${inQuotes(o.note, REASON)}` : ""}. It did not run. ${GO_ON}`;
   let said = "";
   if (o.result !== undefined && o.result !== null) {
     try {

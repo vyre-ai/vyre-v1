@@ -9,6 +9,7 @@ import { assistantOf } from "./assistant.ts";
 import { foldProjects } from "./find-fold.ts";
 import { ASK_FOR_LICENSE } from "../../../../lib/words/license-ask.ts";
 import { knowFaces } from "../faces/shapes.ts";
+import { chromeRowsOf } from "./chrome.ts";
 import { goOnMap } from "../go-on.ts";
 import { chatRows, oldChats } from "./chat-list.ts";
 import type { LiveCall, LiveMaps } from "../provider/types.ts";
@@ -435,6 +436,10 @@ export const maps: LiveMaps = {
         return { state: changed ? "changed" : said.failed ? "failed" : said.answer ? "answered" : "working" };
       },
     },
+    /* its own wait, not the capability's: the open Chrome view reads the same one and must not be held.
+       engine.now is refused in a Personal Space: the button then shows only while Chrome is busy or waits, with no lingering */
+    "shell.chrome": { cap: "computers.browser.profiles", input: () => ({}), also: { cap: "engine.now", input: () => ({}), refusable: true }, quietMs: 5_000, out: (a, _i, now) => chromeRowsOf(a, now) },
+    "shell.members": { cap: "projects.members.list", input: (i) => ({ projectId: str(rec(i).projectId) }), out: (a) => list(rec(a).members).map(rec).filter((m) => m.kind === "agent").map((m) => str(m.principal)) },
     "shell.checklist": { cap: "home.checklist", input: () => ({}), out: (a) => ({ visible: rec(a).visible === true, items: list(rec(a).items).map(rec).map((i) => ({ key: str(i.key), title: str(i.title), done: i.done === true })) }) },
     "shell.catchup": { cap: "home.digest", out: catchupOf },
     "shell.look": { cap: "agents.look.get", input: () => ({}), out: (a) => ({ available: rec(a).available === true, on: rec(a).on === true, hidden: rec(a).hidden === true, ideas: list(rec(a).ideas) }) },

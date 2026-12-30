@@ -599,7 +599,14 @@ export function cronShape(cron: string, offsetMin: number): CronShape | null {
   return null;
 }
 
-/** A watcher (kind "watch") fires on a new message in a channel, not a clock. */
+/** When a watcher or alarm starts, in words: the end of "Runs ..." and the row's note. */
+export function watchWords(r: Routine): { note: string; line: string } {
+  if (r.watch?.on === "mail") return { note: "when mail arrives", line: "when mail arrives" };
+  if (r.watch?.on === "health") return { note: "when a server check fails", line: "when a server check fails" };
+  return { note: "on new messages", line: "on every new message in the channel" };
+}
+
+/** A watcher (kind "watch") starts when something happens, not by a clock. */
 export function isWatcher(r: Routine): boolean {
   return r.kind === "watch";
 }
@@ -624,12 +631,17 @@ export function nextDay(ts: number, c: Clock): string {
   return `${WEEKDAYS[d.getUTCDay()]} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getUTCMonth()]} ${d.getUTCDate()}`;
 }
 
+/** A one-time alarm in words: "Once, Tomorrow 09:00"; after its time, "Once, 12 Oct (done)". */
+export const onceWords = (at: number, c: Clock): string =>
+  at > c.now ? `Once, ${nextLabel(at, c)}` : `Once, ${dayMonth(at, c)} ${clock24(at, c)} (done)`;
+
 export function routineNote(r: Routine, c: Clock): string {
+  if (r.at !== undefined) return r.pausedReason && !r.enabled ? r.pausedReason : `${r.enabled || r.at <= c.now ? "" : "Paused · "}${onceWords(r.at, c)}`;
   const cron = r.cron ?? "";
   const shift = routineShift(r, c);
   if (!r.enabled && r.pausedReason) return r.pausedReason; // paused by itself after failed runs: the row says why
-  if (!r.enabled) return `Paused · ${isWatcher(r) ? "on new messages" : cronWords(cron, shift)}`;
-  if (isWatcher(r)) return "on new messages";
+  if (!r.enabled) return `Paused · ${isWatcher(r) ? watchWords(r).note : cronWords(cron, shift)}`;
+  if (isWatcher(r)) return watchWords(r).note;
   return r.nextRunAt !== undefined
     ? `${shortSchedule(cron, shift)} · next ${nextDay(r.nextRunAt, c)}`
     : shortSchedule(cron, shift);
@@ -638,7 +650,7 @@ export function routineNote(r: Routine, c: Clock): string {
 /** The one Next line under an open routine's title: "Next: today 09:12", "Next: tomorrow 08:00", "Next: Mon 10:00"; Paused, or nothing scheduled, says so. */
 export function nextLine(r: Routine, c: Clock): string {
   if (!r.enabled) return "Paused. Turn it on to schedule the next run.";
-  if (isWatcher(r)) return "Runs on every new message in the channel";
+  if (isWatcher(r)) return `Runs ${watchWords(r).line}`;
   return r.nextRunAt !== undefined ? `Next: ${nextLower(r.nextRunAt, c)}` : "No run is scheduled";
 }
 const nextLower = (ts: number, c: Clock): string =>
@@ -749,7 +761,7 @@ export function idParts(text: string): IdPart[] {
 export function idName(
   p: { id: string; kind: "thread" | "channel" },
   here: string,
-  found: { kind?: string; title?: string; name?: string } | null | undefined,
+  found: { kind?: string; title?: string; name?: string | undefined } | null | undefined,
 ): string {
   if (p.kind === "thread" && p.id === here) return "this chat";
   if (p.kind === "channel") return found?.name ? `#${found.name}` : "a channel";

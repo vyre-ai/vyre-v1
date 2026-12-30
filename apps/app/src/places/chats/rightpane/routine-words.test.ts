@@ -49,6 +49,8 @@ test("one Next line under the title: today and tomorrow in lower case, paused an
   assert.equal(nextLine(r({ nextRunAt: Date.UTC(2026, 10, 4, 3, 0) }), c), "Next: tomorrow 08:00");
   assert.equal(nextLine(r({ enabled: false }), c), "Paused. Turn it on to schedule the next run.");
   assert.equal(nextLine(r({ kind: "watch", cron: undefined }), c), "Runs on every new message in the channel");
+  assert.equal(nextLine(r({ kind: "watch", cron: undefined, watch: { on: "mail", mailboxId: "mbx_1" } }), c), "Runs when mail arrives");
+  assert.equal(nextLine(r({ kind: "watch", cron: undefined, watch: { on: "health" } }), c), "Runs when a server check fails");
   assert.equal(nextLine(r({}), c), "No run is scheduled");
 });
 
@@ -185,4 +187,9 @@ test("a viewer elsewhere sees the hour on their own clock, and switching a routi
   assert.equal(routineNote(r, { now, offsetMin: 300 }), "every day 19:00");
   assert.equal(routineNote({ cron: "0 4 * * *", enabled: true } as Routine, { now, offsetMin: 300 }), "every day 9:00", "from 1.0: on UTC");
   assert.deepEqual(routineBody(r), { cron: "0 9 * * *", tz: "America/New_York" });
+});
+
+test("a one-time alarm keeps its instant when it is saved again, and carries no schedule", () => {
+  const r = { routineId: "r1", agentId: "a", title: "Call", prompt: "p", enabled: true, at: Date.UTC(2027, 0, 1, 9), cron: "", tz: "UTC" } as unknown as Parameters<typeof routineBody>[0];
+  assert.deepEqual(routineBody(r), { at: Date.UTC(2027, 0, 1, 9), tz: "UTC" });
 });

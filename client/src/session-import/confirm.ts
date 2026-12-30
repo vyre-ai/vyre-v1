@@ -11,12 +11,13 @@ export interface SessionPreview {
 export function confirmedSessionInput(preview: SessionPreview | null, now: number) {
   if (!preview || !preview.session.messages.length)
     throw new Error("Preview a session with visible messages before importing.");
+  const { leftOut: _, ...session } = preview.session; // said to the person, not part of the chat
   return {
     provider: sessionApp(preview.source.provider).kept,
     sourceKey: preview.source.sessionKey,
     consent: { previewedAt: preview.at, confirmedAt: Math.max(preview.at, now) },
     destination: { kind: "personal" },
-    sessions: [preview.session],
+    sessions: [session],
     idempotencyKey: `sessions:${preview.source.sessionKey}:${preview.at}`,
   };
 }
@@ -37,5 +38,5 @@ export function confirmedSessionParts(preview: SessionPreview, now: number): Ret
     parts.at(-1)!.push(m);
     size += bytes;
   }
-  return parts.map((messages, i) => ({ ...whole, sessions: [{ ...preview.session, messages }], idempotencyKey: i ? `${whole.idempotencyKey}:${i}` : whole.idempotencyKey }));
+  return parts.map((messages, i) => ({ ...whole, sessions: [{ ...whole.sessions[0]!, messages }], idempotencyKey: i ? `${whole.idempotencyKey}:${i}` : whole.idempotencyKey }));
 }

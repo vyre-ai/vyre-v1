@@ -3,7 +3,7 @@ import type { EngineCtx } from "../projections.ts";
 import { UNNAMED_AGENT, agentDisplay } from "../agent-names.ts";
 import { cachedZone, spaceZone } from "./cost.ts";
 import { LIMIT_WORD, periodOf, raiseSize } from "./spend-caps.ts";
-import { lineOf } from "./spend-line.ts";
+import { RAISE_IT, lineOf } from "./spend-line.ts";
 import type { Hit, LimitKind, Scope } from "./spend-caps.ts";
 
 type Row = Record<string, unknown>;
@@ -162,7 +162,7 @@ export async function limitLine(ctx: EngineCtx, hit: Hit, asker: string): Promis
   const said = answersTo(ctx, hit);
   const after = said.stopped.length > 0 && said.open === 0
     ? `${said.stopped.includes(asker) ? "You" : "Someone"} pressed Stop, so work goes on ${next}`
-    : `${to.includes(asker) && !said.stopped.includes(asker) ? "Raise it in Needs you" : "Someone who can raise it was asked"}, or wait until ${next}`;
+    : `${to.includes(asker) && !said.stopped.includes(asker) ? RAISE_IT : "Someone who can raise it was asked"}, or wait until ${next}`;
   return `${what}${hit.scope === "agent" && hit.limit !== "turns" ? ", counting its helpers" : ""}. ${after}.`;
 }
 

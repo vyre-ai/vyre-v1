@@ -168,11 +168,12 @@ export function removeFact(d: PaneDeps, f: Fact): Promise<boolean> {
 export function routineBody(r: Routine): {
   cron?: string;
   tz?: string;
+  at?: number;
   kind?: "schedule" | "watch";
-  watch?: { on: "message"; channelId: string };
+  watch?: Routine["watch"];
 } {
   return {
-    ...(r.cron !== undefined ? { cron: r.cron } : {}),
+    ...(r.at !== undefined ? { at: r.at } : r.cron !== undefined ? { cron: r.cron } : {}),
     ...(r.tz !== undefined ? { tz: r.tz } : {}),
     ...(r.kind !== undefined ? { kind: r.kind } : {}),
     ...(r.watch !== undefined ? { watch: r.watch } : {}),

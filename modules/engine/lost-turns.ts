@@ -39,7 +39,7 @@ export function closeLostTurns(ctx: EngineCtx, seen: Map<string, number>): numbe
       JSON.stringify({
         code: "host_restarted",
         message: "This answer was cut off.",
-        next: [],
+        next: [{ kind: "retry", label: "Ask it again" }],
         traceId: str(r["trace_id"]),
       }),
       turnId,

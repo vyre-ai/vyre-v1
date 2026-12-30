@@ -436,7 +436,7 @@ const google: Provider = {
           message: `A ${googleAppOf(item.mime)} file has no export Vyre can show. Open it in ${googleAppOf(item.mime)}.`,
           retryable: false,
           traceId: ctx.trace.traceId,
-          next: [],
+          next: [{ kind: "try_another_way", label: `Open it in ${googleAppOf(item.mime)}` }],
         });
       const exported = async (as: string): Promise<Downloaded> => {
         const res = obj(

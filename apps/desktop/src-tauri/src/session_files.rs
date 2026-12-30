@@ -4,7 +4,8 @@ use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 
 const MAX_LINE: u64 = 16 * 1024 * 1024;
-const MAX_FILE: u64 = 512 * 1024 * 1024;
+/// A packed file can unpack to far more than it takes on the disk, so what comes out of one is limited. A plain file is read to its end.
+const MAX_UNPACKED: u64 = 512 * 1024 * 1024;
 
 /// Every file under `start` that really lives under `root`.
 pub fn contained_files(root: &Path, start: &Path) -> Vec<PathBuf> {
@@ -55,40 +56,58 @@ pub fn unreadable(start: &Path) -> bool {
     false
 }
 
-/// A transcript's text, unpacked as it is read. What comes out is limited, and a packed file that asks for more than 100 MB of memory is refused by the unpacker.
-fn open(path: &Path) -> Result<Box<dyn BufRead>, String> {
+/// A transcript's text, unpacked as it is read, and the most that is read of it. A packed file that asks for more than 100 MB of memory is refused by the unpacker.
+fn open(path: &Path) -> Result<(Box<dyn BufRead>, u64), String> {
     let file = fs::File::open(path).map_err(|_| "The transcript is unavailable.")?;
     match path.extension().and_then(|e| e.to_str()) {
         Some("zst") => {
             let unpacked = ruzstd::StreamingDecoder::new(file).map_err(|_| "Cannot unpack the transcript.")?;
-            Ok(Box::new(BufReader::new(unpacked.take(MAX_FILE))))
+            Ok((Box::new(BufReader::new(unpacked.take(MAX_UNPACKED))), MAX_UNPACKED))
         }
-        Some("gz") => Ok(Box::new(BufReader::new(flate2::read::GzDecoder::new(file).take(MAX_FILE)))),
-        _ => Ok(Box::new(BufReader::new(file.take(MAX_FILE)))),
+        Some("gz") => Ok((Box::new(BufReader::new(flate2::read::GzDecoder::new(file).take(MAX_UNPACKED))), MAX_UNPACKED)),
+        _ => Ok((Box::new(BufReader::new(file)), u64::MAX)),
     }
+}
+
+/// A part of a file that was not read.
+pub enum Passed {
+    /// One line, too long to hold in memory.
+    LongLine,
+    /// Everything after the limit of a packed file.
+    Rest,
 }
 
 /// Calls `each` for every line until it says stop or `budget` bytes were read. A line that is too long or not text is passed over.
 pub fn for_each_line(path: &Path, budget: u64, mut each: impl FnMut(&str) -> bool) -> Result<(), String> {
-    let mut reader = open(path)?;
+    for_each_part(path, budget, |part| part.map_or(true, &mut each))
+}
+
+/// The same, and `each` is also told of what was passed over.
+pub fn for_each_part(path: &Path, budget: u64, mut each: impl FnMut(Result<&str, Passed>) -> bool) -> Result<(), String> {
+    let (mut reader, most) = open(path)?;
     let mut read = 0_u64;
     let mut line = Vec::new();
     while read < budget {
         line.clear();
         let got = (&mut reader).take(MAX_LINE).read_until(b'\n', &mut line).map_err(|_| "Cannot read the transcript.")?;
-        if got == 0 { break; }
+        if got == 0 {
+            if read >= most { each(Err(Passed::Rest)); }
+            break;
+        }
         read += got as u64;
         if got as u64 == MAX_LINE && line.last() != Some(&b'\n') {
             // the rest of an over-long line is thrown away
             loop {
                 line.clear();
                 let more = (&mut reader).take(MAX_LINE).read_until(b'\n', &mut line).map_err(|_| "Cannot read the transcript.")?;
+                read += more as u64;
                 if more == 0 || line.last() == Some(&b'\n') { break; }
             }
+            if !each(Err(Passed::LongLine)) { break; }
             continue;
         }
         if let Ok(text) = std::str::from_utf8(&line) {
-            if !each(text.trim_end()) { break; }
+            if !each(Ok(text.trim_end())) { break; }
         }
     }
     Ok(())

@@ -42,7 +42,7 @@ export interface GoalFolderPorts {
   /** A read as the asker through the pipeline with origin "engine": the read gate applies. */
   read(cap: string, input: unknown, asker: string): Promise<unknown>;
   /** A write as the agent acting for the asker. */
-  act(cap: string, input: unknown, who: { agentId: string; asker: string }): Promise<unknown>;
+  act(cap: string, input: unknown, who: { agentId: string; asker: string; threadId?: string }): Promise<unknown>;
   /** Bytes into an upload slot (the address files.upload_url gave). Absent: a file over the inline limit is not saved back. */
   put?(url: string, bytes: Uint8Array): Promise<void>;
   log?(msg: string, attrs?: Record<string, unknown>): void;
@@ -79,6 +79,8 @@ export interface GoalTurn {
   agentId: string;
   asker: string;
   turnId: string;
+  /** The chat of the turn: what is saved back is saved into the folder lent to that chat. */
+  threadId?: string;
 }
 
 interface Entry {
@@ -892,7 +894,7 @@ export function withSyncedFolder(
               const work = d.workOf(spec);
               at = work ? await placeOf(spec, input, work) : null;
               if (work && at) {
-                t = { work, ...at, agentId: input.agent.id, asker: input.asker, turnId: input.turnId };
+                t = { work, ...at, agentId: input.agent.id, asker: input.asker, turnId: input.turnId, threadId: input.threadId };
                 say(input, await startOfTurn(d, t));
               }
             } catch (e) {

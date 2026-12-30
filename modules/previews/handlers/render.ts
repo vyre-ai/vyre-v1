@@ -22,9 +22,9 @@ import path from "node:path";
 import { deflateSync, inflateRawSync, inflateSync } from "node:zlib";
 import { MAX_PIXELS, ascii, decodePng, encodePng, scaleRaster, u32be } from "../../../lib/png.ts";
 import type { Raster } from "../../../lib/png.ts";
-import { ERROR_CODES, VyreErr, vyreErrorOf } from "../../../packages/contracts/src/errors.ts";
+import { ERROR_CODES, VyreErr, vyreErrorOf, NEXT_LABEL } from "../../../packages/contracts/src/errors.ts";
 import type { Ctx } from "../../../packages/contracts/src/ctx.ts";
-import type { ErrorCode, NextStep, VyreError } from "../../../packages/contracts/src/types.ts";
+import type { ErrorCode, VyreError } from "../../../packages/contracts/src/types.ts";
 import type { StoredImage } from "./store.ts";
 import { blobRef, dropImages, findImage, putImage, sweepGc } from "./store.ts";
 import { docxMarkdown, slideMarkdown, unxml } from "./ooxml.ts";
@@ -116,19 +116,6 @@ const tool = (d: PreviewDrivers, name: "pdftoppm" | "pdftotext" | "soffice" | "v
 
 // ---- errors and helpers -------------------------------------------------------------------------------------
 
-const NEXT: Record<NextStep["kind"], string> = {
-  retry: "Try again",
-  switch_model: "Switch model",
-  use_backup_key: "Use the backup key",
-  ask_access: "Ask for access",
-  open_settings: "Open settings",
-  reconnect: "Reconnect",
-  edit_input: "Fix the input",
-  wait: "Wait a moment",
-  contact_admin: "Contact an admin",
-  report: "Report a problem",
-};
-
 function fail(ctx: Ctx, code: ErrorCode, message?: string, details?: Record<string, unknown>): never {
   const def = ERROR_CODES.find((e) => e.code === code) ?? ERROR_CODES.find((e) => e.code === "internal.unexpected");
   if (!def) throw new Error("error catalogue is empty");
@@ -137,7 +124,7 @@ function fail(ctx: Ctx, code: ErrorCode, message?: string, details?: Record<stri
     message: message ?? def.what,
     retryable: def.retryable,
     traceId: ctx.trace.traceId,
-    next: def.next.map((kind) => ({ kind, label: NEXT[kind] })),
+    next: def.next.map((kind) => ({ kind, label: NEXT_LABEL[kind] })),
   };
   if (details) error.details = details;
   throw new VyreErr(error);

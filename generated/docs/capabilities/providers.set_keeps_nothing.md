@@ -63,6 +63,7 @@ type Out = {
     identity?: string;
     displayName?: string;
     aliases?: Array<string>;
+    signInEndsAt?: number;
     olderOf?: string;
     uses?: {
       teamChats?: {
@@ -132,6 +133,7 @@ type Out = {
       "olderOf": "prv_a1b2c3",
       "providerKey": "anthropic",
       "scope": "mine",
+      "signInEndsAt": 1,
       "spaceKey": true,
       "spaceMayUse": true,
       "state": "ok",

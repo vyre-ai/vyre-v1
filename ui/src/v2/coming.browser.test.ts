@@ -12,7 +12,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 async function page(theme: "light" | "dark", width: number) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "coming-"));
   test.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  fs.writeFileSync(path.join(dir, "entry.ts"), [`import ${JSON.stringify(path.join(here, "tokens.css"))};`, `import ${JSON.stringify(path.join(here, "coming.css"))};`, `import { mountComing, tell, tellChanged } from ${JSON.stringify(path.join(here, "coming.ts"))};`, `Object.assign(window, { mountComing, tell, tellChanged });`].join("\n"));
+  fs.writeFileSync(path.join(dir, "entry.ts"), [`import ${JSON.stringify(path.join(here, "tokens.css"))};`, `import ${JSON.stringify(path.join(here, "coming.css"))};`, `import { mountComing, noteLeft, tell, tellChanged } from ${JSON.stringify(path.join(here, "coming.ts"))};`, `Object.assign(window, { mountComing, noteLeft, tell, tellChanged });`].join("\n"));
   await build({ entryPoints: [path.join(dir, "entry.ts")], outfile: path.join(dir, "out.js"), bundle: true, format: "iife" });
   const pw = await import("playwright-core");
   const browser = await pw.chromium.launch({ args: ["--no-sandbox"] });
@@ -77,4 +77,20 @@ test("what Vyre changed by itself stands above the chats line, with Undo, on a p
   await s.p.click("[aria-label=Dismiss]");
   assert.equal(await s.p.innerText(".v2-coming"), "1 of 2 chats");
   await s.close();
+});
+
+test("a chat that is not whole: the whole sentence can be read on a phone, and a chat name stays text", async () => {
+  for (const theme of ["light", "dark"] as const) {
+    const s = await page(theme, 420);
+    await s.p.evaluate(() => (window as never as { noteLeft(k: string, l: string): void }).noteLeft("a", "Move the <b>shop</b> to the new server: 9,510 older messages from 1 Nov 2026 to 3 Dec 2026 did not come in."));
+    assert.match(await s.p.innerText(".v2-coming"), /Not everything came in/, "also with no chats coming");
+    await s.tell({ total: 3, in: 3, state: "ended", missed: [] });
+    const li = s.p.locator(".v2-coming-cut li");
+    assert.match((await li.textContent()) ?? "", /^Move the <b>shop<\/b>.*did not come in\.$/);
+    assert.equal(await li.evaluate((e) => e.scrollWidth <= e.clientWidth), true, "nothing is cut off");
+    const box = (await s.p.locator(".v2-coming").boundingBox())!;
+    assert.ok(box.x >= 0 && box.x + box.width <= 420);
+    if (process.env["SHOT"]) await s.p.screenshot({ path: `${process.env["SHOT"]}-${theme}.png` });
+    await s.close();
+  }
 });

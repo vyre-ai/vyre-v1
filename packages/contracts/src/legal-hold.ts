@@ -52,7 +52,7 @@ export function onHold(ctx: HoldCtx, what: string, not = "deleted"): never {
     message: `This ${what} is on legal hold and can't be ${not}`,
     retryable: def.retryable,
     traceId: ctx.trace.traceId,
-    next: [],
+    next: [{ kind: "contact_admin", label: "Ask an admin to lift the hold" }],
   });
 }
 

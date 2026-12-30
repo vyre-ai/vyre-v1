@@ -30,10 +30,12 @@ impl Home {
         keys
     }
     fn read(&self, key: &str) -> String {
+        self.got(key)["documents"][0]["text"].as_str().unwrap().to_string()
+    }
+    fn got(&self, key: &str) -> Value {
         let all = find(&self.homes(), &mut RepoProbeCache::new());
         let source = all.iter().find(|s| s.session_key == key).unwrap();
-        let got = read(source, &self.homes()).unwrap();
-        got["documents"][0]["text"].as_str().unwrap().to_string()
+        read(source, &self.homes()).unwrap()
     }
 }
 impl Drop for Home {
@@ -163,7 +165,7 @@ fn a_chat_with_more_words_than_fit_keeps_the_newest() {
     for n in 0..50 {
         kept.push(&typed(&format!("part {n} of the talk")));
     }
-    let text = kept.text();
+    let text = kept.done().0;
     assert!(text.len() <= 1024 && text.len() > 512, "{}", text.len());
     assert!(text.contains("part 49 ") && text.contains("part 48 ") && !text.contains("The very first thing"));
 }
@@ -375,3 +377,6 @@ fn a_chat_has_the_name_the_person_gave_it_then_the_one_claude_made() {
     assert_eq!(name(&[first(), ai("Login repair"), own("My login work"), own("")]), "Login repair");
     assert_eq!(name(&[first(), typed("{\"type\":\"custom-title\",\"customTitle\":\"Forged\"}")]), "Fix the login bug");
 }
+
+#[path = "session_size_tests.rs"]
+mod size;

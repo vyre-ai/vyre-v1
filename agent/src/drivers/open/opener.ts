@@ -28,6 +28,7 @@ import type { CredentialKind } from "./credentials.ts";
 import { createFillAuthorizer } from "./fill-authorizer.ts";
 import { createFillLauncher } from "./fill-launcher.ts";
 import { createLastRan } from "./last-ran.ts";
+import { signedInHere } from "../../../../lib/claude-signin.ts";
 import { createGuardedFetch } from "../../../../lib/net-guard.ts";
 import type { FillLauncherDeps, FillWho } from "./fill-launcher.ts";
 
@@ -193,6 +194,8 @@ export function createSessionOpener(d: SessionOpenerDeps): SessionOpener {
                     .lookup(handle, { ...whoOf(spec), account: true })
                     .catch(() => ({ kind: "unknown" as const }))
                 ).kind === "value",
+              where,
+              signedInHere(spec.asker),
             )
           : slot;
       // a lean one-shot gets no guide in its folder and no plugins: its own system prompt is all it reads
@@ -276,7 +279,7 @@ export function createSessionOpener(d: SessionOpenerDeps): SessionOpener {
             const who = { agentId: LIST_AGENT, asker, where, traceId: "0".repeat(32) };
             const got = await d.source.lookup(handle, { ...who, account: true }).catch(() => ({ kind: "unknown" as const }));
             return got.kind === "value";
-          })
+          }, where, signedInHere(asker))
         : slot;
     const spec = {
       threadId: LIST_THREAD,

@@ -32,6 +32,21 @@ const NEXT: Record<ErrorGroup, NextStep["kind"][]> = {
   internal: ["report"],
 };
 
+/** The words on the button of each kind of next step: one list, so a new kind is named once. */
+export const NEXT_LABEL: Record<NextStep["kind"], string> = {
+  retry: "Try again",
+  switch_model: "Use another model",
+  use_backup_key: "Use the backup key",
+  ask_access: "Ask for access",
+  open_settings: "Open settings",
+  reconnect: "Reconnect",
+  edit_input: "Change what you sent",
+  wait: "Wait a moment",
+  contact_admin: "Contact an admin",
+  report: "Report a problem",
+  try_another_way: "Try another way",
+};
+
 const e = (code: ErrorCode, http: number, retryable: boolean, summary: string): ErrorCodeDef => ({
   code,
   group: code.split(".")[0] as ErrorGroup,

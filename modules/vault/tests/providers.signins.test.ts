@@ -10,6 +10,7 @@ import * as v from "../handlers/index.ts";
 import * as u from "../handlers/use.ts";
 import * as p from "../handlers/providers.ts";
 import * as sk from "../handlers/space-key.ts";
+import { consumers } from "../impl.ts";
 import { registry } from "../../../generated/registry.ts";
 import { MAYA, contractErrors, harness } from "../fixtures/harness.ts";
 import type { Harness } from "../fixtures/harness.ts";
@@ -658,5 +659,108 @@ test("a different API key in a code box that already saved one is refused, not r
     assert.equal(list.filter((r) => r.providerKey === "anthropic").length, 1);
   } finally {
     u.configureVault({ sinks: {} });
+  }
+});
+
+// Claude signed in on the server by Claude Code itself (ticket 732): the item holds only a marker; the files are Claude Code`s own, one folder a person.
+const server = (who?: { id: string; label?: string }, ends?: number): Step => ({
+  state: "done",
+  ...(ends !== undefined ? { ends } : {}),
+  fields: [{ key: "server_signin", value: "claude-on-server", secret: false }],
+  ...(who ? { identity: who } : {}),
+});
+const ENDS = 1_830_000_000_000;
+const keysOf = (h: Harness, providerId: string): string[] => {
+  const itemId = String(h.rows(`SELECT * FROM vault_provider WHERE "id" = ?`, providerId)[0]!["itemId"]);
+  const row = h.rows(`SELECT * FROM vault_meta WHERE "id" = ?`, itemId)[0]!;
+  return (JSON.parse(String(row["fieldKeys"])) as string[]).sort();
+};
+const signedOut: string[] = [];
+const serverPort = (script: Step[]) => ({
+  ...port(script),
+  async signOut(person: string) {
+    signedOut.push(person);
+  },
+});
+
+test("signing in on the server refreshes the same account and keeps the saved token, so nobody is signed out", async () => {
+  const h = harness();
+  const TOKEN = "sk-ant-oat01-saved-before-0123456789"; // secret-scan: fake
+  u.configureVault({
+    sinks: {},
+    signin: serverPort([
+      claude(TOKEN, { id: "claude:acct:a-1/org:o-1", label: "maya@example.com" }),
+      server({ id: "claude:acct:maya@example.com/org:o-1", label: "maya@example.com" }, ENDS),
+      claude(TOKEN, { id: "claude:acct:a-1/org:o-1", label: "maya@example.com" }),
+    ]),
+  });
+  try {
+    const before = await signIn(h);
+    h.advance(1000);
+    const after = await signIn(h);
+    assert.equal(after.id, before.id, "one row for one account, though the two ways name it differently");
+    assert.equal(after.state, "ok");
+    assert.equal(after.signInEndsAt, ENDS, "the screen is told when to ask for a new sign-in");
+    assert.deepEqual(keysOf(h, String(after.id)), ["server_signin", "setup_token"]);
+    assert.equal(await secretOf(h, String(before.handle)), TOKEN, "the old handle still fills");
+    h.advance(1000);
+    const pasted = await signIn(h);
+    assert.equal(pasted.id, before.id);
+    assert.equal("signInEndsAt" in pasted, false, "a saved token has no end date of the server sign-in");
+    assert.deepEqual(keysOf(h, String(pasted.id)), ["setup_token"], "a token saved later is the sign-in again");
+  } finally {
+    u.configureVault(null);
+    h.cleanup();
+  }
+});
+
+test("an account that has only the server sign-in reads as signed in; one folder a person, so a second account takes the sign-in from the first", async () => {
+  const h = harness();
+  u.configureVault({
+    sinks: {},
+    signin: serverPort([
+      server({ id: "claude:acct:maya@example.com", label: "maya@example.com" }),
+      server({ id: "claude:acct:work@example.com", label: "work@example.com" }),
+    ]),
+  });
+  try {
+    const first = await signIn(h);
+    assert.equal(first.state, "ok");
+    h.advance(1000);
+    const second = await signIn(h);
+    assert.notEqual(second.id, first.id);
+    const rows = out(await p.list(h.ctx, {})).providers as Json[];
+    assert.equal(rows.find((r) => r.id === second.id)!.state, "ok");
+    assert.equal(rows.find((r) => r.id === first.id)!.state, "needs_sign_in");
+  } finally {
+    u.configureVault(null);
+    h.cleanup();
+  }
+});
+
+test("removing a server sign-in signs Claude Code out on the server", async () => {
+  const h = harness();
+  u.configureVault({ sinks: {}, signin: serverPort([server()]) });
+  try {
+    const made = await signIn(h);
+    signedOut.length = 0;
+    await p.remove(h.ctx, { providerId: String(made.id) });
+    assert.deepEqual(signedOut, [MAYA]);
+  } finally {
+    u.configureVault(null);
+    h.cleanup();
+  }
+});
+
+test("a person who is removed from the Space is signed out on the server", async () => {
+  const h = harness();
+  u.configureVault({ sinks: {}, signin: serverPort([]) });
+  try {
+    signedOut.length = 0;
+    await consumers["vault.signin_person_left"]!.run(h.ctx as never, { payload: { personId: "per_gone" } } as never);
+    assert.deepEqual(signedOut, ["per_gone"]);
+  } finally {
+    u.configureVault(null);
+    h.cleanup();
   }
 });

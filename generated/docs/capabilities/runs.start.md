@@ -38,9 +38,12 @@ type In = {
   keyUsed?: string;
   modelUsed?: string;
   trigger?: {
-    messageId: string;
-    threadId: string;
+    messageId?: string;
+    threadId?: string;
     channelId?: string;
+    mailboxId?: string;
+    mailId?: string;
+    check?: string;
   };
   read?: {
     type: string;
@@ -96,6 +99,9 @@ type Out = {
     "threadId": "thr_a1b2c3",
     "trigger": {
       "channelId": "chn_a1b2c3",
+      "check": "example",
+      "mailId": "eml_a1b2c3",
+      "mailboxId": "mbx_a1b2c3",
       "messageId": "msg_a1b2c3",
       "threadId": "thr_a1b2c3"
     }

@@ -25,6 +25,7 @@ import type { AudioOut } from "../huddle/media.ts";
 import type { RoomTalk } from "./talk.ts";
 import type { TalkDeps } from "../../Composer/talk.ts";
 import { createGoals } from "./start.ts";
+import { createMaking } from "./make-project.ts";
 import { copyContext } from "../copy-context.ts";
 import { createAsks } from "./asks.ts";
 import { needLines, takeSecret } from "./needs.ts";
@@ -225,6 +226,7 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
   const asks = createAsks(ctx, state, (id) => firstName(state, id), () => repaint(), () => alive);
   const goals = createGoals(ctx, state, project, () => repaint(), () => alive);
   const absent = createAbsent(ctx, state, () => repaint(), () => alive);
+  const making = createMaking(() => ctx, state, () => repaint(), () => alive);
   const find = createFind({ state, data: () => ctx.data, later: (ms, fn) => ctx.later(ms, fn), repaint: () => repaint() });
   const spot = createSpot({ state, reach: (id, dropped) => find.reach(id, dropped), later: (ms, fn) => ctx.later(ms, fn), repaint: () => repaint() });
   /* what an agent opened "here" while this chat was on screen */
@@ -837,6 +839,9 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
 
   async function act1(name: string, data: Record<string, string>): Promise<void> {
   switch (name) {
+    case "chromeopen":
+      // the menu is already closed here, so the button carries whose Chrome it is
+      return data.id ? void ctx.onOpen({ kind: "work", id: data.id }) : undefined;
     case "findopen":
       state.pop = null;
       state.menu.open = false;
@@ -906,6 +911,8 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
     case "done":
       state.menu.doneOpen = !state.menu.doneOpen;
       return repaint();
+    case "make-project":
+      return making.press(data["kind"] ?? "");
     case "note":
       if (data["id"]) state.openNotes[data["id"]] = !state.openNotes[data["id"]];
       return repaint();

@@ -1,6 +1,7 @@
 // Thread reads and housekeeping (spec 2.5, 3.2; ARCH 6.1): get, list, close, reopen, rename, agents, members, work folder, plan mode, read cursor.
 //   The pipeline has already checked the capability level on the thread. Here a private chat (or Ask pane) also answers to its members, so another person gets "not found", never "not yours".
 //   The read cursor lives in chat_thread_read (one row per thread and person). Channels count unread messages from it through unreadOf.
+import { keepFolderBy } from "./folder-by.ts";
 import { isMainChat } from "./agent-main.ts";
 import { owedCards } from "./owed.ts";
 import { refuseClosedWords } from "./card-check.ts";
@@ -325,9 +326,14 @@ export async function setFolder(ctx: ChatCtx, input: { threadId: string; folderI
   const t = load(ctx, input.threadId);
   if (input.folderId !== null && !/^fld_[a-z0-9]+$/.test(input.folderId))
     raise(ctx, "validation.bad_input", "That is not a folder.");
-  if ((input.folderId ?? undefined) === t.folderId) return out(ctx, t.id);
   mustSeePlace(ctx, input);
+  // choosing the folder a chat is already in is still choosing it
+  if ((input.folderId ?? undefined) === t.folderId) {
+    keepFolderBy(ctx, t.id, input.folderId);
+    return out(ctx, t.id);
+  }
   touch(ctx, t.id, "folderId = ?", input.folderId);
+  keepFolderBy(ctx, t.id, input.folderId);
   ctx.emit("thread.updated", t.id, { threadId: t.id, fields: ["folderId"] });
   return out(ctx, t.id);
 }

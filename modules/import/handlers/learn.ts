@@ -112,7 +112,7 @@ interface Model {
   available: string;
 }
 /** The account and the model that read: a subscription before a key, because it costs nothing more, and a middle model, because this is read once and the person sees every word. */
-async function reader(ctx: ImportCtx): Promise<{ accountRef: string; model?: string }> {
+export async function reader(ctx: ImportCtx): Promise<{ accountRef: string; model?: string }> {
   const out = await call<{ accounts?: Array<{ ref: string; kind: string; usable: boolean; models: Model[] }> }>(
     ctx,
     "engine.models_catalog",

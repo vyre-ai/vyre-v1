@@ -481,6 +481,10 @@ export function createSampleData(): SampleData {
               last = v.thread.id;
               return { ok: true };
             }
+            case "room.project.propose":
+              return { name: "The chat you brought", goals: [{ title: "First outcome", done: "It is checked" }], tasks: [], files: [] };
+            case "room.project.make":
+              return { projectId: "atlas" };
             case "room.goal.start":
             case "room.pause":
             case "room.resume":
@@ -499,7 +503,7 @@ export function createSampleData(): SampleData {
 }
 
 const QUERY_NAMES = ["room.waits", "room.running", "room.crew", "room.work", "room.forward_to", "chatmenu.chat", "room.goal", "room.record", "room.channel", "room.team", "room.old_chats", "room.filecount", "room.files_open", "room.project.threads", "room.hold", "room.need.key", "room.need.connect", "room.connect.told", "room.need.access", "room.hold.key", "room.hold.bind", "room.hold.text", "room.live", "room.pause", "room.head", "room.threads", "room.thread", "room.old_full", "room.brief", "room.brain", "room.wrote", "room.ai.models", "room.ai.used", "room.full", "room.composer", "room.people", "room.last", "room.skills"];
-const ACTION_NAMES = ["room.message.heart", "room.message.edit", "room.message.delete", "room.message.pin", "room.message.unpin", "room.message.task", "room.message.forward", "room.lead", "room.key.give", "room.key.no", "room.connect.give", "room.connect.ask", "room.connect.again", "room.access.give", "room.access.no", "room.brain.set", "room.compact", "room.old_chat.continue", "room.send", "room.home.say", "room.talk.session", "room.talk.end", "room.read_aloud", "room.aside.ask", "room.aside.keep", "room.aside.close", "room.now", "room.background", "room.running.stop", "room.unqueue", "room.unsay", "room.stop", "room.warm", "room.crew.stop", "room.answer", "room.thread.new", "room.thread.fork", "room.thread.continue", "room.seen", "room.viewing", "room.retry", "room.run_on_server", "room.untrash", "room.run_here", "room.pause", "room.resume", "room.goal.start", "chatmenu.rename"];
+const ACTION_NAMES = ["room.message.heart", "room.message.edit", "room.message.delete", "room.message.pin", "room.message.unpin", "room.message.task", "room.message.forward", "room.lead", "room.key.give", "room.key.no", "room.connect.give", "room.connect.ask", "room.connect.again", "room.access.give", "room.access.no", "room.brain.set", "room.compact", "room.old_chat.continue", "room.project.propose", "room.project.make", "room.send", "room.home.say", "room.talk.session", "room.talk.end", "room.read_aloud", "room.aside.ask", "room.aside.keep", "room.aside.close", "room.now", "room.background", "room.running.stop", "room.unqueue", "room.unsay", "room.stop", "room.warm", "room.crew.stop", "room.answer", "room.thread.new", "room.thread.fork", "room.thread.continue", "room.seen", "room.viewing", "room.retry", "room.run_on_server", "room.untrash", "room.run_here", "room.pause", "room.resume", "room.goal.start", "chatmenu.rename"];
 
 /** The same answers as a SampleSet, for the shared harness and provider (ui/src/v2/provider). One state per page load. */
 export const sample: Record<string, (input: unknown) => Promise<unknown>> = (() => {

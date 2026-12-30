@@ -25,6 +25,7 @@ import {
   upgradeStarterAgentMd,
 } from "./handlers/crud.ts";
 import { onMessageReceived, removeRoutine } from "./handlers/routines.ts";
+import { onAlarm } from "./handlers/alarms.ts";
 import { makeItems, onAskPressed, passedOn, setRunning, stopEveryLost, want } from "./routine-handed.ts";
 import { followLeft, onLeftPressed } from "./left-behind.ts";
 import { settleWorking } from "./working-count.ts";
@@ -278,6 +279,11 @@ export const consumers = {
     on: ["message.received"],
     run: (ctx: AgentsCtx, event: Parameters<typeof onMessageReceived>[1]): Promise<string[]> =>
       onMessageReceived(ctx, event),
+  },
+  /** Mail arrived or a server check went down: an alarm set for it starts a run under its owner. */
+  "agents.alarms": {
+    on: ["mail.received", "health.changed"],
+    run: (ctx: AgentsCtx, event: Parameters<typeof onAlarm>[1]): Promise<string[]> => onAlarm(ctx, event),
   },
   "agents.turn_started": {
     on: ["turn.started"],

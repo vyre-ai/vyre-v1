@@ -18,12 +18,16 @@ RUN apt-get update \
 RUN install -d -o node -g node -m 0700 /data \
  && install -d -o node -g node -m 0700 /keys \
  && install -d -o node -g node -m 0755 /work \
- && install -d -o node -g node -m 0700 /run/vyre-keyhelper
+ && install -d -o node -g node -m 0700 /run/vyre-keyhelper \
+ && install -d -o node -g node -m 0700 /signins
 
 WORKDIR /opt/vyre
 COPY --chown=node:node . /opt/vyre
 RUN npm ci --omit=dev --no-audit --no-fund --ignore-scripts \
  && npm cache clean --force
+
+# The second wall around what Claude Code runs when a chat uses a Claude sign-in (modules/engine/signin-turn.ts): root's, so nothing that runs as node can change it.
+RUN install -D -o root -g root -m 0755 /opt/vyre/modules/engine/signin-wall.sh /usr/local/lib/vyre/signin-wall
 
 # The CLI engines a chat runs with on this server: Claude Code, Codex and Grok, each at the exact version modules/engine/engine-pins.ts pins (an engine that changes under a person between two chats
 # is not what they signed in to). They come from the vendors' own downloads and each is checked against its pinned SHA-256 before it is kept, by the same installer a computer uses when one is missing,

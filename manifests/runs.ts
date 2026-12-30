@@ -27,7 +27,8 @@ const waitReason = t.enm("approval", "background", "key");
 const stepState = t.enm("pending", "running", "succeeded", "failed", "skipped", "waiting", "stopped");
 
 // What woke a Run that an event started: the message, its thread and the channel (a watcher routine), so the agent answers that message.
-const runTrigger = t.obj({ messageId: id.message, threadId: id.thread, channelId: t.opt(id.channel) });
+/** what set a routine's run off: a message in a chat, a mail in a mailbox, or a server check */
+const runTrigger = t.obj({ messageId: t.opt(id.message), threadId: t.opt(id.thread), channelId: t.opt(id.channel), mailboxId: t.opt(id.mailbox), mailId: t.opt(t.id("eml")), check: t.opt(t.str()) });
 const runRow = t.obj({
   id: id.run,
   kind: runKind,

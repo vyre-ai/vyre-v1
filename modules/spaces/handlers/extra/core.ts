@@ -10,8 +10,8 @@
 // how ownership moves in the access projection and how the data is removed. Nothing here imports node:crypto or node:sqlite.
 
 import type { Ctx } from "../../../../packages/contracts/src/ctx.ts";
-import { ERROR_CODES, VyreErr } from "../../../../packages/contracts/src/errors.ts";
-import type { ErrorCode, NextStep, VyreError } from "../../../../packages/contracts/src/types.ts";
+import { ERROR_CODES, VyreErr, NEXT_LABEL } from "../../../../packages/contracts/src/errors.ts";
+import type { ErrorCode, VyreError } from "../../../../packages/contracts/src/types.ts";
 import { validZone } from "../../../../lib/zones.ts";
 
 /** The part of the host Ctx these handlers use. The full Ctx satisfies it. */
@@ -106,19 +106,6 @@ export function configureSpaceAdmin(d: SpaceAdminDrivers | null): void {
 }
 
 // ---- errors and small readers
-
-const NEXT_LABEL: Record<NextStep["kind"], string> = {
-  retry: "Try again",
-  switch_model: "Use another model",
-  use_backup_key: "Use the backup key",
-  ask_access: "Ask for access",
-  open_settings: "Open settings",
-  reconnect: "Reconnect",
-  edit_input: "Change what you sent",
-  wait: "Wait a moment",
-  contact_admin: "Contact an admin",
-  report: "Report a problem",
-};
 
 /** Throw a typed error from the global catalogue with the trace id and the catalogue's next steps. */
 export function failWith(traceId: string, code: ErrorCode, message?: string, details?: Record<string, unknown>): never {

@@ -57,6 +57,12 @@ export const placeZone = (zone: unknown): zone is string => routineZone(zone) &&
 export const ZONE_PROBLEM = 'That is not a time zone. Name one like "America/New_York".';
 export const tidyCron = (cron: string): string => cron.trim().replace(/\s+/g, " ");
 
+/** Why this one-time alarm cannot be saved, in words; null when it can. One saved switched off may lie in the past: switching it on is another save. */
+export function onceProblem(at: unknown, cron: unknown, now: number, enabled = true): string | null {
+  if (cron !== undefined) return "A routine has one time or a schedule or something it watches, not two of them.";
+  return enabled && typeof at === "number" && at <= now ? "That time has already passed. Pick a later one." : null;
+}
+
 /** Why this schedule cannot be saved, in words; null when it can. A routine saved switched off only has to be readable: switching it on is another save. */
 export function cronProblem(cron: unknown, now: number, enabled = true, zone = "UTC"): string | null {
   if (typeof cron !== "string" || parseCron(cron) === null)

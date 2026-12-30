@@ -3,8 +3,8 @@
 // it last described itself: the list never shows a green row for something that went quiet.
 
 import type { Ctx } from "../../../packages/contracts/src/ctx.ts";
-import { ERROR_CODES, VyreErr } from "../../../packages/contracts/src/errors.ts";
-import type { ErrorCode, NextStep, VyreError } from "../../../packages/contracts/src/types.ts";
+import { ERROR_CODES, VyreErr, NEXT_LABEL } from "../../../packages/contracts/src/errors.ts";
+import type { ErrorCode, VyreError } from "../../../packages/contracts/src/types.ts";
 
 export type NetworkCtx = Pick<Ctx, "space" | "principal" | "actingFor" | "trace" | "now" | "db" | "emit" | "call">;
 export type State = "healthy" | "degraded" | "down";
@@ -23,19 +23,6 @@ export const JOIN_CODE_MS = 10 * 60_000;
 const RANK: Record<State, number> = { healthy: 0, degraded: 1, down: 2 };
 export const worst = (a: State, b: State): State => (RANK[a] >= RANK[b] ? a : b);
 export const isState = (v: unknown): v is State => v === "healthy" || v === "degraded" || v === "down";
-
-const NEXT_LABEL: Record<NextStep["kind"], string> = {
-  retry: "Try again",
-  switch_model: "Use another model",
-  use_backup_key: "Use the backup key",
-  ask_access: "Ask for access",
-  open_settings: "Open settings",
-  reconnect: "Reconnect",
-  edit_input: "Change what you sent",
-  wait: "Wait a moment",
-  contact_admin: "Contact an admin",
-  report: "Report a problem",
-};
 
 export function failWith(traceId: string, code: ErrorCode, message?: string, details?: Record<string, unknown>): never {
   const def = ERROR_CODES.find((e) => e.code === code) ?? ERROR_CODES.find((e) => e.code === "internal.unexpected");

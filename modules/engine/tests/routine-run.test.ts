@@ -54,6 +54,7 @@ function world(answers: Record<string, (input: Record<string, unknown>, as?: str
 }
 
 const base = {
+  "gate.text.outside": () => ({ outside: [] }),
   "agents.routines.list": () => ({ routines: [ROUTINE] }),
   "runs.get": () => ({
     run: { id: "run_w1", trigger: { messageId: "msg_lead1", threadId: "thr_intake", channelId: "chn_intake" } },
@@ -448,4 +449,25 @@ test("a turn that was parked before a restart and then stopped ends its run as s
   const stopped = { type: "turn.cancelled", turnId: "trn_1", threadId: "thr_intake" } as const;
   assert.equal(await finishRoutineRun(h.ctx, w.host, stopped, () => undefined), "run_w1");
   assert.deepEqual(finishes(w), [["run_w1", "stopped"]]);
+});
+
+test("an alarm written from outside words marks its chat before the agent wakes; a clean one does not", async () => {
+  for (const outside of [true, false]) {
+    const h = harness();
+    const w = world({
+      ...base,
+      "gate.text.outside": () => ({ outside: outside ? [ROUTINE.routineId] : [] }),
+      "gate.taint.mark": () => {
+        assert.equal(w.woken.length, 0, "marked before the wake");
+        return { ok: true };
+      },
+    });
+    const event = { payload: { agentId: ROUTINE.agentId, routineId: ROUTINE.routineId, runId: "run_w1", ownerId: OWNER, requestedBy: "watch:msg_lead1" } };
+    await onRoutineRun(h.ctx, w.host, w.engine, w.open, event);
+    assert.deepEqual(
+      w.calls.filter((c) => c.cap === "gate.taint.mark").map((c) => c.input),
+      outside ? [{ threads: ["thr_intake"], source: "text:agents.routine.save" }] : [],
+    );
+    assert.equal(w.woken.length, 1);
+  }
 });

@@ -233,3 +233,44 @@ test("K4 holds for keys, cli path: where the sandbox has no wall of its own to h
     fs.rmSync(data, { recursive: true, force: true });
   }
 });
+
+test("the mark of a server sign-in is not a key: a sandboxed engine starts with it, gets no key proxy for it and nothing it prints is blanked", async () => {
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), "k4-mark-"));
+  const got: { env?: Record<string, string>; edge?: unknown } = {};
+  const launcher = createFillLauncher({
+    inner: {
+      async spawn(spec) {
+        got.env = spec.env;
+        got.edge = spec.edge;
+        return {
+          stdin: { write() {}, end() {} },
+          stdout: (async function* () {
+            yield Buffer.from("step 1 of 1\n");
+          })(),
+          stderr: (async function* () {})(),
+          kill() {},
+          exited: Promise.resolve(0),
+        } as never;
+      },
+    },
+    source: {
+      async lookup() {
+        return { kind: "value", value: "claude-on-server", itemId: ITEM } as never;
+      },
+    },
+    reportMiss,
+    who: WHO,
+    env: { VYRE_SERVER_SIGNIN: HANDLE },
+    keysAtEdge: true,
+  });
+  try {
+    const proc = await launcher.spawn({ argv: ["claude"], env: {}, cwd: data } as never);
+    const said: string[] = [];
+    for await (const c of proc.stdout as AsyncIterable<Buffer | string>) said.push(String(c));
+    assert.equal(got.env?.["VYRE_SERVER_SIGNIN"], "claude-on-server");
+    assert.equal(got.edge, undefined);
+    assert.equal(said.join(""), "step 1 of 1\n");
+  } finally {
+    fs.rmSync(data, { recursive: true, force: true });
+  }
+});

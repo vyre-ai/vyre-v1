@@ -98,10 +98,12 @@ export interface LiveMap {
   input?: (input: unknown, call?: LiveCall, client?: LiveClient) => unknown;
   /** Capability answer to the shape the surface's Queries declares. Default: the answer as is. It may read more first (the names of a message's files). */
   out?: (answer: unknown, input: unknown, also?: unknown, call?: LiveCall, client?: LiveClient) => unknown;
-  /** A second read for the same answer: `out` gets it as its third argument. When it fails, the whole read fails. */
-  also?: { cap: string; input?: (input: unknown) => unknown };
+  /** A second read for the same answer: `out` gets it as its third argument. When it fails the whole read fails, unless it is `refusable` and the server says no (a `permission.` code): then `out` gets undefined. */
+  also?: { cap: string; input?: (input: unknown) => unknown; refusable?: boolean };
   /** What a watch hands over when the thing read is no longer there. Without it the last answer stays on screen. */
   gone?: unknown;
+  /** The least time between two re-reads of this watch that other people's changes ask for, where the capability's own (`changes.quietMs`) would hold other readers too. */
+  quietMs?: number;
 }
 
 /**

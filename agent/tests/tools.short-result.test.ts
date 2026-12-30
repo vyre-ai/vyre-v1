@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { shortResult, TOOL_RESULT_CHARS, WHOLE_RESULT_CHARS } from "../src/tools/short-result.ts";
 import { threadMessages } from "../src/drivers/api/messages.ts";
+import { GO_ON } from "../../lib/work-rule.ts";
 import { turnInput } from "../src/drivers/api/testing.ts";
 import { loadGenerated } from "../src/tools/harness.ts";
 
@@ -44,6 +45,20 @@ test("the result of an approved call reaches the model cut the same way", () => 
   } as never);
   const last = out[out.length - 1];
   assert.ok(last?.role === "user" && last.text.length < TOOL_RESULT_CHARS + 2_000);
+});
+
+test("an API agent told that a person declined is told not to go around it; one told yes is not", () => {
+  const told = (approved: boolean): string => {
+    const out = threadMessages({
+      ...turnInput(),
+      resumed: { toolName: "mail_send", approved, result: approved ? { ok: true, content: {} } : { ok: false, content: { code: "denied", message: "A person did not approve this." } } },
+    } as never);
+    const last = out[out.length - 1];
+    assert.ok(last?.role === "user");
+    return last.text;
+  };
+  assert.ok(told(false).endsWith(`${GO_ON})`), told(false));
+  assert.equal(told(true).includes(GO_ON), false);
 });
 
 test("of the browser and screen tools only four are listed; the rest are found with tool_search", () => {

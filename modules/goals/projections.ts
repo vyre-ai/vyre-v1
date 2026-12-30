@@ -483,7 +483,7 @@ export const isHelper = (ctx: Pick<GoalsCtx, "principal" | "actingFor">, g: Goal
 export const isAdmin = (ctx: GoalsCtx): boolean =>
   ctx.authorize?.({ perm: "policy.manage", level: "manage" }, { type: "space", id: ctx.space }).effect === "allow";
 
-/** Who sees a goal: its owner (and agents acting for them), the lead, helpers, people who can see its project, Space admins and the server. */
+/** Who sees a goal: its owner (and agents acting for them), the lead, helpers, people who can see its project, Space admins and the server. A project closed to Space admins ("Only me") closes its goals to them too. */
 export function canSee(ctx: GoalsCtx, g: Goal): boolean {
   if (isSystem(ctx) || ctx.principal.id === g.owner || me(ctx) === g.owner) return true;
   // The goal's lead or a helper agent is the agent's own job, but it speaks for whoever is asking it: a person who may not see the goal does not see it through the agent (every call is the intersection of the
@@ -499,7 +499,8 @@ export function canSee(ctx: GoalsCtx, g: Goal): boolean {
     ctx.authorize?.({ perm: null, level: "view" }, { type: "project", id: g.projectId }).effect === "allow"
   )
     return true;
-  return isAdmin(ctx);
+  // an admin who could see the project has just been answered; one it is closed to does not read its goals either
+  return !g.projectId && isAdmin(ctx);
 }
 export function visible(ctx: GoalsCtx, id: string): Goal {
   const g = getGoal(ctx.db, id);

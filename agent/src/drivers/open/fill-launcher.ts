@@ -6,6 +6,7 @@ import { LaunchError } from "../cli/launcher.ts";
 import { lines } from "../cli/lines.ts";
 import type { CliProcess, EdgeKey, LaunchSpec, Launcher } from "../cli/types.ts";
 import { CRED_FILES_ENV } from "./credentials.ts";
+import { SERVER_SIGNIN_ENV } from "../../../../lib/claude-signin.ts";
 
 /**
  * The tokens inside a sign-in file map: every string long enough to be one, read through the files that are themselves JSON. The file text and the map are not secrets of their own (their braces and quotes
@@ -190,7 +191,7 @@ export function createFillLauncher(d: FillLauncherDeps): Launcher {
             const edge: EdgeKey[] = [];
             if (d.keysAtEdge === true)
               for (const [name, handle] of Object.entries(d.env)) {
-                if (name === CRED_FILES_ENV) continue;
+                if (name === CRED_FILES_ENV || name === SERVER_SIGNIN_ENV) continue;
                 const was = seen.get(handle);
                 const own = was?.allowedHosts ?? [];
                 const hosts = own.length > 0 ? own : (VENDOR_HOSTS[name] ?? []);
@@ -261,6 +262,8 @@ export function createFillLauncher(d: FillLauncherDeps): Launcher {
       const secrets: Secret[] = Object.entries(d.env).flatMap(([name, handle]) => {
         const itemId = run.used.find((u) => u.handle === handle)?.itemId ?? handle;
         const value = got.filled[name] ?? "";
+        // the mark of a server sign-in is no secret: blanking it would blank every such character the engine prints
+        if (name === SERVER_SIGNIN_ENV) return [];
         return name === CRED_FILES_ENV
           ? credentialLeaves(value).map((leaf) => ({ handle, itemId, value: leaf }))
           : [{ handle, itemId, value }];

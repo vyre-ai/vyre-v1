@@ -2,8 +2,8 @@
 // and one trace id returns the log rows, spans and events of the whole chain. A tombstoned person is blank on the way out,
 // and a search for that person finds nothing: erasing keeps the ids, not the way back to them.
 
-import { ERROR_CODES, VyreErr } from "../../../packages/contracts/src/errors.ts";
-import type { ErrorCode, NextStep, VyreError } from "../../../packages/contracts/src/types.ts";
+import { ERROR_CODES, VyreErr, NEXT_LABEL } from "../../../packages/contracts/src/errors.ts";
+import type { ErrorCode, VyreError } from "../../../packages/contracts/src/types.ts";
 import { LEVELS, erasedActors, levelName } from "./sink.ts";
 import type { Db, LevelName } from "./sink.ts";
 
@@ -83,19 +83,6 @@ export const DEFAULT_LIMIT = 50;
 export const MAX_LIMIT = 500;
 /** Rows a trace view returns at most; a runaway trace is cut here, not paged. */
 export const TRACE_CAP = 5_000;
-
-const NEXT_LABEL: Record<NextStep["kind"], string> = {
-  retry: "Try again",
-  switch_model: "Use another model",
-  use_backup_key: "Use the backup key",
-  ask_access: "Ask for access",
-  open_settings: "Open settings",
-  reconnect: "Reconnect",
-  edit_input: "Change what you sent",
-  wait: "Wait a moment",
-  contact_admin: "Contact an admin",
-  report: "Report a problem",
-};
 
 /** Throw a typed error from the global catalogue with the trace id and the catalogue's next steps. */
 export function failWith(traceId: string, code: ErrorCode, message?: string, details?: Record<string, unknown>): never {

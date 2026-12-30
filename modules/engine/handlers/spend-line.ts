@@ -2,6 +2,9 @@
 // agent spends counts against all of them. Who made whom is noted on each usage row, so the sum stays right when a helper is later thrown away.
 import type { EngineCtx } from "../projections.ts";
 
+/** Said to a person who has the question about a used-up limit open. The step under the message follows it (extra/turn-steps.ts). */
+export const RAISE_IT = "Raise it in Needs you";
+
 export interface Member {
   id: string;
   name: string;

@@ -118,6 +118,7 @@ export function mount(el: HTMLElement, ctx: ShellCtx): Surface {
       app.renderWall();
       app.renderLayers();
     }),
+    () => app.chrome.stop(),
     ctx.data.watch("shell.count.running", undefined, count("running")),
     ctx.data.watch("shell.count.needs", undefined, count("needs")),
     ctx.data.watch("shell.count.messages", undefined, messages),

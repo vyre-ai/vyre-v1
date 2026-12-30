@@ -1,7 +1,7 @@
 // Settings, AI accounts: each account's row, and the repair, rename and removal offered when it is open.
 import type { Dyn } from "./dyn.ts";
 import { esc as E } from "./esc.ts";
-import { keyShareHtml, keyWhoHtml } from "../key-who.ts";
+import { keyShareHtml, keyWhoHtml, whoUnsaid } from "../key-who.ts";
 
 export function makeAiPage(c: Dyn) {
   const { GRIP, policyBlock, S, SAMPLE, L, SPACE, I, joinAnd, pw, btn, cancelW, inp, AIPROV, AIREAD, oldLine, AGENT_NAMES, CHAT_NAMES, LONG_PROJECTS, mword } = c;
@@ -55,7 +55,10 @@ export function makeAiPage(c: Dyn) {
       return `<div class="vs-ar" data-id="${id}">${SAMPLE ? `<button class="vs-grip" data-a="aigrip" data-id="${id}" aria-label="Move ${E(x.n)}. Up and down arrows reorder." title="Drag to reorder">${GRIP}</button>` : '<span class="vs-grip" aria-hidden="true"></span>'}<button class="vs-arm" data-a="acc" data-id="${id}"><b>${E(x.n)}</b><span class="g">${E(x.kind)}</span><span class="g">${E(x.own)}</span><span class="g">${E(x.week)}</span></button></div>${d}`;
     }).join('');
     let flow = '';
-    if (a.add) {
+    if (a.add && !SAMPLE) {
+      // who a key is for is asked first: it changes what is offered
+      flow = `<div class="vs-d">${keyWhoHtml(a.may, a.who, 'aiwho')}${whoUnsaid(a.may, a.who) ? '' : '<div data-signin></div>'}${L(pw('Cancel', 'aiaddx', '', 'q'))}</div>`;
+    } else if (a.add) {
       const p = AIPROV.find((x: Dyn) => x.n === a.prov);
       const list = `<div class="vs-plist">${AIPROV.map((x: Dyn) => `<button class="vs-pi${a.prov === x.n ? ' on' : ''}" data-a="aiprov" data-v="${x.n}">${x.n}</button>`).join('')}</div>`;
       const step = p ? L(`${p.sign ? `${btn('Sign in', 'aisign', '', 'pri')} ${E(p.n === 'Google' ? 'with Google' : 'with ' + p.n)}, or paste a key: ` : (p.addr ? `Its address: ${inp('aiaddr', 'https://models.example.com/v1', a.addr)}${p.local ? ' ' : ' Its key: '}` : 'Paste a key: ')}${p.local ? '' : inp('aikey', 'Key', a.key, 'password')} ${btn('Add', 'aiaddgo', '', p.sign || p.local ? '' : 'pri')}`) : '';

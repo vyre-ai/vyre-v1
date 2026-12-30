@@ -238,7 +238,7 @@ add("autos", "Automations", {
 });
 add("settings", "Settings", {
   load: () => import("./settings/index.ts"),
-  css: () => Promise.all([import("./settings/settings.css"), import("./settings/sys.css")]),
+  css: () => Promise.all([import("./settings/settings.css"), import("./settings/sys.css"), import("./aisignin/signin.css")]),
   sample: () => import("./settings/sample.ts"),
   live: () => import("./settings/live.ts"),
   views: ["settings", "ai", "link", "storage", "runtime", "install", "usage"],

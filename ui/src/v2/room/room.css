@@ -179,6 +179,18 @@
 .v2-room .rm-old .msg:not(.mine), .v2-room .rm-old .ref { margin-left: 0; }
 .v2-room .rm-oldmore { display: block; margin: 0 auto 18px; }
 .v2-room .rm-oldend { display: flex; align-items: center; gap: 12px; margin: 22px 0 18px; font-size: 12.5px; color: var(--ink3); }
+.v2-room .rm-mp { margin: 0 0 22px; font-size: 13.5px; color: var(--ink2); }
+.v2-room .rm-mp p { margin: 8px 0; }
+.v2-room .rm-mp-name { font-size: 15px; font-weight: 600; color: var(--ink); }
+.v2-room .rm-mp-h { margin: 12px 0 4px; font-size: 12.5px; color: var(--ink3); }
+.v2-room .rm-mp ul, .v2-room .rm-mp ol { margin: 0; padding-left: 20px; overflow-wrap: anywhere; }
+.v2-room .rm-mp li { margin: 3px 0; }
+.v2-room .rm-mp li span { display: block; font-size: 12.5px; color: var(--ink3); }
+.v2-room .rm-mp-why { color: var(--ink); font-weight: 600; }
+.v2-room .rm-mp-acts { display: flex; gap: 16px; align-items: center; }
+.v2-room .rm-mp-start { min-height: 32px; padding: 0 2px; color: var(--ink3); cursor: pointer; }
+.v2-room .rm-mp-start:hover { color: var(--ink); }
+.v2-room .rm-mp-go { min-height: 36px; padding: 0 18px; border-radius: 10px; background: var(--act); color: var(--act-ink); font-weight: 600; cursor: pointer; }
 .v2-room .rm-oldend::before, .v2-room .rm-oldend::after { content: ""; flex: 1; height: 1px; background: var(--line2); }
 .v2-room .ref:hover { color: var(--ink); }
 .v2-room .ref span { white-space: nowrap; }

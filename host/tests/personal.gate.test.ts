@@ -275,3 +275,31 @@ test("ownsSubject reads the modules' own rows: an agent by agents_agent.ownerId,
     false,
   );
 });
+
+test("a Personal Space lets a person close what is theirs, and nothing else about who it is open to", () => {
+  const matrix = { kind: () => "personal" as const, caps: [{ name: "access.audience_set", teamOnly: true }] };
+  const g = personalMatrix({ ...matrix, onlyMe: (id) => id === "rec_1" }).gate;
+  // unwired, or a record that is not "Only me": no folder is tied to it
+  assert.throws(() => personalMatrix(matrix).gate("access.audience_set", "tr", { input: { resource: { type: "folder", id: "fld_1" }, follows: "rec_1" }, principal: { kind: "person", id: "usr_dana" } }));
+  const person = { kind: "person", id: "usr_dana" } as const;
+  const resource = { type: "record", id: "rec_1" };
+  const ask = (input: unknown, more: object = {}) => () => g("access.audience_set", "tr", { input, principal: person, ...more });
+  assert.doesNotThrow(ask({ resource, audience: "me", idempotencyKey: "k" }));
+  const folder = { type: "folder", id: "fld_1" };
+  assert.doesNotThrow(ask({ resource: folder, follows: "rec_1" }));
+  for (const bad of [
+    ask({ resource, audience: "space" }),
+    ask({ resource, audience: "added" }),
+    ask({ resource: { type: "record_type", id: "project" }, audience: "me" }),
+    ask({ resource, audience: "me", exporters: "viewers" }),
+    ask({ resource, audience: "me", outside: true }),
+    ask({ resource, audience: "me" }, { principal: { kind: "agent", id: "agt_1" } }),
+    ask({ resource, audience: "me" }, { actingFor: "usr_dana" }),
+    ask({ resource: folder, audience: "space" }),
+    ask({ resource: folder, follows: "rec_open" }),
+    ask({ resource: folder, follows: "rec_1", audience: "space" }),
+    ask({ resource: { type: "project", id: "prj_1" }, follows: "rec_1" }),
+    ask(null),
+  ])
+    assert.throws(bad, (e: unknown) => e instanceof HostError && e.error.code === "permission.needs_team");
+});

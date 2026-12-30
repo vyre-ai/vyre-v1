@@ -51,6 +51,12 @@ const importedConversation = t.obj({
   }),
 });
 
+const proposal = {
+  name: t.str({ maxLength: 80 }),
+  goals: t.arr(t.obj({ title: t.str({ maxLength: 140 }), done: t.str({ maxLength: 300 }) }), { maxItems: 8 }),
+  tasks: t.arr(t.str({ maxLength: 200 }), { maxItems: 12 }),
+  files: t.arr(t.str({ maxLength: 300 }), { maxItems: 15 }),
+};
 const oldWork = t.obj({
   name: t.str(),
   done: t.opt(t.str({ description: "What finished looks like" })),
@@ -534,6 +540,34 @@ export default defineManifest({
       agent: false,
       errors: ["validation.precondition_failed"],
     }),
+    write(
+      "sessions.propose_project",
+      "The owner's own AI reads one brought chat and proposes a project: a name, goals in order, open tasks and files. Nothing is made",
+      {
+        in: { conversationId: t.id("isc") },
+        out: { ...proposal, made: t.opt(id.project) },
+        perm: "chats.private",
+        idem: "none",
+        risk: "low",
+        offline: "online",
+        agent: false,
+        errors: ["validation.not_found", "validation.precondition_failed", "provider.unavailable"],
+      },
+    ),
+    write(
+      "sessions.make_project",
+      "Make the proposed project from a brought chat: open to its owner only, the chat filed in it as its history, the goals as drafts led by the chosen agent",
+      {
+        in: { conversationId: t.id("isc"), agentId: id.agent, ...proposal },
+        out: { projectId: id.project, recordId: id.record, goalIds: t.arr(id.goal) },
+        perm: "chats.private",
+        idem: "key",
+        risk: "low",
+        offline: "online",
+        agent: false,
+        errors: ["validation.not_found", "validation.precondition_failed"],
+      },
+    ),
     write("sessions.settle_work", "Leave these imported chats out of the owner's old work: they made a project of it, or do not want to see it", {
       in: { conversationIds: t.arr(t.id("isc"), { minItems: 1, maxItems: 80 }) },
       out: { settled: t.bool() },

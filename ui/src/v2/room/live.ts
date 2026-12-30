@@ -9,6 +9,7 @@ import { invitedOf } from "./invited.ts";
 import { called } from "./called.ts";
 import { jobLines } from "./job-lines.ts";
 import { goOnMap } from "../go-on.ts";
+import { makeMap, proposeMap } from "./make-project.ts";
 import { oldChats } from "../shell/chat-list.ts";
 import { pauseOf } from "../pause.ts";
 import { assistantOf } from "../shell/assistant.ts";
@@ -590,6 +591,8 @@ export const maps: LiveMaps = {
     "room.brain.set": brainSet,
     "room.compact": compact,
     "room.old_chat.continue": goOnMap,
+    "room.project.propose": proposeMap,
+    "room.project.make": makeMap,
     "room.talk.session": { cap: "talk.session", input: () => ({}), out: (a) => a },
     "room.read_aloud": { cap: "talk.read_aloud", input: (i) => i, out: (a) => a },
     "room.talk.end": { cap: "talk.session_end", input: (i) => i, out: () => ({ ok: true }) },

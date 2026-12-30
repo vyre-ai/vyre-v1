@@ -2,6 +2,7 @@ import { sanitizeImportedText } from "../../../lib/import-text.ts";
 import type { SessionApp } from "./apps.ts";
 import type { Invoke } from "../connection/desktop-link.ts";
 import { parseSession, parseSessionDocuments } from "./parse.ts";
+import type { LeftOut } from "./left-out.ts";
 import type { SessionDocument, SessionPayload, SessionSource } from "./parse.ts";
 export interface SessionImporter {
   /** The apps found on this computer; no chat is opened. */
@@ -33,10 +34,14 @@ export function desktopSessionImporter(
         source: SessionSource;
         documents?: SessionDocument[];
         text?: string;
+        /** What the app could not read of the files. */
+        leftOut?: LeftOut[];
       };
-      return got.documents
+      const session = got.documents
         ? parseSessionDocuments(got.source, got.documents)
         : parseSession(got.source, got.text ?? "");
+      const leftOut = [...(got.leftOut ?? []), ...(session.leftOut ?? [])];
+      return leftOut.length ? { ...session, leftOut } : session;
     },
   };
 }

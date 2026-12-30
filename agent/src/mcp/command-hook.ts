@@ -4,6 +4,7 @@ import { HostError } from "../../../host/src/routes/errors.ts";
 import { COMMAND_CAP } from "../../../lib/key-command.ts";
 import { NO_INPUT } from "../drivers/cli/hooks-config.ts";
 import { WAITS_FOR_YES } from "../../../lib/asked-elsewhere.ts";
+import { GO_ON } from "../../../lib/work-rule.ts";
 
 /** Tools that are nothing but a command line: a call of theirs that names no command is not let through unread. */
 const SHELLS: ReadonlySet<string> = new Set(["Bash", "PowerShell", "run_terminal_cmd", "exec_command", "shell"]);
@@ -63,6 +64,6 @@ export async function commandStop(
     if (!(e instanceof HostError)) return { block: UNCHECKED };
     const of = e.error.details as { cap?: unknown; taskId?: unknown } | undefined;
     if (of?.cap === COMMAND_CAP && typeof of.taskId === "string") return waits(of.taskId);
-    return { block: e.error.code.startsWith("permission.") ? e.error.message : UNCHECKED };
+    return { block: e.error.code.startsWith("permission.") ? `${e.error.message} ${GO_ON}` : UNCHECKED };
   }
 }

@@ -47,7 +47,8 @@ test("a member who left Vyre open on the phone makes their own new agent after S
   await phone.fill(".lay.on .nm", "Pip");
   await phone.click(".lay.on .go");
   await step(phone, "ai");
-  await phone.click(".lay.on [data-a=ai][data-k=key]");
+  await phone.click(".floor .lay.on [data-si=provider][data-k=more]");
+  await phone.click(".floor .lay.on [data-si=provider][data-k=key]");
   await phone.fill(".lay.on input[data-k=key]", KEY);
   await phone.press(".lay.on input[data-k=key]", "Enter");
   await phone.waitForSelector(".lay.on input[data-k=told]", { timeout: 60_000 });

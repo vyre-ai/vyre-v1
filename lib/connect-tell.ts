@@ -7,7 +7,7 @@ export const TELL = {
   waiting_person: (t: string) =>
     `The person has a card to connect ${t}. Say one line and wait; you are told when done.`,
   waiting_admin: (t: string) =>
-    `The person cannot connect ${t}; the card offers to ask an admin. Say one line and wait.`,
+    `The person cannot connect ${t}; the card offers to ask an admin. Say one line and go on with the rest.`,
   declined: (t: string) =>
     `The person chose not to connect ${t} now. Carry on without it; they can press Connect on the card.`,
   older_way: (t: string) =>

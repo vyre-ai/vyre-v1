@@ -33,3 +33,33 @@ test("the files slot is used only when the item has no setup token and does have
   );
   assert.equal(asked, 0, "a ref that names its field is not looked up");
 });
+
+test("a sign-in held by the server wins on the server, and a saved token stays in use where the server folder cannot reach", async () => {
+  const slot = cliCredential("claude_code", "subscription", "#Maya_Claude")!;
+  const has = (fields: string[]) => async (h: string) => fields.some((f) => h === `#Maya_Claude.${f}`);
+  const server = { env: "VYRE_SERVER_SIGNIN", handle: "#Maya_Claude.server_signin" };
+  assert.deepEqual(await claudeSigninSlot(slot, "#Maya_Claude", has(["server_signin", "setup_token"])), server);
+  assert.deepEqual(await claudeSigninSlot(slot, "#Maya_Claude", has(["server_signin", "setup_token"]), "device"), slot);
+  assert.deepEqual(await claudeSigninSlot(slot, "#Maya_Claude", has(["server_signin", "credentials"]), "device"), {
+    env: CRED_FILES_ENV,
+    handle: "#Maya_Claude.credentials",
+  });
+  assert.deepEqual(
+    await claudeSigninSlot(slot, "#Maya_Claude", has(["server_signin"]), "device"),
+    server,
+    "nothing else saved: the engine there says it cannot use it",
+  );
+});
+
+test("an account without a sign-in on this server is not asked for one while it has something else", async () => {
+  const slot = cliCredential("claude_code", "subscription", "#Maya_Claude")!;
+  const asked: string[] = [];
+  const has = (fields: string[]) => async (h: string) => (asked.push(h), fields.some((f) => h === `#Maya_Claude.${f}`));
+  assert.deepEqual(await claudeSigninSlot(slot, "#Maya_Claude", has(["setup_token"]), "host", false), slot);
+  assert.deepEqual(asked, ["#Maya_Claude.setup_token"], "one question, and the Vault refuses none");
+  assert.deepEqual(
+    await claudeSigninSlot(slot, "#Maya_Claude", has(["server_signin"]), "host", false),
+    { env: "VYRE_SERVER_SIGNIN", handle: "#Maya_Claude.server_signin" },
+    "the sign-in is gone from the server and nothing else is saved: the engine says to sign in again",
+  );
+});

@@ -2,6 +2,7 @@
 // reads, discard and the CSV template in session.ts; the local coding sessions (import, list, read, continue, rename, archive, delete) in sessions.ts, and what the owner's AI understood from them in learn.ts.
 import { commit } from "./commit.ts";
 import { sessionsImportFolder } from "./folder.ts";
+import { sessionsMakeProject, sessionsProposeProject } from "./chat-project.ts";
 import { sessionsLearn, sessionsOldWork, sessionsSettleWork } from "./learn.ts";
 import { parseAirtable, parseCsv, parseExcel, parseGoogleSheets, parseNotion, suggestMapping } from "./parse.ts";
 import { preview } from "./preview.ts";
@@ -42,4 +43,6 @@ export const handlers = {
   "sessions.learn": sessionsLearn,
   "sessions.old_work": sessionsOldWork,
   "sessions.settle_work": sessionsSettleWork,
+  "sessions.propose_project": sessionsProposeProject,
+  "sessions.make_project": sessionsMakeProject,
 };

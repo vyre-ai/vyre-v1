@@ -7,8 +7,10 @@
 import { skipForLicense } from "../../../lib/license-skip.ts";
 import { skillTextFor } from "../../../lib/connect-switch.ts";
 import { readFileSync } from "node:fs";
+import { watchOf, watchRef, type Watch } from "../../../lib/watch-ref.ts";
+import { maySeeSource, readyToRun, startFired } from "./alarms.ts";
 import { forgetSelfPause, isSelfPaused, noteRun } from "../routine-guard.ts";
-import { ZONE_PROBLEM, cronProblem, routineZone, tidyCron } from "../../../lib/routine-cron.ts";
+import { ZONE_PROBLEM, cronProblem, onceProblem, routineZone, tidyCron } from "../../../lib/routine-cron.ts";
 import { cannotUse } from "../../../lib/may-use.ts";
 import { DEFAULT_AGENT_HOPS } from "../../../lib/route.ts";
 import { refusalFor, rightToHand } from "../../../lib/routine-right.ts";
@@ -39,7 +41,7 @@ import {
   noteRoutineRun,
   meta,
   mintId,
-  nextRun,
+  nextTime,
   onlyLearnedChanged,
   raise,
   routineBy,
@@ -100,13 +102,15 @@ export async function routineSave(
     routineId?: string;
     title: string;
     cron?: string;
+    /** a one-time alarm: the instant it runs, once, in place of cron */
+    at?: number;
     /** the zone the schedule is read in; a change that names none keeps the one it has, a new routine without one is UTC */
     tz?: string;
     prompt: string;
     channelId?: string;
     enabled?: boolean;
     kind?: "schedule" | "watch";
-    watch?: { on: "message"; channelId: string };
+    watch?: Watch;
     idempotencyKey?: string;
   },
 ) {
@@ -121,26 +125,29 @@ export async function routineSave(
     raise(ctx, "validation.bad_input", "Give the routine a title of up to 120 characters.");
   const watcher = input.kind === "watch";
   const tz = input.tz ?? (input.routineId === undefined ? undefined : routineBy(ctx.db, input.routineId)?.tz) ?? "UTC";
+  const ref = watcher ? watchRef(input.watch) : null;
   if (watcher) {
-    if (!input.watch || !input.watch.channelId.startsWith("chn_"))
-      raise(ctx, "validation.bad_input", "A watcher needs the channel it watches.", { field: "watch" });
-    // the owner of a watcher can read the channel it watches, or the run it starts would carry words they may not see
-    if (
-      ctx.authorize({ perm: null, level: "view" }, { type: "channel", id: input.watch.channelId }).effect !== "allow"
-    ) {
-      raise(ctx, "permission.no_grant", "You cannot read that channel, so a watcher cannot listen to it.", {
-        channelId: input.watch.channelId,
-      });
-    }
-    // a person who lost the channel since can still switch the watcher off
+    if (!input.watch || ref === null)
+      raise(ctx, "validation.bad_input", "A watcher needs what it watches: a channel, a mailbox or the server checks.", { field: "watch" });
     const old = input.routineId === undefined ? undefined : routineBy(ctx.db, input.routineId);
-    const switchingOff = input.enabled === false && old?.watchChannel === input.watch.channelId;
-    if (!switchingOff && !(await sees(ctx, askerOf(ctx), "channel", input.watch.channelId)))
-      raise(ctx, "validation.not_found", NOT_YOURS);
+    // a person who lost what it watches since can still switch it off
+    const switchingOff = input.enabled === false && old?.watchRef === ref;
+    if (input.watch.on === "message") {
+      // the owner of a watcher can read the channel it watches, or the run it starts would carry words they may not see
+      if (ctx.authorize({ perm: null, level: "view" }, { type: "channel", id: ref }).effect !== "allow")
+        raise(ctx, "permission.no_grant", "You cannot read that channel, so a watcher cannot listen to it.", { channelId: ref });
+      if (!switchingOff && !(await sees(ctx, askerOf(ctx), "channel", ref))) raise(ctx, "validation.not_found", NOT_YOURS);
+    } else if (!switchingOff && !(await maySeeSource(ctx, askerOf(ctx), input.watch)))
+      raise(ctx, "validation.not_found", input.watch.on === "mail" ? "That mailbox does not exist or is not yours to open." : "There is no such server check, or you cannot see the server checks.");
   } else {
     if (input.watch !== undefined)
-      raise(ctx, "validation.bad_input", "Only a watcher names a channel to watch.", { field: "watch" });
+      raise(ctx, "validation.bad_input", "Only a watcher names something to watch.", { field: "watch" });
     if (input.tz !== undefined && !routineZone(input.tz)) raise(ctx, "validation.bad_input", ZONE_PROBLEM, { tz: input.tz });
+  }
+  if (input.at !== undefined) {
+    const wrong = onceProblem(input.at, watcher ? "" : input.cron, ctx.now(), input.enabled !== false);
+    if (wrong) raise(ctx, "validation.bad_input", wrong, { field: "at" });
+  } else if (!watcher) {
     const wrong = cronProblem(input.cron, ctx.now(), input.enabled !== false, tz);
     if (wrong) raise(ctx, "validation.bad_input", wrong, { cron: input.cron });
   }
@@ -160,8 +167,10 @@ export async function routineSave(
     raise(ctx, "validation.not_found", NOT_YOURS);
   const now = ctx.now();
   const enabled = input.enabled !== false;
-  const cron = watcher ? "" : tidyCron(input.cron as string);
-  let next = enabled && !watcher ? nextRun(cron, now, tz) : null; // a watcher has no next time: it runs when a message arrives
+  const runAt = input.at;
+  const clock = runAt !== undefined ? { at: runAt } : {};
+  const cron = watcher || runAt !== undefined ? "" : tidyCron(input.cron as string);
+  let next = enabled && !watcher ? nextTime({ cron, tz, ...(runAt !== undefined ? { runAt } : {}) }, now) : null; // a watcher has no next time: it runs when a message arrives
   let id: string;
   // the wake is built only from the routine ROW the asker has just been checked to own, never from what was sent: someone else's routine, or a routine of another agent, is answered like one that does not exist
   if (input.routineId !== undefined) {
@@ -173,7 +182,7 @@ export async function routineSave(
   const routineId = input.routineId ?? mintId("rtn", now);
   // starting follows the wake (the wake first); stopping leads it (the row first, below)
   if (wakeOn) {
-    await applyWake(ctx, { routineId, agentId: agent.id, ownerId: owner, cron, tz, active: true });
+    await applyWake(ctx, { routineId, agentId: agent.id, ownerId: owner, cron, tz, ...clock, active: true });
     next = (await wakeNextAt(ctx, routineId)) ?? next; // one source of time: the wake's own answer, never a time of the row's own
   }
   if (input.routineId !== undefined) {
@@ -183,9 +192,10 @@ export async function routineSave(
       raise(ctx, "validation.bad_input", "That routine does not exist.");
     const write = (): void =>
       void ctx.db.run(
-        "UPDATE agents_routine SET title = ?, cron = ?, tz = ?, prompt = ?, channelId = ?, enabled = ?, nextRunAt = ?, updatedAt = ? WHERE id = ?",
+        "UPDATE agents_routine SET title = ?, cron = ?, runAt = ?, tz = ?, prompt = ?, channelId = ?, enabled = ?, nextRunAt = ?, updatedAt = ? WHERE id = ?",
         title,
         cron,
+        runAt ?? null,
         watcher ? null : tz,
         input.prompt,
         input.channelId ?? null,
@@ -195,7 +205,7 @@ export async function routineSave(
         old.id,
       );
     // the same hour in the same zone, still on: a day whose start was cut off stays open. Another hour, or off and on again, gives it up
-    if (wakeOn && old.enabled && old.cron === cron && old.tz === tz && !isSelfPaused(ctx.db, old.id))
+    if (wakeOn && old.enabled && old.cron === cron && old.runAt === runAt && old.tz === tz && !isSelfPaused(ctx.db, old.id))
       together(ctx.db, () => movedOn(ctx.db, old.id, write));
     else
       together(ctx.db, () => {
@@ -209,12 +219,13 @@ export async function routineSave(
   } else {
     id = routineId;
     ctx.db.run(
-      "INSERT INTO agents_routine (id, agentId, ownerId, title, cron, tz, prompt, channelId, enabled, nextRunAt, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO agents_routine (id, agentId, ownerId, title, cron, runAt, tz, prompt, channelId, enabled, nextRunAt, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       id,
       agent.id,
       owner,
       title,
       cron,
+      runAt ?? null,
       watcher ? null : tz,
       input.prompt,
       input.channelId ?? null,
@@ -227,7 +238,7 @@ export async function routineSave(
   if (!wakeOn) await applyWake(ctx, { routineId: id, agentId: agent.id, ownerId: owner, cron, tz, active: false });
   ctx.db.run("DELETE FROM agents_routine_watch WHERE routineId = ?", id);
   if (watcher)
-    ctx.db.run("INSERT INTO agents_routine_watch (routineId, channelId) VALUES (?, ?)", id, input.watch!.channelId);
+    ctx.db.run("INSERT INTO agents_routine_watch (routineId, channelId) VALUES (?, ?)", id, ref);
   // who set it: an agent saving it for its person (the person asked their Assistant) is kept, so the routine reads "You, through Assistant" to them and "<Person> (Agent)" to anyone else
   ctx.db.run("DELETE FROM agents_routine_by WHERE routineId = ?", id);
   if (ctx.principal.kind === "agent" && ctx.principal.id !== owner)
@@ -474,9 +485,9 @@ export async function routineDelegate(
   if (to.kind === "person") {
     if (to.id === r.ownerId) raise(ctx, "validation.bad_input", "You already own this routine.");
     await mustBeAbleToHold(ctx, r, to.id);
-    const watched = r.watchChannel;
-    if (watched !== undefined && !(await sees(ctx, to.id, "channel", watched)))
-      raise(ctx, "validation.precondition_failed", "That person cannot read the channel it watches, so they cannot take this routine.");
+    const watched = r.watchRef === undefined ? undefined : watchOf(r.watchRef);
+    if (watched && !(watched.on === "message" ? await sees(ctx, to.id, "channel", r.watchRef!) : await maySeeSource(ctx, to.id, watched)))
+      raise(ctx, "validation.precondition_failed", watched.on === "message" ? "That person cannot read the channel it watches, so they cannot take this routine." : "That person cannot see what it watches, so they cannot take this routine.");
     ownerId = to.id;
   } else {
     const target = agentBy(ctx.db, to.id);
@@ -1049,43 +1060,18 @@ export async function onMessageReceived(
   const fired: string[] = [];
   for (const w of watchers) {
     if (str(w["channelId"]) !== channel) continue;
-    const r = routineBy(ctx.db, str(w["routineId"]));
-    const agent = r ? agentBy(ctx.db, r.agentId) : null;
-    if (!r || !agent || !r.enabled || agent.paused) continue;
+    const ready = await readyToRun(ctx, str(w["routineId"]));
+    if (!ready) continue;
+    const { r } = ready;
     if ((p.author.kind === "agent" && p.author.id === r.agentId) || p.via !== undefined) continue; // no loop: an agent's own words and routine messages do not wake a watcher
-    if (await isAway(ctx, r.ownerId)) continue;
-    if (await hasLostAgent(ctx, r)) {
-      await stopLost(ctx, r);
-      await makeItems(ctx);
-      continue;
-    }
     // asked about the very chat the message is in: a side chat of a channel can be narrower than the channel
     if (!(await sees(ctx, r.ownerId, "thread", p.threadId))) continue;
-    if (await skipForLicense(ctx, r.ownerId)) continue;
     // the run carries what woke it, so the agent answers that message in that thread
-    const started = await call<{ runId: string }>(
-      ctx,
-      "runs.start",
-      {
-        idempotencyKey: `watch:${r.id}:${p.messageId}`,
-        kind: "routine",
-        name: r.title,
-        owner: r.ownerId,
-        threadId: p.threadId,
-        trigger: { messageId: p.messageId, threadId: p.threadId, channelId: channel },
-      },
-      { idempotencyKey: `watch:${r.id}:${p.messageId}` },
-    );
-    ctx.db.run("UPDATE agents_routine SET lastRunAt = ?, updatedAt = ? WHERE id = ?", ctx.now(), ctx.now(), r.id);
-    noteRoutineRun(ctx.db, r.id, started.runId, ctx.now());
-    ctx.emit("agent.routine_run_started", agent.id, {
-      agentId: agent.id,
-      routineId: r.id,
-      runId: started.runId,
-      ownerId: r.ownerId,
-      requestedBy: `watch:${p.messageId}`,
+    const runId = await startFired(ctx, ready, `watch:${r.id}:${p.messageId}`, `watch:${p.messageId}`, {
+      threadId: p.threadId,
+      trigger: { messageId: p.messageId, threadId: p.threadId, channelId: channel },
     });
-    fired.push(started.runId);
+    if (runId) fired.push(runId);
   }
   return fired;
 }

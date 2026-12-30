@@ -1,6 +1,6 @@
 // Reads one chosen chat for the page. Words and tool calls come in; long outputs, pictures and hidden reasoning are left out, so a very large chat fits. Helpers' chats are not brought.
 // Grok and OpenCode are rewritten into Claude Code's line shape here, so the page has one reader (client/src/session-import/parse.ts).
-use crate::session_files::{contained_file, for_each_line};
+use crate::session_files::{contained_file, for_each_part, Passed};
 use crate::session_find::{offered, Homes, SessionSource};
 use crate::session_more::open_opencode;
 use crate::session_repo::local_repo_metadata;
@@ -8,7 +8,7 @@ use serde_json::{json, Map, Value};
 use std::collections::VecDeque;
 use std::path::PathBuf;
 
-/// The most one chat may send to the page. When a chat has more, its newest part is kept. It is far above any real chat: what is left out here can never be read again.
+/// The most one chat may send to the page. When a chat has more, its newest part is kept and the page says which dates were left out. It is far above any real chat.
 const MAX_KEPT: usize = 128 * 1024 * 1024;
 /// The parts of a tool call the page writes its one line from (describeTool in parse.ts).
 const TOOL_INPUT: [&str; 11] = ["file_path", "notebook_path", "path", "command", "cmd", "pattern", "query", "glob", "url", "description", "prompt"];
@@ -16,11 +16,37 @@ const MAX_WORDS: usize = 100_000;
 const MAX_OUTPUT: usize = 4_000;
 const DROPPED_KEYS: [&str; 4] = ["toolUseResult", "base_instructions", "encrypted_content", "signature"];
 
-/// The newest lines that fit in `most` bytes.
+/// What of a chat did not come in, and between which dates, for the page to say.
+#[derive(Default)]
+pub(crate) struct LeftOut {
+    count: u64,
+    from: Option<String>,
+    to: Option<String>,
+}
+
+impl LeftOut {
+    fn say(&self, reason: &str) -> Option<Value> {
+        if self.count == 0 { return None; }
+        let mut out = json!({ "reason": reason });
+        // no count: what is counted here are lines of the file, and a tool call or its output is a line but no message
+        if let Some(from) = &self.from { out["from"] = json!(from); }
+        if let Some(to) = &self.to { out["to"] = json!(to); }
+        Some(out)
+    }
+}
+
+/// The newest lines that fit in `most` bytes, and what of the file is not among them.
 pub(crate) struct Kept {
-    lines: VecDeque<String>,
+    lines: VecDeque<(String, Option<String>)>,
     bytes: usize,
     most: usize,
+    oldest: LeftOut,
+    long: LeftOut,
+    rest: LeftOut,
+    /// The date of the last line read.
+    last: Option<String>,
+    /// A long line was passed over and no date has been read since.
+    open: bool,
 }
 
 impl Default for Kept {
@@ -29,19 +55,42 @@ impl Default for Kept {
 
 impl Kept {
     pub(crate) fn within(most: usize) -> Self {
-        Kept { lines: VecDeque::new(), bytes: 0, most }
+        Kept { lines: VecDeque::new(), bytes: 0, most, oldest: LeftOut::default(), long: LeftOut::default(), rest: LeftOut::default(), last: None, open: false }
     }
-    pub(crate) fn push(&mut self, value: &Value) {
-        let line = value.to_string();
-        self.bytes += line.len() + 1;
-        self.lines.push_back(line);
-        while self.bytes > self.most {
-            let Some(old) = self.lines.pop_front() else { break; };
-            self.bytes -= old.len() + 1;
+    /// The date a line of the file carries, whether or not the page shows anything of it.
+    pub(crate) fn dated(&mut self, value: &Value) {
+        let Some(at) = value.get("timestamp").and_then(Value::as_str) else { return; };
+        if self.open { self.long.to = Some(at.to_string()); self.open = false; }
+        self.last = Some(at.to_string());
+    }
+    pub(crate) fn passed(&mut self, what: Passed) {
+        match what {
+            Passed::LongLine => {
+                if self.long.count == 0 { self.long.from = self.last.clone(); }
+                self.long.count += 1;
+                self.long.to = None;
+                self.open = true;
+            }
+            Passed::Rest => { self.rest = LeftOut { count: 1, from: self.last.clone(), to: None }; }
         }
     }
-    pub(crate) fn text(self) -> String {
-        self.lines.into_iter().map(|mut l| { l.push('\n'); l }).collect()
+    pub(crate) fn push(&mut self, value: &Value) {
+        let at = value.get("timestamp").and_then(Value::as_str).map(str::to_string);
+        let line = value.to_string();
+        self.bytes += line.len() + 1;
+        self.lines.push_back((line, at));
+        while self.bytes > self.most {
+            let Some((old, at)) = self.lines.pop_front() else { break; };
+            self.bytes -= old.len() + 1;
+            self.oldest.count += 1;
+            if self.oldest.from.is_none() { self.oldest.from = at.clone(); }
+            if at.is_some() { self.oldest.to = at; }
+        }
+    }
+    /// The kept text, and what was left out of it.
+    pub(crate) fn done(self) -> (String, Vec<Value>) {
+        let left = [self.oldest.say("oldest"), self.long.say("long_line"), self.rest.say("packed_limit")].into_iter().flatten().collect();
+        (self.lines.into_iter().map(|(mut l, _)| { l.push('\n'); l }).collect(), left)
     }
 }
 
@@ -94,10 +143,12 @@ fn slim(provider: &str, mut line: Value) -> Option<Value> {
 }
 
 /// The lines of a Claude Code or Codex transcript the page reads; bookkeeping, injected text and helpers' lines are dropped.
-fn jsonl(source: &SessionSource, file: &std::path::Path) -> Result<String, String> {
+fn jsonl(source: &SessionSource, file: &std::path::Path) -> Result<(String, Vec<Value>), String> {
     let mut kept = Kept::default();
-    for_each_line(file, u64::MAX, |line| {
+    for_each_part(file, u64::MAX, |part| {
+        let line = match part { Ok(line) => line, Err(what) => { kept.passed(what); return true; } };
         let Ok(mut value) = serde_json::from_str::<Value>(line) else { return true; };
+        kept.dated(&value);
         let kind = value.get("type").and_then(Value::as_str).unwrap_or("");
         let wanted = if source.provider == "codex" { kind == "response_item" || kind == "session_meta" } else { kind == "user" || kind == "assistant" };
         let injected = ["isMeta", "isSidechain", "isCompactSummary"].iter().any(|k| value.get(*k).and_then(Value::as_bool) == Some(true));
@@ -107,7 +158,7 @@ fn jsonl(source: &SessionSource, file: &std::path::Path) -> Result<String, Strin
         }
         true
     })?;
-    Ok(kept.text())
+    Ok(kept.done())
 }
 
 fn turn(role: &str, id: String, at: &Option<String>, content: Value) -> Value {
@@ -116,11 +167,12 @@ fn turn(role: &str, id: String, at: &Option<String>, content: Value) -> Value {
     line
 }
 
-fn grok(source: &SessionSource, file: &std::path::Path) -> Result<String, String> {
+fn grok(source: &SessionSource, file: &std::path::Path) -> Result<(String, Vec<Value>), String> {
     let mut kept = Kept::default();
     let mut n = 0_u64;
-    for_each_line(file, u64::MAX, |line| {
+    for_each_part(file, u64::MAX, |part| {
         n += 1;
+        let line = match part { Ok(line) => line, Err(what) => { kept.passed(what); return true; } };
         let Ok(m) = serde_json::from_str::<Value>(line) else { return true; };
         let role = m.get("type").and_then(Value::as_str).unwrap_or("");
         if (role != "user" && role != "assistant") || m.get("synthetic_reason").is_some_and(|r| !r.is_null()) { return true; }
@@ -136,7 +188,7 @@ fn grok(source: &SessionSource, file: &std::path::Path) -> Result<String, String
         }
         true
     })?;
-    Ok(kept.text())
+    Ok(kept.done())
 }
 
 /// Milliseconds since 1970 as the page's date text (UTC).
@@ -156,8 +208,8 @@ fn iso(ms: i64) -> String {
     format!("{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}.{ms:03}Z", rest / 3600, rest / 60 % 60, rest % 60)
 }
 
-fn opencode(source: &SessionSource, file: &std::path::Path) -> Result<String, String> {
-    let read = || -> rusqlite::Result<String> {
+fn opencode(source: &SessionSource, file: &std::path::Path) -> Result<(String, Vec<Value>), String> {
+    let read = || -> rusqlite::Result<(String, Vec<Value>)> {
         let db = open_opencode(file)?;
         let mut rows = db.prepare("SELECT id, type, time_created, data FROM session_message WHERE session_id = ?1 AND type IN ('user','assistant') ORDER BY seq")?;
         let mut found = rows.query([&source.session_id])?;
@@ -188,7 +240,7 @@ fn opencode(source: &SessionSource, file: &std::path::Path) -> Result<String, St
                 kept.push(&value);
             }
         }
-        Ok(kept.text())
+        Ok(kept.done())
     };
     read().map_err(|_| "This chat could not be read from OpenCode.".to_string())
 }
@@ -197,7 +249,7 @@ pub fn read(source: &SessionSource, homes: &Homes) -> Result<Value, String> {
     let file = PathBuf::from(&source.transcript_path).canonicalize().map_err(|_| "The transcript is unavailable.")?;
     let root = homes.root(&source.provider, &file).ok_or("The transcript is outside its provider folder.")?;
     if !contained_file(root, &file) { return Err("The transcript is outside its provider folder.".into()); }
-    let text = match source.provider.as_str() {
+    let (text, left_out) = match source.provider.as_str() {
         "grok" => grok(source, &file)?,
         "opencode" => opencode(source, &file)?,
         _ => jsonl(source, &file)?,
@@ -208,7 +260,9 @@ pub fn read(source: &SessionSource, homes: &Homes) -> Result<Value, String> {
         selected.git_origin_url = remote.or(selected.git_origin_url);
     }
     selected.repository_metadata_authoritative = true;
-    Ok(json!({ "source": selected, "documents": [{ "namespace": "main", "text": text }] }))
+    let mut got = json!({ "source": selected, "documents": [{ "namespace": "main", "text": text }] });
+    if !left_out.is_empty() { got["leftOut"] = Value::Array(left_out); }
+    Ok(got)
 }
 
 /// Only a key the search offered crosses this boundary, never a page-supplied path.
@@ -239,9 +293,10 @@ mod tests {
         let lines: String = (0..3_000).map(|n| format!("{{\"type\":\"user\",\"uuid\":\"m{n}\",\"message\":{{\"role\":\"user\",\"content\":\"{said}\"}}}}\n")).collect();
         std::fs::write(&file, lines).unwrap();
         let source = crate::session_find::SessionSource::new("claude", "s", &file);
-        let text = super::jsonl(&source, &file).unwrap();
+        let (text, left) = super::jsonl(&source, &file).unwrap();
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(text.lines().count(), 3_000);
+        assert!(left.is_empty());
     }
 
     #[test]

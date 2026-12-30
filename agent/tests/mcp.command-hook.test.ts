@@ -8,6 +8,7 @@ import { createMcpServer } from "../src/mcp/server.ts";
 import type { Invoke } from "../../host/src/invoke.ts";
 import { HostError } from "../../host/src/routes/errors.ts";
 import { WAITS_FOR_YES } from "../../lib/asked-elsewhere.ts";
+import { GO_ON } from "../../lib/work-rule.ts";
 import { loadGenerated } from "../src/tools/harness.ts";
 import { TOKEN, driverCaller } from "../fixtures/golden-streams/rig.ts";
 
@@ -84,6 +85,7 @@ test("a held command does not run: the agent is told it waits and to run it agai
     const out = await r.hook("Bash", { command: "docker compose down -v" });
     assert.ok(out.block?.startsWith(WAITS_FOR_YES), String(out.block));
     assert.match(out.block ?? "", /run the same command again/);
+    assert.equal(out.block?.includes(GO_ON), false, "a command that waits for a yes is not a no");
     assert.equal(r.cards.length, 1);
     assert.equal(r.cards[0]!.outcome, "held");
     assert.equal(r.cards[0]!.taskId, "task_9");
@@ -114,7 +116,7 @@ test("a refusal stops the command with its reason, and a check that cannot answe
     throw new HostError({ code: "permission.role_lacks_permission", message: "A rule of yours never allows it.", traceId: "t" } as never);
   });
   try {
-    assert.equal((await r.hook("Bash", { command: "npm publish" })).block, "A rule of yours never allows it.");
+    assert.equal((await r.hook("Bash", { command: "npm publish" })).block, `A rule of yours never allows it. ${GO_ON}`);
     how = "break";
     const out = await r.hook("Bash", { command: "ls" });
     assert.ok(out.block, "nothing runs unchecked");

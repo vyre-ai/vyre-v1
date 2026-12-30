@@ -1,10 +1,13 @@
 // What a person must be able to do with an agent to save a routine on it. Stopping your own routine needs nothing more than seeing the agent; running it again as it was needs using it; anything else changes the agent's work.
 import { tidyCron } from "./routine-cron.ts";
+import { watchRef, type Watch } from "./watch-ref.ts";
 
 /** A routine as agents.routines.list gives it, and as agents.routine.save takes it. */
 export interface RoutineBody {
   title?: unknown;
   cron?: unknown;
+  /** a one-time alarm's instant */
+  at?: unknown;
   /** a save that names no zone keeps the one it has */
   tz?: unknown;
   prompt?: unknown;
@@ -21,9 +24,10 @@ const bodyOf = (r: RoutineBody, kept?: RoutineBody): string => {
     typeof r.title === "string" ? r.title.trim() : null,
     r.prompt ?? null,
     r.channelId ?? null,
-    watch ? ((r.watch as { channelId?: unknown } | null | undefined)?.channelId ?? null) : null,
+    watch ? watchRef(r.watch as Watch | null | undefined) : null,
     watch ? null : typeof r.cron === "string" ? tidyCron(r.cron) : null,
     watch ? null : (r.tz ?? kept?.tz ?? "UTC"),
+    watch ? null : (r.at ?? null),
     watch,
   ]);
 };

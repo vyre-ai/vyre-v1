@@ -3,6 +3,7 @@
 // 13 Nov 2026 (owner): an agent repeats what a failed call hands it, and printed `permission.above_clearance` and `validation.precondition_failed` in its replies. So the error now LEADS with `say`, the plain sentence
 // and what the person can do, then `reply`, the instruction on how to report it; the code is kept as `supportCode`, marked as a reference for support and never for showing.
 import { peopleWords } from "../../../lib/probe.ts";
+import { GO_ON } from "../../../lib/work-rule.ts";
 import { describeError, plainSentence, sayableName } from "../../../lib/words/errors.ts";
 import type { VyreError } from "../../../packages/contracts/src/types.ts";
 
@@ -29,12 +30,12 @@ const AGENT_WORDS: Readonly<Record<string, { what: string; next: string; reply?:
   // raised when the agent alone lacks the permission (it holds only a Member's: the rc.26 dead end), when the person alone does, or both: one sentence true in each case, with the one thing that can be done
   "permission.role_lacks_permission": {
     what: "That is not allowed for me here, or for the person I work for.",
-    next: "An admin decides who may do it, and can allow it for me when only I am short of it. Tell the person what is missing and to ask an admin by name, then stop; do not look for another way.",
+    next: "An admin decides who may do it, and can allow it for me when only I am short of it. Tell the person what is missing and to ask an admin by name.",
   },
   // raised by the access check when the label is above the clearance of the agent, of the person it acts for, or of both (clearance is per subject): one sentence true in each case
   "permission.above_clearance": {
     what: "That is labelled above what I am cleared to open here.",
-    next: "An admin decides who may open it. Sharing it with me does not change that, so do not ask the person to share it and do not ask for access for me. If it is a key the person meant me to use, it is kept in a restricted folder: they can move it to their own keys in the Vault, or to a folder that is not restricted, and then I can use it. Tell the person that and stop.",
+    next: "An admin decides who may open it. Sharing it with me does not change that, so do not ask the person to share it and do not ask for access for me. If it is a key the person meant me to use, it is kept in a restricted folder: they can move it to their own keys in the Vault, or to a folder that is not restricted, and then I can use it. Tell the person that.",
   },
   "permission.no_grant": {
     what: "I do not have access to that.",
@@ -42,14 +43,27 @@ const AGENT_WORDS: Readonly<Record<string, { what: string; next: string; reply?:
   },
   "permission.not_found": {
     what: "I could not find that, or it is not open to me.",
-    next: "Ask the person which one they mean, or who can share it.",
+    next: "Search for it once by other words; if it is not there, ask the person which one they mean, or who can share it.",
   },
   "permission.expired": { what: "That access has run out.", next: "Say so; the person can ask for it again." },
   "permission.revoked": {
     what: "That access was taken away.",
-    next: "Say so and stop; the person can ask for it again.",
+    next: "Say so; the person can ask for it again.",
   },
   "permission.on_hold": { what: "A hold stops this change.", next: "Say so; an admin can lift the hold." },
+  // the person's words for these two tell the reader to do the person's part ("do it yourself", "approve the plan")
+  "permission.never_ask": {
+    what: "I may not do this by myself in this chat, so it was not done.",
+    next: "It needs a person's yes.",
+  },
+  "permission.plan_mode": {
+    what: "This chat is in Plan mode, so nothing changes yet.",
+    next: "Put this step in the plan.",
+  },
+  "validation.precondition_failed#already_closed": {
+    what: "A person said no to this, or the question was taken back. Nothing was done.",
+    next: "Ask again only if the person wants it now.",
+  },
   "validation.bad_input": {
     what: "That request was not right.",
     next: "Check it against the tool's description and try once more; if it fails again, say what you need.",
@@ -80,8 +94,10 @@ const AGENT_WORDS: Readonly<Record<string, { what: string; next: string; reply?:
   "validation.too_large": { what: "That is too big.", next: "Use less text or a smaller file, or split it." },
   "internal.unexpected": {
     what: "Something went wrong on Vyre's side.",
-    next: "Tell the person. Try once more only if the error says it can be retried.",
+    next: "Try once more only if the error says it can be retried; otherwise tell the person and go on with the rest.",
   },
+  // a person asked on this computer and said no: the general words say it goes ahead on approval
+  "permission.needs_approval#local_prompt": { what: "The person did not allow this.", next: "It did not run. Tell them what it was for." },
 };
 
 /**
@@ -89,27 +105,29 @@ const AGENT_WORDS: Readonly<Record<string, { what: string; next: string; reply?:
  * the thing is not the agent's to make at all). The refusal says the true reason and the one next step, in a line, instead of the general "ask for access", which would send the model round a loop that cannot end.
  * Keyed by the capability the refusal came from.
  */
-const CAP_WORDS: Readonly<Record<string, { what: string; next: string }>> = {
+const CAP_WORDS: Readonly<Record<string, { what: string; next: string; otherWay?: true }>> = {
   "skills.add": {
     what: "A skill for the whole Space is added by an admin.",
     next: "For a skill that is only the person's, use the tool for their own skills instead.",
+    otherWay: true,
   },
   "connectors.init": {
     what: "Building a connector is something an admin has to let an agent do.",
-    next: "Tell the person, say an admin can allow it for me, and stop.",
+    next: "Tell the person, and say an admin can allow it for me.",
   },
   "connectors.define": {
     what: "Building a connector is something an admin has to let an agent do.",
-    next: "Tell the person, say an admin can allow it for me, and stop.",
+    next: "Tell the person, and say an admin can allow it for me.",
   },
 };
 
 /** Refusals that carry their own reason word (details.reason): the sentence is that reason, not the general one for the code. */
-const REASON_WORDS: Readonly<Record<string, { what: string; next: string }>> = {
+const REASON_WORDS: Readonly<Record<string, { what: string; next: string; otherWay?: true }>> = {
   // an agent asking for a computer: the answer is that it has others, so the line leads with that and not with "ask for access"
   no_new_desktop: {
     what: "Agents no longer get a new desktop computer.",
     next: "Use the terminal in your own workspace (terminal_run, terminal_open) and the Space browser (chrome_open, chrome_snapshot, chrome_act) instead, and the person's own Chrome only if they ask for it.",
+    otherWay: true,
   },
 };
 
@@ -141,7 +159,7 @@ export function modelError(error: VyreError): {
   const missingName = thing !== undefined ? sayableName(dn?.name) : null;
   const message = withoutIds(error.message ?? "");
   const words = describeError(error.code, { message });
-  const own: { what: string; next: string; reply?: string } | undefined =
+  const own: { what: string; next: string; reply?: string; otherWay?: true } | undefined =
     cap ?? (reason ? AGENT_WORDS[`${error.code}#${reason}`] : undefined) ?? AGENT_WORDS[error.code];
   // a plain message the server raised for this very failure wins over the table; the table's next step follows it
   // a version conflict's own words always stand in for the server's (a record's says "at version 3, not 1"), except the tool layer's own refusal, which says when the thing changed
@@ -155,7 +173,9 @@ export function modelError(error: VyreError): {
     thing !== undefined && /not_found$/.test(error.code)
       ? `There is no ${thing} ${missingName !== null ? `called ${missingName} ` : "by that name "}that I can open.`
       : plainSentence(said);
-  const say = `${sentence} ${own ? own.next : words.next}`;
+  // a no from an access rule or a person: every one of them ends the same way, a new code too. Not where the next step is another way that is allowed: the line would read as "that is off too"
+  const refused = error.code.startsWith("permission.") || reason === "already_closed";
+  const say = `${sentence} ${own ? own.next : words.next}${refused && !own?.otherWay ? ` ${GO_ON}` : ""}`;
   return {
     say,
     reply: own?.reply ?? REPLY_RULE,

@@ -8,6 +8,7 @@ import { quote } from "../../transcript/rollover.ts";
 import { inQuotes } from "../../../../lib/in-quotes.ts";
 import { cutHidden } from "../../../../lib/visible-text.ts";
 import type { StoredMessage, TurnInput } from "../../turn-engine/types.ts";
+import { GO_ON } from "../../../../lib/work-rule.ts";
 
 const MAX_MESSAGES = 40;
 const MAX_CHARS = 20_000;
@@ -50,7 +51,7 @@ export function defaultPrompt(
       !r.approved && typeof (r.result.content as { message?: unknown } | null)?.message === "string"
         ? ` The answer: ${inQuotes((r.result.content as { message: string }).message, 1100)}`
         : "";
-    parts.push(`(${r.toolName} was ${r.approved ? "approved" : "declined"}.${why})`);
+    parts.push(`(${r.toolName} was ${r.approved ? "approved" : "declined"}.${why}${r.approved ? "" : ` ${GO_ON}`})`);
   }
   if (input.handover) {
     // the same turn, going on after the computer it started on went away: what is done stays done

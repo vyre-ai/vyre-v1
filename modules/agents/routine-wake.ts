@@ -29,7 +29,9 @@ export interface WantWake {
   cron: string;
   /** the zone the cron is read in: the routine's own */
   tz: string;
-  /** on: the routine is enabled, has a cron and is not paused */
+  /** a one-time alarm: its instant, in place of a cron */
+  at?: number;
+  /** on: the routine is enabled, has a clock and is not paused */
   active: boolean;
   /** the instant the first fire is due, carried over exactly (the backfill); only the host may say it */
   nextAt?: number | null;
@@ -53,7 +55,7 @@ const unmapWake = (ctx: AgentsCtx, routineId: string): void => {
 
 interface WakeRow {
   id: string;
-  when: { cron?: string; tz?: string };
+  when: { cron?: string; tz?: string; at?: number };
   active: boolean;
   nextAt?: number;
 }
@@ -64,6 +66,11 @@ async function readWake(ctx: AgentsCtx, scheduleId: string): Promise<WakeRow | u
     return undefined; // not there any more
   }
 }
+
+const whenOf = (w: WantWake): { at: number } | { cron: string; tz: string } =>
+  w.at !== undefined ? { at: w.at } : { cron: w.cron, tz: w.tz };
+const sameWhen = (have: WakeRow["when"], w: WantWake): boolean =>
+  w.at !== undefined ? have.at === w.at : have.cron === w.cron && have.tz === w.tz;
 
 /** Brings the routine's wake to what the routine wants. Idempotent: running it twice changes nothing the second time. */
 export async function applyWake(ctx: AgentsCtx, w: WantWake): Promise<boolean> {
@@ -84,7 +91,7 @@ export async function applyWake(ctx: AgentsCtx, w: WantWake): Promise<boolean> {
       owner: { kind: "agent_routine", id: w.routineId },
       cap: "agents.routine.fire",
       input: { routineId: w.routineId },
-      when: { cron: w.cron, tz: w.tz },
+      when: whenOf(w),
       kind: "routine",
       person: w.ownerId,
       agentId: w.agentId,
@@ -97,8 +104,8 @@ export async function applyWake(ctx: AgentsCtx, w: WantWake): Promise<boolean> {
     return true;
   }
   let changed = false;
-  if (have.when.cron !== w.cron || have.when.tz !== w.tz) {
-    await ctx.call("scheduler.reschedule", { scheduleId: have.id, when: { cron: w.cron, tz: w.tz } });
+  if (!sameWhen(have.when, w)) {
+    await ctx.call("scheduler.reschedule", { scheduleId: have.id, when: whenOf(w) });
     changed = true;
   }
   if (!have.active) {
@@ -161,13 +168,15 @@ export function wantOf(ctx: AgentsCtx, routineId: string): WantWake | undefined 
   const watcher =
     (ctx.db.all("SELECT 1 AS x FROM agents_routine_watch WHERE routineId = ?", routineId) as Row[]).length > 0;
   const paused = isSelfPaused(ctx.db, routineId);
-  const active = r.enabled && !watcher && !paused && r.cron !== "" && nextRun(r.cron, ctx.now(), r.tz) !== null;
+  // a one-time alarm stays wanted after its time until a fire has used it up (markRoutineRan): a server that was off then still runs it once
+  const active = r.enabled && !watcher && !paused && (r.runAt !== undefined || (r.cron !== "" && nextRun(r.cron, ctx.now(), r.tz) !== null));
   return {
     routineId: r.id,
     agentId: r.agentId,
     ownerId: r.ownerId,
     cron: r.cron,
     tz: r.tz,
+    ...(r.runAt !== undefined ? { at: r.runAt } : {}),
     active,
     ...(r.nextRunAt !== undefined ? { nextAt: r.nextRunAt } : {}),
   };
@@ -191,7 +200,7 @@ export async function reconcileWakes(ctx: AgentsCtx): Promise<string[]> {
     if (changed && want.active) await mirrorFromWake(ctx, want.routineId);
     const now = wakeIdOf(ctx.db, want.routineId);
     const wake = now ? await readWake(ctx, now) : undefined;
-    if (!before || !had || had.active !== want.active || had.when.cron !== want.cron || (want.active && had.when.tz !== want.tz)) touched.push(want.routineId);
+    if (!before || !had || had.active !== want.active || (want.active && !sameWhen(had.when, want))) touched.push(want.routineId);
     // the mirror follows the wake: an active wake's next time is the routine's next time
     if (wake?.active && wake.nextAt !== undefined && want.active) {
       const r = routineBy(ctx.db, want.routineId);

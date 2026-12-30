@@ -39,6 +39,7 @@ type Out = {
       title: string;
       cron?: string;
       tz?: string;
+      at?: number;
       prompt: string;
       channelId?: string;
       enabled: boolean;
@@ -47,8 +48,10 @@ type Out = {
       nextRunAt?: number;
       kind?: "schedule" | "watch";
       watch?: {
-        on: "message";
-        channelId: string;
+        on: "message" | "mail" | "health";
+        channelId?: string;
+        mailboxId?: string;
+        check?: string;
       };
       setBy?: {
         kind: "person" | "agent" | "actor" | "service";
@@ -83,6 +86,7 @@ type Out = {
     "routines": [
       {
         "agentId": "agt_a1b2c3",
+        "at": 1760000000000,
         "channelId": "chn_a1b2c3",
         "cron": "0 9 * * 1-5",
         "enabled": true,
@@ -105,6 +109,8 @@ type Out = {
         "tz": "America/New_York",
         "watch": {
           "channelId": "chn_a1b2c3",
+          "check": "example",
+          "mailboxId": "mbx_a1b2c3",
           "on": "message"
         }
       }

@@ -5,6 +5,7 @@
 //   threads.make_channel         a private chat becomes a channel with another person; the chat stays private
 //   channels.create              a named room, public to the Team Space or invite-only; a record's channel is a Project or Journey channel
 //   chat.answer_block / chat.approve_plan   answers to the blocks that park a turn; the engine reads block.answered and queues the wake
+import { carryFolderBy, keepFolderBy } from "./folder-by.ts";
 import { plainSeat } from "./plain-seat.ts";
 import {
   MAX_NAME,
@@ -364,6 +365,7 @@ export async function start(ctx: ChatCtx, raw: StartInput, cap: "chat.start" | "
       // an agent that starts a chat from its own chat is no freer in the new one
       levelFrom: ctx.principal.kind === "agent" ? ctx.thread : undefined,
     });
+    keepFolderBy(ctx, t.id, input.folderId);
     if (asker.startsWith("usr_")) addMember(ctx, t.id, asker, "owner");
     if (personId !== undefined) addMember(ctx, t.id, personId);
     for (const p of people) addMember(ctx, t.id, p);
@@ -481,6 +483,7 @@ export async function makeChannel(ctx: ChatCtx, input: { threadId: string; perso
     // and it is still no freer than that chat
     levelFrom: src.id,
   });
+  carryFolderBy(ctx, src.id, main.id);
   const people = [
     ...new Set([asker, ...membersOf(ctx.db, src.id).filter((p) => !p.startsWith("agt_")), input.personId]),
   ];
@@ -568,6 +571,7 @@ export async function channelsCreate(
     // a channel an agent makes is no freer than the chat it was made in
     levelFrom: ctx.principal.kind === "agent" ? ctx.thread : undefined,
   });
+  keepFolderBy(ctx, main.id, input.folderId);
   if (asker.startsWith("usr_")) addMember(ctx, main.id, asker, "owner");
   for (const p of memberIds) addMember(ctx, main.id, p);
   // Agents are invited as listeners: in a channel they answer when asked, and act unmentioned only where "watches this channel" is on.

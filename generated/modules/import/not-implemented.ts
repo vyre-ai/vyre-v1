@@ -26,7 +26,9 @@ export const handlers: Handlers<HandlerCtx> = {
   "sessions.import_folder": async (ctx) => { throw new VyreErr(notImplemented("sessions.import_folder", ctx.trace)); },
   "sessions.learn": async (ctx) => { throw new VyreErr(notImplemented("sessions.learn", ctx.trace)); },
   "sessions.list": async (ctx) => { throw new VyreErr(notImplemented("sessions.list", ctx.trace)); },
+  "sessions.make_project": async (ctx) => { throw new VyreErr(notImplemented("sessions.make_project", ctx.trace)); },
   "sessions.old_work": async (ctx) => { throw new VyreErr(notImplemented("sessions.old_work", ctx.trace)); },
+  "sessions.propose_project": async (ctx) => { throw new VyreErr(notImplemented("sessions.propose_project", ctx.trace)); },
   "sessions.rename": async (ctx) => { throw new VyreErr(notImplemented("sessions.rename", ctx.trace)); },
   "sessions.settle_work": async (ctx) => { throw new VyreErr(notImplemented("sessions.settle_work", ctx.trace)); },
 };

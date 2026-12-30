@@ -8,6 +8,8 @@ import type { VNode } from "./vnode.ts";
 
 export interface ChatUi {
   facts: ChatFacts | null;
+  /** Whose Chrome this chat opens: its project's, or its agent's. */
+  chrome?: string | undefined;
   step: "" | ChatAct | "done";
   text: string;
   err: string;
@@ -18,7 +20,7 @@ export interface ChatUi {
 }
 
 export interface ChatMenuDeps {
-  state: { chat: ChatUi | null; me: string; people: Map<string, Person>; view: { thread: { id: string } } | null; menu: { open: boolean }; pop: unknown; mate?: string | undefined; threads: readonly Thread[] };
+  state: { chat: ChatUi | null; me: string; people: Map<string, Person>; view: { thread: { id: string } } | null; menu: { open: boolean }; pop: unknown; mate?: string | undefined; threads: readonly Thread[]; head?: { solo?: boolean | undefined } | null; composer?: { lead: string } | null };
   data(): SurfaceData;
   repaint(): void;
   /** The chat was renamed or its people changed: read it again. */
@@ -58,6 +60,7 @@ export function createChatMenu(d: ChatMenuDeps): ChatMenu {
       f.oneChat = agentMain(state.mate, state.threads, id);
       if (f.threadId) {
         m.facts = f;
+        m.chrome = f.project?.id ?? state.mate ?? ((state.head?.solo && state.composer?.lead) || undefined);
         m.text = f.name;
         if (m.title && !mayRename(f)) m.title = false;
       }
@@ -228,6 +231,8 @@ export function createChatMenu(d: ChatMenuDeps): ChatMenu {
 
 const button = (act: string, label: string, cls = "opt", data?: Record<string, string>): VNode => h("button", { cls, act, attrs: { type: "button" }, ...(data ? { data } : {}) }, label);
 
+const chromeLine = (m: ChatUi): VNode | null => (m.chrome ? button("chromeopen", "Chrome and terminal", "opt", { id: m.chrome }) : null);
+
 function body(m: ChatUi): { title: string; kids: (VNode | null)[] } {
   const f = m.facts;
   if (!f) return { title: "Chat", kids: [m.err ? null : outline(3)] };
@@ -236,7 +241,7 @@ function body(m: ChatUi): { title: string; kids: (VNode | null)[] } {
   const k = m.step === "" || m.step === "done" ? null : m.step;
   if (m.title && !k) {
     const input = h("input", { cls: "rm-cmname", attrs: { id: "rm-cmname", type: "text", value: m.text, autocomplete: "off", "aria-label": "Name" } });
-    return { title: "", kids: [input, ...actsFor(f).filter((a) => a.k !== "rename").map((a) => button("cmact", a.label, a.danger ? "opt cm-bad" : "opt", { k: a.k }))] };
+    return { title: "", kids: [input, chromeLine(m), ...actsFor(f).filter((a) => a.k !== "rename").map((a) => button("cmact", a.label, a.danger ? "opt cm-bad" : "opt", { k: a.k }))] };
   }
   if (k && naming(k)) {
     const input = h("input", { cls: "rm-cmname", attrs: { id: "rm-cmname", type: "text", value: m.text, autocomplete: "off", "aria-label": "Name" } });
@@ -246,7 +251,7 @@ function body(m: ChatUi): { title: string; kids: (VNode | null)[] } {
   if (pick) return { title: pick.title, kids: [h("p", { cls: "hint" }, pick.words), ...pick.list.map((p) => button("cmwho", p.name, "opt", { id: p.id }))] };
   const q = k ? askFor(k, f) : null;
   if (q) return { title: q.title, kids: [h("p", { cls: "hint" }, q.words), button("cmyes", q.yes, "opt cm-bad"), button("cmx", "Cancel")] };
-  return { title: f.name || "Chat", kids: [button("findopen", "Find in this chat"), ...actsFor(f).map((a) => button("cmact", a.label, a.danger ? "opt cm-bad" : "opt", { k: a.k }))] };
+  return { title: f.name || "Chat", kids: [button("findopen", "Find in this chat"), chromeLine(m), ...actsFor(f).map((a) => button("cmact", a.label, a.danger ? "opt cm-bad" : "opt", { k: a.k }))] };
 }
 
 export function chatPanel(m: ChatUi | null, narrow: VNode[] = []): VNode | null {

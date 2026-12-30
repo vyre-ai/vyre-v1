@@ -62,12 +62,17 @@ async function world(o: { gateDown?: boolean } = {}) {
       return { fileId: null, folderId: null };
     },
   });
+  const ran: string[] = [];
+  const shut = await w.folder(r["projects"]!, "Not for AI");
+  await w.call(w.ilian, "files.agent_access.set", { target: { type: "folder", id: shut }, value: "off" });
+  const below = await w.folder(shut, "Below");
   let invoke!: ReturnType<typeof createInvoke>;
   const deps: InvokeDeps = {
     caps: indexCapabilities([
       cap("files.read", "read"),
       cap("previews.text", "read"),
       cap("files.copy", "write"),
+      ...Object.keys(PUTS).filter((n) => n !== "files.copy").map((name) => cap(name, "write")),
       cap("files.rename", "write"),
       ...CHANGES.map((name) => cap(name, "write")),
       cap("chat.read", "read"),
@@ -84,7 +89,7 @@ async function world(o: { gateDown?: boolean } = {}) {
         });
       if (name === "files.rename") return async (_ctx, input) => w.call(w.ilian, "files.rename", input);
       if (CHANGES.includes(name)) return async () => ({ done: name });
-      if (name === "files.copy") return async () => ({ file: { fileId: "fil_copy" } });
+      if (name in PUTS) return async () => (ran.push(name), { done: name });
       return async () => ({ messages: ["Elena Rivera wrote in"] });
     },
     commit: async (b) => b.events.map((e, i) => ({ ...e, seq: i + 1 })),
@@ -99,9 +104,19 @@ async function world(o: { gateDown?: boolean } = {}) {
     invoke("files.read", { fileId, as: "text" }, { space: "spc_1", ...seed } as CtxSeed);
   const rename = (seed: Omit<CtxSeed, "space">) =>
     invoke("files.rename", { fileId: intake, name: "Rivera form.txt" }, { space: "spc_1", ...seed } as CtxSeed);
-  return { w, invoke, read, rename, intake, waiting, asked };
+  return { w, invoke, read, rename, intake, waiting, asked, ran, shut, below, open: r["projects"]! };
 }
 const CHANGES = ["files.write", "files.save", "sheets.update_row", "sheets.upsert_row", "sheets.delete_row"];
+/** Every way to put something new into a folder, and the field of its input that names the folder. */
+const PUTS: Record<string, string> = {
+  "files.create": "folderId",
+  "files.create_many": "folderId",
+  "files.folder.create": "parentId",
+  "files.copy": "toFolderId",
+  "files.move": "toFolderId",
+  "files.folder.move": "toParentId",
+  "files.restore": "toFolderId",
+};
 const text = (r: { status: string; output?: unknown }): string => JSON.stringify(r);
 const noSecret = (r: unknown) => {
   const s = JSON.stringify(r);
@@ -229,6 +244,25 @@ test("a change to a text or a row an agent may not read is refused before it run
         `${cap} ${JSON.stringify(seed)}`,
       );
     assert.deepEqual((await go(cap, { ...person, origin: "api" }) as { output?: unknown }).output, { done: cap });
+  }
+  x.w.done();
+});
+
+test("an agent puts nothing new into a folder that is not available to AI, or below it; a person does, and elsewhere the agent does", async () => {
+  const x = await world();
+  const agent = { space: "spc_1", principal: { kind: "agent", id: "agt_intake" }, actingFor: "usr_ilian", origin: "agent" } as CtxSeed;
+  const person = { space: "spc_1", principal: { kind: "person", id: "usr_ilian" } } as CtxSeed;
+  for (const [name, field] of Object.entries(PUTS)) {
+    for (const folder of [x.shut, x.below])
+      await assert.rejects(
+        () => x.invoke(name, { [field]: folder }, agent),
+        (e: unknown) => (e as { error?: { details?: { reason?: string } } }).error?.details?.reason === "agent_access_off",
+        name,
+      );
+    assert.deepEqual(x.ran, [], `${name} never ran`);
+    assert.equal((await x.invoke(name, { [field]: x.open }, agent)).status, "ok", `${name} elsewhere`);
+    assert.equal((await x.invoke(name, { [field]: x.shut }, person)).status, "ok", `${name} by a person`);
+    x.ran.length = 0;
   }
   x.w.done();
 });

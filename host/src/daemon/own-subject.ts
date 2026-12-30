@@ -27,3 +27,13 @@ export function ownsSubject(
   }
   return false;
 }
+
+/** Whether a record is open to "Only me", as the access module wrote it. Unknown is no. */
+export function onlyMeRecord(db: { all(sql: string, ...args: unknown[]): unknown[] }, recordId: string): boolean {
+  try {
+    const r = db.all(`SELECT "row_json" FROM access_resources WHERE "id" = ? AND "type" = 'record'`, recordId)[0] as { row_json?: string } | undefined;
+    return (JSON.parse(r?.row_json ?? "{}") as { audience?: unknown }).audience === "me";
+  } catch {
+    return false; // no such table yet, or a row nobody can read: not closed
+  }
+}

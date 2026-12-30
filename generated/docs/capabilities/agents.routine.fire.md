@@ -1,6 +1,6 @@
 # agents.routine.fire
 
-System: a routine's time has come (its wake made the fire): start its Run under its owner with the routine's key, only if the routine still exists, is on, is not paused and still agrees with the fire. Says why when it starts nothing
+System: a routine's time has come. Start its Run for its owner if it is still on and agrees with the fire, else say why not
 
 | | |
 |---|---|

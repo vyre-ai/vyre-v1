@@ -1,9 +1,9 @@
 // records.create / update / delete / restore. API callers pass baseVersion and get version_conflict.
 // Sync merges by field clock in impl.ts and does not come through baseVersion.
 import { mintRecordId } from "../ids.ts";
-import { ERROR_CODES, VyreErr } from "../../../packages/contracts/src/errors.ts";
+import { ERROR_CODES, VyreErr, NEXT_LABEL } from "../../../packages/contracts/src/errors.ts";
 import type { Ctx } from "../../../packages/contracts/src/ctx.ts";
-import type { ErrorCode, EventName, NextStep, VyreError } from "../../../packages/contracts/src/types.ts";
+import type { ErrorCode, EventName, VyreError } from "../../../packages/contracts/src/types.ts";
 import { StoreError } from "../../../kernel/src/store/types.ts";
 import { recordWriter } from "../../../kernel/src/store/records.ts";
 import { callerStamp } from "./merge.ts";
@@ -71,19 +71,6 @@ export class RecordsError extends StoreError {
   }
 }
 
-const NEXT: Record<NextStep["kind"], string> = {
-  retry: "Try again",
-  switch_model: "Switch model",
-  use_backup_key: "Use the backup key",
-  ask_access: "Ask for access",
-  open_settings: "Open settings",
-  reconnect: "Reconnect",
-  edit_input: "Fix the input",
-  wait: "Wait a moment",
-  contact_admin: "Contact an admin",
-  report: "Report a problem",
-};
-
 export function fail(ctx: WriteCtx, code: ErrorCode, message: string, details?: Record<string, unknown>): never {
   const def = ERROR_CODES.find((e) => e.code === code) ?? ERROR_CODES.find((e) => e.code === "internal.unexpected");
   if (!def) throw new Error("error catalogue is empty");
@@ -92,7 +79,7 @@ export function fail(ctx: WriteCtx, code: ErrorCode, message: string, details?: 
     message,
     retryable: def.retryable,
     traceId: ctx.trace.traceId,
-    next: def.next.map((kind) => ({ kind, label: NEXT[kind] })),
+    next: def.next.map((kind) => ({ kind, label: NEXT_LABEL[kind] })),
   };
   if (details) error.details = details;
   throw new VyreErr(error);

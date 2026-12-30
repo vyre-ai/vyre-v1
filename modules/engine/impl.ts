@@ -1,4 +1,5 @@
 import { keepOn } from "./keep-on.ts";
+import { GO_ON } from "../../lib/work-rule.ts";
 import { keepOnDeps } from "./runtime.ts";
 import { answerWhatLackedAI, answerWhatWaited } from "./license-line.ts";
 import { ensureExtra } from "./handlers/extra/schema.ts";
@@ -609,7 +610,7 @@ export const consumers = keptWhileStopping({
       const text =
         event.name === "access.granted"
           ? "My access came through. Carry on."
-          : `My access was declined${p.note ? `. The reason given: ${inQuotes(p.note, REASON)}` : "."}`;
+          : `My access was declined${p.note ? `. The reason given: ${inQuotes(p.note, REASON)}.` : "."} ${GO_ON}`;
       try {
         await host.call(
           "chat.post",

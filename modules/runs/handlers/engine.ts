@@ -59,6 +59,7 @@ import type {
   RunKind,
   RunStatus,
   RunsCtx,
+  RunTrigger,
   StepRow,
   StepState,
   WaitReason,
@@ -187,12 +188,20 @@ export async function start(ctx: RunsCtx, input: In): Promise<unknown> {
   const ids = key ? await keyedRunIds(key) : undefined;
   // the Run is there under the id its key makes, without the key beside it: from another computer of the same person, or from an older Vyre that was stopped here. It may have gone on since, so it is not begun afresh
   if (ids && findRun(ctx.db, ids.id)) return { runId: ids.id };
-  const trig = input.trigger as { messageId: string; threadId: string; channelId?: string } | undefined;
+  const trig = input.trigger as RunTrigger | undefined;
   const read = input.read as { type: string; recordId: string; fields: string[] } | undefined;
   // one save, with the event the server still owes (host/src/daemon/owed-events.ts): a stop here leaves the whole Run or nothing, so the same start may be asked again (`dedupes`, manifests/runs.ts)
   const save = (): string => {
     const run = newRun(ctx, input as Parameters<typeof newRun>[1], ids);
-    if (trig)
+    if (trig?.mailboxId !== undefined || trig?.check !== undefined)
+      ctx.db.run(
+        "INSERT OR REPLACE INTO runs_alarm (run_id, mailbox_id, message_id, check_key) VALUES (?, ?, ?, ?)",
+        run.id,
+        trig.mailboxId ?? null,
+        trig.mailId ?? null,
+        trig.check ?? null,
+      );
+    else if (trig)
       ctx.db.run(
         "INSERT OR REPLACE INTO runs_trigger (run_id, message_id, thread_id, channel_id) VALUES (?, ?, ?, ?)",
         run.id,

@@ -9,9 +9,9 @@
 // Gap check reads the type's rules from the schema module through ctx.call (modules are leaves, boundary B1), so the rules have one owner.
 import { parseHlc } from "../../../lib/hlc.ts";
 import { isHostService } from "../../../lib/trust.ts";
-import { ERROR_CODES, VyreErr } from "../../../packages/contracts/src/errors.ts";
+import { ERROR_CODES, VyreErr, NEXT_LABEL } from "../../../packages/contracts/src/errors.ts";
 import type { Principal } from "../../../packages/contracts/src/ctx.ts";
-import type { ErrorCode, EventName, NextStep, TraceContext, VyreError } from "../../../packages/contracts/src/types.ts";
+import type { ErrorCode, EventName, TraceContext, VyreError } from "../../../packages/contracts/src/types.ts";
 import type { Tx } from "../../../kernel/src/store/projection.ts";
 import { StoreError } from "../../../kernel/src/store/types.ts";
 import type { FieldDef, Store, StoredRecord, TypeDef } from "../../../kernel/src/store/types.ts";
@@ -103,19 +103,6 @@ export interface ReviewHandlers {
   ): Promise<{ record: RecordRow }>;
 }
 
-const NEXT: Record<NextStep["kind"], string> = {
-  retry: "Try again",
-  switch_model: "Switch model",
-  use_backup_key: "Use the backup key",
-  ask_access: "Ask for access",
-  open_settings: "Open settings",
-  reconnect: "Reconnect",
-  edit_input: "Fix the input",
-  wait: "Wait a moment",
-  contact_admin: "Contact an admin",
-  report: "Report a problem",
-};
-
 export function fail(ctx: Pick<RvCtx, "trace">, code: ErrorCode, message: string): never {
   const def = ERROR_CODES.find((e) => e.code === code) ?? ERROR_CODES.find((e) => e.code === "internal.unexpected");
   if (!def) throw new Error("error catalogue is empty");
@@ -124,7 +111,7 @@ export function fail(ctx: Pick<RvCtx, "trace">, code: ErrorCode, message: string
     message,
     retryable: def.retryable,
     traceId: ctx.trace.traceId,
-    next: def.next.map((kind) => ({ kind, label: NEXT[kind] })),
+    next: def.next.map((kind) => ({ kind, label: NEXT_LABEL[kind] })),
   };
   throw new VyreErr(error);
 }

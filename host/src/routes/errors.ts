@@ -1,23 +1,10 @@
 // Building VyreError values for the gateway and the invoke pipeline (ARCH 4.8). One place maps a code to its HTTP status, retry flag and next steps, and a kernel decision to a permission.* code.
-import { ERROR_CODES, ERROR_CODE_SET, VyreErr } from "../../../packages/contracts/src/errors.ts";
+import { ERROR_CODES, ERROR_CODE_SET, VyreErr, NEXT_LABEL } from "../../../packages/contracts/src/errors.ts";
 import { FolderNotShared } from "../../../lib/space-folder.ts";
 import type { ErrorCode, NextStep, VyreError } from "../../../packages/contracts/src/types.ts";
 
 export { VyreErr };
 const BY_CODE = new Map(ERROR_CODES.map((d) => [d.code, d]));
-
-const LABEL: Record<NextStep["kind"], string> = {
-  retry: "Try again",
-  switch_model: "Switch model",
-  use_backup_key: "Use the backup key",
-  ask_access: "Ask for access",
-  open_settings: "Open settings",
-  reconnect: "Reconnect",
-  edit_input: "Fix the input",
-  wait: "Wait a moment",
-  contact_admin: "Contact an admin",
-  report: "Report a problem",
-};
 
 export interface ErrOpts {
   message?: string;
@@ -26,6 +13,11 @@ export interface ErrOpts {
   cause?: VyreError["cause"];
 }
 
+/** The next steps the catalogue gives a code, so no error reaches a person without one. */
+const stepsOf = (code: string): NextStep[] =>
+  (BY_CODE.get(code as ErrorCode) ?? BY_CODE.get("internal.unexpected")!).next.map((kind) => ({ kind, label: NEXT_LABEL[kind] }));
+const withSteps = (error: VyreError, traceId: string): VyreError => ({ ...error, traceId, next: error.next?.length ? error.next : stepsOf(error.code) });
+
 export function makeError(code: ErrorCode, traceId: string, o: ErrOpts = {}): VyreError {
   const def = BY_CODE.get(code) ?? BY_CODE.get("internal.unexpected")!;
   const err: VyreError = {
@@ -33,7 +25,7 @@ export function makeError(code: ErrorCode, traceId: string, o: ErrOpts = {}): Vy
     message: o.message ?? def.what,
     retryable: def.retryable,
     traceId,
-    next: o.next ?? def.next.map((kind) => ({ kind, label: LABEL[kind] })),
+    next: o.next?.length ? o.next : stepsOf(def.code),
   };
   if (o.details) err.details = o.details;
   if (o.cause) err.cause = o.cause;
@@ -123,8 +115,8 @@ function runFailure(e: unknown, traceId: string): VyreError | undefined {
 
 /** Anything a handler throws becomes a shaped error. VyreErr and HostError pass through (with this call's trace id); a named run failure keeps its words; the rest is internal.unexpected and never leaks its message. */
 export function toVyreError(e: unknown, traceId: string): { error: VyreError; unexpected: boolean } {
-  if (e instanceof HostError) return { error: { ...e.error, traceId }, unexpected: false };
-  if (e instanceof VyreErr) return { error: { ...e.error, traceId }, unexpected: false };
+  if (e instanceof HostError) return { error: withSteps(e.error, traceId), unexpected: false };
+  if (e instanceof VyreErr) return { error: withSteps(e.error, traceId), unexpected: false };
   if (e instanceof FolderNotShared) return { error: makeError(e.code, traceId, { message: e.message }), unexpected: false };
   const named = runFailure(e, traceId);
   if (named) return { error: named, unexpected: false };

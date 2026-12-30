@@ -406,3 +406,58 @@ test("a failed session does not stop the rest: empty ones are left out, a refuse
   const done = textOf(find(root, "sessions-imported"));
   assert.ok(done.includes("Imported 2.") && done.includes("1 session had nothing to read and was left out."), done);
 });
+
+test("a long chat goes in several requests, and what stayed behind is said before the card is closed", async () => {
+  installDom();
+  const source = { provider: "codex", sessionId: "big", sessionKey: "codex:big", title: "Deploy work", updatedAt: "2026-12-01T00:00:00Z" };
+  const lines = Array.from({ length: 40 }, (_, i) => JSON.stringify({ type: "response_item", timestamp: "2026-01-01T00:00:00Z", payload: { type: "message", id: `m${i}`, role: "user", content: [{ type: "input_text", text: `${i} ${"word ".repeat(30_000)}` }] } }));
+  (globalThis as { __TAURI__?: unknown }).__TAURI__ = {
+    core: { invoke: async (cmd: string) => (cmd === "discover_session_sources" ? [source] : { source, documents: [{ namespace: "main", text: lines.join("\n") }], leftOut: [{ reason: "oldest", to: "2025-12-03T09:00:00.000Z" }] }) },
+  };
+  const sizes: number[] = [];
+  const call = (async (cap: string, input: unknown) => {
+    if (cap === "sessions.import") sizes.push(JSON.stringify(input).length);
+    return {};
+  }) as unknown as CapCall;
+  let done = 0;
+  const r = createRoot();
+  await act(async () => {
+    r.render(<SessionsCard call={call} onDone={() => void done++} />);
+  });
+  await flush();
+  const root = r.container as never;
+  await press(find(root, "sessions-all"));
+  await press(find(root, "sessions-import"));
+  await flush();
+  assert.ok(sizes.length > 1, "one request would be over what the server takes");
+  assert.ok(sizes.every((n) => n < 5 * 1024 * 1024), String(sizes));
+  assert.ok(textOf(find(root, "sessions-left-out")).includes("Deploy work: Older messages up to 3 Dec 2025 did not come in."));
+  assert.equal(done, 0, "the card stays until the person has seen it");
+  await press(find(root, "sessions-done"));
+  assert.equal(done, 1);
+});
+
+test("a chat that came in cut is named even when another one failed", async () => {
+  installDom();
+  const sources = ["cut", "bad"].map((id) => ({ provider: "codex", sessionId: id, sessionKey: `codex:${id}`, title: id === "cut" ? "Deploy work" : "Other", updatedAt: "2026-12-01T00:00:00Z" }));
+  const line = JSON.stringify({ type: "response_item", timestamp: "2026-01-01T00:00:00Z", payload: { type: "message", id: "m", role: "user", content: [{ type: "input_text", text: "hi" }] } });
+  (globalThis as { __TAURI__?: unknown }).__TAURI__ = {
+    core: { invoke: async (cmd: string, a?: unknown) => (cmd === "discover_session_sources" ? sources : { source: sources.find((x) => JSON.stringify(a).includes(x.sessionKey)), documents: [{ namespace: "main", text: line }], leftOut: JSON.stringify(a).includes("codex:cut") ? [{ reason: "oldest", to: "2025-12-03T09:00:00.000Z" }] : [] }) },
+  };
+  const call = (async (cap: string, input: unknown) => {
+    if (cap === "sessions.import" && JSON.stringify(input).includes("Other")) throw new Error("refused");
+    return {};
+  }) as unknown as CapCall;
+  const r = createRoot();
+  await act(async () => {
+    r.render(<SessionsCard call={call} onDone={() => {}} />);
+  });
+  await flush();
+  const root = r.container as never;
+  await press(find(root, "sessions-all"));
+  await press(find(root, "sessions-import"));
+  await flush();
+  await flush();
+  assert.ok(textOf(find(root, "sessions-error")));
+  assert.ok(textOf(find(root, "sessions-left-out")).includes("Deploy work: Older messages up to 3 Dec 2025 did not come in."));
+});

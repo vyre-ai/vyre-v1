@@ -50,11 +50,11 @@ Requires: chat, engine, mcp, memory, notes, runs, terminal.
 - [agents.resume](../capabilities/agents.resume.md): Resume a paused agent
 - [agents.role_line.replace](../capabilities/agents.role_line.replace.md): The server only: an agent's role line, replaced when it still is what the server expects
 - [agents.role_line.set](../capabilities/agents.role_line.set.md): Edit the role line in place: saves the description of agent.toml with an inline Undo; read-only without Edit
-- [agents.routine.delegate](../capabilities/agents.routine.delegate.md): Hand a routine to another person or agent (a person becomes its owner, an agent runs it); undo (no `to`) hands it back to the previous owner and agent
+- [agents.routine.delegate](../capabilities/agents.routine.delegate.md): Hand a routine to a person (new owner) or agent (runs it); no `to` hands it back
 - [agents.routine.delete](../capabilities/agents.routine.delete.md): Delete a routine
-- [agents.routine.fire](../capabilities/agents.routine.fire.md): System: a routine's time has come (its wake made the fire): start its Run under its owner with the routine's key, only if the routine still exists, is on, is not paused and still agrees with the fire. Says why when it starts nothing
-- [agents.routine.run_now](../capabilities/agents.routine.run_now.md): Run one of your own routines now. The run starts as you, the routine owner, so its reach and its "Sent by <agent> on a routine <person> set" line are the owner's
-- [agents.routine.save](../capabilities/agents.routine.save.md): Create or change a routine, a schedule (cron) or a watcher (kind watch: runs on each new message in a channel); messages it causes carry "Sent by <agent> on a routine <person> set"
+- [agents.routine.fire](../capabilities/agents.routine.fire.md): System: a routine's time has come. Start its Run for its owner if it is still on and agrees with the fire, else say why not
+- [agents.routine.run_now](../capabilities/agents.routine.run_now.md): Run your own routine now, as you: its reach and its "Sent by <agent> on a routine <person> set" line are yours
+- [agents.routine.save](../capabilities/agents.routine.save.md): Create or change a routine or alarm: at a time (at, cron) or on an event (kind watch); its messages name who set it
 - [agents.routines.list](../capabilities/agents.routines.list.md): Routines of an agent (schedules set by the owner)
 - [agents.set_chief](../capabilities/agents.set_chief.md): Make your own agent your private Chief of Staff; the former one stays private
 - [agents.set_owner](../capabilities/agents.set_owner.md): Hand an agent to another active person: its home folder and the agent change owner with it and the previous owner keeps nothing on them

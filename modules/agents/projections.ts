@@ -5,6 +5,7 @@
 // Rows of the agents module (the agent, its routines, suggestions, snapshots and the template state), the agent.toml reader and writer, the checks a configuration must pass, the ports to Files
 // (every file of an agent is a file in Agents/<name>), and the small pure helpers the handlers share (status, cron, unified diffs).
 // Every statement names an agents_* table, which is all ctx.db lets a module touch. The migration file is the one source of the schema.
+import { watchOf } from "../../lib/watch-ref.ts";
 import { LEARNED_HEADING } from "../../lib/agent-md.ts";
 import { accountPick, pickedBy } from "../../lib/account-pick.ts";
 import { capped } from "./maker-line.ts";
@@ -35,6 +36,9 @@ export interface Principal {
 export interface AgentsCtx {
   /** May this person see this chat or channel? The chat's own answer (host/src/seams/people.ts, chat.visible_to_me): the general rights say yes to every member. */
   chatSees?(personId: string, r: { type: "thread" | "channel"; id: string }): Promise<boolean>;
+  /** may this person open that mailbox, and see the server checks: asked before an alarm listens to either */
+  mailboxSees?(personId: string, mailboxId: string): Promise<boolean>;
+  healthSees?(personId: string, check?: string): Promise<boolean>;
   /** May every one of these people do this, each on their own rights? A server that cannot tell says no (host/src/invoke.ts). */
   mayAll?(
     people: readonly string[],
@@ -151,6 +155,7 @@ const SCHEMA = [
   "0026_fresh_start.sql",
   "0027_key_writer.sql",
   "0028_look.sql",
+  "0029_routine_at.sql",
 ]
   .map((f) => readFileSync(new URL(`./migrations/${f}`, import.meta.url), "utf8"))
   .join("\n")
@@ -187,6 +192,7 @@ export function ensure(db: Db): void {
     db.all("SELECT key FROM agents_tool_ask WHERE key = ?", "probe");
     db.all("SELECT accountPick, workPick FROM agents_agent WHERE id = ?", "probe");
     db.all("SELECT tz FROM agents_routine WHERE id = ?", "probe");
+    db.all("SELECT runAt FROM agents_routine WHERE id = ?", "probe");
     db.all("SELECT waiting FROM agents_routine_was WHERE routineId = ?", "probe");
     db.all("SELECT state FROM agents_routine_ask WHERE routineId = ?", "probe");
     db.all("SELECT state FROM agents_left_behind WHERE agentId = ?", "probe");
@@ -1214,7 +1220,8 @@ export { nextRun, parseCron };
 // ---- routines ------------------------------------------------------------------------------------------------------------------------------------------
 
 export interface RoutineRec {
-  watchChannel?: string;
+  /** what it listens to (lib/watch-ref.ts), when it runs on something happening */
+  watchRef?: string;
   setBy?: { kind: "agent" | "person"; id: string };
   lastRun?: { runId: string; status: string };
   pausedReason?: string;
@@ -1225,6 +1232,8 @@ export interface RoutineRec {
   cron: string;
   /** the zone its clock is read in; a routine saved before zones is UTC */
   tz: string;
+  /** a one-time alarm: the instant it runs, once; it has no cron */
+  runAt?: number;
   prompt: string;
   channelId?: string;
   enabled: boolean;
@@ -1233,6 +1242,9 @@ export interface RoutineRec {
   createdAt: number;
   updatedAt: number;
 }
+/** When a routine runs next after `now`: the one time of a one-time alarm while it is ahead, else the next minute its schedule names. */
+export const nextTime = (r: { cron: string; tz: string; runAt?: number }, now: number): number | null =>
+  r.runAt === undefined ? nextRun(r.cron, now, r.tz) : r.runAt > now ? r.runAt : null;
 export function routineOf(r: Row): RoutineRec {
   const o: RoutineRec = {
     id: str(r["id"]),
@@ -1248,6 +1260,8 @@ export function routineOf(r: Row): RoutineRec {
   };
   const ch = optStr(r["channelId"]);
   if (ch !== undefined) o.channelId = ch;
+  const runAt = optNum(r["runAt"]);
+  if (runAt !== undefined) o.runAt = runAt;
   const last = optNum(r["lastRunAt"]);
   if (last !== undefined) o.lastRunAt = last;
   const next = optNum(r["nextRunAt"]);
@@ -1259,7 +1273,7 @@ export function routineBy(db: Db, id: string): RoutineRec | null {
   if (!r) return null;
   const rec = routineOf(r);
   const w = (db.all("SELECT channelId FROM agents_routine_watch WHERE routineId = ?", id) as Row[])[0];
-  if (w) rec.watchChannel = str(w["channelId"]);
+  if (w) rec.watchRef = str(w["channelId"]);
   const b = (db.all("SELECT byKind, byId FROM agents_routine_by WHERE routineId = ?", id) as Row[])[0];
   if (b) rec.setBy = { kind: str(b["byKind"]) === "agent" ? "agent" : "person", id: str(b["byId"]) };
   const l = (db.all("SELECT runId, status FROM agents_routine_last WHERE routineId = ?", id) as Row[])[0];
@@ -1278,9 +1292,11 @@ export function routineOut(r: RoutineRec): Record<string, unknown> {
     routineId: r.id,
     agentId: r.agentId,
     title: r.title,
-    ...(r.watchChannel === undefined
-      ? { cron: r.cron, tz: r.tz }
-      : { kind: "watch", watch: { on: "message", channelId: r.watchChannel } }),
+    ...(r.watchRef !== undefined
+      ? { kind: "watch", watch: watchOf(r.watchRef) }
+      : r.runAt !== undefined
+        ? { at: r.runAt, tz: r.tz }
+        : { cron: r.cron, tz: r.tz }),
     prompt: r.prompt,
     ...(r.channelId !== undefined ? { channelId: r.channelId } : {}),
     enabled: r.enabled,
@@ -1327,7 +1343,9 @@ export function markRoutineRan(db: Db, id: string, at: number, ran = true): Rout
   const r = routineBy(db, id);
   if (!r) return null;
   // the next run counts from now, so a routine that missed several times while the server was off runs once, not once per missed time
-  const next = r.enabled ? nextRun(r.cron, at, r.tz) : null;
+  const next = r.enabled ? nextTime(r, at) : null;
+  // a one-time alarm whose time has passed is used up, whether or not it could run
+  if (r.runAt !== undefined && next === null) db.run("UPDATE agents_routine SET enabled = 0 WHERE id = ?", id);
   if (ran)
     db.run("UPDATE agents_routine SET lastRunAt = ?, nextRunAt = ?, updatedAt = ? WHERE id = ?", at, next, at, id);
   else db.run("UPDATE agents_routine SET nextRunAt = ?, updatedAt = ? WHERE id = ?", next, at, id);

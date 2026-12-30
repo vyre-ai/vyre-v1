@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { Ctx } from "../../packages/contracts/src/ctx.ts";
-import { ERROR_CODES, VyreErr } from "../../packages/contracts/src/errors.ts";
+import { ERROR_CODES, VyreErr, NEXT_LABEL } from "../../packages/contracts/src/errors.ts";
 import type { CapName, ErrorCode, VyreError } from "../../packages/contracts/src/types.ts";
 
 /** The part of the host Ctx these handlers use. The full Ctx satisfies it. */
@@ -61,7 +61,7 @@ export function failWith(traceId: string, code: ErrorCode, message?: string): ne
     message: message ?? def.what,
     retryable: def.retryable,
     traceId,
-    next: def.next.map((kind) => ({ kind, label: kind })),
+    next: def.next.map((kind) => ({ kind, label: NEXT_LABEL[kind] })),
   };
   throw new VyreErr(error);
 }

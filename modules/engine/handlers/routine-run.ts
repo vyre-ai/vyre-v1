@@ -6,6 +6,7 @@
 //   loops    a watcher never fires on its agent's own words or on a routine's post (agents/handlers/routines.ts onMessageReceived), and this reply is a routine's post, so it wakes no watcher.
 //   once     a run is acted on once (engine_routine_runs), however many times the event is read.
 //   finish   when the turn the run woke ends, the run is finished: succeeded, failed or stopped, with the turn named on the run's step log, so the routine's Last run says how it went.
+import { alarmLine } from "./alarm-line.ts";
 import type { TurnEngine } from "../../../agent/src/turn-engine/engine.ts";
 import type { EngineCtx } from "../projections.ts";
 import { queueHeldNote } from "../held-notes.ts";
@@ -181,8 +182,11 @@ export async function onRoutineRun(
     note = watcherNote(r, trig);
   } else {
     threadId = await chatOf(ctx, host, r, p.ownerId);
-    note = routineNote(r);
+    note = (str(p.requestedBy).startsWith("alarm:") ? await alarmLine(host, p.runId, p.ownerId) : "") + routineNote(r);
   }
+  // an alarm saved or changed from a chat that had read outside words is those words: its chat says so before the agent wakes, as if the message had come in. No mark, no wake: this throws and the event is read again
+  const { outside } = (await host.call("gate.text.outside", { ids: [r.routineId] })) as { outside: string[] };
+  if (outside.length > 0) await host.call("gate.taint.mark", { threads: [threadId], source: "text:agents.routine.save" });
   await open(threadId, p.ownerId);
   // a watcher's agent need not be in the channel it watches: it answers there for the person who set the watcher
   engine.engage(threadId, { id: r.agentId, mode: "listen" });

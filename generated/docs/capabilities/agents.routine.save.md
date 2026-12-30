@@ -1,6 +1,6 @@
 # agents.routine.save
 
-Create or change a routine, a schedule (cron) or a watcher (kind watch: runs on each new message in a channel); messages it causes carry "Sent by <agent> on a routine <person> set"
+Create or change a routine or alarm: at a time (at, cron) or on an event (kind watch); its messages name who set it
 
 | | |
 |---|---|
@@ -29,14 +29,17 @@ type In = {
   routineId?: string;
   title: string;
   cron?: string;
+  at?: number;
   tz?: string;
   prompt: string;
   channelId?: string;
   enabled?: boolean;
   kind?: "schedule" | "watch";
   watch?: {
-    on: "message";
-    channelId: string;
+    on: "message" | "mail" | "health";
+    channelId?: string;
+    mailboxId?: string;
+    check?: string;
   };
   idempotencyKey: string;
 };
@@ -52,6 +55,7 @@ type Out = {
     title: string;
     cron?: string;
     tz?: string;
+    at?: number;
     prompt: string;
     channelId?: string;
     enabled: boolean;
@@ -60,8 +64,10 @@ type Out = {
     nextRunAt?: number;
     kind?: "schedule" | "watch";
     watch?: {
-      on: "message";
-      channelId: string;
+      on: "message" | "mail" | "health";
+      channelId?: string;
+      mailboxId?: string;
+      check?: string;
     };
     setBy?: {
       kind: "person" | "agent" | "actor" | "service";
@@ -91,6 +97,7 @@ type Out = {
   "name": "example",
   "input": {
     "agentId": "agt_a1b2c3",
+    "at": 1760000000000,
     "channelId": "chn_a1b2c3",
     "cron": "0 9 * * 1-5",
     "enabled": true,
@@ -102,12 +109,15 @@ type Out = {
     "tz": "America/New_York",
     "watch": {
       "channelId": "chn_a1b2c3",
+      "check": "example",
+      "mailboxId": "mbx_a1b2c3",
       "on": "message"
     }
   },
   "output": {
     "routine": {
       "agentId": "agt_a1b2c3",
+      "at": 1760000000000,
       "channelId": "chn_a1b2c3",
       "cron": "0 9 * * 1-5",
       "enabled": true,
@@ -130,6 +140,8 @@ type Out = {
       "tz": "America/New_York",
       "watch": {
         "channelId": "chn_a1b2c3",
+        "check": "example",
+        "mailboxId": "mbx_a1b2c3",
         "on": "message"
       }
     }

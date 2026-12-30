@@ -145,13 +145,13 @@ export function start(ctx: AgentsCtx, a: AgentRec, by: string): void {
   ctx.emit("agent.erasing", a.id, { agentId: a.id, name: a.name, by });
 }
 
-/** A task says the words of whoever gave the job: one the caller may not open is listed without them, so it is still counted. */
+/** A task or goal says the words of whoever gave the job: one the caller may not open is listed without them, so it is still counted. */
 async function asTheCallerReads(ctx: AgentsCtx, named: NonNullable<Footprint["named"]>): Promise<NonNullable<Footprint["named"]>> {
   return Promise.all(
     named.map(async (n) => {
-      if (n.kind !== "task") return n;
-      const read = await tolerant<{ task?: unknown }>(ctx, "tasks.get", { taskId: n.id }, {});
-      return read.task === undefined ? { ...n, title: "A task you cannot open" } : n;
+      if (n.kind !== "task" && n.kind !== "goal") return n;
+      const read = await tolerant<Record<string, unknown>>(ctx, `${n.kind}s.get`, { [`${n.kind}Id`]: n.id }, {});
+      return read[n.kind] === undefined ? { ...n, title: `A ${n.kind} you cannot open` } : n;
     }),
   );
 }

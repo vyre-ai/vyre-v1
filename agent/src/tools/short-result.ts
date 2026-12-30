@@ -1,5 +1,6 @@
 // What a model reads of a tool result. A long one keeps its start and its end, with plain words saying it was cut and how to get the rest. This is only the model's copy: code reads the whole result.
 
+import { GO_ON } from "../../../lib/work-rule.ts";
 import { cutHidden } from "../../../lib/visible-text.ts";
 
 /** The most characters of one tool result a model is given: about 7,500 tokens, above the longest text a tool cuts for itself (compact.ts READ_TEXT_CAP, 20,000), so those reads stay whole. */
@@ -21,7 +22,7 @@ const whole = (text: string, at: number): number => {
 /** The answer to a call that waited for a person, as the agent is told it: on one line and without hidden words, so nothing in it reads as said by somebody else. */
 export function answeredCall(r: { toolName: string; approved: boolean; result: { ok: boolean; content?: unknown } }): string {
   const body = cutHidden(JSON.stringify(r.result.content ?? null)).replace(/\n/g, " ");
-  return `(tool ${r.toolName} ${r.approved ? "was approved" : "was declined"}; ${r.result.ok ? "result" : "error"}: ${shortResult(r.toolName, body)})`;
+  return `(tool ${r.toolName} ${r.approved ? "was approved" : "was declined"}; ${r.result.ok ? "result" : "error"}: ${shortResult(r.toolName, body)}${r.approved ? "" : `. ${GO_ON}`})`;
 }
 
 export function shortResult(tool: string, text: string): string {

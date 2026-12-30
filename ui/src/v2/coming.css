@@ -4,6 +4,7 @@
 .v2-coming-h{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3);min-height:28px}
 .v2-coming-l{margin:var(--sp-2) 0;padding:0;list-style:none;max-height:min(200px,30vh);overflow-y:auto;color:var(--ink2)}
 .v2-coming-l li{padding:2px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.v2-coming-cut li{white-space:normal;overflow-wrap:anywhere}
 .v2-coming-b{font:600 var(--fs-13)/1 var(--font);color:var(--act-ink);background:var(--act);border:0;border-radius:var(--r-8);padding:var(--sp-2) var(--sp-3);margin-bottom:var(--sp-1);cursor:pointer}
 .v2-coming-h>span{flex:1;min-width:0}
 .v2-coming-u{font:600 var(--fs-13)/1 var(--font);color:var(--ink);background:none;border:1px solid var(--line2);border-radius:var(--r-8);padding:var(--sp-2) var(--sp-3);cursor:pointer;flex:none}

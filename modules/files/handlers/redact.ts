@@ -373,6 +373,24 @@ function noteRead(ctx: Ctx, s: StateOut, w: Who): void {
 
 // ---- the gate ----
 
+/** Where a call puts something new, by the input field that names the folder. A folder shut to AI takes nothing from an agent. */
+const INTO: Record<string, string> = {
+  "files.create": "folderId",
+  "files.create_many": "folderId",
+  "files.folder.create": "parentId",
+  "files.copy": "toFolderId",
+  "files.move": "toFolderId",
+  "files.folder.move": "toParentId",
+  "files.restore": "toFolderId",
+};
+const shut = (folderId: string): Gate => ({
+  refuse: {
+    code: "permission.no_grant",
+    message: "This folder is not available to AI, so nothing new goes into it from an agent. A person can change its Agent access in Files.",
+    details: { reason: "agent_access_off", folderId },
+  },
+});
+
 type Gate = { output: unknown } | { refuse: { code: string; message: string; details: O } };
 const refuseOff = (name: string, id: string): Gate => ({
   refuse: {
@@ -641,6 +659,8 @@ export async function agentGate(ctx: Ctx, input: unknown): Promise<Gate> {
   const by = isObj(o.by) ? str(o.by.effects) : undefined,
     carries = by !== undefined && by !== "read";
   if (str(o.phase) === "before") {
+    const into = isObj(inp) ? str(inp[INTO[cap] ?? ""]) : "";
+    if (into && accessOf(ctx, { folderId: into }).value === "off") return shut(into);
     if (Array.isArray(o.sends))
       for (const id of o.sends) {
         const s = await stateOf(ctx, str(id));

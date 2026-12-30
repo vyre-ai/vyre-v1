@@ -11,6 +11,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { SeamFetch } from "./ports.ts";
+import { SERVER_SIGNIN_FIELD, SERVER_SIGNIN_MARK } from "../../../lib/claude-signin.ts";
+import type { ClaudeCliFlow, ClaudeCliSignin } from "./claude-cli-signin.ts";
 import { claudeIdentity, codexIdentity, grokIdentity } from "./signin-identity.ts";
 import type { SigninIdentity } from "./signin-identity.ts";
 
@@ -30,7 +32,7 @@ export interface SigninStarted {
 export type SigninStep =
   | { state: "waiting" }
   /** `identity`: the account the provider says this is (never a secret), so signing in again to it refreshes the saved one instead of adding another. Absent when the answer names nobody. */
-  | { state: "done"; fields: CredentialField[]; identity?: SigninIdentity }
+  | { state: "done"; fields: CredentialField[]; identity?: SigninIdentity; ends?: number }
   /** `again`: the provider could not be asked just now, so the sign-in is kept and the same press can be tried once more. */
   | { state: "failed"; message: string; again?: true };
 
@@ -44,6 +46,8 @@ export interface ProviderSigninPort {
    * A finished flow keeps its answer until cancel (the module saved it) or the 15 minutes run out, so a save that failed can be tried again without spending the code twice. */
   step(p: { id: string; person: string; code?: string }): Promise<SigninStep>;
   cancel(id: string): void;
+  /** Signs the person out of the sign-in the server holds for them (Claude Code`s own) and removes its folder. */
+  signOut(person: string): Promise<void>;
   /** Which sign-ins are on this computer: yes or no each. Both no where the server is not the person's own computer. */
   localPresent(): { claudeCode: boolean; codex: boolean };
   /** True where Grok cannot sign in because its command line is not installed, so only a Grok key can be offered. */
@@ -110,6 +114,7 @@ interface Flow {
   /** The finished answer, held until the module has saved it. */
   result?: Extract<SigninStep, { state: "done" }>;
   // claude
+  cli?: ClaudeCliFlow;
   verifier?: string;
   state?: string;
   // codex
@@ -133,6 +138,8 @@ interface GrokProc {
 
 export interface SigninDeps {
   fetch: SeamFetch;
+  /** Claude Code signs in by itself and keeps what it gets (claude-cli-signin.ts): only on a server that has a folder for it. Without it, Claude signs in by link and code here. */
+  claudeCli?: ClaudeCliSignin;
   now?: () => number;
   random?: (n: number) => Uint8Array;
   /** Run the Grok command line. Tests pass a script; the default runs `grok login --device-code` in a private home. */
@@ -246,12 +253,17 @@ export function createProviderSignin(deps: SigninDeps): ProviderSigninPort {
     for (const [id, f] of flows)
       if (now() - f.at > TTL_MS) {
         f.proc?.kill();
+        f.cli?.abandon();
         if (f.proc && !f.done) fs.rmSync(f.proc.home, { recursive: true, force: true });
         flows.delete(id);
       }
   };
 
   async function startClaude(f: Flow): Promise<SigninStarted> {
+    if (deps.claudeCli) {
+      f.cli = await deps.claudeCli.start(f.person);
+      return { url: f.cli.url, needsCode: true, expiresInSec: TTL_MS / 1000 };
+    }
     f.verifier = b64url(random(32));
     f.state = b64url(random(24));
     const challenge = Buffer.from(
@@ -295,7 +307,15 @@ export function createProviderSignin(deps: SigninDeps): ProviderSigninPort {
 
   async function finishClaude(f: Flow, pasted: string | undefined): Promise<SigninStep> {
     if (pasted === undefined || pasted.trim() === "") return { state: "waiting" };
-    if (/^sk-ant-/.test(pasted.trim())) return ownToken(pasted.trim());
+    if (/^sk-ant-/.test(pasted.trim())) {
+      const own = await ownToken(pasted.trim());
+      if (own.state === "done") f.cli?.abandon();
+      return own;
+    }
+    if (f.cli) {
+      const d = await f.cli.finish(pasted);
+      return d.state === "done" ? { state: "done", fields: [{ key: SERVER_SIGNIN_FIELD, value: SERVER_SIGNIN_MARK, secret: false }], ...(d.identity ? { identity: d.identity } : {}), ...(d.ends !== undefined ? { ends: d.ends } : {}) } : d;
+    }
     // the page shows the authorization code, a #, and the state
     const m = /^([A-Za-z0-9_.~%+=\/-]{6,512})(?:#([A-Za-z0-9_.~%+=\/-]{6,256}))?$/.exec(pasted.trim());
     if (!m)
@@ -457,6 +477,7 @@ export function createProviderSignin(deps: SigninDeps): ProviderSigninPort {
     localPresent: () => deps.localPresent?.() ?? { claudeCode: false, codex: false },
     grokMissing: () => !(deps.hasGrok ?? grokOnPath)(),
     active: (id) => flows.has(id),
+    signOut: async (person) => deps.claudeCli?.signOut(person),
     async start({ id, provider, person, local }) {
       sweep();
       if (local === true) {
@@ -519,6 +540,7 @@ export function createProviderSignin(deps: SigninDeps): ProviderSigninPort {
       const f = flows.get(id);
       if (f) {
         f.proc?.kill();
+        f.cli?.abandon();
         if (f.proc) fs.rmSync(f.proc.home, { recursive: true, force: true });
         flows.delete(id);
       }

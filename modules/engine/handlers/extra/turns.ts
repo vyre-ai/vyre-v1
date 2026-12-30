@@ -17,6 +17,7 @@ import { ensureExtra } from "./schema.ts";
 import { ensureInfo, saveTurnInfo } from "./reply-info.ts";
 import type { TurnInfo } from "../../../../agent/src/turn-engine/types.ts";
 import { num, optStr, pageOf, rows, str, turnOf } from "./util.ts";
+import { stepsFor } from "./turn-steps.ts";
 import { isInChat } from "../../../../lib/in-chat.ts";
 import { isSystemCall } from "../../../../lib/trust.ts";
 import type { ErrShape, Row, TurnOut, TurnState } from "./util.ts";
@@ -471,7 +472,7 @@ export async function turnRecord(
       JSON.stringify({
         code: "host_restarted",
         message: "The server stopped before this began. The work started again.",
-        next: [],
+        next: [{ kind: "wait", label: "Wait for the new answer" }],
         traceId: ctx.trace.traceId,
       } satisfies ErrShape),
       input.threadId,
@@ -552,7 +553,7 @@ export async function turnRecord(
       ? {
           code: input.code ?? "unknown",
           message: safeReason(input.code ?? "unknown", input.message ?? "The turn failed."),
-          next: [],
+          next: stepsFor(input.code, input.message),
           traceId: str(row["trace_id"]),
         }
       : undefined;

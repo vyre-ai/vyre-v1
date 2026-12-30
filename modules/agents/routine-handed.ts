@@ -8,7 +8,7 @@ import { rightToSave, sameBody } from "../../lib/routine-right.ts";
 import type { RoutineBody, RoutineRight } from "../../lib/routine-right.ts";
 import { clockName } from "../../lib/routine-cron.ts";
 import { visibleText } from "../../lib/visible-text.ts";
-import { agentBy, ensure, isPrivateAgent, mintId, nextRun, raise, routineBy, routineOut, tolerant } from "./projections.ts";
+import { agentBy, ensure, isPrivateAgent, mintId, nextTime, raise, routineBy, routineOut, tolerant } from "./projections.ts";
 import type { AgentRec, AgentsCtx, Db, RoutineRec } from "./projections.ts";
 import { itemOnce } from "../../lib/item-once.ts";
 import { closeOpen } from "./routine-fired.ts";
@@ -27,8 +27,8 @@ interface Was {
   waiting: boolean;
 }
 const bodyOf = (r: RoutineRec): RoutineBody => {
-  const { title, cron, tz, prompt, channelId, kind, watch } = routineOut(r) as RoutineBody;
-  return { title, cron, tz, prompt, channelId, kind, watch };
+  const { title, cron, at, tz, prompt, channelId, kind, watch } = routineOut(r) as RoutineBody;
+  return { title, cron, at, tz, prompt, channelId, kind, watch };
 };
 export function wasOf(db: Db, routineId: string): Was | undefined {
   const r = (db.all("SELECT * FROM agents_routine_was WHERE routineId = ?", routineId) as Row[])[0];
@@ -104,10 +104,12 @@ export async function setRunning(ctx: AgentsCtx, routineId: string, on: boolean)
   const r = routineBy(ctx.db, routineId);
   if (!r) return;
   const now = ctx.now();
+  const next = on && r.watchRef === undefined ? nextTime(r, now) : null;
   ctx.db.run(
     "UPDATE agents_routine SET enabled = ?, nextRunAt = ?, updatedAt = ? WHERE id = ?",
-    on ? 1 : 0,
-    on && r.watchChannel === undefined ? nextRun(r.cron, now, r.tz) : null,
+    // a one-time alarm whose time has passed cannot be switched on again
+    on && !(r.runAt !== undefined && next === null) ? 1 : 0,
+    next,
     now,
     r.id,
   );
@@ -246,7 +248,9 @@ export async function personName(ctx: AgentsCtx, id: string | undefined): Promis
 }
 async function whole(ctx: AgentsCtx, b: RoutineBody): Promise<string> {
   const watch = (b.watch as { channelId?: string } | undefined)?.channelId;
-  const when = watch === undefined
+  const when = typeof b.at === "number"
+    ? `Once, at ${new Date(b.at).toLocaleString("en-GB", { timeZone: String(b.tz ?? "UTC"), dateStyle: "medium", timeStyle: "short" })} (${clockName(String(b.tz ?? "UTC"), ctx.now())})`
+    : watch === undefined
     ? `${cronWords(b.cron)} (${clockName(String(b.tz ?? "UTC"), ctx.now())})${cronWords(b.cron).startsWith("On a schedule") ? `, ${readable(String(b.cron))}` : ""}`
     : `On every new message in ${await channelName(ctx, watch)}`;
   return [

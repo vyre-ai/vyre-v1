@@ -7,6 +7,7 @@ import { mintId } from "../../../lib/ids.ts";
 import { evalExpr } from "./expr.ts";
 import type { AccessSnapshot, GrantRec, SubjectInfo } from "./snapshot.ts";
 import { makersOf } from "./makers.ts";
+import { lends } from "./lent.ts";
 import { THROUGH_AGENT, THROUGH_ANYONE } from "../../../lib/through-agent.ts";
 import { FOR_AUTOMATION, ON_TASK } from "../../../lib/trust.ts";
 import { GUEST_TYPES, guestMay } from "./guest-caps.ts";
@@ -628,14 +629,12 @@ export function authorize(snap: AccessSnapshot, req: Req): Decision {
   // record types or Space Automations takes a role that carries it, given to the agent by a person.
   const first = evalSubject(snap, me, req, res, chain, label, steps);
   // an agent acting for a person may send from whatever that person may send from: on a mailbox or a number, at Use (the level a send asks for, reading stays as it is), the person's access is the ceiling in place of a grant of the agent's own
-  const sendsAs =
-    kind === "agent" &&
-    others !== null &&
-    (res.type === "mailbox" || res.type === "number") &&
-    res.id !== "" &&
-    req.action.level === "use" &&
-    first === "no_grant";
-  if (typeof first === "string" && !sendsAs) return denied(snap, first, name, steps);
+  // neither stand-in ever reaches above the agent's own clearance: evalSubject says no_grant before it compares the label
+  const cleared = kind === "agent" && others !== null && label <= me.clearance && first === "no_grant";
+  const sendsAs = cleared && (res.type === "mailbox" || res.type === "number") && res.id !== "" && req.action.level === "use";
+  // the folder a person started this chat in (lent.ts): that person's access is the ceiling there in place of a grant of the agent's own
+  const inLent = cleared && lends(snap, me, req, res, chain);
+  if (typeof first === "string" && !sendsAs && !inLent) return denied(snap, first, name, steps);
   let scope: Scope = typeof first === "string" ? ownerScope(0) : first;
   // a key approved for this agent's request, for the person it acts for (or for anyone who asks it): that person's own access is not needed, up to Use
   if (others && kind === "agent" && typeof first !== "string" && throughAgent(snap, me, req, res, chain)) {
@@ -651,6 +650,8 @@ export function authorize(snap: AccessSnapshot, req: Req): Decision {
       all.push(r);
     }
     scope = intersect(all);
+    // lent, so never more than Edit and never above the agent's own clearance, whatever the person holds
+    if (inLent) scope = { ...scope, level: rankOf(scope.level) > rankOf("edit") ? "edit" : scope.level, labelCeiling: Math.min(scope.labelCeiling, me.clearance) as Scope["labelCeiling"] };
   }
   // what is kept under the helper itself (its own folder) is its own; everything else its makers must reach too
   if (kind === "agent" && !chain.some((r) => r.type === "agent" && r.id === me.p.id)) {

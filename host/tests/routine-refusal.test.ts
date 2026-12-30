@@ -49,6 +49,16 @@ test("a name that is no zone, or a fixed offset, is refused; a real zone and a w
   assert.equal(await said({ agentId: "agt_1", title: "Triage", kind: "watch", prompt: "Hi." }), null);
 });
 
+test("a one-time alarm needs no schedule and no zone; one in the past, or with a schedule too, is refused before anyone is asked", async () => {
+  const once = { agentId: "agt_1", title: "Ask once more", at: NOW + 60_000, prompt: "Hi." };
+  assert.equal(await said(once), null);
+  assert.equal(await said({ ...once, tz: "America/New_York" }), null);
+  assert.match((await said({ ...once, tz: "Mars/Base" }))!, /time zone/);
+  assert.match((await said({ ...once, at: NOW - 1 }))!, /already passed/);
+  assert.equal(await said({ ...once, at: NOW - 1, enabled: false }), null, "an old one can be put away switched off");
+  assert.match((await said({ ...once, cron: "0 9 * * 1" }))!, /not two of them/);
+});
+
 test("a service of the Space is not asked for a zone, and a schedule that never comes round is still refused", async () => {
   assert.equal(await said(save, { principal: { kind: "service", id: "svc_x" }, now: NOW }), null);
   assert.match((await said({ ...save, cron: "0 9 31 2 *", tz: "America/New_York" }))!, /never/);

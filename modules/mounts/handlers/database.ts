@@ -1,6 +1,6 @@
 // A database as a drive (DESIGN-AGENTS-2.0.md part 25): its tables sit inside and are read live. Who may open the drive's folder may read; a change needs Edit on it and asks first.
 // The address comes from a Vault item, filled into the host's slot once by the admin who connects, then kept sealed; no caller ever gets it back.
-import { ERROR_CODES, VyreErr } from "../../../packages/contracts/src/errors.ts";
+import { ERROR_CODES, VyreErr, NEXT_LABEL } from "../../../packages/contracts/src/errors.ts";
 import type { Ctx } from "../../../packages/contracts/src/ctx.ts";
 import type { ErrorCode, VyreError } from "../../../packages/contracts/src/types.ts";
 import { mintUuid } from "../../../lib/ids.ts";
@@ -22,7 +22,7 @@ const str = (v: unknown): string => (typeof v === "string" ? v : "");
 function refuse(ctx: Ctx, code: ErrorCode, message: string): never {
   const def = ERROR_CODES.find((e) => e.code === code) ?? ERROR_CODES.find((e) => e.code === "internal.unexpected");
   if (!def) throw new Error("error catalogue is empty");
-  const error: VyreError = { code: def.code, message, retryable: def.retryable, traceId: ctx.trace.traceId, next: def.next.map((kind) => ({ kind, label: kind })) };
+  const error: VyreError = { code: def.code, message, retryable: def.retryable, traceId: ctx.trace.traceId, next: def.next.map((kind) => ({ kind, label: NEXT_LABEL[kind] })) };
   throw new VyreErr(error);
 }
 

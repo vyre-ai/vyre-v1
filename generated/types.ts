@@ -2355,6 +2355,7 @@ export type AgentsRoutineDelegateOut = {
     title: string;
     cron?: string;
     tz?: string;
+    at?: number;
     prompt: string;
     channelId?: string;
     enabled: boolean;
@@ -2363,8 +2364,10 @@ export type AgentsRoutineDelegateOut = {
     nextRunAt?: number;
     kind?: "schedule" | "watch";
     watch?: {
-      on: "message";
-      channelId: string;
+      on: "message" | "mail" | "health";
+      channelId?: string;
+      mailboxId?: string;
+      check?: string;
     };
     setBy?: {
       kind: "person" | "agent" | "actor" | "service";
@@ -2406,6 +2409,7 @@ export type AgentsRoutineRunNowOut = {
     title: string;
     cron?: string;
     tz?: string;
+    at?: number;
     prompt: string;
     channelId?: string;
     enabled: boolean;
@@ -2414,8 +2418,10 @@ export type AgentsRoutineRunNowOut = {
     nextRunAt?: number;
     kind?: "schedule" | "watch";
     watch?: {
-      on: "message";
-      channelId: string;
+      on: "message" | "mail" | "health";
+      channelId?: string;
+      mailboxId?: string;
+      check?: string;
     };
     setBy?: {
       kind: "person" | "agent" | "actor" | "service";
@@ -2434,14 +2440,17 @@ export type AgentsRoutineSaveIn = {
   routineId?: string;
   title: string;
   cron?: string;
+  at?: number;
   tz?: string;
   prompt: string;
   channelId?: string;
   enabled?: boolean;
   kind?: "schedule" | "watch";
   watch?: {
-    on: "message";
-    channelId: string;
+    on: "message" | "mail" | "health";
+    channelId?: string;
+    mailboxId?: string;
+    check?: string;
   };
   idempotencyKey: string;
 };
@@ -2452,6 +2461,7 @@ export type AgentsRoutineSaveOut = {
     title: string;
     cron?: string;
     tz?: string;
+    at?: number;
     prompt: string;
     channelId?: string;
     enabled: boolean;
@@ -2460,8 +2470,10 @@ export type AgentsRoutineSaveOut = {
     nextRunAt?: number;
     kind?: "schedule" | "watch";
     watch?: {
-      on: "message";
-      channelId: string;
+      on: "message" | "mail" | "health";
+      channelId?: string;
+      mailboxId?: string;
+      check?: string;
     };
     setBy?: {
       kind: "person" | "agent" | "actor" | "service";
@@ -2484,6 +2496,7 @@ export type AgentsRoutinesListOut = {
       title: string;
       cron?: string;
       tz?: string;
+      at?: number;
       prompt: string;
       channelId?: string;
       enabled: boolean;
@@ -2492,8 +2505,10 @@ export type AgentsRoutinesListOut = {
       nextRunAt?: number;
       kind?: "schedule" | "watch";
       watch?: {
-        on: "message";
-        channelId: string;
+        on: "message" | "mail" | "health";
+        channelId?: string;
+        mailboxId?: string;
+        check?: string;
       };
       setBy?: {
         kind: "person" | "agent" | "actor" | "service";
@@ -38877,6 +38892,7 @@ export type ProvidersAddOut = {
     identity?: string;
     displayName?: string;
     aliases?: Array<string>;
+    signInEndsAt?: number;
     olderOf?: string;
     uses?: {
       teamChats?: {
@@ -38955,6 +38971,7 @@ export type ProvidersCustomAddOut = {
     identity?: string;
     displayName?: string;
     aliases?: Array<string>;
+    signInEndsAt?: number;
     olderOf?: string;
     uses?: {
       teamChats?: {
@@ -39021,6 +39038,7 @@ export type ProvidersListOut = {
       identity?: string;
       displayName?: string;
       aliases?: Array<string>;
+      signInEndsAt?: number;
       olderOf?: string;
       uses?: {
         teamChats?: {
@@ -39099,6 +39117,7 @@ export type ProvidersSetKeepsNothingOut = {
     identity?: string;
     displayName?: string;
     aliases?: Array<string>;
+    signInEndsAt?: number;
     olderOf?: string;
     uses?: {
       teamChats?: {
@@ -39151,6 +39170,7 @@ export type ProvidersSetSpaceUseOut = {
     identity?: string;
     displayName?: string;
     aliases?: Array<string>;
+    signInEndsAt?: number;
     olderOf?: string;
     uses?: {
       teamChats?: {
@@ -39270,6 +39290,7 @@ export type ProvidersSubscriptionCompleteOut = {
     identity?: string;
     displayName?: string;
     aliases?: Array<string>;
+    signInEndsAt?: number;
     olderOf?: string;
     uses?: {
       teamChats?: {
@@ -39354,6 +39375,7 @@ export type ProvidersUsesSetOut = {
     identity?: string;
     displayName?: string;
     aliases?: Array<string>;
+    signInEndsAt?: number;
     olderOf?: string;
     uses?: {
       teamChats?: {
@@ -40780,9 +40802,12 @@ export type RunsFinishOut = {
     traceId: string;
     summary?: string;
     trigger?: {
-      messageId: string;
-      threadId: string;
+      messageId?: string;
+      threadId?: string;
       channelId?: string;
+      mailboxId?: string;
+      mailId?: string;
+      check?: string;
     };
     errorCode?: string;
   };
@@ -40814,9 +40839,12 @@ export type RunsGetOut = {
     traceId: string;
     summary?: string;
     trigger?: {
-      messageId: string;
-      threadId: string;
+      messageId?: string;
+      threadId?: string;
       channelId?: string;
+      mailboxId?: string;
+      mailId?: string;
+      check?: string;
     };
     errorCode?: string;
   };
@@ -40858,9 +40886,12 @@ export type RunsListOut = {
       traceId: string;
       summary?: string;
       trigger?: {
-        messageId: string;
-        threadId: string;
+        messageId?: string;
+        threadId?: string;
         channelId?: string;
+        mailboxId?: string;
+        mailId?: string;
+        check?: string;
       };
       errorCode?: string;
     }>;
@@ -40897,9 +40928,12 @@ export type RunsMarkWaitingOut = {
     traceId: string;
     summary?: string;
     trigger?: {
-      messageId: string;
-      threadId: string;
+      messageId?: string;
+      threadId?: string;
       channelId?: string;
+      mailboxId?: string;
+      mailId?: string;
+      check?: string;
     };
     errorCode?: string;
   };
@@ -41481,9 +41515,12 @@ export type RunsPinVersionOut = {
     traceId: string;
     summary?: string;
     trigger?: {
-      messageId: string;
-      threadId: string;
+      messageId?: string;
+      threadId?: string;
       channelId?: string;
+      mailboxId?: string;
+      mailId?: string;
+      check?: string;
     };
     errorCode?: string;
   };
@@ -41544,9 +41581,12 @@ export type RunsRecordKeyOut = {
     traceId: string;
     summary?: string;
     trigger?: {
-      messageId: string;
-      threadId: string;
+      messageId?: string;
+      threadId?: string;
       channelId?: string;
+      mailboxId?: string;
+      mailId?: string;
+      check?: string;
     };
     errorCode?: string;
   };
@@ -41604,9 +41644,12 @@ export type RunsResumeOut = {
     traceId: string;
     summary?: string;
     trigger?: {
-      messageId: string;
-      threadId: string;
+      messageId?: string;
+      threadId?: string;
       channelId?: string;
+      mailboxId?: string;
+      mailId?: string;
+      check?: string;
     };
     errorCode?: string;
   };
@@ -41632,9 +41675,12 @@ export type RunsStartIn = {
   keyUsed?: string;
   modelUsed?: string;
   trigger?: {
-    messageId: string;
-    threadId: string;
+    messageId?: string;
+    threadId?: string;
     channelId?: string;
+    mailboxId?: string;
+    mailId?: string;
+    check?: string;
   };
   read?: {
     type: string;
@@ -41731,9 +41777,12 @@ export type RunsStopOut = {
     traceId: string;
     summary?: string;
     trigger?: {
-      messageId: string;
-      threadId: string;
+      messageId?: string;
+      threadId?: string;
       channelId?: string;
+      mailboxId?: string;
+      mailId?: string;
+      check?: string;
     };
     errorCode?: string;
   };
@@ -42968,6 +43017,23 @@ export type SessionsListOut = {
   next?: string;
   personalOnly?: boolean;
 };
+export type SessionsMakeProjectIn = {
+  conversationId: string;
+  agentId: string;
+  name: string;
+  goals: Array<{
+      title: string;
+      done: string;
+    }>;
+  tasks: Array<string>;
+  files: Array<string>;
+  idempotencyKey: string;
+};
+export type SessionsMakeProjectOut = {
+  projectId: string;
+  recordId: string;
+  goalIds: Array<string>;
+};
 export type SessionsOldWorkIn = Record<string, unknown>;
 export type SessionsOldWorkOut = {
   work: Array<{
@@ -42983,6 +43049,19 @@ export type SessionsOldWorkOut = {
           say: string;
         }>;
     }>;
+};
+export type SessionsProposeProjectIn = {
+  conversationId: string;
+};
+export type SessionsProposeProjectOut = {
+  name: string;
+  goals: Array<{
+      title: string;
+      done: string;
+    }>;
+  tasks: Array<string>;
+  files: Array<string>;
+  made?: string;
 };
 export type SessionsRenameIn = {
   conversationId: string;
@@ -59367,7 +59446,9 @@ export interface CapMap {
   "sessions.import_folder": { in: SessionsImportFolderIn; out: SessionsImportFolderOut };
   "sessions.learn": { in: SessionsLearnIn; out: SessionsLearnOut };
   "sessions.list": { in: SessionsListIn; out: SessionsListOut };
+  "sessions.make_project": { in: SessionsMakeProjectIn; out: SessionsMakeProjectOut };
   "sessions.old_work": { in: SessionsOldWorkIn; out: SessionsOldWorkOut };
+  "sessions.propose_project": { in: SessionsProposeProjectIn; out: SessionsProposeProjectOut };
   "sessions.rename": { in: SessionsRenameIn; out: SessionsRenameOut };
   "sessions.settle_work": { in: SessionsSettleWorkIn; out: SessionsSettleWorkOut };
   "settings.contact.status": { in: SettingsContactStatusIn; out: SettingsContactStatusOut };

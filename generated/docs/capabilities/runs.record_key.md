@@ -61,9 +61,12 @@ type Out = {
     traceId: string;
     summary?: string;
     trigger?: {
-      messageId: string;
-      threadId: string;
+      messageId?: string;
+      threadId?: string;
       channelId?: string;
+      mailboxId?: string;
+      mailId?: string;
+      check?: string;
     };
     errorCode?: string;
   };
@@ -116,6 +119,9 @@ type Out = {
       "traceId": "0123456789abcdef0123456789abcdef",
       "trigger": {
         "channelId": "chn_a1b2c3",
+        "check": "example",
+        "mailId": "eml_a1b2c3",
+        "mailboxId": "mbx_a1b2c3",
         "messageId": "msg_a1b2c3",
         "threadId": "thr_a1b2c3"
       },

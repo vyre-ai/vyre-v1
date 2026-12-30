@@ -1,6 +1,7 @@
 // Installing an engine as soon as its account is connected: a Claude, Codex or Grok sign-in added in the Vault (provider.added) starts Vyre's install of that program on this computer in the background
 // when the program is not here, so the first chat on the new account does not wait for a download. A turn that comes first waits for the same install (checkedOpen in runnable-account.ts).
 import { PROGRAM_OF_PROVIDER, findProgram } from "./cli-programs.ts";
+import { setClaudeProgram } from "../../lib/claude-signin.ts";
 import type { NodeCliProbe } from "./cli-programs.ts";
 import { engines } from "./engine-install.ts";
 import type { EngineInstaller } from "./engine-install.ts";
@@ -11,6 +12,8 @@ export interface InstallOnConnectDeps {
   probe?: NodeCliProbe;
   log?: (msg: string, attrs?: Record<string, unknown>) => void;
 }
+
+setClaudeProgram(() => findProgram("claude") ?? "claude");
 
 /** Starts the install for the program a connected provider runs on, unless it is here already, has no build for this computer, or the installer is off. Answers the programs it started; never waits. */
 export function installOnConnect(providerKey: string | undefined, d: InstallOnConnectDeps = {}): string[] {

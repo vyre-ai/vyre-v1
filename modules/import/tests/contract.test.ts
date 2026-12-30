@@ -11,8 +11,8 @@ import { CSV, MAPPING, makeXlsx, run, stage } from "../fixtures/seed.ts";
 
 const mine = registry.capabilities.filter((c) => c.module === "import");
 
-test("the handler table covers exactly the 24 capabilities of the import manifest", () => {
-  assert.equal(mine.length, 24);
+test("the handler table covers exactly the 26 capabilities of the import manifest", () => {
+  assert.equal(mine.length, 26);
   assert.deepEqual(Object.keys(handlers).sort(), mine.map((c) => c.name).sort());
   for (const c of mine) assert.equal(typeof handlers[c.name], "function", c.name);
 });
@@ -290,6 +290,30 @@ const scenarios: Scenario[] = [
   },
   { cap: "sessions.old_work", setup: imported, run: (hn) => run(hn, "sessions.old_work", {}) },
   { cap: "sessions.file_waiting", setup: imported, run: (hn) => run(hn, "sessions.file_waiting", {}) },
+  {
+    cap: "sessions.propose_project",
+    setup: async (hn) => {
+      hn.world.handlers["engine.models_catalog"] = () => ({ accounts: [{ ref: "acc_1", kind: "subscription", usable: true, models: [] }] });
+      hn.world.handlers["engine.complete"] = () => ({ text: '{"name":"Hello","goals":[{"title":"It is said","done":"Said"}]}' });
+      hn.world.handlers["goals.list"] = () => ({ goals: [] });
+      return imported(hn);
+    },
+    run: (hn, conversationId) => run(hn, "sessions.propose_project", { conversationId }),
+  },
+  { cap: "sessions.propose_project", run: (hn) => run(hn, "sessions.propose_project", { conversationId: "isc_none" }), expect: "validation.not_found" },
+  {
+    cap: "sessions.make_project",
+    setup: async (hn) => {
+      const conversationId = await imported(hn);
+      hn.world.handlers["projects.get"] = () => ({ project: { recordId: "rec_1", folderId: "fld_1" } });
+      hn.world.handlers["access.audience_set"] = () => ({ audience: "me" });
+      hn.world.handlers["goals.list"] = () => ({ goals: [] });
+      hn.world.handlers["goals.create"] = () => ({ goal: { id: "gol_1" } });
+      return conversationId;
+    },
+    run: (hn, conversationId) => run(hn, "sessions.make_project", { conversationId, agentId: "agt_1", name: "Hello", goals: [{ title: "It is said", done: "Said" }], tasks: [], files: [] }),
+  },
+  { cap: "sessions.make_project", run: (hn) => run(hn, "sessions.make_project", { conversationId: "isc_none", agentId: "agt_1", name: "x", goals: [], tasks: [], files: [] }), expect: "validation.not_found" },
   { cap: "sessions.settle_work", setup: imported, run: (hn, conversationId) => run(hn, "sessions.settle_work", { conversationIds: [conversationId] }) },
   { cap: "sessions.settle_work", run: (hn) => run(hn, "sessions.settle_work", { conversationIds: ["isc_none"] }), expect: "validation.not_found" },
 ];

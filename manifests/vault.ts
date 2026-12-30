@@ -130,6 +130,7 @@ const providerRow = t.obj({
       description: "Handles of sign-ins of the same account that were folded into this row; they lead here",
     }),
   ),
+  signInEndsAt: t.opt(t.int({ description: "Claude signed in on the server: when that sign-in ends and the person has to sign in again (epoch milliseconds)" })),
   olderOf: t.opt({
     ...t.id("prv"),
     description: "An older sign-in of the same provider whose account cannot be read: the row it is listed under",

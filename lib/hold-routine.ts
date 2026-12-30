@@ -19,7 +19,17 @@ function moment(at: number, zone: string, year: boolean): string {
 
 /** The clock in words, on the clock the routine keeps, then the next times it will really run at, on the clock of the person asked (`asked`; the routine's own when theirs is not known). A pattern that has no words is shown as it is, never hidden. */
 function runsWhen(input: Record<string, unknown>, now: number | undefined, asked: string | undefined, chat: string | undefined): string {
-  if (input["kind"] === "watch") return chat === undefined ? "that runs when something happens" : `that runs when something is said in ${chat}`;
+  if (input["kind"] === "watch") {
+    const on = (input["watch"] as { on?: unknown; check?: unknown } | null | undefined) ?? {};
+    if (on.on === "mail") return "that runs when mail arrives";
+    if (on.on === "health") return typeof on.check === "string" ? `that runs when the server check ${on.check} goes down` : "that runs when a server check goes down";
+    return chat === undefined ? "that runs when something happens" : `that runs when something is said in ${chat}`;
+  }
+  if (typeof input["at"] === "number" && Number.isFinite(input["at"])) {
+    const theirs = routineZone(asked) ? asked : routineZone(input["tz"]) ? input["tz"] : "UTC";
+    const once = `that runs once on ${moment(input["at"], theirs, now !== undefined && input["at"] - now > YEAR_SAID_AFTER)} ${clockName(theirs, input["at"])}`;
+    return chat === undefined ? once : `${once} and posts in ${chat}`;
+  }
   const cron = typeof input["cron"] === "string" ? tidyCron(input["cron"]) : "";
   if (cron === "") return "";
   const words = cronWords(cron);

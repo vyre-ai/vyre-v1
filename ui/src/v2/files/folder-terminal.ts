@@ -2,8 +2,10 @@
 import { sessionApp } from "../../../../client/src/session-import/apps.ts";
 import { confirmedSessionParts } from "../../../../client/src/session-import/confirm.ts";
 import { desktopSessionImporter } from "../../../../client/src/session-import/desktop.ts";
+import { leftOutLine } from "../../../../client/src/session-import/left-out.ts";
 import type { SessionSource } from "../../../../client/src/session-import/parse.ts";
 import { modifiedAt } from "../../../../client/src/session-import/when.ts";
+import { noteLeft } from "../coming.ts";
 import { esc } from "../esc.ts";
 import { goOn } from "../go-on.ts";
 import type { SurfaceCtx } from "../surface.ts";
@@ -86,6 +88,8 @@ export function createTerminalChats(o: { ctx: () => SurfaceCtx; changed: () => v
         conversationId ||= got?.sessions?.[0]?.conversationId ?? "";
       }
       if (!conversationId) throw new Error("no chat was kept");
+      // said on the line that stays while the chat opens
+      if (session.leftOut?.length) noteLeft(source.sessionKey, leftOutLine(source.title || "A chat", session.leftOut));
       const threadId = await goOn(conversationId, { space: data.get("session.space"), agent: data.get("files.place.assistant"), act: (i) => data.act("files.place.goOn", i) });
       if (g !== gen) return;
       busy = false;

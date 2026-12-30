@@ -135,6 +135,8 @@ export const sample: SampleSet = {
   "shell.dashboard": { has: true },
   "shell.old_work": { work: [] },
   "shell.file_work": { state: "working" },
+  "shell.chrome": [{ agentId: "mira", busy: true }],
+  "shell.members": [],
   "shell.checklist": { visible: true, items: [{ key: "enter_license", title: "Enter your license code", done: true }, { key: "connect_ai_account", title: "Connect an AI account", done: false }, { key: "photo_and_title", title: "Add your photo and title", done: true }, { key: "connect_mailbox_and_calendar", title: "Connect your mailbox and calendar", done: false }, { key: "meet_assistant", title: "Meet your Assistant", done: false }, { key: "open_first_project", title: "Open your first project", done: false }, { key: "import", title: "Import what you already have", done: false }, { key: "invite_someone", title: "Invite someone", done: false }] },
   "shell.checklist.dismiss": null,
   "shell.look": { available: true, on: true, ideas: [

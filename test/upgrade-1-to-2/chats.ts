@@ -72,6 +72,8 @@ export class OldChats {
   /** The longest wait for an answer in milliseconds. chain.ts sets it back at every start. */
   longest = 0;
   #main: { agentId: string; threadId: string } | null = null;
+  /** Whether the main chat got a name typed by hand. From beta 24 on it keeps the agent's name and takes no other. */
+  #typed = false;
   readonly #witness: Json;
   readonly #call: Call;
   constructor(witness: Json, call: Call) {
@@ -152,7 +154,13 @@ export class OldChats {
     const { thread } = await this.#call(base, token, "threads.main", { agentId });
     this.#main = { agentId, threadId: thread.threadId };
     await this.#say(base, token, thread.threadId, agentId, "the owner said this in the main chat");
-    await this.#call(base, token, "threads.update", { threadId: thread.threadId, title: TYPED });
+    this.#typed = await this.#call(base, token, "threads.update", { threadId: thread.threadId, title: TYPED }).then(
+      () => true,
+      (e: unknown) => {
+        if (String(e).includes("It keeps the agent's name.")) return false;
+        throw e;
+      },
+    );
   }
 
   /** On the newest version: every chat opens for its own person only, holds what was said, keeps its name and answers. Says what does not hold. */
@@ -179,7 +187,7 @@ export class OldChats {
     await this.#fromHome(base, tokens.owner, time).catch((e: unknown) => faults.push(`from Home: ${(e as Error).message}`));
     return faults;
   }
-  /** Words from Home begin a new talk: the name typed for the talk before goes to the line above it. */
+  /** Words from Home go on in the main chat, which has the agent's name. Asked for a clean start, the name typed on an older version stands on the line under the older talk: it was kept, not lost. */
   async #fromHome(base: string, token: string, time: string): Promise<void> {
     if (this.#main === null) throw new Error("no main chat was made on an older version, so this proves nothing");
     const words = `said from Home ${time}`;
@@ -187,8 +195,15 @@ export class OldChats {
     if (r["sent"] !== true || r["threadId"] !== this.#main.threadId) throw new Error(`the words did not reach the main chat: ${JSON.stringify(r).slice(0, 200)}`);
     await this.#answered(base, token, this.#main.threadId, words);
     const { thread } = await this.#call(base, token, "threads.get", { threadId: this.#main.threadId });
-    if (thread.title === TYPED) throw new Error("the new talk still has the name typed for the old one");
-    if (!(await this.#messages(base, token, this.#main.threadId)).some((m) => m["kind"] === "system" && String(m["body"]).includes(TYPED)))
-      throw new Error("no line keeps the name of the older talk");
+    if (thread.title === TYPED) throw new Error("the main chat still has the name typed on an older version, not the agent's");
+    const fresh = `Start fresh. A new talk from Home ${time}`;
+    const f = await this.#call(base, token, "chat.to_assistant", { body: fresh });
+    if (f["sent"] !== true || f["threadId"] !== this.#main.threadId) throw new Error(`the clean start did not reach the main chat: ${JSON.stringify(f).slice(0, 200)}`);
+    await this.#answered(base, token, this.#main.threadId, `A new talk from Home ${time}`);
+    const all = await this.#messages(base, token, this.#main.threadId);
+    if (!all.some((m) => m["author"]?.kind !== "agent" && String(m["body"]).includes(words))) throw new Error("the older talk is gone after a clean start");
+    const lines = all.filter((m) => m["kind"] === "system").map((m) => String(m["body"]));
+    if (!lines.some((l) => l.startsWith("Fresh context"))) throw new Error("a clean start put no line under the older talk");
+    if (this.#typed && !lines.some((l) => l.includes(TYPED))) throw new Error("no line keeps the name of the older talk");
   }
 }

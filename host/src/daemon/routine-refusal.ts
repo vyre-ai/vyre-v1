@@ -1,5 +1,5 @@
 // A routine that could never run, one that does not say whose clock its hour is on, or one for an agent its person may not give work to, is refused before anyone is asked to approve it. So is handing one on without the right to.
-import { ZONE_PROBLEM, cronProblem, placeZone, tidyCron } from "../../../lib/routine-cron.ts";
+import { ZONE_PROBLEM, cronProblem, onceProblem, placeZone, tidyCron } from "../../../lib/routine-cron.ts";
 import { refusalFor, rightToHand, rightToSave } from "../../../lib/routine-right.ts";
 import type { RoutineBody, RoutineRight } from "../../../lib/routine-right.ts";
 import { fail } from "../routes/errors.ts";
@@ -47,9 +47,11 @@ export function routineRefusal<S extends Seed>(
       const refuse = (message: string) => fail("validation.bad_input", trace, { message });
       const zone = i.tz;
       if (zone !== undefined && !placeZone(zone)) throw refuse(ZONE_PROBLEM);
-      const wrong = cronProblem(i.cron, seed.now, i.enabled !== false, zone);
+      // a one-time alarm names an instant: it has no schedule, and no clock to say
+      const once = i.at !== undefined;
+      const wrong = once ? onceProblem(i.at, i.cron, seed.now, i.enabled !== false) : cronProblem(i.cron, seed.now, i.enabled !== false, zone);
       if (wrong) throw refuse(wrong);
-      if (zone === undefined && seed.principal.kind !== "service") {
+      if (!once && zone === undefined && seed.principal.kind !== "service") {
         const kept = keptZone(i, await savedBy(callAs, i, seed.actingFor));
         if (kept === undefined) throw refuse(await noZone(callAs, seed.actingFor));
         i.tz = kept; // written into the call, so the question and the save both carry the zone the routine already has

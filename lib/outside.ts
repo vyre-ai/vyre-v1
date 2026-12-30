@@ -67,6 +67,8 @@ export const ARRIVALS: ReadonlySet<string> = new Set([
   "notes.clip",
   // an imported chat does not say what its AI had read, so what is carried on from one counts as a stranger's
   "sessions.continue",
+  // and so do the name, goals and tasks a project takes from one
+  "sessions.make_project",
   "sources.ingest",
   "telephony.ingest_recording",
   "telephony.ingest_sms",

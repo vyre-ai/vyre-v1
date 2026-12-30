@@ -1,5 +1,7 @@
 // The shell's one store and its parts. `createApp` builds the frame's DOM and the state; the other files (render, stage-dom, history, actions, events) each add
 // their functions to the same `App`, so no module holds state of its own and two mounts never share any.
+import { chromeUse } from "./chrome.ts";
+import type { ChromeRow, ChromeUse } from "./chrome.ts";
 import type { PathMenu } from "./path-menu.ts";
 import type { MissedState } from "./missed.ts";
 import type { ChatRow, OldChat } from "./chat-list.ts";
@@ -109,6 +111,8 @@ export interface Notice {
 }
 
 export interface App {
+  /** Which agents are using Chrome. */
+  chrome: ChromeUse;
   ctx: ShellCtx;
   S: ShellState;
   nav: Nav;
@@ -227,6 +231,7 @@ export function createApp(el: HTMLElement, ctx: ShellCtx): App {
   };
   const app: App = {
     ctx,
+    chrome: chromeUse({ now: () => ctx.now(), members: async (projectId) => ((await ctx.data.get("shell.members", { projectId })) as string[] | null) ?? [], redraw: () => app.renderStage(), watch: (cb) => ctx.data.watch("shell.chrome", undefined, (v) => cb((v as ChromeRow[] | null) ?? [])), later: (ms, fn) => ctx.later(ms, fn) }),
     S,
     nav: newNav(),
     navState: { lastVis: null, lock: false },

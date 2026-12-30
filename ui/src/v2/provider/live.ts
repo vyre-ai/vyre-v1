@@ -95,6 +95,11 @@ export function createLiveProvider(client: LiveClient, maps: LiveMaps, clock: Cl
 
   // one for all answers: a map may keep what it read with it (the agents' names in goal/live.ts)
   const call = (cap: string, i: unknown): Promise<unknown> => client.call(cap, i);
+  /* a refused second read is no answer; any other failure still fails the read */
+  const noAnswer = (e: unknown): undefined => {
+    if (!String((e as { code?: unknown } | null)?.code ?? "").startsWith("permission.")) throw e;
+    return undefined;
+  };
   const run = async (m: LiveMap, input: unknown): Promise<unknown> => {
     let raw: unknown;
     let also: unknown;
@@ -102,7 +107,8 @@ export function createLiveProvider(client: LiveClient, maps: LiveMaps, clock: Cl
       const asked = m.input ? m.input(input, call, client) : input;
       // waits only when a map has something to do first, so every other call still leaves at once
       const main = asked instanceof Promise ? asked.then((i) => client.call(m.cap, i)) : client.call(m.cap, asked);
-      [raw, also] = await Promise.all([main, m.also ? client.call(m.also.cap, m.also.input ? m.also.input(input) : input) : undefined]);
+      const second = m.also ? client.call(m.also.cap, m.also.input ? m.also.input(input) : input) : undefined;
+      [raw, also] = await Promise.all([main, m.also?.refusable ? second?.catch(noAnswer) : second]);
     } catch (e) {
       throw failure(e);
     }
@@ -227,8 +233,9 @@ export function createLiveProvider(client: LiveClient, maps: LiveMaps, clock: Cl
       void read();
       const off = client.changes?.subscribe((work, now, typed) => {
         if (work && last !== null && CALM_READS.has(m.cap)) return;
-        if (typed && last !== null && client.changes?.quietMs?.[m.cap] !== undefined) return;
-        const wait = Math.max((client.changes?.quietMs?.[m.cap] ?? 0) - (clock.now() - lastAt), client.changes?.held?.(m.cap) ?? 0);
+        const quiet = m.quietMs ?? client.changes?.quietMs?.[m.cap];
+        if (typed && last !== null && quiet !== undefined) return;
+        const wait = Math.max((quiet ?? 0) - (clock.now() - lastAt), client.changes?.held?.(m.cap) ?? 0);
         if (!now && wait > 0) {
           // inside the quiet time: one read when it is up, however many changes came meanwhile
           next.in(wait);

@@ -312,6 +312,19 @@ test("the people who chat privately with the agent are named to its owner; an ad
   assert.deepEqual([seen.chatPeopleCount, seen.chatPeople], [2, []], "the count, no names");
 });
 
+test("a goal the caller may not open is counted in the preview, without its words", async () => {
+  const hn = world();
+  const a = await make(hn);
+  hn.world.answer("host.hook.call.goals.erase_agent", ((i: { input?: { dry?: boolean } }) =>
+    i.input?.dry === true ? { named: [{ kind: "goal", id: "gol_1", title: "Plover is paid" }] } : {}) as never);
+  hn.world.answer("goals.get", (() => {
+    throw Object.assign(new Error("not found"), { code: "validation.not_found" });
+  }) as never);
+  await h["agents.delete"]!(hn.ctx, { agentId: a.agentId });
+  const seen = await h["agents.delete_preview"]!(hn.ctx, { agentId: a.agentId });
+  assert.deepEqual(seen.named.map((n: { title: string }) => n.title), ["A goal you cannot open"]);
+});
+
 // A person pressed Allow on the question: the Gate runs the parked call again in the agent's name, with the person who said yes beside it (host/src/invoke.ts, gate.release).
 const released = (hn: Harness, approvedBy: string, managers: string[] = []): Harness["ctx"] =>
   ({

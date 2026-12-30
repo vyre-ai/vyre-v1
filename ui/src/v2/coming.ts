@@ -20,6 +20,20 @@ export interface Changed {
 let now: Coming | null = null;
 let changed: Changed | null = null;
 const watching = new Set<(c: Coming | null) => void>();
+/** Chats that came in, but not whole: by chat, the name and what stayed behind. Kept beside the progress line, so that a new line never wipes them. Only dismissing does. */
+const cut = new Map<string, string>();
+
+export const leftNotes = (): string[] => [...cut.values()];
+
+export function noteLeft(chat: string, line: string): void {
+  cut.set(chat, line);
+  for (const fn of watching) fn(now);
+}
+
+export function clearLeft(): void {
+  cut.clear();
+  for (const fn of watching) fn(now);
+}
 
 export function tell(c: Coming | null): void {
   now = c;
@@ -41,7 +55,7 @@ const chats = (n: number): string => (n === 1 ? "1 chat" : `${n} chats`);
 
 function draw(box: HTMLElement, c: Coming | null): void {
   box.replaceChildren();
-  box.hidden = !c && !changed;
+  box.hidden = !c && !changed && !cut.size;
   const doc = box.ownerDocument;
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = ""): HTMLElementTagNameMap[K] => {
     const e = doc.createElement(tag);
@@ -67,7 +81,19 @@ function draw(box: HTMLElement, c: Coming | null): void {
     line.append(el("span", "", changed.words), press("v2-coming-u", "Undo", changed.undo), dismiss(() => tellChanged(null)));
     box.append(line);
   }
-  if (!c) return;
+  const notes = (): void => {
+    if (!cut.size) return;
+    const list = el("ul", "v2-coming-l v2-coming-cut");
+    list.append(...leftNotes().map((words) => el("li", "", words)));
+    box.append(list);
+  };
+  if (!c) {
+    if (!cut.size) return;
+    const line = el("div", "v2-coming-h");
+    line.append(el("span", "", "Not everything came in."), dismiss(clearLeft));
+    box.append(line);
+    return notes();
+  }
   const head = el("div", "v2-coming-h");
   const count = `${c.in} of ${chats(c.total)}`;
   const words =
@@ -77,13 +103,19 @@ function draw(box: HTMLElement, c: Coming | null): void {
     : c.total === 1 ? "1 chat is in." : `All ${c.total} chats are in.`;
   head.append(el("span", "", words));
   box.append(head);
-  if (c.state !== "ended") return;
+  if (c.state !== "ended") return notes();
   if (c.missed.length) {
     const list = el("ul", "v2-coming-l");
     list.append(...c.missed.map((name) => el("li", "", name)));
     box.append(list, press("v2-coming-b", "Try again", () => c.again()));
   }
-  head.append(dismiss(() => tell(null)));
+  notes();
+  head.append(
+    dismiss(() => {
+      cut.clear();
+      tell(null);
+    }),
+  );
 }
 
 export function mountComing(on: HTMLElement, theme: "light" | "dark"): () => void {

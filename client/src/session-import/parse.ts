@@ -1,6 +1,7 @@
 // Pure parsing boundary shared by packaged clients. Never reads local files.
 import { sanitizeImportedText } from "../../../lib/import-text.ts";
 import type { SessionApp } from "./apps.ts";
+import type { LeftOut } from "./left-out.ts";
 export interface SessionSource {
   provider: SessionApp;
   sessionId: string;
@@ -37,6 +38,8 @@ export interface SessionPayload {
   startedAt: number;
   repo?: { root?: string; remote?: string };
   messages: SessionMessage[];
+  /** What stayed behind. Shown to the person; never sent. */
+  leftOut?: LeftOut[];
 }
 const object = (v: unknown): Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
@@ -257,16 +260,25 @@ export function parseSessionDocuments(source: SessionSource, documents: readonly
   const messages: SessionMessage[] = [];
   const ids = new Set<string>();
   const own = primary.messages.slice(-MAX_MESSAGES);
-  documents: for (const list of [own, ...parts.slice(1).map((part) => part.messages)])
+  const older = primary.messages.slice(0, primary.messages.length - own.length);
+  let side = 0;
+  for (const list of [own, ...parts.slice(1).map((part) => part.messages)])
     for (const message of list) {
       if (ids.has(message.sourceMessageId)) continue;
       ids.add(message.sourceMessageId);
-      if (messages.length === MAX_MESSAGES) break documents;
-      messages.push(message);
+      if (messages.length === MAX_MESSAGES) side++;
+      else messages.push(message);
     }
+  const leftOut: LeftOut[] = [];
+  const iso = (at: number | undefined): string | undefined => (at ? new Date(at).toISOString() : undefined);
+  const from = iso(older[0]?.at);
+  const to = iso(older.at(-1)?.at);
+  if (older.length) leftOut.push({ reason: "oldest", count: older.length, ...(from ? { from } : {}), ...(to ? { to } : {}) });
+  if (side) leftOut.push({ reason: "side_work", count: side });
   return {
     ...primary,
     startedAt: messages[0]?.at ?? primary.startedAt,
     messages,
+    ...(leftOut.length ? { leftOut } : {}),
   };
 }

@@ -14,9 +14,9 @@
 // Google Sheets: edited through the Sheets API, rows addressed g<row number> (the API does not give stable row ids, so a row deleted above shifts them); the mount tells which spreadsheet a file is.
 
 import { createRequire } from "node:module";
-import { ERROR_CODES, VyreErr, vyreErrorOf } from "../../../packages/contracts/src/errors.ts";
+import { ERROR_CODES, VyreErr, vyreErrorOf, NEXT_LABEL } from "../../../packages/contracts/src/errors.ts";
 import type { Ctx } from "../../../packages/contracts/src/ctx.ts";
-import type { ErrorCode, NextStep, VyreError } from "../../../packages/contracts/src/types.ts";
+import type { ErrorCode, VyreError } from "../../../packages/contracts/src/types.ts";
 import { MAX_UPLOAD, openAtProvider, treeHandlers } from "./tree.ts";
 import { delimiterOf } from "../../../lib/delimiter.ts";
 import { cellsInPlace, columnNames, zeroPadded, type ViewSheet } from "./sheet-view.ts";
@@ -24,19 +24,6 @@ import { refuseParted } from "./blob-parts.ts";
 
 type Row = Record<string, unknown>;
 export type Cell = string | number | boolean;
-
-const NEXT: Record<NextStep["kind"], string> = {
-  retry: "Try again",
-  switch_model: "Switch model",
-  use_backup_key: "Use the backup key",
-  ask_access: "Ask for access",
-  open_settings: "Open settings",
-  reconnect: "Reconnect",
-  edit_input: "Fix the input",
-  wait: "Wait a moment",
-  contact_admin: "Contact an admin",
-  report: "Report a problem",
-};
 
 function fail(ctx: Ctx, code: ErrorCode, message?: string, details?: Record<string, unknown>): never {
   const def = ERROR_CODES.find((e) => e.code === code) ?? ERROR_CODES.find((e) => e.code === "internal.unexpected");
@@ -46,7 +33,7 @@ function fail(ctx: Ctx, code: ErrorCode, message?: string, details?: Record<stri
     message: message ?? def.what,
     retryable: def.retryable,
     traceId: ctx.trace.traceId,
-    next: def.next.map((kind) => ({ kind, label: NEXT[kind] })),
+    next: def.next.map((kind) => ({ kind, label: NEXT_LABEL[kind] })),
   };
   if (details) error.details = details;
   throw new VyreErr(error);

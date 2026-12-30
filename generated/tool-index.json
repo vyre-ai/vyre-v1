@@ -507,7 +507,7 @@
     {
       "deferred": false,
       "name": "agents_routine_delegate",
-      "summary": "Hand a routine to another person or agent (a person becomes its owner, an agent runs it); undo (no `to`) hands it back to the previous owner and agent",
+      "summary": "Hand a routine to a person (new owner) or agent (runs it); no `to` hands it back",
       "toolset": "agents"
     },
     {
@@ -519,13 +519,13 @@
     {
       "deferred": false,
       "name": "agents_routine_run_now",
-      "summary": "Run one of your own routines now. The run starts as you, the routine owner, so its reach and its \"Sent by <agent> on a routine <person> set\" line are the owner's",
+      "summary": "Run your own routine now, as you: its reach and its \"Sent by <agent> on a routine <person> set\" line are yours",
       "toolset": "agents"
     },
     {
       "deferred": false,
       "name": "agents_routine_save",
-      "summary": "Create or change a routine, a schedule (cron) or a watcher (kind watch: runs on each new message in a channel); messages it causes carry \"Sent by <agent> on a routine <person> set\"",
+      "summary": "Create or change a routine or alarm: at a time (at, cron) or on an event (kind watch); its messages name who set it",
       "toolset": "agents"
     },
     {

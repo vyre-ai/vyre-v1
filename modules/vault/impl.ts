@@ -104,7 +104,20 @@ export const handlers: Record<string, Handler> = {
   ...deferredHandlers(DEFERRED),
 };
 
-export const projections = { inline: {}, consumers: {} };
+/** A person removed from the Space is signed out of the sign-in the server holds for them. */
+export const consumers = {
+  "vault.signin_person_left": {
+    on: ["member.removed"],
+    run: async (_ctx: unknown, event: { payload: { personId?: unknown } }): Promise<number> => {
+      const person = event.payload.personId;
+      const signOut = u.hostOf()?.signin?.signOut;
+      if (typeof person !== "string" || !signOut) return 0;
+      await signOut(person);
+      return 1;
+    },
+  },
+};
+export const projections = { inline: {}, consumers };
 
 /** Sign-ins of one account saved twice (before a sign-in named its account) are folded into one row: once at start, then now and then for rows that learn their account later (signins.ts). */
 export const periodic = {

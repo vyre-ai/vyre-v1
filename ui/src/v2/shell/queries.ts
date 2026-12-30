@@ -1,5 +1,6 @@
 // Every piece of data the shell reads and every action it takes, as typed names (surface contract, queries.ts).
 // The Space and the person are the runtime's own reads, session.space and session.me (never mapped in live.ts).
+import type { ChromeRow } from "./chrome.ts";
 import type { AgentThreads } from "./path-rows.ts";
 import type { SlashAction } from "../at-list.ts";
 import type { HomeSaid, HomeSayIn } from "../home-say.ts";
@@ -71,6 +72,10 @@ export type Queries = {
   /** What each project has really cost this month, from the spend log: only the projects this person may read, and none that spent nothing. Null: the log cannot say, so the goals' own figures stay. */
   "shell.spend": { in: void; out: { byProject: Record<string, number> } | null };
   /** The first-run checklist a new owner sees on home. Null: none (nothing is drawn). */
+  /** The awake browsers of the agents, for the Chrome button. */
+  "shell.chrome": { in: void; out: ChromeRow[] | null };
+  /** The agents in one project. */
+  "shell.members": { in: { projectId: string }; out: string[] | null };
   "shell.checklist": { in: void; out: Checklist | null };
   /** Work understood from the person's own old chats and not yet made a project or left out. Never asks the AI. */
   "shell.old_work": { in: void; out: { work: OldWork[] } | null };

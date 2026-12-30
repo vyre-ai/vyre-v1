@@ -243,3 +243,18 @@ test("after somebody is taken out of an open project, one press limits it to add
   assert.match(panel(room), /Only added people can open it now\./);
   assert.equal(acts(room, "cmthen").length, 0);
 });
+
+test("Chrome is in the chat's menu for a chat of a project, and opens the project's", async () => {
+  const { room, opened } = await menuRoom({ project: { id: "prj_1", members: [], mayAdd: false } });
+  await press(room, "cmopen");
+  assert.equal(acts(room, "chromeopen").length, 1);
+  await press(room, "chromeopen", acts(room, "chromeopen")[0]?.data);
+  assert.deepEqual(opened, [{ kind: "work", id: "prj_1" }]);
+  assert.equal(panel(room), "", "the menu is closed");
+});
+
+test("a chat with no project and no agent of its own has no Chrome to open", async () => {
+  const { room } = await menuRoom();
+  await press(room, "cmopen");
+  assert.equal(acts(room, "chromeopen").length, 0);
+});

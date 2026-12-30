@@ -263,7 +263,7 @@
     "scheduler": "cancel claim fire pause report reschedule resume run_now schedule waits.cancel waits.match",
     "schema": "apply gap_rules.set layout.set restore_field set_label set_mergeable",
     "search": "index.apply index.rebuild recent.record",
-    "sessions": "archive delete import import_folder rename settle_work",
+    "sessions": "archive delete import import_folder propose_project rename settle_work",
     "settings": "contact.verify_confirm copy_profile floor_set kit.set_mine kit.set_space reset reset_space set set_space",
     "sheets": "add_sheet append_rows create delete_row update_row upsert_row",
     "sites": "addon_add addon_remove artifact_open artifact_publish artifact_thumb_set backup_create backup_delete backup_pin backup_restore build db_import delete deploy deploy_cancel domain_add domain_set env_set job_cancel job_create job_delete job_run job_update ops password_set preview_promote preview_rebuild preview_remove promote publish rollback service_add service_remove service_restart service_stop ship signin_link staging_password_set stop table_create table_promote update webhook_set",

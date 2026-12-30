@@ -307,7 +307,8 @@ export async function summary(ctx: AgentsCtx, input: { agentId: string }) {
       ...active.map((r) => ({ kind: "run", id: r.id, title: r.name ?? "Run" })),
     ],
     linked: open.filter((t) => t.state !== "doing").map((t) => ({ kind: "task", id: t.id, title: t.title })),
-    watches: [...new Set(mine)],
+    // mail and server alarms are not channels
+    watches: [...new Set(mine)].filter((c) => c.startsWith("chn_")),
   };
 }
 

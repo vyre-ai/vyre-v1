@@ -9,7 +9,8 @@ import type { CapCall } from "../shell/session/caps.ts";
 import { desktopSessionImporter } from "../../../../client/src/session-import/desktop.ts";
 import type { SessionSource } from "../../../../client/src/session-import/parse.ts";
 import { sessionApp } from "../../../../client/src/session-import/apps.ts";
-import { confirmedSessionInput } from "../places/settings/session-import-model.ts";
+import { confirmedSessionParts } from "../../../../client/src/session-import/confirm.ts";
+import { leftOutLine } from "../../../../client/src/session-import/left-out.ts";
 import { useMenu } from "../../../../ui/src/Menu/index.tsx";
 import type { MenuEntry } from "../../../../ui/src/Menu/index.tsx";
 import { Row } from "../../../../ui/src/Row/index.tsx";
@@ -73,6 +74,8 @@ export function SessionsCard({
   const doneBefore = useRef(0);
   const emptyBefore = useRef(0);
   const goneBefore = useRef(0);
+  // the chats that came in but not whole, by chat
+  const cut = useRef(new Map<string, string>());
   const menu = useMenu();
   useEffect(() => {
     let off = false;
@@ -137,11 +140,17 @@ export function SessionsCard({
             tally.empty++;
             continue;
           }
-          const reply = (await call("sessions.import", confirmedSessionInput({ source: src, session, at }, deviceNow()))) as {
-            sessions?: unknown[];
-          };
-          if (reply.sessions?.length === 0) tally.gone = (tally.gone ?? 0) + 1;
-          else tally.imported++;
+          // a long chat goes in as many requests as its size needs
+          let kept = true;
+          for (const part of confirmedSessionParts({ source: src, session, at }, deviceNow())) {
+            const reply = (await call("sessions.import", part)) as { sessions?: unknown[] };
+            if (reply.sessions?.length === 0) kept = false;
+          }
+          if (!kept) tally.gone = (tally.gone ?? 0) + 1;
+          else {
+            tally.imported++;
+            if (session.leftOut?.length) cut.current.set(src.sessionKey, leftOutLine(sessionName(src), session.leftOut));
+          }
         } catch (e) {
           tally.failed.push({ key: src.sessionKey, name: sessionName(src), why: whyWords(e) });
         }
@@ -157,7 +166,7 @@ export function SessionsCard({
         return false;
       }
       setImported({ count: doneBefore.current, empty: emptyBefore.current, gone: goneBefore.current });
-      if (!gate) onDone();
+      if (!gate && !cut.current.size) onDone();
       return true;
     } finally {
       setBusy(false);
@@ -218,12 +227,26 @@ export function SessionsCard({
       />,
     );
   }
+  // said as soon as it is known, also while other chats still wait for another try
+  const leftBehind = cut.current.size ? (
+    <View testID="sessions-left-out">
+      {[...cut.current].map(([key, line]) => (
+        <Text key={key} style={s.cut}>{line}</Text>
+      ))}
+    </View>
+  ) : null;
   if (imported !== null) {
     return (
       <View testID="sessions-card" style={s.col}>
         <Text testID="sessions-imported" accessibilityRole="text" style={s.name}>
           {importedNote(imported.count, imported.empty, imported.gone)}
         </Text>
+        {leftBehind}
+        {!gate && cut.current.size ? (
+          <Pressable testID="sessions-done" accessibilityRole="button" onPress={onDone} style={s.ghost}>
+            <Text style={s.ghostText}>Done</Text>
+          </Pressable>
+        ) : null}
         {onOpenChats ? (
           <Pressable testID="sessions-open-chats" accessibilityRole="link" onPress={onOpenChats} style={s.ghost}>
             <Text style={s.ghostText}>Open Chats</Text>
@@ -288,6 +311,7 @@ export function SessionsCard({
           {error}
         </Text>
       ) : null}
+      {leftBehind}
       {!gate && rows.length > 0 ? (
         <Pressable
           testID="sessions-import"
@@ -351,6 +375,7 @@ const s = StyleSheet.create({
   chev: { fontSize: 10, color: "var(--ink-3)" as string },
   count: { fontSize: 12.5, color: "var(--ink-3)" as string },
   note: { flex: 1, fontSize: 12.5, color: "var(--ink-3)" as string },
+  cut: { fontSize: 12.5, color: "var(--ink-3)" as string },
   err: CARD.err,
   primary: CARD.primary,
   primaryText: CARD.primaryText,

@@ -174,7 +174,7 @@ const ENGINE_HOMES: Readonly<
     dir: (h) => h.env["CLAUDE_CONFIG_DIR"] ?? pathOf(h).join(h.home, ".claude"),
     // a sign-in file (Linux, Windows, or a Mac set up that way); a Mac's Keychain sign-in is handed over as a file by macClaude
     signedIn: (dir, h) => h.exists(pathOf(h).join(dir, ".credentials.json")),
-    keys: ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"],
+    keys: ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "VYRE_SERVER_SIGNIN"],
   },
   codex: {
     dirEnv: "CODEX_HOME",

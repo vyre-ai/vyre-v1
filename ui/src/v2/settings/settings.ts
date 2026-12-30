@@ -18,6 +18,7 @@ import { clockOf } from "./clock.ts";
 import { aiFromProviders, applyOverlay, emptySettings } from "./overlay.ts";
 import { refused } from "./refused.ts";
 import { mayShareKey, whoUnsaid, type MayShare } from "../key-who.ts";
+import { makeAddAccount } from "./add-account.ts";
 import { plainLine, safeHttps } from "./signin-say.ts";
 import { dayWord, deviceZone, partsIn } from "../../../../lib/zones.ts";
 void makeSettingsLoad;
@@ -59,7 +60,7 @@ const face = (k: Dyn, s = 24, state = 'idle') => {
 const stillBase = (): boolean => typeof document !== "undefined" && (document.documentElement.hasAttribute("data-vf-still") || !!(typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches));
 
 export function mountSettings(el: Dyn, ctx0: SurfaceCtx): Surface {
-  let ctx = ctx0, gone = false, api: Dyn = null;
+  let ctx = ctx0, gone = false, api: Dyn = null, endAdding = (): void => {};
   const ac = new AbortController();
   /** Give a saved key to everyone, or take it back; the row is what the product answers afterwards. */
   const shareOrTakeBack = (id: string, allow: boolean): Promise<string> => ctx.data.act('settings.share-account', { providerId: id, allow })
@@ -190,10 +191,12 @@ function render(el: Dyn, opts: Dyn) {
   ].join('');
   el.setAttribute('data-page', S.part || 'home');
   const card = (LICENSE && LICENSE.notice && LICENSE.state !== 'active' ? `<div class="vg-card"><div class="vg-card-t">${E(LICENSE.notice)}</div></div>` : '') + (S.say && SAMPLE ? `<div class="vg-card"><div class="vg-card-t"><b>Vyre can do this:</b> add the bucket to Storage and move Backups to it. ${pw('Review', 'review')}</div></div>` : '');
+  adding.keep();
   el.innerHTML = `<main class="vg-page vs-page">${card /* standard-ok: every value in these strings is escaped where it is put in (esc, cleanDeep) */}
     <section class="vs-blk"><h2 class="vs-h">${E(SPACE)}</h2>${north}</section>
     <section class="vs-blk"><h2 class="vs-h">You</h2>${you}</section>${SAMPLE ? "" : OLD_PAGES}</main>`;
   iconize(el);
+  adding.mount(el, S.ai.who === 'everyone');
   el.scrollTop = sc;
   const vf = (globalThis as Dyn).VyFaces; if (vf && vf.scan) vf.scan(el);
   // The word an open menu belongs to takes the focus: a key is only heard while the focus is inside the page.
@@ -244,6 +247,12 @@ function waitOwn() {
 function emit(opts: Dyn, a: Dyn) { if (opts.onAction) opts.onAction(a); ctx.data.act('settings.' + a.type, a).catch(failed); }
 const people = makePeople({ ask, act: (a: string, i: unknown) => ctx.data.act(a, i), redraw: () => { if (!gone && cur) render(cur.el, cur.opts); }, menuOpen: (k: string) => S.menu === k, closeMenu: () => { S.menu = null; }, copied: (k: string) => S.copied === k,
   tell: (a: Dyn) => { if (opts.onAction) opts.onAction(a); }, reload: () => { void roles.load(); void teams.load(); void backups.load(); void computers.load(); void outside.load(); }, nonce: idem, space: () => SPACE, L: (t: string, cls?: string) => L(t, cls), pw: (...x: Dyn[]) => pw(x[0], x[1], x[2], x[3]), btn: (...x: Dyn[]) => btn(x[0], x[1], x[2], x[3]), inp: (...x: Dyn[]) => inp(x[0], x[1], x[2]), fmtAt, PEOPLE });
+const adding = makeAddAccount({
+  call: (cap: string, input: unknown) => ctx.data.act('signin.' + cap, input),
+  after: (ms: number, fn: () => void) => later(fn, ms),
+  done: () => { if (gone || !cur) return; S.ai.add = false; S.ai.who = null; S.ai.note = 'Added.'; const o = cur.opts, el = cur.el, redraw = (): void => { if (!gone) render(el, o); }; redraw(); ctx.data.get('settings.providers').then((v: Dyn) => { const ai = aiFromProviders(v ? cleanDeep(v) : null); if (ai) { S.ai.order = ai.order; S.ai.accts = ai.accts; } redraw(); emit(o, { type: 'added', id: 'ai' }); }).catch(failed); },
+});
+endAdding = adding.close;
 const roles = makeRoles({ ask, act: (a: string, i: unknown) => ctx.data.act(a, i), redraw: () => { if (!gone && cur) render(cur.el, cur.opts); }, nonce: idem, L: (t: string, cls?: string) => L(t, cls), pw: (...x: Dyn[]) => pw(x[0], x[1], x[2], x[3]), btn: (...x: Dyn[]) => btn(x[0], x[1], x[2], x[3]), inp: (...x: Dyn[]) => inp(x[0], x[1], x[2]) });
 const teams = makeTeams({ ask, act: (a: string, i: unknown) => ctx.data.act(a, i), redraw: () => { if (!gone && cur) render(cur.el, cur.opts); }, nonce: idem, L: (t: string, cls?: string) => L(t, cls), pw: (...x: Dyn[]) => pw(x[0], x[1], x[2], x[3]), btn: (...x: Dyn[]) => btn(x[0], x[1], x[2], x[3]), inp: (...x: Dyn[]) => inp(x[0], x[1], x[2]) });
 const backups = makeBackups({ ask, act: (a: string, i: unknown) => ctx.data.act(a, i), redraw: () => { if (!gone && cur) render(cur.el, cur.opts); }, nonce: idem, fmtAt, L: (t: string, cls?: string) => L(t, cls), pw: (...x: Dyn[]) => pw(x[0], x[1], x[2], x[3]), btn: (...x: Dyn[]) => btn(x[0], x[1], x[2], x[3]), inp: (...x: Dyn[]) => inp(x[0], x[1], x[2]) });
@@ -355,7 +364,7 @@ const lastKey = { v: '' };
     if (a.startsWith('tg-')) { teams.press(a.slice(3), String(id ?? '')); return; }
     if (a.startsWith('tm-')) { people.press(a.slice(3), String(id ?? ''), String(b.dataset.v ?? '')); return; }
     if (a === 'part') { S.focus = null; const p = b.dataset.part, f = b.dataset.focus; if (S.part === p && (!f || S.open[f])) { setPart(null); } else { if (f) S.open[f] = true; if (S.part === p) R(); else setPart(p); } }
-    else if (a === 'plus') { const p = b.dataset.part; if (p === 'notifications') { S.nt.hint = true; } else if (p === 'ai') { S.ai.add = true; S.ai.prov = null; } else if (p === 'servers') S.addS = true; else if (p === 'storage') { S.addT = true; S.storeDone = null; } else if (p === 'integrations') S.integAdd = true; else if (p === 'members') S.inv = true; if (S.part === p) R(); else setPart(p); }
+    else if (a === 'plus') { const p = b.dataset.part; if (p === 'notifications') { S.nt.hint = true; } else if (p === 'ai') { S.ai.add = true; S.ai.prov = null; S.ai.who = null; } else if (p === 'servers') S.addS = true; else if (p === 'storage') { S.addT = true; S.storeDone = null; } else if (p === 'integrations') S.integAdd = true; else if (p === 'members') S.inv = true; if (S.part === p) R(); else setPart(p); }
     else if (a === 'closepart') setPart(null)
     else if (a === 'menu') { S.menu = S.menu === b.dataset.m ? null : b.dataset.m; R(); }
     else if (a === 'pick') { const m = b.dataset.m; const before = S.vals[m]; if (m.startsWith('role-')) S.roles[m] = b.dataset.v; else S.vals[m] = b.dataset.v; S.menu = null; S.ckNote = ''; R(); emit(o, { type: 'set', id: m, value: b.dataset.v }); if (m === 'lt-space' || m.startsWith('lt-p-')) { const v = String(b.dataset.v), n = /^after (\d+) steps$/.exec(v); ctx.data.act('settings.checkpoint-set', { scope: m === 'lt-space' ? 'space' : 'project', ...(m === 'lt-space' ? {} : { scopeId: m.slice(5) }), ...(v === 'as the Space does' ? { clear: true } : v === 'never' ? { off: true } : n ? { steps: Number(n[1]) } : {}) }).catch((e) => { S.vals[m] = before; S.ckNote = refused('Not changed.', e); R(); }); } }
@@ -400,8 +409,8 @@ const lastKey = { v: '' };
     else if (a === 'ntrm') { S.nt.custom.splice(+b.dataset.i, 1); R(); }
     else if (a === 'naway') { setAwayFromSettings(!S.nt.away); }
     else if (a === 'acc') { S.open['acc-' + id] = !S.open['acc-' + id]; R(); }
-    else if (a === 'aiadd') { S.ai.add = !S.ai.add; S.ai.prov = null; R(); }
-    else if (a === 'aiaddx') { S.ai.add = false; S.ai.prov = null; R(); }
+    else if (a === 'aiadd') { S.ai.add = !S.ai.add; S.ai.prov = null; S.ai.who = null; R(); }
+    else if (a === 'aiaddx') { S.ai.add = false; S.ai.prov = null; S.ai.who = null; R(); }
     else if (a === 'aiprov') { S.ai.prov = b.dataset.v; S.ai.key = ''; S.ai.addr = ''; S.ai.who = null; R(); }
     else if (a === 'aiwho') { S.ai.who = b.dataset.v; R(); }
     else if (a === 'aishare') shareOrTakeBack(id, S.ai.accts[id].shared !== true).then((said) => ctx.data.get('settings.providers').then((v: Dyn) => {
@@ -568,5 +577,5 @@ api = {
     if (!gone) run(applyOverlay(cleanDeep(load ?? emptySettings()), cleanDeep({ me, providers, people, roles, checkpoint, projects, tools, license, space, agents, away, chats })), may);
     if (!gone && api && ctx.id) api.part(ctx.id);
   });
-  return { way: (id) => { if (!id && api) api.closePart(); }, update(c) { ctx = { ...ctx, ...c } as SurfaceCtx; sync(); if (api) { api.update(); if (typeof c.id === 'string') api.part(c.id); } }, say: (t) => !!api && api.say(t), hint: () => (api ? api.hint() : 'Ask or change Settings'), unmount() { gone = true; ac.abort(); el.innerHTML = ''; el.classList.remove('v2', 'v2-settings'); } };
+  return { way: (id) => { if (!id && api) api.closePart(); }, update(c) { ctx = { ...ctx, ...c } as SurfaceCtx; sync(); if (api) { api.update(); if (typeof c.id === 'string') api.part(c.id); } }, say: (t) => !!api && api.say(t), hint: () => (api ? api.hint() : 'Ask or change Settings'), unmount() { gone = true; endAdding(); ac.abort(); el.innerHTML = ''; el.classList.remove('v2', 'v2-settings'); } };
 }

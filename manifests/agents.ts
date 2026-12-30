@@ -101,15 +101,16 @@ const routineRow = t.obj({
     t.str({ examples: ["0 9 * * 1-5"], description: "The schedule of a schedule routine; a watcher has none" }),
   ),
   tz: t.opt(t.str({ examples: ["America/New_York"], description: "The time zone the schedule is read in: it keeps its hour there when the clocks change" })),
+  at: t.opt(t.ts({ description: "A one-time alarm: when it runs, once" })),
   prompt: t.str(),
   channelId: t.opt(id.channel),
   enabled: t.bool(),
   ownerId: id.user,
   lastRunAt: t.opt(t.ts()),
   nextRunAt: t.opt(t.ts()),
-  // kind absent means schedule; a watcher runs when something happens (a new message in watch.channelId), not at a time
+  // kind absent means schedule; a watcher runs when something happens (a message in a channel, mail in a mailbox, a server check going down), not at a time
   kind: t.opt(t.enm("schedule", "watch")),
-  watch: t.opt(t.obj({ on: t.enm("message"), channelId: id.channel })),
+  watch: t.opt(t.obj({ on: t.enm("message", "mail", "health"), channelId: t.opt(id.channel), mailboxId: t.opt(id.mailbox), check: t.opt(t.str()) })),
   // who set it when that was not the owner by hand: the agent that saved it for them. Absent: the owner set it
   setBy: t.opt(principalRef),
   // the last run it started and how it went (running until its agent's turn ends)
@@ -957,7 +958,7 @@ export default defineManifest({
     }),
     create(
       "agents.routine.save",
-      'Create or change a routine, a schedule (cron) or a watcher (kind watch: runs on each new message in a channel); messages it causes carry "Sent by <agent> on a routine <person> set"',
+      'Create or change a routine or alarm: at a time (at, cron) or on an event (kind watch); its messages name who set it',
       {
         gate: { act: "authority", scope: "agents", when: "agents.edits_other(input)" },
         in: {
@@ -965,12 +966,13 @@ export default defineManifest({
           routineId: t.opt(t.id("rtn")),
           title: t.str(),
           cron: t.opt(t.str({ examples: ["0 9 * * 1-5"] })),
+          at: t.opt(t.ts({ description: "Once, at this epoch ms" })),
           tz: t.opt(t.str({ examples: ["America/New_York"], description: "Time zone of the schedule: the person's. Agents always pass it; a person's change without it keeps the old one" })),
           prompt: t.str(),
           channelId: t.opt(id.channel),
           enabled: t.opt(t.bool()),
           kind: t.opt(t.enm("schedule", "watch")),
-          watch: t.opt(t.obj({ on: t.enm("message"), channelId: id.channel })),
+          watch: t.opt(t.obj({ on: t.enm("message", "mail", "health"), channelId: t.opt(id.channel), mailboxId: t.opt(id.mailbox), check: t.opt(t.str()) })),
         },
         out: { routine: routineRow },
         make: ["agent", "/agentId"],
@@ -985,7 +987,7 @@ export default defineManifest({
     ),
     write(
       "agents.routine.fire",
-      "System: a routine's time has come (its wake made the fire): start its Run under its owner with the routine's key, only if the routine still exists, is on, is not paused and still agrees with the fire. Says why when it starts nothing",
+      "System: a routine's time has come. Start its Run for its owner if it is still on and agrees with the fire, else say why not",
       {
         in: { routineId: t.id("rtn"), dueKey: t.str({ examples: ["1793696460000"] }) },
         out: { started: t.bool(), runId: t.opt(id.run), why: t.opt(t.str()) },
@@ -1005,7 +1007,7 @@ export default defineManifest({
     }),
     write(
       "agents.routine.run_now",
-      'Run one of your own routines now. The run starts as you, the routine owner, so its reach and its "Sent by <agent> on a routine <person> set" line are the owner\'s',
+      'Run your own routine now, as you: its reach and its "Sent by <agent> on a routine <person> set" line are yours',
       {
         gate: { act: "authority", scope: "agents", when: "agents.edits_other(input)" },
         in: { ...target, routineId: t.id("rtn") },
@@ -1020,7 +1022,7 @@ export default defineManifest({
     ),
     write(
       "agents.routine.delegate",
-      "Hand a routine to another person or agent (a person becomes its owner, an agent runs it); undo (no `to`) hands it back to the previous owner and agent",
+      "Hand a routine to a person (new owner) or agent (runs it); no `to` hands it back",
       {
         gate: { act: "authority", scope: "agents", when: "gate.by_actor(input)" },
         in: {

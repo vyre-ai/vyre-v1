@@ -276,7 +276,7 @@ export function installStage(app: App): void {
       const g = st.grow[p.key];
       a.style.flexGrow = g ? String(g) : "";
       const head = a.querySelector(".sg-ph") as HTMLElement;
-      swapHtml(head, headHtml(p, { i, stage: st, project: projectOf(p.project), more: hasMore(moreWindow(p), app.ctx.older) }));
+      swapHtml(head, headHtml(p, { i, stage: st, project: projectOf(p.project), chrome: !!p.conv && !!(p.project || p.withAgent) && app.chrome.shows(projectOf(p.project), p.project, p.withAgent?.id), more: hasMore(moreWindow(p), app.ctx.older) }));
       const room = p.of ? app.live.get(p.of) : undefined;
       if (room) {
         const el = sideEl(app, room);

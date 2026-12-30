@@ -7,9 +7,9 @@
 import { ARTIFACT_FOLDER } from "../../../lib/artifact-folder.ts";
 import { keepsInAgentFolder, hiddenVersions, keepsOldPages } from "./agent-home-move.ts";
 import { isPolicyFile, isSettingsWriter } from "../../../lib/policy-files.ts";
-import { ERROR_CODES, VyreErr, vyreErrorOf } from "../../../packages/contracts/src/errors.ts";
+import { ERROR_CODES, VyreErr, vyreErrorOf, NEXT_LABEL } from "../../../packages/contracts/src/errors.ts";
 import type { Ctx, Sealed } from "../../../packages/contracts/src/ctx.ts";
-import type { ErrorCode, NextStep, VyreError } from "../../../packages/contracts/src/types.ts";
+import type { ErrorCode, VyreError } from "../../../packages/contracts/src/types.ts";
 import { mintUuid } from "../../../lib/ids.ts";
 import { heldAmong, onHold, refuseHeld } from "../../../packages/contracts/src/legal-hold.ts";
 import type { HoldItem } from "../../../packages/contracts/src/legal-hold.ts";
@@ -99,19 +99,6 @@ export const KINDS = new Set([
 
 const LABEL_RANK: Record<string, number> = { public: 0, internal: 1, confidential: 2, restricted: 3 };
 
-const NEXT: Record<NextStep["kind"], string> = {
-  retry: "Try again",
-  switch_model: "Switch model",
-  use_backup_key: "Use the backup key",
-  ask_access: "Ask for access",
-  open_settings: "Open settings",
-  reconnect: "Reconnect",
-  edit_input: "Fix the input",
-  wait: "Wait a moment",
-  contact_admin: "Contact an admin",
-  report: "Report a problem",
-};
-
 type Row = Record<string, unknown>;
 
 export interface FileOut {
@@ -175,7 +162,7 @@ export function fail(ctx: Ctx, code: ErrorCode, message?: string, details?: Reco
     message: message ?? def.what,
     retryable: def.retryable,
     traceId: ctx.trace.traceId,
-    next: def.next.map((kind) => ({ kind, label: NEXT[kind] })),
+    next: def.next.map((kind) => ({ kind, label: NEXT_LABEL[kind] })),
   };
   if (details) error.details = details;
   throw new VyreErr(error);

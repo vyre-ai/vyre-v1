@@ -36,6 +36,7 @@ services:
       # where Docker keeps its data and whether that disk is encrypted, as the host sees it (agent browser sign-ins live in Docker volumes there)
       VYRE_DOCKER_ROOT_DIR: ${VYRE_DOCKER_ROOT_DIR:-}
       VYRE_DOCKER_ROOT_STATE: ${VYRE_DOCKER_ROOT_STATE:-}
+      VYRE_SIGNINS_DIR: /signins
       VYRE_SITES_RUNNER: /run/vyre-sites/runner.sock
       # where a saved key is held while a command uses it (key-helper below); agents never get the key itself
       VYRE_KEY_HELPER_SOCKET: /run/vyre-keyhelper/helper.sock
@@ -54,6 +55,8 @@ services:
       - vyre-data:/data
       - vyre-keys:/keys
       - vyre-work:/work
+      # Claude's own sign-in files, one folder per person: not part of the data folder, so no backup or export carries them
+      - vyre-signins:/signins
       - vyre-sites-run:/run/vyre-sites
       - vyre-keyhelper-run:/run/vyre-keyhelper
     ports:
@@ -170,6 +173,7 @@ volumes:
   # not a backup volume and not part of the data folder: a copy of the Space's data does not carry it
   vyre-keys:
   vyre-work:
+  vyre-signins:
   caddy-data:
   caddy-config:
   vyre-sites-run:

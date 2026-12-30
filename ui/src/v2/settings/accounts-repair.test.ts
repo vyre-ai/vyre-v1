@@ -165,28 +165,13 @@ test("a second admin renames the company key through the company key capability"
   assert.ok(words(el).includes("Renamed Anthropic to Team Claude."), words(el));
 });
 
-test("adding a compatible endpoint uses custom_add, and adding a local model uses no key", async () => {
-  const compatible = await open({ providers: [] });
-  press(compatible.el, "aiadd");
-  press(compatible.el, "A compatible endpoint");
-  type(compatible.el, "aiaddr", "https://llm.acme.test/v1");
-  type(compatible.el, "aikey", KEY);
-  press(compatible.el, "aiaddgo");
-  await two();
-  const custom = calls(compatible.acts, "settings.ai-custom");
-  assert.equal(custom.length, 1, JSON.stringify(compatible.acts));
-  assert.deepEqual(custom[0]!.input, { name: "llm.acme.test", address: "https://llm.acme.test/v1", key: KEY, idempotencyKey: (custom[0]!.input as { idempotencyKey: string }).idempotencyKey });
-  assert.equal(calls(compatible.acts, "settings.ai-key").length, 0);
-
-  const local = await open({ providers: [] });
-  press(local.el, "aiadd");
-  press(local.el, "A local model");
-  type(local.el, "aiaddr", "http://localhost:11434");
-  press(local.el, "aiaddgo");
-  await two();
-  const addLoc = calls(local.acts, "settings.ai-local");
-  assert.equal(addLoc.length, 1, JSON.stringify(local.acts));
-  assert.deepEqual(addLoc[0]!.input, { address: "http://localhost:11434", idempotencyKey: (addLoc[0]!.input as { idempotencyKey: string }).idempotencyKey });
+test("on a real company Add an account asks who a key is for, then leaves room for the one shared sign-in", async () => {
+  const k = await open({ providers: [] });
+  press(k.el, "aiadd");
+  assert.ok(!k.el.innerHTML.includes("data-signin"), "nothing is offered before it is said who it is for");
+  press(k.el, "Only me");
+  assert.ok(k.el.innerHTML.includes("data-signin"), words(k.el));
+  assert.ok(!words(k.el).includes("A compatible endpoint"), "the old list of providers is gone");
 });
 
 test("an address refused for a saved key asks for the key again and shows the server sentence", async () => {

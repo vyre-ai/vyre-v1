@@ -1,7 +1,8 @@
 // What a model reads of a failed tool (owner, 4 Nov): a code and a plain sentence, no trace and no internal id; the code's own reason word stays, because a caller tells refusals apart by it.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { looksLikeCode } from "../../lib/words/errors.ts";
+import { ERROR_WORDS, looksLikeCode } from "../../lib/words/errors.ts";
+import { GO_ON } from "../../lib/work-rule.ts";
 import { REPLY_RULE, modelError, safeContent } from "../src/tools/model-error.ts";
 
 const err = (details: Record<string, unknown>) =>
@@ -103,7 +104,7 @@ test("the error envelope an agent receives, as one snapshot", () => {
     JSON.stringify(e, null, 1),
     JSON.stringify(
       {
-        say: "That item is above your clearance. An admin decides who may open it. Sharing it with me does not change that, so do not ask the person to share it and do not ask for access for me. If it is a key the person meant me to use, it is kept in a restricted folder: they can move it to their own keys in the Vault, or to a folder that is not restricted, and then I can use it. Tell the person that and stop.",
+        say: "That item is above your clearance. An admin decides who may open it. Sharing it with me does not change that, so do not ask the person to share it and do not ask for access for me. If it is a key the person meant me to use, it is kept in a restricted folder: they can move it to their own keys in the Vault, or to a folder that is not restricted, and then I can use it. Tell the person that. Do not go around it: go on with everything else you can do, and say at the end what could not be done.",
         reply: REPLY_RULE,
         message: "That item is above your clearance.",
         details: { reason: "above_clearance", tool: "vault_use" },
@@ -201,4 +202,49 @@ test("an agent that asks for a sign-in before its browser has a page is told to 
   // at work in the person's own Chrome this browser stays empty, so the same advice again would never end: there the person is asked in the chat
   assert.match(said.say, /person's own Chrome.*ask them in the chat to sign in there/);
   assert.doesNotMatch(said.reply, /do not mention it/i, "it may speak to the person about signing in");
+});
+
+// ticket 728: an agent never stops at a first refusal, and never goes around one
+const read = (code: string, details: Record<string, unknown> = {}): string =>
+  modelError({ code, message: "", traceId: "t", details } as never).say;
+
+test("every refusal says not to go around it and to go on with the rest", () => {
+  const refusals = Object.keys(ERROR_WORDS).filter((c) => c.startsWith("permission."));
+  assert.ok(refusals.length > 10, String(refusals.length));
+  const said = [
+    ...refusals.map((c) => [c, read(c)] as const),
+    ["a new refusal code", read("permission.something_new")] as const,
+    ["connectors", read("permission.no_grant", { cap: "connectors.init" })] as const,
+    ["a closed question", read("validation.precondition_failed", { reason: "already_closed" })] as const,
+  ];
+  for (const [code, say] of said) {
+    assert.ok(say.endsWith(GO_ON), `${code}: ${say}`);
+    assert.doesNotMatch(say, /(and|then) stop\b/i, code);
+  }
+});
+
+test("a failure that is not a no does not carry the line for a no", () => {
+  for (const code of ["validation.bad_input", "validation.version_conflict", "provider.overloaded"])
+    assert.equal(read(code).includes(GO_ON), false, code);
+  assert.match(read("internal.unexpected"), /go on with the rest/);
+});
+
+test("an agent is never told to do a person's part of a mode itself", () => {
+  assert.doesNotMatch(read("permission.never_ask"), /Do it yourself|set the chat/);
+  assert.doesNotMatch(read("permission.plan_mode"), /Approve the plan to make the change\./);
+});
+
+// "use this other way instead" followed by "do not go around it" reads as if the other way were off too
+test("a refusal that names an allowed other way does not then say not to go around it", () => {
+  for (const d of [{ cap: "skills.add" }, { reason: "no_new_desktop" }]) {
+    const say = read("permission.no_grant", d);
+    assert.equal(say.includes(GO_ON), false, say);
+    assert.match(say, /instead/, say);
+  }
+});
+
+test("a person's no on this computer does not say it goes ahead on approval", () => {
+  const say = modelError({ code: "permission.needs_approval", message: "The person did not allow this.", traceId: "t", details: { reason: "local_prompt" } } as never).say;
+  assert.doesNotMatch(say, /goes ahead/, say);
+  assert.ok(say.endsWith(GO_ON), say);
 });

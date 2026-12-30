@@ -26,7 +26,9 @@ Area: chats. Risk: low. Applies to: space.
 - sessions.import_folder
 - sessions.learn
 - sessions.list
+- sessions.make_project
 - sessions.old_work
+- sessions.propose_project
 - sessions.rename
 - sessions.settle_work
 - threads.main

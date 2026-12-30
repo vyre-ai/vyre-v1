@@ -1,5 +1,6 @@
 // What the agent page writes: one capability per action. Plain functions over a `call` and a `note`, so the tests drive them without a renderer. A failed write becomes one
 // quiet line ("Could not ..."), never a thrown error from a click; a change that can be taken back says so with Undo.
+import type { Routine } from "../rightpane/model.ts";
 import type { CapMap } from "../../../../../../generated/types.ts";
 import type { Suggestion } from "./model.ts";
 
@@ -129,8 +130,9 @@ export function setRoutine(
     title: string;
     cron?: string;
     tz?: string;
+    at?: number;
     kind?: "schedule" | "watch";
-    watch?: { on: "message"; channelId: string };
+    watch?: Routine["watch"];
     prompt: string;
     channelId?: string;
   },
@@ -142,7 +144,7 @@ export function setRoutine(
       routineId: r.routineId,
       idempotencyKey: key("routine", r.routineId),
       title: r.title,
-      ...(r.cron !== undefined ? { cron: r.cron } : {}),
+      ...(r.at !== undefined ? { at: r.at } : r.cron !== undefined ? { cron: r.cron } : {}),
       ...(r.tz !== undefined ? { tz: r.tz } : {}),
       ...(r.kind !== undefined ? { kind: r.kind } : {}),
       ...(r.watch !== undefined ? { watch: r.watch } : {}),
@@ -156,7 +158,7 @@ export function setRoutine(
         routineId: r.routineId,
         idempotencyKey: key("routine", r.routineId),
         title: r.title,
-        ...(r.cron !== undefined ? { cron: r.cron } : {}),
+        ...(r.at !== undefined ? { at: r.at } : r.cron !== undefined ? { cron: r.cron } : {}),
         ...(r.tz !== undefined ? { tz: r.tz } : {}),
         ...(r.kind !== undefined ? { kind: r.kind } : {}),
         ...(r.watch !== undefined ? { watch: r.watch } : {}),

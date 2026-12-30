@@ -1004,6 +1004,8 @@
     "sessions.file_waiting": "Put imported chats that waited for a license code into their projects (sessions.file_waiting): only the caller's own imported sessions; no agent may do it",
     "sessions.import": "Copy previewed local chats into immutable owner-private Vyre conversations (sessions.import): an imported session, owner-private by construction",
     "sessions.import_folder": "Bring the instructions and saved memory of a folder on the owner's computer into its project (sessions.import_folder): owner-private Personal Space only, written through memory.page.put; no agent may do it",
+    "sessions.make_project": "The owner presses once on the list made from their own brought chat (sessions.make_project): owner-private conversation, Personal Space only, the project is closed to everyone else before the chat is filed in it; no agent may ask for it",
+    "sessions.propose_project": "The owner asks their own AI account to read one of their brought chats and propose a project (sessions.propose_project): owner-private, changes nothing; no agent may ask for it",
     "sessions.learn": "What the owner's own AI understood from their newest imported chats (sessions.learn): imported sessions, owner-private by construction, read on their own AI account; no agent may ask for it",
     "sessions.rename": "Give an imported session a new title in Vyre (sessions.rename): an imported session, owner-private by construction",
     "sessions.settle_work": "Leave imported chats out of the owner old work (sessions.settle_work): imported sessions, owner-private by construction; no agent may do it",

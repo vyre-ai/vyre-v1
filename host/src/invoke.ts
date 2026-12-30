@@ -6,6 +6,7 @@
 // host/src/seams. Each of those moves first (contract types into the kernel's own door types, the error shapes and resource binding as pure modules), then createInvoke follows.
 // Everything the pipeline needs from outside is a port in InvokeDeps, so the same code runs against the real kernel (authorize, LogClient idempotency, tx) and against fakes in tests.
 // Errors leave as HostError (a shaped VyreError with its HTTP status); nothing here throws a raw exception to a caller.
+import { LENT_CALLS } from "../../lib/lent-folder.ts";
 import { NOT_IN_PLAN } from "../../lib/chat-mode.ts";
 import { sha256Hex } from "../../kernel/src/log/hash.ts";
 import { givesPlaces, placesTurn } from "../../lib/places-turn.ts";
@@ -149,6 +150,8 @@ export interface CtxSeed {
   into?: string | undefined;
   /** The things this call's words were made from (CallOpts.madeFrom): what it makes takes over their label. */
   madeFrom?: readonly string[] | undefined;
+  /** The chat whose folder the agent is saving back, when the engine writes for it: only the folder is taken from it (lentFolder), it is not the call's thread. Set only by the engine. */
+  folderChat?: string | undefined;
   /** The chat the words were written in, when the engine posts them for an agent. It only says where text came from; it opens nothing and is not the call's thread. Set only by the engine. */
   from?: string | undefined;
   /** The call that brought a stranger's words in, for itself and everything it calls on the way (lib/outside.ts ARRIVALS). It only labels; it opens nothing. Set only by the pipeline. */
@@ -548,6 +551,8 @@ export interface InvokeDeps {
   validateEvent?(name: string, payload: unknown): string[];
   /** kernel authorize bound to the Space's access snapshot */
   authorize(req: AuthReq): KernelDecision;
+  /** The folder a person put this chat in, or a chat above it (modules/chat chat_folder_by): the chat's agent may read and save there for them (Req.lent). */
+  lentFolder?(threadId: string): { folder: string; person: string } | undefined;
   /** Is this principal in the group or role now (lib/seat.ts), from the same snapshot authorize reads. */
   inSeat?(seat: SharedSeat, id: string): boolean;
   /** Was this principal let into this one task by name (gateway/task-named.ts), from the same snapshot. */
@@ -723,6 +728,18 @@ export function needsTeamLine(cap: string): string {
     : "Needs a Team Space. Create or join one to use this.";
 }
 
+/**
+ * A person closing something of their own: one record to "Only me", or a Files folder following a record that is ALREADY "Only me". Neither can open anything to anybody, so both hold in a
+ * Personal Space too, and what they close stays closed. A folder tied to an open record would open whatever held it shut, so that is sharing again, as is any other word in the call.
+ */
+function closes(input: unknown, onlyMe: (recordId: string) => boolean): boolean {
+  if (input === null || typeof input !== "object") return false;
+  const { resource, audience, follows, idempotencyKey, ...rest } = input as Record<string, unknown>;
+  const type = (resource as { type?: unknown } | null | undefined)?.type;
+  if (Object.keys(rest).length > 0) return false;
+  return (type === "record" && audience === "me" && follows === undefined) || (type === "folder" && typeof follows === "string" && audience === undefined && onlyMe(follows));
+}
+
 /** The subject of a share call, read defensively (the gate runs before validation). */
 function shareSubject(input: unknown): { kind: string; id: string } | null {
   const s = input !== null && typeof input === "object" ? (input as { subject?: unknown }).subject : undefined;
@@ -734,13 +751,15 @@ function shareSubject(input: unknown): { kind: string; id: string } | null {
 /**
  * The Personal Space matrix as an invoke gate (spec 2.1): in a Personal Space a capability whose manifest says `teamOnly` is refused with `permission.needs_team`. Same rule and wording as
  * the sync module's createPersonalHost(...).gate (host never imports a module, so the daemon builds this one from the registry's rows and the Space kind). One exception: a share capability
- * (OWN_SHARE_CAPS) a person makes to an agent or automation that `owns` says is theirs. Without `owns` there is no exception.
+ * (OWN_SHARE_CAPS) a person makes to an agent or automation that `owns` says is theirs. Without `owns` there is no exception. The other: a person closing something of their own (closes).
  */
 export function personalMatrix(o: {
   kind: () => "personal" | "team";
   caps: Iterable<{ name: string; teamOnly?: boolean }>;
   /** Whether this agent (kind "agent") or automation (kind "service", svc_<id>) belongs to this person. */
   owns?: (subject: { kind: string; id: string }, person: string) => boolean;
+  /** Whether this record is open to its one person only. Without it no folder is let through. */
+  onlyMe?: (recordId: string) => boolean;
 }): NonNullable<InvokeDeps["personal"]> {
   const teamOnly = new Set<string>();
   for (const c of o.caps) if (c.teamOnly === true) teamOnly.add(c.name);
@@ -752,6 +771,7 @@ export function personalMatrix(o: {
   return {
     gate(cap, traceId, call) {
       if (o.kind() !== "personal" || !teamOnly.has(cap) || own(cap, call)) return;
+      if (cap === "access.audience_set" && call?.principal.kind === "person" && !call.actingFor && closes(call.input, o.onlyMe ?? (() => false))) return;
       throw fail("permission.needs_team", traceId, {
         message: needsTeamLine(cap),
         details: { capability: cap },
@@ -2731,6 +2751,7 @@ export function createInvoke(deps: InvokeDeps): Invoke {
       ...(seed.once !== undefined ? { once: seed.once } : {}),
       ...(seed.run ? { run: seed.run } : {}),
       ...(seed.thread ? { thread: seed.thread } : {}),
+      ...(byHand(seed) ? { byHand: true } : {}),
       ...(seed.readIn ? { readIn: seed.readIn } : {}),
       ...(seed.turn ? { turn: seed.turn } : {}),
       origin: seed.origin ?? "user",
@@ -2849,6 +2870,7 @@ export function createInvoke(deps: InvokeDeps): Invoke {
           action,
           resource,
           provider: seed.provider,
+          lent: lentIn(seed, c.name),
           now: now(),
           ...(action.cap !== undefined ? { cap: action.cap } : {}),
           ...(action.fields !== undefined ? { fields: action.fields } : {}),
@@ -2977,6 +2999,19 @@ export function createInvoke(deps: InvokeDeps): Invoke {
       : undefined;
   }
 
+  /** The folder lent to an agent in this chat, for the person it works for (Req.lent). */
+  function lentIn(seed: CtxSeed, cap: string): string | undefined {
+    const chat = seed.folderChat ?? seed.thread;
+    if (chat === undefined || seed.principal.kind !== "agent" || !LENT_CALLS.has(cap)) return undefined;
+    const lent = deps.lentFolder?.(chat);
+    // only while the very person who put the chat there is the one asking
+    return lent !== undefined && lent.person === seed.actingFor ? lent.folder : undefined;
+  }
+  /** The person acting with their own hand: no agent, chat, Run or yes behind the call. */
+  const byHand = (seed: CtxSeed): boolean =>
+    seed.principal.kind === "person" && seed.origin !== "engine" && seed.origin !== "mcp" &&
+    [seed.forAgent, seed.thread, seed.run, seed.step, seed.approval, seed.setupGrant].every((x) => x === undefined);
+
   /**
    * Step 5's decision, the one path for a call (stepsFour) and for decide: the request, the facts a scoped record read adds, and the kernel's answer (for level 'member', the
    * membership answer). Nothing here writes anything.
@@ -3000,6 +3035,7 @@ export function createInvoke(deps: InvokeDeps): Invoke {
       },
       resource,
       provider: seed.provider,
+      lent: lentIn(seed, c.name),
       cap: c.name,
       input,
       spendMicros: deps.spend?.(seed.principal.id),

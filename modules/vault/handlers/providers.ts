@@ -26,6 +26,8 @@ import {
 } from "../projections.ts";
 import type { Row, VaultCtx } from "../projections.ts";
 import { hostOf } from "./use.ts";
+import { SERVER_SIGNIN_FIELD } from "../../../lib/claude-signin.ts";
+import { dropOtherSignin, holds, oneServerSignin, sameAccount, SIGNIN_KEYS, setSigninEnds, signInEnds } from "./signin-server.ts";
 import { currentKeyPort } from "./crypto.ts";
 import type { SigninPort } from "./use.ts";
 import { readFileSync } from "node:fs";
@@ -90,6 +92,7 @@ export interface ProviderProbe {
 const providersSql = readFileSync(new URL("../migrations/0003_providers.sql", import.meta.url), "utf8");
 const defsSql = readFileSync(new URL("../migrations/0004_provider_defs.sql", import.meta.url), "utf8");
 const identitySql = readFileSync(new URL("../migrations/0006_provider_identity.sql", import.meta.url), "utf8");
+const endsSql = readFileSync(new URL("../migrations/0015_signin_ends.sql", import.meta.url), "utf8");
 const ready = new WeakSet<object>();
 export function ensureProviders(ctx: VaultCtx): void {
   ensure(ctx);
@@ -115,6 +118,7 @@ export function ensureProviders(ctx: VaultCtx): void {
   } catch {
     for (const s of statements(identitySql)) ctx.db.run(s);
   }
+  for (const s of statements(endsSql)) ctx.db.run(s);
   ready.add(ctx.db);
 }
 
@@ -144,7 +148,7 @@ export function hasSignin(item: Row | null): boolean {
   } catch {
     keys = [];
   }
-  return Array.isArray(keys) && (keys.includes("credentials") || keys.includes("setup_token"));
+  return Array.isArray(keys) && ([...SIGNIN_KEYS, SERVER_SIGNIN_FIELD].some((k) => keys.includes(k)));
 }
 
 function rowOut(
@@ -193,6 +197,7 @@ function rowOut(
     spaceMayUse: num(p, "spaceMayUse") === 1,
     state: sub && str(p, "state") === "ok" && !hasSignin(item) ? "needs_sign_in" : str(p, "state"),
     keepsNothing: keepsNothingOf(ctx, p),
+    ...signInEnds(ctx, p),
     ...(address ? { address: str(address, "address") } : {}),
     ...(c?.keyless || str(p, "connection") === "local_model" ? { keyless: true } : {}),
     ...(spaceKey !== null && spaceKey === str(p, "id") ? { spaceKey: true } : {}),
@@ -647,7 +652,9 @@ export async function remove(ctx: VaultCtx, input: { providerId: string }) {
   ensureProviders(ctx);
   const p = providerById(ctx, input.providerId);
   mayAct(ctx, p, "manage");
+  const onServer = holds(ctx, str(p, "itemId"), SERVER_SIGNIN_FIELD);
   if (itemOf(ctx, str(p, "itemId"))) await itemDelete(ctx, { itemId: str(p, "itemId") });
+  if (onServer) await hostOf()?.signin?.signOut?.(str(p, "owner"));
   ctx.db.run(`UPDATE vault_provider SET "deleted_at" = ? WHERE "id" = ?`, ctx.now(), str(p, "id"));
   forgetSpaceKey(ctx, str(p, "id"));
   ctx.emit("provider.removed", `entity/${str(p, "id")}`, { providerId: str(p, "id") }, { vis: "participants" });
@@ -878,6 +885,7 @@ export async function subscriptionComplete(ctx: VaultCtx, input: { flowId: strin
       throw fail(step.again ? "provider.network" : "provider.auth_failed", ctx.trace.traceId, { message: step.message });
     const who = step.identity ?? identityOfFields(providerKey, step.fields);
     const kept = await keepSignin(ctx, providerKey, who, step.fields, input.flowId);
+    setSigninEnds(ctx, kept, step.ends);
     ctx.db.run(`UPDATE vault_provider_flow SET "doneAt" = ? WHERE "id" = ?`, ctx.now(), input.flowId);
     // saved: the host may let go of it (until now a retry is answered from the finished flow, never by asking the provider again)
     port.cancel(input.flowId);
@@ -917,22 +925,6 @@ export async function subscriptionComplete(ctx: VaultCtx, input: { flowId: strin
   }
   tidySignins(ctx, me(ctx));
   return { provider: rowOut(ctx, providerById(ctx, aliasedTo(ctx, id))) };
-}
-
-const SIGNIN_KEYS = ["setup_token", "credentials"];
-
-/** A pasted token and a taken-over file never stay side by side: the one just saved is the sign-in, the other is removed (the token would be preferred). */
-async function dropOtherSignin(ctx: VaultCtx, itemId: string, fields: unknown[]): Promise<void> {
-  const set = new Set((fields as { key: string }[]).map((f) => f.key));
-  if (!SIGNIN_KEYS.some((k) => set.has(k))) return;
-  let have: unknown = [];
-  try {
-    have = JSON.parse(String(itemOf(ctx, itemId)?.["fieldKeys"] ?? "[]"));
-  } catch {
-    return;
-  }
-  const stale = SIGNIN_KEYS.filter((k) => !set.has(k) && Array.isArray(have) && have.includes(k));
-  if (stale.length > 0) await itemUpdate(ctx, { itemId, fieldsRemove: stale });
 }
 
 function writeLine(ctx: VaultCtx, itemId: string, hashes: string[]): void {
@@ -978,16 +970,17 @@ async function keepSignin(
   const nameless = mine.filter((p) => (identityOf(ctx, str(p, "id"))?.id ?? "") === "");
   // the nameless row a person sees (the others are listed under it): the one a nameless sign-in refreshes
   const older = olderOf(ctx, me(ctx));
-  const same = who
-    ? mine.find((p) => identityOf(ctx, str(p, "id"))?.id === who.id)
-    : (nameless.find((p) => !older.has(str(p, "id"))) ?? nameless[nameless.length - 1]);
+  const onServer = (fields as { key: string }[]).some((f) => f.key === SERVER_SIGNIN_FIELD);
+  const unnamed = nameless.find((p) => !older.has(str(p, "id"))) ?? nameless[nameless.length - 1];
+  // a server sign-in adds to a row and takes nothing from it, so a row that names nobody may take it
+  const same = who ? (mine.find((p) => sameAccount(ctx, p, who, onServer)) ?? (onServer ? unnamed : undefined)) : unnamed;
   if (same) {
     // an item no key can open (saved under an older key) is REPLACED by this sign-in: the same item, handle, name and history, under the current key
     // in the same line as a renewal's save, so an old reply that ends now can not write over what is being signed in
     await inLine(str(same, "itemId"), async () => {
       await itemUpdate(ctx, { itemId: str(same, "itemId"), fieldsSet: fields, replaceUnopenable: true });
       try {
-        await dropOtherSignin(ctx, str(same, "itemId"), fields);
+        await dropOtherSignin(ctx, me(ctx), str(same, "itemId"), fields);
       } finally {
         // the files are already the new ones: they get their own line and number even when the old pasted token could not be removed
         startLine(ctx, str(same, "itemId"), fields);
@@ -1004,6 +997,7 @@ async function keepSignin(
         { vis: "participants" },
       );
     }
+    if (onServer) await oneServerSignin(ctx, me(ctx), providerKey, str(same, "id"));
     return str(same, "id");
   }
   // the credential goes straight into the person's own Mine folder; it is not returned to anyone
@@ -1041,6 +1035,7 @@ async function keepSignin(
     { providerId: id, providerKey, connection: "subscription", scope: "mine" },
     { vis: "participants" },
   );
+  if (onServer) await oneServerSignin(ctx, me(ctx), providerKey, id);
   return id;
 }
 

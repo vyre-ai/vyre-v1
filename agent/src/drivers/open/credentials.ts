@@ -2,6 +2,8 @@
 // (fill-launcher.ts, fill-authorizer.ts) and never passes through anything that records, logs or sends it to the model.
 import type { ApiId } from "../api/types.ts";
 import type { CliId } from "../cli/types.ts";
+import type { Where } from "../../../../lib/vault-use/run.ts";
+import { SERVER_SIGNIN_ENV, SERVER_SIGNIN_FIELD } from "../../../../lib/claude-signin.ts";
 
 export type CredentialKind = "api_key" | "subscription";
 
@@ -37,17 +39,26 @@ export interface CliCredential {
 }
 
 /**
- * A Claude Code sign-in kept as its own files (the one "Use the sign-in on this computer" saves, owner decision D2) travels like Codex's: the file map in VYRE_CRED_FILES, written into the
- * engine's config folder for the turn. `has` says whether the item holds a field (a lookup that never leaves the process); a setup token, when there is one, still wins.
+ * Which way a saved Claude account signs in. On the server, the sign-in Claude Code holds there (ticket 732) wins; a setup token wins over the sign-in files of "Use the sign-in on this computer" (owner
+ * decision D2), which travel like Codex`s. The server`s folder reaches no other computer, so there a saved token stays in use. `has` says whether the item holds a field (a lookup that never leaves the
+ * process). `here` says whether the person's own sign-in is on this machine: without it the mark is asked for last, because most accounts have none and a Vault that is asked for one on every turn
+ * notes a refused call each time.
  */
 export async function claudeSigninSlot(
   cred: CliCredential,
   ref: string,
   has: (handle: string) => Promise<boolean>,
+  where: Where = "host",
+  here = true,
 ): Promise<CliCredential> {
-  if (ref.includes(".") || (await has(cred.handle))) return cred;
+  if (ref.includes(".")) return cred;
+  const server = { env: SERVER_SIGNIN_ENV, handle: `${ref}.${SERVER_SIGNIN_FIELD}` };
+  if (where === "host" && here && (await has(server.handle))) return server;
+  if (await has(cred.handle)) return cred;
   const files = `${ref}.credentials`;
-  return (await has(files)) ? { env: CRED_FILES_ENV, handle: files } : cred;
+  if (await has(files)) return { env: CRED_FILES_ENV, handle: files };
+  // nothing else is saved: a sign-in that was kept on the server and is gone from it is told as that
+  return (await has(server.handle)) ? server : cred;
 }
 
 /** Null when this engine cannot take this kind of account through its environment. */

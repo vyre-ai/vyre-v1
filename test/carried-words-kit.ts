@@ -18,6 +18,8 @@ let n = 0;
 export const nextOrder = (): string => String(++n);
 export const key = (): { idempotencyKey: string } => ({ idempotencyKey: `reuse-${++n}` });
 
+/** An order the model never finishes answering: the turn runs until somebody stops it. */
+export const HELD: Call = ["held", {}];
 /** The model: a message "Order 7 please" makes the tool calls of order 7, one after another, and then says what the last one gave. A job in the background has no order and gets an empty answer. */
 export function obey(v: Vendor): Map<string, Call[]> {
   const orders = new Map<string, Call[]>();
@@ -30,6 +32,7 @@ export function obey(v: Vendor): Map<string, Call[]> {
     const at = last < 0 ? -1 : messages.findIndex((m) => mine(m) && text(m).includes(/Order \d+ please/.exec(text(messages[last]!))![0]));
     if (at < 0) return { text: "{}" };
     const calls = orders.get(/Order (\d+) please/.exec(text(messages[at]!))![1]!) ?? [];
+    if (calls[0] === HELD) return { hold: true };
     const results = messages.slice(at).filter((m) => m.role === "tool");
     const next = calls.flatMap(([name, args]) => [{ name: "tool_search", args: { query: name } }, { name, args }])[results.length];
     return next ? { tool: next } : { text: `TOOL RESULT ${results.length > 0 ? text(results.at(-1)!) : "none"}` };

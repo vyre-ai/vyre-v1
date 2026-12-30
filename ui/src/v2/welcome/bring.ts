@@ -1,6 +1,7 @@
 // Brings the chosen old chats in, newest first. It goes on after the welcome has left. How far it came is kept on the device, so a page that loads anew or an app that was closed goes on from there.
 import { accountKey } from "../../../../client/src/session-import/apps.ts";
 import { confirmedSessionParts } from "../../../../client/src/session-import/confirm.ts";
+import { leftOutLine } from "../../../../client/src/session-import/left-out.ts";
 import { sleep } from "../../../../client/src/sleep.ts";
 import type { SessionImporter } from "../../../../client/src/session-import/desktop.ts";
 import type { SessionSource } from "../../../../client/src/session-import/parse.ts";
@@ -9,7 +10,7 @@ import { folderBringer } from "./bring-folders.ts";
 import type { Looked } from "./bring-folders.ts";
 import type { FolderFinder } from "../../../../client/src/session-import/folders.ts";
 import type { Call } from "./types.ts";
-import { tell } from "../coming.ts";
+import { noteLeft, tell } from "../coming.ts";
 import type { Coming } from "../coming.ts";
 
 /** Where the note of how far it came is kept: this person's own, on this device. */
@@ -104,6 +105,7 @@ async function run(finder: ChatFinder, call: Call, todo: readonly SessionSource[
           for (const part of confirmedSessionParts({ source, session, at: finder.now() }, finder.now())) await call("sessions.import", part);
           brought++;
           got++;
+          if (session.leftOut?.length) noteLeft(source.sessionKey, leftOutLine(session.title || named(source), session.leftOut));
           await folders?.after(source.sessionKey, session.repo);
         } else total--; // nothing was ever said in it: it is not a chat to wait for
         show("running");

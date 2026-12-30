@@ -45,8 +45,16 @@ test("the words from the person's folders are shown first, and a line pressed ne
   await page.fill(".v2-welcome .lay.on .nm", "Juno");
   await page.locator(".v2-welcome .lay.on .go").click();
   await step(page, "ai");
-  await page.locator('.v2-welcome [data-a="ai"][data-k="claude"]').click();
-  await page.locator('.v2-welcome [data-a="use"]').click();
+  // the providers stand side by side on the line, so each one can be pressed
+  for (const width of [420, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.waitForTimeout(700); // the face moves out of their way
+    const lefts = await page.locator('.v2-welcome .floor [data-si="provider"]').evaluateAll((all) => all.map((e) => Math.round(e.getBoundingClientRect().left)));
+    assert.equal(lefts.length, 5);
+    assert.ok(lefts.every((x, i) => i === 0 || x - lefts[i - 1]! >= 70), `the providers overlap at ${width}: ${lefts.join(",")}`);
+  }
+  await page.locator('.v2-welcome [data-si="provider"][data-k="claude"]').click();
+  await page.locator('.v2-welcome [data-si="go"]').click();
   await step(page, "chats");
   await page.locator('.lay.on [data-a="bring"]:not([disabled])').waitFor();
   await picture(page, "look-0-pick");

@@ -103,7 +103,7 @@ function rig() {
             message: "no file",
             retryable: false,
             traceId: "0123456789abcdef0123456789abcdef",
-            next: [{ kind: "edit_input", label: "Fix the input" }],
+            next: [{ kind: "edit_input", label: "Change what you sent" }],
           });
         return {
           file: { fileId: i.fileId, name: `${String(i.fileId)}.txt`, label: f.label, ...(f.deletedAt ? { deletedAt: f.deletedAt } : {}) },

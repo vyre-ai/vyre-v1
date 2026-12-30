@@ -56,6 +56,8 @@ export const CARRY_CAPS: ReadonlySet<string> = new Set([
   "git.push",
   "git.sync",
 ]);
+/** Calls that put something new into a folder: refused when the folder is shut to AI. */
+const ADD_CAPS: ReadonlySet<string> = new Set(["files.create", "files.create_many", "files.folder.create", "files.restore"]);
 /** Changes to what already stands in a file, the whole text or a row: refused while an agent may not read the text as it is now. Adding rows is not one: it touches and tells nothing that was there. */
 const OVER_CAPS: ReadonlySet<string> = new Set(["files.write", "files.save", "sheets.update_row", "sheets.upsert_row", "sheets.delete_row"]);
 /** Connector calls that reach a provider file a mount holds: the id names the provider's item. */
@@ -143,7 +145,7 @@ export function createAgentGate(d: {
       if (kept) return kept;
       if (!behind(seed)) return null;
       const out = sends(cap, effects, input);
-      if (!CARRY_CAPS.has(cap) && !OVER_CAPS.has(cap) && out.length === 0) return null;
+      if (!CARRY_CAPS.has(cap) && !ADD_CAPS.has(cap) && !OVER_CAPS.has(cap) && out.length === 0) return null;
       try {
         const r = await ask({ phase: "before", cap, input, who: who(seed), ...(out.length ? { sends: out } : {}) });
         return "refuse" in r ? r.refuse : null;

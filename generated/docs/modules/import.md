@@ -4,7 +4,7 @@ Lane L3. Kind module. Version 0.1.0.
 
 Requires: schema.
 
-## Capabilities (24)
+## Capabilities (26)
 
 - [import.commit](../capabilities/import.commit.md): Write the previewed rows as an import Run; no automations fire unless runAutomations is true
 - [import.discard](../capabilities/import.discard.md): Drop a staged import before it is committed
@@ -27,7 +27,9 @@ Requires: schema.
 - [sessions.import_folder](../capabilities/sessions.import_folder.md): Bring the instructions and memory from the owner's computer in as pages, keys cut out: into the project of the repo, or without a repo private to the owner. A page changed in Vyre since stays
 - [sessions.learn](../capabilities/sessions.learn.md): What the owner's own AI account understood from the first words of their newest imported chats: what they do, and three or four pieces of work with their chats. Read once and kept until the chats change; dates and counts are Vyre's own
 - [sessions.list](../capabilities/sessions.list.md): List the owner's private imported chats; any other Space gives an empty list and personalOnly true. `q` keeps chats with every word in the name or what was said, with that sentence; `projectId` those in that project
+- [sessions.make_project](../capabilities/sessions.make_project.md): Make the proposed project from a brought chat: open to its owner only, the chat filed in it as its history, the goals as drafts led by the chosen agent
 - [sessions.old_work](../capabilities/sessions.old_work.md): The pieces of work that sessions.learn found in the owner's imported chats, without those they settled. It only repeats what is kept and never asks an AI; outside the Personal Space it is empty
+- [sessions.propose_project](../capabilities/sessions.propose_project.md): The owner's own AI reads one brought chat and proposes a project: a name, goals in order, open tasks and files. Nothing is made
 - [sessions.rename](../capabilities/sessions.rename.md): Give an imported session a new title in Vyre. Nothing else in it changes
 - [sessions.settle_work](../capabilities/sessions.settle_work.md): Leave these imported chats out of the owner's old work: they made a project of it, or do not want to see it
 

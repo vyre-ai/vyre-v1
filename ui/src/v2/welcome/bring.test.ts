@@ -5,6 +5,7 @@ import { bring, goOnBringing, type ChatFinder } from "./bring.ts";
 import { folderBringer, foldersToBring } from "./bring-folders.ts";
 import { lastLook } from "./last-look.ts";
 import { all, computer, withFolders } from "./bring-computer.ts";
+import { clearLeft, leftNotes, watch } from "../coming.ts";
 
 test("the page closed half way: the next start brings the rest, and not the app that was left out", async () => {
   const c = computer();
@@ -234,4 +235,32 @@ test("the line is down longer and the app stays open: the chats come when it is 
   assert.deepEqual(waits, [0, 10_000, 60_000]);
   assert.equal(c.sent.length, 6);
   assert.equal(kept.getItem("vyre.chats"), "null");
+});
+
+test("a chat that could not be read whole says which part stayed behind, by its name", async () => {
+  const c = computer();
+  const source = { ...all[0]!, title: "Deploy work" };
+  const finder = { ...c.finder, preview: async (s: { sessionId: string }) => ({ sourceSessionId: s.sessionId, title: "Deploy work", startedAt: 0, messages: [{ sourceMessageId: "m", role: "user", text: "hi", at: 1 }], leftOut: [{ reason: "oldest", to: "2026-12-03T09:00:00.000Z" }] }) } as unknown as ChatFinder;
+  clearLeft();
+  await bring(finder, c.call, [source] as never);
+  assert.deepEqual(leftNotes(), ["Deploy work: Older messages up to 3 Dec 2026 did not come in."]);
+});
+
+test("Try again does not forget which chat came in cut", async () => {
+  const c = computer();
+  c.line.refuses = "claude:0";
+  const finder = { ...c.finder, preview: async (s: Parameters<ChatFinder["preview"]>[0]) => ({ ...(await c.finder.preview(s)), ...(s.sessionKey === "claude:1" ? { leftOut: [{ reason: "oldest" as const }] } : {}) }) };
+  clearLeft();
+  let again = (): void => {};
+  let ended = 0;
+  const stop = watch((v) => { if (v?.state === "ended") { again = v.again; ended++; } });
+  await bring(finder, c.call, c.chosen);
+  await new Promise((r) => setImmediate(r));
+  assert.equal(leftNotes().length, 1);
+  c.line.refuses = "";
+  again();
+  for (let i = 0; i < 100 && ended < 2; i++) await new Promise((r) => setImmediate(r));
+  stop();
+  assert.equal(ended >= 2, true);
+  assert.equal(leftNotes().length, 1, "the cut chat is still named");
 });

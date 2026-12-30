@@ -84,10 +84,13 @@ export function resumeSelfPaused(
   ).map((r) => String(r["routineId"]));
   for (const id of ids) {
     const r = (db.all('SELECT * FROM agents_routine WHERE "id" = ?', id) as Row[])[0];
-    if (r)
+    const runAt = r && typeof r["runAt"] === "number" ? { runAt: r["runAt"] } : {};
+    const next = !r ? null : "runAt" in runAt ? (Number(runAt.runAt) > at ? Number(runAt.runAt) : null) : nextRun(String(r["cron"]), at, String(r["tz"] ?? "UTC"));
+    // a one-time alarm whose time has passed stays off
+    if (r && !("runAt" in runAt && next === null))
       db.run(
         'UPDATE agents_routine SET "enabled" = 1, "nextRunAt" = ?, "updatedAt" = ? WHERE "id" = ?',
-        nextRun(String(r["cron"]), at, String(r["tz"] ?? "UTC")),
+        next,
         at,
         id,
       );

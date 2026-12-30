@@ -1,10 +1,20 @@
 import type { EventLogPort } from "./events-ports.ts";
+import { readFileSync } from "node:fs";
 import { invitedProjectFor } from "./invited-project.ts";
 import { oldChannelsFor } from "./old-channels.ts";
 import { halfMadeFor } from "./half-made.ts";
 import { handOnClosedMates, handOnClosedProjects } from "./closed-projects.ts";
 import { mayAddToChannelFor, mayGiveRolesFor } from "./inviter-rights.ts";
 import { DEFAULT_SIGN_IN_POLICY, parseSignInPolicy } from "../../../lib/sign-in-policy.ts";
+let checkKeys: ReadonlySet<string> | undefined;
+/** The server checks there are, from the generated registry: an alarm on any other name would never fire. */
+function healthKeys(): ReadonlySet<string> {
+  checkKeys ??= new Set(
+    (JSON.parse(readFileSync(new URL("../../../generated/registry.json", import.meta.url), "utf8")) as { health: { key: string }[] }).health.map((h) => h.key),
+  );
+  return checkKeys;
+}
+
 // The extras identity, members and spaces expect on their ctx besides what the invoke pipeline builds (ruling 31/32): the host reads them from the access projection and the module tables, or hands the work to the
 // module that owns it. Each is a plain object on the ctx of that module's capabilities; a module without the extra answers the way its handler says (empty directory, no invites wired).
 //   identity.membership whether the access projection has the person active; issueSession refuses a suspended, removed or unknown person, and answers unavailable while the snapshot is stale
@@ -734,6 +744,12 @@ export function createPeopleExtras(
     agents: {
       directory,
       chatSees,
+      // a mail or server alarm asks as its owner, through the reads their own screens make
+      mailboxSees: async (id: string, mailboxId: string): Promise<boolean> =>
+        (await d.reads?.("mail.mailbox.get", { mailboxId }, { principal: { kind: "person", id } })) === true,
+      healthSees: async (id: string, check?: string): Promise<boolean> =>
+        (check === undefined || healthKeys().has(check)) &&
+        (await d.reads?.("health.status", {}, { principal: { kind: "person", id } })) === true,
       halfMade: halfMadeFor(d),
       // an agent that was shared by name, whose person left (modules/agents/left-behind.ts)
       left: {

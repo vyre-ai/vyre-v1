@@ -5,6 +5,7 @@ import type { LiveMap, LiveMaps } from "../provider/types.ts";
 import { accountsFromProviders, usageFromProviders } from "./overlay.ts";
 import { inviteLink } from "./people-words.ts";
 import { draftInvites } from "../../invite-link.ts";
+import { signinMaps } from "../aisignin/maps.ts";
 
 const KEY_PROVIDER: Record<string, string> = { Anthropic: "anthropic", OpenAI: "openai", Google: "google", xAI: "xai", OpenRouter: "openrouter" };
 /** The provider keys of the sign-in buttons (SIGNIN_BUTTONS in apps/app/src/ai-signin/flow.ts), by the name the page shows. */
@@ -88,6 +89,7 @@ export const maps: LiveMaps = {
     },
   },
   act: {
+    ...signinMaps,
     "sys.sign-in": signInStart,
     "settings.invite": { cap: "members.invites.create", out: (a) => ({ link: inviteLink(String(asIn(a).link ?? "")), id: String(asIn(asIn(a).invite).id ?? "") }) },
     "settings.join-on": { cap: "members.join_link.create" },

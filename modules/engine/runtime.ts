@@ -1147,6 +1147,7 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
             principal: { kind: "agent", id: who.agentId },
             actingFor: who.asker,
             origin: "engine",
+            ...(who.threadId ? { folderChat: who.threadId } : {}),
           });
           if (r.status !== "ok")
             throw Object.assign(new Error(`${cap} was held for approval`), {

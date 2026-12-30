@@ -9,6 +9,7 @@ import { COMMAND_CAP } from "../../../lib/key-command.ts";
 import { turnSeedOf } from "../tools/turn-start.ts";
 import { heldAct, isBuiltinAct } from "../tools/home-gate.ts";
 import { safeContent } from "../tools/model-error.ts";
+import { GO_ON } from "../../../lib/work-rule.ts";
 import { splitPictures } from "../tools/result-pictures.ts";
 import { TOOL_PICTURE_UNSEEN_LINE } from "../engine/lines.ts";
 import { IMAGE_MAX_BASE64, IMAGE_TYPES } from "../../../lib/images.ts";
@@ -1118,7 +1119,7 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
         if (event === "tool.before" && tool && deps.rulesFor) {
           const off = await deps.rulesFor(s.caller).then(builtinsOff, () => builtinsOff({ deny: ["terminal", "files", "web"] }));
           if (builtinRefused(tool, off))
-            return ok(id, { block: "You may not use this tool. Say so to the person if they need it.", notes: told });
+            return ok(id, { block: `You may not use this tool. Say so to the person if they need it. ${GO_ON}`, notes: told });
         }
         const ours = tool?.startsWith("mcp__vyre__") ?? false;
         // last, when nothing else stops the call: a person is only asked about a command that would run
@@ -1140,7 +1141,9 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
           ...(body["tool_response"] !== undefined ? { output: body["tool_response"] } : {}),
           ...(typeof body["prompt"] === "string" ? { prompt: body["prompt"] as string } : {}),
         });
-        return ok(id, { block: v.block ? v.block.reason : await stop(), notes: [...told, ...v.notes], ...closed });
+        // a Space rule that stops a tool is a no like any other; at the other events a block means something else (at turn.end: keep going)
+        const no = v.block && event === "tool.before" ? `${v.block.reason} ${GO_ON}` : v.block?.reason;
+        return ok(id, { block: no ?? (await stop()), notes: [...told, ...v.notes], ...closed });
       }
       default:
         break;

@@ -84,7 +84,7 @@ function turnView(t: OldTurn): VNode[] {
 }
 
 /** The last few things said; the rest opens where it was pressed. */
-export function oldView(id: string, old: OldWords, open: boolean, day: string): VNode {
+export function oldView(id: string, old: OldWords, open: boolean, day: string, under: VNode | null = null): VNode {
   const more = old.turns.length - SHOWN;
   const fold =
     more > 0
@@ -97,6 +97,7 @@ export function oldView(id: string, old: OldWords, open: boolean, day: string): 
     old.cut && (open || more <= 0) ? quiet(CUT) : null,
     (open ? old.turns : old.turns.slice(-SHOWN)).flatMap(turnView),
     h("div", { cls: "rm-oldend" }, h("span", null, GOES_ON)),
+    under,
     old.next ? h("div", { cls: "day" }, day) : null,
     old.next ? turnView({ mine: true, text: old.next, did: [] }) : null,
   );

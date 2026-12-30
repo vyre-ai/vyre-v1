@@ -185,6 +185,8 @@ export function createTextSource(d: TextSourceDeps): TextSource {
             only.flatMap((e) => ADDRESSED_ONLY.test(e.type) ? [] : [...[e.entity, e.entityId].filter((i): i is string => i !== undefined && ID.test(i)), ...idAt(d.subject(e.type), e.payload)].filter((i) => !(ONLY_NAMES.has(e.type) && i.startsWith("usr_")))),
           );
           for (const e of events) for (const i of idAt(named(e.type), e.payload)) if (!WHO.test(i)) all.add(i);
+          // a routine's words run later: changing one is writing it, though its event is named after the agent
+          if (cap.name === "agents.routine.save") for (const i of idAt("/routineId", input)) all.add(i);
           // anything new it names was made by it, or beside it (a message speaks for its blocks)
           for (const i of idsIn([events.map((e) => e.payload), output])) if (!WHO.test(i) && !i.startsWith("blk_") && (madeAt(i) ?? -1) >= at) all.add(i);
           // a write that announces nothing: what it was about, and what it answers

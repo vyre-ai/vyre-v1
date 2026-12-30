@@ -71,6 +71,7 @@ async function play(p: Play, started?: (engine: TurnEngine) => void): Promise<{ 
       accounts: [{ ref: "#Dana", driver: "claude_code", kind: "subscription", status: "ok" }],
     }),
     "engine.spend.agent_gate": async () => ({}), // no money limit here
+    "gate.text.outside": () => ({ outside: [] }), // a person's own routine
     "engine.turn.record_usage": async () => {
       await p.metering?.(engine!);
       return {};

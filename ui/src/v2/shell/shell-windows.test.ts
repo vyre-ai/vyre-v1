@@ -17,7 +17,7 @@ t("a conversation window: the path, then icons only (browser and terminal, fill,
     await openCalls(h);
     assert.deepEqual(await texts(h, ".sg-pane .x7-path .x7-crumb"), ["Book 10 demo calls"]);
     const labels = await h.page.$$eval(".sg-pane .sg-ph button", (b) => b.map((x) => x.getAttribute("aria-label")));
-    assert.deepEqual(labels, ["Forum", "Browser and terminal", "Minimise", "Close"], "one window: nothing to fill");
+    assert.deepEqual(labels, ["Forum", "Chrome", "Minimise", "Close"], "one window: nothing to fill");
     assert.equal(await h.page.$$eval(".sg-pane .sg-ph button:not([title])", (e) => e.length), 0);
     assert.deepEqual(await log(h), ["mount room"]);
   }));

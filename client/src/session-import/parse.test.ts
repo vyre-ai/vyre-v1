@@ -356,3 +356,12 @@ test("a command is hidden before it is cut to length", () => {
   assert.ok(!describeTool("Bash", { command: `echo ${"x".repeat(180)} ${token}` }).includes("a1B2"));
   assert.ok(!describeTool("Bash", { command: "cd /srv\nexport DB_PW=Tulip9River\nnpm start" }).includes("Tulip9River"));
 });
+
+test("past the message limit, how many of the oldest stayed behind and from when is said", () => {
+  const text = Array.from({ length: 50_002 }, (_, i) =>
+    JSON.stringify({ timestamp: new Date(Date.UTC(2026, 0, 1) + i * 1000).toISOString(), type: "response_item", payload: { type: "message", role: "user", content: [{ type: "input_text", text: `m${i}` }] } }),
+  ).join("\n");
+  const got = parseSessionDocuments({ provider: "codex", sessionId: "long", sessionKey: "codex:long" }, [{ namespace: "main", text }]);
+  assert.equal(got.messages.length, 50_000);
+  assert.deepEqual(got.leftOut, [{ reason: "oldest", count: 2, from: "2026-01-01T00:00:00.000Z", to: "2026-01-01T00:00:01.000Z" }]);
+});

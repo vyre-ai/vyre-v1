@@ -304,13 +304,23 @@ export function touch(ctx: RunsCtx, r: Run): Run {
 
 /** The contract's runRow. */
 export interface RunTrigger {
-  messageId: string;
-  threadId: string;
+  messageId?: string;
+  threadId?: string;
   channelId?: string;
+  /** an alarm: the mailbox its mail arrived in, or the server check that went down */
+  mailboxId?: string;
+  mailId?: string;
+  check?: string;
+}
+function readAlarm(db: Db, runId: string): RunTrigger | undefined {
+  const r = (db.all("SELECT * FROM runs_alarm WHERE run_id = ?", runId) as Raw[])[0];
+  if (!r) return undefined;
+  const text = (v: unknown): string | undefined => (v === null || v === undefined ? undefined : String(v));
+  return clean({ mailboxId: text(r.mailbox_id), mailId: text(r.message_id), check: text(r.check_key) }) as RunTrigger;
 }
 export function readTrigger(db: Db, runId: string): RunTrigger | undefined {
   const r = (db.all("SELECT * FROM runs_trigger WHERE run_id = ?", runId) as Raw[])[0];
-  if (!r) return undefined;
+  if (!r) return readAlarm(db, runId);
   return clean({
     messageId: String(r.message_id),
     threadId: String(r.thread_id),

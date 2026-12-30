@@ -7,6 +7,7 @@ import type { HomeSaid, HomeSayIn } from "../home-say.ts";
 import type { Invited } from "./invited.ts";
 import type { OldChat } from "../shell/chat-list.ts";
 import type { GoOnIn } from "../go-on.ts";
+import type { ProjectList } from "./make-project.ts";
 import type { OldArchiveMessage, OldWords } from "./old-words.ts";
 import type { Replies } from "./replies.ts";
 import type { PauseState } from "../pause.ts";
@@ -320,6 +321,8 @@ export interface Actions {
   "room.crew.stop": { in: { thread: string }; out: { stopped: number } };
   "room.unqueue": { in: { thread: string; message: string }; out: { dropped: boolean } };
   "room.old_chat.continue": { in: GoOnIn; out: { threadId: string } };
+  "room.project.propose": { in: { conversationId: string }; out: ProjectList & { made?: string } };
+  "room.project.make": { in: ProjectList & { conversationId: string; agentId: string }; out: { projectId: string } };
   "room.aside.ask": { in: { thread: string; question: string; key: string }; out: { aside: string } };
   "room.aside.keep": { in: { aside: string; key: string }; out: { ok: boolean } };
   "room.aside.close": { in: { aside: string }; out: { ok: boolean } };

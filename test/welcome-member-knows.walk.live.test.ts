@@ -25,7 +25,8 @@ async function wake(page: Page, at: string, username: string, agent: string): Pr
     await picture(page, `member-stuck-${username}`);
     throw new Error(`${username} stayed at: ${await page.innerText("body")}`, { cause: e });
   });
-  await page.click(".lay.on [data-a=ai][data-k=key]");
+  await page.click(".floor .lay.on [data-si=provider][data-k=more]");
+  await page.click(".floor .lay.on [data-si=provider][data-k=key]");
   await page.fill(".lay.on input[data-k=key]", KEY);
   await page.press(".lay.on input[data-k=key]", "Enter");
 }

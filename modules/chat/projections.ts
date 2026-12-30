@@ -34,6 +34,8 @@ export interface ChatCtx {
   space: string;
   principal: Principal;
   actingFor?: string | undefined;
+  /** true only for a person acting by their own hand (Ctx.byHand) */
+  byHand?: boolean | undefined;
   /** the agent that filled in the automation step this call comes from: set by the pipeline, never by a caller */
   byAgent?: string | undefined;
   /** the agent that wrote that step, also after a person said yes to it: set by the pipeline, never by a caller */
@@ -314,6 +316,13 @@ const LEVEL_SCHEMA = readFileSync(new URL("./migrations/0015_level_from.sql", im
   .map((s) => s.trim())
   .filter((s) => s.length > 0);
 const ready = new WeakSet<object>();
+const FOLDER_BY_SCHEMA = readFileSync(new URL("./migrations/0025_folder_by.sql", import.meta.url), "utf8")
+  .split("\n")
+  .filter((l) => !l.trimStart().startsWith("--"))
+  .join("\n")
+  .split(";")
+  .map((s) => s.trim())
+  .filter((s) => s.length > 0);
 
 /** Make sure the chat tables exist. One cheap probe per handle; the IF NOT EXISTS statements run only when it fails. The per-chat agent settings (0005) are added the same way when their columns are missing. */
 export function ensure(db: Db): void {
@@ -413,6 +422,11 @@ export function ensure(db: Db): void {
     db.all("SELECT thread FROM chat_agent_main WHERE thread = ?", "probe");
   } catch {
     for (const stmt of MAIN_SCHEMA) db.run(stmt);
+  }
+  try {
+    db.all("SELECT thread FROM chat_folder_by WHERE thread = ?", "probe");
+  } catch {
+    for (const stmt of FOLDER_BY_SCHEMA) db.run(stmt);
   }
   try {
     db.all("SELECT key FROM chat_call_key WHERE caller = ?", "probe");

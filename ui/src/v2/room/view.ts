@@ -48,6 +48,8 @@ import { rowsOf } from "./turns.ts";
 import { waitingForLead } from "./unled.ts";
 import type { ShortName } from "../shorter.ts";
 import { oldView } from "./old-words.ts";
+import { makingView } from "./make-project.ts";
+import type { Making } from "./make-project.ts";
 import type { OldWords } from "./old-words.ts";
 import { briefView } from "./job-brief.ts";
 import { editBox, editing, goneRow, msgBar, quoted } from "./msg-view.ts";
@@ -182,6 +184,7 @@ export interface RoomState {
   running?: Running[];
   /** what each held approval asks, by its task id, read when the card first shows */
   holds: Record<string, HoldView>;
+  making?: Making | null;
   /** the links of the invitations this person allowed here (invited.ts) */
   links?: InvitedLinks;
   /** set when a folder can be connected from the chat (folder.ts) */
@@ -459,7 +462,7 @@ export function msgView(s: RoomState, m: Message, lastMineId: string | null, cho
     case "old":
       // old answers cannot be checked, so to everyone else they are what this person wrote, under this person's name
       if (m.by !== s.me) return msgView(s, { k: "m", id: m.id, day: m.day, at: m.at, ...(m.ts !== undefined ? { ts: m.ts } : {}), by: m.by, text: m.text }, lastMineId);
-      return oldView(m.id, s.oldFull?.id === m.id ? s.oldFull.words : m.old, !!s.openNotes[m.id] || !!s.spot?.at.startsWith("old:"), m.day);
+      return oldView(m.id, s.oldFull?.id === m.id ? s.oldFull.words : m.old, !!s.openNotes[m.id] || !!s.spot?.at.startsWith("old:"), m.day, makingView(s));
     case "brief":
       return briefView(m, h("span", { cls: "jic" }, icon("hold")), !!s.openNotes[m.id]);
     case "job":
