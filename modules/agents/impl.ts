@@ -4,6 +4,7 @@ import { isHostService } from "../../lib/trust.ts";
 import { tryAll, tryRun } from "../../lib/erase-agent.ts";
 import { onTrashed, runErase, sweepExpired } from "./handlers/erase.ts";
 import { freshStartPass } from "./handlers/fresh-start-run.ts";
+import { unseatErasedOnce } from "./handlers/unseat-erased.ts";
 import { followGrant } from "./handlers/install.ts";
 import type { Handler } from "../../host/src/invoke.ts";
 import { handlers as table } from "./handlers/index.ts";
@@ -130,7 +131,10 @@ export const erasePeriodic = {
     run: async (ctx: AgentsCtx): Promise<string[]> => {
       await freshStartPass(ctx);
       await sweepExpired(ctx);
-      return runErase(ctx);
+      const erased = await runErase(ctx);
+      // last: a chat that will not answer keeps no erase waiting
+      await unseatErasedOnce(ctx);
+      return erased;
     },
   },
 };

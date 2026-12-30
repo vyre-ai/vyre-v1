@@ -72,6 +72,8 @@ export interface Home {
   chats?: true;
   /** The newest file an agent was asked about, while there is something to say about it. */
   file?: FileLine;
+  /** the ideas card, already drawn (shell/ideas.ts) */
+  ideas?: string;
   /** What Home says about the license: with a press for whoever can enter the code. */
   license?: LicenseLine;
   /** The agents somebody made. */

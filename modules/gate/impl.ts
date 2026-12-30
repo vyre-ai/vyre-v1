@@ -7,6 +7,7 @@ import { rejectAllOf, recover } from "./handlers/hold.ts";
 import { sweep } from "./handlers/approve.ts";
 import { dropPlaceholderHolds } from "./handlers/placeholders.ts";
 import { dropHoldOfTask, expireStaleHolds } from "./handlers/stale.ts";
+import { restartClocksOfTask } from "./handlers/away.ts";
 import { GOAL_EVENTS, dropGoalStarts } from "./handlers/goal-changed.ts";
 import { cardFor } from "./handlers/card-for.ts";
 import { dropLeftOf, dropOldLeft } from "./handlers/left.ts";
@@ -69,6 +70,13 @@ export const consumers = {
     on: ["task.withdrawn"],
     async run(ctx: GateCtx, event: { payload: { taskId: string; note?: string } }): Promise<string[]> {
       return dropHoldOfTask(ctx, event.payload.taskId, event.payload.note);
+    },
+  },
+  /** A put-away card was brought back (until is null): its held call gets its full time again. */
+  "gate.put_back": {
+    on: ["task.snoozed"],
+    async run(ctx: GateCtx, event: { payload: { taskId: string; until?: number | null } }): Promise<string[]> {
+      return event.payload.until === null ? restartClocksOfTask(ctx, event.payload.taskId) : [];
     },
   },
   /** A goal changed, started or ended: an open question to start it is taken back. */

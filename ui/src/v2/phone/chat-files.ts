@@ -2,6 +2,7 @@
 import { chipOf, fileChipsHtml, letGo } from '../file-chips.ts';
 import { again, forget, keyFor, replace } from '../outbox.ts';
 import { boxOf, sendFiles } from './send.ts';
+import { pickedUp, takenAway } from '../upload-early.ts';
 import type { SendHost } from './send.ts';
 
 export const KEPT = 'Your words and files are still here.';
@@ -66,12 +67,14 @@ export function createPhoneFiles(h: PhoneFilesHost): PhoneFiles {
       const chosen = await ask(camera ? { accept: 'image/*', capture: 'environment' } : { multiple: true }).catch(() => null);
       if (!chosen?.length) return;
       waiting.set(at, [...(waiting.get(at) ?? []), ...chosen]);
+      pickedUp(h.ctx(), chosen);
       h.say('');
       h.render();
     },
     drop(i) {
       const at = h.place();
       if (going.has(at)) return;
+      takenAway(h.ctx(), list().slice(i, i + 1));
       letGo(list().slice(i, i + 1));
       waiting.set(at, list().filter((_, n) => n !== i));
       h.say('');

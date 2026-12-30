@@ -2026,6 +2026,96 @@ const routes0: Route[] = [
   },
   {
     "method": "POST",
+    "path": "/v1/agents/look/get",
+    "cap": "agents.look.get",
+    "v": 1,
+    "module": "agents",
+    "effects": "read",
+    "permission": null,
+    "level": "member",
+    "resource": {
+      "type": "space"
+    },
+    "idempotency": "natural",
+    "risk": "low",
+    "offline": null,
+    "teamOnly": false,
+    "gate": null
+  },
+  {
+    "method": "POST",
+    "path": "/v1/agents/look/mark",
+    "cap": "agents.look.mark",
+    "v": 1,
+    "module": "agents",
+    "effects": "write",
+    "permission": null,
+    "level": "member",
+    "resource": {
+      "type": "space"
+    },
+    "idempotency": "natural",
+    "risk": "medium",
+    "offline": null,
+    "teamOnly": false,
+    "gate": null
+  },
+  {
+    "method": "POST",
+    "path": "/v1/agents/look/missed",
+    "cap": "agents.look.missed",
+    "v": 1,
+    "module": "agents",
+    "effects": "write",
+    "permission": null,
+    "level": "member",
+    "resource": {
+      "type": "space"
+    },
+    "idempotency": "key",
+    "risk": "medium",
+    "offline": null,
+    "teamOnly": false,
+    "gate": null
+  },
+  {
+    "method": "POST",
+    "path": "/v1/agents/look/run",
+    "cap": "agents.look.run",
+    "v": 1,
+    "module": "agents",
+    "effects": "write",
+    "permission": null,
+    "level": "member",
+    "resource": {
+      "type": "space"
+    },
+    "idempotency": "key",
+    "risk": "medium",
+    "offline": null,
+    "teamOnly": false,
+    "gate": null
+  },
+  {
+    "method": "POST",
+    "path": "/v1/agents/look/set",
+    "cap": "agents.look.set",
+    "v": 1,
+    "module": "agents",
+    "effects": "write",
+    "permission": null,
+    "level": "member",
+    "resource": {
+      "type": "space"
+    },
+    "idempotency": "natural",
+    "risk": "medium",
+    "offline": null,
+    "teamOnly": false,
+    "gate": null
+  },
+  {
+    "method": "POST",
     "path": "/v1/agents/memory_key/get",
     "cap": "agents.memory_key.get",
     "v": 1,
@@ -5429,7 +5519,10 @@ const routes0: Route[] = [
     "offline": null,
     "teamOnly": false,
     "gate": null
-  },
+  }
+];
+
+const routes1: Route[] = [
   {
     "method": "POST",
     "path": "/v1/changesets/request_changes",
@@ -5521,10 +5614,7 @@ const routes0: Route[] = [
     "offline": null,
     "teamOnly": false,
     "gate": "authority"
-  }
-];
-
-const routes1: Route[] = [
+  },
   {
     "method": "POST",
     "path": "/v1/channels/agents/remove",
@@ -11037,7 +11127,10 @@ const routes1: Route[] = [
     "offline": "online",
     "teamOnly": false,
     "gate": "authority"
-  },
+  }
+];
+
+const routes2: Route[] = [
   {
     "method": "POST",
     "path": "/v1/devices/rotate_space_key",
@@ -11127,10 +11220,7 @@ const routes1: Route[] = [
     "offline": null,
     "teamOnly": true,
     "gate": "send"
-  }
-];
-
-const routes2: Route[] = [
+  },
   {
     "method": "POST",
     "path": "/v1/documenso/create",
@@ -15730,6 +15820,24 @@ const routes2: Route[] = [
   },
   {
     "method": "POST",
+    "path": "/v1/files/upload_drop",
+    "cap": "files.upload_drop",
+    "v": 1,
+    "module": "files",
+    "effects": "write",
+    "permission": "files.write",
+    "level": "edit",
+    "resource": {
+      "type": "space"
+    },
+    "idempotency": "natural",
+    "risk": "medium",
+    "offline": null,
+    "teamOnly": false,
+    "gate": null
+  },
+  {
+    "method": "POST",
     "path": "/v1/files/upload_url",
     "cap": "files.upload_url",
     "v": 1,
@@ -16564,7 +16672,10 @@ const routes2: Route[] = [
     "offline": null,
     "teamOnly": false,
     "gate": null
-  },
+  }
+];
+
+const routes3: Route[] = [
   {
     "method": "POST",
     "path": "/v1/forum/topics",
@@ -16672,10 +16783,7 @@ const routes2: Route[] = [
     "offline": null,
     "teamOnly": false,
     "gate": "authority"
-  }
-];
-
-const routes3: Route[] = [
+  },
   {
     "method": "POST",
     "path": "/v1/gate/allow/set",
@@ -22047,7 +22155,10 @@ const routes3: Route[] = [
     "offline": "online",
     "teamOnly": false,
     "gate": "authority"
-  },
+  }
+];
+
+const routes4: Route[] = [
   {
     "method": "POST",
     "path": "/v1/identity/pair_redeem",
@@ -22155,10 +22266,7 @@ const routes3: Route[] = [
     "offline": "online",
     "teamOnly": false,
     "gate": "authority"
-  }
-];
-
-const routes4: Route[] = [
+  },
   {
     "method": "POST",
     "path": "/v1/identity/reset_complete",
@@ -27527,7 +27635,10 @@ const routes4: Route[] = [
     "offline": null,
     "teamOnly": false,
     "gate": "authority"
-  },
+  }
+];
+
+const routes5: Route[] = [
   {
     "method": "POST",
     "path": "/v1/memory/index_graph",
@@ -27635,10 +27746,7 @@ const routes4: Route[] = [
     "offline": null,
     "teamOnly": false,
     "gate": null
-  }
-];
-
-const routes5: Route[] = [
+  },
   {
     "method": "POST",
     "path": "/v1/memory/layout/save",
@@ -33018,7 +33126,10 @@ const routes5: Route[] = [
     "offline": null,
     "teamOnly": false,
     "gate": null
-  },
+  }
+];
+
+const routes6: Route[] = [
   {
     "method": "POST",
     "path": "/v1/projects/links/rules/set",
@@ -33131,10 +33242,7 @@ const routes5: Route[] = [
     "offline": null,
     "teamOnly": false,
     "gate": "authority"
-  }
-];
-
-const routes6: Route[] = [
+  },
   {
     "method": "POST",
     "path": "/v1/projects/members/set",
@@ -38576,7 +38684,10 @@ const routes6: Route[] = [
     "offline": null,
     "teamOnly": false,
     "gate": null
-  },
+  }
+];
+
+const routes7: Route[] = [
   {
     "method": "POST",
     "path": "/v1/sites/logs_read",
@@ -38689,10 +38800,7 @@ const routes6: Route[] = [
     "offline": null,
     "teamOnly": false,
     "gate": "deploy"
-  }
-];
-
-const routes7: Route[] = [
+  },
   {
     "method": "POST",
     "path": "/v1/sites/preview_rebuild",
@@ -43659,6 +43767,42 @@ const routes7: Route[] = [
   },
   {
     "method": "POST",
+    "path": "/v1/terminal/command/allow",
+    "cap": "terminal.command.allow",
+    "v": 1,
+    "module": "terminal",
+    "effects": "write",
+    "permission": "terminal.use",
+    "level": "use",
+    "resource": {
+      "type": "space"
+    },
+    "idempotency": "natural",
+    "risk": "high",
+    "offline": null,
+    "teamOnly": false,
+    "gate": "approve"
+  },
+  {
+    "method": "POST",
+    "path": "/v1/terminal/command/check",
+    "cap": "terminal.command.check",
+    "v": 1,
+    "module": "terminal",
+    "effects": "write",
+    "permission": "terminal.use",
+    "level": "use",
+    "resource": {
+      "type": "space"
+    },
+    "idempotency": "natural",
+    "risk": "medium",
+    "offline": null,
+    "teamOnly": false,
+    "gate": null
+  },
+  {
+    "method": "POST",
     "path": "/v1/terminal/get",
     "cap": "terminal.get",
     "v": 1,
@@ -44045,7 +44189,10 @@ const routes7: Route[] = [
     "offline": null,
     "teamOnly": false,
     "gate": null
-  },
+  }
+];
+
+const routes8: Route[] = [
   {
     "method": "POST",
     "path": "/v1/terminal/rules/set",
@@ -44192,10 +44339,7 @@ const routes7: Route[] = [
     "offline": null,
     "teamOnly": false,
     "gate": "authority"
-  }
-];
-
-const routes8: Route[] = [
+  },
   {
     "method": "POST",
     "path": "/v1/threads/agent/configure",

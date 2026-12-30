@@ -186,10 +186,14 @@ test("one Claude sign-in stays one account: signed in twice, through an update f
       .threadId as string;
     await a.ok("engine.pool.status", {});
     assert.match(await a.ask(threadId, agentId, "hello", "once-post-1"), /Ran on #Claude_Code subscription/);
-    await a.ok("vault.fill", {
-      handle: "#Claude_Code.setup_token",
-      target: { kind: "env", ref: "CLAUDE_CODE_OAUTH_TOKEN" },
-    });
+    // a sign-in is filled into nothing outside; its owner can read what the Vault holds
+    filled = (
+      await a.ok("vault.fill", {
+        handle: "#Claude_Code.setup_token",
+        target: { kind: "terminal", ref: "owner" },
+        returnValue: true,
+      })
+    ).value;
     assert.equal(filled, TOKENS[1], "the row holds the newest sign-in");
     // three more copies of this account, saved the way earlier releases did (a new item each time); their rows are added while the daemon is down
     const folder = ((await a.ok("vault.folders.list", {})).folders as Any[]).find((f) => f.name === "AI providers")
@@ -287,10 +291,14 @@ test("one Claude sign-in stays one account: signed in twice, through an update f
       /Ran on #Claude_Code subscription/,
       "the chat pinned to #Claude_Code_4 runs on the row that kept the account",
     );
-    await a.ok("vault.fill", {
-      handle: "#Claude_Code.setup_token",
-      target: { kind: "env", ref: "CLAUDE_CODE_OAUTH_TOKEN" },
-    });
+    // a sign-in is filled into nothing outside; its owner can read what the Vault holds
+    filled = (
+      await a.ok("vault.fill", {
+        handle: "#Claude_Code.setup_token",
+        target: { kind: "terminal", ref: "owner" },
+        returnValue: true,
+      })
+    ).value;
     assert.equal(filled, OLDER[2], "it holds the newest of the copies");
     const trash = new DatabaseSync(path.join(dir, "modules.db"), { readOnly: true });
     const gone = trash

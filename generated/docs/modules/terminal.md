@@ -4,12 +4,14 @@ Lane L2. Kind module. Version 0.1.0.
 
 Requires: nothing.
 
-## Capabilities (32)
+## Capabilities (34)
 
 - [terminal.ask_signin](../capabilities/terminal.ask_signin.md): Ask the person to finish a login in your terminal (gh auth login, a vendor CLI): one sign-in card in the chat; people who may take over see Open terminal and Done, others see who you wait for; your turn waits for Done
 - [terminal.attach](../capabilities/terminal.attach.md): Attach to a session as a live stream; the same session an agent used, so Open terminal shows its commands
 - [terminal.capture](../capabilities/terminal.capture.md): The screen of a session as tmux draws it, with its colours (escape sequences), the cursor, how much history there is, and whether a program is reading a hidden prompt (secrets already scrubbed)
 - [terminal.close](../capabilities/terminal.close.md): Close a session and kill its tmux session
+- [terminal.command.allow](../capabilities/terminal.command.allow.md): Let an agent's own command line run one command that asks first (terminal.command.check asks this itself): a person says yes, then the agent runs the same command again
+- [terminal.command.check](../capabilities/terminal.command.check.md): May this command of an agent's own command line run now: by the same list, rules and yes as terminal.run (the engine asks before each command; an agent never calls it)
 - [terminal.get](../capabilities/terminal.get.md): Read one terminal session: host, state, working folder, last exit code
 - [terminal.give_back](../capabilities/terminal.give_back.md): Hand the keyboard of a terminal back to the agent
 - [terminal.health](../capabilities/terminal.health.md): Health of tmux and the session relay on the host

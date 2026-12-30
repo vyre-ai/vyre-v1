@@ -1,0 +1,162 @@
+// The Chief of Staff's daily look, for the person who asks and nobody else: the switch, the latest ideas, the person's marks and what it should have told them.
+// Personal Space only, off until the person turns it on. Home asks for the run when the person first opens it, so it reads only what they can read themselves.
+import { night, dayIn, type Ahead } from "../../../lib/chief-night.ts";
+import { LOOK_DAYS, nameWords } from "../../../lib/chief-look.ts";
+import { placeZone } from "../../../lib/routine-cron.ts";
+import { askerOf, call, ensure, mintId, raise, tolerant } from "../projections.ts";
+import type { AgentsCtx } from "../projections.ts";
+
+const DAY_MS = 86_400_000;
+const MISSED_MOST = 500;
+/** How often a failing look is tried on one day, since each try spends the person's own AI account. */
+const TRIES = 2;
+type Row = { zone: string; onAt: number | null; ranDay: string | null; tryDay: string | null; tries: number; hidden: number };
+
+const rowOf = (ctx: AgentsCtx, personId: string): Row | undefined =>
+  (ctx.db.all("SELECT zone, onAt, ranDay, tryDay, tries, hidden FROM agents_look WHERE personId = ?", personId) as unknown as Row[])[0];
+
+/** The person asking, never an agent: what the look reads and writes is theirs. */
+function person(ctx: AgentsCtx): string {
+  if (ctx.principal.kind !== "person") raise(ctx, "permission.no_grant", "Only you can do that.");
+  ensure(ctx.db);
+  return askerOf(ctx);
+}
+
+const isPersonal = async (ctx: AgentsCtx): Promise<boolean> =>
+  (await tolerant<{ space?: { kind?: string } }>(ctx, "spaces.get", {}, {})).space?.kind === "personal";
+
+export async function lookGet(ctx: AgentsCtx) {
+  const me = person(ctx);
+  if (!(await isPersonal(ctx))) return { available: false, on: false, ideas: [] };
+  const r = rowOf(ctx, me);
+  const ideas = r?.ranDay
+    ? (ctx.db.all("SELECT id, text, why, url, mark FROM agents_idea WHERE personId = ? AND day = ? ORDER BY id", me, r.ranDay) as unknown as
+        { id: string; text: string; why: string; url: string | null; mark: string | null }[])
+    : [];
+  return {
+    available: true,
+    on: r?.onAt != null,
+    ...(r?.hidden ? { hidden: true } : {}),
+    ideas: ideas.map(i => ({ ideaId: i.id, text: i.text, why: i.why, ...(i.url ? { url: i.url } : {}), ...(i.mark ? { mark: i.mark } : {}) })),
+  };
+}
+
+export async function lookSet(ctx: AgentsCtx, input: { on: boolean; zone?: string; hide?: boolean }) {
+  const me = person(ctx);
+  if (!(await isPersonal(ctx))) raise(ctx, "validation.precondition_failed", "This is in your Personal Space only.");
+  const old = rowOf(ctx, me);
+  const zone = input.zone ?? old?.zone ?? "UTC";
+  if (!placeZone(zone)) raise(ctx, "validation.bad_input", "That is not a time zone.");
+  ctx.db.run(
+    "INSERT INTO agents_look (personId, zone, onAt, ranDay, hidden) VALUES (?, ?, ?, NULL, ?) ON CONFLICT(personId) DO UPDATE SET zone = excluded.zone, onAt = excluded.onAt, hidden = excluded.hidden",
+    me, zone, input.on ? ctx.now() : null, !input.on && input.hide ? 1 : 0,
+  );
+  return { on: input.on };
+}
+
+type Event = { id: string; title: string; startsAt: number; location?: string; attendees?: { email: string }[]; organizer?: string };
+
+/** An invitation anybody can send: it counts only once the person has said yes or maybe to it. Otherwise the calendar has to say the event is their own. */
+async function theirs(ctx: AgentsCtx, e: Event): Promise<boolean> {
+  const got = await tolerant<{ mine?: { response: string }; own?: boolean }>(ctx, "calendar.get_event", { eventId: e.id }, {});
+  if (got.mine) return got.mine.response === "accepted" || got.mine.response === "tentative";
+  return got.own === true;
+}
+
+/** The person's own events and dated tasks in the next three weeks, and the addresses on those events. */
+async function ahead(ctx: AgentsCtx, now: number, zone: string): Promise<{ items: Ahead[]; guests: string[] }> {
+  const until = now + LOOK_DAYS * DAY_MS;
+  const items: Ahead[] = [];
+  const guests: string[] = [];
+  const cals = await tolerant<{ calendars?: { id: string }[] }>(ctx, "calendar.list_calendars", {}, {});
+  const calendarIds = (cals.calendars ?? []).map(c => c.id);
+  if (calendarIds.length > 0) {
+    const got = await tolerant<{ events?: Event[] }>(ctx, "calendar.list_events", { from: now, to: until, calendarIds, limit: 100 }, {});
+    for (const e of got.events ?? []) {
+      guests.push(...(e.attendees ?? []).map(a => a.email.split("@")[0]!), ...(e.organizer ? [e.organizer.split("@")[0]!] : []));
+      if (await theirs(ctx, e)) items.push({ day: dayIn(e.startsAt, zone), title: e.title, from: "calendar", ...(e.location ? { where: e.location } : {}) });
+    }
+  }
+  const tasks = await tolerant<{ tasks?: { title: string; due?: number }[] }>(ctx, "tasks.list", { scope: "mine", limit: 100 }, {});
+  for (const t of tasks.tasks ?? []) if (t.due !== undefined && t.due >= now - DAY_MS && t.due <= until) items.push({ day: dayIn(t.due, zone), title: t.title, from: "task" });
+  return { items: items.sort((a, b) => a.day.localeCompare(b.day)).slice(0, 120), guests };
+}
+
+/** Everybody Vyre knows by name here: the Space's people and the contacts. It does not guess: if either cannot be read, this fails and nothing is searched. */
+async function names(ctx: AgentsCtx): Promise<string[]> {
+  const out: string[] = [];
+  const people = await call<{ people?: { name?: string }[] }>(ctx, "members.list", {});
+  for (const p of people.people ?? []) if (p.name) out.push(p.name);
+  let cursor: string | undefined;
+  do {
+    const page = await call<{ rows?: { fields?: { name?: unknown } }[]; next?: string }>(ctx, "records.query", { type: "contact", limit: 500, ...(cursor ? { cursor } : {}) });
+    for (const r of page.rows ?? []) if (typeof r.fields?.name === "string") out.push(r.fields.name);
+    cursor = page.next || undefined;
+  } while (cursor && out.length < 10_000);
+  return out;
+}
+
+/** agents.look.run: once a day in the person's own zone, asked for by Home. The day is taken before anything is read, so two devices at the same moment make one look; a look that fails gives it back, twice a day at most. The day only goes forward, so changing zones back and forth makes no new ones. */
+export async function lookRun(ctx: AgentsCtx) {
+  const me = person(ctx);
+  const r = rowOf(ctx, me);
+  const none = { ran: false, ideas: 0 };
+  if (!r || r.onAt == null || !(await isPersonal(ctx))) return none;
+  const now = ctx.now();
+  const day = dayIn(now, r.zone);
+  const taken = ctx.db.run(
+    "UPDATE agents_look SET ranDay = ?, tries = CASE WHEN tryDay IS NULL OR tryDay < ? THEN 1 ELSE tries + 1 END, tryDay = CASE WHEN tryDay IS NULL OR tryDay < ? THEN ? ELSE tryDay END WHERE personId = ? AND (ranDay IS NULL OR ranDay < ?) AND (tryDay IS NULL OR tryDay < ? OR tries < ?)",
+    day, day, day, day, me, day, day, TRIES,
+  );
+  if (taken.changes === 0) return none;
+  const giveBack = (): void => void ctx.db.run("UPDATE agents_look SET ranDay = ? WHERE personId = ?", r.ranDay, me);
+  try {
+    const mine = await tolerant<{ accounts?: { ref: string; usable: boolean; kind: string }[] }>(ctx, "engine.my_ai", {}, {});
+    const usable = (mine.accounts ?? []).filter(a => a.usable);
+    const account = usable.find(a => a.kind === "subscription") ?? usable[0];
+    if (!account) {
+      /* nothing was spent, so this was no try */
+      ctx.db.run("UPDATE agents_look SET ranDay = ?, tryDay = ?, tries = ? WHERE personId = ?", r.ranDay, r.tryDay, r.tries, me);
+      return none;
+    }
+    /* asked again before anything leaves and before anything is kept: the person may have turned it off, or left, while this ran */
+    const stillOn = (): boolean => rowOf(ctx, me)?.onAt != null;
+    const coming = await ahead(ctx, now, r.zone);
+    const ideas = await night(
+      { now, zone: r.zone, ahead: coming.items, names: nameWords([...(await names(ctx)), ...coming.guests]) },
+      {
+        complete: async (system, prompt) => (stillOn() ? ((await call<{ text?: string }>(ctx, "engine.complete", { accountRef: account.ref, system, prompt })).text ?? "") : ""),
+        search: async query => (stillOn() ? ((await tolerant<{ results?: { title: string; url: string; snippet: string }[] }>(ctx, "computers.chrome.search", { query }, {})).results ?? []) : []),
+      },
+    );
+    if (!stillOn()) return none;
+    for (const i of ideas)
+      ctx.db.run("INSERT INTO agents_idea (id, personId, day, text, why, url, mark, createdAt) VALUES (?, ?, ?, ?, ?, ?, NULL, ?)", mintId("ida"), me, day, i.text, i.why, i.url ?? null, now);
+    return { ran: true, ideas: ideas.length };
+  } catch (e) {
+    giveBack();
+    throw e;
+  }
+}
+
+/** A person who leaves takes all of it with them: the switch, the ideas and what they wrote. */
+export function forgetLook(ctx: AgentsCtx, personId: string): void {
+  for (const table of ["agents_look", "agents_idea", "agents_missed"]) ctx.db.run(`DELETE FROM ${table} WHERE personId = ?`, personId);
+}
+
+export async function lookMark(ctx: AgentsCtx, input: { ideaId: string; mark: string }) {
+  const me = person(ctx);
+  const found = ctx.db.all("SELECT 1 AS x FROM agents_idea WHERE id = ? AND personId = ?", input.ideaId, me);
+  if (found.length === 0) raise(ctx, "validation.not_found", "That idea is gone.");
+  ctx.db.run("UPDATE agents_idea SET mark = ? WHERE id = ? AND personId = ?", input.mark, input.ideaId, me);
+  return { marked: true };
+}
+
+/** What it should have told the person: kept in their words, to be counted against what it did bring. */
+export async function lookMissed(ctx: AgentsCtx, input: { text: string }) {
+  const me = person(ctx);
+  const text = input.text.trim();
+  if (!text) raise(ctx, "validation.bad_input", "Write what it was.");
+  ctx.db.run("INSERT INTO agents_missed (id, personId, text, createdAt) VALUES (?, ?, ?, ?)", mintId("mis"), me, text.slice(0, MISSED_MOST), ctx.now());
+  return { saved: true };
+}

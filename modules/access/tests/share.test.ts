@@ -309,6 +309,15 @@ test("link grants: view only, expiry defaults to 30 days and caps at 90, the pol
   );
 });
 
+test("a Mine Vault folder and what is in it are private: the share says no, it does not leave a grant that opens nothing", async () => {
+  const r = rig();
+  for (const [id, type, parentId] of [["vfd_mine", "vault_folder", null], ["vit_mine", "vault_item", "vfd_mine"]] as const) {
+    r.store.resources.set(id, { id, type, parentId, label: "public", ownerId: "usr_admin", holds: 0 });
+    r.store.bump();
+    await assert.rejects(share(r.ctx, { resource: { type, id }, subject: { kind: "person", id: "usr_b" }, level: "use" }), /is private/, id);
+  }
+});
+
 test("link grants: none is made for anything Restricted, by its own label or a folder above it (lead ruling 3 Nov, l-labelinherit)", async () => {
   const r = rig();
   const admin = r.ctx;
@@ -316,10 +325,12 @@ test("link grants: none is made for anything Restricted, by its own label or a f
     r.store.resources.set(id, { id, type, parentId, label, ownerId: "usr_admin", holds: 0 });
     r.store.bump();
   };
-  put("vfd_partners", "vault_folder", null, "restricted");
+  // a Shared folder hangs under the Space; with nothing above it a Vault folder is somebody's Mine
+  put("spc_test", "space", null);
+  put("vfd_partners", "vault_folder", "spc_test", "restricted");
   put("vfd_deals", "vault_folder", "vfd_partners");
   put("vit_bank", "vault_item", "vfd_deals");
-  put("vfd_open", "vault_folder", null);
+  put("vfd_open", "vault_folder", "spc_test");
   put("vit_open", "vault_item", "vfd_open");
   const link = (id: string, token: string) =>
     share(admin, {
@@ -338,7 +349,7 @@ test("link grants: none is made for anything Restricted, by its own label or a f
   const { grant } = await link("vit_open", "a1b2c3d4e5f60718");
   assert.equal(grant.subject.kind, "link", "outside a Restricted folder a link is made as before");
   // the folder becomes Restricted: the link made before it cannot be renewed or changed
-  put("vfd_open", "vault_folder", null, "restricted");
+  put("vfd_open", "vault_folder", "spc_test", "restricted");
   assert.equal(
     await code(updateGrant(admin, { grantId: grant.id, conditions: { expiresAt: NOW + 10 * DAY } })),
     "validation.precondition_failed",

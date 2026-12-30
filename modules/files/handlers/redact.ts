@@ -6,6 +6,7 @@
 // highlights, never a comment.
 
 import type { Ctx } from "../../../packages/contracts/src/ctx.ts";
+import { findText } from "./read-big.ts";
 import { mintUuid } from "../../../lib/ids.ts";
 import {
   FILE_CONTENT,
@@ -615,6 +616,7 @@ async function keptRead(
   if (!asText) return { output: { ...same, base64: bytesToB64(bytes), truncated: false } };
   const off = optInt(ctx, inp, "offset") ?? 0,
     len = optInt(ctx, inp, "length");
+  if (str(inp.find)) return { output: { ...same, ...findText(whole, str(inp.find)) } };
   return {
     output: {
       ...same,
@@ -808,8 +810,13 @@ export async function agentGate(ctx: Ctx, input: unknown): Promise<Gate> {
         const whole = await agentText(ctx, s, versionId, by === undefined);
         const off = isObj(inp) ? (optInt(ctx, inp, "offset") ?? 0) : 0,
           len = isObj(inp) ? optInt(ctx, inp, "length") : undefined;
-        const text =
-          whole === null
+        const find = isObj(inp) ? str(inp.find) : "";
+        // a search looks only at the words with the hidden parts taken out, so a hidden word is never found
+        const text = find
+          ? whole === null
+            ? "This file can not be searched. Read it instead."
+            : findText(whole, find).text
+          : whole === null
             ? scrubAll(out.text, texts)
             : whole.slice(Math.min(off, whole.length), len === undefined ? undefined : off + len);
         noteRead(ctx, s, w);

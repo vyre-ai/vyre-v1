@@ -21,7 +21,7 @@ import { pageAudience, type PageAudience } from "../../../lib/page-audience.ts";
 import { CARRIES_MARK, GIVES_ACCESS_SET, GIVES_ACCESS_WHEN, HELD_FROM_AUTOMATION_SET } from "../../../lib/automation-content.ts";
 import { canonical, sha256b64 } from "../../../kernel/src/seal/index.ts";
 import { evalExpr, parseExpr } from "../../../lib/expr/expr.ts";
-import { OUTWARD_ACTS, heldAfterOutside, linksIn, plainOnly, senderOf, targetsOf } from "../../../lib/grants.ts";
+import { OUTWARD_ACTS, heldAfterOutside, linksIn, opensIn, plainOnly, senderOf, sentFrom, targetsOf } from "../../../lib/grants.ts";
 import { unknownFields } from "../../../lib/step-fields.ts";
 import { declaredOnly } from "./declared-input.ts";
 import { goalTerms } from "../../../lib/goal-terms.ts";
@@ -407,12 +407,16 @@ export function createGateHook(d: GateHookDeps): GateHook {
     GateHookDeps,
     "evaluators"
   >;
+  const opensOf = (input: unknown): { opens?: string[] } => {
+    const opens = opensIn(input);
+    return opens ? { opens } : {};
+  };
   const always = (
     cap: CapabilityDef,
     seed: CtxSeed,
     input: unknown,
     scope: string | undefined = cap.gate?.scope,
-  ): { person: string; agentId: string; threads: string[]; cap: string; scope?: string; plain: boolean; sender?: string } | undefined =>
+  ): { person: string; agentId: string; threads: string[]; cap: string; scope?: string; plain: boolean; sender?: string; from?: string; opens?: string[] } | undefined =>
     seed.actingFor?.startsWith("usr_") && seed.principal.kind === "agent" && !approvesAHold(cap) && !isCodeScope(cap) && !asksEveryTime(cap)
       ? {
           person: seed.actingFor,
@@ -421,6 +425,8 @@ export function createGateHook(d: GateHookDeps): GateHook {
           cap: cap.name,
           plain: plainOnly(cap.name, input),
           ...(senderOf(input) ? { sender: senderOf(input) } : {}),
+          ...(sentFrom(input) ? { from: sentFrom(input) } : {}),
+          ...opensOf(input),
           // an authority capability names its scope, so a rule for one scope frees only that scope
           ...(cap.gate?.act === "authority" && scope ? { scope } : {}),
         }
@@ -873,13 +879,15 @@ export function createGateHook(d: GateHookDeps): GateHook {
 }
 
 /** The Gate's module conditions for the live modules that export one: `git.is_protected` over the git module's `isProtectedCall`, `terminal.is_danger` over the terminal module's `isDangerCall`. Called as the Space itself. */
+/** The calls that carry a command for the terminal or an engine's own command line. */
+const COMMAND_CAPS: ReadonlySet<string> = new Set(["terminal.run", "terminal.job.start", "terminal.command.allow"]);
 /** What a terminal command sends out, from the terminal module's reading of its words. */
 export function moduleOutward(
   exports: ReadonlyMap<string, Record<string, unknown>>,
 ): NonNullable<GateHookDeps["outward"]> {
   const read = exports.get("terminal")?.["outwardOf"];
   return (cap, input) => {
-    if ((cap !== "terminal.run" && cap !== "terminal.job.start") || typeof read !== "function") return null;
+    if (!COMMAND_CAPS.has(cap) || typeof read !== "function") return null;
     const { command, env } = (input ?? {}) as { command?: unknown; env?: unknown };
     return typeof command === "string"
       ? (read as (c: string, env?: unknown) => { act: string; targets: string[] } | null)(command, env)

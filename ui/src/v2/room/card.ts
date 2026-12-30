@@ -16,6 +16,7 @@ import { readGate } from "./read-gate.ts";
 import { invitedViews } from "./invited.ts";
 import { putSecrets, takeSecret } from "./needs.ts";
 import { askView, face as faceOf, firstName, icon } from "./view.ts";
+import { holdOf } from "./away.ts";
 import { againLine } from "./connect.ts";
 import type { CardState } from "./view.ts";
 import { h, materialize } from "./vnode.ts";
@@ -30,16 +31,25 @@ export interface Cards {
   draw(thread: string, asks: CardMessage[], me: string, names: Record<string, string>, boxed?: string): void;
   /** Words typed in the message box as the answer to a card on screen; gives back the line that held them, or null. */
   say(ask: AskMessage, text: string): Promise<string | null>;
+  /** The cards drawn here that were put away: they wait for nobody, so the message box does not answer them. */
+  away(): ReadonlySet<string>;
   stop(): void;
 }
 
-export function createCards(root: HTMLElement, ctx: () => SurfaceCtx): Cards {
+export function createCards(root: HTMLElement, ctx: () => SurfaceCtx, awayChanged: () => void = () => {}): Cards {
   const state: CardState = { me: "", people: new Map<string, Person>(), holds: {}, checking: {}, unfolded: {} };
   const notices = new Map<string, string>();
   let shown: CardMessage[] = [];
   let thread = "";
   let alive = true;
   const open = new Set<string>();
+  let away = new Set<string>();
+  const readAway = (): void => {
+    const now = new Set(shown.filter((a) => a.k === "ask" && state.holds[holdOf(a) ?? ""]?.again === "away").map((a) => a.id));
+    if (now.size === away.size && [...now].every((id) => away.has(id))) return;
+    away = now;
+    queueMicrotask(awayChanged);
+  };
   /** The request in view where several wait together. */
   let openAsk = "";
   const gate = readGate(root, () => ctx().now());
@@ -83,10 +93,10 @@ export function createCards(root: HTMLElement, ctx: () => SurfaceCtx): Cards {
         slot.replaceChildren(materialize(root.ownerDocument, jobView(ask, lead), faces), ...(notices.has(ask.id) ? [materialize(root.ownerDocument, h("div", { cls: "rm-notice", attrs: { role: "status" } }, notices.get(ask.id)!), faces)] : []));
         continue;
       }
-      const t = ask?.task;
+      const t = ask ? holdOf(ask) : undefined;
       if (!ask || (t && (state.checking[t] || state.holds[t]?.closed))) {
         const result = t && state.holds[t]?.result;
-        slot.replaceChildren(...(result ? [materialize(root.ownerDocument, ask && t && state.holds[t]?.again ? againLine(ask.id, result) : h("div", { cls: "rm-notice", attrs: { role: "status" } }, result), faces)] : []));
+        slot.replaceChildren(...(result ? [materialize(root.ownerDocument, ask && t && state.holds[t]?.again ? againLine(ask.id, result, state.holds[t]!.again!) : h("div", { cls: "rm-notice", attrs: { role: "status" } }, result), faces)] : []));
         continue;
       }
       const note = notices.get(ask.id);
@@ -105,6 +115,7 @@ export function createCards(root: HTMLElement, ctx: () => SurfaceCtx): Cards {
     }
     for (const place of Array.from(root.querySelectorAll<HTMLElement>("[data-asklinks]"))) place.replaceChildren(...invitedViews(state.links, thread).map((n) => materialize(root.ownerDocument, n, faces)));
     page();
+    readAway();
     gate.check();
     if (chat && end && !stay) chat.scrollTop = chat.scrollHeight;
   };
@@ -151,6 +162,7 @@ export function createCards(root: HTMLElement, ctx: () => SurfaceCtx): Cards {
     notices.delete(ask.id);
     if (b.dataset["act"] === "signopen") return asks.signin(thread, ask, () => fill());
     if (b.dataset["act"] === "qaway") return send(ask, asks.putAway(thread, ask));
+    if (b.dataset["act"] === "qaback") return send(ask, asks.bringBack(ask));
     send(ask, b.dataset["act"] === "answer" ? asks.answer(thread, ask, b.dataset["answer"] === "yes") : asks.question(thread, ask, b.dataset["key"]));
   };
   const send = (ask: CardMessage, away: Promise<string | null>): void => {
@@ -198,6 +210,7 @@ export function createCards(root: HTMLElement, ctx: () => SurfaceCtx): Cards {
       fill();
     },
     say: (ask, text) => (asks ? asks.say(thread, ask, text) : Promise.resolve("That did not work.")),
+    away: () => away,
     stop() {
       alive = false;
       gate.stop();

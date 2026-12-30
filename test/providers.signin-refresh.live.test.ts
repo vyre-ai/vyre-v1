@@ -14,6 +14,7 @@ import { fakePlatform } from "../host/src/platform/index.ts";
 import type { FetchFn } from "../host/src/platform/probes.ts";
 import { loadConfig } from "../host/src/daemon/config.ts";
 import { CODE_ROOT, startDaemon } from "../host/src/daemon/daemon.ts";
+import { boundValues } from "../modules/terminal/projections.ts";
 import type { Daemon } from "../host/src/daemon/daemon.ts";
 import type { SeamFetch } from "../host/src/seams/ports.ts";
 
@@ -212,6 +213,18 @@ test(
       assert.equal(lines.length, 1, "and saved before the turn used it");
       assert.equal(lines[0].field, "credentials");
       assert.match(await ask("authkey"), /codex renewing key none/);
+      // the person's own sign-in goes into no website, and sharing it says no rather than leaving a grant that does nothing
+      const filled = await call("vault.fill", { handle: item.handle, target: { kind: "container_env", ref: "site/OPENAI" } });
+      assert.ok(filled.status !== 200 && /never put into a website/.test(JSON.stringify(filled.data)), `fill: ${filled.status} ${JSON.stringify(filled.data).slice(0, 300)}`);
+      const shared = await call("access.share", { resource: { type: "vault_item", id: item.id }, subject: { kind: "agent", id: agentId }, level: "use", idempotencyKey: "sr-share" });
+      assert.ok(shared.status !== 200 && /is private/.test(JSON.stringify(shared.data)), `share: ${shared.status} ${JSON.stringify(shared.data).slice(0, 300)}`);
+      // an agent's command asks for the sign-in by its short name too, without naming a field: the same file, and never the renewing key
+      for (const handle of [item.handle, `${item.handle}.credentials`]) {
+        const got = (await boundValues()!.lookup(handle, { agentId: "step", asker: "usr_olivia", where: "computer" } as Any)) as Any;
+        assert.equal(got.kind, "value", `${handle}: ${JSON.stringify(got)}`);
+        assert.ok(got.value.includes(NEW), `${handle} hands the pass`);
+        assert.ok(!got.value.includes(RENEWED) && !got.value.includes(REFRESH), `${handle} hands no renewing key`);
+      }
 
       // ---- turn 2: the CLI writes its own newer file, and it is not taken
       assert.match(await ask("authrefresh r1"), /codex refreshed to /);

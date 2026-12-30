@@ -1,5 +1,6 @@
 // The goal's screens as markup, written from the data and the surface's own state. Same DOM and class names as the prototype (prototypes/next-goal/goal.js).
 // Every value that comes from data goes through esc(); the few literals here are static.
+import { stillAsks } from "../../../../lib/goal-allows.ts";
 import { money } from "../money.ts";
 import { pauseLine } from "../pause.ts";
 import { whoName } from "../../../../lib/who.ts";
@@ -251,7 +252,8 @@ function pfold(ui: Ui, k: string, label: string, val: string, body: string): str
 /** What the goal does without asking, and what it asks first. */
 const heldHtml = (d: Data): string => {
   const list = (head: string, icon: string, rows: string[]): string => (rows.length ? `<ul class="g-held"><li class="dim">${head}</li>${rows.map((t) => `<li>${icon}<span>${esc(t)}</span></li>`).join("")}</ul>` : "");
-  return list("Allowed without asking", I.check, d.snap.allowed) + list(d.snap.drafted ? "Allowed once it starts" : "Asks first", I.lock, d.snap.held);
+  const also = stillAsks(d.snap.drafted ? d.snap.held : d.snap.allowed);
+  return list("Allowed without asking", I.check, d.snap.allowed) + list(d.snap.drafted ? "Allowed once it starts" : "Asks first", I.lock, d.snap.held) + (also ? `<ul class="g-held"><li class="dim">${esc(also)}</li></ul>` : "");
 };
 const heldLine = (s: GoalSnap): string => (s.drafted ? "" : s.allowed.length ? `${s.allowed.length} without asking` : "Asks first");
 

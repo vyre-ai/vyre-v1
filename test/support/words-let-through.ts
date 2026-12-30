@@ -2,7 +2,7 @@
 // A new action goes here only if its words reach nobody new, or the Gate holds it. Else it goes on CHECKED, or gets its own check and a line in ANSWERED.
 const BY_MODULE: Record<string, string> = {
   access: "actors.create actors.redeem actors.update exceptions.set grants.update groups.create groups.update policies.reset policies.set propose_change requests.decline roles.apply roles.create roles.update tv_lists unshare",
-  agents: "draft fresh_start.run instruction.remove outside.connect outside.enqueue pause routine.fire suggestion.propose team.set role_line.replace routine.save",
+  agents: "draft fresh_start.run instruction.remove look.missed look.set outside.connect outside.enqueue pause routine.fire suggestion.propose team.set role_line.replace routine.save",
   audit: "append",
   automations: "code_reach connector_card fire followers.remove http_send key_hosts.allow key_hosts.remove packages.export retry step_ask test watches.report watches.save",
   backup: "config_set",
@@ -86,7 +86,7 @@ const BY_MODULE: Record<string, string> = {
   talk: "ask_key configure connect space.configure space.connect speak",
   tasks: "archive decide done_when followers.remove held_revise review transition withdraw working_notes.delete",
   telephony: "call.attach_summary call.log_task ingest_recording ingest_sms ingest_status ingest_voice number.buy number.set_hours record registration.save send_sms",
-  terminal: "ask_signin input job.start key.allow keys open open_server rename request rules.set run",
+  terminal: "ask_signin input job.start command.allow command.check key.allow keys open open_server rename request rules.set run",
   threads: "agent.configure agent.create agent_settings.set continue_from invite_guest start",
   tv: "code pair",
   twilio: "a2p.attach_number a2p.create_brand a2p.create_campaign call.create call.update number.buy number.configure number.release receive_webhook recording.delete recording.start recording.stop sms.send twiml_app.ensure",

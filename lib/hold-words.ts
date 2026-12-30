@@ -12,6 +12,7 @@ import { ownShort } from "./hold-own-words.ts";
 import { placeShort, type HoldPlace } from "./hold-places.ts";
 import type { CardRow } from "./hold-rows.ts";
 import { validZone, zoneName } from "./zones.ts";
+import { commandAsks } from "./command-asks.ts";
 import { outwardOf, posesAsAddress } from "./outward.ts";
 import { keySendWords, type KeySend } from "./skill-key-sends.ts";
 import { siteLiveWords, type SiteNames } from "./site-live-words.ts";
@@ -318,6 +319,11 @@ export function wantsFromInput(cap: string, input: Obj | undefined, tables?: Tab
     if (cap === "automations.key_hosts.allow")
       return host ? `let a key be sent to ${host}` : "let a key be sent to another host";
     return host ? `stop a key being sent to ${host}` : "stop a key being sent to a host";
+  }
+  // what a command would do to what, in the words of the list that holds it; the whole command stands under it
+  if (cap === "terminal.run" || cap === "terminal.job.start" || cap === "terminal.command.allow") {
+    const says = commandAsks(str(obj(input)["command"]).slice(0, 20_000))?.says;
+    if (says) return visibleText(says, 400);
   }
   // a saved key in a terminal command: the card names the key and shows the whole command, since what was cut could be where the key goes
   if (cap === "terminal.key.allow") {

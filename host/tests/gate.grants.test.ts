@@ -230,7 +230,7 @@ test("Always allow is read at act time and spends nothing", async () => {
   assert.deepEqual(asked.at(-1)!.input, {
     act: "approve",
     targets: [],
-    always: { person: "usr_noah", agentId: "agt_a", threads: ["thr_job", "thr_chat"], cap: "files.write", plain: false },
+    always: { person: "usr_noah", agentId: "agt_a", threads: ["thr_job", "thr_chat"], cap: "files.write", plain: false, opens: [] },
   });
   assert.equal(
     await h.allowed!({ name: "files.write", v: 1 } as unknown as CapabilityDef, {}, person),

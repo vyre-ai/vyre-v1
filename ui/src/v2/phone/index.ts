@@ -5,6 +5,7 @@ import { readShorter } from '../shorter.ts';
 import { growField } from '../grow-field.ts';
 import { findPage } from './chat-find.ts';
 import { fileLines } from '../shell/file-line.ts';
+import { ideas } from '../shell/ideas.ts';
 import { atList, atNames } from '../at-list.ts';
 import { keptWords } from '../kept-words.ts';
 import type { Surface, SurfaceCtx } from '../surface.ts';
@@ -65,7 +66,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
   };
 
   const spot = createPhoneSpot({ el, ctx: () => ctx, render: () => render() });
-  const cards = createCards(el, () => ctx);
+  const cards = createCards(el, () => ctx, () => alive && ((u.away = cards.away()), render()));
   const gate = redrawGate(() => render());
   const greet = greets();
   const joins = listenForJoins(() => ctx, () => render());
@@ -79,6 +80,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     else render();
   } });
   const files = fileLines({ get ctx() { return ctx; }, renderWall: () => render() });
+  const idea = ideas({ get ctx() { return ctx; }, renderWall: () => render() }, el);
   const askShown = (e: Element | null): string => e?.closest('.ak')?.querySelector('.ak-bar [data-id]')?.getAttribute('data-id') ?? '';
   /** the chat already looked at for an agent to be offered a shorter name */
   let shortFor = '';
@@ -100,7 +102,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     const v = view();
     if (v === 'work') return writing.leave(), mountWork();
     D.asks = withJoins(D.asks, joins.asks());
-    if (v === 'home') D.fileLine = files.read();
+    if (v === 'home') (D.fileLine = files.read()), (D.ideas = idea.html());
     const chat = v === 'thread' && D.thread && !lost ? spot.whole(D.thread) : null;
     if (chat && spot.oldOpen()) for (const m of chat.messages) if (m.k === 'old' && m.id) u.open[m.id] = true;
     const body = lost ? viewLost(v, lost) : bodyOf(v, chat ? { ...D, thread: chat } : D, u, () => ctx.now());
@@ -170,7 +172,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
       else list!.prepend(line);
     }
     // before the scroll is set: a card adds height at the end of the chat
-    if (chat) cards.draw((ctx.id ?? '').split(':')[1] ?? '', cardsOf(chat.messages), D.people?.me ?? '', D.people?.names ?? {}, v === 'thread' && D.thread ? boxFor(D.thread, D.people?.me ?? '')?.ask.id : undefined);
+    if (chat) cards.draw((ctx.id ?? '').split(':')[1] ?? '', cardsOf(chat.messages), D.people?.me ?? '', D.people?.names ?? {}, v === 'thread' && D.thread ? boxFor(D.thread, D.people?.me ?? '', cards.away())?.ask.id : undefined);
     if (v === 'thread' && D.thread && !lost) askRename({ u, D, ctx: () => ctx, render }, ctx.id ?? '');
     const head = el.querySelector<HTMLElement>('.at-top, .rm-top');
     const win = phoneWindow(v);
@@ -323,7 +325,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     if (picked === undefined) u.draft = '';
     u.note = '';
     keep();
-    const boxed = picked === undefined && view() === 'thread' && D.thread && !text.startsWith('/') ? boxFor(D.thread, D.people?.me ?? '') : null;
+    const boxed = picked === undefined && view() === 'thread' && D.thread && !text.startsWith('/') ? boxFor(D.thread, D.people?.me ?? '', cards.away()) : null;
     if (boxed) {
       // words that did not go out go back into the box, with the line that says why
       const back = (why: string): void => {
@@ -561,6 +563,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
       child?.unmount();
       cards.stop();
       files.stop();
+      idea.stop();
       writing.stop();
       child = null;
       cancelHud();

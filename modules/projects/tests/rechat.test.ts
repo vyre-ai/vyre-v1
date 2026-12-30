@@ -6,7 +6,7 @@ import type { Harness } from "../fixtures/harness.ts";
 import { mkProject } from "../fixtures/seed.ts";
 import { finishNewChats, newChats, onChatErased } from "../handlers/rechat.ts";
 import { membersRemove, membersSet, oneAtATime } from "../handlers/project.ts";
-import { periodic } from "../impl.ts";
+import { consumers, periodic } from "../impl.ts";
 import { membersOf, projectBy, saveMember } from "../projections.ts";
 
 type Made = { projectId: string; recordId: string; channelId?: string };
@@ -387,4 +387,80 @@ test("finishing waits in line: somebody taken off the project meanwhile is not l
   go();
   await Promise.all([before, later]);
   assert.deepEqual(inChat(h, p), [BOT, DANA].sort());
+});
+
+test("an agent that is going (in the Trash or being erased) gets no seat in the new chat, and the next one leads", async () => {
+  const { h, p, old } = await start();
+  saveMember(h.db, p.projectId, { ...membersOf(h.db, p.projectId)[0]!, principal: "agt_second", kind: "agent", role: "member", since: Number.MAX_SAFE_INTEGER });
+  h.world.trashed.push(BOT);
+  await erase(h, old);
+  const added = h.only("channels.agents.add").map((c) => c.input as Record<string, unknown>);
+  assert.deepEqual(added.map((i) => [i["agentId"], i["mode"]]), [["agt_second", "lead"]]);
+});
+
+test("an agent that goes between the look and the seat is taken out again", async () => {
+  const { h, p, old } = await start();
+  const add = h.world.handlers["channels.agents.add"]!;
+  h.world.handlers["channels.agents.add"] = (i, o) => {
+    const out = add(i, o);
+    h.world.trashed.push(BOT);
+    return out;
+  };
+  await erase(h, old);
+  const channelId = chats(h, p)[0]!.channelId;
+  assert.deepEqual(h.only("channels.agents.remove").map((c) => c.input), [{ channelId, agentId: BOT }]);
+});
+
+test("an agent that went while it was seated is still taken out when the taking out failed the first time", async () => {
+  const { h, p, old } = await start();
+  const add = h.world.handlers["channels.agents.add"]!;
+  h.world.handlers["channels.agents.add"] = (i, o) => {
+    const out = add(i, o);
+    h.world.trashed.push(BOT);
+    return out;
+  };
+  const remove = h.world.handlers["channels.agents.remove"]!;
+  let failed = false;
+  h.world.handlers["channels.agents.remove"] = (i, o) => {
+    if (!failed) {
+      failed = true;
+      throw new Error("not now");
+    }
+    return remove(i, o);
+  };
+  await assert.rejects(erase(h, old));
+  await erase(h, old);
+  assert.equal(inChat(h, p).includes(BOT), false);
+});
+
+const comesBack = async (h: Harness): Promise<Array<[unknown, unknown]>> => {
+  h.world.trashed.splice(0);
+  h.clear();
+  await consumers["projects.agent_back"].run(h.ctx as never, { payload: { agentId: BOT } });
+  return h.only("channels.agents.add").map((c) => c.input as Record<string, unknown>).map((i) => [i["agentId"], i["mode"]]);
+};
+
+test("an agent that was in the Trash when the chat was made gets its seat when it comes back, once, and leads when nobody else does", async () => {
+  const { h, p, old } = await start();
+  h.world.trashed.push(BOT);
+  await erase(h, old);
+  assert.deepEqual(await comesBack(h), [[BOT, "lead"]]);
+  assert.deepEqual(await comesBack(h), []);
+});
+
+test("back in a chat that another agent leads, it listens", async () => {
+  const { h, p, old } = await start();
+  h.world.trashed.push(BOT);
+  await erase(h, old);
+  const get = h.world.handlers["channels.get"]!;
+  h.world.handlers["channels.get"] = (i, o) => ({ channel: { ...(get(i, o) as { channel: object }).channel, agents: [{ agentId: "agt_second", mode: "lead" }] } });
+  assert.deepEqual(await comesBack(h), [[BOT, "listen"]]);
+});
+
+test("an agent taken off the project while it lay in the Trash gets no seat when it comes back", async () => {
+  const { h, p, old } = await start();
+  h.world.trashed.push(BOT);
+  await erase(h, old);
+  h.db.run("DELETE FROM projects_member WHERE projectId = ? AND principal = ?", p.projectId, BOT);
+  assert.deepEqual(await comesBack(h), []);
 });

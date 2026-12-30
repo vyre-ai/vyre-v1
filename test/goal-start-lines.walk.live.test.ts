@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { newOwner } from "./walk-kit.ts";
 
-const SAYS = "Start also allows this without asking: Send anything to anyone, noted as \"Read the calendar\".";
+const SAYS = "Start also allows this without asking: Send anything to anyone, noted as \"Read the calendar\". A new address or link still asks you first.";
 
 test("Home, the chat and the phone say what Start allows", { timeout: 170_000 }, async (t) => {
   await newOwner(t, { size: { width: 1440, height: 900 } }, async ({ page, origin, ask, shot }) => {

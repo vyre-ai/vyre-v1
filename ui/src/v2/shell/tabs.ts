@@ -27,18 +27,68 @@ function watch(head: HTMLElement): void {
   new Observer(() => fitTabs(head)).observe(head);
 }
 
+interface Place {
+  key: string;
+  x: number;
+  w: number;
+  /** The slide under way: where it came from and when it began on the page's own timeline. */
+  slide?: { x: number; w: number; since: number } | undefined;
+}
+/** Where the line under the tabs last stood. Each tab is a window of its own, so this is kept for the whole stage. */
+const places = new WeakMap<Element, Place>();
+const placeKey = (head: HTMLElement): Element => head.closest(".sg-panes") ?? head;
+
+const SLIDE_MS = 340;
+const at = (x: number, w: number): { transform: string; width: string } => ({ transform: `translateX(${x}px)`, width: `${w}px` });
+
+/** One line under the tab in front. It slides there from the tab it was under before, and a head drawn again during the slide carries on with it. */
+function underline(head: HTMLElement, strip: HTMLElement): void {
+  const on = strip.querySelector<HTMLElement>(".x7-tab.on");
+  const name = on?.querySelector<HTMLElement>('[data-act="tab"]');
+  if (!on || !name) return;
+  const key = on.dataset["tab"] ?? "";
+  const x = on.offsetLeft + 10;
+  const w = name.offsetWidth - 36;
+  const was = places.get(placeKey(head));
+  const doc = strip.ownerDocument;
+  const now = Number(doc.timeline.currentTime ?? 0);
+  const still = doc.defaultView?.matchMedia("(prefers-reduced-motion: reduce)").matches || !!strip.closest("[data-vf-still]");
+  let slide = was?.slide && now - was.slide.since < SLIDE_MS ? was.slide : undefined;
+  if (was && was.key !== key) slide = { x: was.x, w: was.w, since: now };
+  if (still) slide = undefined;
+  let line = strip.querySelector<HTMLElement>(".x7-glide");
+  const drawn = !!line;
+  if (!line) {
+    line = doc.createElement("i");
+    line.className = "x7-glide";
+    line.setAttribute("aria-hidden", "true");
+    strip.appendChild(line);
+  }
+  Object.assign(line.style, at(x, w));
+  if (slide && (!drawn || was?.key !== key)) {
+    const run = line.animate([at(slide.x, slide.w), at(x, w)], { duration: SLIDE_MS, easing: "cubic-bezier(.3,.7,.2,1)" });
+    run.startTime = slide.since;
+  }
+  places.set(placeKey(head), { key, x, w, slide });
+}
+
 /** Hides the tabs that do not fit, from the end, never the one in front, and lists them under "N more". Safe to run again after every change. */
 export function fitTabs(head: HTMLElement): void {
   watch(head);
   const strip = head.querySelector<HTMLElement>(".x7-tabs");
   head.querySelector(".x7-tabmenu")?.remove();
-  if (!strip) return;
+  if (!strip) {
+    /* the chat's head never has tabs; a right side that lost them forgets where the line stood */
+    if (head.closest<HTMLElement>(".sg-pane")?.dataset["i"] !== "0") places.delete(placeKey(head));
+    return;
+  }
   strip.querySelector(".x7-tabmore")?.remove();
   const tabs = Array.from(strip.querySelectorAll<HTMLElement>(".x7-tab"));
   tabs.forEach((t) => (t.hidden = false));
   const wide = tabs.map((t) => t.offsetWidth + 2);
   let sum = wide.reduce((a, b) => a + b, 0);
-  if (!strip.clientWidth || sum <= strip.clientWidth) return;
+  if (!strip.clientWidth) return;
+  if (sum <= strip.clientWidth) return underline(head, strip);
   const gone: HTMLElement[] = [];
   for (let i = tabs.length - 1; i >= 0 && sum > strip.clientWidth - MORE_ROOM; i--) {
     const t = tabs[i] as HTMLElement;
@@ -47,7 +97,7 @@ export function fitTabs(head: HTMLElement): void {
     gone.unshift(t);
     sum -= wide[i] as number;
   }
-  if (!gone.length) return;
+  if (!gone.length) return underline(head, strip);
   const doc = head.ownerDocument;
   const more = doc.createElement("button");
   more.className = "x7-tabmore";
@@ -63,6 +113,7 @@ export function fitTabs(head: HTMLElement): void {
   menu.hidden = true;
   for (const t of gone) menu.appendChild((t.querySelector('[data-act="tab"]') as HTMLElement).cloneNode(true));
   head.appendChild(menu);
+  underline(head, strip);
 }
 
 /** Shows or puts away the list under "N more". */

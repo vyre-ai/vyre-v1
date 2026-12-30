@@ -87,6 +87,16 @@ test('the ask: what needs the person, from tasks.needs_you; Allow and Deny are t
 
 const open = (): AskUi => ({ id: '', pick: {}, ev: false, more: false, how: false, say: false, notes: {}, done: '' });
 
+test('a plan waiting for you offers Go ahead and Change it, as its card does, and asks what should change', async () => {
+  const w = world({ 'tasks.act': () => ({}), 'tasks.needs_you': () => ({ items: [{ task: { id: 't9', kind: 'approve', state: 'awaiting_approval', title: 'Collect the invoices', summary: '1. Collect all invoices\n2. Match the bank', blocks: [{ type: 'plan' }] } }], total: 1 }) });
+  const d = (await w.p.get('phone.asks', {})) as Asks;
+  assert.deepEqual(d.asks[0]!.ch.map((c) => c[0]), ['Go ahead', 'Change it']);
+  assert.match(viewAsk(d, open()), />Go ahead<\/button>/);
+  const change = viewAsk(d, { ...open(), pick: { t9: 1 } });
+  assert.match(change, /placeholder="What should change\? \(optional\)"/);
+  assert.doesNotMatch(change, /Why not|>Allow<|>Deny</);
+});
+
 test('your own late task offers only Done, and Done is sent with tasks.act', async () => {
   const w = world({ 'tasks.act': () => ({}), 'tasks.needs_you': () => ({ items: [{ task: { id: 't5', kind: 'work', state: 'todo', title: 'Pay the water bill', summary: 'The paper bill is on the fridge.', assigned: { kind: 'person', id: 'usr_me' } } }], total: 1 }) });
   const d = (await w.p.get('phone.asks', {})) as Asks;

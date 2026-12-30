@@ -189,9 +189,9 @@ const sayName = (id: string, p: People): string => {
 };
 
 /** The card the box answers: the one plan or open question waiting in a private chat with one agent (../room/box-answer.ts). */
-export function boxFor(t: Thread, me: string): { ask: AskMessage; hint: string } | null {
+export function boxFor(t: Thread, me: string, away: ReadonlySet<string> = new Set()): { ask: AskMessage; hint: string } | null {
   if (t.project.id !== 'c' || (t.thread.people ?? []).some((x) => x !== me)) return null;
-  const [ask, ...more] = t.messages.flatMap((m) => (m.k === 'ask' && !m.ask.answered ? [m.ask] : []));
+  const [ask, ...more] = t.messages.flatMap((m) => (m.k === 'ask' && !m.ask.answered && !away.has(m.ask.id) ? [m.ask] : []));
   const hint = ask && !more.length ? hintFor(ask) : null;
   return ask && hint ? { ask, hint } : null;
 }
@@ -212,12 +212,12 @@ function placeholderFor(t: Thread, to: string, live: boolean, p: People): string
   return 'Go on with ' + cut(topic, 40);
 }
 
-export function viewThread(t: Thread, open: Record<string, boolean>, draft: string, p: People = NOBODY, renames = false, short: ShortName | null = null): string {
+export function viewThread(t: Thread, open: Record<string, boolean>, draft: string, p: People = NOBODY, renames = false, short: ShortName | null = null, away?: ReadonlySet<string>): string {
   // the agent is at work again under its newest failure (after a reload, or a long try): that card says so, as the computer's does
   const last = t.messages.at(-1);
   const shown = last?.k === 'fail' && last.turn && last.by && open['atwork:' + last.by] ? { ...open, ['r' + last.turn]: true } : open;
   const to = colleagueOf(t.thread.who, t.thread.people, p.me);
-  const box = boxFor(t, p.me)?.hint ?? placeholderFor(t, to, !!Object.keys(open).some((k) => k.startsWith('atwork:')), p);
+  const box = boxFor(t, p.me, away)?.hint ?? placeholderFor(t, to, !!Object.keys(open).some((k) => k.startsWith('atwork:')), p);
   const a = t.ask;
   // words this person wrote that the server does not have yet
   const going = unsent(t.thread.id, p.me)
@@ -231,8 +231,10 @@ export function viewThread(t: Thread, open: Record<string, boolean>, draft: stri
   const long = !!d && !!d.start && d.start.length > 0;
   const line = d ? `<div class="gdl${long ? ' in' : ''}" role="status"><span>${DRAFT_LINE}${d.start && long ? ` ${E(startAllows(d.start))}` : ''}</span>${d.start ? startButton(d.id) : ''}</div>` : '';
   // waiting requests stand above the writing box, one at a time (../room/card.ts)
-  const waiting = t.messages.flatMap((m) => (m.k === 'ask' && !m.ask.answered ? [m.ask.id] : []));
-  const inline = t.messages.map((m, i) => (m.k === 'ask' && !m.ask.answered ? '' : message(m, shown, i, p, t.drafts ?? {}, t.absent, m === pick)));
+  // one that was put away waits for nobody: its quiet line stands in the chat where it was asked, not over it
+  const stands = (m: Thread['messages'][number]): boolean => m.k === 'ask' && !m.ask.answered && !away?.has(m.ask.id);
+  const waiting = t.messages.flatMap((m) => (m.k === 'ask' && stands(m) ? [m.ask.id] : []));
+  const inline = t.messages.map((m, i) => (stands(m) ? '' : message(m, shown, i, p, t.drafts ?? {}, t.absent, m === pick)));
   const group = waiting.length ? `<div data-askgroup>${waiting.map((id) => `<div data-askcard="${E(id)}"></div>`).join('')}</div>` : '';
   return `<div class="sc"><div class="edge"></div><div class="at pg thr"><div class="chat${short || (d && !long) ? ' has-dr' : ''}">${talk(inline, t.messages, going)}${t.messages.length || going || a ? '' : untouched(t, p, !!d)}${long ? line : ''}<div data-asklinks></div></div></div>${top(t.of && !t.of.back ? nameOf(t.of.agent, p) : t.thread.n || (to ? nameOf(to, p) : 'Chat'), t.of ? '' : t.project.n, `<button class="rbtn vg vg-btn" data-a="copyctx" aria-label="Copy context" title="Copy context">${COPY_ICON}</button><button class="rbtn vg vg-btn" data-a="chatmenu" aria-label="Chat options" title="Chat options">${I.more}</button><button class="rbtn vg vg-btn" data-a="huddle" data-id="${E(t.thread.id)}" aria-label="Huddle" title="Huddle">${I.huddle}</button>`, !t.of ? { renames } : t.of.back ? { up: { thread: `c:${t.of.back}`, n: nameOf(t.of.agent, p) } } : { threads: t.of.agent })}${group ? '' : pinned}<div class="cm-dock">${group}${short ? `<button class="sh-name" data-a="shorter">Rename to ${E(short.to)}</button>` : ''}${line && !long ? line : ''}${composer(box, draft)}</div></div>`;
 }

@@ -1,6 +1,6 @@
 # files.read
 
-Read the content of a file or one of its versions as text, base64 or a short-lived download address; as text, a PDF, Word, Excel or PowerPoint file comes back as its extracted text
+Read a file or one of its versions as text, base64 or a short-lived download address; PDF and Office files read as text. find searches it
 
 | | |
 |---|---|
@@ -30,6 +30,7 @@ type In = {
   as?: "text" | "base64" | "url";
   offset?: number;
   length?: number;
+  find?: string;
 };
 ```
 
@@ -65,6 +66,7 @@ type Out = {
   "input": {
     "as": "text",
     "fileId": "fil_a1b2c3",
+    "find": "example",
     "length": 1,
     "offset": 1,
     "versionId": "ver_a1b2c3"

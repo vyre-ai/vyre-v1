@@ -4,7 +4,7 @@ Lane L4. Kind module. Version 0.1.0.
 
 Requires: mounts.
 
-## Capabilities (79)
+## Capabilities (80)
 
 - [changesets.approve](../capabilities/changesets.approve.md): Approve and commit a changeset: 3-way merge on the recorded base, conflicts go to the reviewer; optionally push
 - [changesets.comments.add](../capabilities/changesets.comments.add.md): Add an inline comment to a changeset with @ people and agents (an @ agent answers in the thread)
@@ -54,7 +54,7 @@ Requires: mounts.
 - [files.move](../capabilities/files.move.md): Move a file to another folder (grants of the new folder apply, nothing is copied)
 - [files.name_version](../capabilities/files.name_version.md): Name a version or give its reason
 - [files.purge](../capabilities/files.purge.md): Delete a file from Trash for good
-- [files.read](../capabilities/files.read.md): Read the content of a file or one of its versions as text, base64 or a short-lived download address; as text, a PDF, Word, Excel or PowerPoint file comes back as its extracted text
+- [files.read](../capabilities/files.read.md): Read a file or one of its versions as text, base64 or a short-lived download address; PDF and Office files read as text. find searches it
 - [files.recent](../capabilities/files.recent.md): Recently opened or changed files
 - [files.redact.detect](../capabilities/files.redact.detect.md): Find things to redact: names from Records, SSNs, dates of birth, account and case numbers, phones, emails and addresses, by pattern checks on the server (no AI reads the file)
 - [files.redact.later](../capabilities/files.redact.later.md): Not now: put an agent's request to read aside
@@ -72,6 +72,7 @@ Requires: mounts.
 - [files.trash.empty](../capabilities/files.trash.empty.md): Delete everything in Trash that the caller may delete
 - [files.trash.list](../capabilities/files.trash.list.md): Files and folders in Trash (30 days)
 - [files.tree](../capabilities/files.tree.md): The roots of the file tree: Agents, Projects, People, Channels, shared knowledge, Agent template, Deployments, GitHub, plus Recent, Shared with me, Trash and Knowledge
+- [files.upload_drop](../capabilities/files.upload_drop.md): Delete bytes the caller uploaded and has not filed: the person took the file away before sending it
 - [files.upload_url](../capabilities/files.upload_url.md): Get a one-time address to upload bytes; the result is a blobId for files.create or files.write
 - [files.versions](../capabilities/files.versions.md): List versions of a file with who and why
 - [files.versions_purge](../capabilities/files.versions_purge.md): Remove file versions older than a time except the newest of each file and any named version; files listed in skipFileIds (held ones) are left whole (retention)

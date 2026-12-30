@@ -4,7 +4,7 @@ import { cardRows } from "../../../../../../lib/hold-rows.ts";
 import { goalTermLines } from "../../../../../../lib/goal-terms.ts";
 import { readable } from "../../../../../../lib/hold-fold.ts";
 import { forumPostRows } from "../../../../../../lib/forum-post-rows.ts";
-import { KEY_CAP, keyCommandRows } from "../../../../../../lib/key-command.ts";
+import { COMMAND_CAP, KEY_CAP, keyCommandRows } from "../../../../../../lib/key-command.ts";
 import { appName, hubById } from "../../../../../../lib/mcp-hubs.ts";
 import type { Outward } from "../../../../../../lib/outward.ts";
 import { WANTS, capPhrase, verbPhrase, wantsFromInput } from "../../../../../../lib/hold-words.ts";
@@ -138,7 +138,7 @@ export function excerptLines(input: Obj, cap?: string): Array<{ label: string; t
   if (cap === "engine.mcp.call" && outsideTool(input)) return outsideLines(input);
   if (cap === "install.apply" && text(obj(input["card"])["name"])) return installLines(input);
   if (cap === "goals.confirm" || cap === "goals.resume") return goalTermLines(input["shown"]);
-  if (cap === KEY_CAP) return keyCommandRows(input);
+  if (cap === KEY_CAP || cap === COMMAND_CAP) return keyCommandRows(input);
   if (cap === "forum.post") return forumPostRows(input);
   const out: Array<{ label: string; text: string; whole?: boolean }> = [];
   const content = obj(input["content"]);

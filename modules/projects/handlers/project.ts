@@ -227,7 +227,7 @@ async function groupIsThere(ctx: ProjectsCtx, id: string): Promise<boolean> {
   }
 }
 /** Which of these agents are in the Trash or erased. */
-async function agentsGone(ctx: ProjectsCtx, ids: string[]): Promise<Set<string>> {
+export async function agentsGone(ctx: ProjectsCtx, ids: string[]): Promise<Set<string>> {
   return new Set((await call<{ gone: string[] }>(ctx, "host.hook.call.agents.gone", { input: { ids } })).gone);
 }
 /** The projects where every one who leads is an agent or a group that is gone. One that nobody leads yet is still being made. */

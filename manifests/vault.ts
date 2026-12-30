@@ -539,7 +539,7 @@ export default defineManifest({
       out: { item: itemMeta },
       on: ["vault_item", "/itemId"],
       level: "manage",
-      emits: ["vault.item_moved", "item.moved"],
+      emits: ["vault.item_moved", "item.moved", "grant.revoked", "access.changed", "folder.shared"],
       audit: "sensitive",
       tool: "vault",
       offline: "online",

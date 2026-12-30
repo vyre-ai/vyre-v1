@@ -463,6 +463,7 @@ export async function delegate(ctx: TasksCtx, input: In): Promise<unknown> {
   t[slot] = passedTo;
   delete t.takenBy;
   delete t.takenAt;
+  delete t.snoozedUntil;
   const note = typeof input.note === "string" && input.note.trim() ? input.note.trim() : undefined;
   touchAndTell(ctx, ctx.db, "task.delegated", t, { from, to, passedTo }, clean({ type: "delegated", by: from, note }));
   await syncThread(ctx, t);

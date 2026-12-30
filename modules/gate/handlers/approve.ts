@@ -2,6 +2,7 @@
 // Approving goes through tasks.act, which mints a sealed approval token bound to this task, this hold, its decision id and payload hash, the approver and the device, valid 10 minutes.
 // gate.release opens that token with ctx.seal, checks every claim against the hold, then re-invokes the parked call as its original caller with the token (the host lets exactly this payload through).
 // Held -> sending is one guarded UPDATE, so two taps send once. A failed send goes back to held with its error: the person approved it and may try again.
+import { waitsWhileAway } from "./away.ts";
 import { moreReaders, taskReaders } from "./task-readers.ts";
 import { nameTaken } from "./name-taken.ts";
 import { actOf, cut, getHold, holdsWhere, raise, saveHold, sha, withAbout } from "../projections.ts";
@@ -526,6 +527,8 @@ export async function expire(ctx: GateCtx, input: In): Promise<unknown> {
   const now = ctx.now();
   if (h.expiresAt > now)
     raise(ctx, "validation.precondition_failed", "It is not due yet.", { reason: "not_due", expiresAt: h.expiresAt });
+
+  if (await waitsWhileAway(ctx, h)) return { outcome: "away" };
 
   // 'escalate': once, to the delegate or the role above; nobody to pass it to means the act is dropped, never sent
   if (h.rule.onTimeout === "escalate" && h.escalatedAt === undefined && ctx.call) {

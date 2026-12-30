@@ -47,3 +47,6 @@ export function allowsList(permissions: unknown): string[] {
   });
   return once.sort((a, b) => reach(a) - reach(b)).map(allowsWords);
 }
+
+/** Said beside the words above: a goal's yes to sending still stops at a place or a link its owner never saw (modules/gate/handlers/goal-send.ts). */
+export const stillAsks = (words: readonly string[]): string => (words.some((w) => /^(Send|Post) /.test(w)) ? "A new address or link still asks you first." : "");

@@ -175,7 +175,7 @@ export function mount(el: HTMLElement, ctx: SurfaceCtx): Surface {
   const hosted = createHosted(doc, () => ctx, () => sidePanel(room.state), drawFaces, (e) => press(e));
   const takeSide = (side: SurfaceCtx["side"]): void => {
     hosted.take(side ?? null);
-    room.state.hosted = side ? { shown: side.shown, tabs: side.tabs, ask: side.ask, toggle: side.toggle } : null;
+    room.state.hosted = side ? { shown: side.shown, tabs: side.tabs, fresh: !!side.fresh, ask: side.ask, toggle: side.toggle } : null;
     paint();
   };
   const paint = (): void => {

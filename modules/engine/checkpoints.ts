@@ -9,6 +9,7 @@
 // Cost (measured on a build box, modules/engine/tests/checkpoints.measure.ts): a folder of 100 small files, 64 ms; 20,000 files and 2 GB, about 470 ms after the first and 14 s the first time. So a turn
 // waits only until the folder has been read, and at most WAIT_MS: the rest is saved in the background, one at a time per folder. A folder read later than that is the folder as it was a moment into the turn.
 // Retention: at most KEEP_POINTS per folder and KEEP_MS old; a store over STORE_CAP or the Space's checkpoints over SPACE_CAP lose their oldest points; the disk is never filled by this (MIN_FREE).
+import { noteSave } from "./point-saving.ts";
 import fs from "node:fs";
 import path from "node:path";
 import { createLocalLauncher } from "../../agent/src/drivers/cli/launcher.ts";
@@ -765,6 +766,7 @@ export async function checkpointTurn(o: {
         return p;
       });
     const saved = work.catch(() => null); // once the turn goes on, a failed save is nobody's turn
+    noteSave(gitDir, saved);
     let timer: ReturnType<typeof setTimeout> | undefined;
     const waited = new Promise<void>((r) => {
       timer = setTimeout(() => {

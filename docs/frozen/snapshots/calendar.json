@@ -9,7 +9,7 @@
     "calendar.delete_event@1": "1330f9ca30527415a2941222ef0759d385af9e0d6ca0431688b97a57e171903f",
     "calendar.duplicate_event@1": "76ded8e2d1482bb2af57377059e6d74c842d043eb4eb9b6ace5213f8b27db9b0",
     "calendar.find_time@1": "1e6dc1931744d5b7d7edb5902732500f1fec72b506fa2d6b6f645afce556a880",
-    "calendar.get_event@1": "a5bcdaf878e1a33efd4805059ffc2ffbaf2d261e3e9379275dacb0f85c8f1217",
+    "calendar.get_event@1": "f384c71c32192345b21c32e3ec08b7919d8aa7fb6ed8b76f747b75a5890f70ec",
     "calendar.health@1": "15e2299bd40b3f0b10013b236be3399f21dee860684e260ca8039889d630b4e6",
     "calendar.ingest_event@1": "82129ea91df00d556175600230096fcfcbc8aa7e1b3f9dbcc88123214c3fe700",
     "calendar.link_record@1": "ba0265ea8312700a5457e98607648668c5d41e915364a8f8b50e82e07adb1e71",

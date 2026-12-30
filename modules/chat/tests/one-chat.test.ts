@@ -241,8 +241,8 @@ test("a job the agent split off the chat is one of its threads, another agent's 
   const hn = world();
   const mine = (await main(hn)).threadId as string;
   const older = chat(hn, { title: "Old question" });
-  const job = (title: string, parent: string, agent = INTAKE, people = [DANA]): void => {
-    const t = insertThread(hn.ctx, { kind: "helper", title, starter: DANA, parentThreadId: parent, listed: false });
+  const job = (title: string, parent: string, agent = INTAKE, people = [DANA], kind: "helper" | "thread" = "helper"): void => {
+    const t = insertThread(hn.ctx, { kind, title, starter: DANA, parentThreadId: parent, listed: false });
     for (const p of people) addMember(hn.ctx, t.id, p, p === DANA ? "owner" : "member");
     addAgent(hn.ctx, t.id, { agentId: agent, mode: "lead", addedBy: DANA });
   };
@@ -250,9 +250,12 @@ test("a job the agent split off the chat is one of its threads, another agent's 
   job("Another agent does this", mine, DRAFTER);
   job("Under an older chat", older);
   job("With Maya in it", mine, INTAKE, [DANA, MAYA]);
+  // a job asked for in the main chat gets a thread of its own (own-thread.ts)
+  job("Draft the offer letter", mine, INTAKE, [DANA], "thread");
+  job("A job under an older chat", older, INTAKE, [DANA], "thread");
   const out = await threads(hn);
-  assert.deepEqual(titles(out), ["Compare the flights", "Old question"]);
-  assert.equal(out.total, 2);
+  assert.deepEqual(titles(out), ["Compare the flights", "Draft the offer letter", "Old question"]);
+  assert.equal(out.total, 3);
   assert.deepEqual(contractErrors("threads.list_with_state", "out", out), []);
 });
 

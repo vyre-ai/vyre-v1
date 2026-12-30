@@ -21,6 +21,7 @@ import {
   toolProxyEnv,
 } from "../../sandbox/src/index.ts";
 import type { EgressEvent, EgressRule, EngineAccess, Roots, SandboxSpec } from "../../sandbox/src/index.ts";
+import { makeLinkFolder } from "../../sandbox/src/link-folder.ts";
 import type { SecretEdge } from "../../sandbox/src/egress-secrets.ts";
 import { toWslPath, wslExe } from "../../sandbox/src/wsl/wsl.ts";
 import type { AgentOptions, WslAgent } from "../../sandbox/src/wsl/wsl.ts";
@@ -220,7 +221,9 @@ export function sharedFolder(
 export function scratchFolder(dataDir: string, person: string, platform: NodeJS.Platform = process.platform): string {
   const dir = path.join(dataDir, layoutRoots(platform).scratch, segmentOf(dataDir, "person", person, platform));
   fs.mkdirSync(dir, { recursive: true });
-  return fs.realpathSync(dir);
+  const real = fs.realpathSync(dir);
+  makeLinkFolder(real);
+  return real;
 }
 
 /**

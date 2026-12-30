@@ -401,7 +401,7 @@ test("the plan says what the goal does without asking and what it asks first, an
 
 test("a draft says what Start allows before Start is pressed", async () => {
   const { text } = await planPage("draft", [{ act: "send", target: "mail.send", label: "Send email from the Lab template", granted: false }]);
-  assert.match(text, /Nothing runs yet\. No steps are written yet\. Start also allows this without asking: Send an email, to anyone, noted as .{1,6}Send email from the Lab template.{1,6}\. Start/);
+  assert.match(text, /Nothing runs yet\. No steps are written yet\. Start also allows this without asking: Send an email, to anyone, noted as .{1,6}Send email from the Lab template.{1,6}\. A new address or link still asks you first\. Start/);
   assert.doesNotMatch((await planPage("draft", [])).text, /Start also allows/);
   // the agent's words are not what is allowed
   const lie = (await planPage("draft", [{ act: "send", target: "*", label: "Read the calendar" }])).text;

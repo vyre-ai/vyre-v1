@@ -18,7 +18,7 @@ export const WRITES: ReadonlySet<string> = new Set([
 ]);
 /** These change no words in a file: they move, remove, mark as seen or set something. */
 export const NO_WORDS: ReadonlySet<string> = new Set([
-  "files.upload_url", "files.star", "files.move", "files.delete", "files.restore", "files.purge", "files.folder.purge", "files.trash.empty", "files.versions_purge", "files.restore_version", "files.name_version",
+  "files.upload_url", "files.upload_drop", "files.star", "files.move", "files.delete", "files.restore", "files.purge", "files.folder.purge", "files.trash.empty", "files.versions_purge", "files.restore_version", "files.name_version",
   "files.share", "files.revoke_external", "files.comments.resolve", "files.comments.delete", "files.marks.remove", "files.review", "files.agent_access.set", "files.redact.request", "files.redact.later",
   "files.folder.create", "files.folder.rename", "files.folder.move", "files.folder.delete", "files.folder.restore", "files.folder.settings",
   "documents.mark_template", "sheets.delete_row", "mounts.add", "mounts.update", "mounts.resolve", "mounts.open", "mounts.restore",

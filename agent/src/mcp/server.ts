@@ -4,6 +4,9 @@
 //   tools/call  one capability invoke, as the agent acting for the person; outside.ts narrows an outside agent first, then the same ToolSession the API drivers use refuses
 //               what was never offered, and the invoke pipeline intersects access, applies the Gate and writes the audit row
 // Nothing here decides access. A tool being listed grants nothing.
+import { asWritten, closedInput, commandStop } from "./command-hook.ts";
+import { COMMAND_CAP } from "../../../lib/key-command.ts";
+import { turnSeedOf } from "../tools/turn-start.ts";
 import { heldAct, isBuiltinAct } from "../tools/home-gate.ts";
 import { safeContent } from "../tools/model-error.ts";
 import { splitPictures } from "../tools/result-pictures.ts";
@@ -42,7 +45,7 @@ import { shortResult } from "../tools/short-result.ts";
 import { turnSaidOf } from "../tools/turn-start.ts";
 import { searchTools } from "../tools/access.ts";
 import { HostError } from "../../../host/src/routes/errors.ts";
-import { heldCardNamed, workCardOf } from "../tools/work-cards.ts";
+import { heldCard, heldCardNamed, workCardOf } from "../tools/work-cards.ts";
 import { agentAllows } from "../tools/access.ts";
 import { builtinRefused, builtinsOff } from "../tools/builtins.ts";
 import type { McpCaller, McpChange, McpHttpRequest, McpHttpResponse, McpServer, McpServerDeps } from "./types.ts";
@@ -720,6 +723,28 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
     return out.output;
   }
 
+  /** The engine's own command line: why this command does not run now, or null. One that waits for a yes has its card in the chat, like any held call. */
+  async function heldCommand(s: Session, tool: string | undefined, body: Record<string, unknown>): Promise<string | null> {
+    const threadId = s.ctx.thread.threadId;
+    const seed = {
+      space: s.caller.space,
+      principal: s.caller.principal,
+      actingFor: s.ctx.asker,
+      origin: "mcp",
+      trace: s.ctx.trace ?? { traceId: hex(16), spanId: hex(8) },
+      ...(threadId.startsWith("thr_") ? { thread: threadId } : {}),
+      ...(s.ctx.provider ? { provider: s.ctx.provider } : {}),
+      ...(s.ctx.runId ? { run: s.ctx.runId } : {}),
+      ...turnSeedOf(threadId, s.ctx.agentId),
+      ...(s.ctx.thread.mode !== undefined ? { chatMode: s.ctx.thread.mode } : {}),
+      askable: true,
+    } as const;
+    const stop = await commandStop(s.invoke, seed, tool, body["tool_input"], body["cwd"]);
+    if (stop?.held)
+      deps.onCall?.(s.caller, tool ?? "Bash", "held", { cap: COMMAND_CAP, threadId, taskId: stop.held.taskId, card: heldCard(COMMAND_CAP, stop.held.taskId, stop.held.input) });
+    return stop?.block ?? null;
+  }
+
   async function askThePerson(
     s: Session,
     t: ToolDef,
@@ -1062,7 +1087,7 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
         // the vyre-hook shim of a CLI engine: its own built-in tools and subagents (Vyre's own tools already pass through the tool session, so they are not asked twice)
         if (isNote) return null;
         if (!s || s.caller.kind !== "driver") return err(id, INVALID_REQUEST, "No session.");
-        const p = (req.params ?? {}) as { event?: unknown; payload?: Record<string, unknown> };
+        const p = (req.params ?? {}) as { event?: unknown; payload?: Record<string, unknown>; noInput?: unknown };
         const event = CLI_EVENT[String(p.event)];
         const body = p.payload ?? {};
         const tool = typeof body["tool_name"] === "string" ? (body["tool_name"] as string) : undefined;
@@ -1095,8 +1120,13 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
           if (builtinRefused(tool, off))
             return ok(id, { block: "You may not use this tool. Say so to the person if they need it.", notes: told });
         }
-        if (!event || !hooksHolder.port || (tool?.startsWith("mcp__vyre__") ?? false))
-          return ok(id, { block: null, notes: told });
+        const ours = tool?.startsWith("mcp__vyre__") ?? false;
+        // last, when nothing else stops the call: a person is only asked about a command that would run
+        const closed =
+          p.noInput !== true || event !== "tool.before" ? {} : ours ? { command: null } : closedInput(tool, body["tool_input"]);
+        if ("block" in closed) return ok(id, { block: closed.block, notes: told });
+        const stop = event === "tool.before" && !ours ? () => heldCommand(s, tool, body) : async () => null;
+        if (!event || !hooksHolder.port || ours) return ok(id, { block: await stop(), notes: told, ...closed });
         const v = await hooksHolder.port.fire({
           event,
           agentId: s.ctx.agentId,
@@ -1106,11 +1136,11 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
           engine: s.caller.provider ?? "cli",
           source: "cli",
           ...(tool ? { tool } : {}),
-          ...(body["tool_input"] !== undefined ? { input: body["tool_input"] } : {}),
+          ...(body["tool_input"] !== undefined ? { input: asWritten(body["tool_input"]) } : {}),
           ...(body["tool_response"] !== undefined ? { output: body["tool_response"] } : {}),
           ...(typeof body["prompt"] === "string" ? { prompt: body["prompt"] as string } : {}),
         });
-        return ok(id, { block: v.block ? v.block.reason : null, notes: [...told, ...v.notes] });
+        return ok(id, { block: v.block ? v.block.reason : await stop(), notes: [...told, ...v.notes], ...closed });
       }
       default:
         break;

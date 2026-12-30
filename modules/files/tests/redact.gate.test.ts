@@ -1255,3 +1255,21 @@ test("an agent that names a column by its hidden name is answered like one that 
   assert.equal((await ask("Name")).refuse, undefined);
   c.w.done();
 });
+
+test("a search inside a file with hidden parts looks only at what the agent may read", async () => {
+  // nobody has reviewed it yet: the search is refused like any read
+  const c = await claim();
+  const early = await gate(c.w, "files.read", { fileId: c.er, find: "4471882" }, await readRaw(c.w, c.er, { find: "4471882" }));
+  assert.equal(early.refuse?.code, "permission.needs_approval");
+  noSecret(early.refuse.message);
+  // reviewed, with a name and a birth date hidden
+  const r = await reviewedIntake();
+  assert.match((await readRaw(r.w, r.intake, { find: "Rivera" })).text, /Every place with/);
+  for (const find of ["Rivera", "03/14/1986"]) {
+    const got = await r.read(r.intake, { find });
+    assert.match(got.output?.text ?? JSON.stringify(got), /Nothing in this file holds/);
+  }
+  const born = await r.read(r.intake, { find: "born" });
+  assert.match(born.output?.text ?? "", /Every place with "born"/);
+  noSecret(born);
+});

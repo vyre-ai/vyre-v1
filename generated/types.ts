@@ -1942,6 +1942,48 @@ export type AgentsListOut = {
   next?: string;
   total?: number;
 };
+export type AgentsLookGetIn = Record<string, unknown>;
+export type AgentsLookGetOut = {
+  available: boolean;
+  on: boolean;
+  hidden?: boolean;
+  ideas: Array<{
+      ideaId: string;
+      text: string;
+      why: string;
+      url?: string;
+      mark?: string;
+    }>;
+};
+export type AgentsLookMarkIn = {
+  ideaId: string;
+  mark: "useful" | "knew" | "wrong" | "no";
+};
+export type AgentsLookMarkOut = {
+  marked: boolean;
+};
+export type AgentsLookMissedIn = {
+  text: string;
+  idempotencyKey: string;
+};
+export type AgentsLookMissedOut = {
+  saved: boolean;
+};
+export type AgentsLookRunIn = {
+  idempotencyKey: string;
+};
+export type AgentsLookRunOut = {
+  ran: boolean;
+  ideas: number;
+};
+export type AgentsLookSetIn = {
+  on: boolean;
+  zone?: string;
+  hide?: boolean;
+};
+export type AgentsLookSetOut = {
+  on: boolean;
+};
 export type AgentsMemoryKeyGetIn = {
   agentId: string;
 };
@@ -7881,6 +7923,7 @@ export type CalendarGetEventOut = {
     response: "needs_action" | "accepted" | "declined" | "tentative";
   };
   repeats?: "day" | "weekday" | "week" | "two_weeks" | "month" | "other";
+  own?: boolean;
 };
 export type CalendarHealthIn = Record<string, unknown>;
 export type CalendarHealthOut = {
@@ -18531,6 +18574,7 @@ export type FilesReadIn = {
   as?: "text" | "base64" | "url";
   offset?: number;
   length?: number;
+  find?: string;
 };
 export type FilesReadOut = {
   text?: string;
@@ -18915,6 +18959,12 @@ export type FilesTreeOut = {
         id?: string;
       };
     }>;
+};
+export type FilesUploadDropIn = {
+  blobId: string;
+};
+export type FilesUploadDropOut = {
+  ok: boolean;
 };
 export type FilesUploadUrlIn = {
   size: number;
@@ -20454,7 +20504,7 @@ export type GateExpireIn = {
   holdId: string;
 };
 export type GateExpireOut = {
-  outcome: "dropped" | "escalated";
+  outcome: "dropped" | "escalated" | "away";
   escalatedTo?: string;
 };
 export type GateGrantsAskIn = {
@@ -20566,6 +20616,8 @@ export type GateGrantsTakeIn = {
     scope?: string;
     plain?: boolean;
     sender?: string;
+    from?: string;
+    opens?: Array<string>;
   };
   outside?: {
     threads: Array<string>;
@@ -52405,6 +52457,20 @@ export type TerminalCloseIn = {
 export type TerminalCloseOut = {
   closed: boolean;
 };
+export type TerminalCommandAllowIn = {
+  command: string;
+  folder?: string;
+};
+export type TerminalCommandAllowOut = {
+  next: string;
+};
+export type TerminalCommandCheckIn = {
+  command: string;
+  folder?: string;
+};
+export type TerminalCommandCheckOut = {
+  ok: boolean;
+};
 export type TerminalGetIn = {
   terminalId: string;
 };
@@ -57370,6 +57436,11 @@ export interface CapMap {
   "agents.limits.get": { in: AgentsLimitsGetIn; out: AgentsLimitsGetOut };
   "agents.line": { in: AgentsLineIn; out: AgentsLineOut };
   "agents.list": { in: AgentsListIn; out: AgentsListOut };
+  "agents.look.get": { in: AgentsLookGetIn; out: AgentsLookGetOut };
+  "agents.look.mark": { in: AgentsLookMarkIn; out: AgentsLookMarkOut };
+  "agents.look.missed": { in: AgentsLookMissedIn; out: AgentsLookMissedOut };
+  "agents.look.run": { in: AgentsLookRunIn; out: AgentsLookRunOut };
+  "agents.look.set": { in: AgentsLookSetIn; out: AgentsLookSetOut };
   "agents.memory_key.get": { in: AgentsMemoryKeyGetIn; out: AgentsMemoryKeyGetOut };
   "agents.next": { in: AgentsNextIn; out: AgentsNextOut };
   "agents.outside.connect": { in: AgentsOutsideConnectIn; out: AgentsOutsideConnectOut };
@@ -58111,6 +58182,7 @@ export interface CapMap {
   "files.trash.empty": { in: FilesTrashEmptyIn; out: FilesTrashEmptyOut };
   "files.trash.list": { in: FilesTrashListIn; out: FilesTrashListOut };
   "files.tree": { in: FilesTreeIn; out: FilesTreeOut };
+  "files.upload_drop": { in: FilesUploadDropIn; out: FilesUploadDropOut };
   "files.upload_url": { in: FilesUploadUrlIn; out: FilesUploadUrlOut };
   "files.versions": { in: FilesVersionsIn; out: FilesVersionsOut };
   "files.versions_purge": { in: FilesVersionsPurgeIn; out: FilesVersionsPurgeOut };
@@ -59643,6 +59715,8 @@ export interface CapMap {
   "terminal.attach": { in: TerminalAttachIn; out: TerminalAttachOut };
   "terminal.capture": { in: TerminalCaptureIn; out: TerminalCaptureOut };
   "terminal.close": { in: TerminalCloseIn; out: TerminalCloseOut };
+  "terminal.command.allow": { in: TerminalCommandAllowIn; out: TerminalCommandAllowOut };
+  "terminal.command.check": { in: TerminalCommandCheckIn; out: TerminalCommandCheckOut };
   "terminal.get": { in: TerminalGetIn; out: TerminalGetOut };
   "terminal.give_back": { in: TerminalGiveBackIn; out: TerminalGiveBackOut };
   "terminal.health": { in: TerminalHealthIn; out: TerminalHealthOut };

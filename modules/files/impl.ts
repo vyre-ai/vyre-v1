@@ -103,8 +103,8 @@ export const hostCalls = {
     ).map((x) => x.id),
   }),
   /** The bytes for an upload slot from files.upload_url (the blob route's PUT): sealed into the blob store like any upload. */
-  "files.put_upload": (ctx: unknown, i: { blobId: string; token: string; base64: string }) =>
-    putUploadedBytes(ctx as never, i.blobId, i.token, Buffer.from(i.base64, "base64")),
+  "files.put_upload": (ctx: unknown, i: { blobId: string; token: string; base64: string; part?: number; person?: string }) =>
+    putUploadedBytes(ctx as never, i.blobId, i.token, Buffer.from(i.base64, "base64"), i.part, i.person),
   "files.owned_by": (ctx: HostCallCtx, i: { person: string }) => ({
     files: ownedKept(
       [

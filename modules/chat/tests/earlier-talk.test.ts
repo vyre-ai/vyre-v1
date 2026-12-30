@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { handlers } from "../impl.ts";
 import { insertMessage } from "../projections.ts";
 import { DANA, INTAKE, contractErrors, harness } from "../fixtures/harness.ts";
+import { startFresh } from "../handlers/fresh-context.ts";
 import { markRenamed } from "../handlers/title-state.ts";
 import type { Harness, Loose } from "../fixtures/harness.ts";
 
@@ -21,9 +22,12 @@ function world() {
     },
   });
   let n = 0;
-  /** One whole talk from Home: the words, the answer, and the name the chat got from it. */
+  let main: string | undefined;
+  /** One whole talk, started clean and said from Home: the words, the answer, and the name the chat got from it. */
   const talk = async (body: string, title?: string): Promise<{ threadId: string; messageId: string }> => {
+    if (main) startFresh(hn.ctx, main, DANA, "Mira");
     const sent = await h["chat.to_assistant"]!(hn.person(DANA), { body, idempotencyKey: `k${++n}` });
+    main = sent.threadId as string;
     insertMessage(hn.ctx, sent.threadId, { author: INTAKE, kind: "agent", body: "done" });
     if (title) hn.ctx.db.run("UPDATE chat_thread SET title = ? WHERE id = ?", title, sent.threadId);
     return { threadId: sent.threadId, messageId: sent.message.messageId };

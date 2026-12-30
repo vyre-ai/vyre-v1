@@ -1,5 +1,5 @@
-// Where a talk starts in a person's main chat with their Assistant (#adk4agpw). Words said from Home begin something new: a line goes in above them, the older talk stays readable, and the agent starts clean
-// below the line. The line is an ordinary system message; the engine asks `chat.talk` for the messages a talk goes from and to, and never reads the line itself.
+// Where a talk starts in a person's main chat with their Assistant (#adk4agpw). The chat is one continuing talk; only when the person asks for a clean start does a line go in: the older talk stays readable,
+// and the agent starts clean below it. The line is an ordinary system message; the engine asks `chat.talk` for the messages a talk goes from and to, and never reads the line itself.
 import { firstRequest, titleFromRequest } from "../../../lib/chat-name.ts";
 import { isHostOwnService } from "../../../lib/trust.ts";
 import { ensure, insertMessage, lastMessages, messageBy, raise, threadBy } from "../projections.ts";
@@ -15,21 +15,6 @@ export const isLine = (body: string): boolean => body === LINE || body.startsWit
 const BY_PERSON = `kind = 'text' AND author LIKE 'usr_%'`;
 /** Words this soon after words nobody answered yet are one thought in two messages. */
 const SAME_BREATH_MS = 60_000;
-
-/** Whether the agent works on the talk now, or is about to. When that cannot be read the words stay in the talk: a clean start in the middle of work would lose what the work is about. */
-export async function atWork(ctx: ChatCtx, threadId: string): Promise<boolean> {
-  try {
-    const { turns } = (await ctx.call!("engine.turns.list", { threadId, state: ["queued", "running"], limit: 1 })) as {
-      turns: unknown[];
-    };
-    return turns.length > 0;
-  } catch (e) {
-    ctx.log.warn("the turns of this chat could not be read, so the message stays in the talk above it", {
-      error: e instanceof Error ? e.message : String(e),
-    });
-    return true;
-  }
-}
 
 /** A name for the talk of now from its own first request, for a talk that has none: it was not made yet, or its words are gone. Null when it holds no request. */
 function nameFromWords(ctx: ChatCtx, threadId: string): string | null {
@@ -65,7 +50,10 @@ export function followWords(ctx: ChatCtx, m: { id: string; thread: string; body:
   ctx.emit("message.edited", m.thread, { messageId: line.id, threadId: m.thread });
 }
 
-/** Puts the line under what was said, when there is something to leave behind. Call inside together(), after atWork() said no. */
+/** Words that ask for a clean start: the whole message, or its opening before a stop, so "new topic ideas for the blog" is only words. */
+export const asksFresh = (body: string): boolean => /^\s*(start fresh|new topic)\s*($|[.!:,;\n])/i.test(body);
+
+/** Puts the line under what was said, when there is something to leave behind. Only for a clean start the person asked for. Call inside together(). */
 export function startFresh(ctx: ChatCtx, threadId: string, person: string, agentName: string): void {
   const said = lastMessages(ctx.db, threadId, 50)
     .reverse()

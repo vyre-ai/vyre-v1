@@ -38,7 +38,7 @@ test("who may not start it sees no button, and a goal that runs says nothing", (
 });
 
 const MAY = ["Send anything to anyone, noted as \"Weekly <letter>\""];
-const SAYS = /Start also allows this without asking: Send anything to anyone, noted as &quot;Weekly &lt;letter&gt;&quot;\./g;
+const SAYS = /Start also allows this without asking: Send anything to anyone, noted as &quot;Weekly &lt;letter&gt;&quot;\. A new address or link still asks you first\./g;
 
 test("beside every Start on a phone stands what it allows, once, and it is only text", () => {
   for (const messages of [wrote, []]) {

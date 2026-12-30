@@ -26,6 +26,7 @@ import { editorView } from "./mail-edit.ts";
 import type { Edit } from "./mail-edit.ts";
 import { talkKeyView } from "./talk-key.ts";
 import type { InvitedLinks } from "./invited.ts";
+import { holdOf } from "./away.ts";
 import { againLine, connectView } from "./connect.ts";
 import { needView } from "./needs.ts";
 import { absentView } from "./absent.ts";
@@ -35,7 +36,7 @@ import type { CameOver } from "./came-over.ts";
 import { kidsView, sideView, unaskedView, unledView } from "./side.ts";
 import { goalButtons } from "./start.ts";
 import { composerView } from "./composer.ts";
-import { sideOpen, sidePanel, sideRing, underChat } from "./work-side.ts";
+import { sideNew, sideOpen, sidePanel, sideRing, underChat } from "./work-side.ts";
 import { offerView } from "./offer.ts";
 import type { Instrument } from "./instruments.ts";
 import { SHUT } from "../provider/shut.ts";
@@ -64,6 +65,8 @@ import { liveLine } from "./signin.ts";
 import { workedHead, workedView, writingDots } from "./work.ts";
 
 export interface RoomState {
+  /** offers to watch beside that were put away here, by message id */
+  offersAway?: Map<string, string>;
   /** A full account's card above the box, and the waits the person chose to sit out (account-full.ts). */
   acct?: import("./account-full.ts").Full;
   kept?: string[];
@@ -109,7 +112,7 @@ export interface RoomState {
   /** another window of the app stands beside this chat */
   crowded?: boolean;
   /** The host's place beside the chat, when it has one. */
-  hosted?: { shown: boolean; tabs: number; ask(open: boolean): void; toggle(): void } | null;
+  hosted?: { shown: boolean; tabs: number; fresh?: boolean; ask(open: boolean): void; toggle(): void } | null;
   /** by chat, the thing shown large at the side; and the offers that were taken */
   shown?: Map<string, { id: string; title: string }>;
   taken?: Set<string>;
@@ -288,6 +291,16 @@ export const faceStack = (s: RoomState, ids: string[], size: number): VNode =>
 /* ---------------- the head ---------------- */
 const onMain = (s: RoomState): boolean => !!s.head && s.threads.some((t) => t.main && t.id === s.head?.thread.id);
 
+/** What the head's buttons do, as lines of Chat options: a narrow chat has no room for the buttons (shell.css shows one or the other). */
+const narrowRows = (s: RoomState): VNode[] => {
+  const line = (act: string, label: string): VNode => h("button", { cls: "opt rm-narrow", act, attrs: { type: "button" } }, label);
+  return [
+    s.head && !s.head.solo ? line("menu", "Threads") : null,
+    s.head ? line("copyctx", "Copy context") : null,
+    s.pause?.may && s.pause.live ? line("pause", "Pause") : null,
+  ].filter((x): x is VNode => x !== null);
+};
+
 export function headView(s: RoomState): VNode {
   const hd = s.head;
   if (!hd) return h("header", { cls: "rm-head" });
@@ -311,7 +324,7 @@ export function headView(s: RoomState): VNode {
     fit.state && hd.state ? h("span", { cls: "rm-state" }, hd.state) : null,
     fit.number && hd.number ? h("span", { cls: "rm-num" }, hd.number) : null,
     ),
-    h("div", { cls: "rm-right" }, s.view && !s.gone ? iconButton("cmopen", "Chat options", "more", { attrs: { "aria-expanded": String(!!s.chat) } }) : null, chatPanel(s.chat), s.pause?.may && s.pause.live ? h("button", { cls: "rm-hud", act: "pause", attrs: { type: "button", title: "Nothing new starts until it carries on" } }, "Pause") : null, s.head ? iconButton("copyctx", "Copy context", "copy", { cls: "rm-copy" }) : null, s.view && (s.hosted || !s.crowded) ? sideRing(s, iconButton("work-side", "Work in this chat", "side", { attrs: { "aria-pressed": String(sideOpen(s)) } })) : null, s.view ? h("button", { cls: "rm-hud", act: "huddle", attrs: { type: "button", "aria-label": "Huddle", title: "Huddle" } }, huddleSign()) : null),
+    h("div", { cls: "rm-right" }, s.view && !s.gone ? iconButton("cmopen", "Chat options", "more", { attrs: { "aria-expanded": String(!!s.chat) } }) : null, chatPanel(s.chat, narrowRows(s)), s.pause?.may && s.pause.live ? h("button", { cls: "rm-hud", act: "pause", attrs: { type: "button", title: "Nothing new starts until it carries on" } }, "Pause") : null, s.head ? iconButton("copyctx", "Copy context", "copy", { cls: "rm-copy" }) : null, s.view && (s.hosted || !s.crowded) ? sideNew(s, sideRing(s, iconButton("work-side", s.hosted?.fresh ? "Work in this chat, something new" : "Work in this chat", "side", { attrs: { "aria-pressed": String(sideOpen(s)) } }))) : null, s.view ? h("button", { cls: "rm-hud", act: "huddle", attrs: { type: "button", "aria-label": "Huddle", title: "Huddle" } }, huddleSign()) : null),
     s.menu.open ? menuView(s) : null,
   );
 }
@@ -460,7 +473,7 @@ export function msgView(s: RoomState, m: Message, lastMineId: string | null, cho
       return h("div", { cls: "failc", attrs: { role: "alert" } }, h("span", { cls: "ft" }, m.text, m.why ? h("span", { cls: "fw" }, " " + m.why) : null), m.go ? h("button", { cls: "undo", act: "ai", data: { at: m.go.at, go: m.go.key }, attrs: { type: "button" } }, m.go.label) : m.ai ? h("button", { cls: "undo", act: "ai", attrs: { type: "button" } }, "AI accounts") : null, ...(m.ways ?? []).map((w) => h("button", { cls: "undo", act: "way", data: { key: w.key, turn: w.turn, ...(w.steps ? { steps: w.steps } : {}) }, attrs: { type: "button" } }, w.label)), m.turn ? h("button", { cls: "undo", act: "retry", data: { turn: m.turn }, attrs: { type: "button" } }, "Try again") : null, m.fix === s.me ? h("button", { cls: "undo", act: "license", attrs: { type: "button" } }, "Enter the code") : null, m.ask && m.ask !== s.me ? h("button", { cls: "undo", act: "askowner", data: { person: m.ask }, attrs: { type: "button" } }, "Ask " + ((m.askName ?? "").split(" ")[0] || "the owner")) : null);
     case "line":
       if (m.live) return liveLine(s, m);
-      if (m.again) return againLine(m.id, m.text);
+      if (m.again) return againLine(m.id, m.text, m.again);
       if (m.wait) return waitLine(s, m.id, m.text, m.wait);
       if (m.post) return h("div", { cls: "ref quiet" }, h("em", null, nameOf(s, m.post.by) + " " + m.text + (m.post.back ? ". Taken back." : "")), h("button", { cls: "undo", act: "post-take", data: { id: m.post.id, on: m.post.back ? "" : "1" }, attrs: { type: "button" } }, m.post.back ? "Put back" : "Take back"));
       if (m.offer && m.open) return offerView(s, { ...m, offer: m.offer, open: m.open }, sideOpen(s));
@@ -499,7 +512,7 @@ export function listView(s: RoomState): VNode {
   const out: VNode[] = [];
   let cut = -1; // where the latest fresh start stands
   let from = 0; // where the talk that is being listed starts
-  for (const e of layout({ ...v, messages: settled(withOlder(s.back, v.messages), (t) => s.holds[t]?.result, (t) => s.holds[t]?.again === true) })) {
+  for (const e of layout({ ...v, messages: settled(withOlder(s.back, v.messages), (t) => s.holds[t]?.result, (t) => s.holds[t]?.again) })) {
     if (e.kind === "day") out.push(h("div", { cls: "day", data: { key: e.key } }, e.label));
     else if (e.kind === "since") out.push(h("div", { cls: "since", data: { key: e.key } }, h("span", null, "Since you were here")));
     else {
@@ -593,6 +606,7 @@ export function askView(s: CardState, a0: Extract<Message, { k: "ask" }>): VNode
   return h(
     "div",
     { cls: "askc", data: { ask: a.id } },
+    s.holds[holdOf(a) ?? ""]?.mine ? iconButton("qaway", "Put away", "close", { cls: "qaway", data: { id: a.id } }) : null,
     askBy(s, a.by),
     h(
       "div",

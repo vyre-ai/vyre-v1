@@ -1,4 +1,5 @@
 // Adding files on the Files screen: the button, files dragged in from the computer, what is said while and after, and Undo. The screen says where they would go and reads itself again.
+import { pauseOn } from "../upload-early.ts";
 import type { SurfaceCtx } from "../surface.ts";
 import { addFiles, said } from "./add.ts";
 import type { Added } from "./add.ts";
@@ -37,7 +38,7 @@ export function createAdding(o: {
     if (busy) return o.note.say("Still adding the last ones. Add these again when that is done.");
     busy = true;
     o.note.say(files.length === 1 ? `Adding ${files[0]!.name}.` : `Adding ${files.length} files.`);
-    const r = await addFiles(o.ctx().data, o.ctx().putBlob, to.id, files);
+    const r = await addFiles(o.ctx().data, o.ctx().putBlob, to.id, files, pauseOn(o.ctx()));
     busy = false;
     const made = r.added.filter((f) => f.fileId);
     o.note.say(said(r, to.name), made.length ? () => takeBack(made) : undefined);

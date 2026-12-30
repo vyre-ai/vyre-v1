@@ -150,6 +150,13 @@ export function stubs(ctx: CallCtx) {
       },
       line: call("agents.line"),
       list: call("agents.list"),
+      look: {
+        get: call("agents.look.get"),
+        mark: call("agents.look.mark"),
+        missed: call("agents.look.missed"),
+        run: call("agents.look.run"),
+        set: call("agents.look.set"),
+      },
       memory_key: {
         get: call("agents.memory_key.get"),
       },
@@ -1193,6 +1200,7 @@ export function stubs(ctx: CallCtx) {
         list: call("files.trash.list"),
       },
       tree: call("files.tree"),
+      upload_drop: call("files.upload_drop"),
       upload_url: call("files.upload_url"),
       versions: call("files.versions"),
       versions_purge: call("files.versions_purge"),
@@ -3283,6 +3291,10 @@ export function stubs(ctx: CallCtx) {
       attach: call("terminal.attach"),
       capture: call("terminal.capture"),
       close: call("terminal.close"),
+      command: {
+        allow: call("terminal.command.allow"),
+        check: call("terminal.command.check"),
+      },
       get: call("terminal.get"),
       give_back: call("terminal.give_back"),
       health: call("terminal.health"),

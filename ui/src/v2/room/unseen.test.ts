@@ -101,14 +101,16 @@ async function tools(over: { mine?: boolean; readable?: boolean; assigned?: stri
   return { room, calls, change, can, quietly: (to: string) => void (state = to) };
 }
 
+const turnOn = (card: VNode): VNode => findAll(card, (v) => v.tag === "button" && textOf(v) === "Turn on")[0]!;
+
 test("tools an agent has off are turned on from the chat, and the card goes", async () => {
   const { room, calls } = await tools();
   const card = q(room, "askc")[0] as VNode;
   assert.match(textOf(card), /Turn on Mira's tools\?.*Mira could not send mail\./s);
   assert.doesNotMatch(textOf(card), /Pressing Done/);
   const buttons = findAll(card, (v) => v.tag === "button" && v.attrs?.["hidden"] === undefined);
-  assert.deepEqual(buttons.map(textOf), ["Turn on"]);
-  await room.act("answer", buttons[0]!.data as Record<string, string>);
+  assert.deepEqual(buttons.map(textOf), ["", "Turn on"], "the cross that puts it away, and the one answer");
+  await room.act("answer", turnOn(card).data as Record<string, string>);
   await settle();
   assert.deepEqual(calls.find((c) => c.cap === "tasks.transition")?.input, { taskId: "tk_on", to: "done" });
   assert.equal(calls.some((c) => c.cap === "tasks.act"), false);
@@ -131,7 +133,7 @@ test("the tools question closes when it is answered on another screen, and is no
 test("tools are never turned on before the person could read which agent and why", async () => {
   const { room, calls, can } = await tools({ readable: false });
   const press = async (): Promise<void> => {
-    const yes = findAll(q(room, "askc")[0] as VNode, (v) => v.tag === "button")[0]!;
+    const yes = turnOn(q(room, "askc")[0] as VNode);
     await room.act("answer", yes.data as Record<string, string>);
     await settle();
   };
@@ -180,7 +182,7 @@ test("every agent a yes turns on is on the card, whatever its name is", async ()
 
 test("a press that comes after an answer given elsewhere shows that answer and no refusal", async () => {
   const { room, quietly } = await tools();
-  const yes = findAll(q(room, "askc")[0] as VNode, (v) => v.tag === "button")[0]!;
+  const yes = turnOn(q(room, "askc")[0] as VNode);
   quietly("canceled");
   await room.act("answer", yes.data as Record<string, string>);
   await settle();

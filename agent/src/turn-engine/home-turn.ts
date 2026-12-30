@@ -7,6 +7,9 @@ import type { QueueItem, StoredMessage } from "./types.ts";
 
 export const HOME = "home";
 export const HOME_OPENING = "home.opening";
+/** The main chat remembers, so words from Home must not be taken for the next step of the older talk. */
+export const HOME_NOTE =
+  "The person typed this on Home, not in this chat, so it may be a new subject. Answer what it says. Bring up older talk or work only when this message is about it.";
 /** Why the turn on Home ended when its job got a thread: it is nobody's Stop, and the chat says nothing of it. */
 export const OWN_THREAD = "own_thread";
 

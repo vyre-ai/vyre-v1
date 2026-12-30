@@ -137,6 +137,12 @@ export const sample: SampleSet = {
   "shell.file_work": { state: "working" },
   "shell.checklist": { visible: true, items: [{ key: "enter_license", title: "Enter your license code", done: true }, { key: "connect_ai_account", title: "Connect an AI account", done: false }, { key: "photo_and_title", title: "Add your photo and title", done: true }, { key: "connect_mailbox_and_calendar", title: "Connect your mailbox and calendar", done: false }, { key: "meet_assistant", title: "Meet your Assistant", done: false }, { key: "open_first_project", title: "Open your first project", done: false }, { key: "import", title: "Import what you already have", done: false }, { key: "invite_someone", title: "Invite someone", done: false }] },
   "shell.checklist.dismiss": null,
+  "shell.look": { available: true, on: true, ideas: [
+    { ideaId: "idea_1", text: "Your Lisbon trip starts on 9 January. The airport metro line is closed that week for works.", why: "A task due 9 January says: fly to Lisbon.", url: "https://example.org/metro-works" },
+    { ideaId: "idea_2", text: "The quarterly tax filing is due on 15 January and no task for it exists yet.", why: "Your calendar has 'Tax filing due' on 15 January." },
+    { ideaId: "idea_3", text: "Sam's contract review and the board call are on the same afternoon.", why: "Two events on 6 January overlap.", mark: "useful" },
+  ] },
+  "shell.look.set": null, "shell.look.mark": null, "shell.look.missed": null, "shell.look.run": null,
   "shell.project.start": { projectId: "prj_new", recordId: "rec_new" },
   "shell.catchup.seen": null,
   "shell.space.switch": (i, h) => {

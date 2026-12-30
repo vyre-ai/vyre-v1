@@ -640,11 +640,8 @@ export const claudeCode: CliAdapter = {
   models: MODELS,
   systemFlag: true,
   // Claude Code would publish a page to claude.ai, outside the team: artifact_publish is the one way here
-  // In a person's folder no setting source is loaded (see command), which also drops the CLAUDE.md of added folders unless this asks for them. CHECKED with the real 2.1.358.
-  env: (foreign) => ({
-    CLAUDE_CODE_DISABLE_ARTIFACT: "1",
-    ...(foreign ? { CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD: "1" } : {}),
-  }),
+  // No setting source is loaded (see command), which also drops the CLAUDE.md of added folders unless this asks for them. CHECKED with the real 2.1.358.
+  env: () => ({ CLAUDE_CODE_DISABLE_ARTIFACT: "1", CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD: "1" }),
   command(o: CommandOptions) {
     if (o.lean === true) return claudeLean(o);
     const tools = o.noTools !== true;
@@ -652,7 +649,7 @@ export const claudeCode: CliAdapter = {
     const folderTools = o.mode === "ask" || o.mode === "plan" ? READ_ONLY_FOLDER_TOOLS : WORK_FOLDER_TOOLS;
     // WebSearch runs on the vendor's side. WebFetch goes out through the sandbox's wall, which applies the Space's internet setting (owner ruling 3 Nov: anything public by default); under
     // "Only the AI providers" the wall refuses the page and the tool says so.
-    // Skill opens one of the skills Vyre wrote into the work folder (.claude/skills) or a plugin brought: it only reads instructions, so every mode allows it; what the skill then does goes through the other tools
+    // Skill opens one of the skills Vyre wrote for this chat or a plugin brought: it only reads instructions, so every mode allows it; what the skill then does goes through the other tools
     const allowed = tools
       ? [
           "mcp__vyre__*",
@@ -675,8 +672,10 @@ export const claudeCode: CliAdapter = {
       "--replay-user-messages",
       ...(tools ? ["--mcp-config", mcpConfigJson(o.mcpUrl, o.mcpStdio, o.plugins)] : []),
       "--strict-mcp-config",
-      // A person's folder can carry .claude/settings.json that sends the sign-in to another server or runs a command, and `-p` obeys it without asking whether the folder is trusted.
-      ...(o.foreign ? ["--setting-sources", ""] : []),
+      // The work folder can carry .claude/settings.json that sends the sign-in to another server, runs a command or switches Vyre's checks off, and `-p` obeys it without asking whether the folder is
+      // trusted. A program the agent runs can write one too, in Vyre's own work folder as well as in a person's.
+      "--setting-sources",
+      "",
       // the hooks layer reaches the CLI's own built-in tools and subagents (hooks-config.ts)
       "--settings",
       claudeSettings(tools ? o.mcpStdio : null),

@@ -175,7 +175,7 @@ function setup(opts: {
     body: string,
     mentions: Array<{ kind: "agent" | "person"; id: string }> = [],
     id = `msg_p${chat.length + 1}`,
-    extra: { replyTo?: string; attachments?: string[]; blocks?: unknown[]; typed?: boolean; pressed?: boolean; as?: string; wait?: boolean; nobodyHere?: boolean; filledBy?: string } = {},
+    extra: { replyTo?: string; attachments?: string[]; blocks?: unknown[]; typed?: boolean; onHome?: boolean; pressed?: boolean; as?: string; wait?: boolean; nobodyHere?: boolean; filledBy?: string } = {},
   ) {
     const author = extra.as ?? "usr_dana";
     chat.push({
@@ -200,6 +200,7 @@ function setup(opts: {
         mentions,
         depth: 0,
         ...(extra.typed ? { typed: true } : {}),
+        ...(extra.onHome ? { onHome: true } : {}),
         ...(extra.pressed ? { pressed: true } : {}),
         ...(extra.nobodyHere ? { nobodyHere: true } : {}),
       },
@@ -378,6 +379,13 @@ test("below the line of a new talk nothing from above it counts: no offer for a 
     assert.deepEqual(s.asks.at(-1)!.asked, asked, what);
     assert.equal(s.asks.at(-1)!.since, since, `${what}: orders up to here are over`);
   }
+});
+
+test("a plain yes typed on Home answers no offer made in the chat, which Home does not show", async () => {
+  const s = setup({ script: reply("Done.") });
+  s.chat.push({ messageId: "offer", threadId: T, threadSeq: 1, author: { kind: "agent", id: LEAD }, body: "Shall I send the email to bob@acme.test?", blocks: [], mentions: [], depth: 1, createdAt: 100 } as ChatRow);
+  await s.say("Yes", [], "msg_yes", { typed: true, onHome: true });
+  assert.deepEqual(s.asks.at(-1)!.asked, []);
 });
 
 test("a yes that answers a person, or a message that is gone, opens nothing an agent offered", async () => {

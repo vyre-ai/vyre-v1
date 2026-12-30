@@ -1803,10 +1803,11 @@ export function createBridge(o: BridgeOptions): Bridge {
       try {
         const ask = reader(ctx, authorId, threadId);
         // what the agent last said, when this is a plain yes to it: the yes opens that one kind of act, once. Every message since the agent's last reply counts as asked, so a second one with no words does not undo the first.
-        // Home does not show the talk above its line (chat.talk), so neither an offer nor an order from up there counts for words typed below it.
+        // Home does not show the chat, so words typed there answer no offer in it and take up no order from before them. Nor do words below a fresh line (chat.talk) reach above it.
         let lastAgent: { body: string; at: number } | undefined;
         let since: number | undefined;
-        try {
+        if (p["onHome"] === true) since = got.message.createdAt === undefined ? undefined : got.message.createdAt - 1;
+        else try {
           const { first } = (await ctx.call("chat.talk", { threadId, messageId })) as { first?: string };
           const recent = (
             (await ask("chat.messages.list", { threadId, limit: 30 })) as {

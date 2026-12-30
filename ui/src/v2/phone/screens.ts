@@ -99,6 +99,7 @@ export interface Data {
   space: string;
   home: Home | null;
   fileLine: FileLine | null;
+  ideas: string;
   /** Each part of Home draws when its own answer has come back. */
   away: Away | null;
   catchup: CatchUp | null;
@@ -130,7 +131,7 @@ export interface Data {
   spent: Spent | null;
   board: Board3 | null;
 }
-export const emptyData = (): Data => ({ me: '', space: '', home: null, fileLine: null, away: null, catchup: null, undone: new Set(), threads: null, thread: null, people: { me: '', names: {} }, asks: null, lock: null, account: null, settings: null, mail: null, find: null, chats: { rows: [], people: {} }, running: null, knows: null, huddle: null, ring: null, usage: null, door: null, project: null, plan: null, spent: null, board: null, unread: null });
+export const emptyData = (): Data => ({ me: '', space: '', home: null, fileLine: null, ideas: '', away: null, catchup: null, undone: new Set(), threads: null, thread: null, people: { me: '', names: {} }, asks: null, lock: null, account: null, settings: null, mail: null, find: null, chats: { rows: [], people: {} }, running: null, knows: null, huddle: null, ring: null, usage: null, door: null, project: null, plan: null, spent: null, board: null, unread: null });
 
 /** What the person has open, per screen. */
 export interface Ui {
@@ -148,6 +149,8 @@ export interface Ui {
   renamable?: string;
   /** an agent of the open chat still named by its description, and the name one press gives it */
   shorter?: (ShortName & { thread: string }) | null;
+  /** cards in the open chat that were put away, so the box does not answer them */
+  away?: ReadonlySet<string>;
   /** The chat that was last asked whether it may be renamed. */
   asked?: string;
   /** The chat's own menu, while it is open. */
@@ -172,7 +175,7 @@ const askLine = (r: ThreadRow): string => (r.urgent ? 'Urgent ' : '') + (r.q || 
 
 export function bodyOf(v: string, D: Data, u: Ui, clock: () => number = () => 0): string {
   const gone = !!D.away?.away;
-  const home = D.home ? viewHome(withAsks({ ...D.home, space: D.home.space || D.space, ...(gone ? { awaySince: D.away?.since ?? '' } : {}), ...(gone && D.catchup ? { catchup: { ...D.catchup, done: D.catchup.done.map((d) => ({ ...d, undone: d.undone || D.undone.has(d.id) })) } } : {}), ...(D.made?.length ? { made: D.made } : {}), ...(D.license ? { license: D.license } : {}), ...(D.fileLine ? { file: D.fileLine } : {}), ...(D.unread !== null ? { messages: D.unread, chats: true as const } : {}) }, withStarts(D.asks, D.starts)), u.draft, D.me ? `<span class="vf" data-size="34" style="--s:34px">${esc(initials(D.me))}</span>` : person('jordan', 34), u.meOpen, u.navOpen, clock) : '';
+  const home = D.home ? viewHome(withAsks({ ...D.home, space: D.home.space || D.space, ...(gone ? { awaySince: D.away?.since ?? '' } : {}), ...(gone && D.catchup ? { catchup: { ...D.catchup, done: D.catchup.done.map((d) => ({ ...d, undone: d.undone || D.undone.has(d.id) })) } } : {}), ...(D.made?.length ? { made: D.made } : {}), ...(D.license ? { license: D.license } : {}), ...(D.fileLine ? { file: D.fileLine } : {}), ...(D.ideas ? { ideas: D.ideas } : {}), ...(D.unread !== null ? { messages: D.unread, chats: true as const } : {}) }, withStarts(D.asks, D.starts)), u.draft, D.me ? `<span class="vf" data-size="34" style="--s:34px">${esc(initials(D.me))}</span>` : person('jordan', 34), u.meOpen, u.navOpen, clock) : '';
   if (v === 'spent') return D.spent ? viewSpent(D.spent) : '';
   if (v === 'talk') return viewTalk(u.note);
   if (v === 'project') return D.project && D.plan && D.board ? viewProject(D.project, D.plan, D.board, u.project) : '';
@@ -189,7 +192,7 @@ export function bodyOf(v: string, D: Data, u: Ui, clock: () => number = () => 0)
   if (v === 'ask') return D.asks ? viewAsk(withStarts(D.asks, D.starts)!, u.ask, clock) : '';
   if (v === 'lock') return D.lock ? viewLock(D.lock, u.lockOpen) : '';
   if (v === 'threads') return D.threads ? viewThreads(D.threads, u.doneOpen, askLine, D.people, u.draft) : '';
-  if (v === 'thread') return D.thread ? viewThread(D.thread, u.open, u.draft, D.people, u.renamable === D.thread.project.id + ':' + D.thread.thread.id, u.shorter?.thread === D.thread.thread.id ? u.shorter : null) + viewChatMenu(u.menu, D.thread.project.id + ':' + D.thread.thread.id, { people: D.people, messages: D.thread.messages }) : '';
+  if (v === 'thread') return D.thread ? viewThread(D.thread, u.open, u.draft, D.people, u.renamable === D.thread.project.id + ':' + D.thread.thread.id, u.shorter?.thread === D.thread.thread.id ? u.shorter : null, u.away) + viewChatMenu(u.menu, D.thread.project.id + ':' + D.thread.thread.id, { people: D.people, messages: D.thread.messages }) : '';
   return home;
 }
 

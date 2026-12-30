@@ -6,7 +6,7 @@ import { addVerifiedSendingDomain } from "../golden/steps/07-agent-gate.ts";
 import { Client, signIn, withOutsideSpace } from "./support/outside-client.ts";
 
 // Vyre never asks somebody a question they can not answer: an agent wants to share a key, and the yes has to work or nobody is asked.
-test("sharing a key: a member own key is asked and their yes works; a key they may only use is refused before anybody is asked", { timeout: 400_000 }, async () => {
+test("sharing a key: a key the member manages is asked and their yes works; their private key and a key they may only use is refused before anybody is asked", { timeout: 400_000 }, async () => {
   const w = await bootMailWorld({ kind: "team", engineOpenSession: standIn });
   try {
     await unlockVault(w);
@@ -17,7 +17,9 @@ test("sharing a key: a member own key is asked and their yes works; a key they m
       return (await who.ok("vault.item.put", { idempotencyKey: "i" + name, folderId: f.folder.id, name, kind: "other", fields: [{ key: "k", value: "v", secret: true }] })).item.id as string;
     };
     const shared = await key(w.owner, "Shop_Key", "shared");
-    const own = await key(ana, "Ana_Own", "mine");
+    const priv = await key(ana, "Ana_Own", "mine");
+    const own = await key(w.owner, "Ana_Team", "shared");
+    await w.owner.ok("access.share", { resource: { type: "vault_item", id: own }, subject: { kind: "person", id: ana.id }, level: "manage", idempotencyKey: "ana-manages" });
     const agent = await makeAgent(ana, "Ana helper", account, w.owner);
     const pumpFor = async (f: () => Promise<boolean>) => {
       for (let i = 0; i < 100; i++) {
@@ -35,14 +37,19 @@ test("sharing a key: a member own key is asked and their yes works; a key they m
       const holds = () => w.d.db.all("SELECT * FROM gate_holds WHERE thread_id = ?", threadId);
       const said = async () => ((await ana.call("chat.messages.list", { threadId })).data.messages ?? []).some((m: { author?: { kind?: string }; body?: unknown }) => m.author?.kind === "agent" && m.body);
       await pumpFor(async () => holds().some((h) => h.task_id) || (await said()));
-      return holds;
+      return Object.assign(holds, { threadId });
     };
 
+    // a key in Mine is private and can not be shared, so no yes could do it: nothing is asked, the agent is told why, and no card names it
+    const hidden = await ask(priv, 4);
+    assert.equal(hidden().length, 0, "nothing is asked about a private key");
+    assert.match(JSON.stringify((await ana.call("chat.messages.list", { threadId: hidden.threadId })).data), /is private/);
+    assert.doesNotMatch(JSON.stringify((await w.owner.call("gate.holds.list", { states: ["held"] })).data), /Ana_Own/, "the owner does not read its name");
+
     const mine = await ask(own, 1);
-    assert.equal(mine().length, 1, "their own key is asked about");
-    // the owner can open this task, so the name is never stored in it: the card reads it as whoever looks (approval.tsx)
+    assert.equal(mine().length, 1, "a key they manage is asked about");
     const seen = JSON.stringify([(await w.owner.call("gate.holds.list", { states: ["held"] })).data, (await w.owner.call("tasks.get", { taskId: mine()[0].task_id })).data]);
-    assert.doesNotMatch(seen, /Ana_Own/, "the owner does not read its name");
+    assert.doesNotMatch(seen, /Ana_Own/, "the owner does not read the private name");
     const yes = await ana.call("tasks.act", { taskId: mine()[0].task_id, action: "approve" });
     assert.equal(yes.status, 200, JSON.stringify(yes.error));
     await pumpFor(async () => mine()[0].state === "approved");
@@ -74,7 +81,8 @@ test("sharing a key: a member own key is asked and their yes works; a key they m
       ["a person who is not there", "access.share", { resource: ownKey, subject: { kind: "person", id: "usr_nope" }, level: "use" }],
       ["a right keys do not have", "access.share", { resource: ownKey, subject: toBo, level: "use", export: true }],
       ["with everyone", "access.share", { resource: ownKey, subject: { kind: "group", id: "grp_everyone" }, level: "use" }],
-      ["a private key, the Vault way", "vault.share", { resource: ownKey, subject: toBo, level: "use" }],
+      ["a private key", "access.share", { resource: { type: "vault_item", id: priv }, subject: toBo, level: "use" }],
+      ["a private key, the Vault way", "vault.share", { resource: { type: "vault_item", id: priv }, subject: toBo, level: "use" }],
       ["a borrowed key, the Vault way", "vault.share", { resource: { type: "vault_item", id: shared }, subject: toBo, level: "use" }],
       ["taking someone off a borrowed key", "access.unshare", { grantId: borrowed }],
       ["taking someone off a borrowed key, the Vault way", "vault.unshare", { resource: { type: "vault_item", id: shared }, subject: toBo }],

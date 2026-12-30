@@ -15,7 +15,9 @@ import { heldAmong, onHold, refuseHeld } from "../../../packages/contracts/src/l
 import type { HoldItem } from "../../../packages/contracts/src/legal-hold.ts";
 import { fileHoldItem, folderHoldItems, staysInHeldFolder } from "./holds.ts";
 import { isHostOwnService, isTrustedService } from "../../../lib/trust.ts";
-import { DIRECT_BYTES, UPLOAD_BYTES } from "../../../lib/file-limits.ts";
+import { DIRECT_BYTES, PENDING_BIG_BYTES, PART_BYTES, STREAM_BYTES, UPLOAD_BYTES } from "../../../lib/file-limits.ts";
+import { DEFAULT_LENGTH, findInPieces, findText, sliceText } from "./read-big.ts";
+import { dropBlob, isParted, putPart, readParts, refuseParted } from "./blob-parts.ts";
 import { boundedScope } from "../../../kernel/src/seal/scope.ts";
 import { dropRecent, touchRecent } from "../projections.ts";
 import { sharedCount } from "./lists.ts";
@@ -1022,23 +1024,26 @@ async function blobForPlain(
   return { id, hash, size: plain.byteLength };
 }
 
+/** An upload is pending while its files_upload row lives: from the address handed out until the bytes are filed or taken away. */
 function addRef(ctx: Ctx, blobId: string): void {
   const row = one(ctx, "SELECT * FROM files_blob WHERE id = ?", blobId);
   if (!row) fail(ctx, "validation.not_found", "That blob is not in the store.", { blobId });
   ctx.db.run("UPDATE files_blob SET refs = ? WHERE id = ?", num(row.refs) + 1, blobId);
+  ctx.db.run("DELETE FROM files_upload WHERE id = ?", blobId);
 }
 
 function releaseRef(ctx: Ctx, blobId: string): void {
   const row = one(ctx, "SELECT * FROM files_blob WHERE id = ?", blobId);
   if (!row) return;
   const next = num(row.refs) - 1;
-  if (next <= 0) ctx.db.run("DELETE FROM files_blob WHERE id = ?", blobId);
+  if (next <= 0) dropBlob(ctx, blobId);
   else ctx.db.run("UPDATE files_blob SET refs = ? WHERE id = ?", next, blobId);
 }
 
 function openBlob(ctx: Ctx, blobId: string): Uint8Array {
   const row = one(ctx, "SELECT * FROM files_blob WHERE id = ?", blobId);
   if (!row) fail(ctx, "validation.not_found", "That blob is not in the store.", { blobId });
+  refuseParted(ctx, row);
   try {
     return ctx.seal.unseal({ keyId: String(row.key_id), nonce: String(row.nonce), bytes: String(row.bytes) });
   } catch {
@@ -1567,8 +1572,8 @@ async function extractedText(
 
 const OOXML_EXT = new Set(["docx", "pptx", "xlsx"]);
 const LEGACY_EXT = new Set(["doc", "ppt", "xls", "rtf"]);
-/** The previews module reads at most this much of a file (previews MAX_BYTES); a larger one has no text. */
-const EXTRACT_MAX_BYTES = 30 * 1024 * 1024;
+/** The previews module takes text out of a file up to this size; a larger one has no text. */
+const EXTRACT_MAX_BYTES = STREAM_BYTES;
 const OFFICE_APP: Readonly<Record<string, string>> = {
   doc: "Word",
   docx: "Word",
@@ -1592,6 +1597,13 @@ function unreadable(ctx: Ctx, name: string, size: number, bytes: () => Uint8Arra
   const openIt = app === undefined ? "Open it in its own app." : `Open it in ${app}.`;
   // an empty file (or a placeholder its provider could not fill) is read as the empty file it is
   if (size === 0) return;
+  // a scan is pictures of pages: no words is not an empty document
+  if (ext === "pdf")
+    fail(
+      ctx,
+      "validation.unsupported",
+      "Vyre found no words in this PDF. It may be a scan, pictures of pages, which cannot be read here. Say so plainly; do not answer as if you had read it.",
+    );
   if (size > EXTRACT_MAX_BYTES)
     fail(ctx, "validation.too_large", `This file is too large for its text to be read here. ${openIt}`);
   if (LEGACY_EXT.has(ext))
@@ -1658,6 +1670,10 @@ export async function openAtProvider(
   return file;
 }
 
+/** What an agent or a person is told when a big file cannot be opened: never anything that reads as if it had been. */
+const cannotRead = (size: number): string =>
+  `This file is ${Math.ceil(size / 1024 / 1024)} MB and Vyre cannot read what is in it. Say so plainly; do not answer as if you had read it.`;
+
 async function filesRead(
   ctx: Ctx,
   input: unknown,
@@ -1688,7 +1704,10 @@ async function filesRead(
   const native = String(file.kind) === "google_native";
   const mime = native ? contentMime(ctx, file, blobId) : String(file.mime);
   const size = num(file.size);
-  const as = optStr(ctx, o, "as") ?? (textLike(mime) ? "text" : "base64");
+  const stored = one(ctx, "SELECT * FROM files_blob WHERE id = ?", blobId);
+  const big = stored !== undefined && stored !== null && isParted(stored);
+  // a big PDF or Office file asked for with no way named is read as its words: its bytes are too many to hand over
+  const as = optStr(ctx, o, "as") ?? (textLike(mime) || (big && extractable(String(file.name), mime)) ? "text" : "base64");
   // a Google-native file reads as its export; with none in Vyre (Google could not be reached, or a Form or a Site has none) there is nothing to read here, and the answer says where it opens
   if (native && mime === "" && as !== "url") {
     const app = googleApp(String(file.mime));
@@ -1717,6 +1736,14 @@ async function filesRead(
   if (offset < 0) fail(ctx, "validation.bad_input", "The input is not valid.", { field: "offset" });
   if (length !== undefined && length < 1)
     fail(ctx, "validation.bad_input", "The input is not valid.", { field: "length" });
+  const find = optStr(ctx, o, "find");
+  if (big && as === "base64") {
+    if (length === undefined || length > PART_BYTES)
+      fail(ctx, "validation.too_large", cannotRead(num(stored.size)));
+    const total = num(stored.size);
+    const bytes = readParts(ctx, blobId, total, offset, length);
+    return { base64: bytesToB64(bytes), mime, size: total, version: n, truncated: offset > 0 || offset + bytes.byteLength < total };
+  }
   // As text, a PDF or an Office file is read through its extracted text (previews.text), the way an agent or a person reads it, not as the bytes of a zip file. Offset and length then count characters.
   // An Office or PDF file is extracted even when an older placeholder recorded it as text/plain; a Google export is read as the export it is.
   if (
@@ -1725,15 +1752,20 @@ async function filesRead(
     (!textLike(mime) || (!native && EXTRACT_EXT.has(extOf(String(file.name)))))
   ) {
     const out = await extractedText(ctx, String(file.id), versionId);
-    if (out.text.trim() === "") unreadable(ctx, String(file.name), size, () => openBlob(ctx, blobId));
-    const text = out.text.slice(Math.min(offset, out.text.length), length === undefined ? undefined : offset + length);
-    return {
-      text,
-      mime,
-      size,
-      version: n,
-      truncated: out.truncated || offset > 0 || (length !== undefined && offset + length < out.text.length),
-    };
+    if (out.text.trim() === "") {
+      if (big) fail(ctx, "validation.unsupported", cannotRead(size));
+      unreadable(ctx, String(file.name), size, () => openBlob(ctx, blobId));
+    }
+    const part = find ? findText(out.text, find) : sliceText(out.text, offset, length ?? (big ? DEFAULT_LENGTH : undefined));
+    return { text: part.text, mime, size, version: n, truncated: out.truncated || part.truncated };
+  }
+  if (big) {
+    const total = num(stored.size);
+    if (!textLike(mime)) fail(ctx, "validation.too_large", cannotRead(total));
+    const read = (at: number, len: number): Uint8Array => readParts(ctx, blobId, total, at, len);
+    if (find) return { ...findInPieces(total, read, find), mime, size: total, version: n };
+    const bytes = read(offset, Math.min(length ?? DEFAULT_LENGTH, MAX_INLINE));
+    return { text: new TextDecoder().decode(bytes), mime, size: total, version: n, truncated: offset > 0 || offset + bytes.byteLength < total };
   }
   const plain = openBlob(ctx, blobId);
   const end = length === undefined ? plain.byteLength : Math.min(plain.byteLength, offset + length);
@@ -1742,6 +1774,7 @@ async function filesRead(
   if (as === "text") {
     if (slice.byteLength > MAX_INLINE && !(native && offset === 0 && length === undefined))
       fail(ctx, "validation.too_large", "This file is over the size limit to read as text.");
+    if (find) return { ...findText(new TextDecoder().decode(plain), find), mime, size: plain.byteLength, version: n };
     const words = new TextDecoder().decode(slice);
     // a Doc's export reads without the pictures' data, which can be most of its bytes
     if (native && mime === "text/markdown") {
@@ -2869,16 +2902,50 @@ function token(): string {
   return [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+/** How long bytes that went up wait to be filed before they are deleted. */
+const PENDING_MS = 24 * 60 * 60 * 1000;
+
+/** Takes an upload back: its bytes too, unless a file already holds them. */
+function forgetUpload(ctx: Ctx, blobId: string): void {
+  const blob = one(ctx, "SELECT * FROM files_blob WHERE id = ?", blobId);
+  // no blob row yet: the pieces of a big file that never finished
+  if (!blob || (num(blob.refs) === 0 && !one(ctx, "SELECT * FROM files_file_version WHERE blob = ?", blobId))) dropBlob(ctx, blobId);
+  ctx.db.run("DELETE FROM files_upload WHERE id = ?", blobId);
+}
+
+function sweepUploads(ctx: Ctx, now: number): void {
+  const before = now - PENDING_MS;
+  for (const row of many(ctx, "SELECT * FROM files_upload")) if (num(row.created_at) < before) forgetUpload(ctx, String(row.id));
+}
+
+/** The person took the file away before sending it. Someone else's upload, or none: nothing happens, and the answer does not say which. */
+async function uploadDrop(ctx: Ctx, input: unknown): Promise<{ ok: true }> {
+  ensureReady(ctx);
+  const blobId = optStr(ctx, rec(ctx, input), "blobId");
+  if (blobId === undefined) fail(ctx, "validation.bad_input", "The input is not valid.", { field: "blobId" });
+  const up = one(ctx, "SELECT * FROM files_upload WHERE id = ?", blobId);
+  if (up && String(up.actor) === ctx.principal.id) forgetUpload(ctx, blobId);
+  return { ok: true };
+}
+
 async function uploadUrl(ctx: Ctx, input: unknown): Promise<{ blobId: string; url: string; expiresAt: number }> {
   ensureReady(ctx);
   const o = rec(ctx, input);
   const size = optInt(ctx, o, "size");
   if (size === undefined || size < 0) fail(ctx, "validation.bad_input", "The input is not valid.", { field: "size" });
-  if (size > MAX_UPLOAD) fail(ctx, "validation.too_large", "This file is over the size limit.");
+  if (size > STREAM_BYTES) fail(ctx, "validation.too_large", "This file is over the size limit.");
   const mime = optStr(ctx, o, "mime") ?? null;
+  const now = ctx.now();
+  sweepUploads(ctx, now);
+  if (size > MAX_UPLOAD) {
+    const mine = many(ctx, "SELECT * FROM files_upload WHERE actor = ?", ctx.principal.id);
+    const going = mine.reduce((sum, row) => sum + (num(row.size) > MAX_UPLOAD ? num(row.size) : 0), 0);
+    if (going + size > PENDING_BIG_BYTES)
+      fail(ctx, "validation.precondition_failed", "Too many big files are still uploading. Send or remove some, then try again.");
+  }
   const blobId = nid(ctx, "blb");
   const secret = token();
-  const expiresAt = ctx.now() + UPLOAD_MS;
+  const expiresAt = now + UPLOAD_MS;
   ctx.db.run(
     "INSERT INTO files_upload (id, token, size, mime, expires_at, actor, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
     blobId,
@@ -2887,7 +2954,7 @@ async function uploadUrl(ctx: Ctx, input: unknown): Promise<{ blobId: string; ur
     mime,
     expiresAt,
     ctx.principal.id,
-    ctx.now(),
+    now,
   );
   return { blobId, url: `/spaces/${ctx.space}/blobs/${blobId}?token=${secret}`, expiresAt };
 }
@@ -2899,31 +2966,46 @@ async function filesHealth(
   ensureReady(ctx);
   const blobs = many(ctx, "SELECT * FROM files_blob");
   const used = new Set(many(ctx, "SELECT * FROM files_file_version").map((row) => String(row.blob)));
-  const orphans = blobs.filter((row) => !used.has(String(row.id))).length;
+  const pending = new Set(many(ctx, "SELECT * FROM files_upload").map((row) => String(row.id)));
+  const orphans = blobs.filter((row) => !used.has(String(row.id)) && !pending.has(String(row.id))).length;
   const latencyMs = Math.max(0, ctx.now() - started);
   if (orphans > 0) return { state: "degraded", detail: `${orphans} blobs have no version`, latencyMs };
   return { state: "healthy", detail: "Blob store is ready.", latencyMs };
 }
 
-/** Host blob endpoint: the one-time token from files.upload_url, then the plaintext bytes. Seals them into files_blob. */
+/** Host blob endpoint: the one-time token from files.upload_url, then the plaintext bytes. Seals them into files_blob.
+ *  A file over UPLOAD_BYTES arrives one piece per call, numbered from 0, from the person who asked for the address. */
 export async function putUploadedBytes(
   ctx: Ctx,
   blobId: string,
   uploadToken: string,
   plain: Uint8Array,
+  part?: number,
+  callerId?: string,
 ): Promise<{ hash: string; size: number }> {
   ensureReady(ctx);
+  const hash = await sha256(plain);
+  // read after the hashing: the person may have taken the file away meanwhile, and then nothing is stored
   const up = one(ctx, "SELECT * FROM files_upload WHERE id = ?", blobId);
-  if (!up || String(up.token) !== uploadToken)
+  if (!up || String(up.token) === "" || String(up.token) !== uploadToken)
     fail(ctx, "validation.not_found", "That upload is not in this Space.", { blobId });
   if (ctx.now() > num(up.expires_at)) fail(ctx, "validation.precondition_failed", "That upload has expired.");
-  if (plain.byteLength !== num(up.size))
+  const size = num(up.size);
+  if (size > MAX_UPLOAD) {
+    // only the screens send pieces; anything else that hands over a file this big whole is told the limit it knows
+    if (part === undefined) fail(ctx, "validation.too_large", "This file is over the size limit.");
+    if (callerId !== String(up.actor)) fail(ctx, "validation.not_found", "That upload is not in this Space.", { blobId });
+    putPart(ctx, up, part, plain, hash);
+    // each piece that lands gives the next one its time
+    ctx.db.run("UPDATE files_upload SET expires_at = ? WHERE id = ?", ctx.now() + UPLOAD_MS, blobId);
+    return { hash, size: plain.byteLength };
+  }
+  if (part !== undefined || plain.byteLength !== size)
     fail(ctx, "validation.bad_input", "The uploaded size does not match the reservation.");
-  if (plain.byteLength > MAX_UPLOAD) fail(ctx, "validation.too_large", "This file is over the size limit.");
   const mime = isNull(up.mime) ? "application/octet-stream" : String(up.mime);
-  const stored = await putBlob(ctx, plain, mime, blobId);
-  ctx.db.run("DELETE FROM files_upload WHERE id = ?", blobId);
-  return { hash: stored.hash, size: plain.byteLength };
+  putBlobHashed(ctx, plain, mime, blobId, hash);
+  ctx.db.run("UPDATE files_upload SET token = ? WHERE id = ?", "", blobId);
+  return { hash, size: plain.byteLength };
 }
 
 export const treeHandlers = {
@@ -2944,6 +3026,7 @@ export const treeHandlers = {
   "files.folder.restore": (ctx: Ctx, input: unknown) => folderRestore(ctx, input),
   "files.folder.settings": (ctx: Ctx, input: unknown) => folderSettings(ctx, input),
   "files.upload_url": (ctx: Ctx, input: unknown) => uploadUrl(ctx, input),
+  "files.upload_drop": (ctx: Ctx, input: unknown) => uploadDrop(ctx, input),
   "files.create": (ctx: Ctx, input: unknown) => filesCreate(ctx, input),
   "files.create_many": (ctx: Ctx, input: unknown) => filesCreateMany(ctx, input),
   "files.write": (ctx: Ctx, input: unknown) => filesWrite(ctx, input),

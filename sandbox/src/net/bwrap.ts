@@ -8,6 +8,7 @@ import path from "node:path";
 import { proxyEnv } from "../docker.ts";
 import { identityBinds } from "../identity.ts";
 import type { Who } from "../identity.ts";
+import { linkFolder } from "../link-folder.ts";
 import { validateSpec } from "../policy.ts";
 import type { PolicyOptions } from "../policy.ts";
 import { SandboxError } from "../types.ts";
@@ -161,7 +162,10 @@ export function bwrapWallCommand(
     if (acc.sshAuthSock && fs.existsSync(acc.sshAuthSock)) a.push("--bind", acc.sshAuthSock, acc.sshAuthSock);
   }
   for (const m of checked.mounts) a.push(m.mode === "rw" ? "--bind" : "--ro-bind", m.host, m.host);
-  if (checked.scratch !== undefined) a.push("--bind", checked.scratch, checked.scratch);
+  if (checked.scratch !== undefined) {
+    const link = linkFolder(checked.scratch);
+    a.push("--bind", checked.scratch, checked.scratch, "--ro-bind", link, link);
+  }
   a.push("--ro-bind", o.wallDir, GUEST_DIR);
   const basePath = o.basePath ?? `${prefix ? `${prefix}/bin:` : ""}/usr/local/bin:/usr/bin:/bin`;
   const env: Record<string, string> = {

@@ -18,6 +18,7 @@ import { testLines } from "./test-lines.ts";
 import { num, obj, parseLine, str } from "./json.ts";
 import { canonical, shortHash } from "../../tools/fill.ts";
 import { codexEffort, codexLean, codexSandbox } from "./codex-args.ts";
+import { codexHooks, NO_INPUT } from "./hooks-config.ts";
 import type { Json } from "./json.ts";
 import { classifyCli, plainCli } from "./errors.ts";
 import type { CliAdapter, CliDecoder, CliEvent, CommandOptions } from "./types.ts";
@@ -152,7 +153,7 @@ export function createCodexDecoder(): CliDecoder {
                     type: "tool" as const,
                     phase: "input" as const,
                     id: str(item["id"]),
-                    detail: str(item["command"]).slice(0, 160),
+                    detail: str(item["command"]).replace(NO_INPUT, "").slice(0, 160),
                   },
                 ]
               : []),
@@ -336,6 +337,8 @@ export const codex: CliAdapter = {
       // the wall allows (npm install, git clone, curl). The key is from Codex's config reference ([sandbox_workspace_write] network_access); not yet seen on a live run.
       "-c",
       "sandbox_workspace_write.network_access=true",
+      // the checks before and after each of its own calls (hooks-config.ts)
+      ...(o.noTools !== true && o.mcpStdio ? codexHooks(o.mcpStdio) : []),
       ...(o.mode !== undefined ? ["-c", `approval_policy=${toml("never")}`] : []),
       ...(codexEffort(o.effort) !== null ? ["-c", `model_reasoning_effort=${toml(codexEffort(o.effort)!)}`] : []),
       // Codex's stdio server block takes command, args, env (plain values) and env_vars (names of variables passed on from Codex's environment). CHECKED against codex-cli 0.166 (a real run on a build box,

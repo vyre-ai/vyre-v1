@@ -120,6 +120,15 @@ test("when the text cannot be taken out, the read says so and does not hand back
   }
 });
 
+test("a small scanned PDF says it has no words, not an empty text an agent could answer from", async () => {
+  const { ctx } = world((cap) => (cap === "previews.text" ? { text: "", truncated: false, source: "none" } : undefined));
+  const id = await make(ctx, "scan.pdf", "application/pdf", "%PDF-pictures");
+  await assert.rejects(
+    async () => call(ctx, "files.read", { fileId: id }).then(() => call(ctx, "files.read", { fileId: id, as: "text" })),
+    (e: unknown) => e instanceof VyreErr && e.error.code === "validation.unsupported" && /may be a scan/.test(e.error.message),
+  );
+});
+
 test("a file of a live mount is an empty placeholder: reading it opens it first, and only an empty file asks the mounts", async () => {
   let opened = 0;
   let fileId = "";

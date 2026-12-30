@@ -11,6 +11,7 @@ import type { CapMap } from '../../../../generated/types.ts';
 import type { LiveMap, LiveMaps, LiveCall, LiveClient } from '../provider/types.ts';
 import { absentMaps } from '../room/absent-live.ts';
 import { jobActs } from '../room/job-live.ts';
+import { uploadActs } from '../upload-maps.ts';
 import { maps as roomMaps, messageOf, projectThreadOf, threadOf } from '../room/live.ts';
 import type { Message, Thread as RoomThread, ThreadView } from '../room/queries.ts';
 import { maps as shellMaps } from '../shell/live.ts';
@@ -99,7 +100,8 @@ const askOf = (a: Ask, kind?: string): AskFull => ({
     // an agent that stopped: two buttons that do it, nothing to pick first
     : a.yes && a.no && a.stoppedAt !== undefined
     ? { ch: [], only: a.yes, later: a.no.label, reply: 'none' as const }
-    : { ch: (a.yes && a.no ? [a.yes.label, a.no.label] : answersOf(kind ?? '').ch).map((n): [string, string] => [n, '']), no: 1, reply: 'none' as const }),
+    // a plan's two words are the ones on its card
+    : { ch: (a.steps ? ['Go ahead', 'Change it'] : a.yes && a.no ? [a.yes.label, a.no.label] : answersOf(kind ?? '').ch).map((n): [string, string] => [n, '']), no: 1, reply: 'none' as const }),
   done: 'Done.',
   // as on a computer (asksOf): a request that must be read whole is opened, never answered here
   ...(a.opens ? { ch: [], reply: 'none' as const, open: { kind: a.opens.kind as 'chat' | 'loop', id: a.opens.id }, ...(a.no ? { later: a.no.label } : {}) } : {}),
@@ -238,6 +240,8 @@ export const maps: LiveMaps = {
     'phone.unread': get(shellMaps, 'shell.count.messages'),
     // the line about a file an agent was asked about, asked under the computer's name so both Homes use one reader
     'shell.file_work': get(shellMaps, 'shell.file_work'),
+    // the ideas nobody asked for, under the computer's names too: one card for both
+    'shell.look': get(shellMaps, 'shell.look'),
     // the license line of Home: the same steps and words as the computer's (home.checklist)
     'phone.license': {
       ...get(shellMaps, 'shell.checklist'),
@@ -416,7 +420,12 @@ export const maps: LiveMaps = {
     'phone.mailUnsend': mailAct('mail.undo'),
     // Undo of Leave it has no capability on a live Space (GAPS.md)
     'phone.mailLeave': { ...mailAct('mail.discard'), input: (i) => { const m = mailAct('mail.discard'); const x = ({ id: str(rec(i)['id']), send: rec(i)['send'] }); return m.input ? m.input(x) : x; }, out: () => ({ ok: true }) },
+    ...uploadActs,
     'phone.setAway': act(shellMaps, 'shell.away'),
+    'shell.look.set': act(shellMaps, 'shell.look.set'),
+    'shell.look.mark': act(shellMaps, 'shell.look.mark'),
+    'shell.look.missed': act(shellMaps, 'shell.look.missed'),
+    'shell.look.run': act(shellMaps, 'shell.look.run'),
     'phone.clearAway': act(shellMaps, 'shell.away.clear'),
     'phone.undoDone': act(shellMaps, 'shell.undo'),
     'phone.catchRead': { ...act(shellMaps, 'shell.catchup.seen'), input: (i) => act(shellMaps, 'shell.catchup.seen').input!({ id: str(rec(i)['id']) }), out: () => ({ ok: true }) },
@@ -424,6 +433,8 @@ export const maps: LiveMaps = {
     'room.answer': roomMaps.act!['room.answer']!,
     'room.answer.question': roomMaps.act!['room.answer.question']!,
     'room.question.put_away': roomMaps.act!['room.question.put_away']!,
+    'room.hold.put_away': roomMaps.act!['room.hold.put_away']!,
+    'room.hold.bring_back': roomMaps.act!['room.hold.bring_back']!,
     'room.install.apply': act(roomMaps, 'room.install.apply'),
     'room.command.open': act(roomMaps, 'room.command.open'),
     'room.command.run': act(roomMaps, 'room.command.run'),

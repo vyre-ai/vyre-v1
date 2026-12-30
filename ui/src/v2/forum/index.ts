@@ -371,6 +371,7 @@ export function mount(el: HTMLElement, first: SurfaceCtx): TakesFiles {
       draw();
     },
     files: () => (v.at && !v.page ? null : openers(v)),
+    readsFiles: () => true,
     say(text, sent?: File[]) {
       const t = String(text ?? "").trim();
       if (!sent?.length) {

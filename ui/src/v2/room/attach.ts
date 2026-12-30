@@ -3,6 +3,7 @@ import type { SurfaceCtx } from "../surface.ts";
 import { PICKED } from "../../../../lib/choices.ts";
 import { again, forget, isPress, replace } from "../outbox.ts";
 import { letGo } from "../file-chips.ts";
+import { pickedUp, takenAway } from "../upload-early.ts";
 import { atWork } from "./queued.ts";
 import type { RoomState } from "./view.ts";
 
@@ -30,6 +31,7 @@ export function createFiles(ctx: () => SurfaceCtx, state: RoomState, repaint: ()
       const thread = state.view?.thread.id;
       if (!thread) return false;
       state.files[thread] = [...(state.files[thread] ?? []), ...chosen];
+      pickedUp(ctx(), chosen);
       repaint();
       return true;
     },
@@ -38,11 +40,13 @@ export function createFiles(ctx: () => SurfaceCtx, state: RoomState, repaint: ()
       const chosen = thread ? await ctx().pickFile?.({ multiple: true }).catch(() => null) : null;
       if (!thread || !chosen?.length) return;
       state.files[thread] = [...(state.files[thread] ?? []), ...chosen];
+      pickedUp(ctx(), chosen);
       repaint();
     },
     drop(i) {
       const v = state.view;
       if (!v || state.sending[v.thread.id]) return;
+      takenAway(ctx(), list().slice(i, i + 1));
       letGo(list().slice(i, i + 1));
       state.files[v.thread.id] = list().filter((_, n) => n !== i);
       // the one that failed is gone: nothing is left to try again

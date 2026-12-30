@@ -1797,6 +1797,14 @@ type ShareInput = {
   reshare?: boolean;
 };
 
+/** Mine in the Vault is a private root (kernel authorize): a grant on anything in it opens nothing, so whoever would give one is told no. */
+export function mineInVault(store: AccessStore, res: ResourceRec): string | null {
+  if (res.type !== "vault_item" && res.type !== "vault_folder") return null;
+  const root = store.snapshot().chain(res.id)?.at(-1);
+  if (root?.type !== "vault_folder" || root.parent_id !== null || root.home !== undefined) return null;
+  return `A Mine ${res.type === "vault_item" ? "item" : "folder"} is private. Only what is in a Shared folder can be shared.`;
+}
+
 /** Everything that can refuse a share, in one place: share() and the check made before anybody is asked for a yes (mayShare) both run it. Writes nothing. */
 function shareRules(ctx: ShareCtx, store: AccessStore, input: ShareInput) {
   const trace = ctx.trace.traceId;
@@ -1837,6 +1845,9 @@ function shareRules(ctx: ShareCtx, store: AccessStore, input: ShareInput) {
   // the host writing a project's roles for the people it started with (projects.initial_roles, after project.created commits) is not a person delegating: the people it names were vetted when the project was made
   if (!hostWritesProjectGrant(ctx, store, res, sameSource))
     assertDelegation(ctx, store, res, input.subject, input.level, cond, grant?.id);
+  // asked last, so only who could share it hears why
+  const mine = mineInVault(store, res);
+  if (mine) raise(trace, "validation.precondition_failed", mine);
   return { res, level: input.level, cond, found: grant };
 }
 

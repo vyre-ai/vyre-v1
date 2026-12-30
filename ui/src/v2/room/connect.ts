@@ -123,8 +123,8 @@ export function createConnects(ctx: SurfaceCtx, state: CardState, nameOf: (id: s
 }
 
 /** A card that was put off is one line, with the button that opens it again: the agent can not do that. */
-export const againLine = (id: string, text: string): VNode =>
-  h("div", { cls: "ref quiet" }, h("em", null, text), h("button", { cls: "undo", act: "qpick", data: { id, key: "again" }, attrs: { type: "button" } }, "Connect"));
+export const againLine = (id: string, text: string, kind: true | "away" = true): VNode =>
+  h("div", { cls: "ref quiet" }, h("em", null, text), h("button", { cls: "undo", act: kind === "away" ? "qaback" : "qpick", data: { id, ...(kind === "away" ? {} : { key: "again" }) }, attrs: { type: "button" } }, kind === "away" ? "Bring back" : "Connect"));
 
 /** What went wrong with the last try. */
 function wrongOf(n: ConnectNeed): string | null {

@@ -3,7 +3,7 @@ import { clean, codeOf, ensure, call, membersOf, projectBy, projectByChannel, pr
 import type { Member, Project, ProjectsCtx } from "../projections.ts";
 import { isHere } from "./folders.ts";
 import { chatNameOf, nameTaken } from "./names.ts";
-import { oneAtATime, shareRole } from "./project.ts";
+import { agentsGone, oneAtATime, shareRole } from "./project.ts";
 
 type HookEvent = { id?: string; name: string; payload: Record<string, unknown> };
 
@@ -147,11 +147,24 @@ async function made(ctx: ProjectsCtx, was: Project, title: string): Promise<Proj
 async function letIn(ctx: ProjectsCtx, p: Project): Promise<void> {
   const channelId = p.channelId!;
   const members = membersOf(ctx.db, p.projectId);
+  // one in the Trash or being erased (a fresh start puts every agent there before it takes the chats) keeps its role and gets no seat
+  const going = await agentsGone(ctx, members.filter((m) => m.kind === "agent").map((m) => m.principal));
   // as in a new project: the first agent leads, so a plain message is answered
-  const lead = members.find((m) => m.kind === "agent")?.principal;
+  const lead = members.find((m) => m.kind === "agent" && !going.has(m.principal))?.principal;
+  const owe = (agentId: string): void => void ctx.db.run("INSERT OR IGNORE INTO projects_seat_owed (projectId, agentId) VALUES (?, ?)", p.projectId, agentId);
   const seat = async (m: Member): Promise<void> => {
     if (m.kind === "person") await call(ctx, "channels.members.add", { channelId, personIds: [m.principal] });
-    if (m.kind === "agent") await call(ctx, "channels.agents.add", { channelId, agentId: m.principal, mode: m.principal === lead ? "lead" : "listen" });
+    if (m.kind !== "agent") return;
+    // taken out too, not only left out: a try that seated it and then could not take it out is made again here
+    if (going.has(m.principal)) {
+      await call(ctx, "channels.agents.remove", { channelId, agentId: m.principal });
+      return owe(m.principal);
+    }
+    await call(ctx, "channels.agents.add", { channelId, agentId: m.principal, mode: m.principal === lead ? "lead" : "listen" });
+    // it may have gone while it was being seated: what takes a gone agent out of its chats has then already been past this one
+    if ((await agentsGone(ctx, [m.principal])).size === 0) return;
+    await call(ctx, "channels.agents.remove", { channelId, agentId: m.principal });
+    owe(m.principal);
   };
   const gone = (): void => ctx.log.warn("projects: somebody on a project is gone, so the new chat is not shared with them", { project: p.projectId });
   let failed: { error: unknown } | undefined;
@@ -171,4 +184,31 @@ async function letIn(ctx: ProjectsCtx, p: Project): Promise<void> {
     }
   }
   if (failed) throw failed.error;
+}
+
+/** An agent came back from the Trash: it gets its seat in each project chat that was made without it, where it is still on the project. */
+export async function seatRestored(ctx: ProjectsCtx, agentId: string): Promise<void> {
+  ensure(ctx.db);
+  const on = ctx.db.all("SELECT projectId FROM projects_member WHERE principal = ?", agentId) as Array<{ projectId: string }>;
+  for (const { projectId } of on) {
+    // asked for under the lock: a chat still being made has not noted it yet
+    await oneAtATime(ctx, projectId, async () => {
+      if (ctx.db.all("SELECT 1 FROM projects_seat_owed WHERE projectId = ? AND agentId = ?", projectId, agentId).length === 0) return;
+      const p = projectBy(ctx.db, projectId);
+      if (p?.channelId) {
+        if ((await agentsGone(ctx, [agentId])).size > 0) return;
+        await seatOne(ctx, p.channelId, agentId);
+        if ((await agentsGone(ctx, [agentId])).size > 0) return void (await call(ctx, "channels.agents.remove", { channelId: p.channelId, agentId }));
+      }
+      ctx.db.run("DELETE FROM projects_seat_owed WHERE projectId = ? AND agentId = ?", projectId, agentId);
+    });
+  }
+}
+
+/** It listens, unless the chat has no lead: then a plain message would get no answer. */
+async function seatOne(ctx: ProjectsCtx, channelId: string, agentId: string): Promise<void> {
+  const { channel } = await call<{ channel: { agents?: Array<{ agentId: string; mode: string }> } | undefined }>(ctx, "channels.get", { channelId });
+  const seated = channel?.agents ?? [];
+  if (seated.some((a) => a.agentId === agentId)) return;
+  await call(ctx, "channels.agents.add", { channelId, agentId, mode: seated.some((a) => a.mode === "lead") ? "listen" : "lead" });
 }

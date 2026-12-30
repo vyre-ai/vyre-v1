@@ -24568,7 +24568,7 @@
       "blocks": [],
       "cap": "files.read",
       "deferred": false,
-      "description": "Read the content of a file or one of its versions as text, base64 or a short-lived download address; as text, a PDF, Word, Excel or PowerPoint file comes back as its extracted text",
+      "description": "Read a file or one of its versions as text, base64 or a short-lived download address; PDF and Office files read as text. find searches it",
       "effects": "read",
       "inputSchema": {
         "properties": {
@@ -24585,6 +24585,9 @@
               "fil_a1b2c3"
             ],
             "pattern": "^fil_[a-z0-9]+$",
+            "type": "string"
+          },
+          "find": {
             "type": "string"
           },
           "length": {

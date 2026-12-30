@@ -15,7 +15,7 @@ import type { Handler } from "../../host/src/invoke.ts";
 import { handlers as table } from "./handlers/index.ts";
 import { recentWithUnread } from "./handlers/g26.ts";
 import { onAgentDeleted, onKeyboardTaken, onPersonLeft } from "./handlers/departures.ts";
-import { eraseAgent, onAgentRestored } from "./handlers/erase-agent.ts";
+import { eraseAgent, onAgentRestored, unseatErased } from "./handlers/erase-agent.ts";
 import { forgetMentions } from "./handlers/pace.ts";
 import { onCardAnswered, onDirectReply, sendDue } from "./handlers/agent-dm.ts";
 import { keyAnsweredByOther } from "./handlers/connect-line.ts";
@@ -215,6 +215,7 @@ export const hostCalls = {
   "chat.fresh_start_clear": (ctx: ChatCtx, i: Parameters<typeof freshStartClearChats>[1]) => freshStartClearChats(ctx, i),
   /** Delete for good (F77): see handlers/erase-agent.ts. */
   "chat.erase_agent": (ctx: ChatCtx, i: Parameters<typeof eraseAgent>[1]) => eraseAgent(ctx, i),
+  "chat.unseat_erased": (ctx: ChatCtx, i: Parameters<typeof unseatErased>[1]) => unseatErased(ctx, i),
   /** Was this erased channel open to everybody? See handlers/purge.ts. */
   "chat.was_open": (ctx: ChatCtx, i: { channelId: string }) => wasOpen(ctx, i),
   /** Is this chat or channel on legal hold? See handlers/holds.ts. */

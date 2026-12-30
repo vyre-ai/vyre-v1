@@ -5,7 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { registry } from "../../../generated/registry.ts";
 import { handlers } from "../impl.ts";
-import { DANA, MAYA, assertEventsConform, codeOf, contractErrors, harness } from "../fixtures/harness.ts";
+import { NOW, DANA, MAYA, assertEventsConform, codeOf, contractErrors, harness } from "../fixtures/harness.ts";
 import type { Harness } from "../fixtures/harness.ts";
 import { setPluginsHost } from "../handlers/plugins.ts";
 import { createPluginsHost } from "../../../host/src/seams/plugins.ts";
@@ -43,8 +43,8 @@ const withMarket = async (hn: Harness) => {
 const mine = registry.capabilities.filter((c) => c.module === "agents");
 const h = handlers as unknown as Record<string, (ctx: Harness["ctx"], input: any) => Promise<any>>;
 
-test("the handler table covers exactly the 122 capabilities of the agents manifest", () => {
-  assert.equal(mine.length, 127); // skills.key_sends (where a saved key would go); agents.role_line.replace (the server takes job words off an old teammate); agents.fresh_start.run (every agent and chat goes); agents.set_chief (Chief of Staff); agents.fresh_start.move_files (the files people kept move out first); agents.fresh_start.preview (what a fresh start would take); agents.line (who made a helper, for one money limit with its maker); agents.exists (a TV draws only a real agent); agents.outside.give_back; agents.instruction.list, agents.instruction.remove, agents.team.set and agents.draft (team page); agents.delete_for_good, agents.delete_preview and agents.trash.list (F77); 109 and agents.routine.fire (P1 step 4); 105 with the nine of install-from-link and agent skills (wip/l-install); agents.people_summary and agents.pause_person (l-consolidate), then 68, agents.config.may_save (l-agenttoml), the eight Connections of l-connections, agents.assistant_of (l-meetings) and the fifteen skill scopes of l-skills2, agents.instruction.append (lessons), agents.share_class (the Space browser)
+test("the handler table covers exactly the 132 capabilities of the agents manifest", () => {
+  assert.equal(mine.length, 132); // skills.key_sends (where a saved key would go); agents.look.get, set, run, mark and missed (the ideas on Home); agents.role_line.replace (the server takes job words off an old teammate); agents.fresh_start.run (every agent and chat goes); agents.set_chief (Chief of Staff); agents.fresh_start.move_files (the files people kept move out first); agents.fresh_start.preview (what a fresh start would take); agents.line (who made a helper, for one money limit with its maker); agents.exists (a TV draws only a real agent); agents.outside.give_back; agents.instruction.list, agents.instruction.remove, agents.team.set and agents.draft (team page); agents.delete_for_good, agents.delete_preview and agents.trash.list (F77); 109 and agents.routine.fire (P1 step 4); 105 with the nine of install-from-link and agent skills (wip/l-install); agents.people_summary and agents.pause_person (l-consolidate), then 68, agents.config.may_save (l-agenttoml), the eight Connections of l-connections, agents.assistant_of (l-meetings) and the fifteen skill scopes of l-skills2, agents.instruction.append (lessons), agents.share_class (the Space browser)
   assert.deepEqual(Object.keys(h).sort(), mine.map((c) => c.name).sort());
   for (const c of mine) assert.equal(typeof h[c.name], "function", c.name);
 });
@@ -54,6 +54,27 @@ test("each example input is a valid input", () => {
     for (const ex of c.examples)
       assert.deepEqual(contractErrors(c.name, "in", ex.input), [], `${c.name}: example ${ex.name}`);
 });
+
+/** A Personal Space with one dated task, the person's own AI account, a search and a model that picks its one result. */
+const personal = (): Harness => {
+  const hn = harness();
+  Object.assign(hn.world.handlers, {
+    "spaces.get": () => ({ space: { kind: "personal" } }),
+    "calendar.list_calendars": () => ({ calendars: [] }),
+    "members.list": () => ({ people: [] }),
+    "records.query": () => ({ rows: [] }),
+    "tasks.list": () => ({ tasks: [{ title: "Visa run to Penang", due: NOW + 5 * 86_400_000 }] }),
+    "engine.my_ai": () => ({ accounts: [{ ref: "acc_1", usable: true, kind: "subscription" }] }),
+    "engine.complete": (i: { system: string }) => ({
+      text: i.system.startsWith("You look ahead")
+        ? JSON.stringify([{ place: "Penang", date: "2025-10-14", topic: "consulate holiday" }])
+        : JSON.stringify([{ idea: "The consulate is closed on Friday.", about: 1, link: 1 }]),
+    }),
+    "computers.chrome.search": () => ({ results: [{ title: "Holidays", url: "https://example.org/h", snippet: "closed Friday" }] }),
+  });
+  return hn;
+};
+const lookOn = (hn: Harness) => h["agents.look.set"]!(hn.ctx, { on: true, zone: "Asia/Bangkok" });
 
 interface Scenario {
   cap: string;
@@ -1298,6 +1319,25 @@ const scenarios: Scenario[] = [
   },
   { cap: "agents.draft", run: (hn) => h["agents.draft"]!(hn.ctx, { sentence: "someone to run our channel" }) },
   { cap: "agents.draft", run: (hn) => h["agents.draft"]!(hn.ctx, { sentence: "  " }), expect: "validation.bad_input" },
+  // the ideas on Home: the person's own, in their Personal Space
+  { cap: "agents.look.get", hn: personal, run: (hn) => h["agents.look.get"]!(hn.ctx, {}) },
+  { cap: "agents.look.set", hn: personal, run: (hn) => h["agents.look.set"]!(hn.ctx, { on: true, zone: "Asia/Bangkok" }) },
+  { cap: "agents.look.set", hn: personal, run: (hn) => h["agents.look.set"]!(hn.ctx, { on: true, zone: "Nowhere" }), expect: "validation.bad_input" },
+  { cap: "agents.look.set", run: (hn) => h["agents.look.set"]!(hn.ctx, { on: true }), expect: "validation.precondition_failed" },
+  { cap: "agents.look.run", hn: personal, setup: lookOn, run: (hn) => h["agents.look.run"]!(hn.ctx, { idempotencyKey: k() }) },
+  {
+    cap: "agents.look.mark",
+    hn: personal,
+    setup: async (hn) => {
+      await lookOn(hn);
+      await h["agents.look.run"]!(hn.ctx, { idempotencyKey: k() });
+      return (await h["agents.look.get"]!(hn.ctx, {})).ideas[0].ideaId as string;
+    },
+    run: (hn, ideaId) => h["agents.look.mark"]!(hn.ctx, { ideaId, mark: "knew" }),
+  },
+  { cap: "agents.look.mark", hn: personal, run: (hn) => h["agents.look.mark"]!(hn.ctx, { ideaId: "ida_none", mark: "knew" }), expect: "validation.not_found" },
+  { cap: "agents.look.missed", hn: personal, run: (hn) => h["agents.look.missed"]!(hn.ctx, { text: "The bank was closed." }) },
+  { cap: "agents.look.missed", hn: personal, run: (hn) => h["agents.look.missed"]!(hn.ctx, { text: "  " }), expect: "validation.bad_input" },
 ];
 
 test("every path through every capability: answers match the schema, errors are declared, events are declared and match their schemas", async () => {

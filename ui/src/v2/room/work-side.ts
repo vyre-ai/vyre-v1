@@ -198,6 +198,10 @@ const stepOf = (p: PlanView): string => {
 /** How much of the step it is on stands filled, in the bars (beside.css) and the ring. */
 const PART = 0.45;
 
+/** The word a waiting tab has, on the side's button, while that tab is out of sight. */
+export const sideNew = (s: RoomState, button: VNode): VNode =>
+  s.hosted?.fresh ? h("span", { cls: "wr-newed", data: { key: "wr-newed" } }, button, h("em", { cls: "wr-new", attrs: { "aria-hidden": "true" } }, "new")) : button;
+
 /** How far the plan is, as a ring around the side's button, while somebody is at it. */
 export function sideRing(s: RoomState, button: VNode): VNode {
   const plan = planOf(s.work);
@@ -239,7 +243,9 @@ export function sidePanel(s: RoomState): VNode | null {
   // the one who leads is the heading; everyone else stands under it
   const lead = leading(s, runs, rows);
   const rest = rows.filter((r) => r !== lead);
-  const done = rest.filter((r) => !isGoing(r));
+  // a failure or a stop that "Still to do" names is not counted again under it
+  const told = (r: WorkRow): boolean => !!s.work && !s.work.done && !s.workAway && s.work.missing.some((m) => (m.kind === "failed" || m.kind === "stopped") && (m.rowId ? m.rowId === r.id : !!m.agentId && m.agentId === r.agentId));
+  const done = rest.filter((r) => !isGoing(r) && !told(r));
   const unfolded = look.open.has(FINISHED);
   const list =
     rest.length > 0

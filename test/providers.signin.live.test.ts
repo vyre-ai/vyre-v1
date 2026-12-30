@@ -252,12 +252,15 @@ test("Sign in with Claude and ChatGPT on a booted daemon: the link, the pasted c
     );
     assert.equal(specs.length >= 1, true);
     const claudeItem = items.find((i) => i.name === "Claude Code")!;
-    await ok("vault.fill", {
-      handle: `${claudeItem.handle}.setup_token`,
-      target: { kind: "env", ref: "CLAUDE_CODE_OAUTH_TOKEN" },
-    });
-    assert.equal(filled, TOKEN, "the engine's fill hands the token to the process, which no answer did");
-    assert.equal(said.join("\n").includes(TOKEN), false);
+    // a sign-in is put into nothing outside, also not for its owner; the owner can read what the Vault holds
+    const handle = `${claudeItem.handle}.setup_token`;
+    const put = await call(d, "vault.fill", { handle, target: { kind: "env", ref: "CLAUDE_CODE_OAUTH_TOKEN" } }, said);
+    assert.notEqual(put.status, 200, "a sign-in is not filled anywhere");
+    assert.match(JSON.stringify(put), /never put into a website/);
+    assert.equal(filled, "", "nothing was handed over");
+    assert.equal(said.join("\n").includes(TOKEN), false, "no answer so far carried the token");
+    const held = await ok("vault.fill", { handle, target: { kind: "terminal", ref: "owner" }, returnValue: true });
+    assert.equal(held.value, TOKEN, "the Vault holds the token that was signed in with");
   } finally {
     await d.stop();
     fs.rmSync(dir, { recursive: true, force: true });

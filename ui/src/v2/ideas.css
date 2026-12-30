@@ -1,0 +1,26 @@
+/* The ideas on Home that nobody asked for. One card for the computer and the phone: plain words on the floor, no box, like the first steps above it. */
+.v2 .ideas{margin:0 24px 20px;color:var(--ink2)}
+.v2 .ideas h2{margin:0 0 2px;font-size:var(--fs-13);font-weight:500;color:var(--ink3)}
+.v2 .ideas .id-top{display:flex;align-items:baseline;justify-content:space-between;gap:14px;max-width:var(--col-read);font-size:var(--fs-13)}
+.v2 .ideas .id-t,.v2 .ideas.ideas .id-solo,.v2 .ideas-tight .ideas:not(.all) :is(ul,.id-f,.id-n){display:none}
+.v2.v2 .ideas-tight .ideas:not(.all){margin-bottom:4px}
+.v2 .ideas-tight .ideas:not(.all) .id-t{display:inline}
+.v2 .ideas-tight .ideas:not(.all) .id-solo{display:inline-block}
+.v2 .ideas ul{margin:0;padding:0;list-style:none}
+.v2 .ideas li{max-width:var(--col-read);padding:8px 0;border-bottom:1px solid var(--line)}
+.v2 .ideas li>p{margin:0;color:var(--ink);overflow-wrap:anywhere}
+.v2 .ideas .id-h,.v2 .ideas .id-f,.v2 .ideas .id-m,.v2 .ideas .id-marks{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 14px;margin:0}
+.v2 .ideas .id-marks{margin-left:auto}
+.v2 .ideas .id-m{margin-top:2px;font-size:var(--fs-13)}
+.v2 .ideas .id-f{margin-top:8px;font-size:var(--fs-13)}
+.v2 .ideas .id-why{margin:4px 0 0;font-size:var(--fs-13)}
+.v2 .ideas.ideas :is(button,a){padding:4px 0;color:var(--ink3);text-decoration:none}
+.v2 .ideas.ideas :is(button,a):hover{color:var(--ink)}
+.v2 .ideas.ideas :is(a,.id-h button,.id-f button,[aria-expanded]){text-decoration:underline;text-decoration-color:var(--ink4);text-underline-offset:3px}
+.v2 .ideas.ideas button.go{color:var(--ink);font-weight:500}
+.v2 .ideas.ideas .mk[aria-pressed="true"]{color:var(--ink);font-weight:500}
+.v2 .ideas textarea{display:block;box-sizing:border-box;width:100%;max-width:var(--col-read);margin-top:8px;padding:8px 10px;border:1px solid var(--line2);border-radius:var(--r-10);background:var(--field);color:var(--ink);font:inherit;resize:vertical}
+.v2 .ideas .id-miss p{display:flex;gap:14px;margin:4px 0 0}
+.v2-phone .ideas{margin:0;padding:6px 18px 12px;font-size:var(--fs-15)}
+.v2-phone .ideas.ideas :is(button,a){display:inline-flex;align-items:center;min-height:44px;min-width:44px}
+.v2-phone .ideas textarea{font-size:var(--fs-16)}

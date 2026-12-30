@@ -1,4 +1,4 @@
-// Plugins on a Claude Code or Codex agent, natively (CHAT-DESIGN ruling 6): the plugin is written into the engine's own configuration inside its sandbox work folder, so the CLI sees its commands,
+// Plugins on a Claude Code or Codex agent, natively (CHAT-DESIGN ruling 6): the plugin is written into a folder the chat can read and not change (its hooks run without Vyre's check), so the CLI sees its commands,
 // skills and agents itself and starts its MCP servers. Claude Code reads the plugin folder (`--plugin-dir`); Codex gets the skills in its skills folders and the servers as config overrides.
 // A secret is never written: a server's env value that is a Vault handle becomes an environment variable the CLI expands, and the host fills it through the existing fill at launch.
 // Hooks are not wired here: they run only in the sandbox through Vyre's own tools, and a CLI runs its own tools.
@@ -46,6 +46,8 @@ export async function nativePlugins(
   agentId: string,
   asker: string,
   work: string,
+  /** where the plugins are written: a folder the chat can read and not change (loadFolder) */
+  load: string,
 ): Promise<NativePlugins | null> {
   const plugins = (
     (await d.call("plugins.list", { agentId }, asker).catch(() => ({ plugins: [] }))) as { plugins: PluginRow[] }
@@ -59,7 +61,7 @@ export async function nativePlugins(
         files: Record<string, string>;
       }
     ).files;
-    const root = path.join(work, ".plugins", p.pluginId);
+    const root = path.join(load, "plugins", p.pluginId);
     write(root, files);
     roots.set(p.pluginId, root);
     dirs.push(root);

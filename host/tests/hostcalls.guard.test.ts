@@ -350,8 +350,8 @@ test("what a fresh start would take is told only to its printout, which only the
   assert.deepEqual(MODULE_PATH_CALL["search.fresh_start_clear"], ["host.hook.periodic.agents.erase_job"]);
 });
 
-test("which agents are gone is told only to the calls that change who is on a project, and which projects nobody leads only to the host", () => {
-  assert.deepEqual(MODULE_PATH_CALL["agents.gone"], ["projects.members.set", "projects.members.remove", "projects.teammates.remove", "host.hook.call.projects.leaderless"]);
+test("which agents are gone is told only to the calls that change who is on a project or seat them in its new chat, and which projects nobody leads only to the host", () => {
+  assert.deepEqual(MODULE_PATH_CALL["agents.gone"], ["projects.members.set", "projects.members.remove", "projects.teammates.remove", "host.hook.call.projects.leaderless", "host.hook.consumer.projects.new_chat", "host.hook.consumer.projects.agent_back", "host.hook.call.projects.new_chats", "host.hook.periodic.projects.finish_begun"]);
   assert.match("projects.leaderless", HOST_ONLY_CALL);
 });
 

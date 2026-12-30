@@ -150,6 +150,13 @@ export function createClient(transport: Transport) {
       },
       line: call("agents.line", 1),
       list: call("agents.list", 1),
+      look: {
+        get: call("agents.look.get", 1),
+        mark: call("agents.look.mark", 1),
+        missed: call("agents.look.missed", 1),
+        run: call("agents.look.run", 1),
+        set: call("agents.look.set", 1),
+      },
       memory_key: {
         get: call("agents.memory_key.get", 1),
       },
@@ -1193,6 +1200,7 @@ export function createClient(transport: Transport) {
         list: call("files.trash.list", 1),
       },
       tree: call("files.tree", 1),
+      upload_drop: call("files.upload_drop", 1),
       upload_url: call("files.upload_url", 1),
       versions: call("files.versions", 1),
       versions_purge: call("files.versions_purge", 1),
@@ -3283,6 +3291,10 @@ export function createClient(transport: Transport) {
       attach: call("terminal.attach", 1),
       capture: call("terminal.capture", 1),
       close: call("terminal.close", 1),
+      command: {
+        allow: call("terminal.command.allow", 1),
+        check: call("terminal.command.check", 1),
+      },
       get: call("terminal.get", 1),
       give_back: call("terminal.give_back", 1),
       health: call("terminal.health", 1),

@@ -24,6 +24,16 @@ test("the box only sends messages with two waiting, with colleagues, in a projec
   assert.equal(boxFor(chat([{ ...plan, answered: "no" }]), "me"), null);
 });
 
+test("a plan that was put away is not what the box answers", () => {
+  const away = new Set([plan.id]);
+  assert.equal(boxFor(chat([plan]), "me", away), null);
+  assert.equal(boxFor(chat([plan, { ...plan, id: "plan:b2" }]), "me", away)?.ask.id, "plan:b2");
+  assert.doesNotMatch(viewThread(chat([plan]), {}, "", { me: "me", names: {} }, false, null, away), /Or say what to change/);
+  const page = viewThread(chat([plan]), {}, "", { me: "me", names: {} }, false, null, away);
+  assert.match(page, /data-askcard="plan:b1"/, "its line has a place in the chat");
+  assert.doesNotMatch(page, /data-askgroup/, "and nothing of it stands over the chat");
+});
+
 test("the card choice does not take the class of the phone quote line", async () => {
   const css = await readFile(new URL("./phone.css", import.meta.url), "utf8");
   const card = await readFile(new URL("../room/question.ts", import.meta.url), "utf8");

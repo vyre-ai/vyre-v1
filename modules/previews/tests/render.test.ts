@@ -4,6 +4,9 @@
 // @reads /modules/previews/migrations/0002_blob_images.sql
 // Previews: the readers (pictures, zip, Office, PDF) on files built in the test, then the capabilities over a fake files module and fake converters: png, jpeg, pdf, docx, xlsx, pptx, text, failures, versions.
 import test from "node:test";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import assert from "node:assert/strict";
 import { VyreErr } from "../../../packages/contracts/src/errors.ts";
 import type { Ctx } from "../../../packages/contracts/src/ctx.ts";
@@ -17,10 +20,12 @@ import {
   officeExtract,
   pdfPageCount,
   pdfTextPure,
+  processExec,
   probeImage,
   readZip,
   scaleRaster,
 } from "../handlers/render.ts";
+import { bigPdfWords } from "../handlers/pdf-big.ts";
 import {
   bmpHeader,
   docx,
@@ -674,9 +679,13 @@ test("unsupported types and files over the size limit fail once and are not read
     assert.equal(w.named("preview.failed").length, 1, "the failure is announced once");
 
     const huge = w.files.add("huge.pdf", "application/pdf", pdf([["x"]]));
-    huge.size = 40_000_000;
+    // over the largest file Files stores: a PDF is read for its words up to there
+    huge.size = 300_000_000;
     assert.deepEqual(await call(w, "previews.get", { fileId: huge.fileId }), { ready: false, reason: "too_large" });
     assert.equal(w.files.reads.filter((r) => r.fileId === huge.fileId).length, 0, "refused before reading a byte");
+    const photo = w.files.add("huge.png", "image/png", Uint8Array.from([137, 80, 78, 71]));
+    photo.size = 40_000_000;
+    assert.deepEqual(await call(w, "previews.get", { fileId: photo.fileId }), { ready: false, reason: "too_large" });
     await expectCode("validation.bad_input", () => call(w, "previews.get", { fileId: v.fileId, size: "tiny" }));
     await expectCode("validation.not_found", () => call(w, "previews.get", { fileId: "fil_nope" }));
   }));
@@ -889,3 +898,29 @@ test("a picture or text already made is not shown of a file in the Trash to some
     for (const cap of ["previews.get", "previews.pages", "previews.text", "previews.render"] as const)
       await expectCode("validation.not_found", () => call(w, cap, { fileId: f.fileId }, trashed));
   }));
+
+test("the words at the end of a PDF over the picture limit are read, with the converter and without it", () =>
+  with_(async (w) => {
+    const small = pdf([["Start"], ["The heron code is 4471"]]);
+    const big = new Uint8Array(31 * 1024 * 1024).fill(0x20);
+    big.set(small);
+    w.tools.pdftotext = false;
+    const own = w.files.add("report.pdf", "application/pdf", big);
+    assert.match(String((await call(w, "previews.text", { fileId: own.fileId }))["text"]), /heron code is 4471/);
+    w.tools.pdftotext = true;
+    w.text.pdf = "words from the converter";
+    const converted = w.files.add("report2.pdf", "application/pdf", big);
+    const t = await call(w, "previews.text", { fileId: converted.fileId });
+    assert.equal(t["text"], "words from the converter");
+  }));
+
+test("a big PDF that needs more time than it may have gives no words, and the next one is still read", async () => {
+  const bytes = pdf([["Still here"]]);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vyre-bigpdf-"));
+  try {
+    assert.equal(await bigPdfWords(processExec(), dir, bytes, { timeoutMs: 1, heapMb: 64 }), null);
+    assert.match((await bigPdfWords(processExec(), dir, bytes))?.text ?? "", /Still here/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

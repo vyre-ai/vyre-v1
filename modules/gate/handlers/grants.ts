@@ -7,6 +7,7 @@
 import { KEEP_DAYS } from "./offer.ts";
 import { LETTER_FORM, LETTER_LOGINS } from "../../../lib/letter-asked.ts";
 import { isExact } from "../../../lib/asked.ts";
+import { goalSends } from "./goal-send.ts";
 import { ANY_TARGET, heldAfterOutside, namedCovers, normalLink, targetsOf } from "../../../lib/grants.ts";
 import { isInChat } from "../../../lib/in-chat.ts";
 import { unknownFields } from "../../../lib/step-fields.ts";
@@ -298,6 +299,8 @@ function alwaysCovered(
   a: { person: string; agentId: string; threads: string[]; cap: string; scope?: string | undefined; sender?: string | undefined },
   // a send that is more than plain words: a rule that names the recipient does not cover it (lib/grants.ts plainOnly)
   more: boolean,
+  // under a goal, is this send nothing new in it (handlers/goal-send.ts)
+  inGoal: ((goalId: string) => boolean) | null,
 ): boolean {
   // approving a hold is a person's act: no rule of any scope, and not the any-target rule, covers it (D7-2); the hook never asks for these, and this is the second layer
   if (NEVER_BY_RULE.has(a.cap)) return false;
@@ -305,11 +308,11 @@ function alwaysCovered(
   if (a.scope === "code") return false;
   // a goal's grants read the same way: rows for the goal's own chats, written from the owner's press, live while the goal runs
   const rows = ctx.db.all(
-    "SELECT kind, target, agent_id, thread_id, sender FROM gate_grants WHERE kind IN ('always', 'goal') AND person = ? AND act = ? AND expires_at > ?",
+    "SELECT kind, target, agent_id, thread_id, sender, subject_id FROM gate_grants WHERE kind IN ('always', 'goal') AND person = ? AND act = ? AND expires_at > ?",
     a.person,
     act,
     ctx.now(),
-  ) as unknown as { kind: string; target: string; agent_id: string | null; thread_id: string | null; sender: string | null }[];
+  ) as unknown as { kind: string; target: string; agent_id: string | null; thread_id: string | null; sender: string | null; subject_id: string | null }[];
   // sending by itself still asks when a stranger was read since the person last spoke (TRUST-2.0): the words going out may be the stranger's, whoever receives them
   const askAgain = (act === "send" || act === "post") && (taintOf(ctx, a.threads).marked || readSince(ctx, a.person, a.threads));
   // the rule of two: once outside words are in the chat, a rule counts only when it names who or what is reached
@@ -317,6 +320,7 @@ function alwaysCovered(
   return rows.some(
     (r) =>
       !(askAgain && r.kind === "always") &&
+      !(r.kind === "goal" && inGoal !== null && !inGoal(r.subject_id ?? "")) &&
       (r.agent_id === null || r.agent_id === a.agentId) &&
       (r.thread_id === null || a.threads.includes(r.thread_id)) &&
       ((!namedOnly &&
@@ -427,7 +431,9 @@ export async function grantsTake(ctx: GateCtx, input: In): Promise<unknown> {
   if (input.bin) return binTake(ctx, input.bin);
   if (input.change) return { granted: changeCovered(ctx, input.act, targets, input.change) };
   if (input.outside && !taintOf(ctx, input.outside.threads as string[]).any) return { granted: true };
-  if (input.always && alwaysCovered(ctx, input.act, targets, input.always, (input.act === "send" || input.act === "post") && input.always.plain !== true)) return { granted: true };
+  const sends = input.act === "send" || input.act === "post";
+  const inGoal = input.always && sends ? await goalSends(ctx, input.act, targets, input.always) : null;
+  if (input.always && alwaysCovered(ctx, input.act, targets, input.always, sends && input.always.plain !== true, inGoal)) return { granted: true };
   const spent = input.turn ? turnSpent(ctx, input.act, targets, input.turn) : [];
   if (spent.length > 0) return { granted: true, spent };
   const free = input.never ? neverCovered(ctx, input.act, targets, input.never) : null;
@@ -637,15 +643,16 @@ export async function allowRemove(ctx: GateCtx, input: In): Promise<unknown> {
 const TURN_MS = 24 * 3_600_000;
 
 /** Links are kept as hashes: the known list is for matching, and a link's query string can hold anything. */
-async function keepLinks(ctx: GateCtx, thread: string, links: readonly string[]): Promise<void> {
+async function keepLinks(ctx: GateCtx, thread: string, links: readonly string[], wrote: string | null = null): Promise<void> {
   for (const raw of links) {
     const l = normalLink(raw);
     if (l !== null)
       ctx.db.run(
-        "INSERT OR IGNORE INTO gate_links (thread_id, link, at) VALUES (?, ?, ?)",
+        "INSERT INTO gate_links (thread_id, link, at, wrote_by) VALUES (?, ?, ?, ?) ON CONFLICT (thread_id, link) DO UPDATE SET wrote_by = COALESCE(gate_links.wrote_by, excluded.wrote_by)",
         thread,
         await sha(l),
         ctx.now(),
+        wrote,
       );
   }
 }
@@ -797,7 +804,7 @@ export async function grantsAsk(ctx: GateCtx, input: In): Promise<unknown> {
   }
   keepNamed(ctx, input, person);
   newJob(ctx, person, input.threadId);
-  await keepLinks(ctx, input.threadId, (input.links ?? []) as string[]);
+  await keepLinks(ctx, input.threadId, (input.links ?? []) as string[], person);
   ctx.db.run("INSERT OR IGNORE INTO gate_spoke (thread_id, person) VALUES (?, ?)", input.threadId, person);
   return { ok: true };
 }

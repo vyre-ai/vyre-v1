@@ -4,6 +4,7 @@
 import { proxyEnv } from "./docker.ts";
 import { identityBinds } from "./identity.ts";
 import type { Who } from "./identity.ts";
+import { linkFolder } from "./link-folder.ts";
 import { validateSpec } from "./policy.ts";
 import type { PolicyOptions } from "./policy.ts";
 import { SandboxError } from "./types.ts";
@@ -70,7 +71,10 @@ export function bwrapCommand(
   );
   a.push("--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--tmpfs", HOME);
   for (const m of checked.mounts) a.push(m.mode === "rw" ? "--bind" : "--ro-bind", m.host, m.host);
-  if (checked.scratch !== undefined) a.push("--bind", checked.scratch, checked.scratch);
+  if (checked.scratch !== undefined) {
+    const link = linkFolder(checked.scratch);
+    a.push("--bind", checked.scratch, checked.scratch, "--ro-bind", link, link);
+  }
   const env: Record<string, string> = {
     ...(spec.env ?? {}),
     HOME,

@@ -4,6 +4,7 @@ import { delimiterOf } from "../../../../lib/delimiter.ts";
 import type { Grid } from "../../Viewer/rich/grid-model.ts";
 import type { XBook } from "../../Viewer/rich/workbook-io.ts";
 import { content } from "../files/add.ts";
+import { pauseOn } from "../upload-early.ts";
 import { parseCsv } from "../files/google-text.ts";
 import type { SurfaceCtx } from "../surface.ts";
 import type { ViewFile } from "./types.ts";
@@ -182,7 +183,7 @@ export function bindGrid(
   };
 
   const send = async (file: ViewFile, bytes: Uint8Array, mime: string, base: number): Promise<void> => {
-    const body = await content(o.ctx().data, o.ctx().putBlob, file.name, bytes, mime);
+    const body = await content(o.ctx().data, o.ctx().putBlob, file.name, bytes, mime, pauseOn(o.ctx()));
     await o.ctx().data.act("file.write", { file: file.id, content: body, base });
   };
 

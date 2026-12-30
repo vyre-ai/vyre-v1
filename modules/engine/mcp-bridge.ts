@@ -6,6 +6,7 @@ import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import { localSocket } from "../../sandbox/src/sock.ts";
+import { makeLinkFolder } from "../../sandbox/src/link-folder.ts";
 import { toWslPath } from "../../sandbox/src/wsl/wsl.ts";
 import type { WslAgent } from "../../sandbox/src/wsl/wsl.ts";
 
@@ -19,6 +20,8 @@ const token = process.env.VYRE_MCP_TOKEN ?? "";
 // is where a spending limit holds the turn, so it fails closed. The events after a call (PostToolUse, the subagent events) let work go on: they cannot hold anything.
 if (process.argv[3] === "hook") {
   const event = process.argv[4] ?? "";
+  // Codex: the command comes back with its input closed (hooks-config.ts NO_INPUT). An answer without it stops the call
+  const noInput = process.argv[5] === "noinput";
   let raw = "";
   process.stdin.setEncoding("utf8");
   process.stdin.on("data", (d) => { raw += d; });
@@ -27,8 +30,12 @@ if (process.argv[3] === "hook") {
     try { payload = JSON.parse(raw); } catch {}
     const done = (r) => {
       if (r && r.block) { process.stderr.write(String(r.block).slice(0, 400) + "\\n"); process.exit(2); }
-      if (r && Array.isArray(r.notes) && r.notes.length > 0) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: event, additionalContext: r.notes.join("\\n") } }) + "\\n");
-      process.exit(0);
+      if (noInput && (!r || r.command === undefined)) { process.stderr.write("Vyre could not check this command just now, so it did not run.\\n"); process.exit(2); }
+      const out = {};
+      if (r && Array.isArray(r.notes) && r.notes.length > 0) out.additionalContext = r.notes.join("\\n");
+      if (noInput && typeof r.command === "string") Object.assign(out, { permissionDecision: "allow", updatedInput: { ...payload.tool_input, command: r.command } });
+      if (Object.keys(out).length === 0) process.exit(0);
+      process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: event, ...out } }) + "\\n", () => process.exit(0));
     };
     // an answer that did not come: a call about to be made is refused, the rest goes on
     const lost = () => done(event === "PreToolUse" ? { block: "Could not check the spending limit, so the call was not made. Waiting for a person." } : null);
@@ -44,7 +51,7 @@ if (process.argv[3] === "hook") {
     c.on("error", () => lost());
     c.on("connect", () => {
       c.write(JSON.stringify({ auth: token }) + "\\n");
-      c.write(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "vyre/hook", params: { event, payload } }) + "\\n");
+      c.write(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "vyre/hook", params: { event, payload, ...(noInput ? { noInput } : {}) } }) + "\\n");
     });
     c.on("data", (d) => {
       buf += d;
@@ -70,7 +77,7 @@ c.on("close", () => process.exit(0));
 `;
 
 export interface McpBridgeOptions {
-  /** The person's scratch folder: the sandbox holds it read-write, so the socket and the shim live there. */
+  /** The person's scratch folder. The socket and the shim live in its part that the sandbox can read and not write (linkFolder). */
   scratch: string;
   /** The Node that runs the shim inside the sandbox. Default: this process's. */
   node?: string;
@@ -212,16 +219,24 @@ export function restrictSocket(p: string, chmod: (p: string, mode: number) => vo
   }
 }
 
+/** Writes the shim. A new file takes the old one's place, so a link somebody left under that name is replaced and never followed. */
+function writeShim(scratch: string): { shim: string; folder: string } {
+  const folder = makeLinkFolder(scratch);
+  const shim = path.join(folder, "mcp-shim.mjs");
+  const next = `${shim}.${globalThis.crypto.randomUUID()}`;
+  fs.writeFileSync(next, SHIM_SOURCE, { mode: 0o644, flag: "wx" });
+  fs.renameSync(next, shim);
+  return { shim, folder };
+}
+
 export async function openMcpBridge(m: { url: string; token: string }, o: McpBridgeOptions): Promise<McpBridge> {
   const doFetch = o.fetch ?? fetch;
-  fs.mkdirSync(o.scratch, { recursive: true });
-  const shim = path.join(o.scratch, "mcp-shim.mjs");
-  fs.writeFileSync(shim, SHIM_SOURCE, { mode: 0o644 });
+  const { shim, folder } = writeShim(o.scratch);
   const name = `mcp-${Array.from(globalThis.crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(16).padStart(2, "0")).join("")}.sock`;
-  // The socket lives in the scratch folder, so the sandbox's rule for that folder decides who reaches it. A data folder can be longer than a unix socket path holds (a Mac's Application Support, a
+  // The socket lives beside the shim, in the scratch folder, so the sandbox's rule for that folder decides who reaches it. A data folder can be longer than a unix socket path holds (a Mac's Application Support, a
   // Windows profile): sandbox/src/sock.ts listens through a short private link there, and on Windows on a named pipe. Seatbelt resolves the link, so a Mac's shim is given the link; inside
   // bubblewrap /tmp is its own, so a Linux shim is given the real path and connects from the folder.
-  const sock = localSocket(o.scratch, name, "mcp");
+  const sock = localSocket(folder, name, "mcp");
   const socket = process.platform === "linux" ? sock.real : sock.connect;
   const live = new Set<net.Socket>();
   const server = net.createServer({ allowHalfOpen: true }, (c) => {
@@ -273,9 +288,7 @@ export async function openWslMcpBridge(
   o: { scratch: string; fetch?: typeof fetch },
 ): Promise<McpBridge> {
   const doFetch = o.fetch ?? fetch;
-  fs.mkdirSync(o.scratch, { recursive: true });
-  const shim = path.join(o.scratch, "mcp-shim.mjs");
-  fs.writeFileSync(shim, SHIM_SOURCE, { mode: 0o644 });
+  const { shim } = writeShim(o.scratch);
   const id = Array.from(globalThis.crypto.getRandomValues(new Uint8Array(8)), (b) =>
     b.toString(16).padStart(2, "0"),
   ).join("");

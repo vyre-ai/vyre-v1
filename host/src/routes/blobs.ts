@@ -36,6 +36,8 @@ export interface BlobRouteDeps {
     token: string;
     bytes: Uint8Array;
     caller: BlobCaller;
+    /** which piece of a big file, from 0 (&part=n); absent for a file sent whole */
+    part?: number;
   }): Promise<{ hash: string; size: number }>;
   /**
    * The read gate for a picture of a file (Redaction for AI): an agent or an outside actor asking for a preview, page or thumbnail of a file that is Not available, waits for review, or has parts hidden
@@ -43,6 +45,7 @@ export interface BlobRouteDeps {
    */
   agentRead?(caller: BlobCaller, resource: BlobResource): Promise<boolean>;
 }
+/** one request: a whole file up to 25 MB, or one piece of a bigger one */
 const MAX_PUT = 25 * 1024 * 1024 + 1024;
 
 const PATH = /^\/spaces\/([^/]+)\/blobs\/(blb_[a-f0-9]{32})$/;
@@ -151,6 +154,7 @@ export function createBlobRoute(deps: BlobRouteDeps): {
     space: string,
     id: string,
     token: string,
+    part: string | null,
   ): Promise<void> {
     const headers: Record<string, string | undefined> = {};
     for (const [k, v] of Object.entries(req.headers)) headers[k] = Array.isArray(v) ? v.join(", ") : v;
@@ -160,6 +164,7 @@ export function createBlobRoute(deps: BlobRouteDeps): {
       return reply(res, "validation.not_found", 404, "There is no such Space here.");
     if (!deps.put || token === "")
       return reply(res, "validation.bad_input", 405, "Blobs are read with GET.", { allow: "GET, HEAD" });
+    if (part !== null && !/^\d{1,4}$/.test(part)) return reply(res, "validation.bad_input", 400, "That upload was not accepted.");
     const chunks: Buffer[] = [];
     let size = 0;
     for await (const c of req) {
@@ -172,7 +177,7 @@ export function createBlobRoute(deps: BlobRouteDeps): {
       chunks.push(c as Buffer);
     }
     try {
-      const out = await deps.put({ blobId: id, token, bytes: new Uint8Array(Buffer.concat(chunks)), caller });
+      const out = await deps.put({ blobId: id, token, bytes: new Uint8Array(Buffer.concat(chunks)), caller, ...(part === null ? {} : { part: Number(part) }) });
       const body = JSON.stringify({ data: out });
       res.writeHead(200, {
         "content-type": "application/json; charset=utf-8",
@@ -213,7 +218,7 @@ export function createBlobRoute(deps: BlobRouteDeps): {
         return true;
       }
       if (method === "PUT" && deps.put) {
-        void upload(req, res, space, m[2] as string, url.searchParams.get("token") ?? "").catch(() => {
+        void upload(req, res, space, m[2] as string, url.searchParams.get("token") ?? "", url.searchParams.get("part")).catch(() => {
           if (!res.headersSent) reply(res, "internal.unexpected", 500);
           else res.end();
         });

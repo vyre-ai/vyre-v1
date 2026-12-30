@@ -14,6 +14,8 @@
 // part that needs it; everything that does not need it keeps working, and previews.health says what is missing.
 
 import { spawn } from "node:child_process";
+import { bigPdfWords } from "./pdf-big.ts";
+import { STREAM_BYTES } from "../../../lib/file-limits.ts";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -191,10 +193,12 @@ async function exclusive<T>(key: string, fn: () => Promise<T>): Promise<T> {
 export type SizeKey = "s" | "m" | "l" | "xl";
 export const SIZE_WIDTH: Record<SizeKey, number> = { s: 96, m: 256, l: 640, xl: 1280 };
 const SIZES: readonly SizeKey[] = ["s", "m", "l", "xl"];
-/** Largest file read for a preview. */
+/** Largest file read for a picture of it. Its words are taken from a file of any size Files stores. */
 export const MAX_BYTES = 30 * 1024 * 1024;
 /** Longest text kept, in characters. */
 export const MAX_TEXT = 1_000_000;
+/** The same for a file over MAX_BYTES, whose end must still be found. */
+const MAX_BIG_TEXT = 8_000_000;
 const CHUNK = 1024 * 1024;
 const TOOL_MS = 60_000;
 /** Pages made in one previews.pages call. */
@@ -909,7 +913,9 @@ async function loadFile(ctx: Ctx, fileId: string, versionId: string | undefined)
     }),
   );
   const size = num(first["size"]);
-  if (size > MAX_BYTES) throw new PreviewFail("too_large", "This file is too large to preview.");
+  const kind = classify(str(meta["name"]), str(first["mime"]) || str(meta["mime"])).kind;
+  const limit = kind === "pdf" || kind === "office" ? STREAM_BYTES : MAX_BYTES;
+  if (size > limit) throw new PreviewFail("too_large", "This file is too large to preview.");
   const parts: Buffer[] = [Buffer.from(str(first["base64"]), "base64")];
   let got = parts[0]?.length ?? 0;
   const version = num(first["version"]);
@@ -1130,8 +1136,8 @@ interface Rendered {
   imageReason?: FailReason;
 }
 
-const clip = (text: string): { text: string; truncated: boolean } =>
-  text.length > MAX_TEXT ? { text: text.slice(0, MAX_TEXT), truncated: true } : { text, truncated: false };
+const clip = (text: string, max = MAX_TEXT): { text: string; truncated: boolean } =>
+  text.length > max ? { text: text.slice(0, max), truncated: true } : { text, truncated: false };
 
 async function renderImage(d: PreviewDrivers, bytes: Uint8Array): Promise<Rendered> {
   const made: Made[] = [];
@@ -1163,10 +1169,13 @@ async function renderPdfBytes(d: PreviewDrivers, pdf: Uint8Array, source: "pdf" 
   } catch {
     text = null;
   }
-  const pure = pdfTextPure(pdf);
+  const big = pdf.byteLength > MAX_BYTES;
+  // a big file is only read here when the converter gave nothing, and then in a thread with limits
+  const pure = !big ? pdfTextPure(pdf) : text !== null ? { text: "", pages: 0 } : await scratch(d, (dir) => bigPdfWords(d.exec, dir, pdf));
+  if (!pure) throw new PreviewFail("too_large", "The words of this file take too long to read.");
   const body = text ?? pure.text;
   const pages = Math.max(pure.pages, text !== null ? (text.match(/\f/g) ?? []).length : 0);
-  const out: Rendered = { ...clip(body), source: body.trim() === "" ? "none" : source, made: [] };
+  const out: Rendered = { ...clip(body, big ? MAX_BIG_TEXT : MAX_TEXT), source: body.trim() === "" ? "none" : source, made: [] };
   if (pages > 0) out.pages = pages;
   try {
     const first = await pdftoppmPage(d, pdf, 1, SIZE_WIDTH.m);
@@ -1291,7 +1300,7 @@ async function ensureRendered(
       ctx.emit("preview.failed", `file/${fileId}`, { fileId, versionId: vid ?? "ver_unknown", reason });
       return { state: "failed", version, reason };
     };
-    if (asked.size !== undefined && asked.size > MAX_BYTES) return failed(asked.n, "too_large");
+    if (asked.size !== undefined && asked.size > STREAM_BYTES) return failed(asked.n, "too_large");
     let l: Loaded;
     try {
       l = await loadFile(ctx, fileId, versionId);

@@ -1198,6 +1198,8 @@ export async function assign(ctx: TasksCtx, input: In): Promise<unknown> {
   await namesFor(ctx, t, to);
   if (to === null) delete (t as unknown as Record<string, unknown>)[slot];
   else t[slot] = to;
+  // a request put away by one person shows again to whoever it goes to
+  if (slot === "assigned" || slot === actionableSlot(t.state)) delete t.snoozedUntil;
   if (slot === "assigned") {
     stampStarter(ctx, t);
     delete t.takenBy;
@@ -1230,6 +1232,7 @@ export async function snooze(ctx: TasksCtx, input: In): Promise<unknown> {
     });
   guardHeldWords(ctx, t);
   guardLimitAway(ctx, t);
+  guardOwnAway(ctx, t);
   const until: number | null = input.until ?? null;
   if (until !== null && until <= ctx.now())
     raise(ctx, "validation.precondition_failed", "Pick a time in the future.", { reason: "past_time" });
@@ -1238,6 +1241,15 @@ export async function snooze(ctx: TasksCtx, input: In): Promise<unknown> {
   else t.snoozedUntil = until;
   touchAndTell(ctx, ctx.db, "task.snoozed", t, { until }, { type: "snoozed", by: ctx.principal.id });
   return { task: out(ctx, t) };
+}
+
+/** An agent does not put away what waits for a person: it would look as if the person had. */
+function guardOwnAway(ctx: TasksCtx, t: Task): void {
+  if (ctx.principal.kind !== "agent" || (t.kind === "work" && t.state !== "in_review" && t.state !== "awaiting_approval")) return;
+  const slot = actionableSlot(t.state);
+  const holder = slot ? t[slot] : undefined;
+  if (holder && !(holder.kind === "agent" && holder.id === ctx.principal.id))
+    raise(ctx, "validation.precondition_failed", "Only a person puts away what waits for them.", { reason: "wrong_actor" });
 }
 
 export async function take(ctx: TasksCtx, input: In): Promise<unknown> {

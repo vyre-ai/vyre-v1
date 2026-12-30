@@ -33,7 +33,7 @@ type In = {
 
 ```ts
 type Out = {
-  outcome: "dropped" | "escalated";
+  outcome: "dropped" | "escalated" | "away";
   escalatedTo?: string;
 };
 ```

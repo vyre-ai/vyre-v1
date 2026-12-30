@@ -8,7 +8,7 @@ import type { Level } from "../../../kernel/src/authorize/index.ts";
 import { grantView, nid, page, raise, storeOf, decisionSnapshot, isPrivateAgent, isTrashed } from "../projections.ts";
 import { thingName } from "../../../lib/thing-name.ts";
 import { chatSaysYes } from "./check.ts";
-import { keptByItsPerson, PRIVATE_AGENT_FILES, PRIVATE_AGENT_STAYS, writesPrivateHome } from "./share.ts";
+import { keptByItsPerson, mineInVault, PRIVATE_AGENT_FILES, PRIVATE_AGENT_STAYS, writesPrivateHome } from "./share.ts";
 import { mayReadNote, noteFrom } from "./request-note.ts";
 import type { NoteCtx } from "./request-note.ts";
 import type { AccessCtx, AccessStore, GrantRec, ResourceRef } from "../projections.ts";
@@ -387,6 +387,8 @@ export async function requestsApprove(ctx: AskCtx, input: { requestId: string; l
   if (resource.type === "agent" && isPrivateAgent(store, resource.id))
     raise(ctx.trace.traceId, "validation.precondition_failed", PRIVATE_AGENT_STAYS);
   const asked = store.resources.get(resource.id);
+  const mine = asked ? mineInVault(store, asked) : null;
+  if (mine) raise(ctx.trace.traceId, "validation.precondition_failed", mine);
   const asker = { kind: row.requester.startsWith("agt_") ? "agent" : "person", id: row.requester } as const;
   if (asked && writesPrivateHome(store, asked, asker, level))
     raise(ctx.trace.traceId, "validation.precondition_failed", PRIVATE_AGENT_FILES);

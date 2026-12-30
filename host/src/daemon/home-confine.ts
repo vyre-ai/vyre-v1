@@ -63,6 +63,7 @@ export function homeCallAllowed(db: Pick<HostDb, "all">, scope: HomeScope, cap: 
         list.every((f) => f && typeof f === "object" && fileInside(db, scope, str((f as In)["fileId"])))
       );
     }
+    case "files.upload_drop": // the handler lets only the uploader, and it names no file
     case "files.upload_url":
       return true; // a slot for bytes: it names no file; the write that uses it is checked above
     case "agents.get":

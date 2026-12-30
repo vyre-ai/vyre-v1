@@ -85,8 +85,8 @@ export function createSigninRenew(d: {
     }
     const access = str(got.body?.["access_token"]);
     if (got.status !== 200 || access === "") {
-      // a 403 alone is often a company network in the way, and the key is as good as before: only the service's own words make it a refusal
-      const isRefused = got.status === 400 || got.status === 401 || (got.status === 403 && got.body?.["error"] === "invalid_grant");
+      // a company network in the way answers with these codes too, with a web page, and the key is as good as before: only an answer in the service's own form is a refusal
+      const isRefused = got.body !== null && (got.status === 400 || got.status === 401 || (got.status === 403 && got.body["error"] === "invalid_grant"));
       if (isRefused) refused.add(mark);
       d.log?.("a sign-in could not be renewed", { itemId, status: got.status });
       return without(isRefused);

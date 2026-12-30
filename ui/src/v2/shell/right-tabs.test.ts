@@ -84,3 +84,63 @@ t("a small window shows one side at a time, and minimise on the right goes back 
     await h.page.click('.sg-pane[data-key="mail"] [aria-label=Minimise]');
     assert.deepEqual(await seen(), ["room.calls"]);
   }, { width: 700 }));
+
+const line = (h: Harness) =>
+  h.page.evaluate(() => {
+    const el = document.querySelector<HTMLElement>(".x7-glide")!;
+    const name = document.querySelector(".x7-tab.on [data-act=tab]")!.getBoundingClientRect();
+    const moving = el.getAnimations().length > 0;
+    el.getAnimations().forEach((a) => a.finish());
+    const at = el.getBoundingClientRect();
+    return { moving, lines: document.querySelectorAll(".x7-glide").length, off: Math.round(at.left - name.left), short: Math.round(name.width - at.width) };
+  });
+
+t("one line stands under the tab in front, and slides to the tab that is pressed", () =>
+  withShell(async (h) => {
+    await openCalls(h);
+    await open(h, "mail", "team");
+    await h.page.click('.x7-tab [data-act="tab"][data-key="mail"]');
+    assert.deepEqual(await line(h), { moving: true, lines: 1, off: 10, short: 36 });
+  }));
+
+t("with reduced motion the line under the tabs just moves", () =>
+  withShell(async (h) => {
+    await h.page.emulateMedia({ reducedMotion: "reduce" });
+    await openCalls(h);
+    await open(h, "mail", "team");
+    await h.page.click('.x7-tab [data-act="tab"][data-key="mail"]');
+    assert.deepEqual(await line(h), { moving: false, lines: 1, off: 10, short: 36 });
+  }));
+
+t("small window: the chat's side button says new while a tab an agent added has not been looked at", () =>
+  withShell(async (h) => {
+    const fresh = () => h.page.evaluate(() => !!window.__shell.ctxOf["room"]!.side!.fresh);
+    await openCalls(h);
+    assert.equal(await fresh(), false);
+    await h.page.evaluate(() => window.__shell.ctxOf["room"]!.onOpen({ kind: "mail" }, { agent: true }));
+    assert.equal(await fresh(), true, "it waits behind the chat");
+    await side(h, "toggle");
+    assert.equal(await fresh(), false, "looked at");
+    await h.page.click('.sg-pane[data-key="mail"] [aria-label=Minimise]');
+    assert.equal(await fresh(), false, "and it stays looked at");
+  }, { width: 700 }));
+
+t("the Activity tab draws no second close cross or title over the panel inside it", () =>
+  withShell(async (h) => {
+    await openCalls(h);
+    await side(h, "toggle");
+    const seen = await h.page.evaluate(() => {
+      const host = document.querySelector(".x7-acthost")!;
+      host.innerHTML = '<aside class="wk-panel wr-side"><header class="wk-head"><b>Work in this chat</b><button data-act="work-close">x</button></header></aside><aside class="wk-panel wr-side"><header class="wk-head wr-head"><h2>Cy is checking</h2><button data-act="work-close">x</button></header></aside>';
+      return Array.from(host.querySelectorAll("header, h2, button"), (e) => (e as HTMLElement).checkVisibility());
+    });
+    assert.deepEqual(seen, [false, false, true, true, false]);
+  }));
+
+t("a file an agent opens is named on its tab before anyone looks at it", () =>
+  withShell(async (h) => {
+    await openCalls(h);
+    await open(h, "mail");
+    await h.page.evaluate(() => window.__shell.ctxOf["room"]!.onOpen({ kind: "file", id: "checkprices", title: "Price list.md" }, { agent: true }));
+    assert.deepEqual(await names(h), ["Mail", "Price list.md"]);
+  }));

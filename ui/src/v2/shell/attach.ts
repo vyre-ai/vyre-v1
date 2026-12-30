@@ -6,6 +6,7 @@ import type { Surface } from "../surface.ts";
 import { notice, clearAskNotice } from "./ask.ts";
 import { addHtml } from "./dom.ts";
 import { chipOf, fileChipsHtml, letGo } from "../file-chips.ts";
+import { pickedUp, takenAway } from "../upload-early.ts";
 import { esc } from "../esc.ts";
 import type { Over } from "../drop-files.ts";
 
@@ -65,6 +66,9 @@ export function createAttach(app: App): Attach {
     return { where: "", surface: { files: () => "Your Assistant gets these." } as Partial<Surface> as Surface };
   };
   const send = followSend(app, () => files);
+  const sendAhead = (surface: Surface | null | undefined, chosen: File[]): void => {
+    if (!surface?.readsFiles?.()) pickedUp(app.ctx, chosen);
+  };
   // a window that takes no files gets no plus: the button would only say no
   const plus = (): void => {
     const b = app.dock.querySelector<HTMLElement>('[data-act="plus"]');
@@ -109,6 +113,7 @@ export function createAttach(app: App): Attach {
       if (to.surface?.files?.() == null) return refuse(), false;
       chosenAt = to.where;
       files = [...files, ...chosen];
+      sendAhead(to.surface, chosen);
       draw();
       app.field.focus();
       return true;
@@ -122,10 +127,12 @@ export function createAttach(app: App): Attach {
       if (!chosen || front().where !== to.where) return;
       chosenAt = to.where;
       files = [...files, ...chosen];
+      sendAhead(to.surface, chosen);
       draw();
       app.field.focus();
     },
     drop(i) {
+      takenAway(app.ctx, files.slice(i, i + 1));
       letGo(files.slice(i, i + 1));
       files = files.filter((_, n) => n !== i);
       draw();
@@ -137,7 +144,11 @@ export function createAttach(app: App): Attach {
         stillThere = null;
         if (app.sg.querySelector(".x7-askn")?.textContent?.includes(NO_FILES)) clearAskNotice(app);
       }
-      if (files.length && front().where !== chosenAt) clear();
+      // left behind for another place: they were never sent
+      if (files.length && front().where !== chosenAt) {
+        takenAway(app.ctx, files);
+        clear();
+      }
     },
   };
 }

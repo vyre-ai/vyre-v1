@@ -32,6 +32,7 @@ import {
   takeOver,
   workspace,
 } from "./sessions.ts";
+import { commandAllow, commandCheck } from "../command-allow.ts";
 
 export const handlers = {
   "terminal.list": list,
@@ -54,6 +55,8 @@ export const handlers = {
   "terminal.attach": attach,
   "terminal.run": run,
   "terminal.key.allow": keyAllow,
+  "terminal.command.check": commandCheck,
+  "terminal.command.allow": commandAllow,
   "terminal.workspace": workspace,
   "terminal.request": request,
   "terminal.stream": stream,

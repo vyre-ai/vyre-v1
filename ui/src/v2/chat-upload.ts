@@ -2,6 +2,8 @@
 import type { CapMap } from "../../../generated/types.ts";
 import { DIRECT_BYTES } from "../../../lib/file-limits.ts";
 import { fileBody } from "./file-body.ts";
+import type { FileBody } from "./file-body.ts";
+import { spent, uploaded } from "./upload-early.ts";
 
 export interface UploadData {
   call(cap: string, input: unknown): Promise<unknown>;
@@ -87,9 +89,21 @@ export async function storeFiles(
   try {
     for (const [i, f] of files.entries()) {
       if (!isBlob(f.file)) throw new Error(`${f.name} cannot be read`);
-      const bytes = new Uint8Array(await f.file.arrayBuffer());
-      const mime = f.mime || f.file.type || "application/octet-stream";
-      const content = await fileBody({ slot: (input) => data.call("files.upload_url", input), put: data.putBlob }, f.name, bytes, mime);
+      const source = f.file;
+      const mime = f.mime || source.type || "application/octet-stream";
+      const ready = await uploaded(source);
+      const send = async (): Promise<FileBody> =>
+        fileBody(
+          { slot: (input) => data.call("files.upload_url", input), put: data.putBlob, ...(ready.wait ? { wait: ready.wait } : {}) },
+          f.name,
+          // a picked file is read a piece at a time; anything else that only hands over its bytes is read whole
+          source instanceof Blob ? source : new Uint8Array(await source.arrayBuffer()),
+          mime,
+        );
+      // most often it went up when it was picked
+      let early = ready.blobId !== null;
+      let again = "";
+      let content: FileBody = ready.blobId === null ? await send() : { blobId: ready.blobId };
       let made: CapMap["files.create"]["out"] | undefined;
       for (let n = 1; n <= 20 && !made; n++) {
         try {
@@ -98,13 +112,23 @@ export async function storeFiles(
             name: nameFor(f.name, n),
             content,
             mime,
-            idempotencyKey: `${key}:${i}:${n}`,
+            idempotencyKey: `${key}:${i}:${n}${again}`,
           })) as CapMap["files.create"]["out"];
         } catch (e) {
+          // the server deletes a picked file after a day: it goes up again, once
+          if (early && /blob is not in the store/.test(String((e as Error).message))) {
+            early = false;
+            again = ":again"; // a refused try is never run again under its own key
+            spent(source);
+            content = await send();
+            n--;
+            continue;
+          }
           if (!/duplicate/.test(JSON.stringify(e) + String((e as { code?: unknown })?.code ?? ""))) throw e;
         }
       }
       if (!made) throw new Error(`${f.name} could not be saved`);
+      spent(source);
       ids.push(made.file.fileId);
       onStored?.(ids.length);
     }

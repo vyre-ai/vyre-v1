@@ -872,6 +872,44 @@ test("two daemons in one process: the first keeps looking for its people's keys 
   assert.deepEqual(looks, { first: 1, second: 2 });
 });
 
+test("two daemons in one process: the second stops first and the first gets its seam back; when the first then stops, what it built before the second came ends too", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  bindEngine(null);
+  const h = harness({ threads: THREADS });
+  let looks = 0;
+  const all = h.ctx.db.all.bind(h.ctx.db);
+  h.ctx.db.all = ((sql: string, ...args: never[]) => {
+    if (sql.includes("AS person FROM engine_thread_queue")) looks++;
+    return all(sql, ...args);
+  }) as typeof h.ctx.db.all;
+  const f: Fake = { calls: [], haveKey: true, accountsDown: false };
+  const closing: Array<Promise<void>> = [];
+  const first: EngineHostSeam = {
+    ...hostFor(scriptedProvider({ script: say }), f),
+    session: { source: {} as never, reportMiss: () => undefined, mcp: {} as never },
+    keyHeld: () => false,
+    closing: (d) => {
+      closing.push(d);
+    },
+  };
+  delete (first as { openSession?: unknown }).openSession;
+  hostSeams.setEngineHost(first);
+  assert.ok(await ensureRuntime(h.ctx));
+  hostSeams.setEngineHost(hostFor(scriptedProvider({ script: say }), f)); // the second starts
+  hostSeams.setEngineHost(null); // the second stops
+  hostSeams.setEngineHost(first); // and the wiring hands the seam back to the first, which still runs
+  looks = 0;
+  t.mock.timers.tick(5_000);
+  assert.equal(looks, 1, "the first still looks for its people's keys");
+  assert.equal(closing.length, 0, "and nothing of it was closed");
+  hostSeams.setEngineHost(null); // the first stops: it holds the seam, so nobody calls its retire
+  assert.ok(closing.length > 0, "the host half is told what to wait for");
+  await Promise.all(closing);
+  t.mock.timers.tick(5_000);
+  assert.equal(looks, 1, "its database is closed now, so it must not be read");
+  assert.equal(first.retire, undefined, "what it had left is closed once");
+});
+
 test("a stopped turn a dead host left, closed by the sweep while another reply runs: the busy count stays 1, and the dead turn's record says cancelled, not running", async () => {
   bindEngine(null);
   const h = harness({ threads: THREADS });

@@ -17,6 +17,7 @@ import { boundedScope } from "../../../kernel/src/seal/scope.ts";
 import { MAX_INLINE, TOO_LARGE_WORDS, inlineLimit, tooLargeWords, treeHandlers } from "./tree.ts";
 import { addMarks, hunksOf, lcsPairs, lineOps, splitLines, splitParagraphs, versionHandlers } from "./versions.ts";
 import type { Hunk } from "./versions.ts";
+import { refuseParted } from "./blob-parts.ts";
 
 type Row = Record<string, unknown>;
 type Status = "added" | "modified" | "deleted" | "renamed";
@@ -248,6 +249,7 @@ function contentBytes(ctx: Ctx, value: unknown): Uint8Array {
   if (typeof o["blobId"] === "string") {
     const b = one(ctx, "SELECT * FROM files_blob WHERE id = ?", o["blobId"]);
     if (!b) return fail(ctx, "validation.not_found", "That blob is not in the store.", { blobId: o["blobId"] });
+    refuseParted(ctx, b);
     try {
       return ctx.seal.unseal({ keyId: String(b.key_id), nonce: String(b.nonce), bytes: String(b.bytes) });
     } catch {

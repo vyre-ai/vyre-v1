@@ -34,6 +34,8 @@
   .v2-room:is(.x7-roomv *) .wr-side.wk-panel .wr-head { padding-top: calc(var(--notch-h, 0px) + 8px); }
 }
 .v2-room .wr-ringed { position: relative; display: inline-grid; }
+.v2-room .wr-newed { display: inline-flex; align-items: center; gap: 2px; }
+.v2-room .wr-new { font-style: normal; font-size: var(--fs-12); line-height: 1; color: color-mix(in srgb, var(--c) 72%, var(--ink)); pointer-events: none; }
 .v2-room .wr-ring { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; transform: rotate(-90deg); }
 .v2-room .wr-ring circle { stroke-width: 2; }
 .v2-room .wr-ring-of { stroke: var(--line); }
@@ -55,6 +57,8 @@
 
 /* the offer to watch beside: a small live picture, the name and reason, one button */
 .v2-room .offer { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; max-width: min(520px, calc(100% - 44px)); margin: 0 0 22px 44px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; }
+.v2-room .offer:has(> .qaway) { position: relative; padding-right: 46px; }
+.v2-room .offer > .qaway { position: absolute; top: 8px; right: 8px; width: 32px; height: 32px; color: var(--ink3); }
 .v2-room .offer-mini { flex: none; width: 96px; height: 72px; overflow: hidden; border-radius: 8px; border: 1px solid var(--line); pointer-events: none; }
 .v2-room .offer-mini > [data-kept] { width: 480px; height: 360px; transform: scale(.2); transform-origin: top left; }
 .v2-room .offer-words { flex: 1; min-width: 120px; display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--ink3); }

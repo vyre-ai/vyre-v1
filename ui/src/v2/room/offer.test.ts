@@ -82,3 +82,12 @@ test("Vyre offers a page an agent made, though the agent did not", async () => {
   await t.room.act("show-beside", { id: "art_site01", title: "Price list" });
   assert.deepEqual(t.shown(), ["art_site01"]);
 });
+
+test("put away, the offer is a plain line that still opens the thing, and nothing is sent to the agent", async () => {
+  const t = await boot([offer("m1", 1)], "th_offer_away");
+  const cross = findAll(t.cards()[0]!, (v) => v.act === "offer-away")[0]!;
+  await t.room.act("offer-away", cross.data as Record<string, string>);
+  assert.equal(t.cards().length, 0);
+  assert.equal(findAll(t.room.tree(), (v) => v.act === "open-ref").length, 1);
+  assert.deepEqual(t.shown(), [], "putting it away opens nothing");
+});

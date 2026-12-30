@@ -74,6 +74,8 @@ export interface WallState {
   /** How many things need the person; null until both they and the projects have been read, so the headline never claims what it does not know. */
   needs?: number | null;
   fileLine?: FileLine | null;
+  /** the ideas card, already drawn (ideas.ts) */
+  ideas?: string;
   /** Why the thing a link asked for is not on the screen. */
   lost?: string;
   /** The projects could not be read, and why, so a screen is never called empty when nothing is known. */
@@ -124,6 +126,7 @@ export function wallHtml(w: WallState): string {
       const lead = k !== 0 ? "" : (w.lost ? `<p class="x7-scre" role="status">${esc(w.lost)}</p>` : "")
         + (w.needs != null && (!begin || w.needs > 0) ? headlineHtml({ needs: w.needs, projects: w.projects }) : "")
         + (w.fileLine ? fileLineHtml(w.fileLine) : "")
+        + (begin ? "" : (w.ideas ?? ""))
         + (!old ? "" : begin && !w.needs ? oldOfferHtml(old) : oldLeftHtml(old))
         + (w.naming ? namingHtml(w.naming) : "")
         + (begin ? blockingHtml(w.checklist ?? null) + chats + (w.naming || old ? "" : beginHtml("data-act", (w.made ?? []).map((a) => ({ ...a, face: faceHtml({ id: a.id, name: a.name }, 32) })), w.checklist?.items.some((i) => i.key === "connect_ai_account" && !i.done) ?? false)) : w.projects.some(underWay) ? blockingHtml(w.checklist ?? null) : checklistHtml(opened(w.checklist ?? null, w.projects.length > 0), w.checklistOpen ?? false))

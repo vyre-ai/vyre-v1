@@ -11,8 +11,10 @@ export interface Added {
   failed: { name: string; why: string }[];
 }
 
-export const content = (data: SurfaceData, put: PutBlob | undefined, name: string, bytes: Uint8Array, mime: string): Promise<FileBody> =>
-  fileBody({ slot: (input) => data.act("files.place.uploadUrl", input), put }, name, bytes, mime);
+export type Wait = (ms: number) => Promise<void>;
+
+export const content = (data: SurfaceData, put: PutBlob | undefined, name: string, bytes: Uint8Array | Blob, mime: string, wait?: Wait): Promise<FileBody> =>
+  fileBody({ slot: (input) => data.act("files.place.uploadUrl", input), put, ...(wait ? { wait } : {}) }, name, bytes, mime);
 
 /** "plan.pdf" then "plan (2).pdf". */
 const numbered = (name: string, n: number): string => {
@@ -21,10 +23,9 @@ const numbered = (name: string, n: number): string => {
 };
 const taken = (e: unknown): boolean => (e as { code?: string }).code === "validation.duplicate";
 
-async function one(data: SurfaceData, put: PutBlob | undefined, folderId: string, file: File): Promise<{ fileId: string; name: string }> {
-  const bytes = new Uint8Array(await file.arrayBuffer());
+async function one(data: SurfaceData, put: PutBlob | undefined, folderId: string, file: File, wait?: Wait): Promise<{ fileId: string; name: string }> {
   const mime = file.type || "application/octet-stream";
-  const body = await content(data, put, file.name, bytes, mime);
+  const body = await content(data, put, file.name, file, mime, wait);
   for (let n = 1; ; n++) {
     const name = n === 1 ? file.name : numbered(file.name, n);
     try {
@@ -37,11 +38,11 @@ async function one(data: SurfaceData, put: PutBlob | undefined, folderId: string
 }
 
 /** One after the other: a person adding many large files is not asked to hold them all at once. */
-export async function addFiles(data: SurfaceData, put: PutBlob | undefined, folderId: string, files: readonly File[]): Promise<Added> {
+export async function addFiles(data: SurfaceData, put: PutBlob | undefined, folderId: string, files: readonly File[], wait?: Wait): Promise<Added> {
   const out: Added = { added: [], failed: [] };
   for (const file of files) {
     try {
-      out.added.push(await one(data, put, folderId, file));
+      out.added.push(await one(data, put, folderId, file, wait));
     } catch (e) {
       out.failed.push({ name: file.name, why: why(e, "It did not go through.") });
     }

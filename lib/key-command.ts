@@ -2,6 +2,8 @@
 import { visibleText } from "./visible-text.ts";
 
 export const KEY_CAP = "terminal.key.allow";
+/** One command of an agent's own command line that asks first: its card shows the same rows. */
+export const COMMAND_CAP = "terminal.command.allow";
 
 /** Is this waiting request one for a saved key? It is read in full, in its chat, before anyone says yes. */
 export const isKeyAsk = (task: { blocks?: unknown }): boolean =>

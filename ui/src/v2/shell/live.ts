@@ -1,5 +1,6 @@
 // The shell's queries and actions mapped to capabilities of the product (the shared live provider calls them). A name with no map is a gap: a read answers null, an action
 // rejects, and each is listed in GAPS.md. Nothing here invents data the product does not have. The Space and the person are the runtime's own reads (session.space, session.me).
+import { uploadActs } from "../upload-maps.ts";
 import { answerOf } from "../view/file-work.ts";
 import type { OldWork } from "./old-work.ts";
 import { homeSayMap } from "../home-say.ts";
@@ -436,6 +437,7 @@ export const maps: LiveMaps = {
     },
     "shell.checklist": { cap: "home.checklist", input: () => ({}), out: (a) => ({ visible: rec(a).visible === true, items: list(rec(a).items).map(rec).map((i) => ({ key: str(i.key), title: str(i.title), done: i.done === true })) }) },
     "shell.catchup": { cap: "home.digest", out: catchupOf },
+    "shell.look": { cap: "agents.look.get", input: () => ({}), out: (a) => ({ available: rec(a).available === true, on: rec(a).on === true, hidden: rec(a).hidden === true, ideas: list(rec(a).ideas) }) },
     "shell.unread": { cap: "chat.recent", input: () => ({ filter: "unread" }), out: (a, _i, _also, call) => namedUnread(a, call) },
     "shell.task": { cap: "tasks.get", input: (i) => ({ taskId: str(rec(i).taskId) }), out: (a) => taskPlace(rec(rec(a).task)) },
     "shell.record": { cap: "projects.get", input: (i) => ({ projectId: str(rec(i).projectId) }), out: (a) => ({ name: str(rec(rec(a).project).title) }) },
@@ -463,6 +465,7 @@ export const maps: LiveMaps = {
     // no map yet (GAPS.md): shell.screens
   },
   act: {
+    ...uploadActs,
     "shell.start": { cap: "goals.confirm", input: (i) => ({ goalId: str(rec(i).id) }) },
     "shell.extend": { cap: "goals.extend", input: (i) => ({ goalId: str(rec(i).id), deadline: num(rec(i).deadline) }) },
     "shell.close": { cap: "goals.stop", input: (i) => ({ goalId: str(rec(i).id), onlyMissed: true }) },
@@ -475,6 +478,10 @@ export const maps: LiveMaps = {
     "shell.undo": { cap: "home.undo_item", input: (i) => undoOf(str(rec(i).id)) },
     "shell.lock.act": { cap: "notifications.act", input: (i) => ({ id: str(rec(i).id), action: str(rec(i).action) }) },
     "shell.checklist.dismiss": { cap: "home.dismiss_checklist", input: () => ({}) },
+    "shell.look.set": { cap: "agents.look.set", input: (i) => ({ on: rec(i).on === true, zone: str(rec(i).zone), ...(rec(i).hide === true ? { hide: true } : {}) }) },
+    "shell.look.mark": { cap: "agents.look.mark", input: (i) => ({ ideaId: str(rec(i).ideaId), mark: str(rec(i).mark) }) },
+    "shell.look.missed": { cap: "agents.look.missed", input: (i) => ({ text: str(rec(i).text), idempotencyKey: globalThis.crypto.randomUUID() }) },
+    "shell.look.run": { cap: "agents.look.run", input: () => ({ idempotencyKey: globalThis.crypto.randomUUID() }), out: () => ({ ok: true }) },
     "shell.away.clear": { cap: "notifications.away.clear", input: () => ({}) },
     "shell.chat.main": { cap: "threads.main", input: (i) => ({ agentId: str(rec(i).agentId) }), out: threadIdOf },
     "shell.chat.ask_license": { cap: "chat.post", input: (i) => ({ threadId: str(rec(i).thread), body: ASK_FOR_LICENSE, idempotencyKey: globalThis.crypto.randomUUID() }), out: () => ({ ok: true }) },

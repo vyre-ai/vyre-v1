@@ -312,7 +312,7 @@ export function createCliSession(deps: CliSessionDeps, spec: SessionSpec): CliSe
       system: a.systemFlag || deps.lean === true ? deps.system : null,
       ...(deps.lean ? { lean: true } : {}),
     });
-    // the hooks config of an engine that reads it from files (Grok, Codex): written before it starts, never a reason a turn does not run
+    // the hooks config of an engine that reads it from files (Grok): written before it starts, never a reason a turn does not run
     if (deps.endpoint.stdio && deps.workFolder !== null && !deps.lean && !deps.noTools) {
       try {
         for (const [file, text] of Object.entries(

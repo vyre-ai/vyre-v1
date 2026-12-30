@@ -5,6 +5,8 @@
     "terminal.attach@1": "67a2ce89ca8f56e796840e289d2ee3e479c71bef42192cf9a05f4343e39bbdc2",
     "terminal.capture@1": "db9298ef2e7748c72a6f643f13c3357ef92b1d8aab53947ec89046352654565a",
     "terminal.close@1": "ad80a1cb3fc55d0a8fad020ca92fe5124dd2d686f9b793a51f4be395f1ad11e4",
+    "terminal.command.allow@1": "14f19757eac97fd71ee4f7e5c974c02f1d4a8451db4faa92da4da9de79395d46",
+    "terminal.command.check@1": "a5cba70129d1dd5aa0db5d9b820f39bb225e0fbbe91aa8be4ce31d8215cf80bf",
     "terminal.get@1": "cd0b70522ab443ad73df1626af904899496f708cc9d7f863b915b31c988ab065",
     "terminal.give_back@1": "6767d7e9a8f7b33705b5c8458654617f1d541f930e9e4ab777ba897336f9d498",
     "terminal.health@1": "7aacc600b8082edd76ebf98e6e6f26472b85e1b413d5482e8142f22ad8b96e6a",

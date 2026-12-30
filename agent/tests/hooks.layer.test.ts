@@ -8,7 +8,7 @@ import { NO_VERDICT } from "../src/tools/hooks.ts";
 import type { HookFire, HookVerdict, HooksPort } from "../src/tools/hooks.ts";
 import { ctx, makeSession } from "../src/tools/harness.ts";
 import { claudeCode } from "../src/drivers/cli/claude.ts";
-import { codex } from "../src/drivers/cli/codex.ts";
+import { codex, createCodexDecoder } from "../src/drivers/cli/codex.ts";
 import { grok } from "../src/drivers/cli/grok.ts";
 import { codexHash, hookFiles, hooksJson, shimCommand } from "../src/drivers/cli/hooks-config.ts";
 
@@ -244,7 +244,7 @@ test("Claude Code is handed a generated hooks config whose commands call the vyr
   const cfg = JSON.parse(argv[i + 1]!) as ReturnType<typeof hooksJson>;
   assert.deepEqual(Object.keys(cfg.hooks), ["PreToolUse", "PostToolUse", "SubagentStart", "SubagentStop"]);
   assert.equal(cfg.hooks["PreToolUse"]![0]!.hooks[0]!.command, shimCommand(stdio, "PreToolUse"));
-  assert.match(cfg.hooks["PreToolUse"]![0]!.hooks[0]!.command, /mcp-shim\.mjs" "\/work\/mcp\.sock" hook PreToolUse$/);
+  assert.match(cfg.hooks["PreToolUse"]![0]!.hooks[0]!.command, /mcp-shim\.mjs" "\/work\/mcp\.sock" hook PreToolUse \|\| exit 2$/);
   const bare = claudeCode.command({ ...opts, noTools: true });
   assert.equal("hooks" in JSON.parse(bare[bare.indexOf("--settings") + 1]!), false, "no tools, no hooks config");
   assert.equal(claudeCode.command({ ...opts, lean: true }).includes("--settings"), false);
@@ -267,9 +267,7 @@ test("Claude Code is asked to send a summary of its thinking", () => {
     assert.equal(JSON.parse(argv[argv.indexOf("--settings") + 1]!).showThinkingSummaries, true);
 });
 
-test("Codex gets the same file, and no setting keyed on a path: the newest Codex refuses to start on one", () => {
-  const argv = codex.command(opts);
-  assert.deepEqual(argv.filter((a) => a.startsWith("hooks.state.") || a.startsWith("projects.")), []);
+test("Codex is handed Vyre's own checks in its start, trusted and switched on, and no file in the work folder", () => {
   // The hash recipe was proved against a hash a real Codex wrote for a hook of a real ~/.codex/hooks.json. The path here is a sample one (no real person's
   // name in the repo): its expected value was worked out by a second implementation of the recipe (compact JSON with sorted keys, SHA-256, python3) that reproduces the
   // real record.
@@ -277,8 +275,33 @@ test("Codex gets the same file, and no setting keyed on a path: the newest Codex
     codexHash("pre_compact", "python3 '/Users/ilian/Claude/.codex/hooks/journal.py'", 15),
     "sha256:a396259391b1b01b0eaf22af95428591dd28e916e06ad629be4f7579d8549065",
   );
-  const files = hookFiles("codex", { workFolder: "/work", stdio });
-  assert.deepEqual(Object.keys(files), ["/work/.codex/hooks.json"]);
+  const argv = codex.command(opts);
+  assert.deepEqual(argv.filter((a) => a.startsWith("hooks.state.") || a.startsWith("projects.")), [], "the newest Codex refuses to start on these");
+  assert.equal(argv[argv.indexOf("--enable") + 1], "hooks", "a person's own settings cannot switch the checks off");
+  for (const e of ["PreToolUse", "PostToolUse", "SubagentStart", "SubagentStop"]) assert.equal(argv.filter((a) => a.startsWith(`hooks.${e}=`)).length, 1, e);
+  const before = argv.find((a) => a.startsWith("hooks.PreToolUse="))!;
+  const command = JSON.parse(/command=("(?:[^"\\]|\\.)*")/.exec(before)![1]!) as string;
+  assert.match(command, /mcp-shim\.mjs" "\/work\/mcp\.sock" hook PreToolUse noinput \|\| exit 2$/);
+  const state = argv.find((a) => a.startsWith("hooks.state="))!;
+  assert.ok(state.includes(`"/<session-flags>/config.toml:pre_tool_use:0:0"={trusted_hash="${codexHash("PreToolUse", command)}",enabled=true}`), state);
+  assert.ok(!argv.includes("--dangerously-bypass-hook-trust"), "a downloaded folder's own hooks stay untrusted");
+  assert.deepEqual(hookFiles("codex", { workFolder: "/work", stdio }), {});
+  for (const o of [{ ...opts, noTools: true }, { ...opts, lean: true }, { ...opts, mcpStdio: undefined }])
+    assert.deepEqual(codex.command(o as typeof opts).filter((a) => a.startsWith("hooks.")), []);
+});
+
+test("Codex on Windows: the checks go by the names and the quotes Windows uses", () => {
+  const argv = codex.command({ ...opts, mcpStdio: { command: "C:\\Vyre\\node.exe", args: ["C:\\w\\mcp-shim.mjs", "\\\\.\\pipe\\vyre-1"] } });
+  const command = JSON.parse(/command=("(?:[^"\\]|\\.)*")/.exec(argv.find((a) => a.startsWith("hooks.PreToolUse="))!)![1]!) as string;
+  assert.equal(command, '"C:\\Vyre\\node.exe" "C:\\w\\mcp-shim.mjs" "\\\\.\\pipe\\vyre-1" hook PreToolUse || exit 2');
+  assert.ok(argv.find((a) => a.startsWith("hooks.state="))!.includes(`${JSON.stringify("C:\\<session-flags>\\config.toml:pre_tool_use:0:0")}={`));
+});
+
+test("a Codex command is shown the way the agent wrote it, without the line that closes its input", () => {
+  const out = createCodexDecoder().push(
+    JSON.stringify({ type: "item.started", item: { id: "i1", type: "command_execution", command: "/bin/bash -lc 'exec </dev/null\ngit status'" } }),
+  );
+  assert.deepEqual(out.filter((e) => e.type === "tool" && e.phase === "input").map((e) => (e as { detail: string }).detail), ["/bin/bash -lc 'git status'"]);
 });
 
 test("Grok reads the file from its project and home hook folders", () => {

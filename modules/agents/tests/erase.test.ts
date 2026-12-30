@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { handlers, restoreAgentFiles } from "../impl.ts";
 import { ERASE_STEPS, onTrashed, runErase, sweepExpired, retentionMs, TRASH_KEEP_MS } from "../handlers/erase.ts";
+import { unseatErasedOnce } from "../handlers/unseat-erased.ts";
 import { DANA, MAYA, failure, harness } from "../fixtures/harness.ts";
 import type { Harness } from "../fixtures/harness.ts";
 
@@ -442,3 +443,18 @@ test("the old name of an agent deleted for good is told to its own person only",
   assert.equal(await seenBy(hn.as({ kind: "person", id: MAYA })), "Deleted agent");
   assert.equal(await seenBy(hn.as({ kind: "agent", id: "agt_other" }, DANA)), "Layoffs helper");
 });
+
+test("once after a start the job names the agents erased for good, not the one in Trash, so their old seats are taken out", async () => {
+  const hn = world();
+  const asked: unknown[] = [];
+  hn.world.answer("host.hook.call.chat.unseat_erased", (i) => (asked.push((i as { input?: unknown }).input), {}));
+  const gone = await make(hn, "Gone");
+  const trashed = await make(hn, "Trashed");
+  for (const a of [gone, trashed]) await h["agents.delete"]!(hn.ctx, { agentId: a.agentId });
+  await h["agents.delete_for_good"]!(hn.ctx, { agentId: gone.agentId });
+  await runErase(hn.ctx);
+  await unseatErasedOnce(hn.ctx);
+  await unseatErasedOnce(hn.ctx);
+  assert.deepEqual(asked, [{ ids: [gone.agentId] }]);
+});
+

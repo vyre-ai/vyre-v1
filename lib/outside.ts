@@ -4,6 +4,8 @@ const names = (area: string, list: string): string[] => list.split(/\s+/).map((n
 
 /** A read that brings words from outside into the turn. They can hold instructions, so outward acts stop after one, even if asked. */
 export const OUTSIDE_READS: ReadonlySet<string> = new Set([
+  // the night's ideas are written from what a web search returned
+  ...names("agents", "look.get"),
   ...names("automations", "open_document open_mcp read_docs read_link test_events try_read"),
   ...names("computers", "chrome.console chrome.inspect chrome.net chrome.read chrome.screenshot chrome.search chrome.snapshot chrome.sources chrome.state chrome.status"),
   ...names("computers", "files.list files.read recording.get recordings.list screen.screenshot screenshot timeline timeline_step"),

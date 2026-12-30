@@ -786,6 +786,9 @@ export function createTmuxHost(o: TmuxOptions): TmuxHost {
             await tmux(["send-keys", "-t", session, "-l", "--", tmuxLiteral(p.text.slice(i, i + 1000))]);
       }
     },
+    async folder(terminalId) {
+      return tidy(await tmux(["display-message", "-p", "-t", nameOf(terminalId), "#{pane_current_path}"])) || undefined;
+    },
     async interrupt(terminalId) {
       await tmux(["send-keys", "-t", nameOf(terminalId), "C-c"]);
     },

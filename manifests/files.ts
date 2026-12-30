@@ -808,7 +808,7 @@ export default defineManifest({
     }),
     read(
       "files.read",
-      "Read the content of a file or one of its versions as text, base64 or a short-lived download address; as text, a PDF, Word, Excel or PowerPoint file comes back as its extracted text",
+      "Read a file or one of its versions as text, base64 or a short-lived download address; PDF and Office files read as text. find searches it",
       {
         in: {
           fileId: id.file,
@@ -816,6 +816,7 @@ export default defineManifest({
           as: t.opt(t.enm("text", "base64", "url")),
           offset: t.opt(t.int({ minimum: 0 })),
           length: t.opt(t.int({ minimum: 1 })),
+          find: t.opt(t.str()),
         },
         out: {
           text: t.opt(t.str()),
@@ -902,6 +903,16 @@ export default defineManifest({
         perm: "files.write",
         tool: "files",
         errors: ["validation.too_large"],
+      },
+    ),
+    write(
+      "files.upload_drop",
+      "Delete bytes the caller uploaded and has not filed: the person took the file away before sending it",
+      {
+        in: { blobId: id.blob },
+        out: { ok: t.bool() },
+        perm: "files.write",
+        idem: "natural",
       },
     ),
     create(

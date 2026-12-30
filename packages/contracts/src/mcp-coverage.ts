@@ -653,9 +653,14 @@ const OWN_MODEL =
 export const NO_TOOL: ReadonlyArray<readonly [RegExp, string]> = [
   [/^engine\.work\.view$/, "the picture of the work beside a chat, for the person who looks at it: an agent reads its helpers with engine.crew.status and keeps its own list of steps"],
   [
+    /^terminal\.command\.(check|allow)$/,
+    "The engine asks this itself before its own command line runs a command: the person says yes on the card, and the agent has nothing to call",
+  ],
+  [
     /^terminal\.key\.allow$/,
     "terminal.run asks this itself when a command of an agent needs a saved key that no rule covers: the person says yes on the card, and the agent has nothing to call",
   ],
+  [/^agents\.look\.(get|set|run|mark|missed)$/, "the night's ideas are for the person alone: their switch, their marks and their own night run; an agent is refused"],
   [/^agents\.set_chief$/, "a person's own press: only they choose which of their agents is their Chief of Staff"],
   [/^engine\.move_to_background$/, "A person's own press while they wait: Send now and Move to background. An agent leaves a long command running by itself (terminal_run, background)"],
   [/^tv\.pair$/, "Letting a new screen see the company's slides is an admin's own press, as signing in a device is"],
@@ -669,6 +674,7 @@ export const NO_TOOL: ReadonlyArray<readonly [RegExp, string]> = [
   [/^agents\.fresh_start\.run$/, "A fresh start deletes every agent and chat; the owner in person only, an agent is refused"],
   [/^agents\.fresh_start\.preview$/, "The list the owner reads before a fresh start; the owner in person only, an agent is refused"],
   [/^watchdog\.(?!rules\.list$)/, "The rules are a person's: an agent has no say in what watches it"],
+  [/^files\.upload_drop$/, "A person took a file off their message before sending it; an agent writes its file in one step and has nothing to take back"],
   [/^forum\.file$/, "An agent sees the name of a file on a post; it can not open the file"],
   [/^forum\.did$/, "The Work part of an agent's page, for a person looking; an agent reads the same posts with forum_feed and forum_get"],
   [/^forum\.topics$/, "The list at the side of the screen, for a person looking; an agent names a topic when it posts and sees the topic on each post it reads"],

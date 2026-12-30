@@ -8,6 +8,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { closeBrowser, openSurface } from "../harness/browser.ts";
+import { pathHtml } from "./path.ts";
 import { closeBrowser as closeShellBrowser, haveBrowser } from "./tests/harness.ts";
 import type { Opened } from "../harness/browser.ts";
 
@@ -78,13 +79,14 @@ t("with the computer beside the chat, the pill keeps the project's name and the 
   await new Promise((r) => setTimeout(r, 600));
   const seen = await s.page.evaluate<{ name: number; capB: number; capR: number; top: number; left: number }>(`(() => {
     const c = document.querySelector('.x7-path').getBoundingClientRect(); const t = document.querySelector('.v2-room .rm-thread').getBoundingClientRect();
-    return { name: document.querySelector('.x7-path [aria-current] bdi').getBoundingClientRect().width, capB: c.bottom, capR: c.right, top: t.top, left: t.left };
+    return { name: document.querySelector('.x7-path [aria-current] bdi').getBoundingClientRect().width, capR: c.right, picker: t.width, left: t.left };
   })()`);
   assert.ok(seen.name > 40, "the name can be read: " + seen.name);
-  assert.ok(seen.top >= seen.capB - 1 || seen.left >= seen.capR, "no overlap");
+  assert.ok(seen.picker === 0 || seen.left >= seen.capR, "no overlap: " + JSON.stringify(seen));
+  if (seen.picker === 0) await threadsFromOptions(s);
 });
 
-t("a chat named like its project says the name once, in the pill, with the chat's buttons beside it where there is room, and under it next to the computer", async (s) => {
+t("a chat named like its project says the name once, in the pill, with the chat's buttons on its line, also next to the computer", async (s) => {
   await s.page.setViewportSize({ width: 700, height: 800 }); /* wide, the list of threads stands beside the chat and there is no picker */
   await s.click('.x7-panel[data-id="web"] .x7-pn');
   await s.waitFor(".v2-room .rm-thread.same");
@@ -105,17 +107,16 @@ t("a chat named like its project says the name once, in the pill, with the chat'
     const at = `${width}${beside ? " with the computer" : ""}: ${JSON.stringify(seen)}`;
     assert.equal(seen.again, 0, "the name is not said a second time, " + at);
     assert.ok(seen.name > 40, "the name can be read in the pill, " + at);
-    if (seen.room <= 620) assert.ok(seen.btns.every((y) => y > seen.cap[1]! + 19), "in a narrow window the buttons take the line under the pill, which leaves the name its room, " + at);
-    else {
-      assert.ok(seen.btns.every((y) => Math.abs(y - seen.cap[1]!) < 3), "the buttons stand on the pill's line, " + at);
-      assert.ok(seen.lefts.every((l) => l >= seen.cap[0]! - 1), "none of them sits on the pill, " + at);
-    }
+    assert.ok(seen.btns.every((y) => Math.abs(y - seen.cap[1]!) < 3), "the buttons stand on the pill's line, " + at);
+    assert.ok(seen.lefts.every((l) => l >= seen.cap[0]! - 1), "none of them sits on the pill, " + at);
     assert.ok(seen.right <= seen.win + 1, "and all are clear of the window's buttons, " + at);
   }
-  await s.click(".v2-room .rm-thread");
-  await s.waitFor(".v2-room .rm-menu");
+  if (await s.page.isVisible(".v2-room .rm-thread")) {
+    await s.click(".v2-room .rm-thread");
+    await s.waitFor(".v2-room .rm-menu");
+  } else await threadsFromOptions(s);
   const menu = await s.page.evaluate<{ l: number; r: number }>(`(() => { const m = document.querySelector('.rm-menu').getBoundingClientRect(); const p = document.querySelector('.v2-room').getBoundingClientRect(); return { l: m.left - p.left, r: p.right - m.right }; })()`);
-  assert.ok(menu.l >= 0 && menu.r >= 0, "the thread list still opens from the arrow, inside the window");
+  assert.ok(menu.l >= 0 && menu.r >= 0, "the thread list still opens, inside the window");
 });
 
 t("a long goal name and a long chat title stop before each other, also when the room's styles load last", async (s) => {
@@ -131,19 +132,44 @@ t("a long goal name and a long chat title stop before each other, also when the 
       await s.waitFor(".sg-pane + .x7-div + .sg-pane");
     }
     await new Promise((r) => setTimeout(r, 400));
-    const seen = await s.page.evaluate<{ capR: number; capB: number; name: number; l: number; t: number; parts: number[]; btn: number; btnB: number; right: number }>(`(() => {
+    const seen = await s.page.evaluate<{ capR: number; capB: number; name: number; picker: number; l: number; t: number; parts: number[]; btn: number; btnB: number; right: number }>(`(() => {
       const long = 'Get the new website for the Harlow Law practice ready for its first visitors';
       document.querySelector('.x7-path [aria-current] bdi').textContent = long; document.querySelector('.v2-room .rm-thread b').textContent = long;
       const box = (q) => document.querySelector(q).getBoundingClientRect();
       const c = box('.x7-path'), h = box('.v2-room .rm-thread');
-      return { capR: c.right, capB: c.bottom, name: box('.x7-path [aria-current] bdi').width, l: h.left, t: h.top, parts: [h.right, Math.min(...[...document.querySelectorAll('.v2-room .rm-right button')].map((b) => b.getBoundingClientRect().left))], right: box('.v2-room .rm-right').right, btn: box('.sg-ph .ib').left, btnB: box('.sg-ph .ib').bottom };
+      return { capR: c.right, capB: c.bottom, name: box('.x7-path [aria-current] bdi').width, picker: h.width, l: h.left, t: h.top, parts: [h.right, Math.min(...[...document.querySelectorAll('.v2-room .rm-right button')].map((b) => b.getBoundingClientRect().left))], right: box('.v2-room .rm-right').right, btn: box('.sg-ph .ib').left, btnB: box('.sg-ph .ib').bottom };
     })()`);
     const at = `${width}${beside ? " with the computer" : ""}: ${JSON.stringify(seen)}`;
-    assert.ok(seen.l >= seen.capR || seen.t >= seen.capB - 1, "the title is clear of the pill, " + at);
+    assert.ok(seen.picker === 0 || seen.l >= seen.capR || seen.t >= seen.capB - 1, "the title is clear of the pill, " + at);
     if (!beside) assert.ok(seen.name > 40, "the goal's name can be read, " + at);
-    assert.ok(seen.parts[0]! <= seen.parts[1]! + 1, "the title is clear of the chat's own buttons, " + at);
+    assert.ok(seen.picker === 0 || seen.parts[0]! <= seen.parts[1]! + 1, "the title is clear of the chat's own buttons, " + at);
     assert.ok(seen.right <= seen.btn + 1 || seen.t >= seen.btnB, "and all of it is clear of the window's buttons, " + at);
   }
+});
+
+/** A narrow chat hides the thread picker: Chat options has a Threads line that opens the same list. */
+const threadsFromOptions = async (s: Opened): Promise<void> => {
+  await s.click('.v2-room [data-act="cmopen"]');
+  await s.click('.v2-room button.rm-narrow[data-act="menu"]');
+  await s.waitFor(".v2-room .rm-menu");
+};
+
+t("beside an open side there is room for one name: the one on screen is whole and the way down to it is put away", async (s) => {
+  await s.page.setViewportSize({ width: 1000, height: 800 });
+  await s.click('.x7-panel .x7-pn');
+  await s.waitFor(".v2-room .rm-thread");
+  await s.click(".sg-ph .x7-wk");
+  await s.waitFor(".sg-pane + .x7-div + .sg-pane");
+  await s.page.waitForFunction((() => document.querySelector(".x7-roomv")!.getBoundingClientRect().width <= 620) as () => unknown);
+  const seen = await s.page.evaluate<{ above: number; here: number; cut: number }>(`(() => {
+    const nav = document.querySelector('.x7-path'); nav.classList.add('x7-deep');
+    const made = document.createElement('template'); made.innerHTML = ${JSON.stringify(pathHtml([{ name: "Website" }, { name: "Prices" }]))};
+    nav.replaceChildren(...made.content.firstElementChild.childNodes);
+    const here = nav.querySelector('[aria-current] bdi');
+    return { above: nav.querySelector('.x7-crumb:not([aria-current])').getBoundingClientRect().width, here: here.getBoundingClientRect().width, cut: here.parentElement.scrollWidth - here.parentElement.clientWidth };
+  })()`);
+  assert.equal(seen.above, 0, "the name above it is put away: " + JSON.stringify(seen));
+  assert.ok(seen.here > 30 && seen.cut <= 0, "the name on screen is whole: " + JSON.stringify(seen));
 });
 
 const press = async (s: Opened, q: string): Promise<void> => {

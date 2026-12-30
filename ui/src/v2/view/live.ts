@@ -141,7 +141,7 @@ export const maps: LiveMaps = {
     "file.get": { cap: "files.viewer_data", input: (i) => ({ fileId: (i as { id: string }).id }), out: (a) => fileOf(a as ViewerData) },
     "file.answer": { cap: "chat.messages.list", input: (i) => ({ threadId: (i as { thread: string }).thread, limit: 20 }), out: (a, i) => answerOf(a as Parameters<typeof answerOf>[0], (i as { seq: number }).seq) },
     "file.link": { cap: "mounts.file_link", input: (i) => ({ fileId: (i as { id: string }).id }), out: (a) => { const l = (a as { link?: { webUrl: string; openIn: string } }).link; return l ? { url: l.webUrl, app: l.openIn } : null; } },
-    "file.bytes": { cap: "files.read", input: (i) => ({ fileId: (i as { id: string }).id, as: "base64" }) },
+    "file.bytes": { cap: "files.read", input: (i) => { const x = i as { id: string; offset?: number; length?: number }; return { fileId: x.id, as: "base64", ...(x.length === undefined ? {} : { offset: x.offset, length: x.length }) }; } },
     "file.versions": { cap: "files.versions", input: (i) => ({ fileId: (i as { id: string }).id }), out: (a) => versionsOf(a as { versions: VersionRow[] }) },
   },
   act: {

@@ -10,6 +10,7 @@ import type { Ctx } from "../../../packages/contracts/src/ctx.ts";
 import type { ErrorCode, NextStep, VyreError } from "../../../packages/contracts/src/types.ts";
 import { openableFile, treeHandlers } from "./tree.ts";
 import { hiddenVersions } from "./agent-home-move.ts";
+import { refuseParted } from "./blob-parts.ts";
 
 type Row = Record<string, unknown>;
 
@@ -68,6 +69,7 @@ function optStr(ctx: Ctx, o: Record<string, unknown>, key: string): string | und
 function blobBytes(ctx: Ctx, blobId: string): { bytes: Uint8Array; mime: string | undefined } {
   const row = one(ctx, "SELECT * FROM files_blob WHERE id = ?", blobId);
   if (!row) fail(ctx, "validation.not_found", "That blob is not in the store.", { blobId });
+  refuseParted(ctx, row);
   try {
     const bytes = ctx.seal.unseal({ keyId: String(row.key_id), nonce: String(row.nonce), bytes: String(row.bytes) });
     return { bytes, mime: isNull(row.mime) || String(row.mime).length === 0 ? undefined : String(row.mime) };

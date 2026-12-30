@@ -259,7 +259,7 @@ const manifest = defineManifest({
     read(
       "calendar.get_event",
       "Read one event with attendees, agenda, linked records and meeting, your own answer and how it repeats",
-      { in: { eventId: cevId }, out: { event: eventRow, ...eventFor }, tool: "inbox", label: "check" },
+      { in: { eventId: cevId }, out: { event: eventRow, ...eventFor, own: t.opt(t.bool()) }, tool: "inbox", label: "check" },
     ),
     write(
       "calendar.create_event",

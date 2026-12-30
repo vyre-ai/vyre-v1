@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { plainOnly } from "../../../lib/grants.ts";
+import { opensIn, plainOnly } from "../../../lib/grants.ts";
 
 const mail = (over: Record<string, unknown>) => plainOnly("mail.send", { mailboxId: "mbx_1", to: [{ address: "lee@acme.test", name: "Lee" }], subject: "Update", text: "Hello Lee.\nSee you at 3.30, e.g. by the door.", idempotencyKey: "k", ...over });
 
@@ -48,4 +48,17 @@ test("a call and a calendar invite are never plain, and a text with a picture is
   assert.equal(plainOnly("telephony.send_sms", { numberId: "n", to: "+15550100", body: "Done.", mediaFileIds: ["fil_1"] }), false);
   for (const cap of ["telephony.call", "calendar.create_event", "google.calendar.create_event", "resend.send_email", "google.gmail.send"])
     assert.equal(plainOnly(cap, { to: "+15550100", body: "Done." }), false, cap);
+});
+
+test("every piece of a send that could be opened is named, whole", () => {
+  const open = (over: Record<string, unknown>) => opensIn({ mailboxId: "mbx_1", to: [{ address: "lee@acme.test", name: "Lee" }], subject: "Update", text: "Hello.", idempotencyKey: "a.bc", ...over });
+  assert.deepEqual(open({}), []);
+  assert.deepEqual(open({ text: "See you at 3.30, e.g. by the door." }), []);
+  assert.deepEqual(open({ text: "Read (https://acme.test/a,SECRET)." }), ["https://acme.test/a,SECRET"]);
+  assert.deepEqual(open({ text: "Go to www.evil.test?d=secret now" }), ["www.evil.test?d=secret"]);
+  assert.equal(open({ html: "<a href=\"https://acme.test/a\nSECRET\">here</a>" })!.includes("https://acme.test/aSECRET"), true);
+  assert.equal(open({ html: "<img src=\"//evil.test/p\">" }), null);
+  assert.equal(open({ to: [{ address: "lee@acme.test", name: "evil.test" }] })!.includes("evil.test"), true);
+  for (const over of [{ html: "<a href=\"&#104;ttps://evil.test\">x</a>" }, { html: "<a href=\"evil&period;test\">x</a>" }, { text: "a\u200Bb" }, { html: "<p style=\"background:url(https\\3a //x)\">x</p>" }, { templateKey: "t" }, { draftId: "d" }, { messageId: "m" }])
+    assert.equal(open(over), null, JSON.stringify(over));
 });

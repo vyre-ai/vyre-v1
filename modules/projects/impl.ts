@@ -13,7 +13,7 @@ import { madeByNow, ownedThings } from "./handlers/owned-things.ts";
 import type { OldChannels } from "../../host/src/seams/old-channels.ts";
 import type { OwnedProject } from "../../host/src/seams/closed-projects.ts";
 import { itemOf, offer } from "./handlers/attach.ts";
-import { finishNewChats, newChats, onChatErased } from "./handlers/rechat.ts";
+import { finishNewChats, newChats, onChatErased, seatRestored } from "./handlers/rechat.ts";
 import { projectBy, projectRow, shownFields } from "./projections.ts";
 import type { Ctx } from "../../packages/contracts/src/ctx.ts";
 
@@ -36,6 +36,14 @@ export const consumers = {
     on: ["channel.erased", "thread.erased", "record.restored"],
     async run(ctx: Ctx, event: { id?: string; name: string; payload: Record<string, unknown> }): Promise<void> {
       await onChatErased(ctx as never, event);
+    },
+  },
+  /** An agent back from the Trash takes its seat in a project chat that was made while it lay there (handlers/rechat.ts). */
+  "projects.agent_back": {
+    on: ["agent.restored"],
+    async run(ctx: Ctx, event: { payload: Record<string, unknown> }): Promise<void> {
+      const agent = event.payload["agentId"];
+      if (typeof agent === "string") await seatRestored(ctx as never, agent);
     },
   },
   /** Whoever closes the main chat of a project, or takes somebody out of it, means the project too (handlers/follow-chat.ts). */
@@ -128,7 +136,10 @@ export const hostCalls = {
       `SELECT p.projectId AS id, p.name AS name FROM projects_member m JOIN projects_project p ON p.projectId = m.projectId WHERE m.principal = ?`,
       i.agentId,
     ).map((r) => ({ kind: "project" as const, id: String(r["id"]), title: String(r["name"] ?? "") }));
-    if (i.dry !== true) tryRun(ctx.db, `DELETE FROM projects_member WHERE principal = ?`, i.agentId);
+    if (i.dry !== true) {
+      tryRun(ctx.db, `DELETE FROM projects_member WHERE principal = ?`, i.agentId);
+      tryRun(ctx.db, `DELETE FROM projects_seat_owed WHERE agentId = ?`, i.agentId);
+    }
     return { named };
   },
   "projects.owned_by": async (ctx: Ctx, i: { person: string }) => {

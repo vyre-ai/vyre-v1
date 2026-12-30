@@ -94,7 +94,7 @@ function fakeServer(): Promise<Fake> {
 }
 
 test(
-  "a CLI engine: the Space's and the agent's own skills are in its folder where Claude Code looks, and it calls a remote connection through Vyre's MCP, a change waiting at the Gate",
+  "a CLI engine: the Space's and the agent's own skills are where Claude Code looks, and it calls a remote connection through Vyre's MCP, a change waiting at the Gate",
   { skip: sandboxed, timeout: 120_000 },
   async () => {
     const fake = await fakeServer();
@@ -136,7 +136,7 @@ test(
       const seen = await post(d, threadId, agentId, "skillscheck", "csc-1");
       assert.equal(
         seen,
-        "skills: clerk-notes=The clerk's own way of taking notes.=; filing-rules=How this firm files a new matter.=scripts/check.sh | Skill allowed: true",
+        "skills: clerk-notes=\"The clerk's own way of taking notes.\"=; filing-rules=\"How this firm files a new matter.\"=scripts/check.sh | Skill allowed: true",
         seen,
       );
 

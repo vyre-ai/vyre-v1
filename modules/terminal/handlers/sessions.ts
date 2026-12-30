@@ -74,6 +74,7 @@ import {
   uidOf,
   type Secret,
 } from "../projections.ts";
+import { KEYS_WORDS, agentTypes, changesKeys, lineCleared, lineOpen, personTyped } from "../typed.ts";
 import { entryMatches, rulesStamps, segmentsOf } from "../projections.ts";
 import { keepYes, takeYes } from "../key-allow.ts";
 import type { KeyCommand } from "../key-allow.ts";
@@ -1366,10 +1367,15 @@ export async function input(ctx: TermCtx, a: { terminalId: string; data: string 
     const place = await askerPlaceFor(ctx, x.agentId, actorOf(ctx));
     if (place !== undefined) await keepOut(ctx, place, x.agentId, [a.data]);
   }
+  const send = async (): Promise<void> => (await hostFor(ctx, x)).input(a.terminalId, a.data);
   try {
-    await (await hostFor(ctx, x)).input(a.terminalId, a.data);
+    if (ctx.principal.kind === "agent") await agentTypes(ctx, a.terminalId, a.data, send, async () => (await hostFor(ctx, x)).folder?.(a.terminalId));
+    else {
+      personTyped(ctx.db, a.terminalId, /[\r\n\x03]$/.test(a.data));
+      await send();
+    }
   } catch (e) {
-    if (e && typeof e === "object" && "error" in e) throw e; // already a shaped error (the computer could not be opened: try again)
+    if (e && typeof e === "object" && "error" in e) throw e; // already a shaped error (held for a yes, refused, or the computer could not be opened)
     return unexpected(ctx, "take that input", e);
   }
   touch(ctx.db, a.terminalId, ctx.now());
@@ -1583,6 +1589,8 @@ export async function keys(
         });
       return raiseStored(ctx, st);
     }
+    const last = list[list.length - 1];
+    personTyped(ctx.db, tid, last !== undefined && "key" in last && (last.key === "Enter" || last.key === "C-c"));
     touch(ctx.db, tid, ctx.now());
     touchHold(ctx.db, tid, me, ctx.now());
     if (input.capture !== true || !host.capture) {
@@ -1617,6 +1625,7 @@ export async function interrupt(ctx: TermCtx, a: { terminalId: string }) {
   } catch (e) {
     return unexpected(ctx, "interrupt", e);
   }
+  lineCleared(ctx.db, a.terminalId);
   touch(ctx.db, a.terminalId, ctx.now());
   return { ok: true };
 }
@@ -1929,6 +1938,11 @@ export async function run(ctx: TermCtx, a: RunInput) {
 
   let s = await sessionForRun(ctx, a);
   needKeyboard(ctx, s);
+  // the command would be typed onto the end of a line the agent left there, and the two were never judged together
+  if (ctx.principal.kind === "agent" && lineOpen(ctx.db, s.terminalId))
+    raise(ctx, "validation.precondition_failed", "A line is half typed in this terminal. Press Enter or Ctrl-C first.", { reason: "line_open", terminalId: s.terminalId });
+  if (ctx.principal.kind === "agent" && changesKeys(command))
+    raise(ctx, "validation.precondition_failed", KEYS_WORDS, { reason: "keys_changed", terminalId: s.terminalId });
   tabUsed(ctx, s.terminalId);
   // a person who uses a shared agent without owning it: the command and its folder may not name another person's folder (asker.ts)
   if (s.host === "agent_computer" && s.agentId !== undefined) {

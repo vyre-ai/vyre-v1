@@ -205,6 +205,13 @@ test("a job that stops to ask is not called done, and is once it is", async () =
   assert.equal(w.lines().at(-1)![0], "Done");
 });
 
+test("a job that waits on a plan says it has a plan, not a question", async () => {
+  const w = await opened();
+  w.hn.db.run("INSERT INTO chat_block (id, thread, message, type, state, data, createdAt) VALUES ('blk_plan', ?, 'msg_plan', 'plan', 'waiting', '{}', 1)", w.job);
+  await w.answer("Here is how I would do it.", { as: "done", last: "" });
+  assert.deepEqual(w.lines(), [["Has a question", "This job has a plan for you.", true]]);
+});
+
 test("a job that failed says so once, and says done when it is done after all", async () => {
   const w = await opened();
   await w.answer("Half", { as: "failed" });

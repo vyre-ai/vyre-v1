@@ -21,6 +21,7 @@ export const HOLD_PHRASES: Readonly<Record<string, string>> = {
   "projects.members.remove": "take someone out of a project",
   "schema.set_label": "change how private a field is",
   "terminal.rules.set": "change the rules for terminal commands",
+  "terminal.command.allow": "run a command",
   "terminal.key.allow": "let a command use a saved key",
   "threads.members.remove": "take someone out of a chat",
   "vault.inject_env": "put a key into a command",

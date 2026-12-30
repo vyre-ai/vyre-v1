@@ -18,7 +18,7 @@
 //   /compact [keep] (claude only) compacts: a compact_boundary line with the tokens before and after, then an empty success result
 //   pluginenv       starts each plugin MCP server the way the real CLI would (Claude Code: its own environment plus the server's env with ${NAME} expanded; Codex: a short default environment, the
 //                   env table's plain values and the variables env_vars names) and answers with what each server printed: the environment the server process actually saw
-//   skills          lists the skills in the work folder where the CLI looks for its own (Claude Code .claude/skills, Codex .agents/skills): name, description line, supporting files
+//   skills          lists the skills where the CLI looks for its own (Claude Code the --plugin-dir named vyre, Codex .agents/skills of the work folder): name, description line, supporting files
 //   anything else   answers with the prompt it was given
 // A session id to resume that starts with "gone-" is one the CLI no longer has: it says so in the CLI's own words and exits 1 before reading anything. Claude Code (recorded on 2.1.358) says it in a result line with a list of errors and no result text; the others on stderr.
 // Claude Code and Grok read their MCP server from --mcp-config (JSON, the token expanded from the environment); Codex from -c mcp_servers.vyre.* overrides.
@@ -251,7 +251,9 @@ function pluginEnv() {
     .join("|");
 }
 function skillsSeen() {
-  const base = path.join(process.cwd(), bin === "codex" ? ".agents/skills" : ".claude/skills");
+  const base = bin === "codex"
+      ? path.join(process.cwd(), ".agents/skills")
+      : path.join(process.argv.find((a, i) => process.argv[i - 1] === "--plugin-dir" && path.basename(a) === "vyre") ?? "/nowhere", "skills");
   const ls = (d) => {
     try {
       return fs.readdirSync(d, { withFileTypes: true });

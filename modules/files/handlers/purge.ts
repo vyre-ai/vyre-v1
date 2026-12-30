@@ -4,6 +4,7 @@
 import type { Ctx } from "../../../packages/contracts/src/ctx.ts";
 import { heldAmong } from "../../../packages/contracts/src/legal-hold.ts";
 import { fileHoldItem } from "./holds.ts";
+import { dropBlob } from "./blob-parts.ts";
 import { many, num, one } from "./tree.ts";
 
 type Row = Record<string, unknown>;
@@ -13,7 +14,7 @@ function release(ctx: Ctx, blobId: string): void {
   const row = one(ctx, "SELECT * FROM files_blob WHERE id = ?", blobId);
   if (!row) return;
   const next = num(row.refs) - 1;
-  if (next <= 0) ctx.db.run("DELETE FROM files_blob WHERE id = ?", blobId);
+  if (next <= 0) dropBlob(ctx, blobId);
   else ctx.db.run("UPDATE files_blob SET refs = ? WHERE id = ?", next, blobId);
 }
 

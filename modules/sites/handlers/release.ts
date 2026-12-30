@@ -462,10 +462,14 @@ async function filled(ctx: Ctx, handle: string, ref: string): Promise<string> {
   try {
     await ctx.vault.fill(handle, { kind: "container_env", ref });
   } catch (e) {
+    // the Vault's own refusal of a sign-in: asking for access would not change it
+    const signIn = e instanceof Error && /subscription sign-in/.test(e.message);
     fail(
       ctx,
       "permission.no_grant",
-      `You cannot use the Vault key ${handle}, or it is empty. Ask for access or pick another.`,
+      signIn
+        ? `${handle} is an AI subscription sign-in, and a website is never given one. Pick another key.`
+        : `You cannot use the Vault key ${handle}, or it is empty. Ask for access or pick another.`,
       { handle, error: e instanceof Error ? e.message.slice(0, 120) : "" },
     );
   }

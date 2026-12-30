@@ -11,6 +11,7 @@ import { idsIn } from "../seams/text-source.ts";
 export const NO_NEW_WORDS: ReadonlySet<string> = new Set([
   "files.star",
   "files.upload_url",
+  "files.upload_drop",
   "files.share",
   "files.revoke_external",
   "files.agent_access.set",

@@ -1,4 +1,4 @@
-// Words said from Home start a talk of their own (#adk4agpw), on a booted server with the model vendor stand-in: what the model is really sent for the new talk holds nothing of the older one,
+// The main chat goes on from Home; words that ask for a clean start ("New topic") begin a talk of their own, on a booted server with the model vendor stand-in: what the model is really sent for it holds nothing of the older one,
 // the next words in the chat go on in the new talk, and a stop and start of the server in between changes neither.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -81,7 +81,7 @@ async function waitFor<T>(f: () => Promise<T | null>, ms = 40_000): Promise<T> {
   }
 }
 
-test("words from Home reach the model without the older talk, and the chat goes on in the new one", async () => {
+test("words from Home go on in the talk, and ones that ask for a clean start reach the model without the older talk", async () => {
   const v = await vendor();
   const realFetch = globalThis.fetch;
   globalThis.fetch = ((u: unknown, i?: RequestInit) => {
@@ -183,7 +183,9 @@ test("words from Home reach the model without the older talk, and the chat goes 
     assert.equal(named.status, 422, JSON.stringify(named.data));
     assert.match(JSON.stringify(named.data), /keeps the agent's name/);
     assert.match(await say("chat", "And who signs?", "You sign."), /Pat Quill/, "the talk goes on after the refused name");
-    const fresh = await say("home", "Write a birthday card", "A card with balloons.");
+    const stays = await say("home", "And the deposit?", "The deposit is paid.");
+    assert.match(stays, /Pat Quill/, "words from Home go on in the talk too");
+    const fresh = await say("home", "New topic: write a birthday card", "A card with balloons.");
     assert.match(fresh, /birthday card/);
     assert.deepEqual(older(fresh), [], "nothing of the older talk is sent");
     await stopAndStart();

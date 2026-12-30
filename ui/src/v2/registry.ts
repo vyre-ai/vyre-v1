@@ -112,7 +112,7 @@ add("forum", "Forum", {
 });
 add("shell", "Shell", {
   load: () => import("./shell/index.ts"),
-  css: () => Promise.all([import("./shell/shell.css"), import("./shell/tile.css"), import("./begin.css")]),
+  css: () => Promise.all([import("./shell/shell.css"), import("./shell/tile.css"), import("./begin.css"), import("./ideas.css")]),
   sample: () => import("./shell/sample.ts"),
   live: () => import("./shell/live.ts"),
 });
@@ -214,7 +214,7 @@ add("huddle", "Huddle", {
 });
 add("phone", "Phone", {
   load: () => import("./phone/index.ts"),
-  css: () => Promise.all([import("./faces/faces.css"), import("./phone/phone.css"), import("./room/room.css"), import("./begin.css"), import("./fresh.css")]),
+  css: () => Promise.all([import("./faces/faces.css"), import("./phone/phone.css"), import("./room/room.css"), import("./begin.css"), import("./fresh.css"), import("./ideas.css")]),
   sample: () => import("./phone/sample.ts"),
   live: () => import("./phone/live.ts"),
 });

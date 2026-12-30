@@ -714,3 +714,36 @@ test("3: a source file is not a secret by its stem: token.ts, keys.ts, env.ts, s
     done(s);
   }
 });
+
+test("a turn that answered before its point was saved: the list waits for the save; a slow save is said to be going, never 'no points'", async () => {
+  const s = setup();
+  try {
+    const dir = workFolder(s.data, DANA, T, AGENT);
+    fs.writeFileSync(path.join(dir, "a.txt"), "one");
+    const take = (turnId: string, now: number) =>
+      checkpointTurn({
+        dataDir: s.data,
+        person: DANA,
+        thread: T,
+        agent: AGENT,
+        turnId,
+        messageId: "msg_ask1",
+        now,
+        waitMs: 0,
+      });
+    const first = await take("trn_1", BASE + 1_000);
+    const listed = await pointsIn(s.ctx, { threadId: T }, s.data);
+    assert.equal(listed.points.length, 1, "read while the save was going");
+    assert.equal(listed.why, undefined);
+    await first.saved;
+    const second = await take("trn_2", BASE + 2_000);
+    const early = await pointsIn(s.ctx, { threadId: T }, s.data, { saveWaitMs: 0 });
+    assert.equal(early.why, "saving");
+    assert.equal(early.available, true);
+    await second.saved;
+    const after = await pointsIn(s.ctx, { threadId: T }, s.data, { saveWaitMs: 0 });
+    assert.deepEqual([after.why, after.points.length], [undefined, 2]);
+  } finally {
+    done(s);
+  }
+});

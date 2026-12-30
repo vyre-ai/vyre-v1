@@ -1,10 +1,14 @@
 // Builds shell.css from the prototype's host stylesheets (kept in the order next-b/build.py reads them).
 // It keeps only the rules whose classes the shell's own source uses, and scopes every one under .v2-shell.
 // Run on the box:  node ui/src/v2/shell/build-css.mjs /root/proto
-// The prototype is the spec; edit the prototype or header.css, then run this again. Do not hand-edit shell.css.
+// RETIRED: shell.css is now the file to edit by hand. It holds many later repairs that this script's inputs do not have, so a rebuild removes them. The script stops unless you give --overwrite.
 import fs from "node:fs";
 import path from "node:path";
 
+if (!process.argv.includes("--overwrite")) {
+  process.stderr.write("Not run: shell.css is edited by hand now, and a rebuild would remove the repairs in it. Edit ui/src/v2/shell/shell.css.\n");
+  process.exit(1);
+}
 const proto = process.argv[2] ?? "/root/proto";
 const here = path.dirname(new URL(import.meta.url).pathname);
 const FILES = [

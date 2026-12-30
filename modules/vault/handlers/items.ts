@@ -982,6 +982,8 @@ export async function itemMove(ctx: VaultCtx, input: { itemId: string; folderId:
   if (to !== str(r, "scope")) {
     // crossing Mine and Shared: open under the old key, seal under the new one. A Mine item can only be opened by its owner, so only they can send it across.
     if (str(r, "owner") !== ctx.principal.id) refuse(ctx, "Only the owner can move a Mine item to a Shared folder.");
+    // a yes from before the item was Mine opens nothing while it is there, and would again on the way out. Dropped before the move, not after: no moment when it counts
+    if (to === "shared") await dropOldShares(ctx, str(r, "id"));
     let read = sealedOf(ctx, str(r, "id"));
     const fields = await openFields(ctx, r);
     if (read.enc === ENC_MINE_SEALED) read = sealedOf(ctx, str(r, "id"));
@@ -1009,6 +1011,11 @@ export async function itemMove(ctx: VaultCtx, input: { itemId: string; folderId:
     toFolderId: str(target, "id"),
   });
   return { item: metaOut(ctx, liveItem(ctx, str(r, "id"))) };
+}
+
+async function dropOldShares(ctx: VaultCtx, itemId: string): Promise<void> {
+  const out = obj(await ctx.call("access.unshare", { resource: { type: "vault_item", id: itemId } }));
+  if (isInt(out["revoked"]) && out["revoked"] > 0) record(ctx, itemId, "unshared", { detail: "all, on leaving Mine" });
 }
 
 export async function itemMarkRotated(ctx: VaultCtx, input: { itemId: string }) {
@@ -1113,8 +1120,8 @@ export function mayShare(ctx: VaultCtx, input: { resource: ResourceIn; subject: 
   ensure(ctx);
   const t = shareTarget(ctx, input.resource, "manage");
   if (t.kind === "vault_item") {
-    if (str(t.row, "scope") === "mine") refuse(ctx, "A Mine item is private. Move it to a Shared folder to share it.");
     if (NEVER_SHARED.has(str(t.row, "kind") as never)) refuse(ctx, "A subscription sign-in is never shared.");
+    if (str(t.row, "scope") === "mine") refuse(ctx, "A Mine item is private. Move it to a Shared folder to share it.");
     if (isCompanyKey(str(t.row, "handle")) && obj(input.subject)["kind"] !== "person")
       refuse(ctx, "This key is for the server alone. Agents and automations never get it.");
   } else {

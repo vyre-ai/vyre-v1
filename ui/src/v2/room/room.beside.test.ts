@@ -75,3 +75,16 @@ test('a chat without the read says what it always said', async () => {
   const { said } = await open(null);
   assert.match(said(), /Nothing is running in this chat\./);
 });
+
+test('a failure named under Still to do is not counted again below it', async () => {
+  const rows = [{ kind: 'helper', id: 'h1', name: 'Assistant', state: 'failed', startedAt: 1 }];
+  const { said } = await open(read({ missing: [{ kind: 'failed', rowId: 'h1', text: 'Assistant' }], rows }), CREW);
+  assert.match(said(), /Assistant failed/);
+  assert.doesNotMatch(said(), /1 (helper )?failed/);
+});
+
+test('Chat options carries what a narrow chat has no room for in its head', async () => {
+  const { room } = await open(read({ rows: BUSY }), CREW);
+  await room.act('cmopen');
+  assert.deepEqual(q(room, 'rm-narrow').map((v) => v.data?.['act'] ?? v.act), ['menu', 'copyctx']);
+});

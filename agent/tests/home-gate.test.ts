@@ -13,7 +13,7 @@ test("an engine's own tool waits when it acts, and does not when it only looks",
     const r = await fetch(rig.url, {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${TOKEN}` },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "vyre/hook", params: { event: "PreToolUse", payload: { tool_name, tool_input: {} } } }),
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "vyre/hook", params: { event: "PreToolUse", payload: { tool_name, tool_input: { command: "ls" } } } }),
     });
     return ((await r.json()) as { result: { block: string | null } }).result.block;
   };

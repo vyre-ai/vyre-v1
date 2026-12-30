@@ -1,10 +1,10 @@
 // @reads /modules/chat/call-key.ts
 // "Say this to my Assistant" as one question (DESIGN-FAST-CHAT-2026-12-25.md, A2). The app used to ask four in a row before a sentence typed on Home was saved, and far from the server each one is a wait.
-// What is said from Home starts a talk of its own (fresh-context.ts). For the rest it decides nothing itself: the main chat comes from threads.main and the words go through chat.post, so both are judged at the door exactly as when the app asked for them one by one.
+// The main chat is one continuing talk, so what is said from Home goes into it like anything else, unless the words ask for a clean start (fresh-context.ts). For the rest it decides nothing itself: the main chat comes from threads.main and the words go through chat.post, so both are judged at the door exactly as when the app asked for them one by one.
 import { askerOf, ensure, raise, together } from "../projections.ts";
 import type { ChatCtx } from "../projections.ts";
 import { callKey } from "../call-key.ts";
-import { atWork, startFresh } from "./fresh-context.ts";
+import { asksFresh, startFresh } from "./fresh-context.ts";
 
 interface Input {
   body: string;
@@ -53,14 +53,11 @@ export async function toAssistant(ctx: ChatCtx, input: Input) {
     to = { agentId, name: got.agent?.name?.trim() || "Assistant", threadId: main.thread.threadId };
     if (!answers) return { sent: false, reason: "no_account" as const, ...to };
     const chosen = to;
-    const busy = await atWork(ctx, chosen.threadId);
     // the line and the choice of the chat are one step: asked again after a stop, there is no second line
-    to = together(ctx, () => {
-      const made = once.made();
-      if (made) return made;
-      if (!busy) startFresh(ctx, chosen.threadId, person, chosen.name);
+    together(ctx, () => {
+      if (once.made()) return;
+      if (asksFresh(input.body)) startFresh(ctx, chosen.threadId, person, chosen.name);
       once.keep(chosen);
-      return chosen;
     });
   }
   const words = {

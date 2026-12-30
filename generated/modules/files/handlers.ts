@@ -71,6 +71,7 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "files.trash.empty": Handler<"files.trash.empty", X>;
   "files.trash.list": Handler<"files.trash.list", X>;
   "files.tree": Handler<"files.tree", X>;
+  "files.upload_drop": Handler<"files.upload_drop", X>;
   "files.upload_url": Handler<"files.upload_url", X>;
   "files.versions": Handler<"files.versions", X>;
   "files.versions_purge": Handler<"files.versions_purge", X>;

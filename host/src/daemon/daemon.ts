@@ -319,6 +319,7 @@ import type { SigninProvider } from "../seams/provider-signin.ts";
 import { localSigninsPresent, readLocalSignin } from "../seams/local-signin.ts";
 import { createSigninRefresh } from "../seams/signin-refresh.ts";
 import { createSigninRenew } from "../seams/signin-renew.ts";
+import { withoutRenewingKey } from "../seams/signin-shapes.ts";
 import { createLeftSignins } from "../seams/signin-left.ts";
 import type { ConnectorNetwork } from "../seams/connectors.ts";
 import { beginRecorder, createAuditRecorder } from "../seams/audit.ts";
@@ -3009,7 +3010,8 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       // the Vault the connector seams read from: the vault module's own port once it is live and configured, else a refusal
       let vaultImpl: (VaultPort & { pullExport?(exportId: string, token: string): string }) | null = null;
       const vaultPort: VaultPort = {
-        secret: (h, sp, asker) => (vaultImpl ?? refusingVault).secret(h, sp, asker),
+        // whatever asks, by whatever name, gets a sign-in without its renewing key: only Vyre's own renewal (signinSecret) reads the whole item
+        secret: async (h, sp, asker) => withoutRenewingKey(await (vaultImpl ?? refusingVault).secret(h, sp, asker)),
         signRs256: (h, sp, d) => (vaultImpl ?? refusingVault).signRs256(h, sp, d),
         signinNo: (itemId) => vaultImpl?.signinNo?.(itemId) ?? "",
         signinSecret: (itemId, h, asker) => signinRenew.hand(itemId, () => (vaultImpl?.signinSecret ?? noSigninSecret)(itemId, h, asker)),
@@ -8983,6 +8985,8 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
             blobId: a.blobId,
             token: a.token,
             base64: Buffer.from(a.bytes).toString("base64"),
+            person: a.caller.principal.id,
+            ...(a.part === undefined ? {} : { part: a.part }),
           })) as { hash: string; size: number },
         // a picture of a file an agent asks for goes through the read gate like the file itself (Redaction for AI)
         agentRead: async (c, r) => {

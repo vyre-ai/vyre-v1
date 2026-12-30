@@ -1,4 +1,4 @@
-// The line a message from Home draws in the main chat: the agent starts clean below it. Its words are never shown; the screen leaves a space there and fades what stands above (fresh.css). The one thing it may carry to the screen is the name the chat had above it.
+// The line a clean start draws in the main chat: the agent starts clean below it. Its words are never shown; the screen leaves a space there and fades what stands above (fresh.css). The one thing it may carry to the screen is the name the chat had above it.
 
 /** Only a line of Vyre's own counts: a person can type the same words. */
 export const isFreshLine = (kind: string, body: string): boolean => kind === "system" && /^Fresh context\b/.test(body);

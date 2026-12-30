@@ -78,6 +78,7 @@ type Out = {
     response: "needs_action" | "accepted" | "declined" | "tentative";
   };
   repeats?: "day" | "weekday" | "week" | "two_weeks" | "month" | "other";
+  own?: boolean;
 };
 ```
 
@@ -147,6 +148,7 @@ type Out = {
       "email": "maya@example.com",
       "response": "needs_action"
     },
+    "own": true,
     "repeats": "day"
   }
 }

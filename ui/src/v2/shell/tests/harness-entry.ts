@@ -73,6 +73,10 @@ window.vyreShell = {
         if (reads) Object.assign(reads, pushed);
         for (const w of [...watching]) if (w.q in pushed) queueMicrotask(() => w.on(pushed[w.q] as never));
         if (reads && "test.answer " + a in reads) return Promise.resolve(reads["test.answer " + a] as never);
+        if (a.startsWith("files.place.upload")) {
+          log.push(`${a} ${JSON.stringify(input)}`);
+          return Promise.resolve({ url: "/u", blobId: "blob1" } as never);
+        }
         return base.act(a, input);
       },
       get: async (q, i) => {
@@ -99,7 +103,9 @@ window.vyreShell = {
       later: (ms, fn) => clock.later(ms, fn),
       onAction: (a) => void actions.push(a),
       onOpen: (t) => void opened.push({ ...t }),
-      pickFile: async () => [new File(["hello"], "plan.txt", { type: "text/plain" })],
+      // "test.big": a file too large to travel inside a request, so it has to be uploaded
+      pickFile: async () => [reads && "test.big" in reads ? new File([new Uint8Array(300_000)], "scan.pdf") : new File(["hello"], "plan.txt", { type: "text/plain" })],
+      ...(reads && "test.big" in reads ? { putBlob: async () => void log.push("put blob") } : {}),
       mountSurface: (name, box, c) => {
         // Settings stands in only for a test that asks: others rely on it being a surface the shell does not know
         if (!KNOWN.has(name) && !(name === "settings" && reads && "test.settings" in reads)) return null;
@@ -120,7 +126,7 @@ window.vyreShell = {
           },
           ...(name === "room" ? { begin: (way: string) => void log.push(`begin room: ${way}`) } : {}),
           ...(name === "data" && (c.id ?? "").includes("~") ? { hint: () => "Write to Mira" } : {}),
-          ...(name === "forum" ? { files: () => "Everyone who works here can open this. Guests cannot.", hint: () => box.querySelector("[data-words]")?.textContent ?? "Post to everyone" } : {}),
+          ...(name === "forum" ? { readsFiles: () => true, files: () => "Everyone who works here can open this. Guests cannot.", hint: () => box.querySelector("[data-words]")?.textContent ?? "Post to everyone" } : {}),
           unmount: () => void log.push("unmount " + name),
         };
       },

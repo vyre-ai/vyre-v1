@@ -302,3 +302,27 @@ test("what the week lists is what opens: every listed event can be read, and an 
     "the calendar list agrees",
   );
 });
+
+test("an event says it is the caller's own when they made it or their provider names them as organizer, never for an invitation or a booking", async () => {
+  const h = admin();
+  addCalendar(h, "cld_01a19e1b8c85", { connectionId: "con_a", at: NOW - 5000 });
+  const maya = h.as({ kind: "person", id: MAYA });
+  const own = async (id: string, organizer: string | null, booked = false) => {
+    addEvent(h, id, "cld_01a19e1b8c85", id, { title: id, at: at(1, 10) });
+    h.ctx.db.run(`UPDATE calendar_event SET organizer = ?, "fromBookingPage" = ? WHERE id = ?`, organizer, booked ? "bkp_1" : null, id);
+    return (await getEvent(maya, { eventId: id })).own === true;
+  };
+  assert.equal(await own("cev_noname", null), false, "a connected calendar sent it and names no organizer");
+  h.ctx.db.run(`UPDATE calendar_event SET "providerId" = ? WHERE id = ?`, null, "cev_noname");
+  assert.equal((await getEvent(maya, { eventId: "cev_noname" })).own, true, "made here, not yet at the provider");
+  assert.equal(await own("cev_account", ACCOUNT.toLowerCase()), true, "the calendar's account organizes it");
+  assert.equal(await own("cev_mail", "maya@vyre.test"), true, "one of their own addresses organizes it");
+  assert.equal(await own("cev_invite", "stranger@spam.test"), false);
+  assert.equal(await own("cev_booking", null, true), false, "whoever books writes it");
+  // a calendar that is somebody else's, or nobody's (a shared one), holds nothing of hers, whoever it names
+  for (const owner of ["usr_omar01", null]) {
+    h.ctx.db.run(`UPDATE calendar_list SET "ownerId" = ? WHERE id = ?`, owner, "cld_01a19e1b8c85");
+    assert.equal((await getEvent(h.ctx, { eventId: "cev_mail" })).own, undefined, String(owner));
+    assert.notEqual(await getEvent(maya, { eventId: "cev_mail" }).then((r) => r.own, () => undefined), true, String(owner));
+  }
+});

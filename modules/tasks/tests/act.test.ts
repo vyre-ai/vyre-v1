@@ -667,3 +667,16 @@ test("an agent pressing a held request is refused outright and the request keeps
   await assert.rejects(h.call("tasks.act", { taskId: id, action: "approve" }, { id: bot.id, kind: "agent" }), (e) => ["permission.no_grant", "permission.not_found"].includes(String(codeOf(e))));
   assert.equal(await state(h, id), "awaiting_approval", "still waiting");
 });
+
+test("a request put away by one person shows again when it goes to someone else", async () => {
+  for (const move of ["assign", "delegate"] as const) {
+    const h = harness({ authorize: () => true });
+    h.callee("notifications.delegate.resolve", () => ({ delegate: { kind: "person", id: bob.id } }));
+    const id = await create(h, { kind: "approve", assigned: alice });
+    await h.call("tasks.snooze", { taskId: id, until: h.now() + DAY }, asAlice);
+    assert.ok(findTask(h.db, id)!.snoozedUntil);
+    if (move === "assign") await h.call("tasks.assign", { taskId: id, slot: "assigned", to: bob }, { id: owner.id });
+    else await h.call("tasks.delegate", { taskId: id, to: bob }, asAlice);
+    assert.equal(findTask(h.db, id)!.snoozedUntil, undefined, move);
+  }
+});

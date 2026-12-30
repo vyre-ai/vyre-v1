@@ -22,8 +22,8 @@ const FIRST = {
   door: ["apps/app/src/v2/door/V2Door.tsx", "apps/app/src/v2/door/V2Claim.tsx", "generated/routes.ts", ...BASE, `${V2}start/`],
   claim: [`${V2}welcome/`],
   home: ["apps/app/src/shell/session/ShellHost.tsx", "apps/app/src/v2/V2Host.tsx", `${V2}coming.css`, "apps/app/src/shell/providers/record-type.ts", "generated/routes.ts", "generated/screens.ts", ...BASE],
-  computer: [`${V2}shell/`, `${V2}begin.css`],
-  phone: [`${V2}phone/`, `${V2}work/`, `${V2}room/room.css`, `${V2}begin.css`, `${V2}fresh.css`],
+  computer: [`${V2}shell/`, `${V2}begin.css`, `${V2}ideas.css`],
+  phone: [`${V2}phone/`, `${V2}work/`, `${V2}room/room.css`, `${V2}begin.css`, `${V2}fresh.css`, `${V2}ideas.css`],
 };
 /** Where the parts of the old screens are. */
 const OLD = /^apps\/app\/src\/(places|console|onboarding|shell)\//;

@@ -83,7 +83,8 @@ export function viewAsk(d: Asks, u: AskUi, clock: () => number = () => 0): strin
       : '';
   const words = `<div class="ak-say"><input ${box} type="text" placeholder="Say it in your words" value="${E(note)}" autocomplete="off" aria-label="Say it in your words"><button class="snd" data-a="saysend" data-id="${E(a.id)}"${off} aria-label="Send" title="Send">${I.send}</button></div>`;
   const no = pk === a.no;
-  const why = no ? `<div class="ak-say"><input ${box} type="text" placeholder="Why not? (optional)" value="${E(note)}" autocomplete="off" aria-label="Why not?"></div>` : '';
+  const asked = a.steps ? 'What should change?' : 'Why not?';
+  const why = no ? `<div class="ak-say"><input ${box} type="text" placeholder="${asked} (optional)" value="${E(note)}" autocomplete="off" aria-label="${asked}"></div>` : '';
   const bar = a.missed
     ? missedBar(a.id, a.missed, u, off)
     : a.keys

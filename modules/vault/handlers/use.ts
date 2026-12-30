@@ -460,6 +460,9 @@ export async function fill(
   const r = itemBy(ctx, h.name);
   if (isCompanyKey(str(r, "handle")) && ctx.principal.kind !== "person")
     return denied(ctx, "This key is for the server alone. Agents and automations never get it, not even by handle.");
+  // a filled value stays where it was put, and a sign-in holds the key that renews it: its owner can see it here, nothing is given it
+  if (host?.sinks[kind] && str(r, "kind") === "ai_subscription")
+    return denied(ctx, "A subscription sign-in is never put into a website or another service.");
   const fields = await openFields(ctx, r);
   const f = pick(ctx, r, fields, h.field);
   if (f.secret && addressMoved(ctx, str(r, "id"), fields)) return denied(ctx, MOVED);

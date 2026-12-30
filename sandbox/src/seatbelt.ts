@@ -4,6 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { proxyEnv } from "./docker.ts";
+import { linkFolder } from "./link-folder.ts";
 import { validateSpec } from "./policy.ts";
 import type { Checked, PolicyOptions } from "./policy.ts";
 import { SandboxError } from "./types.ts";
@@ -140,12 +141,16 @@ export function seatbeltProfile(checked: Checked, o: SeatbeltOptions): string {
         : `(allow file-read* (subpath ${sbplString(m.host)}))`,
     );
   if (checked.scratch !== undefined)
-    lines.push(`(allow file-read* file-write* (subpath ${sbplString(checked.scratch)}))`);
+    lines.push(
+      `(allow file-read* file-write* (subpath ${sbplString(checked.scratch)}))`,
+      ";; Vyre's own check of a command lives in there: never written, also not by another name",
+      `(deny file-write* file-link file-clone (subpath ${sbplString(linkFolder(checked.scratch))}))`,
+    );
   // The rules go by name. Renamed, swapped or cloned, the folder above a closed one would carry it to a name nobody closed, and the next turn could read it.
-  const held = above([...closed, ...tools]);
+  const held = above([...closed, ...tools, ...(checked.scratch !== undefined ? [linkFolder(checked.scratch)] : [])]);
   if (held.length > 0)
     lines.push(
-      ";; no folder above a closed one, or above the tools, is renamed, removed or cloned",
+      ";; no folder above a closed one, above the tools or above Vyre's check is renamed, removed or cloned",
       `(deny file-write-unlink file-clone ${held.map((p) => `(literal ${sbplString(p)})`).join(" ")})`,
     );
   if (a && a.keep.length > 0) {

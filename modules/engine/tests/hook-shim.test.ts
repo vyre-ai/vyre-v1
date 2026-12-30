@@ -13,6 +13,8 @@ async function run(
   answer: (body: { method: string; params: { event: string; payload: Record<string, unknown> } }) => unknown | null,
   event = "PreToolUse",
   delayMs = 0,
+  noInput = false,
+  cut = false,
 ) {
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "vyre-hookshim-"));
   const seen: unknown[] = [];
@@ -33,7 +35,7 @@ async function run(
     },
   );
   try {
-    const cmd = shimCommand(bridge.stdio, event);
+    const cmd = shimCommand(cut ? { ...bridge.stdio, args: ["/no/such/shim.mjs"] } : bridge.stdio, event, noInput);
     const p = spawn("/bin/sh", ["-c", cmd], { env: { ...process.env, VYRE_MCP_TOKEN: "tok_test" } });
     let out = "",
       err = "";
@@ -81,4 +83,33 @@ test("no answer in time refuses a call about to be made: the shim does not wait 
   } finally {
     delete process.env["VYRE_HOOK_TIMEOUT_MS"];
   }
+});
+
+test("Codex: the command comes back with its input closed, beside a note, and the rest of the call stays as it was", async () => {
+  const r = await run(() => ({ block: null, notes: ["Use staging"], command: "exec </dev/null\nrm -rf x" }), "PreToolUse", 0, true);
+  assert.equal(r.code, 0);
+  assert.equal((r.seen[0] as { params: { noInput?: boolean } }).params.noInput, true);
+  assert.deepEqual(JSON.parse(r.out).hookSpecificOutput, {
+    hookEventName: "PreToolUse",
+    additionalContext: "Use staging",
+    permissionDecision: "allow",
+    updatedInput: { command: "exec </dev/null\nrm -rf x" },
+  });
+});
+
+test("Codex: a very long command comes back whole", async () => {
+  const command = `exec </dev/null\necho ${"x".repeat(300_000)}`;
+  const r = await run(() => ({ block: null, notes: [], command }), "PreToolUse", 0, true);
+  assert.equal(JSON.parse(r.out).hookSpecificOutput.updatedInput.command, command);
+});
+
+test("Codex: an answer that does not say what becomes of the command stops it; null means it is no command", async () => {
+  assert.equal((await run(() => ({ block: null, notes: [] }), "PreToolUse", 0, true)).code, 2);
+  const r = await run(() => ({ block: null, notes: [], command: null }), "PreToolUse", 0, true);
+  assert.deepEqual([r.code, r.out], [0, ""]);
+});
+
+test("a check that cannot even start stops the call, and lets the events after a call go on", async () => {
+  assert.equal((await run(() => ({ block: null, notes: [] }), "PreToolUse", 0, false, true)).code, 2);
+  assert.notEqual((await run(() => ({ block: null, notes: [] }), "PostToolUse", 0, false, true)).code, 2);
 });

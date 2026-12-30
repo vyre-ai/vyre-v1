@@ -249,8 +249,8 @@ function body(m: ChatUi): { title: string; kids: (VNode | null)[] } {
   return { title: f.name || "Chat", kids: [button("findopen", "Find in this chat"), ...actsFor(f).map((a) => button("cmact", a.label, a.danger ? "opt cm-bad" : "opt", { k: a.k }))] };
 }
 
-export function chatPanel(m: ChatUi | null): VNode | null {
+export function chatPanel(m: ChatUi | null, narrow: VNode[] = []): VNode | null {
   if (!m) return null;
   const b = body(m);
-  return h("div", { cls: "rm-pop rm-chat" + (m.title ? " at-title" : ""), attrs: { role: "dialog", "aria-label": "Chat options" } }, b.title ? h("b", { cls: "cm-t" }, b.title) : null, ...b.kids, m.err ? h("p", { cls: "hint cm-err", attrs: { role: "alert" } }, m.err) : null);
+  return h("div", { cls: "rm-pop rm-chat" + (m.title ? " at-title" : ""), attrs: { role: "dialog", "aria-label": "Chat options" } }, b.title ? h("b", { cls: "cm-t" }, b.title) : null, ...b.kids, ...(m.step === "" && !m.title ? narrow : []), m.err ? h("p", { cls: "hint cm-err", attrs: { role: "alert" } }, m.err) : null);
 }

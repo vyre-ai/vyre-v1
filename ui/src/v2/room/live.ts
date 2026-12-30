@@ -36,6 +36,7 @@ import { requestIn, withAnswers } from "./answered.ts";
 import { ownAsk, rememberScope } from "./own-ask.ts";
 import { placed, posted } from "./posted.ts";
 import { storeOnce } from "../chat-upload.ts";
+import { uploadActs } from "../upload-maps.ts";
 import { sizeWords as size } from "../file-chips.ts";
 import type { CapMap } from "../../../../generated/types.ts";
 import type { LiveCall, LiveClient, LiveMap, LiveMaps } from "../provider/types.ts";
@@ -521,7 +522,7 @@ const hold: LiveMap = {
   input: (i) => ({ taskId: str(obj(i)["task"]) }),
   out: (raw) => {
     const t = (raw as CapMap["tasks.get"]["out"]).task;
-    return { title: t.title, assigned: str(obj(t.assigned)["id"]), ...(t.state === "done" || t.state === "canceled" ? { closed: true, ...(t.state === "done" ? { done: true } : {}) } : {}), ...(t.summary ? { summary: t.summary } : {}), ...((t as { digest?: unknown }).digest ? { digest: String((t as { digest?: unknown }).digest) } : {}), blocks: t.blocks.map((b) => ({ type: b.type, data: b.data })) };
+    return { title: t.title, assigned: str(obj(t.assigned)["id"]), ...(t.snoozedUntil ? { snoozedUntil: t.snoozedUntil } : {}), ...(t.state === "done" || t.state === "canceled" ? { closed: true, ...(t.state === "done" ? { done: true } : {}) } : {}), ...(t.summary ? { summary: t.summary } : {}), ...((t as { digest?: unknown }).digest ? { digest: String((t as { digest?: unknown }).digest) } : {}), blocks: t.blocks.map((b) => ({ type: b.type, data: b.data })) };
   },
 };
 
@@ -595,6 +596,7 @@ export const maps: LiveMaps = {
     "room.goal.start": { cap: "goals.confirm", input: (i) => ({ goalId: str(obj(i)["id"]) }), out: () => ({ ok: true }) },
     "room.pause": { cap: "goals.pause", input: (i) => ({ goalId: str(obj(i)["project"]) }), out: () => ({ ok: true }) },
     "room.resume": { cap: "goals.resume", input: (i) => ({ goalId: str(obj(i)["project"]) }), out: () => ({ ok: true }) },
+    ...uploadActs,
     "room.home.say": homeSayMap,
     "room.send": {
       cap: "chat.post",
@@ -664,6 +666,9 @@ export const maps: LiveMaps = {
       out: () => ({ ok: true }),
     },
     "room.question.put_away": { cap: "chat.question.put_away", input: (i) => ({ threadId: str(obj(i)["thread"]), blockId: str(obj(i)["block"]) }), out: () => ({ ok: true }) },
+    // put away: snoozed far off, so it is neither a yes nor a no
+    "room.hold.put_away": { cap: "tasks.snooze", input: (i) => ({ taskId: str(obj(i)["task"]), until: Date.UTC(2100, 0, 1) }), out: () => ({ ok: true }) },
+    "room.hold.bring_back": { cap: "tasks.snooze", input: (i) => ({ taskId: str(obj(i)["task"]), until: null }), out: () => ({ ok: true }) },
     // a yes or no to a plan: the plan itself
     "room.post.take": { cap: "forum.take_back", input: (i) => ({ postId: str(obj(i)["post"]), on: obj(i)["on"] === true }), out: () => ({ ok: true }) },
     "room.plan.approve": { cap: "chat.approve_plan", input: (i) => ({ threadId: str(obj(i)["thread"]), planId: str(obj(i)["plan"]) }), out: () => ({ ok: true }) },

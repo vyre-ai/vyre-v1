@@ -25,9 +25,9 @@ HTTP 404. Retryable: no.
 - agents.instruction.list
 - agents.instruction.remove
 - agents.limits.get
+- agents.look.mark
 - agents.memory_key.get
 - agents.pause
 - agents.restore
 - agents.restore_version
 - agents.resume
-- agents.role_line.replace

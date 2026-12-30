@@ -30,6 +30,16 @@ async function askerOf(call: LiveCall, holdId: string): Promise<string> {
 
 type Asked = Pick<CapMap["tasks.get"]["out"]["task"], "id" | "kind" | "source" | "yourTurn" | "createdAt">;
 
+/** A request put away is off the waiting list, yet the chat keeps a line that brings it back. It is found by the line that points at it. */
+async function putAway(call: LiveCall, messages: Message[]): Promise<Asked[]> {
+  const ids = [...new Set(messages.flatMap((m) => (m.k === "line" && m.request ? [m.request] : [])))];
+  const read = ids.map(async (id) => {
+    const got = (await call("tasks.get", { taskId: id }).catch(() => null)) as CapMap["tasks.get"]["out"] | null;
+    return got?.task.snoozedUntil !== undefined ? [{ ...got.task, id }] : [];
+  });
+  return (await Promise.all(read)).flat();
+}
+
 /** The request the chat was made for. */
 async function ownTask(call: LiveCall, threadId: string): Promise<Asked[]> {
   const id = await belongsTo(call, threadId);
@@ -47,7 +57,7 @@ async function askedHere(call: LiveCall, threadId: string): Promise<Asked[]> {
 /** The chat's open requests as cards, oldest first: those that wait for this person and that nothing in the chat shows already (`shown`: what a question or a plan stands for). */
 export async function ownAsk(call: LiveCall, threadId: string, messages: Message[], shown: Iterable<string> = []): Promise<Message[]> {
   const seen = new Set([...shown, ...messages.flatMap((m) => (m.k === "ask" && m.task ? [m.task] : []))]);
-  const all = (await Promise.all([ownTask(call, threadId), askedHere(call, threadId)])).flat();
+  const all = (await Promise.all([ownTask(call, threadId), askedHere(call, threadId), putAway(call, messages)])).flat();
   const open = new Map(all.flatMap((t) => (!seen.has(t.id) && t.kind === "approve" && t.source?.kind === "gate" && t.yourTurn === true ? [[t.id, { ...t, source: t.source }] as const] : [])));
   return Promise.all(
     [...open.values()]

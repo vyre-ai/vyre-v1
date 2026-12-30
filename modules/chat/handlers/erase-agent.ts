@@ -61,6 +61,17 @@ export function onAgentRestored(ctx: ChatCtx, event: { payload: { agentId?: stri
   return back;
 }
 
+/** Seats that agents erased for good still hold, from a chat made while they were being erased, are taken out. Their messages stay. */
+export function unseatErased(ctx: ChatCtx, i: { ids: string[] }): { done: true } {
+  ensure(ctx.db);
+  for (const id of i.ids) {
+    for (const r of tryAll(ctx.db, `SELECT "id" FROM chat_thread_agent WHERE "agentId" = ?`, id))
+      tryRun(ctx.db, `DELETE FROM chat_thread_agent__fm WHERE "id" = ?`, String(r["id"]));
+    eraseWhere(ctx.db, id, [["chat_thread_agent", "agentId"]]);
+  }
+  return { done: true };
+}
+
 /** The chats an agent was ever in, sorted into: its own one-to-one chats (only this agent, only one person, no channel) and the shared ones. */
 function chatsOf(ctx: ChatCtx, agentId: string): { own: string[]; shared: string[] } {
   const threads = tryAll(ctx.db, `SELECT DISTINCT "thread" FROM chat_thread_agent WHERE "agentId" = ?`, agentId).map(

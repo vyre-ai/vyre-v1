@@ -2,6 +2,7 @@
 import { createCommands } from "./command.ts";
 import { changes, versionOf } from "./mail-edit.ts";
 import { wordsOf } from "../../../../lib/clean-mail.ts";
+import { createPlanHolds, holdOf, withAway } from "./away.ts";
 import { loadHold, yoursOf } from "./hold.ts";
 import type { HoldView, HoldWords } from "./hold.ts";
 import type { RawHold, ThreadView } from "./queries.ts";
@@ -23,8 +24,10 @@ export interface Asks {
   answer(thread: string, ask: Extract<Message, { k: "ask" }>, yes: boolean): Promise<string | null>;
   /** A press on a choice of a question (`key`), or on its Answer button. Returns like `answer`. */
   question(thread: string, ask: Extract<Message, { k: "ask" }>, key?: string): Promise<string | null>;
-  /** The cross on a question card: it closes unanswered, and nobody is woken. */
+  /** The cross on a card: it closes unanswered, and nobody is woken. */
   putAway(thread: string, ask: Extract<Message, { k: "ask" }>): Promise<string | null>;
+  /** Shows a card that was put away again. */
+  bringBack(ask: Extract<Message, { k: "ask" }>): Promise<string | null>;
   /** Words from the message box: an answer of one's own, or what to change in a plan. Returns like `answer`. */
   say(thread: string, ask: Extract<Message, { k: "ask" }>, text: string): Promise<string | null>;
   /** Opens the place to sign in for a sign-in card; `ended` runs once Done went through. */
@@ -41,6 +44,7 @@ export function createAsks(ctx: SurfaceCtx, state: CardState, agentName: (id: st
   const load = new Map<string, () => Promise<void>>();
   const latest = new Map<string, number>();
   const busy = new Set<string>();
+  const plans = createPlanHolds(ctx, state, repaint, alive);
   const commands = createCommands(ctx, state, repaint, alive);
   const installs = createInstalls(ctx, state, repaint, alive);
   const chrome = createChrome(ctx, state, repaint);
@@ -73,11 +77,22 @@ export function createAsks(ctx: SurfaceCtx, state: CardState, agentName: (id: st
     await load.get(task)?.();
     return state.holds[task]?.closed === true;
   };
+  /** Puts a request away, or takes it out again, and draws the card from what the server then says. */
+  const snooze = (ask: Extract<Message, { k: "ask" }>, until: boolean): Promise<string | null> => {
+    const task = holdOf(ask);
+    if (!task || !state.holds[task]?.mine) return Promise.resolve(null);
+    return once(ask.id, async () => {
+      await ctx.data.act(until ? "room.hold.put_away" : "room.hold.bring_back", { task });
+      await (load.get(task) ?? plans.load(task))?.();
+      return null;
+    });
+  };
   return {
     read(v) {
       for (const m of v?.messages ?? []) {
         if (m.k === "ask" || m.k === "line") signins.read(m);
         if (m.k === "ask") commands.read(m);
+        if (m.k === "ask" && m.plan?.task && !m.answered) plans.follow(m, m.plan.task);
         if (m.k === "ask" && m.install) installs.read(m);
         if (m.k === "ask" && m.chrome) chrome.read(m);
         if (m.k !== "ask" || !m.task || m.install || m.chrome || following.has(m.task)) continue;
@@ -95,7 +110,8 @@ export function createAsks(ctx: SurfaceCtx, state: CardState, agentName: (id: st
             if (!alive() || latest.get(task) !== turn) return;
             drawn.set(task, raw);
             const said = !m.turnOn ? hv : raw.assigned === state.me ? { ...hv, question: raw.title, what: turnOnWords(raw), ...resultOf(m, raw) } : notHere(m);
-            state.holds[task] = state.holds[task]?.closed ? { ...said, closed: true } : said;
+            const was = state.holds[task];
+            state.holds[task] = was?.closed && was.again !== "away" ? { ...said, closed: true } : withAway(said, raw, m, state.me, ctx.now());
             delete state.checking[task];
             repaint();
           }).then((got) => {
@@ -112,10 +128,11 @@ export function createAsks(ctx: SurfaceCtx, state: CardState, agentName: (id: st
           if (!alive() || !next) return;
           const shown = state.holds[task];
           if (next.closed) {
-            if (shown?.closed) return;
-            state.holds[task] = m.turnOn && next.assigned !== state.me ? notHere(m) : { ...(shown ?? notHere(m)), closed: true, ...resultOf(m, next) };
+            const away = shown?.again === "away";
+            if (shown?.closed && !away) return;
+            state.holds[task] = m.turnOn && next.assigned !== state.me ? notHere(m) : { ...(away ? notHere(m) : (shown ?? notHere(m))), closed: true, ...resultOf(m, next) };
             repaint();
-          } else if (changed(drawn.get(task), next)) {
+          } else if (changed(drawn.get(task), next) || drawn.get(task)?.snoozedUntil !== next.snoozedUntil) {
             // new words are read from the start: a long text is opened again before Allow
             delete state.unfolded?.[task];
             void load.get(task)?.();
@@ -157,9 +174,10 @@ export function createAsks(ctx: SurfaceCtx, state: CardState, agentName: (id: st
     },
     async putAway(thread, ask) {
       const q = ask.q;
-      if (!q) return null;
+      if (!q) return snooze(ask, true);
       return once(ask.id, async () => (await ctx.data.act("room.question.put_away", { thread: ask.in ?? thread, block: q.block }), null));
     },
+    bringBack: (ask) => snooze(ask, false),
     async say(thread, ask, text) {
       if (!ask.plan) {
         (state.typed ??= {})[ask.id] = text;
@@ -236,6 +254,7 @@ export function createAsks(ctx: SurfaceCtx, state: CardState, agentName: (id: st
     stop() {
       for (const u of following.values()) u();
       following.clear();
+      plans.stop();
       needs.stop();
       connects.stop();
       access.stop();

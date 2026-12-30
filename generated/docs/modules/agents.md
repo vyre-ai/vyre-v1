@@ -4,7 +4,7 @@ Lane L2. Kind module. Version 0.1.0.
 
 Requires: chat, engine, mcp, memory, notes, runs, terminal.
 
-## Capabilities (127)
+## Capabilities (132)
 
 - [agents.assistant_of](../capabilities/agents.assistant_of.md): A person's own Assistant, for the server's modules that work for them; only the server and the person themself are answered
 - [agents.builtin_skill.get](../capabilities/agents.builtin_skill.get.md): Read one built-in skill by name, the full SKILL.md: Working in Vyre, the focus skill of a place (focus-records, focus-files, focus-automations, focus-vault, focus-inbox, focus-apps, focus-console), agent-loops, agent-computer
@@ -30,6 +30,11 @@ Requires: chat, engine, mcp, memory, notes, runs, terminal.
 - [agents.limits.get](../capabilities/agents.limits.get.md): Effective limits of an agent: agent.toml capped by Space caps
 - [agents.line](../capabilities/agents.line.md): An agent and its makers with each money limit, for adding up what helpers spend
 - [agents.list](../capabilities/agents.list.md): List agents you are in or that are shared with you (admins may toggle All in the Space)
+- [agents.look.get](../capabilities/agents.look.get.md): Whether the daily look is on, and its latest ideas. The person only
+- [agents.look.mark](../capabilities/agents.look.mark.md): Say how good an idea was. The person only
+- [agents.look.missed](../capabilities/agents.look.missed.md): Note what the look should have told the person. The person only
+- [agents.look.run](../capabilities/agents.look.run.md): Look ahead once for the person who asks, at most once a day in their zone (Home asks when it opens)
+- [agents.look.set](../capabilities/agents.look.set.md): Turn the daily look on or off. The person only
 - [agents.memory_key.get](../capabilities/agents.memory_key.get.md): The Vault handle that pays for an agent memory upkeep, for the memory module and the nightly job (the server reads it without seeing the agent page)
 - [agents.next](../capabilities/agents.next.md): Take your next job, a mention or a task. It names the chat to work in; what you do shows there. job null: none. wait: up to 45 s for one. Outside agents only
 - [agents.outside.connect](../capabilities/agents.outside.connect.md): System: make the agent an app becomes when a person allows it. Called by mcp.oauth.allow, never by a client

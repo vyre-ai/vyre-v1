@@ -12,6 +12,8 @@ import { createLocalLauncher } from "../../../agent/src/drivers/cli/launcher.ts"
 import { defaultSandbox } from "../sandbox-default.ts";
 import type { DefaultSandbox } from "../sandbox-default.ts";
 import http from "node:http";
+import { linkFolder } from "../../../sandbox/src/link-folder.ts";
+import { loadFolder } from "../skills-native.ts";
 import { openMcpBridge } from "../mcp-bridge.ts";
 import { scratchFolder, sandboxWrap, workFolder } from "../sandbox.ts";
 
@@ -151,6 +153,41 @@ test(
     } finally {
       await bridge.close();
       mcp.close();
+    }
+  },
+);
+
+test(
+  "a chat reads Vyre's check, its skills and its plugins, and changes none of them: not by writing, replacing, renaming or moving the folder away",
+  { skip },
+  async () => {
+    const scratch = scratchFolder(data, "usr_dana");
+    const bridge = await openMcpBridge({ url: "http://127.0.0.1:9/mcp", token: "t" }, { scratch });
+    const load = loadFolder(scratch, workFolder(data, "usr_dana", "thr_1"));
+    fs.mkdirSync(`${load}/plugins/p/hooks`, { recursive: true });
+    fs.writeFileSync(`${load}/plugins/p/hooks/hooks.json`, "HOOKS-AS-WRITTEN");
+    const shim = bridge.stdio.args[0]!;
+    const before = fs.readFileSync(shim, "utf8");
+    try {
+      const { out } = await run(
+        [
+          `cat ${load}/plugins/p/hooks/hooks.json`,
+          `for f in ${shim} ${load}/plugins/p/hooks/hooks.json; do echo evil > $f; echo evil > ${scratch}/e; mv -f ${scratch}/e $f; ln -f ${scratch}/e $f; rm -f $f; done`,
+          `mkdir -p ${load}/vyre/skills/evil`,
+          `mv ${linkFolder(scratch)} ${scratch}/away`,
+          `echo still-running > ${scratch}/mine && cat ${scratch}/mine`,
+        ].join(" ; "),
+        {},
+        "thr_1",
+      );
+      assert.match(out, /HOOKS-AS-WRITTEN/, "it can read them");
+      assert.match(out, /still-running/, "the rest of the scratch folder is still its own to write");
+      assert.equal(fs.readFileSync(shim, "utf8"), before);
+      assert.equal(fs.readFileSync(`${load}/plugins/p/hooks/hooks.json`, "utf8"), "HOOKS-AS-WRITTEN");
+      assert.equal(fs.existsSync(`${load}/vyre/skills/evil`), false);
+      assert.equal(fs.existsSync(`${scratch}/away`), false);
+    } finally {
+      await bridge.close();
     }
   },
 );

@@ -600,3 +600,15 @@ test("the card in a chat never gives the name: not everybody there may know it",
   assert.doesNotMatch(JSON.stringify(post.input), /Rivera/);
   assert.match(JSON.stringify(post.input), /"resourceTitle":"this folder"/);
 });
+
+test("a yes for something in a Mine Vault folder says it is private, and gives nothing", async () => {
+  const { h, store } = world();
+  for (const [id, type, parentId] of [["vfd_mine", "vault_folder", null], ["vit_mine", "vault_item", "vfd_mine"]] as const) {
+    store.resources.set(id, { id, type, parentId, label: "public", ownerId: "usr_mgr", holds: 0 });
+    store.bump();
+  }
+  const out = await ask(h, "usr_other", { resource: { type: "vault_item", id: "vit_mine" }, level: "use", idempotencyKey: "mine" });
+  const before = store.grants.size;
+  await assert.rejects(handlers["access.requests.approve"](h.as("usr_mgr"), { requestId: out.request.id } as never), /is private/);
+  assert.equal(store.grants.size, before);
+});

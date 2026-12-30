@@ -390,6 +390,12 @@ export const sample: SampleSet = {
   'phone.chatStart': () => ({ threadId: 'v3' }),
   'phone.chatMain': () => ({ threadId: 'v3' }),
   'phone.license': () => null,
+  'shell.look': () => ({ available: true, on: true, ideas: [
+    { ideaId: "idea_1", text: "Your Lisbon trip starts on 9 January. The airport metro line is closed that week for works.", why: "A task due 9 January says: fly to Lisbon.", url: "https://example.org/metro-works" },
+    { ideaId: "idea_2", text: "The quarterly tax filing is due on 15 January and no task for it exists yet.", why: "Your calendar has 'Tax filing due' on 15 January." },
+    { ideaId: "idea_3", text: "Sam's contract review and the board call are on the same afternoon.", why: "Two events on 6 January overlap.", mark: "useful" },
+  ] }),
+  'shell.look.set': () => null, 'shell.look.mark': () => null, 'shell.look.missed': () => null, 'shell.look.run': () => null,
   'phone.made': () => ({ count: 0, made: [] }),
   'phone.asks': () => ({ asks: waiting(), total: ASKS.length }),
   'phone.waiting': () => ({ listening: true, asks: [] }),

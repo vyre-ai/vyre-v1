@@ -202,9 +202,9 @@ export async function sendOne(
   // an approval reminder for something that is done or withdrawn has nothing left to say
   if (def.key === "approval.backstop" && input.subject?.type === "task" && ctx.call) {
     const t = (await ctx.call("tasks.get", { taskId: input.subject.id }).catch(() => undefined)) as
-      | { task?: { state?: string } }
+      | { task?: { state?: string; snoozedUntil?: number } }
       | undefined;
-    if (t?.task?.state === "done" || t?.task?.state === "canceled") return { outcome: "dropped_muted" };
+    if (t?.task?.state === "done" || t?.task?.state === "canceled" || (t?.task?.snoozedUntil ?? 0) > now) return { outcome: "dropped_muted" };
   }
 
   const awayNow = readAway(ctx.db, person, now);

@@ -80,12 +80,15 @@ export const MODULE_PATH_CALL: Readonly<Record<string, readonly string[]>> = {
   "chat.fresh_start_clear": ["agents.fresh_start.run", "host.hook.periodic.agents.erase_job"],
   "memory.fresh_start_clear": ["agents.fresh_start.run", "host.hook.periodic.agents.erase_job"],
   "search.fresh_start_clear": ["host.hook.periodic.agents.erase_job"],
+  // the seats agents erased for good still hold: only the job that erases agents names them
+  "chat.unseat_erased": ["host.hook.periodic.agents.erase_job"],
   // was a chat that is gone open to everybody: only for the project that gets a new one in its place
   "chat.was_open": ["host.hook.consumer.projects.new_chat", "host.hook.call.projects.new_chats"],
   "projects.new_chats": ["host.hook.periodic.agents.erase_job"],
   "tasks.chats_gone": ["host.hook.periodic.agents.erase_job"],
   // an agent that is gone leads nothing: asked before the last lead of a project steps down or is taken off
-  "agents.gone": ["projects.members.set", "projects.members.remove", "projects.teammates.remove", "host.hook.call.projects.leaderless"],
+  // and before an agent is given a seat in a chat that is made again
+  "agents.gone": ["projects.members.set", "projects.members.remove", "projects.teammates.remove", "host.hook.call.projects.leaderless", "host.hook.consumer.projects.new_chat", "host.hook.consumer.projects.agent_back", "host.hook.call.projects.new_chats", "host.hook.periodic.projects.finish_begun"],
   "access.strays": ["host.hook.periodic.projects.folder_backfill"],
   "access.tie_back": ["host.hook.periodic.projects.folder_backfill"],
   "files.lies_in": ["host.hook.periodic.projects.folder_backfill"],

@@ -5,6 +5,7 @@
 //   config.get / config.validate / limits.get              what the next run will see, what a text would change, and the limits after the Space caps
 //   snapshot.take / versions / restore_version             the files a run uses, and rolling back
 // A broken agent.toml never stops an agent: the last good configuration stays in agents_agent.config and is what every read here returns.
+import { forgetLook } from "./look.ts";
 import { accountPick } from "../../../lib/account-pick.ts";
 import { fail } from "../../../host/src/routes/errors.ts";
 import { noEffect } from "../../../kernel/src/idempotency/index.ts";
@@ -1587,6 +1588,7 @@ export async function onPersonLeft(ctx: AgentsCtx, event: PersonLeftEvent): Prom
     touched.push(a.id);
   }
   ctx.db.run("UPDATE agents_routine SET enabled = 0, updatedAt = ? WHERE ownerId = ? AND enabled = 1", now, person);
+  forgetLook(ctx, person);
   await dropAsksOf(ctx, person);
   await followLeft(ctx);
   return touched;

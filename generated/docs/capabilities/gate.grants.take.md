@@ -68,6 +68,8 @@ type In = {
     scope?: string;
     plain?: boolean;
     sender?: string;
+    from?: string;
+    opens?: Array<string>;
   };
   outside?: {
     threads: Array<string>;
@@ -107,6 +109,10 @@ type Out = {
     "always": {
       "agentId": "example",
       "cap": "example",
+      "from": "example",
+      "opens": [
+        "example"
+      ],
       "person": "example",
       "plain": true,
       "scope": "example",

@@ -29,6 +29,11 @@ export type Handlers<X extends HandlerCtx = HandlerCtx> = {
   "agents.limits.get": Handler<"agents.limits.get", X>;
   "agents.line": Handler<"agents.line", X>;
   "agents.list": Handler<"agents.list", X>;
+  "agents.look.get": Handler<"agents.look.get", X>;
+  "agents.look.mark": Handler<"agents.look.mark", X>;
+  "agents.look.missed": Handler<"agents.look.missed", X>;
+  "agents.look.run": Handler<"agents.look.run", X>;
+  "agents.look.set": Handler<"agents.look.set", X>;
   "agents.memory_key.get": Handler<"agents.memory_key.get", X>;
   "agents.next": Handler<"agents.next", X>;
   "agents.outside.connect": Handler<"agents.outside.connect", X>;

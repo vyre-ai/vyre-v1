@@ -1,4 +1,5 @@
 // The room's rules as plain functions: what the head keeps as it narrows, where day markers go, how threads are grouped and filtered.
+import { holdOf } from "./away.ts";
 import type { Message, RoomHead, Thread, ThreadView } from "./queries.ts";
 import { clockIn, dayWord } from "../../../../lib/zones.ts";
 
@@ -63,15 +64,17 @@ export function layout(view: Pick<ThreadView, "messages" | "since">): Laid[] {
 }
 
 /** An answered request whose result is known is one quiet line where it was asked. */
-export const settled = (messages: Message[], result: (task: string) => string | undefined, again: (task: string) => boolean = () => false): Message[] =>
+export const settled = (messages: Message[], result: (task: string) => string | undefined, again: (task: string) => true | "away" | undefined = () => undefined): Message[] =>
   messages.map((m) => {
-    const text = m.k === "ask" && !m.answered && m.task ? result(m.task) : undefined;
-    return text ? { k: "line", id: m.id, day: m.day, at: m.at, ...(m.ts !== undefined ? { ts: m.ts } : {}), text, ...(m.k === "ask" && m.task && again(m.task) ? { again: true as const } : {}) } : m;
+    const task = m.k === "ask" && !m.answered ? holdOf(m) : undefined;
+    const text = task ? result(task) : undefined;
+    const back = text ? again(task!) : undefined;
+    return text ? { k: "line", id: m.id, day: m.day, at: m.at, ...(m.ts !== undefined ? { ts: m.ts } : {}), text, ...(back ? { again: back } : {}) } : m;
   });
 
 /** The requests still waiting. `gone` is true for one that is decided, or not read yet (a decided one must not flash up with live buttons). */
 export const openAsks = (messages: Message[], gone: (task: string) => boolean = () => false): Extract<Message, { k: "ask" }>[] =>
-  messages.filter((m): m is Extract<Message, { k: "ask" }> => m.k === "ask" && !m.answered && !(m.task && gone(m.task)));
+  messages.filter((m): m is Extract<Message, { k: "ask" }> => m.k === "ask" && !m.answered && !(holdOf(m) && gone(holdOf(m)!)));
 
 /** The main chat when it matches: it is not one of the groups. */
 export const mainOf = (threads: Thread[], filter: string): Thread | undefined => threads.find((t) => t.main && matches(t, filter));

@@ -159,7 +159,7 @@ async function withCard(o: { idle?: boolean; named?: string | null } = {}) {
     "threads.get": (i) => h["threads.get"]!(hn.ctx, i),
     "tasks.get": () => ({ task: held }),
     "tasks.working_notes.set": () => ({}),
-    // an agent that is not at work: words from Home start a talk of their own
+    // an agent that is not at work: a clean start asked for on Home takes
     ...(o.idle ? { "engine.turns.list": () => ({ turns: [] }) } : {}),
     "tasks.act": () => {
       pressed++;
@@ -214,8 +214,9 @@ test("a yes on Home presses no card of the older talk, which Home does not show;
   // a talk that had a name keeps it on the line above the new one
   for (const named of [null, "Repairing the printer"]) {
     const w = await withCard({ idle: true, named });
+    await w.yes("new", "user", { body: "New topic" });
     await w.yes();
-    assert.equal(w.pressed(), 0, "the yes opens a new talk");
+    assert.equal(w.pressed(), 0, "a yes on Home presses no card");
     await w.inChat();
     assert.equal(w.pressed(), 0, "the card stands above the line");
   }
@@ -226,7 +227,7 @@ test("a card of the talk that is open is still pressed by a yes in the chat, wit
   await never.inChat();
   assert.equal(never.pressed(), 1, "a chat that was never cut");
   const cut = await withCard({ idle: true });
-  await cut.yes();
+  await cut.yes("new", "user", { body: "New topic" });
   cut.putCard();
   await cut.inChat();
   assert.equal(cut.pressed(), 1, "the card came in the new talk");

@@ -13,8 +13,11 @@ const OPTIONS = /```choices[\s\S]*?(?:```|$)/gi;
 /** The agent stopped to ask: a card waits for an answer, it offers options, or its last words are a question. */
 function asks(ctx: ChatCtx, job: ThreadRec, body: string): boolean {
   if (/```choices/i.test(body) || /\?["”’)*_]*\s*$/.test(body)) return true;
-  return owedCards(ctx.db.all("SELECT data FROM chat_block WHERE thread = ? AND state = 'waiting'", job.id)).length > 0;
+  return waiting(ctx, job).length > 0;
 }
+
+const waiting = (ctx: ChatCtx, job: ThreadRec): { type?: unknown }[] =>
+  owedCards(ctx.db.all("SELECT type, data FROM chat_block WHERE thread = ? AND state = 'waiting'", job.id) as { type?: unknown }[]);
 
 export interface HomeResult {
   main: ThreadRec;
@@ -31,7 +34,11 @@ export function homeResult(ctx: ChatCtx, job: ThreadRec, m: MessageRec, mayName:
   const main = threadBy(ctx.db, job.parentThreadId);
   if (!main || !mayName(ctx, job, main)) return undefined;
   const words = excerpt((end.last ?? m.body).replace(OPTIONS, ""), WORDS);
-  if (end.as === "done" && asks(ctx, job, m.body)) return { main, lead: "Has a question", words: words || "This job has a question for you." };
+  if (end.as === "done" && asks(ctx, job, m.body)) {
+    // the lead stays the same for a plan: the chat draws the card under this line by it (ui/src/v2/room/thread-asks.ts)
+    const what = waiting(ctx, job).some((b) => b.type === "plan") ? "plan" : "question";
+    return { main, lead: "Has a question", words: words || `This job has a ${what} for you.` };
+  }
   keepResultTold(ctx, job.id, end.as);
   return end.as === "failed" ? { main, lead: "Not finished", words: "This job did not finish." } : { main, lead: "Done", words: words || "This job is done." };
 }

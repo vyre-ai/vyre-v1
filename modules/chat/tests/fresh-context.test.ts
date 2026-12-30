@@ -1,9 +1,10 @@
-// A sentence from Home starts a talk of its own in the main chat (#adk4agpw): a line "Fresh context" goes in above it, and chat.talk tells the engine where a talk starts and ends.
+// The main chat is one continuing talk: words from Home draw no line in it. A clean start is only for when the person asks (startFresh): a line "Fresh context" goes in, and chat.talk tells the engine where a talk starts and ends.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { handlers } from "../impl.ts";
 import { titleMake } from "../handlers/title.ts";
 import { markRenamed } from "../handlers/title-state.ts";
+import { startFresh } from "../handlers/fresh-context.ts";
 import { insertMessage } from "../projections.ts";
 import { DANA, DRAFTER, INTAKE, MAYA, contractErrors, failure, harness } from "../fixtures/harness.ts";
 import type { Harness, Loose } from "../fixtures/harness.ts";
@@ -30,39 +31,74 @@ function world(o: { turns?: () => Turn[]; titling?: () => void } = {}) {
   let n = 0;
   const say = (body: string, ctx = hn.person(DANA), key = `k${++n}`) =>
     h["chat.to_assistant"]!(ctx, { body, idempotencyKey: key });
+  /** A clean start the person asked for, then the words. */
+  // the main chat is made with the first words, so before them there is nothing to draw a line in
+  let main: string | undefined;
+  const sayFresh: typeof say = async (body, ctx, key) => {
+    if (main) startFresh(hn.ctx, main, DANA, "Mira");
+    const sent = await say(body, ctx, key);
+    main = sent.threadId as string;
+    return sent;
+  };
   const answer = (threadId: string, body: string) => insertMessage(hn.ctx, threadId, { author: INTAKE, kind: "agent", body });
   const lines = () => hn.rows("SELECT body FROM chat_message ORDER BY threadSeq").map((r) => r["body"]);
   const talk = (threadId: string, messageId?: string) =>
     h["chat.talk"]!(hn.as({ kind: "service", id: "svc_host" }), { threadId, ...(messageId ? { messageId } : {}) });
-  return { hn, say, answer, lines, talk };
+  return { hn, say, sayFresh, answer, lines, talk };
 }
 const FRESH = "Fresh context";
 const remove = (hn: Harness, threadId: string, messageId: string) => h["chat.delete_message"]!(hn.person(DANA), { threadId, messageId });
 
-test("the first words in the chat have no line above them; the next ones from Home do", async () => {
+test("words from Home draw no line, so the Assistant still has what was said before", async () => {
   const w = world();
-  const first = await w.say("one");
+  const first = await w.say("the client is Ana");
+  w.answer(first.threadId, "noted");
+  w.hn.advance(60 * MIN);
+  await w.say("Hi");
+  w.answer(first.threadId, "hello");
+  await w.say("who is the client?");
+  assert.deepEqual(w.lines(), ["the client is Ana", "noted", "Hi", "hello", "who is the client?"]);
+  assert.deepEqual(await w.talk(first.threadId), {}, "the engine is told of no cut, so it reads on");
+});
+
+test("the first words in the chat have no line above them; the next ones after a clean start do", async () => {
+  const w = world();
+  const first = await w.sayFresh("one");
   assert.deepEqual(w.lines(), ["one"]);
   w.answer(first.threadId, "done");
-  await w.say("two");
+  await w.sayFresh("two");
   assert.deepEqual(w.lines(), ["one", "done", FRESH, "two"]);
   const line = w.hn.rows("SELECT kind, author FROM chat_message WHERE body = ?", FRESH)[0]!;
   assert.deepEqual([line["kind"], line["author"]], ["system", DANA]);
   assert.equal(w.hn.named("message.received").length, 2, "the line wakes nobody");
 });
 
+test("Home words that ask for a clean start get one, and words that only mention it do not", async () => {
+  const w = world();
+  const first = await w.say("one");
+  w.answer(first.threadId, "done");
+  for (const plain of ["new topic ideas for the blog", "can we start fresh tomorrow"]) await w.say(plain);
+  assert.ok(!w.lines().includes(FRESH));
+  w.answer(first.threadId, "done");
+  await w.say("New topic: the lease", undefined, "asks");
+  await w.say("New topic: the lease", undefined, "asks");
+  assert.deepEqual(w.lines().slice(-2), [FRESH, "New topic: the lease"]);
+  assert.equal(w.lines().filter((l) => l === FRESH).length, 1);
+});
+
 test("asked twice with one key: one line and one message", async () => {
   const w = world();
-  w.answer((await w.say("one")).threadId, "done");
-  await w.say("two", undefined, "same");
-  await w.say("two", undefined, "same");
+  w.answer((await w.sayFresh("one")).threadId, "done");
+  await w.sayFresh("two", undefined, "same");
+  await w.sayFresh("two", undefined, "same");
   assert.deepEqual(w.lines(), ["one", "done", FRESH, "two"]);
 });
 
 test("files and called names go along from Home", async () => {
   const w = world();
-  const first = await w.say("one");
+  const first = await w.sayFresh("one");
   w.answer(first.threadId, "done");
+  startFresh(w.hn.ctx, first.threadId, DANA, "Mira");
   const ask = (more: Loose) => h["chat.to_assistant"]!(w.hn.person(DANA), more);
   const mentions = [{ kind: "agent", id: DRAFTER }];
   const sent = { body: "look", attachments: ["fil_a1"], mentions, idempotencyKey: "f1" };
@@ -77,8 +113,9 @@ test("files and called names go along from Home", async () => {
 
 test("a file goes from Home without words, below a new line; nothing at all does not", async () => {
   const w = world();
-  const first = await w.say("one");
+  const first = await w.sayFresh("one");
   w.answer(first.threadId, "done");
+  startFresh(w.hn.ctx, first.threadId, DANA, "Mira");
   const ask = (more: Loose) => h["chat.to_assistant"]!(w.hn.person(DANA), more);
   const sent = await ask({ body: "", attachments: ["fil_b2"], idempotencyKey: "f2" });
   assert.deepEqual([sent.sent, sent.threadId], [true, first.threadId]);
@@ -86,71 +123,30 @@ test("a file goes from Home without words, below a new line; nothing at all does
   assert.equal(await failure(() => ask({ body: " ", attachments: [], idempotencyKey: "f3" })), "validation.bad_input");
 });
 
-test("the server stops between the line and the message: asked again, or asked something else, there is one line", async () => {
-  for (const body of ["two", "three"]) {
-    const w = world();
-    w.answer((await w.say("one")).threadId, "done");
-    const real = w.hn.ctx.call!;
-    const cut = {
-      ...w.hn.person(DANA),
-      call: async (cap: string, i: unknown) => {
-        if (cap === "chat.post") throw new Error("stopped");
-        return real.call(w.hn.person(DANA), cap, i);
-      },
-    } as Harness["ctx"];
-    await assert.rejects(w.say("two", cut, "x"), /stopped/);
-    assert.deepEqual(w.lines(), ["one", "done", FRESH]);
-    await w.say(body, undefined, body === "two" ? "x" : "y");
-    assert.deepEqual(w.lines(), ["one", "done", FRESH, body]);
-  }
-});
-
-test("words sent while the agent works, or right after words nobody answered yet, belong to the same talk", async () => {
-  let turns: Turn[] = [];
-  const w = world({ turns: () => turns });
-  const { threadId } = await w.say("one");
-  await w.say("and this");
+test("a clean start right after words nobody answered yet stays in the same talk", async () => {
+  const w = world();
+  await w.say("one");
+  await w.sayFresh("and this");
   assert.deepEqual(w.lines(), ["one", "and this"], "nobody answered yet, seconds later");
-  w.hn.advance(2 * MIN);
-  for (const state of ["queued", "running"]) {
-    turns = [{ state }];
-    await w.say(state);
-  }
-  assert.deepEqual(w.lines(), ["one", "and this", "queued", "running"], "it works on them now");
-  turns = [{ state: "waiting" }];
-  w.answer(threadId, "May I send it?");
-  await w.say("something else");
-  assert.deepEqual(w.lines().slice(-2), [FRESH, "something else"], "a card that waits does not hold the old talk open");
 });
 
 test("unanswered words from longer ago do not hold the talk open", async () => {
   const w = world();
-  await w.say("one");
+  await w.sayFresh("one");
   w.hn.advance(MIN + 1);
-  await w.say("two");
+  await w.sayFresh("two");
   assert.deepEqual(w.lines(), ["one", FRESH, "two"]);
-});
-
-test("the turns cannot be read: the message goes out, in the same talk", async () => {
-  const w = world({
-    turns: () => {
-      throw new Error("busy");
-    },
-  });
-  w.answer((await w.say("one")).threadId, "done");
-  assert.equal((await w.say("two")).sent, true);
-  assert.deepEqual(w.lines(), ["one", "done", "two"]);
 });
 
 test("a talk goes from the first words under its line to the first words under the next", async () => {
   const w = world();
-  const one = await w.say("one");
+  const one = await w.sayFresh("one");
   w.answer(one.threadId, "done");
-  const two = await w.say("two");
+  const two = await w.sayFresh("two");
   w.answer(one.threadId, "done too");
   const more = await h["chat.post"]!(w.hn.person(DANA), { threadId: one.threadId, body: "more", idempotencyKey: "m" });
   const late = w.answer(one.threadId, "and that");
-  const three = await w.say("three");
+  const three = await w.sayFresh("three");
   const [a, b, c] = [one, two, three].map((x) => x.message.messageId as string);
   const t = one.threadId;
   assert.deepEqual(await w.talk(t, a), { until: b }, "before the first line there is no start to give");
@@ -165,7 +161,7 @@ test("a talk goes from the first words under its line to the first words under t
 
 test("a line with no words of a person under it starts nothing", async () => {
   const w = world();
-  const { threadId } = await w.say("one");
+  const { threadId } = await w.sayFresh("one");
   insertMessage(w.hn.ctx, threadId, { author: DANA, kind: "system", body: FRESH });
   const late = w.answer(threadId, "done");
   assert.deepEqual(await w.talk(threadId), {});
@@ -174,9 +170,9 @@ test("a line with no words of a person under it starts nothing", async () => {
 
 test("the first words of a talk are deleted: the talk still starts there, at the next words that are left", async () => {
   const w = world();
-  const one = await w.say("one");
+  const one = await w.sayFresh("one");
   w.answer(one.threadId, "done");
-  const two = await w.say("two");
+  const two = await w.sayFresh("two");
   const more = await h["chat.post"]!(w.hn.person(DANA), { threadId: one.threadId, body: "more", idempotencyKey: "m" });
   await remove(w.hn, one.threadId, two.message.messageId);
   assert.deepEqual(await w.talk(one.threadId), { first: more.message.messageId });
@@ -186,7 +182,7 @@ test("the first words of a talk are deleted: the talk still starts there, at the
 
 test("words a person typed that only look like the line are words", async () => {
   const w = world();
-  const { threadId } = await w.say("one");
+  const { threadId } = await w.sayFresh("one");
   await h["chat.post"]!(w.hn.person(DANA), { threadId, body: FRESH, idempotencyKey: "m" });
   await h["chat.post"]!(w.hn.person(DANA), { threadId, body: "two", idempotencyKey: "n" });
   assert.deepEqual(await w.talk(threadId), {});
@@ -194,7 +190,7 @@ test("words a person typed that only look like the line are words", async () => 
 
 test("only the server asks where a talk starts", async () => {
   const w = world();
-  const { threadId } = await w.say("one");
+  const { threadId } = await w.sayFresh("one");
   for (const ctx of [w.hn.person(DANA), w.hn.person(MAYA), w.hn.agent(INTAKE, DANA)])
     assert.equal(await failure(() => h["chat.talk"]!(ctx, { threadId })), "permission.no_grant");
 });
@@ -206,20 +202,20 @@ const above = (w: ReturnType<typeof world>, id: string): unknown[] => w.hn.rows(
 
 test("the main chat keeps the agent's name through every talk, and the line carries the older talk's name", async () => {
   const w = world();
-  const { threadId } = await w.say("Fix Claude Code on my computer");
+  const { threadId } = await w.sayFresh("Fix Claude Code on my computer");
   w.answer(threadId, "done");
-  await w.say("hi");
+  await w.sayFresh("hi");
   assert.equal(titleOf(w.hn, threadId), "Mira");
   assert.deepEqual(above(w, threadId), ["Fresh context. Above: Fix Claude Code"]);
 });
 
 test("a name the chat had from an earlier version gives way to the agent's, and is carried on the line", async () => {
   const w = world();
-  const { threadId } = await w.say("Fix Claude Code on my computer");
+  const { threadId } = await w.sayFresh("Fix Claude Code on my computer");
   w.hn.ctx.db.run("UPDATE chat_thread SET title = ? WHERE id = ?", "My own name", threadId);
   markRenamed(w.hn.person(DANA), threadId);
   w.answer(threadId, "done");
-  await w.say("hi");
+  await w.sayFresh("hi");
   assert.equal(titleOf(w.hn, threadId), "Mira");
   assert.equal(w.hn.named("thread.updated").length > 0, true, "an open window is told");
   assert.deepEqual(above(w, threadId), ["Fresh context. Above: My own name"]);
@@ -227,9 +223,9 @@ test("a name the chat had from an earlier version gives way to the agent's, and 
 
 test("a name typed during the talk of now is not replaced by a made one", async () => {
   const w = world();
-  const { threadId } = await w.say("Fix Claude Code on my computer");
+  const { threadId } = await w.sayFresh("Fix Claude Code on my computer");
   w.answer(threadId, "done");
-  await w.say("Plan the autumn dinner for the whole team");
+  await w.sayFresh("Plan the autumn dinner for the whole team");
   w.hn.ctx.db.run("UPDATE chat_thread SET title = ? WHERE id = ?", "My own name", threadId);
   markRenamed(w.hn.person(DANA), threadId);
   w.answer(threadId, "sure");
@@ -239,10 +235,10 @@ test("a name typed during the talk of now is not replaced by a made one", async 
 
 test("the older talk's name stays on the line between them, and search finds it there", async () => {
   const w = world();
-  const { threadId } = await w.say("Fix it on my computer");
+  const { threadId } = await w.sayFresh("Fix it on my computer");
   w.hn.ctx.db.run("UPDATE chat_thread SET title = ? WHERE id = ?", "Repairing the printer", threadId);
   w.answer(threadId, "done");
-  await w.say("hi");
+  await w.sayFresh("hi");
   const line = w.hn.rows("SELECT id, body FROM chat_message WHERE thread = ? AND kind = 'system'", threadId);
   assert.deepEqual(line.map((l) => l["body"]), ["Fresh context. Above: Repairing the printer"]);
   const find = async (q: string) => ((await h["chat.search"]!(w.hn.person(DANA), { q, mode: "keyword" })) as { hits: Array<{ messageId: string }> }).hits.map((x) => x.messageId);
@@ -255,7 +251,7 @@ test("the older talk's name stays on the line between them, and search finds it 
 test("nothing that is said names the main chat, and no model is asked to", async () => {
   let asked = 0;
   const w = world({ titling: () => asked++ });
-  const { threadId } = await w.say("Plan the autumn dinner for the whole team");
+  const { threadId } = await w.sayFresh("Plan the autumn dinner for the whole team");
   w.answer(threadId, "sure");
   const account = { ref: "#Dana_OpenRouter", driver: "openrouter" };
   assert.equal((await titleMake(w.hn.person(DANA), { threadId, account })).made, false);

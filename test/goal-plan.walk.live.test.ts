@@ -22,7 +22,7 @@ test("the plan says what a goal does without asking, before Start and after it",
     await page.locator(".x7-panel .x7-pn").filter({ hasText: "Fill the Lab" }).click();
     await page.locator(".sg-pane").filter({ hasText: "Fill the Lab" }).first().waitFor();
     await shot("goal-0-project");
-    await page.locator(".x7-cap[data-act=overview]").first().click();
+    await page.locator(".x7-crumb[data-act=overview]").first().click();
 
     // a picture only after the change of light, dark or width has finished moving
     const still = async (): Promise<void> => {
@@ -56,8 +56,8 @@ test("the plan says what a goal does without asking, before Start and after it",
       await page.setViewportSize({ width, height: 900 });
       await still();
       await shot(`goal-2-started-${colorScheme}-${width}`);
-      // the goal runs, so its chat beside it has a Pause button too: the chat's name must still be readable
-      if (width === 1440) assert.ok(await page.evaluate(() => [...document.querySelectorAll(".x7-roomv .x7-cap b, .x7-roomv .x7-cap")].some((e) => e.clientWidth > 90)), "the name of the chat has room");
+      // the goal runs, so its chat beside it has a Pause button too: the name in its top line must still show whole
+      if (width === 1440) assert.ok(await page.evaluate(() => [...document.querySelectorAll(".x7-roomv .x7-crumb")].some((e) => e.clientWidth > 0 && e.scrollWidth <= e.clientWidth)), "the name of the chat shows whole");
     }
   });
 });

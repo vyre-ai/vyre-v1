@@ -63,6 +63,8 @@ export interface SideHost {
   shown: boolean;
   /** How many tabs the right side holds. */
   tabs: number;
+  /** A tab an agent added is waiting where the person cannot see it. */
+  fresh?: boolean;
   /** Bring Activity to the front, or hide the side. */
   ask(open: boolean): void;
   /** The panel button: hide the right side, or show it. */
@@ -129,6 +131,8 @@ export interface Surface {
   say?(text: string, files?: File[]): boolean;
   /** Given by a surface that takes files with a sentence: the line that says who will be able to open them. Null while it takes none. */
   files?(): string | null;
+  /** The surface reads chosen files itself when they are sent, so the composer must not send them ahead. */
+  readsFiles?(): boolean;
   /** Given by a surface that keeps files: the composer's plus adds straight into it. Called inside the person's press; false when nothing can be added where they are. */
   addFiles?(): boolean;
   hint?(): string;

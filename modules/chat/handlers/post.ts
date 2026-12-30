@@ -278,6 +278,8 @@ export function deliver(
     // a person typed this: not a line Vyre writes itself (system, quiet), whoever's press led to it, and not a line a module or the server posted in their name. Only these words can ask for an outward act (chat design, hole 3)
     ...(opts.fromHome || typed ? (opts.pressed === true ? { pressed: true } : { typed: true }) : {}),
     ...(home ? { home: true } : {}),
+    // typed on Home, whatever the words: they answer nothing that was said in the chat, which Home does not show
+    ...(typed && saidOnHome(ctx) ? { onHome: true } : {}),
     ...(typed && isMainChat(ctx.db, thread) ? { main: true } : {}),
     ...(opts.fromHome ? { jobOf: opts.fromHome } : {}),
     // a poke starts a turn for that agent now (threads.poke); its line is never the person's own typed request

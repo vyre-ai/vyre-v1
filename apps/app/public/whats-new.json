@@ -1,11 +1,11 @@
 {
-  "version": "2.0.1-beta.24",
+  "version": "2.0.1-beta.25",
   "lines": [
     "This is a beta: an early version, with changes that are still being tested.",
-    "Each agent has one chat with you. Press the agent anywhere and you can write at once. Other chats with it are threads under that chat.",
-    "At most two things are on screen: the chat on the left, one place on the right. Whatever else you open becomes a tab there.",
-    "A question or a plan from a thread shows in your main chat, and you can answer it there.",
-    "A project says who can open its files. Whoever manages it can limit them to the people added.",
-    "Saved keys are guarded more strictly. When an agent wants to use one for a skill, you see which key it is and where it would go."
+    "What an agent types into a terminal waits for your yes when it would delete, send or change something. Codex agents ask the same way.",
+    "While a goal runs, an agent asks before it sends from a new address or number, or sends a link you have not allowed.",
+    "Home keeps what was said before. It starts fresh only when you ask.",
+    "Files up to 256 MB go up in pieces and arrive whole, and an agent can read and search a big file.",
+    "A request you are not ready to answer can be put away, and it waits for you."
   ]
 }

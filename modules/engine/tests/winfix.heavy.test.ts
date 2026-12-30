@@ -260,7 +260,7 @@ describe(
       );
       const dir = name.slice(0, 40);
       assert.deepEqual(r, { written: [dir] }, logs.join("\n"));
-      const root = path.join(cwd, ".claude", "skills", dir);
+      const root = path.join(cwd, "skills", dir);
       const listing = await run(
         ps(
           `Get-ChildItem -LiteralPath '${root}' -Recurse -File | ForEach-Object { $_.FullName.Length.ToString() + ' ' + $_.FullName.Substring(${root.length}) }`,
@@ -274,7 +274,7 @@ describe(
       const device = path.join(root, "_CON.txt");
       const deep = path.join(root, ...deepRel.split("/"));
       assert.ok(deep.length < 260, `the deep file fits (${deep.length})`);
-      assert.equal(fs.readFileSync(path.join(root, "SKILL.md"), "utf8"), text);
+      assert.match(fs.readFileSync(path.join(root, "SKILL.md"), "utf8"), /WINFIX-DESC-51a/);
       for (const f of [badName, device, deep]) assert.ok(fs.existsSync(f), f);
       assert.ok(!fs.existsSync(path.join(root, ...tooDeepRel.split("/"))), "the file past MAX_PATH is left out");
       assert.ok(
@@ -311,6 +311,8 @@ describe(
               "bypassPermissions",
               "--model",
               "claude-sonnet-4-5",
+              "--plugin-dir",
+              cwd,
             ],
             { cwd, env },
           ),
@@ -325,7 +327,7 @@ describe(
         assert.equal(turn.code, 0, turn.err.slice(-800));
         assert.ok(
           api.bodies.some((b) => b.includes("winfix-proof") && b.includes("WINFIX-DESC-51a")),
-          "claude.exe lists the skill from .claude/skills of its folder",
+          "claude.exe lists the skill from the plugin folder",
         );
         for (const marker of ["BADNAME-CONTENT-7f3", "DEVICE-NAME-CONTENT-2c1", "DEEP-CONTENT-9b4"])
           assert.ok(

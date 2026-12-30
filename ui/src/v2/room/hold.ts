@@ -24,8 +24,10 @@ export interface HoldView {
   closed?: boolean;
   /** the one line that stays in the chat once it is answered */
   result?: string;
-  /** it was put off, and this person may open it again */
-  again?: true;
+  /** it was put off, and this person may open it again; "away" when they put it away themselves */
+  again?: true | "away";
+  /** it waits for this person, so they may put it away */
+  mine?: true;
   /** the card's first line: who wants to do what */
   question: string;
   /** what its button says, when Allow is not plain enough */

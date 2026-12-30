@@ -8,7 +8,7 @@
 import { createFinish } from "./finish.ts";
 import type { CheckDone } from "./finish.ts";
 import { HELLO, HELLO_NOTE } from "./hello.ts";
-import { aboutAgain, ACT_LATER, ACT_MOVED, ACT_STOPPED, HOME, HOME_OPENING, isHome, jobOf, leftForThread, MOVED_NOTE, OWN_THREAD, stoppedOpening, withoutMoved } from "./home-turn.ts";
+import { aboutAgain, ACT_LATER, ACT_MOVED, ACT_STOPPED, HOME, HOME_NOTE, HOME_OPENING, isHome, jobOf, leftForThread, MOVED_NOTE, OWN_THREAD, stoppedOpening, withoutMoved } from "./home-turn.ts";
 import { canonical, shortHash } from "../tools/fill.ts";
 import { invalidateReads } from "../tools/reads-epoch.ts";
 import { ASKED_ELSEWHERE_CODE } from "../../../lib/asked-elsewhere.ts";
@@ -2019,6 +2019,7 @@ export function createTurnEngine(opts: EngineOptions): TurnEngine {
             const inRound = item.kind === "message" && askedAll.get(st.thread.id)?.has(item.agentId) === true;
             const notes = [
               ...(item.about === HELLO ? [HELLO_NOTE] : []),
+              ...(isHome(item.about) ? [HOME_NOTE] : []),
               ...(read.moved ? [MOVED_NOTE] : []),
               ...(stopped ? [stopNote(stopped.why, stopped.ask)] : []),
               ...(inRound ? [ROUND_NOTE] : []),

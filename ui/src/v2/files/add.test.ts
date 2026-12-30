@@ -3,7 +3,7 @@ import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { closeBrowser, openSurface } from "../harness/browser.ts";
 import { addFiles, said } from "./add.ts";
-import { UPLOAD_BYTES } from "../../../../lib/file-limits.ts";
+import { STREAM_BYTES } from "../../../../lib/file-limits.ts";
 import type { SurfaceData } from "../surface.ts";
 
 after(closeBrowser);
@@ -69,10 +69,11 @@ const store = (names: string[], calls: string[] = []): SurfaceData =>
   }) as unknown as SurfaceData;
 
 test("a name already there gets a number, and one refusal does not lose the others", async () => {
-  const big = new File([new Uint8Array(UPLOAD_BYTES + 1)], "film.mov");
+  // only the size is asked before the refusal, so no 256 MB has to be made
+  const big = { name: "film.mov", size: STREAM_BYTES + 1, type: "video/quicktime" } as unknown as File;
   const r = await addFiles(store(["plan.pdf"]), undefined, "f", [new File(["a"], "plan.pdf"), big]);
   assert.deepEqual(r.added.map((f) => f.name), ["plan (2).pdf"]);
-  assert.equal(said(r, "Personal"), "Added plan (2).pdf to Personal. film.mov could not be added. film.mov is 25.1 MB. Files up to 25 MB can be sent.");
+  assert.equal(said(r, "Personal"), "Added plan (2).pdf to Personal. film.mov could not be added. film.mov is 256.1 MB. Files up to 256 MB can be sent.");
 });
 
 test("a large file goes up first, then is named by the call", async () => {

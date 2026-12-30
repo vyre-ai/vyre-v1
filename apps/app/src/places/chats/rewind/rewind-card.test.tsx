@@ -134,3 +134,35 @@ test("a point finished after the agent began says During, never before; work on 
   await flush();
   assert.equal(textOf(find(root, "rewind-failed")), "Stop Dex first, then go back.");
 });
+
+test("a point still being saved: the card says so, never 'no points', picks nothing older, and reads again until it is there", async () => {
+  installDom();
+  const s = createSample("channel");
+  let reads = 0;
+  // the server holds a read while the save goes on; the test lets the second one answer when it says
+  let finish = (): void => undefined;
+  const saved = new Promise<void>((r) => (finish = r));
+  const data = {
+    ...s.data,
+    call: async (cap: string, input: unknown) => {
+      if (cap !== "engine.rewind.points") return s.data.call(cap as never, input as never);
+      if (reads++ === 0) return { available: true, why: "saving", points: [points[1]] };
+      await saved;
+      return { available: true, points: [points[0], points[1]] };
+    },
+  } as typeof s.data;
+  const root = await mount(
+    createRoot,
+    <ConversationDataProvider value={data}>
+      <RewindCard threadId="c1" onClose={() => undefined} clock={(ms) => `t${ms}`} />
+    </ConversationDataProvider>,
+  );
+  await flush();
+  assert.match(textOf(find(root, "rewind-saving")), /Still saving the point/);
+  assert.doesNotMatch(textOf(find(root, "rewind-card")), /No points yet/);
+  assert.equal(find(root, "rewind-point-agt_dex.a")!.props["aria-checked"], false, "the older one is not picked");
+  finish();
+  await flush();
+  assert.equal(find(root, "rewind-saving"), null);
+  assert.equal(find(root, "rewind-point-agt_dex.b")!.props["aria-checked"], true);
+});

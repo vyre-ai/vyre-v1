@@ -500,6 +500,45 @@ export default defineManifest({
       offline: "patch",
       errors: ["validation.bad_input"],
     }),
+    // ---- the Chief of Staff nightly look: a person in their Personal Space, for themselves only
+    read("agents.look.get", "Whether the daily look is on, and its latest ideas. The person only", {
+      level: "member",
+      in: {},
+      out: {
+        available: t.bool(),
+        on: t.bool(),
+        hidden: t.opt(t.bool()),
+        ideas: t.arr(t.obj({ ideaId: t.str(), text: t.str(), why: t.str(), url: t.opt(t.str()), mark: t.opt(t.str()) })),
+      },
+    }),
+    write("agents.look.set", "Turn the daily look on or off. The person only", {
+      level: "member",
+      in: { on: t.bool(), zone: t.opt(t.str({ maxLength: 60 })), hide: t.opt(t.bool()) },
+      out: { on: t.bool() },
+      idem: "natural",
+      errors: ["permission.no_grant", "validation.bad_input", "validation.precondition_failed"],
+    }),
+    write("agents.look.run", "Look ahead once for the person who asks, at most once a day in their zone (Home asks when it opens)", {
+      level: "member",
+      in: {},
+      out: { ran: t.bool(), ideas: t.int() },
+      idem: "key",
+      errors: ["permission.no_grant"],
+    }),
+    write("agents.look.mark", "Say how good an idea was. The person only", {
+      level: "member",
+      in: { ideaId: t.str({ maxLength: 60 }), mark: t.enm("useful", "knew", "wrong", "no") },
+      out: { marked: t.bool() },
+      idem: "natural",
+      errors: ["permission.no_grant", "validation.not_found"],
+    }),
+    write("agents.look.missed", "Note what the look should have told the person. The person only", {
+      level: "member",
+      in: { text: t.str({ maxLength: 500 }) },
+      out: { saved: t.bool() },
+      idem: "key",
+      errors: ["permission.no_grant", "validation.bad_input"],
+    }),
     write("agents.draft", "Draft a role, team and first duties for a new agent from one sentence, and name close ones. Makes nothing", {
       in: { sentence: t.str({ maxLength: 500 }) },
       out: {

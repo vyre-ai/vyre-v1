@@ -37,10 +37,15 @@ test("Claude in a person\x27s folder takes no settings from it, and still reads 
   assert.ok(launch.argv.includes("--settings"), "Vyre\x27s own checks stay on");
   assert.equal(launch.argv[launch.argv.indexOf("--add-dir") + 1], folder);
   assert.equal(launch.env["CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD"], "1");
+});
 
-  const own = await start("claude_code", undefined);
-  assert.equal(own.launch.argv.includes("--setting-sources"), false, "Vyre\x27s own folder is read as before");
-  assert.equal(own.launch.env["CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD"], undefined);
+// A program an agent runs can leave a .claude/settings.json that switches Vyre's checks off for the next turn (guard, 29 Dec 2026)
+test("Claude in Vyre\x27s own work folder takes no settings from it either, and still reads its notes", async () => {
+  const { launch, work } = await start("claude_code", undefined);
+  assert.equal(launch.argv[launch.argv.indexOf("--setting-sources") + 1], "");
+  assert.equal(launch.argv.filter((a) => a === "--setting-sources").length, 1);
+  assert.equal(launch.argv[launch.argv.indexOf("--add-dir") + 1], work);
+  assert.equal(launch.env["CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD"], "1");
 });
 
 // Codex splits a `-c` key at every dot and does not read quotes, so a setting keyed on a path never took effect, and the newest Codex stops on it (0.180.0, seen 28 Dec 2026)

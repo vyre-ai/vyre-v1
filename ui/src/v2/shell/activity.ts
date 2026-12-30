@@ -24,15 +24,17 @@ export function hostSides(app: App): void {
     const mine = st.panes[0]?.key === key;
     const shown = mine && st.panes[1]?.of === key;
     const tabs = mine ? st.tabs.length : (st.kept[key]?.tabs.length ?? 0);
-    const said = `${shown}|${tabs}|${app.S.theme}`;
+    /* out of sight: the side is put away, or a small window has the chat in front */
+    const fresh = mine && (st.panes.length < 2 || (oneSide() && st.focus === 0)) && st.tabs.some((p) => p.fresh);
+    const said = `${shown}|${tabs}|${fresh}|${app.S.theme}`;
     if (l.sideSaid === said) continue;
     l.sideSaid = said;
     const room = l.pane;
-    l.surface.update({ side: host(app, room, sideEl(app, l), shown, tabs) });
+    l.surface.update({ side: host(app, room, sideEl(app, l), shown, tabs, fresh) });
   }
 }
 
-function host(app: App, room: Pane, el: HTMLElement, shown: boolean, tabs: number): SideHost {
+function host(app: App, room: Pane, el: HTMLElement, shown: boolean, tabs: number, fresh: boolean): SideHost {
   const st = app.S.stage;
   const here = (): boolean => st.panes[0]?.key === room.key;
   const open = (): void => {
@@ -42,6 +44,7 @@ function host(app: App, room: Pane, el: HTMLElement, shown: boolean, tabs: numbe
     el,
     shown,
     tabs,
+    fresh,
     ask(want) {
       if (!here()) return;
       if (want) open();

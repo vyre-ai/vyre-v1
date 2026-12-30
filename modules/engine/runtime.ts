@@ -89,7 +89,7 @@ import { configureEngines, engines, enginesRoot } from "./engine-install.ts";
 import { takingOver } from "./handover.ts";
 import { capabilitySkills, createContextBuilder, runningLine, takeHandoff, withTurnContext } from "./context.ts";
 import { withTranscript } from "./transcript.ts";
-import { withNativeSkills } from "./skills-native.ts";
+import { skillHome, withNativeSkills } from "./skills-native.ts";
 import { getDigest, maybeRefreshDigest } from "./room-digest.ts";
 import { withGoalFolder, type GoalFolderDeps } from "./goal-folder.ts";
 import { withChatFolder } from "./chat-folder.ts";
@@ -99,7 +99,7 @@ import { folderOfChat } from "./folder-chat.ts";
 import { noModelWords } from "./model-fallback.ts";
 import { linkReply } from "./handlers/extra/reply-info.ts";
 import { costOf, isPlan, resolveLocalBase, unlistedMicros } from "./turn-cost.ts";
-import { workFolder } from "./sandbox.ts";
+import { scratchFolder, workFolder } from "./sandbox.ts";
 import { createCompactor, withCompaction } from "./compact.ts";
 import { talkReader, withFreshTalk } from "./fresh-talk.ts";
 import type { Compactor } from "./compact.ts";
@@ -291,6 +291,16 @@ let detachBridge: (() => void) | null = null;
 let endCliTurn: ((threadId: string, agentId: string, reason: string) => void) | null = null;
 let closeUnlockWatch: (() => void) | null = null;
 
+/** Ends the engine processes a host half's opener holds. One that will not close cleanly is said in that server's log, and does not hold its stop. */
+const closeSaid = (of: EngineHostSeam | null, close: (() => Promise<void>) | null): Promise<void> =>
+  close
+    ? close().catch((e: unknown) =>
+        of?.log?.("the engine processes of a server that stopped did not close cleanly", {
+          error: e instanceof Error ? e.message : String(e),
+        }),
+      )
+    : Promise.resolve();
+
 /** The module's seam: the daemon calls this at boot with the host half (null at shutdown). */
 export function setEngineHost(h: EngineHostSeam | null): void {
   if (h === null) {
@@ -305,7 +315,10 @@ export function setEngineHost(h: EngineHostSeam | null): void {
     detachBridge?.();
     detachBridge = null;
     endCliTurn = null;
-    const done = (closeOpener ? closeOpener().catch(() => undefined) : Promise.resolve())
+    // a daemon that got its seam back after a later one stopped still has what it built before that (its retire): nobody else calls it now, and its database closes next
+    const left = host?.retire;
+    if (host) delete host.retire;
+    const done = Promise.all([closeSaid(host, closeOpener), left?.()])
       .then(() => closeDefaultSandbox())
       .catch(() => undefined);
     host?.closing?.(done);
@@ -316,17 +329,13 @@ export function setEngineHost(h: EngineHostSeam | null): void {
   else if (host && h !== host && (closeOpener || closeUnlockWatch)) {
     const old = host,
       close = closeOpener,
-      endWatch = closeUnlockWatch;
+      endWatch = closeUnlockWatch,
+      // replaced a second time: what it left the first time is still open
+      earlier = old.retire;
     closeUnlockWatch = null;
     old.retire = () => {
       endWatch?.();
-      const done = close
-        ? close().catch((e: unknown) =>
-            old.log?.("the engine processes of a server that stopped did not close cleanly", {
-              error: e instanceof Error ? e.message : String(e),
-            }),
-          )
-        : Promise.resolve();
+      const done = Promise.all([closeSaid(old, close), earlier?.()]).then(() => undefined);
       old.closing?.(done);
       return done;
     };
@@ -1206,13 +1215,19 @@ export function ensureRuntime(ctx: Pick<EngineCtx, "db">): Promise<TurnEngine | 
       return h.chatLabel(threadId);
     },
   });
-  // a Claude Code or Codex chat gets the agent's skills in its own work folder (person/thread/agent) before every turn, so one added mid-chat reaches a running engine (the opener wrote them as it started)
+  // a Claude Code or Codex chat gets the agent's skills before every turn, so one added mid-chat is there on the next turn
   const skillsDir = host.sandbox?.dataDir ?? host.dataDir;
   const nativeSkills = (o: OpenSession): OpenSession =>
     !host.openSession && skillsDir
       ? withNativeSkills(o, {
           call: h.call,
-          workOf: (spec) => workFolder(skillsDir, spec.asker, spec.threadId, spec.agent.id),
+          homeOf: (spec, driver) =>
+            skillHome(
+              driver,
+              scratchFolder(skillsDir, spec.asker),
+              workFolder(skillsDir, spec.asker, spec.threadId, spec.agent.id),
+            ),
+          ...(opener ? { drop: (threadId: string) => opener.pool.drop(threadId) } : {}),
           ...(h.log ? { log: h.log } : {}),
         })
       : o;

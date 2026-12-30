@@ -118,3 +118,19 @@ test("a request that a message, a question or a plan shows already stands there 
   assert.deepEqual(ids(await askedIn([{ task: { id: "tsk_a" } }], [], ["tsk_a"])), []);
   assert.deepEqual(ids(await askedIn([{ task: { id: "tsk_1" } }], [], [], OWN)), ["tsk_1"], "the chat's own request, listed too");
 });
+
+test("a request that was put away drops off the waiting list and keeps its place by the line that points at it", async () => {
+  const line = { k: "line", id: "m1:b1", text: "Asked for an OK", request: "tsk_away", day: "", at: "" } as Message;
+  const run = async (task: object) => {
+    const call = (async (cap: string) => {
+      if (cap === "tasks.needs_you") return { items: [], total: 0 };
+      if (cap === "tasks.get") return { task: { ...waits, ...task } };
+      return { hold: { principal: { kind: "person", id: "usr_me" } } };
+    }) as unknown as LiveCall;
+    rememberScope({ threadId: "th_away", scopeType: "project", scopeId: "prj_1" });
+    return (await ownAsk(call, "th_away", [line])).map((m) => (m.k === "ask" ? m.task : undefined));
+  };
+  assert.deepEqual(await run({ snoozedUntil: 99 }), ["tsk_away"]);
+  assert.deepEqual(await run({}), [], "a line about a request nobody put away adds no card");
+  assert.deepEqual(await run({ snoozedUntil: 99, yourTurn: false }), [], "and only for the person it waits for");
+});

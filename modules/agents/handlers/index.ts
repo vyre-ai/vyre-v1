@@ -34,6 +34,7 @@ import {
   peopleSummary,
   pausePerson,
 } from "./crud.ts";
+import { lookGet, lookMark, lookMissed, lookRun, lookSet } from "./look.ts";
 import { draft, instructionList, instructionRemove, teamSet } from "./team.ts";
 import {
   builtinSkillGet,
@@ -229,6 +230,11 @@ export const handlers = {
   "agents.erased": erasedList,
   "agents.set_owner": setOwner,
   "agents.set_chief": setChief,
+  "agents.look.get": lookGet,
+  "agents.look.set": lookSet,
+  "agents.look.run": lookRun,
+  "agents.look.mark": lookMark,
+  "agents.look.missed": lookMissed,
   "agents.visibility.set": visibilitySet,
   "agents.config.get": configGet,
   "agents.config.validate": configValidate,

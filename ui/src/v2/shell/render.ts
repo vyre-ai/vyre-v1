@@ -2,6 +2,7 @@ import { ic } from "./util.ts";
 // Drawing the frame's parts: the top line, the wall, and the layers over them (account menu, need-you panel, history list, search).
 import { paintTiles } from "./card.ts";
 import { fitRows } from "./fit-rows.ts";
+import { ideas } from "./ideas.ts";
 import { fileLines } from "./file-line.ts";
 import { moreHtml } from "../more.ts";
 import { moreWindow } from "./stage.ts";
@@ -50,11 +51,14 @@ export function installRender(app: App): void {
     top.querySelector(".sg-space")?.setAttribute("aria-expanded", String(typeof S.menu === "object" && S.menu !== null && "nav" in S.menu));
   };
   const files = fileLines(app);
-  app.dropFileLine = files.stop;
+  const idea = ideas(app, flIn);
+  app.dropFileLine = () => { files.stop(); idea.stop(); };
+  /* fitting can shrink what is being watched (the ideas card), which may not happen while the watcher is being told: the next frame */
+  const fit = (): void => { requestAnimationFrame(() => fitRows(sg, S.screen)); };
   /* a tile's picture is drawn to its real width, so again whenever the frame changes size */
-  new ResizeObserver(() => { paintTiles(flIn, S.projects); fitRows(sg, S.screen); }).observe(flIn);
+  new ResizeObserver(() => { paintTiles(flIn, S.projects); fit(); }).observe(flIn);
   /* the height of the window changes the frame, not what is in it, and the floor gives up room when the last talks load under it */
-  const room = new ResizeObserver(() => fitRows(sg, S.screen));
+  const room = new ResizeObserver(fit);
   room.observe(sg);
   room.observe(sg.querySelector(".sg-floor")!);
   app.renderWall = () => {
@@ -62,10 +66,10 @@ export function installRender(app: App): void {
     const left = sc ? sc.scrollLeft : 0;
     /* the field being typed in keeps the focus and the place in the words */
     const at = document.activeElement as HTMLInputElement | HTMLTextAreaElement | null;
-    const typing = [".x7-newname", ".x7-olddone"].find((c) => at?.matches(c));
+    const typing = [".x7-newname", ".x7-olddone", ".id-miss textarea"].find((c) => at?.matches(c));
     const day = !!at?.matches(".x7-mday") && flIn.contains(at); // a day has no place in the words
     const [from, to] = typing && at ? [at.selectionStart, at.selectionEnd] : [null, null];
-    setHtml(flIn, wallHtml({ projects: S.projects, screens: S.screens, screen: S.screen, openAsk: S.openAsk, checklist: S.checklist, checklistOpen: S.checklistOpen, naming: S.naming && { ...S.naming, shared: S.shared }, lost: S.lost, fileLine: files.read(), made: S.made, old: S.old, chatsIn: S.chatsIn, missed: S.missed, now: app.ctx.now(), dashboard: S.dashboard, tasks: app.ctx.older !== undefined, needs: S.read.projects && S.read.needs ? S.counts.needs : null, down: S.read.failed ? (navigator.onLine === false ? "offline" : "failed") : null }));
+    setHtml(flIn, wallHtml({ projects: S.projects, screens: S.screens, screen: S.screen, openAsk: S.openAsk, checklist: S.checklist, checklistOpen: S.checklistOpen, naming: S.naming && { ...S.naming, shared: S.shared }, lost: S.lost, fileLine: files.read(), ideas: idea.html(), made: S.made, old: S.old, chatsIn: S.chatsIn, missed: S.missed, now: app.ctx.now(), dashboard: S.dashboard, tasks: app.ctx.older !== undefined, needs: S.read.projects && S.read.needs ? S.counts.needs : null, down: S.read.failed ? (navigator.onLine === false ? "offline" : "failed") : null }));
     paintTiles(flIn, S.projects);
     chatsSeen(app);
     const next = flIn.querySelector<HTMLElement>(".x7-screens");

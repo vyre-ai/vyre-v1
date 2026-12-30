@@ -84,6 +84,14 @@ export function turnCauseOf(threadId: string, agentId: string): string | undefin
   return starts.get(`${threadId}|${agentId}`)?.cause;
 }
 
+/** What started this turn, as each call the agent makes in it is stamped with: nothing between turns. */
+export function turnSeedOf(threadId: string, agentId: string): { turn?: { kind: string; messageId?: string; authorKind?: string; authorId?: string } } {
+  const kind = turnCauseOf(threadId, agentId);
+  if (!kind) return {};
+  const t = turnTriggerOf(threadId, agentId);
+  return { turn: { kind, ...(t ? { messageId: t.messageId, authorKind: t.authorKind, authorId: t.authorId } : {}) } };
+}
+
 /** The turn ended: a call that comes now (a CLI engine's long-lived MCP session, between turns) has no cause. The start time stays (F50). */
 export function clearTurnCause(threadId: string, agentId: string): void {
   const k = `${threadId}|${agentId}`;

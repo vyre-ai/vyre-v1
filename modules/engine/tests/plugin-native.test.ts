@@ -49,17 +49,17 @@ const call =
   };
 const work = (): string => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "vyre-native-")));
 
-test("Claude Code: the plugin folder is in the work folder, the CLI session sees its command and skill, and its server is configured with the secret by variable name only", async () => {
+test("Claude Code: the plugin folder is outside the work folder, where the chat cannot change its hooks; the CLI session sees its command and skill, and its server is configured with the secret by variable name only", async () => {
   const w = work();
-  const native = (await nativePlugins({ call: call() }, "claude_code", "agt_intake", "per_dana", w))!;
-  assert.deepEqual(native.dirs, [path.join(w, ".plugins", "plg_greeter")]);
+  const native = (await nativePlugins({ call: call() }, "claude_code", "agt_intake", "per_dana", w, `${w}-load`))!;
+  assert.deepEqual(native.dirs, [path.join(`${w}-load`, "plugins", "plg_greeter")]);
   assert.deepEqual(
     Object.keys(native.mcpServers),
     ["echo"],
     "a remote connection and a server waiting for an option are not written",
   );
   assert.deepEqual(native.secrets, { VYRE_PLUGIN_1: "#Dana_Echo.token" });
-  assert.equal(native.mcpServers["echo"]!.args[0], path.join(w, ".plugins", "plg_greeter", "server.mjs"));
+  assert.equal(native.mcpServers["echo"]!.args[0], path.join(`${w}-load`, "plugins", "plg_greeter", "server.mjs"));
   assert.deepEqual(native.mcpServers["echo"]!.env, { ECHO_TOKEN: "${VYRE_PLUGIN_1}", REGION: "eu" });
   assert.ok(!JSON.stringify(native).includes("s3cret"));
   const spy = newSpy();
@@ -87,7 +87,7 @@ test("Claude Code: the plugin folder is in the work folder, the CLI session sees
 
 test("Codex: the skills go where Codex looks for them, named for their plugin, and the server is a -c override", async () => {
   const w = work();
-  const native = (await nativePlugins({ call: call() }, "codex", "agt_intake", "per_dana", w))!;
+  const native = (await nativePlugins({ call: call() }, "codex", "agt_intake", "per_dana", w, `${w}-load`))!;
   const spy = newSpy();
   const session = await createCliDriver(
     CLI_ADAPTERS.codex,
@@ -132,7 +132,7 @@ const seen = (said: string): Record<string, string | null> =>
 for (const driver of ["claude_code", "codex"] as const) {
   test(`${driver}: the plugin's server process gets its secret under its own name and its plain values, and the engine's own key stays the engine's`, async () => {
     const w = work();
-    const native = (await nativePlugins({ call: dumpCall }, driver, "agt_intake", "per_dana", w))!;
+    const native = (await nativePlugins({ call: dumpCall }, driver, "agt_intake", "per_dana", w, `${w}-load`))!;
     assert.deepEqual(
       native.secrets,
       { VYRE_PLUGIN_1: "#Dana_Echo.token" },
@@ -166,6 +166,6 @@ for (const driver of ["claude_code", "codex"] as const) {
 
 test("an agent with no enabled plugin gets nothing written", async () => {
   const w = work();
-  assert.equal(await nativePlugins({ call: call(false) }, "claude_code", "agt_intake", "per_dana", w), null);
+  assert.equal(await nativePlugins({ call: call(false) }, "claude_code", "agt_intake", "per_dana", w, `${w}-load`), null);
   assert.equal(fs.existsSync(path.join(w, ".plugins")), false);
 });

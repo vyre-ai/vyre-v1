@@ -38,7 +38,7 @@ test('the question page holds a drafted goal with only Start', async () => {
   await p.close();
 });
 
-const MAY = "Start also allows this without asking: Send anything to anyone.";
+const MAY = "Start also allows this without asking: Send anything to anyone. A new address or link still asks you first.";
 for (const view of ["home", "ask"]) {
   test(`beside Start stands what it allows, on the phone: ${view}`, async () => {
     const p = await withHome(() => {}, {

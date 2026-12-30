@@ -16,7 +16,7 @@ export function planMessage(block: { data?: unknown; state?: string; id: string 
     ...base, k: "ask", id: "plan:" + block.id, by, question: str(d["title"]), what: "",
     yes: open ? "Go ahead" : "approved", no: open ? "Change it" : "sent back",
     ...(open ? {} : { answered: approved ? ("yes" as const) : ("no" as const) }),
-    plan: { id: str(d["planId"]), steps },
+    plan: { id: str(d["planId"]), steps, ...(str(d["taskId"]) ? { task: str(d["taskId"]) } : {}) },
   };
 }
 

@@ -25,6 +25,8 @@ export const NOT_KEPT =
   "Left exactly as they are now, neither removed nor put back: files your project's .gitignore lists, node_modules, logs, secret files (credentials, tokens, keys, certificates) and a project that is its own git repository. A secret inside a text file over 256 KB, or in a file that looks binary, under an ordinary name is not recognised, so it can be kept. This agent forgets what it was doing; other agents in this chat do not. A point is saved first, so you can come back. At most 30 points are kept (that one included), and a point older than 14 days is removed within the hour.";
 export const NONE =
   "No points yet. A point is saved each time an agent that works in a folder on the Space's computer starts work on one of your messages.";
+/** Said while the point for the latest message is not there yet. */
+export const SAVING = "Still saving the point for your latest message.";
 /** Said once when an agent of this chat works on the person's own computer. */
 export const OWN_COMPUTER = "Work done on your own computer cannot be gone back to here.";
 

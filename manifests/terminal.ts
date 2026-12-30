@@ -656,6 +656,33 @@ export default defineManifest({
       },
     ),
     write(
+      "terminal.command.check",
+      "May this command of an agent's own command line run now: by the same list, rules and yes as terminal.run (the engine asks before each command; an agent never calls it)",
+      {
+        idem: "natural",
+        in: { command: t.str(), folder: t.opt(t.str()) },
+        out: { ok: t.bool() },
+        level: "use",
+        perm: "terminal.use",
+        errors: ["permission.needs_approval", "permission.role_lacks_permission", "validation.bad_input"],
+      },
+    ),
+    write(
+      "terminal.command.allow",
+      "Let an agent's own command line run one command that asks first (terminal.command.check asks this itself): a person says yes, then the agent runs the same command again",
+      {
+        gate: { act: "approve", when: "terminal.is_danger(input.command)" },
+        idem: "natural",
+        in: { command: t.str(), folder: t.opt(t.str()) },
+        out: { next: t.str() },
+        level: "use",
+        perm: "terminal.use",
+        audit: "sensitive",
+        risk: "high",
+        errors: ["permission.needs_approval", "permission.role_lacks_permission"],
+      },
+    ),
+    write(
       "terminal.ask_signin",
       "Ask the person to finish a login in your terminal (gh auth login, a vendor CLI): one sign-in card in the chat; people who may take over see Open terminal and Done, others see who you wait for; your turn waits for Done",
       {

@@ -6,7 +6,7 @@ import { newOwner } from "./walk-kit.ts";
 import { scriptedModel } from "./support/live.ts";
 
 const FIRST = "Compare three printers for the harbor office and tell me which is cheapest to run";
-const SECOND = "Write a dinner invitation for the whole harbor crew next Friday evening";
+const SECOND = "New topic: write a dinner invitation for the whole harbor crew next Friday evening";
 /** a chat loads its last 80 messages: with an answer to each, the first words are well above that */
 const MORE = 45;
 

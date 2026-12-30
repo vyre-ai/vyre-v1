@@ -93,6 +93,8 @@ export interface TerminalHost {
     place?: AskerPlace;
   }): Promise<{ cwd: string; title?: string }>;
   input(terminalId: string, data: string): Promise<void>;
+  /** Where the shell is now, so a person's yes is for that folder; a host that cannot tell leaves it out. */
+  folder?(terminalId: string): Promise<string | undefined>;
   interrupt(terminalId: string): Promise<void>;
   resize(terminalId: string, cols: number, rows: number): Promise<void>;
   read(terminalId: string, o: { lines: number; since?: number }): Promise<{ text: string; next: number }>;

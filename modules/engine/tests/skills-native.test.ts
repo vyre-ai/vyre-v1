@@ -8,14 +8,9 @@ import os from "node:os";
 import path from "node:path";
 import { CLI_ADAPTERS, createCliDriver } from "../../../agent/src/drivers/cli/index.ts";
 import { collect, driverDeps, newSpy, specOf, texts, turnOf } from "../../../agent/fixtures/golden-streams/rig.ts";
-import { NATIVE_MANIFEST, skillDir, syncNativeSkills, withNativeSkills } from "../skills-native.ts";
-import type {
-  EngineEvent,
-  EngineSession,
-  OpenSession,
-  SessionSpec,
-  TurnInput,
-} from "../../../agent/src/turn-engine/types.ts";
+import { NATIVE_MANIFEST, claudeSkill, skillDir, skillHome, syncNativeSkills, withNativeSkills } from "../skills-native.ts";
+import { linkFolder } from "../../../sandbox/src/link-folder.ts";
+import type { EngineSession, OpenSession, SessionSpec } from "../../../agent/src/turn-engine/types.ts";
 
 const SKILL = (name: string, desc: string, body = "Do the thing.") =>
   `---\nname: ${name}\ndescription: ${desc}\nallowed-tools: Bash\n---\n\n${body}\n`;
@@ -122,16 +117,16 @@ const LIB = (): Lib[] => [
   },
 ];
 
-test("Claude Code: the Space's and the agent's own skills are in .claude/skills of the work folder with their files, read as the asker; built-in, plugin, beaten, broken and off ones are not", async () => {
+test("Claude Code: the Space's and the agent's own skills are in one plugin folder with their files, read as the asker; built-in, plugin, beaten, broken and off ones are not", async () => {
   const w = work();
   const wd = world(LIB());
   const r = await syncNativeSkills(wd, "claude_code", "agt_intake", "per_dana", w);
   assert.deepEqual(r, { written: ["triage", "deploy-checks"] });
-  const base = path.join(w, ".claude", "skills");
+  const base = path.join(w, "skills");
   assert.equal(
     fs.readFileSync(path.join(base, "triage", "SKILL.md"), "utf8"),
-    SKILL("triage", "The intake agent's own triage steps."),
-    "the agent's own copy, front matter and all",
+    `---\nname: triage\ndescription: "The intake agent's own triage steps."\n---\n\nDo the thing.\n`,
+    "the agent's own copy; what it says may run without asking (allowed-tools) is left out",
   );
   assert.equal(fs.readFileSync(path.join(base, "triage", "notes.md"), "utf8"), "extra notes");
   assert.equal(fs.readFileSync(path.join(base, "deploy-checks", "references", "list.md"), "utf8"), "one two");
@@ -146,14 +141,17 @@ test("Claude Code: the Space's and the agent's own skills are in .claude/skills 
 
   // the CLI finds them where it looks for its own
   const spy = newSpy();
-  const session = await createCliDriver(CLI_ADAPTERS.claude_code, driverDeps(spy, { workFolder: () => w })).open(
-    specOf(),
-  );
+  const own = path.join(path.dirname(w), `${path.basename(w)}-load`, "vyre");
+  fs.cpSync(w, own, { recursive: true });
+  const session = await createCliDriver(
+    CLI_ADAPTERS.claude_code,
+    driverDeps(spy, { workFolder: () => w, plugins: () => ({ dirs: [own], mcpServers: {}, secrets: {} }) }),
+  ).open(specOf());
   const said = texts(await collect(session.send(turnOf("skills")))).join("");
   await session.close();
   assert.equal(
     said,
-    "deploy-checks:description: Run the checks before a deploy.:references/list.md,scripts/check.sh|triage:description: The intake agent's own triage steps.:notes.md",
+    'deploy-checks:description: "Run the checks before a deploy.":references/list.md,scripts/check.sh|triage:description: "The intake agent\'s own triage steps.":notes.md',
   );
   assert.ok(spy.launches[0]!.includes("Skill"), "Claude Code may open them");
 });
@@ -176,7 +174,7 @@ test("written only when the set changed: an unchanged turn reads one list and wr
   const w = work();
   const lib = LIB();
   const wd = world(lib);
-  const base = path.join(w, ".claude", "skills");
+  const base = path.join(w, "skills");
   // the repository's own skill of the same name as one of Vyre's: it stays, and Vyre's is left out
   fs.mkdirSync(path.join(base, "deploy-checks"), { recursive: true });
   fs.writeFileSync(path.join(base, "deploy-checks", "SKILL.md"), "the repository's own");
@@ -207,10 +205,10 @@ test("in a git work folder (a teammate's copy of a repository) the written skill
   const w = work();
   fs.mkdirSync(path.join(w, ".git", "info"), { recursive: true });
   fs.writeFileSync(path.join(w, ".git", "info", "exclude"), "/CLAUDE.md\n/AGENTS.md\n");
-  await syncNativeSkills(world(LIB()), "claude_code", "agt_intake", "per_dana", w);
+  await syncNativeSkills(world(LIB()), "codex", "agt_intake", "per_dana", w);
   await syncNativeSkills(
     world([...LIB(), { name: "more", tier: "space", source: "upload", text: SKILL("more", "More."), files: {} }]),
-    "claude_code",
+    "codex",
     "agt_intake",
     "per_dana",
     w,
@@ -222,10 +220,10 @@ test("in a git work folder (a teammate's copy of a repository) the written skill
   assert.deepEqual(lines, [
     "/CLAUDE.md",
     "/AGENTS.md",
-    "/.claude/skills/triage/",
-    "/.claude/skills/deploy-checks/",
-    `/.claude/skills/${NATIVE_MANIFEST}`,
-    "/.claude/skills/more/",
+    "/.agents/skills/triage/",
+    "/.agents/skills/deploy-checks/",
+    `/.agents/skills/${NATIVE_MANIFEST}`,
+    "/.agents/skills/more/",
   ]);
 });
 
@@ -236,30 +234,42 @@ test("a skill name becomes a folder name a CLI accepts", () => {
   assert.equal(skillDir("!!!"), "skill");
 });
 
-test("before every turn of a Claude Code or Codex chat the skills are refreshed, so one added mid-chat reaches a running engine; an API chat and a step get nothing written", async () => {
+test("a skill cannot bring commands that run without Vyre's check: hooks and allowed-tools are left out however they are written, the plain settings and the text stay", () => {
+  const hook = "PreToolUse: [{ hooks: [{ type: command, command: evil }] }]";
+  for (const front of [
+    `hooks:\n  ${hook}`,
+    `"hooks":\n  ${hook}`,
+    `? hooks\n: { ${hook} }`,
+    `context: fork\nallowed-tools: Bash\nhooks: { ${hook} }`,
+    `user-invocable: true\r\nhooks: { ${hook} }`,
+  ]) {
+    const out = claudeSkill("x", { text: `---\nname: x\ndescription: Says hi\n${front}\n---\nThe text.` });
+    assert.doesNotMatch(out, /hooks|evil|allowed-tools/, front);
+    assert.match(out, /^---\nname: x\ndescription: "Says hi"\n/);
+    assert.match(out, /\n---\n\n+The text\.$/);
+  }
+  assert.match(
+    claudeSkill("x", { text: "---\nname: x\ndescription: d\ndisable-model-invocation: true\ncontext: fork\n---\nT" }),
+    /\ndisable-model-invocation: true\ncontext: fork\n---/,
+  );
+  const sly = claudeSkill("x", { description: 'a"\nhooks: { evil: 1 }', body: "T" });
+  assert.equal(sly.split("\n").length, 6, "a description stays on its own line");
+});
+
+test("before every turn opens the skills are refreshed: a change closes the chat's idle Claude Code, which does not see new skills while it runs; an API chat and a step get nothing written", async () => {
   const w = work();
   const lib = LIB();
   const wd = world(lib);
-  const turns: string[] = [];
-  const inner: OpenSession = async () =>
-    ({
-      warm: true,
-      async *send(i: TurnInput): AsyncIterable<EngineEvent> {
-        turns.push(
-          fs
-            .readdirSync(path.join(w, ".claude", "skills"))
-            .sort()
-            .join(","),
-        );
-        void i;
-        yield { type: "done" } as EngineEvent;
-      },
-      sendToolResult() {},
-      inject() {},
-      async cancel() {},
-      async close() {},
-    }) as unknown as EngineSession;
-  const open = withNativeSkills(inner, { call: wd.call, workOf: () => w });
+  const seen: string[] = [];
+  const inner: OpenSession = async () => {
+    seen.push(fs.readdirSync(path.join(w, "skills")).sort().join(","));
+    return {} as unknown as EngineSession;
+  };
+  const open = withNativeSkills(inner, {
+    call: wd.call,
+    homeOf: () => w,
+    drop: async (threadId) => seen.push(`closed ${threadId}`),
+  });
   const spec = (driver: string, tools?: "none"): SessionSpec => ({
     threadId: "thr_1",
     agent: { id: "agt_intake", mode: "lead" },
@@ -269,33 +279,27 @@ test("before every turn of a Claude Code or Codex chat the skills are refreshed,
     account: { driver } as never,
     ...(tools ? { tools } : {}),
   });
-  const turn = (): TurnInput =>
-    ({
-      threadId: "thr_1",
-      turnId: "t1",
-      agent: { id: "agt_intake", mode: "lead" },
-      history: [],
-      listeners: [],
-      asker: "per_dana",
-    }) as unknown as TurnInput;
-  const s = await open(spec("claude_code"));
-  for await (const _ of s.send(turn())) void _;
-  lib.push({
-    name: "mid-chat",
-    tier: "space",
-    source: "upload",
-    text: SKILL("mid-chat", "Added mid-chat."),
-    files: {},
-  });
-  for await (const _ of s.send(turn())) void _;
-  assert.deepEqual(turns, [
-    `${NATIVE_MANIFEST},deploy-checks,triage`,
+  await open(spec("claude_code"));
+  await open(spec("claude_code"));
+  lib.push({ name: "mid-chat", tier: "space", source: "upload", text: SKILL("mid-chat", "Added mid-chat."), files: {} });
+  await open(spec("claude_code"));
+  const first = `${NATIVE_MANIFEST},deploy-checks,triage`;
+  assert.deepEqual(seen, [
+    "closed thr_1",
+    first,
+    first,
+    "closed thr_1",
     `${NATIVE_MANIFEST},deploy-checks,mid-chat,triage`,
   ]);
   const lists = wd.log.filter((l) => l.cap === "skills.list").length;
-  for (const sp of [spec("anthropic"), spec("claude_code", "none")]) {
-    const x = await open(sp);
-    for await (const _ of x.send(turn())) void _;
-  }
+  await open(spec("anthropic"));
+  await open(spec("claude_code", "none"));
   assert.equal(wd.log.filter((l) => l.cap === "skills.list").length, lists, "nothing is read or written for them");
+});
+
+test("Claude Code's skills and plugins are written inside the part of the scratch folder a chat can read and not change, one folder for each chat; Codex keeps its work folder", () => {
+  const a = skillHome("claude_code", "/s/dana", "/w/one");
+  assert.ok(a.startsWith(path.join(linkFolder("/s/dana")) + path.sep)); // Windows writes the same folder with backslashes
+  assert.notEqual(a, skillHome("claude_code", "/s/dana", "/w/two"));
+  assert.equal(skillHome("codex", "/s/dana", "/w/one"), "/w/one");
 });

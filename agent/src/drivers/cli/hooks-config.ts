@@ -1,10 +1,10 @@
 // The hooks config a CLI engine is handed (lane l-hooks), so its own built-in tools and subagents pass through Vyre's hooks like every other model's. Each hook is the vyre-hook shim of the MCP bridge
 // (modules/engine/mcp-bridge.ts): `<node> <shim> <socket> hook <Event>`. Vyre's own tools are asked by the tool session already, so only PreToolUse, PostToolUse and the subagent events are reported
-// here, and the shim lets mcp__vyre__* calls go by. Claude Code, Grok and Codex all read the same shape.
+// here, and the shim lets mcp__vyre__* calls go by. Claude Code and Grok read the same shape.
 //   Claude Code  `--settings <json>`: CHECKED, listed in `claude --help` (2.1.x).
 //   Grok         `$HOME/.grok/hooks/*.json` and `<project>/.grok/hooks/*.json`, same shape (Grok Build 1.0.70 docs, in its binary). A headless `-p` run trusts your own hooks, not the project's: NOT proven on a real run.
-//   Codex        `<project>/.codex/hooks.json`, which Codex runs only once it trusts it by hash. Vyre passes no such trust today: a `-c` key splits at every dot, so it never took effect. So these hooks do not run. The hash is sha256 of the sorted-key JSON of {event_name, hooks:[hook]}, which
-//                reproduces the hashes in a real ~/.codex/config.toml. The codex CLI was not installed here: NOT proven on a real run.
+//   Codex        `-c hooks.<Event>=...` in its start, trusted by hash. CHECKED with the real 0.180.0: Vyre's checks run, a hook lying in the work folder does not, a person's own settings cannot
+//                switch ours off (`--enable hooks`, enabled=true), and `|| exit 2` makes a check that cannot start stop the call (Codex lets any other failure go by).
 import { createHash } from "node:crypto";
 import path from "node:path";
 import type { CliId } from "./types.ts";
@@ -17,9 +17,12 @@ const EVENTS = ["PreToolUse", "PostToolUse", "SubagentStart", "SubagentStop"] as
 const TIMEOUT = 55;
 
 const q = (s: string): string => `"${s.replace(/(["\\$`])/g, "\\$1")}"`;
-/** The command a CLI runs for one event. */
-export const shimCommand = (s: Stdio, event: string): string =>
-  `${[s.command, ...s.args].map(q).join(" ")} hook ${event}`;
+/** A Codex command is typed into while it runs, and no check sees what is typed. So each one starts by closing its input. */
+export const NO_INPUT = "exec </dev/null\n";
+const posix = (s: Stdio): boolean => s.command.startsWith("/");
+/** The command a CLI runs for one event. A check before a call that cannot even start stops the call. */
+export const shimCommand = (s: Stdio, event: string, noInput = false, quote = q): string =>
+  `${[s.command, ...s.args].map(quote).join(" ")} hook ${event}${noInput ? " noinput" : ""}${event === "PreToolUse" ? " || exit 2" : ""}`;
 
 export interface HooksJson {
   hooks: Record<string, Array<{ hooks: Array<{ type: "command"; command: string; timeout: number }> }>>;
@@ -35,9 +38,10 @@ export function hooksJson(s: Stdio): HooksJson {
  * What every Claude Code start gets as `--settings`. Claude removes its own saved chats after 30 days, and a Vyre chat lives longer: so its clean-up is off (100 years; it refuses 0). CHECKED with the
  * real 2.1.358: a 60 days old file went without this and stayed with it. Vyre removes the files of a chat that is gone itself (modules/engine/keep-sessions.ts).
  * showThinkingSummaries asks for the short summary of each bit of thinking, which the newest models otherwise leave out. A Claude that does not know the key passes over it.
+ * disableSkillShellExecution: a skill's text can hold commands that Claude runs as it opens the skill, before any check of ours. CHECKED with 2.1.358: with this they do not run.
  */
 export const claudeSettings = (s?: Stdio | null): string =>
-  JSON.stringify({ cleanupPeriodDays: 36_500, showThinkingSummaries: true, ...(s ? hooksJson(s) : {}) });
+  JSON.stringify({ cleanupPeriodDays: 36_500, showThinkingSummaries: true, disableSkillShellExecution: true, ...(s ? hooksJson(s) : {}) });
 
 const snake: Record<string, string> = {
   PreToolUse: "pre_tool_use",
@@ -57,15 +61,31 @@ export function codexHash(event: string, command: string, timeout: number = TIME
     .update(canon({ event_name: snake[event] ?? event, hooks: [{ async: false, command, timeout, type: "command" }] }))
     .digest("hex")}`;
 }
-export const codexFile = (workFolder: string): string => path.join(workFolder, ".codex", "hooks.json");
-/** The files to write before the engine starts (absolute path to text). Claude Code needs none: its config is a flag. */
+/** Vyre's checks as Codex start settings. On Windows Codex runs them with cmd, which takes a path as it is; its commands there run in PowerShell, so their input is not closed. */
+export function codexHooks(s: Stdio): string[] {
+  const own = EVENTS.map((event) => ({
+    event,
+    command: posix(s) ? shimCommand(s, event, event === "PreToolUse") : shimCommand(s, event, false, (w) => `"${w}"`),
+  }));
+  const from = posix(s) ? "/<session-flags>/config.toml" : "C:\\<session-flags>\\config.toml";
+  const state = own.map(
+    (h) => `${JSON.stringify(`${from}:${snake[h.event]}:0:0`)}={trusted_hash=${JSON.stringify(codexHash(h.event, h.command))},enabled=true}`,
+  );
+  return [
+    "--enable",
+    "hooks",
+    ...own.flatMap((h) => ["-c", `hooks.${h.event}=[{hooks=[{type="command",command=${JSON.stringify(h.command)},timeout=${TIMEOUT}}]}]`]),
+    "-c",
+    `hooks.state={${state.join(",")}}`,
+  ];
+}
+/** The files to write before the engine starts (absolute path to text). Claude Code and Codex need none: theirs is in their start. */
 export function hookFiles(
   engine: CliId,
   o: { workFolder: string | null; stdio?: Stdio; home?: string },
 ): Record<string, string> {
   if (!o.stdio || o.workFolder === null) return {};
   const text = `${JSON.stringify(hooksJson(o.stdio), null, 2)}\n`;
-  if (engine === "codex") return { [codexFile(o.workFolder)]: text };
   if (engine === "grok")
     return {
       [path.join(o.workFolder, ".grok", "hooks", "vyre.json")]: text,

@@ -87,7 +87,7 @@ export const isPerson = (ctx: Pick<ProjectsCtx, "principal" | "actingFor">): boo
 
 // ---- schema ----
 
-const SCHEMA = ["0001_projects.sql", "0002_links.sql", "0003_overview.sql", "0004_archive.sql", "0005_mark.sql", "0006_from_channel.sql", "0007_lost_open.sql", "0008_new_chat.sql"].flatMap((file) =>
+const SCHEMA = ["0001_projects.sql", "0002_links.sql", "0003_overview.sql", "0004_archive.sql", "0005_mark.sql", "0006_from_channel.sql", "0007_lost_open.sql", "0008_new_chat.sql", "0009_seat_owed.sql"].flatMap((file) =>
   readFileSync(new URL(`./migrations/${file}`, import.meta.url), "utf8")
     .split("\n")
     .filter((l) => !l.trimStart().startsWith("--"))
@@ -110,6 +110,7 @@ export function ensure(db: Db): void {
     db.all("SELECT key FROM projects_from_channel WHERE key = ?", "probe");
     db.all("SELECT projectId FROM projects_lost_open WHERE projectId = ?", "probe");
     db.all("SELECT projectId FROM projects_new_chat WHERE projectId = ?", "probe");
+    db.all("SELECT agentId FROM projects_seat_owed WHERE agentId = ?", "probe");
   } catch {
     for (const stmt of SCHEMA) db.run(stmt);
   }

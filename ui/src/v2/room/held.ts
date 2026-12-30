@@ -6,7 +6,7 @@ import { cardRows } from "../../../../lib/hold-rows.ts";
 import { readable } from "../../../../lib/hold-fold.ts";
 import { forumPostRows } from "../../../../lib/forum-post-rows.ts";
 import { visibleWords } from "../../../../lib/visible-text.ts";
-import { KEY_CAP, keyCommandRows } from "../../../../lib/key-command.ts";
+import { COMMAND_CAP, KEY_CAP, keyCommandRows } from "../../../../lib/key-command.ts";
 import { GONE_PHRASES, HOLD_PHRASES } from "../../../../lib/hold-phrases.ts";
 import { appName, hubById } from "../../../../lib/mcp-hubs.ts";
 import type { Outward } from "../../../../lib/outward.ts";
@@ -135,7 +135,7 @@ export function excerptLines(input: Obj, cap?: string): { label: string; text: s
   if (cap === "engine.mcp.call" && outsideTool(input)) return outsideLines(input);
   if (cap === "install.apply" && text(obj(input["card"])["name"])) return installLines(input);
   if (cap === "goals.confirm" || cap === "goals.resume") return goalTermLines(input["shown"]);
-  if (cap === KEY_CAP) return keyCommandRows(input);
+  if (cap === KEY_CAP || cap === COMMAND_CAP) return keyCommandRows(input);
   if (cap === "forum.post") return forumPostRows(input);
   const out: { label: string; text: string; whole?: boolean }[] = [];
   const content = obj(input["content"]);

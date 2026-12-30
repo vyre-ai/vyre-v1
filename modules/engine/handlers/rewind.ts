@@ -4,6 +4,7 @@
 // What it undoes: the files in the agent's work folder, and what the agents read as history. What it never touches: the messages themselves, anything already sent (email, messages, posts), records and tasks, other
 // computers and servers, files outside the work folder. Off in a chat with other people: it is one person's own agent's folder. A person reaches only their own folders (the store is derived from who is calling).
 import { points, restore, snapshot, storeOf } from "../checkpoints.ts";
+import { savesDone } from "../point-saving.ts";
 import { liveTurns } from "./bridge.ts";
 import { HUNG_MS, holdTurns } from "../rewind-gate.ts";
 import type { Rewinding } from "../rewind-gate.ts";
@@ -107,6 +108,8 @@ export interface RewindDeps {
   busy?: (threadId: string, agentId: string) => boolean | Promise<boolean>;
   /** Where the agent's turns for this person run: "device" is the person's own computer, which has no points here. */
   placement?: (threadId: string, agentId: string) => Promise<string | undefined>;
+  /** For tests: how long the list waits for a point still being saved. */
+  saveWaitMs?: number;
   /** For tests: runs after the row is written and before the files are put back (where a crash would cut the act short). */
   beforeRestore?: () => void | Promise<void>;
   /** For tests: how a path is removed. */
@@ -130,6 +133,9 @@ async function placementOf(ctx: EngineCtx, threadId: string, agentId: string): P
     return undefined;
   }
 }
+
+/** How long the list waits for a point that is still being saved. A slower save is said to be going ("saving"), and the card reads again. */
+const SAVE_WAIT_MS = 2_000;
 
 export async function rewindPoints(ctx: EngineCtx, input: { threadId: string }) {
   return pointsIn(ctx, input, engineHost()?.dataDir);
@@ -167,6 +173,7 @@ export async function pointsIn(
   const out: RewindPoint[] = [];
   const undoSet = undoable(ctx, input.threadId);
   let ownComputer = false;
+  const stores: Array<{ agentId: string; gitDir: string; workDir: string }> = [];
   for (const agentId of chat.agents) {
     // a turn on the person's own computer takes no point here (nothing of that folder is on this server): the card says so once
     const place = await (deps.placement ?? ((t: string, a: string) => placementOf(ctx, t, a)))(input.threadId, agentId);
@@ -177,7 +184,14 @@ export async function pointsIn(
     } catch {
       continue;
     }
-    for (const p of await points({ gitDir: storeOf(dataDir, dir), workDir: dir, limit: MAX_POINTS })) {
+    stores.push({ agentId, gitDir: storeOf(dataDir, dir), workDir: dir });
+  }
+  const saving = !(await savesDone(
+    stores.map((s) => s.gitDir),
+    deps.saveWaitMs ?? SAVE_WAIT_MS,
+  ));
+  for (const { agentId, gitDir, workDir } of stores) {
+    for (const p of await points({ gitDir, workDir, limit: MAX_POINTS })) {
       const undo = p.label === "Before going back" && undoSet.has(p.sha);
       const turn = /^(turn|during) \S+ (\S+)$/.exec(p.label);
       // a point with no message behind it (a turn nobody asked in this chat) cannot be gone back to: the range of messages to fold starts at a message
@@ -203,7 +217,7 @@ export async function pointsIn(
       if (hit) a.undoPointId = hit.pointId;
       else delete a.undoPointId; // the point is gone (kept 14 days): it cannot be undone any more
     }
-  return { available: true, ownComputer, points: out.sort((a, b) => b.at - a.at).slice(0, MAX_POINTS), active };
+  return { available: true, ...(saving ? { why: "saving" } : {}), ownComputer, points: out.sort((a, b) => b.at - a.at).slice(0, MAX_POINTS), active };
 }
 
 function activeIn(ctx: EngineCtx, threadId: string, who: string): ActiveRewind[] {

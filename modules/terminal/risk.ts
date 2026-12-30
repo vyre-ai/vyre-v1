@@ -1,5 +1,6 @@
 // What a command can do before it runs (rc.8): read-only (green), changes something (amber), destructive or elevated (red). The person sees the dot before a command runs; red always asks.
 // It sits on the person's own rules (judge) and never loosens them: a deny rule reads red, an ask rule reads at least amber, and an allow rule never makes a risky command look safer than what it is.
+import { commandAsks, onlyLooksRemotely } from "../../lib/command-asks.ts";
 import { judge, segmentsOf } from "./projections.ts";
 import type { Rules, Verdict } from "./projections.ts";
 
@@ -287,8 +288,12 @@ function filledIn(command: string, env: unknown): string | null {
 }
 
 /** The Gate's condition on terminal.run: an agent's red command is held for a yes, in every mode. One too long to read counts as red. */
-export const isDangerous = (command: string | null): boolean =>
-  command === null || command.length > MAX_COMMAND_CHARS || riskOf(command) === "danger";
+export const isDangerous = (command: string | null): boolean => {
+  if (command === null || command.length > MAX_COMMAND_CHARS || riskOf(command) === "danger") return true;
+  // the shared list; a push and another computer are held as what they send out (outwardOf), where a person's rule for that place counts
+  const asks = commandAsks(command);
+  return asks !== null && asks.kind !== "push" && asks.kind !== "remote";
+};
 
 // ---- commands that go outward (chat design, hole 4) ----
 
@@ -328,6 +333,9 @@ const isRemoteWord = (t: string): boolean =>
  */
 function remoteOutward(command: string): Outward | null {
   const t = nameTokens(command);
+  // looking at another computer is free, when every place that names one is plainly a look
+  const named = t.filter(isRemoteWord).length;
+  if (named === 0 || onlyLooksRemotely(command, named)) return null;
   for (let i = 0; i < t.length; i++) {
     if (!isRemoteWord(t[i]!)) continue;
     const name = t[i]!.split("/").pop()!;
@@ -430,5 +438,8 @@ export function outwardOf(command: string, env?: unknown): Outward | null {
     const o = partOutward(part);
     if (o) return o;
   }
-  return null;
+  // what only the shared list sees: a push or another computer behind a value, a function or a line of code
+  const asks = commandAsks(command);
+  if (asks?.kind === "push") return { act: "push_protected", targets: [] };
+  return asks?.kind === "remote" ? { act: "send", targets: [] } : null;
 }

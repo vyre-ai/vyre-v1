@@ -10,6 +10,7 @@ import { fakePlatform } from "../src/platform/index.ts";
 import type { FetchFn } from "../src/platform/probes.ts";
 import { loadConfig } from "../src/daemon/config.ts";
 import { startDaemon } from "../src/daemon/daemon.ts";
+import { PART_BYTES } from "../../lib/file-limits.ts";
 
 const caddyFetch: FetchFn = () =>
   Promise.resolve({
@@ -131,6 +132,41 @@ test("folder sensitivity and large host uploads work through production paths in
     });
     assert.equal(madeLarge.status, 200, JSON.stringify(madeLarge.body));
     assert.equal((madeLarge.body["data"] as { file: { size: number } }).file.size, bytes.length);
+
+    // a file over 25 MB: piece by piece over the same address an app uses, one piece sent twice as after a lost answer
+    const big = Buffer.alloc(27 * 1024 * 1024 + 3, 0x21);
+    for (let at = 0; at < big.length; at += 1_000_003) big[at] = at % 251;
+    const bigSlot = await post("/v1/files/upload_url", { size: big.length });
+    assert.equal(bigSlot.status, 200, JSON.stringify(bigSlot.body));
+    const bigUp = bigSlot.body["data"] as { blobId: string; url: string };
+    const put = async (n: number, auth = `Bearer ${OWNER_TOKEN}`): Promise<number> =>
+      (
+        await fetch(`${d.url}${bigUp.url}&part=${n}`, {
+          method: "PUT",
+          headers: { authorization: auth },
+          body: big.subarray(n * PART_BYTES, (n + 1) * PART_BYTES),
+          signal: AbortSignal.timeout(30_000),
+        })
+      ).status;
+    assert.equal(await put(0, "Bearer nobody"), 401, "every piece asks who is sending");
+    for (let n = 0; n < Math.ceil(big.length / PART_BYTES); n++) assert.equal(await put(n), 200, `piece ${n}`);
+    assert.equal(await put(3), 200, "a piece sent again is taken");
+    const madeBig = await post("/v1/files/create", { idempotencyKey: "personal-big-file", folderId, name: "big.bin", content: { blobId: bigUp.blobId } });
+    assert.equal(madeBig.status, 200, JSON.stringify(madeBig.body));
+    const fileId = (madeBig.body["data"] as { file: { fileId: string; size: number } }).file.fileId;
+    const got: Buffer[] = [];
+    for (let at = 0; at < big.length; at += PART_BYTES) {
+      const read = await post("/v1/files/read", { fileId, as: "base64", offset: at, length: PART_BYTES });
+      assert.equal(read.status, 200, JSON.stringify(read.body).slice(0, 300));
+      got.push(Buffer.from((read.body["data"] as { base64: string }).base64, "base64"));
+    }
+    assert.ok(Buffer.concat(got).equals(big), "it comes back as it was sent");
+    const pieces = (): number => Number((d.db!.all("SELECT COUNT(*) AS n FROM files_blob_part")[0] as { n: number }).n);
+    assert.equal(pieces(), 7);
+    assert.equal((await post("/v1/files/delete", { fileId })).status, 200);
+    const purged = await post("/v1/files/purge", { fileId });
+    assert.equal(purged.status, 200, JSON.stringify(purged.body));
+    assert.equal(pieces(), 0, "deleting for good removes the pieces");
   } finally {
     await d.stop();
   }

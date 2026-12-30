@@ -29,6 +29,7 @@ Area: files. Risk: low. Applies to: file, folder.
 - files.rename
 - files.restore_version
 - files.save
+- files.upload_drop
 - files.upload_url
 - files.write
 - git.branch

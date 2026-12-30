@@ -7,6 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 process.env["TMPDIR"] = "/tmp"; // the folder is under the system temp folder: a user other than the server's must be able to pass through it in this test
 const { bwrapCommand } = await import("../src/bwrap.ts");
+const { makeLinkFolder } = await import("../src/link-folder.ts");
 const { ROOTS, spec } = await import("./helpers.ts");
 
 const linux = process.platform === "linux";
@@ -23,6 +24,7 @@ test(
     const scratch = path.join(base, "scratch");
     const work = path.join(base, "work");
     fs.mkdirSync(scratch, { mode: 0o777 });
+    makeLinkFolder(scratch);
     fs.chmodSync(scratch, 0o777); // writable by the sandbox user whoever runs this
     fs.mkdirSync(work, { mode: 0o755 });
     const victim = path.join(base, "victim.txt");

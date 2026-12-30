@@ -189,3 +189,16 @@ test("the line carries the hostile name quoted, in one line", async () => {
   const body = String(lines(h as never, t!)[0]);
   assert.ok(!body.includes("\n"), body);
 });
+
+test("a seat held by an agent erased for good is taken out, and its messages and everybody else stay", async () => {
+  const h = world();
+  const t = await channel(h);
+  await H["threads.add_agent"]!(h.person(DANA), { threadId: t, agentId: INTAKE });
+  const seats = () => h.rows(`SELECT "agentId" FROM chat_thread_agent WHERE "thread" = ?`, t).map((r) => r["agentId"]);
+  assert.deepEqual(seats(), [INTAKE]);
+  const before = lines(h, t);
+  await hostCalls["chat.unseat_erased"](h.as({ kind: "service", id: "svc_host" }) as never, { ids: [INTAKE] });
+  assert.deepEqual(seats(), []);
+  assert.deepEqual(lines(h, t), before);
+});
+

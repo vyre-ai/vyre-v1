@@ -40,7 +40,7 @@ import { removeGoneSessions } from "./keep-sessions.ts";
 import type { Placed } from "./credential-files.ts";
 import type { CliProcess, LaunchSpec, Launcher } from "../../agent/src/drivers/cli/types.ts";
 import { nativePlugins } from "./plugin-native.ts";
-import { syncNativeSkills } from "./skills-native.ts";
+import { loadFolder, skillHome, syncNativeSkills } from "./skills-native.ts";
 import type { SandboxPlan } from "./sandbox.ts";
 import type { ApiTools } from "../../agent/src/drivers/open/api-tools.ts";
 import type { SystemBlock } from "../../agent/src/drivers/api/types.ts";
@@ -880,18 +880,23 @@ export function buildOpener(h: OpenerHost): SessionOpener {
             openBridge(plan, m, scratchFolder(dataDir, spec.asker)),
         }
       : {}),
-    // before a Claude Code or Codex engine starts: the agent's skills where the CLI reads its own (refreshed before each turn by the runtime), then its plugins
+    // before a Claude Code or Codex engine starts: the agent's skills where the CLI reads them (refreshed before each turn by the runtime), then its plugins
     ...(dataDir && (h.pluginsNative !== false || h.skillsNative !== false)
       ? {
           nativePlugins: async (spec: SessionSpec, driver: "claude_code" | "codex") => {
             const work = workFolder(dataDir, spec.asker, spec.threadId, spec.agent.id);
+            const scratch = scratchFolder(dataDir, spec.asker);
+            const home = skillHome(driver, scratch, work);
             if (h.skillsNative !== false && spec.tools !== "none")
-              await syncNativeSkills({ call: h.call }, driver, spec.agent.id, spec.asker, work, spec.threadId).catch((e: unknown) =>
+              await syncNativeSkills({ call: h.call }, driver, spec.agent.id, spec.asker, home, spec.threadId).catch((e: unknown) =>
                 h.log?.("the agent's skills could not be written for the engine", { error: e instanceof Error ? e.message : String(e) }),
               );
-            return h.pluginsNative !== false
-              ? nativePlugins({ call: h.call }, driver, spec.agent.id, spec.asker, work)
-              : null;
+            const plugins =
+              h.pluginsNative !== false
+                ? await nativePlugins({ call: h.call }, driver, spec.agent.id, spec.asker, work, loadFolder(scratch, work))
+                : null;
+            if (driver !== "claude_code" || h.skillsNative === false || spec.tools === "none" || !fs.existsSync(home)) return plugins;
+            return { mcpServers: {}, secrets: {}, ...plugins, dirs: [home, ...(plugins?.dirs ?? [])] };
           },
         }
       : {}),

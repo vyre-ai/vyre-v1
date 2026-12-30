@@ -332,7 +332,7 @@ export default defineManifest({
           never: t.opt(t.obj({ person: t.str(), threads: t.arr(id.thread, { minItems: 1 }) })),
           // a new address on a saved contact: granted while no outside words were read, else only when the person ordered it
           change: t.opt(t.obj({ person: t.str(), threads: t.arr(id.thread, { minItems: 1 }) })),
-          always: t.opt(t.obj({ person: t.str(), agentId: t.str(), threads: t.arr(id.thread), cap: t.str(), scope: t.opt(t.str()), plain: t.opt(t.bool()), sender: t.opt(t.str()) })),
+          always: t.opt(t.obj({ person: t.str(), agentId: t.str(), threads: t.arr(id.thread), cap: t.str(), scope: t.opt(t.str()), plain: t.opt(t.bool()), sender: t.opt(t.str()), from: t.opt(t.str()), opens: t.opt(t.arr(t.str())) })),
           // the rule already said run: granted unless one of these threads read outside words (the rule of two)
           outside: t.opt(t.obj({ threads: t.arr(id.thread, { minItems: 1 }) })),
           // one more delete in a job (threadId, its topmost chat), made in the chat `from`: granted until there are many
@@ -611,7 +611,7 @@ export default defineManifest({
       "Apply the timeout of a hold: drop it or escalate to the delegate or role (called by the scheduler)",
       {
         in: { holdId },
-        out: { outcome: t.enm("dropped", "escalated"), escalatedTo: t.opt(t.str()) },
+        out: { outcome: t.enm("dropped", "escalated", "away"), escalatedTo: t.opt(t.str()) },
         emits: ["gate.expired"],
         audit: "always",
       },

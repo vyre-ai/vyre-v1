@@ -42,7 +42,7 @@ async function session(d: Daemon, agentId: string, key: string) {
   await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "engine", version: "1" } });
   return {
     hook: async (tool: string): Promise<string | null> =>
-      (await rpc("vyre/hook", { event: "PreToolUse", payload: { tool_name: tool, tool_input: {} } })).result.block,
+      (await rpc("vyre/hook", { event: "PreToolUse", payload: { tool_name: tool, tool_input: tool === "Bash" ? { command: "ls" } : {} } })).result.block,
     listed: async (): Promise<string[]> => ((await rpc("tools/list", {})).result.tools as Json[]).map((t) => t.name),
     described: async (): Promise<Map<string, string>> => new Map(((await rpc("tools/list", {})).result.tools as Json[]).map((t) => [t.name, t.description])),
     tool: async (name: string, args: Json = {}): Promise<Json> => (await rpc("tools/call", { name, arguments: args })).result,

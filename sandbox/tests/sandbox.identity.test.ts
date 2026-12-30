@@ -8,6 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 process.env["TMPDIR"] = "/tmp"; // the generated files are under the system temp folder: a user other than the server's must be able to pass through it in the real run
 const { bwrapCommand } = await import("../src/bwrap.ts");
+const { makeLinkFolder } = await import("../src/link-folder.ts");
 const { groupOf, passwdOf } = await import("../src/identity.ts");
 const { bwrapWallCommand } = await import("../src/net/bwrap.ts");
 const { ROOTS, spec } = await import("./helpers.ts");
@@ -67,6 +68,7 @@ test(
     fs.mkdirSync(dir, { mode: 0o755 });
     const scratch = path.join(base, "scratch");
     fs.mkdirSync(scratch, { mode: 0o755 });
+    makeLinkFolder(scratch);
     try {
       const roots = { work: [base], scratch: [base] };
       const w = bwrapCommand(

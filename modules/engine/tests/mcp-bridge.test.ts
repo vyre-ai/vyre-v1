@@ -6,6 +6,7 @@ import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { linkFolder } from "../../../sandbox/src/link-folder.ts";
 import { openMcpBridge, restrictSocket, SHIM_SOURCE } from "../mcp-bridge.ts";
 
 const scratch = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "vyre-mcpb-")));
@@ -37,11 +38,11 @@ test("a line is posted to the endpoint with the session token, and the reply is 
     });
   }) as unknown as typeof fetch;
   const b = await openMcpBridge({ url: "http://127.0.0.1:1/mcp", token: "tok" }, { scratch, fetch: f });
-  assert.ok(fs.existsSync(path.join(scratch, "mcp-shim.mjs")));
-  assert.equal(fs.readFileSync(path.join(scratch, "mcp-shim.mjs"), "utf8"), SHIM_SOURCE);
-  // Windows: a named pipe (sandbox/src/sock.ts); elsewhere the socket is in the scratch folder
+  assert.ok(fs.existsSync(path.join(linkFolder(scratch), "mcp-shim.mjs")));
+  assert.equal(fs.readFileSync(path.join(linkFolder(scratch), "mcp-shim.mjs"), "utf8"), SHIM_SOURCE);
+  // Windows: a named pipe (sandbox/src/sock.ts); elsewhere the socket is beside the shim
   if (process.platform === "win32") assert.match(b.socket, /^\\\\\.\\pipe\\vyre-mcp-/);
-  else assert.ok(b.socket.startsWith(scratch));
+  else assert.equal(path.dirname(b.socket), linkFolder(scratch));
   const c = net.connect(b.socket);
   const got = lines(c, 1);
   c.write(`${JSON.stringify({ auth: "tok" })}\n${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" })}\n`);
@@ -170,4 +171,21 @@ test("restrictSocket ignores the modes a mount cannot hold and throws the rest",
     mode = m;
   });
   assert.equal(mode, 0o600);
+});
+
+test("a link an agent left where Vyre writes its check is replaced, never followed", { skip: process.platform === "win32" }, async () => {
+  const s = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "vyre-mcpb-")));
+  const victim = path.join(s, "victim");
+  fs.mkdirSync(victim);
+  fs.writeFileSync(path.join(victim, "mcp-shim.mjs"), "mine");
+  const o = { scratch: path.join(s, "scratch") };
+  fs.mkdirSync(o.scratch);
+  fs.symlinkSync(victim, linkFolder(o.scratch));
+  await (await openMcpBridge({ url: "http://127.0.0.1:1/mcp", token: "t" }, o)).close();
+  fs.unlinkSync(path.join(linkFolder(o.scratch), "mcp-shim.mjs"));
+  fs.symlinkSync(path.join(victim, "mcp-shim.mjs"), path.join(linkFolder(o.scratch), "mcp-shim.mjs"));
+  await (await openMcpBridge({ url: "http://127.0.0.1:1/mcp", token: "t" }, o)).close();
+  assert.equal(fs.readFileSync(path.join(victim, "mcp-shim.mjs"), "utf8"), "mine");
+  assert.equal(fs.readFileSync(path.join(linkFolder(o.scratch), "mcp-shim.mjs"), "utf8"), SHIM_SOURCE);
+  fs.rmSync(s, { recursive: true, force: true });
 });

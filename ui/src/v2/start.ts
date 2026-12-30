@@ -1,4 +1,5 @@
 // Start of a goal that is still a draft: which goals a chat is about, whether each waits for Start, and the line that says so. The chat on a computer and on a phone use this one rule.
+import { stillAsks } from "../../../lib/goal-allows.ts";
 import type { PauseState } from "./pause.ts";
 import type { SurfaceData } from "./surface.ts";
 
@@ -7,13 +8,14 @@ export const READY = "Ready to start";
 export const DRAFT_LINE = "This is a draft. Nothing runs yet.";
 
 /** What Start also allows, said beside every Start button; nothing when it allows nothing. */
-export const startAllows = (words: readonly string[]): string => (words.length ? `Start also allows this without asking: ${words.join("; ")}.` : "");
+const alsoAllows = (words: readonly string[]): string => `Start also allows this without asking: ${words.join("; ")}.`;
+export const startAllows = (words: readonly string[]): string => (words.length ? [alsoAllows(words), stillAsks(words)].filter(Boolean).join(" ") : "");
 
 const CARD_NAMES = 3;
 /** The same line where there is little room: three are named, and `rest` says how many are not. */
 export const startAllowsShort = (words: readonly string[]): { text: string; rest: number } => {
   const rest = Math.max(0, words.length - CARD_NAMES);
-  return { text: rest ? startAllows(words.slice(0, CARD_NAMES)).slice(0, -1) : startAllows(words), rest };
+  return { text: rest ? alsoAllows(words.slice(0, CARD_NAMES)).slice(0, -1) : startAllows(words), rest };
 };
 
 /** The goals that are still a draft, by id: what Start allows when this person may start it, else false. A goal that runs is not in here. */

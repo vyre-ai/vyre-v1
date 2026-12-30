@@ -5,6 +5,7 @@ import type { SurfaceCtx } from "../surface.ts";
 import { closestEl } from "./dom.ts";
 import type { ViewFile } from "./types.ts";
 import { fromBase64 } from "../base64.ts";
+import { PART_BYTES } from "../../../../lib/file-limits.ts";
 
 const BY_END: Readonly<Record<string, string>> = {
   pdf: "a PDF", zip: "a zip file", doc: "a Word document", docx: "a Word document", xls: "an Excel sheet", xlsx: "an Excel sheet", ppt: "a PowerPoint", pptx: "a PowerPoint",
@@ -39,19 +40,34 @@ export async function withLink(ctx: SurfaceCtx, f: ViewFile): Promise<ViewFile> 
   return f.google ? { ...f, google: { ...f.google, link } } : { ...f, other: { ...f.other!, link } };
 }
 
+interface Got { base64?: string; mime?: string; size?: number }
+
+/** The whole file, asked for a piece at a time: a big one does not fit in one answer. */
+export async function wholeFile(ctx: SurfaceCtx, id: string): Promise<{ parts: Uint8Array<ArrayBuffer>[]; mime: string } | null> {
+  const parts: Uint8Array<ArrayBuffer>[] = [];
+  for (let offset = 0; ; ) {
+    const got = (await ctx.data.get("file.bytes", { id, offset, length: PART_BYTES }).catch(() => null)) as Got | null; // standard-ok: the caller says it on the page
+    if (typeof got?.base64 !== "string") return null;
+    const part = fromBase64(got.base64) as Uint8Array<ArrayBuffer>;
+    parts.push(part);
+    offset += part.length;
+    if (part.length < PART_BYTES || offset >= (got.size ?? 0)) return { parts, mime: got.mime ?? "" };
+  }
+}
+
 async function download(el: HTMLElement, ctx: SurfaceCtx, f: ViewFile): Promise<void> {
   const say = (words: string): void => {
     const at = el.querySelector("[data-got]");
     if (at) at.textContent = words;
   };
   say("");
-  const got = (await ctx.data.get("file.bytes", { id: f.id }).catch(() => null)) as { base64?: string; mime?: string } | null; // standard-ok: said on the page below
-  if (typeof got?.base64 !== "string") return say("That did not download. Try again.");
-  const url = URL.createObjectURL(new Blob([fromBase64(got.base64)], { type: "application/octet-stream" }));
+  const got = await wholeFile(ctx, f.id);
+  if (!got) return say("That did not download. Try again.");
+  const url = URL.createObjectURL(new Blob(got.parts, { type: "application/octet-stream" }));
   const a = el.ownerDocument.createElement("a");
   a.href = url;
   // a Google file comes down as its export, so the name says which kind that is
-  const end = f.other?.google ? EXPORT_END[got.mime ?? ""] : undefined;
+  const end = f.other?.google ? EXPORT_END[got.mime] : undefined;
   a.download = end && endOf(f.name) !== end ? `${f.name}.${end}` : f.name;
   el.appendChild(a);
   a.click();

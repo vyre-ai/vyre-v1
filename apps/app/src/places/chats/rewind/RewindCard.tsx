@@ -5,13 +5,13 @@ import type { ReactElement } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { timeLabel } from "../conversation/chat-time.ts";
 import { useConversationData } from "../conversation/data.tsx";
-import { LEAVES, NONE, NOT_KEPT, OWN_COMPUTER, SHARED, UNDOES, pointLine, whyOff } from "./model.ts";
+import { LEAVES, NONE, NOT_KEPT, OWN_COMPUTER, SHARED, UNDOES, pointLine, whyOff, SAVING } from "./model.ts";
 import type { ActiveRewind, RewindPoint } from "./model.ts";
 
 type Read =
   | { state: "loading" }
   | { state: "off"; why?: string | undefined }
-  | { state: "ready"; points: RewindPoint[]; ownComputer: boolean };
+  | { state: "ready"; points: RewindPoint[]; ownComputer: boolean; saving: boolean };
 
 /** Reads the rewinds in force (which messages are folded away) when the chat opens and each time its stamp changes: a rewind or an undo, by anyone, leaves a line in the chat. Draws nothing. */
 export function RewindWatch({
@@ -55,6 +55,9 @@ function plainFailure(e: unknown): string {
     : "It did not go back. If any files were put back, Undo on the line in the chat brings them back.";
 }
 
+/** How often the card reads again while a point is being saved. The server holds each read for up to two seconds, so this needs no timer of its own. */
+const SAVING_READS = 30;
+
 export function RewindCard({
   threadId,
   onClose,
@@ -87,6 +90,8 @@ export function RewindCard({
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const [more, setMore] = useState(false);
+  // a point still being saved is read again until it is there
+  const [again, setAgain] = useState(0);
   useEffect(() => {
     let gone = false;
     try {
@@ -95,14 +100,20 @@ export function RewindCard({
           if (gone) return;
           const out = r as { available: boolean; why?: string; points: RewindPoint[]; ownComputer?: boolean };
           if (!out.available) return setRead({ state: "off", why: out.why });
-          setRead({ state: "ready", points: out.points, ownComputer: out.ownComputer === true });
+          const saving = out.why === "saving";
+          setRead({ state: "ready", points: out.points, ownComputer: out.ownComputer === true, saving });
+          if (saving && again < SAVING_READS) setAgain(again + 1);
           const own = messageId !== undefined ? out.points.find((p) => p.messageId === messageId) : undefined;
+          // while one is still being saved, no older point is picked in its place
           const near =
             own ??
-            (start !== undefined
-              ? [...out.points].sort((a, b) => Math.abs(a.at - start) - Math.abs(b.at - start))[0]
-              : out.points[0]);
-          if (near) setPick(near.pointId);
+            (saving
+              ? undefined
+              : start !== undefined
+                ? [...out.points].sort((a, b) => Math.abs(a.at - start) - Math.abs(b.at - start))[0]
+                : out.points[0]);
+          // a second read keeps what the person has picked meanwhile
+          if (near) setPick((p) => (again ? (p ?? near.pointId) : near.pointId));
         },
         () => !gone && setRead({ state: "off" }),
       );
@@ -112,7 +123,7 @@ export function RewindCard({
     return () => {
       gone = true;
     };
-  }, [data, threadId, start, messageId]);
+  }, [data, threadId, start, messageId, again]);
   const go = (): void => {
     if (busy || pick === null) return;
     setBusy(true);
@@ -141,7 +152,14 @@ export function RewindCard({
         </Text>
       )}
       {read.state === "off" ? <Text style={st.note}>{whyOff(read.why)}</Text> : null}
-      {read.state === "ready" && read.points.length === 0 ? <Text style={st.note}>{NONE}</Text> : null}
+      {read.state === "ready" && read.saving ? (
+        <Text testID="rewind-saving" style={st.note}>
+          {SAVING}
+        </Text>
+      ) : null}
+      {read.state === "ready" && !read.saving && read.points.length === 0 ? (
+        <Text style={st.note}>{NONE}</Text>
+      ) : null}
       {read.state === "ready" && read.ownComputer ? (
         <Text testID="rewind-own-computer" style={st.note}>
           {OWN_COMPUTER}

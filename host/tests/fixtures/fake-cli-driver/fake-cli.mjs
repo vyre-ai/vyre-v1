@@ -12,7 +12,7 @@
 //             what the tool said, "mail_send answered: <text>" or "mail_send refused: <text>" (a Gate hold, a refusal) or "mcp error: <message>". Lets a test drive the Gate path end to end.
 //   tool      "tool <name> <json arguments>": calls any tool over the Vyre MCP server and answers "<name> answered: <text>" or "<name> refused: <text>" (or "mcp error: ..."). A model that reads memory through its tools.
 //   toolslow  "toolslow <ms> <name> <json arguments>": waits <ms> (another agent's turn is made in that time), then finds the tool with tool_search and calls it, answering as "tool" does. A model that reads nothing and writes later.
-//   skillscheck  lists the skills in .claude/skills of its folder, where Claude Code looks for its own: "skills: <name>=<description>=<files>; ..." and whether Skill is an allowed tool
+//   skillscheck  lists the skills in the --plugin-dir named vyre, where Claude Code gets its own: "skills: <name>=<description>=<files>; ..." and whether Skill is an allowed tool
 //   anything else answers with the prompt it was given
 // These are picked by the prompt's last line (the person's message comes last, after the turn context and any recent messages a fresh session is given):
 //   resumecheck  "resumed=<the --resume id or none> session=<this session's id>"
@@ -268,9 +268,9 @@ async function callTool(prompt, search = false) {
   }
 }
 
-/** What Claude Code would find of its own skills in its folder, and whether it may open one. */
+/** What Claude Code would find of the skills Vyre gives it, and whether it may open one. */
 function skillsCheck() {
-  const base = path.join(process.cwd(), ".claude", "skills");
+  const base = path.join(process.argv.find((a, i) => process.argv[i - 1] === "--plugin-dir" && path.basename(a) === "vyre") ?? "/nowhere", "skills");
   let dirs = [];
   try {
     dirs = fs

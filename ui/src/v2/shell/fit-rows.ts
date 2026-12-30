@@ -15,6 +15,7 @@ export function fitRows(sg: HTMLElement, screen: number): void {
   if (!floor) return;
   /* Even a very short transition on the floor makes the height read here the old one: none while we measure. */
   floor.style.transition = "none";
+  sg.classList.remove("ideas-tight");
   measure(sg, floor, screen);
   void floor.offsetHeight;
   floor.style.removeProperty("transition");
@@ -30,6 +31,11 @@ function measure(sg: HTMLElement, floor: HTMLElement, screen: number): void {
   const top = Math.min(...cut);
   const whole = tiles.filter((t) => t.bottom <= top).map((t) => t.bottom);
   /* not one row fits: a cut row is better than none */
-  if (!whole.length) return;
+  if (!whole.length) {
+    /* the ideas card, closed, gives its room to the projects: it shrinks to its one line, and then we measure again */
+    if (sg.classList.contains("ideas-tight") || !sg.querySelector(".ideas:not(.all) .id-top")) return;
+    sg.classList.add("ideas-tight");
+    return measure(sg, floor, screen);
+  }
   sg.style.setProperty("--cut", `${Math.max(0, Math.floor(end - Math.max(...whole) - UNDER))}px`);
 }

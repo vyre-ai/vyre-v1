@@ -7,7 +7,7 @@ import { VyreErr } from "../../../packages/contracts/src/errors.ts";
 import type { BlobMeta, Blobs, Ctx, Decision } from "../../../packages/contracts/src/ctx.ts";
 import type { EventEnvelope } from "../../../packages/contracts/src/envelope.ts";
 import type { EventName } from "../../../packages/contracts/src/types.ts";
-import { configurePreviews, decodePng, encodePng, probeImage } from "../handlers/render.ts";
+import { configurePreviews, decodePng, encodePng, probeImage, processExec } from "../handlers/render.ts";
 import type { Exec, ExecResult } from "../handlers/render.ts";
 import { MemoryDb } from "./db.ts";
 import { pdf, solid } from "./make.ts";
@@ -196,6 +196,8 @@ export function harness() {
 
   const missing: ExecResult = { code: 127, stdout: "", stderr: "not found" };
   const exec: Exec = async (argv, opts) => {
+    // our own reader of big PDFs is a real program, not a converter to play
+    if (argv[0] === process.execPath) return processExec()(argv, opts);
     execCalls.push({ argv: [...argv], env: opts?.env });
     const prog = path.basename(argv[0] ?? "");
     const fail = failures.get(prog);

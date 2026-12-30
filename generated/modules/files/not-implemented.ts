@@ -71,6 +71,7 @@ export const handlers: Handlers<HandlerCtx> = {
   "files.trash.empty": async (ctx) => { throw new VyreErr(notImplemented("files.trash.empty", ctx.trace)); },
   "files.trash.list": async (ctx) => { throw new VyreErr(notImplemented("files.trash.list", ctx.trace)); },
   "files.tree": async (ctx) => { throw new VyreErr(notImplemented("files.tree", ctx.trace)); },
+  "files.upload_drop": async (ctx) => { throw new VyreErr(notImplemented("files.upload_drop", ctx.trace)); },
   "files.upload_url": async (ctx) => { throw new VyreErr(notImplemented("files.upload_url", ctx.trace)); },
   "files.versions": async (ctx) => { throw new VyreErr(notImplemented("files.versions", ctx.trace)); },
   "files.versions_purge": async (ctx) => { throw new VyreErr(notImplemented("files.versions_purge", ctx.trace)); },

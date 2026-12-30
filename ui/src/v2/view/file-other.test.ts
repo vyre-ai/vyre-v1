@@ -2,7 +2,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fileOf } from "./live.ts";
-import { otherHtml } from "./file-other.ts";
+import { otherHtml, wholeFile } from "./file-other.ts";
+import { PART_BYTES } from "../../../../lib/file-limits.ts";
+import { toBase64 } from "../base64.ts";
 
 const row = (name: string, kind: string, mime?: string) => ({ file: { fileId: "f1", folderId: "d1", name, kind, size: 714, updatedAt: 1, updatedBy: "u", ...(mime ? { mime } : {}) } });
 
@@ -34,4 +36,18 @@ test("an address that is not a web address is not made into a link", () => {
   const f = fileOf(row("d", "google_native"));
   const html = otherHtml({ ...f, other: { ...f.other!, link: { url: "javascript:alert(1)", app: "Google Docs" } } });
   assert.ok(!html.includes("<a "), html);
+});
+
+test("a big file comes down a piece at a time, whole", async () => {
+  const whole = new Uint8Array(PART_BYTES * 2 + 7).fill(5);
+  const asked: number[] = [];
+  const data = {
+    get: async (_q: string, i: { offset: number; length: number }) => {
+      asked.push(i.offset);
+      return { base64: toBase64(whole.subarray(i.offset, i.offset + i.length)), size: whole.length, mime: "video/mp4" };
+    },
+  };
+  const got = await wholeFile({ data } as never, "f1");
+  assert.equal(got!.parts.reduce((n, p) => n + p.length, 0), whole.length);
+  assert.deepEqual(asked, [0, PART_BYTES, PART_BYTES * 2]);
 });

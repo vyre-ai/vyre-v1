@@ -19,7 +19,7 @@ Move an item to another folder; crossing Mine and Shared re-encrypts it
 | HTTP | POST /v1/vault/item/move |
 | MCP tool | vault_item_move (vault) |
 | CLI | none |
-| Emits | vault.item_moved, item.moved |
+| Emits | vault.item_moved, item.moved, grant.revoked, access.changed, folder.shared |
 
 ## Input
 

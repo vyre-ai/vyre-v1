@@ -11,7 +11,7 @@ import { WAITS_FOR_YES } from "../../../lib/asked-elsewhere.ts";
 import { PROBE_MESSAGE, probeIn } from "../../../lib/probe.ts";
 import type { CapName, ErrorCode, NextStep, VyreError } from "../../../packages/contracts/src/types.ts";
 import { limited, shapeOutput } from "./compact.ts";
-import { idsIn, noteDid, turnCauseOf, turnStartOf, turnTriggerOf } from "./turn-start.ts";
+import { idsIn, noteDid, turnSeedOf, turnStartOf } from "./turn-start.ts";
 import { RepeatReads, repeatLine } from "./repeat-read.ts";
 import { runLeft, runMovable } from "./left-running.ts";
 import {
@@ -470,14 +470,7 @@ export function createToolSession(deps: CallDeps): ToolSession {
       run: ctx.runId,
       thread: ctx.thread.threadId,
       // why the engine started this turn, so a capability can tell a turn that was handed work from one a person started with their words
-      ...((): { turn?: { kind: string; messageId?: string; authorKind?: string; authorId?: string } } => {
-        const kind = turnCauseOf(ctx.thread.threadId, ctx.agentId);
-        if (!kind) return {};
-        const t = turnTriggerOf(ctx.thread.threadId, ctx.agentId);
-        return {
-          turn: { kind, ...(t ? { messageId: t.messageId, authorKind: t.authorKind, authorId: t.authorId } : {}) },
-        };
-      })(),
+      ...turnSeedOf(ctx.thread.threadId, ctx.agentId),
       origin: "agent",
       callMeta: { tool: t.name, first: tally.first, ...(tally.afterReject ? { afterReject: true } : {}) },
       provider: ctx.provider,

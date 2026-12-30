@@ -79,3 +79,35 @@ test("a 403 that says the key is no good is a refusal", async () => {
   await assert.rejects(w.hand(), { code: "engine.signin_missing" });
   assert.equal(w.asked, 1);
 });
+
+for (const status of [400, 401]) {
+  test(`a web page marked ${status}, from a network in the way, does not mark the key refused`, async () => {
+    const w = world();
+    w.answer = { status, body: "<html>Blocked by your company</html>" };
+    await assert.rejects(w.hand(), { code: "provider.unavailable" });
+    w.answer = { status: 200, body: JSON.stringify({ access_token: "pass-2", refresh_token: "rt-2" }) };
+    assert.match((await w.hand()).value, /pass-2/);
+  });
+}
+
+test("a sign-in saved on a later try, or still not saved, is handed over without its renewing key", async () => {
+  const exp = Buffer.from(JSON.stringify({ exp: 1 })).toString("base64url");
+  for (const second of [true, false]) {
+    let stored = JSON.stringify({ ".codex/auth.json": JSON.stringify({ tokens: { access_token: `h.${exp}.s`, refresh_token: "rt-1" } }) });
+    let tries = 0;
+    const renew = createSigninRenew({
+      now: () => NOW,
+      fetch: async () => ({ status: 200, text: async () => JSON.stringify({ access_token: "pass-2", refresh_token: "rt-2" }), arrayBuffer: async () => new ArrayBuffer(0) }),
+      save: async (r) => {
+        if (++tries === 1 || !second) return { saved: false, reason: "locked" };
+        stored = JSON.stringify(r.files);
+        return { saved: true, reason: "refreshed" };
+      },
+    });
+    const hand = (): Promise<HeldSignin> => renew.hand("itm_1", async () => ({ value: stored, signinNo: "no-1", owner: "usr_dana" }));
+    await hand();
+    const got = (await hand()).value;
+    assert.match(got, /pass-2/);
+    assert.doesNotMatch(got, /rt-[12]/);
+  }
+});

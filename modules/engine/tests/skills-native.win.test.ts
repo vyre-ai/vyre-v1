@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { WIN_MAX_FILE, fitsPath, skillDir, skillFile, syncNativeSkills } from "../skills-native.ts";
+import { WIN_MAX_FILE, claudeSkill, fitsPath, skillDir, skillFile, syncNativeSkills } from "../skills-native.ts";
 
 const SKILL = (name: string) => `---\nname: ${name}\ndescription: ${name} steps\n---\n\nDo it.\n`;
 const work = (): string => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "vyre-skills-win-")));
@@ -120,10 +120,10 @@ test("one file the disk refuses loses that file only; the other files and the ot
     (fs as { mkdirSync: typeof fs.mkdirSync }).mkdirSync = orig;
   }
   assert.deepEqual(r, { written: ["alpha", "beta", "con-skill"] });
-  const base = path.join(w, ".claude", "skills");
+  const base = path.join(w, "skills");
   assert.equal(
     fs.readFileSync(path.join(base, "alpha", "SKILL.md"), "utf8"),
-    SKILL("alpha"),
+    claudeSkill("alpha", { text: SKILL("alpha") }),
     "a skill.md never replaces the skill's own text",
   );
   assert.equal(fs.readFileSync(path.join(base, "alpha", "notes.md"), "utf8"), "alpha notes");

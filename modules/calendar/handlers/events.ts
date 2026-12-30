@@ -411,15 +411,17 @@ export async function listEvents(
 export async function getEvent(
   ctx: CalCtx,
   input: { eventId: string },
-): Promise<{ event: EventOut; mine?: { email: string; response: Response }; repeats?: Repeats }> {
+): Promise<{ event: EventOut; mine?: { email: string; response: Response }; own?: boolean; repeats?: Repeats }> {
   ensure(ctx);
-  const event = toEvent(eventRow(ctx, input.eventId));
+  const row = eventRow(ctx, input.eventId);
+  const event = toEvent(row);
   const me = ctx.actingFor ?? ctx.principal.id;
   // the caller's own answer, when one of their addresses is on the guest list (the Going? buttons of the event pane)
   const mine =
-    isId("usr", me) && event.attendees.length
+    isId("usr", me) && (event.attendees.length || event.organizer)
       ? new Set((await addressesOf(ctx)).filter((a) => a.owner === me).map((a) => a.address))
       : new Set<string>();
+  const own = isId("usr", me) && madeBy(ctx, row, me, mine);
   const guest = event.attendees.find((a) => mine.has(normalizeEmail(a.email)));
   const repeats = event.seriesId
     ? repeatsOf(
@@ -437,8 +439,25 @@ export async function getEvent(
   return {
     event,
     ...(guest ? { mine: { email: normalizeEmail(guest.email), response: guest.response ?? "needs_action" } } : {}),
+    ...(own ? { own: true } : {}),
     ...(repeats ? { repeats } : {}),
   };
+}
+
+/**
+ * Whether the person made this event, on a calendar of theirs: here (no organizer), or at the provider, which names the calendar's account, one of their addresses or their own second calendar
+ * as organizer. An event a connected calendar sent with no usable organizer is nobody's: a stranger's invitation can arrive that way. An invitation names somebody else, and a booking is written by whoever books.
+ */
+function madeBy(ctx: CalCtx, event: Row, me: string, addresses: ReadonlySet<string>): boolean {
+  if (strOrNull(event, "fromBookingPage") !== null) return false;
+  const calendar = first(ctx.db.all(`SELECT "ownerId", "remoteId", "connectionId" FROM calendar_list WHERE id = ?`, str(event, "calendarId")));
+  if (!calendar || strOrNull(calendar, "ownerId") !== me) return false;
+  const organizer = normalizeEmail(strOrNull(event, "organizer") ?? "");
+  if (!organizer) return strOrNull(event, "providerId") === null || strOrNull(calendar, "connectionId") === null;
+  if (addresses.has(organizer)) return true;
+  const account = strOrNull(first(ctx.db.all(`SELECT account FROM calendar_account WHERE "calendarId" = ?`, str(event, "calendarId"))) ?? {}, "account");
+  if (account !== null && normalizeEmail(account) === organizer) return true;
+  return organizer.endsWith("@group.calendar.google.com") && normalizeEmail(strOrNull(calendar, "remoteId") ?? "") === organizer;
 }
 
 export type Repeats = "day" | "weekday" | "week" | "two_weeks" | "month" | "other";

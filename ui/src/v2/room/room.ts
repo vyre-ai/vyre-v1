@@ -129,7 +129,7 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
 
   const state: RoomState = {
     chat: null, me: "",
-    sides: keptWords("work-side"), rowsOpen: new Set(),
+    sides: keptWords("work-side"), offersAway: keptWords("offer-away"), rowsOpen: new Set(),
     people: new Map(),
     head: null,
     threads: [],
@@ -965,6 +965,13 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
       await asks.putAway(v.thread.id, ask);
       return reread(v.thread.id);
     }
+    case "qaback": {
+      const v = state.view;
+      const ask = v?.messages.find((m) => m.k === "ask" && m.id === data["id"]);
+      if (!v || ask?.k !== "ask") return;
+      await asks.bringBack(ask);
+      return reread(v.thread.id);
+    }
     case "qpick":
     case "qsend": {
       if (data["id"]?.startsWith("full:")) return acct.pick(data["key"] ?? "");
@@ -1080,6 +1087,9 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
       }
       takeOffer(state, data["id"], data["title"] ?? "");
       setSide(state, true);
+      return repaint();
+    case "offer-away":
+      if (data["id"]) state.offersAway?.set(data["id"], "1");
       return repaint();
     case "work-close":
       setSide(state, false);

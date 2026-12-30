@@ -5,7 +5,7 @@ import { createMemoryLeases, createMemoryMessages, createMemoryQueue, createTurn
 import type { DriverEvent, OpenThread } from "../src/turn-engine/index.ts";
 import { createMemoryJournal } from "../src/turn-engine/journal.ts";
 import { gate, until } from "../src/turn-engine/harness.ts";
-import { HOME, HOME_OPENING, jobAbout, MOVED_MARK, OWN_THREAD } from "../src/turn-engine/home-turn.ts";
+import { HOME, HOME_NOTE, HOME_OPENING, jobAbout, MOVED_MARK, OWN_THREAD } from "../src/turn-engine/home-turn.ts";
 
 const dana = { kind: "person" as const, id: "usr_dana" };
 const thread = (id = "T"): OpenThread => ({ id, kind: "chat", starter: "usr_dana", agents: [{ id: "juno", mode: "lead" }] });
@@ -60,6 +60,18 @@ test("the first act opens the thread: nothing is done or said on Home, and the n
   assert.deepEqual(said(s.engine), ["Hello."]);
   const history = s.p.sessions.flatMap((x) => x.inputs).at(-1)!.history.map((m) => m.body);
   assert.deepEqual(history.slice(0, 2), ["Mail Noah", MOVED_MARK]);
+});
+
+test("words from Home are given what was said before, and the agent is told they may be a new subject", async () => {
+  const s = server("a", store(), async () => ({ where: "here" }), [text("Noted."), done], []);
+  s.engine.receive({ threadId: "T", author: dana, body: "the client is Ana" });
+  await s.engine.idle("T");
+  s.type("Hi");
+  await s.engine.idle("T");
+  const [inChat, fromHome] = s.p.sessions.flatMap((x) => x.inputs);
+  assert.ok(!(inChat!.notice ?? "").includes(HOME_NOTE), "words typed in the chat are not marked");
+  assert.ok(fromHome!.notice?.includes(HOME_NOTE));
+  assert.ok(fromHome!.history.some((m) => m.body === "the client is Ana"));
 });
 
 test("a job that stays in the main chat is done there, and acts side by side ask once", async () => {

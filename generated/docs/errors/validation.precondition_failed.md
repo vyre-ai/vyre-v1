@@ -15,6 +15,7 @@ HTTP 422. Retryable: no.
 - access.share
 - agents.delete_for_good
 - agents.fresh_start.run
+- agents.look.set
 - agents.routine.delegate
 - agents.routine.run_now
 - agents.set_chief
@@ -30,4 +31,3 @@ HTTP 422. Retryable: no.
 - automations.proposal.accept
 - automations.replay
 - automations.set_enabled
-- automations.watches.check

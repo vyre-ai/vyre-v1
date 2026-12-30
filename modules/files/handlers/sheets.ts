@@ -20,6 +20,7 @@ import type { ErrorCode, NextStep, VyreError } from "../../../packages/contracts
 import { MAX_UPLOAD, openAtProvider, treeHandlers } from "./tree.ts";
 import { delimiterOf } from "../../../lib/delimiter.ts";
 import { cellsInPlace, columnNames, zeroPadded, type ViewSheet } from "./sheet-view.ts";
+import { refuseParted } from "./blob-parts.ts";
 
 type Row = Record<string, unknown>;
 export type Cell = string | number | boolean;
@@ -433,6 +434,7 @@ async function liveFileOpened(ctx: Ctx, fileId: string): Promise<Row> {
 function plainBytes(ctx: Ctx, blobId: string): Uint8Array {
   const row = one(ctx, "SELECT * FROM files_blob WHERE id = ?", blobId);
   if (!row) return fail(ctx, "validation.not_found", "That blob is not in the store.", { blobId });
+  refuseParted(ctx, row);
   try {
     return ctx.seal.unseal({ keyId: String(row.key_id), nonce: String(row.nonce), bytes: String(row.bytes) });
   } catch {

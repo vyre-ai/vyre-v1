@@ -4,6 +4,7 @@
 import type { GateCtx, Hold } from "../projections.ts";
 import { holdsWhere } from "../projections.ts";
 import { dropHold } from "./approve.ts";
+import { waitsWhileAway } from "./away.ts";
 
 export const STALE_MS = 7 * 24 * 3_600_000;
 export const NOTE_STALE = "Not sent, it waited 7 days";
@@ -11,7 +12,6 @@ export const NOTE_CHAT = "Not sent, the chat it was asked in was closed";
 export const NOTE_TASK = "Not sent, its task was closed";
 
 async function closedWhy(ctx: GateCtx, h: Hold): Promise<string | null> {
-  if (ctx.now() - h.createdAt >= STALE_MS) return NOTE_STALE;
   if (h.threadId && ctx.call) {
     try {
       // the chat's own answer about itself: a private chat the system may not read still says whether it exists and is closed
@@ -32,6 +32,9 @@ async function closedWhy(ctx: GateCtx, h: Hold): Promise<string | null> {
       /* the task cannot be read: the hold stays */
     }
   }
+  // the 7 days are counted from when its clock last started, and not at all while it is put away
+  const since = Math.max(h.createdAt, h.expiresAt - h.rule.afterHours * 3_600_000);
+  if (ctx.now() - since >= STALE_MS && !(await waitsWhileAway(ctx, h))) return NOTE_STALE;
   return null;
 }
 
