@@ -30,6 +30,8 @@ interface LetIn extends Named {
 const DECIDERS: Readonly<Record<string, readonly string[]>> = { rol_owner: ["rol_owner"], rol_admin: ["rol_owner", "rol_admin"] };
 /** A Space writes a role as "owner" or as "rol_owner" (lib/seat.ts): both are let in, and only one of them is ever held. */
 const spelled = (id: string): string[] => [id, id.slice("rol_".length)];
+/** Who holds a role a task for its own people is given to, under each spelling. What is put to the admins the owner is asked too. */
+const holders = (n: Named): LetIn[] => (DECIDERS[roleIdOf(n.id)] ?? [roleIdOf(n.id)]).flatMap(spelled).map((id) => ({ kind: "role", id, level: "edit" }));
 /** Only the approver slot counts: a request passed up from the admins to the owner still names the admins as the ones it was first put to. */
 const deciders = (slots: readonly Named[]): LetIn[] =>
   slots.filter((n) => n.slot === "approver").flatMap((n) => (n.kind === "role" ? (DECIDERS[roleIdOf(n.id)] ?? []) : [])).flatMap(spelled).map((id) => ({ kind: "role", id, level: "manage" }));
@@ -39,6 +41,8 @@ export interface NamedWorld {
   namedOn(taskId: string): readonly Named[];
   /** set when the task is a request for a yes */
   askingOf?(taskId: string): Asking | null;
+  /** true when the task is for its own people only (task-home.ts aloneHome) */
+  alone?(taskId: string): boolean;
   grantsOn(id: string): readonly HomeGrant[];
   resource(id: string): ResourceRow | undefined;
 }
@@ -75,11 +79,12 @@ export function namedChanges(
 ): HomeEvent[] {
   const home = task.parent_id === null ? undefined : world.resource(task.parent_id);
   const asking = task.parent_id === null ? (world.askingOf?.(task.id) ?? null) : null;
-  const fromChat = isChat(home) || asking !== null;
+  const alone = world.alone?.(task.id) === true;
+  const fromChat = isChat(home) || asking !== null || alone;
   // an item about somebody's own routine lives nowhere (resources.ts): whoever they hand it to is let in as well
   const slots = fromChat || home?.type === "agent" || task.parent_id === null ? world.namedOn(task.id).filter((n) => subjectKind(n.kind, fromChat) !== null) : [];
-  // whoever a request waits on may also hand it on
-  const inSlots = slots.map((n): LetIn => ({ ...n, level: asking === null ? "use" : "edit" }));
+  // whoever a request waits on may also hand it on. A task for its own people: they work it as on any open task (Edit), which is what adds a taker to its chat
+  const inSlots = slots.flatMap((n): LetIn[] => (alone && n.kind === "role" ? holders(n) : [{ ...n, level: asking === null && !alone ? "use" : "edit" }]));
   const named = asking === null ? inSlots : [...deciders(slots), ...inSlots, ...aboutRequest(world, asking)];
   const have = world.grantsOn(task.id).filter((g) => g.source === ON_TASK);
   // on a request the level says who may decide, so one that changed is taken away and given anew
@@ -127,7 +132,7 @@ export function namedByCall(
     if (!task) continue;
     const asks = task.parent_id === null && (world.askingOf?.(id) ?? null) !== null;
     const fromChat = isChat(world.resource(task.parent_id ?? ""));
-    const letIn = (n: Named): boolean => asks || (fromChat || caller.kind === "person") && (rows.has(id) || to.get(id)?.includes(n.id) === true);
+    const letIn = (n: Named): boolean => asks || world.alone?.(id) === true || (fromChat || caller.kind === "person") && (rows.has(id) || to.get(id)?.includes(n.id) === true);
     out.push(...namedChanges({ ...world, resource: (x) => rows.get(x) ?? world.resource(x) }, task, letIn, caller.id, newId));
   }
   return out;

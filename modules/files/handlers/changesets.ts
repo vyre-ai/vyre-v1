@@ -621,7 +621,7 @@ async function list(
       (r) => (folderId === undefined || String(r.folder_id) === folderId) && (state === undefined || r.state === state),
     )
     .filter((r) => o["mine"] !== true || String(r.on_behalf_of ?? "") === me || String(r.author) === me)
-    .filter((r) => mayViewFolderOf(ctx, r))
+    .filter((r) => ctx.goalShut?.(String(r.id)) !== true && mayViewFolderOf(ctx, r))
     .sort((a, b) => num(b.opened_at) - num(a.opened_at) || String(b.id).localeCompare(String(a.id)));
   const page = rows.slice(offset, offset + limit);
   const out: { changesets: Record<string, unknown>[]; next?: string; total: number } = {

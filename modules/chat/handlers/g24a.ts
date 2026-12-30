@@ -447,6 +447,16 @@ export async function membersAdd(
     };
   return r;
 }
+/** Is this person in a slot of the task. Tasks seats a new holder inside the call that names them, before the grant that opens the task to them has landed (gateway/task-named.ts). */
+async function onTheTask(ctx: ChatCtx, taskId: string, personId: string): Promise<boolean> {
+  try {
+    const got = (await ctx.call!("tasks.get", { taskId })) as { task?: Record<"assigned" | "reviewer" | "approver", { id?: string } | undefined> } | null;
+    return [got?.task?.assigned, got?.task?.reviewer, got?.task?.approver].some((s) => s?.id === personId);
+  } catch (e) {
+    ctx.log.warn("the slots of a chat's task could not be read", { taskId, error: e instanceof Error ? e.message : String(e) });
+    return false;
+  }
+}
 async function membersAddAs(
   ctx: ChatCtx,
   input: { threadId: string; personId: string; fromStart?: boolean; mentionedIn?: string },
@@ -492,6 +502,11 @@ async function membersAddAs(
     }
     return out(ctx, t.id);
   }
+  // a seat in a task's chat opens nothing to somebody the task is closed to: say so, never a yes that does nothing (ticket 765)
+  if (root.scopeType === "task" && root.scopeId !== undefined && ctx.mayAll?.([input.personId], { perm: null, level: "view" }, { type: "task", id: root.scopeId }) === false && !(await onTheTask(ctx, root.scopeId, input.personId)))
+    raise(ctx, "validation.precondition_failed", "They can not open this task, so adding them to its chat would not let them in. Put them on the task instead.", {
+      reason: "not_open_to_them",
+    });
   // added from "Maya is not in this chat. Add" under the message that mentioned them: they read from that message on, and are told about it like any mention (owner, 12 Nov)
   const mentioned = input.mentionedIn !== undefined ? messageAsMe(ctx, input.mentionedIn) : null;
   if (input.mentionedIn !== undefined && (!mentioned || mentioned.thread !== t.id))

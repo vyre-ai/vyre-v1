@@ -17,6 +17,9 @@ export const maps: LiveMaps = {
     "files.place.file": { cap: "files.get", input: (i) => ({ fileId: (i as { fileId: string }).fileId }) },
     "files.place.thumbs": { cap: "previews.thumbnails", input: (i) => ({ fileIds: (i as { fileIds: string[] }).fileIds, size: "m" }) },
     "files.place.text": { cap: "previews.text", input: (i) => ({ fileId: (i as { fileId: string }).fileId }) },
+    // the notes files Vyre wrote its guide into (guide-repair.ts)
+    "files.place.versions": { cap: "files.versions", input: (i) => ({ fileId: (i as { fileId: string }).fileId }) },
+    "files.place.versionText": { cap: "files.read", input: (i) => ({ ...(i as { fileId: string; versionId?: string }), as: "text" }) },
     "files.place.agents": { cap: "agents.list", input: () => ({}) },
     // the chats of an open folder (folder-chats.ts)
     "files.place.chats": folderChats,
@@ -57,6 +60,7 @@ export const maps: LiveMaps = {
     "files.place.goOn": goOnMap,
     "files.place.create": { cap: "files.create" },
     "files.place.remove": { cap: "files.delete" },
+    "files.place.restoreVersion": { cap: "files.restore_version" },
     "files.place.restore": { cap: "files.restore" },
     "files.place.rename": { cap: "files.rename" },
     "files.place.move": { cap: "files.move" },

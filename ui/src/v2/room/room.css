@@ -390,6 +390,9 @@
 .v2-room .rm-unled { display: flex; flex-direction: column; align-items: flex-end; margin: -14px 0 22px; }
 .v2-room .rm-unled .ql { min-height: 28px; padding: 0 2px; font-size: 13px; color: var(--ink3); text-align: right; }
 .v2-room .rm-unled .ql:hover, .v2-room .rm-unled .ql[aria-expanded="true"] { color: var(--ink); }
+.v2-room .rm-follows { margin-top: 6px; margin-bottom: 0; font-size: 12px; line-height: 1.6; color: var(--ink3); overflow-wrap: anywhere; }
+.v2-room .rm-follows button { display: inline; padding: 4px 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.v2-room .rm-follows button:hover { color: var(--ink); text-decoration: underline; }
 .v2-room .rm-shorter { display: flex; justify-content: flex-end; }
 .v2-room .rm-shorter .ql { min-height: 28px; padding: 0 2px; font-size: 13px; color: var(--ink2); }
 .v2-room .rm-shorter .ql:hover { color: var(--ink); }

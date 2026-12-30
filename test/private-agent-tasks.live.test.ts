@@ -71,9 +71,10 @@ test("a private agent's task is there for its person and for nobody else, whoeve
 
 test("the task closes when it is given to the private agent later, with what is under it", async () => {
   const diary = await agent(bea, "Ledger", "me");
-  const t = await give(bea, "Bilby plan", { kind: "person", id: bea.personId });
+  const open = await agent(h.owner, "Planner", "everyone");
+  const t = await give(bea, "Bilby plan", { kind: "agent", id: open });
   const child = await give(bea, "Dingo part", { kind: "person", id: bea.personId }, { parentTaskId: t.taskId });
-  assert.ok((await finds(cal, t, "Bilby plan")).includes("opens the task"), "an ordinary task is open to the team");
+  assert.ok((await finds(cal, t, "Bilby plan")).includes("opens the task"), "a team agent's task is open to the team");
   await bea.call("tasks.assign", { taskId: t.taskId, slot: "assigned", to: { kind: "agent", id: diary }, idempotencyKey: key() });
   assert.deepEqual(await finds(cal, t, "Bilby plan"), []);
   assert.deepEqual(await finds(cal, child, "Dingo part"), []);

@@ -355,3 +355,6 @@ button.bs-g:is(.v2-phone *){border:0;background:none;padding:0}
 .pname:focus-within:is(.v2-phone *){box-shadow:0 0 0 2px var(--line)}
 .pname:is(.v2-phone *) .ic{width:18px;height:18px;color:var(--ink3);flex:none}
 .pn-acts:is(.v2-phone *){margin-top:14px;border-top:1px solid var(--line);padding-top:6px}
+/* which folder notes the chat follows: one quiet line under the box; what stands over the box moves up with it */
+.v2-phone .cm-follows{margin:0;padding:0 6px;font-size:12px;line-height:1.6;color:var(--ink3);white-space:nowrap;overflow-x:auto;scrollbar-width:none;touch-action:pan-x} .v2-phone .cm-follows button{display:inline-block;width:auto;min-height:0;padding:6px 0;border:0;background:none;font:inherit;color:inherit;white-space:nowrap;vertical-align:baseline}
+.v2-phone .pca.pin:has(+ .cm-dock > .cm-follows){bottom:192px} .v2-phone .at.thr:has(~ .cm-dock > .cm-follows){padding-bottom:240px} .v2-phone .at.thr:has(~ .cm-dock > .cm-follows):has(~ .pca.pin){padding-bottom:286px}

@@ -12,7 +12,7 @@ import { workFolder } from "../sandbox.ts";
 const tmp = (): string => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "vyre-crew-prep-")));
 const ID = { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
 
-test("a crew thread gets its repository copy, the guide stays out of its commits and leaves a tracked CLAUDE.md alone; another thread gets only the guide", async () => {
+test("a crew thread gets its repository copy, nothing is written beside the repository's own files; another thread gets no file", async () => {
   const repo = tmp();
   await git(["init", "--quiet", "-b", "main"], repo);
   fs.writeFileSync(path.join(repo, "CLAUDE.md"), "the project's own notes\n");
@@ -42,11 +42,11 @@ test("a crew thread gets its repository copy, the guide stays out of its commits
     "the project's own notes\n",
     "a tracked file of the repository is not overwritten",
   );
-  assert.ok(fs.existsSync(path.join(dir, "AGENTS.md")), "the guide the repository lacks is written");
+  assert.equal(fs.existsSync(path.join(dir, "AGENTS.md")), false, "Vyre writes no guide of its own");
   assert.equal(
     (await git(["status", "--porcelain"], dir)).out.trim(),
     "",
-    "the guide is not shown as the teammate's work",
+    "nothing is shown as the teammate's work",
   );
   // a second call (the next turn) changes nothing
   fs.writeFileSync(path.join(dir, "mine.txt"), "work\n");
@@ -55,6 +55,5 @@ test("a crew thread gets its repository copy, the guide stays out of its commits
 
   await prepareWorkFolder(call, data, { agent: { id: "agt_e" }, asker: "usr_a", threadId: "thr_plain" });
   const plain = workFolder(data, "usr_a", "thr_plain", "agt_e");
-  assert.deepEqual(fs.readdirSync(plain).sort(), ["AGENTS.md", "CLAUDE.md"]);
-  assert.equal(fs.existsSync(path.join(plain, ".git")), false);
+  assert.deepEqual(fs.existsSync(plain) ? fs.readdirSync(plain) : [], []);
 });

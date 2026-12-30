@@ -637,8 +637,9 @@ export const claudeCode: CliAdapter = {
   bin: "claude",
   persistent: true,
   steers: true,
+  // `--append-system-prompt` alone loses to the prompt the session recorded (checked with the real 2.1.358; `--settings` does not take this)
+  opening: `${JSON.stringify({ type: "control_request", request_id: "vyre-opening", request: { subtype: "initialize", systemPromptSnapshot: false } })}\n`,
   models: MODELS,
-  systemFlag: true,
   // Claude Code would publish a page to claude.ai, outside the team: artifact_publish is the one way here
   // No setting source is loaded (see command), which also drops the CLAUDE.md of added folders unless this asks for them. CHECKED with the real 2.1.358.
   env: () => ({ CLAUDE_CODE_DISABLE_ARTIFACT: "1", CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD: "1" }),

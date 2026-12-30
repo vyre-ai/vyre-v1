@@ -1,6 +1,6 @@
 // Compact with what to keep (lane l-sessions), on the real engine, the real CLI driver and the real sandbox around a CLI process (the fake claude of host/tests/fixtures/fake-cli-driver, which
 // compacts the way Claude Code does and keeps its sessions as files in its home). The Compact button's capability: Claude Code compacts its own session with the words, the chat shows one line with
-// the context it left, the meter shows the same, and "Keep this every time" goes into the work folder's compact instructions. When the CLI no longer has the session, Vyre compacts from the chat's
+// the context it left, the meter shows the same, and "Keep this every time" goes into the engine's own instructions. When the CLI no longer has the session, Vyre compacts from the chat's
 // summary instead, says so in the line, and the next turn starts a new engine session whose prompt carries the summary with the words to keep.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -68,12 +68,10 @@ test(
         /^resumecheck\n\/compact the lease dates\n$/,
         "the engine's own compact went to the chat's session with the words to keep",
       );
-      const guide = under(path.join(dir, "work"), threadId, agentId, "CLAUDE.md")[0]; // the agent's own work folder, person/thread/agent (l-chatleaks)
-      assert.ok(guide);
-      assert.match(
-        fs.readFileSync(guide, "utf8"),
-        /# Compact instructions\n\nAlways keep, [^\n]+\n\nWhen this conversation is compacted or summarised, keep this, as the person asked: the lease dates\n<!-- End of Vyre's guide [0-9a-f]+\. Lines written outside it are kept\. -->\n$/,
-        "the engine's own automatic compaction keeps them too",
+      assert.deepEqual(
+        under(path.join(dir, "work"), threadId, agentId, "CLAUDE.md"),
+        [],
+        "Vyre writes no guide file into the work folder",
       );
 
       await d.hooks?.pump?.();
@@ -96,6 +94,10 @@ test(
         "the meter shows what the compaction left",
       );
       assert.equal(usage.data.keepEvery, "the lease dates", "the panel opens with the standing words");
+
+      // the next message: the engine is told the standing words in its instructions, so its own automatic compaction keeps them too
+      const told = await post(d, threadId, agentId, "syscheck lease dates", "cmp-told");
+      assert.equal(told, `lease=yes dates=yes resumed=${sid} session=${sid}`);
 
       // the CLI loses the session: Vyre compacts from the chat's summary, keeping the standing words and the new ones
       fs.rmSync(file);

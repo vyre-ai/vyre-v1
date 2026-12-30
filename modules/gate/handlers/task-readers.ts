@@ -11,7 +11,7 @@ export interface TaskReaders {
 
 type Named = { kind?: unknown; id?: unknown };
 /** What says who can read a task: the one about to be made, or the one already there that is about to be changed. */
-type ReadTask = { assigned?: Named; reviewer?: Named; approver?: Named; fields?: { project?: unknown }; recordId?: unknown; parentTaskId?: unknown; source?: { kind?: unknown; id?: unknown } };
+type ReadTask = { createdBy?: unknown; assigned?: Named; reviewer?: Named; approver?: Named; fields?: { project?: unknown }; recordId?: unknown; parentTaskId?: unknown; source?: { kind?: unknown; id?: unknown } };
 
 /** Whether a task would now be read by somebody the card did not tell of: a new word, or a new person, also one who has the name of somebody already on it. */
 export function moreReaders(told: { readers?: string[] | undefined; openers?: string[] | undefined }, now: TaskReaders | undefined): boolean {
@@ -66,10 +66,14 @@ export async function taskReaders(ctx: GateCtx, cap: string, input: unknown, thr
   const from = chatId === undefined ? { words: t.source?.kind === "run" ? ["everyone who can open the run it came from"] : [], who: [] } : await chatReaders(ctx, asker, chatId);
   const fromNames = await readerNames(ctx, from.who);
   const filed = t.recordId !== undefined || t.parentTaskId !== undefined || t.fields?.project !== undefined;
-  if (!inChat && !filed) return { names: ["everyone in the Space"] };
+  // a task a person makes that is filed nowhere is for them and the people on it. An agent's task and a run's task are not (host/src/gateway/task-alone.ts)
+  const toAll = t.source?.kind === "run" || [t.assigned, t.reviewer, t.approver].some((s) => s?.kind === "agent") || (changes && !String(t.createdBy).startsWith("usr_"));
+  if (!inChat && !filed && toAll) return { names: ["everyone in the Space"] };
   const named = [t.assigned, t.reviewer, t.approver].flatMap((s) => (typeof s?.kind === "string" && typeof s.id === "string" ? [{ kind: s.kind, id: s.id }] : []));
   const namedNow = await readerNames(ctx, named);
-  const names = ["You", ...namedNow, ...(filed ? ["everyone who can open the place it is filed in"] : []), ...new Set([...from.words, ...fromNames, ...shared].filter((n) => !namedNow.includes(n)))];
+  // a task that is there can lie where its slots no longer say: under an agent that had it, or in a project it was taken out of. So the card asks who opens it now, and names them
+  const more = changes && !filed && !toAll ? await alsoOpen(ctx, asker, (input as { taskId: string }).taskId, named, from.words.includes("everyone in the Space")) : [];
+  const names = ["You", ...namedNow, ...(filed ? ["everyone who can open the place it is filed in"] : []), ...new Set([...from.words, ...fromNames, ...shared, ...more].filter((n) => !namedNow.includes(n)))];
   if (names.includes("everyone in the Space")) return { names };
   // the people behind those words, by id: a yes is not carried out once somebody new can open any of these
   const run = !changes && t.source?.kind === "run" && typeof t.source.id === "string" ? [{ run: t.source.id }] : [];
@@ -79,6 +83,23 @@ export async function taskReaders(ctx: GateCtx, cap: string, input: unknown, thr
   const seats = seatsIn(i.to, i.assigned, i.reviewer, i.approver, t.assigned, t.reviewer, t.approver);
   const openers = await openersOf(ctx, asker, [...(chatId === undefined ? [] : [{ chat: chatId }]), ...here, ...to, ...run, ...seats]);
   return { names, ...(openers ? { openers } : {}) };
+}
+/** Who opens a task now besides the person asked and those on it, by name. `guestsOnly`: the card already says everyone in the Space, which covers every member and no guest. */
+async function alsoOpen(ctx: GateCtx, asker: string | undefined, taskId: string, named: readonly { kind: string; id: string }[], guestsOnly: boolean): Promise<string[]> {
+  const open = (await openersOf(ctx, asker, [{ task: taskId }])) ?? [];
+  const on = (id: string): boolean => named.some((s) => s.id === id || ((s.kind === "group" || s.kind === "role") && ctx.inSeat?.({ kind: s.kind, id: s.id }, id) === true));
+  const others = open.filter((id) => id !== asker && !on(id));
+  const shown = guestsOnly ? (await Promise.all(others.map(async (id) => ((await isGuest(ctx, id)) ? [id] : [])))).flat() : others;
+  return readerNames(ctx, shown.map((id) => ({ kind: "person", id })));
+}
+/** Somebody whose only role is guest. When that cannot be read they count as one, so the card names them. */
+async function isGuest(ctx: GateCtx, id: string): Promise<boolean> {
+  try {
+    const roles = ((await ctx.call?.("access.principals.get", { principal: { kind: "person", id } })) as { principal?: { roles?: unknown } } | null | undefined)?.principal?.roles;
+    return !Array.isArray(roles) || (roles.length > 0 && roles.every((r) => r === "rol_guest"));
+  } catch {
+    return true;
+  }
 }
 /** Who a task is being given to, by id, so the card shows their name where the input has the id. */
 export async function givenTo(ctx: GateCtx, input: unknown): Promise<Record<string, string>> {

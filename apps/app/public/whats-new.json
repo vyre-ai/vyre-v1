@@ -1,11 +1,11 @@
 {
-  "version": "2.0.1-beta.27",
+  "version": "2.0.1-beta.28",
   "lines": [
     "This is a beta: an early version, with changes that are still being tested.",
-    "When something goes wrong, Vyre says what you can do next.",
-    "You can report a problem from any screen. The report goes to your company's admins.",
-    "You can use Chrome from your phone.",
-    "You can add a goal on a project's page.",
-    "When you delete a field for good, its values also go from the record's history and from search."
+    "A chat now follows the notes of the folder it is in, and of the folders above it.",
+    "On the phone you also see which folder notes a chat follows.",
+    "Goal folders, their files and comments are only seen by people who may see the project.",
+    "A helper on a project can post and add files in the goal chat, and nothing else.",
+    "Automations: the Run code step works again on a Linux server."
   ]
 }

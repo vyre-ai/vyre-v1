@@ -55,7 +55,8 @@ test("runs, their chats, subtasks and lists close and open with the project", as
     const chats = [await runChat(w, agentId, onRecord), await runChat(w, agentId, onTask), taskChat];
     const quietRun = await run(w, "Zanzibar quiet run", { type: "record", id: recordId! });
     // the same things outside the project stay open
-    const freeTask = await task(w, "Plain", {});
+    const other = (await ok(w.d, "projects.create", { type: "project", title: "Open work" })) as Record<string, string>;
+    const freeTask = await task(w, "Plain", { recordId: other["recordId"] });
     const freeRun = await run(w, "Plain run", { type: "task", id: freeTask });
     await settle(w);
 

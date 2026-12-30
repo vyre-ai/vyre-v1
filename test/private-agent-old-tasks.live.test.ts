@@ -15,7 +15,7 @@ let n = 0;
 const key = (): string => `old${++n}`;
 const opens = (d: Daemon, who: string, taskId: string): Promise<boolean> => okAs(d, who, "tasks.get", { taskId }).then(() => true, () => false);
 
-test("an old task that a private agent once had is closed at the next start, and one only the team had stays open", async () => {
+test("an old task that a private agent once had is closed at the next start, and one still on the team's agent stays open", async () => {
   const dir = seededDir();
   let d = await start(dir);
   try {
@@ -24,6 +24,7 @@ test("an old task that a private agent once had is closed at the next start, and
     const give = async (who: string, title: string, id: string): Promise<string> => (await okAs(d, who, "tasks.create", { title, assigned: { kind: "agent", id }, idempotencyKey: key() })).task.id as string;
     const on = (who: string, taskId: string, to: unknown) => okAs(d, who, "tasks.assign", { taskId, slot: "assigned", to, idempotencyKey: key() });
     const [has, toPerson, toClerk, team] = [await give(mia, "Letter", diary), await give(mia, "Plan", diary), await give(mia, "Memo", diary), await give(owner, "Rota", clerk)];
+    const stays = await give(owner, "Shift", clerk);
     await on(mia, toPerson, { kind: "person", id: mia });
     await on(mia, toClerk, { kind: "agent", id: clerk });
     await on(owner, team, { kind: "person", id: owner });
@@ -32,7 +33,7 @@ test("an old task that a private agent once had is closed at the next start, and
     const rows = d.db!.all("SELECT id, type, label, owner_id, parent_id FROM access_resources") as { id: string; type: string; parent_id: string | null }[];
     const space = rows.find((r) => r.type === "space" && r.parent_id === null)!.id;
     const put = (type: string, entity: string, id: string, payload: unknown) => d.log!.append({ type, sv: 1, trace_id: "ab".repeat(16), actor: "svc_host", vis: "space", entity, entity_id: id, payload } as never);
-    const all = [has, toPerson, toClerk, team];
+    const all = [has, toPerson, toClerk, team, stays];
     for (const id of all) await put("resource.created", "resource", id, { ...rows.find((r) => r.id === id)!, parent_id: space });
     for (const g of d.db!.all("SELECT * FROM access_grants") as Record<string, string>[]) if (all.some((id) => Object.values(g).some((v) => String(v).includes(id)))) await put("grant.revoked", "grant", g["id"]!, { grantId: g["id"] });
 
@@ -44,7 +45,10 @@ test("an old task that a private agent once had is closed at the next start, and
         assert.equal(await opens(d, owner, id), false, `${name} is closed to the owner of the Space after ${when}`);
         assert.equal(await opens(d, mia, id), true, `${name} is there for Mia after ${when}`);
       }
-      assert.equal(await opens(d, noah, team), true, `the team task is open after ${when}`);
+      assert.equal(await opens(d, noah, stays), true, `the task still on the team's agent is open after ${when}`);
+      // taken from the agent by a person, filed nowhere: it is that person's now
+      assert.equal(await opens(d, noah, team), false, `a task somebody took back is closed to others after ${when}`);
+      assert.equal(await opens(d, owner, team), true, `and there for who has it after ${when}`);
     }
   } finally {
     await d.stop();

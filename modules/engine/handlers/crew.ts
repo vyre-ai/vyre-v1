@@ -18,7 +18,6 @@ import {
 } from "../crew-git.ts";
 import { ensure, actorOf, mintEngineId, raise } from "../projections.ts";
 import { workFolder } from "../sandbox.ts";
-import { GUIDE_FILES } from "../../../lib/memory-guide.ts";
 import fs from "node:fs";
 import path from "node:path";
 import type { EngineCtx } from "../projections.ts";
@@ -153,12 +152,6 @@ export async function ensureWorkspace(
     base: w.base,
     ident: { name: w.name, email: `${slug(w.name)}@vyre.invalid` },
   });
-  // the memory guide the engine writes beside the code is not part of the work: it stays out of what the teammate commits
-  if (made.created) {
-    const file = path.join(dir, ".git", "info", "exclude");
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.appendFileSync(file, `${GUIDE_FILES.map((f) => `/${f}`).join("\n")}\n`);
-  }
   return { dir, created: made.created };
 }
 

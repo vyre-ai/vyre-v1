@@ -63,6 +63,7 @@ import { readWrote } from "./wrote.ts";
 import { readMine } from "./empty.ts";
 import { goOnHere, readCameOver } from "./came-over.ts";
 import { compactNow, readFull } from "./full.ts";
+import { readFolderNotes } from "./folder-notes.ts";
 import { readShorter } from "../shorter.ts";
 import { createLive } from "./turns.ts";
 import { createUnder } from "./under.ts";
@@ -392,6 +393,7 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
     void readBrain(ctx.data, state, repaint);
     state.full = null;
     void readFull(ctx.data, state, repaint);
+    void readFolderNotes(ctx.data, state, repaint);
     state.shorter = null;
     void readShort(id);
     markSeen();
@@ -408,7 +410,8 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
           // a re-read that found nothing new does not redraw
           if (tv && viewSig(tv) !== viewSig(state.view)) {
             setView(tv);
-            if (!tv.live) void readFull(ctx.data, state, repaint); // an answer has ended: the chat is fuller
+            // an answer has ended: the chat is fuller, and a note may have been added
+            if (!tv.live) void readFull(ctx.data, state, repaint), void readFolderNotes(ctx.data, state, repaint);
             live.line();
             repaint();
           }
@@ -1288,6 +1291,9 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
   const page = globalThis as { addEventListener?: (n: string, f: () => void) => void; removeEventListener?: (n: string, f: () => void) => void };
   const closing = (): void => msg.flush();
   page.addEventListener?.("pagehide", closing);
+  // back from Files the chat was never taken down, and a note may be gone
+  const returned = (): void => void readFolderNotes(ctx.data, state, repaint);
+  page.addEventListener?.("popstate", returned);
   const early = createEarly({ state, keep: () => box.keep(), send: (words, rest) => void send(words, rest), act: (name, data) => room.act(name, data), repaint: () => repaint() });
   const roomKeys = createKeys({ state, rows, repaint, send: (t) => void send(t), stop: () => void room.act("stop"), open: (id) => void open(id), focus: (f) => void (focus = f) });
 
@@ -1476,7 +1482,9 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
           const known = (): boolean => !ctx.view || state.threads.some((t) => t.id === ctx.view);
           const here = (): boolean => !!state.view && box.on(target() ?? "");
           // pressed in the list, so already open or on its way
-          if (!alive || (known() && here())) return;
+          if (!alive) return;
+          // back on this chat from somewhere else, such as Files: a note may be gone by now
+          if (known() && here()) return void readFolderNotes(ctx.data, state, repaint);
           // the first read has not come through: it reads the address again by itself
           if (state.opening) return again.run(first);
           await again.run(async () => {
@@ -1490,6 +1498,7 @@ export function createRoom(initial: SurfaceCtx, paint: () => void, talkDeps?: Pa
     destroy() {
       read.stop();
       page.removeEventListener?.("pagehide", closing);
+      page.removeEventListener?.("popstate", returned);
       leave();
       box.leave();
       void leaving;

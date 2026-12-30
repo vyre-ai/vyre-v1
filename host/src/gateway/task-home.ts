@@ -7,6 +7,7 @@
 // A task an automation's run made lives under that run, and the run under its automation, so who may not see the automation does not find what it did. A run that stayed private when its automation was given to the Space keeps its tasks with it.
 // The card of a request for access is its holder's alone, under nothing: it names the thing somebody asked for, and that person may not be able to see it. Given to another person, it is theirs.
 // So is every request for a yes (a held act, something to remember): under nothing, also when it is filed. It shows what the act would send, so it is read by who is in its slots and by the person and the agent it is for, each by a grant on it (task-named.ts). Owners and admins read it only when they are the ones asked.
+// A task somebody made that is filed nowhere and has no agent or chat to live under is for the people on it (task-alone.ts).
 // A task taken out of its record stays where it was until it is filed somewhere else, so taking a link off never opens a closed project's task to the Space.
 import type { ResourceRow } from "../../../kernel/src/authorize/index.ts";
 import { decodePayload } from "../../../lib/decode-payload.ts";
@@ -14,6 +15,7 @@ import type { EventEnvelope } from "../../../packages/contracts/src/envelope.ts"
 import type { HostDb } from "../daemon/sqlite.ts";
 import { pointer } from "../routes/resource.ts";
 import type { Asking, Named } from "./task-named.ts";
+import { aloneHome, madeOwnOf } from "./task-alone.ts";
 
 type Find = (id: string) => ResourceRow | undefined;
 
@@ -55,6 +57,8 @@ export interface TaskPlaces {
   ownerOfChat(threadId: string): string | null;
   /** the chats of a task or a run */
   chatsOf(ownerId: string): string[];
+  /** set when the task is somebody's own if it is filed nowhere: a person made it (the maker), or it is a goal's card (no maker when the server made it) */
+  madeOwn?(taskId: string): { maker: string | null } | null;
 }
 
 const DEEP = 64;
@@ -80,7 +84,9 @@ function agentHome(places: TaskPlaces, find: Find, taskId: string): string | nul
   for (let at: string | null = taskId; at !== null && !seen.has(at) && seen.size < DEEP; at = places.parentOf(at)) {
     seen.add(at);
     add(places.agentOf(at));
-    add(find(at)?.parent_id);
+    // the agent it lies under now keeps it only when it is private: one shared with everybody holds it only while it has it
+    const under = find(at)?.parent_id;
+    if (typeof under === "string" && !places.openAgent(under)) add(under);
     for (const id of places.hadBy?.(at) ?? []) if (!places.openAgent(id)) add(id);
   }
   const shut = agents.find((id) => !places.openAgent(id));
@@ -171,7 +177,14 @@ export function taskMove(places: TaskPlaces, find: Find, id: string): ResourceRo
   // nobody owns a request for a yes: the server made it in the name of the Space's owner, and it is read by grants alone
   if (cur?.type === "task" && places.askingOf?.(id))
     return cur.parent_id === null && cur.owner_id === null ? null : { ...cur, parent_id: null, owner_id: null };
-  if (cur?.type === "task") home = taskHome(places, find, id);
+  if (cur?.type === "task") {
+    home = taskHome(places, find, id);
+    // one made before this rule lies under the Space: it closes at the next start or change. One taken out of its record stays where it was
+    const under = cur.parent_id === null ? null : find(cur.parent_id)?.type;
+    const shared = under === "agent" && places.openAgent(cur.parent_id!);
+    const alone = home === null && (under === null || under === "space" || under === "task" || shared) ? aloneHome(places, find, id) : null;
+    if (alone) return alone.parent === cur.parent_id && alone.owner === cur.owner_id && (alone.parent !== null || cur.own_people === true) ? null : { ...cur, parent_id: alone.parent, owner_id: alone.owner, ...(alone.parent === null ? { own_people: true } : {}) };
+  }
   // a run with no parent is in its owner's private place, and stays there
   else if (cur?.type === "run") home = cur.parent_id === null ? null : runHome(places, find, id);
   else if (cur?.type === "thread") {
@@ -291,6 +304,7 @@ export function taskPlacesOf(db: Pick<HostDb, "all">, openAgent: (agentId: strin
         : (db.all("SELECT requested_by AS by FROM memory_promotions WHERE id = ?", r.id)[0] as { by: string } | undefined);
       return { from: p === undefined ? [] : [p.by], person: null };
     },
+    madeOwn: (taskId) => madeOwnOf(db, taskId),
     madeFrom(taskId) {
       if (!has("tasks_meta")) return null;
       const r = db.all(`SELECT source_kind AS kind, source_id AS id FROM tasks_meta WHERE id = ? AND ${FROM_CHAT}`, taskId)[0] as
@@ -395,7 +409,8 @@ export function tasksAndChats(db: Pick<HostDb, "all">): string[] {
       ? []
       : (db.all(`SELECT id FROM ${table} WHERE ${where}`) as { id: string }[]).map((r) => r.id);
   return [
-    ...ids("tasks_core", "record_id IS NOT NULL"),
+    ...ids("tasks_core", "record_id IS NOT NULL OR created_by LIKE 'usr~_%' ESCAPE '~'"),
+    ...ids("tasks_meta", "json_extract(working_notes, '$.\"goal.id\"') IS NOT NULL"),
     ...ids("tasks_meta", `parent_task IS NOT NULL OR ${GIVEN_TO_AGENT} OR (${FROM_CHAT}) OR (${ASKS_ACCESS}) OR (${ASKS_YES})`),
     ...ids("runs_items", `${RUN_ABOUT} IN ('record', 'task', 'project', 'automation') OR parent_run IS NOT NULL`),
     ...(has("chat_thread") ? ids("runs_items", "thread_id IN (SELECT id FROM chat_thread)") : []),

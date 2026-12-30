@@ -20,6 +20,7 @@ export async function closedProject(d: Daemon): Promise<Place> {
   const run = String((await olivia("runs.start", { kind: "other", owner: "usr_olivia", name: `${WORD} run`, subject: { type: "record", id: recordId } })).runId);
   const automation = String((await olivia("automations.create", { name: `${WORD} letters`, folderId })).automation.id);
   const goal = await olivia("goals.create", { title: `${WORD} goal`, finish: { kind: "number", line: `${WORD} number`, target: 10, source: { kind: "records", type: "contact" } }, deadline: 1999999999000, leadAgentId: agentId, projectId });
+  const goalFolder = await one(d, "SELECT folder_id AS id FROM goals_goal WHERE folder_id IS NOT NULL");
   const post = await olivia("forum.post", { body: `${WORD} post`, place: "project", projectId });
   const fact = await olivia("memory.remember", { text: `${WORD} fact`, projectId });
   const thread = String((await olivia("threads.start", { kind: "chat", projectId, agentIds: [agentId], title: `${WORD} thread` })).thread.threadId);
@@ -33,7 +34,7 @@ export async function closedProject(d: Daemon): Promise<Place> {
     targets: {
       project: [["the project", projectId]],
       record: [["its record", recordId]],
-      folder: [["its folder", folderId], ["a folder in it", sub]],
+      folder: [["its folder", folderId], ["a folder in it", sub], ["the folder of its goal", goalFolder]],
       file: [["a file in it", file]],
       task: [["a task in it", task]],
       run: [["a run about it", run]],

@@ -11,7 +11,7 @@
 //                 automatic compaction (agent/src/drivers/api/messages.ts) puts the chat's "Keep this every time" at the head of its summary.
 // Claude Code with no session to compact yet, or one its CLI says is gone, falls back to Vyre's summary, and the line says so.
 // "Keep this every time" (engine_compact_keep) goes into every compaction of the chat: the person's, the API driver's automatic one (TurnInput.keep), and the CLIs' own automatic ones through the
-// compact instructions in the CLAUDE.md and AGENTS.md of the chat's work folder (session.ts writeMemoryGuide).
+// compact instructions in the engine's own instructions, which are sent with every request and so outlast it (session.ts cliSystem).
 import type { TurnEngine } from "../../agent/src/turn-engine/engine.ts";
 import type {
   AccountQuery,

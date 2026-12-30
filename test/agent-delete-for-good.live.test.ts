@@ -145,11 +145,11 @@ test("an agent deleted for good leaves its canaries nowhere but the shared chann
     assert.equal((await call(d, "agents.get", { agentId })).status, 404, "the id resolves to nothing");
     await d.stop();
 
-    // the task of an agent not everybody could use is its owner's alone now: it does not open to the Space because the agent is gone
+    // a task in no project is for the people on it: with the agent gone that is its maker, and it does not open to the Space
     const md = new DatabaseSync(path.join(dir, "modules.db"), { readOnly: true });
     const filed = md.prepare("SELECT parent_id, owner_id FROM access_resources WHERE id = ?").get(taskId) as { parent_id: string | null; owner_id: string };
     md.close();
-    assert.deepEqual([filed.parent_id, filed.owner_id], ["spc_core", "usr_olivia"], "everybody could use the agent, so its task stays in the Space");
+    assert.deepEqual([filed.parent_id, filed.owner_id], [null, "usr_olivia"], "everybody could use the agent; it is gone, so the task in no project is its maker's alone");
 
     // the log: no event payload names the agent any more, so a replay of any projection (access grants, chat, engine) cannot bring its grants or its name back (kernel isErased makes an erased payload a no-op)
     const ev = new DatabaseSync(path.join(dir, "events.db"), { readOnly: true });

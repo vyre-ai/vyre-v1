@@ -315,9 +315,10 @@ export const codex: CliAdapter = {
   id: "codex",
   bin: "codex",
   persistent: false,
+  // CHECKED with the real 0.180.0: `developer_instructions` is added to its own, and `resume` keeps the first ones
+  resumeKeepsSystem: true,
   // the default the pinned CLI names; the account's own list comes from the CLI itself (models.ts, `codex app-server` model/list)
   models: [{ id: "gpt-6.1-sol", label: "GPT-6.1-Sol" }],
-  systemFlag: false,
   env: () => ({}),
   command(o: CommandOptions) {
     if (o.lean === true) return codexLean(o);
@@ -339,6 +340,8 @@ export const codex: CliAdapter = {
       "sandbox_workspace_write.network_access=true",
       // the checks before and after each of its own calls (hooks-config.ts)
       ...(o.noTools !== true && o.mcpStdio ? codexHooks(o.mcpStdio) : []),
+      // added to Codex's own instructions when the session starts
+      ...(o.system !== null && o.system !== "" ? ["-c", `developer_instructions=${toml(o.system)}`] : []),
       ...(o.mode !== undefined ? ["-c", `approval_policy=${toml("never")}`] : []),
       ...(codexEffort(o.effort) !== null ? ["-c", `model_reasoning_effort=${toml(codexEffort(o.effort)!)}`] : []),
       // Codex's stdio server block takes command, args, env (plain values) and env_vars (names of variables passed on from Codex's environment). CHECKED against codex-cli 0.166 (a real run on a build box,

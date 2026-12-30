@@ -14,6 +14,7 @@ import type { CapabilityDef } from "../../../packages/contracts/src/types.ts";
 import { pointer } from "../routes/resource.ts";
 import { isHostOwnService } from "../../../lib/trust.ts";
 import { FOLDER_ASK, FRESH_STUCK, LEFT_ASK } from "../../../lib/agent-home.ts";
+import { aloneHome } from "./task-alone.ts";
 import { runHome, taskHome, taskMove, tasksToPlace } from "./task-home.ts";
 import type { TaskPlaces } from "./task-home.ts";
 import { isRecordFolder, markOf, moveRefused, staysPut } from "./closed-moves.ts";
@@ -324,7 +325,9 @@ export function createResourceRegistrar(deps: RegistrarDeps): ResourceRegistrar 
       const { places, grantsOn, resource, postingOf } = deps;
       const ended = postingOf && a.principal ? postingEnded(postingOf, a.events, { principal: a.principal, origin: a.origin }) : [];
       if (!places || !grantsOn || !resource || !a.principal) return ended;
-      return ended.concat(namedByCall({ namedOn: (id) => places.namedOn(id), askingOf: (id) => places.askingOf?.(id) ?? null, grantsOn, resource }, a.events, rows, a.principal, newId));
+      const find = (id: string): ResourceRow | undefined => rows.find((r) => r.id === id) ?? resource(id);
+      const alone = (id: string): boolean => aloneHome(places, find, id) !== null;
+      return ended.concat(namedByCall({ namedOn: (id) => places.namedOn(id), askingOf: (id) => places.askingOf?.(id) ?? null, alone, grantsOn, resource }, a.events, rows, a.principal, newId));
     },
     register(a) {
       const out: ResourceRow[] = [];
@@ -387,6 +390,7 @@ export function createResourceRegistrar(deps: RegistrarDeps): ResourceRegistrar 
               ...(cur.made_by !== undefined ? { made_by: cur.made_by } : {}),
               ...(cur.made_for !== undefined ? { made_for: cur.made_for } : {}),
               ...(cur.agent_home !== undefined ? { agent_home: cur.agent_home, agent_shut: cur.agent_shut === true } : {}),
+              ...(cur.own_people === true ? { own_people: true } : {}),
             });
           }
           // an update that names no known thread is not a move: it falls through, and registers the thread the way it always did
@@ -526,8 +530,13 @@ export function createResourceRegistrar(deps: RegistrarDeps): ResourceRegistrar 
         const asked = s.type === "task" ? (deps.places?.askedOf?.(id) ?? deps.places?.jobOf?.(id) ?? null) : null;
         // and a request for a yes is for those it is about
         const asksYes = s.type === "task" && (deps.places?.askingOf?.(id) ?? null) !== null;
+        // a task that is for its own people lies under nothing, or under the task above that is (task-home.ts)
+        const alone = s.type === "task" && deps.places && asked === null && !asksYes && itemFor === undefined ? aloneHome(deps.places, find, id) : null;
+        const aloneUnder = alone?.parent != null && (seen.has(alone.parent) || deps.exists(alone.parent)) ? alone.parent : null;
         const homeBorn = s.type === "folder" && deps.personal !== true && makesAgentHome(a);
-        const owner = asked !== null
+        const owner = alone
+          ? alone.owner
+          : asked !== null
           ? asked
           : asksYes
           ? null // the server makes it in the owner's name, which gives the owner no way in
@@ -543,10 +552,11 @@ export function createResourceRegistrar(deps: RegistrarDeps): ResourceRegistrar 
         out.push({
           id,
           type: s.type,
-          parent_id: s.type === "space" || privateRoot || homeBorn || asked !== null || asksYes ? null : (inside?.id ?? container),
+          parent_id: alone ? aloneUnder : s.type === "space" || privateRoot || homeBorn || asked !== null || asksYes ? null : (inside?.id ?? container),
           label: 0,
           owner_id: owner,
           holds: 0,
+          ...(alone && aloneUnder === null ? { own_people: true } : {}),
           // a calendar connected to an outside provider is flagged: the private-root rule of made-for-me does not reach it
           ...(s.type === "calendar" &&
           typeof pointer(ev.payload, "/provider") === "string" &&

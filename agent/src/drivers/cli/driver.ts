@@ -30,7 +30,8 @@ export interface CliDriverDeps {
   resume?(spec: SessionSpec): string | null;
   /** Keep the engine's session id for this thread and agent (null: forget it), so `resume` finds it after a restart or an eviction. */
   checkpoint?(spec: SessionSpec, sessionId: string | null): Promise<void> | void;
-  system?(spec: SessionSpec): string | null;
+  /** Vyre's own words for this agent's engine, asked before every turn. */
+  system?(spec: SessionSpec): Promise<string | null>;
   workFolder?(spec: SessionSpec): string | null;
   env?(spec: SessionSpec): Record<string, string>;
   /** Plugins installed on this agent, already written into the work folder (see modules/engine/plugin-native.ts). */
@@ -137,7 +138,8 @@ export function createCliDriver(adapter: CliAdapter, deps: CliDriverDeps): CliDr
           model: cliModel(spec.agent.model),
           // a lean call starts fresh, says only its own system prompt and saves nothing to resume
           resume: lean ? null : (deps.resume?.(spec) ?? null),
-          system: lean ? (spec.agent.role ?? null) : (deps.system?.(spec) ?? null),
+          system: lean ? (spec.agent.role ?? null) : null,
+          ...(!lean && deps.system ? { systemFor: () => deps.system!(spec) } : {}),
           ...(lean ? { lean: true } : {}),
           workFolder: deps.workFolder?.(spec) ?? null,
           ...(spec.folder !== undefined && !lean && !noTools ? { at: spec.folder } : {}),

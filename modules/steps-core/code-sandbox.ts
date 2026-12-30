@@ -9,6 +9,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { startNetWall, bwrapWallCommand, validHostPattern } from "../../sandbox/src/index.ts";
+import { makeLinkFolder } from "../../sandbox/src/link-folder.ts";
 import type { NetWall, NetWallOptions, Roots, SandboxSpec } from "../../sandbox/src/index.ts";
 import dns from "node:dns/promises";
 import { refusesAddress } from "../../lib/address-guard.ts";
@@ -170,6 +171,7 @@ export function wallCommand(
   const cpu = h.cpuSeconds ?? LIMITS.cpuSeconds;
   const scratch = path.join(h.dataDir, "code-scratch");
   fs.mkdirSync(scratch, { recursive: true });
+  makeLinkFolder(scratch); // the sandbox shows it read only and does not start without it
   const roots: Roots = { work: [codeRoot], scratch: [scratch] };
   const spec: SandboxSpec = {
     id: `vyre-code-${path

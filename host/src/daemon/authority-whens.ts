@@ -133,8 +133,8 @@ export function authorityWhens(call: Call, held: (seed: Seed) => boolean, upFrom
     return takesOffAnothers(rec(rec(await call("tasks.get", { taskId: i.taskId })).task), seed);
   };
 
-  // Handing work to a teammate (the Assigned slot) is the engine's hand-over; setting who reviews or approves is authority.
-  out["tasks.sets_approver"] = (input, seed) => held(seed) && rec(input).slot !== "assigned";
+  // Handing work to a teammate (the Assigned slot) is the engine's hand-over, unless it lets somebody new read a private task (gateway/task-opens.ts). Setting who reviews or approves is authority.
+  out["tasks.sets_approver"] = (input, seed) => held(seed) && (rec(input).slot !== "assigned" || opens?.(input) === true);
 
   // Putting a task into a project, or under another task, is ordinary work until it opens a private task to somebody (gateway/task-opens.ts). With nothing to look it up in, it holds.
   out["tasks.files_private"] = (input, seed) =>

@@ -262,8 +262,8 @@ test("Apple's git under Seatbelt needs the developer folders open for reading: t
   );
 });
 
-test("two CLI agents working for one person in one chat get a folder each: neither reads the other's memory guide; the chat's shared folder is common to both", async () => {
-  const { prepareWorkFolder } = await import("../session.ts");
+test("two CLI agents working for one person in one chat get a folder each: neither is given the other's memory guide; the chat's shared folder is common to both", async () => {
+  const { cliSystem, prepareWorkFolder } = await import("../session.ts");
   const maps: Record<string, string> = {
     agt_a: "A: the Rivera file is closed",
     agt_b: "B: the Patel lease renews in May",
@@ -273,20 +273,22 @@ test("two CLI agents working for one person in one chat get a folder each: neith
     if (cap === "agents.get") return { agent: { name: agentId === "agt_a" ? "Ada" : "Bo" } };
     if (cap === "memory.map.get") return { map: { body: maps[agentId] } };
     if (cap === "threads.get") return { thread: { kind: "chat" } };
+    if (cap === "engine.crew.workspace") return { workspace: null };
     throw new Error(`unexpected ${cap}`);
   };
-  await prepareWorkFolder(call as never, data, { agent: { id: "agt_a" }, asker: "usr_dana", threadId: "thr_two" });
-  await prepareWorkFolder(call as never, data, { agent: { id: "agt_b" }, asker: "usr_dana", threadId: "thr_two" });
+  const specOf = (id: string) => ({ agent: { id }, asker: "usr_dana", threadId: "thr_two" });
+  await prepareWorkFolder(call as never, data, specOf("agt_a"));
+  await prepareWorkFolder(call as never, data, specOf("agt_b"));
   const a = workFolder(data, "usr_dana", "thr_two", "agt_a");
   const b = workFolder(data, "usr_dana", "thr_two", "agt_b");
   assert.notEqual(a, b, "each agent has its own folder");
-  assert.match(fs.readFileSync(path.join(a, "CLAUDE.md"), "utf8"), /Rivera/);
-  assert.doesNotMatch(
-    fs.readFileSync(path.join(a, "CLAUDE.md"), "utf8"),
-    /Patel/,
-    "the agent that opened second did not overwrite the first one's guide",
-  );
-  assert.match(fs.readFileSync(path.join(b, "AGENTS.md"), "utf8"), /Patel/);
+  fs.mkdirSync(a, { recursive: true });
+  fs.mkdirSync(b, { recursive: true });
+  fs.mkdirSync(path.join(data, "work", "usr_dana", "thr_two", "shared"), { recursive: true });
+  const ofA = await cliSystem(call as never, specOf("agt_a"));
+  assert.match(ofA, /Rivera/);
+  assert.doesNotMatch(ofA, /Patel/, "each agent is given its own guide");
+  assert.match(await cliSystem(call as never, specOf("agt_b")), /Patel/);
   // the sandbox of one mounts its own folder and the chat's shared folder, never the other agent's
   const argv = sandboxWrap(bw)(["claude", "-p"], { env, cwd: a });
   const binds = argv.flatMap((x, i) => (x === "--bind" ? [argv[i + 1]] : []));

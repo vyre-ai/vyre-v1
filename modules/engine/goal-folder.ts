@@ -106,6 +106,7 @@ interface Manifest {
   folders: Record<string, string>;
   /** deletes the Gate is holding: file id to task id */ held?: Record<string, string>;
   /** what was already on disk before the first copy, with its hash: never saved unless it changes */ local?: Record<string, string>;
+  /** new files not saved for holding a changed guide, with their hash: told once, not on every reply */ refused?: Record<string, string>;
 }
 
 const sha = (b: Uint8Array): string => sha256b64(b);
@@ -271,6 +272,7 @@ export async function syncDown(p: GoalFolderPorts, t: GoalTurn): Promise<string[
   const rootReal = fs.realpathSync(root);
   const old = readManifest(t.work, place);
   const next: Manifest = { v: 1, goalId: t.goalId, folderId, files: {}, folders: {} };
+  if (old?.refused) next.refused = old.refused;
   if (old?.local) next.local = old.local;
   else if (!old && place.dir === "") {
     next.local = {};
@@ -549,13 +551,19 @@ export async function syncUp(p: GoalFolderPorts, t: GoalTurn): Promise<SyncResul
     let h = sha(data);
     const e = m.files[r];
     if (e && e.sha === h) continue; // not touched
+    // what is never saved is not looked into either: a downloaded package that happens to hold the guide's words says nothing
+    if (!e && (place.noUp?.(r) || m.refused?.[r] === h)) continue;
     // Vyre's memory guide holds what the agent remembers: it is never saved, under any name. Only what was written around it is, and the file on disk then holds just that.
     const guide = outsideGuide(data.toString("utf8"));
     if (guide.kind === "changed") {
-      const line = `${r} was not saved: the part of it that Vyre wrote, with the agent's memory, had been changed.`;
+      const line = `${r} was not saved: the part of it that Vyre wrote, with the agent's memory, had been changed.${e ? " The folder's own version is back." : ""}`;
       notes.push(line);
       copies.push(line); // this one the person is told in the chat too
-      if (e) e.sha = h;
+      if (e) {
+        // the folder's own file is fetched again before the next reply, so the agent does not go on reading the version that was refused
+        fs.rmSync(abs, { force: true });
+        delete m.files[r];
+      } else (m.refused ??= {})[r] = h;
       continue;
     }
     if (guide.kind === "rest") {

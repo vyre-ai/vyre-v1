@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { recallFor } from "../recall.ts";
-import { prepareWorkFolder, roleBlocks } from "../session.ts";
+import { cliSystem, roleBlocks } from "../session.ts";
 import { syncNativeSkills } from "../skills-native.ts";
 import type { SessionSpec, TurnInput } from "../../../agent/src/turn-engine/types.ts";
 
@@ -47,12 +47,12 @@ test("the memory map in the instructions is read into the chat", async () => {
   assert.deepEqual(r.all("memory.map.get"), []);
 });
 
-test("the guide and the skills in the work folder are read into the chat", async () => {
+test("a terminal agent's memory map, and the skills in its work folder, are read into the chat", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "into-chat-"));
   try {
     const guide = reads(),
       skills = reads();
-    await prepareWorkFolder(guide.call, dir, spec).catch((e: NodeJS.ErrnoException) => assert.equal(e.code, "ENOENT"));
+    await cliSystem(guide.call, spec);
     assert.deepEqual(guide.all("memory.map.get"), []);
     await syncNativeSkills({ call: skills.call }, "claude_code", "agt_a", "usr_a", dir, "thr_1");
     assert.deepEqual(skills.all("skills.list"), []);

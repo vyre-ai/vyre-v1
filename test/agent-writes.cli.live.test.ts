@@ -133,8 +133,10 @@ test(
       assert.equal(await nameOf(), "Dana (ANN, BOB)");
 
       // ---- a task
+      // in a project everybody can open, so what Bob read in it does not make his page below wait for a yes
+      const project = (await c(d, "projects.create", { type: "project", title: "Open work" })).data;
       const task = (
-        await c(d, "tasks.create", { title: "Shared", summary: "o", assigned: { kind: "person", id: "usr_olivia" } })
+        await c(d, "tasks.create", { title: "Shared", summary: "o", recordId: project.recordId, assigned: { kind: "person", id: "usr_olivia" } })
       ).data.task;
       await share("task", task.id);
       const summaryOf = async () => (await c(d, "tasks.get", { taskId: task.id })).data.task.summary;

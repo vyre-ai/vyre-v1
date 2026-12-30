@@ -28,6 +28,7 @@ import { chatOf } from "./chat-of.ts";
 import { activeCodeBuiltins } from "../../../lib/builtin-connectors.ts";
 import { channelMoveOut, threadHome, threadMoveInto, underChannelOf } from "../gateway/resources.ts";
 import { postingGrants } from "../gateway/automation-posts.ts";
+import { aloneHome } from "../gateway/task-alone.ts";
 import { agentsBefore, taskMove, taskPlacesOf, tasksAndChats } from "../gateway/task-home.ts";
 import { opensPrivate } from "../gateway/task-opens.ts";
 import { withPages } from "../gateway/words-land.ts";
@@ -2719,7 +2720,8 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           const row = taskMove(taskPlaces, (x) => access.snap.resource(x), id);
           // a request for a yes is read by grants alone, so what is missing of them is made at every start, also when it is closed already
           const asks = taskPlaces.askingOf?.(id) ? access.snap.resource(id) : undefined;
-          if (!row && !asks) continue;
+          const alone = aloneHome(taskPlaces, (x) => access.snap.resource(x), id) !== null;
+          if (!row && !asks && !alone) continue;
           if (row) {
             const moved = await appendRepair({
               id: `evt_res_taskhome_${id.slice(-12)}_${(row.parent_id ?? row.owner_id ?? "").slice(-12)}_${now()}`,
@@ -2736,11 +2738,12 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
             accessPending.push(toAccessEvent(moved.event));
           }
           // whoever is on a task that comes under its agent now could see it until this start, and still can
-          const task = row ?? asks!;
-          if (task.type !== "task" || (task.parent_id === null && !asks)) continue;
+          const task = row ?? asks ?? access.snap.resource(id);
+          if (!task || task.type !== "task" || (task.parent_id === null && !asks && !alone)) continue;
           const world = {
             namedOn: (x: string) => taskPlaces.namedOn(x),
             askingOf: (x: string) => taskPlaces.askingOf?.(x) ?? null,
+            alone: (x: string) => aloneHome(taskPlaces, (y) => access.snap.resource(y), x) !== null,
             grantsOn: (x: string) => liveGrants(access.snap, x),
             resource: (x: string) => access.snap.resource(x),
           };
@@ -4339,7 +4342,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           return projectAbove.projectsOver([{ kind, id }]).some((over) => !maySee({ type: "project", id: over }, who));
         },
         archived: createArchivedGuard({ over: projectAbove, sees: maySee }),
-        goals: createGoalGuard({ over: projectAbove, may: (person, level, id) => authorize(access.snap, { principal: person, action: { perm: null, level }, resource: { type: "project", id }, now: now() }).effect === "allow" }),
+        goals: createGoalGuard({ over: projectAbove, may: (person, level, id) => authorize(access.snap, { principal: person, action: { perm: null, level }, resource: { type: "project", id }, now: now() }).effect === "allow", sees: (person, id) => authorize(access.snap, { principal: person, action: { perm: null, level: "view" }, resource: { type: "folder", id }, now: now() }).effect === "allow" }),
         taskWordsShut: async (shared, seed) => {
           const { type, to } = shared ?? { type: "task", to: null };
           const taskIds = shared === null ? [] : tasksIn(shared);

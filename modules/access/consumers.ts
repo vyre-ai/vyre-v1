@@ -547,6 +547,9 @@ export function applyEvent(store: AccessStore, e: LogEvent, at: number, grantAt:
         delete row["agentHome"];
         delete row["agentShut"];
       }
+      // a task for its own people: kept by a registration that says nothing, gone when it is put under something
+      if (str(p["parent_id"]) !== undefined && str(p["parent_id"]) !== null) delete row["ownPeople"];
+      else if (p["own_people"] === true) row["ownPeople"] = true;
       // who made it for its owner: set at the first registration, kept by every later one (a move or a label change re-registers without it)
       if (typeof p["made_by"] === "string" && row["madeBy"] === undefined) {
         row["madeBy"] = p["made_by"];

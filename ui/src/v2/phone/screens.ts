@@ -152,6 +152,8 @@ export interface Ui {
   chrome?: string;
   /** an agent of the open chat still named by its description, and the name one press gives it */
   shorter?: (ShortName & { thread: string }) | null;
+  /** the quiet line under the box of the chat now drawn (follows.ts) */
+  follows?: string;
   /** cards in the open chat that were put away, so the box does not answer them */
   away?: ReadonlySet<string>;
   /** The chat that was last asked whether it may be renamed. */
@@ -195,7 +197,7 @@ export function bodyOf(v: string, D: Data, u: Ui, clock: () => number = () => 0)
   if (v === 'ask') return D.asks ? viewAsk(withStarts(D.asks, D.starts)!, u.ask, clock) : '';
   if (v === 'lock') return D.lock ? viewLock(D.lock, u.lockOpen) : '';
   if (v === 'threads') return D.threads ? viewThreads(D.threads, u.doneOpen, askLine, D.people, u.draft) : '';
-  if (v === 'thread') return D.thread ? viewThread(D.thread, u.open, u.draft, D.people, u.renamable === D.thread.project.id + ':' + D.thread.thread.id, u.shorter?.thread === D.thread.thread.id ? u.shorter : null, u.away, u.chrome) + viewChatMenu(u.menu, D.thread.project.id + ':' + D.thread.thread.id, { people: D.people, messages: D.thread.messages }) : '';
+  if (v === 'thread') return D.thread ? viewThread(D.thread, u.open, u.draft, D.people, u.renamable === D.thread.project.id + ':' + D.thread.thread.id, u.shorter?.thread === D.thread.thread.id ? u.shorter : null, u.away, u.chrome, u.follows) + viewChatMenu(u.menu, D.thread.project.id + ':' + D.thread.thread.id, { people: D.people, messages: D.thread.messages }) : '';
   return home;
 }
 

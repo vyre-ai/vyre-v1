@@ -27,7 +27,8 @@ const engine = (async () => {
           if (id === "c1") answers.set(body, r);
         }
       }
-      yield { type: "text", text: "Fine." };
+      // "and tell us": the model repeats what it read, as its answer in the chat
+      yield { type: "text", text: body.includes("and tell us") ? JSON.stringify(answers.get(body)?.content ?? null) : "Fine." };
       yield { type: "done" };
     },
     sendToolResult(id: string, r: Result) { waiting.get(id)?.(r); },

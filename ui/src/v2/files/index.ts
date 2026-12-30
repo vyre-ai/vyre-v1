@@ -13,6 +13,7 @@ import { drives, headRow, noneChanged, row, sorted, tile, views } from "./view.t
 import { createAdding } from "./adding.ts";
 import { createActing } from "./acting.ts";
 import { keys } from "./keys.ts";
+import { createGuideRepair } from "./guide-repair.ts";
 import { createNote } from "./note.ts";
 import { chatsIn, createFolderChats } from "./folder-chats.ts";
 import { folderBody } from "./folder-body.ts";
@@ -99,9 +100,10 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
       if (!folder) return `${bar(crumb, 0, " cr-path")}${shape("rows", 5)}`;
       const talks = !!chatsIn(path, find || failed);
       const files = folder.nodes.length ? listing(folder.nodes, false) : `<p class="ds7 em7">${isDatabase(step.id) ? "This database has no tables." : "Nothing here yet. Drop files in, or ask an agent to make something."}</p>`;
-      if (!talks) return bar(crumb, folder.nodes.length, " cr-path") + files;
+      const top = bar(crumb, folder.nodes.length, " cr-path") + repair.html(step.id);
+      if (!talks) return top + files;
       // until the chats are read, a place holder: files that move away under the pointer are worse than a short wait
-      return `${bar(crumb, folder.nodes.length, " cr-path")}<div data-slot="chats"></div>${folderBody({ nodes: folder.nodes, look: look(), talked: chats.has(step.id), all: allFiles === step.id, files: chats.known(step.id) ? files : shape("rows", 3) })}<div data-slot="foot" class="fcfoot"></div>`;
+      return `${top}<div data-slot="chats"></div>${folderBody({ nodes: folder.nodes, look: look(), talked: chats.has(step.id), all: allFiles === step.id, files: chats.known(step.id) ? files : shape("rows", 3) })}<div data-slot="foot" class="fcfoot"></div>`;
     }
     if (!front) return `${bar("<h1>Just changed</h1>", 0)}${shape("tiles")}<h2>Folders</h2>${shape("tiles")}`;
     const l = look();
@@ -127,6 +129,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
     acting.before();
     el.innerHTML = `<div class="col fx">${body()}</div>`; // standard-ok: every value in body() goes through esc()
     const step = path[path.length - 1];
+    if (step && folder && !find && !step.id.includes("|")) repair.look(step.id, folder.nodes);
     grid.seat(el, ctx, !find && step?.id.includes("|") ? step.id : "", step?.name ?? "");
     chats.seat(el.querySelector("[data-slot=chats]"), el.querySelector("[data-slot=foot]"), chatsIn(path, find || failed), path);
     el.scrollTop = top;
@@ -283,6 +286,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
 
   const chats = createFolderChats({ ctx: () => ctx, name: () => path[path.length - 1]?.name || "this folder", changed: draw, add: () => void adding.choose(), find: (words) => ((find = words), void load()) });
   const note = createNote({ ctx: () => ctx, draw, refresh });
+  const repair = createGuideRepair({ ctx: () => ctx, draw, done: (t) => note.say(t), refresh });
   const adding = createAdding({ el, signal: ac.signal, ctx: () => ctx, target, draw, refresh, note });
   const acting = createActing({
     el,
@@ -316,6 +320,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface & { say(t: str
       else if (d["a"] === "add") adding.choose();
       else if (d["a"] === "undo") note.undo();
       else if (d["a"] === "more") void further();
+      else if (d["a"]?.startsWith("repair-")) repair.press(d["a"]);
       else if (d["a"] === "grid" || d["a"] === "rows") {
         allFiles = path[path.length - 1]?.id ?? "";
         asRows.set(here(), d["a"] === "rows");

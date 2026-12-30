@@ -87,6 +87,8 @@ export interface Actions {
   'phone.skills': { in: { agentId: string }; out: SlashAction[] };
   'phone.agentRow': { in: { id: string }; out: unknown };
   'phone.role': { in: Record<string, never>; out: string };
+  /** the notes files the chat follows, outermost folder first (../room/folder-notes.ts) */
+  'phone.folder_notes': { in: { thread: string }; out: unknown };
   'phone.rename': { in: { id: string; name: string }; out: { ok: true } };
   'phone.answering': { in: { thread: string; agent: string }; out: string };
   'phone.say': { in: { text: string; thread?: string }; out: { ok: true } };

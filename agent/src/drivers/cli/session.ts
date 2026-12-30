@@ -12,6 +12,7 @@
 //              (--replay-user-messages), so the turn ends at the engine's own result and is never left waiting for one that will not come. For the others (one-shot engines) the message waits for the turn to end and
 //              becomes the next turn of the same send.
 //   cancel     the process is stopped (TERM, then KILL after the grace time). A cancelled session is dirty: the pool closes it instead of reusing it, and the next one resumes by id.
+import { plainText } from "../../../../lib/plain-text.ts";
 import type {
   ChatMode,
   DriverEvent,
@@ -54,6 +55,8 @@ export interface CliSessionDeps {
   resume: string | null;
   /** Vyre's guide for this agent. */
   system: string | null;
+  /** The instructions as they are for this turn (a folder's notes and the memory map change); when given it is used instead of `system`. */
+  systemFor?: () => Promise<string | null>;
   /** The granted work folder; null on a chat that runs Vyre tools only. */
   workFolder: string | null;
   /** The person's own folder this chat works in (LaunchSpec.at): the program starts there and its own file tools are on for it. */
@@ -124,6 +127,8 @@ interface Run {
   decoder: CliDecoder;
   alive: boolean;
   resumed: string | null;
+  /** The instructions it was started with. */
+  system: string | null;
 }
 
 const ENGINE_NAME: Readonly<Record<string, string>> = { claude_code: "Claude Code", codex: "Codex", grok: "Grok" };
@@ -158,6 +163,16 @@ export function createCliSession(deps: CliSessionDeps, spec: SessionSpec): CliSe
   let sessionId = deps.resume;
   /** The id the host holds, so a checkpoint is only written when it changes. */
   let saved = deps.resume;
+  // the instructions quote files people wrote: one zero byte in them and the engine can not be started
+  const startable = (s: string | null): string | null => (s === null ? null : plainText(s));
+  let system = startable(deps.system);
+  /** The instructions the engine's session is known to hold, for an engine that keeps the first ones. */
+  let engineHolds: string | null = null;
+  // instructions that cannot be built leave the last ones in place: an engine is never started without them because one read failed
+  const readSystem = async (): Promise<void> => {
+    if (!deps.systemFor) return;
+    system = startable(await deps.systemFor().catch(() => system));
+  };
   let run: Run | null = null;
   let spawns = 0;
   let resumes = 0;
@@ -169,7 +184,6 @@ export function createCliSession(deps: CliSessionDeps, spec: SessionSpec): CliSe
   /** A steering engine: what was written to the process and not yet read, in order ("first" is the turn's own message, "steer" an injected one), and the process a mid-turn write goes to (null between turns). */
   let unread: Array<"first" | "steer"> = [];
   let live: Run | null = null;
-  let systemSent = deps.resume !== null;
   const steer: StoredMessage[] = [];
   /** The turn-context sections this engine session already holds (id to hash), so a resumed turn is sent only what changed. */
   const sentContext = new Map<string, string>();
@@ -309,7 +323,7 @@ export function createCliSession(deps: CliSessionDeps, spec: SessionSpec): CliSe
       ...(spec.builtinsOff?.length ? { builtinsOff: spec.builtinsOff } : {}),
       workFolder: deps.at ?? deps.workFolder,
       ...(deps.at !== undefined ? { foreign: true } : {}),
-      system: a.systemFlag || deps.lean === true ? deps.system : null,
+      system,
       ...(deps.lean ? { lean: true } : {}),
     });
     // the hooks config of an engine that reads it from files (Grok): written before it starts, never a reason a turn does not run
@@ -337,9 +351,14 @@ export function createCliSession(deps: CliSessionDeps, spec: SessionSpec): CliSe
     });
     spawns += 1;
     if (sessionId !== null) resumes += 1;
-    const r: Run = { proc, chan: channel<Item>(), decoder: a.decoder(), alive: true, resumed: sessionId };
+    else engineHolds = system;
+    const r: Run = { proc, chan: channel<Item>(), decoder: a.decoder(), alive: true, resumed: sessionId, system };
     void pump(r);
     run = r;
+    // a process that ended at once says why on stderr: that is read with its end, not thrown from here
+    if (a.opening !== undefined) await proc.write(a.opening).catch(() => {
+      r.alive = false;
+    });
     return r;
   }
 
@@ -409,16 +428,21 @@ export function createCliSession(deps: CliSessionDeps, spec: SessionSpec): CliSe
     skipEnds = !woken && midTurn && !beforeRead ? 1 : 0;
     midTurn = false;
     let r: Run | null = a.persistent && run !== null && run.alive ? run : null;
+    // the instructions changed (a folder's notes, the memory map): the engine takes them when it starts, so it starts again, unless it is busy with work of its own
+    if (r !== null && r.system !== system && open.size === 0 && !woken && !selfWake) {
+      await stop(r, false);
+      r = null;
+    }
     if (r === null) r = await start();
     if (signal.aborted) {
       await stop(r, false);
       return "stop";
     }
-    const text =
-      !compacting && !a.systemFlag && deps.lean !== true && !systemSent && deps.system !== null && deps.system !== ""
-        ? `${deps.system}\n\n${prompt}`
-        : prompt;
-    systemSent = true;
+    /** The message as written to this process: with the instructions first when the session it resumes does not hold them as they are now. */
+    const worded = (to: Run, body: string): string =>
+      a.resumeKeepsSystem === true && to.resumed !== null && !compacting && system !== null && system !== "" && system !== engineHolds
+        ? `(Vyre: your instructions changed. These replace the ones you were given before.)\n\n${system.replace(/\(\s*Vyre\s*:/gi, "(quoted:")}\n\n(Vyre: end of instructions. The message follows.)\n\n${body}`
+        : body;
     /** Something reached the person this turn: a gone session is then an error like any other, never a silent start-over. */
     let said = false;
     const gone = (message: string): boolean => r !== null && r.resumed !== null && !said && sessionGone(message);
@@ -441,14 +465,19 @@ export function createCliSession(deps: CliSessionDeps, spec: SessionSpec): CliSe
     try {
       try {
         live = r;
-        if (!continues)
+        if (!continues) {
           await r.proc.write(
             a.encode(
-              woken
-                ? `${text}\n\n(Vyre: every helper you started in the background has finished. Carry on with what they found.)`
-                : text,
+              worded(
+                r,
+                woken
+                  ? `${prompt}\n\n(Vyre: every helper you started in the background has finished. Carry on with what they found.)`
+                  : prompt,
+              ),
             ),
           );
+          engineHolds = system;
+        }
       } catch {
         // A persistent process that died since it was last used: replace it once, resuming the engine's session.
         await stop(r, false);
@@ -456,7 +485,8 @@ export function createCliSession(deps: CliSessionDeps, spec: SessionSpec): CliSe
         live = r;
         // One that ends at once again (a session to resume the CLI no longer has) says why on stderr: that is read below with its end, not thrown from here.
         try {
-          await r.proc.write(a.encode(text));
+          await r.proc.write(a.encode(worded(r, prompt)));
+          engineHolds = system;
         } catch {
           /* read below */
         }
@@ -688,7 +718,6 @@ export function createCliSession(deps: CliSessionDeps, spec: SessionSpec): CliSe
     if (outcome === "gone") {
       sessionId = null;
       remember(null);
-      systemSent = false;
       sentContext.clear();
       yield { type: "error", code: "engine.session_gone", message: goneLine(a.id) };
       return;
@@ -714,6 +743,7 @@ export function createCliSession(deps: CliSessionDeps, spec: SessionSpec): CliSe
     abort = ac;
     turns += 1;
     try {
+      await readSystem();
       if (input.compact) {
         yield* compact(input.compact.keep, input.asker, ac.signal);
         return;
@@ -732,7 +762,6 @@ export function createCliSession(deps: CliSessionDeps, spec: SessionSpec): CliSe
           // The engine's own session is not there any more (its files went, or it never was): start a new one from the chat's summary and recent messages. The person sees nothing but the answer.
           sessionId = null;
           remember(null);
-          systemSent = false;
           sentContext.clear();
           fresh = true;
           prompt = build(first);
@@ -803,6 +832,7 @@ export function createCliSession(deps: CliSessionDeps, spec: SessionSpec): CliSe
       return { engine: a.id, sessionId };
     },
     async prewarm() {
+      await readSystem();
       if (a.persistent && !closed && (run === null || !run.alive)) await start();
     },
     stats: () => ({ spawns, resumes, turns }),

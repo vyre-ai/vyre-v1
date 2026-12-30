@@ -12,17 +12,25 @@ const ownCard = "tsk_abcdefghjkmnp3";
 const subTask = "tsk_abcdefghjkmnp4";
 const goalFolder = "fld_abcdefghjkmnp5";
 const goalsFolder = "fld_abcdefghjkmnp6";
+// a Goals folder Vyre wrote down, an older one with another name, a file and a binned folder in the written-down one: none of them holds a goal here
+const written = "fld_abcdefghjkmnp7";
+const older = "fld_abcdefghjkmnp8";
+const fileInIt = "fil_abcdefghjkmnp9";
+const binned = "fld_abcdefghjkmnq2";
 let helpers: string[] = [];
 let members: string[] = [];
-let owner = "usr_bea";
 const rows = (_table: string, sql: string, arg: string): Record<string, unknown>[] => {
+  if (sql.includes("FROM goals_root")) return arg === written ? [{ v: "prj_x" }] : [];
+  if (sql.includes("JOIN projects_project")) return arg === older ? [{ v: "prj_x" }] : [];
+  if (sql.includes("FROM files_file")) return arg === fileInIt ? [{ v: written }] : [];
+  if (sql.startsWith("SELECT parent_id AS v FROM files_folder")) return arg === binned ? [{ v: written }] : [];
   if (sql.startsWith("WITH RECURSIVE down")) return arg === goalsFolder ? [{ id: goal }] : [];
+  if (sql.includes("FROM access_requests")) return arg === "arq_onfolder" ? [{ v: goalFolder }] : [];
+  if (sql.includes("FROM access_grants")) return arg === "gnt_onfolder" ? [{ v: goalFolder }] : [];
+  if (sql.includes("FROM files_folder WHERE parent_id")) return arg === goalsFolder ? [{ id: goal }] : [];
   if (sql.includes("WHERE folder_id")) return arg === goalFolder ? [{ id: goal }] : [];
   if (sql.includes("FROM tasks_meta")) return arg === subTask ? [{ v: planTask }] : [];
   if (sql.includes("role AS v")) return arg === planTask ? [{ v: "plan" }] : arg === ownCard ? [{ v: "budget" }] : [];
-  if (sql.startsWith("SELECT owner")) return arg === goal ? [{ v: owner }] : [];
-  if (sql.startsWith("SELECT resource_id")) return arg === "req_1" ? [{ v: goalFolder }] : [];
-  if (sql.startsWith("SELECT resourceId")) return arg === "grt_1" ? [{ v: goalFolder }] : [];
   if (sql.startsWith("SELECT helpers")) return arg === goal ? [{ v: JSON.stringify(helpers.map((id) => ({ kind: "person", id }))) }] : [];
   if (sql.includes("FROM projects_member")) return members.includes(arg) ? [{ v: "prj_x" }] : [];
   if (sql.includes("FROM goals_goal")) return arg === goal ? [{ v: "prj_x" }] : [];
@@ -30,7 +38,7 @@ const rows = (_table: string, sql: string, arg: string): Record<string, unknown>
   if (sql.includes("FROM goals_task")) return arg === planTask || arg === ownCard ? [{ v: goal }] : [];
   return [];
 };
-const guard = (levels: readonly string[]) => createGoalGuard({ over: { rows, above: () => [], projectsOver: () => [] }, may: (_person, level) => levels.includes(level) });
+const guard = (levels: readonly string[], sees = true) => createGoalGuard({ over: { rows, above: () => [], projectsOver: () => [] }, may: (_person, level) => levels.includes(level), sees: () => sees });
 const person = { principal: { id: "usr_bea", kind: "person" } } as unknown as CtxSeed;
 const forThem = { principal: { id: "agt_juno", kind: "agent" }, actingFor: "usr_bea", thread: `thr_${"f".repeat(32)}` } as unknown as CtxSeed;
 const itsOwn = { ...forThem, thread: goalChat } as CtxSeed;
@@ -65,7 +73,24 @@ test("the folder the goal folders sit in can not be renamed, moved or removed by
     assert.equal(guard(["view"]).check({ cap, input: { folderId: goalsFolder }, seed: person }), "read_only", cap);
     assert.equal(guard(["view", "manage"]).check({ cap, input: { folderId: goalsFolder }, seed: person }), null, cap);
   }
-  assert.equal(guard(["view"]).check({ cap: "files.create", input: { folderId: goalsFolder }, seed: person }), null);
+});
+test("a project's Goals folder stays the project's when no goal lies in it: renamed, older, a file in it, and a folder coming back into it", () => {
+  const shut: Array<[string, unknown]> = [["files.folder.rename", { folderId: written }], ["files.folder.rename", { folderId: older }], ["files.delete", { fileId: fileInIt }], ["files.folder.restore", { folderId: binned }]];
+  for (const [cap, input] of shut) {
+    const what = `${cap} ${JSON.stringify(input)}`;
+    for (const seed of [person, forThem]) assert.equal(guard(["view"]).check({ cap, input, seed }), "read_only", what);
+    assert.equal(guard([]).check({ cap, input, seed: person }), "hidden", what);
+    assert.equal(guard(["view", "manage"]).check({ cap, input, seed: person }), null, what);
+  }
+});
+test("sharing, giving away and putting something new in are changes: the goal's folder, the folder above it and the goal's chat", () => {
+  const shut: Array<[string, unknown]> = [["files.create", { folderId: goalsFolder }], ["files.folder.create", { parentId: goalsFolder }], ["files.folder.settings", { folderId: goalsFolder }]];
+  for (const resource of [{ type: "folder", id: goalFolder }, { type: "folder", id: goalsFolder }, { type: "thread", id: goalChat }]) for (const cap of ["access.share", "access.unshare", "access.audience_set", "access.make_owner"]) shut.push([cap, { resource }]);
+  shut.push(["access.unshare", { grantId: "gnt_onfolder" }], ["access.grants.update", { grantId: "gnt_onfolder", level: "view" }], ["access.unshare", { source: `goal:${goal}` }], ["access.requests.approve", { requestId: "arq_onfolder" }]);
+  for (const seed of [person, forThem]) for (const [cap, input] of shut) assert.equal(guard(["view"]).check({ cap, input, seed }), "read_only", `${cap} ${JSON.stringify(input)}`);
+  for (const [cap, input] of shut) assert.equal(guard(["view", "manage"]).check({ cap, input, seed: person }), null, cap);
+  // asking for access changes nothing
+  assert.equal(guard(["view"]).check({ cap: "access.request", input: { resource: { type: "folder", id: goalFolder } }, seed: person }), null);
 });
 test("a call that names more things than can be looked through is refused", () => {
   const ids = Array.from({ length: 2001 }, (_, i) => `thr_${i.toString(16).padStart(32, "0")}`);
@@ -102,25 +127,14 @@ test("taken off the project, or no longer a helper, the goal's chat is closed to
   [helpers, members] = [[], ["usr_bea"]];
   assert.equal(post(), "read_only");
 });
-test("the goal's own agent, asked by a helper in the goal's chat, does for them what they may do themselves and no more; for the owner it goes on", () => {
+
+test("a helper's post may carry a file that lies in the goal's folder; somebody else who only sees the project may not", () => {
   [helpers, members] = [["usr_bea"], ["usr_bea"]];
-  const view = guard(["view"]);
-  const more: Array<[string, unknown]> = [
-    ...calls.filter(([c]) => c !== "chat.post"),
-    ["threads.members.add", { threadId: goalChat, personId: "usr_mia" }],
-    ["access.share", { resource: { type: "folder", id: goalFolder }, subject: { kind: "person", id: "usr_bea" }, level: "edit" }],
-    ["access.requests.approve", { requestId: "req_1" }],
-    ["access.revoke", { grantId: "grt_1" }],
-    ["access.revoke_source", { source: `goal:${goal}` }],
-  ];
-  try {
-    owner = "usr_olivia";
-    for (const [cap, input] of more) for (const seed of [itsOwn, person]) assert.equal(view.check({ cap, input, seed }), "read_only", cap);
-    assert.equal(view.check({ cap: "chat.post", input: { threadId: goalChat, body: "x" }, seed: itsOwn }), null);
-    assert.equal(view.check({ cap: "access.request", input: { resource: { type: "folder", id: goalFolder } }, seed: person }), null);
-    assert.equal(guard([]).shut(goal, itsOwn), true);
-    for (const [cap, input] of more) assert.equal(view.check({ cap, input, seed: { ...itsOwn, actingFor: "usr_olivia" } as CtxSeed }), null, cap);
-  } finally {
-    owner = "usr_bea";
-  }
+  const call = { cap: "chat.post", input: { threadId: goalChat, body: "x", fileId: fileInIt }, seed: person };
+  assert.equal(guard(["view"]).check(call), null);
+  helpers = [];
+  assert.equal(guard(["view"]).check(call), "read_only");
+});
+test("a folder the person can not see is left to its handler, which answers as for one that is not there", () => {
+  for (const cap of ["access.share", "access.unshare", "access.folder_narrow"]) assert.equal(guard([], false).check({ cap, input: { folderId: goalsFolder }, seed: person }), null, cap);
 });

@@ -1,4 +1,5 @@
-// A chat in a folder, three messages on a running server, the guide changing before the third: the folder gets no guide and a person's own CLAUDE.md stays.
+// Chats in folders on a running server. The folder gets no guide and a person's own CLAUDE.md stays. The engine's instructions hold Vyre's memory guide and then the
+// CLAUDE.md / AGENTS.md of the chat's folder and the folders above it that the person asking may open, and a changed note reaches the next message.
 import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
 import assert from "node:assert/strict";
@@ -22,6 +23,10 @@ type Answer = {
   thread: { threadId: string };
   roots: { key: string; folderId?: string }[];
   files: { name: string; fileId: string; version: number }[];
+  file: { fileId: string };
+  link: string;
+  token: string;
+  personId: string;
   messages: { author?: { kind?: string }; body?: string }[];
 };
 
@@ -46,6 +51,12 @@ function seededDir(): string {
 const ON = process.env["VYRE_HEAVY_DOCKER"] === "1";
 const skip: string | false = ON ? false : "needs VYRE_HEAVY_DOCKER=1 (the CLI runs in the real sandbox)";
 const FAKE_CLI = fileURLToPath(new URL("./fixtures/fake-cli-driver/fake-cli.mjs", import.meta.url));
+const KEYS = {
+  personKeyByPassword: "cGVyc29uLWJ5LXBhc3N3b3Jk",
+  publicKey: "cHVibGljLWtleQ==",
+  privateKeyWrapped: "cHJpdmF0ZS13cmFwcGVk",
+  spaceKeys: [{ epoch: 1, wrapped: "c3BhY2Uta2V5LTE=" }],
+};
 const KEY = "sk-ant-oat01-TESTsecretVALUE0123456789abcdefXYZ"; // secret-scan: fake
 
 async function boot(dir: string): Promise<Daemon> {
@@ -71,10 +82,10 @@ async function boot(dir: string): Promise<Daemon> {
   });
 }
 
-async function call(d: Daemon, cap: string, input: unknown): Promise<{ status: number; data: Answer }> {
+async function call(d: Daemon, cap: string, input: unknown, token: string = d.token): Promise<{ status: number; data: Answer }> {
   const r = await fetch(`${d.url}/v1/${cap.replaceAll(".", "/")}`, {
     method: "POST",
-    headers: { "content-type": "application/json", authorization: `Bearer ${d.token}` },
+    headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
     body: JSON.stringify(input),
   });
   const body = (await r.json()) as { data?: unknown; error?: unknown };
@@ -160,6 +171,138 @@ test("chat in a folder, three messages, the guide changing before the third", { 
         assert.ok(!JSON.stringify(read).includes("Written by Vyre"));
       }
     }
+  } finally {
+    await d.stop();
+  }
+});
+
+/** A server with the owner's Claude account open to the Space and one agent everybody may use. */
+async function readied(d: Daemon) {
+  const unlock = await fetch(`${d.url}/local/vault/key/unlock`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${d.token}` },
+    body: JSON.stringify({ key: Buffer.from(globalThis.crypto.getRandomValues(new Uint8Array(32))).toString("base64") }),
+  });
+  assert.equal(unlock.status, 204);
+  const ok = async (cap: string, input: Record<string, unknown>, token?: string): Promise<Answer> => {
+    const r = await call(d, cap, input, token);
+    assert.equal(r.status, 200, `${cap}: ${JSON.stringify(r.data)}`);
+    return r.data;
+  };
+  const vault = await ok("vault.folders.create", { idempotencyKey: "n-folder", name: "Accounts", scope: "mine" });
+  const flow = await ok("providers.subscription_start", { idempotencyKey: "n-flow", providerKey: "claude-code" });
+  await ok("vault.item.put", { idempotencyKey: "n-item", folderId: vault.folder.id, name: "Olivia_Claude", kind: "ai_subscription", fields: [{ key: "setup_token", value: KEY, secret: true }] });
+  const provider = await ok("providers.subscription_complete", { flowId: flow.flowId });
+  await ok("providers.set_space_use", { idempotencyKey: "n-use", providerId: provider.provider.id, allow: true });
+  const dex = (await ok("agents.create", { name: "Dex", role: "You help.", idempotencyKey: "n-dex" })).agent.agentId;
+  await ok("engine.pool.status", {});
+  await d.hooks?.pump?.();
+  let n = 0;
+  /** A chat in a folder, and a way to say something in it and read what the agent answers. */
+  const chat = async (folderId: string, first: string, token?: string) => {
+    const threadId = (await ok("threads.start", { kind: "chat", agentIds: [dex], folderId, first, idempotencyKey: `n-start-${++n}` }, token)).thread.threadId;
+    let seen = 0;
+    const answer = async (): Promise<string> => {
+      const said = await waitFor(
+        async () => {
+          await d.hooks?.pump?.();
+          const all = (await ok("chat.messages.list", { threadId }, token)).messages.filter((m) => m.author?.kind === "agent" && (m.body ?? "") !== "").map((m) => m.body!);
+          return all.length > seen ? all : null;
+        },
+        60_000,
+        () => hostLog(d),
+      );
+      seen = said.length;
+      return said[said.length - 1]!;
+    };
+    const post = async (body: string): Promise<string> => {
+      await ok("chat.post", { threadId, body, mentions: [{ kind: "agent", id: dex }], idempotencyKey: `n-post-${++n}` }, token);
+      return answer();
+    };
+    return { first: await answer(), post };
+  };
+  return { ok, chat };
+}
+
+/** Home/Clients/Rivera of the owner: CLAUDE.md in Clients, AGENTS.md in Rivera, each with a word of its own. */
+async function clients(ok: Awaited<ReturnType<typeof readied>>["ok"]) {
+  const home = (await ok("files.tree", {})).roots.find((r) => r.key === "personal")!.folderId!;
+  const outer = (await ok("files.folder.create", { parentId: home, name: "Clients", idempotencyKey: "n-clients" })).folder.folderId;
+  const inner = (await ok("files.folder.create", { parentId: outer, name: "Rivera", idempotencyKey: "n-rivera" })).folder.folderId;
+  const note = (await ok("files.create", { folderId: outer, name: "CLAUDE.md", content: { text: "Client rule: PELICAN.\n" }, idempotencyKey: "n-outer" })).file.fileId;
+  await ok("files.create", { folderId: inner, name: "AGENTS.md", content: { text: "Rivera rule: MARMOT.\n" }, idempotencyKey: "n-inner" });
+  const names = async (folderId: string): Promise<string[]> => (await ok("files.list", { folder: folderId })).files.map((f) => f.name).sort();
+  return { outer, inner, note, names };
+}
+
+test("the owner's chat two folders down gets both notes and the memory guide, and a changed note on the next message", { skip, timeout: 240_000 }, async (t) => {
+  const dir = seededDir();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const d = await boot(dir);
+  try {
+    const { ok, chat } = await readied(d);
+    const f = await clients(ok);
+    const ask = "syscheck PELICAN MARMOT HERON memory_search";
+    const c = await chat(f.inner, ask);
+    console.log("owner first reply:", c.first);
+    assert.match(c.first, /PELICAN=yes MARMOT=yes HERON=no memory_search=yes resumed=none /);
+    await ok("files.write", { fileId: f.note, content: { text: "Client rule: HERON.\n" }, idempotencyKey: "n-change" });
+    const next = await c.post(ask);
+    console.log("owner reply after the Clients note changed:", next);
+    assert.match(next, /PELICAN=no MARMOT=yes HERON=yes memory_search=yes /);
+    const session = /session=(\S+)/.exec(c.first)![1];
+    assert.ok(next.includes(`resumed=${session} session=${session}`), `the engine was restarted with --resume: ${next}`);
+    assert.deepEqual(await f.names(f.outer), ["CLAUDE.md"]);
+    assert.deepEqual(await f.names(f.inner), ["AGENTS.md"]);
+  } finally {
+    await d.stop();
+  }
+});
+
+test("a colleague who may open Rivera and not Clients gets the Rivera note only", { skip, timeout: 240_000 }, async (t) => {
+  const dir = seededDir();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const d = await boot(dir);
+  try {
+    const { ok, chat } = await readied(d);
+    const f = await clients(ok);
+    const device = { deviceName: "Mac", deviceClass: "desktop" };
+    const invite = await ok("members.invites.create", { role: "rol_member", idempotencyKey: "n-invite" });
+    const code = decodeURIComponent(new URL(invite.link).pathname.split("/").pop() ?? "");
+    const ruby = await ok("members.accept", { code, username: "ruby", password: "correct horse battery staple 9", ...device, keys: KEYS });
+    await ok("access.share", { resource: { type: "folder", id: f.inner }, subject: { kind: "person", id: ruby.personId }, level: "view", idempotencyKey: "n-share" });
+    await d.hooks?.pump?.();
+    // the ground of the test: Rivera is open to her, Clients and its note are not
+    await ok("files.folder.get", { folderId: f.inner }, ruby.token);
+    for (const [cap, input] of [["files.folder.get", { folderId: f.outer }], ["files.list", { folder: f.outer }], ["files.read", { fileId: f.note }]] as const) {
+      const r = await call(d, cap, input, ruby.token);
+      console.log("colleague", cap, "on Clients:", r.status, JSON.stringify(r.data).slice(0, 120));
+      assert.notEqual(r.status, 200, `${cap} on Clients`);
+    }
+    // the owner's subscription pays for nobody else, so she signs in one of her own
+    const opened = await fetch(`${d.url}/local/vault/key/unlock`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${ruby.token}` },
+      body: JSON.stringify({ key: Buffer.from(globalThis.crypto.getRandomValues(new Uint8Array(32))).toString("base64") }),
+    });
+    assert.equal(opened.status, 204, `her Vault: ${opened.status} ${await opened.text()}`);
+    const hers = await ok("vault.folders.create", { idempotencyKey: "n-r-folder", name: "Ruby accounts", scope: "mine" }, ruby.token);
+    const flow = await ok("providers.subscription_start", { idempotencyKey: "n-r-flow", providerKey: "claude-code" }, ruby.token);
+    await ok("vault.item.put", { idempotencyKey: "n-r-item", folderId: hers.folder.id, name: "Ruby_Claude", kind: "ai_subscription", fields: [{ key: "setup_token", value: KEY, secret: true }] }, ruby.token);
+    await ok("providers.subscription_complete", { flowId: flow.flowId }, ruby.token);
+    const ask = "syscheck PELICAN MARMOT memory_search";
+    const c = await chat(f.inner, ask, ruby.token);
+    console.log("colleague first reply:", c.first);
+    assert.match(c.first, /PELICAN=no MARMOT=yes memory_search=yes /);
+    const next = await c.post(ask);
+    console.log("colleague second reply:", next);
+    assert.match(next, /PELICAN=no MARMOT=yes memory_search=yes /);
+    // the owner, on the same server and the same folder, does get the outer note
+    const own = await chat(f.inner, ask);
+    console.log("owner in the same folder:", own.first);
+    assert.match(own.first, /PELICAN=yes MARMOT=yes /);
+    assert.deepEqual(await f.names(f.outer), ["CLAUDE.md"]);
+    assert.deepEqual(await f.names(f.inner), ["AGENTS.md"]);
   } finally {
     await d.stop();
   }

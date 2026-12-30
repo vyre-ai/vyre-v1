@@ -92,3 +92,48 @@ export function carryBinned(tx: Tx, type: string, field: string, now: number, re
     tx.run(`UPDATE rt_${type} SET data = json_remove(json_set(data, ?, data -> ?), ?) WHERE ${rows}`, `$.${field}`, `$.${old.name}`, `$.${old.name}`, ...which);
   }
 }
+
+/**
+ * The changes whose own words name a field that was deleted since (or then), for who may not change the record type. Read from the newest back:
+ * a delete takes the name with it through every rename, up to where that field began; a field brought back from Trash is not deleted.
+ */
+export function namingDeleted(tx: Tx): Set<string> {
+  const rows = tx.all<{ change_id: string; ops: string }>("SELECT change_id, ops FROM sc_changes ORDER BY at DESC, rowid DESC").map((r) => ({ id: r.change_id, ops: JSON.parse(r.ops) as Op[] }));
+  // the two ends of a link go together
+  const far = new Map<string, string>();
+  const pair = (type?: string, field?: string, def?: Op["def"]): void => {
+    if (!type || !field || !def?.to || !def.inverse) return;
+    far.set(`${type}.${field}`, `${def.to}.${def.inverse}`);
+    far.set(`${def.to}.${def.inverse}`, `${type}.${field}`);
+  };
+  for (const r of rows) for (const o of r.ops) if (o.op === "relation.add") pair(o.type, o.field, o.def);
+  const gone = new Set<string>();
+  const back = new Set<string>();
+  const out = new Set<string>();
+  // record types deleted whole: their fields went with them
+  const lost = new Set<string>();
+  const drop = (key: string): void => {
+    // the delete before a restore does not count
+    if (!back.delete(key)) gone.add(key);
+  };
+  for (const r of rows)
+    for (const o of [...r.ops].reverse()) {
+      const at = `${o.type}.${o.field}`;
+      if (o.op === "field.restore") back.add(at);
+      if (o.op === "field.drop" || o.op === "relation.drop") {
+        drop(at);
+        const other = far.get(at);
+        if (other) drop(other);
+      }
+      if (o.op === "field.rename" && gone.delete(`${o.type}.${o.newKey}`)) gone.add(at);
+      const other = o.op === "relation.add" ? far.get(at) : undefined;
+      if (o.op === "type.drop" && o.type) lost.add(o.type);
+      if (gone.has(at) || (other !== undefined && gone.has(other)) || (o.field !== undefined && o.type !== undefined && lost.has(o.type))) out.add(r.id);
+      // where the field began: what is older under this name was another field
+      if (o.op === "field.add" || o.op === "relation.add") {
+        gone.delete(at);
+        if (other) gone.delete(other);
+      }
+    }
+  return out;
+}

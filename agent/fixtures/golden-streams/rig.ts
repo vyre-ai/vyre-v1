@@ -41,7 +41,8 @@ export function fakeLauncher(spy: Spy, base: { PATH?: string } = {}): Launcher {
       return {
         ...p,
         write: (data: string) => {
-          spy.writes.push(data);
+          // the writes that are messages: the line a new process is opened with is not one
+          if (!data.startsWith('{"type":"control_request"')) spy.writes.push(data);
           return p.write(data);
         },
       };

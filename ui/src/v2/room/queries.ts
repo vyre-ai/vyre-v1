@@ -1,4 +1,5 @@
 // Every piece of data the room reads and every action it takes. Text in these shapes comes from outside: the view sets it as text only.
+import type { FollowedFile } from "./folder-notes.ts";
 import type { FilesOpen } from "../files-open.ts";
 import type { CapMap } from "../../../../generated/types.ts";
 import type { SlashAction } from "../at-list.ts";
@@ -254,6 +255,8 @@ export interface Queries {
   "room.old_full": { in: { conversationId: string }; out: { messages: OldArchiveMessage[] } };
   /** the one page of this chat, to paste elsewhere */
   "room.brief": { in: { thread: string }; out: string };
+  /** the notes files the chat follows, outermost folder first (folder-notes.ts) */
+  "room.folder_notes": { in: { thread: string }; out: FollowedFile[] };
   "room.full": { in: { thread: string; agent: string }; out: { pct: number } | null };
   /** who answers this person here, as the AI menu needs it: "" when nobody who is here does */
   "room.answering": { in: { thread: string; agent: string }; out: string };

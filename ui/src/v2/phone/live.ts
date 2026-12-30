@@ -1,5 +1,6 @@
 // The live map of the phone. The phone is a layout over the same data as the desktop, so each name takes the desktop's map for the same data (its capability and its input) and only
 // reshapes the answer. Running is the run surface's own map. A name with no map answers nothing on a live Space and is listed in GAPS.md; nothing here invents data.
+import { folderNotesMap } from '../room/folder-notes.ts';
 import { SHUT_VIEW } from '../provider/shut.ts';
 import { nameAbove } from '../fresh.ts';
 import { homeSayMap } from '../home-say.ts';
@@ -410,6 +411,7 @@ export const maps: LiveMaps = {
     'phone.skills': skillsMap,
     'phone.answering': answering,
     'phone.agentRow': { cap: 'agents.get', input: (i) => ({ agentId: (i as { id: string }).id }), out: (a) => (a as { agent: unknown }).agent },
+    'phone.folder_notes': folderNotesMap,
     'phone.role': { cap: 'spaces.switcher', input: () => ({}), out: (a) => (a as { role: string }).role },
   },
   act: {

@@ -1,7 +1,7 @@
 // Who may not change a project can not change its goals (lead, 30 Dec 2026). The door asks this once for every call that would change something: does it name a goal of a project, its chat or a task of its plan?
 // It looks at every id the call names, so no single handler can forget it. A person, and an agent for that person, need "manage" on the project; who may not even open the project is told it is not there.
 // A helper of the goal who is on its project may post and add files in the goal's chat, nothing else.
-// The goal's own agent at work in the goal's own chat for the goal's owner (its timed check-ins) is not held to the project. A helper can speak to it there too: then it may do what the helper may, and no more.
+// The goal's own agents at work in the goal's own chats (its timed check-ins) are not held to anybody: nobody else can speak to them there.
 import type { CtxSeed } from "../invoke.ts";
 import { isHostService } from "../../../lib/trust.ts";
 import { type ProjectAbove, type Ref, refOf } from "./project-above.ts";
@@ -13,14 +13,25 @@ const OWN_MARKS_IN = ["state.", "notifications.", "sync."];
 const DOING: ReadonlySet<string> = new Set(["start", "submit", "complete", "approve", "send_back", "reject"]);
 /** Renaming, moving or removing one of these takes every folder below with it, goal folders too (the "Goals" folder they sit in). */
 const TAKES_ALONG: ReadonlySet<string> = new Set(["files.folder.rename", "files.folder.move", "files.folder.delete", "files.folder.purge", "folders.rename", "folders.move", "folders.delete"]);
+/** Who gets into a folder, or how it is looked after, is decided by these: they count for every goal folder below, however deep. Every "access." call does too. */
+const GIVES: ReadonlySet<string> = new Set([...TAKES_ALONG, "files.share", "files.folder.settings", "files.agent_access.set"]);
+/** Bringing something back from the Trash puts it into the folder it was in, which the call does not name. */
+const BRINGS_BACK: Readonly<Record<string, readonly [sql: string, table: string]>> = {
+  "files.restore": ["SELECT folder_id AS v FROM files_file WHERE id = ?", "files_file"],
+  "files.folder.restore": ["SELECT parent_id AS v FROM files_folder WHERE id = ?", "files_folder"],
+};
 /** More things than this named in one call are not looked through: the call is refused, never let by. */
 const MANY = 2000;
+/** A proposed change, a comment or a mark: a call names it by its own id only, and it belongs to the folder or file it hangs on. */
+const HANGING = ["changeset", "file_comment", "mark", "redact_request"];
 /** The kinds of thing that can be part of a goal. */
-const PARTS: ReadonlySet<string> = new Set(["goal", "task", "thread", "message", "plan", "turn", "folder", "file"]);
+const PARTS: ReadonlySet<string> = new Set(["goal", "task", "thread", "message", "plan", "turn", "folder", "file", ...HANGING]);
 
 export interface GoalGuardDeps {
   over: ProjectAbove;
   may(person: string, level: "view" | "manage", projectId: string): boolean;
+  /** may this person see the folder? Of one they can not see, the handler says what it says of one that is not there */
+  sees(person: string, folderId: string): boolean;
 }
 export interface GoalGuard {
   /** null when the call may go on */
@@ -41,11 +52,17 @@ export function createGoalGuard(d: GoalGuardDeps): GoalGuard {
   };
   const projectOf = (goalId: string): string | undefined => one("goals_goal", "SELECT project_id AS v FROM goals_goal WHERE id = ?", goalId);
   const goalOfChat = (threadId: string): string | undefined => one("goals_thread", "SELECT goal_id AS v FROM goals_thread WHERE thread_id = ?", threadId);
+  /** What a thing hangs on. A proposed change is filed under the topmost folder that waits for a yes, so also where its files were proposed and where they are now. */
+  const hangsOn = (r: Ref): Ref[] => [
+    ...above(r),
+    ...(r.kind !== "changeset" ? [] : rows("files_changeset_file", "SELECT folder_id AS v FROM files_changeset_file WHERE changeset_id = ?1 UNION SELECT f.folder_id FROM files_changeset_file c JOIN files_file f ON f.id = c.file_id WHERE c.changeset_id = ?1", r.id)
+      .flatMap((row) => refOf(row["v"]) ?? [])),
+  ];
   /** The goal a named thing is part of: the goal itself, one of its chats, a task of its plan or one under such a task, its folder, or what hangs on one of those. */
   const goalsOf = (r: Ref, seen: Set<string>): string[] => {
     if (!PARTS.has(r.kind) || seen.has(r.id) || seen.size > MANY) return [];
     seen.add(r.id);
-    const up = (kind?: string): string[] => above(r).filter((x) => kind === undefined || x.kind === kind).flatMap((x) => goalsOf(x, seen));
+    const up = (kind?: string): string[] => hangsOn(r).filter((x) => kind === undefined || x.kind === kind).flatMap((x) => goalsOf(x, seen));
     if (r.kind === "goal") return [r.id];
     if (r.kind === "task") {
       const g = one("goals_task", "SELECT goal_id AS v FROM goals_task WHERE task_id = ?", r.id);
@@ -62,16 +79,33 @@ export function createGoalGuard(d: GoalGuardDeps): GoalGuard {
     // a message, a plan or a thread under one of those
     return up();
   };
+  /** the goals whose folders sit directly in this one (the "Goals" folder): what is put in it, or shared from it, is shared with every goal folder there */
+  const goalsIn = (folderId: string): string[] => rows("goals_goal", "SELECT id FROM goals_goal WHERE folder_id IN (SELECT id FROM files_folder WHERE parent_id = ?)", folderId).map((row) => String(row["id"]));
   const goalsBelow = (folderId: unknown): string[] =>
     typeof folderId !== "string" ? [] : rows("goals_goal", "WITH RECURSIVE down(id) AS (SELECT ? UNION SELECT f.id FROM files_folder f JOIN down ON f.parent_id = down.id) SELECT id FROM goals_goal WHERE folder_id IN (SELECT id FROM down)", folderId).map((row) => String(row["id"]));
+  const UP = "WITH RECURSIVE up(id, parent_id, name) AS (SELECT id, parent_id, name FROM files_folder WHERE id = ? UNION SELECT f.id, f.parent_id, f.name FROM files_folder f JOIN up ON f.id = up.parent_id)";
+  /** The projects whose "Goals" folder this is, or is inside. Vyre writes each one down when it makes it, so another name or an empty folder inside changes nothing. An older one is known by the goal folders that sit in it, directly under the project's folder. */
+  const goalsFolderProjects = (folderId: string): string[] =>
+    [
+      ...rows("goals_root", `${UP} SELECT project_id AS v FROM goals_root WHERE folder_id IN (SELECT id FROM up)`, folderId),
+      ...rows("projects_project", `${UP} SELECT p.projectId AS v FROM up JOIN projects_project p ON p.folderId = up.parent_id WHERE up.id IN (SELECT parent_id FROM files_folder WHERE id IN (SELECT folder_id FROM goals_goal))`, folderId),
+    ].map((row) => String(row["v"]));
+  /** is this a "Goals" folder, or somewhere inside one? */
+  const inGoals = (folderId: string): boolean =>
+    goalsFolderProjects(folderId).length > 0 ||
+    rows("files_folder", "WITH RECURSIVE up(id, parent_id, name) AS (SELECT id, parent_id, name FROM files_folder WHERE id = ? UNION SELECT f.id, f.parent_id, f.name FROM files_folder f JOIN up ON f.id = up.parent_id) SELECT 1 AS v FROM up WHERE name = 'Goals' LIMIT 1", folderId).length > 0;
+  /** The thing itself, or for what hangs on something, that too. */
+  const reach = (r: Ref): Ref[] => (HANGING.includes(r.kind) ? [r, ...hangsOn(r).flatMap(reach)] : [r]);
+  /** The projects whose Goals folder one of these is in, or is a file in. The goal's own agent is at home in its own folder. */
+  const goalsFoldersAt = (refs: readonly Ref[], own: string | undefined): string[] =>
+    refs.flatMap((r) => (r.kind === "folder" ? [r.id] : r.kind === "file" ? (one("files_file", "SELECT folder_id AS v FROM files_file WHERE id = ?", r.id) ?? []) : []))
+      .filter((id) => own === undefined || !goalsOf({ kind: "folder", id }, new Set()).includes(own))
+      .flatMap(goalsFolderProjects);
   /** A step of the plan (or a task under one), not a card the goal put up itself. */
   const isStep = (taskId: unknown): boolean => typeof taskId === "string" && (one("goals_task", "SELECT role AS v FROM goals_task WHERE task_id = ?", taskId) ?? "plan") === "plan";
 
-  /** the goal of the chat its own agent is at work in, while it works there for the goal's owner */
-  const ownGoal = (seed: CtxSeed): string | undefined => {
-    const goalId = seed.principal.kind === "agent" && seed.thread !== undefined ? goalOfChat(seed.thread) : undefined;
-    return goalId !== undefined && one("goals_goal", "SELECT owner AS v FROM goals_goal WHERE id = ?", goalId) === seed.actingFor ? goalId : undefined;
-  };
+  /** the goal of the chat its own agent is at work in */
+  const ownGoal = (seed: CtxSeed): string | undefined => (seed.principal.kind === "agent" && seed.thread !== undefined ? goalOfChat(seed.thread) : undefined);
 
   /** What a post in a chat may carry and still be only a post. */
   const POSTED: ReadonlySet<string> = new Set(["thread", "message", "file"]);
@@ -104,12 +138,9 @@ export function createGoalGuard(d: GoalGuardDeps): GoalGuard {
       const person = seed.actingFor ?? seed.principal.id;
       const r = refOf(id);
       if (isHostService(seed.principal) || !person.startsWith("usr_") || r === null) return false;
-      const goals = goalsOf(r, new Set());
       const own = ownGoal(seed);
-      return goals.some((goalId) => {
-        const project = projectOf(goalId);
-        return project !== undefined && goalId !== own && !d.may(person, "view", project);
-      });
+      const projects = [...goalsOf(r, new Set()).filter((g) => g !== own).map(projectOf), ...goalsFoldersAt(reach(r), own)];
+      return projects.some((project) => project !== undefined && !d.may(person, "view", project));
     },
     check({ cap, input, seed, reads }) {
       if (isHostService(seed.principal) || cap.startsWith("host.hook.") || OWN_MARKS.has(cap) || OWN_MARKS_IN.some((s) => cap.startsWith(s))) return null;
@@ -128,6 +159,8 @@ export function createGoalGuard(d: GoalGuardDeps): GoalGuard {
       // a read is turned away only for what it names itself; what it lists is filtered where the list is made (shut)
       if (reads) Object.values(input !== null && typeof input === "object" ? input : {}).forEach((v) => typeof v === "string" && walk(v));
       else walk(input);
+      // a folder the asker can not see is answered by its handler, as one that is not there is: a no from here would tell that it is. Not for what is in the Trash.
+      if (!BRINGS_BACK[cap] && !cap.endsWith(".purge")) for (const r of [...refs.values()]) if (r.kind === "folder" && !d.sees(person, r.id)) refs.delete(r.id);
       // somebody's access can be named by the grant, by the goal that gave it, or by the request that asked for it
       const by = (input ?? {}) as { grantId?: unknown; source?: unknown; requestId?: unknown };
       if (cap === "access.requests.approve" && typeof by.requestId === "string") walk(one("access_requests", "SELECT resource_id AS v FROM access_requests WHERE id = ?", by.requestId));
@@ -138,14 +171,26 @@ export function createGoalGuard(d: GoalGuardDeps): GoalGuard {
       const found = [...refs.values()].flatMap((r) => goalsOf(r, seen));
       if (seen.size > MANY) return "read_only";
       const named = (input ?? {}) as { taskId?: unknown; action?: unknown; folderId?: unknown };
-      if (TAKES_ALONG.has(cap)) found.push(...goalsBelow(named.folderId));
-      const doing = cap === "tasks.act" && typeof named.action === "string" && DOING.has(named.action) && isStep(named.taskId);
+      // a Goals folder and everything in it belongs to its project, also where no goal lies
       const helped = helpedPost(cap, input, person, refs.values());
-      for (const goalId of found) {
-        const project = projectOf(goalId);
-        if (project === undefined || goalId === own) continue;
+      const reached = helped !== undefined ? [...refs.values()] : [...refs.values()].flatMap(reach);
+      const back = BRINGS_BACK[cap];
+      const into = reads || !back ? [] : [...refs.keys()].flatMap((id) => one(back[1], back[0], id) ?? []);
+      if (!reads) {
+        const folders = reached.filter((r) => r.kind === "folder").map((r) => r.id);
+        found.push(...into.flatMap((id) => goalsOf({ kind: "folder", id }, seen)));
+        const gives = GIVES.has(cap) || cap.startsWith("access.");
+        for (const id of [...folders, ...into]) found.push(...(gives || inGoals(id) ? goalsBelow(id) : goalsIn(id)));
+      }
+      // the files a helper names in its post are its to add
+      const at = [...(helped !== undefined ? reached.filter((r) => r.kind !== "file") : reached), ...into.map((id): Ref => ({ kind: "folder", id }))];
+      const around = new Set(goalsFoldersAt(at, own));
+      const doing = cap === "tasks.act" && typeof named.action === "string" && DOING.has(named.action) && isStep(named.taskId);
+      // each with whether it is the chat a helper is only posting into
+      for (const [project, posting] of [...found.filter((g) => g !== own).map((g) => [projectOf(g), g === helped] as const), ...[...around].map((p) => [p, false] as const)]) {
+        if (project === undefined) continue;
         if (!d.may(person, "view", project)) return "hidden";
-        if (!reads && !doing && goalId !== helped && !d.may(person, "manage", project)) return "read_only";
+        if (!reads && !doing && !posting && !d.may(person, "manage", project)) return "read_only";
       }
       return null;
     },

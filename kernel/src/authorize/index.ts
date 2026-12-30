@@ -7,7 +7,7 @@ import { mintId } from "../../../lib/ids.ts";
 import { evalExpr } from "./expr.ts";
 import type { AccessSnapshot, GrantRec, SubjectInfo } from "./snapshot.ts";
 import { makersOf } from "./makers.ts";
-import { lends } from "./lent.ts";
+import { lends, lendsTheirTask } from "./lent.ts";
 import { THROUGH_AGENT, THROUGH_ANYONE } from "../../../lib/through-agent.ts";
 import { FOR_AUTOMATION, ON_TASK } from "../../../lib/trust.ts";
 import { GUEST_TYPES, guestMay } from "./guest-caps.ts";
@@ -633,7 +633,8 @@ export function authorize(snap: AccessSnapshot, req: Req): Decision {
   const cleared = kind === "agent" && others !== null && label <= me.clearance && first === "no_grant";
   const sendsAs = cleared && (res.type === "mailbox" || res.type === "number") && res.id !== "" && req.action.level === "use";
   // the folder a person started this chat in (lent.ts): that person's access is the ceiling there in place of a grant of the agent's own
-  const inLent = cleared && lends(snap, me, req, res, chain);
+  // and a task that is for its own people, for whichever of them the agent works for
+  const inLent = cleared && (lends(snap, me, req, res, chain) || lendsTheirTask(snap, me, req, res, chain));
   if (typeof first === "string" && !sendsAs && !inLent) return denied(snap, first, name, steps);
   let scope: Scope = typeof first === "string" ? ownerScope(0) : first;
   // a key approved for this agent's request, for the person it acts for (or for anyone who asks it): that person's own access is not needed, up to Use

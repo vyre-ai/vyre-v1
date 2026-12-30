@@ -14,18 +14,22 @@ export interface Scene {
   asked: { id: string; token: string };
   /** may put it away besides the owner: the person who made it, where a person did */
   maker?: string;
+  /** a question in no project is for the people on it: the owner of the Space, who is not, is refused like anybody else */
+  ownerOutside?: true;
   /** may not */
   others: string[];
 }
 const PUT_AWAY = [["tasks.archive", "tasks.unarchive"], ["tasks.delete", "tasks.restore"]] as const;
 
 export async function pressed(s: Scene, taskId: string): Promise<void> {
-  const may = [s.owner, ...(s.maker === undefined ? [] : [s.maker])];
+  const may = [...(s.ownerOutside ? [] : [s.owner]), ...(s.maker === undefined ? [] : [s.maker])];
+  const others = [...s.others, ...(s.ownerOutside ? [s.owner] : [])];
+  assert.ok(may.length > 0, "somebody is left who may put it away");
   const refused = async (token: string, cap: string, input: object, when: string): Promise<void> =>
     assert.notEqual((await api(s.d, token, cap, { taskId, ...input })).status, 200, `${cap} ${JSON.stringify(input)} ${when}`);
-  for (const t of [...may, ...s.others]) for (const [cap] of PUT_AWAY) await refused(t, cap, {}, "while the person is here");
+  for (const t of [...may, ...others]) for (const [cap] of PUT_AWAY) await refused(t, cap, {}, "while the person is here");
   await ok(s.d, s.owner, "members.suspend", { personId: s.asked.id, reason: "away" });
-  for (const t of s.others) for (const [cap] of PUT_AWAY) await refused(t, cap, {}, "by somebody else");
+  for (const t of others) for (const [cap] of PUT_AWAY) await refused(t, cap, {}, "by somebody else");
   for (const t of may) {
     for (const to of ["done", "canceled"]) await refused(t, "tasks.transition", { to, note: "not needed" }, "while suspended");
     await refused(t, "tasks.assign", { slot: "assigned", to: { kind: "person", id: "usr_olivia" } }, "while suspended");
@@ -34,7 +38,7 @@ export async function pressed(s: Scene, taskId: string): Promise<void> {
       await ok(s.d, t, back, { taskId });
     }
   }
-  const now = (await ok(s.d, s.owner, "tasks.get", { taskId })).task as Item;
+  const now = (await ok(s.d, may[0]!, "tasks.get", { taskId })).task as Item;
   assert.deepEqual([now.assigned, ["done", "canceled"].includes(now.state)], [{ kind: "person", id: s.asked.id }, false], "still open and still theirs");
   await ok(s.d, s.owner, "members.reactivate", { personId: s.asked.id });
   for (const t of may) for (const [cap] of PUT_AWAY) await refused(t, cap, {}, "once the person is back");

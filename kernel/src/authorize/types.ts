@@ -138,6 +138,8 @@ export interface ResourceRow {
   agent_home?: string | undefined;
   /** Its folder is its person's and the agent's only, whoever holds a grant on the agent (an Assistant, a connected app, a chat nothing took in). */
   agent_shut?: boolean | undefined;
+  /** A task that is for its own people (host/src/gateway/task-alone.ts). Set only there: a request card also lies under nothing, and must not be taken for one. */
+  own_people?: boolean | undefined;
 }
 
 export type Policy =

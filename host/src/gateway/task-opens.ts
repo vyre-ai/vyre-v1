@@ -26,13 +26,33 @@ export const taskAbove = (input: unknown): string | undefined => {
   return text(p) ? p : undefined;
 };
 
+/**
+ * Would this hand-over (tasks.assign of who has it, or tasks.delegate) let somebody read a task that is for its own people (task-alone.ts) who can not read it now? A shared agent opens it to everybody who may use
+ * that agent. A group or role is asked about each time.
+ */
+function handsOver(d: OpensDeps, taskId: string, input: Record<string, unknown>): boolean {
+  const to = rec(input["to"]);
+  const id = to["id"];
+  if ((input["slot"] !== undefined && input["slot"] !== "assigned") || !text(id)) return false;
+  const task = d.find(taskId);
+  let top = task;
+  for (let n = 0; top?.parent_id && d.find(top.parent_id)?.type === "task" && n < 64; n++) top = d.find(top.parent_id);
+  if (task === undefined || top === undefined || top.parent_id !== null || top.own_people !== true) return false;
+  if (to["kind"] === "person") return !d.sees(id, task);
+  if (to["kind"] !== "agent") return true;
+  const agent = d.find(id);
+  if (agent === undefined) return true;
+  for (const person of d.people()) if (d.sees(person, agent) && !d.sees(person, task)) return true;
+  return false;
+}
+
 /** The tasks this call would open to somebody: the one it names, and those under it. */
 export function opensPrivate(d: OpensDeps, input: unknown): string[] {
   const taskId = rec(input)["taskId"];
   if (!text(taskId)) return [];
   const above = taskAbove(input);
   const records = recordsNamed(input);
-  if (records.length === 0 && above === undefined) return [];
+  if (records.length === 0 && above === undefined) return handsOver(d, taskId, rec(input)) ? [taskId] : [];
   const tasks = new Set([taskId]);
   for (const id of tasks) for (const child of d.places.childrenOf(id)) tasks.add(child);
   // a set of its own for each record named: two different ones are judged each, never one instead of the other

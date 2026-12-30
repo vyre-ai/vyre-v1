@@ -30,12 +30,13 @@ export const grok: CliAdapter = {
   id: "grok",
   bin: "grok",
   persistent: false,
+  // not checked against the real program: assumed to keep a resumed session's first instructions, so changed ones are said too
+  resumeKeepsSystem: true,
   // the default the pinned CLI names; the account's own list comes from the CLI itself (models.ts, `grok models`)
   models: [
     { id: "grok-4.6", label: "Grok 4.6" },
     { id: "grok-4.5", label: "Grok 4.5" },
   ],
-  systemFlag: false,
   env: () => ({ GROK_CLAUDE_MCPS_ENABLED: "0", GROK_CURSOR_MCPS_ENABLED: "0" }),
   command(o: CommandOptions) {
     return [
@@ -49,6 +50,8 @@ export const grok: CliAdapter = {
       ...(grokPermission(o) !== null ? ["--permission-mode", grokPermission(o)!] : []),
       ...(o.model !== null ? ["-m", o.model] : []),
       ...(grokEffort(o.effort) !== null ? ["--reasoning-effort", grokEffort(o.effort)!] : []),
+      // appended to Grok's own instructions for this run (--rules, Grok Build's project rules page)
+      ...(o.system !== null && o.system !== "" ? ["--rules", o.system] : []),
       ...(o.resume !== null ? ["--resume", o.resume] : []),
       ...(o.builtinsOff?.length ? ["--disallowed-tools", builtinNames("grok", o.builtinsOff).join(",")] : []),
       ...(o.builtinsOff?.includes("web_search") && o.builtinsOff.includes("web_fetch") ? ["--disable-web-search"] : []),

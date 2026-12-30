@@ -1479,6 +1479,7 @@ export function kernelResource(r: ResourceRec): ResourceRow {
     ...(r.row?.["outside"] === true ? { outside: true } : {}),
     ...(typeof r.row?.["agentHome"] === "string" ? { agent_home: r.row["agentHome"] } : {}),
     ...(r.row?.["agentShut"] === true ? { agent_shut: true } : {}),
+    ...(r.row?.["ownPeople"] === true ? { own_people: true } : {}),
   };
 }
 

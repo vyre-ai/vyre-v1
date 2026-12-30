@@ -20,6 +20,7 @@ import { isOwnChat, threadsNote } from "./threads-note.ts";
 import type { ChatCall } from "./into-chat.ts";
 import { answeredMessages } from "./answered-message.ts";
 import { instructionsPage, ownInstructions, projectInstructions } from "./project-page.ts";
+import { folderNotes } from "./folder-notes.ts";
 import { folderLine } from "./folder-line.ts";
 import { TASK_CLOSED, closedFor, goalClosed, placeOfGoal, wordless } from "./closed-here.ts";
 import type { ClosedHere } from "./closed-here.ts";
@@ -1046,6 +1047,9 @@ function turnBuilder(d: ContextDeps, cache: ReadCache, chat: string, lookUp: Cal
       where.push(joinedLine(who(asker), floor["fromAt"]));
     const inFolder = folderId ? await folderLine(read, folderId, asker, (s) => one(s, 80)) : undefined;
     if (inFolder) where.push(inFolder);
+    // the folder's own notes, the same words a terminal agent gets (folder-notes.ts)
+    const notes = folderId ? (await folderNotes(read, folderId, asker)).text : "";
+    if (notes !== "") where.push(notes);
     add("where", true, about, where.join("\n"));
     add(
       "yours",

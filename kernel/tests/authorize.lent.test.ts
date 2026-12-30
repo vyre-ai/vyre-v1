@@ -81,3 +81,16 @@ test("a helper an agent started is lent nothing", () => {
   s.putGrant({ id: "g_cy", subject_kind: "actor", subject_id: "agt_cy", resource_type: "folder", resource_id: "fld_work", level: "edit" });
   assert.equal(ask(s, file("fil_in"), "view", { principal: "agt_helper" }).effect, "deny");
 });
+
+test("a helper an agent started is not lent a private task, even where its maker may open it", () => {
+  const s = world();
+  s.makerOf = (id) => (id === "agt_helper" ? "agt_cy" : undefined);
+  s.putResource({ id: "tsk_own", type: "task", parent_id: null, label: 0, owner_id: "usr_ada", holds: 0, own_people: true } as never);
+  s.putResource({ id: "thr_own", type: "thread", parent_id: "tsk_own", label: 0, owner_id: "usr_ada", holds: 0 });
+  s.putGrant({ id: "g_cy", subject_kind: "actor", subject_id: "agt_cy", resource_type: "task", resource_id: "tsk_own", level: "edit" } as never);
+  for (const [type, id] of [["task", "tsk_own"], ["thread", "thr_own"]] as const) for (const level of ["view", "edit"] as const) {
+    const at = (principal: string) => authorize(s, { principal, actingFor: "usr_ada", action: { perm: null, level }, resource: { type, id }, now: 1 }).effect;
+    assert.equal(at("agt_cy"), "allow", "the maker " + type + " " + level);
+    assert.equal(at("agt_helper"), "deny", "the helper " + type + " " + level);
+  }
+});

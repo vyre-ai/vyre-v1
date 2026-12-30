@@ -6,6 +6,7 @@ import { chipOf, sizeWords } from "../file-chips.ts";
 import { aiButton, aiMenu } from "./ai-menu.ts";
 import { askCards } from "./ask-dock.ts";
 import { asideView } from "./aside.ts";
+import { folderNotesLine } from "./folder-notes.ts";
 import { compactingLine } from "./full.ts";
 import { invitedViews } from "./invited.ts";
 import { quoteLine } from "./msg-view.ts";
@@ -172,5 +173,6 @@ export function composerView(s: RoomState): VNode {
     asideView(s),
     s.shorter ? h("div", { cls: "rm-shorter" }, h("button", { cls: "ql", act: "shorter", data: { id: s.shorter.id, name: s.shorter.to }, attrs: { type: "button" } }, "Rename to " + s.shorter.to)) : null,
     box(s),
+    folderNotesLine(s),
   );
 }

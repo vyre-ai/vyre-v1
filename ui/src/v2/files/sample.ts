@@ -1,7 +1,11 @@
 // The sample set for Files: the harness and the tests. Never used on a live Space.
 import { sample as share } from "../share/sample.ts";
+import { memoryGuide } from "../../../../lib/memory-guide.ts";
 import type { SampleSet } from "../provider/types.ts";
 
+const GUIDE = memoryGuide("Mira", "");
+const TURN = "Edited in a terminal turn";
+const ver = (versionId: string, day: number, reason?: string) => ({ versionId, at: Date.UTC(2026, 11, day, 9), ...(reason ? { reason } : {}) });
 const T = Date.UTC(2026, 11, 17, 9, 0, 0);
 const min = (n: number): number => T - n * 60_000;
 const file = (fileId: string, name: string, m: number, by: string, kind = "markdown") => ({ fileId, name, kind, updatedAt: min(m), updatedBy: by });
@@ -12,8 +16,24 @@ const FILES: Record<string, ReturnType<typeof file>[]> = {
   f_calls: [file("x_replies", "What clinics wrote back", 33, "otto"), file("x_prop", "Proposal for 40 seats", 26, "mira", "document")],
   f_inv: [file("x_inv", "12 invoices for December", 60, "mira", "pdf")],
   f_me: [],
+  // a folder where Vyre's guide landed in the company's own notes, and an agent's own folder, which keeps it
+  f_old: [file("g_agents", "AGENTS.md", 90000, "mira"), file("g_claude", "CLAUDE.md", 90001, "mira"), file("g_copy", "CLAUDE (agent copy).md", 90002, "otto")],
+  f_mira: [file("g_mine", "CLAUDE.md", 90003, "mira")],
+};
+const VERSIONS: Record<string, ReturnType<typeof ver>[]> = {
+  g_agents: [ver("a2", 9, TURN), ver("a1", 3)],
+  g_claude: [ver("c2", 9, TURN), ver("c1", 8)],
+  g_copy: [ver("k2", 9, "Saved"), ver("k1", 8)],
+  g_mine: [ver("m1", 8)],
 };
 const TEXT: Record<string, string> = {
+  g_agents: GUIDE,
+  g_claude: GUIDE,
+  g_copy: GUIDE,
+  g_mine: GUIDE,
+  a1: "# House rules\nWrite in short sentences.",
+  c1: GUIDE,
+  k1: GUIDE,
   x_copy: "# Fewer no-shows, without calling anyone\nYour front desk stops chasing people.\nPatients get a call that sounds like you.",
   x_replies: "# What clinics wrote back\n\"What would 40 seats cost?\"\n\"Call me after Christmas.\"",
   x_price: "# Pricing\nSolo $9\nTeam $29\nBusiness $59",
@@ -118,7 +138,17 @@ export const sample: SampleSet = {
   "files.place.databases": { databases: [{ databaseId: "mdb_shop", name: "Shop" }] },
   "files.place.dbTables": { tables: [{ id: "public.orders", schema: "public", name: "orders" }, { id: "public.customers", schema: "public", name: "customers" }] },
   "files.place.dbRows": { columns: [{ name: "id", type: "integer", key: true }, { name: "status", type: "text", key: false }], rows: [["1", "new"], ["2", "paid"]], more: false },
-  "files.place.folderName": (input) => ({ folder: { name: ({ f_web: "Website", f_calls: "Demo calls", f_projects: "Projects" } as Record<string, string>)[(input as { folderId: string }).folderId] ?? "Folder" } }),
+  "files.place.folderName": (input) => ({ folder: { name: ({ f_web: "Website", f_calls: "Demo calls", f_projects: "Projects", f_old: "Code", f_mira: "Mira" } as Record<string, string>)[(input as { folderId: string }).folderId] ?? "Folder", ...((input as { folderId: string }).folderId === "f_mira" ? { path: "Agents/Mira" } : {}) } }),
+  "files.place.versions": (input) => ({ versions: VERSIONS[(input as { fileId: string }).fileId] ?? [] }),
+  "files.place.versionText": (input) => {
+    const { fileId, versionId } = input as { fileId: string; versionId?: string };
+    return { text: TEXT[versionId && versionId !== VERSIONS[fileId]?.[0]?.versionId ? versionId : fileId] ?? "" };
+  },
+  "files.place.restoreVersion": (input) => {
+    const { fileId, versionId } = input as { fileId: string; versionId: string };
+    TEXT[fileId] = TEXT[versionId] ?? "";
+    return {};
+  },
   "files.place.findFolders": (input) => ({ folders: [folder("f_calls", "Demo calls", 2)].filter((f) => f.name.toLowerCase().includes((input as { q: string }).q.toLowerCase())).map((f) => ({ ...f, path: "Projects/Demo calls" })) }),
   "files.place.findFiles": (input) => ({ hits: every().filter((f) => f.name.toLowerCase().includes((input as { q: string }).q.toLowerCase())).map((f) => ({ id: f.fileId, title: f.name, updatedAt: f.updatedAt, path: `Projects/Website/${f.name}` })) }),
   "files.place.thumbs": { items: [] },

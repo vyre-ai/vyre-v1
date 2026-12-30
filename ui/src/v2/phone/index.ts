@@ -3,6 +3,7 @@
 
 import { pressIn } from '../../../../lib/words/next-step.ts';
 import { readShorter } from '../shorter.ts';
+import { phoneFollows } from './follows.ts';
 import { growField } from '../grow-field.ts';
 import { findPage } from './chat-find.ts';
 import { fileLines } from '../shell/file-line.ts';
@@ -85,6 +86,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
   const files = fileLines({ get ctx() { return ctx; }, renderWall: () => render() });
   const idea = ideas({ get ctx() { return ctx; }, renderWall: () => render() }, el);
   const askShown = (e: Element | null): string => e?.closest('.ak')?.querySelector('.ak-bar [data-id]')?.getAttribute('data-id') ?? '';
+  const follows = phoneFollows(() => ctx.data, () => alive && render());
   /** the chat already looked at for an agent to be offered a shorter name */
   let shortFor = '';
   const offerShorter = (v: string): void => {
@@ -109,6 +111,7 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
     const chat = v === 'thread' && D.thread && !lost ? spot.whole(D.thread) : null;
     if (chat && spot.oldOpen()) for (const m of chat.messages) if (m.k === 'old' && m.id) u.open[m.id] = true;
     u.chrome = chat ? chrome.inUse(chat, D.people.me) : '';
+    u.follows = follows.line(chat);
     const body = lost ? viewLost(v, lost) : bodyOf(v, chat ? { ...D, thread: chat } : D, u, () => ctx.now());
     if (!body) return;
     el.classList.add('v2', 'v2-phone', 'v2-faces');
@@ -443,6 +446,8 @@ export function mount(el: HTMLElement, ctx0: SurfaceCtx): Surface {
   win?.addEventListener('focus', wake, { signal: ac.signal });
   win?.addEventListener('pageshow', wake, { signal: ac.signal });
   el.ownerDocument.addEventListener('visibilitychange', () => { if (!el.ownerDocument.hidden) wake(); }, { signal: ac.signal });
+  // back from Files the chat was never taken down, and a note may be gone
+  win?.addEventListener('popstate', () => { follows.again(); render(); }, { signal: ac.signal });
   el.addEventListener(
     'input',
     (e) => {

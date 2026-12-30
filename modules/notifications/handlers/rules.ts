@@ -661,14 +661,20 @@ async function sendBackstopEmail(
 
 // ---- lists and counts ----
 
-/** The tasks in a person's notifications whose lines are not shown, since a line carries the title: for an agent, the ones it may not open itself; for anybody, a goal task of a project they may not open. */
+/** The tasks in a person's notifications whose lines are not shown, since a line carries the title: the ones whoever asks may not open (also who was taken off one); for anybody, a goal task of a project they may not open. */
 function closedTasks(ctx: NotifCtx, person: string): string[] {
   const ids = ctx.db.all(
     "SELECT DISTINCT subject_id AS id FROM notifications_items WHERE person = ? AND subject_type = 'task' AND subject_id IS NOT NULL AND deleted_at IS NULL",
     person,
   ) as { id: string }[];
   const view = { perm: null, level: "view" };
-  const mayNot = (id: string): boolean => ctx.principal.kind === "agent" && ctx.authorize?.(view, { type: "task", id }).effect !== "allow";
+  const asks = ctx.principal.kind === "agent" || ctx.principal.id === person;
+  const mayNot = (id: string): boolean => {
+    if (!asks) return false;
+    const said = ctx.authorize?.(view, { type: "task", id });
+    // no answer at all closes an agent, as before; the host always answers for a person
+    return said ? said.effect !== "allow" : ctx.principal.kind === "agent";
+  };
   // a line about a goal of a project the person may not open is left out for them too
   return ids.map((r) => r.id).filter((id) => ctx.goalShut?.(id) === true || mayNot(id));
 }

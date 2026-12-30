@@ -1373,6 +1373,17 @@ export async function withdraw(ctx: TasksCtx, input: In): Promise<unknown> {
   return { withdrawn: n };
 }
 
+/** A task in no project that is for its own people, and so is every task above it. */
+function forItsOwnPeople(ctx: TasksCtx, t: Task): boolean {
+  const seen = new Set<string>();
+  for (let x: Task | null = t; x && !seen.has(x.id); x = x.parentTaskId ? getTask(ctx, x.parentTaskId) : null) {
+    seen.add(x.id);
+    if (x.recordId || x.fields?.["project"] || x.source?.kind === "chat" || x.source?.kind === "run") return false;
+    if ([x.assigned, x.reviewer, x.approver].some((s) => s?.kind === "agent")) return false;
+  }
+  return true;
+}
+
 export async function followersAdd(ctx: TasksCtx, input: In): Promise<unknown> {
   const t = getTask(ctx, input.taskId);
   const f = String(input.follower ?? "").trim();
@@ -1390,6 +1401,12 @@ export async function followersAdd(ctx: TasksCtx, input: In): Promise<unknown> {
     });
   if (!t.followers.includes(f)) {
     if (f.startsWith("usr_")) await refuseHandover(ctx, t, { kind: "person", id: f });
+    // only a task in no project that is for its own people: elsewhere following somebody the task is closed to stays as it was
+    const own = forItsOwnPeople(ctx, t);
+    if (own && !self && f.startsWith("usr_") && ctx.mayAll?.([f], { perm: null, level: "view" }, { type: "task", id: t.id }) === false)
+      raise(ctx, "validation.precondition_failed", "They can not open this task, so following it would show them nothing. Put them on the task instead.", {
+        reason: "not_open_to_them",
+      });
     t.followers = [...t.followers, f];
     touchAndTell(ctx, ctx.db, "task.follower_added", t, { follower: f }, { type: "follower_added", by: ctx.principal.id });
   }

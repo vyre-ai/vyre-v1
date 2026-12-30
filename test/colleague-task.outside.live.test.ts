@@ -54,7 +54,7 @@ for (const takenBack of [false, true])
       assert.ok(hold, `no card: ${asked}`);
       assert.equal((await made()).length, 0, "nothing is made before the yes");
       const card = JSON.stringify((await api(me, "tasks.get", { taskId: hold.task_id })).data);
-      assert.match(card, /"Who can read it","everyone in the Space"/);
+      assert.match(card, /"Who can read it","You[^"]*Mia/);
 
       if (takenBack) {
         // down to view first, so that the unshare takes all of it
@@ -77,8 +77,8 @@ for (const takenBack of [false, true])
       assert.equal((await api(s.signedIn("usr_mia"), "tasks.get", { taskId: task.id })).status, 200, "the colleague has the task");
       // what the words came from stays with the task, so no agent can pass it on to somebody who may not open that
       assert.ok(s.d.db!.all("SELECT 1 FROM tasks_read WHERE task_id = ? AND resource_id = ?", task.id, id).length > 0, "the task keeps what its words came from");
-      // a task with no chat is open to the whole Space, so the card has to have said that and not two names
-      assert.equal((await api(s.signedIn(onlooker), "tasks.get", { taskId: task.id })).status, 200, "anyone in the Space can open it");
+      // a task a person makes with no chat is for the people on it, so the card names them and nobody else opens it
+      assert.notEqual((await api(s.signedIn(onlooker), "tasks.get", { taskId: task.id })).status, 200, "nobody else opens it");
     },
     ["records", "schema"],
   );

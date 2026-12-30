@@ -362,9 +362,13 @@ test("Team: a member is sent to an admin by name, the admin connects it from her
     assert.equal(asked.status, 200, JSON.stringify(asked.data));
     assert.equal(asked.data.card.state, "asked");
     assert.ok(asked.data.card.admin.askedAt > 0);
-    const tasks = (await olivia("tasks.list", { scope: "all", kinds: ["unblock"], states: ["todo", "doing"] })).data
-      .tasks as Array<{ title: string }>;
-    assert.equal(tasks.filter((t) => t.title === "Connect Crm app").length, 1);
+    const listed = async (who: string): Promise<number> =>
+      (
+        (await as(who)("tasks.list", { scope: "all", kinds: ["unblock"], states: ["todo", "doing"] })).data
+          .tasks as Array<{ title: string }>
+      ).filter((t) => t.title === "Connect Crm app").length;
+    assert.equal(await listed(hers.admin.id), 1, "the admin who was asked finds it");
+    assert.equal(await listed("usr_noah"), 0, "somebody who was not asked does not");
 
     // the admin connects it from her own card: a wrong key keeps nothing, the right one connects
     const theirs = (await olivia("vault.connect_card.get", { requestId })).data.card;

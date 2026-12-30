@@ -408,6 +408,7 @@ export async function ensureFolder(ctx: GoalsCtx, g: Goal, sub?: (typeof SUBS)[n
     const id = await ownFolder(as, goals, g, after);
     if (!id) return undefined;
     g.folderId = id;
+    if (g.projectId) ctx.db.run("INSERT OR IGNORE INTO goals_root (folder_id, project_id) VALUES (?, ?)", goals, g.projectId);
     note(ctx, g.id, "folder", "Made the goal's folder in Files.", id);
     await shareFolder(ctx, g);
   }

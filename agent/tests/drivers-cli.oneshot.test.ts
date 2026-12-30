@@ -53,14 +53,25 @@ test("codex: a turn is a process; the thread id from the first turn is passed as
   await session.close();
 });
 
-test("codex: the prompt arrives on stdin as plain text, and the first one carries the agent's guide because Codex has no flag for it", async () => {
-  const spy = newSpy();
-  const driver = createCliDriver(CLI_ADAPTERS.codex, driverDeps(spy, { system: () => "You are Intake." }));
-  const session = await driver.open(specOf());
-  await collect(session.send(turnOf("text")));
-  await collect(session.send(turnOf("text")));
-  assert.deepEqual(spy.writes, ["You are Intake.\n\ntext", "text"]);
-  await session.close();
+test("codex and grok: Vyre's instructions go by the engine's own flag, on the resumed turn too and as they are now; changed ones are also said in the message", async () => {
+  for (const [adapter, given] of [
+    [CLI_ADAPTERS.codex, (argv: readonly string[]) => argv.find((x) => x.startsWith("developer_instructions="))],
+    [CLI_ADAPTERS.grok, (argv: readonly string[]) => argv[argv.indexOf("--rules") + 1]],
+  ] as const) {
+    const spy = newSpy();
+    let notes = "first notes";
+    const session = await createCliDriver(adapter, driverDeps(spy, { system: async () => notes })).open(specOf());
+    await collect(session.send(turnOf("text")));
+    await collect(session.send(turnOf("text")));
+    notes = "second notes";
+    await collect(session.send(turnOf("text")));
+    await collect(session.send(turnOf("text")));
+    assert.match(given(spy.launches[0] ?? []) ?? "", /first notes/, adapter.id);
+    assert.match(given(spy.launches[2] ?? []) ?? "", /second notes/, adapter.id);
+    assert.deepEqual([spy.writes[0], spy.writes[1], spy.writes[3]], ["text", "text", "text"], adapter.id);
+    assert.match(spy.writes[2] ?? "", /instructions changed[^]*second notes[^]*\ntext$/, adapter.id);
+    await session.close();
+  }
 });
 
 test("grok: same shape, resumed with --resume, with the person's other MCP configs switched off in its environment", async () => {
@@ -204,4 +215,20 @@ test("the spy launcher used by these tests is the real launcher plus a recording
   assert.equal(out.length, 5, "the codex-text stream");
   assert.equal(exit.code, 0);
   assert.deepEqual(spy.writes, ["text"]);
+});
+
+test("claude_code: changed instructions start the kept process again, resumed; unchanged ones leave it running", async () => {
+  const spy = newSpy();
+  let notes = "first notes";
+  const session = await createCliDriver(CLI_ADAPTERS.claude_code, driverDeps(spy, { system: async () => notes, prewarm: false })).open(specOf());
+  await collect(session.send(turnOf("text")));
+  await collect(session.send(turnOf("text")));
+  assert.equal(spy.launches.length, 1);
+  notes = "second notes";
+  await collect(session.send(turnOf("text")));
+  assert.equal(spy.launches.length, 2);
+  const argv = spy.launches[1] ?? [];
+  assert.equal(argv[argv.indexOf("--append-system-prompt") + 1], "second notes");
+  assert.ok(argv.includes("--resume"));
+  await session.close();
 });

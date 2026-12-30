@@ -121,3 +121,12 @@ test("a sandbox that ends without a result is read by the status the bridge repo
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("every folder the command shows the code is there, so bwrap can start: the run folder, the scratch folder and its protected part", () => {
+  const { w, dir } = command([]);
+  const shown = w.args.flatMap((x, k) => (x === "--bind" || x === "--ro-bind" ? [w.args[k + 1] as string] : []));
+  const ours = shown.filter((p) => p.startsWith(`${dir}/`));
+  assert.ok(ours.some((p) => p.endsWith("/vyre-link")), "the protected part of the scratch folder is shown");
+  for (const p of ours) assert.equal(fs.existsSync(p), true, `${p} is there`);
+  fs.rmSync(dir, { recursive: true, force: true });
+});

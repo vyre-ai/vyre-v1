@@ -1,15 +1,12 @@
 // Memory the server puts in front of a turn is known to the chat afterwards, so words made from it are never offered to everyone (forum, Show to everyone). It holds back nothing else.
 import test from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import { handedIn, keepReads, keepReadsIn, onlyOpened } from "../../../host/src/seams/answer-kept.ts";
 import { hasReads, restsOn } from "../../../host/src/seams/answer-reads.ts";
 import type { SessionSpec, TurnInput } from "../../../agent/src/turn-engine/types.ts";
 import { capabilitySkills, createContextBuilder } from "../context.ts";
 import { AGENT_MD_DEFAULT } from "../../../lib/agent-md.ts";
-import { prepareWorkFolder, roleBlocks } from "../session.ts";
+import { cliSystem, roleBlocks } from "../session.ts";
 
 const ANA = "usr_ana", AGENT = "agt_a";
 const specIn = (threadId: string) => ({ agent: { id: AGENT }, asker: ANA, threadId }) as unknown as SessionSpec;
@@ -40,18 +37,13 @@ test("each line of the profile is a fact the agent was handed, private or public
   assert.deepEqual(handedIn("thr_lines", AGENT).sort(), ["fct_1", "fct_2", "fct_3"]);
 });
 
-test("the agent's memory map is known afterwards when it names something, from the instructions and from the work folder", async () => {
+test("the agent's memory map is known afterwards when it names something, from the instructions of either kind of agent", async () => {
   await roleBlocks(mapCall("# Map\n- Dana is moving to Porto"))(specIn("thr_map"));
   assert.deepEqual(restsOn("thr_map", AGENT, ANA), [{ type: "agent", id: AGENT }]);
   await roleBlocks(mapCall("# Map\n"))(specIn("thr_empty"));
   assert.deepEqual(restsOn("thr_empty", AGENT, ANA), []);
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "given-"));
-  try {
-    await prepareWorkFolder(mapCall("- Dana is moving to Porto"), dir, specIn("thr_dir")).catch((e: NodeJS.ErrnoException) => assert.equal(e.code, "ENOENT"));
-    assert.deepEqual(restsOn("thr_dir", AGENT, ANA), [{ type: "agent", id: AGENT }]);
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
+  await cliSystem(mapCall("- Dana is moving to Porto"), specIn("thr_cli"));
+  assert.deepEqual(restsOn("thr_cli", AGENT, ANA), [{ type: "agent", id: AGENT }]);
 });
 
 test("what is on the person's screen is known afterwards: the things open there, and the lines of a list", async () => {

@@ -12,7 +12,7 @@ import {
   trashedCount,
 } from "../projections.ts";
 import { originsOf } from "../origins.ts";
-import { remadeSince } from "./former-names.ts";
+import { namingDeleted, remadeSince } from "./former-names.ts";
 import type { Origins } from "../origins.ts";
 import type { FieldDefT, Label, SchemaCtx, SchemaDeps, TypeDefT } from "../projections.ts";
 
@@ -237,6 +237,8 @@ export function createDescribeHandlers(deps: SchemaDeps): DescribeHandlers {
     const d = ctx.authorize({ perm: null, level: "view" }, { type: "record_type", id: key });
     return d.effect === "allow" || d.reason === "not_found";
   };
+  const mayChange = (ctx: SchemaCtx, key: string): boolean =>
+    !ctx.authorize || ctx.actor === undefined || ctx.actor.startsWith("svc_") || ctx.actor === "system" || ctx.authorize({ perm: null, level: "manage" }, { type: "record_type", id: key }).effect === "allow";
   const visible = (ctx: SchemaCtx, defs: Map<string, TypeDefT>): TypeDefT[] =>
     [...defs.values()].filter((d) => seen(ctx, d.key));
   /** A visible type that points into a type the caller was not given does not show the pointing field: its target would name the hidden type. */
@@ -409,8 +411,13 @@ export function createDescribeHandlers(deps: SchemaDeps): DescribeHandlers {
         // a change that touched a type the caller was not given says that the type exists
         .filter((c) => c.types.every((k) => seen(ctx, k)));
       const { start, limit } = pageOf(input);
+      // the name of a deleted field is told only to who may change the record type
+      const hidden = rows.every((c) => c.types.every((k) => mayChange(ctx, k))) ? null : namingDeleted(tx);
+      const defs = hidden === null ? null : await ready();
       return {
-        changes: rows.slice(start, start + limit),
+        changes: rows.slice(start, start + limit).map((c) =>
+          hidden?.has(c.changeId) && !c.types.every((k) => mayChange(ctx, k)) ? { ...c, summary: `Changed fields of ${c.types.map((k) => defs!.get(k)?.title ?? "a removed record type").join(" and ")}` } : c,
+        ),
         ...(start + limit < rows.length ? { next: String(start + limit) } : {}),
         total: rows.length,
       };

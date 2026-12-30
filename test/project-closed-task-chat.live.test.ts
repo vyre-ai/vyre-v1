@@ -29,7 +29,8 @@ test("a closed project closes the chats of its tasks to everyone who may not see
       );
     const reads = (who: string, threadId: string) => can(who, "chat.messages.list", { threadId });
 
-    for (const t of [closed, held, plain]) {
+    await ok(d, "chat.post", { threadId: plain.threadId, body: "zanzibar plan" });
+    for (const t of [closed, held]) {
       await ok(d, "chat.post", { threadId: t.threadId, body: "zanzibar plan" });
       assert.equal(await reads("usr_noah", t.threadId), true, "an open project's task chat is open");
     }
@@ -64,7 +65,8 @@ test("a closed project closes the chats of its tasks to everyone who may not see
       const sees = await can(who, "tasks.get", { taskId: held.taskId });
       assert.equal(await reads(who, held.threadId), sees, who + ": the chat answers as the task does (" + sees + ")");
     }
-    assert.equal(await reads("usr_noah", plain.threadId), true, "a task in no project stays as it was");
+    assert.equal(await reads("usr_noah", plain.threadId), false, "a task filed nowhere is its maker's, not a colleague's");
+    assert.equal(await reads("usr_mia", plain.threadId), true, "its maker keeps it, closed project or not");
     assert.deepEqual(wrong, []);
 
     await ok(d, "access.audience_set", { resource: { type: "record", id: made.recordId }, audience: "space" });

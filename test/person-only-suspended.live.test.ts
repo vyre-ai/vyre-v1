@@ -1,5 +1,5 @@
 // A question only one person may answer, while that person is suspended: on a booted server the owner of the Space, and whoever made it, put it away and bring it back. Nobody answers it, it stays
-// theirs, a colleague and an admin still get nowhere. A question from a private chat stays unseen: the owner neither finds it nor puts it away. Each question is raised through its real flow; the model, Google and Microsoft are stand-ins.
+// theirs, a colleague and an admin still get nowhere. A question from a private chat, or in no project, stays unseen: the owner neither finds it nor puts it away. Each question is raised through its real flow; the model, Google and Microsoft are stand-ins.
 import test from "node:test";
 import fs from "node:fs";
 import { boot, seededDir } from "./memory-live-kit.ts";
@@ -42,6 +42,6 @@ test("no AI account, asked in a private chat", () => team(async (d, sara, rhoda,
 test("made by a colleague, marked as goal budget and as old tools", () => team(async (d, sara, rhoda, adam) => {
   for (const [kind, notes] of [["goal budget", { "goal.raise_to": "100000", "goal.title": "Launch" }], ["old tools", {}]] as const) {
     const made = (await ok(d, rhoda, "tasks.create", { kind: "unblock", title: `Ask ${kind}`, assigned: { kind: "person", id: sara.id }, notes: { ...notes, "person.only": "1" }, idempotencyKey: `made-${kind}` })).task as Item;
-    await pressed({ d, owner: d.token, asked: sara, maker: rhoda, others: [adam] }, made.id);
+    await pressed({ d, owner: d.token, asked: sara, maker: rhoda, ownerOutside: true, others: [adam] }, made.id);
   }
 }));

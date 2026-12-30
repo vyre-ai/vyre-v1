@@ -317,7 +317,8 @@ export function contextPrompt(ctx: TurnContext | undefined, fresh: boolean, sent
     const h = sectionHash(s);
     if (!fresh && (s.stable || s.once === true) && sent?.get(s.id) === h) continue;
     sent?.set(s.id, h);
-    parts.push(bodyOf(s));
+    // a section quotes files and people: none of it may close this block and pass for the person's own words
+    parts.push(bodyOf(s).replace(/<(?=\s*\/?\s*vyre-context)/gi, "&lt;"));
   }
   return parts.length === 0 ? "" : `<vyre-context>\n${parts.join("\n\n")}\n</vyre-context>`;
 }

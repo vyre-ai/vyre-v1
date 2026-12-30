@@ -43,7 +43,10 @@ test("a manager without the role can neither answer its question nor move it ont
     const O = as(d, owner.token);
     const a = await join(d, O, "Admin", "ann", "Ann");
     const ann = await me(d, "admin ann", a.token);
-    const made = await ok(d, owner.token, "tasks.create", { kind: "answer", title: "Ask the owner", assigned: { kind: "role", id: "owner" } });
+    const unseen = await ok(d, owner.token, "tasks.create", { kind: "answer", title: "For the owner alone", assigned: { kind: "role", id: "owner" } });
+    assert.equal((await req(d, ann.token, "tasks.get", { taskId: unseen.task.id })).status, 404, "an admin who is not on it does not see the owner's question");
+    // the admin is on it to look it over, so the refusal below is about the role and not about seeing it
+    const made = await ok(d, owner.token, "tasks.create", { kind: "answer", title: "Ask the owner", assigned: { kind: "role", id: "owner" }, reviewer: { kind: "person", id: ann.id } });
     const taskId = made.task.id as string;
     const move = (who: Who): Promise<{ status: number }> => req(d, who.token, "tasks.assign", { taskId, slot: "assigned", to: { kind: "person", id: ann.id }, idempotencyKey: `${who.id}-move` });
 

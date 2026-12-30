@@ -1,4 +1,5 @@
 // The room as trees. Same DOM classes as the prototype (head, msg, note, askc, comp), scoped under .v2-room by room.css.
+import type { FollowedFile } from "./folder-notes.ts";
 import { factView } from "./fact.ts";
 import { sentForLine } from "./sent-for.ts";
 import { jobView } from "./job.ts";
@@ -201,6 +202,8 @@ export interface RoomState {
   stamps?: Record<string, Wrote | null | "loading">;
   /** how full the chat is, in percent; unknown until the server has said */
   full?: number | null;
+  /** the notes files of the folders the open chat is in */
+  follows?: { thread: string; files: FollowedFile[] };
   /** the chats being compacted now */
   compacting?: Set<string>;
   project: ProjectInfo | null;

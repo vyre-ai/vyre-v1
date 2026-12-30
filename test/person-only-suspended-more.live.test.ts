@@ -6,7 +6,7 @@ import { connect, seededDir } from "./memory-live-kit.ts";
 import { api, ok } from "./member-key-kit.ts";
 import { Month } from "./support/month.ts";
 import { bootMailWorld, setSignInApp, signInAs, unlockVault, until } from "./support/mail-world.ts";
-import { mine, pressed } from "./support/suspended-scene.ts";
+import { mine, unseen } from "./support/suspended-scene.ts";
 
 for (const [provider, email, client] of [
   ["google", "ana@gmail.test", { id: "live-client.apps.googleusercontent.com", secret: "live-client-secret-GOCSPX" }], // secret-scan: fake
@@ -26,7 +26,8 @@ for (const [provider, email, client] of [
       w.clock.t += 2 * 3_600_000;
       await ana.ok("mail.sync_now", { mailboxId });
       const ask = await mine(w.d, ana.token, /^Sign in to /);
-      await pressed({ d: w.d, owner: w.owner.token, asked: { id: ana.id, token: ana.token }, others: [bo.token] }, ask.id);
+      // it is in no project, so it is hers alone
+      await unseen({ d: w.d, owner: w.owner.token, asked: { id: ana.id, token: ana.token }, others: [bo.token] }, ask.id);
     } finally {
       await w.stop();
     }

@@ -220,6 +220,10 @@ export interface CliAdapter {
   readonly bin: string;
   /** True when one process serves many turns (messages on stdin); false when each turn is a process that resumes the engine's session. */
   readonly persistent: boolean;
+  /** True when a resumed session goes on with the instructions it was started with: changed ones are then also said in the message. */
+  readonly resumeKeepsSystem?: boolean;
+  /** Said on stdin to every new process before its first message. Claude Code: do not keep the instructions saved in a session, or a changed note never reaches a chat that is picked up again. */
+  readonly opening?: string;
   /** True when a message written to stdin during a turn is read at the engine's next step and answered in that same turn, and the engine says when it read it (replay): steering reaches the agent mid-work. */
   readonly steers?: boolean;
   readonly models: readonly ModelInfo[];
@@ -233,8 +237,6 @@ export interface CliAdapter {
    * for, and Vyre compacts for it (a fresh session from Vyre's summary).
    */
   compactCommand?(keep: string): string;
-  /** Whether the engine takes the system text as a flag; if not the first prompt carries it. */
-  readonly systemFlag: boolean;
   decoder(): CliDecoder;
 }
 

@@ -207,6 +207,7 @@ const SCHEMA = [
   "0009_paused_by.sql",
   "0012_shared_folder.sql",
   "0014_project_micros.sql",
+  "0015_goals_root.sql",
 ]
   .map((f) => readFileSync(new URL(`./migrations/${f}`, import.meta.url), "utf8"))
   .join("\n")
@@ -225,6 +226,7 @@ export function ensure(db: Db): void {
     db.all("SELECT goal_id FROM goals_board WHERE goal_id = ?", "probe");
     db.all("SELECT goal_id FROM goals_reading_entered WHERE goal_id = ?", "probe");
     db.all("SELECT goal_id FROM goals_folder_move WHERE goal_id = ?", "probe");
+    db.all("SELECT folder_id FROM goals_root WHERE folder_id = ?", "probe");
   } catch {
     for (const s of SCHEMA) db.run(s);
   }

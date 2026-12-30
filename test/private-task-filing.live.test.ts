@@ -126,4 +126,8 @@ test("a call in a person's name with an agent behind it is refused, their own pr
   assert.equal(no("tasks.links.add", input, { principal: { kind: "agent", id: "agt_a" } } as never), null, "the Gate asks for an agent");
   assert.equal(no("tasks.get", input, { principal: person, forAgent: "agt_a" } as never), null);
   assert.equal(privateFiling(() => false)("tasks.links.add", input, { principal: person, forAgent: "agt_a" } as never), null);
+  for (const cap of ["tasks.assign", "tasks.delegate"]) {
+    assert.equal(no(cap, input, { principal: person, forAgent: "agt_a" } as never)?.code, "permission.no_grant", cap);
+    assert.equal(no(cap, input, { principal: person } as never), null, cap);
+  }
 });

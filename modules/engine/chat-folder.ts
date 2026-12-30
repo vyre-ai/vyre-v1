@@ -51,7 +51,7 @@ const closedToThem = (e: unknown): boolean => {
   return code === "validation.not_found" || code.startsWith("permission.");
 };
 
-async function folderOfChat(read: Read, threadId: string, asker: string): Promise<string | null> {
+export async function folderOfChat(read: Read, threadId: string, asker: string): Promise<string | null> {
   if (threadId.startsWith("oneshot_")) return null;
   let at = threadId;
   for (let step = 0; step < STEPS; step++) {

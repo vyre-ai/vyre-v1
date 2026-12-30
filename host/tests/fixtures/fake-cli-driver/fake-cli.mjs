@@ -17,6 +17,7 @@
 // These are picked by the prompt's last line (the person's message comes last, after the turn context and any recent messages a fresh session is given):
 //   resumecheck  "resumed=<the --resume id or none> session=<this session's id>"
 //   rawecho      answers with the whole prompt it was given, turn context included
+//   syscheck <word> ...   which of those words are in the --append-system-prompt argument ("A=yes B=no"), then the --resume id (or none) and the session id
 //   histcheck    "a=yes b=no c=no": whether the thread so far it was given holds the asks "writefile a.txt", "writefile b.txt", "writefile c.txt"
 //   writefile <name> <words> / rmfile <name>  change a file in the engine's own folder, answering "wrote <name>" / "removed <name>"
 //   whereami     "ran-on=<FAKE_WHERE or space> handover=<yes when the turn went on after its computer slept>"
@@ -682,6 +683,14 @@ async function run(raw) {
   if (/^rmfile\s+\S+$/.test(lastLine)) {
     fs.rmSync(path.join(process.cwd(), lastLine.split(/\s+/)[1]), { force: true });
     reply([`removed ${lastLine.split(/\s+/)[1]}`]);
+    return;
+  }
+  // "syscheck A B": which words the engine was given in its instructions, and whether this process was started to resume
+  const sys = /^syscheck\s+(.+)$/.exec(lastLine);
+  if (sys) {
+    const given = flag("--append-system-prompt") ?? "";
+    const found = sys[1].split(/\s+/).map((w) => `${w}=${given.includes(w) ? "yes" : "no"}`);
+    reply([`${found.join(" ")} resumed=${resumed ?? "none"} session=${session}`]);
     return;
   }
   // "histcheck": which of the earlier asks of the Rewind proof it was given as the thread so far, in a short answer (a whole-prompt echo grows the history it is checked against)

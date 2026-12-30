@@ -3,9 +3,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { pageWorld, type Row } from "./page-hold-kit.ts";
 
+process.env["VYRE_DEV_LICENSE"] = "1"; // a project needs a licensed Space; a development build takes this
+
 test("closed words on a guest's contact ask, also when the contact is found by its email", { timeout: 300_000 }, async (t) => {
   const { agent, ok, start, holds, q, go, tess, tool, key } = await pageWorld(t);
-  const task = (await ok("tasks.create", { title: "Cedar pays 310k", assigned: { kind: "person", id: "usr_olivia" } }))["task"].id as string;
+  // in a project everybody in the Space can open: closed to the guest, not to the members
+  const { recordId: project } = await ok("projects.create", { type: "project", title: "Cedar" });
+  const task = (await ok("tasks.create", { title: "Cedar pays 310k", recordId: project, assigned: { kind: "person", id: "usr_olivia" } }))["task"].id as string;
   const contact = async (name: string, email: string): Promise<string> => {
     const record = (await ok("records.create", { type: "contact", fields: { name, email } }))["record"] as Row;
     const recordId = String(record["recordId"] ?? record["id"]);

@@ -4,14 +4,14 @@
 import { agentBound } from "../../../lib/redact.ts";
 import type { GateSeed, Refusal } from "./agent-read.ts";
 
-const FILES: ReadonlySet<string> = new Set(["tasks.links.add", "tasks.update"]);
+const FILES: ReadonlySet<string> = new Set(["tasks.links.add", "tasks.update", "tasks.assign", "tasks.delegate"]);
 
 export function privateFiling(opens: (input: unknown) => boolean): (cap: string, input: unknown, seed: GateSeed) => Refusal | null {
   return (cap, input, seed) => {
     if (!FILES.has(cap) || seed.principal.kind !== "person" || !agentBound(seed) || !opens(input)) return null;
     return {
       code: "permission.no_grant",
-      message: "Only a person can put this private task there, because more people can then see the task and its chat.",
+      message: cap === "tasks.assign" || cap === "tasks.delegate" ? "Only a person can hand over this private task, because more people can then see the task and its chat." : "Only a person can put this private task there, because more people can then see the task and its chat.",
       details: { reason: "private_task" },
     };
   };

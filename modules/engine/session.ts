@@ -55,7 +55,10 @@ import type { ValueSource, VaultRunDeps } from "../../agent/src/vault-use/index.
 import { recallText } from "../../agent/src/turn-engine/recall.ts";
 import { contextBlocks, ordered } from "../../agent/src/turn-engine/context.ts";
 import type { ContextSection } from "../../agent/src/turn-engine/context.ts";
-import { GUIDE_FILES, isGuideBytes, memoryGuide } from "../../lib/memory-guide.ts";
+import { GUIDE_FILES, memoryGuide, outsideGuide } from "../../lib/memory-guide.ts";
+import { CHAT_PLACE, folderOfChat } from "./chat-folder.ts";
+import { folderNotes } from "./folder-notes.ts";
+import { manifestFile } from "./goal-folder.ts";
 import fs from "node:fs";
 import path from "node:path";
 import type { SessionSpec, TurnInput } from "../../agent/src/turn-engine/types.ts";
@@ -226,16 +229,16 @@ export function roleBlocks(host: OpenerHost["call"]): (spec: SessionSpec, input?
 }
 
 /**
- * The memory guide of this agent as the person asking may read it (agent layer only), in the CLI's work folder as CLAUDE.md and AGENTS.md. A CLI engine reads one of them from its folder,
- * so it knows it has memory and which tools reach it before its first tool call. The work folder is per person, thread and agent, so nothing here reaches another person or another agent's folder.
+ * Vyre's own words for a terminal agent: the memory guide of this agent as the person asking may read it (agent layer only), what stays when the chat is shortened, and the notes of the chat's
+ * folder (folder-notes.ts). They go to the engine as its instructions, for this person, chat and agent only. Nothing is written into a folder, so no folder's file can take their place.
  */
-export async function writeMemoryGuide(
-  call: OpenerHost["call"],
-  dir: string,
+export async function cliSystem(
+  host: OpenerHost["call"],
   spec: { agent: { id: string }; asker: string; threadId?: string },
-  keepExisting = false,
   keep = "",
-): Promise<void> {
+): Promise<string> {
+  // the memory map and the folder notes are read into the chat before the engine is given them (kernel law 6)
+  const call = spec.threadId ? intoChat(host, spec.threadId) : host;
   let name: string = spec.agent.id;
   let body: string | undefined;
   try {
@@ -252,21 +255,38 @@ export async function writeMemoryGuide(
   } catch {
     /* no map yet, or not this person's to read */
   }
-  const text = memoryGuide(name, body, compactInstructions(keep));
-  for (const f of GUIDE_FILES) {
-    const file = path.join(dir, f);
-    if (mayWriteGuide(file, keepExisting)) fs.writeFileSync(file, text, { mode: 0o644 });
+  const guide = memoryGuide(name, body, compactInstructions(keep));
+  if (!spec.threadId) return guide;
+  const read = async <T>(cap: string, input: unknown, asker: string): Promise<T | undefined> =>
+    (await call(cap, input, asker)) as T | undefined;
+  // work done for somebody who may not open the chat has no folder of its own, and so no notes of one
+  const folderId = await folderOfChat(read, spec.threadId, spec.asker).catch(() => null);
+  const notes = folderId ? (await folderNotes(read, folderId, spec.asker)).text : "";
+  return notes === "" ? guide : `${guide}\n${notes}\n`;
+}
+
+/** The files the chat's folder put into this work folder: none when no folder was copied, undefined when that cannot be told. */
+function folderHolds(dir: string): Record<string, unknown> | undefined {
+  try {
+    return (JSON.parse(fs.readFileSync(manifestFile(dir, CHAT_PLACE), "utf8")) as { files?: Record<string, unknown> }).files ?? {};
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === "ENOENT" ? {} : undefined;
   }
 }
 
 /**
- * The work folder of a chat in a folder is the person's folder, so a CLAUDE.md or AGENTS.md there that Vyre did not write is theirs and stays. A link is never written through: the agent
- * can make one, and this write runs outside its sandbox.
+ * Before Beta 28 the guide was a file in the work folder. One nobody added to is taken away, so an engine does not read an old memory map beside today's. A link is left alone, and so is a
+ * file the chat's folder itself holds (`kept`): the folder sync decides about that one.
  */
-function mayWriteGuide(file: string, keepExisting: boolean): boolean {
-  const now = fs.lstatSync(file, { throwIfNoEntry: false });
-  if (!now) return true;
-  return !keepExisting && now.isFile() && isGuideBytes(fs.readFileSync(file));
+function dropOldGuide(dir: string): void {
+  const kept = folderHolds(dir);
+  if (!kept) return;
+  for (const f of GUIDE_FILES) {
+    const file = path.join(dir, f);
+    if (f in kept || !fs.lstatSync(file, { throwIfNoEntry: false })?.isFile()) continue;
+    const left = outsideGuide(fs.readFileSync(file, "utf8"));
+    if (left.kind === "rest" && left.text === "") fs.rmSync(file);
+  }
 }
 
 /**
@@ -280,19 +300,18 @@ export function compactInstructions(keep: string): string {
 }
 
 /**
- * What a session's work folder needs before its first turn: a teammate thread of the crew gets its copy of the project repository on its own branch (made once, left alone after), then the memory guide.
- * The guide never overwrites a file the repository already tracks: the copy would show as changed.
+ * What a session's work folder needs before its first turn: a teammate thread of the crew gets its copy of the project repository on its own branch (made once, left alone after).
+ * A crew copy is a repository, so nothing of an old guide is taken from it.
  */
 export async function prepareWorkFolder(
   call: OpenerHost["call"],
   dataDir: string,
   spec: { agent: { id: string }; asker: string; threadId: string },
-  keep = "",
 ): Promise<void> {
   const dir = workFolder(dataDir, spec.asker, spec.threadId, spec.agent.id);
   const crew = await crewWorkspaceOf(call, spec);
   if (crew) await ensureWorkspace(dataDir, spec.asker, spec.threadId, spec.agent.id, crew);
-  await writeMemoryGuide(intoChat(call, spec.threadId), dir, spec, crew !== null, keep);
+  else dropOldGuide(dir);
 }
 
 type CrewWorkspace = { repo: string; base: string; branch: string; name: string };
@@ -921,6 +940,7 @@ export function buildOpener(h: OpenerHost): SessionOpener {
       ? {
           cli: {
             workFolder: (spec: SessionSpec) => workFolder(dataDir, spec.asker, spec.threadId, spec.agent.id),
+            system: (spec: SessionSpec) => cliSystem(h.call, spec, h.sessions?.keep(spec.threadId) ?? ""),
             ...(h.background ? { background: h.background } : {}),
             ...(h.sessions
               ? {
@@ -941,7 +961,7 @@ export function buildOpener(h: OpenerHost): SessionOpener {
             threadId: string;
             turnId?: string | undefined;
           }) => {
-            await prepareWorkFolder(h.call, dataDir, spec, h.sessions?.keep(spec.threadId) ?? "");
+            await prepareWorkFolder(h.call, dataDir, spec);
           },
         }
       : {}),
